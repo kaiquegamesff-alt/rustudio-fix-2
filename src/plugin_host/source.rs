@@ -327,7 +327,7 @@ const WEB_BUNDLED_PLUGINS: &[(&str, &[(&str, &str)])] = &[
             ("TagStore.luau", include_str!("../../plugins/TagEditor/TagStore.luau")),
         ],
     ),
-    ("TextureViewer", &[("init.server.luau", include_str!("../../plugins/TextureViewer/init.server.luau"))]),
+    ("TextureViewer", &[("TerrainPaletteEditor", &[("init.server.luau", include_str!("../../plugins/TerrainPaletteEditor/init.server.luau"))]),&[("init.server.luau", include_str!("../../plugins/TextureViewer/init.server.luau"))]),
     ("WindControl", &[("init.server.luau", include_str!("../../plugins/WindControl/init.server.luau"))]),
 ];
 
