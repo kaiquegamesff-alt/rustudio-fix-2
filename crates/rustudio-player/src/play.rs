@@ -1247,6 +1247,7 @@ impl PlaySession {
             map: Default::default(),
             physics: PlayPhysics(None),
             pending_frame: None,
+            paused: false,            
             closing: None,
             close_done: false,
             server_phase: None,
