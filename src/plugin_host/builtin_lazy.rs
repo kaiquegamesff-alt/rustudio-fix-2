@@ -599,6 +599,14 @@ const MANIFESTS: &[LazyManifest] = &[
         wake: &[],
         studio_deny_listed: false,
     },
+    LazyManifest {
+        stem: "TerrainPaletteEditor",
+        buttons: &[btn("terrainPalette", "TerrainPalette", "Terrain Palette", "Edit Terrain MaterialColors", "", true)],
+        actions: &[],
+        wake: &[],
+        studio_deny_listed: false,
+    },
+    
     // --- Action / selection / signal-triggered plugins (22) ---
     LazyManifest {
         stem: "PathEditor",
