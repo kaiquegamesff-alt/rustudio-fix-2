@@ -606,6 +606,13 @@ const MANIFESTS: &[LazyManifest] = &[
         wake: &[],
         studio_deny_listed: false,
     },
+    LazyManifest {
+        stem: "LightGuides",
+        buttons: &[btn("lightGuides", "LightGuides", "Light Guides", "Show 3D range and cone guides for selected lights", "", true)],
+        actions: &[],
+        wake: &[WakeOn::SelectionClass("Light")],
+        studio_deny_listed: false,
+    },
     
     // --- Action / selection / signal-triggered plugins (22) ---
     LazyManifest {
