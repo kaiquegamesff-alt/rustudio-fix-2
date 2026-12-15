@@ -668,8 +668,17 @@ impl Editor {
             if mode.is_none() && resp.clicked() {
                 self.start_run(self.ui.run_type);
             }
-            let resp = top_icon(ui, "player-pause-filled", theme::text(), false).on_hover_text("Pause: not in rustudio yet");
+                        let paused = self.game.play.as_ref().is_some_and(|p| p.paused);
+            let pause_icon = if paused { "player-play-filled" } else { "player-pause-filled" };
+            let pause_tip = if paused { "Resume" } else { "Pause" };
+            let resp = top_icon(ui, pause_icon, theme::text(), mode.is_some()).on_hover_text(pause_tip);
             self.ui_rects.insert("test.pause", resp.rect);
+            if mode.is_some() && resp.clicked() {
+                if let Some(p) = self.game.play.as_mut() {
+                    p.paused = !p.paused;
+                }
+            }
+            
             let stop_tip = if self.game.is_multi_window() {
                 "Stop Server & close all Client windows (Shift+F5)"
             } else {
