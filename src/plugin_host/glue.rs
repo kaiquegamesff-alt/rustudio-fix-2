@@ -1134,7 +1134,11 @@ fn bundled_suite_description(id: &str, path: &std::path::Path) -> String {
             "Customize Terrain material colors (MaterialColors) with RGB/Hex and per-material reset (reactive Luau / Vide)".to_string()
                
         }
+        "rustudio_LightGuides" => {
+            "Show 3D range and cone guides for selected PointLight, SpotLight, and SurfaceLight instances".to_string()
+        }
         
+  
         _ => format!(
             "Bundled Luau / Vide plugin ({})",
             path.file_name().unwrap_or_default().to_string_lossy()
