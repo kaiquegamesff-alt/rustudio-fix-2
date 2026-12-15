@@ -961,6 +961,8 @@ pub struct PlaySession {
     pub(crate) closing: Option<rustudio_core::time::Instant>,
     /// The close finished (every BindToClose returned, or the shutdown
     /// deadline passed): the session can be torn down.
+    pub paused: bool,
+    ///
     pub(crate) close_done: bool,
     /// The settings this session plays with: Workspace.AuthorityMode Server
     /// forces its five on (rustudio_core::authority), set once at Play start.
