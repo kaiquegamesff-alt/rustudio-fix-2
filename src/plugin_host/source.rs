@@ -313,6 +313,7 @@ const WEB_BUNDLED_PLUGINS: &[(&str, &[(&str, &str)])] = &[
         "ForceVisualizationControl",
         &[("init.server.luau", include_str!("../../plugins/ForceVisualizationControl/init.server.luau"))],
     ),
+    ("LightGuides", &[("init.server.luau", include_str!("../../plugins/LightGuides/init.server.luau"))]),
     ("LocalizationTools", &[("init.server.luau", include_str!("../../plugins/LocalizationTools/init.server.luau"))]),
     ("MaterialManager", &[("init.server.luau", include_str!("../../plugins/MaterialManager/init.server.luau"))]),
     ("ObjectBrowser", &[("init.server.luau", include_str!("../../plugins/ObjectBrowser/init.server.luau"))]),
