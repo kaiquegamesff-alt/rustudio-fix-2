@@ -5897,7 +5897,7 @@ impl RustudioApp {
             ed.last_frame = now;
             ed.game.poll_assets();
             ed.flush_output_changes();
-            if ed.game.play.is_some() {
+            if ed.game.play.as_ref().is_some_and(|p| !p.paused) {
                 let step = ed.game.play_step(dt);
                 ed.play_tick_hidden(step);
             }
@@ -6193,7 +6193,9 @@ impl RustudioApp {
         if play_starting {
             ctx.request_repaint();
         }
-        if ed.game.play.is_some() && !rustudio_core::profiler::pixel_inspect::freeze_frame() {
+        if ed.game.play.as_ref().is_some_and(|p| !p.paused)
+            && !rustudio_core::profiler::pixel_inspect::freeze_frame()
+        {                     
             let step = ed.game.play_step(dt);
             if ed.game.fixed_dt.is_some() && ed.harness.run.play_started.is_some() {
                 *ed.harness.run.play_game_time.get_or_insert(0.0) += step;
