@@ -329,7 +329,7 @@ const WEB_BUNDLED_PLUGINS: &[(&str, &[(&str, &str)])] = &[
     ),
     ("TerrainPaletteEditor", &[("init.server.luau", include_str!("../../plugins/TerrainPaletteEditor/init.server.luau"))]),
     ("TextureViewer", &[("init.server.luau", include_str!("../../plugins/TextureViewer/init.server.luau"))]),
-  ]
+  ];
 /// Discovers Rustudio's bundled Luau/Vide built-in plugin suite directory, if
 /// present on disk:
 /// 1. `RUSTUDIO_SUITE_PLUGINS_DIR` env override
