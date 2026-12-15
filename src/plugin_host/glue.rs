@@ -1130,6 +1130,11 @@ fn bundled_suite_description(id: &str, path: &std::path::Path) -> String {
         "rustudio_ObjectBrowser" => {
             "Browse live Studio Enums and insertable classes (reactive Luau / Vide)".to_string()
         }
+        "rustudio_TerrainPaletteEditor" => {
+            "Customize Terrain material colors (MaterialColors) with RGB/Hex and per-material reset (reactive Luau / Vide)".to_string()
+               
+        }
+        
         _ => format!(
             "Bundled Luau / Vide plugin ({})",
             path.file_name().unwrap_or_default().to_string_lossy()
