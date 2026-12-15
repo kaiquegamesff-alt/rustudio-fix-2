@@ -2015,6 +2015,7 @@ const SNAP_STEPS: &[f32] = &[0.25, 0.5, 1.0, 2.0, 4.0];
 
 #[derive(Default)]
 struct LivePlayPillActions {
+    toggle_pause: bool,
     stop: bool,
     switch_side: Option<rustudio_engine::runtime::Side>,
     focus_server: bool,
@@ -5007,6 +5008,18 @@ impl Editor {
         if ui.add_sized([stop_w, btn_h], stop_btn).clicked() && mode.is_some() {
             actions.stop = true;
         }
+        let paused = self.game.play.as_ref().is_some_and(|p| p.paused);
+        let pause_label = if paused { "▶" } else { "⏸" };
+        let pause_fill = if paused { theme::accent() } else { glass_ink(36) };
+        let pause_btn = egui::Button::new(
+            RichText::new(pause_label).size(stop_fs).color(Color32::WHITE).strong(),
+        )
+        .fill(pause_fill)
+        .corner_radius(12.0);
+        if ui.add_sized([icon_btn_w, btn_h], pause_btn).clicked() && mode.is_some() {
+            actions.toggle_pause = true;
+        }
+        
         if let Some((side, multi_client, multi_window, client_count, viewed_client, focused_client, client_names, client_open, client_hq, server_hq)) = self
             .game
             .play
@@ -5221,6 +5234,13 @@ impl Editor {
             self.stop_play();
             return;
         }
+        if actions.toggle_pause {
+            android_bridge::haptic(HapticKind::Tick);
+            if let Some(p) = self.game.play.as_mut() {
+                p.paused = !p.paused;
+            }
+                }
+        
         let multi_window = self.game.is_multi_window();
         if let Some(target_side) = actions.switch_side {
             android_bridge::haptic(HapticKind::Tick);
