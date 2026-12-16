@@ -203,11 +203,7 @@ pub fn attachment_gizmo_draws(xf: Xform) -> [AdornDraw; 5] {
 
 pub fn orientation_indicator_draws(xf: Xform, size: Vec3) -> Vec<AdornDraw> {
     let mut out = Vec::with_capacity(6);
-    let axes = [
-        (-xf.rot.z_axis, size.z * 0.5 + 1.8, [0.20, 0.55, 1.0, 0.95], 0.08),
-        (xf.rot.x_axis, size.x * 0.5 + 1.1, [0.95, 0.25, 0.25, 0.85], 0.05),
-        (xf.rot.y_axis, size.y * 0.5 + 1.1, [0.25, 0.85, 0.35, 0.85], 0.05),
-    ];
+    let axes: [(Vec3, f32, [f32; 4], f32); 3] = [            
     for (dir, len, color, radius) in axes {
         let dir = dir.normalize_or_zero();
         if dir == Vec3::ZERO {
