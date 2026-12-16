@@ -228,7 +228,7 @@ pub fn orientation_indicator_draws(xf: Xform, size: Vec3) -> Vec<AdornDraw> {
         });
         }
     out
-            }
+            
 
 /// Convert a Roblox `BrickColor` numeric code to display-space `[r, g, b]` in `0.0..=1.0`.
 /// Unknown codes fall back to Medium stone grey (`194`).
