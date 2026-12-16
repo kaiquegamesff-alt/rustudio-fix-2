@@ -289,6 +289,7 @@ pub struct Editor {
     pub show_wireframe: bool,
     /// View > Show Welds (`Alt+W`): draws weld links between rigidly joined parts.
     pub show_welds: bool,
+    pub show_orientation_indicators: rustc_hash::FxHashSet<Ref>,
     /// View > Show Constraint Details (`Alt+D`): draws all constraints, limits,
     /// and attachment axes in the 3D viewport.
     pub show_constraint_details: bool,
@@ -850,6 +851,7 @@ impl RustudioApp {
             show_grid: false,
             show_wireframe: false,
             show_welds: false,
+            show_orientation_indicators: Default::default(),
             show_constraint_details: false,
             draw_constraints_on_top: true,
             clean_view: false,
