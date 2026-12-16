@@ -201,6 +201,39 @@ pub fn attachment_gizmo_draws(xf: Xform) -> [AdornDraw; 5] {
     [axis[0], axis[1], secondary[0], secondary[1], attachment_sphere_draw(xf)]
 }
 
+pub fn orientation_indicator_draws(xf: Xform, size: Vec3) -> Vec<AdornDraw> {
+    let mut out = Vec::with_capacity(6);
+    let axes = [
+        (-xf.rot.z_axis, size.z * 0.5 + 1.8, [0.20, 0.55, 1.0, 0.95], 0.08),
+        (xf.rot.x_axis, size.x * 0.5 + 1.1, [0.95, 0.25, 0.25, 0.85], 0.05),
+        (xf.rot.y_axis, size.y * 0.5 + 1.1, [0.25, 0.85, 0.35, 0.85], 0.05),
+    ];
+    for (dir, len, color, radius) in axes {
+        let dir = dir.normalize_or_zero();
+        if dir == Vec3::ZERO {
+            continue;
+        }
+        let basis = ray_basis(dir);
+        let head_len = (radius * 3.8).min(len * 0.4);
+        let shaft_len = (len - head_len).max(0.1);
+        out.push(AdornDraw {
+            xf: Xform { pos: xf.pos + dir * (shaft_len * 0.5), rot: basis },
+            scale: Vec3::new(shaft_len * 0.5, radius, radius),
+            shape: AdornShape::Cylinder,
+            color,
+            always_on_top: true,
+        });
+        out.push(AdornDraw {
+            xf: Xform { pos: xf.pos + dir * (shaft_len + head_len * 0.5), rot: basis },
+            scale: Vec3::new(head_len, radius * 2.2, radius * 2.2),
+            shape: AdornShape::Cone,
+            color,
+            always_on_top: true,
+        });
+    }
+    out
+            }
+
 /// Convert a Roblox `BrickColor` numeric code to display-space `[r, g, b]` in `0.0..=1.0`.
 /// Unknown codes fall back to Medium stone grey (`194`).
 pub fn brick_color_rgb(code: i32) -> [f32; 3] {
