@@ -1808,7 +1808,7 @@ impl Editor {
                 .copied()
                 .filter(|&x| {
                     let cls = self.game.doc.class_of(x).unwrap_or_default();
-                    doc::is_a(&cls, "BasePart") || cls == "Model"
+                    rustudio_core::doc::is_a(&cls, "BasePart")
                 })
                 .collect();
             let any_orient_on = orient_targets
