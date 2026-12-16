@@ -1803,7 +1803,26 @@ impl Editor {
                 actions.push(RowAction::OpenComments(r));
                 ui.close();
             }
-            item(ui, "Show Orientation Indicator", false);
+            let orient_targets: Vec<Ref> = csg_sel
+                .iter()
+                .copied()
+                .filter(|&x| {
+                    let cls = self.game.doc.class_of(x).unwrap_or_default();
+                    doc::is_a(&cls, "BasePart") || cls == "Model"
+                })
+                .collect();
+            let any_orient_on = orient_targets
+                .iter()
+                .any(|x| self.show_orientation_indicators.contains(x));
+            let orient_label = if any_orient_on {
+                "✓ Show Orientation Indicator"
+            } else {
+                "Show Orientation Indicator"
+            };
+            if item(ui, orient_label, !orient_targets.is_empty()) {
+                actions.push(RowAction::ToggleOrientationIndicator(orient_targets));
+                ui.close();
+            }
             ui.separator();
             item(ui, "Convert to Package", false);
             if touch {
