@@ -5438,6 +5438,25 @@ impl Editor {
 
         self.sync_visible_attachments();
         let selected_set = self.selection_set_shared();
+        for &r in &self.show_orientation_indicators {
+                let Some(cls) = doc.class_of(r) else { continue };
+                if doc::is_a(&cls, "BasePart") {
+                    if let Some(xf) = xform_of(doc, r) {
+                        let size = vec3_of(doc, r, "Size").unwrap_or(Vec3::splat(2.0));
+                        draws.extend(adorn::orientation_indicator_draws(xf, size));
+                    }
+                } else if cls == "Model" {
+                    if let Some(Variant::Ref(pp)) = doc.prop(r, "PrimaryPart") {
+                        if pp.is_some() {
+                            if let Some(xf) = xform_of(doc, pp) {
+                                let size = vec3_of(doc, pp, "Size").unwrap_or(Vec3::splat(2.0));
+                                draws.extend(adorn::orientation_indicator_draws(xf, size));
+                            }
+                        }
+                    }
+                }
+                                }
+
         let (draws, picks) = {
             let doc = &self.game.doc;
             let mut draws = Vec::new();
