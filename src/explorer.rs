@@ -2137,6 +2137,7 @@ enum RowAction {
     ViewBytecode(Ref),
     OpenComments(Ref),
     ToggleShowDevelopmentGui,
+    ToggleOrientationIndicator(Vec<Ref>),   
     AddonContextAction(String, Ref, Vec<Ref>),
 }
 
