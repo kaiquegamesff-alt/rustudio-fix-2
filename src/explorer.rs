@@ -2075,6 +2075,7 @@ impl Editor {
                     .invoke_explorer_context_action(&full_id, &target_id, &sel_ids);
                 self.apply_addon_doc_commands();
             }
+        RowAction::ToggleOrientationIndicator(targets) => { ... }
         }
     }
 }
