@@ -2075,7 +2075,18 @@ impl Editor {
                     .invoke_explorer_context_action(&full_id, &target_id, &sel_ids);
                 self.apply_addon_doc_commands();
             }
-        RowAction::ToggleOrientationIndicator(targets) => { ... }
+            RowAction::ToggleOrientationIndicator(targets) => {
+                let all_on = !targets.is_empty()
+                    && targets.iter().all(|r| self.show_orientation_indicators.contains(r));
+                for r in targets {
+                    if all_on {
+                        self.show_orientation_indicators.remove(&r);
+                    } else {
+                        self.show_orientation_indicators.insert(r);
+                    }
+                }
+            }
+
         }
     }
 }
