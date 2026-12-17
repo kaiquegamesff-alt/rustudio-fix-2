@@ -2000,7 +2000,7 @@ impl Editor {
 }
 
         let on_name = resp.interact_pointer_pos().is_some_and(|q| q.x < v.min.x);
-        if resp.clicked() && on_name {
+        if resp.clicked() && on_name && !reset_clicked {
             if audio_content_row {
                 if !self.props.open_rows.remove("fold:AudioContent") {
                     self.props.open_rows.insert("fold:AudioContent".to_string());
