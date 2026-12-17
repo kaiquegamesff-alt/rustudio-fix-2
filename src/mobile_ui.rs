@@ -12930,6 +12930,19 @@ impl Editor {
                                         if menu_toggle(ui, inner_w, "Show Wireframe Rendering", &mut self.show_wireframe, wf_t) {
                                             android_bridge::haptic(HapticKind::Tick);
                                         }
+                                        let mut perf_on = crate::studio_settings::flag("Studio", "Low-Spec Mode", false);
+                                        let perf_t = if perf_on { 1.0 } else { 0.0 };
+                                        if menu_toggle(ui, inner_w, "Low-Spec Mode (Restart)", &mut perf_on, perf_t) {
+                                            rustudio_render::gpu_caps::set_android_force_low_ram(perf_on);
+                                            crate::studio_settings::set(
+                                                "Studio",
+                                                "Low-Spec Mode",
+                                                crate::studio_settings::Val::Bool(perf_on),
+                                            );
+                                            crate::studio_settings::flush();
+                                            android_bridge::haptic(HapticKind::Tick);
+                                        }
+
                                         let mut bb_on = crate::studio_settings::flag("RenderSettings", "ShowBoundingBoxes", false);
                                         let bb_t = if bb_on { 1.0 } else { 0.0 };
                                         if menu_toggle(ui, inner_w, "Show Bounding Boxes", &mut bb_on, bb_t) {
