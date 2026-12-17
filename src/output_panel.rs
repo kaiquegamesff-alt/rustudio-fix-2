@@ -321,6 +321,7 @@ pub struct OutputState {
     pub messages: MessageFilter,
     pub contexts: ContextFilter,
     pub filter: String,
+    pub plugin_filter: String,
     pub show_timestamp: bool,
     pub show_context: bool,
     pub show_source: bool,
@@ -378,7 +379,7 @@ enum DisplayRow {
 
 #[derive(Default)]
 struct OutputRows {
-    filter: Option<(MessageFilter, ContextFilter, String)>,
+    filter: Option<(MessageFilter, ContextFilter, String, String)>,
     indexed: usize,
     shown: Vec<usize>,
     display: Vec<DisplayRow>,
@@ -506,6 +507,7 @@ impl Default for OutputState {
             messages: MessageFilter::All,
             contexts: ContextFilter::All,
             filter: String::new(),
+            plugin_filter: String::new(),
             show_timestamp: false,
             show_context: false,
             show_source: true,
@@ -595,7 +597,16 @@ fn wanted(st: &OutputState, filter: &str, s: &Shown, l: &LogLine) -> bool {
         ContextFilter::Client => s.context == Context::Client,
     };
     let text_ok = filter.is_empty() || l.text.to_lowercase().contains(filter);
-    kind_ok && ctx_ok && text_ok
+    let plugin_q = st.plugin_filter.trim();
+    let plugin_ok = if plugin_q.is_empty() {
+        true
+    } else {
+        let p = plugin_q.to_lowercase();
+        l.text.to_lowercase().contains(&p)
+            || s.source.as_deref().is_some_and(|src| src.to_lowercase().contains(&p))
+    };
+    kind_ok && ctx_ok && text_ok && plugin_ok
+
 }
 
 /// The line as one LayoutJob in Studio's colours (bold for warnings / errors / system).
@@ -692,6 +703,7 @@ impl OutputState {
         choices(ui, &mut self.messages, &MESSAGES);
         ui.separator();
         choices(ui, &mut self.contexts, &CONTEXTS);
+        
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, touch: bool) -> OutputAction {
