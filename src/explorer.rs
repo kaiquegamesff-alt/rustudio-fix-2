@@ -1697,6 +1697,52 @@ impl Editor {
                 actions.push(RowAction::Click(r, false, false));
             }
             let item = |ui: &mut egui::Ui, label: &str, enabled: bool| ui.add_enabled(enabled, egui::Button::new(label)).clicked();
+            let is_service = self
+                .game
+                .doc
+                .dom
+                .get_by_ref(r)
+                .is_some_and(|i| i.parent() == self.game.doc.dom.root_ref());
+            if is_service {
+                if can_paste && item(ui, "Paste Into", true) {
+                    actions.push(RowAction::Action("paste_into"));
+                    ui.close();
+            }
+            if can_paste {
+                ui.separator();
+            }
+            ui.menu_button("Insert", |ui| {
+                if item(ui, "Insert Part", true) {
+                    actions.push(RowAction::Insert("Part", r));
+                    ui.close();
+                }
+                if item(ui, "Insert Object…", true) {
+                    let at = ui.ctx().pointer_hover_pos().unwrap_or_default();
+                    actions.push(RowAction::InsertDialog(r, at));
+                    ui.close();
+                }
+                if item(ui, "Import Roblox Model", true) {
+                    actions.push(RowAction::ImportModel(r));
+                    ui.close();
+                }
+            });
+            ui.menu_button("Hierarchy", |ui| {
+                if item(ui, "Select Children", true) {
+                   actions.push(RowAction::SelectChildren(r));
+                   ui.close();
+                }
+            });
+            ui.separator();
+            if item(ui, "Help", true) {
+                let url = format!(
+                    "https://create.roblox.com/docs/reference/engine/classes/{class}"
+                );
+                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                ui.close();
+            }
+            return;
+          }
+
             if item(ui, "Cut", true) {
                 actions.push(RowAction::Action("cut"));
                 ui.close();
