@@ -223,17 +223,31 @@ fn android_low_ram_for(pointer_bits: u32, total: Option<u64>, low_memory: bool) 
     pointer_bits == 32 || low_memory || total.is_some_and(|b| b <= ANDROID_LOW_RAM_BYTES)
 }
 
-/// Apply the lowest Android texture tier on 32-bit builds and low-memory devices.
+/// Apply the lowest Android text
+static ANDROID_FORCE_LOW_RAM: AtomicBool = AtomicBool::new(false);
+
+/// Forces the low-RAM Android tier (512px shadows, 256px textures, 64/32 MiB VRAM).
+pub fn set_android_force_low_ram(on: bool) {
+    ANDROID_FORCE_LOW_RAM.store(on, Ordering::Relaxed);
+}
+
+pub fn android_force_low_ram() -> bool {
+    ANDROID_FORCE_LOW_RAM.load(Ordering::Relaxed)
+}
+
+/// Apply the low ram for all androids (independly of how much ram they have (toogle)
 pub fn android_is_low_ram() -> bool {
     #[cfg(target_os = "android")]
     {
-        android_low_ram_for(usize::BITS, android_total_ram_bytes(), rustudio_core::android_ffi::low_memory())
+        ANDROID_FORCE_LOW_RAM.load(Ordering::Relaxed)
+            || android_low_ram_for(usize::BITS, android_total_ram_bytes(), rustudio_core::android_ffi::low_memory())
     }
     #[cfg(not(target_os = "android"))]
     {
-        false
+        ANDROID_FORCE_LOW_RAM.load(Ordering::Relaxed)
     }
 }
+
 
 /// Returns `(part_texture_vram_budget, gui_vram_budget)` in bytes for an
 /// Android device given its total RAM and OS low-memory flag:
