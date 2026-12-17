@@ -1967,6 +1967,38 @@ impl Editor {
         };
         let name_color = if is_active { row_sel_fg(color) } else { color };
         Self::name_text_styled(p, r, 0.0, name, name_color, arrow, bold);
+        let mut reset_clicked = false;
+        if bold && !ro && name != "Name" {
+            if let Some(def) = doc::class_default(class, name) {
+        let div = divider_x(r);
+        let btn_rect = Rect::from_min_max(
+            Pos2::new(div - 20.0, r.min.y + 1.0),
+            Pos2::new(div - 2.0, r.max.y - 2.0),
+        );
+        let btn_resp = p.ui.interact(
+            btn_rect,
+            p.ui.id().with(("prop_reset", name)),
+            egui::Sense::click(),
+        );
+        let fg = if btn_resp.hovered() {
+            text()
+        } else {
+            read_only()
+        };
+        p.ui.painter().text(
+            btn_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "↺",
+            egui::FontId::proportional(12.0),
+            fg,
+        );
+        if btn_resp.on_hover_text("Reset to default").clicked() {
+            edits.push(Edit::Prop(name.to_string(), def));
+            reset_clicked = true;
+        }
+    }
+}
+
         let on_name = resp.interact_pointer_pos().is_some_and(|q| q.x < v.min.x);
         if resp.clicked() && on_name {
             if audio_content_row {
