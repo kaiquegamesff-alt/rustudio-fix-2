@@ -5740,9 +5740,13 @@ impl Renderer {
         {
             shadow_side = shadow_side.min(if rustudio_core::rustudio_settings::mobile_ui() { 512 } else { 1024 });
         }
-        #[cfg(any(target_os = "ios", target_os = "android"))]
+                #[cfg(target_os = "ios")]
         {
             shadow_side = shadow_side.min(1024);
+        }
+        #[cfg(target_os = "android")]
+        {
+            shadow_side = shadow_side.min(if crate::gpu_caps::android_is_low_ram() { 512 } else { 1024 });
         }
         let shadow_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("sun shadow map"),
