@@ -1148,13 +1148,16 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         let line_opts = (st.show_timestamp, st.show_context, st.show_source);
         let pixels_per_point = ui.ctx().pixels_per_point();
 
-        let same_filter = index.filter.as_ref().is_some_and(|(messages, contexts, text)| {
-            *messages == st.messages && *contexts == st.contexts && *text == st.filter
+        let same_filter = index.filter.as_ref().is_some_and(|(messages, contexts, text, plugin)| {
+            *messages == st.messages
+               && *contexts == st.contexts
+               && *text == st.filter
+               && *plugin == st.plugin_filter
         });
-        let filter_text_changed = index.filter.as_ref().is_none_or(|(_, _, text)| *text != st.filter);
-        if filter_text_changed {
-            st.filter_collapsed_groups.clear();
-        }
+        let filter_text_changed = index.filter.as_ref().is_none_or(|(_, _, text, plugin)| {
+        *text != st.filter || *plugin != st.plugin_filter
+        });
+
         let same_wrap = index.wrap_width == wrap_width
             && (wrap_width.is_none() || (index.line_opts == line_opts && index.pixels_per_point == pixels_per_point));
         let mut rebuild_display = false;
