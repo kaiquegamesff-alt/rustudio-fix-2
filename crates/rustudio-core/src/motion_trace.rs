@@ -11,9 +11,9 @@
 //! - `W t ms dt updated`: a gameplay worker step: how long it took, the
 //!   elapsed time it simulated and whether it published a new state.
 
+use crate::time::Instant;
 use std::io::Write;
 use std::sync::{LazyLock, Mutex};
-use crate::time::Instant;
 
 use glam::Vec3;
 use rbx_dom_weak::types::Variant;
@@ -28,7 +28,10 @@ struct Trace {
 static TRACE: LazyLock<Option<Mutex<Trace>>> = LazyLock::new(|| {
     let path = std::env::var_os("RUSTUDIO_MOTION_TRACE")?;
     let file = std::fs::File::create(path).ok()?;
-    Some(Mutex::new(Trace { file, start: Instant::now() }))
+    Some(Mutex::new(Trace {
+        file,
+        start: Instant::now(),
+    }))
 });
 
 fn trace() -> Option<&'static Mutex<Trace>> {
@@ -51,15 +54,29 @@ pub fn record(kind: char, rest: std::fmt::Arguments) {
 /// character while it plays): its position in `doc`.
 pub fn own_root(doc: &Document) -> Option<Vec3> {
     let ws = doc.workspace()?;
-    let Some(Variant::Ref(camera)) = doc.prop(ws, "CurrentCamera") else { return None };
-    let Some(Variant::Ref(subject)) = doc.prop(camera, "CameraSubject") else { return None };
+    let Some(Variant::Ref(camera)) = doc.prop(ws, "CurrentCamera") else {
+        return None;
+    };
+    let Some(Variant::Ref(subject)) = doc.prop(camera, "CameraSubject") else {
+        return None;
+    };
     let model = doc.dom.get_by_ref(subject)?.parent();
     root_of(doc, model)
 }
 
 /// The HumanoidRootPart of character `model`: its position in `doc`.
 pub fn root_of(doc: &Document, model: rbx_dom_weak::types::Ref) -> Option<Vec3> {
-    let root = doc.dom.get_by_ref(model)?.children().iter().copied().find(|c| doc.dom.get_by_ref(*c).is_some_and(|i| i.name == "HumanoidRootPart"))?;
+    let root = doc
+        .dom
+        .get_by_ref(model)?
+        .children()
+        .iter()
+        .copied()
+        .find(|c| {
+            doc.dom
+                .get_by_ref(*c)
+                .is_some_and(|i| i.name == "HumanoidRootPart")
+        })?;
     match doc.prop(root, "CFrame") {
         Some(Variant::CFrame(cf)) => Some(Vec3::new(cf.position.x, cf.position.y, cf.position.z)),
         _ => None,

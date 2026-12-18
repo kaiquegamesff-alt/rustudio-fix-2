@@ -682,7 +682,8 @@ impl DesktopFlyPadConfig {
         self.joystick_radius = clamp_finite(self.joystick_radius, 24.0, 96.0, 50.0, clamped);
         self.joystick_touch_pad = clamp_finite(self.joystick_touch_pad, 0.0, 120.0, 16.0, clamped);
         self.joystick_opacity = clamp_finite(self.joystick_opacity, 0.25, 1.0, 0.86, clamped);
-        self.altitude_button_size = clamp_finite(self.altitude_button_size, 24.0, 84.0, 42.0, clamped);
+        self.altitude_button_size =
+            clamp_finite(self.altitude_button_size, 24.0, 84.0, 42.0, clamped);
         self.altitude_opacity = clamp_finite(self.altitude_opacity, 0.25, 1.0, 0.86, clamped);
     }
 
@@ -770,10 +771,18 @@ impl LayoutPreset {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::DefaultErgonomic => "Single-row top tools in landscape, dynamic left stick, right altitude.",
-            Self::LeftHanded => "Swaps dynamic joystick to bottom-right and altitude buttons to bottom-left.",
-            Self::MinimalDropdowns => "Collapses tools and drawers into clean top dropdowns for maximum 3D view.",
-            Self::TabletPro => "Larger controls plus an extra quick-build action bar for big screens.",
+            Self::DefaultErgonomic => {
+                "Single-row top tools in landscape, dynamic left stick, right altitude."
+            }
+            Self::LeftHanded => {
+                "Swaps dynamic joystick to bottom-right and altitude buttons to bottom-left."
+            }
+            Self::MinimalDropdowns => {
+                "Collapses tools and drawers into clean top dropdowns for maximum 3D view."
+            }
+            Self::TabletPro => {
+                "Larger controls plus an extra quick-build action bar for big screens."
+            }
         }
     }
 
@@ -831,9 +840,15 @@ impl MobileLayoutConfig {
                         show_labels_portrait: false,
                         only_when_selected: false,
                         items: vec![
-                            MenuItem::Action { action: MobileAction::Menu },
-                            MenuItem::Action { action: MobileAction::Undo },
-                            MenuItem::Action { action: MobileAction::Redo },
+                            MenuItem::Action {
+                                action: MobileAction::Menu,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::Undo,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::Redo,
+                            },
                         ],
                     },
                     landscape: WidgetPlacement::new(AnchorH::Left, AnchorV::Top, 8.0, 6.0),
@@ -850,16 +865,34 @@ impl MobileLayoutConfig {
                         show_labels_portrait: false,
                         only_when_selected: false,
                         items: vec![
-                            MenuItem::Action { action: MobileAction::ToolSelect },
-                            MenuItem::Action { action: MobileAction::ToolMove },
-                            MenuItem::Action { action: MobileAction::ToolScale },
-                            MenuItem::Action { action: MobileAction::ToolRotate },
-                            MenuItem::Action { action: MobileAction::ToolTransform },
+                            MenuItem::Action {
+                                action: MobileAction::ToolSelect,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::ToolMove,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::ToolScale,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::ToolRotate,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::ToolTransform,
+                            },
                             MenuItem::Separator,
-                            MenuItem::Action { action: MobileAction::BoxSelect },
-                            MenuItem::Action { action: MobileAction::GridSnap },
-                            MenuItem::Action { action: MobileAction::Focus },
-                            MenuItem::Action { action: MobileAction::ToggleFlyPad },
+                            MenuItem::Action {
+                                action: MobileAction::BoxSelect,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::GridSnap,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::Focus,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::ToggleFlyPad,
+                            },
                         ],
                     },
                     // Landscape: sits right beside [Menu, Undo, Redo] on the exact same top row!
@@ -887,8 +920,12 @@ impl MobileLayoutConfig {
                         show_labels_portrait: false,
                         only_when_selected: false,
                         items: vec![
-                            MenuItem::Action { action: MobileAction::Insert },
-                            MenuItem::Action { action: MobileAction::Account },
+                            MenuItem::Action {
+                                action: MobileAction::Insert,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::Account,
+                            },
                         ],
                     },
                     landscape: WidgetPlacement::new(AnchorH::Right, AnchorV::Top, 8.0, 6.0),
@@ -905,18 +942,42 @@ impl MobileLayoutConfig {
                         show_labels_portrait: true,
                         only_when_selected: false,
                         items: vec![
-                            MenuItem::Action { action: MobileAction::DrawerExplorer },
-                            MenuItem::Action { action: MobileAction::DrawerProps },
-                            MenuItem::Action { action: MobileAction::DrawerOutput },
-                            MenuItem::Action { action: MobileAction::DrawerToolbox },
-                            MenuItem::Action { action: MobileAction::DrawerTerrain },
-                            MenuItem::Action { action: MobileAction::DrawerScripts },
-                            MenuItem::Action { action: MobileAction::DrawerBeeAnimate },
-                            MenuItem::Action { action: MobileAction::DrawerPlugins },
-                            MenuItem::Action { action: MobileAction::DrawerAssets },
-                            MenuItem::Action { action: MobileAction::DrawerAssistant },
-                            MenuItem::Action { action: MobileAction::DrawerRigs },
-                            MenuItem::Action { action: MobileAction::DrawerProfiler },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerExplorer,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerProps,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerOutput,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerToolbox,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerTerrain,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerScripts,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerBeeAnimate,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerPlugins,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerAssets,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerAssistant,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerRigs,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::DrawerProfiler,
+                            },
                         ],
                     },
                     landscape: WidgetPlacement::new(AnchorH::Right, AnchorV::Top, 8.0, 48.0),
@@ -933,10 +994,18 @@ impl MobileLayoutConfig {
                         show_labels_portrait: false,
                         only_when_selected: true,
                         items: vec![
-                            MenuItem::Action { action: MobileAction::Duplicate },
-                            MenuItem::Action { action: MobileAction::Anchor },
-                            MenuItem::Action { action: MobileAction::Lock },
-                            MenuItem::Action { action: MobileAction::Group },
+                            MenuItem::Action {
+                                action: MobileAction::Duplicate,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::Anchor,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::Lock,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::Group,
+                            },
                             MenuItem::Dropdown {
                                 id: "dd_solid".into(),
                                 label: "Solid Modeling".into(),
@@ -948,8 +1017,12 @@ impl MobileLayoutConfig {
                                     MobileAction::Separate,
                                 ],
                             },
-                            MenuItem::Action { action: MobileAction::LocalSpace },
-                            MenuItem::Action { action: MobileAction::Delete },
+                            MenuItem::Action {
+                                action: MobileAction::LocalSpace,
+                            },
+                            MenuItem::Action {
+                                action: MobileAction::Delete,
+                            },
                         ],
                     },
                     landscape: WidgetPlacement::new(AnchorH::Center, AnchorV::Bottom, 0.0, 10.0),
@@ -1055,8 +1128,12 @@ impl MobileLayoutConfig {
                             MobileAction::DrawerProfiler,
                         ],
                     },
-                    MenuItem::Action { action: MobileAction::Focus },
-                    MenuItem::Action { action: MobileAction::ToggleFlyPad },
+                    MenuItem::Action {
+                        action: MobileAction::Focus,
+                    },
+                    MenuItem::Action {
+                        action: MobileAction::ToggleFlyPad,
+                    },
                 ],
             };
         }
@@ -1090,16 +1167,32 @@ impl MobileLayoutConfig {
                 show_labels_portrait: false,
                 only_when_selected: false,
                 items: vec![
-                    MenuItem::Action { action: MobileAction::Duplicate },
-                    MenuItem::Action { action: MobileAction::Group },
-                    MenuItem::Action { action: MobileAction::Ungroup },
+                    MenuItem::Action {
+                        action: MobileAction::Duplicate,
+                    },
+                    MenuItem::Action {
+                        action: MobileAction::Group,
+                    },
+                    MenuItem::Action {
+                        action: MobileAction::Ungroup,
+                    },
                     MenuItem::Separator,
-                    MenuItem::Action { action: MobileAction::Union },
-                    MenuItem::Action { action: MobileAction::Negate },
-                    MenuItem::Action { action: MobileAction::Separate },
+                    MenuItem::Action {
+                        action: MobileAction::Union,
+                    },
+                    MenuItem::Action {
+                        action: MobileAction::Negate,
+                    },
+                    MenuItem::Action {
+                        action: MobileAction::Separate,
+                    },
                     MenuItem::Separator,
-                    MenuItem::Action { action: MobileAction::CycleSnapStep },
-                    MenuItem::Action { action: MobileAction::ToggleGrid },
+                    MenuItem::Action {
+                        action: MobileAction::CycleSnapStep,
+                    },
+                    MenuItem::Action {
+                        action: MobileAction::ToggleGrid,
+                    },
                 ],
             },
             landscape: WidgetPlacement::new(AnchorH::Left, AnchorV::Top, 12.0, 54.0),
@@ -1164,7 +1257,12 @@ impl MobileLayoutConfig {
                     let mut dd_count = 0usize;
                     items.retain_mut(|item| match item {
                         MenuItem::Action { .. } | MenuItem::Separator => true,
-                        MenuItem::Dropdown { id, label, icon, items: ditems } => {
+                        MenuItem::Dropdown {
+                            id,
+                            label,
+                            icon,
+                            items: ditems,
+                        } => {
                             dd_count += 1;
                             if dd_count > MAX_DROPDOWNS_PER_BAR {
                                 clamped += 1;
@@ -1184,7 +1282,9 @@ impl MobileLayoutConfig {
                         }
                     });
                 }
-                WidgetKind::Joystick { radius, touch_pad, .. } => {
+                WidgetKind::Joystick {
+                    radius, touch_pad, ..
+                } => {
                     *radius = clamp_finite(*radius, 36.0, 84.0, 56.0, &mut clamped);
                     *touch_pad = clamp_finite(*touch_pad, 16.0, 120.0, 91.0, &mut clamped);
                 }
@@ -1216,20 +1316,39 @@ impl MobileLayoutConfig {
 
         // Guarantee at least one visible bar contains `MobileAction::Menu` in both
         // landscape and portrait so an imported layout can never lock the user out.
-        let has_menu_land = self.widgets.iter().any(|w| {
-            w.landscape.visible && bar_contains_action(w, MobileAction::Menu)
-        });
-        let has_menu_port = self.widgets.iter().any(|w| {
-            w.portrait.visible && bar_contains_action(w, MobileAction::Menu)
-        });
+        let has_menu_land = self
+            .widgets
+            .iter()
+            .any(|w| w.landscape.visible && bar_contains_action(w, MobileAction::Menu));
+        let has_menu_port = self
+            .widgets
+            .iter()
+            .any(|w| w.portrait.visible && bar_contains_action(w, MobileAction::Menu));
         if !has_menu_land || !has_menu_port {
             if let Some(tl) = self.widget_mut("top_left") {
                 tl.landscape.visible = true;
                 tl.portrait.visible = true;
-                if let WidgetKind::Bar { items, only_when_selected, .. } = &mut tl.kind {
+                if let WidgetKind::Bar {
+                    items,
+                    only_when_selected,
+                    ..
+                } = &mut tl.kind
+                {
                     *only_when_selected = false;
-                    if !items.iter().any(|it| matches!(it, MenuItem::Action { action: MobileAction::Menu })) {
-                        items.insert(0, MenuItem::Action { action: MobileAction::Menu });
+                    if !items.iter().any(|it| {
+                        matches!(
+                            it,
+                            MenuItem::Action {
+                                action: MobileAction::Menu
+                            }
+                        )
+                    }) {
+                        items.insert(
+                            0,
+                            MenuItem::Action {
+                                action: MobileAction::Menu,
+                            },
+                        );
                     }
                 }
                 clamped += 1;
@@ -1245,8 +1364,11 @@ impl MobileLayoutConfig {
         copy.sanitize();
         let json = serde_json::to_vec(&copy).map_err(|e| format!("Serialize error: {e}"))?;
         let mut enc = DeflateEncoder::new(Vec::new(), Compression::best());
-        enc.write_all(&json).map_err(|e| format!("Compress error: {e}"))?;
-        let compressed = enc.finish().map_err(|e| format!("Compress finish error: {e}"))?;
+        enc.write_all(&json)
+            .map_err(|e| format!("Compress error: {e}"))?;
+        let compressed = enc
+            .finish()
+            .map_err(|e| format!("Compress finish error: {e}"))?;
         Ok(format!("{SHARE_PREFIX}{}", base64url_encode(&compressed)))
     }
 
@@ -1284,11 +1406,14 @@ impl MobileLayoutConfig {
             if out.len() > MAX_DECOMPRESSED_BYTES {
                 return Err("Share code exceeds maximum safe decompressed size.".into());
             }
-            String::from_utf8(out).map_err(|_| "Share code did not contain valid UTF-8.".to_string())?
+            String::from_utf8(out)
+                .map_err(|_| "Share code did not contain valid UTF-8.".to_string())?
         } else if trimmed.starts_with('{') {
             trimmed.to_string()
         } else {
-            return Err("Unrecognized format. Expected a `RSTUI1:...` share code or JSON object.".into());
+            return Err(
+                "Unrecognized format. Expected a `RSTUI1:...` share code or JSON object.".into(),
+            );
         };
 
         // Parse via serde_json::Value first so unknown actions/items from future
@@ -1329,7 +1454,9 @@ impl MobileLayoutConfig {
     }
 
     pub fn config_path() -> PathBuf {
-        crate::paths::config().join("rustudio").join("mobile_layout.json")
+        crate::paths::config()
+            .join("rustudio")
+            .join("mobile_layout.json")
     }
 
     /// Applies one-time schema migrations for persisted layouts loaded from disk/localStorage.
@@ -1340,12 +1467,17 @@ impl MobileLayoutConfig {
         // if the user's saved v1 layout doesn't already place it anywhere.
         #[cfg(not(target_arch = "wasm32"))]
         if saved_version < 2
-            && !self.widgets.iter().any(|w| bar_contains_action(w, MobileAction::DrawerPlugins))
+            && !self
+                .widgets
+                .iter()
+                .any(|w| bar_contains_action(w, MobileAction::DrawerPlugins))
         {
             if let Some(drawers) = self.widget_mut("drawers") {
                 if let WidgetKind::Bar { items, .. } = &mut drawers.kind {
                     if items.len() < MAX_ITEMS_PER_BAR {
-                        items.push(MenuItem::Action { action: MobileAction::DrawerPlugins });
+                        items.push(MenuItem::Action {
+                            action: MobileAction::DrawerPlugins,
+                        });
                         changed = true;
                     }
                 }
@@ -1378,7 +1510,14 @@ impl MobileLayoutConfig {
                     if items.len() < MAX_ITEMS_PER_BAR {
                         let insert_at = items
                             .iter()
-                            .position(|it| matches!(it, MenuItem::Action { action: MobileAction::Group }))
+                            .position(|it| {
+                                matches!(
+                                    it,
+                                    MenuItem::Action {
+                                        action: MobileAction::Group
+                                    }
+                                )
+                            })
                             .map(|i| i + 1)
                             .unwrap_or(items.len());
                         items.insert(
@@ -1406,7 +1545,14 @@ impl MobileLayoutConfig {
             if let Some(sel_bar) = self.widget_mut("selection_bar") {
                 if let WidgetKind::Bar { items, .. } = &mut sel_bar.kind {
                     let before = items.len();
-                    items.retain(|it| !matches!(it, MenuItem::Action { action: MobileAction::DrawerProps }));
+                    items.retain(|it| {
+                        !matches!(
+                            it,
+                            MenuItem::Action {
+                                action: MobileAction::DrawerProps
+                            }
+                        )
+                    });
                     if items.len() != before {
                         changed = true;
                     }
@@ -1417,17 +1563,32 @@ impl MobileLayoutConfig {
         // in the Panels Dock (and Minimal Dropdowns' Panels dropdown) on all platforms
         // including Web.
         if saved_version < 6
-            && !self.widgets.iter().any(|w| bar_contains_action(w, MobileAction::DrawerPlugins))
+            && !self
+                .widgets
+                .iter()
+                .any(|w| bar_contains_action(w, MobileAction::DrawerPlugins))
         {
             if let Some(drawers) = self.widget_mut("drawers") {
                 if let WidgetKind::Bar { items, .. } = &mut drawers.kind {
                     if items.len() < MAX_ITEMS_PER_BAR {
                         let insert_at = items
                             .iter()
-                            .position(|it| matches!(it, MenuItem::Action { action: MobileAction::DrawerScripts }))
+                            .position(|it| {
+                                matches!(
+                                    it,
+                                    MenuItem::Action {
+                                        action: MobileAction::DrawerScripts
+                                    }
+                                )
+                            })
                             .map(|i| i + 1)
                             .unwrap_or(items.len());
-                        items.insert(insert_at, MenuItem::Action { action: MobileAction::DrawerPlugins });
+                        items.insert(
+                            insert_at,
+                            MenuItem::Action {
+                                action: MobileAction::DrawerPlugins,
+                            },
+                        );
                         changed = true;
                     }
                 }
@@ -1437,7 +1598,10 @@ impl MobileLayoutConfig {
                     for it in items.iter_mut() {
                         if let MenuItem::Dropdown { items: ditems, .. } = it {
                             if !ditems.contains(&MobileAction::DrawerPlugins) {
-                                if let Some(pos) = ditems.iter().position(|a| *a == MobileAction::DrawerScripts) {
+                                if let Some(pos) = ditems
+                                    .iter()
+                                    .position(|a| *a == MobileAction::DrawerScripts)
+                                {
                                     if ditems.len() < MAX_ITEMS_PER_DROPDOWN {
                                         ditems.insert(pos + 1, MobileAction::DrawerPlugins);
                                         changed = true;
@@ -1475,13 +1639,22 @@ impl MobileLayoutConfig {
                             if items.len() >= MAX_ITEMS_PER_BAR {
                                 break;
                             }
-                            if items.iter().any(|it| matches!(it, MenuItem::Action { action: a } if a == action)) {
+                            if items.iter().any(
+                                |it| matches!(it, MenuItem::Action { action: a } if a == action),
+                            ) {
                                 continue;
                             }
                             if *action == MobileAction::DrawerAnim {
                                 let pos = items
                                     .iter()
-                                    .position(|it| matches!(it, MenuItem::Action { action: MobileAction::DrawerScripts }))
+                                    .position(|it| {
+                                        matches!(
+                                            it,
+                                            MenuItem::Action {
+                                                action: MobileAction::DrawerScripts
+                                            }
+                                        )
+                                    })
                                     .map(|i| i + 1)
                                     .unwrap_or(items.len());
                                 items.insert(pos, MenuItem::Action { action: *action });
@@ -1525,16 +1698,31 @@ impl MobileLayoutConfig {
         // v7 -> v8 upgrade: add Local / World Space toggle to the Selection Quick Bar
         // (and Minimal Dropdowns' Tools dropdown) if the saved layout doesn't already place it.
         if saved_version < 8
-            && !self.widgets.iter().any(|w| any_bar_contains_action(w, MobileAction::LocalSpace))
+            && !self
+                .widgets
+                .iter()
+                .any(|w| any_bar_contains_action(w, MobileAction::LocalSpace))
         {
             if let Some(sel_bar) = self.widget_mut("selection_bar") {
                 if let WidgetKind::Bar { items, .. } = &mut sel_bar.kind {
                     if items.len() < MAX_ITEMS_PER_BAR {
                         let insert_at = items
                             .iter()
-                            .position(|it| matches!(it, MenuItem::Action { action: MobileAction::Delete }))
+                            .position(|it| {
+                                matches!(
+                                    it,
+                                    MenuItem::Action {
+                                        action: MobileAction::Delete
+                                    }
+                                )
+                            })
                             .unwrap_or(items.len());
-                        items.insert(insert_at, MenuItem::Action { action: MobileAction::LocalSpace });
+                        items.insert(
+                            insert_at,
+                            MenuItem::Action {
+                                action: MobileAction::LocalSpace,
+                            },
+                        );
                         changed = true;
                     }
                 }
@@ -1549,7 +1737,10 @@ impl MobileLayoutConfig {
                             {
                                 let insert_at = ditems
                                     .iter()
-                                    .position(|a| *a == MobileAction::CycleSnapStep || *a == MobileAction::GridSnap)
+                                    .position(|a| {
+                                        *a == MobileAction::CycleSnapStep
+                                            || *a == MobileAction::GridSnap
+                                    })
                                     .map(|i| i + 1)
                                     .unwrap_or(ditems.len());
                                 ditems.insert(insert_at, MobileAction::LocalSpace);
@@ -1573,7 +1764,12 @@ impl MobileLayoutConfig {
                         let insert_at = items
                             .iter()
                             .position(|it| {
-                                matches!(it, MenuItem::Action { action: MobileAction::DrawerAnim })
+                                matches!(
+                                    it,
+                                    MenuItem::Action {
+                                        action: MobileAction::DrawerAnim
+                                    }
+                                )
                             })
                             .map(|i| i + 1)
                             .unwrap_or(items.len());
@@ -1615,18 +1811,33 @@ impl MobileLayoutConfig {
             for w in &mut self.widgets {
                 if let WidgetKind::Bar { items, .. } = &mut w.kind {
                     let has_bee = items.iter().any(|it| {
-                        matches!(it, MenuItem::Action { action: MobileAction::DrawerBeeAnimate })
+                        matches!(
+                            it,
+                            MenuItem::Action {
+                                action: MobileAction::DrawerBeeAnimate
+                            }
+                        )
                     });
                     if has_bee {
                         let before = items.len();
                         items.retain(|it| {
-                            !matches!(it, MenuItem::Action { action: MobileAction::DrawerAnim })
+                            !matches!(
+                                it,
+                                MenuItem::Action {
+                                    action: MobileAction::DrawerAnim
+                                }
+                            )
                         });
                         if items.len() != before {
                             changed = true;
                         }
                     } else if let Some(pos) = items.iter().position(|it| {
-                        matches!(it, MenuItem::Action { action: MobileAction::DrawerAnim })
+                        matches!(
+                            it,
+                            MenuItem::Action {
+                                action: MobileAction::DrawerAnim
+                            }
+                        )
                     }) {
                         items[pos] = MenuItem::Action {
                             action: MobileAction::DrawerBeeAnimate,
@@ -1697,7 +1908,10 @@ fn any_bar_contains_action(w: &HudWidget, target: MobileAction) -> bool {
 }
 
 fn bar_contains_action(w: &HudWidget, target: MobileAction) -> bool {
-    let WidgetKind::Bar { only_when_selected, .. } = &w.kind else {
+    let WidgetKind::Bar {
+        only_when_selected, ..
+    } = &w.kind
+    else {
         return false;
     };
     if *only_when_selected {
@@ -1788,7 +2002,8 @@ fn strip_unknown_actions_in_value(root: &mut serde_json::Value) -> usize {
                 "dropdown" => {
                     if let Some(ditems) = item.get_mut("items").and_then(|a| a.as_array_mut()) {
                         let before = ditems.len();
-                        ditems.retain(|a| serde_json::from_value::<MobileAction>(a.clone()).is_ok());
+                        ditems
+                            .retain(|a| serde_json::from_value::<MobileAction>(a.clone()).is_ok());
                         skipped += before - ditems.len();
                     }
                     true
@@ -1901,10 +2116,17 @@ mod tests {
         assert!(MobileLayoutConfig::decode_import(&huge).is_err());
 
         // 2. Zip bomb (highly compressible >128KiB payload) rejected.
-        let bomb_json = format!("{{\"pad\":\"{}\"}}", "a".repeat(MAX_DECOMPRESSED_BYTES + 2048));
+        let bomb_json = format!(
+            "{{\"pad\":\"{}\"}}",
+            "a".repeat(MAX_DECOMPRESSED_BYTES + 2048)
+        );
         let mut enc = DeflateEncoder::new(Vec::new(), Compression::best());
         enc.write_all(bomb_json.as_bytes()).unwrap();
-        let bomb_code = format!("{}{}", SHARE_PREFIX, base64url_encode(&enc.finish().unwrap()));
+        let bomb_code = format!(
+            "{}{}",
+            SHARE_PREFIX,
+            base64url_encode(&enc.finish().unwrap())
+        );
         assert!(MobileLayoutConfig::decode_import(&bomb_code).is_err());
 
         // 3. Unknown future actions stripped gracefully; Menu escape hatch restored; bounds clamped.
@@ -1953,7 +2175,9 @@ mod tests {
         let mut legacy = cfg.clone();
         if let Some(sb) = legacy.widget_mut("selection_bar") {
             if let WidgetKind::Bar { items, .. } = &mut sb.kind {
-                items.push(MenuItem::Action { action: MobileAction::DrawerProps });
+                items.push(MenuItem::Action {
+                    action: MobileAction::DrawerProps,
+                });
             }
         }
         assert!(legacy.migrate_saved(4));
@@ -1965,24 +2189,50 @@ mod tests {
     fn row2_drawers_sit_after_scripts_and_migrate_v5_v6() {
         let cfg = MobileLayoutConfig::default_ergonomic();
         let drawers = cfg.widget("drawers").expect("drawers");
-        let WidgetKind::Bar { items, .. } = &drawers.kind else { panic!("expected bar") };
+        let WidgetKind::Bar { items, .. } = &drawers.kind else {
+            panic!("expected bar")
+        };
         let scripts_i = items
             .iter()
-            .position(|it| matches!(it, MenuItem::Action { action: MobileAction::DrawerScripts }))
+            .position(|it| {
+                matches!(
+                    it,
+                    MenuItem::Action {
+                        action: MobileAction::DrawerScripts
+                    }
+                )
+            })
             .expect("scripts");
         assert!(
-            !items
-                .iter()
-                .any(|it| matches!(it, MenuItem::Action { action: MobileAction::DrawerAnim })),
+            !items.iter().any(|it| matches!(
+                it,
+                MenuItem::Action {
+                    action: MobileAction::DrawerAnim
+                }
+            )),
             "legacy DrawerAnim should be hidden from default quick-access Panels Dock"
         );
         let bee_i = items
             .iter()
-            .position(|it| matches!(it, MenuItem::Action { action: MobileAction::DrawerBeeAnimate }))
+            .position(|it| {
+                matches!(
+                    it,
+                    MenuItem::Action {
+                        action: MobileAction::DrawerBeeAnimate
+                    }
+                )
+            })
             .expect("bee_animate");
         let plugins_i = items
             .iter()
-            .position(|it| matches!(it, MenuItem::Action { action: MobileAction::DrawerPlugins }))
+            .position(|it| {
+                matches!(
+                    it,
+                    MenuItem::Action {
+                        action: MobileAction::DrawerPlugins
+                    }
+                )
+            })
             .expect("plugins");
         assert_eq!(bee_i, scripts_i + 1);
         assert_eq!(plugins_i, bee_i + 1);
@@ -2003,7 +2253,10 @@ mod tests {
             MobileAction::DrawerRigs,
             MobileAction::DrawerProfiler,
         ] {
-            assert!(min.widgets.iter().any(|w| bar_contains_action(w, act)), "minimal missing {act:?}");
+            assert!(
+                min.widgets.iter().any(|w| bar_contains_action(w, act)),
+                "minimal missing {act:?}"
+            );
         }
 
         // Simulate a v6 layout that only had the original 7 drawers (up to Plugins).
@@ -2048,9 +2301,21 @@ mod tests {
             if let WidgetKind::Bar { items, .. } = &mut d.kind {
                 let pos = items
                     .iter()
-                    .position(|it| matches!(it, MenuItem::Action { action: MobileAction::DrawerBeeAnimate }))
+                    .position(|it| {
+                        matches!(
+                            it,
+                            MenuItem::Action {
+                                action: MobileAction::DrawerBeeAnimate
+                            }
+                        )
+                    })
                     .unwrap();
-                items.insert(pos, MenuItem::Action { action: MobileAction::DrawerAnim });
+                items.insert(
+                    pos,
+                    MenuItem::Action {
+                        action: MobileAction::DrawerAnim,
+                    },
+                );
             }
         }
         assert!(v9.migrate_saved(9));
@@ -2061,11 +2326,16 @@ mod tests {
         // If a v10 user manually re-adds DrawerAnim via HUD Customizer, migration stays a no-op.
         if let Some(d) = v9.widget_mut("drawers") {
             if let WidgetKind::Bar { items, .. } = &mut d.kind {
-                items.push(MenuItem::Action { action: MobileAction::DrawerAnim });
+                items.push(MenuItem::Action {
+                    action: MobileAction::DrawerAnim,
+                });
             }
         }
         assert!(!v9.migrate_saved(10));
-        assert!(bar_contains_action(v9.widget("drawers").unwrap(), MobileAction::DrawerAnim));
+        assert!(bar_contains_action(
+            v9.widget("drawers").unwrap(),
+            MobileAction::DrawerAnim
+        ));
     }
 
     #[test]
@@ -2075,12 +2345,22 @@ mod tests {
         assert!(any_bar_contains_action(sel, MobileAction::LocalSpace));
 
         let min = MobileLayoutConfig::preset_minimal_dropdowns();
-        assert!(min.widgets.iter().any(|w| any_bar_contains_action(w, MobileAction::LocalSpace)));
+        assert!(min
+            .widgets
+            .iter()
+            .any(|w| any_bar_contains_action(w, MobileAction::LocalSpace)));
 
         let mut legacy = cfg.clone();
         if let Some(sb) = legacy.widget_mut("selection_bar") {
             if let WidgetKind::Bar { items, .. } = &mut sb.kind {
-                items.retain(|it| !matches!(it, MenuItem::Action { action: MobileAction::LocalSpace }));
+                items.retain(|it| {
+                    !matches!(
+                        it,
+                        MenuItem::Action {
+                            action: MobileAction::LocalSpace
+                        }
+                    )
+                });
             }
         }
         assert!(legacy.migrate_saved(7));

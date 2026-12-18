@@ -15,8 +15,8 @@ use rbx_dom_weak::ustr;
 use rustudio_core::collision_groups::{DEFAULT, MAX_GROUPS, MAX_NAME_LEN};
 use rustudio_core::doc;
 
-use crate::runtime::*;
 use crate::runtime::ext::{cast_bytes_param, cast_type_name};
+use crate::runtime::*;
 
 use super::util::{none, one};
 
@@ -30,7 +30,10 @@ impl Registry {
     fn new() -> Self {
         let mut names: [Option<Vec<u8>>; MAX_GROUPS] = std::array::from_fn(|_| None);
         names[0] = Some(DEFAULT.as_bytes().to_vec());
-        Self { names, masks: [u32::MAX; MAX_GROUPS] }
+        Self {
+            names,
+            masks: [u32::MAX; MAX_GROUPS],
+        }
     }
 
     fn id(&self, name: &[u8]) -> Option<usize> {
@@ -42,7 +45,11 @@ impl Registry {
     }
 
     fn add(&mut self, name: &[u8]) -> usize {
-        let id = self.names.iter().position(Option::is_none).expect("free collision group slot");
+        let id = self
+            .names
+            .iter()
+            .position(Option::is_none)
+            .expect("free collision group slot");
         self.names[id] = Some(name.to_vec());
         self.masks[id] = u32::MAX;
         id
@@ -131,7 +138,9 @@ impl Registry {
     /// registered groups and masks.
     fn sync_to_core(&self, lua: &Lua) -> mlua::Result<()> {
         let shared = world(lua)?.groups.clone();
-        let mut cg = shared.lock().map_err(|_| rt_err("collision groups poisoned"))?;
+        let mut cg = shared
+            .lock()
+            .map_err(|_| rt_err("collision groups poisoned"))?;
         let buf = self.encode_data();
         cg.load_data(&buf);
         Ok(())
@@ -141,7 +150,9 @@ impl Registry {
     /// `Workspace.CollisionGroupData` is preserved.
     fn from_core(lua: &Lua) -> mlua::Result<Self> {
         let shared = world(lua)?.groups.clone();
-        let cg = shared.lock().map_err(|_| rt_err("collision groups poisoned"))?;
+        let cg = shared
+            .lock()
+            .map_err(|_| rt_err("collision groups poisoned"))?;
         Ok(Self::from_cg(&cg))
     }
 }
@@ -188,7 +199,9 @@ const WARN_SET_PART: u8 = 4;
 const OWN_GROUPS_UNUSED: &str = "UseWorkspaceCollisionGroups is true, so this WorldModel's own collision groups are not the ones used for its simulation. If you meant to access or change the simulated groups, set UseWorkspaceCollisionGroups to false or edit them on the Workspace.";
 
 fn warn_once(lua: &Lua, bit: u8, method: &str, replacement: &str) -> mlua::Result<()> {
-    let mut st = lua.app_data_mut::<GroupState>().ok_or_else(|| rt_err("world group state missing"))?;
+    let mut st = lua
+        .app_data_mut::<GroupState>()
+        .ok_or_else(|| rt_err("world group state missing"))?;
     if st.warned_deprecated & bit != 0 {
         return Ok(());
     }
@@ -199,7 +212,9 @@ fn warn_once(lua: &Lua, bit: u8, method: &str, replacement: &str) -> mlua::Resul
     } else {
         format!("{method} is deprecated, please use {replacement} instead. More info: https://devforum.roblox.com/t/updates-to-collision-groups/1990215")
     };
-    world(lua)?.output.push((rustudio_core::log::Level::Warn, msg));
+    world(lua)?
+        .output
+        .push((rustudio_core::log::Level::Warn, msg));
     Ok(())
 }
 
@@ -210,14 +225,19 @@ fn warn_unused_world_groups(lua: &Lua, owner: Owner) -> mlua::Result<()> {
     let full = {
         let w = world(lua)?;
         let d = w.d();
-        if !matches!(d.prop(id, "UseWorkspaceCollisionGroups"), Some(Variant::Bool(true))) {
+        if !matches!(
+            d.prop(id, "UseWorkspaceCollisionGroups"),
+            Some(Variant::Bool(true))
+        ) {
             return Ok(());
         }
         let root = d.dom.root_ref();
         let mut names = Vec::new();
         let mut cur = id;
         while cur.is_some() && cur != root {
-            let Some(inst) = d.dom.get_by_ref(cur) else { break };
+            let Some(inst) = d.dom.get_by_ref(cur) else {
+                break;
+            };
             names.push(inst.name.clone());
             cur = inst.parent();
         }
@@ -225,7 +245,9 @@ fn warn_unused_world_groups(lua: &Lua, owner: Owner) -> mlua::Result<()> {
         names.join(".")
     };
     {
-        let mut st = lua.app_data_mut::<GroupState>().ok_or_else(|| rt_err("world group state missing"))?;
+        let mut st = lua
+            .app_data_mut::<GroupState>()
+            .ok_or_else(|| rt_err("world group state missing"))?;
         if !st.warned_models.insert(id) {
             return Ok(());
         }
@@ -249,7 +271,9 @@ fn world_at(d: &rustudio_core::doc::Document, node: Ref) -> Option<Owner> {
         }
         let i = d.dom.get_by_ref(at)?;
         if i.class == "WorldModel" {
-            return d.is_ancestor(d.dom.root_ref(), at).then_some(Owner::Model(at));
+            return d
+                .is_ancestor(d.dom.root_ref(), at)
+                .then_some(Owner::Model(at));
         }
         if doc::is_a(&i.class, "WorldRoot") {
             return None;
@@ -263,7 +287,14 @@ fn world_at(d: &rustudio_core::doc::Document, node: Ref) -> Option<Owner> {
 /// UseWorkspaceCollisionGroups true uses the DataModel's.
 fn used(d: &rustudio_core::doc::Document, world: Owner) -> Owner {
     match world {
-        Owner::Model(m) if matches!(d.prop(m, "UseWorkspaceCollisionGroups"), Some(Variant::Bool(true))) => Owner::Shared,
+        Owner::Model(m)
+            if matches!(
+                d.prop(m, "UseWorkspaceCollisionGroups"),
+                Some(Variant::Bool(true))
+            ) =>
+        {
+            Owner::Shared
+        }
         world => world,
     }
 }
@@ -290,7 +321,8 @@ fn resolve(lua: &Lua, registry: Owner, part: Ref, quiet: bool) -> mlua::Result<(
     if quiet {
         // (no mark: the marks are what fire Changed)
         if let Some(inst) = w.dm().dom.get_by_ref_mut(part) {
-            inst.properties.insert(ustr("CollisionGroupId"), Variant::Int32(id));
+            inst.properties
+                .insert(ustr("CollisionGroupId"), Variant::Int32(id));
         }
         if w.side == Side::Server && w.has_peer {
             w.record(RepOp::Prop(part, "CollisionGroupId".into()));
@@ -315,7 +347,10 @@ pub fn part_collision_group_id(lua: &Lua, part: Ref) -> mlua::Result<i32> {
             Some(Variant::Int32(n)) => Some(n),
             _ => None,
         };
-        let parent = d.dom.get_by_ref(part).map_or_else(Ref::none, |i| i.parent());
+        let parent = d
+            .dom
+            .get_by_ref(part)
+            .map_or_else(Ref::none, |i| i.parent());
         (stored, world_at(d, parent).map(|wd| used(d, wd)))
     };
     match (stored, registry) {
@@ -330,7 +365,10 @@ pub fn name_written(lua: &Lua, part: Ref) -> mlua::Result<()> {
     let registry = {
         let w = world(lua)?;
         let d = w.d();
-        let parent = d.dom.get_by_ref(part).map_or_else(Ref::none, |i| i.parent());
+        let parent = d
+            .dom
+            .get_by_ref(part)
+            .map_or_else(Ref::none, |i| i.parent());
         world_at(d, parent).map(|wd| used(d, wd))
     };
     match registry {
@@ -343,9 +381,15 @@ pub fn name_written(lua: &Lua, part: Ref) -> mlua::Result<()> {
 /// descendants but those in a WorldModel below it, in GetDescendants' order.
 fn parts_of(d: &rustudio_core::doc::Document, model: Ref) -> Vec<Ref> {
     let mut parts = Vec::new();
-    let mut stack: Vec<Ref> = d.dom.get_by_ref(model).map(|i| i.children().iter().rev().copied().collect()).unwrap_or_default();
+    let mut stack: Vec<Ref> = d
+        .dom
+        .get_by_ref(model)
+        .map(|i| i.children().iter().rev().copied().collect())
+        .unwrap_or_default();
     while let Some(node) = stack.pop() {
-        let Some(i) = d.dom.get_by_ref(node) else { continue };
+        let Some(i) = d.dom.get_by_ref(node) else {
+            continue;
+        };
         if doc::is_a(&i.class, "BasePart") {
             parts.push(node);
         } else if i.class == "WorldModel" {
@@ -362,11 +406,19 @@ fn parts_of(d: &rustudio_core::doc::Document, model: Ref) -> Vec<Ref> {
 /// Changed, then, under a WorldModel using the Workspace's groups, from those
 /// quietly; one moved within its world keeps its id (REE services/physics.rs
 /// hierarchy hook, world_model_group_corners "p-world-in-true").
-pub fn parts_moved(lua: &Lua, r: Ref, old: Ref, new_parent: Ref, moved: &[Ref]) -> mlua::Result<()> {
+pub fn parts_moved(
+    lua: &Lua,
+    r: Ref,
+    old: Ref,
+    new_parent: Ref,
+    moved: &[Ref],
+) -> mlua::Result<()> {
     let todo: Vec<(Ref, Owner, bool)> = {
         let w = world(lua)?;
         let d = w.d();
-        let has_part = std::iter::once(r).chain(moved.iter().copied()).any(|p| d.class_of(p).is_some_and(|c| doc::is_a(&c, "BasePart")));
+        let has_part = std::iter::once(r)
+            .chain(moved.iter().copied())
+            .any(|p| d.class_of(p).is_some_and(|c| doc::is_a(&c, "BasePart")));
         if !has_part {
             return Ok(());
         }
@@ -388,17 +440,30 @@ pub fn parts_moved(lua: &Lua, r: Ref, old: Ref, new_parent: Ref, moved: &[Ref]) 
         let mut todo = Vec::new();
         let mut stack: Vec<(Ref, Option<Ref>)> = vec![(r, None)];
         while let Some((node, inner)) = stack.pop() {
-            let Some(i) = d.dom.get_by_ref(node) else { continue };
+            let Some(i) = d.dom.get_by_ref(node) else {
+                continue;
+            };
             if doc::is_a(&i.class, "BasePart") {
                 let (was, is) = match inner {
-                    Some(m) => (inside_before.then_some(Owner::Model(m)), Some(Owner::Model(m))),
+                    Some(m) => (
+                        inside_before.then_some(Owner::Model(m)),
+                        Some(Owner::Model(m)),
+                    ),
                     None => (before, after),
                 };
                 if let Some(is) = is.filter(|&is| was != Some(is)) {
-                    todo.push((node, is, used(d, is) == Owner::Shared && is != Owner::Shared));
+                    todo.push((
+                        node,
+                        is,
+                        used(d, is) == Owner::Shared && is != Owner::Shared,
+                    ));
                 }
             }
-            let inner = if i.class == "WorldModel" { Some(node) } else { inner };
+            let inner = if i.class == "WorldModel" {
+                Some(node)
+            } else {
+                inner
+            };
             stack.extend(i.children().iter().rev().map(|&c| (c, inner)));
         }
         todo
@@ -420,7 +485,9 @@ pub fn use_workspace_changed(lua: &Lua, model: Ref) -> mlua::Result<()> {
     let (registry, parts) = {
         let w = world(lua)?;
         let d = w.d();
-        if d.class_of(model).is_none_or(|c| c != "WorldModel") || !d.is_ancestor(d.dom.root_ref(), model) {
+        if d.class_of(model).is_none_or(|c| c != "WorldModel")
+            || !d.is_ancestor(d.dom.root_ref(), model)
+        {
             return Ok(());
         }
         (used(d, Owner::Model(model)), parts_of(d, model))
@@ -449,9 +516,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 }
 
 pub fn on_enter(lua: &Lua) {
-    let cur_root = lua
-        .app_data_ref::<World>()
-        .map(|w| w.d().dom.root_ref());
+    let cur_root = lua.app_data_ref::<World>().map(|w| w.d().dom.root_ref());
     if let Some(mut st) = lua.app_data_mut::<GroupState>() {
         if st.last_root != cur_root {
             st.last_root = cur_root;
@@ -476,11 +541,19 @@ fn renumber_parts(lua: &Lua, owner: Owner) -> mlua::Result<()> {
         let d = w.d();
         match owner {
             Owner::Shared => {
-                let Some(ws) = d.workspace() else { return Ok(()) };
+                let Some(ws) = d.workspace() else {
+                    return Ok(());
+                };
                 let mut parts = Vec::new();
-                let mut stack: Vec<Ref> = d.dom.get_by_ref(ws).map(|i| i.children().iter().rev().copied().collect()).unwrap_or_default();
+                let mut stack: Vec<Ref> = d
+                    .dom
+                    .get_by_ref(ws)
+                    .map(|i| i.children().iter().rev().copied().collect())
+                    .unwrap_or_default();
                 while let Some(node) = stack.pop() {
-                    let Some(i) = d.dom.get_by_ref(node) else { continue };
+                    let Some(i) = d.dom.get_by_ref(node) else {
+                        continue;
+                    };
                     if doc::is_a(&i.class, "BasePart") {
                         parts.push(node);
                     } else if doc::is_a(&i.class, "WorldRoot") {
@@ -509,7 +582,10 @@ fn ensure_shared(lua: &Lua) -> mlua::Result<()> {
     // tools/parity/expected/loopback/collision_groups.txt "client: late 3")
     let (client, version) = {
         let w = world(lua)?;
-        (w.side == Side::Client, w.groups.lock().map_or(0, |g| g.version))
+        (
+            w.side == Side::Client,
+            w.groups.lock().map_or(0, |g| g.version),
+        )
     };
     let need = lua
         .app_data_ref::<GroupState>()
@@ -528,44 +604,57 @@ fn read_reg<R>(lua: &Lua, owner: Owner, f: impl FnOnce(&Registry) -> R) -> mlua:
     match owner {
         Owner::Shared => {
             ensure_shared(lua)?;
-            let st = lua.app_data_ref::<GroupState>().ok_or_else(|| rt_err("world group state missing"))?;
+            let st = lua
+                .app_data_ref::<GroupState>()
+                .ok_or_else(|| rt_err("world group state missing"))?;
             Ok(f(st.shared.as_ref().unwrap_or(&st.default_reg)))
         }
         Owner::Model(id) => {
             // If replicated CollisionGroupData exists on the WorldModel (e.g. client side), decode it.
-            let dom_bytes: Option<Vec<u8>> = world(lua).ok().and_then(|w| {
-                match w.d().prop(id, "CollisionGroupData") {
-                    Some(Variant::BinaryString(b)) if !AsRef::<[u8]>::as_ref(&b).is_empty() => {
-                        Some(AsRef::<[u8]>::as_ref(&b).to_vec())
-                    }
-                    _ => None,
-                }
-            });
+            let dom_bytes: Option<Vec<u8>> =
+                world(lua)
+                    .ok()
+                    .and_then(|w| match w.d().prop(id, "CollisionGroupData") {
+                        Some(Variant::BinaryString(b)) if !AsRef::<[u8]>::as_ref(&b).is_empty() => {
+                            Some(AsRef::<[u8]>::as_ref(&b).to_vec())
+                        }
+                        _ => None,
+                    });
             if let Some(bytes) = dom_bytes {
                 if let Some(decoded) = Registry::decode_data(&bytes) {
                     return Ok(f(&decoded));
                 }
             }
-            let st = lua.app_data_ref::<GroupState>().ok_or_else(|| rt_err("world group state missing"))?;
+            let st = lua
+                .app_data_ref::<GroupState>()
+                .ok_or_else(|| rt_err("world group state missing"))?;
             Ok(f(st.models.get(&id).unwrap_or(&st.default_reg)))
         }
     }
 }
 
-fn write_reg<R>(lua: &Lua, owner: Owner, f: impl FnOnce(&mut Registry) -> mlua::Result<R>) -> mlua::Result<R> {
+fn write_reg<R>(
+    lua: &Lua,
+    owner: Owner,
+    f: impl FnOnce(&mut Registry) -> mlua::Result<R>,
+) -> mlua::Result<R> {
     if owner == Owner::Shared {
         ensure_shared(lua)?;
     }
     let seed_model = match owner {
         Owner::Model(id) => {
-            let missing = lua.app_data_ref::<GroupState>().is_some_and(|s| !s.models.contains_key(&id));
+            let missing = lua
+                .app_data_ref::<GroupState>()
+                .is_some_and(|s| !s.models.contains_key(&id));
             if missing {
-                world(lua).ok().and_then(|w| match w.d().prop(id, "CollisionGroupData") {
-                    Some(Variant::BinaryString(b)) if !AsRef::<[u8]>::as_ref(&b).is_empty() => {
-                        Registry::decode_data(AsRef::<[u8]>::as_ref(&b))
-                    }
-                    _ => None,
-                })
+                world(lua)
+                    .ok()
+                    .and_then(|w| match w.d().prop(id, "CollisionGroupData") {
+                        Some(Variant::BinaryString(b)) if !AsRef::<[u8]>::as_ref(&b).is_empty() => {
+                            Registry::decode_data(AsRef::<[u8]>::as_ref(&b))
+                        }
+                        _ => None,
+                    })
             } else {
                 None
             }
@@ -573,21 +662,28 @@ fn write_reg<R>(lua: &Lua, owner: Owner, f: impl FnOnce(&mut Registry) -> mlua::
         Owner::Shared => None,
     };
     let (res, sync_shared, model_bytes) = {
-        let mut st = lua.app_data_mut::<GroupState>().ok_or_else(|| rt_err("world group state missing"))?;
+        let mut st = lua
+            .app_data_mut::<GroupState>()
+            .ok_or_else(|| rt_err("world group state missing"))?;
         match owner {
             Owner::Shared => {
                 let reg = st.shared.get_or_insert_with(Registry::new);
                 (f(reg)?, true, None)
             }
             Owner::Model(id) => {
-                let reg = st.models.entry(id).or_insert_with(|| seed_model.unwrap_or_else(Registry::new));
+                let reg = st
+                    .models
+                    .entry(id)
+                    .or_insert_with(|| seed_model.unwrap_or_else(Registry::new));
                 let out = f(reg)?;
                 (out, false, Some((id, reg.encode_data())))
             }
         }
     };
     if sync_shared {
-        let reg_clone = lua.app_data_ref::<GroupState>().and_then(|s| s.shared.clone());
+        let reg_clone = lua
+            .app_data_ref::<GroupState>()
+            .and_then(|s| s.shared.clone());
         if let Some(r) = reg_clone {
             r.sync_to_core(lua)?;
         }
@@ -595,7 +691,10 @@ fn write_reg<R>(lua: &Lua, owner: Owner, f: impl FnOnce(&mut Registry) -> mlua::
     if let Some((id, bytes)) = model_bytes {
         let mut w = world(lua)?;
         if let Some(inst) = w.dm().dom.get_by_ref_mut(id) {
-            inst.properties.insert(ustr("CollisionGroupData"), Variant::BinaryString(bytes.into()));
+            inst.properties.insert(
+                ustr("CollisionGroupData"),
+                Variant::BinaryString(bytes.into()),
+            );
         }
         w.dm().mark_prop(id, ustr("CollisionGroupData"));
         w.record(RepOp::Prop(id, "CollisionGroupData".into()));
@@ -647,7 +746,10 @@ fn bool_arg(args: &MultiValue, index: usize) -> mlua::Result<bool> {
         Value::Integer(n) => Ok(*n != 0),
         Value::String(s) if s.as_bytes().eq_ignore_ascii_case(b"true") => Ok(true),
         Value::String(s) if s.as_bytes().eq_ignore_ascii_case(b"false") => Ok(false),
-        other => Err(rt_err(format!("Unable to cast {} to bool", cast_type_name(other)))),
+        other => Err(rt_err(format!(
+            "Unable to cast {} to bool",
+            cast_type_name(other)
+        ))),
     }
 }
 
@@ -662,10 +764,17 @@ fn id_arg(lua: &Lua, args: &MultiValue, index: usize) -> mlua::Result<Option<usi
             Some(n) => n,
             None => return Err(rt_err("Unable to cast string to int")),
         },
-        other => return Err(rt_err(format!("Unable to cast {} to int", cast_type_name(other)))),
+        other => {
+            return Err(rt_err(format!(
+                "Unable to cast {} to int",
+                cast_type_name(other)
+            )))
+        }
     };
     let rounded = number.round();
-    Ok((0.0..MAX_GROUPS as f64).contains(&rounded).then_some(rounded as usize))
+    Ok((0.0..MAX_GROUPS as f64)
+        .contains(&rounded)
+        .then_some(rounded as usize))
 }
 
 fn instance_arg(args: &MultiValue, index: usize) -> mlua::Result<Option<Ref>> {
@@ -685,13 +794,21 @@ fn check_name(name: &[u8]) -> mlua::Result<()> {
     } else if name == DEFAULT.as_bytes() {
         Err(rt_err("Can not use/change the Default collision group."))
     } else if name.len() > MAX_NAME_LEN {
-        Err(rt_err(format!("Collision group name length cannot exceed {MAX_NAME_LEN} chars")))
+        Err(rt_err(format!(
+            "Collision group name length cannot exceed {MAX_NAME_LEN} chars"
+        )))
     } else {
         Ok(())
     }
 }
 
-pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    class: &str,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let is_ps = class == "PhysicsService";
     let is_wr = doc::is_a(class, "WorldRoot");
     if !is_ps && !is_wr {
@@ -708,11 +825,9 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
             let t = read_reg(lua, owner, |r| r.list(lua, false))??;
             one(Value::Table(t))
         })(),
-        "GetCollisionGroups" if is_ps => {
-            read_reg(lua, Owner::Shared, |r| r.list(lua, true))
-                .and_then(|res| res)
-                .and_then(|t| one(Value::Table(t)))
-        }
+        "GetCollisionGroups" if is_ps => read_reg(lua, Owner::Shared, |r| r.list(lua, true))
+            .and_then(|res| res)
+            .and_then(|t| one(Value::Table(t))),
         "IsCollisionGroupRegistered" => (|| {
             let group = name_arg(lua, args, 1)?;
             let owner = owner_of(class, this);
@@ -744,7 +859,9 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
             let Some(id) = id_arg(lua, args, 1)? else {
                 return Err(rt_err("The Collision group Id must be between 0 and 32"));
             };
-            let bytes = read_reg(lua, Owner::Shared, |r| r.names[id].clone().unwrap_or_default())?;
+            let bytes = read_reg(lua, Owner::Shared, |r| {
+                r.names[id].clone().unwrap_or_default()
+            })?;
             one(Value::String(lua.create_string(&bytes)?))
         })(),
         "RegisterCollisionGroup" => (|| {
@@ -755,7 +872,9 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
             check_name(&group)?;
             let added = write_reg(lua, owner, |r| {
                 if r.full() {
-                    return Err(rt_err("Cannot register more than 32 collision groups in this world."));
+                    return Err(rt_err(
+                        "Cannot register more than 32 collision groups in this world.",
+                    ));
                 }
                 if r.id(&group).is_none() {
                     r.add(&group);
@@ -770,7 +889,12 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
             none()
         })(),
         "CreateCollisionGroup" if is_ps => (|| {
-            warn_once(lua, WARN_CREATE, "CreateCollisionGroup", "RegisterCollisionGroup")?;
+            warn_once(
+                lua,
+                WARN_CREATE,
+                "CreateCollisionGroup",
+                "RegisterCollisionGroup",
+            )?;
             let group = name_arg(lua, args, 1)?;
             check_name(&group)?;
             check_server_only(lua, Owner::Shared)?;
@@ -779,7 +903,9 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
                     return Err(rt_err("Cannot register more than 32 collision groups."));
                 }
                 if r.id(&group).is_some() {
-                    return Err(rt_err("Could not register collision group, the name already exists."));
+                    return Err(rt_err(
+                        "Could not register collision group, the name already exists.",
+                    ));
                 }
                 Ok(r.add(&group))
             })?;
@@ -854,22 +980,29 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
             if is_ps {
                 let a_str = lua.create_string(&first)?;
                 let b_str = lua.create_string(&second)?;
-                world(lua)?.fire(this, "CollisionGroupCollidableChanged", vec![
-                    Value::String(a_str),
-                    Value::String(b_str),
-                    Value::Boolean(on),
-                ]);
+                world(lua)?.fire(
+                    this,
+                    "CollisionGroupCollidableChanged",
+                    vec![
+                        Value::String(a_str),
+                        Value::String(b_str),
+                        Value::Boolean(on),
+                    ],
+                );
             }
             none()
-
         })(),
         "CollisionGroupContainsPart" if is_ps => (|| {
             let part = instance_arg(args, 2)?;
             let group = name_arg(lua, args, 1)?;
             let w = world(lua)?;
             let d = w.d();
-            let Some(part) = part.filter(|&p| d.class_of(p).is_some_and(|c| doc::is_a(&c, "BasePart"))) else {
-                return Err(rt_err("Parameter 2 must be BasePart in CollisionGroupContainsPart."));
+            let Some(part) =
+                part.filter(|&p| d.class_of(p).is_some_and(|c| doc::is_a(&c, "BasePart")))
+            else {
+                return Err(rt_err(
+                    "Parameter 2 must be BasePart in CollisionGroupContainsPart.",
+                ));
             };
             let held = match d.prop(part, "CollisionGroup") {
                 Some(Variant::String(s)) => s.as_bytes() == group.as_slice(),
@@ -878,7 +1011,12 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
             one(Value::Boolean(held))
         })(),
         "SetPartCollisionGroup" if is_ps => (|| {
-            warn_once(lua, WARN_SET_PART, "SetPartCollisionGroup", "BasePart.CollisionGroup")?;
+            warn_once(
+                lua,
+                WARN_SET_PART,
+                "SetPartCollisionGroup",
+                "BasePart.CollisionGroup",
+            )?;
             let group = name_arg(lua, args, 2)?;
             let part = instance_arg(args, 1)?;
             let is_part = {
@@ -886,13 +1024,16 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
                 part.is_some_and(|p| w.d().class_of(p).is_some_and(|c| doc::is_a(&c, "BasePart")))
             };
             let Some(part) = part.filter(|_| is_part) else {
-                return Err(rt_err("Parameter 1 must be BasePart in SetPartCollisionGroup."));
+                return Err(rt_err(
+                    "Parameter 1 must be BasePart in SetPartCollisionGroup.",
+                ));
             };
             if !group.is_empty() {
                 {
                     let mut w = world(lua)?;
                     if let Some(inst) = w.dm().dom.get_by_ref_mut(part) {
-                        inst.properties.insert(ustr("CollisionGroup"), name_value(&group));
+                        inst.properties
+                            .insert(ustr("CollisionGroup"), name_value(&group));
                     }
                     w.dm().mark_prop(part, ustr("CollisionGroup"));
                     w.record(RepOp::Prop(part, "CollisionGroup".into()));

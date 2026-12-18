@@ -5,11 +5,13 @@
 //! module: it stays inside rustudio_account's Session.
 
 use std::collections::HashMap;
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use rustudio_account::{AccountConfig, Client, CookieSource, Profile, PublishKeyStore, SavedAccount, SignedOut};
+use rustudio_account::{
+    AccountConfig, Client, CookieSource, Profile, PublishKeyStore, SavedAccount, SignedOut,
+};
 
 use rustudio_core::log::Level;
 use rustudio_core::time::Instant;
@@ -239,7 +241,10 @@ impl Account {
                     }
                     Err(e) => {
                         let _ = tx.send(Msg::AvatarFailed);
-                        let _ = tx.send(Msg::Log(Level::Error, format!("Loading the avatar for Play failed: {e}")));
+                        let _ = tx.send(Msg::Log(
+                            Level::Error,
+                            format!("Loading the avatar for Play failed: {e}"),
+                        ));
                     }
                 }
             });
@@ -286,7 +291,11 @@ impl Account {
             return None;
         }
         self.profile.as_ref().map(|p| {
-            let disp = if p.display_name.is_empty() { p.name.clone() } else { p.display_name.clone() };
+            let disp = if p.display_name.is_empty() {
+                p.name.clone()
+            } else {
+                p.display_name.clone()
+            };
             (p.name.clone(), disp)
         })
     }
@@ -320,16 +329,26 @@ impl Account {
             };
             let refresh_cap = max.min(std::time::Duration::from_millis(refresh_ms));
             let checking = matches!(self.state, SessionState::Checking(_)) && self.restored;
-            let first_avatar_pending =
-                avatar && self.signed_in() && self.avatar.is_none() && (self.avatar_loading || self.busy());
-            let refresh_avatar_pending =
-                avatar && self.signed_in() && self.avatar.is_some() && self.avatar_loading && started.elapsed() < refresh_cap;
-            let ready = !(checking || first_avatar_pending || refresh_avatar_pending) || started.elapsed() >= max;
+            let first_avatar_pending = avatar
+                && self.signed_in()
+                && self.avatar.is_none()
+                && (self.avatar_loading || self.busy());
+            let refresh_avatar_pending = avatar
+                && self.signed_in()
+                && self.avatar.is_some()
+                && self.avatar_loading
+                && started.elapsed() < refresh_cap;
+            let ready = !(checking || first_avatar_pending || refresh_avatar_pending)
+                || started.elapsed() >= max;
             (logs, ready)
         }
     }
 
-    pub fn settle_for_play(&mut self, max: std::time::Duration, avatar: bool) -> Vec<(Level, String)> {
+    pub fn settle_for_play(
+        &mut self,
+        max: std::time::Duration,
+        avatar: bool,
+    ) -> Vec<(Level, String)> {
         #[cfg(target_arch = "wasm32")]
         {
             let _ = (max, avatar);
@@ -375,10 +394,7 @@ impl Account {
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Log(l, t) => logs.push((l, t)),
-                Msg::SignedIn {
-                    profile,
-                    source,
-                } => {
+                Msg::SignedIn { profile, source } => {
                     let who = profile.display();
                     logs.push((
                         Level::Info,
@@ -710,7 +726,9 @@ impl Account {
             let got = q
                 .wait(&|| stop.load(Ordering::Relaxed), &mut |st| {
                     let line = match st {
-                        QuickStatus::UserLinked(Some(name)) => format!("Confirm as @{name} in your browser…"),
+                        QuickStatus::UserLinked(Some(name)) => {
+                            format!("Confirm as @{name} in your browser…")
+                        }
                         QuickStatus::UserLinked(None) => "Confirm in your browser…".into(),
                         QuickStatus::Validated => "Confirmed, signing in…".into(),
                         QuickStatus::Cancelled => {
@@ -761,7 +779,9 @@ impl Account {
                         .map_err(|e| fail(e.to_string()))?;
                     match got {
                         Some(raw) => Client::sign_in_with_async(cfg.clone(), &raw).await,
-                        None if stop.load(Ordering::Relaxed) => Err(fail("sign-in cancelled".into())),
+                        None if stop.load(Ordering::Relaxed) => {
+                            Err(fail("sign-in cancelled".into()))
+                        }
                         None => Err(fail(why)),
                     }
                 }
@@ -821,17 +841,30 @@ impl Account {
     /// cooldown and wakes the UI immediately when images arrive.
     pub fn heads(&mut self, ctx: &egui::Context) {
         for (id, img) in std::mem::take(&mut self.head_images) {
-            let t = ctx.load_texture(format!("account-head-{id}"), img, egui::TextureOptions::LINEAR);
+            let t = ctx.load_texture(
+                format!("account-head-{id}"),
+                img,
+                egui::TextureOptions::LINEAR,
+            );
             self.heads.insert(id, t);
             self.heads_asked.remove(&id);
         }
         let now = Instant::now();
         let retry_after = std::time::Duration::from_secs(8);
         let user = self.user;
-        let mut ids: Vec<u64> = self.config().accounts.iter().map(|a| a.id).chain(user).collect();
+        let mut ids: Vec<u64> = self
+            .config()
+            .accounts
+            .iter()
+            .map(|a| a.id)
+            .chain(user)
+            .collect();
         ids.retain(|i| {
             !self.heads.contains_key(i)
-                && self.heads_asked.get(i).is_none_or(|t| now.duration_since(*t) >= retry_after)
+                && self
+                    .heads_asked
+                    .get(i)
+                    .is_none_or(|t| now.duration_since(*t) >= retry_after)
         });
         ids.dedup();
         if ids.is_empty() {
@@ -853,10 +886,15 @@ impl Account {
             };
             let mut sent = false;
             for (id, bytes) in list {
-                let Ok(img) = image::load_from_memory(&bytes) else { continue };
+                let Ok(img) = image::load_from_memory(&bytes) else {
+                    continue;
+                };
                 let img = img.thumbnail(96, 96).to_rgba8();
                 let size = [img.width() as usize, img.height() as usize];
-                let _ = tx.send(Msg::Head(id, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw())));
+                let _ = tx.send(Msg::Head(
+                    id,
+                    egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
+                ));
                 sent = true;
             }
             if sent {
@@ -865,13 +903,20 @@ impl Account {
         });
         #[cfg(target_arch = "wasm32")]
         wasm_bindgen_futures::spawn_local(async move {
-            let Ok(list) = rustudio_account::api::headshots_async(&ids).await else { return };
+            let Ok(list) = rustudio_account::api::headshots_async(&ids).await else {
+                return;
+            };
             let mut sent = false;
             for (id, bytes) in list {
-                let Ok(img) = image::load_from_memory(&bytes) else { continue };
+                let Ok(img) = image::load_from_memory(&bytes) else {
+                    continue;
+                };
                 let img = img.thumbnail(96, 96).to_rgba8();
                 let size = [img.width() as usize, img.height() as usize];
-                let _ = tx.send(Msg::Head(id, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw())));
+                let _ = tx.send(Msg::Head(
+                    id,
+                    egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
+                ));
                 sent = true;
             }
             if sent {
@@ -883,12 +928,25 @@ impl Account {
     /// The headshot (or an initial on a plate) painted into `r`.
     pub fn paint_head(&self, ui: &egui::Ui, r: egui::Rect, id: u64, name: &str) {
         let size = r.width();
-        ui.painter().circle_filled(r.center(), size * 0.5, theme::panel_alt());
+        ui.painter()
+            .circle_filled(r.center(), size * 0.5, theme::panel_alt());
         if let Some(t) = self.heads.get(&id) {
-            egui::Image::new(t).corner_radius(size * 0.5).paint_at(ui, r);
+            egui::Image::new(t)
+                .corner_radius(size * 0.5)
+                .paint_at(ui, r);
         } else {
-            let initial = name.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_default();
-            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, initial, egui::FontId::proportional(size * 0.45), theme::text_dim());
+            let initial = name
+                .chars()
+                .next()
+                .map(|c| c.to_ascii_uppercase().to_string())
+                .unwrap_or_default();
+            ui.painter().text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                initial,
+                egui::FontId::proportional(size * 0.45),
+                theme::text_dim(),
+            );
         }
     }
 
@@ -903,8 +961,13 @@ impl Account {
             );
         } else {
             let (r, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
-            ui.painter().circle_filled(r.center(), size * 0.5, theme::panel_alt());
-            let initial = name.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_default();
+            ui.painter()
+                .circle_filled(r.center(), size * 0.5, theme::panel_alt());
+            let initial = name
+                .chars()
+                .next()
+                .map(|c| c.to_ascii_uppercase().to_string())
+                .unwrap_or_default();
             ui.painter().text(
                 r.center(),
                 egui::Align2::CENTER_CENTER,
@@ -914,8 +977,6 @@ impl Account {
             );
         }
     }
-
-
 }
 
 fn finish_connect(
@@ -942,9 +1003,15 @@ fn finish_connect(
 
 /// Copy the session under a short lock before doing network work. Downloader
 /// copies share cookie rotations with the signed-in session.
-pub fn client_snapshot(shared: &rustudio_core::assets::SharedClient) -> rustudio_account::Result<Client> {
-    let guard = shared.lock().map_err(|_| rustudio_account::Error::new("Account session is unavailable"))?;
-    let client = guard.as_ref().ok_or_else(|| rustudio_account::Error::new("Sign in to Roblox"))?;
+pub fn client_snapshot(
+    shared: &rustudio_core::assets::SharedClient,
+) -> rustudio_account::Result<Client> {
+    let guard = shared
+        .lock()
+        .map_err(|_| rustudio_account::Error::new("Account session is unavailable"))?;
+    let client = guard
+        .as_ref()
+        .ok_or_else(|| rustudio_account::Error::new("Sign in to Roblox"))?;
     Ok(Client {
         config: client.config.clone(),
         session: client.session.downloader(),

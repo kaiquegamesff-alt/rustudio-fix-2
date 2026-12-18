@@ -119,7 +119,13 @@ impl Planner {
 
     /// The updates for this frame, most urgent first, at most `budget`.
     /// `statics` is the static scene's generation; `now` seconds.
-    pub fn plan(&mut self, lights: &[LightIn], statics: u64, budget: usize, now: f64) -> Vec<Update> {
+    pub fn plan(
+        &mut self,
+        lights: &[LightIn],
+        statics: u64,
+        budget: usize,
+        now: f64,
+    ) -> Vec<Update> {
         self.frame += 1;
         let frame = self.frame;
         let mut due: Vec<(f32, Update)> = Vec::new();
@@ -137,7 +143,11 @@ impl Planner {
             }
             let all = all_faces(l.faces);
             let moved = st.place != Some(l.place);
-            let statics_mask = if moved || st.params != Some(l.params) || st.statics != statics || st.drawn_at.is_none() {
+            let statics_mask = if moved
+                || st.params != Some(l.params)
+                || st.statics != statics
+                || st.drawn_at.is_none()
+            {
                 all
             } else {
                 st.static_dirty & all
@@ -156,12 +166,20 @@ impl Planner {
             let fresh = if st.drawn_at.is_none() { 0.1 } else { 1.0 };
             let waited = frame.saturating_sub(st.last_update) as f32;
             let size = if l.place.big { 2.0 } else { 1.0 };
-            due.push((l.dist.max(0.01) * fresh / waited.max(1.0) / size, Update { slot: l.slot, statics: statics_mask, live }));
+            due.push((
+                l.dist.max(0.01) * fresh / waited.max(1.0) / size,
+                Update {
+                    slot: l.slot,
+                    statics: statics_mask,
+                    live,
+                },
+            ));
         }
         due.sort_by(|a, b| a.0.total_cmp(&b.0));
         self.waiting = due.len().saturating_sub(budget);
         due.truncate(budget);
-        let by_slot: std::collections::HashMap<usize, &LightIn> = lights.iter().map(|l| (l.slot, l)).collect();
+        let by_slot: std::collections::HashMap<usize, &LightIn> =
+            lights.iter().map(|l| (l.slot, l)).collect();
         let mut out = Vec::with_capacity(due.len());
         for (_, u) in due {
             let l = by_slot[&u.slot];
@@ -232,18 +250,27 @@ pub struct Place {
 impl Place {
     /// The face side in pixels (`unit` a small face's).
     pub fn face_px(self, unit: u32) -> u32 {
-        if self.big { unit * 2 } else { unit }
+        if self.big {
+            unit * 2
+        } else {
+            unit
+        }
     }
 
     /// Face `f`'s top-left pixel.
     pub fn face_origin(self, f: usize, unit: u32) -> (u32, u32) {
         let s = self.face_px(unit);
-        (u32::from(self.col) * 3 * unit + (f % 3) as u32 * s, u32::from(self.row) * 2 * unit + (f / 3) as u32 * s)
+        (
+            u32::from(self.col) * 3 * unit + (f % 3) as u32 * s,
+            u32::from(self.row) * 2 * unit + (f / 3) as u32 * s,
+        )
     }
 
     fn blocks(self) -> impl Iterator<Item = (usize, usize)> {
         let n = if self.big { 2 } else { 1 };
-        (0..n).flat_map(move |dy| (0..n).map(move |dx| (usize::from(self.col) + dx, usize::from(self.row) + dy)))
+        (0..n).flat_map(move |dy| {
+            (0..n).map(move |dx| (usize::from(self.col) + dx, usize::from(self.row) + dy))
+        })
     }
 }
 
@@ -257,7 +284,12 @@ pub struct Atlas {
 
 impl Atlas {
     pub fn new(cols: usize, rows: usize) -> Self {
-        Self { cols, rows, owner: vec![None; cols * rows], placed: Default::default() }
+        Self {
+            cols,
+            rows,
+            owner: vec![None; cols * rows],
+            placed: Default::default(),
+        }
     }
 
     /// Small blocks in all.
@@ -271,7 +303,8 @@ impl Atlas {
     }
 
     fn free(&self, p: Place) -> bool {
-        p.blocks().all(|(c, r)| c < self.cols && r < self.rows && self.owner[r * self.cols + c].is_none())
+        p.blocks()
+            .all(|(c, r)| c < self.cols && r < self.rows && self.owner[r * self.cols + c].is_none())
     }
 
     /// Takes a free place for `slot` (kept apart until `commit` or
@@ -280,10 +313,23 @@ impl Atlas {
     pub fn reserve(&mut self, slot: usize, big: bool) -> Option<Place> {
         let found = if big {
             (0..self.rows / 2)
-                .flat_map(|r| (0..self.cols / 2).map(move |c| Place { col: (c * 2) as u8, row: (r * 2) as u8, big: true }))
+                .flat_map(|r| {
+                    (0..self.cols / 2).map(move |c| Place {
+                        col: (c * 2) as u8,
+                        row: (r * 2) as u8,
+                        big: true,
+                    })
+                })
                 .find(|p| self.free(*p))
         } else {
-            (0..self.cols * self.rows).rev().map(|i| Place { col: (i % self.cols) as u8, row: (i / self.cols) as u8, big: false }).find(|p| self.free(*p))
+            (0..self.cols * self.rows)
+                .rev()
+                .map(|i| Place {
+                    col: (i % self.cols) as u8,
+                    row: (i / self.cols) as u8,
+                    big: false,
+                })
+                .find(|p| self.free(*p))
         }?;
         for (c, r) in found.blocks() {
             self.owner[r * self.cols + c] = Some(slot);
@@ -308,7 +354,12 @@ impl Atlas {
 
     /// Frees the places of the slots not in `keep`; returns those slots.
     pub fn retain(&mut self, keep: impl Fn(usize) -> bool) -> Vec<usize> {
-        let gone: Vec<(usize, Place)> = self.placed.iter().filter(|(s, _)| !keep(**s)).map(|(s, p)| (*s, *p)).collect();
+        let gone: Vec<(usize, Place)> = self
+            .placed
+            .iter()
+            .filter(|(s, _)| !keep(**s))
+            .map(|(s, p)| (*s, *p))
+            .collect();
         for &(s, p) in &gone {
             self.placed.remove(&s);
             self.release(p);
@@ -373,8 +424,22 @@ mod tests {
     use super::*;
 
     fn light(slot: usize, dist: f32) -> LightIn {
-        let place = Place { col: slot as u8, row: 0, big: false };
-        LightIn { slot, params: 7 + slot as u64, pos: Vec3::new(slot as f32 * 100.0, 0.0, 0.0), range: 16.0, kind: 0.0, dist, faces: 6, movers: [0; 6], place }
+        let place = Place {
+            col: slot as u8,
+            row: 0,
+            big: false,
+        };
+        LightIn {
+            slot,
+            params: 7 + slot as u64,
+            pos: Vec3::new(slot as f32 * 100.0, 0.0, 0.0),
+            range: 16.0,
+            kind: 0.0,
+            dist,
+            faces: 6,
+            movers: [0; 6],
+            place,
+        }
     }
 
     #[test]
@@ -382,29 +447,82 @@ mod tests {
         let mut p = Planner::default();
         let mut lights = [light(0, 5.0)];
         p.plan(&lights, 1, 8, 0.0);
-        lights[0].place = Place { col: 0, row: 0, big: true };
-        assert_eq!(p.plan(&lights, 1, 8, 0.1), vec![Update { slot: 0, statics: 0x3f, live: 0x3f }]);
+        lights[0].place = Place {
+            col: 0,
+            row: 0,
+            big: true,
+        };
+        assert_eq!(
+            p.plan(&lights, 1, 8, 0.1),
+            vec![Update {
+                slot: 0,
+                statics: 0x3f,
+                live: 0x3f
+            }]
+        );
     }
 
     #[test]
     fn atlas_places_big_from_the_start_and_small_from_the_end() {
         let mut a = Atlas::new(4, 4);
         let big = a.reserve(0, true).unwrap();
-        assert_eq!(big, Place { col: 0, row: 0, big: true });
+        assert_eq!(
+            big,
+            Place {
+                col: 0,
+                row: 0,
+                big: true
+            }
+        );
         let small = a.reserve(1, false).unwrap();
-        assert_eq!(small, Place { col: 3, row: 3, big: false });
+        assert_eq!(
+            small,
+            Place {
+                col: 3,
+                row: 3,
+                big: false
+            }
+        );
         a.commit(0, big);
         a.commit(1, small);
         // Three more big fit around the small one: 2 × 2 at (2,0), (0,2); not (2,2).
-        assert_eq!(a.reserve(2, true), Some(Place { col: 2, row: 0, big: true }));
-        assert_eq!(a.reserve(3, true), Some(Place { col: 0, row: 2, big: true }));
+        assert_eq!(
+            a.reserve(2, true),
+            Some(Place {
+                col: 2,
+                row: 0,
+                big: true
+            })
+        );
+        assert_eq!(
+            a.reserve(3, true),
+            Some(Place {
+                col: 0,
+                row: 2,
+                big: true
+            })
+        );
         assert_eq!(a.reserve(4, true), None);
         // Slot 1's light leaves: its block is free again.
         a.retain(|s| s != 1);
         assert_eq!(a.place(1), None);
-        assert_eq!(a.reserve(4, true), Some(Place { col: 2, row: 2, big: true }));
+        assert_eq!(
+            a.reserve(4, true),
+            Some(Place {
+                col: 2,
+                row: 2,
+                big: true
+            })
+        );
         // Re-placing a light frees where it was.
-        a.commit(0, Place { col: 0, row: 0, big: true });
+        a.commit(
+            0,
+            Place {
+                col: 0,
+                row: 0,
+                big: true,
+            },
+        );
         let moved = a.reserve(0, false);
         assert_eq!(moved, None, "full");
     }
@@ -451,10 +569,24 @@ mod tests {
         let mut lights = [light(0, 5.0), light(1, 50.0)];
         p.plan(&lights, 1, 8, 0.0);
         lights[1].movers[2] = 99;
-        assert_eq!(p.plan(&lights, 1, 8, 0.1), vec![Update { slot: 1, statics: 0, live: 0b100 }]);
+        assert_eq!(
+            p.plan(&lights, 1, 8, 0.1),
+            vec![Update {
+                slot: 1,
+                statics: 0,
+                live: 0b100
+            }]
+        );
         // It leaves: the face goes back to the static cache alone.
         lights[1].movers[2] = 0;
-        assert_eq!(p.plan(&lights, 1, 8, 0.2), vec![Update { slot: 1, statics: 0, live: 0b100 }]);
+        assert_eq!(
+            p.plan(&lights, 1, 8, 0.2),
+            vec![Update {
+                slot: 1,
+                statics: 0,
+                live: 0b100
+            }]
+        );
         assert!(p.plan(&lights, 1, 8, 0.3).is_empty());
     }
 
@@ -464,8 +596,22 @@ mod tests {
         let lights = [light(0, 5.0)];
         p.plan(&lights, 1, 8, 0.0);
         p.mark_static_dirty(0, 0b10);
-        assert_eq!(p.plan(&lights, 1, 8, 0.1), vec![Update { slot: 0, statics: 0b10, live: 0b10 }]);
-        assert_eq!(p.plan(&lights, 2, 8, 0.2), vec![Update { slot: 0, statics: 0x3f, live: 0x3f }]);
+        assert_eq!(
+            p.plan(&lights, 1, 8, 0.1),
+            vec![Update {
+                slot: 0,
+                statics: 0b10,
+                live: 0b10
+            }]
+        );
+        assert_eq!(
+            p.plan(&lights, 2, 8, 0.2),
+            vec![Update {
+                slot: 0,
+                statics: 0x3f,
+                live: 0x3f
+            }]
+        );
     }
 
     #[test]
@@ -486,7 +632,10 @@ mod tests {
         }
         assert_eq!(order[0], 0, "nearest first");
         for slot in 0..4 {
-            assert!(order.contains(&slot), "every light gets its turn: {order:?}");
+            assert!(
+                order.contains(&slot),
+                "every light gets its turn: {order:?}"
+            );
         }
     }
 
@@ -500,7 +649,10 @@ mod tests {
         // 40 × 0.1 ÷ 2 frames waited = 2 beats 5 ÷ 1.
         assert_eq!(p.plan(&lights, 1, 1, 1.0)[0].slot, 1);
         assert_eq!(p.fade(1, 1.0), 0.0);
-        assert!((p.fade(1, 1.0 + rustudio_core::mech::LSHADOW_FADE_IN_S as f64 * 0.5) - 0.5).abs() < 1e-3);
+        assert!(
+            (p.fade(1, 1.0 + rustudio_core::mech::LSHADOW_FADE_IN_S as f64 * 0.5) - 0.5).abs()
+                < 1e-3
+        );
         assert_eq!(p.fade(1, 10.0), 1.0);
     }
 

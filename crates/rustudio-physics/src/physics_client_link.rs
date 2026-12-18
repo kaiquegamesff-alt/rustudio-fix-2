@@ -166,7 +166,12 @@ impl Link {
     /// Whether a query by a character (its parts `own`) should skip this collider:
     /// the player's character skips what its client took out of Workspace, every
     /// other one (NPCs, the server's) skips what only the client has.
-    pub(super) fn hides_from<S: std::hash::BuildHasher>(&self, h: rp::ColliderHandle, by_collider: &rustc_hash::FxHashMap<rp::ColliderHandle, Ref>, own: &std::collections::HashSet<Ref, S>) -> bool {
+    pub(super) fn hides_from<S: std::hash::BuildHasher>(
+        &self,
+        h: rp::ColliderHandle,
+        by_collider: &rustc_hash::FxHashMap<rp::ColliderHandle, Ref>,
+        own: &std::collections::HashSet<Ref, S>,
+    ) -> bool {
         if self.is_empty() {
             return false;
         }
@@ -179,18 +184,34 @@ impl Link {
     }
 
     /// The pair rule (`OwnerHooks`): Some(answer) for the pairs this decides.
-    pub(super) fn filter(&self, c: &rp::PairFilterContext, by_collider: &rustc_hash::FxHashMap<rp::ColliderHandle, Ref>) -> Option<Option<rp::SolverFlags>> {
+    pub(super) fn filter(
+        &self,
+        c: &rp::PairFilterContext,
+        by_collider: &rustc_hash::FxHashMap<rp::ColliderHandle, Ref>,
+    ) -> Option<Option<rp::SolverFlags>> {
         if self.is_empty() {
             return None;
         }
         let me = |b: Option<rp::RigidBodyHandle>| b.is_some() && b == self.player;
-        let (p1, p2) = (self.proxy_colliders.contains(&c.collider1), self.proxy_colliders.contains(&c.collider2));
+        let (p1, p2) = (
+            self.proxy_colliders.contains(&c.collider1),
+            self.proxy_colliders.contains(&c.collider2),
+        );
         if p1 || p2 {
-            let ok = !(p1 && p2) && if p1 { me(c.rigid_body2) } else { me(c.rigid_body1) };
+            let ok = !(p1 && p2)
+                && if p1 {
+                    me(c.rigid_body2)
+                } else {
+                    me(c.rigid_body1)
+                };
             return Some(ok.then_some(rp::SolverFlags::COMPUTE_RIGID_IMPULSES));
         }
         if !self.all_server_parts_visible() && (me(c.rigid_body1) || me(c.rigid_body2)) {
-            let other = if me(c.rigid_body1) { c.collider2 } else { c.collider1 };
+            let other = if me(c.rigid_body1) {
+                c.collider2
+            } else {
+                c.collider1
+            };
             if by_collider.get(&other).is_some_and(|r| self.hides_part(r)) {
                 return Some(None);
             }
@@ -219,8 +240,15 @@ impl Physics {
     /// the server's collides → the player's character passes through it (`nocollide`);
     /// the same on both sides again (the client turned it back on, or the server's
     /// value replicated over it) → it meets it again. (Studio path only.)
-    pub(super) fn link_note_collide(&mut self, server: &Document, client: &Document, c: Ref, s: Ref) {
-        let off = |d: &Document, r: Ref| matches!(d.prop(r, "CanCollide"), Some(Variant::Bool(false)));
+    pub(super) fn link_note_collide(
+        &mut self,
+        server: &Document,
+        client: &Document,
+        c: Ref,
+        s: Ref,
+    ) {
+        let off =
+            |d: &Document, r: Ref| matches!(d.prop(r, "CanCollide"), Some(Variant::Bool(false)));
         if self.parts.contains_key(&s) && off(client, c) && !off(server, s) {
             self.link.nocollide.insert(s);
         } else {
@@ -231,9 +259,18 @@ impl Physics {
     /// The replicated parts under `trees` (client refs whose parent changed, or every
     /// replicated part) that the client has out of its Workspace now: hidden from the
     /// player's character; back in, shown again. (Studio path only.)
-    pub(super) fn link_note_trees(&mut self, server: &Document, client: &Document, c2s: &rustudio_core::RefMap, trees: &[Ref], all: bool) {
+    pub(super) fn link_note_trees(
+        &mut self,
+        server: &Document,
+        client: &Document,
+        c2s: &rustudio_core::RefMap,
+        trees: &[Ref],
+        all: bool,
+    ) {
         let ws = client.workspace();
-        let inside = |c: Ref| ws.is_some_and(|w| client.dom.get_by_ref(c).is_some() && client.is_ancestor(w, c));
+        let inside = |c: Ref| {
+            ws.is_some_and(|w| client.dom.get_by_ref(c).is_some() && client.is_ancestor(w, c))
+        };
         if all {
             // (The client's start-up flood: every replicated part once.)
             let mut hidden = HashMap::default();
@@ -248,7 +285,9 @@ impl Physics {
         // Back in (or the server dropped it): shown again. (Few parts.)
         if !self.link.hidden.is_empty() {
             let parts = &self.parts;
-            self.link.hidden.retain(|s, c| parts.contains_key(s) && !inside(*c));
+            self.link
+                .hidden
+                .retain(|s, c| parts.contains_key(s) && !inside(*c));
         }
         // Taken out: everything under it. (Most tree marks are arrivals, which are in.)
         for c in trees {
@@ -266,18 +305,29 @@ impl Physics {
 
     /// Once a frame before the character's step (studio path): the stand-ins of the
     /// client's own bodies near the player's character, where and how fast those are.
-    pub fn link_client_bodies(&mut self, cs: &client::ClientSim, c2s: &rustudio_core::RefMap, player_model: Option<Ref>) {
+    pub fn link_client_bodies(
+        &mut self,
+        cs: &client::ClientSim,
+        c2s: &rustudio_core::RefMap,
+        player_model: Option<Ref>,
+    ) {
         if self.studio.is_none() || off() {
             return;
         }
-        let player = player_model.and_then(|m| self.hums.by_model.get(&m)).map(|h| h.body);
+        let player = player_model
+            .and_then(|m| self.hums.by_model.get(&m))
+            .map(|h| h.body);
         self.link.player = player;
-        self.link.player_root = player_model.and_then(|m| self.hums.by_model.get(&m)).map(|h| h.root);
+        self.link.player_root = player_model
+            .and_then(|m| self.hums.by_model.get(&m))
+            .map(|h| h.root);
         let mut want: Vec<rp::RigidBodyHandle> = Vec::new();
         let region = player.and_then(|b| self.world.bodies.get(b)).and_then(|b| {
             let mut bb: Option<rp::Aabb> = None;
             for ch in b.colliders() {
-                let Some(c) = self.world.colliders.get(*ch) else { continue };
+                let Some(c) = self.world.colliders.get(*ch) else {
+                    continue;
+                };
                 let x = c.compute_aabb();
                 bb = Some(match bb {
                     Some(mut m) => {
@@ -293,13 +343,27 @@ impl Physics {
             let mut asms: Vec<&Assembly> = cp.asms.values().collect();
             asms.sort_unstable_by_key(|a| a.body.into_raw_parts());
             for a in asms {
-                let Some(b) = cp.world.bodies.get(a.body) else { continue };
-                if !b.is_dynamic() || a.parts.iter().any(|r| cp.external.contains(r) || c2s.contains_key(r) || self.hums.of_part.contains_key(r)) {
+                let Some(b) = cp.world.bodies.get(a.body) else {
+                    continue;
+                };
+                if !b.is_dynamic()
+                    || a.parts.iter().any(|r| {
+                        cp.external.contains(r)
+                            || c2s.contains_key(r)
+                            || self.hums.of_part.contains_key(r)
+                    })
+                {
                     continue;
                 }
                 let mut bb: Option<rp::Aabb> = None;
                 for r in &a.parts {
-                    let Some(c) = cp.parts.get(r).and_then(|pb| cp.world.colliders.get(pb.collider)) else { continue };
+                    let Some(c) = cp
+                        .parts
+                        .get(r)
+                        .and_then(|pb| cp.world.colliders.get(pb.collider))
+                    else {
+                        continue;
+                    };
                     if c.is_sensor() {
                         continue;
                     }
@@ -323,10 +387,24 @@ impl Physics {
             }
         }
         if debug() && self.steps % 240 == 0 {
-            eprintln!("LINKSTATE step={} player={:?} proxies={} hidden={} want={} client_asms={}", self.steps, player, self.link.proxies.len(), self.link.hidden.len(), want.len(), cs.physics().map_or(0, |p| p.asms.len()));
+            eprintln!(
+                "LINKSTATE step={} player={:?} proxies={} hidden={} want={} client_asms={}",
+                self.steps,
+                player,
+                self.link.proxies.len(),
+                self.link.hidden.len(),
+                want.len(),
+                cs.physics().map_or(0, |p| p.asms.len())
+            );
         }
         // Stand-ins no longer wanted.
-        let gone: Vec<rp::RigidBodyHandle> = self.link.proxies.keys().filter(|k| !want.contains(k)).copied().collect();
+        let gone: Vec<rp::RigidBodyHandle> = self
+            .link
+            .proxies
+            .keys()
+            .filter(|k| !want.contains(k))
+            .copied()
+            .collect();
         for k in gone {
             self.drop_proxy(k);
         }
@@ -337,12 +415,16 @@ impl Physics {
         }
         if let Some(cp) = cs.physics() {
             for cb in want {
-                let Some(b) = cp.world.bodies.get(cb) else { continue };
+                let Some(b) = cp.world.bodies.get(cb) else {
+                    continue;
+                };
                 let (pose, v, w) = (*b.position(), gv(b.linvel()), gv(b.angvel()));
                 if !self.link.proxies.contains_key(&cb) {
                     self.make_proxy(cp, cb);
                 }
-                let Some(p) = self.link.proxies.get_mut(&cb) else { continue };
+                let Some(p) = self.link.proxies.get_mut(&cb) else {
+                    continue;
+                };
                 p.v0 = v;
                 p.w0 = w;
                 p.pred_v = Vec3::ZERO;
@@ -361,7 +443,10 @@ impl Physics {
                 // (Queries before the next tick see the shapes where the body is.)
                 for ch in cols {
                     if let Some(c) = self.world.colliders.get_mut(ch) {
-                        let local = c.position_wrt_parent().copied().unwrap_or(rp::Pose::IDENTITY);
+                        let local = c
+                            .position_wrt_parent()
+                            .copied()
+                            .unwrap_or(rp::Pose::IDENTITY);
                         c.set_position(pose * local);
                     }
                 }
@@ -376,8 +461,13 @@ impl Physics {
                 let list: Vec<rp::ColliderHandle> = b.colliders().to_vec();
                 for ch in list {
                     if let Some(c) = self.world.colliders.get_mut(ch) {
-                        if !c.active_hooks().contains(rp::ActiveHooks::FILTER_CONTACT_PAIRS) {
-                            c.set_active_hooks(c.active_hooks() | rp::ActiveHooks::FILTER_CONTACT_PAIRS);
+                        if !c
+                            .active_hooks()
+                            .contains(rp::ActiveHooks::FILTER_CONTACT_PAIRS)
+                        {
+                            c.set_active_hooks(
+                                c.active_hooks() | rp::ActiveHooks::FILTER_CONTACT_PAIRS,
+                            );
                         }
                     }
                 }
@@ -388,7 +478,12 @@ impl Physics {
     /// The client's own anchored parts near the player's character, as fixed
     /// copies only it meets (see the module notes). `region`: the character's box
     /// and speed (None: no character, every copy goes).
-    fn link_client_statics(&mut self, cp: &Physics, c2s: &rustudio_core::RefMap, region: Option<(rp::Aabb, f32)>) {
+    fn link_client_statics(
+        &mut self,
+        cp: &Physics,
+        c2s: &rustudio_core::RefMap,
+        region: Option<(rp::Aabb, f32)>,
+    ) {
         self.link.frames += 1;
         let frame = self.link.frames;
         let Some((pbb, pspeed)) = region else {
@@ -401,13 +496,21 @@ impl Physics {
             return;
         }
         // The client's own part, anchored, in its Workspace (cp builds only those).
-        let own_static = |r: &Ref, pb: &PartBody, hum_parts: &HashMap<Ref, Ref>| pb.asm.is_none() && !cp.external.contains(r) && !c2s.contains_key(r) && !hum_parts.contains_key(r);
+        let own_static = |r: &Ref, pb: &PartBody, hum_parts: &HashMap<Ref, Ref>| {
+            pb.asm.is_none()
+                && !cp.external.contains(r)
+                && !c2s.contains_key(r)
+                && !hum_parts.contains_key(r)
+        };
         // (Rescanned at once after a jump of half the margin: a teleport into an island
         // the client cloned, a test place's graveyard island, otherwise dropped the character through
         // its ground for the frames until the next scan; with the realm's scripts
         // loading, 6 frames were ~0.3 s, a 40-stud fall.)
         let centre = gv(pbb.center().into());
-        let jumped = self.link.statics_at.is_none_or(|c| (c - centre).length() > STATIC_MARGIN * 0.5);
+        let jumped = self
+            .link
+            .statics_at
+            .is_none_or(|c| (c - centre).length() > STATIC_MARGIN * 0.5);
         if frame % STATIC_EVERY == 1 || self.link.statics.is_empty() || jumped {
             let _s = rustudio_core::bench::scope("pl_static_scan");
             self.link.statics_at = Some(centre);
@@ -416,7 +519,9 @@ impl Physics {
             // scan with a test place's graveyard island, 20k parts, on the client.)
             let mut found: Vec<(Ref, rp::ColliderHandle)> = Vec::new();
             for (ch, _) in cp.world.query_pipeline().intersect_aabb_conservative(area) {
-                let Some(r) = cp.by_collider.get(&ch) else { continue };
+                let Some(r) = cp.by_collider.get(&ch) else {
+                    continue;
+                };
                 let Some(pb) = cp.parts.get(r) else { continue };
                 if pb.collider == ch && own_static(r, pb, &self.hums.of_part) {
                     found.push((*r, ch));
@@ -439,7 +544,10 @@ impl Physics {
         for (r, sc) in &self.link.statics {
             match cp.parts.get(r) {
                 Some(pb) if pb.collider == sc.client && own_static(r, pb, &self.hums.of_part) => {
-                    let (Some(c), Some(m)) = (cp.world.colliders.get(pb.collider), self.world.colliders.get(sc.mirror)) else {
+                    let (Some(c), Some(m)) = (
+                        cp.world.colliders.get(pb.collider),
+                        self.world.colliders.get(sc.mirror),
+                    ) else {
                         stale.push(*r);
                         continue;
                     };
@@ -457,7 +565,11 @@ impl Physics {
             let set: HashSet<Ref> = stale.iter().copied().collect();
             self.drop_statics_of(&set);
             for r in stale {
-                if let Some(pb) = cp.parts.get(&r).filter(|pb| own_static(&r, pb, &self.hums.of_part)) {
+                if let Some(pb) = cp
+                    .parts
+                    .get(&r)
+                    .filter(|pb| own_static(&r, pb, &self.hums.of_part))
+                {
                     self.make_static(cp, r, pb.collider, frame);
                 }
             }
@@ -468,7 +580,9 @@ impl Physics {
         if let Some(old) = self.link.statics.remove(&r) {
             self.remove_static_copy(&old);
         }
-        let Some(c) = cp.world.colliders.get(ch) else { return };
+        let Some(c) = cp.world.colliders.get(ch) else {
+            return;
+        };
         let sensor = c.is_sensor();
         let mut copy = rp::ColliderBuilder::new(c.shared_shape().clone())
             .position(*c.position())
@@ -490,8 +604,17 @@ impl Physics {
         }
         self.register_collider(gc, r);
         self.link.proxy_colliders.insert(gc);
-        self.link.friction.insert(r, (c.friction(), hum_body::weights_of(c).0));
-        self.link.statics.insert(r, StaticCopy { client: ch, mirror: gc, seen: frame });
+        self.link
+            .friction
+            .insert(r, (c.friction(), hum_body::weights_of(c).0));
+        self.link.statics.insert(
+            r,
+            StaticCopy {
+                client: ch,
+                mirror: gc,
+                seen: frame,
+            },
+        );
     }
 
     fn remove_static_copy(&mut self, sc: &StaticCopy) {
@@ -501,7 +624,13 @@ impl Physics {
     }
 
     fn drop_statics(&mut self, f: impl Fn(&StaticCopy) -> bool) {
-        let gone: HashSet<Ref> = self.link.statics.iter().filter(|(_, sc)| f(sc)).map(|(r, _)| *r).collect();
+        let gone: HashSet<Ref> = self
+            .link
+            .statics
+            .iter()
+            .filter(|(_, sc)| f(sc))
+            .map(|(r, _)| *r)
+            .collect();
         self.drop_statics_of(&gone);
     }
 
@@ -515,8 +644,12 @@ impl Physics {
     }
 
     fn make_proxy(&mut self, cp: &Physics, cb: rp::RigidBodyHandle) {
-        let Some(b) = cp.world.bodies.get(cb) else { return };
-        let Some(a) = cp.asms.values().find(|a| a.body == cb) else { return };
+        let Some(b) = cp.world.bodies.get(cb) else {
+            return;
+        };
+        let Some(a) = cp.asms.values().find(|a| a.body == cb) else {
+            return;
+        };
         let mprops = b.mass_properties().local_mprops;
         let rb = rp::RigidBodyBuilder::dynamic()
             .pose(*b.position())
@@ -527,13 +660,23 @@ impl Physics {
         let mut colliders = Vec::new();
         let mut parts = Vec::new();
         for r in &a.parts {
-            let Some(c) = cp.parts.get(r).and_then(|pb| cp.world.colliders.get(pb.collider)) else { continue };
+            let Some(c) = cp
+                .parts
+                .get(r)
+                .and_then(|pb| cp.world.colliders.get(pb.collider))
+            else {
+                continue;
+            };
             parts.push(*r);
             if c.is_sensor() {
                 continue;
             }
             let copy = rp::ColliderBuilder::new(c.shared_shape().clone())
-                .position(c.position_wrt_parent().copied().unwrap_or(rp::Pose::IDENTITY))
+                .position(
+                    c.position_wrt_parent()
+                        .copied()
+                        .unwrap_or(rp::Pose::IDENTITY),
+                )
                 .friction(c.friction())
                 .restitution(c.restitution())
                 .friction_combine_rule(c.friction_combine_rule())
@@ -563,16 +706,37 @@ impl Physics {
         }
         for r in &parts {
             self.link.part_body.insert(*r, body);
-            if let Some(c) = cp.parts.get(r).and_then(|pb| cp.world.colliders.get(pb.collider)) {
-                self.link.friction.insert(*r, (c.friction(), hum_body::weights_of(c).0));
+            if let Some(c) = cp
+                .parts
+                .get(r)
+                .and_then(|pb| cp.world.colliders.get(pb.collider))
+            {
+                self.link
+                    .friction
+                    .insert(*r, (c.friction(), hum_body::weights_of(c).0));
             }
         }
         self.dyn_version += 1;
-        self.link.proxies.insert(cb, Proxy { body, colliders, parts, v0: Vec3::ZERO, w0: Vec3::ZERO, force: Vec3::ZERO, torque: Vec3::ZERO, pred_v: Vec3::ZERO, pred_w: Vec3::ZERO });
+        self.link.proxies.insert(
+            cb,
+            Proxy {
+                body,
+                colliders,
+                parts,
+                v0: Vec3::ZERO,
+                w0: Vec3::ZERO,
+                force: Vec3::ZERO,
+                torque: Vec3::ZERO,
+                pred_v: Vec3::ZERO,
+                pred_w: Vec3::ZERO,
+            },
+        );
     }
 
     fn drop_proxy(&mut self, cb: rp::RigidBodyHandle) {
-        let Some(p) = self.link.proxies.remove(&cb) else { return };
+        let Some(p) = self.link.proxies.remove(&cb) else {
+            return;
+        };
         for c in &p.colliders {
             self.by_collider.remove(c);
             self.link.proxy_colliders.remove(c);
@@ -593,12 +757,19 @@ impl Physics {
     pub fn link_kicks(&self) -> Vec<(rp::RigidBodyHandle, Vec3, Vec3)> {
         let mut out = Vec::new();
         for (cb, p) in &self.link.proxies {
-            let Some(b) = self.world.bodies.get(p.body) else { continue };
+            let Some(b) = self.world.bodies.get(p.body) else {
+                continue;
+            };
             let dv = gv(b.linvel()) - p.v0 - p.pred_v;
             let dw = gv(b.angvel()) - p.w0 - p.pred_w;
             if debug() {
                 let lvl = self.studio.as_ref().map(|sv| sv.next_solve(p.body));
-                eprintln!("LINKKICK step={} lvl={lvl:?} v0={:?} dv={dv:?} dw={dw:?} pos={:?}", self.steps, p.v0, b.translation());
+                eprintln!(
+                    "LINKKICK step={} lvl={lvl:?} v0={:?} dv={dv:?} dw={dw:?} pos={:?}",
+                    self.steps,
+                    p.v0,
+                    b.translation()
+                );
             }
             if dv.length_squared() > 1e-12 || dw.length_squared() > 1e-12 {
                 out.push((*cb, dv, dw));
@@ -619,7 +790,9 @@ impl Physics {
             if p.force == Vec3::ZERO && p.torque == Vec3::ZERO {
                 continue;
             }
-            let Some(b) = self.world.bodies.get_mut(p.body) else { continue };
+            let Some(b) = self.world.bodies.get_mut(p.body) else {
+                continue;
+            };
             b.add_force(rv(p.force), true);
             b.add_torque(rv(p.torque), true);
             let (m, inv, _) = solver_mass(studio, p.body, b);
@@ -639,8 +812,12 @@ impl Physics {
         }
         let studio = self.studio.as_deref();
         for (cb, dv, dw) in motion {
-            let Some(p) = self.link.proxies.get_mut(cb) else { continue };
-            let Some(b) = self.world.bodies.get(p.body) else { continue };
+            let Some(p) = self.link.proxies.get_mut(cb) else {
+                continue;
+            };
+            let Some(b) = self.world.bodies.get(p.body) else {
+                continue;
+            };
             let (m, _, _) = solver_mass(studio, p.body, b);
             p.force = *dv * m / dt;
             // Only the linear part goes over: the solver turns a torque into spin through
@@ -675,16 +852,33 @@ impl Physics {
 /// one the solver integrates with: with rapier's, a thin light part (small nails,
 /// 0.85×0.05×0.05, 0.02 mass) got back a kick of (I_studio⁻¹·I_rapier − 1)·Δω every frame
 /// and spun up without bound beside the character (10¹⁸ rad/s, flung 10⁵ studs).
-fn solver_mass(studio: Option<&crate::solver::StudioSolver>, h: rp::RigidBodyHandle, b: &rp::RigidBody) -> (f32, Mat3, Mat3) {
+fn solver_mass(
+    studio: Option<&crate::solver::StudioSolver>,
+    h: rp::RigidBodyHandle,
+    b: &rp::RigidBody,
+) -> (f32, Mat3, Mat3) {
     if let Some(sm) = studio.and_then(|sv| sv.body_notes(h).0) {
         let i = sm.inertia();
         if sm.mass > 0.0 && i.determinant().is_finite() && i.determinant().abs() > 1e-20 {
-            let r = Mat3::from_quat(glam::Quat::from_xyzw(b.rotation().x, b.rotation().y, b.rotation().z, b.rotation().w));
-            return (sm.mass, r * i.inverse() * r.transpose(), r * i * r.transpose());
+            let r = Mat3::from_quat(glam::Quat::from_xyzw(
+                b.rotation().x,
+                b.rotation().y,
+                b.rotation().z,
+                b.rotation().w,
+            ));
+            return (
+                sm.mass,
+                r * i.inverse() * r.transpose(),
+                r * i * r.transpose(),
+            );
         }
     }
     let inv = hum_body::world_inv_inertia(b);
-    let i = if inv.determinant().abs() > 1e-12 { inv.inverse() } else { Mat3::ZERO };
+    let i = if inv.determinant().abs() > 1e-12 {
+        inv.inverse()
+    } else {
+        Mat3::ZERO
+    };
     (b.mass(), inv, i)
 }
 
@@ -692,9 +886,15 @@ impl client::ClientSim {
     /// The character's push on the client's own bodies (`Physics::link_kicks`);
     /// `linked`: every body with a stand-in (their velocities after the kick are
     /// the start of `link_motion`).
-    pub fn kick(&mut self, kicks: &[(rp::RigidBodyHandle, Vec3, Vec3)], linked: &[rp::RigidBodyHandle]) {
+    pub fn kick(
+        &mut self,
+        kicks: &[(rp::RigidBodyHandle, Vec3, Vec3)],
+        linked: &[rp::RigidBodyHandle],
+    ) {
         self.link_start.clear();
-        let Some(p) = self.physics.as_mut() else { return };
+        let Some(p) = self.physics.as_mut() else {
+            return;
+        };
         for (cb, dv, dw) in kicks {
             if let Some(b) = p.world.bodies.get_mut(*cb) {
                 if b.is_dynamic() {
@@ -707,18 +907,26 @@ impl client::ClientSim {
         }
         for cb in linked {
             if let Some(b) = p.world.bodies.get(*cb) {
-                self.link_start.insert(*cb, (gv(b.linvel()), gv(b.angvel())));
+                self.link_start
+                    .insert(*cb, (gv(b.linvel()), gv(b.angvel())));
             }
         }
     }
 
     /// After its step: what the step did to each linked body's velocities.
     pub fn link_motion(&self) -> Vec<(rp::RigidBodyHandle, Vec3, Vec3)> {
-        let Some(p) = self.physics.as_ref() else { return Vec::new() };
+        let Some(p) = self.physics.as_ref() else {
+            return Vec::new();
+        };
         let mut out: Vec<_> = self
             .link_start
             .iter()
-            .filter_map(|(cb, (v, w))| p.world.bodies.get(*cb).map(|b| (*cb, gv(b.linvel()) - *v, gv(b.angvel()) - *w)))
+            .filter_map(|(cb, (v, w))| {
+                p.world
+                    .bodies
+                    .get(*cb)
+                    .map(|b| (*cb, gv(b.linvel()) - *v, gv(b.angvel()) - *w))
+            })
             .collect();
         out.sort_unstable_by_key(|(b, _, _)| b.into_raw_parts());
         out

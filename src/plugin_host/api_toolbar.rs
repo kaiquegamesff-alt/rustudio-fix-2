@@ -31,7 +31,13 @@ use rbx_dom_weak::types::{Ref, Variant};
 use super::*;
 use crate::plugin_host::PluginId;
 
-pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    class: &str,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let trace = std::env::var_os("RUSTUDIO_PLUGIN_TRACE").is_some();
     if trace && matches!(name, "CreateToolbar" | "CreateButton" | "CreatePopupButton") {
         eprintln!("[plugin-trace] call {class}.{name} this={this:?}");
@@ -62,17 +68,19 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
             let icon = arg_string(args, 3)?;
             let text = arg_string_or(args, 4, "")?;
             let (root, dup, tb_name, pname) = {
-                let v = vm::vm(lua).ok_or_else(|| rt_err("This PluginToolbar's plugin is not loaded"))?;
-                let p = v.owner_of(this).ok_or_else(|| rt_err("This PluginToolbar's plugin is not loaded"))?;
+                let v = vm::vm(lua)
+                    .ok_or_else(|| rt_err("This PluginToolbar's plugin is not loaded"))?;
+                let p = v
+                    .owner_of(this)
+                    .ok_or_else(|| rt_err("This PluginToolbar's plugin is not loaded"))?;
                 let dup = v.ui.iter().any(|u| matches!(&u.kind, UiKind::Button { toolbar, id: i, .. } if *toolbar == this && *i == id));
-                let tb_name = v
-                    .ui
-                    .iter()
-                    .find_map(|u| match &u.kind {
-                        UiKind::Toolbar { name } if u.r == this => Some(name.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
+                let tb_name =
+                    v.ui.iter()
+                        .find_map(|u| match &u.kind {
+                            UiKind::Toolbar { name } if u.r == this => Some(name.clone()),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
                 (p.root, dup, tb_name, p.name.clone())
             };
             // (An empty id is never a duplicate: Moon Animator 2 makes its
@@ -92,7 +100,18 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
                     ("Icon", Variant::ContentId(icon.clone().into())),
                 ],
             )?;
-            vm::record_ui(lua, root, r, UiKind::Button { toolbar: this, id, tooltip, icon, text });
+            vm::record_ui(
+                lua,
+                root,
+                r,
+                UiKind::Button {
+                    toolbar: this,
+                    id,
+                    tooltip,
+                    icon,
+                    text,
+                },
+            );
             ret1(inst_value(lua, r)?)
         })(),
         // The pressed look of the button (a grey box behind its icon).
@@ -125,7 +144,9 @@ fn set_button_active(lua: &Lua, r: Ref, on: bool) {
 }
 
 pub fn button_active(lua: &Lua, r: Ref) -> bool {
-    active_table(lua).and_then(|t| t.raw_get::<bool>(format!("{r:?}"))).unwrap_or(false)
+    active_table(lua)
+        .and_then(|t| t.raw_get::<bool>(format!("{r:?}")))
+        .unwrap_or(false)
 }
 
 fn set_button_dropdown_active(lua: &Lua, r: Ref, on: bool) {
@@ -136,7 +157,9 @@ fn set_button_dropdown_active(lua: &Lua, r: Ref, on: bool) {
 }
 
 pub fn button_dropdown_active(lua: &Lua, r: Ref) -> bool {
-    dropdown_active_table(lua).and_then(|t| t.raw_get::<bool>(format!("{r:?}"))).unwrap_or(false)
+    dropdown_active_table(lua)
+        .and_then(|t| t.raw_get::<bool>(format!("{r:?}")))
+        .unwrap_or(false)
 }
 
 /// Removes active/dropdown state entries for unloaded plugin buttons.
@@ -183,7 +206,10 @@ pub fn prop_get(_lua: &Lua, _r: Ref, _class: &str, _key: &str) -> mlua::Result<O
 }
 
 pub fn newindex(lua: &Lua, _r: Ref, class: &str, _key: &str, _value: &Value) -> mlua::Result<bool> {
-    if matches!(class, "PluginToolbar" | "PluginToolbarButton" | "PluginAction" | "PluginMenu") {
+    if matches!(
+        class,
+        "PluginToolbar" | "PluginToolbarButton" | "PluginAction" | "PluginMenu"
+    ) {
         vm::bump_ui_rev(lua);
     }
     Ok(false)
@@ -237,28 +263,40 @@ pub fn button_label(text: &str, id: &str, tooltip: &str) -> String {
 /// `doc` is the document the VM's objects are in (the edit document, or a
 /// Play side's); a destroyed button keeps its last known look.
 pub fn ribbon(lua: &Lua, doc: &rustudio_core::doc::Document) -> Vec<RibbonGroup> {
-    let Some(v) = lua.app_data_ref::<vm::PluginVm>() else { return Vec::new() };
+    let Some(v) = lua.app_data_ref::<vm::PluginVm>() else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for p in &v.plugins {
-        let mut groups: Vec<RibbonGroup> = v
-            .ui
-            .iter()
-            .filter(|u| u.plugin == p.id)
-            .filter_map(|u| match &u.kind {
-                UiKind::Toolbar { name } => Some(RibbonGroup {
-                    plugin: p.id,
-                    plugin_name: p.name.clone(),
-                    toolbar: u.r,
-                    name: name.clone(),
-                    buttons: Vec::new(),
-                }),
-                _ => None,
-            })
-            .collect();
+        let mut groups: Vec<RibbonGroup> =
+            v.ui.iter()
+                .filter(|u| u.plugin == p.id)
+                .filter_map(|u| match &u.kind {
+                    UiKind::Toolbar { name } => Some(RibbonGroup {
+                        plugin: p.id,
+                        plugin_name: p.name.clone(),
+                        toolbar: u.r,
+                        name: name.clone(),
+                        buttons: Vec::new(),
+                    }),
+                    _ => None,
+                })
+                .collect();
         groups.sort_by(|a, b| a.name.cmp(&b.name));
         for u in v.ui.iter().filter(|u| u.plugin == p.id) {
-            let UiKind::Button { toolbar, id, tooltip, icon, text } = &u.kind else { continue };
-            let Some(g) = groups.iter_mut().find(|g| g.toolbar == *toolbar) else { continue };
+            let UiKind::Button {
+                toolbar,
+                id,
+                tooltip,
+                icon,
+                text,
+            } = &u.kind
+            else {
+                continue;
+            };
+            let Some(g) = groups.iter_mut().find(|g| g.toolbar == *toolbar) else {
+                continue;
+            };
             let alive = doc.dom.get_by_ref(u.r).is_some();
             let b = |k: &str, d: bool| match doc.prop(u.r, k) {
                 Some(Variant::Bool(x)) => x,
@@ -272,7 +310,9 @@ pub fn ribbon(lua: &Lua, doc: &rustudio_core::doc::Document) -> Vec<RibbonGroup>
                 _ => icon.clone(),
             };
             if icon.trim().is_empty() {
-                if let Some(fallback) = crate::plugin_host::builtin_lazy::builtin_default_icon(&p.name, &g.name, id) {
+                if let Some(fallback) =
+                    crate::plugin_host::builtin_lazy::builtin_default_icon(&p.name, &g.name, id)
+                {
                     icon = fallback.to_string();
                 }
             }

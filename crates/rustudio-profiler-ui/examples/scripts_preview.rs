@@ -25,7 +25,12 @@ impl eframe::App for App {
             rustudio_engine::ti::install(ctx);
         }
         self.frame += 1;
-        let tab = TabCtx { capture: &self.capture, range_ns: None, live: false, style: &self.style };
+        let tab = TabCtx {
+            capture: &self.capture,
+            range_ns: None,
+            live: false,
+            style: &self.style,
+        };
         show(ui, &mut self.state, &tab);
         let shot = ctx.input(|i| {
             i.events.iter().find_map(|e| match e {
@@ -62,24 +67,43 @@ fn main() {
     let w: f32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1440.0);
     let h: f32 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(796.0);
     let mut capture = rustudio_core::profiler::Capture::default();
-    capture.extensions.insert("scripts".into(), serde_json::from_str(&profile).expect("json"));
+    capture.extensions.insert(
+        "scripts".into(),
+        serde_json::from_str(&profile).expect("json"),
+    );
     let mut state = ScriptsTabState::default();
     // RUSTUDIO_PREVIEW_SELECT=<script suffix>: select that script first.
     if let Ok(sel) = std::env::var("RUSTUDIO_PREVIEW_SELECT") {
-        let snap: rustudio_engine::script_profiler::Snapshot = serde_json::from_str(&profile).unwrap();
-        state.selected = snap.scripts.iter().find(|s| s.path.ends_with(&sel)).map(|s| (s.vm, s.path.to_string()));
+        let snap: rustudio_engine::script_profiler::Snapshot =
+            serde_json::from_str(&profile).unwrap();
+        state.selected = snap
+            .scripts
+            .iter()
+            .find(|s| s.path.ends_with(&sel))
+            .map(|s| (s.vm, s.path.to_string()));
     }
     if std::env::var_os("RUSTUDIO_PREVIEW_EXACT").is_some() {
         state.exact = true;
     }
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([w, h]).with_title("rustudio-scripts-preview"),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([w, h])
+            .with_title("rustudio-scripts-preview"),
         ..Default::default()
     };
     eframe::run_native(
         "rustudio-scripts-preview",
         opts,
-        Box::new(move |_| Ok(Box::new(App { capture, state, style: Style::default(), out, frame: 0, asked: false }))),
+        Box::new(move |_| {
+            Ok(Box::new(App {
+                capture,
+                state,
+                style: Style::default(),
+                out,
+                frame: 0,
+                asked: false,
+            }))
+        }),
     )
     .unwrap();
 }

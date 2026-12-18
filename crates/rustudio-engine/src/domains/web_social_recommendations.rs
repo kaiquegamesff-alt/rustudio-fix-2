@@ -1,23 +1,40 @@
 //! Native recommendation mutation serializers/response parser. Development
 //! invokes mutation transports only against localhost, never live Roblox.
 use super::*;
-pub fn install(lua:&Lua)->mlua::Result<()> {
-    let ctx=lua.create_table()?;
-    ctx.set("begin",lua.create_function(|lua,(kind,client,body):(String,bool,String)| {
-        use rustudio_account::web_social::RecommendationMutation;
-        let kind=match kind.as_str(){"register"=>RecommendationMutation::Register,"update"=>RecommendationMutation::Update,"remove"=>RecommendationMutation::Remove{client},_=>return Err(rt_err("Unknown recommendation operation"))};
-        let body=serde_json::from_str(&body).map_err(|e|rt_err(e.to_string()))?;
-        http::background(lua,move |session,_|kind.execute(&session,body).map_err(|e|e.to_string()))
-    })?)?;
-    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    let module:Table=lua.load(SOURCE).set_name("=rustudio.web_social.recommendations").call(ctx)?;
-    let target:Table=lua.globals().get("__rs_lua_methods")?;
-    for pair in module.get::<Table>("methods")?.pairs::<String,mlua::Function>() {
-        let (name,value)=pair?;target.set(name,value)?;
+pub fn install(lua: &Lua) -> mlua::Result<()> {
+    let ctx = lua.create_table()?;
+    ctx.set(
+        "begin",
+        lua.create_function(|lua, (kind, client, body): (String, bool, String)| {
+            use rustudio_account::web_social::RecommendationMutation;
+            let kind = match kind.as_str() {
+                "register" => RecommendationMutation::Register,
+                "update" => RecommendationMutation::Update,
+                "remove" => RecommendationMutation::Remove { client },
+                _ => return Err(rt_err("Unknown recommendation operation")),
+            };
+            let body = serde_json::from_str(&body).map_err(|e| rt_err(e.to_string()))?;
+            http::background(lua, move |session, _| {
+                kind.execute(&session, body).map_err(|e| e.to_string())
+            })
+        })?,
+    )?;
+    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    let module: Table = lua
+        .load(SOURCE)
+        .set_name("=rustudio.web_social.recommendations")
+        .call(ctx)?;
+    let target: Table = lua.globals().get("__rs_lua_methods")?;
+    for pair in module
+        .get::<Table>("methods")?
+        .pairs::<String, mlua::Function>()
+    {
+        let (name, value) = pair?;
+        target.set(name, value)?;
     }
-    lua.set_named_registry_value("web_social.recommendations",module)
+    lua.set_named_registry_value("web_social.recommendations", module)
 }
-pub const SOURCE:&str=r#"
+pub const SOURCE: &str = r#"
 local ctx=...;local module={methods={}}
 local function server()return ctx.server and ctx.server()or(not ctx.server and game:GetService('RunService'):IsServer())end
 local function enum(v,kind)
@@ -96,8 +113,9 @@ return module
 mod tests {
     use super::*;
     #[test]
-    fn recommendation_serializers_and_request_context()->mlua::Result<()> {
-        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
+    fn recommendation_serializers_and_request_context() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.globals().set("source", SOURCE)?;
         lua.load(r#"
 local server=true;local calls={};local p={UserId=5,IsA=function(_,name)return name=='Player'end}
 local old=typeof;typeof=function(v)if v==p then return 'Instance'elseif type(v)=='table'and v.EnumType then return 'EnumItem'end;return old(v)end

@@ -36,7 +36,9 @@ pub struct Options {
 /// `--device-scale S`: a positive device pixel scale up to 8 (Roblox
 /// clients run at 1, 1.25, 1.5, 2, 3 ...).
 pub fn parse_device_scale(v: &str) -> Option<f32> {
-    v.parse::<f32>().ok().filter(|s| s.is_finite() && *s > 0.0 && *s <= 8.0)
+    v.parse::<f32>()
+        .ok()
+        .filter(|s| s.is_finite() && *s > 0.0 && *s <= 8.0)
 }
 
 /// The wgpu device as eframe would make it (rustudio's limits and
@@ -44,9 +46,14 @@ pub fn parse_device_scale(v: &str) -> Option<f32> {
 fn render_state(config: &egui_wgpu::WgpuConfiguration) -> Result<egui_wgpu::RenderState, String> {
     pollster::block_on(async {
         let instance = config.wgpu_setup.new_instance().await;
-        egui_wgpu::RenderState::create(config, &instance, None, egui_wgpu::RendererOptions::default())
-            .await
-            .map_err(|e| e.to_string())
+        egui_wgpu::RenderState::create(
+            config,
+            &instance,
+            None,
+            egui_wgpu::RendererOptions::default(),
+        )
+        .await
+        .map_err(|e| e.to_string())
     })
 }
 
@@ -58,12 +65,18 @@ struct Target {
 fn target(rs: &egui_wgpu::RenderState, size: [u32; 2]) -> Target {
     let texture = rs.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("offscreen frame"),
-        size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: rs.target_format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
     let view = texture.create_view(&Default::default());
@@ -73,7 +86,8 @@ fn target(rs: &egui_wgpu::RenderState, size: [u32; 2]) -> Target {
 /// The frame's pixels (the same conversion as egui_wgpu's window capture).
 fn read_back(rs: &egui_wgpu::RenderState, t: &Target, size: [u32; 2]) -> egui::ColorImage {
     let [w, h] = size;
-    let row = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let row =
+        (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let buffer = rs.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("offscreen readback"),
         size: (row * h) as u64,
@@ -85,9 +99,17 @@ fn read_back(rs: &egui_wgpu::RenderState, t: &Target, size: [u32; 2]) -> egui::C
         t.texture.as_image_copy(),
         wgpu::TexelCopyBufferInfo {
             buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(h) },
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(h),
+            },
         },
-        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
     );
     rs.queue.submit([enc.finish()]);
     let slice = buffer.slice(..);
@@ -110,7 +132,12 @@ fn read_back(rs: &egui_wgpu::RenderState, t: &Target, size: [u32; 2]) -> egui::C
     for y in 0..h as usize {
         let r = &data[y * row as usize..][..w as usize * 4];
         for p in r.chunks_exact(4) {
-            pixels.push(egui::Color32::from_rgba_premultiplied(p[order[0]], p[order[1]], p[order[2]], p[order[3]]));
+            pixels.push(egui::Color32::from_rgba_premultiplied(
+                p[order[0]],
+                p[order[1]],
+                p[order[2]],
+                p[order[3]],
+            ));
         }
     }
     drop(data);
@@ -137,9 +164,15 @@ pub fn run<A: eframe::App>(
     } else {
         None
     };
-    let atlas_device_limit = rs.as_ref().map(|rs| rs.device.limits().max_texture_dimension_2d as usize);
+    let atlas_device_limit = rs
+        .as_ref()
+        .map(|rs| rs.device.limits().max_texture_dimension_2d as usize);
     let mut font_limit = None;
-    let scale = if opts.scale.is_finite() && opts.scale > 0.0 { opts.scale } else { 1.0 };
+    let scale = if opts.scale.is_finite() && opts.scale > 0.0 {
+        opts.scale
+    } else {
+        1.0
+    };
     // (device px: the window's logical points times the scale)
     let size = [
         ((opts.size[0].max(1) as f32 * scale).round() as u32).max(1),
@@ -185,7 +218,8 @@ pub fn run<A: eframe::App>(
             if font_limit.is_none() {
                 if let Some(limit) = atlas_device_limit {
                     if ctx.fonts(|fonts| {
-                        fonts.options().max_texture_side < limit && fonts.font_atlas_fill_ratio() > 0.8
+                        fonts.options().max_texture_side < limit
+                            && fonts.font_atlas_fill_ratio() > 0.8
                     }) {
                         font_limit = Some(limit);
                     }
@@ -210,7 +244,10 @@ pub fn run<A: eframe::App>(
         let ppp = out.pixels_per_point;
         if let (Some(rs), Some(t)) = (rs.as_ref(), frame.as_ref()) {
             let jobs = ctx.tessellate(out.shapes, ppp);
-            let screen = egui_wgpu::ScreenDescriptor { size_in_pixels: size, pixels_per_point: ppp };
+            let screen = egui_wgpu::ScreenDescriptor {
+                size_in_pixels: size,
+                pixels_per_point: ppp,
+            };
             // (egui shows the viewport texture the frame drew: its commands
             // are submitted first)
             rustudio_render::render_thread::wait();
@@ -243,7 +280,12 @@ pub fn run<A: eframe::App>(
             drop(encode);
             {
                 let _submit = rustudio_core::bench::scope("offscreen_egui_submit");
-                rustudio_render::gpu_timing::submit_finished(&rs.device, &rs.queue, "gpu: egui (offscreen)", extra.into_iter().chain([commands]));
+                rustudio_render::gpu_timing::submit_finished(
+                    &rs.device,
+                    &rs.queue,
+                    "gpu: egui (offscreen)",
+                    extra.into_iter().chain([commands]),
+                );
             }
             for id in &textures_delta.free {
                 renderer.free_texture(id);
@@ -282,8 +324,12 @@ pub fn run<A: eframe::App>(
         }
         if opts.paced {
             // RunService:setThrottleFramerateEnabled(true): at most APP_THROTTLE_FPS.
-            let step = if rustudio_engine::runtime::THROTTLE_FRAMERATE.load(std::sync::atomic::Ordering::Relaxed) {
-                period.max(Duration::from_secs_f32(1.0 / rustudio_core::mech::APP_THROTTLE_FPS))
+            let step = if rustudio_engine::runtime::THROTTLE_FRAMERATE
+                .load(std::sync::atomic::Ordering::Relaxed)
+            {
+                period.max(Duration::from_secs_f32(
+                    1.0 / rustudio_core::mech::APP_THROTTLE_FPS,
+                ))
             } else {
                 period
             };
@@ -349,7 +395,9 @@ pub fn wgpu_options(bench_mode: bool) -> egui_wgpu::WgpuConfiguration {
                     let mut skipped: Option<(String, &'static str)> = None;
                     for adapter in ranked {
                         let info = adapter.get_info();
-                        if let Some(reason) = rustudio_render::gpu_caps::android_vulkan_blocklist_reason(&info) {
+                        if let Some(reason) =
+                            rustudio_render::gpu_caps::android_vulkan_blocklist_reason(&info)
+                        {
                             skipped.get_or_insert((info.name, reason));
                             continue;
                         }
@@ -363,10 +411,12 @@ pub fn wgpu_options(bench_mode: bool) -> egui_wgpu::WgpuConfiguration {
                         adapters.len()
                     ));
                 }
-                ranked
-                    .into_iter()
-                    .next()
-                    .ok_or_else(|| format!("no graphics adapter can draw to this window ({} found)", adapters.len()))
+                ranked.into_iter().next().ok_or_else(|| {
+                    format!(
+                        "no graphics adapter can draw to this window ({} found)",
+                        adapters.len()
+                    )
+                })
             }));
             setup.device_descriptor = std::sync::Arc::new(move |adapter| {
                 let mut d = descriptor(adapter);
@@ -375,18 +425,24 @@ pub fn wgpu_options(bench_mode: bool) -> egui_wgpu::WgpuConfiguration {
                 // the like get the renderer's reduced binding set.
                 d.required_limits = rustudio_render::gpu_caps::required_limits(&adapter.limits());
                 // Studio HBAO writes its full-resolution R8 visibility UAV.
-                d.required_features |= adapter.features() & egui_wgpu::wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
+                d.required_features |= adapter.features()
+                    & egui_wgpu::wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
                 // Hardware per-fragment depth clamping for sun shadow cascades
                 // (prevents giant parts like Baseplate from clipping out of cascade 0).
-                d.required_features |= adapter.features() & egui_wgpu::wgpu::Features::DEPTH_CLIP_CONTROL;
+                d.required_features |=
+                    adapter.features() & egui_wgpu::wgpu::Features::DEPTH_CLIP_CONTROL;
                 // RUSTUDIO_GPU_TIMING: timestamp queries (gpu_timing.rs).
                 d.required_features |= rustudio_render::gpu_timing::features(adapter.features());
                 // The driver's pipeline cache, kept between runs (Vulkan;
                 // pipeline_cache.rs): a second start skips the shader compiles
                 // of its first. Skipped on PowerVR / low-limit Android Vulkan
                 // drivers whose pipeline-cache IO crashes on launch.
-                if !rustudio_render::gpu_caps::skip_pipeline_cache(&adapter.get_info(), &adapter.limits()) {
-                    d.required_features |= adapter.features() & egui_wgpu::wgpu::Features::PIPELINE_CACHE;
+                if !rustudio_render::gpu_caps::skip_pipeline_cache(
+                    &adapter.get_info(),
+                    &adapter.limits(),
+                ) {
+                    d.required_features |=
+                        adapter.features() & egui_wgpu::wgpu::Features::PIPELINE_CACHE;
                 }
                 // GPU memory in blocks sized for memory use (8-64 MB), not
                 // wgpu's default 128-256 MB device blocks: the allocator keeps
@@ -433,14 +489,20 @@ mod tests {
     /// WGPU_VALIDATION / WGPU_DEBUG turn them on.
     #[test]
     fn dev_builds_create_the_gpu_without_validation() {
-        if std::env::var_os("WGPU_VALIDATION").is_some() || std::env::var_os("WGPU_DEBUG").is_some() {
+        if std::env::var_os("WGPU_VALIDATION").is_some() || std::env::var_os("WGPU_DEBUG").is_some()
+        {
             return;
         }
         let egui_wgpu::WgpuSetup::CreateNew(setup) = super::wgpu_options(false).wgpu_setup else {
             panic!("the player creates its own GPU instance");
         };
-        let checks = egui_wgpu::wgpu::InstanceFlags::VALIDATION | egui_wgpu::wgpu::InstanceFlags::DEBUG;
-        assert!(!setup.instance_descriptor.flags.intersects(checks), "{:?}", setup.instance_descriptor.flags);
+        let checks =
+            egui_wgpu::wgpu::InstanceFlags::VALIDATION | egui_wgpu::wgpu::InstanceFlags::DEBUG;
+        assert!(
+            !setup.instance_descriptor.flags.intersects(checks),
+            "{:?}",
+            setup.instance_descriptor.flags
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -452,6 +514,9 @@ mod tests {
         let egui_wgpu::WgpuSetup::CreateNew(setup) = super::wgpu_options(false).wgpu_setup else {
             panic!("the player creates its own GPU instance");
         };
-        assert_eq!(setup.instance_descriptor.backends, egui_wgpu::wgpu::Backends::DX12);
+        assert_eq!(
+            setup.instance_descriptor.backends,
+            egui_wgpu::wgpu::Backends::DX12
+        );
     }
 }

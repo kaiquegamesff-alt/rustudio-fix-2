@@ -19,29 +19,70 @@
 //!   the colour to the part live while the dialog is open; OK keeps it as
 //!   one undo step, Cancel puts the old colour back (measured).
 
-use egui::{Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use egui::{
+    Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
+};
 use rbx_dom_weak::types::BrickColor;
 use rustudio_engine::{theme, ti};
 
 use crate::properties::text as prop_text;
 
-fn classic_bg() -> Color32 { theme::panel() }
-fn classic_button() -> Color32 { if theme::is_dark() { Color32::from_rgb(53, 55, 65) } else { theme::panel_alt() } }
-fn classic_button_hover() -> Color32 { if theme::is_dark() { Color32::from_rgb(63, 65, 77) } else { theme::hover_bg() } }
-fn classic_field() -> Color32 { if theme::is_dark() { Color32::from_rgb(40, 41, 49) } else { theme::panel_dark() } }
-fn classic_edge_dark() -> Color32 { if theme::is_dark() { Color32::from_rgb(32, 34, 39) } else { theme::divider() } }
-fn classic_edge_light() -> Color32 { if theme::is_dark() { Color32::from_rgb(53, 55, 65) } else { theme::divider() } }
-fn classic_title_bg() -> Color32 { if theme::is_dark() { Color32::from_rgb(32, 34, 39) } else { theme::menu_bar() } }
+fn classic_bg() -> Color32 {
+    theme::panel()
+}
+fn classic_button() -> Color32 {
+    if theme::is_dark() {
+        Color32::from_rgb(53, 55, 65)
+    } else {
+        theme::panel_alt()
+    }
+}
+fn classic_button_hover() -> Color32 {
+    if theme::is_dark() {
+        Color32::from_rgb(63, 65, 77)
+    } else {
+        theme::hover_bg()
+    }
+}
+fn classic_field() -> Color32 {
+    if theme::is_dark() {
+        Color32::from_rgb(40, 41, 49)
+    } else {
+        theme::panel_dark()
+    }
+}
+fn classic_edge_dark() -> Color32 {
+    if theme::is_dark() {
+        Color32::from_rgb(32, 34, 39)
+    } else {
+        theme::divider()
+    }
+}
+fn classic_edge_light() -> Color32 {
+    if theme::is_dark() {
+        Color32::from_rgb(53, 55, 65)
+    } else {
+        theme::divider()
+    }
+}
+fn classic_title_bg() -> Color32 {
+    if theme::is_dark() {
+        Color32::from_rgb(32, 34, 39)
+    } else {
+        theme::menu_bar()
+    }
+}
 const UI_FONT: f32 = 12.5;
 
 /// `BrickColor.palette(0 … 127)`, read from Studio.
 pub const PALETTE: [u16; 128] = [
-    141, 301, 107, 26, 1012, 303, 1011, 304, 28, 1018, 302, 305, 306, 307, 308, 1021, 309, 310, 1019, 135, 102, 23,
-    1010, 312, 313, 37, 1022, 1020, 1027, 311, 315, 1023, 1031, 316, 151, 317, 318, 319, 1024, 314, 1013, 1006, 321,
-    322, 104, 1008, 119, 323, 324, 325, 320, 11, 1026, 1016, 1032, 1015, 327, 1005, 1009, 29, 328, 1028, 208, 45, 329,
-    330, 331, 1004, 21, 332, 333, 24, 334, 226, 1029, 335, 336, 342, 343, 338, 1007, 339, 133, 106, 340, 341, 1001, 1,
-    9, 1025, 337, 344, 345, 1014, 105, 346, 347, 348, 349, 1030, 125, 101, 350, 192, 351, 352, 353, 354, 1002, 5, 18,
-    217, 355, 356, 153, 357, 358, 359, 360, 38, 361, 362, 199, 194, 363, 364, 365, 1003,
+    141, 301, 107, 26, 1012, 303, 1011, 304, 28, 1018, 302, 305, 306, 307, 308, 1021, 309, 310,
+    1019, 135, 102, 23, 1010, 312, 313, 37, 1022, 1020, 1027, 311, 315, 1023, 1031, 316, 151, 317,
+    318, 319, 1024, 314, 1013, 1006, 321, 322, 104, 1008, 119, 323, 324, 325, 320, 11, 1026, 1016,
+    1032, 1015, 327, 1005, 1009, 29, 328, 1028, 208, 45, 329, 330, 331, 1004, 21, 332, 333, 24,
+    334, 226, 1029, 335, 336, 342, 343, 338, 1007, 339, 133, 106, 340, 341, 1001, 1, 9, 1025, 337,
+    344, 345, 1014, 105, 346, 347, 348, 349, 1030, 125, 101, 350, 192, 351, 352, 353, 354, 1002, 5,
+    18, 217, 355, 356, 153, 357, 358, 359, 360, 38, 361, 362, 199, 194, 363, 364, 365, 1003,
 ];
 /// The grey row under the honeycomb (captured, left to right).
 pub const GREY_ROW: [u16; 12] = [1003, 199, 194, 1002, 325, 348, 26, 302, 311, 320, 335, 1001];
@@ -58,7 +99,13 @@ pub fn popup_cells() -> Vec<(u16, Vec2)> {
         let k = row.min(12 - row) as f32;
         let n = 7 + row.min(12 - row);
         for c in 0..n {
-            out.push((PALETTE[i], Vec2::new(100.5 - 13.875 * k + 27.75 * c as f32, 22.9 + 24.0 * row as f32)));
+            out.push((
+                PALETTE[i],
+                Vec2::new(
+                    100.5 - 13.875 * k + 27.75 * c as f32,
+                    22.9 + 24.0 * row as f32,
+                ),
+            ));
             i += 1;
         }
     }
@@ -82,7 +129,9 @@ fn hexagon(c: Pos2, r: f32) -> Vec<Pos2> {
 }
 
 fn rgb_of(n: u16) -> [u8; 3] {
-    BrickColor::from_number(n).map(rustudio_render::scene::brick_rgb).unwrap_or([163, 162, 165])
+    BrickColor::from_number(n)
+        .map(rustudio_render::scene::brick_rgb)
+        .unwrap_or([163, 162, 165])
 }
 
 pub struct BrickPopup {
@@ -97,8 +146,14 @@ pub struct BrickPopup {
 pub fn popup_origin(ctx: &egui::Context, pop: &BrickPopup) -> Pos2 {
     let screen = ctx.content_rect();
     Pos2::new(
-        pop.origin.x.min(screen.max.x - POPUP_SIZE.x).max(screen.min.x),
-        pop.origin.y.min(screen.max.y - POPUP_SIZE.y).max(screen.min.y),
+        pop.origin
+            .x
+            .min(screen.max.x - POPUP_SIZE.x)
+            .max(screen.min.x),
+        pop.origin
+            .y
+            .min(screen.max.y - POPUP_SIZE.y)
+            .max(screen.min.y),
     )
 }
 
@@ -110,7 +165,12 @@ pub enum BrickPick {
 }
 
 /// Draws the BrickColor popup; what the user did with it.
-pub fn brick_popup_ui(ctx: &egui::Context, pop: &mut BrickPopup, current: Option<BrickColor>, frame: u64) -> BrickPick {
+pub fn brick_popup_ui(
+    ctx: &egui::Context,
+    pop: &mut BrickPopup,
+    current: Option<BrickColor>,
+    frame: u64,
+) -> BrickPick {
     let mut out = BrickPick::None;
     let origin = popup_origin(ctx, pop);
     let area = egui::Area::new(egui::Id::new("brickcolor_popup"))
@@ -128,23 +188,46 @@ pub fn brick_popup_ui(ctx: &egui::Context, pop: &mut BrickPopup, current: Option
                 let c = rect.min + off;
                 let rgb = rgb_of(n);
                 let fill = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
-                let edge = Color32::from_rgb((rgb[0] as f32 * 0.64) as u8, (rgb[1] as f32 * 0.64) as u8, (rgb[2] as f32 * 0.64) as u8);
-                painter.add(egui::Shape::convex_polygon(hexagon(c, HEX_R), fill, Stroke::new(1.5, edge)));
+                let edge = Color32::from_rgb(
+                    (rgb[0] as f32 * 0.64) as u8,
+                    (rgb[1] as f32 * 0.64) as u8,
+                    (rgb[2] as f32 * 0.64) as u8,
+                );
+                painter.add(egui::Shape::convex_polygon(
+                    hexagon(c, HEX_R),
+                    fill,
+                    Stroke::new(1.5, edge),
+                ));
                 let inside = hover.is_some_and(|h| (h - c).length() < HEX_R * 0.9);
                 if inside {
                     pop.hovered = Some(n);
                 }
                 if Some(n) == cur && !ring_drawn {
                     ring_drawn = true;
-                    painter.add(egui::Shape::closed_line(hexagon(c, HEX_R + 0.5), Stroke::new(2.0, Color32::from_rgb(255, 255, 0))));
-                    painter.add(egui::Shape::closed_line(hexagon(c, HEX_R + 2.5), Stroke::new(2.0, Color32::from_rgb(255, 0, 0))));
+                    painter.add(egui::Shape::closed_line(
+                        hexagon(c, HEX_R + 0.5),
+                        Stroke::new(2.0, Color32::from_rgb(255, 255, 0)),
+                    ));
+                    painter.add(egui::Shape::closed_line(
+                        hexagon(c, HEX_R + 2.5),
+                        Stroke::new(2.0, Color32::from_rgb(255, 0, 0)),
+                    ));
                 } else if inside {
-                    painter.add(egui::Shape::closed_line(hexagon(c, HEX_R + 0.5), Stroke::new(2.0, Color32::WHITE)));
+                    painter.add(egui::Shape::closed_line(
+                        hexagon(c, HEX_R + 0.5),
+                        Stroke::new(2.0, Color32::WHITE),
+                    ));
                 }
             }
             let mr = more_colors_rect(rect.min);
             painter.rect_filled(mr, 2.0, classic_button());
-            painter.text(mr.center(), egui::Align2::CENTER_CENTER, "More Colors", FontId::proportional(UI_FONT), prop_text());
+            painter.text(
+                mr.center(),
+                egui::Align2::CENTER_CENTER,
+                "More Colors",
+                FontId::proportional(UI_FONT),
+                prop_text(),
+            );
             if resp.clicked() {
                 let clicked_cell = resp
                     .interact_pointer_pos()
@@ -164,19 +247,36 @@ pub fn brick_popup_ui(ctx: &egui::Context, pop: &mut BrickPopup, current: Option
                 }
             }
             if let (Some(n), Some(h)) = (pop.hovered, hover) {
-                let name = BrickColor::from_number(n).map(|b| b.to_string()).unwrap_or_default();
-                let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("brickcolor_name"));
+                let name = BrickColor::from_number(n)
+                    .map(|b| b.to_string())
+                    .unwrap_or_default();
+                let layer =
+                    egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("brickcolor_name"));
                 let p = ctx.layer_painter(layer);
                 let g = p.layout_no_wrap(name, FontId::proportional(UI_FONT), prop_text());
-                let r = Rect::from_min_size(h + Vec2::new(14.0, 18.0), g.size() + Vec2::new(10.0, 6.0));
+                let r =
+                    Rect::from_min_size(h + Vec2::new(14.0, 18.0), g.size() + Vec2::new(10.0, 6.0));
                 p.rect_filled(r, 2.0, classic_field());
-                p.rect_stroke(r, 2.0, Stroke::new(1.0, classic_edge_dark()), egui::StrokeKind::Inside);
+                p.rect_stroke(
+                    r,
+                    2.0,
+                    Stroke::new(1.0, classic_edge_dark()),
+                    egui::StrokeKind::Inside,
+                );
                 p.galley(r.min + Vec2::new(5.0, 3.0), g, prop_text());
             }
             rect
         });
     let rect = area.inner;
-    let (pressed, esc) = ctx.input(|i| (i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten(), i.key_pressed(egui::Key::Escape)));
+    let (pressed, esc) = ctx.input(|i| {
+        (
+            i.pointer
+                .any_pressed()
+                .then(|| i.pointer.interact_pos())
+                .flatten(),
+            i.key_pressed(egui::Key::Escape),
+        )
+    });
     if esc || (frame > pop.opened_frame && pressed.is_some_and(|p| !rect.contains(p))) {
         if matches!(out, BrickPick::None) {
             out = BrickPick::Close;
@@ -227,7 +327,11 @@ pub fn rgb_to_hsv(c: [u8; 3]) -> (i32, i32, i32) {
 }
 
 pub fn hsv_to_rgb(h: i32, s: i32, v: i32) -> [u8; 3] {
-    let (h, s, v) = ((h.rem_euclid(360)) as f64, s.clamp(0, 255) as f64 / 255.0, v.clamp(0, 255) as f64 / 255.0);
+    let (h, s, v) = (
+        (h.rem_euclid(360)) as f64,
+        s.clamp(0, 255) as f64 / 255.0,
+        v.clamp(0, 255) as f64 / 255.0,
+    );
     let c = v * s;
     let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
     let m = v - c;
@@ -239,7 +343,11 @@ pub fn hsv_to_rgb(h: i32, s: i32, v: i32) -> [u8; 3] {
         4 => (x, 0.0, c),
         _ => (c, 0.0, x),
     };
-    [((r + m) * 255.0).round() as u8, ((g + m) * 255.0).round() as u8, ((b + m) * 255.0).round() as u8]
+    [
+        ((r + m) * 255.0).round() as u8,
+        ((g + m) * 255.0).round() as u8,
+        ((b + m) * 255.0).round() as u8,
+    ]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -281,7 +389,12 @@ pub enum DialogOut {
 }
 
 impl ColorDialog {
-    pub fn new(prop: &str, originals: Vec<(rbx_dom_weak::types::Ref, rbx_dom_weak::types::Variant)>, rgb: [u8; 3], frame: u64) -> Self {
+    pub fn new(
+        prop: &str,
+        originals: Vec<(rbx_dom_weak::types::Ref, rbx_dom_weak::types::Variant)>,
+        rgb: [u8; 3],
+        frame: u64,
+    ) -> Self {
         ColorDialog {
             prop: prop.to_string(),
             originals,
@@ -332,7 +445,8 @@ impl ColorDialog {
                     img.pixels[y * w + x] = Color32::from_rgb(c[0], c[1], c[2]);
                 }
             }
-            self.texture = Some(ctx.load_texture("qt_color_field", img, egui::TextureOptions::NEAREST));
+            self.texture =
+                Some(ctx.load_texture("qt_color_field", img, egui::TextureOptions::NEAREST));
         }
         self.texture.as_ref().map(|t| t.id()).unwrap_or_default()
     }
@@ -365,7 +479,10 @@ impl ColorDialog {
                 self.sv_texture = Some((hue, handle));
             }
         }
-        self.sv_texture.as_ref().map(|(_, t)| t.id()).unwrap_or_default()
+        self.sv_texture
+            .as_ref()
+            .map(|(_, t)| t.id())
+            .unwrap_or_default()
     }
 
     /// Smooth 360-step horizontal Hue rainbow texture.
@@ -377,35 +494,81 @@ impl ColorDialog {
                 let c = hsv_to_rgb(x as i32, 255, 255);
                 img.pixels[x] = Color32::from_rgb(c[0], c[1], c[2]);
             }
-            self.hue_texture = Some(ctx.load_texture("modern_color_hue", img, egui::TextureOptions::LINEAR));
+            self.hue_texture =
+                Some(ctx.load_texture("modern_color_hue", img, egui::TextureOptions::LINEAR));
         }
-        self.hue_texture.as_ref().map(|t| t.id()).unwrap_or_default()
+        self.hue_texture
+            .as_ref()
+            .map(|t| t.id())
+            .unwrap_or_default()
     }
 }
 
 fn button(ui: &mut egui::Ui, rect: Rect, label: &str) -> bool {
     let resp = ui.interact(rect, ui.id().with(("qtbtn", label)), Sense::click());
-    let fill = if resp.hovered() { classic_button_hover() } else { classic_button() };
+    let fill = if resp.hovered() {
+        classic_button_hover()
+    } else {
+        classic_button()
+    };
     ui.painter().rect_filled(rect, 2.0, fill);
     if !theme::is_dark() {
-        ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect,
+            2.0,
+            Stroke::new(1.0, theme::divider()),
+            StrokeKind::Inside,
+        );
     }
-    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, FontId::proportional(UI_FONT), prop_text());
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(UI_FONT),
+        prop_text(),
+    );
     resp.clicked()
 }
 
 fn sunken(p: &egui::Painter, rect: Rect) {
     // Qt's sunken frame: dark top / left, light bottom / right.
-    p.line_segment([Pos2::new(rect.min.x - 0.5, rect.min.y - 1.0), Pos2::new(rect.min.x - 0.5, rect.max.y)], Stroke::new(1.0, classic_edge_dark()));
-    p.line_segment([Pos2::new(rect.min.x - 1.0, rect.min.y - 0.5), Pos2::new(rect.max.x, rect.min.y - 0.5)], Stroke::new(1.0, classic_edge_dark()));
-    p.line_segment([Pos2::new(rect.max.x + 0.5, rect.min.y), Pos2::new(rect.max.x + 0.5, rect.max.y + 1.0)], Stroke::new(1.0, classic_edge_light()));
-    p.line_segment([Pos2::new(rect.min.x, rect.max.y + 0.5), Pos2::new(rect.max.x + 1.0, rect.max.y + 0.5)], Stroke::new(1.0, classic_edge_light()));
+    p.line_segment(
+        [
+            Pos2::new(rect.min.x - 0.5, rect.min.y - 1.0),
+            Pos2::new(rect.min.x - 0.5, rect.max.y),
+        ],
+        Stroke::new(1.0, classic_edge_dark()),
+    );
+    p.line_segment(
+        [
+            Pos2::new(rect.min.x - 1.0, rect.min.y - 0.5),
+            Pos2::new(rect.max.x, rect.min.y - 0.5),
+        ],
+        Stroke::new(1.0, classic_edge_dark()),
+    );
+    p.line_segment(
+        [
+            Pos2::new(rect.max.x + 0.5, rect.min.y),
+            Pos2::new(rect.max.x + 0.5, rect.max.y + 1.0),
+        ],
+        Stroke::new(1.0, classic_edge_light()),
+    );
+    p.line_segment(
+        [
+            Pos2::new(rect.min.x, rect.max.y + 0.5),
+            Pos2::new(rect.max.x + 1.0, rect.max.y + 0.5),
+        ],
+        Stroke::new(1.0, classic_edge_light()),
+    );
 }
 
 /// Where the dialog's content (the 522 × 399 Qt client area) starts.
 pub fn dialog_origin(ctx: &egui::Context) -> Pos2 {
     let s = ctx.content_rect();
-    Pos2::new((s.center().x - DIALOG_SIZE.x * 0.5).round(), (s.center().y - (DIALOG_SIZE.y + TITLE_H) * 0.5).round() + TITLE_H)
+    Pos2::new(
+        (s.center().x - DIALOG_SIZE.x * 0.5).round(),
+        (s.center().y - (DIALOG_SIZE.y + TITLE_H) * 0.5).round() + TITLE_H,
+    )
 }
 
 /// Clamps the dialog's content origin so the entire dialog (including its title
@@ -416,7 +579,10 @@ pub fn clamp_dialog_origin(ctx: &egui::Context, pos: Pos2) -> Pos2 {
     let max_x = (s.max.x - DIALOG_SIZE.x).max(min_x);
     let min_y = s.min.y + TITLE_H;
     let max_y = (s.max.y - DIALOG_SIZE.y).max(min_y);
-    Pos2::new(pos.x.clamp(min_x, max_x).round(), pos.y.clamp(min_y, max_y).round())
+    Pos2::new(
+        pos.x.clamp(min_x, max_x).round(),
+        pos.y.clamp(min_y, max_y).round(),
+    )
 }
 
 /// Draws the Select Color dialog (modal); what changed.
@@ -424,7 +590,12 @@ pub fn clamp_dialog_origin(ctx: &egui::Context, pos: Pos2) -> Pos2 {
 /// Renders the sleek theme-aware Modern Color Picker when the optional built-in
 /// `rustudio.modern-color-picker` addon is enabled, and preserves the classic
 /// Studio / Qt `Select Color` dialog by default.
-pub fn color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mut [Option<[u8; 3]>; 16], frame: u64) -> DialogOut {
+pub fn color_dialog_ui(
+    ctx: &egui::Context,
+    d: &mut ColorDialog,
+    custom: &mut [Option<[u8; 3]>; 16],
+    frame: u64,
+) -> DialogOut {
     if crate::addons::modern_color_picker_enabled()
         || std::env::var("RUSTUDIO_MODERN_COLOR_PICKER").as_deref() == Ok("1")
     {
@@ -453,7 +624,12 @@ fn poll_screen_pick(ctx: &egui::Context, d: &mut ColorDialog) -> Option<[u8; 3]>
     None
 }
 
-fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mut [Option<[u8; 3]>; 16], frame: u64) -> DialogOut {
+fn classic_color_dialog_ui(
+    ctx: &egui::Context,
+    d: &mut ColorDialog,
+    custom: &mut [Option<[u8; 3]>; 16],
+    frame: u64,
+) -> DialogOut {
     let mut out = DialogOut::None;
     let initial = *d.pos.get_or_insert_with(|| dialog_origin(ctx));
     let o = clamp_dialog_origin(ctx, initial);
@@ -466,7 +642,10 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
     let backdrop = egui::Area::new(egui::Id::new("color_dialog_block"))
         .order(egui::Order::Foreground)
         .fixed_pos(ctx.content_rect().min)
-        .show(ctx, |ui| ui.allocate_exact_size(ctx.content_rect().size(), Sense::click()).1);
+        .show(ctx, |ui| {
+            ui.allocate_exact_size(ctx.content_rect().size(), Sense::click())
+                .1
+        });
     if d.picking && backdrop.inner.clicked() {
         if let Some(p) = backdrop.inner.interact_pointer_pos() {
             d.pick_at = Some(p);
@@ -479,16 +658,30 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
         .fixed_pos(o - Vec2::new(0.0, TITLE_H))
         .show(ctx, |ui| {
             ui.ctx().move_to_top(ui.layer_id());
-            let full = Rect::from_min_size(o - Vec2::new(0.0, TITLE_H), DIALOG_SIZE + Vec2::new(0.0, TITLE_H));
+            let full = Rect::from_min_size(
+                o - Vec2::new(0.0, TITLE_H),
+                DIALOG_SIZE + Vec2::new(0.0, TITLE_H),
+            );
             let (_, _) = ui.allocate_exact_size(full.size(), Sense::click());
             let p = ui.painter().clone();
             p.rect_filled(full.expand(1.0), 0.0, classic_edge_dark());
             let title = Rect::from_min_size(full.min, Vec2::new(DIALOG_SIZE.x, TITLE_H));
             p.rect_filled(title, 0.0, classic_title_bg());
-            p.text(title.center(), egui::Align2::CENTER_CENTER, "Select Color", FontId::proportional(UI_FONT), prop_text());
-            let close = Rect::from_center_size(Pos2::new(title.max.x - 14.0, title.center().y), Vec2::splat(16.0));
-            let title_drag_rect = Rect::from_min_max(title.min, Pos2::new(close.min.x - 4.0, title.max.y));
-            let title_resp = ui.interact(title_drag_rect, ui.id().with("title_drag"), Sense::drag());
+            p.text(
+                title.center(),
+                egui::Align2::CENTER_CENTER,
+                "Select Color",
+                FontId::proportional(UI_FONT),
+                prop_text(),
+            );
+            let close = Rect::from_center_size(
+                Pos2::new(title.max.x - 14.0, title.center().y),
+                Vec2::splat(16.0),
+            );
+            let title_drag_rect =
+                Rect::from_min_max(title.min, Pos2::new(close.min.x - 4.0, title.max.y));
+            let title_resp =
+                ui.interact(title_drag_rect, ui.id().with("title_drag"), Sense::drag());
             if title_resp.dragged() {
                 d.pos = Some(clamp_dialog_origin(ctx, o + title_resp.drag_delta()));
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -496,23 +689,60 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
             rustudio_engine::ti::paint(&p, close, "x", prop_text());
-            if ui.interact(close, ui.id().with("close"), Sense::click()).clicked() {
+            if ui
+                .interact(close, ui.id().with("close"), Sense::click())
+                .clicked()
+            {
                 out = DialogOut::Cancel;
             }
             p.rect_filled(Rect::from_min_size(o, DIALOG_SIZE), 0.0, classic_bg());
             let font = FontId::proportional(UI_FONT);
-            p.text(o + Vec2::new(11.0, 18.0), egui::Align2::LEFT_CENTER, "Basic colors", font.clone(), prop_text());
-            p.text(o + Vec2::new(11.0, 258.0), egui::Align2::LEFT_CENTER, "Custom colors", font.clone(), prop_text());
+            p.text(
+                o + Vec2::new(11.0, 18.0),
+                egui::Align2::LEFT_CENTER,
+                "Basic colors",
+                font.clone(),
+                prop_text(),
+            );
+            p.text(
+                o + Vec2::new(11.0, 258.0),
+                egui::Align2::LEFT_CENTER,
+                "Custom colors",
+                font.clone(),
+                prop_text(),
+            );
             // Basic and custom colour cells (18 × 14 on a 28 × 24 pitch).
             let mut picked: Option<[u8; 3]> = None;
             for row in 0..8 {
                 for col in 0..8 {
-                    let (y0, c) = if row < 6 { (37.0 + 24.0 * row as f32, Some(basic_color(row, col))) } else { (277.0 + 24.0 * (row - 6) as f32, custom[(row - 6) * 8 + col].or(Some([255, 255, 255]))) };
-                    let cell = Rect::from_min_size(o + Vec2::new(16.0 + 28.0 * col as f32, y0), Vec2::new(18.0, 14.0));
-                    p.rect_stroke(cell.expand(2.0), 0.0, Stroke::new(1.0, classic_edge_dark()), egui::StrokeKind::Inside);
+                    let (y0, c) = if row < 6 {
+                        (37.0 + 24.0 * row as f32, Some(basic_color(row, col)))
+                    } else {
+                        (
+                            277.0 + 24.0 * (row - 6) as f32,
+                            custom[(row - 6) * 8 + col].or(Some([255, 255, 255])),
+                        )
+                    };
+                    let cell = Rect::from_min_size(
+                        o + Vec2::new(16.0 + 28.0 * col as f32, y0),
+                        Vec2::new(18.0, 14.0),
+                    );
+                    p.rect_stroke(
+                        cell.expand(2.0),
+                        0.0,
+                        Stroke::new(1.0, classic_edge_dark()),
+                        egui::StrokeKind::Inside,
+                    );
                     let c = c.unwrap_or([255, 255, 255]);
                     p.rect_filled(cell, 0.0, Color32::from_rgb(c[0], c[1], c[2]));
-                    if ui.interact(cell.expand(2.0), ui.id().with(("cell", row, col)), Sense::click()).clicked() {
+                    if ui
+                        .interact(
+                            cell.expand(2.0),
+                            ui.id().with(("cell", row, col)),
+                            Sense::click(),
+                        )
+                        .clicked()
+                    {
                         picked = Some(c);
                     }
                 }
@@ -521,10 +751,18 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
                 d.set_rgb(c);
                 out = DialogOut::Changed(d.rgb);
             }
-            if button(ui, Rect::from_min_size(o + Vec2::new(11.0, 182.0), Vec2::new(224.0, 25.0)), "Pick Screen Color") {
+            if button(
+                ui,
+                Rect::from_min_size(o + Vec2::new(11.0, 182.0), Vec2::new(224.0, 25.0)),
+                "Pick Screen Color",
+            ) {
                 d.picking = true;
             }
-            if button(ui, Rect::from_min_size(o + Vec2::new(11.0, 326.0), Vec2::new(224.0, 25.0)), "Add to Custom Colors") {
+            if button(
+                ui,
+                Rect::from_min_size(o + Vec2::new(11.0, 326.0), Vec2::new(224.0, 25.0)),
+                "Add to Custom Colors",
+            ) {
                 // Qt fills the next slot column by column (two rows).
                 let n = custom.iter().position(|c| c.is_none()).unwrap_or(0);
                 let slot = (n % 2) * 8 + n / 2;
@@ -537,9 +775,17 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
             // The hue × saturation field and its crosshair.
             let field = r(o, FIELD_RECT);
             sunken(&p, field);
-            p.image(tex, field, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            p.image(
+                tex,
+                field,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
             let fresp = ui.interact(field, ui.id().with("field"), Sense::click_and_drag());
-            if let Some(q) = fresp.interact_pointer_pos().filter(|_| fresp.is_pointer_button_down_on() || fresp.clicked()) {
+            if let Some(q) = fresp
+                .interact_pointer_pos()
+                .filter(|_| fresp.is_pointer_button_down_on() || fresp.clicked())
+            {
                 let x = (q.x - field.min.x).clamp(0.0, field.width() - 1.0) as i32;
                 let y = (q.y - field.min.y).clamp(0.0, field.height() - 1.0) as i32;
                 let hue = 360 - x * 360 / (field.width() as i32 - 1);
@@ -550,8 +796,16 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
             let cx = field.min.x + ((360 - d.hsv.0) * (field.width() as i32 - 1) / 360) as f32;
             let cy = field.min.y + ((255 - d.hsv.1) * (field.height() as i32 - 1) / 255) as f32;
             let fp = ui.painter_at(field);
-            fp.rect_filled(Rect::from_min_size(Pos2::new(cx - 9.0, cy), Vec2::new(20.0, 2.0)), 0.0, Color32::BLACK);
-            fp.rect_filled(Rect::from_min_size(Pos2::new(cx, cy - 9.0), Vec2::new(2.0, 20.0)), 0.0, Color32::BLACK);
+            fp.rect_filled(
+                Rect::from_min_size(Pos2::new(cx - 9.0, cy), Vec2::new(20.0, 2.0)),
+                0.0,
+                Color32::BLACK,
+            );
+            fp.rect_filled(
+                Rect::from_min_size(Pos2::new(cx, cy - 9.0), Vec2::new(2.0, 20.0)),
+                0.0,
+                Color32::BLACK,
+            );
             // The value strip: this hue and saturation from value 255 to 0.
             let strip = r(o, STRIP_RECT);
             sunken(&p, strip);
@@ -565,8 +819,17 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
             mesh.add_triangle(0, 1, 2);
             mesh.add_triangle(0, 2, 3);
             p.add(mesh);
-            let sresp = ui.interact(strip.expand2(Vec2::new(0.0, 0.0)).with_max_x(strip.max.x + 8.0), ui.id().with("strip"), Sense::click_and_drag());
-            if let Some(q) = sresp.interact_pointer_pos().filter(|_| sresp.is_pointer_button_down_on() || sresp.clicked()) {
+            let sresp = ui.interact(
+                strip
+                    .expand2(Vec2::new(0.0, 0.0))
+                    .with_max_x(strip.max.x + 8.0),
+                ui.id().with("strip"),
+                Sense::click_and_drag(),
+            );
+            if let Some(q) = sresp
+                .interact_pointer_pos()
+                .filter(|_| sresp.is_pointer_button_down_on() || sresp.clicked())
+            {
                 let y = (q.y - strip.min.y).clamp(0.0, strip.height() - 1.0) as i32;
                 let val = 255 - y * 255 / (strip.height() as i32 - 1);
                 d.set_hsv(d.hsv.0, d.hsv.1, val);
@@ -574,7 +837,11 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
             }
             let ay = strip.min.y + ((255 - d.hsv.2) * (strip.height() as i32 - 1) / 255) as f32;
             p.add(egui::Shape::convex_polygon(
-                vec![Pos2::new(strip.max.x + 1.5, ay), Pos2::new(strip.max.x + 6.5, ay - 5.0), Pos2::new(strip.max.x + 6.5, ay + 5.0)],
+                vec![
+                    Pos2::new(strip.max.x + 1.5, ay),
+                    Pos2::new(strip.max.x + 6.5, ay - 5.0),
+                    Pos2::new(strip.max.x + 6.5, ay + 5.0),
+                ],
                 prop_text(),
                 Stroke::NONE,
             ));
@@ -594,7 +861,13 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
             let mut changed: Option<(usize, i32)> = None;
             for (i, (label, x, y, value, max)) in spins.iter().enumerate() {
                 let rect = Rect::from_min_size(o + Vec2::new(*x, *y), Vec2::new(43.0, 21.0));
-                p.text(Pos2::new(rect.min.x - 5.0, rect.center().y), egui::Align2::RIGHT_CENTER, *label, font.clone(), prop_text());
+                p.text(
+                    Pos2::new(rect.min.x - 5.0, rect.center().y),
+                    egui::Align2::RIGHT_CENTER,
+                    *label,
+                    font.clone(),
+                    prop_text(),
+                );
                 if let Some(v) = spin_box(ui, rect, i, *value, *max, &mut d.edit) {
                     changed = Some((i, v));
                 }
@@ -613,14 +886,26 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
                 out = DialogOut::Changed(d.rgb);
             }
             let hex = Rect::from_min_size(o + Vec2::new(363.0, 329.0), Vec2::new(93.0, 21.0));
-            p.text(Pos2::new(hex.min.x - 5.0, hex.center().y), egui::Align2::RIGHT_CENTER, "Hex:", font.clone(), prop_text());
+            p.text(
+                Pos2::new(hex.min.x - 5.0, hex.center().y),
+                egui::Align2::RIGHT_CENTER,
+                "Hex:",
+                font.clone(),
+                prop_text(),
+            );
             p.rect_filled(hex, 0.0, classic_field());
             let shown = format!("#{:02x}{:02x}{:02x}", d.rgb[0], d.rgb[1], d.rgb[2]);
             let mut text = match &d.edit {
                 Some((6, t)) => t.clone(),
                 _ => shown.clone(),
             };
-            let resp = ui.put(hex.shrink2(Vec2::new(4.0, 2.0)), egui::TextEdit::singleline(&mut text).frame(egui::Frame::NONE).font(font.clone()).text_color(prop_text()));
+            let resp = ui.put(
+                hex.shrink2(Vec2::new(4.0, 2.0)),
+                egui::TextEdit::singleline(&mut text)
+                    .frame(egui::Frame::NONE)
+                    .font(font.clone())
+                    .text_color(prop_text()),
+            );
             if resp.has_focus() {
                 d.edit = Some((6, text.clone()));
             }
@@ -633,17 +918,36 @@ fn classic_color_dialog_ui(ctx: &egui::Context, d: &mut ColorDialog, custom: &mu
                     d.edit = None;
                 }
             }
-            if button(ui, Rect::from_min_size(o + Vec2::new(355.0, 363.0), Vec2::new(75.0, 25.0)), "OK") {
+            if button(
+                ui,
+                Rect::from_min_size(o + Vec2::new(355.0, 363.0), Vec2::new(75.0, 25.0)),
+                "OK",
+            ) {
                 out = DialogOut::Ok;
             }
-            if button(ui, Rect::from_min_size(o + Vec2::new(436.0, 363.0), Vec2::new(75.0, 25.0)), "Cancel") {
+            if button(
+                ui,
+                Rect::from_min_size(o + Vec2::new(436.0, 363.0), Vec2::new(75.0, 25.0)),
+                "Cancel",
+            ) {
                 out = DialogOut::Cancel;
             }
             if d.picking {
-                p.text(o + Vec2::new(123.0, 216.0), egui::Align2::CENTER_CENTER, "Click anywhere to pick", font.clone(), prop_text());
+                p.text(
+                    o + Vec2::new(123.0, 216.0),
+                    egui::Align2::CENTER_CENTER,
+                    "Click anywhere to pick",
+                    font.clone(),
+                    prop_text(),
+                );
             }
         });
-    let (esc, enter) = ctx.input(|i| (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::Enter)));
+    let (esc, enter) = ctx.input(|i| {
+        (
+            i.key_pressed(egui::Key::Escape),
+            i.key_pressed(egui::Key::Enter),
+        )
+    });
     if frame > d.opened_frame && d.edit.is_none() {
         if esc {
             out = DialogOut::Cancel;
@@ -662,30 +966,71 @@ pub fn parse_hex(s: &str) -> Option<[u8; 3]> {
 }
 
 /// A Qt spin box: the number (typed into when clicked) and up / down arrows.
-fn spin_box(ui: &mut egui::Ui, rect: Rect, idx: usize, value: i32, max: i32, edit: &mut Option<(usize, String)>) -> Option<i32> {
+fn spin_box(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    idx: usize,
+    value: i32,
+    max: i32,
+    edit: &mut Option<(usize, String)>,
+) -> Option<i32> {
     let p = ui.painter().clone();
     p.rect_filled(rect, 0.0, classic_field());
     let arrows = Rect::from_min_max(Pos2::new(rect.max.x - 12.0, rect.min.y), rect.max);
     let up = Rect::from_min_max(arrows.min, Pos2::new(arrows.max.x, arrows.center().y));
     let down = Rect::from_min_max(Pos2::new(arrows.min.x, arrows.center().y), arrows.max);
-    rustudio_engine::ti::paint(&p, Rect::from_center_size(up.center() + Vec2::new(0.0, 1.5), Vec2::splat(9.0)), "chevron-up", prop_text());
-    rustudio_engine::ti::paint(&p, Rect::from_center_size(down.center() - Vec2::new(0.0, 1.5), Vec2::splat(9.0)), "chevron-down", prop_text());
+    rustudio_engine::ti::paint(
+        &p,
+        Rect::from_center_size(up.center() + Vec2::new(0.0, 1.5), Vec2::splat(9.0)),
+        "chevron-up",
+        prop_text(),
+    );
+    rustudio_engine::ti::paint(
+        &p,
+        Rect::from_center_size(down.center() - Vec2::new(0.0, 1.5), Vec2::splat(9.0)),
+        "chevron-down",
+        prop_text(),
+    );
     let mut out = None;
-    if ui.interact(up, ui.id().with(("spin_up", idx)), Sense::click()).clicked() {
-        out = Some(if idx == 0 { (value + 1).rem_euclid(360) } else { (value + 1).min(max) });
+    if ui
+        .interact(up, ui.id().with(("spin_up", idx)), Sense::click())
+        .clicked()
+    {
+        out = Some(if idx == 0 {
+            (value + 1).rem_euclid(360)
+        } else {
+            (value + 1).min(max)
+        });
     }
-    if ui.interact(down, ui.id().with(("spin_down", idx)), Sense::click()).clicked() {
-        out = Some(if idx == 0 { (value - 1).rem_euclid(360) } else { (value - 1).max(0) });
+    if ui
+        .interact(down, ui.id().with(("spin_down", idx)), Sense::click())
+        .clicked()
+    {
+        out = Some(if idx == 0 {
+            (value - 1).rem_euclid(360)
+        } else {
+            (value - 1).max(0)
+        });
     }
     let mut text = match edit {
         Some((i, t)) if *i == idx => t.clone(),
         _ => value.to_string(),
     };
-    let field = Rect::from_min_max(rect.min + Vec2::new(4.0, 2.0), Pos2::new(arrows.min.x - 1.0, rect.max.y - 2.0));
-    let resp = ui.put(field, egui::TextEdit::singleline(&mut text).frame(egui::Frame::NONE).font(FontId::proportional(UI_FONT)).text_color(prop_text()));
+    let field = Rect::from_min_max(
+        rect.min + Vec2::new(4.0, 2.0),
+        Pos2::new(arrows.min.x - 1.0, rect.max.y - 2.0),
+    );
+    let resp = ui.put(
+        field,
+        egui::TextEdit::singleline(&mut text)
+            .frame(egui::Frame::NONE)
+            .font(FontId::proportional(UI_FONT))
+            .text_color(prop_text()),
+    );
     if resp.has_focus() {
         *edit = Some((idx, text.clone()));
-        let (wheel, enter) = ui.input(|i| (i.smooth_scroll_delta.y, i.key_pressed(egui::Key::Enter)));
+        let (wheel, enter) =
+            ui.input(|i| (i.smooth_scroll_delta.y, i.key_pressed(egui::Key::Enter)));
         if wheel != 0.0 {
             out = Some((value + wheel.signum() as i32).clamp(0, max));
         }
@@ -751,7 +1096,10 @@ fn clamp_modern_origin(ctx: &egui::Context, pos: Pos2, size: Vec2) -> Pos2 {
     let max_x = (s.max.x - size.x).max(min_x);
     let min_y = s.min.y;
     let max_y = (s.max.y - size.y).max(min_y);
-    Pos2::new(pos.x.clamp(min_x, max_x).round(), pos.y.clamp(min_y, max_y).round())
+    Pos2::new(
+        pos.x.clamp(min_x, max_x).round(),
+        pos.y.clamp(min_y, max_y).round(),
+    )
 }
 
 fn save_custom_color(custom: &mut [Option<[u8; 3]>; 16], rgb: [u8; 3]) {
@@ -864,12 +1212,25 @@ fn modern_color_dialog_ui(
             } else {
                 Color32::from_rgba_unmultiplied(15, 23, 42, 42)
             };
-            p.rect_filled(full.translate(Vec2::new(0.0, 4.0)).expand(4.0), CornerRadius::same(13), shadow_outer);
-            p.rect_filled(full.translate(Vec2::new(0.0, 2.0)).expand(1.5), CornerRadius::same(11), shadow_inner);
+            p.rect_filled(
+                full.translate(Vec2::new(0.0, 4.0)).expand(4.0),
+                CornerRadius::same(13),
+                shadow_outer,
+            );
+            p.rect_filled(
+                full.translate(Vec2::new(0.0, 2.0)).expand(1.5),
+                CornerRadius::same(11),
+                shadow_inner,
+            );
 
             // Modal card surface + crisp border.
             p.rect_filled(full, CornerRadius::same(10), bg_panel);
-            p.rect_stroke(full, CornerRadius::same(10), Stroke::new(1.0, border), StrokeKind::Inside);
+            p.rect_stroke(
+                full,
+                CornerRadius::same(10),
+                Stroke::new(1.0, border),
+                StrokeKind::Inside,
+            );
 
             // --- Header bar (draggable) ---
             let header = Rect::from_min_size(full.min, Vec2::new(size.x, MODERN_HEADER_H));
@@ -877,8 +1238,10 @@ fn modern_color_dialog_ui(
                 Pos2::new(header.max.x - 19.0, header.center().y),
                 Vec2::splat(24.0),
             );
-            let drag_rect = Rect::from_min_max(header.min, Pos2::new(close_btn.min.x - 6.0, header.max.y));
-            let drag_resp = ui.interact(drag_rect, ui.id().with("modern_title_drag"), Sense::drag());
+            let drag_rect =
+                Rect::from_min_max(header.min, Pos2::new(close_btn.min.x - 6.0, header.max.y));
+            let drag_resp =
+                ui.interact(drag_rect, ui.id().with("modern_title_drag"), Sense::drag());
             if drag_resp.dragged() {
                 d.modern_pos = Some(clamp_modern_origin(ctx, o + drag_resp.drag_delta(), size));
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -915,7 +1278,10 @@ fn modern_color_dialog_ui(
             }
 
             p.line_segment(
-                [Pos2::new(full.min.x + 1.0, header.max.y), Pos2::new(full.max.x - 1.0, header.max.y)],
+                [
+                    Pos2::new(full.min.x + 1.0, header.max.y),
+                    Pos2::new(full.max.x - 1.0, header.max.y),
+                ],
                 Stroke::new(1.0, border),
             );
 
@@ -931,7 +1297,14 @@ fn modern_color_dialog_ui(
             p.rect_stroke(
                 sv_rect,
                 CornerRadius::same(6),
-                Stroke::new(1.0, if is_dark { Color32::from_white_alpha(24) } else { border }),
+                Stroke::new(
+                    1.0,
+                    if is_dark {
+                        Color32::from_white_alpha(24)
+                    } else {
+                        border
+                    },
+                ),
                 StrokeKind::Inside,
             );
             let sv_resp = ui.interact(sv_rect, ui.id().with("modern_sv"), Sense::click_and_drag());
@@ -942,8 +1315,10 @@ fn modern_color_dialog_ui(
                 .interact_pointer_pos()
                 .filter(|_| sv_resp.is_pointer_button_down_on() || sv_resp.clicked())
             {
-                let sat = (((q.x - sv_rect.min.x) / sv_rect.width()).clamp(0.0, 1.0) * 255.0).round() as i32;
-                let val = ((1.0 - (q.y - sv_rect.min.y) / sv_rect.height()).clamp(0.0, 1.0) * 255.0).round() as i32;
+                let sat = (((q.x - sv_rect.min.x) / sv_rect.width()).clamp(0.0, 1.0) * 255.0)
+                    .round() as i32;
+                let val = ((1.0 - (q.y - sv_rect.min.y) / sv_rect.height()).clamp(0.0, 1.0) * 255.0)
+                    .round() as i32;
                 if sat != d.hsv.1 || val != d.hsv.2 {
                     d.set_hsv(d.hsv.0, sat, val);
                     d.edit = None;
@@ -956,10 +1331,18 @@ fn modern_color_dialog_ui(
             );
             let cur_color = Color32::from_rgb(d.rgb[0], d.rgb[1], d.rgb[2]);
             let sv_r = if sv_resp.dragged() { 7.5 } else { 6.5 };
-            p.circle_filled(sv_handle + Vec2::new(0.0, 1.0), sv_r + 1.5, Color32::from_black_alpha(95));
+            p.circle_filled(
+                sv_handle + Vec2::new(0.0, 1.0),
+                sv_r + 1.5,
+                Color32::from_black_alpha(95),
+            );
             p.circle_filled(sv_handle, sv_r, cur_color);
             p.circle_stroke(sv_handle, sv_r, Stroke::new(2.0, Color32::WHITE));
-            p.circle_stroke(sv_handle, sv_r + 1.25, Stroke::new(0.75, Color32::from_black_alpha(120)));
+            p.circle_stroke(
+                sv_handle,
+                sv_r + 1.25,
+                Stroke::new(0.75, Color32::from_black_alpha(120)),
+            );
 
             y = sv_rect.max.y + 10.0;
 
@@ -973,10 +1356,18 @@ fn modern_color_dialog_ui(
             p.rect_stroke(
                 hue_track,
                 CornerRadius::same(6),
-                Stroke::new(1.0, if is_dark { Color32::from_white_alpha(24) } else { border }),
+                Stroke::new(
+                    1.0,
+                    if is_dark {
+                        Color32::from_white_alpha(24)
+                    } else {
+                        border
+                    },
+                ),
                 StrokeKind::Inside,
             );
-            let hue_resp = ui.interact(hue_hit, ui.id().with("modern_hue"), Sense::click_and_drag());
+            let hue_resp =
+                ui.interact(hue_hit, ui.id().with("modern_hue"), Sense::click_and_drag());
             if hue_resp.dragged() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             } else if hue_resp.hovered() {
@@ -986,7 +1377,8 @@ fn modern_color_dialog_ui(
                 .interact_pointer_pos()
                 .filter(|_| hue_resp.is_pointer_button_down_on() || hue_resp.clicked())
             {
-                let hue = (((q.x - hue_track.min.x) / hue_track.width()).clamp(0.0, 1.0) * 359.0).round() as i32;
+                let hue = (((q.x - hue_track.min.x) / hue_track.width()).clamp(0.0, 1.0) * 359.0)
+                    .round() as i32;
                 if hue != d.hsv.0 {
                     d.set_hsv(hue, d.hsv.1, d.hsv.2);
                     d.edit = None;
@@ -999,10 +1391,22 @@ fn modern_color_dialog_ui(
                 hue_track.center().y,
             );
             let hue_r = if hue_resp.dragged() { 8.5 } else { 7.5 };
-            p.circle_filled(hue_knob + Vec2::new(0.0, 1.0), hue_r + 1.0, Color32::from_black_alpha(90));
-            p.circle_filled(hue_knob, hue_r, Color32::from_rgb(pure_hue[0], pure_hue[1], pure_hue[2]));
+            p.circle_filled(
+                hue_knob + Vec2::new(0.0, 1.0),
+                hue_r + 1.0,
+                Color32::from_black_alpha(90),
+            );
+            p.circle_filled(
+                hue_knob,
+                hue_r,
+                Color32::from_rgb(pure_hue[0], pure_hue[1], pure_hue[2]),
+            );
             p.circle_stroke(hue_knob, hue_r, Stroke::new(2.0, Color32::WHITE));
-            p.circle_stroke(hue_knob, hue_r + 1.25, Stroke::new(0.75, Color32::from_black_alpha(120)));
+            p.circle_stroke(
+                hue_knob,
+                hue_r + 1.25,
+                Stroke::new(0.75, Color32::from_black_alpha(120)),
+            );
 
             y = hue_hit.max.y + 10.0;
 
@@ -1013,27 +1417,76 @@ fn modern_color_dialog_ui(
             let hex_x = x0 + swatch_w + 10.0;
             let hex_w = inner_w - swatch_w - 10.0 - 30.0 - 6.0 - 30.0 - 6.0;
 
-            p.text(Pos2::new(x0 + half_w * 0.5, y + 6.0), Align2::CENTER_CENTER, "Before", label_font.clone(), fg_dim);
-            p.text(Pos2::new(x0 + half_w * 1.5, y + 6.0), Align2::CENTER_CENTER, "After", label_font.clone(), fg_dim);
-            p.text(Pos2::new(hex_x, y + 6.0), Align2::LEFT_CENTER, "Hex", label_font.clone(), fg_dim);
+            p.text(
+                Pos2::new(x0 + half_w * 0.5, y + 6.0),
+                Align2::CENTER_CENTER,
+                "Before",
+                label_font.clone(),
+                fg_dim,
+            );
+            p.text(
+                Pos2::new(x0 + half_w * 1.5, y + 6.0),
+                Align2::CENTER_CENTER,
+                "After",
+                label_font.clone(),
+                fg_dim,
+            );
+            p.text(
+                Pos2::new(hex_x, y + 6.0),
+                Align2::LEFT_CENTER,
+                "Hex",
+                label_font.clone(),
+                fg_dim,
+            );
             y += 16.0;
 
             let row_h = 30.0;
             let before_rect = Rect::from_min_size(Pos2::new(x0, y), Vec2::new(half_w, row_h));
-            let after_rect = Rect::from_min_size(Pos2::new(x0 + half_w, y), Vec2::new(half_w, row_h));
+            let after_rect =
+                Rect::from_min_size(Pos2::new(x0 + half_w, y), Vec2::new(half_w, row_h));
             let pair_rect = Rect::from_min_size(Pos2::new(x0, y), Vec2::new(swatch_w, row_h));
 
             let orig_col = Color32::from_rgb(d.initial_rgb[0], d.initial_rgb[1], d.initial_rgb[2]);
-            p.rect_filled(before_rect, CornerRadius { nw: 6, sw: 6, ne: 0, se: 0 }, orig_col);
-            p.rect_filled(after_rect, CornerRadius { nw: 0, sw: 0, ne: 6, se: 6 }, cur_color);
+            p.rect_filled(
+                before_rect,
+                CornerRadius {
+                    nw: 6,
+                    sw: 6,
+                    ne: 0,
+                    se: 0,
+                },
+                orig_col,
+            );
+            p.rect_filled(
+                after_rect,
+                CornerRadius {
+                    nw: 0,
+                    sw: 0,
+                    ne: 6,
+                    se: 6,
+                },
+                cur_color,
+            );
             p.line_segment(
-                [Pos2::new(before_rect.max.x, pair_rect.min.y + 1.0), Pos2::new(before_rect.max.x, pair_rect.max.y - 1.0)],
+                [
+                    Pos2::new(before_rect.max.x, pair_rect.min.y + 1.0),
+                    Pos2::new(before_rect.max.x, pair_rect.max.y - 1.0),
+                ],
                 Stroke::new(1.0, Color32::from_black_alpha(60)),
             );
-            p.rect_stroke(pair_rect, CornerRadius::same(6), Stroke::new(1.0, border), StrokeKind::Inside);
+            p.rect_stroke(
+                pair_rect,
+                CornerRadius::same(6),
+                Stroke::new(1.0, border),
+                StrokeKind::Inside,
+            );
 
             let before_resp = ui
-                .interact(before_rect, ui.id().with("modern_before_swatch"), Sense::click())
+                .interact(
+                    before_rect,
+                    ui.id().with("modern_before_swatch"),
+                    Sense::click(),
+                )
                 .on_hover_text(format!(
                     "Click to revert to original (#{:02X}{:02X}{:02X})",
                     d.initial_rgb[0], d.initial_rgb[1], d.initial_rgb[2]
@@ -1042,7 +1495,12 @@ fn modern_color_dialog_ui(
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 p.rect_stroke(
                     before_rect.shrink(1.0),
-                    CornerRadius { nw: 5, sw: 5, ne: 0, se: 0 },
+                    CornerRadius {
+                        nw: 5,
+                        sw: 5,
+                        ne: 0,
+                        se: 0,
+                    },
                     Stroke::new(1.5, select),
                     StrokeKind::Inside,
                 );
@@ -1103,19 +1561,35 @@ fn modern_color_dialog_ui(
             }
 
             // Copy Hex button
-            let copy_rect = Rect::from_min_size(Pos2::new(hex_rect.max.x + 6.0, y), Vec2::splat(row_h));
+            let copy_rect =
+                Rect::from_min_size(Pos2::new(hex_rect.max.x + 6.0, y), Vec2::splat(row_h));
             let copy_resp = ui
                 .interact(copy_rect, ui.id().with("modern_copy_hex"), Sense::click())
-                .on_hover_text(if just_copied { "Copied!" } else { "Copy hex code" });
+                .on_hover_text(if just_copied {
+                    "Copied!"
+                } else {
+                    "Copy hex code"
+                });
             p.rect_filled(
                 copy_rect,
                 CornerRadius::same(6),
-                if copy_resp.hovered() { bg_hover } else { bg_control },
+                if copy_resp.hovered() {
+                    bg_hover
+                } else {
+                    bg_control
+                },
             );
             p.rect_stroke(
                 copy_rect,
                 CornerRadius::same(6),
-                Stroke::new(1.0, if just_copied { theme::success() } else { border }),
+                Stroke::new(
+                    1.0,
+                    if just_copied {
+                        theme::success()
+                    } else {
+                        border
+                    },
+                ),
                 StrokeKind::Inside,
             );
             if copy_resp.hovered() {
@@ -1133,7 +1607,8 @@ fn modern_color_dialog_ui(
             }
 
             // Eyedropper button
-            let eye_rect = Rect::from_min_size(Pos2::new(copy_rect.max.x + 6.0, y), Vec2::splat(row_h));
+            let eye_rect =
+                Rect::from_min_size(Pos2::new(copy_rect.max.x + 6.0, y), Vec2::splat(row_h));
             let eye_resp = ui
                 .interact(eye_rect, ui.id().with("modern_eyedropper"), Sense::click())
                 .on_hover_text("Pick screen color");
@@ -1155,7 +1630,11 @@ fn modern_color_dialog_ui(
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             let eye_fg = if d.picking {
-                if is_dark { theme::selection_text() } else { fg }
+                if is_dark {
+                    theme::selection_text()
+                } else {
+                    fg
+                }
             } else {
                 fg
             };
@@ -1174,9 +1653,17 @@ fn modern_color_dialog_ui(
             // --- 4. Segmented RGB / HSV Switcher + Scrubbable Numeric Fields ---
             let seg_track = Rect::from_min_size(Pos2::new(x0, y), Vec2::new(96.0, 22.0));
             p.rect_filled(seg_track, CornerRadius::same(5), bg_surface);
-            p.rect_stroke(seg_track, CornerRadius::same(5), Stroke::new(1.0, border), StrokeKind::Inside);
+            p.rect_stroke(
+                seg_track,
+                CornerRadius::same(5),
+                Stroke::new(1.0, border),
+                StrokeKind::Inside,
+            );
 
-            for (idx, (mode, lbl)) in [(ColorInputMode::Rgb, "RGB"), (ColorInputMode::Hsv, "HSV")].iter().enumerate() {
+            for (idx, (mode, lbl)) in [(ColorInputMode::Rgb, "RGB"), (ColorInputMode::Hsv, "HSV")]
+                .iter()
+                .enumerate()
+            {
                 let seg_w = seg_track.width() * 0.5;
                 let seg_r = Rect::from_min_size(
                     Pos2::new(seg_track.min.x + idx as f32 * seg_w, seg_track.min.y),
@@ -1184,18 +1671,28 @@ fn modern_color_dialog_ui(
                 )
                 .shrink(2.0);
                 let active = d.modern_mode == *mode;
-                let seg_resp = ui.interact(seg_r, ui.id().with(("modern_mode", idx)), Sense::click());
+                let seg_resp =
+                    ui.interact(seg_r, ui.id().with(("modern_mode", idx)), Sense::click());
                 if seg_resp.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
                 if active {
                     p.rect_filled(seg_r, CornerRadius::same(4), select_bg);
-                    p.rect_stroke(seg_r, CornerRadius::same(4), Stroke::new(0.75, select), StrokeKind::Inside);
+                    p.rect_stroke(
+                        seg_r,
+                        CornerRadius::same(4),
+                        Stroke::new(0.75, select),
+                        StrokeKind::Inside,
+                    );
                 } else if seg_resp.hovered() {
                     p.rect_filled(seg_r, CornerRadius::same(4), bg_hover);
                 }
                 let txt_col = if active {
-                    if is_dark { theme::selection_text() } else { fg }
+                    if is_dark {
+                        theme::selection_text()
+                    } else {
+                        fg
+                    }
                 } else {
                     fg_dim
                 };
@@ -1203,7 +1700,14 @@ fn modern_color_dialog_ui(
                     seg_r.center(),
                     Align2::CENTER_CENTER,
                     *lbl,
-                    FontId::new(11.0, if active { FontFamily::Name("bold".into()) } else { FontFamily::Proportional }),
+                    FontId::new(
+                        11.0,
+                        if active {
+                            FontFamily::Name("bold".into())
+                        } else {
+                            FontFamily::Proportional
+                        },
+                    ),
                     txt_col,
                 );
                 if seg_resp.clicked() && !active {
@@ -1277,15 +1781,30 @@ fn modern_color_dialog_ui(
             y += field_h + 12.0;
 
             // --- 5. Quick Swatches + Saved Custom Swatches ---
-            p.text(Pos2::new(x0, y + 6.0), Align2::LEFT_CENTER, "Quick Swatches", label_font.clone(), fg_dim);
+            p.text(
+                Pos2::new(x0, y + 6.0),
+                Align2::LEFT_CENTER,
+                "Quick Swatches",
+                label_font.clone(),
+                fg_dim,
+            );
             y += 16.0;
 
             for (idx, &sw) in QUICK_SWATCHES.iter().enumerate() {
                 let sw_rect = Rect::from_min_size(
-                    Pos2::new(x0 + idx as f32 * (MODERN_SWATCH_SIZE + MODERN_SWATCH_GAP), y),
+                    Pos2::new(
+                        x0 + idx as f32 * (MODERN_SWATCH_SIZE + MODERN_SWATCH_GAP),
+                        y,
+                    ),
                     Vec2::splat(MODERN_SWATCH_SIZE),
                 );
-                if paint_modern_swatch(ui, sw_rect, ui.id().with(("quick_sw", idx)), sw, sw == d.rgb) {
+                if paint_modern_swatch(
+                    ui,
+                    sw_rect,
+                    ui.id().with(("quick_sw", idx)),
+                    sw,
+                    sw == d.rgb,
+                ) {
                     d.set_rgb(sw);
                     d.edit = None;
                     out = DialogOut::Changed(d.rgb);
@@ -1294,7 +1813,13 @@ fn modern_color_dialog_ui(
 
             y += MODERN_SWATCH_SIZE + 10.0;
 
-            p.text(Pos2::new(x0, y + 6.0), Align2::LEFT_CENTER, "Saved Colors", label_font, fg_dim);
+            p.text(
+                Pos2::new(x0, y + 6.0),
+                Align2::LEFT_CENTER,
+                "Saved Colors",
+                label_font,
+                fg_dim,
+            );
             y += 16.0;
 
             let saved_entries: Vec<(usize, [u8; 3])> = custom
@@ -1315,7 +1840,10 @@ fn modern_color_dialog_ui(
                 );
                 let resp = ui
                     .interact(sw_rect, ui.id().with(("saved_sw", *slot)), Sense::click())
-                    .on_hover_text(format!("#{:02X}{:02X}{:02X} · Right-click to remove", sw[0], sw[1], sw[2]));
+                    .on_hover_text(format!(
+                        "#{:02X}{:02X}{:02X} · Right-click to remove",
+                        sw[0], sw[1], sw[2]
+                    ));
                 draw_swatch_visual(&p, sw_rect, *sw, *sw == d.rgb, resp.hovered());
                 if resp.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -1349,7 +1877,11 @@ fn modern_color_dialog_ui(
             p.rect_filled(
                 add_rect,
                 CornerRadius::same(5),
-                if add_resp.hovered() { bg_hover } else { bg_control },
+                if add_resp.hovered() {
+                    bg_hover
+                } else {
+                    bg_control
+                },
             );
             p.rect_stroke(
                 add_rect,
@@ -1383,7 +1915,10 @@ fn modern_color_dialog_ui(
             let footer_h = 52.0;
             let footer_top = full.max.y - footer_h;
             p.line_segment(
-                [Pos2::new(full.min.x + 1.0, footer_top), Pos2::new(full.max.x - 1.0, footer_top)],
+                [
+                    Pos2::new(full.min.x + 1.0, footer_top),
+                    Pos2::new(full.max.x - 1.0, footer_top),
+                ],
                 Stroke::new(1.0, border),
             );
 
@@ -1421,24 +1956,48 @@ fn modern_color_dialog_ui(
                 Vec2::new(btn_w, btn_h),
             );
 
-            let cancel_resp = ui.interact(cancel_rect, ui.id().with("modern_cancel"), Sense::click());
+            let cancel_resp =
+                ui.interact(cancel_rect, ui.id().with("modern_cancel"), Sense::click());
             p.rect_filled(
                 cancel_rect,
                 CornerRadius::same(6),
-                if cancel_resp.hovered() { bg_hover } else { bg_control },
+                if cancel_resp.hovered() {
+                    bg_hover
+                } else {
+                    bg_control
+                },
             );
-            p.rect_stroke(cancel_rect, CornerRadius::same(6), Stroke::new(1.0, border), StrokeKind::Inside);
+            p.rect_stroke(
+                cancel_rect,
+                CornerRadius::same(6),
+                Stroke::new(1.0, border),
+                StrokeKind::Inside,
+            );
             if cancel_resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            p.text(cancel_rect.center(), Align2::CENTER_CENTER, "Cancel", FontId::proportional(12.5), fg);
+            p.text(
+                cancel_rect.center(),
+                Align2::CENTER_CENTER,
+                "Cancel",
+                FontId::proportional(12.5),
+                fg,
+            );
             if cancel_resp.clicked() {
                 out = DialogOut::Cancel;
             }
 
             let ok_resp = ui.interact(ok_rect, ui.id().with("modern_ok"), Sense::click());
             let ok_fill = if ok_resp.hovered() {
-                blend_color(accent, if is_dark { Color32::WHITE } else { Color32::BLACK }, 0.12)
+                blend_color(
+                    accent,
+                    if is_dark {
+                        Color32::WHITE
+                    } else {
+                        Color32::BLACK
+                    },
+                    0.12,
+                )
             } else {
                 accent
             };
@@ -1458,7 +2017,12 @@ fn modern_color_dialog_ui(
             }
         });
 
-    let (esc, enter) = ctx.input(|i| (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::Enter)));
+    let (esc, enter) = ctx.input(|i| {
+        (
+            i.key_pressed(egui::Key::Escape),
+            i.key_pressed(egui::Key::Enter),
+        )
+    });
     if frame > d.opened_frame && !was_editing_text && d.edit.is_none() {
         if esc {
             if d.picking {
@@ -1488,9 +2052,16 @@ fn modern_channel_field(
     p.rect_filled(rect, CornerRadius::same(6), theme::panel_dark());
     let badge_w = 24.0;
     let badge_rect = Rect::from_min_size(rect.min, Vec2::new(badge_w, rect.height()));
-    let val_rect = Rect::from_min_max(Pos2::new(badge_rect.max.x + 2.0, rect.min.y + 2.0), rect.max - Vec2::new(4.0, 2.0));
+    let val_rect = Rect::from_min_max(
+        Pos2::new(badge_rect.max.x + 2.0, rect.min.y + 2.0),
+        rect.max - Vec2::new(4.0, 2.0),
+    );
 
-    let badge_resp = ui.interact(badge_rect, ui.id().with(("modern_ch_scrub", idx)), Sense::drag());
+    let badge_resp = ui.interact(
+        badge_rect,
+        ui.id().with(("modern_ch_scrub", idx)),
+        Sense::drag(),
+    );
     let mut new_val = value;
     let mut changed = false;
 
@@ -1517,29 +2088,31 @@ fn modern_channel_field(
     }
 
     let mut drag_val = new_val;
-    let dv_resp = ui.scope_builder(egui::UiBuilder::new().max_rect(val_rect), |ui| {
-        let vis = &mut ui.style_mut().visuals;
-        vis.widgets.inactive.bg_fill = Color32::TRANSPARENT;
-        vis.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-        vis.widgets.inactive.bg_stroke = Stroke::NONE;
-        vis.widgets.hovered.bg_fill = Color32::TRANSPARENT;
-        vis.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
-        vis.widgets.hovered.bg_stroke = Stroke::NONE;
-        vis.widgets.active.bg_fill = Color32::TRANSPARENT;
-        vis.widgets.active.weak_bg_fill = Color32::TRANSPARENT;
-        vis.widgets.active.bg_stroke = Stroke::NONE;
-        ui.style_mut().override_font_id = Some(FontId::monospace(12.5));
-        ui.centered_and_justified(|ui| {
-            let mut dv = egui::DragValue::new(&mut drag_val).speed(0.5);
-            if !wrap {
-                dv = dv.range(0..=max);
-            } else {
-                dv = dv.range(-360..=720);
-            }
-            ui.add(dv)
+    let dv_resp = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(val_rect), |ui| {
+            let vis = &mut ui.style_mut().visuals;
+            vis.widgets.inactive.bg_fill = Color32::TRANSPARENT;
+            vis.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+            vis.widgets.inactive.bg_stroke = Stroke::NONE;
+            vis.widgets.hovered.bg_fill = Color32::TRANSPARENT;
+            vis.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
+            vis.widgets.hovered.bg_stroke = Stroke::NONE;
+            vis.widgets.active.bg_fill = Color32::TRANSPARENT;
+            vis.widgets.active.weak_bg_fill = Color32::TRANSPARENT;
+            vis.widgets.active.bg_stroke = Stroke::NONE;
+            ui.style_mut().override_font_id = Some(FontId::monospace(12.5));
+            ui.centered_and_justified(|ui| {
+                let mut dv = egui::DragValue::new(&mut drag_val).speed(0.5);
+                if !wrap {
+                    dv = dv.range(0..=max);
+                } else {
+                    dv = dv.range(-360..=720);
+                }
+                ui.add(dv)
+            })
+            .inner
         })
-        .inner
-    }).inner;
+        .inner;
 
     if dv_resp.changed() {
         let clamped = if wrap {
@@ -1557,11 +2130,23 @@ fn modern_channel_field(
     let hovered = badge_resp.hovered() || dv_resp.hovered();
     p.rect_filled(
         badge_rect.shrink(1.0),
-        CornerRadius { nw: 5, sw: 5, ne: 0, se: 0 },
-        if active { theme::select_bg() } else { theme::panel_alt() },
+        CornerRadius {
+            nw: 5,
+            sw: 5,
+            ne: 0,
+            se: 0,
+        },
+        if active {
+            theme::select_bg()
+        } else {
+            theme::panel_alt()
+        },
     );
     p.line_segment(
-        [Pos2::new(badge_rect.max.x, rect.min.y + 1.0), Pos2::new(badge_rect.max.x, rect.max.y - 1.0)],
+        [
+            Pos2::new(badge_rect.max.x, rect.min.y + 1.0),
+            Pos2::new(badge_rect.max.x, rect.max.y - 1.0),
+        ],
         Stroke::new(1.0, theme::divider()),
     );
     p.text(
@@ -1570,7 +2155,11 @@ fn modern_channel_field(
         prefix,
         FontId::new(11.0, FontFamily::Name("bold".into())),
         if active {
-            if theme::is_dark() { theme::selection_text() } else { theme::text() }
+            if theme::is_dark() {
+                theme::selection_text()
+            } else {
+                theme::text()
+            }
         } else {
             theme::text_dim()
         },
@@ -1578,7 +2167,16 @@ fn modern_channel_field(
     p.rect_stroke(
         rect,
         CornerRadius::same(6),
-        Stroke::new(1.0, if active { theme::select() } else if hovered { theme::text_dim() } else { theme::divider() }),
+        Stroke::new(
+            1.0,
+            if active {
+                theme::select()
+            } else if hovered {
+                theme::text_dim()
+            } else {
+                theme::divider()
+            },
+        ),
         StrokeKind::Inside,
     );
 
@@ -1593,11 +2191,23 @@ fn draw_swatch_visual(p: &egui::Painter, rect: Rect, rgb: [u8; 3], selected: boo
     } else if hovered {
         Stroke::new(1.5, theme::text())
     } else {
-        Stroke::new(1.0, if theme::is_dark() { Color32::from_white_alpha(28) } else { theme::divider() })
+        Stroke::new(
+            1.0,
+            if theme::is_dark() {
+                Color32::from_white_alpha(28)
+            } else {
+                theme::divider()
+            },
+        )
     };
     p.rect_stroke(rect, CornerRadius::same(5), stroke, StrokeKind::Inside);
     if selected {
-        p.rect_stroke(rect.shrink(2.0), CornerRadius::same(3), Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
+        p.rect_stroke(
+            rect.shrink(2.0),
+            CornerRadius::same(3),
+            Stroke::new(1.0, Color32::WHITE),
+            StrokeKind::Inside,
+        );
     }
 }
 
@@ -1658,7 +2268,10 @@ mod tests {
         .textures_delta
         .clear();
         assert_eq!(clamped_tl, Pos2::new(0.0, TITLE_H));
-        assert_eq!(clamped_br, Pos2::new(1280.0 - DIALOG_SIZE.x, 800.0 - DIALOG_SIZE.y));
+        assert_eq!(
+            clamped_br,
+            Pos2::new(1280.0 - DIALOG_SIZE.x, 800.0 - DIALOG_SIZE.y)
+        );
         assert_eq!(dialog_pos, Pos2::new(120.0, 150.0));
     }
 
@@ -1723,7 +2336,15 @@ mod tests {
         d.set_rgb([10, 200, 30]);
         let before_center = Pos2::new(
             d.modern_pos.unwrap().x + MODERN_PADDING + 26.0,
-            d.modern_pos.unwrap().y + MODERN_HEADER_H + 12.0 + 164.0 + 10.0 + 20.0 + 10.0 + 16.0 + 15.0,
+            d.modern_pos.unwrap().y
+                + MODERN_HEADER_H
+                + 12.0
+                + 164.0
+                + 10.0
+                + 20.0
+                + 10.0
+                + 16.0
+                + 15.0,
         );
         // Settle layout after the initial Area sizing pass + hover pointer on the swatch.
         ctx.run_ui(

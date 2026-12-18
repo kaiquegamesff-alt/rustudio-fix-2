@@ -25,7 +25,9 @@ pub fn install(lua: &Lua, g: &Table) -> mlua::Result<()> {
     g.set(
         "style_put",
         lua.create_function(|lua, (rule, props, trans): (Value, Table, mlua::String)| {
-            let Some(r) = opt_inst(&rule) else { return Ok(()) };
+            let Some(r) = opt_inst(&rule) else {
+                return Ok(());
+            };
             let mut attributes = Attributes::new();
             for pair in props.pairs::<mlua::String, Value>() {
                 let (k, v) = pair?;
@@ -35,9 +37,13 @@ pub fn install(lua: &Lua, g: &Table) -> mlua::Result<()> {
             }
             let trans = trans.as_bytes().to_vec();
             let mut w = world(lua)?;
-            let Some(i) = w.dm().dom.get_by_ref_mut(r) else { return Ok(()) };
-            i.properties.insert(ustr(PROPERTIES), Variant::Attributes(attributes));
-            i.properties.insert(ustr(TRANSITIONS), Variant::BinaryString(trans.into()));
+            let Some(i) = w.dm().dom.get_by_ref_mut(r) else {
+                return Ok(());
+            };
+            i.properties
+                .insert(ustr(PROPERTIES), Variant::Attributes(attributes));
+            i.properties
+                .insert(ustr(TRANSITIONS), Variant::BinaryString(trans.into()));
             w.record(RepOp::Prop(r, PROPERTIES.into()));
             w.record(RepOp::Prop(r, TRANSITIONS.into()));
             Ok(())
@@ -46,11 +52,18 @@ pub fn install(lua: &Lua, g: &Table) -> mlua::Result<()> {
     g.set(
         "style_get",
         lua.create_function(|lua, rule: Value| {
-            let Some(r) = opt_inst(&rule) else { return Ok((Value::Nil, Value::Nil)) };
+            let Some(r) = opt_inst(&rule) else {
+                return Ok((Value::Nil, Value::Nil));
+            };
             let (props, trans) = {
                 let w = world(lua)?;
-                let Some(i) = w.d().dom.get_by_ref(r) else { return Ok((Value::Nil, Value::Nil)) };
-                (i.properties.get(&ustr(PROPERTIES)).cloned(), i.properties.get(&ustr(TRANSITIONS)).cloned())
+                let Some(i) = w.d().dom.get_by_ref(r) else {
+                    return Ok((Value::Nil, Value::Nil));
+                };
+                (
+                    i.properties.get(&ustr(PROPERTIES)).cloned(),
+                    i.properties.get(&ustr(TRANSITIONS)).cloned(),
+                )
             };
             let props = match props {
                 Some(Variant::Attributes(a)) => {
@@ -63,7 +76,9 @@ pub fn install(lua: &Lua, g: &Table) -> mlua::Result<()> {
                 _ => Value::Nil,
             };
             let trans = match trans {
-                Some(Variant::BinaryString(b)) => Value::String(lua.create_string(AsRef::<[u8]>::as_ref(&b))?),
+                Some(Variant::BinaryString(b)) => {
+                    Value::String(lua.create_string(AsRef::<[u8]>::as_ref(&b))?)
+                }
                 _ => Value::Nil,
             };
             Ok((props, trans))

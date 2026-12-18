@@ -39,12 +39,20 @@ fn run(game: &mut Game, side: Side, code: &str) {
 }
 
 fn run_plugin(game: &mut Game, side: Side, code: &str) {
-    assert_eq!(game.run_luau_as(side, code, PLUGIN_IDENT), None, "{side:?} (PLUGIN): {code}");
+    assert_eq!(
+        game.run_luau_as(side, code, PLUGIN_IDENT),
+        None,
+        "{side:?} (PLUGIN): {code}"
+    );
 }
 
 fn read(game: &mut Game, side: Side, expr: &str) -> String {
     let e = game
-        .run_luau_as(side, &format!("error('V[' .. tostring({expr}) .. ']', 0)"), GAME)
+        .run_luau_as(
+            side,
+            &format!("error('V[' .. tostring({expr}) .. ']', 0)"),
+            GAME,
+        )
         .unwrap_or_default();
     let start = e.find("V[").map(|i| i + 2).unwrap_or(0);
     let end = e.rfind(']').unwrap_or(e.len());
@@ -52,7 +60,9 @@ fn read(game: &mut Game, side: Side, expr: &str) -> String {
 }
 
 fn last_warnings(game: &Game, side: Side) -> Vec<String> {
-    let Some(s) = game.play.as_ref() else { return Vec::new() };
+    let Some(s) = game.play.as_ref() else {
+        return Vec::new();
+    };
     let side_state = match side {
         Side::Server => s.server.as_ref(),
         Side::Client => s.client.as_ref(),
@@ -153,7 +163,10 @@ fn set_prediction_mode_warnings_and_assembly_propagation() {
     );
     let srv_warns = last_warnings(&game, Side::Server);
     assert!(
-        srv_warns.iter().any(|w| w.contains("RunService:setPredictionMode() should not be called on the server.")),
+        srv_warns
+            .iter()
+            .any(|w| w
+                .contains("RunService:setPredictionMode() should not be called on the server.")),
         "{srv_warns:?}"
     );
 
@@ -171,11 +184,17 @@ fn set_prediction_mode_warnings_and_assembly_propagation() {
     );
     let cli_warns = last_warnings(&game, Side::Client);
     assert!(
-        cli_warns.iter().any(|w| w.contains("Workspace.Beep cannot be predicted because it is of type Sound.")),
+        cli_warns
+            .iter()
+            .any(|w| w.contains("Workspace.Beep cannot be predicted because it is of type Sound.")),
         "{cli_warns:?}"
     );
     assert_eq!(
-        read(&mut game, Side::Client, "game:GetService('RunService'):GetPredictionStatus(workspace.Beep).Name"),
+        read(
+            &mut game,
+            Side::Client,
+            "game:GetService('RunService'):GetPredictionStatus(workspace.Beep).Name"
+        ),
         "None"
     );
 
@@ -190,10 +209,18 @@ fn set_prediction_mode_warnings_and_assembly_propagation() {
         "#,
     );
     tick(&mut game, 120);
-    let root = read(&mut game, Side::Client, "workspace.PA.AssemblyRootPart.Name");
+    let root = read(
+        &mut game,
+        Side::Client,
+        "workspace.PA.AssemblyRootPart.Name",
+    );
     let other = if root == "PA" { "PB" } else { "PA" };
     assert_eq!(
-        read(&mut game, Side::Client, &format!("game:GetService('RunService'):GetPredictionStatus(workspace.{root}).Name")),
+        read(
+            &mut game,
+            Side::Client,
+            &format!("game:GetService('RunService'):GetPredictionStatus(workspace.{root}).Name")
+        ),
         "Predicted"
     );
     run(
@@ -202,7 +229,11 @@ fn set_prediction_mode_warnings_and_assembly_propagation() {
         &format!("game:GetService('RunService'):SetPredictionMode(workspace.{other}, Enum.PredictionMode.Off)"),
     );
     assert_eq!(
-        read(&mut game, Side::Client, &format!("game:GetService('RunService'):GetPredictionStatus(workspace.{root}).Name")),
+        read(
+            &mut game,
+            Side::Client,
+            &format!("game:GetService('RunService'):GetPredictionStatus(workspace.{root}).Name")
+        ),
         "None"
     );
 
@@ -220,7 +251,8 @@ fn set_prediction_mode_warnings_and_assembly_propagation() {
     assert!(
         classic_warns
             .iter()
-            .any(|w| w.contains("Workspace.AuthorityMode must be set to Server to enable prediction.")),
+            .any(|w| w
+                .contains("Workspace.AuthorityMode must be set to Server to enable prediction.")),
         "{classic_warns:?}"
     );
 }
@@ -258,7 +290,11 @@ fn simulation_access_client_unparented_requires_speculative() {
     game.fixed_dt = Some(1.0 / 60.0);
     game.start_play_joined();
     tick(&mut game, 30);
-    run(&mut game, Side::Client, "require(game.ReplicatedStorage.UnparentedCheck).check()");
+    run(
+        &mut game,
+        Side::Client,
+        "require(game.ReplicatedStorage.UnparentedCheck).check()",
+    );
     tick(&mut game, 2);
     let got = read(&mut game, Side::Client, "_G.sim_unparented");
     assert!(
@@ -280,7 +316,10 @@ fn ngr_attribute_limits_utf8_bytes_cframe49_sequences_and_testservice() {
             return tostring(ok) .. "|" .. tostring(e)
         end)()"#,
     );
-    assert_eq!(got_utf8, "false|Attribute string value exceeds 50 character limit (\"u\")");
+    assert_eq!(
+        got_utf8,
+        "false|Attribute string value exceeds 50 character limit (\"u\")"
+    );
 
     // 2. Exact CFrame = 49 bytes:
     //    17 CFrames with 3-byte names => 17 * (3 + 6 + 49) = 986 bytes.
@@ -298,7 +337,10 @@ fn ngr_attribute_limits_utf8_bytes_cframe49_sequences_and_testservice() {
             return tostring(ok31) .. "|" .. tostring(ok32) .. "|" .. tostring(err32)
         end)()"#,
     );
-    assert_eq!(got_cf49, "true|false|Attribute total payload exceeds 1024 bytes");
+    assert_eq!(
+        got_cf49,
+        "true|false|Attribute total payload exceeds 1024 bytes"
+    );
 
     // 3. ColorSequence (4 + 20*k) & NumberSequence (4 + 12*k) byte sizes
     //    A 2-keypoint ColorSequence = 44 bytes; with 3-byte name + 6 overhead = 53 bytes.
@@ -357,7 +399,9 @@ fn client_authority_leaks_blocked_under_server_authority() {
         "#,
     );
     tick(&mut game, 5);
-    let srv_x: f64 = read(&mut game, Side::Server, "workspace.Locked.Position.X").parse().unwrap();
+    let srv_x: f64 = read(&mut game, Side::Server, "workspace.Locked.Position.X")
+        .parse()
+        .unwrap();
     assert!(srv_x.abs() < 0.01, "client move leaked to server: {srv_x}");
     assert!(game.play.as_ref().unwrap().game.move_target.is_none());
     assert!(game.play.as_ref().unwrap().game.forced_state.is_none());
@@ -369,8 +413,16 @@ fn clone_archivable_false_chained_stitch_and_tags_reconcile() {
     rustudio_core::authority::set_server(&mut game.doc);
     let root = game.doc.dom.root_ref();
     let rs = game.doc.find_child(root, "ReplicatedStorage").unwrap();
-    let tpl = game.doc.dom.insert(rs, InstanceBuilder::new("Model").with_name("ArchTpl"));
-    game.doc.dom.insert(tpl, InstanceBuilder::new("Part").with_name("Keep").with_property("Anchored", Variant::Bool(true)));
+    let tpl = game
+        .doc
+        .dom
+        .insert(rs, InstanceBuilder::new("Model").with_name("ArchTpl"));
+    game.doc.dom.insert(
+        tpl,
+        InstanceBuilder::new("Part")
+            .with_name("Keep")
+            .with_property("Anchored", Variant::Bool(true)),
+    );
     game.doc.dom.insert(
         tpl,
         InstanceBuilder::new("Part")
@@ -378,7 +430,12 @@ fn clone_archivable_false_chained_stitch_and_tags_reconcile() {
             .with_property("Anchored", Variant::Bool(true))
             .with_property("Archivable", Variant::Bool(false)),
     );
-    game.doc.dom.insert(tpl, InstanceBuilder::new("Part").with_name("After").with_property("Anchored", Variant::Bool(true)));
+    game.doc.dom.insert(
+        tpl,
+        InstanceBuilder::new("Part")
+            .with_name("After")
+            .with_property("Anchored", Variant::Bool(true)),
+    );
 
     let mod_src = r#"
         local M = {}
@@ -419,18 +476,49 @@ fn clone_archivable_false_chained_stitch_and_tags_reconcile() {
     game.fixed_dt = Some(1.0 / 60.0);
     game.start_play_joined();
     tick(&mut game, 30);
-    run(&mut game, Side::Server, "require(game.ReplicatedStorage.ChainMod).run('S')");
-    run(&mut game, Side::Client, "require(game.ReplicatedStorage.ChainMod).run('C')");
+    run(
+        &mut game,
+        Side::Server,
+        "require(game.ReplicatedStorage.ChainMod).run('S')",
+    );
+    run(
+        &mut game,
+        Side::Client,
+        "require(game.ReplicatedStorage.ChainMod).run('C')",
+    );
     tick(&mut game, 3);
 
     // Clone stitched even with Archivable=false child omitted!
-    assert_eq!(read(&mut game, Side::Client, "#workspace.ArchCloned:GetChildren()"), "2");
-    assert_eq!(read(&mut game, Side::Client, "workspace.ArchCloned.After == _G.cloned_after"), "true");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "#workspace.ArchCloned:GetChildren()"
+        ),
+        "2"
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "workspace.ArchCloned.After == _G.cloned_after"
+        ),
+        "true"
+    );
     // Same-frame chained Instance.new -> Clone stitched BOTH instances with client identity preserved!
-    assert_eq!(read(&mut game, Side::Client, "workspace.ChainA == _G.chain_a"), "true");
-    assert_eq!(read(&mut game, Side::Client, "workspace.ChainB == _G.chain_b"), "true");
+    assert_eq!(
+        read(&mut game, Side::Client, "workspace.ChainA == _G.chain_a"),
+        "true"
+    );
+    assert_eq!(
+        read(&mut game, Side::Client, "workspace.ChainB == _G.chain_b"),
+        "true"
+    );
     // Client-only non-default Transparency reset back to server default 0 on stitch!
-    assert_eq!(read(&mut game, Side::Client, "workspace.ChainA.Transparency"), "0");
+    assert_eq!(
+        read(&mut game, Side::Client, "workspace.ChainA.Transparency"),
+        "0"
+    );
 }
 
 #[test]
@@ -441,13 +529,20 @@ fn excessive_simulated_latency_keeps_confirming_frames_after_rollback() {
     let delay = game.play.as_ref().unwrap().sa_latency_frames;
     assert_eq!(delay, mech::SA_MAX_RESIM_FRAMES);
     assert!((delay as usize) < mech::SA_HISTORY_FRAMES);
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local p = Instance.new("NumberValue", workspace)
         p.Name = "Score"
         p.Value = 10
-    "#);
+    "#,
+    );
     tick(&mut game, 2);
-    run_plugin(&mut game, Side::Client, r#"
+    run_plugin(
+        &mut game,
+        Side::Client,
+        r#"
         local rs = game:GetService("RunService")
         local score = workspace.Score
         rs:SetPredictionMode(score, Enum.PredictionMode.On)
@@ -456,12 +551,18 @@ fn excessive_simulated_latency_keeps_confirming_frames_after_rollback() {
         rs:BindToSimulation(function()
             score.Value = 99
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     tick(&mut game, delay as usize + 5);
     let s = game.play.as_ref().unwrap();
     assert_eq!(s.sa_confirmed_frame + u64::from(delay), s.sa_client_frame);
     assert!(s.sa_input_queue.len() <= delay as usize);
-    assert!(read(&mut game, Side::Client, "_G.rewinds").parse::<u32>().unwrap() >= 5);
+    assert!(
+        read(&mut game, Side::Client, "_G.rewinds")
+            .parse::<u32>()
+            .unwrap()
+            >= 5
+    );
 }
 
 #[test]
@@ -472,16 +573,29 @@ fn predicted_values_without_serialized_defaults_reconcile_like_explicit_values()
         game.fixed_dt = Some(1.0 / 60.0);
         let ws = game.doc.workspace().unwrap();
         for (class, name) in [
-            ("NumberValue", "Points"), ("BoolValue", "Claimed"), ("ObjectValue", "Target"),
-            ("VectorForce", "Motor"), ("HingeConstraint", "Hinge"),
+            ("NumberValue", "Points"),
+            ("BoolValue", "Claimed"),
+            ("ObjectValue", "Target"),
+            ("VectorForce", "Motor"),
+            ("HingeConstraint", "Hinge"),
         ] {
-            game.doc.dom.insert(ws, InstanceBuilder::new(class).with_name(name));
+            game.doc
+                .dom
+                .insert(ws, InstanceBuilder::new(class).with_name(name));
         }
-        game.doc.dom.insert(ws, InstanceBuilder::new("Part").with_name("Block").with_property("Anchored", true));
+        game.doc.dom.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_name("Block")
+                .with_property("Anchored", true),
+        );
         game.start_play_joined();
         game.set_sa_latency_frames(delay);
         tick(&mut game, 30);
-        run_plugin(&mut game, Side::Client, r#"
+        run_plugin(
+            &mut game,
+            Side::Client,
+            r#"
             local rs = game:GetService("RunService")
             local p, c = workspace.Points, workspace.Claimed
             assert(p.Value == 0 and c.Value == false)
@@ -529,12 +643,16 @@ fn predicted_values_without_serialized_defaults_reconcile_like_explicit_values()
                     hinge.TargetAngle = 37
                 end
             end, Enum.StepFrequency.Hz60)
-        "#);
+        "#,
+        );
         tick(&mut game, 10);
         let values = read(&mut game, Side::Client,
             "tostring(workspace.Points.Value)..'|'..tostring(workspace.Claimed.Value)..'|'..tostring(_G.seen)");
         assert_eq!(values, "0|false|63", "delay {delay}");
-        run(&mut game, Side::Client, r#"
+        run(
+            &mut game,
+            Side::Client,
+            r#"
             assert(workspace.Target.Value == nil)
             assert(workspace.Block.CanCollide)
             assert(workspace.Block.CFrame == CFrame.identity)
@@ -542,7 +660,8 @@ fn predicted_values_without_serialized_defaults_reconcile_like_explicit_values()
             assert(workspace.Hinge.TargetAngle == 0)
             assert(workspace.Block:GetAttribute("LocalVisual") == 42)
             assert(workspace.Block.LocalTransparencyModifier == 0.5)
-        "#);
+        "#,
+        );
         game.stop_play(&mut ());
     }
 }
@@ -649,9 +768,26 @@ fn misprediction_and_rollback_fire_with_exact_studio_payload() {
     );
     assert_eq!(summary, "true|true|true|0|true");
     // Client reconciled to server authoritative values!
-    assert_eq!(read(&mut game, Side::Client, "workspace.PredVal.Value"), "10");
-    assert_eq!(read(&mut game, Side::Client, "workspace.PredPart:GetAttribute('score')"), "42");
-    assert_eq!(read(&mut game, Side::Client, "math.round(workspace.PredPart.Position.X)"), "0");
+    assert_eq!(
+        read(&mut game, Side::Client, "workspace.PredVal.Value"),
+        "10"
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "workspace.PredPart:GetAttribute('score')"
+        ),
+        "42"
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "math.round(workspace.PredPart.Position.X)"
+        ),
+        "0"
+    );
 }
 
 #[test]
@@ -778,15 +914,30 @@ fn multi_frame_latency_rollback_resimulation_and_speculative_recycling() {
             end)
         "#,
     );
-    run(&mut game, Side::Server, &format!("require(game.ReplicatedStorage.ResimMod).start('S', {trigger_frame})"));
-    run(&mut game, Side::Client, &format!("require(game.ReplicatedStorage.ResimMod).start('C', {trigger_frame})"));
+    run(
+        &mut game,
+        Side::Server,
+        &format!("require(game.ReplicatedStorage.ResimMod).start('S', {trigger_frame})"),
+    );
+    run(
+        &mut game,
+        Side::Client,
+        &format!("require(game.ReplicatedStorage.ResimMod).start('C', {trigger_frame})"),
+    );
 
     // Step exactly to client_frame == trigger_frame + 3 so server_frame == trigger_frame
     // triggers rollback + 3-frame forward resimulation, while trigger_frame + 1 is still unconfirmed!
     tick(&mut game, 6);
 
     // 1. IsResimulating() is false outside resimulation, and was true for the 3 resimulated frames!
-    assert_eq!(read(&mut game, Side::Client, "game:GetService('RunService'):IsResimulating()"), "false");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "game:GetService('RunService'):IsResimulating()"
+        ),
+        "false"
+    );
     let resim_info = read(
         &mut game,
         Side::Client,
@@ -803,22 +954,54 @@ fn multi_frame_latency_rollback_resimulation_and_speculative_recycling() {
         format!("1|{want_t:.4}|{want_resim:.4}|3"),
         "expected 1 misprediction with ResimulationTime=3/60 and 3 resimulated frames"
     );
-    assert_eq!(read(&mut game, Side::Client, "math.round(_G.clip.TimePosition * 60)"), "6");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "math.round(_G.clip.TimePosition * 60)"
+        ),
+        "6"
+    );
     assert_eq!(read(&mut game, Side::Client, "_G.hits"), "0");
-    assert_eq!(read(&mut game, Side::Client, "table.concat(_G.track_frames, ',')"), "4,5,6");
-    assert_eq!(read(&mut game, Side::Client, "math.round(_G.predictedClip.WeightCurrent * 100)"), "50");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "table.concat(_G.track_frames, ',')"
+        ),
+        "4,5,6"
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "math.round(_G.predictedClip.WeightCurrent * 100)"
+        ),
+        "50"
+    );
     assert_eq!(read(&mut game, Side::Client, "_G.crossings"), "2");
     // 2. Speculative Part created at trigger_frame + 1 was preserved on rollback and
     // RECYCLED with exact same Lua object identity!
     assert_eq!(
-        read(&mut game, Side::Client, "_G.initial_part ~= nil and _G.recycled_part == _G.initial_part"),
+        read(
+            &mut game,
+            Side::Client,
+            "_G.initial_part ~= nil and _G.recycled_part == _G.initial_part"
+        ),
         "true"
     );
     // 3. Reconciled value matches server (50), and the recycled speculative part is still
     //    live in Workspace before server confirms trigger_frame + 1.
-    assert_eq!(read(&mut game, Side::Client, "workspace.SimVal.Value"), "50");
     assert_eq!(
-        read(&mut game, Side::Client, "workspace:FindFirstChild('SpecRecycle') == _G.initial_part"),
+        read(&mut game, Side::Client, "workspace.SimVal.Value"),
+        "50"
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "workspace:FindFirstChild('SpecRecycle') == _G.initial_part"
+        ),
         "true"
     );
     // 4. Advance past confirmation of trigger_frame + 1: server never created SpecRecycle,
@@ -826,7 +1009,11 @@ fn multi_frame_latency_rollback_resimulation_and_speculative_recycling() {
     tick(&mut game, 2);
     assert_eq!(read(&mut game, Side::Client, "_G.hits"), "1");
     assert_eq!(
-        read(&mut game, Side::Client, "workspace:FindFirstChild('SpecRecycle') == nil"),
+        read(
+            &mut game,
+            Side::Client,
+            "workspace:FindFirstChild('SpecRecycle') == nil"
+        ),
         "true"
     );
 }
@@ -834,12 +1021,19 @@ fn multi_frame_latency_rollback_resimulation_and_speculative_recycling() {
 #[test]
 fn delayed_retime_replays_fixed_binds_without_rewinding_live_edits() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"Instance.new("NumberValue", workspace).Name = "Score""#);
+    run(
+        &mut game,
+        Side::Server,
+        r#"Instance.new("NumberValue", workspace).Name = "Score""#,
+    );
     tick(&mut game, 2);
     game.set_sa_latency_frames(3);
     let trigger = game.play.as_ref().unwrap().fixed.as_ref().unwrap().frame() + 2;
     run(&mut game, Side::Client, &format!("_G.trigger = {trigger}"));
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local rs = game:GetService("RunService")
         -- (an Animator steps a rig with a joint to pose)
         local model = Instance.new("Model", workspace)
@@ -897,26 +1091,47 @@ fn delayed_retime_replays_fixed_binds_without_rewinding_live_edits() {
                 a:AdjustWeight(0.5, 0.05)
             end
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     tick(&mut game, 4);
-    run(&mut game, Side::Client, "_G.live:AdjustSpeed(3) _G.live:AdjustWeight(0.6, 0.1)");
+    run(
+        &mut game,
+        Side::Client,
+        "_G.live:AdjustSpeed(3) _G.live:AdjustWeight(0.6, 0.1)",
+    );
     tick(&mut game, 2);
     assert_eq!(read(&mut game, Side::Client, "#_G.original"), "3");
     assert_eq!(
         read(&mut game, Side::Client, "table.concat(_G.replay, ',')"),
         read(&mut game, Side::Client, "table.concat(_G.original, ',')"),
     );
-    assert_eq!(read(&mut game, Side::Client, "table.concat(_G.external, ',')"), "10,10,10");
+    assert_eq!(
+        read(&mut game, Side::Client, "table.concat(_G.external, ',')"),
+        "10,10,10"
+    );
     assert_eq!(read(&mut game, Side::Client, "_G.beats"), "2");
     tick(&mut game, 1);
-    assert_eq!(read(&mut game, Side::Client, "math.round(_G.a.TimePosition*60)"), "9");
-    assert_eq!(read(&mut game, Side::Client, "math.round(_G.a.WeightCurrent*10000)"), "3889");
+    assert_eq!(
+        read(&mut game, Side::Client, "math.round(_G.a.TimePosition*60)"),
+        "9"
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "math.round(_G.a.WeightCurrent*10000)"
+        ),
+        "3889"
+    );
 }
 
 #[test]
 fn nonpredicted_free_platform_carries_the_predicted_box_through_replay() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local p = Instance.new("Part")
         p.Name, p.Size = "Platform", Vector3.new(80, 2, 80)
         p.Position, p.Parent = Vector3.new(60, 30, 0), workspace
@@ -930,10 +1145,14 @@ fn nonpredicted_free_platform_carries_the_predicted_box_through_replay() {
         rotor.Name, rotor.Position, rotor.Parent = "Rotor", Vector3.new(160, 100, 0), workspace
         rotor.AssemblyAngularVelocity = Vector3.yAxis
         Instance.new("NumberValue", workspace).Name = "Score"
-    "#);
+    "#,
+    );
     tick(&mut game, 2);
     game.set_sa_latency_frames(3);
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local rs = game:GetService("RunService")
         rs:SetPredictionMode(workspace.Platform, Enum.PredictionMode.Off)
         rs:SetPredictionMode(workspace.Rotor, Enum.PredictionMode.Off)
@@ -948,14 +1167,26 @@ fn nonpredicted_free_platform_carries_the_predicted_box_through_replay() {
                 })
             end
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     tick(&mut game, 24);
-    let speed = |game: &mut Game, side| read(game, side, "workspace.Box.AssemblyLinearVelocity.X").parse::<f32>().unwrap();
+    let speed = |game: &mut Game, side| {
+        read(game, side, "workspace.Box.AssemblyLinearVelocity.X")
+            .parse::<f32>()
+            .unwrap()
+    };
     let server = speed(&mut game, Side::Server);
     assert!((server - 10.).abs() < 0.2, "server {server}");
     let client = speed(&mut game, Side::Client);
-    assert!((client - server).abs() < 0.2, "client {client}, server {server}");
-    run(&mut game, Side::Client, "_G.frames = {} workspace.Score.Value = 99");
+    assert!(
+        (client - server).abs() < 0.2,
+        "client {client}, server {server}"
+    );
+    run(
+        &mut game,
+        Side::Client,
+        "_G.frames = {} workspace.Score.Value = 99",
+    );
     tick(&mut game, 4);
     assert_eq!(read(&mut game, Side::Client, "#_G.frames"), "3");
     let first = read(&mut game, Side::Client, "_G.frames[1][1]");
@@ -964,10 +1195,18 @@ fn nonpredicted_free_platform_carries_the_predicted_box_through_replay() {
     let omega = spin.parse::<f32>().unwrap();
     assert!(omega > 0. && omega < 1., "rotor spin {spin}");
     for i in 1..=3 {
-        assert_eq!(read(&mut game, Side::Client, &format!("_G.frames[{i}][3]")), spin);
+        assert_eq!(
+            read(&mut game, Side::Client, &format!("_G.frames[{i}][3]")),
+            spin
+        );
         // Replay advances the box only. The support keeps its replicated pose.
-        assert_eq!(read(&mut game, Side::Client, &format!("_G.frames[{i}][1]")), first);
-        let vx = read(&mut game, Side::Client, &format!("_G.frames[{i}][2]")).parse::<f32>().unwrap();
+        assert_eq!(
+            read(&mut game, Side::Client, &format!("_G.frames[{i}][1]")),
+            first
+        );
+        let vx = read(&mut game, Side::Client, &format!("_G.frames[{i}][2]"))
+            .parse::<f32>()
+            .unwrap();
         assert!((vx - server).abs() < 0.2, "replayed frame {i}: {vx}");
     }
 }
@@ -975,7 +1214,10 @@ fn nonpredicted_free_platform_carries_the_predicted_box_through_replay() {
 #[test]
 fn predicted_boxes_ride_opposite_sides_of_a_welded_turntable() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local function part(name, size, x, y)
             local p = Instance.new("Part")
             p.Name, p.Size, p.Position = name, size, Vector3.new(x, y, 0)
@@ -992,10 +1234,14 @@ fn predicted_boxes_ride_opposite_sides_of_a_welded_turntable() {
         part("LeftBox", Vector3.one * 2, 50, 32)
         part("RightBox", Vector3.one * 2, 70, 32)
         Instance.new("NumberValue", workspace).Name = "Score"
-    "#);
+    "#,
+    );
     tick(&mut game, 2);
     game.set_sa_latency_frames(3);
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local rs = game:GetService("RunService")
         for _, p in {workspace.LeftDeck, workspace.RightDeck} do
             rs:SetPredictionMode(p, Enum.PredictionMode.Off)
@@ -1012,29 +1258,47 @@ fn predicted_boxes_ride_opposite_sides_of_a_welded_turntable() {
                 })
             end
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     tick(&mut game, 24);
     for (part, sign) in [("LeftBox", 1.), ("RightBox", -1.)] {
         let expr = format!("workspace.{part}.AssemblyLinearVelocity.Z");
         let server = read(&mut game, Side::Server, &expr).parse::<f32>().unwrap();
         let client = read(&mut game, Side::Client, &expr).parse::<f32>().unwrap();
         assert!(server * sign > 8., "{part} server {server}");
-        assert!((server - client).abs() < 0.2, "{part} server {server}, client {client}");
+        assert!(
+            (server - client).abs() < 0.2,
+            "{part} server {server}, client {client}"
+        );
     }
-    run(&mut game, Side::Client, "_G.frames = {} workspace.Score.Value = 99");
+    run(
+        &mut game,
+        Side::Client,
+        "_G.frames = {} workspace.Score.Value = 99",
+    );
     tick(&mut game, 4);
     assert_eq!(read(&mut game, Side::Client, "#_G.frames"), "3");
     for i in 1..=3 {
-        let mut speed = |j| read(&mut game, Side::Client, &format!("_G.frames[{i}][{j}]")).parse::<f32>().unwrap();
+        let mut speed = |j| {
+            read(&mut game, Side::Client, &format!("_G.frames[{i}][{j}]"))
+                .parse::<f32>()
+                .unwrap()
+        };
         let (left, right) = (speed(1), speed(2));
-        assert!(left > 8. && right < -8. && (left + right).abs() < 0.2, "replay {i}: {left}, {right}");
+        assert!(
+            left > 8. && right < -8. && (left + right).abs() < 0.2,
+            "replay {i}: {left}, {right}"
+        );
     }
 }
 
 #[test]
 fn fixed_conveyors_drive_predicted_contacts_during_live_and_replayed_steps() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local function box(name, x, y, z, size)
             local p = Instance.new("Part")
             p.Name, p.Anchored, p.Size = name, true, size
@@ -1046,19 +1310,27 @@ fn fixed_conveyors_drive_predicted_contacts_during_live_and_replayed_steps() {
             box(name.."Box", 40, 32, (i-2)*34, Vector3.one * 2)
         end
         Instance.new("NumberValue", workspace).Name = "Score"
-    "#);
+    "#,
+    );
     tick(&mut game, 2);
     game.set_sa_latency_frames(3);
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         workspace.Belt.AssemblyLinearVelocity = Vector3.new(10, 0, 0)
         workspace.Turn.AssemblyAngularVelocity = Vector3.new(0, 1, 0)
         for _, p in {workspace.BeltBox, workspace.TurnBox, workspace.StillBox} do
             p.Anchored = false
             p.AssemblyLinearVelocity = Vector3.new(0, -0.01, 0)
         end
-    "#);
+    "#,
+    );
     tick(&mut game, 1);
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local rs = game:GetService("RunService")
         local a, b, c = workspace.BeltBox, workspace.TurnBox, workspace.StillBox
         for _, p in {workspace.Belt, workspace.Turn, workspace.Still} do
@@ -1073,15 +1345,32 @@ fn fixed_conveyors_drive_predicted_contacts_during_live_and_replayed_steps() {
                 table.insert(_G.replayed, {a.AssemblyLinearVelocity.X, b.AssemblyLinearVelocity.Z, c.AssemblyLinearVelocity.X})
             end
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     let speed = |game: &mut Game, side, expr: &str| read(game, side, expr).parse::<f32>().unwrap();
     tick(&mut game, 6);
     for side in [Side::Server, Side::Client] {
-        assert!(speed(&mut game, side, "workspace.BeltBox.AssemblyLinearVelocity.X") > 4.);
-        assert!(speed(&mut game, side, "workspace.TurnBox.AssemblyLinearVelocity.Z") > 4.);
+        assert!(
+            speed(
+                &mut game,
+                side,
+                "workspace.BeltBox.AssemblyLinearVelocity.X"
+            ) > 4.
+        );
+        assert!(
+            speed(
+                &mut game,
+                side,
+                "workspace.TurnBox.AssemblyLinearVelocity.Z"
+            ) > 4.
+        );
     }
     tick(&mut game, 12);
-    run(&mut game, Side::Client, "_G.replayed = {} workspace.Score.Value = 99");
+    run(
+        &mut game,
+        Side::Client,
+        "_G.replayed = {} workspace.Score.Value = 99",
+    );
     tick(&mut game, 4);
     assert!(speed(&mut game, Side::Client, "#_G.replayed") >= 3.);
     for i in 1..=3 {
@@ -1090,21 +1379,44 @@ fn fixed_conveyors_drive_predicted_contacts_during_live_and_replayed_steps() {
         assert!(replay(2) > 8.);
         assert!(replay(3).abs() < 0.01);
     }
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         workspace.Belt.AssemblyLinearVelocity = Vector3.zero
         workspace.Turn.AssemblyAngularVelocity = Vector3.zero
-    "#);
+    "#,
+    );
     tick(&mut game, 16);
     for side in [Side::Server, Side::Client] {
-        assert!(speed(&mut game, side, "workspace.BeltBox.AssemblyLinearVelocity.X").abs() < 0.1);
-        assert!(speed(&mut game, side, "workspace.TurnBox.AssemblyLinearVelocity.Z").abs() < 0.1);
+        assert!(
+            speed(
+                &mut game,
+                side,
+                "workspace.BeltBox.AssemblyLinearVelocity.X"
+            )
+            .abs()
+                < 0.1
+        );
+        assert!(
+            speed(
+                &mut game,
+                side,
+                "workspace.TurnBox.AssemblyLinearVelocity.Z"
+            )
+            .abs()
+                < 0.1
+        );
     }
 }
 
 #[test]
 fn delayed_correction_resteps_bodies_and_humanoids_without_advancing_server() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local p = Instance.new("Part")
         p.Name = "Ball"
         p.CFrame = CFrame.new(50, 100, 0)
@@ -1114,11 +1426,16 @@ fn delayed_correction_resteps_bodies_and_humanoids_without_advancing_server() {
         n.Name = "Score"
         n.Value = 10
         n.Parent = workspace
-    "#);
+    "#,
+    );
     tick(&mut game, 3);
     let start = game.play.as_ref().unwrap().fixed.as_ref().unwrap().frame();
     game.set_sa_latency_frames(3);
-    run(&mut game, Side::Client, &format!(r#"
+    run(
+        &mut game,
+        Side::Client,
+        &format!(
+            r#"
         local rs = game:GetService("RunService")
         local p, n = workspace.Ball, workspace.Score
         local ch = game.Players.LocalPlayer.Character
@@ -1145,7 +1462,9 @@ fn delayed_correction_resteps_bodies_and_humanoids_without_advancing_server() {
                 end
             end
         end, Enum.StepFrequency.Hz60)
-    "#));
+    "#
+        ),
+    );
     tick(&mut game, 1);
     let number = |game: &mut Game, side: Side, expr: &str| -> f32 {
         let s = read(game, side, expr);
@@ -1157,19 +1476,50 @@ fn delayed_correction_resteps_bodies_and_humanoids_without_advancing_server() {
     let server_y = number(&mut game, Side::Server, root_y);
     tick(&mut game, 3);
     assert_eq!(read(&mut game, Side::Client, "#_G.frames"), "3");
-    assert_eq!(read(&mut game, Side::Client, "_G.heartbeats .. '|' .. _G.post"), "4|4");
+    assert_eq!(
+        read(&mut game, Side::Client, "_G.heartbeats .. '|' .. _G.post"),
+        "4|4"
+    );
     assert_eq!(read(&mut game, Side::Client, "_G.frames[1][5]"), "10");
     let near = |actual: f32, expected: f32| {
-        assert!((actual - expected).abs() < 0.025, "got {actual}, expected {expected}");
+        assert!(
+            (actual - expected).abs() < 0.025,
+            "got {actual}, expected {expected}"
+        );
     };
-    near(number(&mut game, Side::Client, "_G.frames[1][1].X"), first_x);
-    near(number(&mut game, Side::Client, "_G.frames[1][1].Y"), first_y);
-    near(number(&mut game, Side::Client, "_G.frames[2][1].X"), first_x + 0.5);
-    near(number(&mut game, Side::Client, "_G.frames[3][2].Y"), -196.2 / 30.0);
-    near(number(&mut game, Side::Client, "workspace.Ball.Position.X"), first_x + 1.5);
-    near(number(&mut game, Side::Server, "workspace.Ball.Position.X"), first_x + 0.6);
+    near(
+        number(&mut game, Side::Client, "_G.frames[1][1].X"),
+        first_x,
+    );
+    near(
+        number(&mut game, Side::Client, "_G.frames[1][1].Y"),
+        first_y,
+    );
+    near(
+        number(&mut game, Side::Client, "_G.frames[2][1].X"),
+        first_x + 0.5,
+    );
+    near(
+        number(&mut game, Side::Client, "_G.frames[3][2].Y"),
+        -196.2 / 30.0,
+    );
+    near(
+        number(&mut game, Side::Client, "workspace.Ball.Position.X"),
+        first_x + 1.5,
+    );
+    near(
+        number(&mut game, Side::Server, "workspace.Ball.Position.X"),
+        first_x + 0.6,
+    );
     assert_eq!(read(&mut game, Side::Client, "_G.frames[1][4]"), "Physics");
-    assert_eq!(read(&mut game, Side::Client, "game.Players.LocalPlayer.Character.Humanoid:GetState().Name"), "Physics");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "game.Players.LocalPlayer.Character.Humanoid:GetState().Name"
+        ),
+        "Physics"
+    );
     assert!(number(&mut game, Side::Client, "_G.frames[3][3].Y") > server_y + 1.0);
     assert!(number(&mut game, Side::Client, root_y) > server_y + 2.0);
     near(number(&mut game, Side::Server, root_y), server_y);
@@ -1178,16 +1528,23 @@ fn delayed_correction_resteps_bodies_and_humanoids_without_advancing_server() {
 #[test]
 fn delayed_catch_up_compares_each_fixed_frame_and_skips_idle_displays() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local p = Instance.new("Part")
         p.Name = "Fast"
         p.CFrame = CFrame.new(30, 100, 0)
         p.Parent = workspace
         p.AssemblyLinearVelocity = Vector3.new(30, 0, 0)
-    "#);
+    "#,
+    );
     tick(&mut game, 2);
     game.set_sa_latency_frames(2);
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local rs, p = game:GetService("RunService"), workspace.Fast
         rs:SetPredictionMode(p, Enum.PredictionMode.On)
         _G.replayed, _G.rollbacks = 0, 0
@@ -1200,7 +1557,8 @@ fn delayed_catch_up_compares_each_fixed_frame_and_skips_idle_displays() {
                 _G.teleport = false
             end
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     let ctx = egui::Context::default();
     for _ in 0..2 {
         game.play_tick(&ctx, 4.0 / 60.0, &mut (), true, false);
@@ -1216,13 +1574,19 @@ fn delayed_catch_up_compares_each_fixed_frame_and_skips_idle_displays() {
     assert!((predicted - x).abs() < 0.001, "{predicted} vs {x}");
     game.play_tick(&ctx, 0.0, &mut (), true, false);
     assert_eq!(read(&mut game, Side::Client, "_G.rollbacks"), "1");
-    assert_eq!(read(&mut game, Side::Client, pos).parse::<f64>().unwrap(), predicted);
+    assert_eq!(
+        read(&mut game, Side::Client, pos).parse::<f64>().unwrap(),
+        predicted
+    );
 }
 
 #[test]
 fn replay_reads_recorded_input_without_firing_live_edges_again() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local player = game.Players:GetPlayers()[1]
         local ctx = Instance.new("InputContext")
         ctx.Name = "Probe"
@@ -1240,10 +1604,14 @@ fn replay_reads_recorded_input_without_firing_live_edges_again() {
         score.Name = "Score"
         score.Value = 10
         score.Parent = workspace
-    "#);
+    "#,
+    );
     tick(&mut game, 3);
     game.set_sa_latency_frames(3);
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local rs = game:GetService("RunService")
         local a, c = game.Players.LocalPlayer.Probe.Press, workspace.ReplayInput
         _G.edges, _G.changes, _G.log = 0, 0, ""
@@ -1261,7 +1629,8 @@ fn replay_reads_recorded_input_without_firing_live_edges_again() {
                 _G.log ..= tostring(a:GetState()) .. ":" .. c:GetState().Seq .. "/" .. prev .. ";"
             end
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     tick(&mut game, 1);
     for (index, down) in [false, true, false].into_iter().enumerate() {
         run(&mut game, Side::Client, &format!(
@@ -1269,21 +1638,38 @@ fn replay_reads_recorded_input_without_firing_live_edges_again() {
         ));
         tick(&mut game, 1);
     }
-    assert_eq!(read(&mut game, Side::Client, "_G.log"), "false:1/0;true:2/1;false:3/2;");
+    assert_eq!(
+        read(&mut game, Side::Client, "_G.log"),
+        "false:1/0;true:2/1;false:3/2;"
+    );
     assert_eq!(read(&mut game, Side::Client, "_G.edges"), "2");
     assert_eq!(read(&mut game, Side::Client, "_G.changes"), "3");
-    assert_eq!(read(&mut game, Side::Client, "workspace.ReplayInput:GetState().Seq"), "3");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "workspace.ReplayInput:GetState().Seq"
+        ),
+        "3"
+    );
 }
 
 #[test]
 fn explicitly_predicted_limbs_never_teleport_the_body_on_rewind() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         game.Players:GetPlayers()[1].Character.Head:SetAttribute("Score", 10)
-    "#);
+    "#,
+    );
     tick(&mut game, 3);
     game.set_sa_latency_frames(2);
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local rs = game:GetService("RunService")
         local ch = game.Players.LocalPlayer.Character
         for _, limb in ch:GetChildren() do
@@ -1303,21 +1689,35 @@ fn explicitly_predicted_limbs_never_teleport_the_body_on_rewind() {
                 _G.score = ch.Head:GetAttribute("Score")
             end
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     tick(&mut game, 1);
     let root = "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position";
     let position = read(&mut game, Side::Server, root);
     tick(&mut game, 2);
     assert_eq!(read(&mut game, Side::Client, "_G.score"), "10");
-    let delta = read(&mut game, Side::Client, &format!("(_G.root - Vector3.new({position})).Magnitude"));
-    assert!(delta.parse::<f32>().unwrap() < 0.001, "displaced root by {delta}");
-    assert_eq!(read(&mut game, Side::Client, "_G.head.Y > _G.root.Y + 0.5"), "true");
+    let delta = read(
+        &mut game,
+        Side::Client,
+        &format!("(_G.root - Vector3.new({position})).Magnitude"),
+    );
+    assert!(
+        delta.parse::<f32>().unwrap() < 0.001,
+        "displaced root by {delta}"
+    );
+    assert_eq!(
+        read(&mut game, Side::Client, "_G.head.Y > _G.root.Y + 0.5"),
+        "true"
+    );
 }
 
 #[test]
 fn rollback_replay_tracks_scripted_moving_platform_without_drift() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local p = Instance.new("Part")
         p.Name, p.Anchored, p.Size = "Platform", true, Vector3.new(16, 2, 16)
         p.CFrame, p.Parent = CFrame.new(50, 20, 0), workspace
@@ -1328,18 +1728,26 @@ fn rollback_replay_tracks_scripted_moving_platform_without_drift() {
         b.AssemblyLinearVelocity = Vector3.new(10, 6, 0)
         local s = Instance.new("NumberValue", workspace)
         s.Name, s.Value = "Score", 10
-    "#);
+    "#,
+    );
     tick(&mut game, 2);
     game.set_sa_latency_frames(3);
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local rs = game:GetService("RunService")
         local p = workspace.Platform
         rs:BindToSimulation(function()
             p.CFrame += Vector3.new(10 / 60, 6 / 60, 0)
             p.AssemblyLinearVelocity = Vector3.new(10, 6, 0)
         end, Enum.StepFrequency.Hz60)
-    "#);
-    run(&mut game, Side::Client, r#"
+    "#,
+    );
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local rs = game:GetService("RunService")
         rs:SetPredictionMode(workspace.Platform, Enum.PredictionMode.Off)
         rs:SetPredictionMode(workspace.Box, Enum.PredictionMode.On)
@@ -1353,10 +1761,16 @@ fn rollback_replay_tracks_scripted_moving_platform_without_drift() {
                 workspace.Score.Value = 99
             end
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     tick(&mut game, 36);
-    let rollbacks: u32 = read(&mut game, Side::Client, "_G.rollbacks").parse().unwrap();
-    assert!(rollbacks >= 5, "expected repeated forced rollbacks, got {rollbacks}");
+    let rollbacks: u32 = read(&mut game, Side::Client, "_G.rollbacks")
+        .parse()
+        .unwrap();
+    assert!(
+        rollbacks >= 5,
+        "expected repeated forced rollbacks, got {rollbacks}"
+    );
     let num = |game: &mut Game, side, expr: &str| read(game, side, expr).parse::<f32>().unwrap();
     let sx = num(&mut game, Side::Server, "workspace.Box.Position.X");
     let sy = num(&mut game, Side::Server, "workspace.Box.Position.Y");
@@ -1377,7 +1791,10 @@ fn rollback_replay_tracks_scripted_moving_platform_without_drift() {
 #[test]
 fn rollback_replay_collides_with_historical_unpredicted_gate_pose() {
     let mut game = sa_game();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local floor = Instance.new("Part")
         floor.Name, floor.Anchored, floor.Size = "Floor", true, Vector3.new(80, 2, 20)
         floor.CFrame, floor.Parent = CFrame.new(50, 20, 0), workspace
@@ -1389,11 +1806,16 @@ fn rollback_replay_collides_with_historical_unpredicted_gate_pose() {
         ball.CFrame, ball.Parent = CFrame.new(52.0, 22, 0), workspace
         local s = Instance.new("NumberValue", workspace)
         s.Name, s.Value = "Score", 10
-    "#);
+    "#,
+    );
     tick(&mut game, 2);
     game.set_sa_latency_frames(3);
     let trigger = game.play.as_ref().unwrap().fixed.as_ref().unwrap().frame() + 2;
-    run(&mut game, Side::Server, &format!(r#"
+    run(
+        &mut game,
+        Side::Server,
+        &format!(
+            r#"
         local rs = game:GetService("RunService")
         rs:BindToSimulation(function()
             local f = math.round(time() * 60)
@@ -1403,8 +1825,14 @@ fn rollback_replay_collides_with_historical_unpredicted_gate_pose() {
                 workspace.Gate.CFrame = CFrame.new(55, 50, 0)
             end
         end, Enum.StepFrequency.Hz60)
-    "#));
-    run(&mut game, Side::Client, &format!(r#"
+    "#
+        ),
+    );
+    run(
+        &mut game,
+        Side::Client,
+        &format!(
+            r#"
         local rs = game:GetService("RunService")
         rs:SetPredictionMode(workspace.Floor, Enum.PredictionMode.Off)
         rs:SetPredictionMode(workspace.Gate, Enum.PredictionMode.Off)
@@ -1423,26 +1851,51 @@ fn rollback_replay_collides_with_historical_unpredicted_gate_pose() {
                 workspace.Ball.AssemblyLinearVelocity = Vector3.new(90, 0, 0)
             end
         end, Enum.StepFrequency.Hz60)
-    "#));
+    "#
+        ),
+    );
     // Advance to trigger + 3 so the rollback replays trigger+1..=trigger+3 after
     // Gate has already replicated as OPEN at Y = 50.
     tick(&mut game, 6);
     assert_eq!(read(&mut game, Side::Client, "_G.rollbacks"), "1");
     assert_eq!(read(&mut game, Side::Client, "_G.replayed"), "3");
-    let srv_x: f32 = read(&mut game, Side::Server, "workspace.Ball.Position.X").parse().unwrap();
-    let cli_x: f32 = read(&mut game, Side::Client, "workspace.Ball.Position.X").parse().unwrap();
+    let srv_x: f32 = read(&mut game, Side::Server, "workspace.Ball.Position.X")
+        .parse()
+        .unwrap();
+    let cli_x: f32 = read(&mut game, Side::Client, "workspace.Ball.Position.X")
+        .parse()
+        .unwrap();
     // Gate was CLOSED at X=55 (left face X=54) on trigger+1, so Ball must have been
     // stopped before X=54 on both server and replayed client.
-    assert!(srv_x < 53.6, "server ball should be stopped by closed gate: {srv_x}");
-    assert!(cli_x < 53.6, "replayed client ball passed through historical closed gate: {cli_x}");
+    assert!(
+        srv_x < 53.6,
+        "server ball should be stopped by closed gate: {srv_x}"
+    );
+    assert!(
+        cli_x < 53.6,
+        "replayed client ball passed through historical closed gate: {cli_x}"
+    );
 
     // Verify Gate's current OPEN pose (Y=50) was restored after replay: launching the
     // ball again must now pass cleanly past X=55.
-    run(&mut game, Side::Server, "workspace.Ball.AssemblyLinearVelocity = Vector3.new(90, 0, 0)");
-    run(&mut game, Side::Client, "workspace.Ball.AssemblyLinearVelocity = Vector3.new(90, 0, 0)");
+    run(
+        &mut game,
+        Side::Server,
+        "workspace.Ball.AssemblyLinearVelocity = Vector3.new(90, 0, 0)",
+    );
+    run(
+        &mut game,
+        Side::Client,
+        "workspace.Ball.AssemblyLinearVelocity = Vector3.new(90, 0, 0)",
+    );
     tick(&mut game, 6);
-    let cli_after: f32 = read(&mut game, Side::Client, "workspace.Ball.Position.X").parse().unwrap();
-    assert!(cli_after > 55.5, "gate should be restored to open pose after replay: {cli_after}");
+    let cli_after: f32 = read(&mut game, Side::Client, "workspace.Ball.Position.X")
+        .parse()
+        .unwrap();
+    assert!(
+        cli_after > 55.5,
+        "gate should be restored to open pose after replay: {cli_after}"
+    );
 }
 
 #[test]
@@ -1481,17 +1934,29 @@ fn local_character_hrp_is_auto_predicted_on_character_added_and_respawn() {
     // Advance past initial_spawn_frames (6) so the initial character spawns.
     tick(&mut game, 12);
     assert_eq!(
-        read(&mut game, Side::Client, "#_G.spawn_results .. ':' .. (_G.spawn_results[1] or '')"),
+        read(
+            &mut game,
+            Side::Client,
+            "#_G.spawn_results .. ':' .. (_G.spawn_results[1] or '')"
+        ),
         "1:Predicted|None|Predicted",
         "initial CharacterAdded must see HumanoidRootPart auto-Predicted immediately"
     );
 
     // Respawn on the server: the new character's HumanoidRootPart must also be
     // auto-Predicted immediately on CharacterAdded.
-    run(&mut game, Side::Server, "game.Players:GetPlayers()[1]:LoadCharacter()");
+    run(
+        &mut game,
+        Side::Server,
+        "game.Players:GetPlayers()[1]:LoadCharacter()",
+    );
     tick(&mut game, 4);
     assert_eq!(
-        read(&mut game, Side::Client, "#_G.spawn_results .. ':' .. (_G.spawn_results[2] or '')"),
+        read(
+            &mut game,
+            Side::Client,
+            "#_G.spawn_results .. ':' .. (_G.spawn_results[2] or '')"
+        ),
         "2:Predicted|None|Predicted",
         "respawned CharacterAdded must see new HumanoidRootPart auto-Predicted immediately"
     );

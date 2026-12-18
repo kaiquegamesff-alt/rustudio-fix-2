@@ -8,6 +8,8 @@ pub mod edit_audio;
 pub mod emote_wheel;
 pub mod game;
 pub mod game_view;
+#[cfg(not(target_arch = "wasm32"))]
+mod gamepad;
 pub mod keys;
 pub mod luau_eval;
 #[cfg(not(target_arch = "wasm32"))]
@@ -18,17 +20,15 @@ pub mod play;
 mod play_link;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod play_teleport;
-pub mod touch;
 #[cfg(not(target_arch = "wasm32"))]
 mod play_worker;
-#[cfg(not(target_arch = "wasm32"))]
-mod gamepad;
-mod virtual_pad;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod player_app;
 pub mod profiler_counters;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod run_harness;
+pub mod touch;
+mod virtual_pad;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm_stubs;

@@ -48,7 +48,10 @@ impl Drop for FileLockGuard {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn lock_settings_dir(dir: &std::path::Path, exclusive: bool) -> Result<Option<FileLockGuard>, String> {
+fn lock_settings_dir(
+    dir: &std::path::Path,
+    exclusive: bool,
+) -> Result<Option<FileLockGuard>, String> {
     if !exclusive && !dir.exists() {
         return Ok(None);
     }
@@ -59,7 +62,11 @@ fn lock_settings_dir(dir: &std::path::Path, exclusive: bool) -> Result<Option<Fi
         .write(true)
         .open(&lock_path)
         .map_err(|e| format!("{}: {e}", lock_path.display()))?;
-    let res = if exclusive { file.lock() } else { file.lock_shared() };
+    let res = if exclusive {
+        file.lock()
+    } else {
+        file.lock_shared()
+    };
     match res {
         Ok(()) => Ok(Some(FileLockGuard(file))),
         // Android (and some sandboxed/network filesystems) do not support
@@ -113,7 +120,10 @@ fn read_json_map(path: &std::path::Path) -> Result<Option<Map<String, Json>>, St
             Ok(bytes) => match serde_json::from_slice::<Json>(&bytes) {
                 Ok(Json::Object(m)) => return Ok(Some(m)),
                 Ok(_) => {
-                    let msg = format!("plugin settings file {} is not a JSON object", path.display());
+                    let msg = format!(
+                        "plugin settings file {} is not a JSON object",
+                        path.display()
+                    );
                     log::warn!("{msg}");
                     return Err(msg);
                 }
@@ -145,7 +155,10 @@ fn read_json_map(path: &std::path::Path) -> Result<Option<Map<String, Json>>, St
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read_all(path: &std::path::Path, legacy: Option<&std::path::Path>) -> Result<Option<Map<String, Json>>, String> {
+fn read_all(
+    path: &std::path::Path,
+    legacy: Option<&std::path::Path>,
+) -> Result<Option<Map<String, Json>>, String> {
     if let Some(m) = read_json_map(path)? {
         return Ok(Some(m));
     }
@@ -160,7 +173,9 @@ fn read_all(path: &std::path::Path, legacy: Option<&std::path::Path>) -> Result<
 #[cfg(not(target_arch = "wasm32"))]
 fn get_at(path: &std::path::Path, legacy: Option<&std::path::Path>, name: &str) -> Option<Json> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _flock = path.parent().and_then(|dir| lock_settings_dir(dir, false).ok().flatten());
+    let _flock = path
+        .parent()
+        .and_then(|dir| lock_settings_dir(dir, false).ok().flatten());
     match read_all(path, legacy) {
         Ok(Some(mut m)) => m.remove(name),
         Ok(None) | Err(_) => None,
@@ -175,7 +190,9 @@ fn set_at(
     value: Option<Json>,
 ) -> Result<(), String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = path.parent().ok_or_else(|| format!("no parent for {}", path.display()))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| format!("no parent for {}", path.display()))?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let _flock = lock_settings_dir(dir, true)?;
     let mut all = read_all(path, legacy)?.unwrap_or_default();
@@ -264,7 +281,13 @@ pub fn set(key: &str, name: &str, value: Option<Json>) -> Result<(), String> {
 /// Studio's own layout for the file: `{ "a":1, "t":{  "x":[ true,"y" ] } }`.
 fn studio_json(v: &Json, top: bool) -> String {
     match v {
-        Json::Object(m) if m.is_empty() => if top { "{}".into() } else { "{  }".into() },
+        Json::Object(m) if m.is_empty() => {
+            if top {
+                "{}".into()
+            } else {
+                "{  }".into()
+            }
+        }
         Json::Object(m) => {
             let body: Vec<String> = m
                 .iter()
@@ -341,7 +364,10 @@ pub fn to_json(lua: &Lua, v: &Value, depth: usize) -> Option<Json> {
             let ty = lua_typeof(lua, v);
             match ty.as_str() {
                 "EnumItem" => {
-                    let name = ud.borrow::<rustudio_engine::ltypes::LEnumItem>().map(|e| e.name.clone()).ok();
+                    let name = ud
+                        .borrow::<rustudio_engine::ltypes::LEnumItem>()
+                        .map(|e| e.name.clone())
+                        .ok();
                     Json::String(name.unwrap_or_else(|| lua_tostring(lua, v)))
                 }
                 "Instance" | "RBXScriptSignal" | "RBXScriptConnection" => Json::String(ty),
@@ -399,13 +425,19 @@ mod tests {
     #[test]
     fn studio_layout() {
         let v: Json = serde_json::from_str(r#"{"a":1,"t":{"x":[true,"y"],"e":[]}}"#).unwrap();
-        assert_eq!(studio_json(&v, true), r#"{ "a":1, "t":{  "x":[ true,"y" ], "e":[  ] } }"#);
+        assert_eq!(
+            studio_json(&v, true),
+            r#"{ "a":1, "t":{  "x":[ true,"y" ], "e":[  ] } }"#
+        );
     }
 
     #[test]
     fn nested_table_keys_preserve_dots() {
         let lua = Lua::new();
-        let v: Value = lua.load(r#"return { ["user_Plugin.rbxm"] = { ["1.2.3"] = true } }"#).eval().unwrap();
+        let v: Value = lua
+            .load(r#"return { ["user_Plugin.rbxm"] = { ["1.2.3"] = true } }"#)
+            .eval()
+            .unwrap();
         let j = to_json(&lua, &v, 0).unwrap();
         assert_eq!(j["user_Plugin.rbxm"]["1.2.3"], Json::Bool(true));
     }
@@ -454,7 +486,10 @@ mod tests {
                 for i in 0..10 {
                     let key = format!("t{t}_k{i}");
                     set_at(&p, None, &key, Some(Json::from((t * 100 + i) as i64))).unwrap();
-                    assert_eq!(get_at(&p, None, &key), Some(Json::from((t * 100 + i) as i64)));
+                    assert_eq!(
+                        get_at(&p, None, &key),
+                        Some(Json::from((t * 100 + i) as i64))
+                    );
                 }
             }));
         }

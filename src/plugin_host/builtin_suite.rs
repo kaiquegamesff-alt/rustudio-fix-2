@@ -65,7 +65,8 @@ pub fn register(host: &mut NativePluginHost) {
     host.register_factory(entry(NativePluginMeta {
         id: TOOLBOX_ID,
         display_name: "Toolbox",
-        description: "Creator Store, Inventory, and Recent models, decals, meshes, and audio (native Rust)",
+        description:
+            "Creator Store, Inventory, and Recent models, decals, meshes, and audio (native Rust)",
         builtin_tool: Some(BuiltinTool::Toolbox),
         capability: Some("toolbox"),
         widget: None,
@@ -75,7 +76,8 @@ pub fn register(host: &mut NativePluginHost) {
     host.register_factory(entry(NativePluginMeta {
         id: TERRAIN_EDITOR_ID,
         display_name: "Terrain Editor",
-        description: "Voxel terrain generator, sculpt brushes, paint, and region tools (native Rust)",
+        description:
+            "Voxel terrain generator, sculpt brushes, paint, and region tools (native Rust)",
         builtin_tool: Some(BuiltinTool::TerrainEditor),
         capability: Some("terrain_editor"),
         widget: None,
@@ -85,7 +87,8 @@ pub fn register(host: &mut NativePluginHost) {
     host.register_factory(entry(NativePluginMeta {
         id: ASSET_MANAGER_ID,
         display_name: "Asset Manager",
-        description: "Place and experience images, meshes, audio, models, and bulk import (native Rust)",
+        description:
+            "Place and experience images, meshes, audio, models, and bulk import (native Rust)",
         builtin_tool: None,
         capability: Some("asset_manager"),
         widget: None,

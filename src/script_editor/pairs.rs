@@ -34,7 +34,11 @@ impl Cfg {
         Self {
             close_brackets: flag("Studio", "Auto Closing Brackets", d.close_brackets),
             close_quotes: flag("Studio", "Auto Closing Quotes", d.close_quotes),
-            auto_delete: flag("Studio", "Auto Delete Closing Brackets and Quotes", d.auto_delete),
+            auto_delete: flag(
+                "Studio",
+                "Auto Delete Closing Brackets and Quotes",
+                d.auto_delete,
+            ),
             skip_closing: flag("Studio", "Skip Closing Brackets and Quotes", d.skip_closing),
         }
     }
@@ -61,7 +65,9 @@ pub enum CursorContext {
     Comment,
     /// Inside a string literal (`Some('"')`, `Some('\'')`, `Some('`')`, or
     /// `None` for long-bracket strings `[[...]]`).
-    String { quote: Option<char> },
+    String {
+        quote: Option<char>,
+    },
 }
 
 /// Result of a pair edit or overtype skip.
@@ -92,7 +98,9 @@ fn scan_long_bracket(src: &str, at: usize) -> Option<(usize, Option<usize>)> {
     }
     let body_start = j + 1;
     let close = format!("]{}]", "=".repeat(level));
-    let closed_end = src[body_start..].find(&close).map(|p| body_start + p + close.len());
+    let closed_end = src[body_start..]
+        .find(&close)
+        .map(|p| body_start + p + close.len());
     Some((body_start, closed_end))
 }
 
@@ -185,10 +193,14 @@ pub fn cursor_context(src: &str, at: usize) -> CursorContext {
             let end = if closed { i + 1 } else { i.min(b.len()) };
             if closed {
                 if at > start && at < end {
-                    return CursorContext::String { quote: Some(c as char) };
+                    return CursorContext::String {
+                        quote: Some(c as char),
+                    };
                 }
             } else if at > start && at <= end {
-                return CursorContext::String { quote: Some(c as char) };
+                return CursorContext::String {
+                    quote: Some(c as char),
+                };
             }
             i = end;
         } else if c == b'{' {
@@ -466,9 +478,18 @@ mod tests {
         assert_eq!(type_at("-- hello |", "(", &ALL), "-- hello (|");
         assert_eq!(type_at("--[[ note | ]]", "\"", &ALL), "--[[ note \"| ]]");
         // Inside strings.
-        assert_eq!(type_at("local s = \"it|\"", "'", &ALL), "local s = \"it'|\"");
-        assert_eq!(type_at("local s = \"hi |\"", "(", &ALL), "local s = \"hi (|\"");
-        assert_eq!(type_at("local s = [[hi |]]", "(", &ALL), "local s = [[hi (|]]");
+        assert_eq!(
+            type_at("local s = \"it|\"", "'", &ALL),
+            "local s = \"it'|\""
+        );
+        assert_eq!(
+            type_at("local s = \"hi |\"", "(", &ALL),
+            "local s = \"hi (|\""
+        );
+        assert_eq!(
+            type_at("local s = [[hi |]]", "(", &ALL),
+            "local s = [[hi (|]]"
+        );
         // Mid-identifier / before alphanumeric.
         assert_eq!(type_at("local x = |foo", "(", &ALL), "local x = (|foo");
         assert_eq!(type_at("local x = |foo", "\"", &ALL), "local x = \"|foo");
@@ -477,7 +498,10 @@ mod tests {
         assert_eq!(type_at("foo|", "'", &ALL), "foo'|");
         assert_eq!(type_at("\"\"|", "\"", &ALL), "\"\"\"|");
         // Escaped quote inside string.
-        assert_eq!(type_at("local s = \"\\|\"", "\"", &ALL), "local s = \"\\\"|\"");
+        assert_eq!(
+            type_at("local s = \"\\|\"", "\"", &ALL),
+            "local s = \"\\\"|\""
+        );
     }
 
     #[test]
@@ -487,7 +511,10 @@ mod tests {
         let b = a + "hello".len();
         let res = on_text(&mut t, a, b, "\"", &ALL).unwrap();
         assert_eq!(t, "local s = \"hello\"");
-        assert_eq!((res.secondary, res.primary, res.modified), (a + 1, b + 1, true));
+        assert_eq!(
+            (res.secondary, res.primary, res.modified),
+            (a + 1, b + 1, true)
+        );
 
         // Wrap again with parens!
         let res2 = on_text(&mut t, res.secondary, res.primary, "(", &ALL).unwrap();
@@ -515,19 +542,34 @@ mod tests {
 
         // Quotes inside matching string.
         assert_eq!(type_at("local s = \"|\"", "\"", &ALL), "local s = \"\"|");
-        assert_eq!(type_at("local s = \"hi|\"", "\"", &ALL), "local s = \"hi\"|");
+        assert_eq!(
+            type_at("local s = \"hi|\"", "\"", &ALL),
+            "local s = \"hi\"|"
+        );
         assert_eq!(type_at("local s = 'hi|'", "'", &ALL), "local s = 'hi'|");
 
         // Does NOT skip an opening quote in code.
-        assert_eq!(type_at("local s = |\"hi\"", "\"", &ALL), "local s = \"|\"hi\"");
+        assert_eq!(
+            type_at("local s = |\"hi\"", "\"", &ALL),
+            "local s = \"|\"hi\""
+        );
 
         // Does NOT skip an escaped quote inside a string.
-        assert_eq!(type_at("local s = \"\\|\"", "\"", &ALL), "local s = \"\\\"|\"");
+        assert_eq!(
+            type_at("local s = \"\\|\"", "\"", &ALL),
+            "local s = \"\\\"|\""
+        );
 
         // Disabled skip setting inserts normally.
-        let no_skip = Cfg { skip_closing: false, ..ALL };
+        let no_skip = Cfg {
+            skip_closing: false,
+            ..ALL
+        };
         assert_eq!(type_at("print(|)", ")", &no_skip), "print()|)");
-        assert_eq!(type_at("local s = \"hi|\"", "\"", &no_skip), "local s = \"hi\"|\"");
+        assert_eq!(
+            type_at("local s = \"hi|\"", "\"", &no_skip),
+            "local s = \"hi\"|\""
+        );
     }
 
     #[test]
@@ -543,21 +585,36 @@ mod tests {
         assert_eq!(backspace_at("local s = \"a|\"", &ALL), "local s = \"|\"");
 
         // Escaped quote before closing quote does not delete closing quote.
-        assert_eq!(backspace_at("local s = \"\\\"|\"", &ALL), "local s = \"\\|\"");
+        assert_eq!(
+            backspace_at("local s = \"\\\"|\"", &ALL),
+            "local s = \"\\|\""
+        );
 
         // Disabled auto_delete deletes only one char.
-        let no_del = Cfg { auto_delete: false, ..ALL };
+        let no_del = Cfg {
+            auto_delete: false,
+            ..ALL
+        };
         assert_eq!(backspace_at("print(|)", &no_del), "print|)");
         assert_eq!(backspace_at("local s = \"|\"", &no_del), "local s = |\"");
     }
 
     #[test]
     fn respects_individual_settings() {
-        let no_brackets = Cfg { close_brackets: false, ..ALL };
+        let no_brackets = Cfg {
+            close_brackets: false,
+            ..ALL
+        };
         assert_eq!(type_at("print|", "(", &no_brackets), "print(|");
-        assert_eq!(type_at("local s = |", "\"", &no_brackets), "local s = \"|\"");
+        assert_eq!(
+            type_at("local s = |", "\"", &no_brackets),
+            "local s = \"|\""
+        );
 
-        let no_quotes = Cfg { close_quotes: false, ..ALL };
+        let no_quotes = Cfg {
+            close_quotes: false,
+            ..ALL
+        };
         assert_eq!(type_at("print|", "(", &no_quotes), "print(|)");
         assert_eq!(type_at("local s = |", "\"", &no_quotes), "local s = \"|");
     }
@@ -602,16 +659,28 @@ mod tests {
             repeat: false,
             modifiers: m,
         };
-        let run_seq = |indent_cfg: &indent::Cfg, pairs_cfg: &Cfg, start: &str, frames: Vec<Vec<Event>>| -> String {
+        let run_seq = |indent_cfg: &indent::Cfg,
+                       pairs_cfg: &Cfg,
+                       start: &str,
+                       frames: Vec<Vec<Event>>|
+         -> String {
             let ctx = egui::Context::default();
             let id = egui::Id::new("pairs_egui_test");
             let mut text = start.replacen('|', "", 1);
             let at = start.find('|').unwrap();
             let step = |text: &mut String, events: Vec<Event>| {
-                let input = egui::RawInput { events, ..Default::default() };
+                let input = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
                 let mut out = ctx.run_ui(input, |ui| {
                     indent::handle_keys_with_pairs(ui.ctx(), id, text, indent_cfg, pairs_cfg);
-                    ui.add(egui::TextEdit::multiline(text).id(id).code_editor().lock_focus(true));
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .id(id)
+                            .code_editor()
+                            .lock_focus(true),
+                    );
                 });
                 out.textures_delta.clear();
             };
@@ -619,7 +688,8 @@ mod tests {
             ctx.memory_mut(|m| m.request_focus(id));
             let mut st = egui::TextEdit::load_state(&ctx, id).unwrap();
             let char_idx = text[..at].chars().count();
-            st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(char_idx))));
+            st.cursor
+                .set_char_range(Some(CCursorRange::one(CCursor::new(char_idx))));
             st.store(&ctx, id);
             step(&mut text, vec![]);
             for evs in frames {
@@ -639,7 +709,10 @@ mod tests {
         };
 
         let ind = indent::Cfg::default();
-        let ind_off = indent::Cfg { rule: indent::Rule::Off, ..ind };
+        let ind_off = indent::Cfg {
+            rule: indent::Rule::Off,
+            ..ind
+        };
 
         // Type `print("hi")` with auto-close and overtype skip in one flow.
         let res = run_seq(
@@ -661,7 +734,10 @@ mod tests {
             &ind,
             &ALL,
             "local t = |",
-            vec![vec![Event::Text("{".into()), key(Key::Enter, egui::Modifiers::NONE)]],
+            vec![vec![
+                Event::Text("{".into()),
+                key(Key::Enter, egui::Modifiers::NONE),
+            ]],
         );
         assert_eq!(split, "local t = {\n\t|\n}");
 
@@ -690,7 +766,12 @@ mod tests {
         assert_eq!(undone, "print|");
 
         // Pairs still work when Auto Indent Rule is Off.
-        let off = run_seq(&ind_off, &ALL, "print|", vec![vec![Event::Text("(".into())]]);
+        let off = run_seq(
+            &ind_off,
+            &ALL,
+            "print|",
+            vec![vec![Event::Text("(".into())]],
+        );
         assert_eq!(off, "print(|)");
     }
 }

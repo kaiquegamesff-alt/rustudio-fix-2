@@ -87,7 +87,8 @@ impl SnippetSession {
         if edit_start < self.region_start || old_end > self.region_end {
             return false;
         }
-        self.region_end = (self.region_end as isize + delta).max(self.region_start as isize) as usize;
+        self.region_end =
+            (self.region_end as isize + delta).max(self.region_start as isize) as usize;
 
         for stop in &mut self.stops {
             if old_end <= stop.start {
@@ -259,12 +260,7 @@ fn char_of(text: &str, byte: usize) -> usize {
     text[..byte.min(text.len())].chars().count()
 }
 
-fn set_selection(
-    ctx: &egui::Context,
-    editor_id: egui::Id,
-    text: &str,
-    range: (usize, usize),
-) {
+fn set_selection(ctx: &egui::Context, editor_id: egui::Id, text: &str, range: (usize, usize)) {
     let Some(mut st) = egui::TextEdit::load_state(ctx, editor_id) else {
         return;
     };
@@ -361,10 +357,7 @@ mod tests {
     fn expands_snippet_with_indentation_and_ordered_tabstops() {
         let body = "local function ${1:name}(${2:args})\n\t$0\nend";
         let (expanded, first, sess) = expand_snippet(body, "    ", "    ", 10);
-        assert_eq!(
-            expanded,
-            "local function name(args)\n        \n    end"
-        );
+        assert_eq!(expanded, "local function name(args)\n        \n    end");
         let mut sess = sess.expect("should create tabstop session");
         assert_eq!(sess.stops.len(), 3);
         // Stop 0: ${1:name}

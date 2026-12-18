@@ -498,7 +498,10 @@ impl egui_wgpu::CallbackTrait for GpuCanvasBatch {
                 idx_cursor += m.indices.len() as u32;
                 let idx_end = idx_cursor;
 
-                if let Some(last) = draws.last_mut().filter(|d| d.0 == m.texture_id && d.2 == idx_start) {
+                if let Some(last) = draws
+                    .last_mut()
+                    .filter(|d| d.0 == m.texture_id && d.2 == idx_start)
+                {
                     last.2 = idx_end;
                 } else {
                     draws.push((m.texture_id, idx_start, idx_end));
@@ -521,8 +524,11 @@ impl egui_wgpu::CallbackTrait for GpuCanvasBatch {
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            pipeline.uniform_bg =
-                GpuCanvasPipeline::make_uniform_bg(device, &pipeline.uniform_layout, &pipeline.uniform_buf);
+            pipeline.uniform_bg = GpuCanvasPipeline::make_uniform_bg(
+                device,
+                &pipeline.uniform_layout,
+                &pipeline.uniform_buf,
+            );
             pipeline.uniform_cap = new_cap;
         }
         queue.write_buffer(&pipeline.uniform_buf, 0, &uniform_bytes);
@@ -614,10 +620,16 @@ impl egui_wgpu::CallbackTrait for GpuCanvasBatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Color32, Pos2, Rect};
     use egui::epaint::Vertex;
+    use egui::{Color32, Pos2, Rect};
 
-    fn readback_rgba(device: &wgpu::Device, queue: &wgpu::Queue, tex: &wgpu::Texture, w: u32, h: u32) -> Vec<u8> {
+    fn readback_rgba(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        tex: &wgpu::Texture,
+        w: u32,
+        h: u32,
+    ) -> Vec<u8> {
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let row_bytes = (w * 4).next_multiple_of(align);
         let buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -642,7 +654,11 @@ mod tests {
                     rows_per_image: Some(h),
                 },
             },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
         queue.submit([enc.finish()]);
         let slice = buf.slice(..);
@@ -650,7 +666,10 @@ mod tests {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        let _ = device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        });
         rx.recv().unwrap().unwrap();
         let data = slice.get_mapped_range().unwrap();
         let mut out = Vec::with_capacity((w * h * 4) as usize);
@@ -666,10 +685,26 @@ mod tests {
     fn quad(r: Rect, tex: egui::TextureId, color: Color32) -> Arc<Mesh> {
         let mut m = Mesh::with_texture(tex);
         m.vertices = vec![
-            Vertex { pos: r.left_top(), uv: Pos2::new(0.0, 0.0), color },
-            Vertex { pos: r.right_top(), uv: Pos2::new(1.0, 0.0), color },
-            Vertex { pos: r.right_bottom(), uv: Pos2::new(1.0, 1.0), color },
-            Vertex { pos: r.left_bottom(), uv: Pos2::new(0.0, 1.0), color },
+            Vertex {
+                pos: r.left_top(),
+                uv: Pos2::new(0.0, 0.0),
+                color,
+            },
+            Vertex {
+                pos: r.right_top(),
+                uv: Pos2::new(1.0, 0.0),
+                color,
+            },
+            Vertex {
+                pos: r.right_bottom(),
+                uv: Pos2::new(1.0, 1.0),
+                color,
+            },
+            Vertex {
+                pos: r.left_bottom(),
+                uv: Pos2::new(0.0, 1.0),
+                color,
+            },
         ];
         m.indices = vec![0, 1, 2, 0, 2, 3];
         Arc::new(m)
@@ -678,7 +713,9 @@ mod tests {
     fn block_on<F: std::future::Future>(fut: F) -> F::Output {
         use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
         fn noop(_: *const ()) {}
-        fn clone(p: *const ()) -> RawWaker { RawWaker::new(p, &VTABLE) }
+        fn clone(p: *const ()) -> RawWaker {
+            RawWaker::new(p, &VTABLE)
+        }
         static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, noop, noop, noop);
         let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
         let mut cx = Context::from_waker(&waker);
@@ -694,10 +731,14 @@ mod tests {
     #[test]
     fn gpu_canvas_group_composites_user_texture_and_uicorner_sdf() {
         let instance = wgpu::Instance::default();
-        let Some(adapter) = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok() else {
+        let Some(adapter) =
+            block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()
+        else {
             return;
         };
-        let Ok((device, queue)) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())) else {
+        let Ok((device, queue)) =
+            block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+        else {
             return;
         };
         let mut renderer = egui_wgpu::Renderer::new(
@@ -708,7 +749,11 @@ mod tests {
         // Simulate a ViewportFrame texture (TextureId::User): left half transparent, right half opaque red.
         let vf_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("vf_sim"),
-            size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: 64,
+                height: 64,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -727,8 +772,16 @@ mod tests {
         queue.write_texture(
             vf_tex.as_image_copy(),
             &vf_px,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(64 * 4), rows_per_image: Some(64) },
-            wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(64 * 4),
+                rows_per_image: Some(64),
+            },
+            wgpu::Extent3d {
+                width: 64,
+                height: 64,
+                depth_or_array_layers: 1,
+            },
         );
         let vf_view = vf_tex.create_view(&Default::default());
         let vf_id = renderer.register_native_texture(&device, &vf_view, wgpu::FilterMode::Nearest);
@@ -736,7 +789,11 @@ mod tests {
         // Offscreen target with COPY_SRC so we can read back pixels.
         let cg_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("cg_test"),
-            size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: 64,
+                height: 64,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -757,16 +814,24 @@ mod tests {
             size: [64, 64],
             rect,
             radii: [16.0; 4],
-            meshes: vec![quad(rect, vf_id, Color32::from_rgba_premultiplied(0, 0, 0, 255))],
+            meshes: vec![quad(
+                rect,
+                vf_id,
+                Color32::from_rgba_premultiplied(0, 0, 0, 255),
+            )],
             dynamic: true,
             dirty: AtomicBool::new(true),
         });
-        let cb = egui_wgpu::Callback::new_paint_callback(rect, GpuCanvasBatch { passes: vec![job] });
+        let cb =
+            egui_wgpu::Callback::new_paint_callback(rect, GpuCanvasBatch { passes: vec![job] });
         let prims = vec![egui::ClippedPrimitive {
             clip_rect: rect,
             primitive: egui::epaint::Primitive::Callback(cb),
         }];
-        let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [64, 64], pixels_per_point: 1.0 };
+        let sd = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [64, 64],
+            pixels_per_point: 1.0,
+        };
         let mut enc = device.create_command_encoder(&Default::default());
         let extra = renderer.update_buffers(&device, &queue, &mut enc, &prims, &sd);
         queue.submit(extra.into_iter().chain([enc.finish()]));
@@ -777,20 +842,36 @@ mod tests {
             [px[i], px[i + 1], px[i + 2], px[i + 3]]
         };
         // Left half of ViewportFrame was transparent -> must stay completely transparent!
-        assert_eq!(at(16, 32), [0, 0, 0, 0], "transparent half of ViewportFrame must stay transparent");
+        assert_eq!(
+            at(16, 32),
+            [0, 0, 0, 0],
+            "transparent half of ViewportFrame must stay transparent"
+        );
         // Right half center was opaque red * black silhouette -> pure opaque black!
-        assert_eq!(at(48, 32), [0, 0, 0, 255], "opaque silhouette pixel must be black");
+        assert_eq!(
+            at(48, 32),
+            [0, 0, 0, 255],
+            "opaque silhouette pixel must be black"
+        );
         // Top-right extreme corner (63, 0) is outside 16px UICorner radius -> masked to transparent!
-        assert_eq!(at(63, 0), [0, 0, 0, 0], "UICorner SDF must mask corner outside radius");
+        assert_eq!(
+            at(63, 0),
+            [0, 0, 0, 0],
+            "UICorner SDF must mask corner outside radius"
+        );
     }
 
     #[test]
     fn gpu_canvas_group_nested_bottom_up_and_dirty_skip() {
         let instance = wgpu::Instance::default();
-        let Some(adapter) = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok() else {
+        let Some(adapter) =
+            block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()
+        else {
             return;
         };
-        let Ok((device, queue)) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())) else {
+        let Ok((device, queue)) =
+            block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+        else {
             return;
         };
         let mut renderer = egui_wgpu::Renderer::new(
@@ -801,7 +882,11 @@ mod tests {
         // Solid white 1x1 managed texture (simulates font atlas WHITE_UV).
         let white_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("white_1x1"),
-            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -812,16 +897,29 @@ mod tests {
         queue.write_texture(
             white_tex.as_image_copy(),
             &[255, 255, 255, 255],
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(1) },
-            wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4),
+                rows_per_image: Some(1),
+            },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
         );
         let white_view = white_tex.create_view(&Default::default());
-        let white_id = renderer.register_native_texture(&device, &white_view, wgpu::FilterMode::Nearest);
+        let white_id =
+            renderer.register_native_texture(&device, &white_view, wgpu::FilterMode::Nearest);
 
         let make_target = |label: &str, r: &mut egui_wgpu::Renderer| {
             let t = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
-                size: wgpu::Extent3d { width: 32, height: 32, depth_or_array_layers: 1 },
+                size: wgpu::Extent3d {
+                    width: 32,
+                    height: 32,
+                    depth_or_array_layers: 1,
+                },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
@@ -847,8 +945,16 @@ mod tests {
             rect,
             radii: [0.0; 4],
             meshes: vec![
-                quad(rect, white_id, Color32::from_rgba_premultiplied(0, 200, 0, 255)),
-                quad(Rect::from_min_size(Pos2::new(8.0, 8.0), egui::vec2(16.0, 16.0)), white_id, Color32::from_rgba_premultiplied(200, 0, 0, 255)),
+                quad(
+                    rect,
+                    white_id,
+                    Color32::from_rgba_premultiplied(0, 200, 0, 255),
+                ),
+                quad(
+                    Rect::from_min_size(Pos2::new(8.0, 8.0), egui::vec2(16.0, 16.0)),
+                    white_id,
+                    Color32::from_rgba_premultiplied(200, 0, 0, 255),
+                ),
             ],
             dynamic: false,
             dirty: AtomicBool::new(true),
@@ -860,19 +966,28 @@ mod tests {
             size: [32, 32],
             rect,
             radii: [0.0; 4],
-            meshes: vec![quad(rect, inner_id, Color32::from_rgba_premultiplied(128, 128, 128, 128))],
+            meshes: vec![quad(
+                rect,
+                inner_id,
+                Color32::from_rgba_premultiplied(128, 128, 128, 128),
+            )],
             dynamic: false,
             dirty: AtomicBool::new(false), // must still run because inner_job rendered!
         });
         let cb = egui_wgpu::Callback::new_paint_callback(
             rect,
-            GpuCanvasBatch { passes: vec![inner_job.clone(), outer_job.clone()] },
+            GpuCanvasBatch {
+                passes: vec![inner_job.clone(), outer_job.clone()],
+            },
         );
         let prims = vec![egui::ClippedPrimitive {
             clip_rect: rect,
             primitive: egui::epaint::Primitive::Callback(cb),
         }];
-        let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [32, 32], pixels_per_point: 1.0 };
+        let sd = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [32, 32],
+            pixels_per_point: 1.0,
+        };
         let mut enc = device.create_command_encoder(&Default::default());
         let extra = renderer.update_buffers(&device, &queue, &mut enc, &prims, &sd);
         queue.submit(extra.into_iter().chain([enc.finish()]));
@@ -888,9 +1003,19 @@ mod tests {
         };
         // Center (16, 16): inner was opaque red (200, 0, 0, 255) -> at 50% group alpha: ~(100, 0, 0, 128) (NO green bleed-through!).
         let center = at(16, 16);
-        assert!((center[0] as i32 - 100).abs() <= 2 && center[1] == 0 && (center[3] as i32 - 128).abs() <= 2, "center={center:?}");
+        assert!(
+            (center[0] as i32 - 100).abs() <= 2
+                && center[1] == 0
+                && (center[3] as i32 - 128).abs() <= 2,
+            "center={center:?}"
+        );
         // Border (2, 2): inner was opaque green (0, 200, 0, 255) -> at 50% group alpha: ~(0, 100, 0, 128).
         let border = at(2, 2);
-        assert!(border[0] == 0 && (border[1] as i32 - 100).abs() <= 2 && (border[3] as i32 - 128).abs() <= 2, "border={border:?}");
+        assert!(
+            border[0] == 0
+                && (border[1] as i32 - 100).abs() <= 2
+                && (border[3] as i32 - 128).abs() <= 2,
+            "border={border:?}"
+        );
     }
 }

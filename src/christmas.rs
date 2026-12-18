@@ -37,7 +37,8 @@ struct Flake {
 
 static SNOW_ACTIVE: AtomicBool = AtomicBool::new(false);
 static SNOW: Mutex<Vec<Flake>> = Mutex::new(Vec::new());
-static RNG_STATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0xDEC2_5C1A_5A47_A001);
+static RNG_STATE: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0xDEC2_5C1A_5A47_A001);
 
 fn next_f32() -> f32 {
     let mut x = RNG_STATE.load(Ordering::Relaxed);
@@ -121,7 +122,11 @@ pub fn paint_overlay(ctx: &egui::Context) {
                     f.radius + 1.1,
                     Color32::from_rgba_unmultiplied(150, 200, 245, a / 3),
                 );
-                painter.circle_filled(pos, f.radius, Color32::from_rgba_unmultiplied(255, 255, 255, a));
+                painter.circle_filled(
+                    pos,
+                    f.radius,
+                    Color32::from_rgba_unmultiplied(255, 255, 255, a),
+                );
             }
         }
         true
@@ -142,7 +147,8 @@ const CHRISTMAS_AUDIO_OGG: &[u8] = include_bytes!("../assets/audio/christmas-hoh
 static AUDIO_PLAYING: AtomicBool = AtomicBool::new(false);
 
 #[cfg(not(target_arch = "wasm32"))]
-fn decode_santa_audio() -> Result<rodio::Decoder<std::io::Cursor<&'static [u8]>>, rodio::decoder::DecoderError> {
+fn decode_santa_audio(
+) -> Result<rodio::Decoder<std::io::Cursor<&'static [u8]>>, rodio::decoder::DecoderError> {
     rodio::Decoder::builder()
         .with_data(std::io::Cursor::new(CHRISTMAS_AUDIO_OGG))
         .with_byte_len(CHRISTMAS_AUDIO_OGG.len() as u64)
@@ -212,12 +218,8 @@ const STRIP_BASE: [&[u8; STRIP_W]; STRIP_H] = [
     b"sszzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.z....",
 ];
 
-const STRIP_HILLS: [(usize, usize, usize); 4] = [
-    (8, 11, 13),
-    (19, 10, 28),
-    (30, 11, 34),
-    (43, 10, 49),
-];
+const STRIP_HILLS: [(usize, usize, usize); 4] =
+    [(8, 11, 13), (19, 10, 28), (30, 11, 34), (43, 10, 49)];
 
 struct StripStar {
     x: usize,
@@ -228,10 +230,34 @@ struct StripStar {
 }
 
 const STRIP_STARS: [StripStar; 4] = [
-    StripStar { x: 16, y: 2, phase: 2, period: 16, tint: [0xd9, 0xe7, 0xff] },
-    StripStar { x: 31, y: 1, phase: 7, period: 14, tint: [0xff, 0xf0, 0xb8] },
-    StripStar { x: 47, y: 2, phase: 11, period: 18, tint: [0xd9, 0xe7, 0xff] },
-    StripStar { x: 42, y: 4, phase: 4, period: 20, tint: [0xa8, 0xe6, 0xe2] },
+    StripStar {
+        x: 16,
+        y: 2,
+        phase: 2,
+        period: 16,
+        tint: [0xd9, 0xe7, 0xff],
+    },
+    StripStar {
+        x: 31,
+        y: 1,
+        phase: 7,
+        period: 14,
+        tint: [0xff, 0xf0, 0xb8],
+    },
+    StripStar {
+        x: 47,
+        y: 2,
+        phase: 11,
+        period: 18,
+        tint: [0xd9, 0xe7, 0xff],
+    },
+    StripStar {
+        x: 42,
+        y: 4,
+        phase: 4,
+        period: 20,
+        tint: [0xa8, 0xe6, 0xe2],
+    },
 ];
 
 #[derive(Clone, Copy)]
@@ -271,17 +297,61 @@ impl MenuStripState {
             initialized: false,
             dirty: true,
             ambient: [
-                StripFlake { x: 4, y: 3, phase: 0, bright: false, ttl: -1 },
-                StripFlake { x: 14, y: 7, phase: 2, bright: true, ttl: -1 },
-                StripFlake { x: 25, y: 0, phase: 4, bright: false, ttl: -1 },
-                StripFlake { x: 35, y: 4, phase: 1, bright: true, ttl: -1 },
-                StripFlake { x: 45, y: 9, phase: 3, bright: false, ttl: -1 },
-                StripFlake { x: 51, y: 1, phase: 5, bright: false, ttl: -1 },
+                StripFlake {
+                    x: 4,
+                    y: 3,
+                    phase: 0,
+                    bright: false,
+                    ttl: -1,
+                },
+                StripFlake {
+                    x: 14,
+                    y: 7,
+                    phase: 2,
+                    bright: true,
+                    ttl: -1,
+                },
+                StripFlake {
+                    x: 25,
+                    y: 0,
+                    phase: 4,
+                    bright: false,
+                    ttl: -1,
+                },
+                StripFlake {
+                    x: 35,
+                    y: 4,
+                    phase: 1,
+                    bright: true,
+                    ttl: -1,
+                },
+                StripFlake {
+                    x: 45,
+                    y: 9,
+                    phase: 3,
+                    bright: false,
+                    ttl: -1,
+                },
+                StripFlake {
+                    x: 51,
+                    y: 1,
+                    phase: 5,
+                    bright: false,
+                    ttl: -1,
+                },
             ],
             flurry: Vec::new(),
             smoke: vec![
-                SmokePuff { x: 39, y: 4, age: 0 },
-                SmokePuff { x: 40, y: 2, age: 3 },
+                SmokePuff {
+                    x: 39,
+                    y: 4,
+                    age: 0,
+                },
+                SmokePuff {
+                    x: 40,
+                    y: 2,
+                    age: 3,
+                },
             ],
             rgba: vec![0u8; STRIP_W * STRIP_H * 4],
         }
@@ -342,7 +412,11 @@ impl MenuStripState {
             }
             self.smoke.retain(|p| p.y >= 0 && p.age <= 5);
             if t % 6 == 0 {
-                self.smoke.push(SmokePuff { x: 39, y: 4, age: 0 });
+                self.smoke.push(SmokePuff {
+                    x: 39,
+                    y: 4,
+                    age: 0,
+                });
             }
         }
         self.dirty = true;
@@ -423,7 +497,12 @@ impl MenuStripState {
         for p in &self.smoke {
             if p.y >= 0 && (p.y as usize) < 5 && p.x >= 0 && (p.x as usize) < STRIP_W {
                 let a = SMOKE_ALPHA[(p.age as usize).min(SMOKE_ALPHA.len() - 1)];
-                put(&mut self.rgba, p.x as usize, p.y as usize, [0xc8, 0xd6, 0xeb, a]);
+                put(
+                    &mut self.rgba,
+                    p.x as usize,
+                    p.y as usize,
+                    [0xc8, 0xd6, 0xeb, a],
+                );
             }
         }
 
@@ -439,12 +518,36 @@ impl MenuStripState {
             [0xf5, 0xc7, 0x58],
         ];
         let hearth_main = HEARTH_MAIN[(t as usize) % HEARTH_MAIN.len()];
-        let hearth_bright = if t % 4 == 0 { [0xff, 0xf0, 0xb3] } else { [0xff, 0xe2, 0x8a] };
-        let spill_col = if t % 4 == 0 { [0xb3, 0xa0, 0x78] } else { [0x9c, 0x8d, 0x6a] };
-        let star_col = if t % 6 == 0 { [0xff, 0xf1, 0xa8] } else { [0xff, 0xd9, 0x5e] };
-        let light1 = if (t / 4) % 2 == 0 { [0xf0, 0x5b, 0x5b] } else { [0xa8, 0x3b, 0x3b] };
-        let light2 = if ((t + 2) / 4) % 2 == 0 { [0xff, 0xd9, 0x5e] } else { [0xb5, 0x92, 0x38] };
-        let light3 = if ((t + 3) / 4) % 2 == 0 { [0x63, 0xb3, 0xff] } else { [0x3a, 0x73, 0xb0] };
+        let hearth_bright = if t % 4 == 0 {
+            [0xff, 0xf0, 0xb3]
+        } else {
+            [0xff, 0xe2, 0x8a]
+        };
+        let spill_col = if t % 4 == 0 {
+            [0xb3, 0xa0, 0x78]
+        } else {
+            [0x9c, 0x8d, 0x6a]
+        };
+        let star_col = if t % 6 == 0 {
+            [0xff, 0xf1, 0xa8]
+        } else {
+            [0xff, 0xd9, 0x5e]
+        };
+        let light1 = if (t / 4) % 2 == 0 {
+            [0xf0, 0x5b, 0x5b]
+        } else {
+            [0xa8, 0x3b, 0x3b]
+        };
+        let light2 = if ((t + 2) / 4) % 2 == 0 {
+            [0xff, 0xd9, 0x5e]
+        } else {
+            [0xb5, 0x92, 0x38]
+        };
+        let light3 = if ((t + 3) / 4) % 2 == 0 {
+            [0x63, 0xb3, 0xff]
+        } else {
+            [0x3a, 0x73, 0xb0]
+        };
 
         for (y, row) in STRIP_BASE.iter().enumerate() {
             for (x, &ch) in row.iter().enumerate() {
@@ -558,7 +661,8 @@ pub fn paint_menu_strip(ui: &mut egui::Ui, rect: Rect) -> egui::Response {
                 st.step();
                 st.last_tick_time = now;
             }
-            let remaining = (STRIP_TICK_SECS - (now - st.last_tick_time)).clamp(0.016, STRIP_TICK_SECS);
+            let remaining =
+                (STRIP_TICK_SECS - (now - st.last_tick_time)).clamp(0.016, STRIP_TICK_SECS);
             repaint_after = Some(Duration::from_secs_f64(remaining));
         }
         if st.dirty {
@@ -599,7 +703,11 @@ pub fn paint_menu_strip(ui: &mut egui::Ui, rect: Rect) -> egui::Response {
         ctx.request_repaint_after(delay);
     }
 
-    let resp = ui.interact(rect, egui::Id::new("rustudio-christmas-menu-strip-hit"), Sense::click());
+    let resp = ui.interact(
+        rect,
+        egui::Id::new("rustudio-christmas-menu-strip-hit"),
+        Sense::click(),
+    );
     if resp.hovered() {
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -615,7 +723,10 @@ mod tests {
         let mut st = MenuStripState::new();
         st.rasterize();
         let opaque_before = st.rgba.chunks_exact(4).filter(|p| p[3] > 0).count();
-        assert!(opaque_before > 200, "expected winter scene pixels, got {opaque_before}");
+        assert!(
+            opaque_before > 200,
+            "expected winter scene pixels, got {opaque_before}"
+        );
         let snap = st.rgba.clone();
 
         st.spawn_flurry(1.0);
@@ -623,7 +734,10 @@ mod tests {
             st.step();
         }
         st.rasterize();
-        assert_ne!(st.rgba, snap, "stepping should animate snow, smoke, and lights");
+        assert_ne!(
+            st.rgba, snap,
+            "stepping should animate snow, smoke, and lights"
+        );
     }
 
     #[test]

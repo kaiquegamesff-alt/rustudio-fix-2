@@ -139,7 +139,8 @@ impl Throttle {
     /// = 12 while more than 0.4 of frames step the environment, else 4, one
     /// 60 Hz frame's worth). Always and Disabled bypass throttling and keep 12.
     pub fn max_world_steps(&self) -> usize {
-        let throttled = matches!(self.mode, Mode::Default | Mode::Skip(_)) && self.fraction() <= THROTTLED_STEPS_FRACTION;
+        let throttled = matches!(self.mode, Mode::Default | Mode::Skip(_))
+            && self.fraction() <= THROTTLED_STEPS_FRACTION;
         if throttled {
             rustudio_core::mech::THROTTLED_MAX_PHYSICS_STEPS
         } else if cfg!(target_arch = "wasm32") {
@@ -168,7 +169,11 @@ impl Throttle {
             self.full_samples += 1;
             return;
         }
-        let alpha = if cfg!(target_arch = "wasm32") { 0.08 } else { 0.2 };
+        let alpha = if cfg!(target_arch = "wasm32") {
+            0.08
+        } else {
+            0.2
+        };
         self.full_ms = if self.full_ms == 0.0 {
             ms
         } else {
@@ -191,7 +196,11 @@ impl Throttle {
         // On single-threaded wasm32, physics shares the main thread with render,
         // Luau, and replication; keep background physics under ~42% of a 60 Hz
         // frame (~7 ms) while Humanoids stay unthrottled (`throttle_exempt`).
-        let share = if cfg!(target_arch = "wasm32") { 0.42 } else { BUDGET };
+        let share = if cfg!(target_arch = "wasm32") {
+            0.42
+        } else {
+            BUDGET
+        };
         let budget = share * frame_ms;
         if budget <= self.full_ms * self.fraction()
             || (owed >= LATE_STEPS && self.full_ms > budget * 0.5)
@@ -199,7 +208,9 @@ impl Throttle {
             if self.level < 8 {
                 self.level += 1;
             }
-        } else if self.level > 0 && self.full_ms * fraction_of(TABLE[self.level as usize - 1]) < budget {
+        } else if self.level > 0
+            && self.full_ms * fraction_of(TABLE[self.level as usize - 1]) < budget
+        {
             self.level -= 1;
         }
     }
@@ -232,24 +243,43 @@ mod tests {
             seen.push(t.percent());
         }
         // GetPhysicsThrottling read 75 / 33 / 25 on the reference laptop.
-        assert_eq!(seen, vec![100.0, 88.0, 75.0, 67.0, 50.0, 33.0, 25.0, 13.0, 6.0]);
+        assert_eq!(
+            seen,
+            vec![100.0, 88.0, 75.0, 67.0, 50.0, 33.0, 25.0, 13.0, 6.0]
+        );
     }
 
     #[test]
     fn negative_factor_steps_one_frame_in_n() {
-        let mut t = Throttle { level: 6, ..Default::default() };
+        let mut t = Throttle {
+            level: 6,
+            ..Default::default()
+        };
         let stepped: Vec<bool> = (0..8).map(|_| !t.begin_frame()).collect();
-        assert_eq!(stepped, vec![true, false, false, false, true, false, false, false]);
+        assert_eq!(
+            stepped,
+            vec![true, false, false, false, true, false, false, false]
+        );
     }
 
     #[test]
     fn modes() {
-        let mut t = Throttle { mode: Mode::Disabled, level: 8, ..Default::default() };
+        let mut t = Throttle {
+            mode: Mode::Disabled,
+            level: 8,
+            ..Default::default()
+        };
         assert!((0..16).all(|_| !t.begin_frame()));
-        let mut t = Throttle { mode: Mode::Skip(4), ..Default::default() };
+        let mut t = Throttle {
+            mode: Mode::Skip(4),
+            ..Default::default()
+        };
         let stepped = (0..8).filter(|_| !t.begin_frame()).count();
         assert_eq!(stepped, 2);
-        let mut t = Throttle { mode: Mode::Always, ..Default::default() };
+        let mut t = Throttle {
+            mode: Mode::Always,
+            ..Default::default()
+        };
         assert!((0..16).all(|_| t.begin_frame()));
         let mut t = Throttle::default();
         assert!((0..16).all(|_| !t.begin_frame()));
@@ -352,10 +382,39 @@ mod tests {
     /// environment on 40 % of frames or fewer (levels 5..8: 33 %, 25 %, 13 %, 6 %).
     #[test]
     fn heavy_throttle_caps_a_frame_at_four_steps() {
-        let caps: Vec<usize> = (0..9u8).map(|level| Throttle { level, ..Default::default() }.max_world_steps()).collect();
+        let caps: Vec<usize> = (0..9u8)
+            .map(|level| {
+                Throttle {
+                    level,
+                    ..Default::default()
+                }
+                .max_world_steps()
+            })
+            .collect();
         assert_eq!(caps, vec![12, 12, 12, 12, 12, 4, 4, 4, 4]);
-        assert_eq!(Throttle { mode: Mode::Skip(2), ..Default::default() }.max_world_steps(), 12);
-        assert_eq!(Throttle { mode: Mode::Skip(4), ..Default::default() }.max_world_steps(), 4);
-        assert_eq!(Throttle { mode: Mode::Always, ..Default::default() }.max_world_steps(), 12);
+        assert_eq!(
+            Throttle {
+                mode: Mode::Skip(2),
+                ..Default::default()
+            }
+            .max_world_steps(),
+            12
+        );
+        assert_eq!(
+            Throttle {
+                mode: Mode::Skip(4),
+                ..Default::default()
+            }
+            .max_world_steps(),
+            4
+        );
+        assert_eq!(
+            Throttle {
+                mode: Mode::Always,
+                ..Default::default()
+            }
+            .max_world_steps(),
+            12
+        );
     }
 }

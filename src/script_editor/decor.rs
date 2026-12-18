@@ -26,7 +26,9 @@ use super::{tokenize, Tok};
 pub fn matching_pair(src: &str, cursor_byte: usize) -> Option<(Range<usize>, Range<usize>)> {
     let toks: Vec<(Range<usize>, Tok)> = tokenize(src)
         .into_iter()
-        .filter(|(r, t)| *t != Tok::Comment && !(*t == Tok::Plain && src[r.clone()].trim().is_empty()))
+        .filter(|(r, t)| {
+            *t != Tok::Comment && !(*t == Tok::Plain && src[r.clone()].trim().is_empty())
+        })
         .collect();
 
     // Locate token touching `cursor_byte` (prefer token ending at cursor, then starting at cursor).
@@ -91,7 +93,9 @@ pub fn matching_pair(src: &str, cursor_byte: usize) -> Option<(Range<usize>, Ran
     if is_opener {
         let mut depth = 0i32;
         for (r, t) in &toks[at_idx..] {
-            if *t != Tok::Keyword { continue; }
+            if *t != Tok::Keyword {
+                continue;
+            }
             match &src[r.clone()] {
                 "function" | "then" | "do" | "repeat" => depth += 1,
                 "end" | "until" => {
@@ -106,7 +110,9 @@ pub fn matching_pair(src: &str, cursor_byte: usize) -> Option<(Range<usize>, Ran
     } else if is_closer {
         let mut depth = 0i32;
         for (r, t) in toks[..=at_idx].iter().rev() {
-            if *t != Tok::Keyword { continue; }
+            if *t != Tok::Keyword {
+                continue;
+            }
             match &src[r.clone()] {
                 "end" | "until" => depth += 1,
                 "function" | "then" | "do" | "repeat" => {
@@ -155,7 +161,9 @@ pub fn function_spans(src: &str) -> Vec<FnSpan> {
 
     let toks: Vec<(Range<usize>, Tok)> = tokenize(src)
         .into_iter()
-        .filter(|(r, t)| *t != Tok::Comment && !(*t == Tok::Plain && src[r.clone()].trim().is_empty()))
+        .filter(|(r, t)| {
+            *t != Tok::Comment && !(*t == Tok::Plain && src[r.clone()].trim().is_empty())
+        })
         .collect();
 
     // Stack of (is_if, Option<(name, header, start_line)>)
@@ -175,9 +183,26 @@ pub fn function_spans(src: &str) -> Vec<FnSpan> {
                         || matches!(
                             prev,
                             Some(
-                                "=" | "return" | "and" | "or" | "not" | "(" | "[" | "," | "{"
-                                    | "+" | "-" | "*" | "/" | "%" | "^" | "#" | "<" | ">" | "~"
-                                    | "." | ".."
+                                "=" | "return"
+                                    | "and"
+                                    | "or"
+                                    | "not"
+                                    | "("
+                                    | "["
+                                    | ","
+                                    | "{"
+                                    | "+"
+                                    | "-"
+                                    | "*"
+                                    | "/"
+                                    | "%"
+                                    | "^"
+                                    | "#"
+                                    | "<"
+                                    | ">"
+                                    | "~"
+                                    | "."
+                                    | ".."
                             )
                         )
                         || (prev == Some("then") && if_stack.last() == Some(&true));
@@ -215,8 +240,9 @@ pub fn function_spans(src: &str) -> Vec<FnSpan> {
                                 | Tok::SelfVar
                                 | Tok::TypeAnnotation
                                 | Tok::Op
-                        )
-                            && (nw == "." || nw == ":" || nw.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+                        ) && (nw == "."
+                            || nw == ":"
+                            || nw.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
                         {
                             name.push_str(nw);
                             k += 1;
@@ -238,7 +264,12 @@ pub fn function_spans(src: &str) -> Vec<FnSpan> {
                         if let Some((name, header, start_line)) = entry {
                             let end_line = line_of(r.end);
                             if end_line > start_line {
-                                out.push(FnSpan { name, header, start_line, end_line });
+                                out.push(FnSpan {
+                                    name,
+                                    header,
+                                    start_line,
+                                    end_line,
+                                });
                             }
                         }
                     }
@@ -277,7 +308,8 @@ pub fn compute_line_diff(base: &str, current: &str) -> HashMap<usize, LineDiff> 
         pre += 1;
     }
     let mut suf = 0usize;
-    while suf + pre < a.len() && suf + pre < b.len() && a[a.len() - 1 - suf] == b[b.len() - 1 - suf] {
+    while suf + pre < a.len() && suf + pre < b.len() && a[a.len() - 1 - suf] == b[b.len() - 1 - suf]
+    {
         suf += 1;
     }
     let a_mid = &a[pre..a.len() - suf];
@@ -412,7 +444,8 @@ pub fn paint_editor_guides(
     let guide_col = colors.indent_guide;
     let active_guide_col = colors.indent_guide_active;
     let clip = painter.clip_rect();
-    let first_vis = (((clip.min.y - galley_pos.y) / row_h).floor().max(0.0) as usize).saturating_sub(1);
+    let first_vis =
+        (((clip.min.y - galley_pos.y) / row_h).floor().max(0.0) as usize).saturating_sub(1);
     let last_vis = (((clip.max.y - galley_pos.y) / row_h).ceil().max(0.0) as usize) + 1;
 
     // Determine caret's indent level so we can highlight its active scope guide subtly.
@@ -424,11 +457,23 @@ pub fn paint_editor_guides(
         }
     }
 
-    for (idx, line) in lines.iter().enumerate().skip(first_vis).take(last_vis - first_vis + 1) {
+    for (idx, line) in lines
+        .iter()
+        .enumerate()
+        .skip(first_vis)
+        .take(last_vis - first_vis + 1)
+    {
         let cols = if line.trim().is_empty() {
             // Blank lines inherit the minimum indent of nearest non-blank neighbors.
-            let prev = lines[..idx].iter().rev().find(|l| !l.trim().is_empty()).map_or(0, |l| leading_columns(l, tab_width));
-            let next = lines[idx + 1..].iter().find(|l| !l.trim().is_empty()).map_or(0, |l| leading_columns(l, tab_width));
+            let prev = lines[..idx]
+                .iter()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .map_or(0, |l| leading_columns(l, tab_width));
+            let next = lines[idx + 1..]
+                .iter()
+                .find(|l| !l.trim().is_empty())
+                .map_or(0, |l| leading_columns(l, tab_width));
             prev.min(next)
         } else {
             leading_columns(line, tab_width)
@@ -441,7 +486,9 @@ pub fn paint_editor_guides(
         let y1 = y0 + row_h;
         for lv in 1..=levels {
             let x = (galley_pos.x + (lv as f32 * tab_w - tab_w) * char_w).round() + 0.5;
-            let col = if caret_cols >= lv * tab_width && caret_line.is_some_and(|cl| cl.abs_diff(idx + 1) <= 24) {
+            let col = if caret_cols >= lv * tab_width
+                && caret_line.is_some_and(|cl| cl.abs_diff(idx + 1) <= 24)
+            {
                 active_guide_col
             } else {
                 guide_col
@@ -480,15 +527,20 @@ pub fn paint_diff_gutter(
         let y = galley_y + line.saturating_sub(1) as f32 * row_h;
         match kind {
             LineDiff::Added => {
-                let r = Rect::from_min_max(Pos2::new(x, y + 1.0), Pos2::new(x + 2.0, y + row_h - 1.0));
+                let r =
+                    Rect::from_min_max(Pos2::new(x, y + 1.0), Pos2::new(x + 2.0, y + row_h - 1.0));
                 painter.rect_filled(r, 1.0, colors.diff_added);
             }
             LineDiff::Modified => {
-                let r = Rect::from_min_max(Pos2::new(x, y + 1.0), Pos2::new(x + 2.0, y + row_h - 1.0));
+                let r =
+                    Rect::from_min_max(Pos2::new(x, y + 1.0), Pos2::new(x + 2.0, y + row_h - 1.0));
                 painter.rect_filled(r, 1.0, colors.diff_modified);
             }
             LineDiff::DeletedAfter => {
-                let r = Rect::from_min_max(Pos2::new(x - 1.5, y + row_h - 2.0), Pos2::new(x + 2.0, y + row_h + 1.0));
+                let r = Rect::from_min_max(
+                    Pos2::new(x - 1.5, y + row_h - 2.0),
+                    Pos2::new(x + 2.0, y + row_h + 1.0),
+                );
                 painter.rect_filled(r, 0.5, colors.diff_removed);
             }
         }
@@ -522,7 +574,10 @@ pub fn paint_overview_ruler(
     let p = ui.painter();
     p.rect_filled(rect, 0.0, colors.gutter_bg);
     p.line_segment(
-        [Pos2::new(rect.min.x + 0.5, rect.min.y), Pos2::new(rect.min.x + 0.5, rect.max.y)],
+        [
+            Pos2::new(rect.min.x + 0.5, rect.min.y),
+            Pos2::new(rect.min.x + 0.5, rect.max.y),
+        ],
         Stroke::new(1.0, theme::divider()),
     );
 
@@ -540,7 +595,10 @@ pub fn paint_overview_ruler(
     let thumb_y0 = rect.min.y + scroll_frac * travel;
     let thumb_rect = Rect::from_min_max(
         Pos2::new(rect.min.x + 2.5, thumb_y0 + 1.0),
-        Pos2::new(rect.max.x - 1.5, (thumb_y0 + thumb_h - 1.0).max(thumb_y0 + 6.0)),
+        Pos2::new(
+            rect.max.x - 1.5,
+            (thumb_y0 + thumb_h - 1.0).max(thumb_y0 + 6.0),
+        ),
     );
     if max_scroll > 0.5 {
         let base_a = colors.overview_thumb.a() as f32;
@@ -577,13 +635,20 @@ pub fn paint_overview_ruler(
             LineDiff::Modified => colors.diff_modified,
             LineDiff::DeletedAfter => colors.diff_removed,
         };
-        p.rect_filled(Rect::from_min_size(Pos2::new(rect.min.x + 2.0, y), Vec2::new(2.5, 2.5)), 0.5, col);
+        p.rect_filled(
+            Rect::from_min_size(Pos2::new(rect.min.x + 2.0, y), Vec2::new(2.5, 2.5)),
+            0.5,
+            col,
+        );
     }
     // Search hit markers (center)
     for &ln in search_lines {
         let y = y_of(ln);
         p.rect_filled(
-            Rect::from_min_size(Pos2::new(rect.min.x + 3.0, y), Vec2::new(rect.width() - 5.0, 2.5)),
+            Rect::from_min_size(
+                Pos2::new(rect.min.x + 3.0, y),
+                Vec2::new(rect.width() - 5.0, 2.5),
+            ),
             0.5,
             Color32::from_rgb(90, 165, 255),
         );
@@ -592,7 +657,10 @@ pub fn paint_overview_ruler(
     for d in diags.iter().filter(|d| d.severity == DiagSeverity::Warning) {
         let y = y_of(d.line);
         p.rect_filled(
-            Rect::from_min_size(Pos2::new(rect.min.x + 2.0, y), Vec2::new(rect.width() - 3.0, 3.0)),
+            Rect::from_min_size(
+                Pos2::new(rect.min.x + 2.0, y),
+                Vec2::new(rect.width() - 3.0, 3.0),
+            ),
             0.5,
             theme::warn(),
         );
@@ -601,7 +669,10 @@ pub fn paint_overview_ruler(
     for d in diags.iter().filter(|d| d.severity == DiagSeverity::Error) {
         let y = y_of(d.line);
         p.rect_filled(
-            Rect::from_min_size(Pos2::new(rect.min.x + 2.0, y), Vec2::new(rect.width() - 3.0, 3.0)),
+            Rect::from_min_size(
+                Pos2::new(rect.min.x + 2.0, y),
+                Vec2::new(rect.width() - 3.0, 3.0),
+            ),
             0.5,
             theme::error(),
         );
@@ -610,7 +681,10 @@ pub fn paint_overview_ruler(
     if let Some(cl) = caret_line {
         let y = y_of(cl);
         p.rect_filled(
-            Rect::from_min_size(Pos2::new(rect.min.x + 1.5, y), Vec2::new(rect.width() - 3.0, 2.0)),
+            Rect::from_min_size(
+                Pos2::new(rect.min.x + 1.5, y),
+                Vec2::new(rect.width() - 3.0, 2.0),
+            ),
             0.5,
             colors.overview_caret,
         );
@@ -622,7 +696,9 @@ pub fn paint_overview_ruler(
     let grab_id = id.with("grab");
     if max_scroll > 0.5 && travel > 0.5 {
         if let Some(pos) = resp.interact_pointer_pos() {
-            if resp.drag_started() || (resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed())) {
+            if resp.drag_started()
+                || (resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed()))
+            {
                 let grab = if pos.y >= thumb_y0 && pos.y <= thumb_y0 + thumb_h {
                     pos.y - thumb_y0
                 } else {
@@ -651,7 +727,11 @@ pub fn paint_overview_ruler(
 /// Clean `char_builder`-style toggle pill for Find bar (`Aa`, `ab`, `.*`).
 fn toggle_chip(ui: &mut egui::Ui, label: &str, active: &mut bool, tip: &str) -> bool {
     let font = FontId::monospace(11.0);
-    let tw = ui.fonts_mut(|f| f.layout_no_wrap(label.into(), font.clone(), theme::text()).size().x);
+    let tw = ui.fonts_mut(|f| {
+        f.layout_no_wrap(label.into(), font.clone(), theme::text())
+            .size()
+            .x
+    });
     let (r, resp) = ui.allocate_exact_size(Vec2::new((tw + 10.0).max(22.0), 20.0), Sense::click());
     let p = ui.painter();
     if *active {
@@ -660,14 +740,23 @@ fn toggle_chip(ui: &mut egui::Ui, label: &str, active: &mut bool, tip: &str) -> 
         p.rect_filled(r, 4.0, theme::hover_bg());
     } else {
         p.rect_filled(r, 4.0, theme::panel());
-        p.rect_stroke(r, 4.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
+        p.rect_stroke(
+            r,
+            4.0,
+            Stroke::new(1.0, theme::divider()),
+            StrokeKind::Inside,
+        );
     }
     p.text(
         r.center(),
         Align2::CENTER_CENTER,
         label,
         font,
-        if *active { theme::text_on(theme::accent()) } else { theme::text_dim() },
+        if *active {
+            theme::text_on(theme::accent())
+        } else {
+            theme::text_dim()
+        },
     );
     let clicked = resp.on_hover_text(tip).clicked();
     if clicked {
@@ -682,12 +771,26 @@ pub fn crisp_icon_btn(ui: &mut egui::Ui, icon: &str, active: bool, tip: &str) ->
     let p = ui.painter();
     if active {
         p.rect_filled(r, 4.0, theme::active_tab());
-        p.rect_stroke(r, 4.0, Stroke::new(1.0, theme::accent()), StrokeKind::Inside);
+        p.rect_stroke(
+            r,
+            4.0,
+            Stroke::new(1.0, theme::accent()),
+            StrokeKind::Inside,
+        );
     } else if resp.hovered() {
         p.rect_filled(r, 4.0, theme::hover_bg());
     }
-    let col = if active || resp.hovered() { Color32::WHITE } else { theme::text_dim() };
-    ti::paint(p, Rect::from_center_size(r.center(), Vec2::splat(13.5)), icon, col);
+    let col = if active || resp.hovered() {
+        Color32::WHITE
+    } else {
+        theme::text_dim()
+    };
+    ti::paint(
+        p,
+        Rect::from_center_size(r.center(), Vec2::splat(13.5)),
+        icon,
+        col,
+    );
     resp.on_hover_text(tip).clicked()
 }
 
@@ -722,7 +825,11 @@ pub fn draw_find_bar(
             ui.horizontal(|ui| {
                 if crisp_icon_btn(
                     ui,
-                    if find.show_replace { "chevron-down" } else { "chevron-right" },
+                    if find.show_replace {
+                        "chevron-down"
+                    } else {
+                        "chevron-right"
+                    },
                     false,
                     "Toggle Replace (Ctrl+H)",
                 ) {
@@ -763,20 +870,27 @@ pub fn draw_find_bar(
                 } else if matches.is_empty() {
                     "No results".into()
                 } else {
-                    format!("{} of {}", (find.current % matches.len()) + 1, matches.len())
+                    format!(
+                        "{} of {}",
+                        (find.current % matches.len()) + 1,
+                        matches.len()
+                    )
                 };
                 if !count_label.is_empty() {
-                    ui.label(
-                        egui::RichText::new(count_label)
-                            .size(11.0)
-                            .color(if matches.is_empty() { theme::error() } else { theme::text_dim() }),
-                    );
+                    ui.label(egui::RichText::new(count_label).size(11.0).color(
+                        if matches.is_empty() {
+                            theme::error()
+                        } else {
+                            theme::text_dim()
+                        },
+                    ));
                 }
 
                 let enter = resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let shift = ui.input(|i| i.modifiers.shift);
-                let prev_click = crisp_icon_btn(ui, "arrow-up", false, "Previous match (Shift+Enter)")
-                    || (enter && shift);
+                let prev_click =
+                    crisp_icon_btn(ui, "arrow-up", false, "Previous match (Shift+Enter)")
+                        || (enter && shift);
                 let next_click = crisp_icon_btn(ui, "arrow-down", false, "Next match (Enter)")
                     || (enter && !shift);
                 if !matches.is_empty() {
@@ -814,13 +928,21 @@ pub fn draw_find_bar(
                             );
                         });
                     if ui
-                        .add_enabled(!matches.is_empty(), egui::Button::new(egui::RichText::new("Replace").size(11.5)).corner_radius(4.0))
+                        .add_enabled(
+                            !matches.is_empty(),
+                            egui::Button::new(egui::RichText::new("Replace").size(11.5))
+                                .corner_radius(4.0),
+                        )
                         .clicked()
                     {
                         act = FindAction::ReplaceCurrent;
                     }
                     if ui
-                        .add_enabled(!matches.is_empty(), egui::Button::new(egui::RichText::new("Replace All").size(11.5)).corner_radius(4.0))
+                        .add_enabled(
+                            !matches.is_empty(),
+                            egui::Button::new(egui::RichText::new("Replace All").size(11.5))
+                                .corner_radius(4.0),
+                        )
                         .clicked()
                     {
                         act = FindAction::ReplaceAll;
@@ -900,7 +1022,12 @@ pub fn paint_signature_popup(ctx: &egui::Context, caret_rect: Rect, sig: &Signat
                         );
                         for (idx, param) in sig.params.iter().enumerate() {
                             if idx > 0 {
-                                ui.label(egui::RichText::new(", ").monospace().size(11.5).color(theme::text_dim()));
+                                ui.label(
+                                    egui::RichText::new(", ")
+                                        .monospace()
+                                        .size(11.5)
+                                        .color(theme::text_dim()),
+                                );
                             }
                             let active = idx == sig.active_param
                                 || (sig.active_param >= sig.params.len()
@@ -918,7 +1045,12 @@ pub fn paint_signature_popup(ctx: &egui::Context, caret_rect: Rect, sig: &Signat
                             Some(r) => format!(") -> {r}"),
                             None => ")".into(),
                         };
-                        ui.label(egui::RichText::new(tail).monospace().size(11.5).color(theme::text()));
+                        ui.label(
+                            egui::RichText::new(tail)
+                                .monospace()
+                                .size(11.5)
+                                .color(theme::text()),
+                        );
                     });
                 });
         });
@@ -948,7 +1080,12 @@ pub fn paint_hover_card(
                 .show(ui, |ui| {
                     ui.set_max_width(440.0);
                     if let Some(h) = hover {
-                        ui.label(egui::RichText::new(&h.title).monospace().size(12.0).color(theme::text()));
+                        ui.label(
+                            egui::RichText::new(&h.title)
+                                .monospace()
+                                .size(12.0)
+                                .color(theme::text()),
+                        );
                         if let Some(det) = &h.detail {
                             ui.label(egui::RichText::new(det).size(11.0).color(theme::text_dim()));
                         }
@@ -1042,9 +1179,17 @@ pub fn draw_global_find_window(
         let status = if state.query.is_empty() {
             "Type to search every Script, LocalScript, and ModuleScript in this place.".to_string()
         } else {
-            format!("{} match{} across scripts", state.hits.len(), if state.hits.len() == 1 { "" } else { "es" })
+            format!(
+                "{} match{} across scripts",
+                state.hits.len(),
+                if state.hits.len() == 1 { "" } else { "es" }
+            )
         };
-        ui.label(egui::RichText::new(status).size(11.5).color(theme::text_dim()));
+        ui.label(
+            egui::RichText::new(status)
+                .size(11.5)
+                .color(theme::text_dim()),
+        );
         ui.add_space(4.0);
         ui.separator();
 
@@ -1057,11 +1202,19 @@ pub fn draw_global_find_window(
                         if !last_path.is_empty() {
                             ui.add_space(4.0);
                         }
-                        ui.label(egui::RichText::new(&hit.script_path).size(12.0).strong().color(theme::text()));
+                        ui.label(
+                            egui::RichText::new(&hit.script_path)
+                                .size(12.0)
+                                .strong()
+                                .color(theme::text()),
+                        );
                         last_path = hit.script_path.clone();
                     }
                     let row_w = ui.available_width();
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(row_w, if mobile { 36.0 } else { 22.0 }), Sense::click());
+                    let (r, resp) = ui.allocate_exact_size(
+                        Vec2::new(row_w, if mobile { 36.0 } else { 22.0 }),
+                        Sense::click(),
+                    );
                     if resp.hovered() {
                         ui.painter().rect_filled(r, 4.0, theme::hover_bg());
                     }
@@ -1102,19 +1255,22 @@ pub fn draw_global_find_window(
         let id = egui::Id::new("mobile_script_global_find");
         let area = egui::Modal::default_area(id)
             .anchor(Align2::CENTER_CENTER, safe.center() - screen.center());
-        let response = egui::Modal::new(id).area(area).frame(frame).show(ctx, |ui| {
-            ui.set_width((safe.width() - 40.0).clamp(220.0, 560.0));
-            ui.set_height((safe.height() - 40.0).clamp(105.0, 400.0));
-            ui.horizontal(|ui| {
-                ui.strong("Find in All Scripts");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Done").clicked() {
-                        open = false;
-                    }
+        let response = egui::Modal::new(id)
+            .area(area)
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.set_width((safe.width() - 40.0).clamp(220.0, 560.0));
+                ui.set_height((safe.height() - 40.0).clamp(105.0, 400.0));
+                ui.horizontal(|ui| {
+                    ui.strong("Find in All Scripts");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Done").clicked() {
+                            open = false;
+                        }
+                    });
                 });
+                contents(ui);
             });
-            contents(ui);
-        });
         open &= !response.should_close();
     } else {
         egui::Window::new("Find in All Scripts")
@@ -1169,7 +1325,13 @@ mod tests {
         let src = "local function Alpha()\n    local x = 1\nend\n\nlocal function Beta(a)\n    if a then\n        print(a)\n    end\nend\n";
         let fns = function_spans(src);
         assert_eq!(fns.len(), 2);
-        assert_eq!((fns[0].name.as_str(), fns[0].start_line, fns[0].end_line), ("Alpha", 1, 3));
-        assert_eq!((fns[1].name.as_str(), fns[1].start_line, fns[1].end_line), ("Beta", 5, 9));
+        assert_eq!(
+            (fns[0].name.as_str(), fns[0].start_line, fns[0].end_line),
+            ("Alpha", 1, 3)
+        );
+        assert_eq!(
+            (fns[1].name.as_str(), fns[1].start_line, fns[1].end_line),
+            ("Beta", 5, 9)
+        );
     }
 }

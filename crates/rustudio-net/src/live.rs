@@ -9,14 +9,14 @@
 //! callers must continue draining `events`.
 
 use crate::error::{NetError, Result};
-use crate::handshake::{ProtocolSyncTemplate, TicketTemplate};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::handshake;
+use crate::handshake::{ProtocolSyncTemplate, TicketTemplate};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::matchmaker::{LiveJoinConsent, Matchmaker, PollBudget};
-use crate::replicator::{PropValue, RepOp, Schema};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::replicator::{packet_id, Decoder};
+use crate::replicator::{PropValue, RepOp, Schema};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::rtcio::{self, lane_tag, CH_CONTROL0, CH_PING, CH_REPLICATION, TAG_CTRL};
 #[cfg(not(target_arch = "wasm32"))]
@@ -44,13 +44,24 @@ fn stream_credit(instances: i32, radius: i16) -> [u8; 10] {
     frame
 }
 
-pub(crate) fn initial_stream_request(schema: &Schema, player: u64) -> std::result::Result<Vec<u8>, String> {
+pub(crate) fn initial_stream_request(
+    schema: &Schema,
+    player: u64,
+) -> std::result::Result<Vec<u8>, String> {
     let mut frame = crate::writer::property(
-        schema, player, "Player", "ChararacterRegionId", &PropValue::Vector3([0.0; 3]),
+        schema,
+        player,
+        "Player",
+        "ChararacterRegionId",
+        &PropValue::Vector3([0.0; 3]),
     )?;
     let radius = PropValue::Int(EDITOR_STREAM_REGION_RADIUS);
     let override_radii = crate::writer::event(
-        schema, player, "Player", "OverrideStreamRadii", &[radius.clone(), radius],
+        schema,
+        player,
+        "Player",
+        "OverrideStreamRadii",
+        &[radius.clone(), radius],
     )?;
     frame.pop();
     frame.extend_from_slice(&stream_credit(INITIAL_STREAM_QUOTA, i16::MAX)[1..9]);
@@ -99,7 +110,10 @@ pub enum LiveEvent {
     /// The matchmaker is still preparing the server: (attempt, its message).
     Waiting(u32, String),
     /// Live join counters from the background model builder.
-    InitialProgress { instances: usize, batches: usize },
+    InitialProgress {
+        instances: usize,
+        batches: usize,
+    },
     /// Complete initial place snapshot built on the background worker.
     InitialModel(Box<InitialLiveData>),
     Batch(Vec<RepOp>),
@@ -111,10 +125,17 @@ pub enum LiveEvent {
     /// The edit of instance `id` (its referent as sent) was not transmitted:
     /// it could not be encoded, or it depends on an instance that was not
     /// created. Saving stays blocked, as for `EditRejected`.
-    EditFailed { id: u64, error: String },
+    EditFailed {
+        id: u64,
+        error: String,
+    },
     /// Instance `id` was created without property `name`, which this server
     /// cannot take from rustudio (`reason`). The rest of it was sent.
-    PropertySkipped { id: u64, name: String, reason: String },
+    PropertySkipped {
+        id: u64,
+        name: String,
+        reason: String,
+    },
     Error(String),
     Disconnected(String),
 }
@@ -153,7 +174,12 @@ impl JoinStage {
 /// running synchronous account/matchmaker request can finish before noticing
 /// cancellation, but cancellation prevents subsequent connection work.
 pub(crate) enum LiveEdit {
-    Event {id: u64, class: String, name: String, args: Vec<PropValue>},
+    Event {
+        id: u64,
+        class: String,
+        name: String,
+        args: Vec<PropValue>,
+    },
     Property {
         id: u64,
         class: String,
@@ -186,16 +212,33 @@ impl LiveEdit {
     /// One line for the log: kind, class, referent and property names.
     pub(crate) fn describe(&self) -> String {
         match self {
-            LiveEdit::Event { id, class, name, .. } => format!("event {class}.{name} on {id:#x}"),
-            LiveEdit::Property { id, class, name, .. } => format!("set {class}.{name} on {id:#x}"),
-            LiveEdit::Create { id, class, parent, props } => format!(
+            LiveEdit::Event {
+                id, class, name, ..
+            } => format!("event {class}.{name} on {id:#x}"),
+            LiveEdit::Property {
+                id, class, name, ..
+            } => format!("set {class}.{name} on {id:#x}"),
+            LiveEdit::Create {
+                id,
+                class,
+                parent,
+                props,
+            } => format!(
                 "create {class} {id:#x} under {parent:#x} [{}]",
-                props.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ")
+                props
+                    .iter()
+                    .map(|(n, _)| n.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             LiveEdit::Delete(id) => format!("delete {id:#x}"),
-            LiveEdit::ChangeAttribute { id, name, .. } => format!("set attribute {name} on {id:#x}"),
+            LiveEdit::ChangeAttribute { id, name, .. } => {
+                format!("set attribute {name} on {id:#x}")
+            }
             LiveEdit::Reparent { id, parent } => format!("move {id:#x} under {parent:#x}"),
-            LiveEdit::Terrain { id, chunks } => format!("terrain {} chunks on {id:#x}", chunks.len()),
+            LiveEdit::Terrain { id, chunks } => {
+                format!("terrain {} chunks on {id:#x}", chunks.len())
+            }
         }
     }
 }
@@ -360,8 +403,19 @@ impl LiveSession {
             value,
         })
     }
-    pub fn send_event(&self, id: u64, class: String, name: String, args: Vec<PropValue>) -> Result<()> {
-        self.send_edit(LiveEdit::Event {id,class,name,args})
+    pub fn send_event(
+        &self,
+        id: u64,
+        class: String,
+        name: String,
+        args: Vec<PropValue>,
+    ) -> Result<()> {
+        self.send_edit(LiveEdit::Event {
+            id,
+            class,
+            name,
+            args,
+        })
     }
     pub fn allocate_id(&self) -> Result<u64> {
         self.next_id
@@ -403,7 +457,11 @@ impl LiveSession {
         self.send_edit(LiveEdit::Reparent { id, parent })
     }
 
-    pub fn send_terrain(&self, id: u64, chunks: Vec<crate::replicator::TerrainChunk>) -> Result<()> {
+    pub fn send_terrain(
+        &self,
+        id: u64,
+        chunks: Vec<crate::replicator::TerrainChunk>,
+    ) -> Result<()> {
         if chunks.is_empty() {
             return Ok(());
         }
@@ -454,12 +512,16 @@ fn prepare_and_run(
         // The same sign-in the editor uses (Client::open): the cookie file is
         // read too unless the person signed out (it is the only copy where no
         // keyring exists).
-        None => rustudio_account::session::load_cookie(
-            !rustudio_account::AccountConfig::load().map(|c| c.signed_out).unwrap_or(false),
-        )
+        None => {
+            rustudio_account::session::load_cookie(
+                !rustudio_account::AccountConfig::load()
+                    .map(|c| c.signed_out)
+                    .unwrap_or(false),
+            )
             .map_err(|_| NetError::Other("Could not load your Roblox sign-in".into()))?
             .ok_or_else(|| NetError::Other("Sign in to Roblox before joining Team Create".into()))?
-            .0,
+            .0
+        }
     };
     let session = rustudio_account::Session::validate(cookie)
         .map_err(|_| NetError::Other("Your Roblox sign-in could not be validated".into()))?;
@@ -529,7 +591,20 @@ fn prepare_and_run(
         .build()
         .map_err(|_| NetError::Other("Could not start Team Create network runtime".into()))?;
     runtime
-        .block_on(run(place, targets, opening, build_in_background, tx.clone(), cancel, commands, next_id, rtt_ms, last_rx_wall_ms, transport_closed, session.profile.id))
+        .block_on(run(
+            place,
+            targets,
+            opening,
+            build_in_background,
+            tx.clone(),
+            cancel,
+            commands,
+            next_id,
+            rtt_ms,
+            last_rx_wall_ms,
+            transport_closed,
+            session.profile.id,
+        ))
         .map_err(|_| NetError::Other("The Team Create network session failed".into()))
 }
 
@@ -562,12 +637,18 @@ impl InitialState {
             && self.instances
             && self.initial_data_complete
             && !self.delivering
-            && self.last_batch.is_some_and(|at| now.duration_since(at) >= QUIET_PERIOD)
+            && self
+                .last_batch
+                .is_some_and(|at| now.duration_since(at) >= QUIET_PERIOD)
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn emit_blocking(tx: &mpsc::SyncSender<LiveEvent>, cancel: &AtomicBool, mut event: LiveEvent) -> bool {
+fn emit_blocking(
+    tx: &mpsc::SyncSender<LiveEvent>,
+    cancel: &AtomicBool,
+    mut event: LiveEvent,
+) -> bool {
     loop {
         if cancel.load(Ordering::Acquire) {
             return false;
@@ -782,7 +863,9 @@ impl FrameReader {
                     }));
                 }
                 Err(e) => {
-                    return Err(NetError::Other(format!("The replication stream ended: {e}")));
+                    return Err(NetError::Other(format!(
+                        "The replication stream ended: {e}"
+                    )));
                 }
             }
         }
@@ -852,7 +935,10 @@ async fn receive_lane(
     } else {
         std::env::var("RUSTUDIO_TC_LANES_OUT").ok().and_then(|dir| {
             use std::io::Write;
-            let name = format!("ch{channel}-{}.stream", tag.iter().map(|b| format!("{b:02x}")).collect::<String>());
+            let name = format!(
+                "ch{channel}-{}.stream",
+                tag.iter().map(|b| format!("{b:02x}")).collect::<String>()
+            );
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create(true).truncate(true);
             #[cfg(unix)]
@@ -861,7 +947,8 @@ async fn receive_lane(
                 options.mode(0o600);
             }
             let mut f = options.open(std::path::Path::new(&dir).join(name)).ok()?;
-            f.write_all(&[6, 1, channel, tag[0], tag[1], tag[2], tag[3]]).ok()?;
+            f.write_all(&[6, 1, channel, tag[0], tag[1], tag[2], tag[3]])
+                .ok()?;
             Some(f)
         })
     };
@@ -872,7 +959,8 @@ async fn receive_lane(
                 if primary {
                     transport_closed.store(true, Ordering::Release);
                     if !pending.is_empty() {
-                        let _ = emit(&tx, &cancel, LiveEvent::Batch(std::mem::take(&mut pending))).await;
+                        let _ = emit(&tx, &cancel, LiveEvent::Batch(std::mem::take(&mut pending)))
+                            .await;
                     }
                     emit(&tx, &cancel, LiveEvent::Disconnected(error.to_string())).await;
                     lane_ended.store(true, Ordering::Release);
@@ -911,9 +999,15 @@ async fn receive_lane(
                 if let Some((channel_id, frame_id)) =
                     crate::replicator::decode_large_replicator_frame_end(frame[0], &frame[1..])
                 {
-                    let _ = reply_tx.send(ProtocolReply::LargeReplicatorAck { channel_id, frame_id });
+                    let _ = reply_tx.send(ProtocolReply::LargeReplicatorAck {
+                        channel_id,
+                        frame_id,
+                    });
                 }
-                if matches!(frame[0], packet_id::SOLID_MESH | packet_id::LARGE_REPLICATOR_PULL) {
+                if matches!(
+                    frame[0],
+                    packet_id::SOLID_MESH | packet_id::LARGE_REPLICATOR_PULL
+                ) {
                     let prev_errors = decoder.errors.len();
                     let ops = decoder.decode_frame(frame[0], &frame[1..]);
                     if decoder.errors.len() != prev_errors {
@@ -978,7 +1072,8 @@ async fn receive_lane(
                         &tx,
                         &cancel,
                         LiveEvent::Error(
-                            "Some live place data could not be decoded; the session was stopped".into(),
+                            "Some live place data could not be decoded; the session was stopped"
+                                .into(),
                         ),
                     )
                     .await;
@@ -992,7 +1087,10 @@ async fn receive_lane(
         if let Some((channel_id, frame_id)) =
             crate::replicator::decode_large_replicator_frame_end(frame[0], &frame[1..])
         {
-            let _ = reply_tx.send(ProtocolReply::LargeReplicatorAck { channel_id, frame_id });
+            let _ = reply_tx.send(ProtocolReply::LargeReplicatorAck {
+                channel_id,
+                frame_id,
+            });
         }
         if let Some(marker_id) = crate::replicator::decode_marker_request(frame[0], &frame[1..]) {
             let _ = reply_tx.send(ProtocolReply::Marker(marker_id));
@@ -1025,14 +1123,21 @@ async fn receive_lane(
         let errors = decoder.errors.len();
         let ops = decoder.decode_frame(frame[0], &frame[1..]);
         if !decoder.skipped.is_empty() {
-            let kinds: Vec<String> = decoder.skipped.drain(..).map(|k| format!("{k:#04x}")).collect();
+            let kinds: Vec<String> = decoder
+                .skipped
+                .drain(..)
+                .map(|k| format!("{k:#04x}"))
+                .collect();
             let saved = save_unknown_frame(&schema_frame, &frame, &kinds.join("-"));
             log::warn!(
                 "Team Create skipped unknown item {} (place={place}, packet={:#04x}, bytes={}){}",
                 kinds.join(", "),
                 frame[0],
                 frame.len(),
-                saved.as_ref().map(|p| format!(", saved to {}", p.display())).unwrap_or_default()
+                saved
+                    .as_ref()
+                    .map(|p| format!(", saved to {}", p.display()))
+                    .unwrap_or_default()
             );
             emit(
                 &tx,
@@ -1050,24 +1155,31 @@ async fn receive_lane(
                     let _ = emit(
                         &tx,
                         &cancel,
-                        LiveEvent::Batch(std::mem::replace(&mut pending, Vec::with_capacity(BATCH_SIZE))),
+                        LiveEvent::Batch(std::mem::replace(
+                            &mut pending,
+                            Vec::with_capacity(BATCH_SIZE),
+                        )),
                     )
                     .await;
                 }
                 initial.lock().unwrap().delivering = !pending.is_empty();
                 if !warned_terrain {
                     let error = decoder.errors.last().unwrap();
-                    log::warn!("Team Create skipped an unreadable terrain packet (place={place}): {error}");
+                    log::warn!(
+                        "Team Create skipped an unreadable terrain packet (place={place}): {error}"
+                    );
                     warned_terrain = true;
                 }
                 decoder.errors.truncate(errors);
                 continue;
             }
             let unknown_value = frame[0] != packet_id::NEW_SCHEMA
-                && decoder
-                    .errors
-                    .get(errors..)
-                    .is_some_and(|es| !es.is_empty() && es.iter().all(|e| e.contains("value type ") || e.contains("content kind ")));
+                && decoder.errors.get(errors..).is_some_and(|es| {
+                    !es.is_empty()
+                        && es
+                            .iter()
+                            .all(|e| e.contains("value type ") || e.contains("content kind "))
+                });
             if unknown_value {
                 let err_text = decoder.errors.last().cloned().unwrap_or_default();
                 let saved = save_unknown_frame(&schema_frame, &frame, "unknown-value");
@@ -1090,7 +1202,10 @@ async fn receive_lane(
                     let _ = emit(
                         &tx,
                         &cancel,
-                        LiveEvent::Batch(std::mem::replace(&mut pending, Vec::with_capacity(BATCH_SIZE))),
+                        LiveEvent::Batch(std::mem::replace(
+                            &mut pending,
+                            Vec::with_capacity(BATCH_SIZE),
+                        )),
                     )
                     .await;
                 }
@@ -1140,7 +1255,10 @@ async fn receive_lane(
             }
         }
         reserve_seen_ids(&next_id, &ops);
-        let new_instances = ops.iter().filter(|op| matches!(op, RepOp::NewInstance { .. })).count();
+        let new_instances = ops
+            .iter()
+            .filter(|op| matches!(op, RepOp::NewInstance { .. }))
+            .count();
         let instances = new_instances > 0;
         let remaining_ops = {
             let mut state = initial.lock().unwrap();
@@ -1159,7 +1277,8 @@ async fn receive_lane(
                 state.last_batch = Some(Instant::now());
             }
             if new_instances > 0 && state.streaming && state.initial_data_complete {
-                state.streamed_since_quota = state.streamed_since_quota.saturating_add(new_instances);
+                state.streamed_since_quota =
+                    state.streamed_since_quota.saturating_add(new_instances);
             }
             state.instances |= instances;
             state.initial_data_complete = decoder.initial_data_complete;
@@ -1202,8 +1321,8 @@ async fn receive_lane(
         // Coalesce bursty micro-frames (often 1–2 instances per QUIC frame) that
         // are already sitting in our 64 KiB read buffer, and flush immediately
         // as soon as the buffer is caught up or a join boundary arrives.
-        let flush_now = !pending.is_empty()
-            && (!reader.has_complete_frame() || frame[0] == packet_id::MARKER);
+        let flush_now =
+            !pending.is_empty() && (!reader.has_complete_frame() || frame[0] == packet_id::MARKER);
         if flush_now
             && !emit(
                 &tx,
@@ -1277,7 +1396,11 @@ async fn run(
         if cancel.load(Ordering::Acquire) {
             return Ok(());
         }
-        let per_relay = if total > 1 { Duration::from_secs(5) } else { Duration::from_secs(15) };
+        let per_relay = if total > 1 {
+            Duration::from_secs(5)
+        } else {
+            Duration::from_secs(15)
+        };
         let attempt = tokio::select! {
             res = tokio::time::timeout(per_relay, connect_quic(&target)) => res,
             _ = wait_cancelled(&cancel) => return Ok(()),
@@ -1366,8 +1489,7 @@ async fn run(
     let mut dgram_capture = std::env::var("RUSTUDIO_TC_LANES_OUT").ok().and_then(|dir| {
         std::fs::File::create(std::path::Path::new(&dir).join("datagrams.bin")).ok()
     });
-    let (reply_tx, mut reply_rx) =
-        tokio::sync::mpsc::unbounded_channel::<ProtocolReply>();
+    let (reply_tx, mut reply_rx) = tokio::sync::mpsc::unbounded_channel::<ProtocolReply>();
     let mut dgram_ping_seq: u64 = 1;
     let mut dgram_ping_backs: u64 = 0;
     let mut reliable_ping_backs: u64 = 0;
@@ -1627,7 +1749,10 @@ async fn run(
         if !recent.is_empty() {
             log::warn!("Team Create session ended (place={place}); the last {} edit(s) written, oldest first:", recent.len());
             for (at, what) in &recent {
-                log::warn!("  {:.1} s before the end: {what}", at.elapsed().as_secs_f32());
+                log::warn!(
+                    "  {:.1} s before the end: {what}",
+                    at.elapsed().as_secs_f32()
+                );
             }
         }
     }
@@ -1640,9 +1765,16 @@ async fn run(
 pub(crate) enum Outcome {
     Frame(Vec<u8>),
     /// A document edit that was not sent.
-    Failed { id: u64, error: String },
+    Failed {
+        id: u64,
+        error: String,
+    },
     /// A created instance's property that was left out.
-    Skipped { id: u64, name: String, reason: String },
+    Skipped {
+        id: u64,
+        name: String,
+        reason: String,
+    },
     /// A non-document message (presence, events) that could not be sent.
     Notice(String),
 }
@@ -1694,43 +1826,83 @@ impl EditGate {
                 }
             }];
         };
-        let failed_ref = |failed: &std::collections::HashSet<u64>, value: &PropValue| {
-            matches!(value, PropValue::Ref(Some(target)) if failed.contains(target))
-        };
+        let failed_ref = |failed: &std::collections::HashSet<u64>, value: &PropValue| matches!(value, PropValue::Ref(Some(target)) if failed.contains(target));
         match edit {
-            LiveEdit::Event { id, class, name, args } => vec![match crate::writer::event(schema, id, &class, &name, &args) {
-                Ok(frame) => Outcome::Frame(frame),
-                Err(error) => Outcome::Notice(error),
-            }],
-            LiveEdit::Property { id, class, name, value } => {
+            LiveEdit::Event {
+                id,
+                class,
+                name,
+                args,
+            } => vec![
+                match crate::writer::event(schema, id, &class, &name, &args) {
+                    Ok(frame) => Outcome::Frame(frame),
+                    Err(error) => Outcome::Notice(error),
+                },
+            ],
+            LiveEdit::Property {
+                id,
+                class,
+                name,
+                value,
+            } => {
                 let document = class != "Player";
                 if self.failed.contains(&id) || failed_ref(&self.failed, &value) {
                     return vec![Outcome::Failed { id, error: format!("{class}.{name} refers to an instance that was not created on the server") }];
                 }
                 let mut shared = self.shared.lock().unwrap();
-                vec![match crate::writer::property_with(schema, id, &class, &name, &value, &mut shared) {
+                vec![match crate::writer::property_with(
+                    schema,
+                    id,
+                    &class,
+                    &name,
+                    &value,
+                    &mut shared,
+                ) {
                     Ok(frame) => Outcome::Frame(frame),
                     Err(error) if document => Outcome::Failed { id, error },
                     Err(error) => Outcome::Notice(error),
                 }]
             }
-            LiveEdit::Create { id, class, parent, mut props } => {
+            LiveEdit::Create {
+                id,
+                class,
+                parent,
+                mut props,
+            } => {
                 if self.failed.contains(&parent) {
                     self.failed.insert(id);
-                    return vec![Outcome::Failed { id, error: format!("{class} was not created because its parent was not") }];
+                    return vec![Outcome::Failed {
+                        id,
+                        error: format!("{class} was not created because its parent was not"),
+                    }];
                 }
                 let mut out = Vec::new();
                 props.retain(|(name, value)| {
                     let keep = !failed_ref(&self.failed, value);
                     if !keep {
-                        out.push(Outcome::Skipped { id, name: name.clone(), reason: "it refers to an instance that was not created".into() });
+                        out.push(Outcome::Skipped {
+                            id,
+                            name: name.clone(),
+                            reason: "it refers to an instance that was not created".into(),
+                        });
                     }
                     keep
                 });
                 let mut shared = self.shared.lock().unwrap();
-                match crate::writer::create_partial_with(schema, id, &class, parent, &props, &mut shared) {
+                match crate::writer::create_partial_with(
+                    schema,
+                    id,
+                    &class,
+                    parent,
+                    &props,
+                    &mut shared,
+                ) {
                     Ok((frame, skipped)) => {
-                        out.extend(skipped.into_iter().map(|(name, reason)| Outcome::Skipped { id, name, reason }));
+                        out.extend(skipped.into_iter().map(|(name, reason)| Outcome::Skipped {
+                            id,
+                            name,
+                            reason,
+                        }));
                         out.insert(0, Outcome::Frame(frame));
                     }
                     Err(error) => {
@@ -1743,7 +1915,11 @@ impl EditGate {
             // Never created there: nothing to delete.
             LiveEdit::Delete(id) if self.failed.contains(&id) => Vec::new(),
             LiveEdit::Delete(id) => vec![Outcome::Frame(crate::writer::delete(id))],
-            LiveEdit::ChangeAttribute { id, name, value_bytes } => {
+            LiveEdit::ChangeAttribute {
+                id,
+                name,
+                value_bytes,
+            } => {
                 if self.failed.contains(&id) {
                     return vec![Outcome::Failed {
                         id,
@@ -1768,12 +1944,19 @@ impl EditGate {
             }
             LiveEdit::Terrain { id, chunks } => {
                 if self.failed.contains(&id) {
-                    return vec![Outcome::Failed { id, error: "Terrain edit refers to an instance that was not created on the server".into() }];
+                    return vec![Outcome::Failed {
+                        id,
+                        error:
+                            "Terrain edit refers to an instance that was not created on the server"
+                                .into(),
+                    }];
                 }
-                vec![match crate::writer::terrain(id, self.terrain_streaming, &chunks) {
-                    Ok(frame) => Outcome::Frame(frame),
-                    Err(error) => Outcome::Failed { id, error },
-                }]
+                vec![
+                    match crate::writer::terrain(id, self.terrain_streaming, &chunks) {
+                        Ok(frame) => Outcome::Frame(frame),
+                        Err(error) => Outcome::Failed { id, error },
+                    },
+                ]
             }
         }
     }
@@ -1790,9 +1973,13 @@ mod tests {
         let mut schema = Schema {
             classes: vec![SchemaClass {
                 name: "Player".into(),
-                props: vec![SchemaProp { name: "ChararacterRegionId".into(), ty: 0x16 }],
+                props: vec![SchemaProp {
+                    name: "ChararacterRegionId".into(),
+                    ty: 0x16,
+                }],
                 events: vec![SchemaEvent {
-                    name: "OverrideStreamRadii".into(), arg_types: vec![0x0a, 0x0a],
+                    name: "OverrideStreamRadii".into(),
+                    arg_types: vec![0x0a, 0x0a],
                 }],
             }],
             ..Schema::default()
@@ -1802,25 +1989,47 @@ mod tests {
         schema.global_events.resize(0x104f, (0, 1));
         schema.global_events[0x104e] = (0, 0);
         // Reserve the preceding indices for other descriptors.
-        schema.classes[0].props.push(SchemaProp { name: "Name".into(), ty: 0x31 });
-        schema.classes[0].events.push(SchemaEvent { name: "Other".into(), arg_types: vec![] });
+        schema.classes[0].props.push(SchemaProp {
+            name: "Name".into(),
+            ty: 0x31,
+        });
+        schema.classes[0].events.push(SchemaEvent {
+            name: "Other".into(),
+            arg_types: vec![],
+        });
         let frame = initial_stream_request(&schema, 0x30aa).unwrap();
-        assert_eq!(frame, [
-            0x83, 0x03, 0x01, 0xaa, 0x30, 0, 0, 0x95, 0x1c, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0x1c, 0, 0x10, 0x27, 0, 0, 0xff, 0x7f,
-            0x07, 0x01, 0xaa, 0x30, 0, 0, 0x4e, 0x10,
-            0x80, 0x80, 0x08, 0x80, 0x80, 0x08, 0,
-        ]);
+        assert_eq!(
+            frame,
+            [
+                0x83, 0x03, 0x01, 0xaa, 0x30, 0, 0, 0x95, 0x1c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0x1c, 0, 0x10, 0x27, 0, 0, 0xff, 0x7f, 0x07, 0x01, 0xaa, 0x30, 0, 0, 0x4e, 0x10,
+                0x80, 0x80, 0x08, 0x80, 0x80, 0x08, 0,
+            ]
+        );
     }
 
     fn schema() -> Schema {
-        let prop = |name: &str, ty| SchemaProp { name: name.into(), ty };
+        let prop = |name: &str, ty| SchemaProp {
+            name: name.into(),
+            ty,
+        };
         Schema {
             classes: vec![
-                SchemaClass { name: "Folder".into(), props: vec![prop("Name", 0x31), prop("Capabilities", 0x37)], events: vec![] },
-                SchemaClass { name: "ModuleScript".into(), props: vec![prop("Name", 0x31), prop("Source", 0x06)], events: vec![] },
-                SchemaClass { name: "ObjectValue".into(), props: vec![prop("Name", 0x31), prop("Value", 0x1c)], events: vec![] },
+                SchemaClass {
+                    name: "Folder".into(),
+                    props: vec![prop("Name", 0x31), prop("Capabilities", 0x37)],
+                    events: vec![],
+                },
+                SchemaClass {
+                    name: "ModuleScript".into(),
+                    props: vec![prop("Name", 0x31), prop("Source", 0x06)],
+                    events: vec![],
+                },
+                SchemaClass {
+                    name: "ObjectValue".into(),
+                    props: vec![prop("Name", 0x31), prop("Value", 0x1c)],
+                    events: vec![],
+                },
             ],
             global_props: vec![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)],
             ..Default::default()
@@ -1828,25 +2037,49 @@ mod tests {
     }
 
     fn create(id: u64, class: &str, parent: u64, props: Vec<(&str, PropValue)>) -> LiveEdit {
-        LiveEdit::Create { id, class: class.into(), parent, props: props.into_iter().map(|(n, v)| (n.into(), v)).collect() }
+        LiveEdit::Create {
+            id,
+            class: class.into(),
+            parent,
+            props: props.into_iter().map(|(n, v)| (n.into(), v)).collect(),
+        }
     }
 
     /// A reused scope: new referents start past the saved instances' ones.
     #[test]
     fn allocation_skips_referents_the_server_already_has() {
         let next = AtomicU64::new((5 << 32) | 1);
-        let new = |id: u64| RepOp::NewInstance { id, class: "Folder".into(), parent: Some(1), props: vec![] };
-        reserve_seen_ids(&next, &[new((5 << 32) | 0xa709e), new((5 << 32) | 0x10), new(0x3d6d), new((7 << 32) | 0xffff_fff0)]);
+        let new = |id: u64| RepOp::NewInstance {
+            id,
+            class: "Folder".into(),
+            parent: Some(1),
+            props: vec![],
+        };
+        reserve_seen_ids(
+            &next,
+            &[
+                new((5 << 32) | 0xa709e),
+                new((5 << 32) | 0x10),
+                new(0x3d6d),
+                new((7 << 32) | 0xffff_fff0),
+            ],
+        );
         assert_eq!(next.load(Ordering::Acquire), (5 << 32) | 0xa709f);
         reserve_seen_ids(&next, &[new((5 << 32) | 3)]);
-        assert_eq!(next.load(Ordering::Acquire), (5 << 32) | 0xa709f, "never goes back");
+        assert_eq!(
+            next.load(Ordering::Acquire),
+            (5 << 32) | 0xa709f,
+            "never goes back"
+        );
         let unassigned = AtomicU64::new(0);
         reserve_seen_ids(&unassigned, &[new((5 << 32) | 3)]);
         assert_eq!(unassigned.load(Ordering::Acquire), 0);
     }
 
     fn frames(out: &[Outcome]) -> usize {
-        out.iter().filter(|o| matches!(o, Outcome::Frame(_))).count()
+        out.iter()
+            .filter(|o| matches!(o, Outcome::Frame(_)))
+            .count()
     }
 
     /// A create that can't be sent takes down every edit that names it:
@@ -1857,17 +2090,45 @@ mod tests {
         let mut gate = EditGate::default();
         let out = gate.encode(Some(&s), create(10, "NotAClass", 1, vec![]));
         assert!(matches!(out[..], [Outcome::Failed { id: 10, .. }]));
-        let out = gate.encode(Some(&s), create(11, "Folder", 10, vec![("Name", PropValue::String("Child".into()))]));
-        assert!(matches!(out[..], [Outcome::Failed { id: 11, .. }]), "{out:?}");
+        let out = gate.encode(
+            Some(&s),
+            create(
+                11,
+                "Folder",
+                10,
+                vec![("Name", PropValue::String("Child".into()))],
+            ),
+        );
+        assert!(
+            matches!(out[..], [Outcome::Failed { id: 11, .. }]),
+            "{out:?}"
+        );
         let out = gate.encode(Some(&s), create(12, "ModuleScript", 11, vec![]));
-        assert!(matches!(out[..], [Outcome::Failed { id: 12, .. }]), "grandchildren too");
+        assert!(
+            matches!(out[..], [Outcome::Failed { id: 12, .. }]),
+            "grandchildren too"
+        );
         let out = gate.encode(Some(&s), LiveEdit::Reparent { id: 5, parent: 11 });
         assert!(matches!(out[..], [Outcome::Failed { id: 5, .. }]));
-        let out = gate.encode(Some(&s), LiveEdit::Property { id: 6, class: "ObjectValue".into(), name: "Value".into(), value: PropValue::Ref(Some(12)) });
+        let out = gate.encode(
+            Some(&s),
+            LiveEdit::Property {
+                id: 6,
+                class: "ObjectValue".into(),
+                name: "Value".into(),
+                value: PropValue::Ref(Some(12)),
+            },
+        );
         assert!(matches!(out[..], [Outcome::Failed { id: 6, .. }]));
-        assert!(gate.encode(Some(&s), LiveEdit::Delete(10)).is_empty(), "nothing to delete on the server");
+        assert!(
+            gate.encode(Some(&s), LiveEdit::Delete(10)).is_empty(),
+            "nothing to delete on the server"
+        );
         // Unrelated edits still go out.
-        assert_eq!(frames(&gate.encode(Some(&s), create(13, "Folder", 1, vec![]))), 1);
+        assert_eq!(
+            frames(&gate.encode(Some(&s), create(13, "Folder", 1, vec![]))),
+            1
+        );
         assert_eq!(frames(&gate.encode(Some(&s), LiveEdit::Delete(7))), 1);
     }
 
@@ -1876,15 +2137,31 @@ mod tests {
     fn unsupported_properties_are_skipped_not_the_instance() {
         let s = schema();
         let mut gate = EditGate::default();
-        let out = gate.encode(Some(&s), create(20, "Folder", 1, vec![
-            ("Name", PropValue::String("Kit".into())),
-            ("Capabilities", PropValue::Bool(true)),
-            ("NotReplicated", PropValue::Bool(true)),
-        ]));
+        let out = gate.encode(
+            Some(&s),
+            create(
+                20,
+                "Folder",
+                1,
+                vec![
+                    ("Name", PropValue::String("Kit".into())),
+                    ("Capabilities", PropValue::Bool(true)),
+                    ("NotReplicated", PropValue::Bool(true)),
+                ],
+            ),
+        );
         assert!(matches!(out[0], Outcome::Frame(_)), "{out:?}");
-        let skipped: Vec<_> = out.iter().filter_map(|o| match o { Outcome::Skipped { name, .. } => Some(name.as_str()), _ => None }).collect();
+        let skipped: Vec<_> = out
+            .iter()
+            .filter_map(|o| match o {
+                Outcome::Skipped { name, .. } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
         assert_eq!(skipped, ["Capabilities", "NotReplicated"]);
-        let Outcome::Frame(frame) = &out[0] else { unreachable!() };
+        let Outcome::Frame(frame) = &out[0] else {
+            unreachable!()
+        };
         let mut dec = crate::replicator::Decoder::new();
         dec.schema = Some(s.clone());
         let ops = dec.decode_frame(frame[0], &frame[1..]);
@@ -1892,8 +2169,22 @@ mod tests {
         assert!(matches!(&ops[0], RepOp::NewInstance { id: 20, props, .. } if props.len() == 1));
         // A reference to an instance that wasn't created is dropped too.
         gate.encode(Some(&s), create(21, "Nope", 1, vec![]));
-        let out = gate.encode(Some(&s), create(22, "ObjectValue", 1, vec![("Value", PropValue::Ref(Some(21)))]));
-        assert!(matches!(out[..], [Outcome::Frame(_), Outcome::Skipped { id: 22, .. }]), "{out:?}");
+        let out = gate.encode(
+            Some(&s),
+            create(
+                22,
+                "ObjectValue",
+                1,
+                vec![("Value", PropValue::Ref(Some(21)))],
+            ),
+        );
+        assert!(
+            matches!(
+                out[..],
+                [Outcome::Frame(_), Outcome::Skipped { id: 22, .. }]
+            ),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -1966,7 +2257,9 @@ mod tests {
             .position(|e| matches!(e, LiveEvent::Ready))
             .expect("Ready emitted");
         assert!(model_idx < ready_idx, "InitialModel must precede Ready");
-        let LiveEvent::InitialModel(init) = &events[model_idx] else { unreachable!() };
+        let LiveEvent::InitialModel(init) = &events[model_idx] else {
+            unreachable!()
+        };
         assert_eq!(init.model.instance_count(), 3);
         assert_eq!(init.selections, vec![(10, vec![3])]);
     }
@@ -2027,7 +2320,11 @@ mod tests {
         let mut server_recv = Decoder::new();
         server_recv.schema = Some(s.clone());
         let ops = server_recv.decode_frame(first_frame[0], &first_frame[1..]);
-        assert!(server_recv.errors.is_empty(), "decode errors: {:?}", server_recv.errors);
+        assert!(
+            server_recv.errors.is_empty(),
+            "decode errors: {:?}",
+            server_recv.errors
+        );
         match &ops[0] {
             RepOp::NewInstance { id: 11, props, .. } => {
                 assert!(
@@ -2063,7 +2360,11 @@ mod tests {
             first_frame.len()
         );
         let ops2 = server_recv.decode_frame(second_frame[0], &second_frame[1..]);
-        assert!(server_recv.errors.is_empty(), "decode errors: {:?}", server_recv.errors);
+        assert!(
+            server_recv.errors.is_empty(),
+            "decode errors: {:?}",
+            server_recv.errors
+        );
         match &ops2[0] {
             RepOp::NewInstance { id: 12, props, .. } => {
                 assert!(
@@ -2120,7 +2421,11 @@ mod tests {
         client_dec.schema = Some(s);
         client_dec.set_sent_shared(shared_sent);
         let ops = client_dec.decode_frame(echo_frame[0], &echo_frame[1..]);
-        assert!(client_dec.errors.is_empty(), "decode errors: {:?}", client_dec.errors);
+        assert!(
+            client_dec.errors.is_empty(),
+            "decode errors: {:?}",
+            client_dec.errors
+        );
         match &ops[0] {
             RepOp::NewInstance { id: 21, props, .. } => {
                 assert!(
@@ -2142,7 +2447,10 @@ mod tests {
         assert!(r.has_complete_frame());
         assert_eq!(r.pop_buffered_frame().unwrap().unwrap(), vec![0x83, 1, 2]);
         assert!(r.has_complete_frame());
-        assert_eq!(r.pop_buffered_frame().unwrap().unwrap(), vec![0x83, 3, 4, 5]);
+        assert_eq!(
+            r.pop_buffered_frame().unwrap().unwrap(),
+            vec![0x83, 3, 4, 5]
+        );
         assert!(!r.has_complete_frame());
         assert!(r.pop_buffered_frame().is_none());
 
@@ -2153,10 +2461,14 @@ mod tests {
         assert!(r.pop_buffered_frame().is_none());
         r.buf.extend_from_slice(&full[5..]);
         assert!(r.has_complete_frame());
-        assert_eq!(r.pop_buffered_frame().unwrap().unwrap(), vec![0x83, 9, 8, 7]);
+        assert_eq!(
+            r.pop_buffered_frame().unwrap().unwrap(),
+            vec![0x83, 9, 8, 7]
+        );
 
         // Unmarked length header (high bit clear) returns an error.
-        r.buf.extend_from_slice(&[0x00, 0x00, 0x00, 0x02, 0xaa, 0xbb]);
+        r.buf
+            .extend_from_slice(&[0x00, 0x00, 0x00, 0x02, 0xaa, 0xbb]);
         assert!(r.has_complete_frame());
         assert!(r.pop_buffered_frame().unwrap().is_err());
     }
@@ -2176,7 +2488,9 @@ fn save_unknown_frame(schema: &[u8], frame: &[u8], kinds: &str) -> Option<std::p
             std::env::var_os("XDG_CACHE_HOME")
                 .filter(|s| !s.is_empty())
                 .map(std::path::PathBuf::from)
-                .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))
+                .or_else(|| {
+                    std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache"))
+                })
                 .map(|d| d.join("rustudio"))
         })?
         .join("tc-unknown");
@@ -2190,7 +2504,10 @@ fn save_unknown_frame(schema: &[u8], frame: &[u8], kinds: &str) -> Option<std::p
             }
         }
     }
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     let path = dir.join(format!("{stamp}-item-{kinds}.stream"));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);

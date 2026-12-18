@@ -115,7 +115,9 @@ impl Tweens {
 
     /// Takes `r` out of the list, the last taking its place.
     fn take_out(&mut self, r: Ref) {
-        let Some(i) = self.slot.remove(&r) else { return };
+        let Some(i) = self.slot.remove(&r) else {
+            return;
+        };
         self.active.swap_remove(i);
         if let Some(&moved) = self.active.get(i) {
             self.slot.insert(moved, i);
@@ -207,7 +209,11 @@ pub fn ease(alpha: f64, style: &str, dir: &str) -> f64 {
         }
         _ => f32r(1.0 - ease_in(style, f32r(1.0 - t))),
     };
-    if out == 0.0 { 0.0 } else { out }
+    if out == 0.0 {
+        0.0
+    } else {
+        out
+    }
 }
 
 // ---------------------------------------------------------- interpolation
@@ -239,7 +245,11 @@ fn lerp(lua: &Lua, a: &Value, b: &Value, k: f64, int: bool) -> mlua::Result<Valu
         return Ok(Value::Number(if int { v.round() } else { v }));
     }
     if let (Some(x), Some(y)) = (crate::ltypes::v3_opt(a), crate::ltypes::v3_opt(b)) {
-        let v = glam::Vec3::new(lerp_f32(x.0.x, y.0.x, k), lerp_f32(x.0.y, y.0.y, k), lerp_f32(x.0.z, y.0.z, k));
+        let v = glam::Vec3::new(
+            lerp_f32(x.0.x, y.0.x, k),
+            lerp_f32(x.0.y, y.0.y, k),
+            lerp_f32(x.0.z, y.0.z, k),
+        );
         return LVector3(v).into_lua(lua);
     }
     if let (Some(x), Some(y)) = (ud::<LCFrame>(a), ud::<LCFrame>(b)) {
@@ -251,27 +261,43 @@ fn lerp(lua: &Lua, a: &Value, b: &Value, k: f64, int: bool) -> mlua::Result<Valu
             cf32::lerp(x.0.pos.y, y.0.pos.y, kf),
             cf32::lerp(x.0.pos.z, y.0.pos.z, kf),
         );
-        let rot = cf32::mat3_of(cf32::lerp_rotation(&cf32::rot_of(&x.0.rot), &cf32::rot_of(&y.0.rot), kf));
+        let rot = cf32::mat3_of(cf32::lerp_rotation(
+            &cf32::rot_of(&x.0.rot),
+            &cf32::rot_of(&y.0.rot),
+            kf,
+        ));
         return LCFrame(rustudio_core::math::Xform { pos, rot }).into_lua(lua);
     }
     if let (Some(x), Some(y)) = (ud::<LColor3>(a), ud::<LColor3>(b)) {
         return LColor3([0, 1, 2].map(|i| x.0[i] + (y.0[i] - x.0[i]) * kf)).into_lua(lua);
     }
     if let (Some(x), Some(y)) = (ud::<LVector2>(a), ud::<LVector2>(b)) {
-        return LVector2(glam::Vec2::new(lerp_f32(x.0.x, y.0.x, k), lerp_f32(x.0.y, y.0.y, k))).into_lua(lua);
+        return LVector2(glam::Vec2::new(
+            lerp_f32(x.0.x, y.0.x, k),
+            lerp_f32(x.0.y, y.0.y, k),
+        ))
+        .into_lua(lua);
     }
     let udim = |p: LUDim, q: LUDim| LUDim {
         scale: p.scale + (q.scale - p.scale) * kf,
         offset: (p.offset as f32 + (q.offset - p.offset) as f32 * kf).round() as i32,
     };
     if let (Some(x), Some(y)) = (ud::<LUDim2>(a), ud::<LUDim2>(b)) {
-        return LUDim2 { x: udim(x.x, y.x), y: udim(x.y, y.y) }.into_lua(lua);
+        return LUDim2 {
+            x: udim(x.x, y.x),
+            y: udim(x.y, y.y),
+        }
+        .into_lua(lua);
     }
     if let (Some(x), Some(y)) = (ud::<LUDim>(a), ud::<LUDim>(b)) {
         return udim(x, y).into_lua(lua);
     }
     if let (Some(x), Some(y)) = (ud::<LRect>(a), ud::<LRect>(b)) {
-        return LRect { min: x.min.lerp(y.min, kf), max: x.max.lerp(y.max, kf) }.into_lua(lua);
+        return LRect {
+            min: x.min.lerp(y.min, kf),
+            max: x.max.lerp(y.max, kf),
+        }
+        .into_lua(lua);
     }
     // Booleans and the rest: the goal from the first step on.
     Ok(if k > 0.0 { b.clone() } else { a.clone() })
@@ -288,7 +314,9 @@ fn num(v: &Value) -> Option<f64> {
 // ------------------------------------------------------------------ API
 
 fn enum_name(v: &Value, dflt: &str) -> String {
-    ud::<LEnumItem>(v).map(|e| e.name).unwrap_or_else(|| dflt.to_string())
+    ud::<LEnumItem>(v)
+        .map(|e| e.name)
+        .unwrap_or_else(|| dflt.to_string())
 }
 
 fn state_value(lua: &Lua, s: State) -> mlua::Result<Value> {
@@ -364,12 +392,20 @@ fn create(lua: &Lua, args: MultiValue) -> mlua::Result<Value> {
             // takes it as Linear: REE tween_args "string-info [ ] … Time=1",
             // "EasingStyle=error Invalid value for enum EasingStyle", "create
             // info-string … EasingStyle:Linear")
-            let time = if s.to_str()?.trim().is_empty() { 1.0 } else { lua.coerce_number(info.clone())?.unwrap_or(0.0) };
+            let time = if s.to_str()?.trim().is_empty() {
+                1.0
+            } else {
+                lua.coerce_number(info.clone())?.unwrap_or(0.0)
+            };
             let ti = LTweenInfo {
                 time,
                 easing_style: LEnumItem {
                     enum_type: "EasingStyle".into(),
-                    name: if inst.is_nil() || list.is_empty() { String::new() } else { "Linear".into() },
+                    name: if inst.is_nil() || list.is_empty() {
+                        String::new()
+                    } else {
+                        "Linear".into()
+                    },
                     value: 0,
                 },
                 easing_direction: LEnumItem {
@@ -402,12 +438,16 @@ fn create(lua: &Lua, args: MultiValue) -> mlua::Result<Value> {
     let mut validated_goals = Vec::with_capacity(list.len());
     for (key, is_str_key, goal) in list {
         let Some(tr) = target else {
-            return Err(rt_err("TweenService:Create failed because Instance is null"));
+            return Err(rt_err(
+                "TweenService:Create failed because Instance is null",
+            ));
         };
         let (class, obj_name) = {
             let w = world(lua)?;
             let Some(i) = w.d().dom.get_by_ref(tr) else {
-                return Err(rt_err("TweenService:Create failed because Instance is null"));
+                return Err(rt_err(
+                    "TweenService:Create failed because Instance is null",
+                ));
             };
             (i.class.to_string(), i.name.clone())
         };
@@ -445,7 +485,18 @@ fn create(lua: &Lua, args: MultiValue) -> mlua::Result<Value> {
     // (Create reads the part's motion, which keeps it in its body: REE
     // assembly_reads "tween create Z ... 1 0 -4")
     if crate::runtime::domains::world::part::bodies_kept()
-        && list.iter().any(|(k, _)| matches!(k.as_str(), "Velocity" | "RotVelocity" | "AssemblyAngularVelocity" | "CFrame" | "Position" | "Orientation" | "Rotation"))
+        && list.iter().any(|(k, _)| {
+            matches!(
+                k.as_str(),
+                "Velocity"
+                    | "RotVelocity"
+                    | "AssemblyAngularVelocity"
+                    | "CFrame"
+                    | "Position"
+                    | "Orientation"
+                    | "Rotation"
+            )
+        })
     {
         crate::runtime::domains::world::part::keep_motion(&mut *world(lua)?, target_ref);
     }
@@ -488,9 +539,13 @@ fn create(lua: &Lua, args: MultiValue) -> mlua::Result<Value> {
 }
 
 fn play(lua: &Lua, me: Value) -> mlua::Result<bool> {
-    let Some(r) = opt_inst(&me) else { return Ok(false) };
+    let Some(r) = opt_inst(&me) else {
+        return Ok(false);
+    };
     let mut t = tweens(lua);
-    let Some(tw) = t.all.get_mut(&r) else { return Ok(false) };
+    let Some(tw) = t.all.get_mut(&r) else {
+        return Ok(false);
+    };
     match tw.state {
         State::Playing | State::Delayed => return Ok(true),
         State::Paused => tw.state = State::Playing,
@@ -505,20 +560,31 @@ fn play(lua: &Lua, me: Value) -> mlua::Result<bool> {
             if tw.goals.len() != tw.original_goals.len() {
                 tw.goals.clone_from(&tw.original_goals);
             }
-            tw.state = if tw.delay > 0.0 { State::Delayed } else { State::Playing };
+            tw.state = if tw.delay > 0.0 {
+                State::Delayed
+            } else {
+                State::Playing
+            };
         }
     }
     tw.me = Some(me);
-    let (inst, keys): (Ref, Vec<String>) = (tw.inst, tw.goals.iter().map(|g| g.0.clone()).collect());
+    let (inst, keys): (Ref, Vec<String>) =
+        (tw.inst, tw.goals.iter().map(|g| g.0.clone()).collect());
     // The listed tweens of the same instance give up the properties this one
     // plays (REE tween_order "override-c", "override-paused"); one left with
     // none leaves the list now and is cancelled at the next step's start
     // (keeping its goals for a Play of its own before then: "pause-override-
     // resume-same"); a cancelled one still listed just leaves it
     // ("override-cancelled-same").
-    let others: Vec<Ref> = t.by_inst.get(&inst).map(|l| l.iter().copied().filter(|o| *o != r).collect()).unwrap_or_default();
+    let others: Vec<Ref> = t
+        .by_inst
+        .get(&inst)
+        .map(|l| l.iter().copied().filter(|o| *o != r).collect())
+        .unwrap_or_default();
     for o in others {
-        let Some(old) = t.all.get_mut(&o) else { continue };
+        let Some(old) = t.all.get_mut(&o) else {
+            continue;
+        };
         let live = matches!(old.state, State::Playing | State::Delayed | State::Paused);
         let kept: Vec<bool> = old.goals.iter().map(|g| !keys.contains(&g.0)).collect();
         if kept.iter().all(|k| *k) {
@@ -546,9 +612,13 @@ fn play(lua: &Lua, me: Value) -> mlua::Result<bool> {
 }
 
 fn pause(lua: &Lua, me: Value) -> mlua::Result<bool> {
-    let Some(r) = opt_inst(&me) else { return Ok(false) };
+    let Some(r) = opt_inst(&me) else {
+        return Ok(false);
+    };
     let mut t = tweens(lua);
-    let Some(tw) = t.all.get_mut(&r) else { return Ok(false) };
+    let Some(tw) = t.all.get_mut(&r) else {
+        return Ok(false);
+    };
     if tw.state == State::Playing {
         tw.state = State::Paused;
     }
@@ -556,10 +626,14 @@ fn pause(lua: &Lua, me: Value) -> mlua::Result<bool> {
 }
 
 fn cancel(lua: &Lua, me: Value) -> mlua::Result<bool> {
-    let Some(r) = opt_inst(&me) else { return Ok(false) };
+    let Some(r) = opt_inst(&me) else {
+        return Ok(false);
+    };
     let fire = {
         let mut t = tweens(lua);
-        let Some(tw) = t.all.get_mut(&r) else { return Ok(false) };
+        let Some(tw) = t.all.get_mut(&r) else {
+            return Ok(false);
+        };
         if matches!(tw.state, State::Playing | State::Delayed | State::Paused) {
             tw.state = State::Cancelled;
             tw.elapsed = 0.0;
@@ -577,7 +651,9 @@ fn cancel(lua: &Lua, me: Value) -> mlua::Result<bool> {
 /// Tween.PlaybackState / Instance / TweenInfo (runtime_ext asks through
 /// the `__rs_tween_get` global).
 fn get(lua: &Lua, (me, key): (Value, String)) -> mlua::Result<Value> {
-    let Some(r) = opt_inst(&me) else { return Ok(Value::Nil) };
+    let Some(r) = opt_inst(&me) else {
+        return Ok(Value::Nil);
+    };
     let (state, inst, info) = {
         let t = tweens(lua);
         match t.all.get(&r) {
@@ -590,7 +666,8 @@ fn get(lua: &Lua, (me, key): (Value, String)) -> mlua::Result<Value> {
         "Instance" => Ok(inst),
         "TweenInfo" => {
             if matches!(info, Value::Nil) {
-                let f: mlua::Function = lua.globals().get::<mlua::Table>("TweenInfo")?.get("new")?;
+                let f: mlua::Function =
+                    lua.globals().get::<mlua::Table>("TweenInfo")?.get("new")?;
                 f.call(())
             } else {
                 Ok(info)
@@ -644,7 +721,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 fn read(lua: &Lua, inst: Ref, key: &str) -> Option<(Value, bool)> {
     let v = index(lua, inst, key).ok()?;
     let int = world(lua).ok().is_some_and(|w| {
-        matches!(w.d().prop(inst, key), Some(Variant::Int32(_) | Variant::Int64(_)))
+        matches!(
+            w.d().prop(inst, key),
+            Some(Variant::Int32(_) | Variant::Int64(_))
+        )
     });
     Some((v, int))
 }
@@ -660,7 +740,9 @@ fn step_one(lua: &Lua, r: Ref, dt: f64) -> mlua::Result<bool> {
     // State bookkeeping first (no Lua runs while the state is borrowed).
     let need_starts = {
         let mut t = tweens(lua);
-        let Some(tw) = t.all.get_mut(&r) else { return Ok(false) };
+        let Some(tw) = t.all.get_mut(&r) else {
+            return Ok(false);
+        };
         match tw.state {
             State::Delayed => {
                 tw.delay_elapsed += dt;
@@ -673,7 +755,12 @@ fn step_one(lua: &Lua, r: Ref, dt: f64) -> mlua::Result<bool> {
             State::Playing => {}
             _ => return Ok(false),
         }
-        tw.starts.is_none().then(|| (tw.inst, tw.goals.iter().map(|g| g.0.clone()).collect::<Vec<_>>()))
+        tw.starts.is_none().then(|| {
+            (
+                tw.inst,
+                tw.goals.iter().map(|g| g.0.clone()).collect::<Vec<_>>(),
+            )
+        })
     };
     if let Some((inst, keys)) = need_starts {
         let starts: Vec<Option<(Value, bool)>> = keys.iter().map(|k| read(lua, inst, k)).collect();
@@ -684,7 +771,9 @@ fn step_one(lua: &Lua, r: Ref, dt: f64) -> mlua::Result<bool> {
     // (inst, writes, k, end of a repetition)
     let (inst, list, k, rep_end) = {
         let mut t = tweens(lua);
-        let Some(tw) = t.all.get_mut(&r) else { return Ok(false) };
+        let Some(tw) = t.all.get_mut(&r) else {
+            return Ok(false);
+        };
         if tw.state != State::Playing {
             return Ok(false);
         }
@@ -696,9 +785,17 @@ fn step_one(lua: &Lua, r: Ref, dt: f64) -> mlua::Result<bool> {
         let period = tw.time * if tw.reverses { 2.0 } else { 1.0 };
         let rep_end = tw.elapsed >= period || tw.time <= 0.0;
         let k = if rep_end {
-            if tw.reverses { 0.0 } else { 1.0 }
+            if tw.reverses {
+                0.0
+            } else {
+                1.0
+            }
         } else {
-            let a = if tw.elapsed < tw.time { tw.elapsed / tw.time } else { (period - tw.elapsed) / tw.time };
+            let a = if tw.elapsed < tw.time {
+                tw.elapsed / tw.time
+            } else {
+                (period - tw.elapsed) / tw.time
+            };
             ease(a, &tw.style, &tw.dir)
         };
         let starts = tw.starts.clone().unwrap_or_default();
@@ -716,7 +813,11 @@ fn step_one(lua: &Lua, r: Ref, dt: f64) -> mlua::Result<bool> {
         // 0.156862736, not the goal's 0.156862751: REE
         // tools/parity/expected/tween_color.txt `end`).
         let v = if rep_end && !int && ud::<LColor3>(&b).is_none() {
-            if k == 1.0 { b } else { a }
+            if k == 1.0 {
+                b
+            } else {
+                a
+            }
         } else {
             lerp(lua, &a, &b, k, int)?
         };
@@ -729,7 +830,9 @@ fn step_one(lua: &Lua, r: Ref, dt: f64) -> mlua::Result<bool> {
     // Playing, as in Studio), unless a handler paused / cancelled it.
     let done = {
         let mut t = tweens(lua);
-        let Some(tw) = t.all.get_mut(&r) else { return Ok(false) };
+        let Some(tw) = t.all.get_mut(&r) else {
+            return Ok(false);
+        };
         if tw.state != State::Playing {
             return Ok(tw.state == State::Delayed);
         }
@@ -777,7 +880,8 @@ fn step_tweens(lua: &Lua, dt: f64) -> mlua::Result<()> {
         if t.steps % 120 == 0 && !t.all.is_empty() {
             let w = world(lua)?;
             let d = w.d();
-            t.all.retain(|r, tw| tw.me.is_some() || d.dom.get_by_ref(*r).is_some());
+            t.all
+                .retain(|r, tw| tw.me.is_some() || d.dom.get_by_ref(*r).is_some());
         }
         if t.active.is_empty() && t.pending_cancel.is_empty() {
             return Ok(());
@@ -834,17 +938,22 @@ mod replay_tests {
     #[test]
     fn cancelled_prompt_fades_retain_goals_on_replay() {
         let rt = Runtime::new().unwrap();
-        rt.enter(World::new(rustudio_core::doc::Document::new_place(), RunMode::Run));
+        rt.enter(World::new(
+            rustudio_core::doc::Document::new_place(),
+            RunMode::Run,
+        ));
         rt.bind_globals().unwrap();
         let exec = |source: &str| rt.lua.load(source).exec().unwrap();
-        exec(r#"
+        exec(
+            r#"
             label = Instance.new("TextLabel")
             label.TextTransparency = 0
             local ts = game:GetService("TweenService")
             local info = TweenInfo.new(0.2, Enum.EasingStyle.Linear)
             fadeOut = ts:Create(label, info, {TextTransparency = 1})
             fadeIn = ts:Create(label, info, {TextTransparency = 0})
-        "#);
+        "#,
+        );
         for _ in 0..100 {
             // A short press is released before the fade-out completes.
             exec("fadeOut:Play()");
@@ -868,10 +977,14 @@ mod replay_tests {
     #[test]
     fn replay_restores_partially_overwritten_tween_properties() {
         let rt = Runtime::new().unwrap();
-        rt.enter(World::new(rustudio_core::doc::Document::new_place(), RunMode::Run));
+        rt.enter(World::new(
+            rustudio_core::doc::Document::new_place(),
+            RunMode::Run,
+        ));
         rt.bind_globals().unwrap();
         let exec = |source: &str| rt.lua.load(source).exec().unwrap();
-        exec(r#"
+        exec(
+            r#"
             label = Instance.new("TextLabel")
             label.TextTransparency = 0
             label.BackgroundTransparency = 0
@@ -880,7 +993,8 @@ mod replay_tests {
             both = ts:Create(label, info, {TextTransparency = 1, BackgroundTransparency = 1})
             textOnly = ts:Create(label, info, {TextTransparency = 0})
             both:Play()
-        "#);
+        "#,
+        );
         step(&rt.lua, 0.05).unwrap();
         exec("textOnly:Play()");
         step(&rt.lua, 0.25).unwrap();

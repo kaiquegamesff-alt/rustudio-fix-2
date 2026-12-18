@@ -69,7 +69,10 @@ impl Default for CameraState {
     /// (measured in Studio 0.749).
     fn default() -> Self {
         CameraState {
-            cframe: Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY },
+            cframe: Xform {
+                pos: Vec3::ZERO,
+                rot: glam::Mat3::IDENTITY,
+            },
             fov: 70.0,
             viewport: Vec2::ONE,
         }
@@ -106,8 +109,16 @@ pub fn client_camera(lua: &Lua) -> Option<CameraState> {
         _ => 70.0,
     };
     let v = w.input.view_size;
-    let viewport = if v[0] > 0.0 { Vec2::new(v[0], v[1]) } else { Vec2::new(1265.0, 836.0) };
-    Some(CameraState { cframe, fov, viewport })
+    let viewport = if v[0] > 0.0 {
+        Vec2::new(v[0], v[1])
+    } else {
+        Vec2::new(1265.0, 836.0)
+    };
+    Some(CameraState {
+        cframe,
+        fov,
+        viewport,
+    })
 }
 
 /// On the client: the frame's inputs (its Player's actions, the
@@ -116,12 +127,16 @@ pub fn collect_client(lua: &Lua, frame: u64) -> mlua::Result<InputFrame> {
     let player = {
         let w = world(lua)?;
         let d = w.d();
-        d.find_child(d.dom.root_ref(), "Players").and_then(|p| match d.prop(p, "LocalPlayer") {
-            Some(Variant::Ref(r)) if d.exists(r) => Some(r),
-            _ => None,
-        })
+        d.find_child(d.dom.root_ref(), "Players")
+            .and_then(|p| match d.prop(p, "LocalPlayer") {
+                Some(Variant::Ref(r)) if d.exists(r) => Some(r),
+                _ => None,
+            })
     };
-    let mut out = InputFrame { frame, ..Default::default() };
+    let mut out = InputFrame {
+        frame,
+        ..Default::default()
+    };
     let Some(player) = player else { return Ok(out) };
     if let Ok(f) = lua.globals().get::<Function>("__rs_ias_owned_states") {
         let t: Table = f.call(())?;
@@ -140,11 +155,18 @@ pub fn collect_client(lua: &Lua, frame: u64) -> mlua::Result<InputFrame> {
 
 /// On the server: `input` (client refs, mapped by `c2s`) becomes the
 /// state of the server's copies; the camera is `player`'s.
-pub fn apply_server(lua: &Lua, input: &InputFrame, c2s: &rustudio_core::RefMap, player: Ref) -> mlua::Result<()> {
+pub fn apply_server(
+    lua: &Lua,
+    input: &InputFrame,
+    c2s: &rustudio_core::RefMap,
+    player: Ref,
+) -> mlua::Result<()> {
     if !input.actions.is_empty() {
         if let Ok(f) = lua.globals().get::<Function>("__rs_ias_set_remote_state") {
             for (a, v) in &input.actions {
-                let Some(sa) = c2s.get(a).copied() else { continue };
+                let Some(sa) = c2s.get(a).copied() else {
+                    continue;
+                };
                 if !world(lua)?.d().exists(sa) {
                     continue;
                 }
@@ -178,7 +200,11 @@ impl Drop for ReplayInput {
     }
 }
 
-pub fn apply_client_replay(lua: &Lua, input: &InputFrame, previous: Option<&InputFrame>) -> mlua::Result<ReplayInput> {
+pub fn apply_client_replay(
+    lua: &Lua,
+    input: &InputFrame,
+    previous: Option<&InputFrame>,
+) -> mlua::Result<ReplayInput> {
     let id = world(lua)?.d().id;
     let actions = lua.globals().get::<Function>("__rs_ias_replay").ok();
     if let Some(f) = &actions {

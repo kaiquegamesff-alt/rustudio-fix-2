@@ -11,7 +11,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use glam::{Mat3, Mat4, Quat, Vec2, Vec3};
-use rbx_dom_weak::types::{CFrame, Color3, Content, ContentId, Enum, Matrix3, Ref, UDim, UDim2, Variant, Vector3};
+use rbx_dom_weak::types::{
+    CFrame, Color3, Content, ContentId, Enum, Matrix3, Ref, UDim, UDim2, Variant, Vector3,
+};
 use rbx_dom_weak::{InstanceBuilder, WeakDom};
 
 use crate::{assets, doc, fbx, fbx_anim, mesh, texture};
@@ -89,16 +91,23 @@ pub(crate) fn with_imports(dom: &WeakDom, roots: &[Ref]) -> Option<WeakDom> {
     let mut seen = std::collections::HashSet::new();
     for inst in roots.iter().flat_map(|&r| dom.descendants_of(r)) {
         for (key, value) in &inst.properties {
-            let Some(uri) = imported_uri(value) else { continue };
+            let Some(uri) = imported_uri(value) else {
+                continue;
+            };
             if doc::shadowed_decal_view(inst, key.as_str()) || !seen.insert(uri) {
                 continue;
             }
-            let Some(bytes) = assets::generated(uri) else { continue };
+            let Some(bytes) = assets::generated(uri) else {
+                continue;
+            };
             saved.get_or_insert_with(|| dom.clone()).insert(
                 inst.referent(),
                 InstanceBuilder::new("BinaryStringValue")
                     .with_name(uri)
-                    .with_property("Value", rbx_dom_weak::types::BinaryString::from(bytes.as_slice())),
+                    .with_property(
+                        "Value",
+                        rbx_dom_weak::types::BinaryString::from(bytes.as_slice()),
+                    ),
             );
         }
     }
@@ -108,17 +117,26 @@ pub(crate) fn with_imports(dom: &WeakDom, roots: &[Ref]) -> Option<WeakDom> {
 /// Only consume our own leaf records. A file cannot replace the contents of
 /// a URI already in use by another open document.
 pub(crate) fn restore_imports(dom: &mut WeakDom) {
-    let records: Vec<_> = dom.descendants().filter_map(|inst| {
-        if inst.class != "BinaryStringValue" || !inst.children().is_empty() {
-            return None;
-        }
-        let (digest, _) = inst.name.strip_prefix(IMPORT_PREFIX)?.split_once('/')?;
-        let digest = blake3::Hash::from_hex(digest).ok()?;
-        let Variant::BinaryString(bytes) = inst.properties.get(&"Value".into())? else { return None };
-        let parent = dom.get_by_ref(inst.parent())?;
-        let referenced = parent.properties.values().filter_map(imported_uri).any(|uri| uri == inst.name);
-        (referenced && blake3::hash(bytes.as_ref()) == digest).then_some(inst.referent())
-    }).collect();
+    let records: Vec<_> = dom
+        .descendants()
+        .filter_map(|inst| {
+            if inst.class != "BinaryStringValue" || !inst.children().is_empty() {
+                return None;
+            }
+            let (digest, _) = inst.name.strip_prefix(IMPORT_PREFIX)?.split_once('/')?;
+            let digest = blake3::Hash::from_hex(digest).ok()?;
+            let Variant::BinaryString(bytes) = inst.properties.get(&"Value".into())? else {
+                return None;
+            };
+            let parent = dom.get_by_ref(inst.parent())?;
+            let referenced = parent
+                .properties
+                .values()
+                .filter_map(imported_uri)
+                .any(|uri| uri == inst.name);
+            (referenced && blake3::hash(bytes.as_ref()) == digest).then_some(inst.referent())
+        })
+        .collect();
     for r in records {
         let inst = dom.get_by_ref_mut(r).unwrap();
         if let Some(Variant::BinaryString(bytes)) = inst.properties.remove(&"Value".into()) {
@@ -150,7 +168,11 @@ pub fn import_local_bytes_with_siblings(
     siblings: Option<&HashMap<String, Vec<u8>>>,
     target: TargetKind,
 ) -> Result<WeakDom, String> {
-    let src = SiblingSource { base_dir, memory: siblings, memory_prefix: "" };
+    let src = SiblingSource {
+        base_dir,
+        memory: siblings,
+        memory_prefix: "",
+    };
     import_local_bytes_inner(filename, bytes, src, target, 0)
 }
 
@@ -218,7 +240,11 @@ pub fn missing_gltf_buffers(
     let Some(arr) = json.get("buffers").and_then(|v| v.as_array()) else {
         return Vec::new();
     };
-    let src = SiblingSource { base_dir, memory: siblings, memory_prefix: "" };
+    let src = SiblingSource {
+        base_dir,
+        memory: siblings,
+        memory_prefix: "",
+    };
     let mut missing = Vec::new();
     for buf in arr {
         let Some(uri) = buf.get("uri").and_then(|u| u.as_str()) else {
@@ -237,10 +263,7 @@ pub fn missing_gltf_buffers(
 /// Convenience wrapper for native paths.
 pub fn import_local_file(path: &Path, target: TargetKind) -> Result<WeakDom, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let name = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("asset");
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("asset");
     import_local_bytes(name, &bytes, path.parent(), target)
 }
 
@@ -268,7 +291,10 @@ fn import_fbx_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<We
 
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
     let root = dom.root_ref();
-    let model = dom.insert(root, InstanceBuilder::new("Model").with_name(stem.to_string()));
+    let model = dom.insert(
+        root,
+        InstanceBuilder::new("Model").with_name(stem.to_string()),
+    );
     let mut made: Vec<Ref> = Vec::with_capacity(nodes.len());
 
     for (i, n) in nodes.iter().enumerate() {
@@ -285,13 +311,23 @@ fn import_fbx_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<We
                     }
                 });
                 let (centre, size) = bounds_of(&g.positions);
-                let color = n.color.unwrap_or([163.0 / 255.0, 162.0 / 255.0, 165.0 / 255.0]);
+                let color = n
+                    .color
+                    .unwrap_or([163.0 / 255.0, 162.0 / 255.0, 165.0 / 255.0]);
                 let name = if n.name.is_empty() {
                     format!("{stem}_{i}")
                 } else {
                     n.name.clone()
                 };
-                let b = mesh_part_builder(&name, &mesh_uri, tex_uri.as_deref(), centre, size, color, 0.0);
+                let b = mesh_part_builder(
+                    &name,
+                    &mesh_uri,
+                    tex_uri.as_deref(),
+                    centre,
+                    size,
+                    color,
+                    0.0,
+                );
                 dom.insert(parent, b)
             }
             None => dom.insert(
@@ -346,13 +382,29 @@ fn insert_fbx_keyframe_sequence(dom: &mut WeakDom, parent: Ref, stem: &str, clip
         let mut made: Vec<Ref> = Vec::with_capacity(clip.bones.len());
         for bone in &clip.bones {
             let parent = bone.parent.and_then(|p| made.get(p).copied()).unwrap_or(kf);
-            let xf = bone.poses.get(frame_idx).copied().unwrap_or(fbx_anim::Xf::IDENTITY);
+            let xf = bone
+                .poses
+                .get(frame_idx)
+                .copied()
+                .unwrap_or(fbx_anim::Xf::IDENTITY);
             let cf = CFrame::new(
                 Vector3::new(xf.pos.x as f32, xf.pos.y as f32, xf.pos.z as f32),
                 Matrix3::new(
-                    Vector3::new(xf.rot.x_axis.x as f32, xf.rot.y_axis.x as f32, xf.rot.z_axis.x as f32),
-                    Vector3::new(xf.rot.x_axis.y as f32, xf.rot.y_axis.y as f32, xf.rot.z_axis.y as f32),
-                    Vector3::new(xf.rot.x_axis.z as f32, xf.rot.y_axis.z as f32, xf.rot.z_axis.z as f32),
+                    Vector3::new(
+                        xf.rot.x_axis.x as f32,
+                        xf.rot.y_axis.x as f32,
+                        xf.rot.z_axis.x as f32,
+                    ),
+                    Vector3::new(
+                        xf.rot.x_axis.y as f32,
+                        xf.rot.y_axis.y as f32,
+                        xf.rot.z_axis.y as f32,
+                    ),
+                    Vector3::new(
+                        xf.rot.x_axis.z as f32,
+                        xf.rot.y_axis.z as f32,
+                        xf.rot.z_axis.z as f32,
+                    ),
                 ),
             );
             let r = dom.insert(
@@ -391,12 +443,23 @@ fn import_obj_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<We
     let root = dom.root_ref();
     dom.insert(
         root,
-        mesh_part_builder(stem, &mesh_uri, tex_uri.as_deref(), centre, size, color, 0.0),
+        mesh_part_builder(
+            stem,
+            &mesh_uri,
+            tex_uri.as_deref(),
+            centre,
+            size,
+            color,
+            0.0,
+        ),
     );
     Ok(dom)
 }
 
-fn parse_obj_mtl(obj_bytes: &[u8], src: SiblingSource<'_>) -> Option<(Option<[f32; 3]>, Option<Vec<u8>>)> {
+fn parse_obj_mtl(
+    obj_bytes: &[u8],
+    src: SiblingSource<'_>,
+) -> Option<(Option<[f32; 3]>, Option<Vec<u8>>)> {
     let text = std::str::from_utf8(obj_bytes).ok()?;
     let mtl_rel = text.lines().find_map(|line| {
         let l = line.trim();
@@ -598,17 +661,22 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
     };
 
     // Determine root nodes from the default scene (or all unreferenced nodes).
-    let scene_roots: Vec<usize> = if let Some(scenes) = json.get("scenes").and_then(|v| v.as_array()) {
-        let idx = json.get("scene").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-        scenes
-            .get(idx)
-            .and_then(|s| s.get("nodes"))
-            .and_then(|n| n.as_array())
-            .map(|arr| arr.iter().filter_map(|v| v.as_u64().map(|x| x as usize)).collect())
-            .unwrap_or_default()
-    } else {
-        (0..nodes.len()).collect()
-    };
+    let scene_roots: Vec<usize> =
+        if let Some(scenes) = json.get("scenes").and_then(|v| v.as_array()) {
+            let idx = json.get("scene").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            scenes
+                .get(idx)
+                .and_then(|s| s.get("nodes"))
+                .and_then(|n| n.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_u64().map(|x| x as usize))
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            (0..nodes.len()).collect()
+        };
 
     struct PrimOut {
         name: String,
@@ -644,7 +712,11 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
             .filter(|s| !s.is_empty())
             .map(str::to_string);
 
-        if let Some(mesh_idx) = node.get("mesh").and_then(|v| v.as_u64()).map(|v| v as usize) {
+        if let Some(mesh_idx) = node
+            .get("mesh")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as usize)
+        {
             if let Some(m) = meshes.get(mesh_idx) {
                 let mesh_name = m
                     .get("name")
@@ -665,20 +737,27 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
                         let Some(pos_acc) = attrs.get("POSITION").and_then(|v| v.as_u64()) else {
                             continue;
                         };
-                        let Some(raw_pos) = gltf_read_vec3(&buffers, &buffer_views, &accessors, pos_acc as usize) else {
+                        let Some(raw_pos) =
+                            gltf_read_vec3(&buffers, &buffer_views, &accessors, pos_acc as usize)
+                        else {
                             continue;
                         };
-                        let raw_nrm = attrs
-                            .get("NORMAL")
-                            .and_then(|v| v.as_u64())
-                            .and_then(|i| gltf_read_vec3(&buffers, &buffer_views, &accessors, i as usize));
-                        let raw_uv = attrs
-                            .get("TEXCOORD_0")
-                            .and_then(|v| v.as_u64())
-                            .and_then(|i| gltf_read_vec2(&buffers, &buffer_views, &accessors, i as usize));
-                        let indices: Vec<usize> = match prim.get("indices").and_then(|v| v.as_u64()) {
-                            Some(i) => gltf_read_indices(&buffers, &buffer_views, &accessors, i as usize)
-                                .unwrap_or_default(),
+                        let raw_nrm = attrs.get("NORMAL").and_then(|v| v.as_u64()).and_then(|i| {
+                            gltf_read_vec3(&buffers, &buffer_views, &accessors, i as usize)
+                        });
+                        let raw_uv =
+                            attrs
+                                .get("TEXCOORD_0")
+                                .and_then(|v| v.as_u64())
+                                .and_then(|i| {
+                                    gltf_read_vec2(&buffers, &buffer_views, &accessors, i as usize)
+                                });
+                        let indices: Vec<usize> = match prim.get("indices").and_then(|v| v.as_u64())
+                        {
+                            Some(i) => {
+                                gltf_read_indices(&buffers, &buffer_views, &accessors, i as usize)
+                                    .unwrap_or_default()
+                            }
                             None => (0..raw_pos.len()).collect(),
                         };
                         if indices.len() < 3 {
@@ -694,9 +773,11 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
                             } else {
                                 [tri[0], tri[1], tri[2]]
                             };
-                            let (Some(&a), Some(&b), Some(&c)) =
-                                (raw_pos.get(tri[0]), raw_pos.get(tri[1]), raw_pos.get(tri[2]))
-                            else {
+                            let (Some(&a), Some(&b), Some(&c)) = (
+                                raw_pos.get(tri[0]),
+                                raw_pos.get(tri[1]),
+                                raw_pos.get(tri[2]),
+                            ) else {
                                 continue;
                             };
                             let pa = world.transform_point3(a);
@@ -735,14 +816,17 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
                         if let Some(mat_idx) = prim.get("material").and_then(|v| v.as_u64()) {
                             if let Some(mat) = materials.get(mat_idx as usize) {
                                 if let Some(pbr) = mat.get("pbrMetallicRoughness") {
-                                    if let Some(f) = pbr.get("baseColorFactor").and_then(|v| v.as_array()) {
+                                    if let Some(f) =
+                                        pbr.get("baseColorFactor").and_then(|v| v.as_array())
+                                    {
                                         if f.len() >= 4 {
                                             color = [
                                                 linear_to_srgb(f[0].as_f64().unwrap_or(1.0) as f32),
                                                 linear_to_srgb(f[1].as_f64().unwrap_or(1.0) as f32),
                                                 linear_to_srgb(f[2].as_f64().unwrap_or(1.0) as f32),
                                             ];
-                                            alpha = (f[3].as_f64().unwrap_or(1.0) as f32).clamp(0.0, 1.0);
+                                            alpha = (f[3].as_f64().unwrap_or(1.0) as f32)
+                                                .clamp(0.0, 1.0);
                                         }
                                     }
                                     if let Some(ti) = pbr
@@ -776,7 +860,9 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
                                 {
                                     emissive_tex = image_uri(ti as usize);
                                 }
-                                if let Some(ef) = mat.get("emissiveFactor").and_then(|v| v.as_array()) {
+                                if let Some(ef) =
+                                    mat.get("emissiveFactor").and_then(|v| v.as_array())
+                                {
                                     if ef.len() >= 3 {
                                         emissive_factor = [
                                             ef[0].as_f64().unwrap_or(0.0) as f32,
@@ -798,7 +884,11 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
                         };
                         out_prims.push(PrimOut {
                             name: prim_name,
-                            geom: fbx::Geometry { positions, normals, uvs },
+                            geom: fbx::Geometry {
+                                positions,
+                                normals,
+                                uvs,
+                            },
                             color,
                             // glTF 2.0 OPAQUE (also the default) ignores
                             // baseColorFactor.a, even when it is zero.
@@ -825,7 +915,8 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
         }
     }
 
-    let animations = gltf_parse_animations(&json, &nodes, &buffers, &buffer_views, &accessors, stem);
+    let animations =
+        gltf_parse_animations(&json, &nodes, &buffers, &buffer_views, &accessors, stem);
 
     if out_prims.is_empty() && animations.is_empty() {
         return Err("glTF file contains no triangle meshes or animations".into());
@@ -841,7 +932,10 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
     }
 
     let container = if out_prims.len() > 1 || !animations.is_empty() {
-        dom.insert(root, InstanceBuilder::new("Model").with_name(stem.to_string()))
+        dom.insert(
+            root,
+            InstanceBuilder::new("Model").with_name(stem.to_string()),
+        )
     } else {
         root
     };
@@ -857,45 +951,83 @@ fn import_gltf_dom(stem: &str, bytes: &[u8], src: SiblingSource<'_>) -> Result<W
         let direct_tex = (!needs_sa).then_some(p.base_tex.as_deref()).flatten();
         let part_ref = dom.insert(
             container,
-            mesh_part_builder(&p.name, &mesh_uri, direct_tex, centre, size, p.color, 1.0 - p.alpha),
+            mesh_part_builder(
+                &p.name,
+                &mesh_uri,
+                direct_tex,
+                centre,
+                size,
+                p.color,
+                1.0 - p.alpha,
+            ),
         );
         if needs_sa {
             let mut sa = InstanceBuilder::new("SurfaceAppearance")
                 .with_name("SurfaceAppearance")
                 .with_property("AlphaMode", Variant::Enum(Enum::from_u32(p.alpha_mode)))
-                .with_property("Color", Variant::Color3(Color3::new(p.color[0], p.color[1], p.color[2])));
+                .with_property(
+                    "Color",
+                    Variant::Color3(Color3::new(p.color[0], p.color[1], p.color[2])),
+                );
             if let Some(u) = &p.base_tex {
                 sa = sa
                     .with_property("ColorMap", Variant::ContentId(ContentId::from(u.as_str())))
-                    .with_property("ColorMapContent", Variant::Content(Content::from_uri(u.as_str())));
+                    .with_property(
+                        "ColorMapContent",
+                        Variant::Content(Content::from_uri(u.as_str())),
+                    );
             }
             if let Some(u) = &p.normal_tex {
                 sa = sa
                     .with_property("NormalMap", Variant::ContentId(ContentId::from(u.as_str())))
-                    .with_property("NormalMapContent", Variant::Content(Content::from_uri(u.as_str())));
+                    .with_property(
+                        "NormalMapContent",
+                        Variant::Content(Content::from_uri(u.as_str())),
+                    );
             }
             if let Some(u) = &p.rough_tex {
                 sa = sa
-                    .with_property("RoughnessMap", Variant::ContentId(ContentId::from(u.as_str())))
-                    .with_property("RoughnessMapContent", Variant::Content(Content::from_uri(u.as_str())));
+                    .with_property(
+                        "RoughnessMap",
+                        Variant::ContentId(ContentId::from(u.as_str())),
+                    )
+                    .with_property(
+                        "RoughnessMapContent",
+                        Variant::Content(Content::from_uri(u.as_str())),
+                    );
             }
             if let Some(u) = &p.metal_tex {
                 sa = sa
-                    .with_property("MetalnessMap", Variant::ContentId(ContentId::from(u.as_str())))
-                    .with_property("MetalnessMapContent", Variant::Content(Content::from_uri(u.as_str())));
+                    .with_property(
+                        "MetalnessMap",
+                        Variant::ContentId(ContentId::from(u.as_str())),
+                    )
+                    .with_property(
+                        "MetalnessMapContent",
+                        Variant::Content(Content::from_uri(u.as_str())),
+                    );
             }
             if let Some(u) = &p.emissive_tex {
                 let tint = p.emissive_factor.map(linear_to_srgb);
                 sa = sa
-                    .with_property("EmissiveMaskContent", Variant::Content(Content::from_uri(u.as_str())))
+                    .with_property(
+                        "EmissiveMaskContent",
+                        Variant::Content(Content::from_uri(u.as_str())),
+                    )
                     .with_property("EmissiveStrength", Variant::Float32(1.0))
-                    .with_property("EmissiveTint", Variant::Color3(Color3::new(tint[0], tint[1], tint[2])));
+                    .with_property(
+                        "EmissiveTint",
+                        Variant::Color3(Color3::new(tint[0], tint[1], tint[2])),
+                    );
             }
             dom.insert(part_ref, sa);
         }
     }
     if !animations.is_empty() {
-        let saves = dom.insert(container, InstanceBuilder::new("Model").with_name("AnimSaves"));
+        let saves = dom.insert(
+            container,
+            InstanceBuilder::new("Model").with_name("AnimSaves"),
+        );
         for clip in &animations {
             insert_fbx_keyframe_sequence(&mut dom, saves, stem, clip);
         }
@@ -948,9 +1080,12 @@ fn gltf_read_quat(
             ),
             5122 => Quat::from_xyzw(
                 (i16::from_le_bytes(data[o..o + 2].try_into().ok()?) as f32 / 32767.0).max(-1.0),
-                (i16::from_le_bytes(data[o + 2..o + 4].try_into().ok()?) as f32 / 32767.0).max(-1.0),
-                (i16::from_le_bytes(data[o + 4..o + 6].try_into().ok()?) as f32 / 32767.0).max(-1.0),
-                (i16::from_le_bytes(data[o + 6..o + 8].try_into().ok()?) as f32 / 32767.0).max(-1.0),
+                (i16::from_le_bytes(data[o + 2..o + 4].try_into().ok()?) as f32 / 32767.0)
+                    .max(-1.0),
+                (i16::from_le_bytes(data[o + 4..o + 6].try_into().ok()?) as f32 / 32767.0)
+                    .max(-1.0),
+                (i16::from_le_bytes(data[o + 6..o + 8].try_into().ok()?) as f32 / 32767.0)
+                    .max(-1.0),
             ),
             5123 => Quat::from_xyzw(
                 u16::from_le_bytes(data[o..o + 2].try_into().ok()?) as f32 / 65535.0,
@@ -972,7 +1107,11 @@ fn gltf_read_quat(
             ),
             _ => return None,
         };
-        out.push(if q.length_squared() > 1e-12 { q.normalize() } else { Quat::IDENTITY });
+        out.push(if q.length_squared() > 1e-12 {
+            q.normalize()
+        } else {
+            Quat::IDENTITY
+        });
     }
     Some(out)
 }
@@ -980,7 +1119,14 @@ fn gltf_read_quat(
 fn gltf_node_rest_tr(node: &serde_json::Value) -> (Vec3, Quat) {
     let m = gltf_node_matrix(node);
     let (_, r, t) = m.to_scale_rotation_translation();
-    (t, if r.length_squared() > 1e-12 { r.normalize() } else { Quat::IDENTITY })
+    (
+        t,
+        if r.length_squared() > 1e-12 {
+            r.normalize()
+        } else {
+            Quat::IDENTITY
+        },
+    )
 }
 
 fn gltf_parse_animations(
@@ -1020,22 +1166,47 @@ fn gltf_parse_animations(
         let mut time_ms: std::collections::BTreeSet<i64> = std::collections::BTreeSet::new();
 
         for ch in channels {
-            let Some(s_idx) = ch.get("sampler").and_then(|v| v.as_u64()).map(|v| v as usize) else {
+            let Some(s_idx) = ch
+                .get("sampler")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as usize)
+            else {
                 continue;
             };
-            let Some(target) = ch.get("target") else { continue };
-            let Some(n_idx) = target.get("node").and_then(|v| v.as_u64()).map(|v| v as usize) else {
+            let Some(target) = ch.get("target") else {
                 continue;
             };
-            let Some(path) = target.get("path").and_then(|v| v.as_str()) else { continue };
-            let Some(sampler) = samplers.get(s_idx) else { continue };
-            let interp = sampler.get("interpolation").and_then(|v| v.as_str()).unwrap_or("LINEAR");
+            let Some(n_idx) = target
+                .get("node")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as usize)
+            else {
+                continue;
+            };
+            let Some(path) = target.get("path").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let Some(sampler) = samplers.get(s_idx) else {
+                continue;
+            };
+            let interp = sampler
+                .get("interpolation")
+                .and_then(|v| v.as_str())
+                .unwrap_or("LINEAR");
             let step = if interp == "CUBICSPLINE" { 3 } else { 1 };
             let val_offset = if interp == "CUBICSPLINE" { 1 } else { 0 };
-            let Some(in_acc) = sampler.get("input").and_then(|v| v.as_u64()).map(|v| v as usize) else {
+            let Some(in_acc) = sampler
+                .get("input")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as usize)
+            else {
                 continue;
             };
-            let Some(out_acc) = sampler.get("output").and_then(|v| v.as_u64()).map(|v| v as usize) else {
+            let Some(out_acc) = sampler
+                .get("output")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as usize)
+            else {
                 continue;
             };
             let Some(times) = gltf_read_scalars(buffers, views, accessors, in_acc) else {
@@ -1118,8 +1289,11 @@ fn gltf_parse_animations(
         for &n in &needed {
             visit(n, &needed, &node_parent, &mut placed, &mut ordered);
         }
-        let index_of: HashMap<usize, usize> =
-            ordered.iter().enumerate().map(|(bi, &ni)| (ni, bi)).collect();
+        let index_of: HashMap<usize, usize> = ordered
+            .iter()
+            .enumerate()
+            .map(|(bi, &ni)| (ni, bi))
+            .collect();
 
         let sample_vec3 = |track: &[(f32, Vec3)], t: f32| -> Vec3 {
             if track.len() == 1 || t <= track[0].0 {
@@ -1175,8 +1349,14 @@ fn gltf_parse_animations(
             let mut poses = Vec::with_capacity(times.len());
             for &t in &times {
                 let tf = t as f32;
-                let cur_t = t_tracks.get(&ni).map(|tr| sample_vec3(tr, tf)).unwrap_or(rest_t);
-                let cur_r = r_tracks.get(&ni).map(|tr| sample_quat(tr, tf)).unwrap_or(rest_r);
+                let cur_t = t_tracks
+                    .get(&ni)
+                    .map(|tr| sample_vec3(tr, tf))
+                    .unwrap_or(rest_t);
+                let cur_r = r_tracks
+                    .get(&ni)
+                    .map(|tr| sample_quat(tr, tf))
+                    .unwrap_or(rest_r);
                 let delta_p = (cur_t - rest_t) * GLTF_STUDS_PER_METER;
                 let delta_r = (rest_r_inv * cur_r).normalize();
                 let m3 = glam::DMat3::from_quat(glam::DQuat::from_xyzw(
@@ -1190,7 +1370,11 @@ fn gltf_parse_animations(
                     rot: m3,
                 });
             }
-            bones.push(fbx_anim::Bone { name, parent, poses });
+            bones.push(fbx_anim::Bone {
+                name,
+                parent,
+                poses,
+            });
         }
 
         let clip_name = anim
@@ -1345,7 +1529,8 @@ fn gltf_read_vec3(
     accessors: &[serde_json::Value],
     idx: usize,
 ) -> Option<Vec<Vec3>> {
-    let (data, count, stride, comp_type) = gltf_accessor_layout(buffers, views, accessors, idx, 12)?;
+    let (data, count, stride, comp_type) =
+        gltf_accessor_layout(buffers, views, accessors, idx, 12)?;
     if comp_type != 5126 {
         return None;
     }
@@ -1433,7 +1618,12 @@ fn encode_channel_png(img: &texture::Rgba, channel: usize) -> Option<Vec<u8>> {
     }
     let mut out = Vec::new();
     image::codecs::png::PngEncoder::new(&mut out)
-        .write_image(&gray, img.width, img.height, image::ExtendedColorType::Rgba8)
+        .write_image(
+            &gray,
+            img.width,
+            img.height,
+            image::ExtendedColorType::Rgba8,
+        )
         .ok()?;
     Some(out)
 }
@@ -1509,9 +1699,15 @@ fn import_image_dom(
                 InstanceBuilder::new("ImageLabel")
                     .with_name(stem.to_string())
                     .with_property("Image", Variant::ContentId(ContentId::from(uri.as_str())))
-                    .with_property("ImageContent", Variant::Content(Content::from_uri(uri.as_str())))
+                    .with_property(
+                        "ImageContent",
+                        Variant::Content(Content::from_uri(uri.as_str())),
+                    )
                     .with_property("BackgroundTransparency", Variant::Float32(1.0))
-                    .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, w), UDim::new(0.0, h)))),
+                    .with_property(
+                        "Size",
+                        Variant::UDim2(UDim2::new(UDim::new(0.0, w), UDim::new(0.0, h))),
+                    ),
             );
         }
         TargetKind::BasePart | TargetKind::Workspace => {
@@ -1521,7 +1717,10 @@ fn import_image_dom(
                     .with_name(stem.to_string())
                     .with_property("Face", Variant::Enum(Enum::from_u32(5))) // Front (Roblox default)
                     .with_property("Texture", Variant::ContentId(ContentId::from(uri.as_str())))
-                    .with_property("TextureContent", Variant::Content(Content::from_uri(uri.as_str()))),
+                    .with_property(
+                        "TextureContent",
+                        Variant::Content(Content::from_uri(uri.as_str())),
+                    ),
             );
         }
     }
@@ -1538,7 +1737,9 @@ fn is_audio_magic(bytes: &[u8]) -> bool {
 
 fn import_audio_dom(stem: &str, ext: &str, bytes: &[u8]) -> Result<WeakDom, String> {
     if !is_audio_magic(bytes) {
-        return Err(format!("{stem}.{ext}: unrecognised audio format (expected MP3, OGG, WAV, or FLAC)"));
+        return Err(format!(
+            "{stem}.{ext}: unrecognised audio format (expected MP3, OGG, WAV, or FLAC)"
+        ));
     }
     let uri = register_uri(&format!("sound.{ext}"), bytes.to_vec());
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
@@ -1548,7 +1749,10 @@ fn import_audio_dom(stem: &str, ext: &str, bytes: &[u8]) -> Result<WeakDom, Stri
         InstanceBuilder::new("Sound")
             .with_name(stem.to_string())
             .with_property("SoundId", Variant::ContentId(ContentId::from(uri.as_str())))
-            .with_property("AudioContent", Variant::Content(Content::from_uri(uri.as_str()))),
+            .with_property(
+                "AudioContent",
+                Variant::Content(Content::from_uri(uri.as_str())),
+            ),
     );
     Ok(dom)
 }
@@ -1582,9 +1786,18 @@ fn mesh_part_builder(
         .with_name(name.to_string())
         .with_property("MeshId", Variant::ContentId(ContentId::from(mesh_uri)))
         .with_property("MeshContent", Variant::Content(Content::from_uri(mesh_uri)))
-        .with_property("Size", Variant::Vector3(Vector3::new(size.x, size.y, size.z)))
-        .with_property("InitialSize", Variant::Vector3(Vector3::new(size.x, size.y, size.z)))
-        .with_property("MeshSize", Variant::Vector3(Vector3::new(size.x, size.y, size.z)))
+        .with_property(
+            "Size",
+            Variant::Vector3(Vector3::new(size.x, size.y, size.z)),
+        )
+        .with_property(
+            "InitialSize",
+            Variant::Vector3(Vector3::new(size.x, size.y, size.z)),
+        )
+        .with_property(
+            "MeshSize",
+            Variant::Vector3(Vector3::new(size.x, size.y, size.z)),
+        )
         .with_property(
             "CFrame",
             Variant::CFrame(CFrame::new(
@@ -1592,8 +1805,14 @@ fn mesh_part_builder(
                 Matrix3::identity(),
             )),
         )
-        .with_property("Color", Variant::Color3(Color3::new(color[0], color[1], color[2])))
-        .with_property("Transparency", Variant::Float32(transparency.clamp(0.0, 1.0)))
+        .with_property(
+            "Color",
+            Variant::Color3(Color3::new(color[0], color[1], color[2])),
+        )
+        .with_property(
+            "Transparency",
+            Variant::Float32(transparency.clamp(0.0, 1.0)),
+        )
         .with_property("Anchored", Variant::Bool(true));
     if let Some(t) = tex_uri {
         b = b
@@ -1679,14 +1898,19 @@ fn read_memory_sibling(map: &HashMap<String, Vec<u8>>, prefix: &str, rel: &str) 
         if let Some((_, b)) = map.iter().find(|(k, b)| {
             !b.is_empty()
                 && k.starts_with(prefix)
-                && k.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case(fname))
+                && k.rsplit('/')
+                    .next()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(fname))
         }) {
             return Some(b.clone());
         }
     }
     map.iter()
         .find(|(k, b)| {
-            !b.is_empty() && k.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case(fname))
+            !b.is_empty()
+                && k.rsplit('/')
+                    .next()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(fname))
         })
         .map(|(_, b)| b.clone())
 }
@@ -1713,17 +1937,25 @@ fn read_disk_file_ci(dir: &Path, fname: &str) -> Option<Vec<u8>> {
 
 fn read_disk_sibling(dir: &Path, clean: &str) -> Option<Vec<u8>> {
     let rel = Path::new(clean);
-    if rel
-        .components()
-        .all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir))
-    {
+    if rel.components().all(|c| {
+        matches!(
+            c,
+            std::path::Component::Normal(_) | std::path::Component::CurDir
+        )
+    }) {
         if let Ok(b) = std::fs::read(dir.join(rel)) {
             if !b.is_empty() {
                 return Some(b);
             }
         }
-        if let (Some(parent), Some(fname)) = (rel.parent(), rel.file_name().and_then(|s| s.to_str())) {
-            let sub = if parent.as_os_str().is_empty() { dir.to_path_buf() } else { dir.join(parent) };
+        if let (Some(parent), Some(fname)) =
+            (rel.parent(), rel.file_name().and_then(|s| s.to_str()))
+        {
+            let sub = if parent.as_os_str().is_empty() {
+                dir.to_path_buf()
+            } else {
+                dir.join(parent)
+            };
             if let Some(b) = read_disk_file_ci(&sub, fname) {
                 return Some(b);
             }
@@ -1892,7 +2124,10 @@ fn extract_zip_entries(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String>
         let raw_name = String::from_utf8_lossy(&bytes[name_start..name_end]).replace('\\', "/");
         pos = name_end + extra_len + comment_len;
 
-        if raw_name.ends_with('/') || raw_name.starts_with("__MACOSX/") || raw_name.contains("/__MACOSX/") {
+        if raw_name.ends_with('/')
+            || raw_name.starts_with("__MACOSX/")
+            || raw_name.contains("/__MACOSX/")
+        {
             continue;
         }
         let Some(norm_name) = normalize_rel_path("", &raw_name) else {
@@ -1905,10 +2140,15 @@ fn extract_zip_entries(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String>
         if lfh_offset + 30 > bytes.len() || &bytes[lfh_offset..lfh_offset + 4] != b"PK\x03\x04" {
             continue;
         }
-        let lfh_name_len = u16::from_le_bytes([bytes[lfh_offset + 26], bytes[lfh_offset + 27]]) as usize;
-        let lfh_extra_len = u16::from_le_bytes([bytes[lfh_offset + 28], bytes[lfh_offset + 29]]) as usize;
+        let lfh_name_len =
+            u16::from_le_bytes([bytes[lfh_offset + 26], bytes[lfh_offset + 27]]) as usize;
+        let lfh_extra_len =
+            u16::from_le_bytes([bytes[lfh_offset + 28], bytes[lfh_offset + 29]]) as usize;
         let data_start = lfh_offset + 30 + lfh_name_len + lfh_extra_len;
-        let Some(data_end) = data_start.checked_add(comp_size).filter(|&e| e <= bytes.len()) else {
+        let Some(data_end) = data_start
+            .checked_add(comp_size)
+            .filter(|&e| e <= bytes.len())
+        else {
             continue;
         };
         let comp_slice = &bytes[data_start..data_end];
@@ -2001,7 +2241,9 @@ pub fn detect_asset_extension(bytes: &[u8]) -> Option<&'static str> {
     }
     // Local OBJ imports keep the original text, including comments and material lines.
     let prefix = &bytes[..bytes.len().min(8192)];
-    if prefix.split(|&b| b == b'\n').any(|line| line.starts_with(b"v ") || line.starts_with(b"v\t"))
+    if prefix
+        .split(|&b| b == b'\n')
+        .any(|line| line.starts_with(b"v ") || line.starts_with(b"v\t"))
         && std::str::from_utf8(prefix).is_ok()
     {
         return Some("obj");
@@ -2024,18 +2266,40 @@ pub fn detect_asset_extension(bytes: &[u8]) -> Option<&'static str> {
 /// Available source files, with legacy and Content aliases grouped into one choice.
 pub fn exportable_assets_of(doc: &doc::Document, r: Ref) -> Vec<ExportableAsset> {
     let mut files = Vec::new();
-    let Some(inst) = doc.dom.get_by_ref(r) else { return files };
+    let Some(inst) = doc.dom.get_by_ref(r) else {
+        return files;
+    };
     let class = inst.class.as_str();
     let mut add = |label, ext, image, keys: &'static [&'static str]| {
-        let Some(uri) = keys.iter().find_map(|key| {
-            doc::content_string(inst.properties.get(&doc::key(key)).cloned())
-        }) else { return };
-        let mut stem: String = inst.name.trim().chars().take(100)
-            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        let Some(uri) = keys
+            .iter()
+            .find_map(|key| doc::content_string(inst.properties.get(&doc::key(key)).cloned()))
+        else {
+            return;
+        };
+        let mut stem: String = inst
+            .name
+            .trim()
+            .chars()
+            .take(100)
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
-        if stem.is_empty() { stem = class.to_owned(); }
+        if stem.is_empty() {
+            stem = class.to_owned();
+        }
         files.push(ExportableAsset {
-            menu_label: label, uri, stem, default_ext: ext, unwrap_decal: image, property: keys[0],
+            menu_label: label,
+            uri,
+            stem,
+            default_ext: ext,
+            unwrap_decal: image,
+            property: keys[0],
         });
     };
     macro_rules! image {
@@ -2045,11 +2309,26 @@ pub fn exportable_assets_of(doc: &doc::Document, r: Ref) -> Vec<ExportableAsset>
     }
     match class {
         "Sound" => add("Export Audio…", "ogg", false, &["SoundId", "AudioContent"]),
-        "AudioPlayer" => add("Export Audio…", "ogg", false, &["Asset", "AudioContent", "AssetId"]),
-        "Animation" => add("Export Animation…", "rbxm", false, &["AnimationId", "AnimationContent"]),
+        "AudioPlayer" => add(
+            "Export Audio…",
+            "ogg",
+            false,
+            &["Asset", "AudioContent", "AssetId"],
+        ),
+        "Animation" => add(
+            "Export Animation…",
+            "rbxm",
+            false,
+            &["AnimationId", "AnimationContent"],
+        ),
         "VideoFrame" => add("Export Video…", "mp4", false, &["Video", "VideoContent"]),
         "MeshPart" | "SpecialMesh" | "FileMesh" | "CharacterMesh" => {
-            add("Export Raw Mesh…", "mesh", false, &["MeshId", "MeshContent"]);
+            add(
+                "Export Raw Mesh…",
+                "mesh",
+                false,
+                &["MeshId", "MeshContent"],
+            );
             if class == "CharacterMesh" {
                 image!("Base Texture", "BaseTextureContent");
                 image!("Overlay Texture", "OverlayTextureContent");
@@ -2059,7 +2338,13 @@ pub fn exportable_assets_of(doc: &doc::Document, r: Ref) -> Vec<ExportableAsset>
         }
         "Decal" | "Texture" | "SurfaceAppearance" | "MaterialVariant" => {
             if matches!(class, "Decal" | "Texture") {
-                image!("Image", "Texture", "TextureContent", "ColorMap", "ColorMapContent");
+                image!(
+                    "Image",
+                    "Texture",
+                    "TextureContent",
+                    "ColorMap",
+                    "ColorMapContent"
+                );
             } else {
                 image!("Color Map", "ColorMap", "ColorMapContent");
             }
@@ -2120,13 +2405,24 @@ pub fn resolve_exportable_asset_bytes(
 /// Batch export follows references the user did not individually select. Apply
 /// the local content restrictions to every hop, including decal redirects.
 pub fn resolve_bundle_asset(
-    asset: &ExportableAsset, doc_dir: Option<&Path>,
+    asset: &ExportableAsset,
+    doc_dir: Option<&Path>,
 ) -> Result<Vec<u8>, String> {
-    resolve_asset(&asset.uri, doc_dir, asset.unwrap_decal, cfg!(not(target_arch = "wasm32")), true)
+    resolve_asset(
+        &asset.uri,
+        doc_dir,
+        asset.unwrap_decal,
+        cfg!(not(target_arch = "wasm32")),
+        true,
+    )
 }
 
 fn resolve_asset(
-    uri: &str, doc_dir: Option<&Path>, unwrap_decal: bool, fetch_remote: bool, batch: bool,
+    uri: &str,
+    doc_dir: Option<&Path>,
+    unwrap_decal: bool,
+    fetch_remote: bool,
+    batch: bool,
 ) -> Result<Vec<u8>, String> {
     let fetch_one = |u: &str| -> Result<std::sync::Arc<Vec<u8>>, String> {
         if !assets::place_content_ok(u) || (batch && !assets::place_content_allowed(u, true)) {
@@ -2183,7 +2479,10 @@ mod tests {
     fn imports_obj_mesh_as_meshpart() {
         let obj = b"v 0 0 0\nv 2 0 0\nv 0 4 0\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n";
         let dom = import_local_bytes("Triangle.obj", obj, None, TargetKind::Workspace).unwrap();
-        let mp = dom.descendants().find(|i| i.class == "MeshPart").expect("MeshPart");
+        let mp = dom
+            .descendants()
+            .find(|i| i.class == "MeshPart")
+            .expect("MeshPart");
         assert_eq!(mp.name, "Triangle");
         let uri = doc::content_string(mp.properties.get(&"MeshId".into()).cloned()).unwrap();
         assert!(uri.starts_with("rbxtemp://rustudio/import/"));
@@ -2228,9 +2527,11 @@ mod tests {
         assert!(with_imports(&place.dom, &[other]).is_none());
         let plain = place.encode(&[first], false).unwrap();
         assert_eq!(doc::Document::decode(&plain).unwrap().len(), 2);
-        saved.get_by_ref_mut(record).unwrap().properties.insert(
-            "Value".into(), Variant::BinaryString(vec![4, 5, 6].into()),
-        );
+        saved
+            .get_by_ref_mut(record)
+            .unwrap()
+            .properties
+            .insert("Value".into(), Variant::BinaryString(vec![4, 5, 6].into()));
         restore_imports(&mut saved);
         assert!(saved.get_by_ref(record).is_some());
         assert_eq!(assets::generated(&uri).unwrap().as_slice(), &[1, 2, 3]);
@@ -2303,14 +2604,25 @@ mod tests {
         let glb = make_glb(&json);
 
         let dom = import_local_bytes("Cape.glb", &glb, None, TargetKind::Workspace).unwrap();
-        let mp = dom.descendants().find(|i| i.class == "MeshPart").expect("MeshPart");
+        let mp = dom
+            .descendants()
+            .find(|i| i.class == "MeshPart")
+            .expect("MeshPart");
         let mesh_uri = doc::content_string(mp.properties.get(&"MeshId".into()).cloned()).unwrap();
         let tex_uri = doc::content_string(mp.properties.get(&"TextureID".into()).cloned()).unwrap();
-        assert_eq!(mp.properties.get(&"Transparency".into()), Some(&Variant::Float32(0.0)));
+        assert_eq!(
+            mp.properties.get(&"Transparency".into()),
+            Some(&Variant::Float32(0.0))
+        );
         assert!(assets::generated(&mesh_uri).is_some());
         assert!(assets::generated(&tex_uri).is_some());
-        let Variant::Vector3(sz) = mp.properties.get(&"Size".into()).unwrap() else { panic!() };
-        assert!((sz.x - 1.0).abs() < 1e-3 && (sz.y - 2.0).abs() < 1e-3, "size={sz:?}");
+        let Variant::Vector3(sz) = mp.properties.get(&"Size".into()).unwrap() else {
+            panic!()
+        };
+        assert!(
+            (sz.x - 1.0).abs() < 1e-3 && (sz.y - 2.0).abs() < 1e-3,
+            "size={sz:?}"
+        );
 
         let mut bytes = Vec::new();
         doc::local_to_writer(&dom, &[mp.referent()], false, &mut bytes).unwrap();
@@ -2319,14 +2631,26 @@ mod tests {
         let model = import_local_bytes("Cape.rbxm", &bytes, None, TargetKind::Workspace).unwrap();
         assert_eq!(model.len(), 2);
         assert_eq!(assets::generated(&tex_uri).unwrap().as_slice(), png);
-        assert_eq!(mesh::parse(&assets::generated(&mesh_uri).unwrap()).unwrap().positions.len(), 3);
+        assert_eq!(
+            mesh::parse(&assets::generated(&mesh_uri).unwrap())
+                .unwrap()
+                .positions
+                .len(),
+            3
+        );
 
         let mut blend = json;
         blend["materials"][0]["alphaMode"] = "BLEND".into();
         blend["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"][3] = 0.25.into();
         let blended = import_gltf_dom("Cape", &make_glb(&blend), SiblingSource::default()).unwrap();
-        let part = blended.descendants().find(|i| i.class == "MeshPart").unwrap();
-        assert_eq!(part.properties.get(&"Transparency".into()), Some(&Variant::Float32(0.75)));
+        let part = blended
+            .descendants()
+            .find(|i| i.class == "MeshPart")
+            .unwrap();
+        assert_eq!(
+            part.properties.get(&"Transparency".into()),
+            Some(&Variant::Float32(0.75))
+        );
     }
 
     #[test]
@@ -2337,7 +2661,12 @@ mod tests {
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
         let dom = import_local_bytes("Banner.png", &png, None, TargetKind::Workspace).unwrap();
-        let top: Vec<_> = dom.root().children().iter().filter_map(|&r| dom.get_by_ref(r)).collect();
+        let top: Vec<_> = dom
+            .root()
+            .children()
+            .iter()
+            .filter_map(|&r| dom.get_by_ref(r))
+            .collect();
         assert_eq!(top.len(), 1);
         assert_eq!(top[0].class, "Decal");
         let tex = doc::content_string(top[0].properties.get(&"Texture".into()).cloned()).unwrap();
@@ -2347,7 +2676,10 @@ mod tests {
         let mut wav = b"RIFF\x24\x00\x00\x00WAVEfmt ".to_vec();
         wav.extend_from_slice(&[0u8; 32]);
         let sdom = import_local_bytes("Click.wav", &wav, None, TargetKind::Workspace).unwrap();
-        let snd = sdom.descendants().find(|i| i.class == "Sound").expect("Sound");
+        let snd = sdom
+            .descendants()
+            .find(|i| i.class == "Sound")
+            .expect("Sound");
         let sid = doc::content_string(snd.properties.get(&"SoundId".into()).cloned()).unwrap();
         assert!(assets::generated(&sid).is_some());
         assert_eq!(detect_asset_extension(&wav), Some("wav"));
@@ -2446,14 +2778,16 @@ mod tests {
                             PropertyKind::Canonical { serialization } => {
                                 !matches!(serialization, PropertySerialization::DoesNotSerialize)
                             }
-                            PropertyKind::Alias { alias_for } => {
-                                c.properties.get(alias_for).is_some_and(|ad| match &ad.kind {
-                                    PropertyKind::Canonical { serialization } => {
-                                        !matches!(serialization, PropertySerialization::DoesNotSerialize)
-                                    }
+                            PropertyKind::Alias { alias_for } => c
+                                .properties
+                                .get(alias_for)
+                                .is_some_and(|ad| match &ad.kind {
+                                    PropertyKind::Canonical { serialization } => !matches!(
+                                        serialization,
+                                        PropertySerialization::DoesNotSerialize
+                                    ),
                                     _ => false,
-                                })
-                            }
+                                }),
                             _ => false,
                         };
                         assert!(ok, "{cname}.{pname} migrates to non-serializing {target}");
@@ -2470,16 +2804,34 @@ mod tests {
             ws,
             InstanceBuilder::new("Decal")
                 .with_name("Logo")
-                .with_property("Texture", Variant::ContentId(ContentId::from("rbxassetid://123")))
-                .with_property("TextureContent", Variant::Content(Content::from_uri("rbxassetid://123"))),
+                .with_property(
+                    "Texture",
+                    Variant::ContentId(ContentId::from("rbxassetid://123")),
+                )
+                .with_property(
+                    "TextureContent",
+                    Variant::Content(Content::from_uri("rbxassetid://123")),
+                ),
         );
-        let bytes = d.encode(&[decal], false).expect("encode Decal with Texture");
+        let bytes = d
+            .encode(&[decal], false)
+            .expect("encode Decal with Texture");
         assert!(bytes.starts_with(b"<roblox!"));
         let back = doc::Document::decode(&bytes).expect("decode Decal back");
-        let back_decal = back.descendants().find(|i| i.class == "Decal").expect("Decal");
-        let uri = doc::content_string(back_decal.properties.get(&"ColorMapContent".into()).cloned())
-            .or_else(|| doc::content_string(back_decal.properties.get(&"TextureContent".into()).cloned()))
-            .or_else(|| doc::content_string(back_decal.properties.get(&"Texture".into()).cloned()));
+        let back_decal = back
+            .descendants()
+            .find(|i| i.class == "Decal")
+            .expect("Decal");
+        let uri = doc::content_string(
+            back_decal
+                .properties
+                .get(&"ColorMapContent".into())
+                .cloned(),
+        )
+        .or_else(|| {
+            doc::content_string(back_decal.properties.get(&"TextureContent".into()).cloned())
+        })
+        .or_else(|| doc::content_string(back_decal.properties.get(&"Texture".into()).cloned()));
         assert_eq!(uri.as_deref(), Some("rbxassetid://123"));
     }
 
@@ -2490,10 +2842,8 @@ mod tests {
         for &(name, data, deflate) in entries {
             let lfh_offset = out.len() as u32;
             let (method, comp): (u16, Vec<u8>) = if deflate {
-                let mut enc = flate2::write::DeflateEncoder::new(
-                    Vec::new(),
-                    flate2::Compression::default(),
-                );
+                let mut enc =
+                    flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
                 enc.write_all(data).unwrap();
                 (8, enc.finish().unwrap())
             } else {
@@ -2603,10 +2953,15 @@ mod tests {
         let (gltf, bin) = make_external_gltf("scene.bin", Some("textures/albedo%20map.png"));
 
         // Missing buffer detection & actionable error when imported alone.
-        assert_eq!(missing_gltf_buffers(&gltf, None, None), vec!["scene.bin".to_string()]);
-        let err = import_local_bytes("scene.gltf", &gltf, None, TargetKind::Workspace)
-            .unwrap_err();
-        assert!(err.contains("scene.bin") && err.contains(".zip") && err.contains(".glb"), "err={err}");
+        assert_eq!(
+            missing_gltf_buffers(&gltf, None, None),
+            vec!["scene.bin".to_string()]
+        );
+        let err = import_local_bytes("scene.gltf", &gltf, None, TargetKind::Workspace).unwrap_err();
+        assert!(
+            err.contains("scene.bin") && err.contains(".zip") && err.contains(".glb"),
+            "err={err}"
+        );
 
         // In-memory sibling map resolves both scene.bin and percent-encoded texture.
         let mut siblings = HashMap::new();
@@ -2621,7 +2976,10 @@ mod tests {
             TargetKind::Workspace,
         )
         .unwrap();
-        let mp = dom.descendants().find(|i| i.class == "MeshPart").expect("MeshPart");
+        let mp = dom
+            .descendants()
+            .find(|i| i.class == "MeshPart")
+            .expect("MeshPart");
         assert!(doc::content_string(mp.properties.get(&"TextureID".into()).cloned()).is_some());
 
         // ZIP bundle with nested folder (deflated gltf + stored bin + deflated texture).
@@ -2630,8 +2988,12 @@ mod tests {
             ("my_model/scene.bin", &bin, false),
             ("my_model/textures/albedo map.png", &png, true),
         ]);
-        let zip_dom = import_local_bytes("my_model.zip", &zip, None, TargetKind::Workspace).unwrap();
-        let zip_mp = zip_dom.descendants().find(|i| i.class == "MeshPart").expect("MeshPart from zip");
+        let zip_dom =
+            import_local_bytes("my_model.zip", &zip, None, TargetKind::Workspace).unwrap();
+        let zip_mp = zip_dom
+            .descendants()
+            .find(|i| i.class == "MeshPart")
+            .expect("MeshPart from zip");
         assert!(doc::content_string(zip_mp.properties.get(&"TextureID".into()).cloned()).is_some());
 
         // Disk sibling with percent-encoded URI and case-insensitive filename.

@@ -19,9 +19,9 @@ use rustudio_core::ios_dialog as rfd;
 use egui::{Align2, Color32, RichText, Vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use egui::{CornerRadius, Margin, Stroke};
-use rustudio_core::log::{self as core_log, LogLine};
 #[cfg(not(target_arch = "wasm32"))]
 use rustudio_core::log::Level;
+use rustudio_core::log::{self as core_log, LogLine};
 use rustudio_core::time::Instant;
 use rustudio_engine::theme;
 
@@ -84,11 +84,15 @@ mod web_bridge {
     }
 
     pub fn get_tag() -> String {
-        call0("getTag").and_then(|v| v.as_string()).unwrap_or_default()
+        call0("getTag")
+            .and_then(|v| v.as_string())
+            .unwrap_or_default()
     }
 
     pub fn get_sid() -> String {
-        call0("getSid").and_then(|v| v.as_string()).unwrap_or_default()
+        call0("getSid")
+            .and_then(|v| v.as_string())
+            .unwrap_or_default()
     }
 
     pub fn set_config(enabled: bool, tag: &str) {
@@ -212,10 +216,19 @@ fn read_diagnostics_tail(verbose: bool) -> String {
     let Ok(text) = std::fs::read_to_string(path) else {
         return String::new();
     };
-    let limit = if verbose { DIAG_TAIL_LINES_VERBOSE } else { DIAG_TAIL_LINES_NORMAL };
+    let limit = if verbose {
+        DIAG_TAIL_LINES_VERBOSE
+    } else {
+        DIAG_TAIL_LINES_NORMAL
+    };
     let filtered: Vec<&str> = text
         .lines()
-        .filter(|l| verbose || l.contains(" WARN ") || l.contains(" ERROR ") || l.contains("rustudio::crash"))
+        .filter(|l| {
+            verbose
+                || l.contains(" WARN ")
+                || l.contains(" ERROR ")
+                || l.contains("rustudio::crash")
+        })
         .collect();
     let start = filtered.len().saturating_sub(limit);
     core_log::scrub_secrets(&filtered[start..].join("\n"))
@@ -223,7 +236,11 @@ fn read_diagnostics_tail(verbose: bool) -> String {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn format_output_tail(output: &[LogLine], verbose: bool) -> String {
-    let limit = if verbose { OUTPUT_TAIL_LINES_VERBOSE } else { OUTPUT_TAIL_LINES_NORMAL };
+    let limit = if verbose {
+        OUTPUT_TAIL_LINES_VERBOSE
+    } else {
+        OUTPUT_TAIL_LINES_NORMAL
+    };
     let filtered: Vec<String> = output
         .iter()
         .filter(|l| verbose || matches!(l.level, Level::Warn | Level::Error | Level::System))
@@ -271,7 +288,8 @@ pub fn build_desktop_report(
 #[cfg(not(target_arch = "wasm32"))]
 fn post_report_batches(url: &str, report: &str) -> Result<(), String> {
     let scrubbed = core_log::scrub_secrets(report);
-    let batches = core_log::chunk_report_payload(&scrubbed, SEND_BATCH_MAX_BYTES, SEND_BATCH_MAX_LINES);
+    let batches =
+        core_log::chunk_report_payload(&scrubbed, SEND_BATCH_MAX_BYTES, SEND_BATCH_MAX_LINES);
     if batches.is_empty() {
         return Err("Report is empty".into());
     }
@@ -361,7 +379,9 @@ impl DebugReportDialog {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.latest_crash = latest_crash_report();
-            if self.latest_crash.is_some() && (include_crash_by_default || !self.unseen_crashes.is_empty()) {
+            if self.latest_crash.is_some()
+                && (include_crash_by_default || !self.unseen_crashes.is_empty())
+            {
                 self.include_crash = true;
             }
         }
@@ -398,7 +418,10 @@ impl DebugReportDialog {
                             core_log::record_debug("report", &format!("sent debug report id={id}"));
                             SendState::Sent { report_id: id }
                         }
-                        Err(error) => SendState::Failed { report_id: id, error },
+                        Err(error) => SendState::Failed {
+                            report_id: id,
+                            error,
+                        },
                     };
                 }
             }
@@ -490,7 +513,11 @@ impl DebugReportDialog {
                     .inner_margin(Margin::symmetric(10, 8))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(label).color(Color32::from_rgb(245, 214, 216)).size(12.5));
+                            ui.label(
+                                RichText::new(label)
+                                    .color(Color32::from_rgb(245, 214, 216))
+                                    .size(12.5),
+                            );
                             ui.add_space(6.0);
                             if ui.button("Send Debug Report…").clicked() {
                                 self.crash_banner_dismissed = true;
@@ -948,7 +975,10 @@ mod tests {
     #[test]
     fn debug_report_url_uses_env_override_or_default() {
         assert_eq!(resolve_debug_report_url(None), DEFAULT_DEBUG_REPORT_URL);
-        assert_eq!(resolve_debug_report_url(Some("   ")), DEFAULT_DEBUG_REPORT_URL);
+        assert_eq!(
+            resolve_debug_report_url(Some("   ")),
+            DEFAULT_DEBUG_REPORT_URL
+        );
         assert_eq!(
             resolve_debug_report_url(Some("http://127.0.0.1:8088/__debug_log")),
             "http://127.0.0.1:8088/__debug_log"
@@ -991,7 +1021,10 @@ mod tests {
                 text: "Physics warning".into(),
             },
         ];
-        let crash = ("20260102-020000-222.txt".to_string(), "panic at foo.rs:42".to_string());
+        let crash = (
+            "20260102-020000-222.txt".to_string(),
+            "panic at foo.rs:42".to_string(),
+        );
         let report = build_desktop_report("nat-1a2b", "happened in Play", &output, Some(&crash));
         assert!(report.starts_with("[nat-1a2b] [boot] platform="));
         assert!(report.contains("sid=nat-1a2b"));

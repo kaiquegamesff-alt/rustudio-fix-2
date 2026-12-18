@@ -32,7 +32,12 @@ pub fn home() -> PathBuf {
     home.unwrap_or_else(|| PathBuf::from("."))
 }
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(
+    unix,
+    not(target_os = "macos"),
+    not(target_os = "ios"),
+    not(target_os = "android")
+))]
 fn xdg(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var)
         .filter(|v| !v.is_empty())
@@ -48,9 +53,23 @@ pub fn data() -> PathBuf {
     return home().join("data");
     #[cfg(target_os = "android")]
     return home().join("data");
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    ))]
     return home().join(".local/share");
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
+    #[cfg(not(any(
+        target_arch = "wasm32",
+        target_os = "android",
+        all(
+            unix,
+            not(target_os = "macos"),
+            not(target_os = "ios"),
+            not(target_os = "android")
+        )
+    )))]
     return dirs::data_local_dir().unwrap_or_else(home);
 }
 
@@ -60,9 +79,23 @@ pub fn config() -> PathBuf {
     return home().join("config");
     #[cfg(target_os = "android")]
     return home().join("config");
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    ))]
     return xdg("XDG_CONFIG_HOME", ".config");
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
+    #[cfg(not(any(
+        target_arch = "wasm32",
+        target_os = "android",
+        all(
+            unix,
+            not(target_os = "macos"),
+            not(target_os = "ios"),
+            not(target_os = "android")
+        )
+    )))]
     return dirs::config_dir().unwrap_or_else(home);
 }
 
@@ -72,9 +105,23 @@ pub fn state() -> PathBuf {
     return home().join("state");
     #[cfg(target_os = "android")]
     return home().join("state");
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    ))]
     return xdg("XDG_STATE_HOME", ".local/state");
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
+    #[cfg(not(any(
+        target_arch = "wasm32",
+        target_os = "android",
+        all(
+            unix,
+            not(target_os = "macos"),
+            not(target_os = "ios"),
+            not(target_os = "android")
+        )
+    )))]
     return dirs::data_local_dir().unwrap_or_else(home);
 }
 
@@ -84,9 +131,23 @@ pub fn cache() -> PathBuf {
     return home().join("cache");
     #[cfg(target_os = "android")]
     return crate::android_ffi::cache_dir().unwrap_or_else(|| home().join("cache"));
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    ))]
     return xdg("XDG_CACHE_HOME", ".cache");
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
+    #[cfg(not(any(
+        target_arch = "wasm32",
+        target_os = "android",
+        all(
+            unix,
+            not(target_os = "macos"),
+            not(target_os = "ios"),
+            not(target_os = "android")
+        )
+    )))]
     return dirs::cache_dir().unwrap_or_else(std::env::temp_dir);
 }
 
@@ -98,9 +159,24 @@ pub fn pictures() -> PathBuf {
     return home().join("Documents/Screenshots");
     #[cfg(target_os = "android")]
     return home().join("screenshots");
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    ))]
     return home().join("Pictures");
-    #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
+    #[cfg(not(any(
+        target_arch = "wasm32",
+        target_os = "ios",
+        target_os = "android",
+        all(
+            unix,
+            not(target_os = "macos"),
+            not(target_os = "ios"),
+            not(target_os = "android")
+        )
+    )))]
     return dirs::picture_dir().unwrap_or_else(|| home().join("Pictures"));
 }
 
@@ -115,7 +191,9 @@ pub fn installed_studio() -> Option<PathBuf> {
     [PathBuf::from("/Applications"), home().join("Applications")]
         .into_iter()
         .map(|a| a.join("RobloxStudio.app/Contents/Resources"))
-        .find(|r| r.join("ExtraContent/scripts/PlayerScripts").is_dir() && r.join("content").is_dir())
+        .find(|r| {
+            r.join("ExtraContent/scripts/PlayerScripts").is_dir() && r.join("content").is_dir()
+        })
 }
 
 /// Newest local Windows Roblox Studio install under `%LOCALAPPDATA%\Roblox\Versions`
@@ -129,7 +207,10 @@ pub fn windows_studio_install() -> Option<PathBuf> {
     let versions = data().join("Roblox/Versions");
     let rd = std::fs::read_dir(versions).ok()?;
     rd.filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|r| r.join("BuiltInPlugins/Optimized_Embedded_Signature").is_dir())
+        .filter(|r| {
+            r.join("BuiltInPlugins/Optimized_Embedded_Signature")
+                .is_dir()
+        })
         .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
 }
 
@@ -152,14 +233,20 @@ pub fn resource(name: &str) -> PathBuf {
         .and_then(|e| e.canonicalize().ok())
         .and_then(|e| e.parent().map(std::path::Path::to_path_buf));
     if let Some(dir) = exe_dir {
-        for p in [dir.join(name), dir.join("../Resources").join(name), dir.join("../share/rustudio").join(name)] {
+        for p in [
+            dir.join(name),
+            dir.join("../Resources").join(name),
+            dir.join("../share/rustudio").join(name),
+        ] {
             if p.is_file() {
                 return p;
             }
         }
     }
     // (crates/rustudio-core: the root crate's folder, where api-dump.json is)
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(name)
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(name)
 }
 
 #[cfg(test)]

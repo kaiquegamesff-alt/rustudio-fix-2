@@ -57,7 +57,11 @@ fn join_once(universe: u64, place: u64) -> Result<Live, String> {
 impl Live {
     fn child(&self, parent: u64, class: &str, name: &str) -> Option<u64> {
         let dom = self.model.dom();
-        let p = if parent == 0 { dom.root_ref() } else { self.model.reference(parent)? };
+        let p = if parent == 0 {
+            dom.root_ref()
+        } else {
+            self.model.reference(parent)?
+        };
         dom.get_by_ref(p)?
             .children()
             .iter()
@@ -66,12 +70,15 @@ impl Live {
             .and_then(|i| self.model.server_id(i.referent()))
     }
     fn storage(&self) -> Result<u64, String> {
-        self.child(0, "ServerStorage", "ServerStorage").ok_or_else(|| "no ServerStorage".into())
+        self.child(0, "ServerStorage", "ServerStorage")
+            .ok_or_else(|| "no ServerStorage".into())
     }
     fn create(&self, class: &str, parent: u64, props: Vec<(&str, P)>) -> Result<u64, String> {
         let id = self.session.allocate_id().map_err(|e| e.to_string())?;
         let props = props.into_iter().map(|(n, v)| (n.to_string(), v)).collect();
-        self.session.send_create(id, class.into(), parent, props).map_err(|e| e.to_string())?;
+        self.session
+            .send_create(id, class.into(), parent, props)
+            .map_err(|e| e.to_string())?;
         Ok(id)
     }
     fn watch(&mut self, secs: u64) -> Result<(), String> {
@@ -80,8 +87,12 @@ impl Live {
             match self.session.events.recv_timeout(Duration::from_millis(200)) {
                 Ok(LiveEvent::Batch(ops)) => ops.into_iter().for_each(|op| self.model.apply(op)),
                 Ok(LiveEvent::Error(e) | LiveEvent::Disconnected(e)) => return Err(e),
-                Ok(LiveEvent::EditFailed { id, error }) => println!("  edit {id:#x} not sent: {error}"),
-                Ok(LiveEvent::PropertySkipped { name, reason, .. }) => println!("  skipped {name}: {reason}"),
+                Ok(LiveEvent::EditFailed { id, error }) => {
+                    println!("  edit {id:#x} not sent: {error}")
+                }
+                Ok(LiveEvent::PropertySkipped { name, reason, .. }) => {
+                    println!("  skipped {name}: {reason}")
+                }
                 _ => {}
             }
         }
@@ -115,11 +126,21 @@ type Case = fn(&Live, u64) -> Result<(), String>;
 fn cases() -> Vec<(&'static str, Case)> {
     vec![
         ("model", |l, f| {
-            l.create("Model", f, vec![
-                ("Name", s("")),
-                ("ModelMeshCFrame", cf([3016.5918, -12.259199, 44.121986], [1.0000056, 0., 0., 0., 0.9998659, 0., 0., 0., 0.9998719])),
-                ("WorldPivotData", cf([3016.5923, 2.7380738, 66.61895], FLIP)),
-            ])?;
+            l.create(
+                "Model",
+                f,
+                vec![
+                    ("Name", s("")),
+                    (
+                        "ModelMeshCFrame",
+                        cf(
+                            [3016.5918, -12.259199, 44.121986],
+                            [1.0000056, 0., 0., 0., 0.9998659, 0., 0., 0., 0.9998719],
+                        ),
+                    ),
+                    ("WorldPivotData", cf([3016.5923, 2.7380738, 66.61895], FLIP)),
+                ],
+            )?;
             Ok(())
         }),
         ("part", |l, f| {
@@ -129,14 +150,24 @@ fn cases() -> Vec<(&'static str, Case)> {
         ("motor", |l, f| {
             let a = l.create("Part", f, part("Torso"))?;
             let b = l.create("Part", f, part("Head"))?;
-            l.create("Motor6D", a, vec![
-                ("Name", s("Neck")),
-                ("MaxVelocity", P::Float(0.1)),
-                ("C0", cf([0., 1., 0.], [-1., 0., 0., 0., 0., 1., 0., 1., 0.])),
-                ("C1", cf([0., -0.5, 0.], [-1., 0., 0., 0., 0., 1., 0., 1., 0.])),
-                ("Part0", P::Ref(Some(a))),
-                ("Part1", P::Ref(Some(b))),
-            ])?;
+            l.create(
+                "Motor6D",
+                a,
+                vec![
+                    ("Name", s("Neck")),
+                    ("MaxVelocity", P::Float(0.1)),
+                    (
+                        "C0",
+                        cf([0., 1., 0.], [-1., 0., 0., 0., 0., 1., 0., 1., 0.]),
+                    ),
+                    (
+                        "C1",
+                        cf([0., -0.5, 0.], [-1., 0., 0., 0., 0., 1., 0., 1., 0.]),
+                    ),
+                    ("Part0", P::Ref(Some(a))),
+                    ("Part1", P::Ref(Some(b))),
+                ],
+            )?;
             Ok(())
         }),
         ("motor_name", |l, f| {
@@ -146,49 +177,83 @@ fn cases() -> Vec<(&'static str, Case)> {
         }),
         ("motor_cframes", |l, f| {
             let a = l.create("Part", f, part("Torso"))?;
-            l.create("Motor6D", a, vec![
-                ("Name", s("Neck")),
-                ("MaxVelocity", P::Float(0.1)),
-                ("C0", cf([0., 1., 0.], [-1., 0., 0., 0., 0., 1., 0., 1., 0.])),
-                ("C1", cf([0., -0.5, 0.], [-1., 0., 0., 0., 0., 1., 0., 1., 0.])),
-            ])?;
+            l.create(
+                "Motor6D",
+                a,
+                vec![
+                    ("Name", s("Neck")),
+                    ("MaxVelocity", P::Float(0.1)),
+                    (
+                        "C0",
+                        cf([0., 1., 0.], [-1., 0., 0., 0., 0., 1., 0., 1., 0.]),
+                    ),
+                    (
+                        "C1",
+                        cf([0., -0.5, 0.], [-1., 0., 0., 0., 0., 1., 0., 1., 0.]),
+                    ),
+                ],
+            )?;
             Ok(())
         }),
         ("motor_part0", |l, f| {
             let a = l.create("Part", f, part("Torso"))?;
-            l.create("Motor6D", a, vec![("Name", s("Neck")), ("Part0", P::Ref(Some(a)))])?;
+            l.create(
+                "Motor6D",
+                a,
+                vec![("Name", s("Neck")), ("Part0", P::Ref(Some(a)))],
+            )?;
             Ok(())
         }),
         ("objectvalue_ref", |l, f| {
             let a = l.create("Part", f, part("Torso"))?;
-            l.create("ObjectValue", a, vec![("Name", s("ref")), ("Value", P::Ref(Some(a)))])?;
+            l.create(
+                "ObjectValue",
+                a,
+                vec![("Name", s("ref")), ("Value", P::Ref(Some(a)))],
+            )?;
             Ok(())
         }),
         ("ov_nil", |l, f| {
-            l.create("ObjectValue", f, vec![("Name", s("ref_nil")), ("Value", P::Ref(None))])?;
+            l.create(
+                "ObjectValue",
+                f,
+                vec![("Name", s("ref_nil")), ("Value", P::Ref(None))],
+            )?;
             Ok(())
         }),
         ("ov_server", |l, f| {
             let st = l.storage()?;
             println!("  ServerStorage {st:#x}");
-            l.create("ObjectValue", f, vec![("Name", s("ref_server")), ("Value", P::Ref(Some(st)))])?;
+            l.create(
+                "ObjectValue",
+                f,
+                vec![("Name", s("ref_server")), ("Value", P::Ref(Some(st)))],
+            )?;
             Ok(())
         }),
         ("ov_folder", |l, f| {
             println!("  folder {f:#x}");
-            l.create("ObjectValue", f, vec![("Name", s("ref_folder")), ("Value", P::Ref(Some(f)))])?;
+            l.create(
+                "ObjectValue",
+                f,
+                vec![("Name", s("ref_folder")), ("Value", P::Ref(Some(f)))],
+            )?;
             Ok(())
         }),
         ("ov_then_prop", |l, f| {
             let st = l.storage()?;
             let ov = l.create("ObjectValue", f, vec![("Name", s("ref_prop"))])?;
-            l.session.send_property(ov, "ObjectValue".into(), "Value".into(), P::Ref(Some(st))).map_err(|e| e.to_string())?;
+            l.session
+                .send_property(ov, "ObjectValue".into(), "Value".into(), P::Ref(Some(st)))
+                .map_err(|e| e.to_string())?;
             Ok(())
         }),
         ("motor_then_prop", |l, f| {
             let a = l.create("Part", f, part("Torso"))?;
             let m = l.create("Motor6D", a, vec![("Name", s("Neck"))])?;
-            l.session.send_property(m, "Motor6D".into(), "Part0".into(), P::Ref(Some(a))).map_err(|e| e.to_string())?;
+            l.session
+                .send_property(m, "Motor6D".into(), "Part0".into(), P::Ref(Some(a)))
+                .map_err(|e| e.to_string())?;
             Ok(())
         }),
         ("look", |l, f| {
@@ -196,10 +261,20 @@ fn cases() -> Vec<(&'static str, Case)> {
             let r = l.model.reference(f).ok_or("no folder")?;
             for d in dom.descendants_of(r) {
                 if matches!(d.class.as_str(), "ObjectValue" | "Motor6D") {
-                    let props: Vec<String> = d.properties.iter().filter(|(k, _)| matches!(k.as_str(), "Value" | "Part0" | "Part1")).map(|(k, v)| {
-                        let target = if let rbx_types::Variant::Ref(t) = v { dom.get_by_ref(*t).map(|i| format!("{} {}", i.class, i.name)) } else { None };
-                        format!("{k}={v:?} -> {target:?}")
-                    }).collect();
+                    let props: Vec<String> = d
+                        .properties
+                        .iter()
+                        .filter(|(k, _)| matches!(k.as_str(), "Value" | "Part0" | "Part1"))
+                        .map(|(k, v)| {
+                            let target = if let rbx_types::Variant::Ref(t) = v {
+                                dom.get_by_ref(*t)
+                                    .map(|i| format!("{} {}", i.class, i.name))
+                            } else {
+                                None
+                            };
+                            format!("{k}={v:?} -> {target:?}")
+                        })
+                        .collect();
                     println!("  {} {}: {props:?}", d.class, d.name);
                 }
             }
@@ -207,80 +282,198 @@ fn cases() -> Vec<(&'static str, Case)> {
         }),
         ("cframe_set", |l, f| {
             let a = l.create("Part", f, part("Torso"))?;
-            l.session.send_property(a, "Part".into(), "CFrame".into(), cf([3020.0, 6.0, 66.0], FLIP)).map_err(|e| e.to_string())?;
+            l.session
+                .send_property(
+                    a,
+                    "Part".into(),
+                    "CFrame".into(),
+                    cf([3020.0, 6.0, 66.0], FLIP),
+                )
+                .map_err(|e| e.to_string())?;
             Ok(())
         }),
         ("cframe_rot", |l, f| {
             let a = l.create("Part", f, part("Torso"))?;
             let (c, sn) = (0.8f32, 0.6f32);
-            l.session.send_property(a, "Part".into(), "CFrame".into(), cf([3020.0, 6.0, 66.0], [c, 0., sn, 0., 1., 0., -sn, 0., c])).map_err(|e| e.to_string())?;
+            l.session
+                .send_property(
+                    a,
+                    "Part".into(),
+                    "CFrame".into(),
+                    cf([3020.0, 6.0, 66.0], [c, 0., sn, 0., 1., 0., -sn, 0., c]),
+                )
+                .map_err(|e| e.to_string())?;
             Ok(())
         }),
         ("cframe_burst", |l, f| {
-            let parts: Vec<u64> = (0..12).map(|i| l.create("Part", f, part(&format!("p{i}")))).collect::<Result<_, _>>()?;
+            let parts: Vec<u64> = (0..12)
+                .map(|i| l.create("Part", f, part(&format!("p{i}"))))
+                .collect::<Result<_, _>>()?;
             for step in 0..60 {
                 for &p in &parts {
-                    l.session.send_property(p, "Part".into(), "CFrame".into(), cf([3020.0 + step as f32 * 0.1, 6.0, 66.0], FLIP)).map_err(|e| e.to_string())?;
+                    l.session
+                        .send_property(
+                            p,
+                            "Part".into(),
+                            "CFrame".into(),
+                            cf([3020.0 + step as f32 * 0.1, 6.0, 66.0], FLIP),
+                        )
+                        .map_err(|e| e.to_string())?;
                 }
             }
             Ok(())
         }),
         ("guid_twice", |l, f| {
             for n in ["a", "b"] {
-                l.create("Script", f, vec![("Name", s(n)), ("Source", s("-- probe\n")), ("ScriptGuid", s("{0B0B0B0B-1111-4222-8333-444455556666}"))])?;
+                l.create(
+                    "Script",
+                    f,
+                    vec![
+                        ("Name", s(n)),
+                        ("Source", s("-- probe\n")),
+                        ("ScriptGuid", s("{0B0B0B0B-1111-4222-8333-444455556666}")),
+                    ],
+                )?;
             }
             Ok(())
         }),
         ("guid_existing", |l, f| {
             // A ScriptGuid a script already in the place has.
             let dom = l.model.dom();
-            let guid = dom.descendants().find_map(|i| match i.properties.get(&"ScriptGuid".into()) {
-                Some(rbx_types::Variant::String(g)) if !g.is_empty() && i.class.as_str() == "Script" => Some(g.clone()),
-                _ => None,
-            }).ok_or("no script with a guid")?;
+            let guid = dom
+                .descendants()
+                .find_map(|i| match i.properties.get(&"ScriptGuid".into()) {
+                    Some(rbx_types::Variant::String(g))
+                        if !g.is_empty() && i.class.as_str() == "Script" =>
+                    {
+                        Some(g.clone())
+                    }
+                    _ => None,
+                })
+                .ok_or("no script with a guid")?;
             println!("  reusing {guid}");
-            l.create("Script", f, vec![("Name", s("dup")), ("Source", s("-- probe\n")), ("ScriptGuid", P::String(guid))])?;
+            l.create(
+                "Script",
+                f,
+                vec![
+                    ("Name", s("dup")),
+                    ("Source", s("-- probe\n")),
+                    ("ScriptGuid", P::String(guid)),
+                ],
+            )?;
             Ok(())
         }),
         ("source_twice", |l, f| {
-            for (n, g) in [("a", "{0C0C0C0C-1111-4222-8333-444455556661}"), ("b", "{0C0C0C0C-1111-4222-8333-444455556662}")] {
-                l.create("Script", f, vec![("Name", s(n)), ("Source", s("-- same source\n")), ("ScriptGuid", s(g))])?;
+            for (n, g) in [
+                ("a", "{0C0C0C0C-1111-4222-8333-444455556661}"),
+                ("b", "{0C0C0C0C-1111-4222-8333-444455556662}"),
+            ] {
+                l.create(
+                    "Script",
+                    f,
+                    vec![
+                        ("Name", s(n)),
+                        ("Source", s("-- same source\n")),
+                        ("ScriptGuid", s(g)),
+                    ],
+                )?;
             }
             Ok(())
         }),
         ("sandboxed", |l, f| {
-            l.create("Script", f, vec![("Name", s("Respawn")), ("Source", s("-- sandboxed probe\n")), ("Sandboxed", P::Bool(true))])?;
+            l.create(
+                "Script",
+                f,
+                vec![
+                    ("Name", s("Respawn")),
+                    ("Source", s("-- sandboxed probe\n")),
+                    ("Sandboxed", P::Bool(true)),
+                ],
+            )?;
             Ok(())
         }),
         ("sandboxed_set", |l, f| {
-            let sc = l.create("Script", f, vec![("Name", s("Respawn2")), ("Source", s("-- sandboxed probe 2\n"))])?;
-            l.session.send_property(sc, "Script".into(), "Sandboxed".into(), P::Bool(true)).map_err(|e| e.to_string())?;
+            let sc = l.create(
+                "Script",
+                f,
+                vec![
+                    ("Name", s("Respawn2")),
+                    ("Source", s("-- sandboxed probe 2\n")),
+                ],
+            )?;
+            l.session
+                .send_property(sc, "Script".into(), "Sandboxed".into(), P::Bool(true))
+                .map_err(|e| e.to_string())?;
             Ok(())
         }),
         ("attachment", |l, f| {
             let p = l.create("Part", f, vec![("Name", s("p"))])?;
-            l.create("Attachment", p, vec![("Name", s("HatAttachment")), ("CFrame", cf([0., 0.6, 0.], ID))])?;
+            l.create(
+                "Attachment",
+                p,
+                vec![
+                    ("Name", s("HatAttachment")),
+                    ("CFrame", cf([0., 0.6, 0.], ID)),
+                ],
+            )?;
             Ok(())
         }),
         ("script", |l, f| {
-            l.create("Script", f, vec![
-                ("Name", s("Respawn")),
-                ("Source", s("-- probe\nprint(1)\n")),
-                ("ScriptGuid", s("{FC4009F0-1F59-4E83-8D70-0C5E9E5357A8}")),
-                ("SourceAssetId", P::Int64(1491351835)),
-            ])?;
+            l.create(
+                "Script",
+                f,
+                vec![
+                    ("Name", s("Respawn")),
+                    ("Source", s("-- probe\nprint(1)\n")),
+                    ("ScriptGuid", s("{FC4009F0-1F59-4E83-8D70-0C5E9E5357A8}")),
+                    ("SourceAssetId", P::Int64(1491351835)),
+                ],
+            )?;
             Ok(())
         }),
         ("script_plain", |l, f| {
-            l.create("Script", f, vec![("Name", s("Respawn")), ("Source", s("-- probe\nprint(1)\n")), ("ScriptGuid", s("{FC4009F0-1F59-4E83-8D70-0C5E9E5357A9}"))])?;
+            l.create(
+                "Script",
+                f,
+                vec![
+                    ("Name", s("Respawn")),
+                    ("Source", s("-- probe\nprint(1)\n")),
+                    ("ScriptGuid", s("{FC4009F0-1F59-4E83-8D70-0C5E9E5357A9}")),
+                ],
+            )?;
             Ok(())
         }),
         ("animate", |l, f| {
-            let src = format!("-- probe\n{}", "local x = 1 -- padding padding padding padding\n".repeat(320));
-            let a = l.create("LocalScript", f, vec![("Name", s("Animate")), ("Source", P::String(src)), ("ScriptGuid", s("{D1ADA20F-E8A6-49FB-A09C-203641CCD9C8}"))])?;
+            let src = format!(
+                "-- probe\n{}",
+                "local x = 1 -- padding padding padding padding\n".repeat(320)
+            );
+            let a = l.create(
+                "LocalScript",
+                f,
+                vec![
+                    ("Name", s("Animate")),
+                    ("Source", P::String(src)),
+                    ("ScriptGuid", s("{D1ADA20F-E8A6-49FB-A09C-203641CCD9C8}")),
+                ],
+            )?;
             let idle = l.create("StringValue", a, vec![("Name", s("idle"))])?;
-            let anim = l.create("Animation", idle, vec![("Name", s("Animation1")), ("AnimationContent", s("http://www.roblox.com/asset/?id=180435571"))])?;
-            l.create("NumberValue", anim, vec![("Name", s("Weight")), ("Value", P::Float(9.0))])?;
+            let anim = l.create(
+                "Animation",
+                idle,
+                vec![
+                    ("Name", s("Animation1")),
+                    (
+                        "AnimationContent",
+                        s("http://www.roblox.com/asset/?id=180435571"),
+                    ),
+                ],
+            )?;
+            l.create(
+                "NumberValue",
+                anim,
+                vec![("Name", s("Weight")), ("Value", P::Float(9.0))],
+            )?;
             l.create("BindableFunction", a, vec![("Name", s("PlayEmote"))])?;
             Ok(())
         }),
@@ -290,19 +483,61 @@ fn cases() -> Vec<(&'static str, Case)> {
             Ok(())
         }),
         ("humdesc", |l, f| {
-            let d = l.create("HumanoidDescription", f, vec![("Name", s("HumanoidDescription")), ("BodyTypeScale", P::Float(0.0)), ("ProportionScale", P::Float(0.0))])?;
-            l.create("BodyPartDescription", d, vec![("Name", s("BodyPartDescription")), ("BodyPart", P::Enum(1)), ("Color", P::Color3([0.5, 0.5, 0.5]))])?;
+            let d = l.create(
+                "HumanoidDescription",
+                f,
+                vec![
+                    ("Name", s("HumanoidDescription")),
+                    ("BodyTypeScale", P::Float(0.0)),
+                    ("ProportionScale", P::Float(0.0)),
+                ],
+            )?;
+            l.create(
+                "BodyPartDescription",
+                d,
+                vec![
+                    ("Name", s("BodyPartDescription")),
+                    ("BodyPart", P::Enum(1)),
+                    ("Color", P::Color3([0.5, 0.5, 0.5])),
+                ],
+            )?;
             Ok(())
         }),
         ("bodycolors", |l, f| {
             let c = |n| (n, P::Color3([0.5, 0.5, 0.5]));
-            l.create("BodyColors", f, vec![("Name", s("Body Colors")), c("HeadColor3"), c("LeftArmColor3"), c("LeftLegColor3"), c("RightArmColor3"), c("RightLegColor3"), c("TorsoColor3")])?;
+            l.create(
+                "BodyColors",
+                f,
+                vec![
+                    ("Name", s("Body Colors")),
+                    c("HeadColor3"),
+                    c("LeftArmColor3"),
+                    c("LeftLegColor3"),
+                    c("RightArmColor3"),
+                    c("RightLegColor3"),
+                    c("TorsoColor3"),
+                ],
+            )?;
             Ok(())
         }),
         ("decal_mesh", |l, f| {
             let p = l.create("Part", f, vec![("Name", s("p"))])?;
-            l.create("Decal", p, vec![("Name", s("face")), ("TextureContent", s("rbxasset://textures/face.png"))])?;
-            l.create("SpecialMesh", p, vec![("Name", s("Mesh")), ("Scale", P::Vector3([1.25, 1.25, 1.25]))])?;
+            l.create(
+                "Decal",
+                p,
+                vec![
+                    ("Name", s("face")),
+                    ("TextureContent", s("rbxasset://textures/face.png")),
+                ],
+            )?;
+            l.create(
+                "SpecialMesh",
+                p,
+                vec![
+                    ("Name", s("Mesh")),
+                    ("Scale", P::Vector3([1.25, 1.25, 1.25])),
+                ],
+            )?;
             Ok(())
         }),
     ]
@@ -328,7 +563,8 @@ fn main() {
             let folder = match live.child(storage, "Folder", &folder_name()) {
                 Some(f) => f,
                 None => {
-                    let f = live.create("Folder", storage, vec![("Name", P::String(folder_name()))])?;
+                    let f =
+                        live.create("Folder", storage, vec![("Name", P::String(folder_name()))])?;
                     live.watch(3)?;
                     f
                 }
@@ -341,17 +577,29 @@ fn main() {
             Err(e) => println!("CASE {name}: SESSION ENDED: {e}"),
         }
     }
-    if std::env::var("RUSTUDIO_PROBE_NO_CLEAN").is_ok() { return; }
+    if std::env::var("RUSTUDIO_PROBE_NO_CLEAN").is_ok() {
+        return;
+    }
     // Clean up: delete every ServerStorage.rustudio_tc_probe*, then check.
     for pass in ["delete", "check"] {
         match join(universe, place) {
             Ok(mut live) => {
                 let storage = live.storage().unwrap();
                 let r = live.model.reference(storage).unwrap();
-                let found: Vec<(String, Option<u64>)> = live.model.dom().get_by_ref(r).unwrap().children().iter().filter_map(|c| {
-                    let i = live.model.dom().get_by_ref(*c)?;
-                    i.name.starts_with(FOLDER).then(|| (i.name.clone(), live.model.server_id(*c)))
-                }).collect();
+                let found: Vec<(String, Option<u64>)> = live
+                    .model
+                    .dom()
+                    .get_by_ref(r)
+                    .unwrap()
+                    .children()
+                    .iter()
+                    .filter_map(|c| {
+                        let i = live.model.dom().get_by_ref(*c)?;
+                        i.name
+                            .starts_with(FOLDER)
+                            .then(|| (i.name.clone(), live.model.server_id(*c)))
+                    })
+                    .collect();
                 println!("CLEAN {pass}: {} probe folder(s): {found:x?}", found.len());
                 if pass == "delete" {
                     for (_, id) in &found {

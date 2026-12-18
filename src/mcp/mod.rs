@@ -23,9 +23,9 @@
 //! the rest (yielding Luau, Play, screenshots, loads, waits) are polled each
 //! tick until done.
 
+mod bee;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod bridge;
-mod bee;
 mod exec;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native_relay;
@@ -53,9 +53,9 @@ use rustudio_core::log::{Level, LogLine};
 use rustudio_core::time::{Duration, Instant};
 use serde_json::{json, Value as J};
 
+use server::{Job, ReplySink, ToolResult};
 #[cfg(not(target_arch = "wasm32"))]
 use server::{Server, Shared};
-use server::{Job, ReplySink, ToolResult};
 use settings::{Confirm, Group, McpSettings};
 
 /// Calls kept in the activity log.
@@ -114,7 +114,12 @@ impl OutputMirror {
     pub fn sync(&mut self, log: &[LogLine], drained: usize) {
         let rel = self.seen.checked_sub(drained);
         let follows = rel.is_some_and(|rel| {
-            rel <= log.len() && (rel == 0 || self.last.as_ref().is_some_and(|(at, t)| log[rel - 1].at == *at && log[rel - 1].text == *t))
+            rel <= log.len()
+                && (rel == 0
+                    || self
+                        .last
+                        .as_ref()
+                        .is_some_and(|(at, t)| log[rel - 1].at == *at && log[rel - 1].text == *t))
         });
         // Cleared (or trimmed past what was seen): everything there is new.
         let start = if follows { rel.unwrap_or(0) } else { 0 };
@@ -126,7 +131,13 @@ impl OutputMirror {
                 crate::output_panel::Kind::Error => "error",
                 crate::output_panel::Kind::System => "system",
             };
-            self.lines.push_back(OutLine { seq: self.next, at: l.at.clone(), level: l.level, kind, text: l.text.clone() });
+            self.lines.push_back(OutLine {
+                seq: self.next,
+                at: l.at.clone(),
+                level: l.level,
+                kind,
+                text: l.text.clone(),
+            });
             self.next += 1;
         }
         while self.lines.len() > OUTPUT_KEEP {
@@ -254,7 +265,12 @@ impl Drop for ProfileGuard {
 pub(crate) enum Op {
     /// Luau running; `side` None = the edit DataModel.
     /// `done`: the outcome and frames since (prints arrive a frame or two later).
-    Eval { side: Option<rustudio_engine::runtime::Side>, id: u64, out_from: u64, done: Option<(J, u32)> },
+    Eval {
+        side: Option<rustudio_engine::runtime::Side>,
+        id: u64,
+        out_from: u64,
+        done: Option<(J, u32)>,
+    },
     Shot {
         save: Option<PathBuf>,
         requested: bool,
@@ -263,18 +279,34 @@ pub(crate) enum Op {
         #[cfg(target_arch = "wasm32")]
         readback: Option<Receiver<Result<(u32, u32, Vec<u8>), String>>>,
     },
-    Play { want: bool },
-    Input { until: f32 },
+    Play {
+        want: bool,
+    },
+    Input {
+        until: f32,
+    },
     /// A place opening (live: a Team Create join).
-    Load { live: bool, frames: u32 },
+    Load {
+        live: bool,
+        frames: u32,
+    },
     /// `failed_before`: the session's sync_failed when the wait began.
-    TcWait { quiet: f32, out_from: u64, failed_before: bool },
+    TcWait {
+        quiet: f32,
+        out_from: u64,
+        failed_before: bool,
+    },
     /// Asset upload running on a background thread.
     #[cfg(not(target_arch = "wasm32"))]
-    Upload { rx: Receiver<Result<rustudio_account::cloud::UploadedAsset, String>>, meta: UploadMeta },
+    Upload {
+        rx: Receiver<Result<rustudio_account::cloud::UploadedAsset, String>>,
+        meta: UploadMeta,
+    },
     /// Batch asset upload running in a worker pool on background threads.
     #[cfg(not(target_arch = "wasm32"))]
-    UploadBatch { rx: Receiver<BatchUploadOutcome> },
+    UploadBatch {
+        rx: Receiver<BatchUploadOutcome>,
+    },
     /// Live MicroProfiler + optional Script Profiler recording.
     Profile {
         started: Instant,
@@ -396,7 +428,11 @@ impl Mcp {
         self.started = true;
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let file = if keep || std::env::var_os("RUSTUDIO_MCP_SETTINGS").is_some() { settings::path() } else { None };
+            let file = if keep || std::env::var_os("RUSTUDIO_MCP_SETTINGS").is_some() {
+                settings::path()
+            } else {
+                None
+            };
             self.settings = McpSettings::load(file.as_deref());
             // A token made now is kept, so the snippet stays valid.
             if let Some(f) = &file {
@@ -405,11 +441,13 @@ impl Mcp {
                 }
             }
             self.settings_file = file;
-            self.env_port = std::env::var("RUSTUDIO_MCP").ok().and_then(|v| match v.trim() {
-                "" | "0" => None,
-                "1" => Some(self.settings.port),
-                p => p.parse().ok(),
-            });
+            self.env_port = std::env::var("RUSTUDIO_MCP")
+                .ok()
+                .and_then(|v| match v.trim() {
+                    "" | "0" => None,
+                    "1" => Some(self.settings.port),
+                    p => p.parse().ok(),
+                });
             // RUSTUDIO_MCP_PANEL=1 | settings | connect | activity: the panel
             // open from the start, on that page (screenshots).
             if let Ok(v) = std::env::var("RUSTUDIO_MCP_PANEL") {
@@ -522,7 +560,9 @@ impl Mcp {
     /// clients, or PC via `adb forward`).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn local_url(&self) -> String {
-        let p = self.port().unwrap_or(self.env_port.unwrap_or(self.settings.port));
+        let p = self
+            .port()
+            .unwrap_or(self.env_port.unwrap_or(self.settings.port));
         format!("http://127.0.0.1:{p}/mcp")
     }
 
@@ -590,7 +630,11 @@ impl Mcp {
             s.ctx = Some(ctx.clone());
         }
         // A port change restarts it.
-        if self.server.as_ref().is_some_and(|s| !(port..port.saturating_add(settings::PORT_TRIES)).contains(&s.port)) {
+        if self
+            .server
+            .as_ref()
+            .is_some_and(|s| !(port..port.saturating_add(settings::PORT_TRIES)).contains(&s.port))
+        {
             self.server = None;
             self.shared.lock().unwrap().clients.clear();
         }
@@ -664,11 +708,17 @@ impl Mcp {
         // Calls still queued or running get an answer.
         let pending = std::mem::take(&mut self.pending);
         for p in pending {
-            self.deliver_reply(p.reply, ToolResult::error("rustudio's MCP server was turned off"));
+            self.deliver_reply(
+                p.reply,
+                ToolResult::error("rustudio's MCP server was turned off"),
+            );
         }
         let confirm = std::mem::take(&mut self.confirm);
         for (job, _, _) in confirm {
-            self.deliver_reply(job.reply, ToolResult::error("rustudio's MCP server was turned off"));
+            self.deliver_reply(
+                job.reply,
+                ToolResult::error("rustudio's MCP server was turned off"),
+            );
         }
         #[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
         {
@@ -815,7 +865,12 @@ impl crate::app::Editor {
             }
         }
         // Calls the person didn't answer in time.
-        while self.mcp.confirm.front().is_some_and(|(_, _, at)| at.elapsed() > CONFIRM_TIMEOUT) {
+        while self
+            .mcp
+            .confirm
+            .front()
+            .is_some_and(|(_, _, at)| at.elapsed() > CONFIRM_TIMEOUT)
+        {
             let (job, act, _) = self.mcp.confirm.pop_front().unwrap();
             self.mcp_finish(job.reply, act, ToolResult::error("Nobody allowed this call in rustudio within 2 minutes (the MCP panel asks the person to allow writes)."));
         }
@@ -851,18 +906,29 @@ impl crate::app::Editor {
         let step = self.mcp_call(&job.tool, &job.args);
         match step {
             Step::Done(r) => self.mcp_finish(job.reply, act, r),
-            Step::Wait(op, limit) => self.mcp.pending.push(Pending { reply: job.reply, act, op, deadline: Instant::now() + limit }),
+            Step::Wait(op, limit) => self.mcp.pending.push(Pending {
+                reply: job.reply,
+                act,
+                op,
+                deadline: Instant::now() + limit,
+            }),
         }
     }
 
     /// The person answered a confirmation.
     pub fn mcp_answer(&mut self, act: u64, allow: bool) {
-        let Some(i) = self.mcp.confirm.iter().position(|(_, a, _)| *a == act) else { return };
+        let Some(i) = self.mcp.confirm.iter().position(|(_, a, _)| *a == act) else {
+            return;
+        };
         let (job, act, _) = self.mcp.confirm.remove(i).unwrap();
         if allow {
             self.mcp_run(job, act);
         } else {
-            self.mcp_finish(job.reply, act, ToolResult::error("The person in rustudio declined this call."));
+            self.mcp_finish(
+                job.reply,
+                act,
+                ToolResult::error("The person in rustudio declined this call."),
+            );
         }
     }
 
@@ -874,25 +940,42 @@ impl crate::app::Editor {
     fn mcp_gate(&self, job: &Job) -> Result<bool, String> {
         let def = tools::find(&job.tool).ok_or_else(|| format!("Unknown tool {}", job.tool))?;
         let s = &self.mcp.settings;
-        let off = |g: Group| format!("The \"{}\" tool group is off in this rustudio window (top bar > MCP > Allowed tools).", g.label());
+        let off = |g: Group| {
+            format!("The \"{}\" tool group is off in this rustudio window (top bar > MCP > Allowed tools).", g.label())
+        };
         if !s.groups.allows(def.group) {
             return Err(off(def.group));
         }
         let live = self.mcp_is_live();
-        let target = job.args.get("target").and_then(|t| t.as_str()).unwrap_or("edit");
+        let target = job
+            .args
+            .get("target")
+            .and_then(|t| t.as_str())
+            .unwrap_or("edit");
         // Luau on a Play side is Play's; in the edit DataModel it is an edit.
         let luau_play = def.name == "run_luau" && target != "edit";
         if luau_play && !s.groups.play {
             return Err(off(Group::Play));
         }
-        let live_write = live && (def.doc_write || (def.name == "run_luau" && !luau_play) || def.name == "apply_project" || def.name == "ui_action" || def.name == "load_plugin" || def.name == "reload_plugin");
+        let live_write = live
+            && (def.doc_write
+                || (def.name == "run_luau" && !luau_play)
+                || def.name == "apply_project"
+                || def.name == "ui_action"
+                || def.name == "load_plugin"
+                || def.name == "reload_plugin");
         if live_write && !s.groups.live {
             return Err(format!(
                 "The open place is a live Team Create session: this call could change it for every collaborator, and \"{}\" is off (top bar > MCP > Allowed tools).",
                 Group::Live.label()
             ));
         }
-        let dry = def.name == "apply_project" && job.args.get("dry_run").and_then(|d| d.as_bool()).unwrap_or(true);
+        let dry = def.name == "apply_project"
+            && job
+                .args
+                .get("dry_run")
+                .and_then(|d| d.as_bool())
+                .unwrap_or(true);
         let writes = def.write && !dry;
         let ask = !self.mcp.allow_all
             && match s.confirm {
@@ -907,7 +990,11 @@ impl crate::app::Editor {
     #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
     fn mcp_publish_session(&mut self) {
         let Some(port) = self.mcp.port() else { return };
-        if self.mcp.session_t.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+        if self
+            .mcp
+            .session_t
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
+        {
             return;
         }
         self.mcp.session_t = Some(Instant::now());
@@ -970,7 +1057,11 @@ mod tests {
     use super::*;
 
     fn line(at: &str, text: &str) -> LogLine {
-        LogLine { at: at.into(), level: Level::Info, text: text.into() }
+        LogLine {
+            at: at.into(),
+            level: Level::Info,
+            text: text.into(),
+        }
     }
 
     #[test]
@@ -1001,7 +1092,10 @@ mod tests {
         assert_eq!(m.next, 2);
         log.push(line("3", "c"));
         m.sync(&log, 0);
-        assert_eq!(m.since(2).map(|l| l.text.as_str()).collect::<Vec<_>>(), ["c"]);
+        assert_eq!(
+            m.since(2).map(|l| l.text.as_str()).collect::<Vec<_>>(),
+            ["c"]
+        );
         // The panel trims its oldest lines: nothing is taken twice.
         log.drain(0..2);
         log.push(line("4", "d"));
@@ -1011,12 +1105,18 @@ mod tests {
         log.clear();
         log.push(line("5", "e"));
         m.sync(&log, 2);
-        assert_eq!(m.since(4).map(|l| l.text.as_str()).collect::<Vec<_>>(), ["e"]);
+        assert_eq!(
+            m.since(4).map(|l| l.text.as_str()).collect::<Vec<_>>(),
+            ["e"]
+        );
         // Cleared and refilled to the same length: still seen as new.
         log.clear();
         log.push(line("6", "f"));
         m.sync(&log, 2);
-        assert_eq!(m.since(5).map(|l| l.text.as_str()).collect::<Vec<_>>(), ["f"]);
+        assert_eq!(
+            m.since(5).map(|l| l.text.as_str()).collect::<Vec<_>>(),
+            ["f"]
+        );
         // Nothing new: nothing added.
         m.sync(&log, 2);
         assert_eq!(m.next, 6);

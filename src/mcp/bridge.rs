@@ -36,7 +36,8 @@ fn text(t: impl Into<String>, error: bool) -> J {
 
 /// POSTs one JSON-RPC message to a window; its JSON reply.
 fn post(port: u16, token: &str, body: &J) -> Result<J, String> {
-    let mut s = TcpStream::connect(("127.0.0.1", port)).map_err(|e| format!("can't reach 127.0.0.1:{port}: {e}"))?;
+    let mut s = TcpStream::connect(("127.0.0.1", port))
+        .map_err(|e| format!("can't reach 127.0.0.1:{port}: {e}"))?;
     let _ = s.set_read_timeout(Some(Duration::from_secs(25 * 60)));
     let body = body.to_string();
     write!(
@@ -99,7 +100,11 @@ impl Bridge {
                         self.pid = None;
                         text("No window picked: calls go to the only window open, and are refused while several are", false)
                     }
-                    Some(p) if sessions::list().iter().any(|v| v["pid"].as_u64() == Some(p)) => {
+                    Some(p)
+                        if sessions::list()
+                            .iter()
+                            .any(|v| v["pid"].as_u64() == Some(p)) =>
+                    {
                         self.pid = Some(p);
                         text(format!("Using rustudio pid {p}"), false)
                     }
@@ -118,7 +123,10 @@ impl Bridge {
                 match post(port, &self.token, &msg) {
                     Ok(r) => match (r.get("result"), r.get("error")) {
                         (Some(res), _) => res.clone(),
-                        (_, Some(e)) => text(format!("rustudio: {}", e["message"].as_str().unwrap_or("error")), true),
+                        (_, Some(e)) => text(
+                            format!("rustudio: {}", e["message"].as_str().unwrap_or("error")),
+                            true,
+                        ),
                         _ => text("rustudio sent an empty answer", true),
                     },
                     Err(e) => text(format!("rustudio pid {}: {e}", w["pid"]), true),
@@ -133,14 +141,24 @@ impl Bridge {
         let params = msg.get("params").cloned().unwrap_or(J::Null);
         Some(match method {
             "initialize" => {
-                let asked = params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL_VERSIONS[0]);
-                let version = PROTOCOL_VERSIONS.iter().find(|v| **v == asked).copied().unwrap_or(PROTOCOL_VERSIONS[0]);
-                result(&id, json!({
-                    "protocolVersion": version,
-                    "capabilities": { "tools": { "listChanged": false } },
-                    "serverInfo": { "name": "rustudio", "title": "Rustudio", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "Drives open Rustudio windows (a native Roblox Studio) live: the place tree, properties, scripts, Luau in edit / Play, Output, screenshots, MicroProfiler & Luau script profiling, Play / Stop, place files, asset uploading and Team Create. Calls go to one window: rustudio_windows lists them, rustudio_use_window picks one (else the only one, which the client then stays on). Paths are GetFullName paths. On a live Team Create place writes reach every collaborator; script edits sync automatically in Live Scripting mode or become drafts when Collaborative Editing is enabled (team_create_commit_drafts, then team_create_wait).",
-                }))
+                let asked = params
+                    .get("protocolVersion")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(PROTOCOL_VERSIONS[0]);
+                let version = PROTOCOL_VERSIONS
+                    .iter()
+                    .find(|v| **v == asked)
+                    .copied()
+                    .unwrap_or(PROTOCOL_VERSIONS[0]);
+                result(
+                    &id,
+                    json!({
+                        "protocolVersion": version,
+                        "capabilities": { "tools": { "listChanged": false } },
+                        "serverInfo": { "name": "rustudio", "title": "Rustudio", "version": env!("CARGO_PKG_VERSION") },
+                        "instructions": "Drives open Rustudio windows (a native Roblox Studio) live: the place tree, properties, scripts, Luau in edit / Play, Output, screenshots, MicroProfiler & Luau script profiling, Play / Stop, place files, asset uploading and Team Create. Calls go to one window: rustudio_windows lists them, rustudio_use_window picks one (else the only one, which the client then stays on). Paths are GetFullName paths. On a live Team Create place writes reach every collaborator; script edits sync automatically in Live Scripting mode or become drafts when Collaborative Editing is enabled (team_create_commit_drafts, then team_create_wait).",
+                    }),
+                )
             }
             "ping" => result(&id, json!({})),
             "tools/list" => {
@@ -151,21 +169,33 @@ impl Bridge {
             }
             "tools/call" => {
                 let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
-                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
                 let r = self.call(name, &args);
                 result(&id, r)
             }
             "resources/list" => result(&id, json!({ "resources": [] })),
             "prompts/list" => result(&id, json!({ "prompts": [] })),
-            _ => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("Method not found: {method}") } }),
+            _ => {
+                json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("Method not found: {method}") } })
+            }
         })
     }
 }
 
 /// Runs the bridge until stdin closes. `argv`: the arguments after `mcp`.
 pub fn run(argv: &[String]) -> i32 {
-    let pid = argv.iter().position(|a| a == "--pid").and_then(|i| argv.get(i + 1)).and_then(|p| p.parse().ok());
-    let token = std::env::var("RUSTUDIO_MCP_TOKEN").ok().filter(|t| !t.is_empty()).unwrap_or_else(|| settings::McpSettings::load(settings::path().as_deref()).token);
+    let pid = argv
+        .iter()
+        .position(|a| a == "--pid")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|p| p.parse().ok());
+    let token = std::env::var("RUSTUDIO_MCP_TOKEN")
+        .ok()
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| settings::McpSettings::load(settings::path().as_deref()).token);
     let mut b = Bridge { pid, token };
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();
@@ -176,7 +206,9 @@ pub fn run(argv: &[String]) -> i32 {
         }
         let reply = match serde_json::from_str::<J>(&line) {
             Ok(msg) => b.handle(&msg),
-            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("Parse error: {e}") } })),
+            Err(e) => Some(
+                json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("Parse error: {e}") } }),
+            ),
         };
         if let Some(r) = reply {
             if writeln!(out, "{r}").and_then(|_| out.flush()).is_err() {
@@ -197,7 +229,10 @@ mod tests {
         assert!(Bridge::choose(None, vec![]).is_err());
         assert_eq!(Bridge::choose(None, vec![w(7)]).unwrap()["pid"], 7);
         let two = Bridge::choose(None, vec![w(7), w(9)]).unwrap_err();
-        assert!(two.contains("2 rustudio windows") && two.contains("rustudio_use_window"), "{two}");
+        assert!(
+            two.contains("2 rustudio windows") && two.contains("rustudio_use_window"),
+            "{two}"
+        );
         assert_eq!(Bridge::choose(Some(9), vec![w(7), w(9)]).unwrap()["pid"], 9);
         assert!(Bridge::choose(Some(5), vec![w(7)]).is_err());
     }
@@ -206,15 +241,30 @@ mod tests {
     fn the_bridge_lists_tools_without_a_window() {
         let dir = std::env::temp_dir().join(format!("rustudio-mcp-bridge-{}", std::process::id()));
         std::env::set_var("RUSTUDIO_MCP_SESSIONS", &dir);
-        let mut b = Bridge { pid: None, token: "x".into() };
+        let mut b = Bridge {
+            pid: None,
+            token: "x".into(),
+        };
         let init = b.handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } })).unwrap();
         assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-        let list = b.handle(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).unwrap();
-        let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+        let list = b
+            .handle(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }))
+            .unwrap();
+        let names: Vec<&str> = list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["name"].as_str())
+            .collect();
         assert!(names.contains(&"run_luau") && names.contains(&"rustudio_windows"));
         let call = b.handle(&json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "get_tree" } })).unwrap();
         assert_eq!(call["result"]["isError"], true);
-        assert!(call["result"]["content"][0]["text"].as_str().unwrap().contains("No rustudio window has MCP on"));
-        assert!(b.handle(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
+        assert!(call["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("No rustudio window has MCP on"));
+        assert!(b
+            .handle(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+            .is_none());
     }
 }

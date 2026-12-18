@@ -99,16 +99,21 @@ pub fn rules(doc: &Document) -> GameAnimRules {
         // player's / default). Older files: AnimationClipsMode CustomClips
         // with Custom…AnimationEnabled + Custom…AnimationId, which the API
         // dump marks deprecated in favour of the overrides.
-        let legacy = rustudio_render::scene::enum_u32(doc.prop(r, "AnimationClipsMode")).unwrap_or(0) == 1;
+        let legacy =
+            rustudio_render::scene::enum_u32(doc.prop(r, "AnimationClipsMode")).unwrap_or(0) == 1;
         let clip = |now: &str, old: &str| -> Option<u64> {
             let id = int(doc, r, &format!("{now}AnimationOverride"));
             if id > 0 {
                 return Some(id as u64);
             }
             let id = int(doc, r, &format!("Custom{old}AnimationId"));
-            (legacy && flag(doc, r, &format!("Custom{old}AnimationEnabled")) && id > 0).then_some(id as u64)
+            (legacy && flag(doc, r, &format!("Custom{old}AnimationEnabled")) && id > 0)
+                .then_some(id as u64)
         };
-        let mut idles: Vec<u64> = [("Idle", "Idle"), ("IdleAlt", "IdleAlt1")].iter().filter_map(|(n, o)| clip(n, o)).collect();
+        let mut idles: Vec<u64> = [("Idle", "Idle"), ("IdleAlt", "IdleAlt1")]
+            .iter()
+            .filter_map(|(n, o)| clip(n, o))
+            .collect();
         if legacy {
             let id = int(doc, r, "CustomIdleAlt2AnimationId");
             if flag(doc, r, "CustomIdleAlt2AnimationEnabled") && id > 0 {
@@ -134,12 +139,27 @@ pub fn rules(doc: &Document) -> GameAnimRules {
         }
     }
     if let Some(v) = doc.cloud.as_ref().and_then(|c| published(c.universe_id)) {
-        if v.get("allowCustomAnimations").and_then(|a| a.as_str()).is_some_and(|a| a.eq_ignore_ascii_case("false")) {
+        if v.get("allowCustomAnimations")
+            .and_then(|a| a.as_str())
+            .is_some_and(|a| a.eq_ignore_ascii_case("false"))
+        {
             out.player_packs = false;
         }
-        for o in v.get("universeAvatarAssetOverrides").and_then(|a| a.as_array()).into_iter().flatten() {
-            let choice = o.get("isPlayerChoice").and_then(|b| b.as_bool()).unwrap_or(true);
-            let Some(kind) = o.get("assetTypeID").and_then(|t| t.as_u64()).and_then(anim_kind) else {
+        for o in v
+            .get("universeAvatarAssetOverrides")
+            .and_then(|a| a.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let choice = o
+                .get("isPlayerChoice")
+                .and_then(|b| b.as_bool())
+                .unwrap_or(true);
+            let Some(kind) = o
+                .get("assetTypeID")
+                .and_then(|t| t.as_u64())
+                .and_then(anim_kind)
+            else {
                 continue;
             };
             if choice {
@@ -165,7 +185,9 @@ pub fn package(client: Option<&SharedClient>, id: u64) -> Option<Vec<u8>> {
     #[cfg(target_arch = "wasm32")]
     let bytes: Option<Vec<u8>> = {
         let _ = client;
-        rustudio_core::assets::remote_cached(id).ok().map(|b| (*b).clone())
+        rustudio_core::assets::remote_cached(id)
+            .ok()
+            .map(|b| (*b).clone())
     };
     #[cfg(not(target_arch = "wasm32"))]
     let bytes = bytes.or_else(|| rustudio_account::public_asset(id).ok());
@@ -179,11 +201,17 @@ mod tests {
     use rbx_dom_weak::{InstanceBuilder, WeakDom};
 
     fn place(rules: InstanceBuilder) -> Document {
-        let dom = WeakDom::new(InstanceBuilder::new("DataModel").with_child(
-            InstanceBuilder::new("AvatarSettings").with_name("AvatarSettings").with_child(
-                InstanceBuilder::new("AvatarRules").with_name("DefaultAvatarRules").with_child(rules),
+        let dom = WeakDom::new(
+            InstanceBuilder::new("DataModel").with_child(
+                InstanceBuilder::new("AvatarSettings")
+                    .with_name("AvatarSettings")
+                    .with_child(
+                        InstanceBuilder::new("AvatarRules")
+                            .with_name("DefaultAvatarRules")
+                            .with_child(rules),
+                    ),
             ),
-        ));
+        );
         let mut bytes = Vec::new();
         rbx_binary::to_writer(&mut bytes, &dom, dom.root().children()).unwrap();
         let mut tmp = Document::decode(&bytes).unwrap();

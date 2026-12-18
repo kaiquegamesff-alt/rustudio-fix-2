@@ -1,7 +1,7 @@
 //! Studio 0.750 UIBackdropEffect. A distinct texture marker per object
 //! prevents egui from batching adjacent backdrops into a single capture.
 use egui::{Rect, TextureId};
-use egui_wgpu::{Backdrop, BackdropUsage, CallbackResources, wgpu};
+use egui_wgpu::{wgpu, Backdrop, BackdropUsage, CallbackResources};
 use rustudio_core::{beta, mech};
 use std::sync::atomic::{AtomicU32, Ordering};
 use wgpu::util::DeviceExt;

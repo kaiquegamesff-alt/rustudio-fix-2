@@ -56,7 +56,11 @@ fn legacy(name: &str) -> (&'static str, u32, bool) {
 /// The nearest local face file of a family (`rbxasset://fonts/families/X.json`).
 fn face_path(family_json: &str, weight: u32, italic: bool) -> Option<std::path::PathBuf> {
     #[cfg(target_arch = "wasm32")]
-    let raw = rustudio_core::assets::read_studio_file(family_json.strip_prefix("rbxasset://").unwrap_or(family_json))?;
+    let raw = rustudio_core::assets::read_studio_file(
+        family_json
+            .strip_prefix("rbxasset://")
+            .unwrap_or(family_json),
+    )?;
     #[cfg(not(target_arch = "wasm32"))]
     let raw = {
         let p = rustudio_core::assets::resolve(family_json, None)?;
@@ -78,7 +82,9 @@ fn face_path(family_json: &str, weight: u32, italic: bool) -> Option<std::path::
             std::path::PathBuf::from(rel)
         };
         #[cfg(not(target_arch = "wasm32"))]
-        let Some(file) = rustudio_core::assets::resolve(id, None).filter(|p| p.is_file()) else { continue };
+        let Some(file) = rustudio_core::assets::resolve(id, None).filter(|p| p.is_file()) else {
+            continue;
+        };
         let w = f.get("weight")?.as_u64()? as u32;
         let it = f.get("style")?.as_str()? == "italic";
         let cost = w.abs_diff(weight) + if it != italic { 1000 } else { 0 };
@@ -102,7 +108,14 @@ thread_local! {
 
 /// The text's size in pixels: Studio's GetTextSize (`width` the frame width
 /// it wraps at). Lines are TextSize tall; widths round up.
-pub fn text_size(text: &str, size: f32, family_json: &str, weight: u32, italic: bool, width: f32) -> [f32; 2] {
+pub fn text_size(
+    text: &str,
+    size: f32,
+    family_json: &str,
+    weight: u32,
+    italic: bool,
+    width: f32,
+) -> [f32; 2] {
     let legacy_scale = if family_json.ends_with("/LegacyArial.json") {
         rustudio_core::mech::GUI_LEGACY_TEXT_SCALE
     } else {
@@ -117,28 +130,47 @@ pub fn text_size(text: &str, size: f32, family_json: &str, weight: u32, italic: 
         .or_else(|| face_path("rbxasset://fonts/families/SourceSansPro.json", 400, false));
     let Some(path) = path else {
         // No font files at all: Studio's average advance (half the size).
-        let w = text.split('\n').map(|l| l.chars().count()).max().unwrap_or(0) as f32 * eff_size * 0.5;
+        let w = text
+            .split('\n')
+            .map(|l| l.chars().count())
+            .max()
+            .unwrap_or(0) as f32
+            * eff_size
+            * 0.5;
         return [w.ceil(), size * lines];
     };
     M.with(|m| {
         let mut g = m.borrow_mut();
         let ms = g.get_or_insert_with(|| {
             let defs = FontDefinitions::empty();
-            Measurer { fonts: Fonts::new(TextOptions::default(), defs.clone()), defs, faces: HashMap::new() }
+            Measurer {
+                fonts: Fonts::new(TextOptions::default(), defs.clone()),
+                defs,
+                faces: HashMap::new(),
+            }
         });
         if !ms.faces.contains_key(&path) {
             let name = path.display().to_string();
             #[cfg(target_arch = "wasm32")]
-            let font_bytes = rustudio_core::assets::read_studio_file(&name).map(|b| b.as_ref().clone());
+            let font_bytes =
+                rustudio_core::assets::read_studio_file(&name).map(|b| b.as_ref().clone());
             #[cfg(not(target_arch = "wasm32"))]
             let font_bytes = std::fs::read(&path).ok();
             if let Some(bytes) = font_bytes {
-                ms.defs.font_data.insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
-                ms.defs.families.insert(FontFamily::Name(name.clone().into()), vec![name.clone()]);
+                ms.defs
+                    .font_data
+                    .insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
+                ms.defs
+                    .families
+                    .insert(FontFamily::Name(name.clone().into()), vec![name.clone()]);
                 ms.fonts = Fonts::new(TextOptions::default(), ms.defs.clone());
                 ms.fonts.set_measure_only(true);
                 let fam = FontFamily::Name(name.into());
-                let line = ms.fonts.with_pixels_per_point(1.0).row_height(&FontId::new(100.0, fam.clone())) / 100.0;
+                let line = ms
+                    .fonts
+                    .with_pixels_per_point(1.0)
+                    .row_height(&FontId::new(100.0, fam.clone()))
+                    / 100.0;
                 let em = rustudio_core::mech::GUI_FONT_EM_PER_TEXT_SIZE / line.max(0.5);
                 ms.faces.insert(path.clone(), (fam, em));
             }
@@ -160,7 +192,13 @@ pub fn text_size(text: &str, size: f32, family_json: &str, weight: u32, italic: 
     })
 }
 
-pub fn call(lua: &Lua, class: &str, name: &str, _this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    class: &str,
+    name: &str,
+    _this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     if class != "TextService" {
         return None;
     }
@@ -177,10 +215,20 @@ pub fn call(lua: &Lua, class: &str, name: &str, _this: Ref, args: &MultiValue) -
                 .filter(|e| e.enum_type == "Font")
                 .map(|e| e.name.to_string())
                 .ok_or_else(|| rt_err("Unable to cast value to Font"))?;
-            let frame = opt_ud::<rustudio_engine::ltypes::LVector2>(&argv(args, 4)).ok_or_else(|| rt_err("Unable to cast value to Vector2"))?;
+            let frame = opt_ud::<rustudio_engine::ltypes::LVector2>(&argv(args, 4))
+                .ok_or_else(|| rt_err("Unable to cast value to Vector2"))?;
             let (fam, w, it) = legacy(&font);
-            let s = text_size(&text, size, &format!("rbxasset://fonts/families/{fam}.json"), w, it, frame.0.x);
-            ret1(Value::UserData(lua.create_userdata(rustudio_engine::ltypes::LVector2(glam::Vec2::new(s[0], s[1])))?))
+            let s = text_size(
+                &text,
+                size,
+                &format!("rbxasset://fonts/families/{fam}.json"),
+                w,
+                it,
+                frame.0.x,
+            );
+            ret1(Value::UserData(lua.create_userdata(
+                rustudio_engine::ltypes::LVector2(glam::Vec2::new(s[0], s[1])),
+            )?))
         })(),
         "GetTextBoundsAsync" => (|| {
             let p = opt_inst(&argv(args, 1)).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
@@ -226,12 +274,22 @@ pub fn call(lua: &Lua, class: &str, name: &str, _this: Ref, args: &MultiValue) -
                             _ => 400,
                         }
                     };
-                    (fam, w, matches!(f.style, rbx_dom_weak::types::FontStyle::Italic))
+                    (
+                        fam,
+                        w,
+                        matches!(f.style, rbx_dom_weak::types::FontStyle::Italic),
+                    )
                 }
-                None => ("rbxasset://fonts/families/SourceSansPro.json".to_string(), 400, false),
+                None => (
+                    "rbxasset://fonts/families/SourceSansPro.json".to_string(),
+                    400,
+                    false,
+                ),
             };
             let s = text_size(&text, size, &fam, weight, italic, width);
-            ret1(Value::UserData(lua.create_userdata(rustudio_engine::ltypes::LVector2(glam::Vec2::new(s[0], s[1])))?))
+            ret1(Value::UserData(lua.create_userdata(
+                rustudio_engine::ltypes::LVector2(glam::Vec2::new(s[0], s[1])),
+            )?))
         })(),
         _ => return None,
     };
@@ -253,9 +311,21 @@ mod tests {
         let cases: &[(&str, f32, &str, f32, [f32; 2])] = &[
             ("Hello world", 14.0, "SourceSans", 1000.0, [57.0, 14.0]),
             ("Hello world", 18.0, "Gotham", 1000.0, [88.0, 18.0]),
-            ("The quick brown fox jumps", 24.0, "Arial", 1000.0, [258.0, 24.0]),
+            (
+                "The quick brown fox jumps",
+                24.0,
+                "Arial",
+                1000.0,
+                [258.0, 24.0],
+            ),
             ("WWW iii 000", 12.0, "Code", 1000.0, [66.0, 12.0]),
-            ("The quick brown fox jumps over the lazy dog", 16.0, "SourceSans", 100.0, [94.0, 48.0]),
+            (
+                "The quick brown fox jumps over the lazy dog",
+                16.0,
+                "SourceSans",
+                100.0,
+                [94.0, 48.0],
+            ),
             ("", 14.0, "SourceSans", 1000.0, [0.0, 14.0]),
             ("line1\nline2", 20.0, "SourceSansBold", 1000.0, [38.0, 40.0]),
             ("Builder", 15.0, "BuilderSans", 1000.0, [40.0, 15.0]),
@@ -264,7 +334,14 @@ mod tests {
         let mut bad = Vec::new();
         for (t, s, f, w, want) in cases {
             let (fam, wt, it) = legacy(f);
-            let got = text_size(t, *s, &format!("rbxasset://fonts/families/{fam}.json"), wt, it, *w);
+            let got = text_size(
+                t,
+                *s,
+                &format!("rbxasset://fonts/families/{fam}.json"),
+                wt,
+                it,
+                *w,
+            );
             println!("CAL {t:?} {s} {f}: {got:?} studio {want:?}");
             if got != *want {
                 bad.push(format!("{t:?} {s} {f}: {got:?} vs Studio {want:?}"));
@@ -276,10 +353,16 @@ mod tests {
     #[test]
     fn edit_mode_text_service_get_text_bounds_async_works_for_plugins() {
         let mut doc = rustudio_core::doc::Document::empty();
-        let ts = doc.dom.insert(doc.dom.root_ref(), rbx_dom_weak::InstanceBuilder::new("TextService"));
+        let ts = doc.dom.insert(
+            doc.dom.root_ref(),
+            rbx_dom_weak::InstanceBuilder::new("TextService"),
+        );
         let _ = ts;
         let rt = crate::studio_hooks::new_runtime().unwrap();
-        rt.enter(rustudio_engine::runtime::World::new(doc, rustudio_engine::runtime::RunMode::Edit));
+        rt.enter(rustudio_engine::runtime::World::new(
+            doc,
+            rustudio_engine::runtime::RunMode::Edit,
+        ));
         rt.bind_globals().unwrap();
         let (bx, by, sx, sy): (f64, f64, f64, f64) = rt
             .lua
@@ -300,7 +383,13 @@ mod tests {
             .eval()
             .unwrap();
         let _ = rt.leave();
-        assert!(bx > 20.0 && by >= 18.0, "Edit-mode GetTextBoundsAsync must return real bounds, got ({bx}, {by})");
-        assert!(sx > 20.0 && sy >= 18.0, "Edit-mode GetTextSize must return real bounds, got ({sx}, {sy})");
+        assert!(
+            bx > 20.0 && by >= 18.0,
+            "Edit-mode GetTextBoundsAsync must return real bounds, got ({bx}, {by})"
+        );
+        assert!(
+            sx > 20.0 && sy >= 18.0,
+            "Edit-mode GetTextSize must return real bounds, got ({sx}, {sy})"
+        );
     }
 }

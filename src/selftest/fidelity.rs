@@ -72,7 +72,14 @@ fn common(a: image::RgbImage, b: image::RgbImage) -> (image::RgbImage, image::Rg
     // Studio's device bar lies over the top of its view: the same rows go
     // from both (round 21; fidelity.py common()).
     let cb = (STUDIO_TOP_CROP as f32 * b.height() as f32 / a.height().max(1) as f32).round() as u32;
-    let a = crop_imm(&a, 0, STUDIO_TOP_CROP, a.width(), a.height() - STUDIO_TOP_CROP).to_image();
+    let a = crop_imm(
+        &a,
+        0,
+        STUDIO_TOP_CROP,
+        a.width(),
+        a.height() - STUDIO_TOP_CROP,
+    )
+    .to_image();
     let b = crop_imm(&b, 0, cb, b.width(), b.height().saturating_sub(cb)).to_image();
     let r = (a.width() as f32 / a.height() as f32).min(b.width() as f32 / b.height() as f32);
     let fit = |img: &image::RgbImage| {
@@ -108,7 +115,9 @@ fn empty_view(img: &image::RgbImage) -> (bool, f64, f64) {
     let std = (luma.iter().map(|l| (l - mean).powi(2)).sum::<f64>() / n).sqrt();
     let mut bins = std::collections::HashMap::new();
     for p in img.pixels() {
-        *bins.entry([p[0] / 16, p[1] / 16, p[2] / 16]).or_insert(0u64) += 1;
+        *bins
+            .entry([p[0] / 16, p[1] / 16, p[2] / 16])
+            .or_insert(0u64) += 1;
     }
     let top = bins.values().copied().max().unwrap_or(0) as f64 / n;
     (std < 6.0 || top > 0.9, std, top)
@@ -143,14 +152,26 @@ impl SelfTest {
             let _ = std::fs::write(dir.join(f), "");
         }
         let watch = |src: &str, from: &str| src.replace(from, &format!("local WATCH = {WATCH_S}"));
-        let _ = std::fs::write(dir.join("place-a-server.luau"), watch(SERVER_PROBE, "local WATCH = 60"));
-        let _ = std::fs::write(dir.join("place-a-client.luau"), watch(CLIENT_PROBE, "local WATCH = 25"));
+        let _ = std::fs::write(
+            dir.join("place-a-server.luau"),
+            watch(SERVER_PROBE, "local WATCH = 60"),
+        );
+        let _ = std::fs::write(
+            dir.join("place-a-client.luau"),
+            watch(CLIENT_PROBE, "local WATCH = 25"),
+        );
         let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("rustudio"));
         let mut cmd = Command::new(exe);
         cmd.arg(&place)
             .args(["--play", "--from-play", "--window", WINDOW])
             .args(["--shots", &format!("{SHOT_AT_S},{RUN_S}")])
-            .args(["--click", &format!("{},{}@{}", START_GAME_AT.0, START_GAME_AT.1, START_GAME_AT.2)])
+            .args([
+                "--click",
+                &format!(
+                    "{},{}@{}",
+                    START_GAME_AT.0, START_GAME_AT.1, START_GAME_AT.2
+                ),
+            ])
             .arg("--luau")
             .arg("server")
             .arg(format!("{}@14", dir.join("place-a-server.luau").display()))
@@ -160,7 +181,10 @@ impl SelfTest {
             // Walk in bursts across the window the character may spawn in
             // (round 27: the faster nav build moved the spawn from ~50 s to
             // ~27 s, before the old single W press).
-            .args(["--key", "W@30:2", "--key", "W@38:2", "--key", "W@46:2", "--key", "W@54:3", "--key", "W@62:2"]);
+            .args([
+                "--key", "W@30:2", "--key", "W@38:2", "--key", "W@46:2", "--key", "W@54:3",
+                "--key", "W@62:2",
+            ]);
         // Fire every second once the match may be up (the character spawns
         // 45–55 s in; a player downed before firing would leave the clip full).
         for t in 44..=(RUN_S as u32 - 4) {
@@ -196,7 +220,11 @@ impl SelfTest {
             self.fid_done(!failed, why);
             return false;
         }
-        let waited = self.fid.t0.map(|t| t.elapsed().as_secs_f32()).unwrap_or(0.0);
+        let waited = self
+            .fid
+            .t0
+            .map(|t| t.elapsed().as_secs_f32())
+            .unwrap_or(0.0);
         let status = match self.fid.child.as_mut().map(|c| c.try_wait()) {
             Some(Ok(Some(s))) => s,
             Some(Ok(None)) if waited < TIMEOUT_S => return false,
@@ -205,7 +233,10 @@ impl SelfTest {
                     let _ = c.kill();
                     let _ = c.wait();
                 }
-                self.fid_done(false, format!("the Place A playthrough didn't finish in {TIMEOUT_S} s"));
+                self.fid_done(
+                    false,
+                    format!("the Place A playthrough didn't finish in {TIMEOUT_S} s"),
+                );
                 return false;
             }
         };
@@ -243,7 +274,8 @@ impl SelfTest {
         let moved = f(&p, "moved");
         let (c0, c1) = (f(&p, "clipBefore"), f(&p, "clipAfter"));
         let shot_ok = c0 >= 0.0 && c1 >= 0.0 && c1 < c0;
-        let match_ok = started && enemies >= 1.0 && moved >= mech::PLACE_A_GATE_MIN_MOVE as f64 && shot_ok;
+        let match_ok =
+            started && enemies >= 1.0 && moved >= mech::PLACE_A_GATE_MIN_MOVE as f64 && shot_ok;
         let passed = exited_ok && errors.is_empty() && !empty && diff <= max_mae && match_ok;
         Ok((
             passed,

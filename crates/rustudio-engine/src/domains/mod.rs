@@ -57,7 +57,11 @@ pub(crate) fn spawn_io(job: impl FnOnce() + Send + 'static) {
     });
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
-        let workers = if cfg!(any(target_os = "ios", target_os = "android")) { 6 } else { 16 };
+        let workers = if cfg!(any(target_os = "ios", target_os = "android")) {
+            6
+        } else {
+            16
+        };
         for i in 0..workers {
             let _ = std::thread::Builder::new()
                 .name(format!("domain-io-{i}"))
@@ -84,20 +88,34 @@ pub(crate) fn spawn_io(job: impl FnOnce() + Send + 'static) {
 use mlua::{Lua, MultiValue, Value};
 use rbx_dom_weak::types::Ref;
 
-#[path = "pages.rs"] pub mod pages;
-#[path = "web_social.rs"] pub mod web_social;
-#[path = "avatar.rs"] pub mod avatar;
-#[path = "data.rs"] pub mod data;
-#[path = "anim.rs"] pub mod anim;
-#[path = "world.rs"] pub mod world;
-#[path = "geometry.rs"] pub mod geometry;
-#[path = "gui_input.rs"] pub mod gui_input;
-#[path = "style_wire.rs"] pub mod style_wire;
-#[path = "media.rs"] pub mod media;
-#[path = "services.rs"] pub mod services;
-#[path = "players_chat.rs"] pub mod players_chat;
-#[path = "assets_cloud.rs"] pub mod assets_cloud;
-#[path = "testing.rs"] pub mod testing;
+#[path = "anim.rs"]
+pub mod anim;
+#[path = "assets_cloud.rs"]
+pub mod assets_cloud;
+#[path = "avatar.rs"]
+pub mod avatar;
+#[path = "data.rs"]
+pub mod data;
+#[path = "geometry.rs"]
+pub mod geometry;
+#[path = "gui_input.rs"]
+pub mod gui_input;
+#[path = "media.rs"]
+pub mod media;
+#[path = "pages.rs"]
+pub mod pages;
+#[path = "players_chat.rs"]
+pub mod players_chat;
+#[path = "services.rs"]
+pub mod services;
+#[path = "style_wire.rs"]
+pub mod style_wire;
+#[path = "testing.rs"]
+pub mod testing;
+#[path = "web_social.rs"]
+pub mod web_social;
+#[path = "world.rs"]
+pub mod world;
 // The engine's side of Studio Settings (installed by src/studio_settings.rs).
 pub mod settings_host;
 
@@ -131,7 +149,10 @@ pub fn methods() -> impl Iterator<Item = &'static (&'static str, &'static str)> 
         assets_cloud::METHODS,
         testing::METHODS,
     ];
-    BUILT_IN.iter().copied().flatten()
+    BUILT_IN
+        .iter()
+        .copied()
+        .flatten()
         .chain(plugin_api::registered().into_iter().flat_map(|d| d.methods))
 }
 
@@ -151,8 +172,11 @@ pub fn lua_methods() -> impl Iterator<Item = &'static (&'static str, &'static st
         players_chat::LUA_METHODS,
         gui_input::LUA_METHODS,
     ];
-    built_in.into_iter().flatten()
-        .chain(plugin_api::registered().into_iter().flat_map(|d| d.lua_methods))
+    built_in.into_iter().flatten().chain(
+        plugin_api::registered()
+            .into_iter()
+            .flat_map(|d| d.lua_methods),
+    )
 }
 
 pub fn events() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
@@ -171,14 +195,16 @@ pub fn events() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
         assets_cloud::EVENTS,
         testing::EVENTS,
     ];
-    BUILT_IN.iter().copied().flatten()
+    BUILT_IN
+        .iter()
+        .copied()
+        .flatten()
         .chain(plugin_api::registered().into_iter().flat_map(|d| d.events))
 }
 
 pub fn event_exists(class: &str, name: &str) -> bool {
     events().any(|(e, b)| *e == name && rustudio_core::doc::is_a(class, b))
 }
-
 
 // ------------------------------------------------- per-member routing
 
@@ -222,7 +248,11 @@ fn prop_get_at(i: usize) -> Option<(&'static str, PropGet)> {
 /// from the engine's member_claims.rs; the registered domain's come from the
 /// Domain studio passes at registration (its claims are generated in studio,
 /// above the engine, as plugin_claims.rs).
-type ClaimTables = (&'static str, &'static [&'static str], &'static [(&'static str, &'static str)]);
+type ClaimTables = (
+    &'static str,
+    &'static [&'static str],
+    &'static [(&'static str, &'static str)],
+);
 
 fn prop_claim_tables(claimer: usize) -> ClaimTables {
     if claimer < PROP_GETS.len() {
@@ -256,8 +286,14 @@ fn call_claim_tables(claimer: usize) -> ClaimTables {
 
 /// runtime_ext's (or editable's) tables: the entry after the domains in
 /// member_claims.rs, which is the last one.
-fn ext_claim_tables() -> (&'static [&'static str], &'static [(&'static str, &'static str)]) {
-    (member_claims::CLAIMS[PROP_GETS.len()].1, member_claims::CLAIMS_PAIRS[PROP_GETS.len()].1)
+fn ext_claim_tables() -> (
+    &'static [&'static str],
+    &'static [(&'static str, &'static str)],
+) {
+    (
+        member_claims::CLAIMS[PROP_GETS.len()].1,
+        member_claims::CLAIMS_PAIRS[PROP_GETS.len()].1,
+    )
 }
 
 /// Every key any claim table names, bare or in a pair (the built-in
@@ -266,15 +302,39 @@ fn ext_claim_tables() -> (&'static [&'static str], &'static [(&'static str, &'st
 /// domain is registered.
 static CLAIM_KEYS: LazyLock<rustc_hash::FxHashSet<&'static str>> = LazyLock::new(|| {
     let mut keys = rustc_hash::FxHashSet::default();
-    for table in [member_claims::CLAIMS, member_claims::NEWINDEX_CLAIMS, member_claims::CALL_CLAIMS] {
+    for table in [
+        member_claims::CLAIMS,
+        member_claims::NEWINDEX_CLAIMS,
+        member_claims::CALL_CLAIMS,
+    ] {
         keys.extend(table.iter().flat_map(|(_, words)| words.iter().copied()));
     }
-    for table in [member_claims::CLAIMS_PAIRS, member_claims::NEWINDEX_CLAIMS_PAIRS, member_claims::CALL_CLAIMS_PAIRS] {
-        keys.extend(table.iter().flat_map(|(_, pairs)| pairs.iter().map(|(k, _)| *k)));
+    for table in [
+        member_claims::CLAIMS_PAIRS,
+        member_claims::NEWINDEX_CLAIMS_PAIRS,
+        member_claims::CALL_CLAIMS_PAIRS,
+    ] {
+        keys.extend(
+            table
+                .iter()
+                .flat_map(|(_, pairs)| pairs.iter().map(|(k, _)| *k)),
+        );
     }
     if let Some(d) = plugin_api::registered() {
-        keys.extend(d.claims.iter().chain(d.newindex_claims).chain(d.call_claims).copied());
-        keys.extend(d.claim_pairs.iter().chain(d.newindex_claim_pairs).chain(d.call_claim_pairs).map(|(k, _)| *k));
+        keys.extend(
+            d.claims
+                .iter()
+                .chain(d.newindex_claims)
+                .chain(d.call_claims)
+                .copied(),
+        );
+        keys.extend(
+            d.claim_pairs
+                .iter()
+                .chain(d.newindex_claim_pairs)
+                .chain(d.call_claim_pairs)
+                .map(|(k, _)| *k),
+        );
     }
     keys
 });
@@ -305,7 +365,8 @@ fn claimed(claimer: usize, class: &str, key: &str) -> bool {
 }
 
 fn is_class(name: &str) -> bool {
-    rustudio_core::doc::db().classes.contains_key(name) || rustudio_core::api::get().is_some_and(|a| a.classes.contains_key(name))
+    rustudio_core::doc::db().classes.contains_key(name)
+        || rustudio_core::api::get().is_some_and(|a| a.classes.contains_key(name))
 }
 
 /// Classes a domain answers any member of (its prop_get looks the key up
@@ -453,12 +514,24 @@ pub fn newindex_claims(class: &str, key: &str) -> u16 {
 /// Whether runtime_ext's newindex can take `class.key = v`.
 pub fn ext_newindex_claims(class: &str, key: &str) -> bool {
     let (_, words) = member_claims::NEWINDEX_CLAIMS[NEWINDEXES.len()];
-    claimed_in(words, member_claims::NEWINDEX_CLAIMS_PAIRS[NEWINDEXES.len()].1, class, key)
+    claimed_in(
+        words,
+        member_claims::NEWINDEX_CLAIMS_PAIRS[NEWINDEXES.len()].1,
+        class,
+        key,
+    )
 }
 
 /// `newindex` over the domains in `mask` only. (Check mode: over all of
 /// them, as before routes, reporting a skipped one that takes the write.)
-pub fn newindex_masked(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value, mask: u16) -> mlua::Result<bool> {
+pub fn newindex_masked(
+    lua: &Lua,
+    r: Ref,
+    class: &str,
+    key: &str,
+    value: &Value,
+    mask: u16,
+) -> mlua::Result<bool> {
     if route_check_on() {
         let mut i = 0;
         while let Some((name, f)) = newindex_at(i) {
@@ -492,25 +565,64 @@ type Call = fn(&Lua, &str, Ref, &MultiValue) -> Option<mlua::Result<MultiValue>>
 /// ([`call_at`]).
 static CALLS: [(&str, Call, &[(&str, &str)], &[(&str, &str)]); 13] = [
     ("pages", pages::call, pages::METHODS, pages::LUA_METHODS),
-    ("web_social", web_social::call, web_social::METHODS, web_social::LUA_METHODS),
+    (
+        "web_social",
+        web_social::call,
+        web_social::METHODS,
+        web_social::LUA_METHODS,
+    ),
     ("avatar", avatar::call, avatar::METHODS, avatar::LUA_METHODS),
     ("data", data::call, data::METHODS, &[]),
     ("anim", anim::call, anim::METHODS, anim::LUA_METHODS),
     ("world", world::call, world::METHODS, &[]),
-    ("geometry", geometry::call, geometry::METHODS, geometry::LUA_METHODS),
-    ("gui_input", gui_input::call, gui_input::METHODS, gui_input::LUA_METHODS),
+    (
+        "geometry",
+        geometry::call,
+        geometry::METHODS,
+        geometry::LUA_METHODS,
+    ),
+    (
+        "gui_input",
+        gui_input::call,
+        gui_input::METHODS,
+        gui_input::LUA_METHODS,
+    ),
     ("media", media::call, media::METHODS, &[]),
-    ("services", services::call, services::METHODS, services::LUA_METHODS),
-    ("players_chat", players_chat::call, players_chat::METHODS, players_chat::LUA_METHODS),
-    ("assets_cloud", assets_cloud::call, assets_cloud::METHODS, assets_cloud::LUA_METHODS),
+    (
+        "services",
+        services::call,
+        services::METHODS,
+        services::LUA_METHODS,
+    ),
+    (
+        "players_chat",
+        players_chat::call,
+        players_chat::METHODS,
+        players_chat::LUA_METHODS,
+    ),
+    (
+        "assets_cloud",
+        assets_cloud::call,
+        assets_cloud::METHODS,
+        assets_cloud::LUA_METHODS,
+    ),
     ("testing", testing::call, testing::METHODS, &[]),
 ];
 
 /// Entry `i` of the call chain (see [`prop_get_at`]).
-fn call_at(i: usize) -> Option<(&'static str, Call, &'static [(&'static str, &'static str)], &'static [(&'static str, &'static str)])> {
+fn call_at(
+    i: usize,
+) -> Option<(
+    &'static str,
+    Call,
+    &'static [(&'static str, &'static str)],
+    &'static [(&'static str, &'static str)],
+)> {
     match CALLS.get(i) {
         Some((name, f, methods, lua_methods)) => Some((name, *f, methods, lua_methods)),
-        None if i == CALLS.len() => plugin_api::registered().map(|d| (d.name, d.call, d.methods, d.lua_methods)),
+        None if i == CALLS.len() => {
+            plugin_api::registered().map(|d| (d.name, d.call, d.methods, d.lua_methods))
+        }
         None => None,
     }
 }
@@ -539,22 +651,29 @@ pub fn call_claims(class: &str, name: &str, core: bool, core_base: Option<&str>)
 /// declaring it, in table order. A route is worked out once per (class,
 /// member), but a client's first frames work out thousands, and scanning
 /// every table for each was ~0.1 s of a CoreScripts start (measured).
-static CALL_BASES: LazyLock<Vec<rustc_hash::FxHashMap<&'static str, Vec<&'static str>>>> = LazyLock::new(|| {
-    CALLS
-        .iter()
-        .map(|(_, _, methods, lua_methods)| {
-            let mut by_name = rustc_hash::FxHashMap::<&'static str, Vec<&'static str>>::default();
-            for (m, b) in methods.iter().chain(lua_methods.iter()) {
-                by_name.entry(*m).or_default().push(*b);
-            }
-            by_name
-        })
-        .collect()
-});
+static CALL_BASES: LazyLock<Vec<rustc_hash::FxHashMap<&'static str, Vec<&'static str>>>> =
+    LazyLock::new(|| {
+        CALLS
+            .iter()
+            .map(|(_, _, methods, lua_methods)| {
+                let mut by_name =
+                    rustc_hash::FxHashMap::<&'static str, Vec<&'static str>>::default();
+                for (m, b) in methods.iter().chain(lua_methods.iter()) {
+                    by_name.entry(*m).or_default().push(*b);
+                }
+                by_name
+            })
+            .collect()
+    });
 
 /// `call_claims`, and the domains left out only because a more derived
 /// core declaration shadows theirs (the check mode doesn't report those).
-pub fn call_claims_shadow(class: &str, name: &str, _core: bool, core_base: Option<&str>) -> (u16, u16) {
+pub fn call_claims_shadow(
+    class: &str,
+    name: &str,
+    _core: bool,
+    core_base: Option<&str>,
+) -> (u16, u16) {
     let mut bits = 0u16;
     let mut shadowed = 0u16;
     let mut i = 0;
@@ -566,7 +685,12 @@ pub fn call_claims_shadow(class: &str, name: &str, _core: bool, core_base: Optio
         let bases: &[&str] = match CALL_BASES.get(i) {
             Some(by_name) => by_name.get(name).map_or(&[], Vec::as_slice),
             None => {
-                registered = methods.iter().chain(lua_methods.iter()).filter(|(m, _)| *m == name).map(|(_, b)| *b).collect();
+                registered = methods
+                    .iter()
+                    .chain(lua_methods.iter())
+                    .filter(|(m, _)| *m == name)
+                    .map(|(_, b)| *b)
+                    .collect();
                 &registered
             }
         };
@@ -576,7 +700,11 @@ pub fn call_claims_shadow(class: &str, name: &str, _core: bool, core_base: Optio
                 return false;
             }
             let shown = core_base.is_none_or(|cb| {
-                *b == cb || !rustudio_core::doc::is_a(cb, b) || !DEFERS_TO_CORE.iter().any(|(dd, mm)| *dd == d && *mm == name)
+                *b == cb
+                    || !rustudio_core::doc::is_a(cb, b)
+                    || !DEFERS_TO_CORE
+                        .iter()
+                        .any(|(dd, mm)| *dd == d && *mm == name)
             });
             hidden |= !shown;
             shown
@@ -594,7 +722,13 @@ pub fn call_claims_shadow(class: &str, name: &str, _core: bool, core_base: Optio
 }
 
 /// `call` over the domains in `mask` only (see `call_claims`).
-pub fn call_masked(lua: &Lua, name: &str, this: Ref, args: &MultiValue, mask: u16) -> Option<mlua::Result<MultiValue>> {
+pub fn call_masked(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+    mask: u16,
+) -> Option<mlua::Result<MultiValue>> {
     call_masked_check(lua, name, this, args, mask, 0)
 }
 
@@ -633,12 +767,19 @@ pub fn call_masked_check(
 /// `RUSTUDIO_ROUTE_CHECK=1`: every read also asks the domains its route
 /// skipped, and reports any that answers (a member a claim missed).
 pub fn route_check_on() -> bool {
-    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("RUSTUDIO_ROUTE_CHECK").is_some());
+    static ON: LazyLock<bool> =
+        LazyLock::new(|| std::env::var_os("RUSTUDIO_ROUTE_CHECK").is_some());
     *ON
 }
 
 /// `prop_get` over the domains in `mask` only (see `claims`).
-pub fn prop_get_masked(lua: &Lua, r: Ref, class: &str, key: &str, mask: u16) -> mlua::Result<Option<Value>> {
+pub fn prop_get_masked(
+    lua: &Lua,
+    r: Ref,
+    class: &str,
+    key: &str,
+    mask: u16,
+) -> mlua::Result<Option<Value>> {
     if route_check_on() {
         let mut i = 0;
         while let Some((name, f)) = prop_get_at(i) {
@@ -662,8 +803,6 @@ pub fn prop_get_masked(lua: &Lua, r: Ref, class: &str, key: &str, mask: u16) -> 
     }
     Ok(None)
 }
-
-
 
 pub fn write_acts(class: &str, key: &str) -> bool {
     false

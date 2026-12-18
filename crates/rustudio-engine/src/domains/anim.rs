@@ -49,14 +49,14 @@ pub(super) fn stash_decoded_dom(id: u64, dom: rbx_dom_weak::WeakDom) {
 
 #[path = "anim_ik.rs"]
 mod anim_ik;
-#[path = "anim_types.rs"]
-pub mod anim_types;
-#[path = "anim_tween.rs"]
-pub mod anim_tween;
-#[path = "anim_tracks.rs"]
-pub mod anim_tracks;
 #[path = "anim_retarget.rs"]
 pub mod anim_retarget;
+#[path = "anim_tracks.rs"]
+pub mod anim_tracks;
+#[path = "anim_tween.rs"]
+pub mod anim_tween;
+#[path = "anim_types.rs"]
+pub mod anim_types;
 
 /// Native steps queued among the frame's RunService events
 /// (`Runtime::fire`), run at their place in the signal queue: Studio steps
@@ -104,7 +104,8 @@ pub fn run_hook(lua: &Lua, name: &str, args: &[Value]) {
     };
     if let Err(e) = r {
         if let Ok(mut w) = world(lua) {
-            w.output.push((rustudio_core::log::Level::Error, format!("{name}: {e}")));
+            w.output
+                .push((rustudio_core::log::Level::Error, format!("{name}: {e}")));
         }
     }
 }
@@ -277,9 +278,22 @@ struct AnimState {
 
 /// R15 body parts and HumanoidRootPart recognised by Humanoid:GetCanCollideOnDeath.
 const DEATH_BODY_PARTS: [&str; 16] = [
-    "Head", "UpperTorso", "LowerTorso", "LeftFoot", "LeftLowerLeg", "LeftUpperLeg", "RightFoot",
-    "RightLowerLeg", "RightUpperLeg", "LeftHand", "LeftLowerArm", "LeftUpperArm", "RightHand",
-    "RightLowerArm", "RightUpperArm", "HumanoidRootPart",
+    "Head",
+    "UpperTorso",
+    "LowerTorso",
+    "LeftFoot",
+    "LeftLowerLeg",
+    "LeftUpperLeg",
+    "RightFoot",
+    "RightLowerLeg",
+    "RightUpperLeg",
+    "LeftHand",
+    "LeftLowerArm",
+    "LeftUpperArm",
+    "RightHand",
+    "RightLowerArm",
+    "RightUpperArm",
+    "HumanoidRootPart",
 ];
 
 /// Humanoid:GetCanCollideOnDeath's answer when the Avatar Settings rules
@@ -299,13 +313,21 @@ fn can_collide_on_death(
     let r15 = matches!(d.prop(h, "RigType"), Some(Variant::Enum(e)) if e.to_u32() == 1);
     let model = d.dom.get_by_ref(h)?.parent();
     let p = d.dom.get_by_ref(part)?;
-    if !r15 || model.is_none() || p.parent() != model || !rustudio_core::doc::is_a(&p.class, "BasePart") {
+    if !r15
+        || model.is_none()
+        || p.parent() != model
+        || !rustudio_core::doc::is_a(&p.class, "BasePart")
+    {
         return None;
     }
     if !DEATH_BODY_PARTS.contains(&p.name.as_str()) {
         return None;
     }
-    let decided = if single { Some(collidable) } else { (!collidable).then_some(false) };
+    let decided = if single {
+        Some(collidable)
+    } else {
+        (!collidable).then_some(false)
+    };
     if p.name == "HumanoidRootPart" {
         return decided.map(|_| false);
     }
@@ -325,7 +347,12 @@ fn mine(class: &str, name: &str) -> bool {
         .any(|(m, b)| *m == name && rustudio_core::doc::is_a(class, b))
 }
 
-pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let class = world(lua).ok()?.d().class_of(this)?;
     if !mine(&class, name) {
         return None;
@@ -384,7 +411,11 @@ impl HumStore {
             self.ws_journal = d.journal_end();
             return;
         }
-        let marks = if same_ws { d.marks_since(self.ws_journal) } else { None };
+        let marks = if same_ws {
+            d.marks_since(self.ws_journal)
+        } else {
+            None
+        };
         self.ws_journal = d.journal_end();
         self.ws_ref = ws;
         self.ws_tree_rev = d.tree_revision;
@@ -406,11 +437,14 @@ impl HumStore {
                     // Walk newly attached subtree, skipping WorldModel branches.
                     let mut stack = vec![r];
                     while let Some(cur) = stack.pop() {
-                        let Some(inst) = d.dom.get_by_ref(cur) else { continue };
+                        let Some(inst) = d.dom.get_by_ref(cur) else {
+                            continue;
+                        };
                         if inst.class == "WorldModel" {
                             continue;
                         }
-                        if inst.class == "Humanoid" && hum_in_workspace(d, cur) && seen.insert(cur) {
+                        if inst.class == "Humanoid" && hum_in_workspace(d, cur) && seen.insert(cur)
+                        {
                             self.ws_hums.push(cur);
                         }
                         stack.extend(inst.children().iter().rev().copied());
@@ -422,7 +456,9 @@ impl HumStore {
         self.ws_hums.clear();
         let mut stack = vec![ws];
         while let Some(cur) = stack.pop() {
-            let Some(inst) = d.dom.get_by_ref(cur) else { continue };
+            let Some(inst) = d.dom.get_by_ref(cur) else {
+                continue;
+            };
             if inst.class == "WorldModel" {
                 continue;
             }
@@ -437,10 +473,20 @@ impl HumStore {
 /// Checks if `joint` connects `torso` and `head` inside `model` using direct
 /// property lookups (zero reflection overhead).
 #[inline]
-fn joint_connects_neck(d: &rustudio_core::doc::Document, joint: Ref, torso: Ref, head: Ref) -> bool {
-    let Some(desc) = d.dom.get_by_ref(joint) else { return false };
+fn joint_connects_neck(
+    d: &rustudio_core::doc::Document,
+    joint: Ref,
+    torso: Ref,
+    head: Ref,
+) -> bool {
+    let Some(desc) = d.dom.get_by_ref(joint) else {
+        return false;
+    };
     let cls = desc.class.as_str();
-    if matches!(desc.properties.get(&rustudio_core::ukey!("Enabled")), Some(Variant::Bool(false))) {
+    if matches!(
+        desc.properties.get(&rustudio_core::ukey!("Enabled")),
+        Some(Variant::Bool(false))
+    ) {
         return false;
     }
     let (p0, p1) = if rustudio_core::doc::is_a(cls, "JointInstance") || cls == "WeldConstraint" {
@@ -469,7 +515,10 @@ fn joint_connects_neck(d: &rustudio_core::doc::Document, joint: Ref, torso: Ref,
             Some(Variant::Ref(a)) if a.is_some() => rustudio_core::body::attachment_part(d, *a),
             _ => None,
         };
-        (ap(rustudio_core::ukey!("Attachment0")), ap(rustudio_core::ukey!("Attachment1")))
+        (
+            ap(rustudio_core::ukey!("Attachment0")),
+            ap(rustudio_core::ukey!("Attachment1")),
+        )
     } else {
         (None, None)
     };
@@ -487,8 +536,13 @@ pub fn find_neck_joint(
 ) -> Option<(Ref, Ref, Ref)> {
     let torso_name = if r15 { "UpperTorso" } else { "Torso" };
     if let Some((ct, ch, cj)) = cached {
-        let ok = d.dom.get_by_ref(ct).is_some_and(|i| i.parent() == model && i.name == torso_name)
-            && d.dom.get_by_ref(ch).is_some_and(|i| i.parent() == model && i.name == "Head")
+        let ok = d
+            .dom
+            .get_by_ref(ct)
+            .is_some_and(|i| i.parent() == model && i.name == torso_name)
+            && d.dom
+                .get_by_ref(ch)
+                .is_some_and(|i| i.parent() == model && i.name == "Head")
             && d.exists(cj)
             && d.is_ancestor(model, cj)
             && joint_connects_neck(d, cj, ct, ch);
@@ -500,10 +554,18 @@ pub fn find_neck_joint(
     let mut torso = None;
     let mut head = None;
     for &c in pinst.children() {
-        let Some(ci) = d.dom.get_by_ref(c) else { continue };
-        if torso.is_none() && ci.name == torso_name && rustudio_core::doc::is_a(ci.class.as_str(), "BasePart") {
+        let Some(ci) = d.dom.get_by_ref(c) else {
+            continue;
+        };
+        if torso.is_none()
+            && ci.name == torso_name
+            && rustudio_core::doc::is_a(ci.class.as_str(), "BasePart")
+        {
             torso = Some(c);
-        } else if head.is_none() && ci.name == "Head" && rustudio_core::doc::is_a(ci.class.as_str(), "BasePart") {
+        } else if head.is_none()
+            && ci.name == "Head"
+            && rustudio_core::doc::is_a(ci.class.as_str(), "BasePart")
+        {
             head = Some(c);
         }
         if torso.is_some() && head.is_some() {
@@ -564,11 +626,17 @@ pub fn forget_freed(lua: &Lua, freed: &[Ref]) {
 fn with_hums<R>(lua: &Lua, f: impl FnOnce(&mut HumStore) -> R) -> mlua::Result<R> {
     let doc_id = world(lua)?.d().id;
     if lua.app_data_ref::<HumStore>().is_none() {
-        lua.set_app_data(HumStore { doc_id, ..Default::default() });
+        lua.set_app_data(HumStore {
+            doc_id,
+            ..Default::default()
+        });
     }
     let mut st = lua.app_data_mut::<HumStore>().expect("HumStore");
     if st.doc_id != doc_id {
-        *st = HumStore { doc_id, ..Default::default() };
+        *st = HumStore {
+            doc_id,
+            ..Default::default()
+        };
     }
     Ok(f(&mut st))
 }
@@ -596,13 +664,17 @@ pub fn npc_died(lua: &Lua, hum: Ref) {
 }
 
 fn hum_in_workspace(d: &rustudio_core::doc::Document, hum: Ref) -> bool {
-    let Some(ws) = d.workspace() else { return false };
+    let Some(ws) = d.workspace() else {
+        return false;
+    };
     let mut cur = d.dom.get_by_ref(hum).map_or(Ref::none(), |i| i.parent());
     while cur.is_some() {
         if cur == ws {
             return true;
         }
-        let Some(inst) = d.dom.get_by_ref(cur) else { return false };
+        let Some(inst) = d.dom.get_by_ref(cur) else {
+            return false;
+        };
         if inst.class == "WorldModel" {
             return false;
         }
@@ -640,7 +712,12 @@ pub(crate) fn stop_walks_rooted_at(w: &mut crate::runtime::World, part: Ref) {
     if w.walking.is_empty() {
         return;
     }
-    let stopped: Vec<Ref> = w.walking.iter().copied().filter(|&h| hum_root(w.d(), h) == Some(part)).collect();
+    let stopped: Vec<Ref> = w
+        .walking
+        .iter()
+        .copied()
+        .filter(|&h| hum_root(w.d(), h) == Some(part))
+        .collect();
     for h in stopped {
         w.walking.remove(&h);
         w.requests.move_to.retain(|(x, _)| *x != h);
@@ -649,8 +726,13 @@ pub(crate) fn stop_walks_rooted_at(w: &mut crate::runtime::World, part: Ref) {
 }
 
 fn hum_root_free(d: &rustudio_core::doc::Document, root: Ref) -> bool {
-    let Some(rinst) = d.dom.get_by_ref(root) else { return true };
-    if matches!(rinst.properties.get(&rustudio_core::ukey!("Anchored")), Some(Variant::Bool(true))) {
+    let Some(rinst) = d.dom.get_by_ref(root) else {
+        return true;
+    };
+    if matches!(
+        rinst.properties.get(&rustudio_core::ukey!("Anchored")),
+        Some(Variant::Bool(true))
+    ) {
         return false;
     }
     let parent = rinst.parent();
@@ -676,10 +758,9 @@ fn hum_root_free(d: &rustudio_core::doc::Document, root: Ref) -> bool {
             };
             if p0 == Some(root) || p1 == Some(root) {
                 for pr in [p0, p1].into_iter().flatten() {
-                    if d.dom
-                        .get_by_ref(pr)
-                        .is_some_and(|pi| matches!(pi.properties.get(&anch_key), Some(Variant::Bool(true))))
-                    {
+                    if d.dom.get_by_ref(pr).is_some_and(|pi| {
+                        matches!(pi.properties.get(&anch_key), Some(Variant::Bool(true)))
+                    }) {
                         return false;
                     }
                 }
@@ -690,13 +771,17 @@ fn hum_root_free(d: &rustudio_core::doc::Document, root: Ref) -> bool {
 }
 
 fn hum_protected(d: &rustudio_core::doc::Document, hum: Ref) -> bool {
-    let Some(root) = hum_root(d, hum) else { return false };
+    let Some(root) = hum_root(d, hum) else {
+        return false;
+    };
     let ws = d.workspace();
     let mut cur = root;
     while cur.is_some() && Some(cur) != ws {
         if let Some(inst) = d.dom.get_by_ref(cur) {
             if inst.children().iter().any(|&c| {
-                d.dom.get_by_ref(c).is_some_and(|ci| ci.class == "ForceField")
+                d.dom
+                    .get_by_ref(c)
+                    .is_some_and(|ci| ci.class == "ForceField")
             }) {
                 return true;
             }
@@ -727,7 +812,10 @@ fn hum_max_health(d: &rustudio_core::doc::Document, hum: Ref) -> f32 {
 }
 
 fn hum_eval_on(d: &rustudio_core::doc::Document, hum: Ref) -> bool {
-    !matches!(d.prop(hum, "EvaluateStateMachine"), Some(Variant::Bool(false)))
+    !matches!(
+        d.prop(hum, "EvaluateStateMachine"),
+        Some(Variant::Bool(false))
+    )
 }
 
 fn hum_state_static(name: &str) -> &'static str {
@@ -752,7 +840,11 @@ fn hum_state_static(name: &str) -> &'static str {
     }
 }
 
-fn hum_state_arg(args: &MultiValue, at: usize, default: Option<&'static str>) -> mlua::Result<&'static str> {
+fn hum_state_arg(
+    args: &MultiValue,
+    at: usize,
+    default: Option<&'static str>,
+) -> mlua::Result<&'static str> {
     let v = arg_at(args, at);
     if matches!(v, Value::Nil) {
         return match default {
@@ -791,9 +883,11 @@ fn hum_state_arg(args: &MultiValue, at: usize, default: Option<&'static str>) ->
         }
         Value::String(s) => {
             let text = s.to_string_lossy();
-            Ok(crate::ltypes::LEnumItem::from_name("HumanoidStateType", &text)
-                .map(|e| hum_state_static(&e.name))
-                .unwrap_or("None"))
+            Ok(
+                crate::ltypes::LEnumItem::from_name("HumanoidStateType", &text)
+                    .map(|e| hum_state_static(&e.name))
+                    .unwrap_or("None"),
+            )
         }
         other => Err(rt_err(format!(
             "Unable to cast {} to HumanoidStateType",
@@ -844,7 +938,12 @@ fn hum_float_arg(lua: &Lua, args: &MultiValue, at: usize) -> mlua::Result<f32> {
     }
 }
 
-fn fire_hum_state_events(lua: &Lua, hum: Ref, from: &'static str, to: &'static str) -> mlua::Result<()> {
+fn fire_hum_state_events(
+    lua: &Lua,
+    hum: Ref,
+    from: &'static str,
+    to: &'static str,
+) -> mlua::Result<()> {
     let fire_one = |ev: &str, active: bool| -> mlua::Result<()> {
         let args = match ev {
             "Died" => vec![],
@@ -910,7 +1009,10 @@ fn step_humanoids(lua: &Lua, _dt: f64) -> mlua::Result<()> {
         let doc_id = d.id;
         let mut st = lua.app_data_mut::<HumStore>().expect("HumStore");
         if st.doc_id != doc_id {
-            *st = HumStore { doc_id, ..Default::default() };
+            *st = HumStore {
+                doc_id,
+                ..Default::default()
+            };
         }
         st.update_ws_hums(d);
         if st.ws_hums.is_empty() {
@@ -931,7 +1033,25 @@ fn step_humanoids(lua: &Lua, _dt: f64) -> mlua::Result<()> {
     }
     for h in hums {
         let cached_neck = with_hums(lua, |st| st.kept.get(&h).and_then(|k| k.neck_joint))?;
-        let (eval_on, root, health, jump_set, sit_set, ps_set, break_joints, requires_neck, found_neck, jump_ok, side, cur_state, dead_disabled, fall_disabled, jump_disabled, sit_disabled, ps_disabled) = {
+        let (
+            eval_on,
+            root,
+            health,
+            jump_set,
+            sit_set,
+            ps_set,
+            break_joints,
+            requires_neck,
+            found_neck,
+            jump_ok,
+            side,
+            cur_state,
+            dead_disabled,
+            fall_disabled,
+            jump_disabled,
+            sit_disabled,
+            ps_disabled,
+        ) = {
             let w = world(lua)?;
             let d = w.d();
             let eval_on = hum_eval_on(d, h);
@@ -941,19 +1061,45 @@ fn step_humanoids(lua: &Lua, _dt: f64) -> mlua::Result<()> {
             let root = hum_root(d, h);
             let health = hum_health(d, h);
             let props = d.dom.get_by_ref(h).map(|i| &i.properties);
-            let jump_set = matches!(props.and_then(|p| p.get(&rustudio_core::ukey!("Jump"))), Some(Variant::Bool(true)));
-            let sit_set = matches!(props.and_then(|p| p.get(&rustudio_core::ukey!("Sit"))), Some(Variant::Bool(true)));
-            let ps_set = matches!(props.and_then(|p| p.get(&rustudio_core::ukey!("PlatformStand"))), Some(Variant::Bool(true)));
-            let break_joints = !matches!(props.and_then(|p| p.get(&rustudio_core::ukey!("BreakJointsOnDeath"))), Some(Variant::Bool(false)));
-            let requires_neck = !matches!(props.and_then(|p| p.get(&rustudio_core::ukey!("RequiresNeck"))), Some(Variant::Bool(false)));
+            let jump_set = matches!(
+                props.and_then(|p| p.get(&rustudio_core::ukey!("Jump"))),
+                Some(Variant::Bool(true))
+            );
+            let sit_set = matches!(
+                props.and_then(|p| p.get(&rustudio_core::ukey!("Sit"))),
+                Some(Variant::Bool(true))
+            );
+            let ps_set = matches!(
+                props.and_then(|p| p.get(&rustudio_core::ukey!("PlatformStand"))),
+                Some(Variant::Bool(true))
+            );
+            let break_joints = !matches!(
+                props.and_then(|p| p.get(&rustudio_core::ukey!("BreakJointsOnDeath"))),
+                Some(Variant::Bool(false))
+            );
+            let requires_neck = !matches!(
+                props.and_then(|p| p.get(&rustudio_core::ukey!("RequiresNeck"))),
+                Some(Variant::Bool(false))
+            );
             let found_neck = if requires_neck && root.is_some() {
-                let parent = d.dom.get_by_ref(h).map(|i| i.parent()).unwrap_or(Ref::none());
-                let r15 = rustudio_render::scene::enum_u32(props.and_then(|p| p.get(&rustudio_core::ukey!("RigType"))).cloned()) == Some(1);
+                let parent = d
+                    .dom
+                    .get_by_ref(h)
+                    .map(|i| i.parent())
+                    .unwrap_or(Ref::none());
+                let r15 = rustudio_render::scene::enum_u32(
+                    props
+                        .and_then(|p| p.get(&rustudio_core::ukey!("RigType")))
+                        .cloned(),
+                ) == Some(1);
                 find_neck_joint(d, parent, r15, cached_neck)
             } else {
                 None
             };
-            let use_jp = !matches!(props.and_then(|p| p.get(&rustudio_core::ukey!("UseJumpPower"))), Some(Variant::Bool(false)));
+            let use_jp = !matches!(
+                props.and_then(|p| p.get(&rustudio_core::ukey!("UseJumpPower"))),
+                Some(Variant::Bool(false))
+            );
             let jp = match props.and_then(|p| p.get(&rustudio_core::ukey!("JumpPower"))) {
                 Some(Variant::Float32(v)) => *v,
                 _ => 50.0,
@@ -970,7 +1116,25 @@ fn step_humanoids(lua: &Lua, _dt: f64) -> mlua::Result<()> {
             let jump_dis = dis.is_some_and(|s| s.contains("Jumping"));
             let sit_dis = dis.is_some_and(|s| s.contains("Seated"));
             let ps_dis = dis.is_some_and(|s| s.contains("PlatformStanding"));
-            (eval_on, root, health, jump_set, sit_set, ps_set, break_joints, requires_neck, found_neck, jump_ok, w.side, cur, dead_dis, fall_dis, jump_dis, sit_dis, ps_dis)
+            (
+                eval_on,
+                root,
+                health,
+                jump_set,
+                sit_set,
+                ps_set,
+                break_joints,
+                requires_neck,
+                found_neck,
+                jump_ok,
+                w.side,
+                cur,
+                dead_dis,
+                fall_dis,
+                jump_dis,
+                sit_dis,
+                ps_dis,
+            )
         };
         let _ = eval_on;
         let has_neck = found_neck.is_some();
@@ -990,44 +1154,61 @@ fn step_humanoids(lua: &Lua, _dt: f64) -> mlua::Result<()> {
         let npc = side == Side::Server && free_now && (health > 0.0 || cur_state != "Dead") && {
             let w = world(lua)?;
             let d = w.d();
-            root.is_some_and(|r| d.dom.get_by_ref(r).is_some_and(|i| i.name == "HumanoidRootPart"))
-                && d.dom.get_by_ref(h).and_then(|i| d.class_of(i.parent())).is_some_and(|c| c == "Model")
+            root.is_some_and(|r| {
+                d.dom
+                    .get_by_ref(r)
+                    .is_some_and(|i| i.name == "HumanoidRootPart")
+            }) && d
+                .dom
+                .get_by_ref(h)
+                .and_then(|i| d.class_of(i.parent()))
+                .is_some_and(|c| c == "Model")
         };
-        let (fresh, owned, was_healthy, lived, lost_neck, asked, kept_state, server_dead) = with_hums(lua, |st| {
-            let k = st.kept.entry(h).or_insert_with(|| HumKept {
-                fresh: true,
-                was_in_ws: true,
-                state: Some("Running"),
-                ..Default::default()
-            });
-            if !k.was_in_ws {
-                k.fresh = true;
-                k.was_in_ws = true;
-                k.state = Some("Running");
-                k.owned = false;
-                k.neck = false;
-                k.neck_joint = None;
-            }
-            if free_now {
-                k.owned = true;
-            }
-            let lost_neck = k.neck && !has_neck && requires_neck;
-            k.neck = has_neck;
-            k.neck_joint = found_neck;
-            if root.is_some() && health > 0.0 {
-                k.lived = true;
-            }
-            let prev_healthy = k.healthy[1];
-            k.healthy = [prev_healthy, root.is_some() && health > 0.0];
-            let moves = k.owned && root.is_some();
-            let asked = k.asked.take().filter(|_| moves);
-            let fresh = if root.is_none() && k.fresh {
-                false
-            } else {
-                std::mem::take(&mut k.fresh)
-            };
-            (fresh, k.owned, prev_healthy, k.lived, lost_neck, asked, k.state, k.server_dead)
-        })?;
+        let (fresh, owned, was_healthy, lived, lost_neck, asked, kept_state, server_dead) =
+            with_hums(lua, |st| {
+                let k = st.kept.entry(h).or_insert_with(|| HumKept {
+                    fresh: true,
+                    was_in_ws: true,
+                    state: Some("Running"),
+                    ..Default::default()
+                });
+                if !k.was_in_ws {
+                    k.fresh = true;
+                    k.was_in_ws = true;
+                    k.state = Some("Running");
+                    k.owned = false;
+                    k.neck = false;
+                    k.neck_joint = None;
+                }
+                if free_now {
+                    k.owned = true;
+                }
+                let lost_neck = k.neck && !has_neck && requires_neck;
+                k.neck = has_neck;
+                k.neck_joint = found_neck;
+                if root.is_some() && health > 0.0 {
+                    k.lived = true;
+                }
+                let prev_healthy = k.healthy[1];
+                k.healthy = [prev_healthy, root.is_some() && health > 0.0];
+                let moves = k.owned && root.is_some();
+                let asked = k.asked.take().filter(|_| moves);
+                let fresh = if root.is_none() && k.fresh {
+                    false
+                } else {
+                    std::mem::take(&mut k.fresh)
+                };
+                (
+                    fresh,
+                    k.owned,
+                    prev_healthy,
+                    k.lived,
+                    lost_neck,
+                    asked,
+                    k.state,
+                    k.server_dead,
+                )
+            })?;
         // (its health history kept above, for a death this step takes over)
         if npc {
             continue;
@@ -1084,7 +1265,9 @@ fn step_humanoids(lua: &Lua, _dt: f64) -> mlua::Result<()> {
                         "PlatformStanding" => None,
                         _ if seat => Some("Seated"),
                         _ if stand => Some("PlatformStanding"),
-                        _ if !owned && cur_state == "Running" && !fall_disabled => Some("FallingDown"),
+                        _ if !owned && cur_state == "Running" && !fall_disabled => {
+                            Some("FallingDown")
+                        }
                         _ if !moves => None,
                         "GettingUp" | "Climbing" => Some("Running"),
                         "Jumping" => Some("Freefall"),
@@ -1099,7 +1282,12 @@ fn step_humanoids(lua: &Lua, _dt: f64) -> mlua::Result<()> {
         // with FallingDown off too; GetState read Running before. REE
         // humanoid_states "birth free", "birth, FallingDown off")
         // (a server's free rig is its NPC simulation's: play_npc.rs)
-        if next.is_none() && fresh && cur_state == "Running" && root.is_some() && (side == Side::Client || !owned) {
+        if next.is_none()
+            && fresh
+            && cur_state == "Running"
+            && root.is_some()
+            && (side == Side::Client || !owned)
+        {
             fire_hum_state_events(lua, h, "RunningNoPhysics", "Running")?;
         }
         if let Some(to) = next {
@@ -1197,7 +1385,18 @@ pub fn death_joint_order(d: &rustudio_core::doc::Document, model: Ref) -> Vec<Re
         .map(|i| i.referent())
         .collect();
     let mut lists: HashMap<Ref, Vec<Ref>> = super::world::part::with_graph(d, |g| {
-        parts.iter().map(|&p| (p, g.joints_of(p).into_iter().filter(|j| set.contains(j)).collect())).collect()
+        parts
+            .iter()
+            .map(|&p| {
+                (
+                    p,
+                    g.joints_of(p)
+                        .into_iter()
+                        .filter(|j| set.contains(j))
+                        .collect(),
+                )
+            })
+            .collect()
     });
     let ends = |j: Ref| {
         ["Part0", "Part1"].map(|k| match d.prop(j, k) {
@@ -1208,7 +1407,9 @@ pub fn death_joint_order(d: &rustudio_core::doc::Document, model: Ref) -> Vec<Re
     let mut order: Vec<Ref> = Vec::with_capacity(set.len());
     let mut taken: HashSet<Ref> = HashSet::new();
     for &part in &parts {
-        let Some(list) = lists.get(&part).cloned() else { continue };
+        let Some(list) = lists.get(&part).cloned() else {
+            continue;
+        };
         for j in list {
             if !taken.insert(j) {
                 continue;
@@ -1237,7 +1438,11 @@ pub fn left_workspace(lua: &Lua, old: Ref, new_parent: Ref, moved: &[Ref]) -> ml
             return Ok(());
         }
         let d = w.d();
-        let in_ws = |p: Ref| p.is_some() && d.workspace().is_some_and(|ws| p == ws || d.is_ancestor(ws, p));
+        let in_ws = |p: Ref| {
+            p.is_some()
+                && d.workspace()
+                    .is_some_and(|ws| p == ws || d.is_ancestor(ws, p))
+        };
         if in_ws(new_parent) && !in_ws(old) {
             // (coming into the Workspace sets Jump false: REE
             // world/humanoid.rs; humanoid_jump "moves storage true,
@@ -1245,7 +1450,10 @@ pub fn left_workspace(lua: &Lua, old: Ref, new_parent: Ref, moved: &[Ref]) -> ml
             let jumping: Vec<Ref> = moved
                 .iter()
                 .copied()
-                .filter(|&h| d.class_of(h).is_some_and(|c| c == "Humanoid") && matches!(d.prop(h, "Jump"), Some(Variant::Bool(true))))
+                .filter(|&h| {
+                    d.class_of(h).is_some_and(|c| c == "Humanoid")
+                        && matches!(d.prop(h, "Jump"), Some(Variant::Bool(true)))
+                })
                 .collect();
             drop(w);
             for h in jumping {
@@ -1256,13 +1464,22 @@ pub fn left_workspace(lua: &Lua, old: Ref, new_parent: Ref, moved: &[Ref]) -> ml
         if in_ws(new_parent) || !in_ws(old) {
             return Ok(());
         }
-        let hums: Vec<Ref> = moved.iter().copied().filter(|&h| d.class_of(h).is_some_and(|c| c == "Humanoid")).collect();
+        let hums: Vec<Ref> = moved
+            .iter()
+            .copied()
+            .filter(|&h| d.class_of(h).is_some_and(|c| c == "Humanoid"))
+            .collect();
         if hums.is_empty() {
             return Ok(());
         }
         let kept = lua
             .app_data_ref::<HumStore>()
-            .map(|st| hums.iter().copied().filter(|h| st.kept.contains_key(h)).collect())
+            .map(|st| {
+                hums.iter()
+                    .copied()
+                    .filter(|h| st.kept.contains_key(h))
+                    .collect()
+            })
             .unwrap_or_default();
         if w.side == Side::Server {
             w.hums_left.extend(hums);
@@ -1289,12 +1506,26 @@ pub fn reset_cloned_humanoid(inst: &mut rbx_dom_weak::Instance) {
     if inst.class != "Humanoid" {
         return;
     }
-    for k in ["WalkToPoint", "WalkToPart", "PlatformStand", "Sit", "Jump", "CameraOffset", "TargetPoint"] {
+    for k in [
+        "WalkToPoint",
+        "WalkToPart",
+        "PlatformStand",
+        "Sit",
+        "Jump",
+        "CameraOffset",
+        "TargetPoint",
+    ] {
         inst.properties.remove(&rbx_dom_weak::ustr(k));
     }
 }
 
-fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) -> mlua::Result<MultiValue> {
+fn call_inner(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    class: &str,
+    args: &MultiValue,
+) -> mlua::Result<MultiValue> {
     match name {
         "GetState" => {
             let state_name = {
@@ -1302,7 +1533,12 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
                 let d = w.d();
                 if !hum_eval_on(d, this) {
                     drop(w);
-                    with_hums(lua, |st| st.kept.get(&this).and_then(|k| k.unevaluated).unwrap_or("FallingDown"))?
+                    with_hums(lua, |st| {
+                        st.kept
+                            .get(&this)
+                            .and_then(|k| k.unevaluated)
+                            .unwrap_or("FallingDown")
+                    })?
                 } else if !hum_in_workspace(d, this) {
                     drop(w);
                     forget_world_state(lua, this)?;
@@ -1321,7 +1557,9 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
                 }
             };
             match crate::ltypes::LEnumItem::from_name("HumanoidStateType", state_name) {
-                Some(item) => Ok(MultiValue::from_iter([crate::ltypes::enum_value(lua, item)?])),
+                Some(item) => Ok(MultiValue::from_iter([crate::ltypes::enum_value(
+                    lua, item,
+                )?])),
                 None => Ok(MultiValue::from_iter([Value::Nil])),
             }
         }
@@ -1348,13 +1586,19 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
             if !in_ws {
                 return Ok(MultiValue::new());
             }
-            world(lua)?.requests.change_state.push((this, to.to_string()));
+            world(lua)?
+                .requests
+                .change_state
+                .push((this, to.to_string()));
             with_hums(lua, |st| {
-                st.kept.entry(this).or_insert_with(|| HumKept {
-                    fresh: true,
-                    was_in_ws: true,
-                    ..Default::default()
-                }).asked = Some(to);
+                st.kept
+                    .entry(this)
+                    .or_insert_with(|| HumKept {
+                        fresh: true,
+                        was_in_ws: true,
+                        ..Default::default()
+                    })
+                    .asked = Some(to);
             })?;
             Ok(MultiValue::new())
         }
@@ -1370,7 +1614,11 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
             };
             if !protected {
                 let hurt = old_h - amount;
-                let changed = if hurt.is_nan() && old_h.is_nan() { false } else { hurt != old_h };
+                let changed = if hurt.is_nan() && old_h.is_nan() {
+                    false
+                } else {
+                    hurt != old_h
+                };
                 if changed {
                     store_prop(lua, this, "Health", Variant::Float32(hurt))?;
                     world(lua)?.fire(this, "HealthChanged", vec![Value::Number(f64::from(hurt))]);
@@ -1408,12 +1656,17 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
                 let w = world(lua)?;
                 let d = w.d();
                 let bp = part_ref.filter(|&r| {
-                    d.class_of(r).is_some_and(|c| rustudio_core::doc::is_a(c.as_str(), "BasePart"))
+                    d.class_of(r)
+                        .is_some_and(|c| rustudio_core::doc::is_a(c.as_str(), "BasePart"))
                 });
                 let loc = match bp.and_then(|r| rustudio_render::scene::xform_of(d, r)) {
                     Some(xf) => {
                         let off = point - xf.pos;
-                        Vec3::new(xf.rot.x_axis.dot(off), xf.rot.y_axis.dot(off), xf.rot.z_axis.dot(off))
+                        Vec3::new(
+                            xf.rot.x_axis.dot(off),
+                            xf.rot.y_axis.dot(off),
+                            xf.rot.z_axis.dot(off),
+                        )
                     }
                     None => point,
                 };
@@ -1424,9 +1677,15 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
                 _ => None,
             };
             if prev_part != base_part {
-                store_prop(lua, this, "WalkToPart", Variant::Ref(base_part.unwrap_or(Ref::none())))?;
+                store_prop(
+                    lua,
+                    this,
+                    "WalkToPart",
+                    Variant::Ref(base_part.unwrap_or(Ref::none())),
+                )?;
             }
-            let prev_pt = rustudio_render::scene::vec3_of(world(lua)?.d().prop(this, "WalkToPoint"));
+            let prev_pt =
+                rustudio_render::scene::vec3_of(world(lua)?.d().prop(this, "WalkToPoint"));
             store_prop(
                 lua,
                 this,
@@ -1436,7 +1695,9 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
             if prev_pt == Some(local) {
                 notify_prop_in(lua, this, "WalkToPoint");
             }
-            let prev_md = rustudio_render::scene::vec3_of(world(lua)?.d().prop(this, "MoveDirection")).unwrap_or(Vec3::ZERO);
+            let prev_md =
+                rustudio_render::scene::vec3_of(world(lua)?.d().prop(this, "MoveDirection"))
+                    .unwrap_or(Vec3::ZERO);
             if prev_md != Vec3::ZERO {
                 store_prop(
                     lua,
@@ -1465,9 +1726,13 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
                     } else {
                         set.insert(state_name.to_string());
                     }
-                    w.requests.state_enabled.push((this, state_name.to_string(), on));
+                    w.requests
+                        .state_enabled
+                        .push((this, state_name.to_string(), on));
                 }
-                if let Some(e) = crate::ltypes::LEnumItem::from_name("HumanoidStateType", state_name) {
+                if let Some(e) =
+                    crate::ltypes::LEnumItem::from_name("HumanoidStateType", state_name)
+                {
                     let item = crate::ltypes::enum_value(lua, e)?;
                     world(lua)?.fire(this, "StateEnabledChanged", vec![item, Value::Boolean(on)]);
                 }
@@ -1529,16 +1794,21 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) 
             apply_joint_velocities(lua, &arg_at(args, 1))?;
             Ok(MultiValue::new())
         }
-        "GetChainCount" | "GetChainLength" | "GetNodeLocalCFrame" | "GetNodeWorldCFrame"
-        | "GetRawFinalTarget" | "GetSmoothedFinalTarget" => {
+        "GetChainCount"
+        | "GetChainLength"
+        | "GetNodeLocalCFrame"
+        | "GetNodeWorldCFrame"
+        | "GetRawFinalTarget"
+        | "GetSmoothedFinalTarget" => {
             let index = match arg_at(args, 1) {
                 Value::Number(n) => n as i64,
                 Value::Integer(n) => n as i64,
                 Value::String(ref s) => {
                     let txt = s.to_string_lossy();
-                    txt.trim().parse::<f64>().map(|n| n as i64).map_err(|_| {
-                        rt_err("Unable to cast string to int")
-                    })?
+                    txt.trim()
+                        .parse::<f64>()
+                        .map(|n| n as i64)
+                        .map_err(|_| rt_err("Unable to cast string to int"))?
                 }
                 Value::Nil if !name.starts_with("GetNode") => 0,
                 Value::Nil => return Err(rt_err("Argument 1 missing or nil")),
@@ -1571,7 +1841,9 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
     match (class, key) {
         ("Animator", "EvaluationThrottled") => return Ok(Some(Value::Boolean(false))),
         ("Animator", "RootMotionWeight") => {
-            return Ok(Some(Value::Number(anim_tracks::root_motion(lua, r).1 as f64)));
+            return Ok(Some(Value::Number(
+                anim_tracks::root_motion(lua, r).1 as f64,
+            )));
         }
         // Set when ApplyAvatarRulesAsync makes the single avatar collider,
         // cleared when rules without it remove it.
@@ -1591,10 +1863,17 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
             let derived = {
                 let w = world(lua)?;
                 let d = w.d();
-                let has_att = matches!(d.prop(r, "Attachment0"), Some(Variant::Ref(a)) if a.is_some());
-                if has_att { rustudio_core::body::joint_frames(d, r) } else { None }
+                let has_att =
+                    matches!(d.prop(r, "Attachment0"), Some(Variant::Ref(a)) if a.is_some());
+                if has_att {
+                    rustudio_core::body::joint_frames(d, r)
+                } else {
+                    None
+                }
             };
-            let Some((p0, p1, c0, c1)) = derived else { return Ok(None) };
+            let Some((p0, p1, c0, c1)) = derived else {
+                return Ok(None);
+            };
             return Ok(Some(match key {
                 "Part0" => inst_value(lua, p0)?,
                 "Part1" => inst_value(lua, p1)?,
@@ -1604,7 +1883,9 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
         }
         ("Motor6D", "ChildName" | "ParentName") => {
             let full = world(lua)?.full_name(r);
-            return Err(rt_err(format!("{key} is not a valid member of Motor6D \"{full}\"")));
+            return Err(rt_err(format!(
+                "{key} is not a valid member of Motor6D \"{full}\""
+            )));
         }
         (_, "Active") if rustudio_core::doc::is_a(class, "JointInstance") => {
             // (whether the joint is an edge of its assembly's tree: a Rotate,
@@ -1620,7 +1901,10 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
         }
         ("FloatCurve" | "MarkerCurve" | "RotationCurve", "Length")
         | ("ValueCurve", "Length" | "ValueType")
-        | ("KeyframeSequence" | "CurveAnimation" | "AnimationClip" | "AnimationGraphDefinition", "Length")
+        | (
+            "KeyframeSequence" | "CurveAnimation" | "AnimationClip" | "AnimationGraphDefinition",
+            "Length",
+        )
         | ("RTAnimationTracker", _)
         | ("AnimationStreamTrack", _) => {}
         _ => return Ok(None),
@@ -1649,7 +1933,13 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
             // and 0 before the first step" lives on)
             if clamped > 0.0 && clamped != old_h {
                 with_hums(lua, |st| {
-                    st.kept.entry(r).or_insert_with(|| HumKept { fresh: true, ..Default::default() }).lived = true;
+                    st.kept
+                        .entry(r)
+                        .or_insert_with(|| HumKept {
+                            fresh: true,
+                            ..Default::default()
+                        })
+                        .lived = true;
                 })?;
             }
             if clamped != old_h {
@@ -1725,11 +2015,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         world(lua)?.fire(target, &name, it.collect());
         Ok(())
     })?;
-    let setbin = lua.create_function(|lua, (inst, key, data): (Value, String, mlua::LuaString)| {
-        let r = opt_inst(&inst).ok_or_else(|| rt_err("setbin: Instance expected"))?;
-        let bytes: Vec<u8> = data.as_bytes().to_vec();
-        store_prop(lua, r, &key, Variant::BinaryString(bytes.into()))
-    })?;
+    let setbin =
+        lua.create_function(|lua, (inst, key, data): (Value, String, mlua::LuaString)| {
+            let r = opt_inst(&inst).ok_or_else(|| rt_err("setbin: Instance expected"))?;
+            let bytes: Vec<u8> = data.as_bytes().to_vec();
+            store_prop(lua, r, &key, Variant::BinaryString(bytes.into()))
+        })?;
     // An animation asset already downloaded (__rs_asset_ready said true),
     // decoded into a Model: the Animator loads clips itself, on either side,
     // not through InsertService (server-only, and it yields). The decode
@@ -1758,10 +2049,16 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     Some(doc) => Some(doc),
                     None => {
                         if !DECODES.with(|j| j.borrow().running(&key)) {
-                            let rustudio_core::assets::Fetch::Ready(bytes) = rustudio_core::assets::public_prefetch(id) else {
+                            let rustudio_core::assets::Fetch::Ready(bytes) =
+                                rustudio_core::assets::public_prefetch(id)
+                            else {
                                 return Ok((Value::Nil, false));
                             };
-                            DECODES.with(|j| j.borrow_mut().start(&key, move || rustudio_core::doc::Document::decode(&bytes).ok()));
+                            DECODES.with(|j| {
+                                j.borrow_mut().start(&key, move || {
+                                    rustudio_core::doc::Document::decode(&bytes).ok()
+                                })
+                            });
                         }
                         return Ok((Value::Nil, true));
                     }
@@ -1770,7 +2067,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let doc = match decoded {
                 Some(doc) => doc,
                 None => match rustudio_core::assets::public_prefetch(id) {
-                    rustudio_core::assets::Fetch::Ready(bytes) => rustudio_core::doc::Document::decode(&bytes).ok(),
+                    rustudio_core::assets::Fetch::Ready(bytes) => {
+                        rustudio_core::doc::Document::decode(&bytes).ok()
+                    }
                     _ => None,
                 },
             };
@@ -1806,7 +2105,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     lua.globals().set(
         "__rs_anim_joint_spec",
         lua.create_function(|lua, name: String| {
-            let Some(sp) = crate::rig::upgrade_spec(&name) else { return Ok(Value::Nil) };
+            let Some(sp) = crate::rig::upgrade_spec(&name) else {
+                return Ok(Value::Nil);
+            };
             let t = lua.create_table()?;
             t.set("UpperAngle", sp.upper)?;
             t.set("TwistLowerAngle", sp.twist.0)?;
@@ -1905,12 +2206,16 @@ fn step_motors(lua: &Lua, dt: f32) -> mlua::Result<()> {
         if w.side != Side::Server && w.has_peer {
             return Ok(());
         }
-        let Some(st) = lua.app_data_ref::<AnimState>() else { return Ok(()) };
+        let Some(st) = lua.app_data_ref::<AnimState>() else {
+            return Ok(());
+        };
         if st.motors.is_empty() {
             return Ok(());
         }
         let d = w.d();
-        let Some(ws) = d.workspace() else { return Ok(()) };
+        let Some(ws) = d.workspace() else {
+            return Ok(());
+        };
         let k_cur = rustudio_core::ukey!("CurrentAngle");
         let k_want = rustudio_core::ukey!("DesiredAngle");
         let k_vel = rustudio_core::ukey!("MaxVelocity");
@@ -1929,36 +2234,50 @@ fn step_motors(lua: &Lua, dt: f32) -> mlua::Result<()> {
         };
         let anchored = |p: Ref| {
             d.dom.get_by_ref(p).is_some_and(|i| {
-                i.class == "Terrain" || matches!(i.properties.get(&k_anch), Some(Variant::Bool(true)))
+                i.class == "Terrain"
+                    || matches!(i.properties.get(&k_anch), Some(Variant::Bool(true)))
             })
         };
-        let cf_key = |r: Ref, k: rbx_dom_weak::Ustr| match d.dom.get_by_ref(r).and_then(|i| i.properties.get(&k)) {
+        let cf_key = |r: Ref, k: rbx_dom_weak::Ustr| match d
+            .dom
+            .get_by_ref(r)
+            .and_then(|i| i.properties.get(&k))
+        {
             Some(Variant::CFrame(c)) => rustudio_core::math::Xform::from_cframe(c),
             _ => anim_ik::ident(),
         };
         for &m in &st.motors {
-            let Some(inst) = d.dom.get_by_ref(m) else { continue };
+            let Some(inst) = d.dom.get_by_ref(m) else {
+                continue;
+            };
             let cur = f_val(inst.properties.get(&k_cur));
             let want = f_val(inst.properties.get(&k_want));
             if (want - cur).abs() < 1e-7 {
                 continue;
             }
-            if matches!(inst.properties.get(&k_en), Some(Variant::Bool(false))) || !d.is_ancestor(ws, m) {
+            if matches!(inst.properties.get(&k_en), Some(Variant::Bool(false)))
+                || !d.is_ancestor(ws, m)
+            {
                 continue;
             }
             if inst.class == "Motor6D" {
                 if let Some(Variant::CFrame(c)) = inst.properties.get(&k_tr) {
                     let tr = rustudio_core::math::Xform::from_cframe(c);
-                    if tr.pos.length_squared() > 1e-10 || !tr.rot.abs_diff_eq(Mat3::IDENTITY, 1e-5) {
+                    if tr.pos.length_squared() > 1e-10 || !tr.rot.abs_diff_eq(Mat3::IDENTITY, 1e-5)
+                    {
                         continue;
                     }
                 }
             }
             let part = |k: rbx_dom_weak::Ustr| match inst.properties.get(&k) {
-                Some(Variant::Ref(p)) if p.is_some() && d.exists(*p) && d.is_ancestor(ws, *p) => Some(*p),
+                Some(Variant::Ref(p)) if p.is_some() && d.exists(*p) && d.is_ancestor(ws, *p) => {
+                    Some(*p)
+                }
                 _ => None,
             };
-            let (Some(p0), Some(p1)) = (part(k_p0), part(k_p1)) else { continue };
+            let (Some(p0), Some(p1)) = (part(k_p0), part(k_p1)) else {
+                continue;
+            };
             if p0 == p1 || (anchored(p0) && anchored(p1)) {
                 continue;
             }
@@ -1966,14 +2285,20 @@ fn step_motors(lua: &Lua, dt: f32) -> mlua::Result<()> {
             let stepv = vel * 60.0 * dt;
             let new = cur + (want - cur).clamp(-stepv, stepv);
             let place = if !anchored(p1) {
-                let rz = rustudio_core::math::Xform { pos: Vec3::ZERO, rot: Mat3::from_rotation_z(new) };
+                let rz = rustudio_core::math::Xform {
+                    pos: Vec3::ZERO,
+                    rot: Mat3::from_rotation_z(new),
+                };
                 let xf = anim_ik::mul(
                     &anim_ik::mul(&anim_ik::mul(&cf_key(p0, k_cf), &cf_key(m, k_c0)), &rz),
                     &cf_key(m, k_c1).inverse(),
                 );
                 Some((p1, xf))
             } else if !anchored(p0) {
-                let rz = rustudio_core::math::Xform { pos: Vec3::ZERO, rot: Mat3::from_rotation_z(-new) };
+                let rz = rustudio_core::math::Xform {
+                    pos: Vec3::ZERO,
+                    rot: Mat3::from_rotation_z(-new),
+                };
                 let xf = anim_ik::mul(
                     &anim_ik::mul(&anim_ik::mul(&cf_key(p1, k_cf), &cf_key(m, k_c1)), &rz),
                     &cf_key(m, k_c0).inverse(),
@@ -2068,10 +2393,18 @@ fn apply_joint_velocities(lua: &Lua, arg: &Value) -> mlua::Result<()> {
                 .get_by_ref(p1)
                 .map(|i| {
                     i.children().iter().any(|&c| {
-                        let Some(ci) = d.dom.get_by_ref(c) else { return false };
+                        let Some(ci) = d.dom.get_by_ref(c) else {
+                            return false;
+                        };
                         if !matches!(
                             ci.class.as_str(),
-                            "Motor6D" | "Weld" | "WeldConstraint" | "Motor" | "Snap" | "RigidConstraint" | "AnimationConstraint"
+                            "Motor6D"
+                                | "Weld"
+                                | "WeldConstraint"
+                                | "Motor"
+                                | "Snap"
+                                | "RigidConstraint"
+                                | "AnimationConstraint"
                         ) {
                             return false;
                         }
@@ -2079,7 +2412,13 @@ fn apply_joint_velocities(lua: &Lua, arg: &Value) -> mlua::Result<()> {
                             return false;
                         }
                         if let Some((a, b)) = rustudio_core::body::joint_parts(d, c) {
-                            let other = if a == p1 { b } else if b == p1 { a } else { return false };
+                            let other = if a == p1 {
+                                b
+                            } else if b == p1 {
+                                a
+                            } else {
+                                return false;
+                            };
                             matches!(d.prop(other, "Anchored"), Some(Variant::Bool(true)))
                         } else {
                             false
@@ -2109,9 +2448,11 @@ fn apply_joint_velocities(lua: &Lua, arg: &Value) -> mlua::Result<()> {
             let (axis, angle) = q.to_axis_angle();
             let w_rel = p0_xf.rot * (axis * (angle * inv_dt));
             let v0 = w.velocities.get(&p0).copied().unwrap_or(Vec3::ZERO);
-            let w0 = rustudio_physics::physics::live::with_stats(doc_id, |s| s.spin.get(&p0).map(|x| x.0))
-                .flatten()
-                .unwrap_or(Vec3::ZERO);
+            let w0 = rustudio_physics::physics::live::with_stats(doc_id, |s| {
+                s.spin.get(&p0).map(|x| x.0)
+            })
+            .flatten()
+            .unwrap_or(Vec3::ZERO);
             updates.push((p1, v0 + v_rel, w0 + w_rel, p1_pos));
         }
         doc_id
@@ -2161,9 +2502,9 @@ fn after(lua: &Lua, dt: f32) -> mlua::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use rustudio_core::doc::Document;
     use crate::runtime::{RunMode, Runtime, World};
     use rbx_dom_weak::InstanceBuilder;
+    use rustudio_core::doc::Document;
 
     /// Runs a server Script for up to `frames` frames (PreAnimation fired
     /// each one, as Play does) and checks it printed `anim-pass`.
@@ -2174,7 +2515,9 @@ mod tests {
     fn run_with(source: &str, frames: usize, setup: impl FnOnce(&mut Document)) {
         let mut d = Document::new_place();
         setup(&mut d);
-        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let parent = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s = d.dom.insert(
             parent,
             InstanceBuilder::new("Script")
@@ -2187,14 +2530,19 @@ mod tests {
         rt.run_script(s);
         let rs = {
             let w = rt.world_mut().unwrap();
-            w.d().find_child(w.d().dom.root_ref(), "RunService").unwrap()
+            w.d()
+                .find_child(w.d().dom.root_ref(), "RunService")
+                .unwrap()
         };
         for _ in 0..frames {
             rt.fire(rs, "PreAnimation", vec![mlua::Value::Number(1.0 / 60.0)]);
             rt.step(1.0 / 60.0);
         }
         let output = rt.leave().output;
-        assert!(output.iter().any(|(_, s)| s.contains("anim-pass")), "{output:?}");
+        assert!(
+            output.iter().any(|(_, s)| s.contains("anim-pass")),
+            "{output:?}"
+        );
     }
 
     /// Studio 0.750 (server Script in Play): MaxHealth = -1 and MaxHealth =
@@ -2203,7 +2551,8 @@ mod tests {
     /// Humanoid panicked in f32::clamp on the next Health write or TakeDamage.
     #[test]
     fn negative_or_nan_max_health_stores_zero() {
-        run(r#"
+        run(
+            r#"
 local function eq(a, b, what) assert(a == b, what .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end
 for _, bad in {-1, 0/0} do
     local h = Instance.new("Humanoid")
@@ -2223,7 +2572,9 @@ for _, bad in {-1, 0/0} do
     eq(r.MaxHealth, 0, "rooted MaxHealth")
 end
 print("anim-pass")
-"#, 1);
+"#,
+            1,
+        );
     }
 
     /// A place file can hold MaxHealth = -1 or NaN; writing 0 to a rooted
@@ -2244,12 +2595,21 @@ print("anim-pass")
             |d| {
                 let ws = d.workspace().unwrap();
                 for (name, bad) in [("Negative", -1.0f32), ("NaN", f32::NAN)] {
-                    let m = d.dom.insert(ws, InstanceBuilder::new("Model").with_name(name));
+                    let m = d
+                        .dom
+                        .insert(ws, InstanceBuilder::new("Model").with_name(name));
                     d.dom.insert(
                         m,
-                        InstanceBuilder::new("Part").with_name("HumanoidRootPart").with_property("Anchored", true),
+                        InstanceBuilder::new("Part")
+                            .with_name("HumanoidRootPart")
+                            .with_property("Anchored", true),
                     );
-                    d.dom.insert(m, InstanceBuilder::new("Humanoid").with_name("Humanoid").with_property("MaxHealth", bad));
+                    d.dom.insert(
+                        m,
+                        InstanceBuilder::new("Humanoid")
+                            .with_name("Humanoid")
+                            .with_property("MaxHealth", bad),
+                    );
                 }
             },
         );
@@ -2260,7 +2620,8 @@ print("anim-pass")
     /// Instance:Clone now (runtime.rs).
     #[test]
     fn humanoid_clone_resets_unsaved_properties() {
-        run(r#"
+        run(
+            r#"
 local h = Instance.new("Humanoid")
 h.Jump = true
 h.Sit = true
@@ -2271,7 +2632,9 @@ assert(c.Jump == false and c.Sit == false, "Jump / Sit copied")
 assert(c.WalkToPoint == Vector3.zero, "WalkToPoint copied: " .. tostring(c.WalkToPoint))
 assert(c.CameraOffset == Vector3.zero, "CameraOffset copied")
 print("anim-pass")
-"#, 1);
+"#,
+            1,
+        );
     }
 
     /// A Humanoid's state machine data goes with it once the collector
@@ -2298,8 +2661,16 @@ end
             .exec()
             .unwrap();
         rt.dispatch();
-        let kept = |rt: &Runtime| rt.lua.app_data_ref::<super::HumStore>().map_or(0, |s| s.kept.len());
-        assert_eq!(kept(&rt), 20, "the Health writes should have made state machine data");
+        let kept = |rt: &Runtime| {
+            rt.lua
+                .app_data_ref::<super::HumStore>()
+                .map_or(0, |s| s.kept.len())
+        };
+        assert_eq!(
+            kept(&rt),
+            20,
+            "the Health writes should have made state machine data"
+        );
         for _ in 0..100 {
             let _ = rt.lua.gc_collect();
             let _ = rt.lua.gc_collect();
@@ -2308,14 +2679,22 @@ end
                 break;
             }
         }
-        assert!(rt.world_mut().is_some_and(|w| w.orphans.is_empty()), "the destroyed models were not freed");
-        assert_eq!(kept(&rt), 0, "freed Humanoids still have state machine data");
+        assert!(
+            rt.world_mut().is_some_and(|w| w.orphans.is_empty()),
+            "the destroyed models were not freed"
+        );
+        assert_eq!(
+            kept(&rt),
+            0,
+            "freed Humanoids still have state machine data"
+        );
         rt.leave();
     }
 
     #[test]
     fn value_curve_keys_compare_by_content_without_aliasing() {
-        run(r#"
+        run(
+            r#"
 local curve = Instance.new("ValueCurve")
 local mode = Enum.KeyInterpolationMode.Linear
 local first, second = curve:GetKeyAtIndex(1), curve:GetKeyAtIndex(1)
@@ -2331,12 +2710,15 @@ assert(a ~= ValueCurveKey.new(3, a.Value, mode))
 assert(a ~= ValueCurveKey.new(2, a.Value, Enum.KeyInterpolationMode.Constant))
 assert(ValueCurveKey.new(1, 3) ~= ValueCurveKey.new(1, "3"))
 print("anim-pass")
-"#, 1);
+"#,
+            1,
+        );
     }
 
     #[test]
     fn float_curve_keys_as_studio() {
-        run(r#"
+        run(
+            r#"
 local function eq(a, b) assert(a == b, tostring(a) .. " ~= " .. tostring(b)) end
 local function near(a, b) assert(math.abs(a - b) < 1e-4, tostring(a) .. " ~= " .. tostring(b)) end
 local c = Instance.new("FloatCurve")
@@ -2374,7 +2756,9 @@ local a = e:GetAnglesAtTime(0.5); near(a[1], 0.5); eq(a[2], nil)
 local v = Instance.new("ValueCurve"); eq(v.ValueType, "nil"); eq(#v:InsertKeyValue(0, 1), 0)
 local cv = Instance.new("CompositeValueCurve"); eq(#cv:GetComponentCurves(), 0)
 print("anim-pass")
-"#, 1);
+"#,
+            1,
+        );
     }
 
     #[test]
@@ -2385,7 +2769,8 @@ print("anim-pass")
 
     #[test]
     fn disabled_duplicate_motor_never_steals_walk_channel() {
-        run(r#"
+        run(
+            r#"
 local model = Instance.new("Model", workspace)
 local animator = Instance.new("Animator", Instance.new("AnimationController", model))
 local root = Instance.new("Part", model); root.Name = "Torso"
@@ -2432,12 +2817,15 @@ task.wait(0.1)
 assert(math.abs(disabled.Transform.X - 0.75) < 0.02, tostring(disabled.Transform))
 assert(math.abs(r.Transform.X + 0.75) < 0.02, tostring(r.Transform))
 print("anim-pass")
-"#, 120);
+"#,
+            120,
+        );
     }
 
     #[test]
     fn replay_from_final_keyframe_is_not_stopped_by_old_playback() {
-        run_with(r#"
+        run_with(
+            r#"
 local model = Instance.new("Model", workspace)
 local animator = Instance.new("Animator", Instance.new("AnimationController", model))
 local root = Instance.new("Part", model); root.Name = "Root"
@@ -2466,15 +2854,18 @@ task.wait(0.55)
 assert(replays >= 3, "replays: " .. replays)
 assert(t.IsPlaying and stops == 0, "old playback stopped the new track")
 print("anim-pass")
-"#, 50, |d| {
-            let ws = d.workspace().unwrap();
-            for key in ["SignalBehavior", "SignalBehavior2"] {
-                d.dom.get_by_ref_mut(ws).unwrap().properties.insert(
-                    rbx_dom_weak::ustr(key),
-                    rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
-                );
-            }
-        });
+"#,
+            50,
+            |d| {
+                let ws = d.workspace().unwrap();
+                for key in ["SignalBehavior", "SignalBehavior2"] {
+                    d.dom.get_by_ref_mut(ws).unwrap().properties.insert(
+                        rbx_dom_weak::ustr(key),
+                        rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
+                    );
+                }
+            },
+        );
     }
 
     #[test]
@@ -2643,10 +3034,18 @@ animator:StepAnimations(0.25)
 assert(cycle.Length == 0)
 return "graph-pass"
 "#;
-        let chunk = rt.lua.load(code).set_name("=graph_probe").into_function().unwrap();
+        let chunk = rt
+            .lua
+            .load(code)
+            .set_name("=graph_probe")
+            .into_function()
+            .unwrap();
         let th = rt.lua.create_thread(chunk).unwrap();
         crate::runtime::security::set(&th, crate::runtime::security::PLUGIN_IDENT);
-        let defer = rt.lua.create_function(super::anim_tracks::defer_registered_clip).unwrap();
+        let defer = rt
+            .lua
+            .create_function(super::anim_tracks::defer_registered_clip)
+            .unwrap();
         let result = th.resume::<String>(defer);
         let output = rt.leave().output;
         assert_eq!(result.unwrap(), "graph-pass", "{output:?}");
@@ -2654,7 +3053,8 @@ return "graph-pass"
 
     #[test]
     fn curve_animation_from_script_keys_plays() {
-        run(r#"
+        run(
+            r#"
 local model = Instance.new("Model", workspace)
 local animator = Instance.new("Animator", Instance.new("AnimationController", model))
 local root = Instance.new("Part", model); root.Name = "Root"
@@ -2683,7 +3083,9 @@ assert(kfs.Length == 2 and #kfs:GetKeyframes() == 1)
 local p = Instance.new("Pose"); kf:AddPose(p); assert(#kf:GetPoses() == 1)
 kf:RemovePose(p); assert(p.Parent == nil)
 print("anim-pass")
-"#, 30);
+"#,
+            30,
+        );
     }
 
     /// Studio 0.747 (a playtest, the same clip on the character's Animator):
@@ -2692,7 +3094,8 @@ print("anim-pass")
     /// playing without Stopped / Ended, Loop on or off, and holds its pose.
     #[test]
     fn one_keyframe_clip_fades_in_and_holds_its_pose() {
-        run(r#"
+        run(
+            r#"
 local model = Instance.new("Model", workspace)
 local animator = Instance.new("Animator", Instance.new("AnimationController", model))
 local root = Instance.new("Part", model); root.Name = "Root"
@@ -2716,7 +3119,9 @@ assert(t.TimePosition > 0.3, t.TimePosition)
 assert(t.IsPlaying and not ended)
 assert(math.abs(motor.Transform.LookVector.Y - 1) < 1e-3, tostring(motor.Transform))
 print("anim-pass")
-"#, 60);
+"#,
+            60,
+        );
     }
 
     /// A scaled Model plays its animations scaled: each pose's offset is
@@ -2726,7 +3131,8 @@ print("anim-pass")
     /// rig is rooted under").
     #[test]
     fn a_scaled_model_scales_its_animation_offsets() {
-        run(r#"
+        run(
+            r#"
 local model = Instance.new("Model", workspace)
 local animator = Instance.new("Animator", Instance.new("AnimationController", model))
 local root = Instance.new("Part", model); root.Name = "Root"; root.Anchored = true
@@ -2748,12 +3154,15 @@ assert(math.abs(motor.Transform.X - 1) < 1e-3, tostring(motor.Transform))
 assert(math.abs(motor.Transform.LookVector.X + 1) < 1e-3, tostring(motor.Transform))
 assert(math.abs(bone.Transform.Y - 2) < 1e-3, tostring(bone.Transform))
 print("anim-pass")
-"#, 30);
+"#,
+            30,
+        );
     }
 
     #[test]
     fn graph_serialized_pin_order_survives_clone_and_edits() {
-        run_with(r#"
+        run_with(
+            r#"
 local nd = workspace.Saved
 local function order(node) return table.concat(node:GetOrderedInputPinNames(), ",") end
 assert(order(nd) == "Over,Base,Over", order(nd))
@@ -2772,33 +3181,47 @@ assert(#workspace.Boundary:GetOrderedInputPinNames() == 128)
 assert(order(workspace.Future) == "" and order(workspace.TooMany) == "")
 assert(order(workspace.LongName) == "A" and order(workspace.Truncated) == "")
 print("anim-pass")
-"#, 1, |d| {
-            let ws = d.workspace().unwrap();
-            let mut add = |name: &str, bytes: Vec<u8>| {
-                d.dom.insert(
-                    ws,
-                    InstanceBuilder::new("AnimationNodeDefinition")
-                        .with_name(name)
-                        .with_property("InputPinData", rbx_dom_weak::types::BinaryString::from(bytes)),
+"#,
+            1,
+            |d| {
+                let ws = d.workspace().unwrap();
+                let mut add = |name: &str, bytes: Vec<u8>| {
+                    d.dom.insert(
+                        ws,
+                        InstanceBuilder::new("AnimationNodeDefinition")
+                            .with_name(name)
+                            .with_property(
+                                "InputPinData",
+                                rbx_dom_weak::types::BinaryString::from(bytes),
+                            ),
+                    );
+                };
+                add(
+                    "Saved",
+                    b"\x01\0\0\0\x03\0\0\0\x04\0\0\0Over\x04\0\0\0Base\x04\0\0\0Over".to_vec(),
                 );
-            };
-            add("Saved", b"\x01\0\0\0\x03\0\0\0\x04\0\0\0Over\x04\0\0\0Base\x04\0\0\0Over".to_vec());
-            let mut full = vec![1, 0, 0, 0, 128, 0, 0, 0];
-            for _ in 0..128 {
-                full.extend(32u32.to_le_bytes());
-                full.extend([b'x'; 32]);
-            }
-            add("Boundary", full);
-            add("Future", b"\x02\0\0\0\x01\0\0\0\x01\0\0\0X".to_vec());
-            add("TooMany", b"\x01\0\0\0\x81\0\0\0\x01\0\0\0X".to_vec());
-            add("LongName", b"\x01\0\0\0\x02\0\0\0\x01\0\0\0A\x21\0\0\0abcdefghijklmnopqrstuvwxyz1234567".to_vec());
-            add("Truncated", b"\x01\0\0\0\x01\0\0\0\x04\0\0\0X".to_vec());
-        });
+                let mut full = vec![1, 0, 0, 0, 128, 0, 0, 0];
+                for _ in 0..128 {
+                    full.extend(32u32.to_le_bytes());
+                    full.extend([b'x'; 32]);
+                }
+                add("Boundary", full);
+                add("Future", b"\x02\0\0\0\x01\0\0\0\x01\0\0\0X".to_vec());
+                add("TooMany", b"\x01\0\0\0\x81\0\0\0\x01\0\0\0X".to_vec());
+                add(
+                    "LongName",
+                    b"\x01\0\0\0\x02\0\0\0\x01\0\0\0A\x21\0\0\0abcdefghijklmnopqrstuvwxyz1234567"
+                        .to_vec(),
+                );
+                add("Truncated", b"\x01\0\0\0\x01\0\0\0\x04\0\0\0X".to_vec());
+            },
+        );
     }
 
     #[test]
     fn humanoid_state_api_and_statuses() {
-        run(r#"
+        run(
+            r#"
 local h = Instance.new("Humanoid")
 local ev = {}
 h.StateEnabledChanged:Connect(function(s, on) table.insert(ev, s.Name .. tostring(on)) end)
@@ -2824,7 +3247,9 @@ assert(select(2, pcall(h.ApplyAvatarRulesAsync, h, Instance.new("AvatarRules")))
 local motor = Instance.new("Motor"); motor:SetDesiredAngle(1); assert(motor.DesiredAngle == 1)
 assert(motor.Active == false)
 print("anim-pass")
-"#, 5);
+"#,
+            5,
+        );
     }
 
     /// BuildRigFromAttachments with the joint upgrade on (Studio's default)
@@ -2832,7 +3257,8 @@ print("anim-pass")
     /// whose parts / frames read from the attachments; Disabled keeps Motor6Ds.
     #[test]
     fn upgraded_joints_build_and_animate() {
-        run(r#"
+        run(
+            r#"
 local function rig()
     local m = Instance.new("Model", workspace)
     local function part(name, y)
@@ -2878,7 +3304,9 @@ local j = new:FindFirstChild("RightShoulder")
 assert(j and j:IsA("AnimationConstraint") and j.Part0 == m.UpperTorso and new:FindFirstChild("RightShoulderBallSocket"))
 assert(h:ReplaceBodyPartR15(Enum.BodyPartR15.Head, Instance.new("Part")) == false)
 print("anim-pass")
-"#, 20);
+"#,
+            20,
+        );
         // StarterPlayer.AvatarJointUpgrade = Disabled keeps Motor6D rigs.
         let mut d = rustudio_core::doc::Document::new_place();
         let sp = d.find_child(d.dom.root_ref(), "StarterPlayer").unwrap();
@@ -2887,7 +3315,9 @@ print("anim-pass")
             rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
         );
         assert!(!crate::rig::joint_upgrade(&d));
-        assert!(crate::rig::joint_upgrade(&rustudio_core::doc::Document::new_place()));
+        assert!(crate::rig::joint_upgrade(
+            &rustudio_core::doc::Document::new_place()
+        ));
     }
 
     /// A RotationCurve as Studio 0.746 saved it (3 keys: Y 0, 1, 2 rad at
@@ -2899,7 +3329,8 @@ print("anim-pass")
             .step_by(2)
             .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
             .collect();
-        run_with(r#"
+        run_with(
+            r#"
 local clip = workspace.Clip
 local rc = clip.Root.Limb.Rotation
 local keys = rc:GetKeys()
@@ -2922,23 +3353,36 @@ assert(math.abs(ty - 0.5) < 0.01, ty)
 -- a script edit writes Studio's bytes back
 rc:InsertKey(RotationCurveKey.new(3, CFrame.Angles(0, 3, 0), Enum.KeyInterpolationMode.Linear))
 print("anim-pass")
-"#, 10, |d| {
-            let ws = d.workspace().unwrap();
-            let clip = d.dom.insert(ws, InstanceBuilder::new("CurveAnimation").with_name("Clip"));
-            let root = d.dom.insert(clip, InstanceBuilder::new("Folder").with_name("Root"));
-            let limb = d.dom.insert(root, InstanceBuilder::new("Folder").with_name("Limb"));
-            d.dom.insert(
-                limb,
-                InstanceBuilder::new("RotationCurve")
-                    .with_name("Rotation")
-                    .with_property("ValuesAndTimes", rbx_dom_weak::types::BinaryString::from(bytes)),
-            );
-        });
+"#,
+            10,
+            |d| {
+                let ws = d.workspace().unwrap();
+                let clip = d
+                    .dom
+                    .insert(ws, InstanceBuilder::new("CurveAnimation").with_name("Clip"));
+                let root = d
+                    .dom
+                    .insert(clip, InstanceBuilder::new("Folder").with_name("Root"));
+                let limb = d
+                    .dom
+                    .insert(root, InstanceBuilder::new("Folder").with_name("Limb"));
+                d.dom.insert(
+                    limb,
+                    InstanceBuilder::new("RotationCurve")
+                        .with_name("Rotation")
+                        .with_property(
+                            "ValuesAndTimes",
+                            rbx_dom_weak::types::BinaryString::from(bytes),
+                        ),
+                );
+            },
+        );
     }
 
     #[test]
     fn motor_steps_and_ik_reaches() {
-        run(r#"
+        run(
+            r#"
 local function near(a, b, e) assert(math.abs(a - b) < (e or 0.02), tostring(a) .. " ~= " .. tostring(b)) end
 local a = Instance.new("Part", workspace); a.Anchored = true; a.CFrame = CFrame.new(10, 10, 0)
 local b = Instance.new("Part", workspace); b.CFrame = CFrame.new(10, 10, 3)
@@ -2978,7 +3422,9 @@ tgt.CFrame = CFrame.new(0, 5, 0)
 task.wait(0.3)
 near(ik:GetNodeWorldCFrame(3).Position.Magnitude, 2 * 0.9913, 0.01)
 print("anim-pass")
-"#, 60);
+"#,
+            60,
+        );
     }
 
     #[test]
@@ -2989,11 +3435,19 @@ print("anim-pass")
         // and returns (didPlay, animTrack).
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        let char_ref = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Rig"));
+        let char_ref = d
+            .dom
+            .insert(ws, InstanceBuilder::new("Model").with_name("Rig"));
         let hum_ref = d.dom.insert(char_ref, InstanceBuilder::new("Humanoid"));
         let _anim_ref = d.dom.insert(hum_ref, InstanceBuilder::new("Animator"));
-        let animate_ref = d.dom.insert(char_ref, InstanceBuilder::new("LocalScript").with_name("Animate"));
-        let _bf_ref = d.dom.insert(animate_ref, InstanceBuilder::new("BindableFunction").with_name("PlayEmote"));
+        let animate_ref = d.dom.insert(
+            char_ref,
+            InstanceBuilder::new("LocalScript").with_name("Animate"),
+        );
+        let _bf_ref = d.dom.insert(
+            animate_ref,
+            InstanceBuilder::new("BindableFunction").with_name("PlayEmote"),
+        );
 
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
@@ -3050,7 +3504,13 @@ print("emote-by-id-pass")
             .set_name("CoreGui.RobloxGui.CoreScripts/EmotesTest")
             .into_function()
             .unwrap();
-        let spawn: mlua::Function = rt.lua.globals().get::<mlua::Table>("task").unwrap().get("spawn").unwrap();
+        let spawn: mlua::Function = rt
+            .lua
+            .globals()
+            .get::<mlua::Table>("task")
+            .unwrap()
+            .get("spawn")
+            .unwrap();
         spawn.call::<()>(f).unwrap();
         for _ in 0..5 {
             rt.step(1.0 / 60.0);
@@ -3073,7 +3533,8 @@ print("emote-by-id-pass")
     /// fallback; Default rules clear it again.
     #[test]
     fn avatar_collider_flags_follow_the_collision_rules() {
-        run(r#"
+        run(
+            r#"
 local m = Instance.new("Model")
 local function part(name) local p = Instance.new("Part", m); p.Name = name; return p end
 local root, head, torso, tool = part("HumanoidRootPart"), part("Head"), part("UpperTorso"), part("Sword")
@@ -3114,7 +3575,9 @@ h:ApplyAvatarRulesAsync(rules(Enum.AvatarSettingsCollisionMode.SingleCollider, t
 h.RigType = Enum.HumanoidRigType.R6
 assert(h:GetCanCollideOnDeath(head, false) == false and h:GetCanCollideOnDeath(root, true) == true)
 print("anim-pass")
-"#, 5);
+"#,
+            5,
+        );
     }
 
     #[test]
@@ -3305,10 +3768,15 @@ print("anim-pass")
             ws,
             InstanceBuilder::new("MeshPart")
                 .with_name("WrapTargetPart")
-                .with_property("MeshId", rbx_dom_weak::types::Variant::String(cage_uri.into()))
+                .with_property(
+                    "MeshId",
+                    rbx_dom_weak::types::Variant::String(cage_uri.into()),
+                )
                 .with_property(
                     "MeshContent",
-                    rbx_dom_weak::types::Variant::Content(rbx_dom_weak::types::Content::from(cage_uri.to_string())),
+                    rbx_dom_weak::types::Variant::Content(rbx_dom_weak::types::Content::from(
+                        cage_uri.to_string(),
+                    )),
                 ),
         );
         d.dom.insert(
@@ -3317,11 +3785,15 @@ print("anim-pass")
                 .with_name("WrapTarget")
                 .with_property(
                     "CageMeshContent",
-                    rbx_dom_weak::types::Variant::Content(rbx_dom_weak::types::Content::from(cage_uri.to_string())),
+                    rbx_dom_weak::types::Variant::Content(rbx_dom_weak::types::Content::from(
+                        cage_uri.to_string(),
+                    )),
                 ),
         );
 
-        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let parent = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s = d.dom.insert(
             parent,
             InstanceBuilder::new("Script").with_name("AnimDomain").with_property(
@@ -3378,7 +3850,9 @@ print("anim-pass")
         rt.run_script(s);
         let rs = {
             let w = rt.world_mut().unwrap();
-            w.d().find_child(w.d().dom.root_ref(), "RunService").unwrap()
+            w.d()
+                .find_child(w.d().dom.root_ref(), "RunService")
+                .unwrap()
         };
         let mut shown_before = None;
         for frame in 0..10 {
@@ -3396,12 +3870,26 @@ print("anim-pass")
             output.iter().any(|(_, m)| m.starts_with("anim-pass")),
             "{output:?}"
         );
-        assert!(shown_before.is_some(), "WrapDeformer should install shown mesh");
-        assert_ne!(shown_before, shown_after, "live cage edit must re-snapshot shown mesh");
-        let after_bytes = rustudio_core::assets::generated(shown_after.as_deref().unwrap()).expect("shown mesh bytes");
+        assert!(
+            shown_before.is_some(),
+            "WrapDeformer should install shown mesh"
+        );
+        assert_ne!(
+            shown_before, shown_after,
+            "live cage edit must re-snapshot shown mesh"
+        );
+        let after_bytes = rustudio_core::assets::generated(shown_after.as_deref().unwrap())
+            .expect("shown mesh bytes");
         let parsed = rustudio_core::mesh::parse(&after_bytes).expect("shown mesh parses");
-        let max_x = parsed.positions.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
-        assert!((max_x - 2.0).abs() < 0.05, "live cage edit should stretch vertex to x=2.0, got max_x={max_x}");
+        let max_x = parsed
+            .positions
+            .iter()
+            .map(|p| p.x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            (max_x - 2.0).abs() < 0.05,
+            "live cage edit should stretch vertex to x=2.0, got max_x={max_x}"
+        );
     }
 
     #[test]
@@ -3416,9 +3904,12 @@ print("anim-pass")
             let deadline = Instant::now() + Duration::from_secs(5);
             loop {
                 rt.step(1.0 / 60.0);
-                let done = rt.world_mut().unwrap().output.iter().any(|(level, msg)| {
-                    *level == Level::Error || msg.starts_with(marker)
-                });
+                let done = rt
+                    .world_mut()
+                    .unwrap()
+                    .output
+                    .iter()
+                    .any(|(level, msg)| *level == Level::Error || msg.starts_with(marker));
                 if done || Instant::now() >= deadline {
                     break;
                 }
@@ -3443,7 +3934,10 @@ print("anim-pass")
             InstanceBuilder::new("KeyframeSequence")
                 .with_name("Runni")
                 .with_property("Loop", rbx_dom_weak::types::Variant::Bool(true))
-                .with_property("Priority", rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)))
+                .with_property(
+                    "Priority",
+                    rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)),
+                )
                 .with_child(
                     InstanceBuilder::new("Keyframe")
                         .with_name("Start")
@@ -3454,10 +3948,12 @@ print("anim-pass")
                                 .with_property("Weight", rbx_dom_weak::types::Variant::Float32(1.0))
                                 .with_property(
                                     "CFrame",
-                                    rbx_dom_weak::types::Variant::CFrame(rbx_dom_weak::types::CFrame::new(
-                                        rbx_dom_weak::types::Vector3::new(0.0, 1.5, 0.0),
-                                        rbx_dom_weak::types::Matrix3::identity(),
-                                    )),
+                                    rbx_dom_weak::types::Variant::CFrame(
+                                        rbx_dom_weak::types::CFrame::new(
+                                            rbx_dom_weak::types::Vector3::new(0.0, 1.5, 0.0),
+                                            rbx_dom_weak::types::Matrix3::identity(),
+                                        ),
+                                    ),
                                 ),
                         ),
                 )
@@ -3471,10 +3967,12 @@ print("anim-pass")
                                 .with_property("Weight", rbx_dom_weak::types::Variant::Float32(1.0))
                                 .with_property(
                                     "CFrame",
-                                    rbx_dom_weak::types::Variant::CFrame(rbx_dom_weak::types::CFrame::new(
-                                        rbx_dom_weak::types::Vector3::new(0.0, 3.0, 0.0),
-                                        rbx_dom_weak::types::Matrix3::identity(),
-                                    )),
+                                    rbx_dom_weak::types::Variant::CFrame(
+                                        rbx_dom_weak::types::CFrame::new(
+                                            rbx_dom_weak::types::Vector3::new(0.0, 3.0, 0.0),
+                                            rbx_dom_weak::types::Matrix3::identity(),
+                                        ),
+                                    ),
                                 ),
                         ),
                 ),
@@ -3566,10 +4064,16 @@ assert(c2:IsA("KeyframeSequence") and #c2:GetKeyframes() == 2, "GetKeyframeSeque
 print("ksp-plugin-pass")
 "#
         );
-        let chunk = rt2.lua.load(&plugin_code).set_name("=ksp_plugin").into_function().unwrap();
+        let chunk = rt2
+            .lua
+            .load(&plugin_code)
+            .set_name("=ksp_plugin")
+            .into_function()
+            .unwrap();
         let th = rt2.lua.create_thread(chunk).unwrap();
         crate::runtime::security::set(&th, crate::runtime::security::PLUGIN_IDENT);
-        th.resume::<mlua::MultiValue>(()).expect("start plugin clip load");
+        th.resume::<mlua::MultiValue>(())
+            .expect("start plugin clip load");
         wait_for_clip(&rt2, "ksp-plugin-pass");
     }
 }

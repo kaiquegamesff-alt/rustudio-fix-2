@@ -65,7 +65,11 @@ pub fn preplace(class: &str, saved: Option<&Placement>, size: [f32; 2], at: Opti
     }
     float_panel_windows();
     let (size, at, workspace) = match saved {
-        Some(p) => ([p.size[0] as f32, p.size[1] as f32], Some([p.at[0] as f32, p.at[1] as f32]), p.workspace.clone()),
+        Some(p) => (
+            [p.size[0] as f32, p.size[1] as f32],
+            Some([p.at[0] as f32, p.at[1] as f32]),
+            p.workspace.clone(),
+        ),
         None => (size, at, String::new()),
     };
     let mut fields = vec![
@@ -90,21 +94,26 @@ fn seen_map() -> &'static Mutex<HashMap<String, (String, Placement)>> {
     static SEEN: OnceLock<Mutex<HashMap<String, (String, Placement)>>> = OnceLock::new();
     SEEN.get_or_init(|| {
         if active() {
-            let _ = std::thread::Builder::new().name("hyprland".into()).spawn(|| loop {
-                if let Some(map) = poll() {
-                    if let Ok(mut s) = seen_map().lock() {
-                        *s = map;
+            let _ = std::thread::Builder::new()
+                .name("hyprland".into())
+                .spawn(|| loop {
+                    if let Some(map) = poll() {
+                        if let Ok(mut s) = seen_map().lock() {
+                            *s = map;
+                        }
                     }
-                }
-                std::thread::sleep(Duration::from_secs(1));
-            });
+                    std::thread::sleep(Duration::from_secs(1));
+                });
         }
         Mutex::new(HashMap::new())
     })
 }
 
 fn poll() -> Option<HashMap<String, (String, Placement)>> {
-    let out = Command::new("hyprctl").args(["clients", "-j"]).output().ok()?;
+    let out = Command::new("hyprctl")
+        .args(["clients", "-j"])
+        .output()
+        .ok()?;
     parse_clients(&String::from_utf8_lossy(&out.stdout))
 }
 
@@ -121,12 +130,27 @@ fn parse_clients(json: &str) -> Option<HashMap<String, (String, Placement)>> {
             let a = c[k].as_array()?;
             Some([a.first()?.as_i64()? as i32, a.get(1)?.as_i64()? as i32])
         };
-        let (Some(at), Some(size), Some(addr)) = (pair("at"), pair("size"), c["address"].as_str()) else {
+        let (Some(at), Some(size), Some(addr)) = (pair("at"), pair("size"), c["address"].as_str())
+        else {
             continue;
         };
-        let workspace = c["workspace"]["name"].as_str().unwrap_or_default().to_string();
+        let workspace = c["workspace"]["name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
         let floating = c["floating"].as_bool().unwrap_or(false);
-        map.insert(class.to_string(), (addr.to_string(), Placement { floating, at, size, workspace }));
+        map.insert(
+            class.to_string(),
+            (
+                addr.to_string(),
+                Placement {
+                    floating,
+                    at,
+                    size,
+                    workspace,
+                },
+            ),
+        );
     }
     Some(map)
 }
@@ -145,18 +169,26 @@ pub fn restore(class: &str, p: &Placement) -> bool {
     if !active() {
         return true;
     }
-    let Some(addr) = seen_map().lock().ok().and_then(|s| s.get(class).map(|(a, _)| a.clone())) else {
+    let Some(addr) = seen_map()
+        .lock()
+        .ok()
+        .and_then(|s| s.get(class).map(|(a, _)| a.clone()))
+    else {
         return false;
     };
     let lua = dispatches(&addr, p).join(" ; ");
     let legacy = legacy_dispatches(&addr, p).join(" ; ");
-    let _ = std::thread::Builder::new().name("hyprland restore".into()).spawn(move || {
-        let out = Command::new("hyprctl").args(["--batch", &lua]).output();
-        // Before 0.55 dispatch took the old text form.
-        if out.map_or(true, |o| String::from_utf8_lossy(&o.stdout).contains("error")) {
-            let _ = Command::new("hyprctl").args(["--batch", &legacy]).output();
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("hyprland restore".into())
+        .spawn(move || {
+            let out = Command::new("hyprctl").args(["--batch", &lua]).output();
+            // Before 0.55 dispatch took the old text form.
+            if out.map_or(true, |o| {
+                String::from_utf8_lossy(&o.stdout).contains("error")
+            }) {
+                let _ = Command::new("hyprctl").args(["--batch", &legacy]).output();
+            }
+        });
     true
 }
 
@@ -166,14 +198,27 @@ fn dispatches(addr: &str, p: &Placement) -> Vec<String> {
     let w = format!("window = \"address:{addr}\"");
     let mut v = Vec::new();
     if !p.workspace.is_empty() {
-        v.push(format!("dispatch hl.dsp.window.move({{ workspace = {:?}, follow = false, {w} }})", p.workspace));
+        v.push(format!(
+            "dispatch hl.dsp.window.move({{ workspace = {:?}, follow = false, {w} }})",
+            p.workspace
+        ));
     }
     if p.floating {
-        v.push(format!("dispatch hl.dsp.window.float({{ action = \"enable\", {w} }})"));
-        v.push(format!("dispatch hl.dsp.window.resize({{ x = {}, y = {}, relative = false, {w} }})", p.size[0], p.size[1]));
-        v.push(format!("dispatch hl.dsp.window.move({{ x = {}, y = {}, relative = false, {w} }})", p.at[0], p.at[1]));
+        v.push(format!(
+            "dispatch hl.dsp.window.float({{ action = \"enable\", {w} }})"
+        ));
+        v.push(format!(
+            "dispatch hl.dsp.window.resize({{ x = {}, y = {}, relative = false, {w} }})",
+            p.size[0], p.size[1]
+        ));
+        v.push(format!(
+            "dispatch hl.dsp.window.move({{ x = {}, y = {}, relative = false, {w} }})",
+            p.at[0], p.at[1]
+        ));
     } else {
-        v.push(format!("dispatch hl.dsp.window.float({{ action = \"disable\", {w} }})"));
+        v.push(format!(
+            "dispatch hl.dsp.window.float({{ action = \"disable\", {w} }})"
+        ));
     }
     v
 }
@@ -183,12 +228,21 @@ fn legacy_dispatches(addr: &str, p: &Placement) -> Vec<String> {
     let a = format!("address:{addr}");
     let mut v = Vec::new();
     if !p.workspace.is_empty() {
-        v.push(format!("dispatch movetoworkspacesilent {},{a}", p.workspace));
+        v.push(format!(
+            "dispatch movetoworkspacesilent {},{a}",
+            p.workspace
+        ));
     }
     if p.floating {
         v.push(format!("dispatch setfloating {a}"));
-        v.push(format!("dispatch resizewindowpixel exact {} {},{a}", p.size[0], p.size[1]));
-        v.push(format!("dispatch movewindowpixel exact {} {},{a}", p.at[0], p.at[1]));
+        v.push(format!(
+            "dispatch resizewindowpixel exact {} {},{a}",
+            p.size[0], p.size[1]
+        ));
+        v.push(format!(
+            "dispatch movewindowpixel exact {} {},{a}",
+            p.at[0], p.at[1]
+        ));
     } else {
         v.push(format!("dispatch settiled {a}"));
     }
@@ -208,7 +262,15 @@ mod tests {
         let m = parse_clients(json).unwrap();
         assert_eq!(m.len(), 1, "only panel windows");
         let (addr, p) = &m["rustudio-panel-output"];
-        assert_eq!(p, &Placement { floating: true, at: [3767, 79], size: [537, 801], workspace: "2".into() });
+        assert_eq!(
+            p,
+            &Placement {
+                floating: true,
+                at: [3767, 79],
+                size: [537, 801],
+                workspace: "2".into()
+            }
+        );
         // The forms checked against Hyprland 0.56 by hand (hyprctl --batch).
         assert_eq!(
             dispatches(addr, p),
@@ -219,6 +281,9 @@ mod tests {
                 r#"dispatch hl.dsp.window.move({ x = 3767, y = 79, relative = false, window = "address:0x2" })"#,
             ]
         );
-        assert_eq!(legacy_dispatches(addr, p)[1], "dispatch setfloating address:0x2");
+        assert_eq!(
+            legacy_dispatches(addr, p)[1],
+            "dispatch setfloating address:0x2"
+        );
     }
 }

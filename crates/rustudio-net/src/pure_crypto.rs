@@ -41,8 +41,8 @@ use rustls::pki_types::{
     SignatureVerificationAlgorithm,
 };
 use rustls::quic::{
-    self as rustls_quic, Connection as RustlsQuicConn, HeaderProtectionKey as RustlsHpk,
-    KeyChange, PacketKey as RustlsPacketKey, Secrets, Suite, Version as QuicVersion,
+    self as rustls_quic, Connection as RustlsQuicConn, HeaderProtectionKey as RustlsHpk, KeyChange,
+    PacketKey as RustlsPacketKey, Secrets, Suite, Version as QuicVersion,
 };
 use rustls::sign::{Signer, SigningKey};
 use rustls::{
@@ -509,7 +509,9 @@ impl MessageDecrypter for PureTls13Crypter {
         let nonce = Nonce::new(&self.iv, seq).0;
         let aad = make_tls13_aad(total_len);
         let (body, tag_slice) = payload.split_at_mut(plain_len);
-        let tag: [u8; 16] = tag_slice.try_into().map_err(|_| RustlsError::DecryptError)?;
+        let tag: [u8; 16] = tag_slice
+            .try_into()
+            .map_err(|_| RustlsError::DecryptError)?;
         self.cipher
             .decrypt_in_place_detached(&nonce, &aad, body, &tag)?;
         payload.truncate(plain_len);
@@ -605,7 +607,9 @@ impl RustlsPacketKey for PureQuicPacketKey {
         }
         let plain_len = payload.len() - 16;
         let (body, tag_slice) = payload.split_at_mut(plain_len);
-        let tag: [u8; 16] = tag_slice.try_into().map_err(|_| RustlsError::DecryptError)?;
+        let tag: [u8; 16] = tag_slice
+            .try_into()
+            .map_err(|_| RustlsError::DecryptError)?;
         let nonce = Nonce::new(&self.iv, packet_number).0;
         self.cipher
             .decrypt_in_place_detached(&nonce, header, body, &tag)?;
@@ -624,7 +628,9 @@ impl RustlsPacketKey for PureQuicPacketKey {
         }
         let plain_len = payload.len() - 16;
         let (body, tag_slice) = payload.split_at_mut(plain_len);
-        let tag: [u8; 16] = tag_slice.try_into().map_err(|_| RustlsError::DecryptError)?;
+        let tag: [u8; 16] = tag_slice
+            .try_into()
+            .map_err(|_| RustlsError::DecryptError)?;
         let nonce = Nonce::for_path(path_id, &self.iv, packet_number).0;
         self.cipher
             .decrypt_in_place_detached(&nonce, header, body, &tag)?;
@@ -808,7 +814,11 @@ struct P256Kx {
 impl SupportedKxGroup for Secp256r1Group {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, RustlsError> {
         let secret = p256::ecdh::EphemeralSecret::random(&mut GetRandomRng);
-        let pub_key = secret.public_key().to_encoded_point(false).as_bytes().to_vec();
+        let pub_key = secret
+            .public_key()
+            .to_encoded_point(false)
+            .as_bytes()
+            .to_vec();
         Ok(Box::new(P256Kx { secret, pub_key }))
     }
 
@@ -845,7 +855,11 @@ struct P384Kx {
 impl SupportedKxGroup for Secp384r1Group {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, RustlsError> {
         let secret = p384::ecdh::EphemeralSecret::random(&mut GetRandomRng);
-        let pub_key = secret.public_key().to_encoded_point(false).as_bytes().to_vec();
+        let pub_key = secret
+            .public_key()
+            .to_encoded_point(false)
+            .as_bytes()
+            .to_vec();
         Ok(Box::new(P384Kx { secret, pub_key }))
     }
 
@@ -942,7 +956,8 @@ impl SignatureVerificationAlgorithm for PureVerifyAlg {
                 let sig = p256::ecdsa::DerSignature::from_bytes(signature)
                     .map_err(|_| InvalidSignature)?;
                 let digest = Sha384::digest(message);
-                vk.verify_prehash(&digest, &sig).map_err(|_| InvalidSignature)
+                vk.verify_prehash(&digest, &sig)
+                    .map_err(|_| InvalidSignature)
             }
             SigVerifyKind::EcdsaP384Sha256 => {
                 use p384::ecdsa::signature::hazmat::PrehashVerifier as _;
@@ -951,7 +966,8 @@ impl SignatureVerificationAlgorithm for PureVerifyAlg {
                 let sig = p384::ecdsa::DerSignature::from_bytes(signature)
                     .map_err(|_| InvalidSignature)?;
                 let digest = Sha256::digest(message);
-                vk.verify_prehash(&digest, &sig).map_err(|_| InvalidSignature)
+                vk.verify_prehash(&digest, &sig)
+                    .map_err(|_| InvalidSignature)
             }
             SigVerifyKind::EcdsaP384Sha384 => {
                 use p384::ecdsa::signature::DigestVerifier as _;
@@ -1097,9 +1113,18 @@ pub static SUPPORTED_SIG_ALGS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgori
         (SignatureScheme::RSA_PSS_SHA512, &[VERIFY_RSA_PSS_SHA512]),
         (SignatureScheme::RSA_PSS_SHA384, &[VERIFY_RSA_PSS_SHA384]),
         (SignatureScheme::RSA_PSS_SHA256, &[VERIFY_RSA_PSS_SHA256]),
-        (SignatureScheme::RSA_PKCS1_SHA512, &[VERIFY_RSA_PKCS1_SHA512]),
-        (SignatureScheme::RSA_PKCS1_SHA384, &[VERIFY_RSA_PKCS1_SHA384]),
-        (SignatureScheme::RSA_PKCS1_SHA256, &[VERIFY_RSA_PKCS1_SHA256]),
+        (
+            SignatureScheme::RSA_PKCS1_SHA512,
+            &[VERIFY_RSA_PKCS1_SHA512],
+        ),
+        (
+            SignatureScheme::RSA_PKCS1_SHA384,
+            &[VERIFY_RSA_PKCS1_SHA384],
+        ),
+        (
+            SignatureScheme::RSA_PKCS1_SHA256,
+            &[VERIFY_RSA_PKCS1_SHA256],
+        ),
     ],
 };
 
@@ -1894,18 +1919,16 @@ mod tests {
 
         for (pure_cs, ring_cs, _secret_len) in suites {
             let cid = [0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08];
-            let pure_keys = pure_cs
-                .tls13()
-                .unwrap()
-                .quic_suite()
-                .unwrap()
-                .keys(&cid, rustls::Side::Client, QuicVersion::V1);
-            let ring_keys = ring_cs
-                .tls13()
-                .unwrap()
-                .quic_suite()
-                .unwrap()
-                .keys(&cid, rustls::Side::Client, QuicVersion::V1);
+            let pure_keys = pure_cs.tls13().unwrap().quic_suite().unwrap().keys(
+                &cid,
+                rustls::Side::Client,
+                QuicVersion::V1,
+            );
+            let ring_keys = ring_cs.tls13().unwrap().quic_suite().unwrap().keys(
+                &cid,
+                rustls::Side::Client,
+                QuicVersion::V1,
+            );
             let (pure_pkt, pure_hpk) = (pure_keys.local.packet, pure_keys.local.header);
             let (ring_pkt, ring_hpk) = (ring_keys.local.packet, ring_keys.local.header);
 
@@ -1927,7 +1950,12 @@ mod tests {
             let ring_tag = ring_pkt.encrypt_in_place(pn, h, p).unwrap();
             ring_buf.extend_from_slice(ring_tag.as_ref());
 
-            assert_eq!(pure_buf, ring_buf, "AEAD mismatch for {:?}", pure_cs.suite());
+            assert_eq!(
+                pure_buf,
+                ring_buf,
+                "AEAD mismatch for {:?}",
+                pure_cs.suite()
+            );
 
             // Apply header protection with pure_hpk and unmask with ring_hpk.
             let sample = pure_buf[5..21].to_vec();
@@ -2102,11 +2130,9 @@ mod tests {
         server_cfg.transport_config(Arc::new(server_tc));
 
         // Client TLS 1.3 config using our pure-Rust CryptoProvider + PinnedCert + 0xff00 ext.
-        let client_tls = crate::transport::build_rbx_tls_config(
-            vec![cert_hash],
-            Arc::new(pure_provider()),
-        )
-        .unwrap();
+        let client_tls =
+            crate::transport::build_rbx_tls_config(vec![cert_hash], Arc::new(pure_provider()))
+                .unwrap();
         let client_crypto = Arc::new(PureQuicClientConfig::try_from(client_tls).unwrap());
         let mut client_cfg = quinn_proto::ClientConfig::new(client_crypto);
         client_cfg.transport_config(Arc::new(crate::transport::build_transport_config()));
@@ -2147,9 +2173,8 @@ mod tests {
                 if let Some(ev) = server_ep.handle(now, client_addr, None, t.ecn, dgram, &mut buf) {
                     match ev {
                         quinn_proto::DatagramEvent::NewConnection(incoming) => {
-                            let (ch, conn) = server_ep
-                                .accept(incoming, now, &mut buf, None)
-                                .unwrap();
+                            let (ch, conn) =
+                                server_ep.accept(incoming, now, &mut buf, None).unwrap();
                             server_conn = Some((ch, conn));
                         }
                         quinn_proto::DatagramEvent::ConnectionEvent(_, ce) => {
@@ -2192,7 +2217,9 @@ mod tests {
                         quinn_proto::Event::Stream(quinn_proto::StreamEvent::Opened {
                             dir: quinn_proto::Dir::Uni,
                         })
-                        | quinn_proto::Event::Stream(quinn_proto::StreamEvent::Readable { .. }) => {
+                        | quinn_proto::Event::Stream(quinn_proto::StreamEvent::Readable {
+                            ..
+                        }) => {
                             while let Some(id) = sc.streams().accept(quinn_proto::Dir::Uni) {
                                 let mut s = sc.recv_stream(id);
                                 if let Ok(mut chunks) = s.read(true) {
@@ -2254,7 +2281,11 @@ mod tests {
         assert!(server_connected, "server QUIC handshake must complete");
         assert_eq!(
             server_received,
-            [&[6, 1, 4, 0, 0, 0, 1][..], &crate::rtcio::frame(b"hello-rbx-rtcio")].concat()
+            [
+                &[6, 1, 4, 0, 0, 0, 1][..],
+                &crate::rtcio::frame(b"hello-rbx-rtcio")
+            ]
+            .concat()
         );
         assert_eq!(server_received_dgram.as_deref(), Some(&b"rbx-dgram"[..]));
     }

@@ -42,11 +42,23 @@ enum Filter {
     Tag(String),
     Name(String),
     HasAttr(String),
-    Attr { key: String, op: CmpOp, val: String },
-    Prop { key: String, op: CmpOp, val: String },
+    Attr {
+        key: String,
+        op: CmpOp,
+        val: String,
+    },
+    Prop {
+        key: String,
+        op: CmpOp,
+        val: String,
+    },
     Not(Vec<Complex>),
     Has(Vec<Complex>),
-    Radius { r: f64, inner: Vec<Complex>, id: usize },
+    Radius {
+        r: f64,
+        inner: Vec<Complex>,
+        id: usize,
+    },
 }
 
 struct Step {
@@ -65,7 +77,11 @@ struct Parser<'a> {
 impl<'a> Parser<'a> {
     fn new(raw: &'a [u8]) -> Self {
         let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
-        Self { src: &raw[..end], i: 0, next_radius_id: 0 }
+        Self {
+            src: &raw[..end],
+            i: 0,
+            next_radius_id: 0,
+        }
     }
 
     #[inline]
@@ -144,7 +160,9 @@ impl<'a> Parser<'a> {
         let b = self.src[self.i];
         if b != b'"' {
             let ch = char::from(b);
-            return Err(format!("String literal encountered an unsupported character: '{ch}'"));
+            return Err(format!(
+                "String literal encountered an unsupported character: '{ch}'"
+            ));
         }
         self.i += 1;
         Ok(val)
@@ -174,7 +192,11 @@ impl<'a> Parser<'a> {
                     if attr {
                         self.i += 1;
                     }
-                    let key = self.ident(if attr { "an attribute name" } else { "a property name" })?;
+                    let key = self.ident(if attr {
+                        "an attribute name"
+                    } else {
+                        "a property name"
+                    })?;
                     self.ws();
                     let op = match self.peek(0) {
                         Some(b'<') => {
@@ -200,7 +222,9 @@ impl<'a> Parser<'a> {
                             Some(CmpOp::Eq)
                         }
                         _ if !attr => {
-                            return Err("comparison operator expected after property name".to_string());
+                            return Err(
+                                "comparison operator expected after property name".to_string()
+                            );
                         }
                         _ => None,
                     };
@@ -210,7 +234,11 @@ impl<'a> Parser<'a> {
                             self.i += 1;
                             Some(self.string_lit()?)
                         } else {
-                            Some(self.token(if attr { "an attribute value" } else { "a property value" })?)
+                            Some(self.token(if attr {
+                                "an attribute value"
+                            } else {
+                                "a property value"
+                            })?)
                         }
                     } else {
                         None
@@ -276,11 +304,15 @@ impl<'a> Parser<'a> {
                             .parse()
                             .map_err(|_| format!("Invalid number '{rtext}'"))?;
                         if r < 0.0 {
-                            return Err(format!("':in-radius' radius must be non-negative, got '{rtext}'"));
+                            return Err(format!(
+                                "':in-radius' radius must be non-negative, got '{rtext}'"
+                            ));
                         }
                         self.ws();
                         if self.peek(0) != Some(b')') {
-                            return Err("Expected ')' to complete an 'in-radius' filter".to_string());
+                            return Err(
+                                "Expected ')' to complete an 'in-radius' filter".to_string()
+                            );
                         }
                         self.i += 1;
                         let id = self.next_radius_id;
@@ -332,7 +364,9 @@ impl<'a> Parser<'a> {
             self.ws();
         }
         if steps.len() > QUERY_DEPTH_LIMIT {
-            return Err(format!("Selector depth limit of {QUERY_DEPTH_LIMIT} reached"));
+            return Err(format!(
+                "Selector depth limit of {QUERY_DEPTH_LIMIT} reached"
+            ));
         }
         if steps.is_empty() {
             return Err("Expected at least one combinator or a filter".to_string());
@@ -409,7 +443,9 @@ fn prop_enum_type(class: Ustr, key: Ustr) -> Option<&'static str> {
             .or_else(|| {
                 let api = rustudio_core::api::get()?;
                 let (_, mem) = api.lookup(class.as_str(), key.as_str())?;
-                mem.value_type.as_ref().and_then(|(cat, name)| (cat == "Enum").then_some(name.as_str()))
+                mem.value_type
+                    .as_ref()
+                    .and_then(|(cat, name)| (cat == "Enum").then_some(name.as_str()))
             });
         m.insert((class, key), en);
         en
@@ -420,15 +456,19 @@ fn prop_enum_type(class: Ustr, key: Ustr) -> Option<&'static str> {
 fn has_tag_native(inst: &rbx_dom_weak::Instance, tag: &str, k_tags: Ustr) -> bool {
     match inst.properties.get(&k_tags) {
         Some(Variant::Tags(t)) => t.iter().any(|x| x == tag),
-        Some(Variant::BinaryString(b)) => Tags::decode(b.as_ref()).is_ok_and(|t| t.iter().any(|x| x == tag)),
+        Some(Variant::BinaryString(b)) => {
+            Tags::decode(b.as_ref()).is_ok_and(|t| t.iter().any(|x| x == tag))
+        }
         _ => false,
     }
 }
 
 fn cmp_num(what: &str, key: &str, v: f64, op: CmpOp, text: &str) -> mlua::Result<bool> {
-    let x: f64 = text
-        .parse()
-        .map_err(|_| rt_err(format!("Cannot compare numerical {what} {key} to a value '{text}'")))?;
+    let x: f64 = text.parse().map_err(|_| {
+        rt_err(format!(
+            "Cannot compare numerical {what} {key} to a value '{text}'"
+        ))
+    })?;
     Ok(match op {
         CmpOp::Eq => v == x,
         CmpOp::Lt => v < x,
@@ -475,29 +515,49 @@ fn compare_variant(
         Variant::Int32(n) => cmp_num(what, key, *n as f64, op, text),
         Variant::Int64(n) => cmp_num(what, key, *n as f64, op, text),
         Variant::Bool(b) => {
-            let kind = if what == "property" { "Property" } else { "Attribute" };
+            let kind = if what == "property" {
+                "Property"
+            } else {
+                "Attribute"
+            };
             if op != CmpOp::Eq {
-                return Err(rt_err(format!("{kind} {key} of type bool does not support ordered comparison")));
+                return Err(rt_err(format!(
+                    "{kind} {key} of type bool does not support ordered comparison"
+                )));
             }
             Ok(text == if *b { "true" } else { "false" })
         }
         Variant::String(s) => {
-            let kind = if what == "property" { "Property" } else { "Attribute" };
+            let kind = if what == "property" {
+                "Property"
+            } else {
+                "Attribute"
+            };
             if op != CmpOp::Eq {
-                return Err(rt_err(format!("{kind} {key} of type string does not support ordered comparison")));
+                return Err(rt_err(format!(
+                    "{kind} {key} of type string does not support ordered comparison"
+                )));
             }
             Ok(s.as_str() == text)
         }
         Variant::ContentId(c) => {
-            let kind = if what == "property" { "Property" } else { "Attribute" };
+            let kind = if what == "property" {
+                "Property"
+            } else {
+                "Attribute"
+            };
             if op != CmpOp::Eq {
-                return Err(rt_err(format!("{kind} {key} of type string does not support ordered comparison")));
+                return Err(rt_err(format!(
+                    "{kind} {key} of type string does not support ordered comparison"
+                )));
             }
             Ok(c.as_str() == text)
         }
         Variant::Enum(e) if what == "property" => {
             if op != CmpOp::Eq {
-                return Err(rt_err(format!("Property {key} of type enum does not support ordered comparison")));
+                return Err(rt_err(format!(
+                    "Property {key} of type enum does not support ordered comparison"
+                )));
             }
             let item_name = enum_name.and_then(|en| {
                 doc::db()
@@ -511,9 +571,15 @@ fn compare_variant(
             Ok(item_name == Some(text))
         }
         other => {
-            let kind = if what == "property" { "Property" } else { "Attribute" };
+            let kind = if what == "property" {
+                "Property"
+            } else {
+                "Attribute"
+            };
             let t = variant_type_label(other);
-            Err(rt_err(format!("{kind} {key} of type {t} is not supported for comparison")))
+            Err(rt_err(format!(
+                "{kind} {key} of type {t} is not supported for comparison"
+            )))
         }
     }
 }
@@ -523,34 +589,60 @@ fn compare_lua_val(what: &str, key: &str, v: &Value, op: CmpOp, text: &str) -> m
         Value::Number(n) => cmp_num(what, key, *n, op, text),
         Value::Integer(n) => cmp_num(what, key, *n as f64, op, text),
         Value::Boolean(b) => {
-            let kind = if what == "property" { "Property" } else { "Attribute" };
+            let kind = if what == "property" {
+                "Property"
+            } else {
+                "Attribute"
+            };
             if op != CmpOp::Eq {
-                return Err(rt_err(format!("{kind} {key} of type bool does not support ordered comparison")));
+                return Err(rt_err(format!(
+                    "{kind} {key} of type bool does not support ordered comparison"
+                )));
             }
             Ok(text == if *b { "true" } else { "false" })
         }
         Value::String(s) => {
-            let kind = if what == "property" { "Property" } else { "Attribute" };
+            let kind = if what == "property" {
+                "Property"
+            } else {
+                "Attribute"
+            };
             if op != CmpOp::Eq {
-                return Err(rt_err(format!("{kind} {key} of type string does not support ordered comparison")));
+                return Err(rt_err(format!(
+                    "{kind} {key} of type string does not support ordered comparison"
+                )));
             }
             Ok(s.to_str()? == text)
         }
         Value::UserData(u) if what == "property" => {
             if let Ok(e) = u.borrow::<crate::ltypes::LEnumItem>() {
                 if op != CmpOp::Eq {
-                    return Err(rt_err(format!("Property {key} of type enum does not support ordered comparison")));
+                    return Err(rt_err(format!(
+                        "Property {key} of type enum does not support ordered comparison"
+                    )));
                 }
                 return Ok(e.name == text);
             }
-            let kind = if what == "property" { "Property" } else { "Attribute" };
+            let kind = if what == "property" {
+                "Property"
+            } else {
+                "Attribute"
+            };
             let t = crate::runtime::ext::cast_type_name(v);
-            Err(rt_err(format!("{kind} {key} of type {t} is not supported for comparison")))
+            Err(rt_err(format!(
+                "{kind} {key} of type {t} is not supported for comparison"
+            )))
         }
         other => {
-            let kind = if what == "property" { "Property" } else { "Attribute" };
+            let kind = if what == "property" {
+                "Property"
+            } else {
+                "Attribute"
+            };
             let t = crate::runtime::ext::cast_type_name(other);
-            Err(rt_err(format!("{kind} {key} of type {t} is not supported for comparison")))
+            Err(rt_err(format!(
+                "{kind} {key} of type {t} is not supported for comparison"
+            )))
         }
     }
 }
@@ -589,7 +681,9 @@ struct EvalCtx<'a> {
 
 /// Returns the required tag name(s) on the rightmost step of a complex selector.
 fn trailing_tags(steps: &[Step]) -> Vec<&str> {
-    let Some(last) = steps.last() else { return Vec::new() };
+    let Some(last) = steps.last() else {
+        return Vec::new();
+    };
     last.filters
         .iter()
         .filter_map(|f| match f {
@@ -608,14 +702,15 @@ fn collect_candidates(lua: &Lua, root: Ref, sels: &[Complex]) -> mlua::Result<Ve
     if all_direct_child {
         let w = world(lua)?;
         let d = w.d();
-        let skip_hidden = root == d.dom.root_ref() && crate::runtime::security::hides_core_services(lua);
+        let skip_hidden =
+            root == d.dom.root_ref() && crate::runtime::security::hides_core_services(lua);
         let mut out = Vec::new();
         if let Some(i) = d.dom.get_by_ref(root) {
             for &c in i.children() {
                 if skip_hidden
-                    && d.dom
-                        .get_by_ref(c)
-                        .is_some_and(|ci| crate::runtime::security::is_hidden_service_class(&ci.class))
+                    && d.dom.get_by_ref(c).is_some_and(|ci| {
+                        crate::runtime::security::is_hidden_service_class(&ci.class)
+                    })
                 {
                     continue;
                 }
@@ -692,7 +787,8 @@ fn collect_candidates(lua: &Lua, root: Ref, sels: &[Complex]) -> mlua::Result<Ve
     // 3. General fast path: native pre-order DFS over WeakDom Refs (zero Lua allocations).
     let w = world(lua)?;
     let d = w.d();
-    let skip_hidden = root == d.dom.root_ref() && crate::runtime::security::hides_core_services(lua);
+    let skip_hidden =
+        root == d.dom.root_ref() && crate::runtime::security::hides_core_services(lua);
     let mut stack = Vec::with_capacity(64);
     let mut out = Vec::new();
     if let Some(i) = d.dom.get_by_ref(root) {
@@ -738,7 +834,9 @@ fn match_filter_doc(
     k_tags: Ustr,
     k_attrs: Ustr,
 ) -> mlua::Result<bool> {
-    let Some(inst) = d.dom.get_by_ref(r) else { return Ok(false) };
+    let Some(inst) = d.dom.get_by_ref(r) else {
+        return Ok(false);
+    };
     match f {
         Filter::Class(cls) => Ok(doc::is_a(inst.class.as_str(), cls)),
         Filter::ClassExact(cls) => Ok(inst.class.as_str() == cls),
@@ -752,7 +850,9 @@ fn match_filter_doc(
             let Some(Variant::Attributes(a)) = inst.properties.get(&k_attrs) else {
                 return Ok(false);
             };
-            let Some(v) = a.get(key.as_str()) else { return Ok(false) };
+            let Some(v) = a.get(key.as_str()) else {
+                return Ok(false);
+            };
             compare_variant("attribute", key, v, None, *op, val)
         }
         Filter::Not(inner) => Ok(!match_any_doc(d, r, inner, scope_root, k_tags, k_attrs)?),
@@ -831,7 +931,9 @@ fn match_filter(ctx: &mut EvalCtx<'_>, r: Ref, f: &Filter, scope_root: Ref) -> m
     match f {
         Filter::Class(cls) => {
             let w = world(ctx.lua)?;
-            Ok(w.d().class_of(r).is_some_and(|c| doc::is_a(c.as_str(), cls)))
+            Ok(w.d()
+                .class_of(r)
+                .is_some_and(|c| doc::is_a(c.as_str(), cls)))
         }
         Filter::ClassExact(cls) => {
             let w = world(ctx.lua)?;
@@ -877,7 +979,9 @@ fn match_filter(ctx: &mut EvalCtx<'_>, r: Ref, f: &Filter, scope_root: Ref) -> m
             let (native_val, enum_ty) = {
                 let w = world(ctx.lua)?;
                 let d = w.d();
-                let Some(inst) = d.dom.get_by_ref(r) else { return Ok(false) };
+                let Some(inst) = d.dom.get_by_ref(r) else {
+                    return Ok(false);
+                };
                 let cls = inst.class;
                 let k_u = rbx_dom_weak::ustr(key);
                 if !is_property_member(cls, k_u) {
@@ -896,8 +1000,12 @@ fn match_filter(ctx: &mut EvalCtx<'_>, r: Ref, f: &Filter, scope_root: Ref) -> m
                 return compare_variant("property", key, &v, enum_ty, *op, val);
             }
             let iv = inst_value(ctx.lua, r)?;
-            let Value::UserData(ud) = iv else { return Ok(false) };
-            let Ok(v) = ud.get::<Value>(key.as_str()) else { return Ok(false) };
+            let Value::UserData(ud) = iv else {
+                return Ok(false);
+            };
+            let Ok(v) = ud.get::<Value>(key.as_str()) else {
+                return Ok(false);
+            };
             compare_lua_val("property", key, &v, *op, val)
         }
         Filter::Not(inner) => Ok(!match_any(ctx, r, inner, scope_root)?),
@@ -924,7 +1032,11 @@ fn match_filter(ctx: &mut EvalCtx<'_>, r: Ref, f: &Filter, scope_root: Ref) -> m
             }
             Ok(false)
         }
-        Filter::Radius { r: radius, inner, id } => {
+        Filter::Radius {
+            r: radius,
+            inner,
+            id,
+        } => {
             let p = {
                 let w = world(ctx.lua)?;
                 position_of(&w, r)
@@ -945,14 +1057,20 @@ fn match_filter(ctx: &mut EvalCtx<'_>, r: Ref, f: &Filter, scope_root: Ref) -> m
             }
             let r2 = (*radius as f32) * (*radius as f32);
             let near = &ctx.radius_cache[id];
-            Ok(near
-                .iter()
-                .any(|&q| (q - p).length_squared() <= r2 + 1e-6 && (q - p).length() as f64 <= *radius))
+            Ok(near.iter().any(|&q| {
+                (q - p).length_squared() <= r2 + 1e-6 && (q - p).length() as f64 <= *radius
+            }))
         }
     }
 }
 
-fn match_steps(ctx: &mut EvalCtx<'_>, r: Ref, steps: &[Step], k: usize, scope_root: Ref) -> mlua::Result<bool> {
+fn match_steps(
+    ctx: &mut EvalCtx<'_>,
+    r: Ref,
+    steps: &[Step],
+    k: usize,
+    scope_root: Ref,
+) -> mlua::Result<bool> {
     let step = &steps[k];
     for f in &step.filters {
         if !match_filter(ctx, r, f, scope_root)? {
@@ -967,7 +1085,9 @@ fn match_steps(ctx: &mut EvalCtx<'_>, r: Ref, steps: &[Step], k: usize, scope_ro
         return Ok(step.comb == Comb::Descendant || parent == scope_root);
     }
     if step.comb == Comb::Child {
-        return Ok(parent.is_some() && parent != scope_root && match_steps(ctx, parent, steps, k - 1, scope_root)?);
+        return Ok(parent.is_some()
+            && parent != scope_root
+            && match_steps(ctx, parent, steps, k - 1, scope_root)?);
     }
     let mut p = parent;
     while p.is_some() && p != scope_root {
@@ -980,7 +1100,12 @@ fn match_steps(ctx: &mut EvalCtx<'_>, r: Ref, steps: &[Step], k: usize, scope_ro
     Ok(false)
 }
 
-fn match_any(ctx: &mut EvalCtx<'_>, r: Ref, sels: &[Complex], scope_root: Ref) -> mlua::Result<bool> {
+fn match_any(
+    ctx: &mut EvalCtx<'_>,
+    r: Ref,
+    sels: &[Complex],
+    scope_root: Ref,
+) -> mlua::Result<bool> {
     for steps in sels {
         if match_steps(ctx, r, steps, steps.len() - 1, scope_root)? {
             return Ok(true);
@@ -993,7 +1118,9 @@ pub(super) fn query_descendants(lua: &Lua, this: Ref, args: &MultiValue) -> mlua
     let mut it = args.iter();
     let _self = it.next();
     let Some(sel_val) = it.next() else {
-        return Err(crate::cmeta::located("missing argument #2 (string expected)"));
+        return Err(crate::cmeta::located(
+            "missing argument #2 (string expected)",
+        ));
     };
     let sel_bytes: Vec<u8> = match sel_val {
         Value::String(s) => s.as_bytes().to_vec(),
@@ -1001,7 +1128,9 @@ pub(super) fn query_descendants(lua: &Lua, this: Ref, args: &MultiValue) -> mlua
         Value::Integer(n) => n.to_string().into_bytes(),
         other => {
             let ty = crate::cmeta::type_name(other);
-            return Err(crate::cmeta::located(format!("invalid argument #2 (string expected, got {ty})")));
+            return Err(crate::cmeta::located(format!(
+                "invalid argument #2 (string expected, got {ty})"
+            )));
         }
     };
     if sel_bytes.iter().all(|b| b.is_ascii_whitespace()) {
@@ -1051,7 +1180,12 @@ pub(super) fn parse_selector_str(raw: &[u8]) -> Result<(), String> {
 
 /// `tree_order`: the matches in the order a walk of `root`'s tree meets
 /// them (a tag's own list keeps no such order).
-pub(super) fn eval_selector_str(lua: &Lua, root: Ref, raw: &[u8], tree_order: bool) -> mlua::Result<Table> {
+pub(super) fn eval_selector_str(
+    lua: &Lua,
+    root: Ref,
+    raw: &[u8],
+    tree_order: bool,
+) -> mlua::Result<Table> {
     if raw.iter().all(|b| b.is_ascii_whitespace()) {
         return lua.create_table();
     }
@@ -1094,7 +1228,11 @@ fn in_tree_order(lua: &Lua, root: Ref, refs: Vec<Ref>) -> mlua::Result<Vec<Ref>>
     let mut out = Vec::with_capacity(want.len());
     let w = world(lua)?;
     let d = w.d();
-    let mut stack: Vec<Ref> = d.dom.get_by_ref(root).map(|i| i.children().iter().rev().copied().collect()).unwrap_or_default();
+    let mut stack: Vec<Ref> = d
+        .dom
+        .get_by_ref(root)
+        .map(|i| i.children().iter().rev().copied().collect())
+        .unwrap_or_default();
     while let Some(r) = stack.pop() {
         if want.remove(&r) {
             out.push(r);

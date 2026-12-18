@@ -64,7 +64,9 @@ pub fn site(lua: &mlua::Lua, kind: &'static str, name: &str) {
     let mut near: Option<(String, usize)> = None;
     let mut game: Option<(String, usize)> = None;
     for level in 0..24 {
-        let Some((src, line)) = frame(level) else { break };
+        let Some((src, line)) = frame(level) else {
+            break;
+        };
         if src.is_empty() || src == "[C]" {
             continue;
         }

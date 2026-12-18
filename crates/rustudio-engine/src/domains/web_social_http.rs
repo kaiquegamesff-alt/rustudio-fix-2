@@ -122,7 +122,10 @@ pub const LUA_METHODS: &[(&str, &str)] = &[
     ("GetRolesInGroupAsync", "GroupService"),
     ("GetUserInfosByUserIdsAsync", "UserService"),
     ("GetUserFromGlobalUserIdAsync", "UserService"),
-    ("InternalRequestReviewableContentReviewAsync", "ModerationService"),
+    (
+        "InternalRequestReviewableContentReviewAsync",
+        "ModerationService",
+    ),
 ];
 fn id(a: &mlua::Table, k: usize) -> mlua::Result<u64> {
     let n = a.get::<f64>(k)?;
@@ -146,19 +149,33 @@ fn player_in_server(lua: &Lua, user: u64) -> bool {
 }
 fn read(lua: &Lua, name: &str, a: &mlua::Table) -> mlua::Result<Read> {
     Ok(match name {
-        "CanPromptOptInAsync" => Read::CanPromptOptIn(id(a,1)?),
-        "GetPartyAsync" => Read::Party { id: a.get(1)?, universe: id(a,2)?, place: id(a,3)?, job: a.get(4)? },
+        "CanPromptOptInAsync" => Read::CanPromptOptIn(id(a, 1)?),
+        "GetPartyAsync" => Read::Party {
+            id: a.get(1)?,
+            universe: id(a, 2)?,
+            place: id(a, 3)?,
+            job: a.get(4)?,
+        },
         "GetCampaignEligibilityAsync" => Read::CampaignEligibility(a.get(1)?),
         "GetCommerceProductInfoAsync" => Read::CommerceProduct(a.get(1)?),
         "GetRobloxSubscriptionDetailsAsync" => Read::RobloxSubscriptionProducts(id(a, 1)?),
-        "__ws_roblox_details" => Read::SubscriptionDetails { user: id(a, 1)?, subscription: a.get(2)? },
+        "__ws_roblox_details" => Read::SubscriptionDetails {
+            user: id(a, 1)?,
+            subscription: a.get(2)?,
+        },
         "GetPlayerPlaceInstanceAsync" => Read::PlayerPlace {
             place: id(a, 1)?,
             user: id(a, 2)?,
         },
-        "RankProductsAsync" => Read::RankProducts(serde_json::from_str(&a.get::<String>(1)?).map_err(|e| rt_err(e.to_string()))?),
-        "RecommendTopProductsAsync" => Read::TopProducts(serde_json::from_str(&a.get::<String>(1)?).map_err(|e| rt_err(e.to_string()))?),
-        "GenerateItemListAsync" => Read::RecommendationList(serde_json::from_str(&a.get::<String>(1)?).map_err(|e| rt_err(e.to_string()))?),
+        "RankProductsAsync" => Read::RankProducts(
+            serde_json::from_str(&a.get::<String>(1)?).map_err(|e| rt_err(e.to_string()))?,
+        ),
+        "RecommendTopProductsAsync" => Read::TopProducts(
+            serde_json::from_str(&a.get::<String>(1)?).map_err(|e| rt_err(e.to_string()))?,
+        ),
+        "GenerateItemListAsync" => Read::RecommendationList(
+            serde_json::from_str(&a.get::<String>(1)?).map_err(|e| rt_err(e.to_string()))?,
+        ),
         "GetRecommendationItemAsync" => Read::RecommendationItem(a.get(1)?),
         "GetUserSubscriptionDetailsAsync" => Read::SubscriptionDetails {
             user: id(a, 1)?,
@@ -241,22 +258,39 @@ fn read(lua: &Lua, name: &str, a: &mlua::Table) -> mlua::Result<Read> {
 }
 pub(super) fn background(
     lua: &Lua,
-    work: impl FnOnce(std::sync::Arc<rustudio_account::Session>, rustudio_account::web_social::CacheScope) -> Result<serde_json::Value,String> + Send + 'static,
+    work: impl FnOnce(
+            std::sync::Arc<rustudio_account::Session>,
+            rustudio_account::web_social::CacheScope,
+        ) -> Result<serde_json::Value, String>
+        + Send
+        + 'static,
 ) -> mlua::Result<u64> {
-    let (tx,rx)=mpsc::channel();
-    let mut jobs=lua.app_data_mut::<Jobs>().ok_or_else(||rt_err("Web requests unavailable"))?;
-    jobs.next+=1;let id=jobs.next;jobs.pending.insert(id,rx);
-    let scope=jobs.scope.clone();drop(jobs);
+    let (tx, rx) = mpsc::channel();
+    let mut jobs = lua
+        .app_data_mut::<Jobs>()
+        .ok_or_else(|| rt_err("Web requests unavailable"))?;
+    jobs.next += 1;
+    let id = jobs.next;
+    jobs.pending.insert(id, rx);
+    let scope = jobs.scope.clone();
+    drop(jobs);
     crate::runtime::domains::spawn_io(move || {
-        let result=login_session().and_then(|session|work(session,scope)).map(|value|value.to_string());
-        let _=tx.send(result);
+        let result = login_session()
+            .and_then(|session| work(session, scope))
+            .map(|value| value.to_string());
+        let _ = tx.send(result);
     });
     Ok(id)
 }
 pub fn install(lua: &Lua) -> mlua::Result<()> {
-    lua.globals().set("__ws_info_type", lua.create_function(|_, value: Value| {
-        Ok(opt_ud::<LEnumItem>(&value).filter(|item| item.enum_type == "InfoType").map(|item| item.name.clone()))
-    })?)?;
+    lua.globals().set(
+        "__ws_info_type",
+        lua.create_function(|_, value: Value| {
+            Ok(opt_ud::<LEnumItem>(&value)
+                .filter(|item| item.enum_type == "InfoType")
+                .map(|item| item.name.clone()))
+        })?,
+    )?;
     lua.globals().set(
         "__ws_owned",
         lua.create_function(|lua, (kind, user, id): (String, u64, u64)| {

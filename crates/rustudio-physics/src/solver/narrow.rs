@@ -41,7 +41,11 @@ impl Frame {
     pub fn from_pose(rot: Quat, pos: Vec3) -> Frame {
         let r = glam::Mat3::from_quat(rot);
         let (c0, c1, c2) = (r.x_axis, r.y_axis, r.z_axis);
-        Frame { m: [c0.x, c1.x, c2.x, c0.y, c1.y, c2.y, c0.z, c1.z, c2.z, pos.x, pos.y, pos.z] }
+        Frame {
+            m: [
+                c0.x, c1.x, c2.x, c0.y, c1.y, c2.y, c0.z, c1.z, c2.z, pos.x, pos.y, pos.z,
+            ],
+        }
     }
     #[inline]
     pub fn pos(&self) -> Vec3 {
@@ -57,19 +61,31 @@ impl Frame {
     #[inline]
     pub fn to_local(&self, v: Vec3) -> Vec3 {
         let r = &self.m;
-        Vec3::new((v.y * r[3] + v.x * r[0]) + v.z * r[6], (v.x * r[1] + v.y * r[4]) + v.z * r[7], (v.x * r[2] + v.y * r[5]) + v.z * r[8])
+        Vec3::new(
+            (v.y * r[3] + v.x * r[0]) + v.z * r[6],
+            (v.x * r[1] + v.y * r[4]) + v.z * r[7],
+            (v.x * r[2] + v.y * r[5]) + v.z * r[8],
+        )
     }
     /// R·v + pos, in Studio's output order: x = ((v.z·R2 + v.y·R1) + v.x·R0) + px.
     #[inline]
     pub fn to_world(&self, v: Vec3) -> Vec3 {
         let r = &self.m;
-        Vec3::new(((v.z * r[2] + v.y * r[1]) + v.x * r[0]) + r[9], ((v.z * r[5] + v.y * r[4]) + v.x * r[3]) + r[10], ((v.z * r[8] + v.y * r[7]) + v.x * r[6]) + r[11])
+        Vec3::new(
+            ((v.z * r[2] + v.y * r[1]) + v.x * r[0]) + r[9],
+            ((v.z * r[5] + v.y * r[4]) + v.x * r[3]) + r[10],
+            ((v.z * r[8] + v.y * r[7]) + v.x * r[6]) + r[11],
+        )
     }
     /// R·v (no translation), same order.
     #[inline]
     pub fn rot(&self, v: Vec3) -> Vec3 {
         let r = &self.m;
-        Vec3::new((v.z * r[2] + v.y * r[1]) + v.x * r[0], (v.z * r[5] + v.y * r[4]) + v.x * r[3], (v.z * r[8] + v.y * r[7]) + v.x * r[6])
+        Vec3::new(
+            (v.z * r[2] + v.y * r[1]) + v.x * r[0],
+            (v.z * r[5] + v.y * r[4]) + v.x * r[3],
+            (v.z * r[8] + v.y * r[7]) + v.x * r[6],
+        )
     }
     /// inverse Studio: Rᵀ, t' = 0 − ((t1·R3 + t0·R0) + t2·R6) …
     pub fn inverse(&self) -> Frame {
@@ -77,7 +93,15 @@ impl Frame {
         let (t0, t1, t2) = (p[9], p[10], p[11]);
         Frame {
             m: [
-                p[0], p[3], p[6], p[1], p[4], p[7], p[2], p[5], p[8],
+                p[0],
+                p[3],
+                p[6],
+                p[1],
+                p[4],
+                p[7],
+                p[2],
+                p[5],
+                p[8],
                 0.0 - ((t1 * p[3] + t0 * p[0]) + t2 * p[6]),
                 0.0 - ((t1 * p[4] + t0 * p[1]) + t2 * p[7]),
                 0.0 - ((t1 * p[5] + t0 * p[2]) + t2 * p[8]),
@@ -129,23 +153,40 @@ pub struct Shape {
 /// rapier's quaternion pose.
 pub fn part_frame(co: &rp::Collider, bodies: &super::body::BodySet) -> Frame {
     use super::body::{flag, m3};
-    if let Some(s) = co.parent().map(|h| bodies.slot(h)).filter(|&s| s != super::body::NONE) {
+    if let Some(s) = co
+        .parent()
+        .map(|h| bodies.slot(h))
+        .filter(|&s| s != super::body::NONE)
+    {
         let s = s as usize;
         if bodies.flags[s] & flag::STUDIO_POSE != 0 {
             let r = m3::from_glam(&bodies.mat[s]);
             let p = bodies.pos[s];
             let (r, p) = match co.position_wrt_parent() {
-                Some(l) if l.rotation != rp::Rotation::IDENTITY || l.translation != rp::Vector::ZERO => {
+                Some(l)
+                    if l.rotation != rp::Rotation::IDENTITY
+                        || l.translation != rp::Vector::ZERO =>
+                {
                     let lr = m3::from_glam(&glam::Mat3::from_quat(super::body::q(l.rotation)));
-                    (m3::mul(&r, &lr), m3::mul_vec(&r, super::body::v(l.translation)) + p)
+                    (
+                        m3::mul(&r, &lr),
+                        m3::mul_vec(&r, super::body::v(l.translation)) + p,
+                    )
                 }
                 _ => (r, p),
             };
-            return Frame { m: [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], p.x, p.y, p.z] };
+            return Frame {
+                m: [
+                    r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], p.x, p.y, p.z,
+                ],
+            };
         }
     }
     let pose = co.position();
-    Frame::from_pose(super::body::q(pose.rotation), super::body::v(pose.translation))
+    Frame::from_pose(
+        super::body::q(pose.rotation),
+        super::body::v(pose.translation),
+    )
 }
 
 /// The part shape behind a collider made by physics.rs `collider` (cuboid, ball, or
@@ -153,7 +194,14 @@ pub fn part_frame(co: &rp::Collider, bodies: &super::body::BodySet) -> Frame {
 /// everything else (cylinders, meshes, unions, terrain → parry).
 pub fn shape_of(co: &rp::Collider, bodies: &super::body::BodySet) -> Option<Shape> {
     let f = part_frame(co, bodies);
-    shape_parts(co.shape()).map(|(class, mesh, size, radius)| Shape { class, mesh, size, h: clamp_half(size), radius, f })
+    shape_parts(co.shape()).map(|(class, mesh, size, radius)| Shape {
+        class,
+        mesh,
+        size,
+        h: clamp_half(size),
+        radius,
+        f,
+    })
 }
 
 /// Whether narrow.rs makes the contacts of a pair of these two shapes (`shape_of` +
@@ -193,8 +241,19 @@ fn shape_parts(sh: &dyn rp::Shape) -> Option<(u8, u8, Vec3, f32)> {
     if mid.abs().max_element() > 1e-4 * size.max_element().max(1.0) {
         return None;
     }
-    let sign = |p: Vec3| -> [i8; 3] { [if p.x > 0.0 { 1 } else { -1 }, if p.y > 0.0 { 1 } else { -1 }, if p.z > 0.0 { 1 } else { -1 }] };
-    let has = |table: &[[i8; 3]]| pts.len() == table.len() && table.iter().all(|t| pts.iter().any(|p| sign(super::body::v(*p)) == *t));
+    let sign = |p: Vec3| -> [i8; 3] {
+        [
+            if p.x > 0.0 { 1 } else { -1 },
+            if p.y > 0.0 { 1 } else { -1 },
+            if p.z > 0.0 { 1 } else { -1 },
+        ]
+    };
+    let has = |table: &[[i8; 3]]| {
+        pts.len() == table.len()
+            && table
+                .iter()
+                .all(|t| pts.iter().any(|p| sign(super::body::v(*p)) == *t))
+    };
     let mesh = if has(&WEDGE_SIGNS) {
         MESH_WEDGE
     } else if has(&CORNER_SIGNS) {
@@ -207,9 +266,22 @@ fn shape_parts(sh: &dyn rp::Shape) -> Option<(u8, u8, Vec3, f32)> {
 
 /// Wedge vertices (.rdata Studio, × size·0.5 signs): v0 (+,+,+) v1 (+,−,+)
 /// v2 (+,−,−) v3 (−,+,+) v4 (−,−,+) v5 (−,−,−) (GEOM §3.1).
-pub const WEDGE_SIGNS: [[i8; 3]; 6] = [[1, 1, 1], [1, -1, 1], [1, -1, -1], [-1, 1, 1], [-1, -1, 1], [-1, -1, -1]];
+pub const WEDGE_SIGNS: [[i8; 3]; 6] = [
+    [1, 1, 1],
+    [1, -1, 1],
+    [1, -1, -1],
+    [-1, 1, 1],
+    [-1, -1, 1],
+    [-1, -1, -1],
+];
 /// Corner wedge: v0 (+,−,+) v1 (+,−,−) v2 (−,−,−) v3 (−,−,+) v4 (+,+,−).
-pub const CORNER_SIGNS: [[i8; 3]; 5] = [[1, -1, 1], [1, -1, -1], [-1, -1, -1], [-1, -1, 1], [1, 1, -1]];
+pub const CORNER_SIGNS: [[i8; 3]; 5] = [
+    [1, -1, 1],
+    [1, -1, -1],
+    [-1, -1, -1],
+    [-1, -1, 1],
+    [1, 1, -1],
+];
 
 #[inline]
 fn clamp_half(s: Vec3) -> Vec3 {
@@ -237,7 +309,16 @@ pub struct Temp {
 
 impl Default for Temp {
     fn default() -> Self {
-        Temp { p: Vec3::ZERO, n: Vec3::ZERO, sep: 0.0, kind: 0, id_a: -1, id_b: -1, a_first: true, row_at_p: false }
+        Temp {
+            p: Vec3::ZERO,
+            n: Vec3::ZERO,
+            sep: 0.0,
+            kind: 0,
+            id_a: -1,
+            id_b: -1,
+            a_first: true,
+            row_at_p: false,
+        }
     }
 }
 
@@ -280,7 +361,13 @@ pub struct PairState {
 
 impl Default for PairState {
     fn default() -> Self {
-        PairState { start_body: 0, start_axis: 0, feat_a: 0xff, feat_b: 0xff, fv: None }
+        PairState {
+            start_body: 0,
+            start_axis: 0,
+            feat_a: 0xff,
+            feat_b: 0xff,
+            fv: None,
+        }
     }
 }
 
@@ -300,7 +387,8 @@ pub struct FaceVertex {
 /// first, as A; RUSTUDIO_SOLVER_PAIR_A=high flips it).
 pub fn first_is_a(s1: &Shape, s2: &Shape, c1: u64, c2: u64) -> bool {
     static HIGH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let high = *HIGH.get_or_init(|| std::env::var("RUSTUDIO_SOLVER_PAIR_A").is_ok_and(|v| v == "high"));
+    let high =
+        *HIGH.get_or_init(|| std::env::var("RUSTUDIO_SOLVER_PAIR_A").is_ok_and(|v| v == "high"));
     if s1.class != s2.class {
         return s1.class < s2.class;
     }
@@ -315,7 +403,11 @@ pub fn handles(a: &Shape, b: &Shape) -> bool {
 /// The pair's world AABBs overlap (Studio step 2, Studio boxes).
 fn aabb_overlap(a: &Shape, b: &Shape) -> bool {
     let ext = |s: &Shape| {
-        let e = if s.class == CLASS_BALL { Vec3::splat(s.radius) } else { s.size * 0.5 };
+        let e = if s.class == CLASS_BALL {
+            Vec3::splat(s.radius)
+        } else {
+            s.size * 0.5
+        };
         let r = &s.f.m;
         Vec3::new(
             r[0].abs() * e.x + r[1].abs() * e.y + r[2].abs() * e.z,
@@ -351,7 +443,14 @@ pub fn collide(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, out: &mut 
 // ------------------------------------------------------------------ block–block
 
 /// Face → vertices (.rdata Studio), CCW from outside.
-pub const FV: [[u8; 4]; 6] = [[0, 2, 3, 1], [0, 1, 5, 4], [0, 4, 6, 2], [4, 5, 7, 6], [2, 6, 7, 3], [1, 3, 7, 5]];
+pub const FV: [[u8; 4]; 6] = [
+    [0, 2, 3, 1],
+    [0, 1, 5, 4],
+    [0, 4, 6, 2],
+    [4, 5, 7, 6],
+    [2, 6, 7, 3],
+    [1, 3, 7, 5],
+];
 /// Face 2-D bases (.rdata Studio): rows u, v, w (w = outward normal).
 const BASIS: [[f32; 9]; 6] = [
     [0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0],
@@ -365,7 +464,11 @@ const BASIS: [[f32; 9]; 6] = [
 /// Vertex code c (GEOM §1.3): bit 2 → −x, bit 1 → −y, bit 0 → −z.
 #[inline]
 pub fn vertex(code: u8, h: Vec3) -> Vec3 {
-    Vec3::new(if code & 4 != 0 { -h.x } else { h.x }, if code & 2 != 0 { -h.y } else { h.y }, if code & 1 != 0 { -h.z } else { h.z })
+    Vec3::new(
+        if code & 4 != 0 { -h.x } else { h.x },
+        if code & 2 != 0 { -h.y } else { h.y },
+        if code & 1 != 0 { -h.z } else { h.z },
+    )
 }
 
 /// Studio (GEOM §2).
@@ -413,7 +516,11 @@ fn face_axes(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, best: &mut f
             let k = (ai % 3) as usize;
             let c = o.f.to_local(r.f.axis(k));
             let hr = [r.h.x, r.h.y, r.h.z][k];
-            let ov = ((clamp_s(ho.x) * 0.5 * c.x).abs() + (clamp_s(ho.y) * 0.5 * c.y).abs() + (clamp_s(ho.z) * 0.5 * c.z).abs() + hr) - d[k].abs();
+            let ov = ((clamp_s(ho.x) * 0.5 * c.x).abs()
+                + (clamp_s(ho.y) * 0.5 * c.y).abs()
+                + (clamp_s(ho.z) * 0.5 * c.z).abs()
+                + hr)
+                - d[k].abs();
             if ov <= margin {
                 st.start_body = body as u8;
                 st.start_axis = k as u8;
@@ -438,7 +545,10 @@ fn face_axes(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, best: &mut f
         }
     }
     // .rdata Studio = 1.01.
-    if prev_face && (st.feat_a as i8 as i32 != prev[0] || st.feat_b as i8 as i32 != prev[1]) && prev_ov <= *best * 1.01 {
+    if prev_face
+        && (st.feat_a as i8 as i32 != prev[0] || st.feat_b as i8 as i32 != prev[1])
+        && prev_ov <= *best * 1.01
+    {
         *best = prev_ov;
         st.feat_a = prev[0] as u8;
         st.feat_b = prev[1] as u8;
@@ -448,7 +558,11 @@ fn face_axes(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, best: &mut f
 
 #[inline]
 fn clamp_s(x: f32) -> f32 {
-    if MIN_SIZE < x { x } else { MIN_SIZE }
+    if MIN_SIZE < x {
+        x
+    } else {
+        MIN_SIZE
+    }
 }
 
 /// Studio(v, eps): v /= |v| when |v| > eps; returns |v|, or 0 when not.
@@ -474,7 +588,11 @@ fn edge_of(f: &Frame, ax: usize, dir: Vec3) -> u8 {
     };
     let base = (ax * 4) as u8;
     if f2 <= 0.0 {
-        if 0.0 < f1 { base + 3 } else { base + 2 }
+        if 0.0 < f1 {
+            base + 3
+        } else {
+            base + 2
+        }
     } else if f1 <= 0.0 {
         base + 1
     } else {
@@ -483,14 +601,25 @@ fn edge_of(f: &Frame, ax: usize, dir: Vec3) -> u8 {
 }
 
 /// Studio (GEOM §2.2): the nine edge axes, A's edges outer.
-fn edge_axes(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, best: &mut f32, edge: &mut bool) -> bool {
+fn edge_axes(
+    a: &Shape,
+    b: &Shape,
+    st: &mut PairState,
+    margin: f32,
+    best: &mut f32,
+    edge: &mut bool,
+) -> bool {
     let (pa, pb) = (a.f.pos(), b.f.pos());
     let t = Vec3::new(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
     for i in 0..3 {
         let ea = a.f.axis(i);
         for j in 0..3 {
             let eb = b.f.axis(j);
-            let mut c = Vec3::new(ea.y * eb.z - ea.z * eb.y, ea.z * eb.x - ea.x * eb.z, ea.x * eb.y - ea.y * eb.x);
+            let mut c = Vec3::new(
+                ea.y * eb.z - ea.z * eb.y,
+                ea.z * eb.x - ea.x * eb.z,
+                ea.x * eb.y - ea.y * eb.x,
+            );
             let l = normalize(&mut c, 1e-6);
             // .rdata Studio = 0.001: (near) parallel stops every remaining test.
             if l <= 0.001 {
@@ -499,7 +628,13 @@ fn edge_axes(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, best: &mut f
             let s = (c.x * t.x + c.y * t.y) + c.z * t.z;
             let la = a.f.to_local(c);
             let lb = b.f.to_local(c);
-            let ov = ((la.x * a.h.x).abs() + (la.y * a.h.y).abs() + (la.z * a.h.z).abs() + (lb.x * b.h.x).abs() + (lb.y * b.h.y).abs() + (lb.z * b.h.z).abs()) - s.abs();
+            let ov = ((la.x * a.h.x).abs()
+                + (la.y * a.h.y).abs()
+                + (la.z * a.h.z).abs()
+                + (lb.x * b.h.x).abs()
+                + (lb.y * b.h.y).abs()
+                + (lb.z * b.h.z).abs())
+                - s.abs();
             if ov <= margin {
                 return false;
             }
@@ -535,9 +670,23 @@ fn face_contact(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, out: &mut
     let l = inc.f.to_local_n(n);
     let (ax, ay, az) = (l.x.abs(), l.y.abs(), l.z.abs());
     let fi = if ax <= ay {
-        if az < ay { if 0.0 < l.y { 1 } else { 4 } } else if 0.0 < l.z { 2 } else { 5 }
+        if az < ay {
+            if 0.0 < l.y {
+                1
+            } else {
+                4
+            }
+        } else if 0.0 < l.z {
+            2
+        } else {
+            5
+        }
     } else if az < ax {
-        if 0.0 < l.x { 0 } else { 3 }
+        if 0.0 < l.x {
+            0
+        } else {
+            3
+        }
     } else if 0.0 < l.z {
         2
     } else {
@@ -554,7 +703,10 @@ fn face_contact(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, out: &mut
         4 => [rf.h.x, rf.h.z],
         _ => [rf.h.y, rf.h.x],
     };
-    let mut poly = [PPt { id: -1, ..Default::default() }; 8];
+    let mut poly = [PPt {
+        id: -1,
+        ..Default::default()
+    }; 8];
     let mm = &m.m;
     for (i, pt) in poly.iter_mut().take(4).enumerate() {
         let v = vertex(FV[fi][i], inc.h);
@@ -564,7 +716,11 @@ fn face_contact(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, out: &mut
         let w = ((bs[8] * pz + 0.0) + bs[7] * py) + bs[6] * px;
         let u = (bs[2] * pz + bs[1] * py) + bs[0] * px;
         let vv = (pz * bs[5] + py * bs[4]) + px * bs[3];
-        *pt = PPt { x: [u, vv, w], id: i as i8, flag: false };
+        *pt = PPt {
+            x: [u, vv, w],
+            id: i as i8,
+            flag: false,
+        };
     }
     let mut np = 4usize;
     clip(&rect, &mut poly, &mut np);
@@ -573,15 +729,39 @@ fn face_contact(a: &Shape, b: &Shape, st: &mut PairState, margin: f32, out: &mut
     let mut sel = [0usize; 4];
     let ns = reduce(&mut poly[..np], off, thr, &mut sel);
     if poly_trace() {
-        let pts: Vec<String> = poly[..np].iter().map(|q| format!("({:.9} {:.9} {:.9} id{} f{})", q.x[0], q.x[1], q.x[2] - off, q.id, q.flag as u8)).collect();
-        eprintln!("poly ref_is_a {} f {} fi {} n {} sel {:?} : {}", ref_is_a, f, fi, np, &sel[..ns], pts.join(" "));
+        let pts: Vec<String> = poly[..np]
+            .iter()
+            .map(|q| {
+                format!(
+                    "({:.9} {:.9} {:.9} id{} f{})",
+                    q.x[0],
+                    q.x[1],
+                    q.x[2] - off,
+                    q.id,
+                    q.flag as u8
+                )
+            })
+            .collect();
+        eprintln!(
+            "poly ref_is_a {} f {} fi {} n {} sel {:?} : {}",
+            ref_is_a,
+            f,
+            fi,
+            np,
+            &sel[..ns],
+            pts.join(" ")
+        );
     }
     let mut any = false;
     for &j in &sel[..ns] {
         let pt = poly[j];
         let (u, vv, w) = (pt.x[0], pt.x[1], pt.x[2]);
         let sep = w - off;
-        let q = Vec3::new((vv * bs[3] + u * bs[0]) + bs[6] * w, (vv * bs[4] + u * bs[1]) + bs[7] * w, (vv * bs[5] + u * bs[2]) + bs[8] * w);
+        let q = Vec3::new(
+            (vv * bs[3] + u * bs[0]) + bs[6] * w,
+            (vv * bs[4] + u * bs[1]) + bs[7] * w,
+            (vv * bs[5] + u * bs[2]) + bs[8] * w,
+        );
         let p = rf.f.to_world(q);
         // A = the incident body, B = the reference body.
         let t = out.take(!ref_is_a, 0);
@@ -609,7 +789,11 @@ impl Frame {
     #[inline]
     fn to_local_n(&self, v: Vec3) -> Vec3 {
         let r = &self.m;
-        Vec3::new((v.y * r[3] + v.x * r[0]) + r[6] * v.z, (v.y * r[4] + v.x * r[1]) + r[7] * v.z, (v.y * r[5] + v.x * r[2]) + r[8] * v.z)
+        Vec3::new(
+            (v.y * r[3] + v.x * r[0]) + r[6] * v.z,
+            (v.y * r[4] + v.x * r[1]) + r[7] * v.z,
+            (v.y * r[5] + v.x * r[2]) + r[8] * v.z,
+        )
     }
 }
 
@@ -617,7 +801,10 @@ impl Frame {
 /// (.rdata Studio), ≤ 8 points, every output starting at the edge (0, 1).
 fn clip(rect: &[f32; 2], poly: &mut [PPt; 8], n: &mut usize) {
     const PLANES: [(usize, f32); 4] = [(0, 1.0), (1, 1.0), (0, -1.0), (1, -1.0)];
-    let mut buf = [PPt { id: -1, ..Default::default() }; 8];
+    let mut buf = [PPt {
+        id: -1,
+        ..Default::default()
+    }; 8];
     for &(ax, s) in &PLANES {
         let cnt = *n;
         let mut o = 0usize;
@@ -638,10 +825,18 @@ fn clip(rect: &[f32; 2], poly: &mut [PPt; 8], n: &mut usize) {
                 let t1 = if 0.0 <= t0 { t0 } else { 0.0 };
                 let t = if t1 <= 1.0 { t1 } else { 1.0 };
                 let r = 1.0 - t;
-                let u = if first_nxt { t * nxt.x[0] + r * cur.x[0] } else { r * cur.x[0] + t * nxt.x[0] };
+                let u = if first_nxt {
+                    t * nxt.x[0] + r * cur.x[0]
+                } else {
+                    r * cur.x[0] + t * nxt.x[0]
+                };
                 let mut x = [u, r * cur.x[1] + t * nxt.x[1], t * nxt.x[2] + r * cur.x[2]];
                 x[ax] = rect[ax] * s;
-                PPt { x, id: -1, flag: false }
+                PPt {
+                    x,
+                    id: -1,
+                    flag: false,
+                }
             };
             if s * dc < 0.0 {
                 if !nxt_out {
@@ -865,7 +1060,11 @@ fn ball_poly(a: &Shape, b: &Shape, margin: f32, out: &mut Temps) -> bool {
     }
     let dist = if f < 0.0 { -(-f).sqrt() } else { f.sqrt() };
     let sep = dist - r;
-    let gh = if dist <= 0.0 { g / g.length() } else { g / dist };
+    let gh = if dist <= 0.0 {
+        g / g.length()
+    } else {
+        g / dist
+    };
     let n = -b.f.rot(gh);
     let p = b.f.rot(q) + b.f.pos() - n * (sep * 0.5);
     let t = out.take(true, KIND_BALL);
@@ -890,7 +1089,13 @@ fn closest_box(c: Vec3, h: Vec3) -> (Vec3, Vec3, f32) {
     }
     // Inside: the nearest face.
     let dist = h - c.abs();
-    let k = if dist.x <= dist.y && dist.x <= dist.z { 0 } else if dist.y <= dist.z { 1 } else { 2 };
+    let k = if dist.x <= dist.y && dist.x <= dist.z {
+        0
+    } else if dist.y <= dist.z {
+        1
+    } else {
+        2
+    };
     let mut q = c;
     let s = if c[k] >= 0.0 { 1.0 } else { -1.0 };
     q[k] = h[k] * s;

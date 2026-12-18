@@ -74,48 +74,48 @@ pub const PLASTIC_LOCAL_DETAIL_PACK: u64 = (1u64 << 59) | 256;
 
 pub static PRE_2022: [Entry; 43] = [
     e(256, 0, PLASTIC_LOCAL_DETAIL_PACK, 0xffffffff, 0x9900), // Plastic
-    e(272, 0, 0, 0xffffffff, 0x3c00),                    // SmoothPlastic
-    e(1328, 9439632387, 9438453972, 0xffdadada, 0x7d00), // Snow
-    e(912, 9873521380, 9438453972, 0xf6a9abae, 0xc100),  // Sandstone
-    e(288, 0, 0, 0xffffffff, 0x8000),                    // Neon
-    e(512, 7547303225, 7547298786, 0xffe3e3e3, 0x8816),  // Wood
-    e(528, 7547332968, 7546645118, 0xffcbd1d4, 0xa93d),  // WoodPlanks
-    e(784, 7547177270, 7546645118, 0xffc7c7c7, 0x7d00),  // Marble
-    e(800, 7547298114, 7547298323, 0xffc1c1c1, 0x8c00),  // Slate
-    e(816, 7546653951, 7546654144, 0xffd0d0d0, 0x8300),  // Concrete
-    e(832, 7547164710, 7546645118, 0xff717171, 0x9500),  // Granite
-    e(848, 7546650097, 7546645118, 0xe8c8c9cc, 0xfc00),  // Brick
-    e(864, 7547291361, 7546645118, 0xffd0d0d0, 0x9900),  // Pebble
-    e(1040, 7547184629, 7546645118, 0xc85f779f, 0xba86), // CorrodedMetal
-    e(1056, 7547162198, 7546645118, 0xffaaaaaa, 0x61a8), // DiamondPlate
-    e(1072, 7546645012, 7546645118, 0xffffffff, 0x2bff), // Foil
-    e(1088, 7547288171, 7546645118, 0xffc7c7c7, 0x59ca), // Metal
-    e(1280, 7547169285, 7546645118, 0xff9fa5a5, 0xcd00), // Grass
-    e(1296, 7547295153, 7546645118, 0xffdcdcdc, 0x8800), // Sand
-    e(1312, 7547101130, 7546645118, 0xf4666869, 0xef00), // Fabric
-    e(1536, 7547171356, 7546645118, 0xffffffff, 0x2d00), // Ice
-    e(880, 7546652947, 7546645118, 0xfabbc8d4, 0x8000),  // Cobblestone
-    e(1568, 7547304948, 7546645118, 0x07fefefe, 0x1d00), // Glass
-    e(1584, 0, 0, 0xffffffff, 0x8000),                   // ForceField
-    e(1344, 9873319819, 9438453972, 0xfc828282, 0x8800), // Mud
-    e(820, 9873289812, 9438453972, 0xfae6eaeb, 0xaa00),  // Limestone
-    e(788, 9873270487, 9438413638, 0xee999a9a, 0xcf00),  // Basalt
-    e(1360, 9439044431, 9438453972, 0xf0707272, 0xe700), // Ground
-    e(1284, 9873288083, 9438453972, 0xea717579, 0xe900), // LeafyGrass
-    e(896, 9873515198, 9438453972, 0xf89a9a9a, 0xb100),  // Rock
-    e(836, 9873322398, 9438453972, 0xec908e8e, 0xc300),  // Pavement
-    e(1552, 9438851661, 9438453972, 0xf3e5e5e2, 0x6400), // Glacier
-    e(804, 9438582231, 9438453972, 0x9c504e4a, 0xbc00),  // CrackedLava
-    e(1392, 9439566986, 9438453972, 0xffdddcdc, 0xa200), // Salt
-    e(1376, 9873267379, 9438410548, 0xea7b7b7b, 0xdf00), // Asphalt
-    e(2304, 14108654559, 0, 0xffa9a9a9, 0xab00),         // Cardboard
-    e(2305, 14108663921, 0, 0xe5cecece, 0xcd00),         // Carpet
-    e(2306, 17429458668, 0, 0xfaefefef, 0x4300),         // CeramicTiles
-    e(2307, 18147685875, 0, 0xff9a9a9a, 0x8600),         // ClayRoofTiles
-    e(2308, 91579661064923, 0, 0xffacb6b5, 0xc200),      // RoofShingles
-    e(2309, 14108671010, 0, 0xffe1e1e1, 0x7600),         // Leather
-    e(2310, 14108672569, 0, 0xffdcdcdc, 0xf200),         // Plaster
-    e(2311, 14108675388, 0, 0xffd1d1d1, 0x932f),         // Rubber
+    e(272, 0, 0, 0xffffffff, 0x3c00),                         // SmoothPlastic
+    e(1328, 9439632387, 9438453972, 0xffdadada, 0x7d00),      // Snow
+    e(912, 9873521380, 9438453972, 0xf6a9abae, 0xc100),       // Sandstone
+    e(288, 0, 0, 0xffffffff, 0x8000),                         // Neon
+    e(512, 7547303225, 7547298786, 0xffe3e3e3, 0x8816),       // Wood
+    e(528, 7547332968, 7546645118, 0xffcbd1d4, 0xa93d),       // WoodPlanks
+    e(784, 7547177270, 7546645118, 0xffc7c7c7, 0x7d00),       // Marble
+    e(800, 7547298114, 7547298323, 0xffc1c1c1, 0x8c00),       // Slate
+    e(816, 7546653951, 7546654144, 0xffd0d0d0, 0x8300),       // Concrete
+    e(832, 7547164710, 7546645118, 0xff717171, 0x9500),       // Granite
+    e(848, 7546650097, 7546645118, 0xe8c8c9cc, 0xfc00),       // Brick
+    e(864, 7547291361, 7546645118, 0xffd0d0d0, 0x9900),       // Pebble
+    e(1040, 7547184629, 7546645118, 0xc85f779f, 0xba86),      // CorrodedMetal
+    e(1056, 7547162198, 7546645118, 0xffaaaaaa, 0x61a8),      // DiamondPlate
+    e(1072, 7546645012, 7546645118, 0xffffffff, 0x2bff),      // Foil
+    e(1088, 7547288171, 7546645118, 0xffc7c7c7, 0x59ca),      // Metal
+    e(1280, 7547169285, 7546645118, 0xff9fa5a5, 0xcd00),      // Grass
+    e(1296, 7547295153, 7546645118, 0xffdcdcdc, 0x8800),      // Sand
+    e(1312, 7547101130, 7546645118, 0xf4666869, 0xef00),      // Fabric
+    e(1536, 7547171356, 7546645118, 0xffffffff, 0x2d00),      // Ice
+    e(880, 7546652947, 7546645118, 0xfabbc8d4, 0x8000),       // Cobblestone
+    e(1568, 7547304948, 7546645118, 0x07fefefe, 0x1d00),      // Glass
+    e(1584, 0, 0, 0xffffffff, 0x8000),                        // ForceField
+    e(1344, 9873319819, 9438453972, 0xfc828282, 0x8800),      // Mud
+    e(820, 9873289812, 9438453972, 0xfae6eaeb, 0xaa00),       // Limestone
+    e(788, 9873270487, 9438413638, 0xee999a9a, 0xcf00),       // Basalt
+    e(1360, 9439044431, 9438453972, 0xf0707272, 0xe700),      // Ground
+    e(1284, 9873288083, 9438453972, 0xea717579, 0xe900),      // LeafyGrass
+    e(896, 9873515198, 9438453972, 0xf89a9a9a, 0xb100),       // Rock
+    e(836, 9873322398, 9438453972, 0xec908e8e, 0xc300),       // Pavement
+    e(1552, 9438851661, 9438453972, 0xf3e5e5e2, 0x6400),      // Glacier
+    e(804, 9438582231, 9438453972, 0x9c504e4a, 0xbc00),       // CrackedLava
+    e(1392, 9439566986, 9438453972, 0xffdddcdc, 0xa200),      // Salt
+    e(1376, 9873267379, 9438410548, 0xea7b7b7b, 0xdf00),      // Asphalt
+    e(2304, 14108654559, 0, 0xffa9a9a9, 0xab00),              // Cardboard
+    e(2305, 14108663921, 0, 0xe5cecece, 0xcd00),              // Carpet
+    e(2306, 17429458668, 0, 0xfaefefef, 0x4300),              // CeramicTiles
+    e(2307, 18147685875, 0, 0xff9a9a9a, 0x8600),              // ClayRoofTiles
+    e(2308, 91579661064923, 0, 0xffacb6b5, 0xc200),           // RoofShingles
+    e(2309, 14108671010, 0, 0xffe1e1e1, 0x7600),              // Leather
+    e(2310, 14108672569, 0, 0xffdcdcdc, 0xf200),              // Plaster
+    e(2311, 14108675388, 0, 0xffd1d1d1, 0x932f),              // Rubber
 ];
 pub static Y2022_4K: [Entry; 43] = [
     e(256, 0, 83066014297293, 0xffffffff, 0x9900), // Plastic
@@ -297,8 +297,12 @@ pub fn wang_index_32() -> Vec<[f32; 4]> {
 /// FNV-1a; turns the hash into the part's offset. The renderer
 /// supplies a stable random referent identity in place of Studio's address.
 pub fn uv_offset(size: glam::Vec3, material: u32, identity: u64) -> [f32; 2] {
-    let hash = identity.to_le_bytes().iter().fold(rustudio_core::mech::MATERIAL_UV_FNV_OFFSET,
-        |h, b| (h ^ *b as u64).wrapping_mul(rustudio_core::mech::MATERIAL_UV_FNV_PRIME));
+    let hash = identity
+        .to_le_bytes()
+        .iter()
+        .fold(rustudio_core::mech::MATERIAL_UV_FNV_OFFSET, |h, b| {
+            (h ^ *b as u64).wrapping_mul(rustudio_core::mech::MATERIAL_UV_FNV_PRIME)
+        });
     let u = ((hash >> 3) & 63) as usize;
     let v = ((hash >> 9) & 63) as usize;
     if matches!(material, 256 | 272) {
@@ -362,7 +366,11 @@ pub struct Pixels {
 /// HELD_LIMIT packs (a long first frame otherwise had every pack of the
 /// place built and waiting for its upload, most of a GB).
 static HELD: AtomicU64 = AtomicU64::new(0);
-const HELD_LIMIT: u64 = if cfg!(any(target_os = "ios", target_os = "android")) { 3 } else { 8 };
+const HELD_LIMIT: u64 = if cfg!(any(target_os = "ios", target_os = "android")) {
+    3
+} else {
+    8
+};
 
 /// Number of built material packs currently retaining CPU pixel buffers awaiting GPU upload.
 pub fn held_count() -> u64 {
@@ -409,14 +417,23 @@ pub const PREVIEW_SIZE: u32 = 256;
 /// Byte offset and size of each level in `Maps::preview`.
 pub fn preview_levels() -> Vec<(usize, u32)> {
     let levels = mip_levels();
-    let first = levels.iter().position(|(_, s)| *s <= PREVIEW_SIZE).unwrap_or(0);
-    levels[first..].iter().map(|(at, s)| (at - levels[first].0, *s)).collect()
+    let first = levels
+        .iter()
+        .position(|(_, s)| *s <= PREVIEW_SIZE)
+        .unwrap_or(0);
+    levels[first..]
+        .iter()
+        .map(|(at, s)| (at - levels[first].0, *s))
+        .collect()
 }
 
 impl Maps {
     fn new(pack: u64, found: [bool; 5], color: u32, pixels: Pixels) -> Maps {
         let standalone = is_surface_appearance_pack(pack);
-        let from = mip_levels().into_iter().find(|(_, s)| *s <= PREVIEW_SIZE).map_or(0, |(at, _)| at);
+        let from = mip_levels()
+            .into_iter()
+            .find(|(_, s)| *s <= PREVIEW_SIZE)
+            .map_or(0, |(at, _)| at);
         Maps {
             pack,
             // Texture-pack <tiling> is a 0..2 layout enum, not a UV scale
@@ -424,8 +441,16 @@ impl Maps {
             // Repeat density comes from uvScale and PartMaterialConsts instead.
             tiling: 1.0,
             found,
-            preview: if standalone { Vec::new() } else { pixels.albedo.get(from..).unwrap_or_default().to_vec() },
-            mean: if standalone { [1.0; 3] } else { top_level_mean(&pixels.albedo) },
+            preview: if standalone {
+                Vec::new()
+            } else {
+                pixels.albedo.get(from..).unwrap_or_default().to_vec()
+            },
+            mean: if standalone {
+                [1.0; 3]
+            } else {
+                top_level_mean(&pixels.albedo)
+            },
             color,
             source_maps: pixels.source_maps,
             pixels: Mutex::new(Some(Arc::new(pixels))),
@@ -462,7 +487,12 @@ pub fn request_pixels(maps: &Maps) {
         return;
     }
     let s = store();
-    if !s.rebuilding.lock().expect("material rebuilds").insert(maps.pack) {
+    if !s
+        .rebuilding
+        .lock()
+        .expect("material rebuilds")
+        .insert(maps.pack)
+    {
         return;
     }
     s.enqueue(maps.pack, maps.color, true);
@@ -519,7 +549,11 @@ impl Store {
                         let built = build_web_async(pack, color).await;
                         let s = store();
                         let keep = s.wanted.lock().expect("material wants").remove(&pack) | keep;
-                        let again = s.rebuilding.lock().expect("material rebuilds").remove(&pack);
+                        let again = s
+                            .rebuilding
+                            .lock()
+                            .expect("material rebuilds")
+                            .remove(&pack);
                         let mut states = s.states.lock().expect("material states");
                         match (built, states.get(&pack)) {
                             (Ok(m), Some(State::Ready(old))) if again => {
@@ -552,12 +586,20 @@ impl Store {
             // packs, decode local chains before starting network requests.
             let priority = if is_surface_appearance_pack(pack) {
                 let id = pack & !SURFACE_APPEARANCE_BIT;
-                if ACR_REPS.iter().all(|(_, fidelity)| acr_cache_path(id, fidelity).is_file()) { 1 } else { 2 }
+                if ACR_REPS
+                    .iter()
+                    .all(|(_, fidelity)| acr_cache_path(id, fidelity).is_file())
+                {
+                    1
+                } else {
+                    2
+                }
             } else {
                 0
             };
             let mut queue = self.queue.lock().expect("material queue");
-            let index = queue.partition_point(|(_, _, _, queued_priority)| *queued_priority <= priority);
+            let index =
+                queue.partition_point(|(_, _, _, queued_priority)| *queued_priority <= priority);
             queue.insert(index, (pack, color, keep, priority));
             self.wake.notify_one();
         }
@@ -584,12 +626,18 @@ async fn build_web_async(pack_id: u64, color: u32) -> Result<Maps, String> {
             .ok_or_else(|| format!("surface appearance pack {base}: unavailable"))?;
         let source = rustudio_core::texture_pack::parse_pack(&String::from_utf8_lossy(&xml))
             .map_err(|e| format!("pack {base}: {e}"))?;
-        let sub_ids: Vec<u64> = [source.color, source.normal, source.roughness, source.metalness]
-            .into_iter()
-            .flatten()
-            .collect();
+        let sub_ids: Vec<u64> = [
+            source.color,
+            source.normal,
+            source.roughness,
+            source.metalness,
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         for &id in &sub_ids {
-            let _ = rustudio_core::assets::prefetch_content_async(&format!("rbxassetid://{id}")).await;
+            let _ =
+                rustudio_core::assets::prefetch_content_async(&format!("rbxassetid://{id}")).await;
         }
         let built = build_surface_appearance_loose(&source);
         if rustudio_core::rustudio_settings::mobile_ui() {
@@ -644,7 +692,11 @@ fn store() -> &'static Store {
     static S: OnceLock<Store> = OnceLock::new();
     S.get_or_init(|| {
         #[cfg(not(target_arch = "wasm32"))]
-        for _ in 0..if cfg!(any(target_os = "ios", target_os = "android")) { 1 } else { 2 } {
+        for _ in 0..if cfg!(any(target_os = "ios", target_os = "android")) {
+            1
+        } else {
+            2
+        } {
             std::thread::Builder::new()
                 .name("material packs".into())
                 .spawn(|| loop {
@@ -661,13 +713,20 @@ fn store() -> &'static Store {
                     // (at most 3 s: maps nothing uploads, as in tests or with
                     // their parts gone, must not hold up the rest)
                     let t0 = rustudio_core::time::Instant::now();
-                    while !cfg!(test) && HELD.load(Ordering::Relaxed) >= HELD_LIMIT && t0.elapsed().as_secs() < 3 {
+                    while !cfg!(test)
+                        && HELD.load(Ordering::Relaxed) >= HELD_LIMIT
+                        && t0.elapsed().as_secs() < 3
+                    {
                         std::thread::sleep(std::time::Duration::from_millis(5));
                     }
                     let built = build(pack, color);
                     let s = store();
                     let keep = s.wanted.lock().expect("material wants").remove(&pack) | keep;
-                    let again = s.rebuilding.lock().expect("material rebuilds").remove(&pack);
+                    let again = s
+                        .rebuilding
+                        .lock()
+                        .expect("material rebuilds")
+                        .remove(&pack);
                     let mut states = s.states.lock().expect("material states");
                     match (built, states.get(&pack)) {
                         // Built again for the renderer: the same Maps gets its pixels back.
@@ -766,7 +825,8 @@ pub fn retry_surface_appearance_pack(pack: u64) -> bool {
     if let Some(xml) = rustudio_core::assets::cached_bytes(&format!("rbxassetid://{pack}"), None)
         .or_else(|| rustudio_core::studio_vfs::read_rbx_asset(pack).map(|b| (*b).clone()))
     {
-        if let Ok(parsed) = rustudio_core::texture_pack::parse_pack(&String::from_utf8_lossy(&xml)) {
+        if let Ok(parsed) = rustudio_core::texture_pack::parse_pack(&String::from_utf8_lossy(&xml))
+        {
             for id in [
                 parsed.color,
                 parsed.normal,
@@ -928,8 +988,10 @@ fn is_surface_appearance_pack(pack: u64) -> bool {
 
 fn build_pixels(pack_id: u64, color: u32) -> Result<([bool; 5], Pixels), String> {
     if pack_id == PLASTIC_LOCAL_DETAIL_PACK {
-        let bytes = rustudio_core::assets::read_studio_file("PlatformContent/pc/textures/plastic/normaldetail.dds")
-            .ok_or_else(|| "plastic/normaldetail.dds not found".to_string())?;
+        let bytes = rustudio_core::assets::read_studio_file(
+            "PlatformContent/pc/textures/plastic/normaldetail.dds",
+        )
+        .ok_or_else(|| "plastic/normaldetail.dds not found".to_string())?;
         let decoded = rustudio_core::texture::decode(&bytes)
             .map_err(|e| format!("plastic/normaldetail.dds: {e}"))?;
         let img = resized(decoded, LAYER_SIZE);
@@ -968,8 +1030,11 @@ fn build_pixels(pack_id: u64, color: u32) -> Result<([bool; 5], Pixels), String>
         let (found, mut terrain) = build_pixels(pack_id & !TERRAIN_BIT, color)?;
         // Terrain needs both the tint mask and the height. Keep metalness
         // in surface alpha and move the tint into the emission texture.
-        for ((pixel, height), aux) in terrain.albedo.chunks_exact_mut(4)
-            .zip(&terrain.height).zip(terrain.emission_tint.chunks_exact_mut(2))
+        for ((pixel, height), aux) in terrain
+            .albedo
+            .chunks_exact_mut(4)
+            .zip(&terrain.height)
+            .zip(terrain.emission_tint.chunks_exact_mut(2))
         {
             aux[1] = pixel[3];
             pixel[3] = *height;
@@ -985,9 +1050,12 @@ fn build_pixels(pack_id: u64, color: u32) -> Result<([bool; 5], Pixels), String>
         });
     }
     let registered = rustudio_core::texture_pack::variant_pack(pack_id);
-    let pack = if let Some(pack) = registered { pack } else {
+    let pack = if let Some(pack) = registered {
+        pack
+    } else {
         let xml = rustudio_core::assets::public_cached(pack_id)?;
-        rustudio_core::texture_pack::parse_pack(&String::from_utf8_lossy(&xml)).map_err(|e| format!("pack {pack_id}: {e}"))?
+        rustudio_core::texture_pack::parse_pack(&String::from_utf8_lossy(&xml))
+            .map_err(|e| format!("pack {pack_id}: {e}"))?
     };
     let n = (LAYER_SIZE * LAYER_SIZE) as usize;
     let get = |id: Option<u64>| -> Result<Option<rustudio_core::texture::Rgba>, String> {
@@ -1024,16 +1092,22 @@ fn build_pixels(pack_id: u64, color: u32) -> Result<([bool; 5], Pixels), String>
         surface[i * 4 + 2] = px(&rough, 0, 255);
         surface[i * 4 + 3] = px(&metal, 0, 0);
     }
-    Ok((found, Pixels {
-        size: LAYER_SIZE,
-        size_y: LAYER_SIZE,
-        source_maps: None,
-        albedo: mip_chain(&albedo, true),
-        surface: mip_chain(&surface, false),
-        height: height_chain(height.as_ref()),
-        emission_tint: mip_chain(&emissive, false).chunks_exact(4).flat_map(|pixel| [pixel[0], 0]).collect(),
-        _held: Held::new(),
-    }))
+    Ok((
+        found,
+        Pixels {
+            size: LAYER_SIZE,
+            size_y: LAYER_SIZE,
+            source_maps: None,
+            albedo: mip_chain(&albedo, true),
+            surface: mip_chain(&surface, false),
+            height: height_chain(height.as_ref()),
+            emission_tint: mip_chain(&emissive, false)
+                .chunks_exact(4)
+                .flat_map(|pixel| [pixel[0], 0])
+                .collect(),
+            _held: Held::new(),
+        },
+    ))
 }
 
 /// Keep height linear through every mip; colour alpha remains a part tint mask.
@@ -1122,26 +1196,36 @@ pub fn mip_levels() -> Vec<(usize, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustudio_core::texture_pack::{is_variant_pack, parse_pack, register_terrain_variant, Pack};
+    use rustudio_core::texture_pack::{
+        is_variant_pack, parse_pack, register_terrain_variant, Pack,
+    };
 
     /// Part MaterialVariants share the terrain variant registry; their ids
     /// must be told apart from table packs (which keep their random uvOffset)
     /// and from ACR-tagged ids.
     #[test]
     fn variant_pack_ids_are_recognised() {
-        let id = register_terrain_variant(Pack { color: Some(9942998923), normal: Some(9942998998),
-            roughness: Some(9942998661), tiling: 1.0, ..Default::default() });
+        let id = register_terrain_variant(Pack {
+            color: Some(9942998923),
+            normal: Some(9942998998),
+            roughness: Some(9942998661),
+            tiling: 1.0,
+            ..Default::default()
+        });
         assert!(is_variant_pack(id));
         for e in PRE_2022.iter().chain(Y2022.iter()).chain(Y2022_4K.iter()) {
             assert!(!is_variant_pack(e.pack) && !is_variant_pack(e.detail));
-            assert!(!is_variant_pack(e.pack | rustudio_core::texture_pack::ACR_BIT));
+            assert!(!is_variant_pack(
+                e.pack | rustudio_core::texture_pack::ACR_BIT
+            ));
         }
     }
 
     #[test]
     fn terrain_height_mips_are_linear_and_use_red() {
         let image = rustudio_core::texture::Rgba {
-            width: LAYER_SIZE, height: LAYER_SIZE,
+            width: LAYER_SIZE,
+            height: LAYER_SIZE,
             pixels: [64, 190, 220, 255].repeat((LAYER_SIZE * LAYER_SIZE) as usize),
         };
         assert!(height_chain(Some(&image)).iter().all(|v| *v == 64));
@@ -1151,7 +1235,9 @@ mod tests {
             pixel[0] = if i % 2 == 0 { 0 } else { 128 };
         }
         let chain = height_chain(Some(&alternating));
-        assert!(chain[(LAYER_SIZE * LAYER_SIZE) as usize..].iter().all(|v| *v == 64));
+        assert!(chain[(LAYER_SIZE * LAYER_SIZE) as usize..]
+            .iter()
+            .all(|v| *v == 64));
     }
 
     #[test]
@@ -1238,7 +1324,13 @@ mod material_shading_contract {
     #[test]
     fn glass_refraction_uses_studio_depth_range_and_isotropic_uv_bias() {
         let shader = include_str!("shader.wgsl");
-        let glass = shader.split_once("fn glass_scene_at(").unwrap().1.split_once("\n}").unwrap().0;
+        let glass = shader
+            .split_once("fn glass_scene_at(")
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
         assert!(glass.contains("let radius = 1.0 / size.x + 1.0 / size.y;"));
         assert!(glass.contains("var behind = 500.0;"));
         // At 2:1 the depth probes are three pixels away along X, but
@@ -1322,13 +1414,21 @@ fn top_level_mean(albedo: &[u8]) -> [f32; 3] {
 // The raw maps stay the fallback (offline without a cache, or
 // RUSTUDIO_TERRAIN_ACR=0).
 
-
 /// The three representations: (priority list, base64 of
 /// [{"format":"ktx2","majorVersion":"7rdo","fidelity":…}], fidelity bytes).
 const ACR_REPS: [(&str, &str); 3] = [
-    ("W3siZm9ybWF0Ijoia3R4MiIsIm1ham9yVmVyc2lvbiI6IjdyZG8iLCJmaWRlbGl0eSI6IkFrQT0ifV0=", "0240"),
-    ("W3siZm9ybWF0Ijoia3R4MiIsIm1ham9yVmVyc2lvbiI6IjdyZG8iLCJmaWRlbGl0eSI6IklrQT0ifV0=", "2240"),
-    ("W3siZm9ybWF0Ijoia3R4MiIsIm1ham9yVmVyc2lvbiI6IjdyZG8iLCJmaWRlbGl0eSI6IlFrQT0ifV0=", "4240"),
+    (
+        "W3siZm9ybWF0Ijoia3R4MiIsIm1ham9yVmVyc2lvbiI6IjdyZG8iLCJmaWRlbGl0eSI6IkFrQT0ifV0=",
+        "0240",
+    ),
+    (
+        "W3siZm9ybWF0Ijoia3R4MiIsIm1ham9yVmVyc2lvbiI6IjdyZG8iLCJmaWRlbGl0eSI6IklrQT0ifV0=",
+        "2240",
+    ),
+    (
+        "W3siZm9ybWF0Ijoia3R4MiIsIm1ham9yVmVyc2lvbiI6IjdyZG8iLCJmaWRlbGl0eSI6IlFrQT0ifV0=",
+        "4240",
+    ),
 ];
 
 fn acr_enabled() -> bool {
@@ -1337,7 +1437,8 @@ fn acr_enabled() -> bool {
 }
 
 fn acr_cache_path(pack: u64, fidelity: &str) -> std::path::PathBuf {
-    rustudio_core::assets::cache_dir().join("assets")
+    rustudio_core::assets::cache_dir()
+        .join("assets")
         .join(format!("{pack}_acr_ktx2-7rdo-{fidelity}.ktx2"))
 }
 
@@ -1345,7 +1446,9 @@ fn acr_cache_path(pack: u64, fidelity: &str) -> std::path::PathBuf {
 /// (anonymous, as for public assets).
 #[cfg(target_arch = "wasm32")]
 fn acr_bytes(pack: u64, _rep: usize) -> Result<Vec<u8>, String> {
-    Err(format!("pack {pack}: remote material packs require backend proxy (M6)"))
+    Err(format!(
+        "pack {pack}: remote material packs require backend proxy (M6)"
+    ))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1373,15 +1476,30 @@ fn acr_bytes(pack: u64, rep: usize) -> Result<Vec<u8>, String> {
         .header("Content-Type", "application/json")
         .send(body.as_str())
         .map_err(|e| format!("pack {pack} ktx2: {e}"))?;
-    let mut text = r.body_mut().read_to_string().map_err(|e| format!("pack {pack} ktx2: {e}"))?;
+    let mut text = r
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("pack {pack} ktx2: {e}"))?;
     let mut loc = location(&text);
-    if loc.is_none() && rustudio_core::assets::wait_for_session(std::time::Duration::from_secs(30)) {
+    if loc.is_none() && rustudio_core::assets::wait_for_session(std::time::Duration::from_secs(30))
+    {
         let session = rustudio_core::assets::session_client()
             .and_then(|c| Some(c.lock().ok()?.as_ref()?.session.downloader()));
         if let Some(session) = session {
-            let place = rustudio_account::session::PLACE_CONTEXT.load(Ordering::Relaxed).to_string();
-            let extra: Vec<(&str, &str)> = if place != "0" { vec![("Roblox-Place-Id", place.as_str())] } else { Vec::new() };
-            match session.post_csrf_with("https://assetdelivery.roblox.com/v1/assets/batch", "application/json", body.as_bytes(), &extra) {
+            let place = rustudio_account::session::PLACE_CONTEXT
+                .load(Ordering::Relaxed)
+                .to_string();
+            let extra: Vec<(&str, &str)> = if place != "0" {
+                vec![("Roblox-Place-Id", place.as_str())]
+            } else {
+                Vec::new()
+            };
+            match session.post_csrf_with(
+                "https://assetdelivery.roblox.com/v1/assets/batch",
+                "application/json",
+                body.as_bytes(),
+                &extra,
+            ) {
                 Ok((status, t)) => {
                     loc = location(&t);
                     text = t;
@@ -1404,13 +1522,29 @@ fn acr_bytes(pack: u64, rep: usize) -> Result<Vec<u8>, String> {
             }
         }
     }
-    let loc = loc.ok_or_else(|| format!("pack {pack} ktx2: no location ({})", text.chars().take(120).collect::<String>()))?;
-    let mut r = agent.get(&loc).header("Accept-Encoding", "gzip").call().map_err(|e| format!("pack {pack} ktx2: {e}"))?;
+    let loc = loc.ok_or_else(|| {
+        format!(
+            "pack {pack} ktx2: no location ({})",
+            text.chars().take(120).collect::<String>()
+        )
+    })?;
+    let mut r = agent
+        .get(&loc)
+        .header("Accept-Encoding", "gzip")
+        .call()
+        .map_err(|e| format!("pack {pack} ktx2: {e}"))?;
     let mut bytes = Vec::new();
-    r.body_mut().with_config().limit(64 << 20).reader().read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    r.body_mut()
+        .with_config()
+        .limit(64 << 20)
+        .reader()
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
     if bytes.starts_with(&[0x1f, 0x8b]) {
         let mut out = Vec::new();
-        flate2::read::GzDecoder::new(&bytes[..]).read_to_end(&mut out).map_err(|e| e.to_string())?;
+        flate2::read::GzDecoder::new(&bytes[..])
+            .read_to_end(&mut out)
+            .map_err(|e| e.to_string())?;
         bytes = out;
     }
     if !bytes.starts_with(KTX2_MAGIC) {
@@ -1427,8 +1561,16 @@ const KTX2_MAGIC: &[u8] = b"\xabKTX 20\xbb\r\n\x1a\n";
 
 /// A KTX2 file's mip levels as RGBA8 (2D BC1 / BC3, zstd or none; square or rectangular).
 pub fn ktx2_levels_2d(d: &[u8]) -> Result<Vec<(u32, u32, Vec<u8>)>, String> {
-    let u32_at = |o: usize| d.get(o..o + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).ok_or("short KTX2");
-    let u64_at = |o: usize| d.get(o..o + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap())).ok_or("short KTX2");
+    let u32_at = |o: usize| {
+        d.get(o..o + 4)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+            .ok_or("short KTX2")
+    };
+    let u64_at = |o: usize| {
+        d.get(o..o + 8)
+            .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
+            .ok_or("short KTX2")
+    };
     if !d.starts_with(KTX2_MAGIC) {
         return Err("not a KTX2 file".into());
     }
@@ -1451,7 +1593,11 @@ pub fn ktx2_levels_2d(d: &[u8]) -> Result<Vec<(u32, u32, Vec<u8>)>, String> {
     let stride = if format <= 134 { 8 } else { 16 };
     let mut out = Vec::new();
     for l in 0..levels as usize {
-        let (off, len, raw) = (u64_at(80 + l * 24)? as usize, u64_at(88 + l * 24)? as usize, u64_at(96 + l * 24)? as usize);
+        let (off, len, raw) = (
+            u64_at(80 + l * 24)? as usize,
+            u64_at(88 + l * 24)? as usize,
+            u64_at(96 + l * 24)? as usize,
+        );
         let blob = d.get(off..off + len).ok_or("short KTX2 level")?;
         let data = match scheme {
             0 => blob.to_vec(),
@@ -1467,7 +1613,10 @@ pub fn ktx2_levels_2d(d: &[u8]) -> Result<Vec<(u32, u32, Vec<u8>)>, String> {
         for by in 0..by_count {
             for bx in 0..bx_count {
                 let at = (by * bx_count + bx) * stride;
-                block(data.get(at..at + stride).ok_or("short KTX2 blocks")?, &mut px);
+                block(
+                    data.get(at..at + stride).ok_or("short KTX2 blocks")?,
+                    &mut px,
+                );
                 for (i, p) in px.iter().enumerate() {
                     let (x, y) = (bx * 4 + i % 4, by * 4 + i / 4);
                     if x < w as usize && y < h as usize {
@@ -1484,23 +1633,44 @@ pub fn ktx2_levels_2d(d: &[u8]) -> Result<Vec<(u32, u32, Vec<u8>)>, String> {
 
 /// A KTX2 file's mip levels as RGBA8 (square 2D BC1 / BC3, zstd or none).
 pub fn ktx2_levels(d: &[u8]) -> Result<Vec<(u32, Vec<u8>)>, String> {
-    Ok(ktx2_levels_2d(d)?.into_iter().map(|(w, _, px)| (w, px)).collect())
+    Ok(ktx2_levels_2d(d)?
+        .into_iter()
+        .map(|(w, _, px)| (w, px))
+        .collect())
 }
 
 fn rgb565(c: u16) -> [u32; 3] {
     let (r, g, b) = ((c >> 11) as u32 & 31, (c >> 5) as u32 & 63, c as u32 & 31);
-    [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)]
+    [
+        (r << 3) | (r >> 2),
+        (g << 2) | (g >> 4),
+        (b << 3) | (b >> 2),
+    ]
 }
 
 /// A BC1 block's colour (RGB block: the 3-colour mode's fourth entry is black).
 fn bc1_colors(b: &[u8], four: bool, px: &mut [[u8; 4]; 16]) {
-    let (c0, c1) = (u16::from_le_bytes([b[0], b[1]]), u16::from_le_bytes([b[2], b[3]]));
+    let (c0, c1) = (
+        u16::from_le_bytes([b[0], b[1]]),
+        u16::from_le_bytes([b[2], b[3]]),
+    );
     let (a, z) = (rgb565(c0), rgb565(c1));
-    let mix = |wa: u32, wz: u32, d: u32| [0, 1, 2].map(|i| ((a[i] * wa + z[i] * wz + d / 2) / d) as u8);
+    let mix =
+        |wa: u32, wz: u32, d: u32| [0, 1, 2].map(|i| ((a[i] * wa + z[i] * wz + d / 2) / d) as u8);
     let pal: [[u8; 3]; 4] = if four || c0 > c1 {
-        [a.map(|v| v as u8), z.map(|v| v as u8), mix(2, 1, 3), mix(1, 2, 3)]
+        [
+            a.map(|v| v as u8),
+            z.map(|v| v as u8),
+            mix(2, 1, 3),
+            mix(1, 2, 3),
+        ]
     } else {
-        [a.map(|v| v as u8), z.map(|v| v as u8), mix(1, 1, 2), [0, 0, 0]]
+        [
+            a.map(|v| v as u8),
+            z.map(|v| v as u8),
+            mix(1, 1, 2),
+            [0, 0, 0],
+        ]
     };
     let idx = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
     for (i, p) in px.iter_mut().enumerate() {
@@ -1544,7 +1714,10 @@ fn bc3_block(b: &[u8], px: &mut [[u8; 4]; 16]) {
         pal[6] = 0;
         pal[7] = 255;
     }
-    let bits = b[2..8].iter().rev().fold(0u64, |acc, &x| (acc << 8) | x as u64);
+    let bits = b[2..8]
+        .iter()
+        .rev()
+        .fold(0u64, |acc, &x| (acc << 8) | x as u64);
     bc1_colors(&b[8..16], true, px);
     for (i, p) in px.iter_mut().enumerate() {
         p[3] = pal[((bits >> (3 * i)) & 7) as usize];
@@ -1577,8 +1750,11 @@ fn acr_level(levels: &[(u32, Vec<u8>)], size: u32) -> Vec<u8> {
         for y in 0..h as usize {
             for x in 0..h as usize {
                 for c in 0..4 {
-                    let at = |dx: usize, dy: usize| cur[((y * 2 + dy) * s as usize + x * 2 + dx) * 4 + c] as u32;
-                    next[(y * h as usize + x) * 4 + c] = ((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1) + 2) / 4) as u8;
+                    let at = |dx: usize, dy: usize| {
+                        cur[((y * 2 + dy) * s as usize + x * 2 + dx) * 4 + c] as u32
+                    };
+                    next[(y * h as usize + x) * 4 + c] =
+                        ((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1) + 2) / 4) as u8;
                 }
             }
         }
@@ -1592,16 +1768,26 @@ fn acr_level(levels: &[(u32, Vec<u8>)], size: u32) -> Vec<u8> {
 /// `build`'s (albedo sRGB RGB, surface normal X / Y / roughness / metalness,
 /// linear height and emission/tint), one mip chain level per KTX2 level.
 fn build_acr(pack: u64) -> Result<([bool; 5], Pixels), String> {
-    let reps = (0..3).map(|i| acr_bytes(pack, i).and_then(|b| ktx2_levels(&b)))
+    let reps = (0..3)
+        .map(|i| acr_bytes(pack, i).and_then(|b| ktx2_levels(&b)))
         .collect::<Result<Vec<_>, _>>()?;
-    let (mut albedo, mut surface, mut height, mut emission_tint) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut albedo, mut surface, mut height, mut emission_tint) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     // Pre-2022 packs come as YCoCg, 2022 packs as RGB + tint mask.
     let ycocg = rustudio_core::terrain_mat::pre2022_pack(pack);
     for (_, size) in mip_levels() {
         let [a, n, s] = [0, 1, 2].map(|i| acr_level(&reps[i], size));
-        for ((a, n), s) in a.chunks_exact(4).zip(n.chunks_exact(4)).zip(s.chunks_exact(4)) {
+        for ((a, n), s) in a
+            .chunks_exact(4)
+            .zip(n.chunks_exact(4))
+            .zip(s.chunks_exact(4))
+        {
             if ycocg {
-                let (co, y, cg) = (a[0] as f32 / 255.0 - 0.5, a[1] as f32 / 255.0, a[2] as f32 / 255.0 - 0.5);
+                let (co, y, cg) = (
+                    a[0] as f32 / 255.0 - 0.5,
+                    a[1] as f32 / 255.0,
+                    a[2] as f32 / 255.0 - 0.5,
+                );
                 let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
                 albedo.extend_from_slice(&[q(y - cg + co), q(y + cg), q(y - cg - co), 255]);
             } else {
@@ -1613,7 +1799,19 @@ fn build_acr(pack: u64) -> Result<([bool; 5], Pixels), String> {
         }
     }
     let has_metal = surface.chunks_exact(4).any(|pixel| pixel[3] != 0);
-    Ok(([true, true, true, has_metal, true], Pixels { size: LAYER_SIZE, size_y: LAYER_SIZE, source_maps: None, albedo, surface, height, emission_tint, _held: Held::new() }))
+    Ok((
+        [true, true, true, has_metal, true],
+        Pixels {
+            size: LAYER_SIZE,
+            size_y: LAYER_SIZE,
+            source_maps: None,
+            albedo,
+            surface,
+            height,
+            emission_tint,
+            _held: Held::new(),
+        },
+    ))
 }
 
 fn resized_2d(img: rustudio_core::texture::Rgba, w: u32, h: u32) -> rustudio_core::texture::Rgba {
@@ -1658,7 +1856,9 @@ fn acr_level_2d(levels: &[(u32, u32, Vec<u8>)], w: u32, h: u32) -> Vec<u8> {
 /// Fallback when a SurfaceAppearance TexturePack's KTX2 ACR representations
 /// aren't available (e.g. freshly uploaded asset, missing rep, or unsupported
 /// KTX2 format): load the loose maps named inside the TexturePack XML.
-fn build_surface_appearance_loose(source: &rustudio_core::texture_pack::Pack) -> Result<([bool; 5], Pixels), String> {
+fn build_surface_appearance_loose(
+    source: &rustudio_core::texture_pack::Pack,
+) -> Result<([bool; 5], Pixels), String> {
     let fetch = |id: Option<u64>| -> Option<rustudio_core::texture::Rgba> {
         let id = id?;
         let bytes = rustudio_core::assets::public_cached(id).ok()?;
@@ -1683,10 +1883,16 @@ fn build_surface_appearance_loose(source: &rustudio_core::texture_pack::Pack) ->
         [&normal, &rough, &metal]
             .into_iter()
             .flatten()
-            .fold((1u32, 1u32), |(mw, mh), im| (mw.max(im.width), mh.max(im.height)))
+            .fold((1u32, 1u32), |(mw, mh), im| {
+                (mw.max(im.width), mh.max(im.height))
+            })
     };
     #[cfg(target_arch = "wasm32")]
-    let max_dim = if rustudio_core::rustudio_settings::mobile_ui() { 256 } else { 512 };
+    let max_dim = if rustudio_core::rustudio_settings::mobile_ui() {
+        256
+    } else {
+        512
+    };
     #[cfg(not(target_arch = "wasm32"))]
     let max_dim = LAYER_SIZE;
     let max_side = w.max(h);
@@ -1715,7 +1921,13 @@ fn build_surface_appearance_loose(source: &rustudio_core::texture_pack::Pack) ->
         surface_top[i * 4 + 2] = px(&rough, 0, 255);
         surface_top[i * 4 + 3] = px(&metal, 0, 0);
     }
-    let found = [color.is_some(), normal.is_some(), rough.is_some(), metal.is_some(), false];
+    let found = [
+        color.is_some(),
+        normal.is_some(),
+        rough.is_some(),
+        metal.is_some(),
+        false,
+    ];
     let albedo = rustudio_core::texture::mip_chain(w, h, &albedo_top);
     let surface = rustudio_core::texture::data_mip_chain(w, h, &surface_top);
     Ok((
@@ -1723,7 +1935,12 @@ fn build_surface_appearance_loose(source: &rustudio_core::texture_pack::Pack) ->
         Pixels {
             size: w,
             size_y: h,
-            source_maps: Some([source.color, source.normal, source.roughness, source.metalness]),
+            source_maps: Some([
+                source.color,
+                source.normal,
+                source.roughness,
+                source.metalness,
+            ]),
             albedo,
             surface,
             height: Vec::new(),
@@ -1743,7 +1960,9 @@ fn build_surface_appearance_acr(pack: u64) -> Result<([bool; 5], Pixels), String
         let reps = (0..3)
             .map(|i| {
                 let bytes = acr_bytes(pack, i)?;
-                let dims = bytes.get(20..28).ok_or("short SurfaceAppearance KTX2 header")?;
+                let dims = bytes
+                    .get(20..28)
+                    .ok_or("short SurfaceAppearance KTX2 header")?;
                 let width = u32::from_le_bytes(dims[..4].try_into().unwrap());
                 let height = u32::from_le_bytes(dims[4..8].try_into().unwrap()).max(1);
                 if width == 0 || width > 4096 || height > 4096 {
@@ -1777,7 +1996,12 @@ fn build_surface_appearance_acr(pack: u64) -> Result<([bool; 5], Pixels), String
             Pixels {
                 size: max_w,
                 size_y: max_h,
-                source_maps: Some([source.color, source.normal, source.roughness, source.metalness]),
+                source_maps: Some([
+                    source.color,
+                    source.normal,
+                    source.roughness,
+                    source.metalness,
+                ]),
                 albedo,
                 surface,
                 height: Vec::new(),
@@ -1813,7 +2037,16 @@ mod ktx2_tests {
     #[test]
     fn bc1_and_bc3_blocks_decode() {
         // BC1: c0 white, c1 black, four-colour mode; texels 0,1,2,3 cycling.
-        let bc1 = [0xff, 0xff, 0, 0, 0b1110_0100, 0b1110_0100, 0b1110_0100, 0b1110_0100];
+        let bc1 = [
+            0xff,
+            0xff,
+            0,
+            0,
+            0b1110_0100,
+            0b1110_0100,
+            0b1110_0100,
+            0b1110_0100,
+        ];
         let l = ktx2_levels(&ktx2(131, &bc1)).unwrap();
         let px = &l[0].1;
         assert_eq!(&px[0..4], &[255, 255, 255, 255]);
@@ -1822,10 +2055,20 @@ mod ktx2_tests {
         assert_eq!(&px[12..16], &[85, 85, 85, 255]);
         // RGBA BC1 uses index 3 as transparent when endpoint 0 <= endpoint 1.
         let cutout = ktx2(133, &[0, 0, 255, 255, 0xff, 0xff, 0xff, 0xff]);
-        assert!(ktx2_levels(&cutout).unwrap()[0].1.iter().all(|byte| *byte == 0));
+        assert!(ktx2_levels(&cutout).unwrap()[0]
+            .1
+            .iter()
+            .all(|byte| *byte == 0));
         // BC3: alpha 200 / 100 (8-value mode), every index 1 → 100; colour as above.
         let mut bc3 = vec![200, 100];
-        bc3.extend_from_slice(&[0b0100_1001, 0b1001_0010, 0b0010_0100, 0b0100_1001, 0b1001_0010, 0b0010_0100]);
+        bc3.extend_from_slice(&[
+            0b0100_1001,
+            0b1001_0010,
+            0b0010_0100,
+            0b0100_1001,
+            0b1001_0010,
+            0b0010_0100,
+        ]);
         bc3.extend_from_slice(&bc1);
         let l = ktx2_levels(&ktx2(137, &bc3)).unwrap();
         assert!(l[0].1.chunks_exact(4).all(|p| p[3] == 100));
@@ -1834,7 +2077,15 @@ mod ktx2_tests {
 
     #[test]
     fn acr_levels_fill_the_layer_chain() {
-        let levels = vec![(2u32, vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160]), (1, vec![1, 2, 3, 4])];
+        let levels = vec![
+            (
+                2u32,
+                vec![
+                    10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
+                ],
+            ),
+            (1, vec![1, 2, 3, 4]),
+        ];
         // Bigger than the chain: nearest repeat of the top level.
         let up = acr_level(&levels, 4);
         assert_eq!(&up[0..4], &[10, 20, 30, 40]);

@@ -26,17 +26,19 @@ pub mod cli;
 pub mod control;
 pub mod export;
 pub mod pixel_inspect;
-pub mod report;
 mod record;
+pub mod report;
 
 pub use capture::{Capture, CounterTrack, FrameRec, MarkRec, SpanRec, Track, TrackKind, Unit};
 pub use control::{
-    capture_next, clear, config, disable, enable, frame_at, frozen, is_enabled, lane_span, set_gpu_info, last_spike, load_saved_config, pause, set_and_save_config,
-    register_extension, resume, set_build, set_config, set_context, snapshot, status, with_capture, Config, Frozen, Status,
+    capture_next, clear, config, disable, enable, frame_at, frozen, is_enabled, lane_span,
+    last_spike, load_saved_config, pause, register_extension, resume, set_and_save_config,
+    set_build, set_config, set_context, set_gpu_info, snapshot, status, with_capture, Config,
+    Frozen, Status,
 };
 pub use record::{
-    active, counter, counter_unit, frame, intern, gpu_wanted, label_name, mark, mark_dyn, now_ns, rate, scope, scope_dyn,
-    thread_name, Guard, Label,
+    active, counter, counter_unit, frame, gpu_wanted, intern, label_name, mark, mark_dyn, now_ns,
+    rate, scope, scope_dyn, thread_name, Guard, Label,
 };
 
 use serde::{Deserialize, Serialize};
@@ -274,7 +276,11 @@ impl Cat {
             ("play_tick", Cat::Script),
             ("p6a_prep", Cat::Script),
         ];
-        RULES.iter().find(|(p, _)| name.starts_with(p)).map(|r| r.1).unwrap_or(Cat::Other)
+        RULES
+            .iter()
+            .find(|(p, _)| name.starts_with(p))
+            .map(|r| r.1)
+            .unwrap_or(Cat::Other)
     }
 }
 
@@ -294,7 +300,12 @@ pub enum FrameKind {
 }
 
 impl FrameKind {
-    pub const ALL: [FrameKind; 4] = [FrameKind::Render, FrameKind::Physics, FrameKind::Heartbeat, FrameKind::Gpu];
+    pub const ALL: [FrameKind; 4] = [
+        FrameKind::Render,
+        FrameKind::Physics,
+        FrameKind::Heartbeat,
+        FrameKind::Gpu,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {

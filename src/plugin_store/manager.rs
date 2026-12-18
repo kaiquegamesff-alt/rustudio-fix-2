@@ -39,13 +39,39 @@ pub enum Why {
 
 pub enum Msg {
     Synced(Result<Box<Synced>, Failure>),
-    Downloaded { meta: InstalledMeta, bytes: Vec<u8>, why: Why },
-    Failed { id: String, what: &'static str, failure: Failure },
-    CloudMetaSynced { user_id: u64, asset_ids: Vec<u64>, result: Result<(), Failure> },
-    CloudMetaDeleted { user_id: u64, asset_id: u64, result: Result<(), Failure> },
-    Search { query: String, result: Result<rp::SearchPage, Failure> },
-    Icon { asset_id: u64, png: Vec<u8> },
-    Published { result: Result<u64, Failure>, overwrite: Option<u64>, name: String },
+    Downloaded {
+        meta: InstalledMeta,
+        bytes: Vec<u8>,
+        why: Why,
+    },
+    Failed {
+        id: String,
+        what: &'static str,
+        failure: Failure,
+    },
+    CloudMetaSynced {
+        user_id: u64,
+        asset_ids: Vec<u64>,
+        result: Result<(), Failure>,
+    },
+    CloudMetaDeleted {
+        user_id: u64,
+        asset_id: u64,
+        result: Result<(), Failure>,
+    },
+    Search {
+        query: String,
+        result: Result<rp::SearchPage, Failure>,
+    },
+    Icon {
+        asset_id: u64,
+        png: Vec<u8>,
+    },
+    Published {
+        result: Result<u64, Failure>,
+        overwrite: Option<u64>,
+        name: String,
+    },
     Note(String),
 }
 
@@ -132,13 +158,22 @@ impl PluginManager {
     }
 
     fn info(&mut self, t: impl Into<String>) {
-        self.lines.push(Line { level: watcher::Level::Info, text: t.into() });
+        self.lines.push(Line {
+            level: watcher::Level::Info,
+            text: t.into(),
+        });
     }
     fn system(&mut self, t: impl Into<String>) {
-        self.lines.push(Line { level: watcher::Level::System, text: t.into() });
+        self.lines.push(Line {
+            level: watcher::Level::System,
+            text: t.into(),
+        });
     }
     fn error(&mut self, t: impl Into<String>) {
-        self.lines.push(Line { level: watcher::Level::Error, text: t.into() });
+        self.lines.push(Line {
+            level: watcher::Level::Error,
+            text: t.into(),
+        });
     }
 
     /// Plugins load in this process (the runtime's switch).
@@ -146,7 +181,9 @@ impl PluginManager {
         // RUSTUDIO_NO_INSTALLED_PLUGINS=1 (checks): the account's installed
         // plugins and the Plugins folder stay out; --plugin / --plugins-dir
         // still load, the session still serves assets.
-        self.runtime.enabled() && std::env::var_os("RUSTUDIO_NO_INSTALLED_PLUGINS").is_none_or(|v| v.is_empty() || v == "0")
+        self.runtime.enabled()
+            && std::env::var_os("RUSTUDIO_NO_INSTALLED_PLUGINS")
+                .is_none_or(|v| v.is_empty() || v == "0")
     }
 
     /// Queues every enabled plugin on disk for loading (start, place open).
@@ -197,7 +234,11 @@ impl PluginManager {
         }
         // RUSTUDIO_PLUGIN_USER names the account whose installed plugins
         // load: signing in doesn't swap them for the session's.
-        if std::env::var("RUSTUDIO_PLUGIN_USER").ok().and_then(|v| v.parse::<u64>().ok()).is_some() {
+        if std::env::var("RUSTUDIO_PLUGIN_USER")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .is_some()
+        {
             return;
         }
         let loaded = self.runtime.loaded();
@@ -209,7 +250,11 @@ impl PluginManager {
             }
         }
         self.startup.clear();
-        self.store = Store::open(self.store.root.clone(), self.store.plugins_dir.clone(), user_id);
+        self.store = Store::open(
+            self.store.root.clone(),
+            self.store.plugins_dir.clone(),
+            user_id,
+        );
         permissions::init(self.store.installed_dir().join("PluginPermissions.json"));
         self.synced = None;
         if self.loading_on() {
@@ -269,14 +314,19 @@ impl PluginManager {
             self.watcher = None;
         }
         // The account: check who is signed in about once a second.
-        let check = self.last_user_check.is_none_or(|t| t.elapsed().as_millis() > 1000);
+        let check = self
+            .last_user_check
+            .is_none_or(|t| t.elapsed().as_millis() > 1000);
         if check {
             self.last_user_check = Some(rustudio_core::time::Instant::now());
             // Account workers can be using the session during a network request.
             // Keep the last sign-in state until the next tick if the lock is busy.
             let who = match client.as_ref() {
                 None => Some(None),
-                Some(client) => client.try_lock().ok().map(|g| g.as_ref().map(|c| c.user_id())),
+                Some(client) => client
+                    .try_lock()
+                    .ok()
+                    .map(|g| g.as_ref().map(|c| c.user_id())),
             };
             if let Some(current) = who {
                 self.signed_in = current.is_some();
@@ -299,7 +349,10 @@ impl PluginManager {
     #[cfg(not(target_arch = "wasm32"))]
     fn spawn(&self, f: impl FnOnce(Sender<Msg>) + Send + 'static) {
         let tx = self.tx.clone();
-        std::thread::Builder::new().name("plugins".into()).spawn(move || f(tx)).ok();
+        std::thread::Builder::new()
+            .name("plugins".into())
+            .spawn(move || f(tx))
+            .ok();
     }
 
     /// Reads the account's plugins from Roblox (background).
@@ -317,7 +370,13 @@ impl PluginManager {
                     let ids: Vec<u64> = rows.iter().map(|r| r.plugin_asset_id).collect();
                     let details = rp::item_details_async(&s, &ids).await.unwrap_or_default();
                     let info = rp::plugin_info_async(&s, &ids).await.unwrap_or_default();
-                    Ok(Box::new(Synced { user_id, rows, info, details, perms }))
+                    Ok(Box::new(Synced {
+                        user_id,
+                        rows,
+                        info,
+                        details,
+                        perms,
+                    }))
                 }
                 .await;
                 let _ = tx.send(Msg::Synced(r));
@@ -335,7 +394,13 @@ impl PluginManager {
                 let ids: Vec<u64> = rows.iter().map(|r| r.plugin_asset_id).collect();
                 let details = rp::item_details(&s, &ids).unwrap_or_default();
                 let info = rp::plugin_info(&s, &ids).unwrap_or_default();
-                Ok(Box::new(Synced { user_id, rows, info, details, perms }))
+                Ok(Box::new(Synced {
+                    user_id,
+                    rows,
+                    info,
+                    details,
+                    perms,
+                }))
             })();
             let _ = tx.send(Msg::Synced(r));
         });
@@ -365,8 +430,16 @@ impl PluginManager {
                 }
                 .await;
                 let _ = tx.send(match r {
-                    Ok((meta, bytes)) => Msg::Downloaded { meta, bytes, why: Why::Install },
-                    Err(failure) => Msg::Failed { id, what: "install", failure },
+                    Ok((meta, bytes)) => Msg::Downloaded {
+                        meta,
+                        bytes,
+                        why: Why::Install,
+                    },
+                    Err(failure) => Msg::Failed {
+                        id,
+                        what: "install",
+                        failure,
+                    },
                 });
                 if let Some(ctx) = repaint {
                     ctx.request_repaint();
@@ -380,8 +453,16 @@ impl PluginManager {
                 fetch_for_install(&s, uid, asset_id, true)
             })();
             let _ = tx.send(match r {
-                Ok((meta, bytes)) => Msg::Downloaded { meta, bytes, why: Why::Install },
-                Err(failure) => Msg::Failed { id, what: "install", failure },
+                Ok((meta, bytes)) => Msg::Downloaded {
+                    meta,
+                    bytes,
+                    why: Why::Install,
+                },
+                Err(failure) => Msg::Failed {
+                    id,
+                    what: "install",
+                    failure,
+                },
             });
         });
     }
@@ -400,7 +481,13 @@ impl PluginManager {
         if !self.busy.insert(id.clone()) {
             return;
         }
-        let known = self.store.meta.plugin_metadata.iter().find(|m| m.plugin_asset_id == asset_id).cloned();
+        let known = self
+            .store
+            .meta
+            .plugin_metadata
+            .iter()
+            .find(|m| m.plugin_asset_id == asset_id)
+            .cloned();
         #[cfg(target_arch = "wasm32")]
         {
             let tx = self.tx.clone();
@@ -408,7 +495,11 @@ impl PluginManager {
             wasm_bindgen_futures::spawn_local(async move {
                 let r = async {
                     let (s, _) = session_of(&client).ok_or(Failure::SignedOut)?;
-                    let mut meta = known.unwrap_or(InstalledMeta { plugin_asset_id: asset_id, enabled: true, ..Default::default() });
+                    let mut meta = known.unwrap_or(InstalledMeta {
+                        plugin_asset_id: asset_id,
+                        enabled: true,
+                        ..Default::default()
+                    });
                     let want = if why == Why::Fetch && meta.asset_version_id != 0 {
                         meta.asset_version_id
                     } else {
@@ -418,14 +509,27 @@ impl PluginManager {
                         meta.updated = i.updated.clone();
                         i.version_id
                     };
-                    let bytes = rp::download_async(&s, asset_id, if why == Why::Fetch { Some(want) } else { None }).await?;
+                    let bytes = rp::download_async(
+                        &s,
+                        asset_id,
+                        if why == Why::Fetch { Some(want) } else { None },
+                    )
+                    .await?;
                     meta.asset_version_id = want;
                     Ok((meta, bytes))
                 }
                 .await;
                 let _ = tx.send(match r {
                     Ok((meta, bytes)) => Msg::Downloaded { meta, bytes, why },
-                    Err(failure) => Msg::Failed { id, what: if why == Why::Update { "update" } else { "download" }, failure },
+                    Err(failure) => Msg::Failed {
+                        id,
+                        what: if why == Why::Update {
+                            "update"
+                        } else {
+                            "download"
+                        },
+                        failure,
+                    },
                 });
                 if let Some(ctx) = repaint {
                     ctx.request_repaint();
@@ -436,7 +540,11 @@ impl PluginManager {
         self.spawn(move |tx| {
             let r = (|| {
                 let (s, _) = session_of(&client).ok_or(Failure::SignedOut)?;
-                let mut meta = known.unwrap_or(InstalledMeta { plugin_asset_id: asset_id, enabled: true, ..Default::default() });
+                let mut meta = known.unwrap_or(InstalledMeta {
+                    plugin_asset_id: asset_id,
+                    enabled: true,
+                    ..Default::default()
+                });
                 // Fetch: the version the account installed; Update: the newest.
                 let want = if why == Why::Fetch && meta.asset_version_id != 0 {
                     meta.asset_version_id
@@ -449,13 +557,25 @@ impl PluginManager {
                 };
                 // The newest version comes by asset id (asset delivery's
                 // assetVersionId route refuses some current versions with 429).
-                let bytes = rp::download(&s, asset_id, if why == Why::Fetch { Some(want) } else { None })?;
+                let bytes = rp::download(
+                    &s,
+                    asset_id,
+                    if why == Why::Fetch { Some(want) } else { None },
+                )?;
                 meta.asset_version_id = want;
                 Ok((meta, bytes))
             })();
             let _ = tx.send(match r {
                 Ok((meta, bytes)) => Msg::Downloaded { meta, bytes, why },
-                Err(failure) => Msg::Failed { id, what: if why == Why::Update { "update" } else { "download" }, failure },
+                Err(failure) => Msg::Failed {
+                    id,
+                    what: if why == Why::Update {
+                        "update"
+                    } else {
+                        "download"
+                    },
+                    failure,
+                },
             });
         });
     }
@@ -468,7 +588,19 @@ impl PluginManager {
         let metas: Vec<InstalledMeta> = ids
             .iter()
             .filter(|a| self.busy.insert(super::cloud_id(**a)))
-            .map(|a| self.store.meta.plugin_metadata.iter().find(|m| m.plugin_asset_id == *a).cloned().unwrap_or(InstalledMeta { plugin_asset_id: *a, enabled: true, ..Default::default() }))
+            .map(|a| {
+                self.store
+                    .meta
+                    .plugin_metadata
+                    .iter()
+                    .find(|m| m.plugin_asset_id == *a)
+                    .cloned()
+                    .unwrap_or(InstalledMeta {
+                        plugin_asset_id: *a,
+                        enabled: true,
+                        ..Default::default()
+                    })
+            })
             .collect();
         #[cfg(target_arch = "wasm32")]
         {
@@ -481,7 +613,12 @@ impl PluginManager {
                         let (s, _) = session_of(&client).ok_or(Failure::SignedOut)?;
                         let want = meta.asset_version_id;
                         let by_id = want == 0 || meta.latest_version == want;
-                        let bytes = rp::download_async(&s, meta.plugin_asset_id, if by_id { None } else { Some(want) }).await?;
+                        let bytes = rp::download_async(
+                            &s,
+                            meta.plugin_asset_id,
+                            if by_id { None } else { Some(want) },
+                        )
+                        .await?;
                         if want == 0 {
                             meta.asset_version_id = meta.latest_version;
                         }
@@ -489,8 +626,16 @@ impl PluginManager {
                     }
                     .await;
                     let _ = tx.send(match r {
-                        Ok(bytes) => Msg::Downloaded { meta, bytes, why: Why::Fetch },
-                        Err(failure) => Msg::Failed { id, what: "download", failure },
+                        Ok(bytes) => Msg::Downloaded {
+                            meta,
+                            bytes,
+                            why: Why::Fetch,
+                        },
+                        Err(failure) => Msg::Failed {
+                            id,
+                            what: "download",
+                            failure,
+                        },
                     });
                     if let Some(ctx) = &repaint {
                         ctx.request_repaint();
@@ -502,19 +647,33 @@ impl PluginManager {
         self.spawn(move |tx| {
             for mut meta in metas {
                 let id = super::cloud_id(meta.plugin_asset_id);
-                let r = session_of(&client).ok_or(Failure::SignedOut).and_then(|(s, _)| {
-                    let want = meta.asset_version_id;
-                    // The account's version; by asset id when that is the newest.
-                    let by_id = want == 0 || meta.latest_version == want;
-                    let bytes = rp::download(&s, meta.plugin_asset_id, if by_id { None } else { Some(want) })?;
-                    if want == 0 {
-                        meta.asset_version_id = meta.latest_version;
-                    }
-                    Ok(bytes)
-                });
+                let r = session_of(&client)
+                    .ok_or(Failure::SignedOut)
+                    .and_then(|(s, _)| {
+                        let want = meta.asset_version_id;
+                        // The account's version; by asset id when that is the newest.
+                        let by_id = want == 0 || meta.latest_version == want;
+                        let bytes = rp::download(
+                            &s,
+                            meta.plugin_asset_id,
+                            if by_id { None } else { Some(want) },
+                        )?;
+                        if want == 0 {
+                            meta.asset_version_id = meta.latest_version;
+                        }
+                        Ok(bytes)
+                    });
                 let _ = tx.send(match r {
-                    Ok(bytes) => Msg::Downloaded { meta, bytes, why: Why::Fetch },
-                    Err(failure) => Msg::Failed { id, what: "download", failure },
+                    Ok(bytes) => Msg::Downloaded {
+                        meta,
+                        bytes,
+                        why: Why::Fetch,
+                    },
+                    Err(failure) => Msg::Failed {
+                        id,
+                        what: "download",
+                        failure,
+                    },
                 });
             }
         });
@@ -522,7 +681,13 @@ impl PluginManager {
 
     /// Updates every installed plugin that has one (Update All).
     pub fn update_all(&mut self, client: Option<SharedClient>) {
-        let ids: Vec<u64> = self.store.list().iter().filter(|p| p.has_update()).filter_map(|p| p.asset_id).collect();
+        let ids: Vec<u64> = self
+            .store
+            .list()
+            .iter()
+            .filter(|p| p.has_update())
+            .filter_map(|p| p.asset_id)
+            .collect();
         for a in ids {
             self.update(client.clone(), a);
         }
@@ -599,7 +764,9 @@ impl PluginManager {
             let tx = self.tx.clone();
             let repaint = self.repaint_ctx.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                let Some((s, user_id)) = session_of(&client) else { return };
+                let Some((s, user_id)) = session_of(&client) else {
+                    return;
+                };
                 if user_id != expected_user {
                     return;
                 }
@@ -608,7 +775,11 @@ impl PluginManager {
                 } else {
                     rp::upsert_metadata_async(&s, &row).await
                 };
-                let _ = tx.send(Msg::CloudMetaSynced { user_id, asset_ids: vec![asset_id], result });
+                let _ = tx.send(Msg::CloudMetaSynced {
+                    user_id,
+                    asset_ids: vec![asset_id],
+                    result,
+                });
                 if let Some(ctx) = repaint {
                     ctx.request_repaint();
                 }
@@ -616,7 +787,9 @@ impl PluginManager {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.spawn(move |tx| {
-            let Some((s, user_id)) = session_of(&client) else { return };
+            let Some((s, user_id)) = session_of(&client) else {
+                return;
+            };
             if user_id != expected_user {
                 return;
             }
@@ -625,7 +798,11 @@ impl PluginManager {
             } else {
                 rp::upsert_metadata(&s, &row)
             };
-            let _ = tx.send(Msg::CloudMetaSynced { user_id, asset_ids: vec![asset_id], result });
+            let _ = tx.send(Msg::CloudMetaSynced {
+                user_id,
+                asset_ids: vec![asset_id],
+                result,
+            });
         });
     }
 
@@ -641,12 +818,18 @@ impl PluginManager {
             let tx = self.tx.clone();
             let repaint = self.repaint_ctx.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                let Some((s, user_id)) = session_of(&client) else { return };
+                let Some((s, user_id)) = session_of(&client) else {
+                    return;
+                };
                 if user_id != expected_user {
                     return;
                 }
                 let result = rp::update_metadata_batch_async(&s, &rows).await;
-                let _ = tx.send(Msg::CloudMetaSynced { user_id, asset_ids, result });
+                let _ = tx.send(Msg::CloudMetaSynced {
+                    user_id,
+                    asset_ids,
+                    result,
+                });
                 if let Some(ctx) = repaint {
                     ctx.request_repaint();
                 }
@@ -654,12 +837,18 @@ impl PluginManager {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.spawn(move |tx| {
-            let Some((s, user_id)) = session_of(&client) else { return };
+            let Some((s, user_id)) = session_of(&client) else {
+                return;
+            };
             if user_id != expected_user {
                 return;
             }
             let result = rp::update_metadata_batch(&s, &rows);
-            let _ = tx.send(Msg::CloudMetaSynced { user_id, asset_ids, result });
+            let _ = tx.send(Msg::CloudMetaSynced {
+                user_id,
+                asset_ids,
+                result,
+            });
         });
     }
 
@@ -674,12 +863,18 @@ impl PluginManager {
             let tx = self.tx.clone();
             let repaint = self.repaint_ctx.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                let Some((s, user_id)) = session_of(&client) else { return };
+                let Some((s, user_id)) = session_of(&client) else {
+                    return;
+                };
                 if user_id != expected_user {
                     return;
                 }
                 let result = rp::delete_metadata_async(&s, asset_id).await;
-                let _ = tx.send(Msg::CloudMetaDeleted { user_id, asset_id, result });
+                let _ = tx.send(Msg::CloudMetaDeleted {
+                    user_id,
+                    asset_id,
+                    result,
+                });
                 if let Some(ctx) = repaint {
                     ctx.request_repaint();
                 }
@@ -687,12 +882,18 @@ impl PluginManager {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.spawn(move |tx| {
-            let Some((s, user_id)) = session_of(&client) else { return };
+            let Some((s, user_id)) = session_of(&client) else {
+                return;
+            };
             if user_id != expected_user {
                 return;
             }
             let result = rp::delete_metadata(&s, asset_id);
-            let _ = tx.send(Msg::CloudMetaDeleted { user_id, asset_id, result });
+            let _ = tx.send(Msg::CloudMetaDeleted {
+                user_id,
+                asset_id,
+                result,
+            });
         });
     }
 
@@ -736,7 +937,9 @@ impl PluginManager {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.spawn(move |tx| {
-            let result = session_of(&client).ok_or(Failure::SignedOut).and_then(|(s, _)| rp::search(&s, &query, None));
+            let result = session_of(&client)
+                .ok_or(Failure::SignedOut)
+                .and_then(|(s, _)| rp::search(&s, &query, None));
             let _ = tx.send(Msg::Search { query, result });
         });
     }
@@ -744,7 +947,11 @@ impl PluginManager {
     /// Plugin icons (Manage Plugins cards), once per plugin.
     pub fn want_icons(&mut self, client: Option<SharedClient>, ids: &[u64]) {
         let Some(client) = client else { return };
-        let ids: Vec<u64> = ids.iter().copied().filter(|i| self.icons_requested.insert(*i)).collect();
+        let ids: Vec<u64> = ids
+            .iter()
+            .copied()
+            .filter(|i| self.icons_requested.insert(*i))
+            .collect();
         if ids.is_empty() {
             return;
         }
@@ -753,14 +960,34 @@ impl PluginManager {
             let tx = self.tx.clone();
             let repaint = self.repaint_ctx.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                let Some((s, _)) = session_of(&client) else { return };
+                let Some((s, _)) = session_of(&client) else {
+                    return;
+                };
                 for chunk in ids.chunks(50) {
-                    let list = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+                    let list = chunk
+                        .iter()
+                        .map(u64::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",");
                     let url = format!("https://thumbnails.roblox.com/v1/assets?assetIds={list}&returnPolicy=PlaceHolder&size=150x150&format=Png&isCircular=false");
-                    let Ok((200, t)) = s.get_text_async(&url).await else { continue };
-                    let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) else { continue };
-                    for e in v.get("data").and_then(|d| d.as_array()).into_iter().flatten() {
-                        let (Some(id), Some(u)) = (e.get("targetId").and_then(|x| x.as_u64()), e.get("imageUrl").and_then(|x| x.as_str())) else { continue };
+                    let Ok((200, t)) = s.get_text_async(&url).await else {
+                        continue;
+                    };
+                    let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) else {
+                        continue;
+                    };
+                    for e in v
+                        .get("data")
+                        .and_then(|d| d.as_array())
+                        .into_iter()
+                        .flatten()
+                    {
+                        let (Some(id), Some(u)) = (
+                            e.get("targetId").and_then(|x| x.as_u64()),
+                            e.get("imageUrl").and_then(|x| x.as_str()),
+                        ) else {
+                            continue;
+                        };
                         if let Ok((200, png)) = s.fetch_bytes_async(u, false).await {
                             let _ = tx.send(Msg::Icon { asset_id: id, png });
                             if let Some(ctx) = &repaint {
@@ -791,9 +1018,15 @@ impl PluginManager {
 
     /// Publish as Plugin (background): uploads `rbxm` as a new plugin or a
     /// new version of `req.overwrite`.
-    pub fn publish(&mut self, client: Option<SharedClient>, req: rp::PublishRequest, rbxm: Vec<u8>) {
+    pub fn publish(
+        &mut self,
+        client: Option<SharedClient>,
+        req: rp::PublishRequest,
+        rbxm: Vec<u8>,
+    ) {
         let Some(client) = client else {
-            self.published.push((req.name, Err(Failure::SignedOut.describe())));
+            self.published
+                .push((req.name, Err(Failure::SignedOut.describe())));
             return;
         };
         self.publishing = true;
@@ -807,7 +1040,11 @@ impl PluginManager {
                     rp::publish_async(&s, &req, &rbxm).await
                 }
                 .await;
-                let _ = tx.send(Msg::Published { result, overwrite: req.overwrite, name: req.name });
+                let _ = tx.send(Msg::Published {
+                    result,
+                    overwrite: req.overwrite,
+                    name: req.name,
+                });
                 if let Some(ctx) = repaint {
                     ctx.request_repaint();
                 }
@@ -815,8 +1052,14 @@ impl PluginManager {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.spawn(move |tx| {
-            let result = session_of(&client).ok_or(Failure::SignedOut).and_then(|(s, _)| rp::publish(&s, &req, &rbxm));
-            let _ = tx.send(Msg::Published { result, overwrite: req.overwrite, name: req.name });
+            let result = session_of(&client)
+                .ok_or(Failure::SignedOut)
+                .and_then(|(s, _)| rp::publish(&s, &req, &rbxm));
+            let _ = tx.send(Msg::Published {
+                result,
+                overwrite: req.overwrite,
+                name: req.name,
+            });
         });
     }
 
@@ -841,10 +1084,21 @@ impl PluginManager {
                 }
                 // Missing enabled plugins download; auto-update ones update.
                 let list = self.store.list();
-                let fetch: Vec<u64> = list.iter().filter(|p| p.kind == PluginKind::Installed && p.enabled && !p.present).filter_map(|p| p.asset_id).collect();
-                let auto: Vec<u64> = list.iter().filter(|p| p.auto_update && p.present && p.has_update()).filter_map(|p| p.asset_id).collect();
+                let fetch: Vec<u64> = list
+                    .iter()
+                    .filter(|p| p.kind == PluginKind::Installed && p.enabled && !p.present)
+                    .filter_map(|p| p.asset_id)
+                    .collect();
+                let auto: Vec<u64> = list
+                    .iter()
+                    .filter(|p| p.auto_update && p.present && p.has_update())
+                    .filter_map(|p| p.asset_id)
+                    .collect();
                 if !fetch.is_empty() {
-                    self.info(format!("Plugins: downloading {} installed plugin(s)", fetch.len()));
+                    self.info(format!(
+                        "Plugins: downloading {} installed plugin(s)",
+                        fetch.len()
+                    ));
                 }
                 self.fetch_all(client.clone(), fetch);
                 if !auto.is_empty() {
@@ -857,7 +1111,9 @@ impl PluginManager {
             Msg::Synced(Err(f)) => {
                 let d = f.describe();
                 self.synced = Some(Err(d.clone()));
-                self.error(format!("Plugins: couldn't read your installed plugins: {d}"));
+                self.error(format!(
+                    "Plugins: couldn't read your installed plugins: {d}"
+                ));
             }
             Msg::Downloaded { meta, bytes, why } => {
                 let asset_id = meta.plugin_asset_id;
@@ -875,17 +1131,26 @@ impl PluginManager {
                     Ok(p) => {
                         self.errors.remove(&id);
                         match why {
-                            Why::Install => self.info(format!("Installed plugin {} ({id})", p.name)),
+                            Why::Install => {
+                                self.info(format!("Installed plugin {} ({id})", p.name))
+                            }
                             Why::Update => self.info(format!("Updated plugin {} ({id})", p.name)),
                             Why::Fetch => {}
                         }
-                        if why == Why::Update || why == Why::Install || (why == Why::Fetch && had_zero_version) {
+                        if why == Why::Update
+                            || why == Why::Install
+                            || (why == Why::Fetch && had_zero_version)
+                        {
                             if let Some(row) = self.store.cloud_row(asset_id) {
                                 self.push_cloud_row(client.clone(), row, why == Why::Install);
                             }
                         }
                         if p.enabled && self.loading_on() {
-                            let r = if was_loaded { self.runtime.reload(&p) } else { self.runtime.load(&p) };
+                            let r = if was_loaded {
+                                self.runtime.reload(&p)
+                            } else {
+                                self.runtime.load(&p)
+                            };
                             if let Err(e) = r {
                                 self.error(format!("Plugin {id} failed to load: {e}"));
                             }
@@ -903,7 +1168,11 @@ impl PluginManager {
                 self.error(format!("Plugin {id} {what} failed: {d}"));
                 self.errors.insert(id, d);
             }
-            Msg::CloudMetaSynced { user_id, asset_ids, result } => {
+            Msg::CloudMetaSynced {
+                user_id,
+                asset_ids,
+                result,
+            } => {
                 if user_id != self.store.user_id {
                     return;
                 }
@@ -914,18 +1183,28 @@ impl PluginManager {
                         }
                     }
                     Err(f) => {
-                        self.error(format!("Plugins: couldn't sync plugin metadata to Roblox: {}", f.describe()));
+                        self.error(format!(
+                            "Plugins: couldn't sync plugin metadata to Roblox: {}",
+                            f.describe()
+                        ));
                     }
                 }
             }
-            Msg::CloudMetaDeleted { user_id, asset_id, result } => {
+            Msg::CloudMetaDeleted {
+                user_id,
+                asset_id,
+                result,
+            } => {
                 if user_id != self.store.user_id {
                     return;
                 }
                 match result {
                     Ok(()) => self.store.mark_cloud_deleted(asset_id),
                     Err(f) => {
-                        self.error(format!("Plugins: couldn't remove plugin {asset_id} from Roblox metadata: {}", f.describe()));
+                        self.error(format!(
+                            "Plugins: couldn't remove plugin {asset_id} from Roblox metadata: {}",
+                            f.describe()
+                        ));
                     }
                 }
             }
@@ -936,14 +1215,23 @@ impl PluginManager {
             Msg::Icon { asset_id, png } => {
                 self.icons.insert(asset_id, png);
             }
-            Msg::Published { result, overwrite, name } => {
+            Msg::Published {
+                result,
+                overwrite,
+                name,
+            } => {
                 self.publishing = false;
                 match &result {
-                    Ok(id) if overwrite.is_some() => self.system(format!("Published a new version of plugin \"{name}\" ({id}) to Roblox.")),
-                    Ok(id) => self.system(format!("Published plugin \"{name}\" as asset {id} to Roblox.")),
+                    Ok(id) if overwrite.is_some() => self.system(format!(
+                        "Published a new version of plugin \"{name}\" ({id}) to Roblox."
+                    )),
+                    Ok(id) => self.system(format!(
+                        "Published plugin \"{name}\" as asset {id} to Roblox."
+                    )),
                     Err(f) => self.error(format!("Publish as Plugin failed: {}", f.describe())),
                 }
-                self.published.push((name, result.map_err(|f| f.describe())));
+                self.published
+                    .push((name, result.map_err(|f| f.describe())));
             }
             Msg::Note(t) => self.info(t),
         }
@@ -951,7 +1239,11 @@ impl PluginManager {
 
     /// Writes a model as a local plugin file and loads it now (Save as
     /// Local Plugin).
-    pub fn save_local(&mut self, path: &std::path::Path, bytes: &[u8]) -> Result<PluginSource, String> {
+    pub fn save_local(
+        &mut self,
+        path: &std::path::Path,
+        bytes: &[u8],
+    ) -> Result<PluginSource, String> {
         #[cfg(target_arch = "wasm32")]
         {
             super::web_fs::write(path, bytes.to_vec(), true);
@@ -964,14 +1256,21 @@ impl PluginManager {
             std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         }
         let id = super::local_id(&self.store.plugins_dir, path);
-        let p = self.store.get(&id).ok_or_else(|| format!("{} is not in the Plugins folder", path.display()))?;
+        let p = self
+            .store
+            .get(&id)
+            .ok_or_else(|| format!("{} is not in the Plugins folder", path.display()))?;
         // The watcher would see it as new: tell it it's known.
         if let Some(w) = self.watcher.as_mut() {
             let _ = w.poll();
             let _ = w.poll();
         }
         if p.enabled && self.loading_on() {
-            let r = if self.runtime.loaded().contains(&p.id) { self.runtime.reload(&p) } else { self.runtime.load(&p) };
+            let r = if self.runtime.loaded().contains(&p.id) {
+                self.runtime.reload(&p)
+            } else {
+                self.runtime.load(&p)
+            };
             r.map_err(|e| format!("saved, but it failed to load: {e}"))?;
         }
         self.system(format!("Saved to '{}'", path.display()));
@@ -982,7 +1281,12 @@ impl PluginManager {
 /// Install steps on a background thread: check it's a plugin, Get it when
 /// free and not owned, download its current version.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn fetch_for_install(s: &Session, user_id: u64, asset_id: u64, acquire: bool) -> Result<(InstalledMeta, Vec<u8>), Failure> {
+pub fn fetch_for_install(
+    s: &Session,
+    user_id: u64,
+    asset_id: u64,
+    acquire: bool,
+) -> Result<(InstalledMeta, Vec<u8>), Failure> {
     let det = rp::item_details(s, &[asset_id])?;
     let d = det.get(&asset_id).cloned().ok_or(Failure::NotFound)?;
     if d.type_id != rp::PLUGIN_ASSET_TYPE {
@@ -1003,7 +1307,11 @@ pub fn fetch_for_install(s: &Session, user_id: u64, asset_id: u64, acquire: bool
         asset_version_id: i.version_id,
         latest_version: i.version_id,
         enabled: true,
-        plugin_name: if i.name.is_empty() { d.name.clone() } else { i.name.clone() },
+        plugin_name: if i.name.is_empty() {
+            d.name.clone()
+        } else {
+            i.name.clone()
+        },
         creator_name: d.creator_name.clone(),
         updated: i.updated.clone(),
         description: d.description.clone(),
@@ -1040,7 +1348,11 @@ pub async fn fetch_for_install_async(
         asset_version_id: i.version_id,
         latest_version: i.version_id,
         enabled: true,
-        plugin_name: if i.name.is_empty() { d.name.clone() } else { i.name.clone() },
+        plugin_name: if i.name.is_empty() {
+            d.name.clone()
+        } else {
+            i.name.clone()
+        },
         creator_name: d.creator_name.clone(),
         updated: i.updated.clone(),
         description: d.description.clone(),
@@ -1087,7 +1399,17 @@ mod tests {
         std::fs::write(dir.join("off.lua"), "print(0)").unwrap();
         let mut store = Store::open(root.clone(), dir.clone(), 0);
         store.set_enabled("off.lua", false).unwrap();
-        store.install_bytes(InstalledMeta { plugin_asset_id: 9, asset_version_id: 90, enabled: true, ..Default::default() }, &tiny_rbxm()).unwrap();
+        store
+            .install_bytes(
+                InstalledMeta {
+                    plugin_asset_id: 9,
+                    asset_version_id: 90,
+                    enabled: true,
+                    ..Default::default()
+                },
+                &tiny_rbxm(),
+            )
+            .unwrap();
         let mut m = PluginManager::new(store, Box::new(NoRuntime::default()));
         m.tick(None, 1);
         assert!(m.runtime.loaded().is_empty(), "nothing on the first frame");
@@ -1102,7 +1424,9 @@ mod tests {
         m.remove(None, 9);
         assert!(!m.runtime.loaded().contains(&"cloud_9".to_string()));
         // Save as Local Plugin: written and loaded at once.
-        let p = m.save_local(&dir.join("Saved.rbxmx"), &tiny_rbxm()).unwrap();
+        let p = m
+            .save_local(&dir.join("Saved.rbxmx"), &tiny_rbxm())
+            .unwrap();
         assert_eq!(p.id, "user_Saved.rbxmx");
         assert!(m.runtime.loaded().contains(&p.id));
         // Place open: everything runs again in the new place.
@@ -1112,7 +1436,10 @@ mod tests {
             m.tick(None, f);
         }
         // a, off (turned on), Saved; b is off and 9 was removed.
-        assert_eq!(m.runtime.loaded(), ["user_a.lua", "user_off.lua", "user_Saved.rbxmx"]);
+        assert_eq!(
+            m.runtime.loaded(),
+            ["user_a.lua", "user_off.lua", "user_Saved.rbxmx"]
+        );
     }
 
     #[test]
@@ -1148,7 +1475,10 @@ mod tests {
         std::fs::remove_file(dir.join("initial.lua")).unwrap();
         std::fs::write(dir.join("dropped.lua"), "print(2)").unwrap();
         m.on_place_opened();
-        assert!(m.runtime.loaded().is_empty(), "removed plugin must be unloaded on place open");
+        assert!(
+            m.runtime.loaded().is_empty(),
+            "removed plugin must be unloaded on place open"
+        );
         for f in 6..12 {
             m.tick(None, f);
         }

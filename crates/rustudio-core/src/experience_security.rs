@@ -83,7 +83,9 @@ static LOCAL_SECRETS_MEM: RwLock<Option<String>> = RwLock::new(None);
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn secrets_path() -> PathBuf {
-    crate::paths::config().join("rustudio").join("local-secrets.json")
+    crate::paths::config()
+        .join("rustudio")
+        .join("local-secrets.json")
 }
 
 /// Loads raw `StudioService.Secrets` JSON from memory, disk, or `localStorage`.
@@ -151,25 +153,44 @@ pub fn parse_secrets_json(text: &str) -> Vec<LocalSecret> {
         .into_iter()
         .filter_map(|(name, val)| {
             let arr = val.as_array()?;
-            let encoded_value = arr.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let encoded_value = arr
+                .first()
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let domain = arr
                 .get(1)
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
                 .unwrap_or("*")
                 .to_string();
-            Some(LocalSecret { name, encoded_value, domain })
+            Some(LocalSecret {
+                name,
+                encoded_value,
+                domain,
+            })
         })
         .collect();
-    rows.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+    rows.sort_by(|a, b| {
+        a.name
+            .to_ascii_lowercase()
+            .cmp(&b.name.to_ascii_lowercase())
+    });
     rows
 }
 
 pub fn encode_secrets_json(rows: &[LocalSecret]) -> String {
     let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for r in rows {
-        let dom = if r.domain.trim().is_empty() { "*" } else { r.domain.trim() };
-        map.insert(r.name.clone(), vec![r.encoded_value.clone(), dom.to_string()]);
+        let dom = if r.domain.trim().is_empty() {
+            "*"
+        } else {
+            r.domain.trim()
+        };
+        map.insert(
+            r.name.clone(),
+            vec![r.encoded_value.clone(), dom.to_string()],
+        );
     }
     serde_json::to_string_pretty(&map).unwrap_or_else(|_| "{}".into())
 }
@@ -179,7 +200,10 @@ pub fn decode_secret_value(encoded: &str) -> Option<String> {
     if encoded.is_empty() {
         return Some(String::new());
     }
-    let clean: Vec<u8> = encoded.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let clean: Vec<u8> = encoded
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
     let val = |c: u8| -> Option<u32> {
         Some(match c {
             b'A'..=b'Z' => c - b'A',
@@ -230,8 +254,15 @@ pub fn lookup_local_secret(key: &str) -> Option<(String, String)> {
 pub fn url_host(url: &str) -> String {
     let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host_port = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
-    host_port.split(':').next().unwrap_or("").to_ascii_lowercase()
+    let host_port = authority
+        .rsplit_once('@')
+        .map(|(_, h)| h)
+        .unwrap_or(authority);
+    host_port
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 /// Checks whether `host` satisfies Roblox's secret domain pattern
@@ -279,7 +310,8 @@ mod tests {
 
     #[test]
     fn decode_secret_and_lookup_roundtrip() {
-        save_local_secrets_json(r#"{"API_KEY":["c2VjcmV0MTIz","*.example.com"],"EMPTY":["","*"]}"#).unwrap();
+        save_local_secrets_json(r#"{"API_KEY":["c2VjcmV0MTIz","*.example.com"],"EMPTY":["","*"]}"#)
+            .unwrap();
         let (v, d) = lookup_local_secret("API_KEY").expect("secret found");
         assert_eq!(v, "secret123");
         assert_eq!(d, "*.example.com");

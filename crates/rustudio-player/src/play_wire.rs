@@ -152,8 +152,9 @@ impl Publisher {
                     let Ok(shared) = shared else {
                         return Some(Change::Set(r, key.to_string(), None));
                     };
-                    let base = grid
-                        .and_then(|(old, store, rev)| (incremental && old == r && store == shared.id()).then_some(rev));
+                    let base = grid.and_then(|(old, store, rev)| {
+                        (incremental && old == r && store == shared.id()).then_some(rev)
+                    });
                     let patch = shared.encode_since(base);
                     self.terrain = Some((r, shared.id(), patch.revision));
                     if let Some(keys) = patch.keys {
@@ -349,11 +350,16 @@ impl Publisher {
                         // Studio physics replication:
                         // skip physics CFrame replication if this part's AssemblyRootPart has
                         // not been replicated to the peer (e.g. server-only Camera CFrameLock).
-                        let asm_root = rustudio_engine::runtime::domains::world::part::with_graph(d, |g| g.root(d, r));
+                        let asm_root =
+                            rustudio_engine::runtime::domains::world::part::with_graph(d, |g| {
+                                g.root(d, r)
+                            });
                         if asm_root != r && !self.parents.contains_key(&asm_root) {
                             continue;
                         }
-                        if let Some(Variant::CFrame(cf)) = d.dom.get_by_ref(r).and_then(|i| i.properties.get(&key)) {
+                        if let Some(Variant::CFrame(cf)) =
+                            d.dom.get_by_ref(r).and_then(|i| i.properties.get(&key))
+                        {
                             out.push(Change::Moved(r, *cf));
                             continue;
                         }
@@ -389,9 +395,19 @@ pub(super) fn insert_events(changes: &mut Vec<Change>, events: Vec<(Ref, &'stati
     }
     let at = changes
         .iter()
-        .position(|c| !matches!(c, Change::Create { .. } | Change::Parent(..) | Change::Refresh(..)))
+        .position(|c| {
+            !matches!(
+                c,
+                Change::Create { .. } | Change::Parent(..) | Change::Refresh(..)
+            )
+        })
         .unwrap_or(changes.len());
-    changes.splice(at..at, events.into_iter().map(|(r, name)| Change::Event(r, name.to_string())));
+    changes.splice(
+        at..at,
+        events
+            .into_iter()
+            .map(|(r, name)| Change::Event(r, name.to_string())),
+    );
 }
 
 fn builder(id: Ref, class: String, name: String, props: Vec<(String, Variant)>) -> InstanceBuilder {
@@ -463,7 +479,9 @@ fn set(
     ops: &mut Vec<RepOp>,
     cleared: &mut Vec<(Ref, String)>,
 ) {
-    let Some(i) = d.dom.get_by_ref_mut(id) else { return };
+    let Some(i) = d.dom.get_by_ref_mut(id) else {
+        return;
+    };
     let prop = ustr(&key);
     if key == "Name" {
         let Some(Variant::String(n)) = v else { return };
@@ -536,8 +554,17 @@ impl TerrainMirror {
         }
     }
 
-    fn patch(&mut self, d: &Document, id: Ref, keys: Vec<[i32; 3]>, bytes: Vec<u8>) -> Result<Variant, String> {
-        let Some(Variant::BinaryString(raw)) = d.dom.get_by_ref(id).and_then(|i| i.properties.get(&ustr("SmoothGrid")))
+    fn patch(
+        &mut self,
+        d: &Document,
+        id: Ref,
+        keys: Vec<[i32; 3]>,
+        bytes: Vec<u8>,
+    ) -> Result<Variant, String> {
+        let Some(Variant::BinaryString(raw)) = d
+            .dom
+            .get_by_ref(id)
+            .and_then(|i| i.properties.get(&ustr("SmoothGrid")))
         else {
             return Err("Missing Play terrain base".into());
         };
@@ -557,7 +584,10 @@ impl TerrainMirror {
             None => {
                 &self
                     .0
-                    .insert((id, terrain_store::Shared::from_voxels(Voxels::decode(raw.as_ref())?)))
+                    .insert((
+                        id,
+                        terrain_store::Shared::from_voxels(Voxels::decode(raw.as_ref())?),
+                    ))
                     .1
             }
         };
@@ -566,7 +596,11 @@ impl TerrainMirror {
     }
 }
 
-pub(super) fn apply(d: &mut Document, changes: Vec<Change>, terrain: &mut TerrainMirror) -> Result<Delta, String> {
+pub(super) fn apply(
+    d: &mut Document,
+    changes: Vec<Change>,
+    terrain: &mut TerrainMirror,
+) -> Result<Delta, String> {
     let mut cleared = Vec::new();
     let mut departures = Vec::new();
     let mut park_roots = Vec::new();
@@ -581,7 +615,10 @@ pub(super) fn apply(d: &mut Document, changes: Vec<Change>, terrain: &mut Terrai
                 name,
                 props,
             } => {
-                if id.is_none() || d.dom.get_by_ref(id).is_some() || d.dom.get_by_ref(parent).is_none() {
+                if id.is_none()
+                    || d.dom.get_by_ref(id).is_some()
+                    || d.dom.get_by_ref(parent).is_none()
+                {
                     return Err("Invalid Play creation".into());
                 }
                 d.dom.insert(parent, builder(id, class, name, props));
@@ -590,7 +627,9 @@ pub(super) fn apply(d: &mut Document, changes: Vec<Change>, terrain: &mut Terrai
             }
             Change::Refresh(id, name, props) => {
                 terrain.forget(id);
-                let Some(i) = d.dom.get_by_ref(id) else { continue };
+                let Some(i) = d.dom.get_by_ref(id) else {
+                    continue;
+                };
                 let keys: HashSet<_> = props.iter().map(|(key, _)| ustr(key)).collect();
                 let removed = i
                     .properties
@@ -613,13 +652,16 @@ pub(super) fn apply(d: &mut Document, changes: Vec<Change>, terrain: &mut Terrai
                 }
             }
             Change::Attribute(id, name, value) => {
-                let Some(i) = d.dom.get_by_ref_mut(id) else { continue };
+                let Some(i) = d.dom.get_by_ref_mut(id) else {
+                    continue;
+                };
                 let key = ustr("Attributes");
                 if !matches!(i.properties.get(&key), Some(Variant::Attributes(_))) {
                     if value.is_none() {
                         continue;
                     }
-                    i.properties.insert(key, Variant::Attributes(Default::default()));
+                    i.properties
+                        .insert(key, Variant::Attributes(Default::default()));
                 }
                 let Some(Variant::Attributes(attrs)) = i.properties.get_mut(&key) else {
                     continue;
@@ -637,10 +679,19 @@ pub(super) fn apply(d: &mut Document, changes: Vec<Change>, terrain: &mut Terrai
             }
             Change::Terrain(id, keys, bytes) => {
                 let value = terrain.patch(d, id, keys, bytes)?;
-                set(d, id, "SmoothGrid".into(), Some(value), &mut ops, &mut cleared);
+                set(
+                    d,
+                    id,
+                    "SmoothGrid".into(),
+                    Some(value),
+                    &mut ops,
+                    &mut cleared,
+                );
             }
             Change::Moved(id, frame) => {
-                let Some(i) = d.dom.get_by_ref_mut(id) else { continue };
+                let Some(i) = d.dom.get_by_ref_mut(id) else {
+                    continue;
+                };
                 let key = ustr("CFrame");
                 let value = Variant::CFrame(frame);
                 if i.properties.get(&key) != Some(&value) {
@@ -711,7 +762,10 @@ mod tests {
     use super::*;
 
     fn scene() -> Document {
-        Document::from_play_dom(WeakDom::new(InstanceBuilder::new("DataModel")), "play".into())
+        Document::from_play_dom(
+            WeakDom::new(InstanceBuilder::new("DataModel")),
+            "play".into(),
+        )
     }
 
     fn copy(doc: &mut Document, publisher: &mut Publisher) -> Document {
@@ -728,12 +782,23 @@ mod tests {
         use rustudio_engine::runtime::{RemoteKind, RemoteMsg, Xfer};
         let (tool, holder, grip) = (Ref::new(), Ref::new(), Ref::new());
         let (wire_tool, wire_holder) = (Ref::new(), Ref::new());
-        let refs: rustudio_core::RefMap = [(tool, wire_tool), (holder, wire_holder)].into_iter().collect();
-        let msg = RemoteMsg { inst: tool, target: None, kind: RemoteKind::ToolGrip, args: vec![Xfer::Inst(holder), Xfer::Inst(grip)] };
+        let refs: rustudio_core::RefMap = [(tool, wire_tool), (holder, wire_holder)]
+            .into_iter()
+            .collect();
+        let msg = RemoteMsg {
+            inst: tool,
+            target: None,
+            kind: RemoteKind::ToolGrip,
+            args: vec![Xfer::Inst(holder), Xfer::Inst(grip)],
+        };
         let call = Call::from_vm(msg, &refs).unwrap();
         let bytes = encode(&ToHost::Calls(vec![call])).unwrap();
-        let ToHost::Calls(calls) = decode::<ToHost>(&bytes).unwrap() else { panic!("not calls") };
-        let [call] = calls.as_slice() else { panic!("one call") };
+        let ToHost::Calls(calls) = decode::<ToHost>(&bytes).unwrap() else {
+            panic!("not calls")
+        };
+        let [call] = calls.as_slice() else {
+            panic!("one call")
+        };
         assert!(call.inst == wire_tool && matches!(call.kind, CallKind::Grip));
         assert!(matches!(call.args.as_slice(), [Xfer::Inst(h), Xfer::Nil] if *h == wire_holder));
     }
@@ -742,7 +807,9 @@ mod tests {
     fn scripted_teleports_and_solver_motion_use_distinct_replication_paths() {
         use rbx_dom_weak::types::{CFrame, Vector3};
         let mut host = scene();
-        let part = host.dom.insert(host.dom.root_ref(), InstanceBuilder::new("Part"));
+        let part = host
+            .dom
+            .insert(host.dom.root_ref(), InstanceBuilder::new("Part"));
         let mut publisher = Publisher::default();
         let mut mirror = copy(&mut host, &mut publisher);
         let key = ustr("CFrame");
@@ -750,7 +817,11 @@ mod tests {
         for (x, authored) in [(1., false), (2., true), (3., false)] {
             let cf = CFrame::new(Vector3::new(x, 0., 0.), CFrame::identity().orientation);
             host.set_prop_live(part, key, Variant::CFrame(cf));
-            let written = if authored { HashSet::from([part]) } else { HashSet::new() };
+            let written = if authored {
+                HashSet::from([part])
+            } else {
+                HashSet::new()
+            };
             let changes = publisher.collect(&mut host, HashMap::new(), &written, |_| None);
             let bytes = encode(&changes).unwrap();
             let delta = apply(&mut mirror, decode(&bytes).unwrap(), &mut updates).unwrap();
@@ -776,8 +847,16 @@ mod tests {
         host.mark_tree(new);
         host.set_prop_live(old, ustr("Playing"), Variant::Bool(true));
         let mut changes = publisher.changes(&mut host);
-        insert_events(&mut changes, vec![(old, "Played"), (new, "Played"), (old, "Paused")]);
-        let delta = apply(&mut mirror, decode(&encode(&changes).unwrap()).unwrap(), &mut TerrainMirror::default()).unwrap();
+        insert_events(
+            &mut changes,
+            vec![(old, "Played"), (new, "Played"), (old, "Paused")],
+        );
+        let delta = apply(
+            &mut mirror,
+            decode(&encode(&changes).unwrap()).unwrap(),
+            &mut TerrainMirror::default(),
+        )
+        .unwrap();
         assert_eq!(
             delta.ops,
             [
@@ -866,9 +945,10 @@ mod tests {
     fn journal_reset_removes_deleted_properties_and_subtrees() {
         let mut d = scene();
         let root = d.dom.root_ref();
-        let a = d
-            .dom
-            .insert(root, InstanceBuilder::new("Part").with_property("Transparency", 0.4f32));
+        let a = d.dom.insert(
+            root,
+            InstanceBuilder::new("Part").with_property("Transparency", 0.4f32),
+        );
         let b = d.dom.insert(a, InstanceBuilder::new("Folder"));
         let mut publisher = Publisher::default();
         let mut mirror = copy(&mut d, &mut publisher);
@@ -879,7 +959,12 @@ mod tests {
             .remove(&ustr("Transparency"));
         d.dom.destroy(b);
         d.mark_all();
-        let delta = apply(&mut mirror, publisher.changes(&mut d), &mut TerrainMirror::default()).unwrap();
+        let delta = apply(
+            &mut mirror,
+            publisher.changes(&mut d),
+            &mut TerrainMirror::default(),
+        )
+        .unwrap();
         assert_eq!(delta.cleared, vec![(a, "Transparency".into())]);
         assert!(mirror
             .dom
@@ -894,13 +979,19 @@ mod tests {
     #[test]
     fn streamed_terrain_sends_only_changed_chunks_and_recovers_on_refresh() {
         let mut d = scene();
-        let ws = d.dom.insert(d.dom.root_ref(), InstanceBuilder::new("Workspace"));
+        let ws = d
+            .dom
+            .insert(d.dom.root_ref(), InstanceBuilder::new("Workspace"));
         let id = d.dom.insert(ws, InstanceBuilder::new("Terrain"));
         let rock = rustudio_core::terrain::material_index("Rock").unwrap();
         let shared = terrain_store::Shared::new();
         assert!(shared.write((-128..128).map(|x| ([x * 32, 0, 0], (rock, 255, 0)))));
         let publish = |d: &mut Document, grid: &terrain_store::Shared| {
-            d.set_prop_live(id, ustr("SmoothGrid"), Variant::BinaryString(grid.stand_in().into()));
+            d.set_prop_live(
+                id,
+                ustr("SmoothGrid"),
+                Variant::BinaryString(grid.stand_in().into()),
+            );
         };
         let same = |mirror: &Document, grid: &terrain_store::Shared| {
             let guest = Voxels::from_dom(&mirror.dom).unwrap().unwrap();
@@ -916,7 +1007,9 @@ mod tests {
         assert!(shared.write([([-32, 0, 0], (rock, 142, 0))]));
         publish(&mut d, &shared);
         let changes = publisher.changes(&mut d);
-        assert!(matches!(changes.as_slice(), [Change::Terrain(r, keys, _)] if *r == id && keys == &[[-1,0,0]]));
+        assert!(
+            matches!(changes.as_slice(), [Change::Terrain(r, keys, _)] if *r == id && keys == &[[-1,0,0]])
+        );
         let frame = encode(&changes).unwrap();
         let whole = encode(&[Change::Set(
             id,
@@ -931,7 +1024,9 @@ mod tests {
         );
         assert!(frame.len() * 100 < whole.len());
         let delta = apply(&mut mirror, decode(&frame).unwrap(), &mut terrain).unwrap();
-        assert!(matches!(delta.ops.as_slice(), [RepOp::Prop(r,k)] if *r == id && k == "SmoothGrid"));
+        assert!(
+            matches!(delta.ops.as_slice(), [RepOp::Prop(r,k)] if *r == id && k == "SmoothGrid")
+        );
         same(&mirror, &shared);
         let local = terrain.0.as_ref().unwrap().1.id();
         assert_ne!(local, shared.id());
@@ -985,7 +1080,10 @@ mod tests {
             .unwrap()
             .properties
             .contains_key(&ustr("Source")));
-        assert_eq!(mirror.prop(client, "Source"), Some(Variant::String("print(1)".into())));
+        assert_eq!(
+            mirror.prop(client, "Source"),
+            Some(Variant::String("print(1)".into()))
+        );
         assert_eq!(mirror.prop(p, "MaterialData"), Some(bytes));
     }
 
@@ -1024,7 +1122,8 @@ mod tests {
         let key = ustr("Attributes");
         let r = d.dom.insert(
             d.dom.root_ref(),
-            InstanceBuilder::new("Folder").with_property("Attributes", Variant::Attributes(attrs.clone())),
+            InstanceBuilder::new("Folder")
+                .with_property("Attributes", Variant::Attributes(attrs.clone())),
         );
         let mut publisher = Publisher::default();
         let mut mirror = copy(&mut d, &mut publisher);
@@ -1043,7 +1142,12 @@ mod tests {
         attrs.insert("fixed2".into(), Variant::Float64(7.));
         d.set_prop_live(r, key, Variant::Attributes(attrs));
         d.mark_all();
-        let delta = apply(&mut mirror, publisher.changes(&mut d), &mut TerrainMirror::default()).unwrap();
+        let delta = apply(
+            &mut mirror,
+            publisher.changes(&mut d),
+            &mut TerrainMirror::default(),
+        )
+        .unwrap();
         assert_eq!(delta.ops.len(), 2);
         assert!(delta
             .ops

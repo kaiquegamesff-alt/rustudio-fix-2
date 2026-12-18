@@ -9,7 +9,9 @@
 use std::collections::HashSet;
 
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
-use egui::{Align, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use egui::{
+    Align, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
+};
 use rbx_dom_weak::types::{Color3uint8, Enum, Variant};
 use rbx_dom_weak::ustr;
 
@@ -43,7 +45,10 @@ pub(crate) fn part_materials() -> Vec<(String, u32)> {
         .get("Material")
         .map(|e| e.items.iter().map(|(k, v)| (k.to_string(), *v)).collect())
         .unwrap_or_default();
-    v.retain(|(k, n)| rustudio_render::matpack::entry(*n, false).is_some() && !matches!(k.as_str(), "Air" | "Water"));
+    v.retain(|(k, n)| {
+        rustudio_render::matpack::entry(*n, false).is_some()
+            && !matches!(k.as_str(), "Air" | "Water")
+    });
     v.sort_by_key(|(_, n)| *n);
     v
 }
@@ -144,14 +149,25 @@ fn surface_profile(raw: &str) -> SurfaceProfile {
 
 /// A material's tile image: its pack's colour map scaled down (cached in
 /// egui's memory), or None while the pack loads / when it has none.
-pub(crate) fn thumb(ctx: &egui::Context, material: u32, use2022: bool) -> Option<egui::TextureHandle> {
-    let key = egui::Id::new(("mat_thumb", material, use2022, rustudio_render::matpack::generation()));
+pub(crate) fn thumb(
+    ctx: &egui::Context,
+    material: u32,
+    use2022: bool,
+) -> Option<egui::TextureHandle> {
+    let key = egui::Id::new((
+        "mat_thumb",
+        material,
+        use2022,
+        rustudio_render::matpack::generation(),
+    ));
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
         return Some(t);
     }
     let e = rustudio_render::matpack::entry(material, use2022)?;
     // (the preview only: the full maps are not kept for a tile image)
-    let rustudio_render::matpack::Lookup::Ready(m) = rustudio_render::matpack::pack_preview(e.pack, e.color) else {
+    let rustudio_render::matpack::Lookup::Ready(m) =
+        rustudio_render::matpack::pack_preview(e.pack, e.color)
+    else {
         return None;
     };
     let src = rustudio_render::matpack::PREVIEW_SIZE as usize;
@@ -176,11 +192,20 @@ pub(crate) fn thumb(ctx: &egui::Context, material: u32, use2022: bool) -> Option
                     cnt += 1;
                 }
             }
-            px.extend_from_slice(&[(acc[0] / cnt) as u8, (acc[1] / cnt) as u8, (acc[2] / cnt) as u8, 255]);
+            px.extend_from_slice(&[
+                (acc[0] / cnt) as u8,
+                (acc[1] / cnt) as u8,
+                (acc[2] / cnt) as u8,
+                255,
+            ]);
         }
     }
     let img = egui::ColorImage::from_rgba_unmultiplied([N, N], &px);
-    let t = ctx.load_texture(format!("mat_thumb_{material}_{use2022}"), img, egui::TextureOptions::LINEAR);
+    let t = ctx.load_texture(
+        format!("mat_thumb_{material}_{use2022}"),
+        img,
+        egui::TextureOptions::LINEAR,
+    );
     ctx.data_mut(|d| d.insert_temp(key, t.clone()));
     Some(t)
 }
@@ -252,7 +277,9 @@ fn render_sphere_image(raw_name: &str, preview: Option<&[u8]>, px: usize) -> egu
 
                     if r_norm > 1.0 {
                         if matches!(profile, SurfaceProfile::Neon) {
-                            let halo = ((1.0 - (dist - radius) / (1.0 - radius)).clamp(0.0, 1.0)).powf(2.2) * 0.55;
+                            let halo = ((1.0 - (dist - radius) / (1.0 - radius)).clamp(0.0, 1.0))
+                                .powf(2.2)
+                                * 0.55;
                             if halo > 0.002 {
                                 acc[0] += 0.95 * halo;
                                 acc[1] += 0.97 * halo;
@@ -315,9 +342,12 @@ fn render_sphere_image(raw_name: &str, preview: Option<&[u8]>, px: usize) -> egu
                             let spec = ndh.powf(32.0) * 0.55;
                             let k = (0.28 + 0.68 * diff_key + 0.18 * diff_fill) * env;
                             let c = [
-                                (base[0] * k + (base[0] * 0.65 + 0.35) * spec + 0.10 * fresnel).min(1.0),
-                                (base[1] * k + (base[1] * 0.65 + 0.35) * spec + 0.10 * fresnel).min(1.0),
-                                (base[2] * k + (base[2] * 0.65 + 0.35) * spec + 0.10 * fresnel).min(1.0),
+                                (base[0] * k + (base[0] * 0.65 + 0.35) * spec + 0.10 * fresnel)
+                                    .min(1.0),
+                                (base[1] * k + (base[1] * 0.65 + 0.35) * spec + 0.10 * fresnel)
+                                    .min(1.0),
+                                (base[2] * k + (base[2] * 0.65 + 0.35) * spec + 0.10 * fresnel)
+                                    .min(1.0),
                             ];
                             (c, 1.0)
                         }
@@ -349,7 +379,9 @@ fn render_sphere_image(raw_name: &str, preview: Option<&[u8]>, px: usize) -> egu
                                 (warm * 1.4).clamp(0.0, 0.75)
                             } else {
                                 // Subtle molten seam hint before texture pack finishes loading.
-                                let vein = ((u * 9.0 + (v * 6.0).sin() * 0.4).sin().abs()).powf(14.0) * 0.65;
+                                let vein = ((u * 9.0 + (v * 6.0).sin() * 0.4).sin().abs())
+                                    .powf(14.0)
+                                    * 0.65;
                                 vein.clamp(0.0, 0.65)
                             };
                             let c = [
@@ -421,7 +453,8 @@ fn sphere_thumb(
     let pack_maps = match entry {
         Some(e) if e.pack != 0 => match rustudio_render::matpack::pack_preview(e.pack, e.color) {
             rustudio_render::matpack::Lookup::Ready(m)
-                if m.preview.len() >= (rustudio_render::matpack::PREVIEW_SIZE as usize).pow(2) * 4 =>
+                if m.preview.len()
+                    >= (rustudio_render::matpack::PREVIEW_SIZE as usize).pow(2) * 4 =>
             {
                 Some(m)
             }
@@ -539,7 +572,8 @@ fn filter_and_sort_items(
             if !query.is_empty() {
                 let d_match = it.display_name.to_ascii_lowercase().contains(&query);
                 let r_match = it.raw_name.to_ascii_lowercase().contains(&query);
-                let b_match = it.is_custom && it.base_display_name.to_ascii_lowercase().contains(&query);
+                let b_match =
+                    it.is_custom && it.base_display_name.to_ascii_lowercase().contains(&query);
                 if !d_match && !r_match && !b_match {
                     return false;
                 }
@@ -550,16 +584,24 @@ fn filter_and_sort_items(
         .collect();
 
     if state.filter_recents && query.is_empty() {
-        out.sort_by_key(|it| state.recents.iter().position(|r| r == &it.key).unwrap_or(usize::MAX));
+        out.sort_by_key(|it| {
+            state
+                .recents
+                .iter()
+                .position(|r| r == &it.key)
+                .unwrap_or(usize::MAX)
+        });
     } else if !query.is_empty() {
         out.sort_by(|a, b| {
             let a_prefix = a.display_name.to_ascii_lowercase().starts_with(&query)
                 || a.raw_name.to_ascii_lowercase().starts_with(&query);
             let b_prefix = b.display_name.to_ascii_lowercase().starts_with(&query)
                 || b.raw_name.to_ascii_lowercase().starts_with(&query);
-            b_prefix
-                .cmp(&a_prefix)
-                .then_with(|| a.display_name.to_ascii_lowercase().cmp(&b.display_name.to_ascii_lowercase()))
+            b_prefix.cmp(&a_prefix).then_with(|| {
+                a.display_name
+                    .to_ascii_lowercase()
+                    .cmp(&b.display_name.to_ascii_lowercase())
+            })
         });
     } else {
         out.sort_by(|a, b| {
@@ -604,9 +646,16 @@ fn clamped_label_job(
 }
 
 /// Draws a single Roblox Studio-style rounded filter chip and returns true if clicked.
-fn filter_chip(ui: &mut egui::Ui, label: &str, active: bool, corners: CornerRadius) -> egui::Response {
+fn filter_chip(
+    ui: &mut egui::Ui,
+    label: &str,
+    active: bool,
+    corners: CornerRadius,
+) -> egui::Response {
     let font = FontId::proportional(11.5);
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, theme::text());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, theme::text());
     let desired = Vec2::new(galley.size().x + 16.0, 22.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
     let p = ui.painter();
@@ -653,7 +702,10 @@ impl Editor {
                 Some(Variant::String(s)) if !s.is_empty() => Some(s.clone()),
                 _ => None,
             };
-            let key = MaterialKey { material: mat, variant: var };
+            let key = MaterialKey {
+                material: mat,
+                variant: var,
+            };
             if let Some(ref existing) = common {
                 if existing != &key {
                     return None;
@@ -674,7 +726,10 @@ impl Editor {
             .map(|(raw, n)| {
                 let disp = display_name(raw);
                 MaterialItem {
-                    key: MaterialKey { material: *n, variant: None },
+                    key: MaterialKey {
+                        material: *n,
+                        variant: None,
+                    },
                     raw_name: raw.clone(),
                     display_name: disp.clone(),
                     base_display_name: disp,
@@ -683,7 +738,11 @@ impl Editor {
             })
             .collect();
 
-        if let Some(ms) = self.game.doc.find_child(self.game.doc.dom.root_ref(), "MaterialService") {
+        if let Some(ms) = self
+            .game
+            .doc
+            .find_child(self.game.doc.dom.root_ref(), "MaterialService")
+        {
             let mut seen_custom: HashSet<(u32, String)> = HashSet::new();
             for inst in self.game.doc.dom.descendants_of(ms) {
                 if inst.class != "MaterialVariant" || inst.name.is_empty() {
@@ -722,7 +781,11 @@ impl Editor {
     /// to BaseParts in `Workspace` (for Studio's `Applied` filter chip).
     fn collect_applied_materials_in_place(&self) -> HashSet<MaterialKey> {
         let mut applied = HashSet::new();
-        let Some(ws) = self.game.doc.find_child(self.game.doc.dom.root_ref(), "Workspace") else {
+        let Some(ws) = self
+            .game
+            .doc
+            .find_child(self.game.doc.dom.root_ref(), "Workspace")
+        else {
             return applied;
         };
         for inst in self.game.doc.dom.descendants_of(ws) {
@@ -737,7 +800,10 @@ impl Editor {
                 Some(Variant::String(s)) if !s.is_empty() => Some(s.clone()),
                 _ => None,
             };
-            applied.insert(MaterialKey { material: mat, variant: var });
+            applied.insert(MaterialKey {
+                material: mat,
+                variant: var,
+            });
         }
         applied
     }
@@ -746,7 +812,10 @@ impl Editor {
     /// otherwise rustudio's native drop-down matching Roblox Studio's Material
     /// Picker.
     pub fn material_quick_button(&mut self, ui: &mut egui::Ui, act: &mut Option<String>) {
-        if self.builtin_tools.use_roblox(rustudio_core::rustudio_settings::BuiltinTool::MaterialPicker) {
+        if self
+            .builtin_tools
+            .use_roblox(rustudio_core::rustudio_settings::BuiltinTool::MaterialPicker)
+        {
             let active = self.action_state("material").1 == Some(true);
             let r = self.rb(ui, "texture", "Material", "material", active, act);
             self.ui_rects.insert("home.material", r);
@@ -765,7 +834,9 @@ impl Editor {
         );
         self.ui_rects.insert("home.material", resp.rect);
         if !enabled {
-            let tip = if !self.native_tool_loaded(crate::plugin_host::builtin_suite::MATERIAL_PICKER_ID) {
+            let tip = if !self
+                .native_tool_loaded(crate::plugin_host::builtin_suite::MATERIAL_PICKER_ID)
+            {
                 "Material Picker is disabled in Manage Plugins"
             } else {
                 "Material: select parts first"
@@ -776,7 +847,9 @@ impl Editor {
 
         let ctx = ui.ctx().clone();
         let state_id = egui::Id::new("ribbon_material_picker_state");
-        let mut state = ctx.data(|d| d.get_temp::<MaterialPickerState>(state_id)).unwrap_or_default();
+        let mut state = ctx
+            .data(|d| d.get_temp::<MaterialPickerState>(state_id))
+            .unwrap_or_default();
         if !is_open && state.was_open {
             state.was_open = false;
             ctx.data_mut(|d| d.insert_temp(state_id, state.clone()));
@@ -834,8 +907,10 @@ impl Editor {
                             ui.spacing_mut().item_spacing = Vec2::new(gap, 0.0);
 
                             // Compact Studio SearchBar
-                            let (search_rect, _) =
-                                ui.allocate_exact_size(Vec2::new(search_w, toggle_size), Sense::hover());
+                            let (search_rect, _) = ui.allocate_exact_size(
+                                Vec2::new(search_w, toggle_size),
+                                Sense::hover(),
+                            );
                             let search_id = ui.make_persistent_id("mat_picker_search");
                             let has_focus = ui.memory(|m| m.has_focus(search_id));
                             let border_col = if has_focus {
@@ -843,7 +918,11 @@ impl Editor {
                             } else {
                                 theme::divider()
                             };
-                            ui.painter().rect_filled(search_rect, CornerRadius::same(4), theme::panel_dark());
+                            ui.painter().rect_filled(
+                                search_rect,
+                                CornerRadius::same(4),
+                                theme::panel_dark(),
+                            );
                             ui.painter().rect_stroke(
                                 search_rect,
                                 CornerRadius::same(4),
@@ -885,7 +964,9 @@ impl Editor {
                                 edit_resp.request_focus();
                                 state.focus_search_next = false;
                             }
-                            if edit_resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            if edit_resp.has_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Escape))
+                            {
                                 if !state.search.is_empty() {
                                     state.search.clear();
                                 } else {
@@ -899,16 +980,28 @@ impl Editor {
                                     Vec2::splat(16.0),
                                 );
                                 let clear_resp = ui
-                                    .interact(clear_rect, ui.id().with("mat_search_clear"), Sense::click())
+                                    .interact(
+                                        clear_rect,
+                                        ui.id().with("mat_search_clear"),
+                                        Sense::click(),
+                                    )
                                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                                 if clear_resp.hovered() {
-                                    ui.painter().rect_filled(clear_rect, CornerRadius::same(3), theme::hover_bg());
+                                    ui.painter().rect_filled(
+                                        clear_rect,
+                                        CornerRadius::same(3),
+                                        theme::hover_bg(),
+                                    );
                                 }
                                 ti::paint(
                                     ui.painter(),
                                     Rect::from_center_size(clear_rect.center(), Vec2::splat(11.0)),
                                     "x",
-                                    if clear_resp.hovered() { theme::text() } else { theme::text_dim() },
+                                    if clear_resp.hovered() {
+                                        theme::text()
+                                    } else {
+                                        theme::text_dim()
+                                    },
                                 );
                                 if clear_resp.clicked() {
                                     state.search.clear();
@@ -924,7 +1017,8 @@ impl Editor {
                             } else {
                                 theme::panel_alt()
                             };
-                            ui.painter().rect_filled(toggle_rect, CornerRadius::same(4), toggle_bg);
+                            ui.painter()
+                                .rect_filled(toggle_rect, CornerRadius::same(4), toggle_bg);
                             ui.painter().rect_stroke(
                                 toggle_rect,
                                 CornerRadius::same(4),
@@ -976,15 +1070,28 @@ impl Editor {
                             // Segmented Custom | Default FilterChipGroup
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing = Vec2::ZERO;
-                                let left_r = CornerRadius { nw: 11, sw: 11, ne: 0, se: 0 };
-                                let right_r = CornerRadius { nw: 0, sw: 0, ne: 11, se: 11 };
-                                if filter_chip(ui, "Custom", state.filter_custom, left_r).clicked() {
+                                let left_r = CornerRadius {
+                                    nw: 11,
+                                    sw: 11,
+                                    ne: 0,
+                                    se: 0,
+                                };
+                                let right_r = CornerRadius {
+                                    nw: 0,
+                                    sw: 0,
+                                    ne: 11,
+                                    se: 11,
+                                };
+                                if filter_chip(ui, "Custom", state.filter_custom, left_r).clicked()
+                                {
                                     state.filter_custom = !state.filter_custom;
                                     if state.filter_custom {
                                         state.filter_default = false;
                                     }
                                 }
-                                if filter_chip(ui, "Default", state.filter_default, right_r).clicked() {
+                                if filter_chip(ui, "Default", state.filter_default, right_r)
+                                    .clicked()
+                                {
                                     state.filter_default = !state.filter_default;
                                     if state.filter_default {
                                         state.filter_custom = false;
@@ -995,7 +1102,10 @@ impl Editor {
                     });
 
                 // Top divider
-                let (sep_top, _) = ui.allocate_exact_size(Vec2::new(POPUP_INNER_W + outer_pad * 2.0, 1.0), Sense::hover());
+                let (sep_top, _) = ui.allocate_exact_size(
+                    Vec2::new(POPUP_INNER_W + outer_pad * 2.0, 1.0),
+                    Sense::hover(),
+                );
                 ui.painter().rect_filled(sep_top, 0.0, theme::divider());
 
                 // ── 3. Scrollable Material Grid / List ──
@@ -1018,17 +1128,25 @@ impl Editor {
                                     ui.vertical_centered(|ui| {
                                         ui.add_space(48.0);
                                         let msg = if !state.search.trim().is_empty() {
-                                            format!("No materials match \"{}\"", state.search.trim())
+                                            format!(
+                                                "No materials match \"{}\"",
+                                                state.search.trim()
+                                            )
                                         } else if state.filter_recents {
                                             "No recently used materials yet".to_owned()
                                         } else if state.filter_custom {
-                                            "No custom MaterialVariants in MaterialService".to_owned()
+                                            "No custom MaterialVariants in MaterialService"
+                                                .to_owned()
                                         } else if state.filter_applied {
                                             "No materials applied in Workspace".to_owned()
                                         } else {
                                             "No materials available".to_owned()
                                         };
-                                        ui.label(egui::RichText::new(msg).size(12.0).color(theme::text_dim()));
+                                        ui.label(
+                                            egui::RichText::new(msg)
+                                                .size(12.0)
+                                                .color(theme::text_dim()),
+                                        );
                                         if state.has_active_filters() {
                                             ui.add_space(8.0);
                                             if ui
@@ -1053,14 +1171,19 @@ impl Editor {
 
                                 match state.view {
                                     ViewMode::Grid => {
-                                        ui.spacing_mut().item_spacing = Vec2::new(GRID_GAP, GRID_GAP);
+                                        ui.spacing_mut().item_spacing =
+                                            Vec2::new(GRID_GAP, GRID_GAP);
                                         for row in visible.chunks(GRID_COLS) {
                                             ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing = Vec2::new(GRID_GAP, 0.0);
+                                                ui.spacing_mut().item_spacing =
+                                                    Vec2::new(GRID_GAP, 0.0);
                                                 for item in row {
-                                                    let is_selected = cur_key.as_ref() == Some(&item.key);
-                                                    let (r, resp) =
-                                                        ui.allocate_exact_size(Vec2::new(TILE_W, TILE_H), Sense::click());
+                                                    let is_selected =
+                                                        cur_key.as_ref() == Some(&item.key);
+                                                    let (r, resp) = ui.allocate_exact_size(
+                                                        Vec2::new(TILE_W, TILE_H),
+                                                        Sense::click(),
+                                                    );
                                                     let hovered = resp.hovered();
                                                     let p = ui.painter();
 
@@ -1077,21 +1200,35 @@ impl Editor {
                                                     } else if hovered {
                                                         Stroke::new(1.0, theme::divider())
                                                     } else {
-                                                        Stroke::new(1.0, theme::divider().gamma_multiply(0.5))
+                                                        Stroke::new(
+                                                            1.0,
+                                                            theme::divider().gamma_multiply(0.5),
+                                                        )
                                                     };
                                                     p.rect_filled(r, card_r, card_fill);
-                                                    p.rect_stroke(r, card_r, card_stroke, StrokeKind::Inside);
+                                                    p.rect_stroke(
+                                                        r,
+                                                        card_r,
+                                                        card_stroke,
+                                                        StrokeKind::Inside,
+                                                    );
 
                                                     // Subtle studio drop shadow beneath the sphere
-                                                    let sphere_center = Pos2::new(r.center().x, r.min.y + 29.0);
+                                                    let sphere_center =
+                                                        Pos2::new(r.center().x, r.min.y + 29.0);
                                                     let shadow_rect = Rect::from_center_size(
-                                                        Pos2::new(sphere_center.x, sphere_center.y + 20.0),
+                                                        Pos2::new(
+                                                            sphere_center.x,
+                                                            sphere_center.y + 20.0,
+                                                        ),
                                                         Vec2::new(30.0, 6.0),
                                                     );
                                                     p.rect_filled(
                                                         shadow_rect,
                                                         CornerRadius::same(3),
-                                                        Color32::from_black_alpha(if theme::is_dark() { 64 } else { 28 }),
+                                                        Color32::from_black_alpha(
+                                                            if theme::is_dark() { 64 } else { 28 },
+                                                        ),
                                                     );
 
                                                     // 3D-lit material sphere preview
@@ -1102,19 +1239,29 @@ impl Editor {
                                                         use2022,
                                                         &mut loading,
                                                     );
-                                                    let sphere_rect =
-                                                        Rect::from_center_size(sphere_center, Vec2::splat(44.0));
+                                                    let sphere_rect = Rect::from_center_size(
+                                                        sphere_center,
+                                                        Vec2::splat(44.0),
+                                                    );
                                                     p.image(
                                                         tex.id(),
                                                         sphere_rect,
-                                                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                                        Rect::from_min_max(
+                                                            Pos2::ZERO,
+                                                            Pos2::new(1.0, 1.0),
+                                                        ),
                                                         Color32::WHITE,
                                                     );
 
                                                     // Custom MaterialVariant badge (top-left)
                                                     if item.is_custom {
-                                                        let badge_c = Pos2::new(r.min.x + 9.0, r.min.y + 9.0);
-                                                        p.circle_filled(badge_c, 5.0, theme::accent());
+                                                        let badge_c =
+                                                            Pos2::new(r.min.x + 9.0, r.min.y + 9.0);
+                                                        p.circle_filled(
+                                                            badge_c,
+                                                            5.0,
+                                                            theme::accent(),
+                                                        );
                                                         p.text(
                                                             badge_c,
                                                             Align2::CENTER_CENTER,
@@ -1126,11 +1273,21 @@ impl Editor {
 
                                                     // Selected checkmark badge (top-right)
                                                     if is_selected {
-                                                        let check_c = Pos2::new(r.max.x - 10.0, r.min.y + 10.0);
-                                                        p.circle_filled(check_c, 6.5, theme::select());
+                                                        let check_c = Pos2::new(
+                                                            r.max.x - 10.0,
+                                                            r.min.y + 10.0,
+                                                        );
+                                                        p.circle_filled(
+                                                            check_c,
+                                                            6.5,
+                                                            theme::select(),
+                                                        );
                                                         ti::paint(
                                                             p,
-                                                            Rect::from_center_size(check_c, Vec2::splat(9.0)),
+                                                            Rect::from_center_size(
+                                                                check_c,
+                                                                Vec2::splat(9.0),
+                                                            ),
                                                             "check",
                                                             theme::text_on(theme::select()),
                                                         );
@@ -1138,8 +1295,14 @@ impl Editor {
 
                                                     // Strictly bounded 1–2 line centered label
                                                     let label_rect = Rect::from_min_max(
-                                                        Pos2::new(r.min.x + LABEL_PAD_X, r.min.y + LABEL_TOP_OFF),
-                                                        Pos2::new(r.max.x - LABEL_PAD_X, r.max.y - 3.0),
+                                                        Pos2::new(
+                                                            r.min.x + LABEL_PAD_X,
+                                                            r.min.y + LABEL_TOP_OFF,
+                                                        ),
+                                                        Pos2::new(
+                                                            r.max.x - LABEL_PAD_X,
+                                                            r.max.y - 3.0,
+                                                        ),
                                                     );
                                                     let job = clamped_label_job(
                                                         &item.display_name,
@@ -1150,8 +1313,10 @@ impl Editor {
                                                         Align::Center,
                                                     );
                                                     let galley = p.layout_job(job);
-                                                    let text_h = galley.size().y.min(label_rect.height());
-                                                    let text_y = label_rect.min.y + (label_rect.height() - text_h) * 0.5;
+                                                    let text_h =
+                                                        galley.size().y.min(label_rect.height());
+                                                    let text_y = label_rect.min.y
+                                                        + (label_rect.height() - text_h) * 0.5;
                                                     p.with_clip_rect(label_rect).galley(
                                                         Pos2::new(label_rect.center().x, text_y),
                                                         galley,
@@ -1159,14 +1324,20 @@ impl Editor {
                                                     );
 
                                                     let tip = if item.is_custom {
-                                                        format!("{} (Base: {})", item.display_name, item.base_display_name)
+                                                        format!(
+                                                            "{} (Base: {})",
+                                                            item.display_name,
+                                                            item.base_display_name
+                                                        )
                                                     } else if is_selected {
                                                         format!("{} (Selected)", item.display_name)
                                                     } else {
                                                         item.display_name.clone()
                                                     };
                                                     let resp = resp
-                                                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                                        .on_hover_cursor(
+                                                            egui::CursorIcon::PointingHand,
+                                                        )
                                                         .on_hover_text(tip);
                                                     if resp.clicked() {
                                                         picked = Some(item.key.clone());
@@ -1209,7 +1380,10 @@ impl Editor {
                                                 p.rect_stroke(
                                                     r,
                                                     row_r,
-                                                    Stroke::new(1.0, theme::divider().gamma_multiply(0.7)),
+                                                    Stroke::new(
+                                                        1.0,
+                                                        theme::divider().gamma_multiply(0.7),
+                                                    ),
                                                     StrokeKind::Inside,
                                                 );
                                             }
@@ -1234,13 +1408,17 @@ impl Editor {
                                             );
 
                                             // Material name (single line, cleanly elided)
-                                            let right_reserve = if is_selected { 28.0 } else { 10.0 };
+                                            let right_reserve =
+                                                if is_selected { 28.0 } else { 10.0 };
                                             let text_rect = Rect::from_min_max(
                                                 Pos2::new(r.min.x + 40.0, r.min.y + 4.0),
                                                 Pos2::new(r.max.x - right_reserve, r.max.y - 4.0),
                                             );
                                             let label_text = if item.is_custom {
-                                                format!("{}  ({})", item.display_name, item.base_display_name)
+                                                format!(
+                                                    "{}  ({})",
+                                                    item.display_name, item.base_display_name
+                                                )
                                             } else {
                                                 item.display_name.clone()
                                             };
@@ -1261,11 +1439,15 @@ impl Editor {
                                             );
 
                                             if is_selected {
-                                                let check_c = Pos2::new(r.max.x - 15.0, r.center().y);
+                                                let check_c =
+                                                    Pos2::new(r.max.x - 15.0, r.center().y);
                                                 p.circle_filled(check_c, 7.0, theme::select());
                                                 ti::paint(
                                                     p,
-                                                    Rect::from_center_size(check_c, Vec2::splat(10.0)),
+                                                    Rect::from_center_size(
+                                                        check_c,
+                                                        Vec2::splat(10.0),
+                                                    ),
                                                     "check",
                                                     theme::text_on(theme::select()),
                                                 );
@@ -1286,11 +1468,15 @@ impl Editor {
 
                 if loading {
                     // Packs download in the background; redraw until they land.
-                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(200));
                 }
 
                 // Bottom divider
-                let (sep_bot, _) = ui.allocate_exact_size(Vec2::new(POPUP_INNER_W + outer_pad * 2.0, 1.0), Sense::hover());
+                let (sep_bot, _) = ui.allocate_exact_size(
+                    Vec2::new(POPUP_INNER_W + outer_pad * 2.0, 1.0),
+                    Sense::hover(),
+                );
                 ui.painter().rect_filled(sep_bot, 0.0, theme::divider());
 
                 // ── 4. Footer: Material Manager button ──
@@ -1311,7 +1497,12 @@ impl Editor {
                         };
                         let p = ui.painter();
                         p.rect_filled(btn_r, CornerRadius::same(4), bg);
-                        p.rect_stroke(btn_r, CornerRadius::same(4), Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
+                        p.rect_stroke(
+                            btn_r,
+                            CornerRadius::same(4),
+                            Stroke::new(1.0, theme::divider()),
+                            StrokeKind::Inside,
+                        );
 
                         let label = p.layout_no_wrap(
                             "Material Manager".to_owned(),
@@ -1328,7 +1519,10 @@ impl Editor {
                         );
                         ti::paint(p, icon_rect, "texture", theme::text());
                         p.galley(
-                            Pos2::new(start_x + icon_w + icon_gap, btn_r.center().y - label.size().y * 0.5),
+                            Pos2::new(
+                                start_x + icon_w + icon_gap,
+                                btn_r.center().y - label.size().y * 0.5,
+                            ),
                             label,
                             theme::text(),
                         );
@@ -1348,7 +1542,11 @@ impl Editor {
             state.record_recent(picked_key.clone());
             let mut edits = Vec::new();
             for r in self.selected_parts() {
-                edits.push((r, ustr("Material"), Variant::Enum(Enum::from_u32(picked_key.material))));
+                edits.push((
+                    r,
+                    ustr("Material"),
+                    Variant::Enum(Enum::from_u32(picked_key.material)),
+                ));
                 match &picked_key.variant {
                     Some(vname) => {
                         edits.push((r, ustr("MaterialVariant"), Variant::String(vname.clone())));
@@ -1359,7 +1557,11 @@ impl Editor {
                             Some(Variant::String(s)) if !s.is_empty()
                         );
                         if had_variant {
-                            edits.push((r, ustr("MaterialVariant"), Variant::String(String::new())));
+                            edits.push((
+                                r,
+                                ustr("MaterialVariant"),
+                                Variant::String(String::new()),
+                            ));
                         }
                     }
                 }
@@ -1411,7 +1613,9 @@ impl Editor {
             return;
         }
         let current = match self.game.doc.prop(parts[0], "Color") {
-            Some(Variant::Color3uint8(c)) => Some(crate::properties::nearest_brick([c.r, c.g, c.b])),
+            Some(Variant::Color3uint8(c)) => {
+                Some(crate::properties::nearest_brick([c.r, c.g, c.b]))
+            }
             _ => None,
         };
         match brick_popup_ui(ctx, &mut pop, current, self.game.frame_no) {
@@ -1421,13 +1625,25 @@ impl Editor {
                 let rgb = rustudio_render::scene::brick_rgb(b);
                 let edits = parts
                     .into_iter()
-                    .map(|r| (r, ustr("Color"), Variant::Color3uint8(Color3uint8::new(rgb[0], rgb[1], rgb[2]))))
+                    .map(|r| {
+                        (
+                            r,
+                            ustr("Color"),
+                            Variant::Color3uint8(Color3uint8::new(rgb[0], rgb[1], rgb[2])),
+                        )
+                    })
                     .collect();
                 self.game.doc.set_props("Set Color", edits, None);
-                self.show_mobile_toast("palette", "Color updated", crate::mobile_ui::ActionToastTone::Neutral);
+                self.show_mobile_toast(
+                    "palette",
+                    "Color updated",
+                    crate::mobile_ui::ActionToastTone::Neutral,
+                );
             }
             BrickPick::MoreColors => {
-                let rgb = current.map(rustudio_render::scene::brick_rgb).unwrap_or([163, 162, 165]);
+                let rgb = current
+                    .map(rustudio_render::scene::brick_rgb)
+                    .unwrap_or([163, 162, 165]);
                 self.open_color_dialog("Color", rgb);
             }
         }
@@ -1457,13 +1673,23 @@ mod tests {
     #[test]
     fn all_material_labels_fit_inside_tile_without_overflow_or_collision() {
         let mats = part_materials();
-        assert!(!mats.is_empty(), "expected part materials from reflection db");
+        assert!(
+            !mats.is_empty(),
+            "expected part materials from reflection db"
+        );
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let painter = ui.painter();
             for (raw, _) in &mats {
                 let name = display_name(raw);
-                let job = clamped_label_job(&name, LABEL_FONT_SIZE, Color32::WHITE, LABEL_MAX_W, 2, Align::Center);
+                let job = clamped_label_job(
+                    &name,
+                    LABEL_FONT_SIZE,
+                    Color32::WHITE,
+                    LABEL_MAX_W,
+                    2,
+                    Align::Center,
+                );
                 let galley = painter.layout_job(job);
                 assert!(
                     galley.rows.len() <= 2,
@@ -1503,21 +1729,30 @@ mod tests {
     fn filter_chips_and_search_behave_like_studio() {
         let items = vec![
             MaterialItem {
-                key: MaterialKey { material: 256, variant: None },
+                key: MaterialKey {
+                    material: 256,
+                    variant: None,
+                },
                 raw_name: "Plastic".into(),
                 display_name: "Plastic".into(),
                 base_display_name: "Plastic".into(),
                 is_custom: false,
             },
             MaterialItem {
-                key: MaterialKey { material: 272, variant: None },
+                key: MaterialKey {
+                    material: 272,
+                    variant: None,
+                },
                 raw_name: "SmoothPlastic".into(),
                 display_name: "Smooth Plastic".into(),
                 base_display_name: "Smooth Plastic".into(),
                 is_custom: false,
             },
             MaterialItem {
-                key: MaterialKey { material: 848, variant: Some("MossyBrick".into()) },
+                key: MaterialKey {
+                    material: 848,
+                    variant: Some("MossyBrick".into()),
+                },
                 raw_name: "Brick".into(),
                 display_name: "MossyBrick".into(),
                 base_display_name: "Brick".into(),

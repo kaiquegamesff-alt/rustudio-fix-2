@@ -33,12 +33,19 @@ pub enum LeftSlot {
     Pill,
 }
 
-pub const FORMS: [FormButton; 4] = [FormButton::Mobile, FormButton::Desktop, FormButton::Console, FormButton::Headset];
+pub const FORMS: [FormButton; 4] = [
+    FormButton::Mobile,
+    FormButton::Desktop,
+    FormButton::Console,
+    FormButton::Headset,
+];
 
 /// The right side for a device (None: Current device), as Studio shows it.
 pub fn right_buttons(device: Option<&Device>) -> Vec<BarButton> {
     use BarButton::*;
-    let Some(d) = device else { return vec![Controller, Lan, Auto] };
+    let Some(d) = device else {
+        return vec![Controller, Lan, Auto];
+    };
     let mut v = Vec::new();
     if d.rotates() {
         v.push(Rotate);
@@ -54,7 +61,16 @@ pub fn right_buttons(device: Option<&Device>) -> Vec<BarButton> {
 /// The left side: the form buttons in their fixed order, the current one
 /// replaced in place by the device pill.
 pub fn left_slots(current: FormButton) -> Vec<LeftSlot> {
-    FORMS.iter().map(|&b| if b == current { LeftSlot::Pill } else { LeftSlot::Form(b) }).collect()
+    FORMS
+        .iter()
+        .map(|&b| {
+            if b == current {
+                LeftSlot::Pill
+            } else {
+                LeftSlot::Form(b)
+            }
+        })
+        .collect()
 }
 
 pub fn form_icon(b: FormButton) -> &'static str {
@@ -89,24 +105,56 @@ fn text_font() -> FontId {
 }
 
 /// An icon button; greyed when not `enabled`, lit when `on`.
-fn icon_button(ui: &mut egui::Ui, r: Rect, id: &str, icon: &str, enabled: bool, on: bool, tip: &str) -> egui::Response {
-    let resp = ui.interact(r, ui.id().with(("devsim", id)), if enabled { Sense::click() } else { Sense::hover() });
+fn icon_button(
+    ui: &mut egui::Ui,
+    r: Rect,
+    id: &str,
+    icon: &str,
+    enabled: bool,
+    on: bool,
+    tip: &str,
+) -> egui::Response {
+    let resp = ui.interact(
+        r,
+        ui.id().with(("devsim", id)),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let p = ui.painter();
     if on {
         p.rect_filled(r.shrink(1.0), 4.0, theme::active_tab());
     } else if enabled && resp.hovered() {
         p.rect_filled(r.shrink(1.0), 4.0, theme::hover_bg());
     }
-    let col = if !enabled { theme::text().gamma_multiply(0.35) } else if on { theme::accent() } else { theme::text() };
+    let col = if !enabled {
+        theme::text().gamma_multiply(0.35)
+    } else if on {
+        theme::accent()
+    } else {
+        theme::text()
+    };
     let s = mech::DEVICE_BAR_ICON;
     rustudio_engine::ti::paint(p, Rect::from_center_size(r.center(), vec2(s, s)), icon, col);
     resp.on_hover_text(tip)
 }
 
 /// A rounded pill: [icon] text [chevron]; light while its menu is open.
-fn pill(ui: &mut egui::Ui, at: egui::Pos2, id: &str, icon: &str, text: &str, open: bool, dim: bool) -> egui::Response {
+fn pill(
+    ui: &mut egui::Ui,
+    at: egui::Pos2,
+    id: &str,
+    icon: &str,
+    text: &str,
+    open: bool,
+    dim: bool,
+) -> egui::Response {
     let font = text_font();
-    let galley = ui.painter().layout_no_wrap(text.to_string(), font, Color32::WHITE);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), font, Color32::WHITE);
     let (pad, icon_w, gap) = (8.0, mech::DEVICE_BAR_ICON, 5.0);
     let w = pad + icon_w + gap + galley.size().x + gap + 10.0 + pad;
     let h = mech::DEVICE_PILL_HEIGHT;
@@ -123,16 +171,38 @@ fn pill(ui: &mut egui::Ui, at: egui::Pos2, id: &str, icon: &str, text: &str, ope
     let fg = if dim && !open { theme::text_dim() } else { fg };
     p.rect_filled(r, CornerRadius::same((h / 2.0) as u8), bg);
     let mut x = r.min.x + pad;
-    rustudio_engine::ti::paint(p, Rect::from_min_size(pos2(x, r.center().y - icon_w / 2.0), vec2(icon_w, icon_w)), icon, fg);
+    rustudio_engine::ti::paint(
+        p,
+        Rect::from_min_size(pos2(x, r.center().y - icon_w / 2.0), vec2(icon_w, icon_w)),
+        icon,
+        fg,
+    );
     x += icon_w + gap;
-    p.text(pos2(x, r.center().y), Align2::LEFT_CENTER, text, text_font(), fg);
+    p.text(
+        pos2(x, r.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        text_font(),
+        fg,
+    );
     x += galley.size().x + gap;
-    rustudio_engine::ti::paint(p, Rect::from_min_size(pos2(x, r.center().y - 5.0), vec2(10.0, 10.0)), "chevron-down", fg);
+    rustudio_engine::ti::paint(
+        p,
+        Rect::from_min_size(pos2(x, r.center().y - 5.0), vec2(10.0, 10.0)),
+        "chevron-down",
+        fg,
+    );
     resp
 }
 
 /// Draws the bar and returns the actions it asks for (studio_actions.rs).
-pub fn toolbar(ui: &mut egui::Ui, bar: Rect, sim: &DeviceSim, playing: bool, rects: &mut HashMap<&'static str, Rect>) -> Vec<String> {
+pub fn toolbar(
+    ui: &mut egui::Ui,
+    bar: Rect,
+    sim: &DeviceSim,
+    playing: bool,
+    rects: &mut HashMap<&'static str, Rect>,
+) -> Vec<String> {
     let mut out = Vec::new();
     ui.painter().rect_filled(bar, 0.0, theme::device_bar_bg());
     let y = bar.center().y;
@@ -144,7 +214,15 @@ pub fn toolbar(ui: &mut egui::Ui, bar: Rect, sim: &DeviceSim, playing: bool, rec
         match slot {
             LeftSlot::Pill => {
                 let name = device.map_or("Current device", |d| d.name.as_str());
-                let resp = pill(ui, pos2(x, y), "pill", form_icon(sim.form()), name, sim.popup == Some(Popup::Devices), false);
+                let resp = pill(
+                    ui,
+                    pos2(x, y),
+                    "pill",
+                    form_icon(sim.form()),
+                    name,
+                    sim.popup == Some(Popup::Devices),
+                    false,
+                );
                 rects.insert("devsim.pill", resp.rect);
                 if resp.clicked() {
                     out.push("device_popup:devices".into());
@@ -152,7 +230,10 @@ pub fn toolbar(ui: &mut egui::Ui, bar: Rect, sim: &DeviceSim, playing: bool, rec
                 x = resp.rect.max.x + 4.0;
             }
             LeftSlot::Form(b) => {
-                let r = Rect::from_center_size(pos2(x + step / 2.0, y), vec2(step, mech::DEVICE_PILL_HEIGHT));
+                let r = Rect::from_center_size(
+                    pos2(x + step / 2.0, y),
+                    vec2(step, mech::DEVICE_PILL_HEIGHT),
+                );
                 let key = match b {
                     FormButton::Mobile => "devsim.form.mobile",
                     FormButton::Desktop => "devsim.form.desktop",
@@ -175,14 +256,38 @@ pub fn toolbar(ui: &mut egui::Ui, bar: Rect, sim: &DeviceSim, playing: bool, rec
         match b {
             BarButton::Lan | BarButton::Quality | BarButton::Auto => {
                 let (id, icon, text, which, key) = match b {
-                    BarButton::Lan => ("lan", "arrows-horizontal", "LAN".to_string(), Popup::Lan, "devsim.lan"),
-                    _ => ("quality", "brand-speedtest", q_text.clone(), Popup::Quality, "devsim.quality"),
+                    BarButton::Lan => (
+                        "lan",
+                        "arrows-horizontal",
+                        "LAN".to_string(),
+                        Popup::Lan,
+                        "devsim.lan",
+                    ),
+                    _ => (
+                        "quality",
+                        "brand-speedtest",
+                        q_text.clone(),
+                        Popup::Quality,
+                        "devsim.quality",
+                    ),
                 };
                 // (measured first, then placed: it grows from the right)
                 let font = text_font();
-                let tw = ui.painter().layout_no_wrap(text.clone(), font, Color32::WHITE).size().x;
+                let tw = ui
+                    .painter()
+                    .layout_no_wrap(text.clone(), font, Color32::WHITE)
+                    .size()
+                    .x;
                 let w = 8.0 + mech::DEVICE_BAR_ICON + 5.0 + tw + 5.0 + 10.0 + 8.0;
-                let resp = pill(ui, pos2(x - w, y), id, icon, &text, sim.popup == Some(which), true);
+                let resp = pill(
+                    ui,
+                    pos2(x - w, y),
+                    id,
+                    icon,
+                    &text,
+                    sim.popup == Some(which),
+                    true,
+                );
                 rects.insert(key, resp.rect);
                 if resp.clicked() {
                     out.push(format!("device_popup:{id}"));
@@ -190,14 +295,52 @@ pub fn toolbar(ui: &mut egui::Ui, bar: Rect, sim: &DeviceSim, playing: bool, rec
                 x = resp.rect.min.x - 4.0;
             }
             _ => {
-                let r = Rect::from_center_size(pos2(x - step / 2.0, y), vec2(step, mech::DEVICE_PILL_HEIGHT));
+                let r = Rect::from_center_size(
+                    pos2(x - step / 2.0, y),
+                    vec2(step, mech::DEVICE_PILL_HEIGHT),
+                );
                 let (key, icon, tip, enabled, on, action) = match b {
-                    BarButton::Rotate => ("devsim.rotate", "rotate-dot", "Rotate", true, false, "device_rotate"),
+                    BarButton::Rotate => (
+                        "devsim.rotate",
+                        "rotate-dot",
+                        "Rotate",
+                        true,
+                        false,
+                        "device_rotate",
+                    ),
                     // (Back is dim while editing: it opens the in-game menu)
-                    BarButton::Back => ("devsim.back", "circle-chevron-left", "Mock Android back button", playing, false, "device_back"),
-                    BarButton::Touch => ("devsim.touch", "hand-click", "Touch controls", true, sim.popup == Some(Popup::Touch), "device_popup:touch"),
-                    BarButton::Controller => ("devsim.controller", "rs-virtual-controller", "Virtual controller", true, sim.controller, "device_controller"),
-                    _ => ("devsim.scaling", "adjustments-horizontal", "Display scaling", true, sim.popup == Some(Popup::Scaling), "device_popup:scaling"),
+                    BarButton::Back => (
+                        "devsim.back",
+                        "circle-chevron-left",
+                        "Mock Android back button",
+                        playing,
+                        false,
+                        "device_back",
+                    ),
+                    BarButton::Touch => (
+                        "devsim.touch",
+                        "hand-click",
+                        "Touch controls",
+                        true,
+                        sim.popup == Some(Popup::Touch),
+                        "device_popup:touch",
+                    ),
+                    BarButton::Controller => (
+                        "devsim.controller",
+                        "rs-virtual-controller",
+                        "Virtual controller",
+                        true,
+                        sim.controller,
+                        "device_controller",
+                    ),
+                    _ => (
+                        "devsim.scaling",
+                        "adjustments-horizontal",
+                        "Display scaling",
+                        true,
+                        sim.popup == Some(Popup::Scaling),
+                        "device_popup:scaling",
+                    ),
                 };
                 if icon_button(ui, r, key, icon, enabled, on, tip).clicked() {
                     out.push(action.into());
@@ -219,13 +362,30 @@ mod tests {
     fn bar_buttons_follow_the_device() {
         use BarButton::*;
         let r = |id| right_buttons(Some(preset(id).unwrap()));
-        assert_eq!(r("iphone_14"), [Rotate, Touch, Controller, Scaling, Lan, Quality]);
-        assert_eq!(r("samsung_galaxy_a16"), [Rotate, Back, Touch, Controller, Scaling, Lan, Quality]);
-        assert_eq!(r("ipad_10th_generation"), [Rotate, Touch, Controller, Scaling, Lan, Quality]);
+        assert_eq!(
+            r("iphone_14"),
+            [Rotate, Touch, Controller, Scaling, Lan, Quality]
+        );
+        assert_eq!(
+            r("samsung_galaxy_a16"),
+            [Rotate, Back, Touch, Controller, Scaling, Lan, Quality]
+        );
+        assert_eq!(
+            r("ipad_10th_generation"),
+            [Rotate, Touch, Controller, Scaling, Lan, Quality]
+        );
         assert_eq!(r("xbox"), [Controller, Scaling, Lan, Quality]);
         assert_eq!(r("hd_1080"), [Controller, Scaling, Lan, Quality]);
         assert_eq!(right_buttons(None), [Controller, Lan, Auto]);
         use LeftSlot::*;
-        assert_eq!(left_slots(FormButton::Console), [Form(FormButton::Mobile), Form(FormButton::Desktop), Pill, Form(FormButton::Headset)]);
+        assert_eq!(
+            left_slots(FormButton::Console),
+            [
+                Form(FormButton::Mobile),
+                Form(FormButton::Desktop),
+                Pill,
+                Form(FormButton::Headset)
+            ]
+        );
     }
 }

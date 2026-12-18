@@ -160,7 +160,11 @@ impl Camera {
         self.view_transition = None;
         let distance = self.pos_d.distance(self.focus_d).max(0.1);
         let back = direction.normalize();
-        let up = if back.y.abs() > 0.99 { -Vec3::Z } else { Vec3::Y };
+        let up = if back.y.abs() > 0.99 {
+            -Vec3::Z
+        } else {
+            Vec3::Y
+        };
         let right = up.cross(back).normalize();
         self.set_pos_d(self.focus_d + back.as_dvec3() * distance);
         self.set_rotation(Mat3::from_cols(right, back.cross(right), back));
@@ -168,7 +172,8 @@ impl Camera {
 
     pub fn animate_view(&mut self, direction: Vec3) {
         self.sync_d();
-        let start = glam::Quat::from_mat3(&Mat3::from_cols(self.right(), self.up(), -self.forward()));
+        let start =
+            glam::Quat::from_mat3(&Mat3::from_cols(self.right(), self.up(), -self.forward()));
         let mut target = self.clone();
         target.select_view(direction);
         let end = glam::Quat::from_mat3(&target.basis.unwrap());
@@ -176,14 +181,16 @@ impl Camera {
     }
 
     pub fn advance_view(&mut self, dt: f32) -> bool {
-        let Some((start,end,time,distance)) = self.view_transition else {return false};
+        let Some((start, end, time, distance)) = self.view_transition else {
+            return false;
+        };
         self.sync_d();
         let time = (time + dt / 0.2).min(1.0);
-        let t = time*time*(3.0-2.0*time);
-        let rot = Mat3::from_quat(start.slerp(end,t));
+        let t = time * time * (3.0 - 2.0 * time);
+        let rot = Mat3::from_quat(start.slerp(end, t));
         self.set_rotation(rot);
         self.set_pos_d(self.focus_d + rot.z_axis.as_dvec3() * distance as f64);
-        self.view_transition = (time < 1.0).then_some((start,end,time,distance));
+        self.view_transition = (time < 1.0).then_some((start, end, time, distance));
         true
     }
 
@@ -338,7 +345,8 @@ impl Camera {
         let dist = (self.focus_d - self.pos_d).length().max(1.0);
         // forward = (-sin yaw, _, -cos yaw): turning right (toward +right) needs yaw to decrease.
         let raw_yaw = self.yaw - dx * d;
-        self.yaw = (raw_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        self.yaw = (raw_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
         self.pitch = (self.pitch - dy * y_sign * d).clamp(-1.55, 1.55);
         let fwd = self.forward().as_dvec3();
         match self.mode {
@@ -371,7 +379,8 @@ impl Camera {
         // Studio Settings > Camera > Pan Speed scales it (default 1).
         let dist = (self.focus_d - self.pos_d).length().max(1.0);
         let k = dist * mech::PAN_FRACTION_PER_PX as f64 * prefs.pan_speed as f64;
-        let delta = -self.right().as_dvec3() * (dx as f64 * k) + self.up().as_dvec3() * (dy as f64 * k);
+        let delta =
+            -self.right().as_dvec3() * (dx as f64 * k) + self.up().as_dvec3() * (dy as f64 * k);
         self.set_pos_d(self.pos_d + delta);
         self.set_focus_d(self.focus_d + delta);
     }
@@ -383,7 +392,11 @@ impl Camera {
             return;
         }
         self.sync_d();
-        let speed = if shift { prefs.shift_speed } else { prefs.scroll_speed } as f64;
+        let speed = if shift {
+            prefs.shift_speed
+        } else {
+            prefs.scroll_speed
+        } as f64;
         let dist = (self.focus_d - self.pos_d).length().max(0.5);
         let next = if notches > 0.0 {
             let step = (speed * notches as f64).min(dist * 0.5);
@@ -405,7 +418,11 @@ impl Camera {
         self.sync_d();
         // Studio Settings > Camera: Scroll Speed, Shift Speed, Scroll
         // Towards Cursor Position (src/studio_settings.rs, passed in).
-        let speed = if shift { prefs.shift_speed } else { prefs.scroll_speed } as f64;
+        let speed = if shift {
+            prefs.shift_speed
+        } else {
+            prefs.scroll_speed
+        } as f64;
         let dir = if prefs.zoom_to_mouse {
             dir
         } else {
@@ -424,7 +441,9 @@ impl Camera {
         }
         self.sync_d();
         // Studio Settings > Camera > Camera Speed / Shift Speed (passed in).
-        let speed = prefs.fly_speed as f64 * boost as f64 * if slow { prefs.shift_speed as f64 } else { 1.0 };
+        let speed = prefs.fly_speed as f64
+            * boost as f64
+            * if slow { prefs.shift_speed as f64 } else { 1.0 };
         // Studio (Studio, then Studio): the key vector (A/D x, Q/E
         // y, W/S z) is normalised, then multiplied by all three columns of
         // the camera's rotation (, the look column
@@ -554,12 +573,19 @@ mod view_selector_tests {
         scaled.rotate(
             100.0,
             40.0,
-            &CameraPrefs { look_sensitivity: 0.25, ..CameraPrefs::default() },
+            &CameraPrefs {
+                look_sensitivity: 0.25,
+                ..CameraPrefs::default()
+            },
         );
         inverted.rotate(
             100.0,
             40.0,
-            &CameraPrefs { look_sensitivity: 0.5, invert_y: true, ..CameraPrefs::default() },
+            &CameraPrefs {
+                look_sensitivity: 0.5,
+                invert_y: true,
+                ..CameraPrefs::default()
+            },
         );
 
         assert!((scaled.yaw - base.yaw * 0.25).abs() < 1e-5);
@@ -574,7 +600,11 @@ mod view_selector_tests {
         orb.orbit(
             80.0,
             20.0,
-            &CameraPrefs { look_sensitivity: 0.1, invert_y: true, ..CameraPrefs::default() },
+            &CameraPrefs {
+                look_sensitivity: 0.1,
+                invert_y: true,
+                ..CameraPrefs::default()
+            },
         );
         assert_eq!(orb.focus, focus);
         assert!((orb.yaw + (80.0 * 0.1 * mech::LOOK_DEG_PER_PX).to_radians()).abs() < 1e-5);
@@ -599,7 +629,10 @@ mod view_selector_tests {
             let ray = cam.ray(rect, px);
             let expected_dir = (target - cam.pos).normalize();
             let dir_err = (ray.dir - expected_dir).length();
-            assert!(dir_err < 1e-5, "ray direction error at {dist} studs: {dir_err}");
+            assert!(
+                dir_err < 1e-5,
+                "ray direction error at {dist} studs: {dir_err}"
+            );
 
             // Slow Shift-fly (0.01s * 15% of 60 studs/s = 0.09 studs/frame -> 0.018 at 1/300s)
             // must not stall in f32 rounding over 600 frames.

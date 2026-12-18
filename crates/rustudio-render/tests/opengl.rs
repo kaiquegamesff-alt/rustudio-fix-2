@@ -12,7 +12,9 @@ fn renderer_builds_on_opengl() {
         backends: wgpu::Backends::GL,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let Ok(adapter) = rustudio_render::gpu_caps::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+    let Ok(adapter) = rustudio_render::gpu_caps::block_on(
+        instance.request_adapter(&wgpu::RequestAdapterOptions::default()),
+    ) else {
         eprintln!("no OpenGL adapter here: skipped");
         return;
     };
@@ -25,12 +27,14 @@ fn renderer_builds_on_opengl() {
     assert!(egui_wgpu::prewarm::single_thread_gpu());
 
     let limits = rustudio_render::gpu_caps::required_limits(&adapter.limits());
-    let (device, queue) = rustudio_render::gpu_caps::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_limits: limits,
-        required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
-        ..Default::default()
-    }))
-    .expect("OpenGL device");
+    let (device, queue) =
+        rustudio_render::gpu_caps::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_limits: limits,
+            required_features: adapter.features()
+                & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
+            ..Default::default()
+        }))
+        .expect("OpenGL device");
     assert!(rustudio_render::gpu_caps::single_context_backend(&device));
     let caps = rustudio_render::gpu_caps::GpuCaps::of_adapter(&adapter, &device);
     let mut renderer = rustudio_render::render::Renderer::with_caps(&device, &queue, &caps);

@@ -187,7 +187,11 @@ pub const ARB_SCALE_TOL: f32 = 1.0; // FInt HumanoidMassScaleThresholdThou / …
 /// prediction turns the orientation.
 fn rotation(r: Vec3) -> Mat3 {
     let a = r.length();
-    if a > 0.0 { Mat3::from_axis_angle(r / a, a) } else { Mat3::IDENTITY }
+    if a > 0.0 {
+        Mat3::from_axis_angle(r / a, a)
+    } else {
+        Mat3::IDENTITY
+    }
 }
 
 /// Wraps an angle into [−π, π).
@@ -444,17 +448,100 @@ fn row(s: State) -> &'static [(Ev, State)] {
     use Ev::*;
     use State as S;
     match s {
-        S::FallingDown => &[(Dead, S::Dead), (NoNeck, S::Dead), (Sit, S::Seated), (Stand, S::PlatformStanding), (Timeout, S::GettingUp), (Water, S::Swimming)],
-        S::Ragdoll => &[(Dead, S::Dead), (NoNeck, S::Dead), (Jump, S::GettingUp), (Timeout, S::GettingUp)],
-        S::GettingUp => &[(Dead, S::Dead), (NoNeck, S::Dead), (Sit, S::Seated), (Stand, S::PlatformStanding), (Upright, S::Running), (Water, S::Swimming)],
-        S::Jumping => &[(Dead, S::Dead), (NoNeck, S::Dead), (Sit, S::Seated), (Stand, S::PlatformStanding), (NoFloor, S::Freefall), (AirLong, S::Freefall), (JumpDone, S::Freefall), (Timeout, S::Freefall)],
-        S::Swimming => &[(Dead, S::Dead), (NoNeck, S::Dead), (Jump, S::Jumping), (Sit, S::Seated), (Stand, S::PlatformStanding), (NoWater, S::GettingUp)],
-        S::Freefall => &[(Dead, S::Dead), (NoNeck, S::Dead), (Sit, S::Seated), (Stand, S::PlatformStanding), (Ladder, S::Climbing), (Landing, S::Landed), (Water, S::Swimming)],
-        S::Landed => &[(Dead, S::Dead), (NoNeck, S::Dead), (Sit, S::Seated), (Stand, S::PlatformStanding), (Tipped, S::FallingDown), (AirLong, S::Freefall), (Timeout, S::Running), (Water, S::Swimming)],
-        S::Running => &[(Dead, S::Dead), (NoNeck, S::Dead), (Jump, S::Jumping), (Sit, S::Seated), (Stand, S::PlatformStanding), (Tipped, S::FallingDown), (Ladder, S::Climbing), (AirLong, S::Freefall), (Water, S::Swimming)],
-        S::Climbing => &[(Dead, S::Dead), (NoNeck, S::Dead), (Jump, S::Jumping), (Sit, S::Seated), (Stand, S::PlatformStanding), (Tipped, S::FallingDown), (NoLadder, S::Running), (Water, S::Swimming)],
-        S::Seated => &[(Dead, S::Dead), (NoNeck, S::Dead), (Jump, S::Jumping), (Unsit, S::Running), (Stand, S::PlatformStanding)],
-        S::PlatformStanding => &[(Dead, S::Dead), (NoNeck, S::Dead), (Jump, S::Jumping), (Sit, S::Seated), (Unstand, S::Running)],
+        S::FallingDown => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Sit, S::Seated),
+            (Stand, S::PlatformStanding),
+            (Timeout, S::GettingUp),
+            (Water, S::Swimming),
+        ],
+        S::Ragdoll => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Jump, S::GettingUp),
+            (Timeout, S::GettingUp),
+        ],
+        S::GettingUp => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Sit, S::Seated),
+            (Stand, S::PlatformStanding),
+            (Upright, S::Running),
+            (Water, S::Swimming),
+        ],
+        S::Jumping => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Sit, S::Seated),
+            (Stand, S::PlatformStanding),
+            (NoFloor, S::Freefall),
+            (AirLong, S::Freefall),
+            (JumpDone, S::Freefall),
+            (Timeout, S::Freefall),
+        ],
+        S::Swimming => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Jump, S::Jumping),
+            (Sit, S::Seated),
+            (Stand, S::PlatformStanding),
+            (NoWater, S::GettingUp),
+        ],
+        S::Freefall => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Sit, S::Seated),
+            (Stand, S::PlatformStanding),
+            (Ladder, S::Climbing),
+            (Landing, S::Landed),
+            (Water, S::Swimming),
+        ],
+        S::Landed => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Sit, S::Seated),
+            (Stand, S::PlatformStanding),
+            (Tipped, S::FallingDown),
+            (AirLong, S::Freefall),
+            (Timeout, S::Running),
+            (Water, S::Swimming),
+        ],
+        S::Running => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Jump, S::Jumping),
+            (Sit, S::Seated),
+            (Stand, S::PlatformStanding),
+            (Tipped, S::FallingDown),
+            (Ladder, S::Climbing),
+            (AirLong, S::Freefall),
+            (Water, S::Swimming),
+        ],
+        S::Climbing => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Jump, S::Jumping),
+            (Sit, S::Seated),
+            (Stand, S::PlatformStanding),
+            (Tipped, S::FallingDown),
+            (NoLadder, S::Running),
+            (Water, S::Swimming),
+        ],
+        S::Seated => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Jump, S::Jumping),
+            (Unsit, S::Running),
+            (Stand, S::PlatformStanding),
+        ],
+        S::PlatformStanding => &[
+            (Dead, S::Dead),
+            (NoNeck, S::Dead),
+            (Jump, S::Jumping),
+            (Sit, S::Seated),
+            (Unstand, S::Running),
+        ],
         S::Physics => &[(Dead, S::Dead), (NoNeck, S::Dead)],
         S::Dead => &[],
     }
@@ -544,14 +631,21 @@ impl Humanoid {
                 if self.state == State::Seated && !inp.has_seat && self.air > COYOTE_S {
                     return false;
                 }
-                if self.air > COYOTE_S && matches!(self.state, State::Running | State::PlatformStanding) {
+                if self.air > COYOTE_S
+                    && matches!(self.state, State::Running | State::PlatformStanding)
+                {
                     return false;
                 }
                 if self.state == State::Climbing && !inp.ladder {
                     return false;
                 }
-                let ny = inp.floor.map(|f| f.normal.y).unwrap_or(inp.root_rot.y_axis.y);
-                (inp.cos_max_slope < ny || self.state != State::Running) && inp.jump && inp.jump_velocity > 0.0
+                let ny = inp
+                    .floor
+                    .map(|f| f.normal.y)
+                    .unwrap_or(inp.root_rot.y_axis.y);
+                (inp.cos_max_slope < ny || self.state != State::Running)
+                    && inp.jump
+                    && inp.jump_velocity > 0.0
             }
             Ev::Sit => inp.sit,
             Ev::Unsit => !inp.sit,
@@ -577,7 +671,11 @@ impl Humanoid {
         if self.state != State::Swimming {
             dir.y = 0.0;
         }
-        let dir = if dir != Vec3::ZERO { dir.normalize() } else { dir };
+        let dir = if dir != Vec3::ZERO {
+            dir.normalize()
+        } else {
+            dir
+        };
         self.v_target = dir * inp.walk_speed * inp.move_mag;
         self.w_target_y = 0.0;
         if inp.auto_rotate {
@@ -613,7 +711,10 @@ impl Humanoid {
         // Studio: the first event of the row that holds and whose
         // target is enabled.
         let from = self.state;
-        if let Some(&(_, to)) = row(from).iter().find(|(e, to)| enabled(*to) && self.holds(*e, inp)) {
+        if let Some(&(_, to)) = row(from)
+            .iter()
+            .find(|(e, to)| enabled(*to) && self.holds(*e, inp))
+        {
             if to != from {
                 self.enter(to, from, inp);
                 out.changed = Some((from, to));
@@ -662,7 +763,8 @@ impl Humanoid {
                 self.nudge = 0.0;
                 self.running_base(inp);
                 if inp.dt != 0.0 && self.floor_target_y.is_finite() {
-                    let e = ((self.floor_target_y - inp.root_pos.y) * NUDGE_GAIN).clamp(-NUDGE_MAX, NUDGE_MAX);
+                    let e = ((self.floor_target_y - inp.root_pos.y) * NUDGE_GAIN)
+                        .clamp(-NUDGE_MAX, NUDGE_MAX);
                     if e.abs() > NUDGE_MIN {
                         self.nudge = e / inp.dt;
                         self.v_des.y += self.nudge;
@@ -676,7 +778,11 @@ impl Humanoid {
                 self.carry = Vec3::ZERO;
             }
             State::Swimming => {
-                self.v_swim = if self.v_target.length() < SWIM_MIN_SPEED { Vec3::ZERO } else { self.v_target };
+                self.v_swim = if self.v_target.length() < SWIM_MIN_SPEED {
+                    Vec3::ZERO
+                } else {
+                    self.v_target
+                };
             }
             _ => {}
         }
@@ -691,7 +797,8 @@ impl Humanoid {
                 self.nudge = 0.0;
                 self.running_base(inp);
                 if inp.dt != 0.0 && self.floor_target_y.is_finite() {
-                    let e = ((self.floor_target_y - inp.root_pos.y) * NUDGE_GAIN).clamp(-NUDGE_MAX, NUDGE_MAX);
+                    let e = ((self.floor_target_y - inp.root_pos.y) * NUDGE_GAIN)
+                        .clamp(-NUDGE_MAX, NUDGE_MAX);
                     if e.abs() > NUDGE_MIN {
                         self.nudge = e / inp.dt;
                         self.v_des.y += self.nudge;
@@ -703,7 +810,11 @@ impl Humanoid {
             State::Swimming => {
                 // Copy desired velocity, zero below 0.1 studs/s.
                 let v = self.v_target;
-                self.v_swim = if v.length() < SWIM_MIN_SPEED { Vec3::ZERO } else { v };
+                self.v_swim = if v.length() < SWIM_MIN_SPEED {
+                    Vec3::ZERO
+                } else {
+                    v
+                };
                 if inp.jump {
                     self.swim_jump = true;
                 }
@@ -732,8 +843,14 @@ impl Humanoid {
     /// RunningBase's update: floor target, floor velocity,
     /// desired velocity (climbing, slopes).
     fn running_base(&mut self, inp: &FrameIn) {
-        self.floor_target_y = inp.floor.map(|f| f.y + inp.full_hip).unwrap_or(f32::INFINITY);
-        let (fv, fw) = inp.floor.map(|f| (f.v, f.w)).unwrap_or((Vec3::ZERO, Vec3::ZERO));
+        self.floor_target_y = inp
+            .floor
+            .map(|f| f.y + inp.full_hip)
+            .unwrap_or(f32::INFINITY);
+        let (fv, fw) = inp
+            .floor
+            .map(|f| (f.v, f.w))
+            .unwrap_or((Vec3::ZERO, Vec3::ZERO));
         self.floor_v = fv;
         self.floor_w = fw;
         if inp.floor.is_some() || self.state == State::Climbing {
@@ -756,7 +873,11 @@ impl Humanoid {
                     None
                 };
                 if let Some(sign) = sign {
-                    let sp = if len >= CLIMB_MIN { len * CLIMB_SPEED } else { CLIMB_CREEP };
+                    let sp = if len >= CLIMB_MIN {
+                        len * CLIMB_SPEED
+                    } else {
+                        CLIMB_CREEP
+                    };
                     self.v_des = Vec3::new(0.0, sp * sign, 0.0);
                     self.w_des = Vec3::ZERO;
                     if inp.floor.is_none() {
@@ -811,7 +932,10 @@ impl Humanoid {
                 f.torque += tau;
                 f
             }
-            State::GettingUp => Force { torque: self.balancing(b, n, hs), ..Default::default() },
+            State::GettingUp => Force {
+                torque: self.balancing(b, n, hs),
+                ..Default::default()
+            },
             State::Freefall => self.freefall_force(b, n, hs),
             // Jumping divides by the solve's dt (Studio: h·k), not the substep.
             State::Jumping => self.jumping_force(b, inp, hs * n.max(1) as f32),
@@ -833,7 +957,13 @@ impl Humanoid {
     /// / 1000; StandardHumanoidAssyMOIThou 61000, …MassThou 16000), nothing
     /// else touching it (sensor empty), the floor static and AutoRotate
     /// not camera-relative; level 4 needs DebugSimAdaptiveEnable60HzHumanoids (off).
-    pub fn level(&self, b: &Body, floor_static: bool, touching_moving: bool, camera_relative: bool) -> u8 {
+    pub fn level(
+        &self,
+        b: &Body,
+        floor_static: bool,
+        touching_moving: bool,
+        camera_relative: bool,
+    ) -> u8 {
         let running = self.state == State::Running && ARB_PD_ERR > self.pd_err;
         let slow = self.w_target_y.abs() < ARB_TURN && self.v_target.length() < ARB_LINEAR;
         let trace = b.inertia.x_axis.x + b.inertia.y_axis.y + b.inertia.z_axis.z;
@@ -969,13 +1099,18 @@ impl Humanoid {
                             }
                         }
                         fpd = if !solid {
-                            (a.min(ACCEL_MAX) * m).max(m / PD_REF_MASS * PD_SOFT_MIN).min(m / PD_REF_MASS * PD_SOFT_MAX)
+                            (a.min(ACCEL_MAX) * m)
+                                .max(m / PD_REF_MASS * PD_SOFT_MIN)
+                                .min(m / PD_REF_MASS * PD_SOFT_MAX)
                         } else {
-                            (a * m).max(m / PD_REF_MASS * PD_SOLID_MIN).min(m / PD_REF_MASS * PD_SOLID_MAX)
+                            (a * m)
+                                .max(m / PD_REF_MASS * PD_SOLID_MIN)
+                                .min(m / PD_REF_MASS * PD_SOLID_MAX)
                         };
                     }
                     if nrm.y >= inp.cos_max_slope && !climbing {
-                        if v_des_y.abs() > EPS && e < EPS && -(PD_NO_FORCE_PCT * full_hip * PCT) < e {
+                        if v_des_y.abs() > EPS && e < EPS && -(PD_NO_FORCE_PCT * full_hip * PCT) < e
+                        {
                             let extra = VEL_GAIN * (v_des_y - v.y) - (fpd / m + fy_m);
                             if extra > EPS {
                                 fpd += extra * m;
@@ -1053,10 +1188,19 @@ impl Humanoid {
         let force = sum_f / nf - Vec3::new(0.0, g_w, 0.0);
         let torque = sum_t / nf;
         let floor_force = floor.map(|f| {
-            let pct = if !f.solid || force.length_squared() <= EPS { FLOOR_PCT_SOFT } else { FLOOR_PCT_SOLID };
+            let pct = if !f.solid || force.length_squared() <= EPS {
+                FLOOR_PCT_SOFT
+            } else {
+                FLOOR_PCT_SOLID
+            };
             (-force * (pct / YAW_GAIN), f.point)
         });
-        Force { force, torque, floor: floor_force, dv: Vec3::ZERO }
+        Force {
+            force,
+            torque,
+            floor: floor_force,
+            dv: Vec3::ZERO,
+        }
     }
 
     /// Only Freefall's unstick force inspects the contact points.
@@ -1113,7 +1257,8 @@ impl Humanoid {
     fn freefall_force(&mut self, b: &Body, n: u32, hs: f32) -> Force {
         let tau_bal = self.balancing(b, n, hs);
         let up = b.rot.y_axis;
-        let alpha = ((self.w_air - b.w).dot(up) * YAW_GAIN).clamp(-AIR_YAW_ALPHA_MAX, AIR_YAW_ALPHA_MAX);
+        let alpha =
+            ((self.w_air - b.w).dot(up) * YAW_GAIN).clamp(-AIR_YAW_ALPHA_MAX, AIR_YAW_ALPHA_MAX);
         let tau = b.inertia * (up * alpha);
         let push = self.unstick(b);
         let nh = Vec3::new(self.contact_n.x, 0.0, self.contact_n.z);
@@ -1136,7 +1281,12 @@ impl Humanoid {
             ax *= cap;
             az *= cap;
         }
-        Force { force: Vec3::new((push.x + ax) * b.mass, 0.0, (push.z + az) * b.mass), torque: tau_bal + tau, floor: None, dv: Vec3::ZERO }
+        Force {
+            force: Vec3::new((push.x + ax) * b.mass, 0.0, (push.z + az) * b.mass),
+            torque: tau_bal + tau,
+            floor: None,
+            dv: Vec3::ZERO,
+        }
     }
 
     /// Jumping's force: the take-off speed in one step.
@@ -1157,7 +1307,11 @@ impl Humanoid {
         let a = need / hs - b.fext.y / m;
         let force = self.jump_dir * (a * m);
         let floor = inp.floor.as_ref().map(|f| {
-            let pct = if f.solid { FLOOR_PCT_SOLID } else { FLOOR_PCT_SOFT };
+            let pct = if f.solid {
+                FLOOR_PCT_SOLID
+            } else {
+                FLOOR_PCT_SOFT
+            };
             (-force * (pct / YAW_GAIN), f.point)
         });
         // F = m·need/hs·dir − Fext.y·dir: the first term is the take-off
@@ -1168,7 +1322,12 @@ impl Humanoid {
         // of mass's by ω × (ω × r) each tick, need stays above 1e-6 and the
         // push lasts until the floor is out of reach: Studio's wall jump,
         // vy 53 held for 3 frames, T19.)
-        Force { force: self.jump_dir * -b.fext.y, torque: Vec3::ZERO, floor, dv: self.jump_dir * need }
+        Force {
+            force: self.jump_dir * -b.fext.y,
+            torque: Vec3::ZERO,
+            floor,
+            dv: self.jump_dir * need,
+        }
     }
 
     /// Swimming's force and orientation torque:
@@ -1217,7 +1376,12 @@ impl Humanoid {
         let alpha = -e_align * k_align - e_roll * k_roll - b.w * k_damp;
         let torque = b.inertia * alpha;
 
-        Force { force, torque, floor: None, dv: Vec3::ZERO }
+        Force {
+            force,
+            torque,
+            floor: None,
+            dv: Vec3::ZERO,
+        }
     }
 }
 
@@ -1278,7 +1442,11 @@ pub fn off_slope(n: Vec3, v: Vec3) -> Vec3 {
     }
     let h = h / l;
     let d = v.dot(h);
-    if d < 0.0 { v - h * d } else { v }
+    if d < 0.0 {
+        v - h * d
+    } else {
+        v
+    }
 }
 
 #[cfg(test)]
@@ -1308,7 +1476,15 @@ mod tests {
     }
 
     fn floor(mu: f32) -> Floor {
-        Floor { y: 0.0, point: Vec3::ZERO, normal: Vec3::Y, v: Vec3::ZERO, w: Vec3::ZERO, mu, solid: true }
+        Floor {
+            y: 0.0,
+            point: Vec3::ZERO,
+            normal: Vec3::Y,
+            v: Vec3::ZERO,
+            w: Vec3::ZERO,
+            mu,
+            solid: true,
+        }
     }
 
     fn mix(f: f32, w: f32) -> f32 {
@@ -1333,8 +1509,21 @@ mod tests {
     /// at f .05 reach 7.338 (measured), 18 reach 11.007.
     #[test]
     fn walk_velocity_steps_match_studio() {
-        let mut hum = Humanoid { state: State::Running, v_des: Vec3::new(0.0, 0.0, -16.0), floor_target_y: 3.19, ..Default::default() };
-        let inp = StepIn { floor: Some(floor(mix(0.05, 100.0))), full_hip: 3.19, cos_max_slope: 89f32.to_radians().cos(), ladder: false, jump_velocity: 50.0, accel_scale: 1.0, ceiling: false };
+        let mut hum = Humanoid {
+            state: State::Running,
+            v_des: Vec3::new(0.0, 0.0, -16.0),
+            floor_target_y: 3.19,
+            ..Default::default()
+        };
+        let inp = StepIn {
+            floor: Some(floor(mix(0.05, 100.0))),
+            full_hip: 3.19,
+            cos_max_slope: 89f32.to_radians().cos(),
+            ladder: false,
+            jump_velocity: 50.0,
+            accel_scale: 1.0,
+            ceiling: false,
+        };
         let mut v = Vec3::ZERO;
         let mut at = Vec::new();
         for _ in 0..18 {
@@ -1356,8 +1545,20 @@ mod tests {
     #[test]
     fn altitude_pd_matches_studio_sink() {
         let hip = 3.192423;
-        let mut hum = Humanoid { state: State::Running, floor_target_y: hip, ..Default::default() };
-        let inp = StepIn { floor: Some(floor(0.3)), full_hip: hip, cos_max_slope: 0.0175, ladder: false, jump_velocity: 50.0, accel_scale: 1.0, ceiling: false };
+        let mut hum = Humanoid {
+            state: State::Running,
+            floor_target_y: hip,
+            ..Default::default()
+        };
+        let inp = StepIn {
+            floor: Some(floor(0.3)),
+            full_hip: hip,
+            cos_max_slope: 0.0175,
+            ladder: false,
+            jump_velocity: 50.0,
+            accel_scale: 1.0,
+            ceiling: false,
+        };
         let mut y = hip - 0.3;
         let mut vy = 0.0;
         for _ in 0..16 {
@@ -1375,8 +1576,20 @@ mod tests {
     #[test]
     fn altitude_pd_matches_studio_drop() {
         let hip = 3.192423;
-        let mut hum = Humanoid { state: State::Running, floor_target_y: hip, ..Default::default() };
-        let inp = StepIn { floor: Some(floor(0.3)), full_hip: hip, cos_max_slope: 0.0175, ladder: false, jump_velocity: 50.0, accel_scale: 1.0, ceiling: false };
+        let mut hum = Humanoid {
+            state: State::Running,
+            floor_target_y: hip,
+            ..Default::default()
+        };
+        let inp = StepIn {
+            floor: Some(floor(0.3)),
+            full_hip: hip,
+            cos_max_slope: 0.0175,
+            ladder: false,
+            jump_velocity: 50.0,
+            accel_scale: 1.0,
+            ceiling: false,
+        };
         let mut y = hip + 1.0;
         let mut vy = 0.0;
         let mut min = f32::MAX;
@@ -1394,7 +1607,10 @@ mod tests {
     #[test]
     fn turn_matches_studio_at_20fps() {
         let i = 3.0f32;
-        let mut hum = Humanoid { state: State::Running, ..Default::default() };
+        let mut hum = Humanoid {
+            state: State::Running,
+            ..Default::default()
+        };
         let mut yaw = 0.0f32; // facing −Z
         let mut w = 0.0f32;
         let target = -std::f32::consts::FRAC_PI_2; // walking +X
@@ -1467,45 +1683,79 @@ mod tests {
 
     #[test]
     fn swim_force_flattens_level_moves_and_respects_speed_guard() {
-        let mut hum = Humanoid { state: State::Swimming, ..Default::default() };
+        let mut hum = Humanoid {
+            state: State::Swimming,
+            ..Default::default()
+        };
         // Nearly-level move (2 * |y| < hypot(x, z)): flattened to horizontal at full speed 16.
         let dir = Vec3::new(0.0, 0.3, -1.0).normalize();
         hum.frame(&swim_frame(dir, true, true, false));
         let f = hum.swimming_force(&body(Vec3::ZERO, 10.0));
-        assert!(f.force.y.abs() < 1e-3, "level move should flatten y: {:?}", f.force);
-        assert!((f.force.z - (-16.0 * SWIM_GAIN * M)).abs() < 1e-2, "full speed along -Z: {:?}", f.force);
+        assert!(
+            f.force.y.abs() < 1e-3,
+            "level move should flatten y: {:?}",
+            f.force
+        );
+        assert!(
+            (f.force.z - (-16.0 * SWIM_GAIN * M)).abs() < 1e-2,
+            "full speed along -Z: {:?}",
+            f.force
+        );
 
         // Steep dive (2 * |y| >= hypot(x, z)): keeps 3D direction.
         let dive = Vec3::new(0.0, -1.0, -1.0).normalize();
         hum.frame(&swim_frame(dive, true, true, false));
         let f = hum.swimming_force(&body(Vec3::ZERO, 10.0));
-        assert!(f.force.y < -5000.0 && f.force.z < -5000.0, "steep dive preserves 3D force: {:?}", f.force);
+        assert!(
+            f.force.y < -5000.0 && f.force.z < -5000.0,
+            "steep dive preserves 3D force: {:?}",
+            f.force
+        );
 
         // Steep ascent clamps upward Y force at SWIM_FORCE_UP_MAX (1000 * scale^3).
         let climb = Vec3::new(0.0, 1.0, 0.0);
         hum.frame(&swim_frame(climb, true, true, false));
         let f = hum.swimming_force(&body(Vec3::ZERO, 10.0));
-        assert!((f.force.y - SWIM_FORCE_UP_MAX).abs() < 1e-3, "upward Y clamped at 1000: {:?}", f.force);
+        assert!(
+            (f.force.y - SWIM_FORCE_UP_MAX).abs() < 1e-3,
+            "upward Y clamped at 1000: {:?}",
+            f.force
+        );
 
         // Idle (d = 0) or already moving faster than |d|: zero propulsion force.
         hum.frame(&swim_frame(Vec3::ZERO, true, true, false));
         let f_idle = hum.swimming_force(&body(Vec3::new(0.0, 5.0, -10.0), 10.0));
-        assert_eq!(f_idle.force, Vec3::ZERO, "idle swim must not brake free float/jump velocity");
+        assert_eq!(
+            f_idle.force,
+            Vec3::ZERO,
+            "idle swim must not brake free float/jump velocity"
+        );
 
         hum.frame(&swim_frame(Vec3::NEG_Z, true, true, false));
         let f_fast = hum.swimming_force(&body(Vec3::new(0.0, 53.0, 0.0), 10.0));
-        assert_eq!(f_fast.force, Vec3::ZERO, "speed above |d| must not apply swim propulsion");
+        assert_eq!(
+            f_fast.force,
+            Vec3::ZERO,
+            "speed above |d| must not apply swim propulsion"
+        );
     }
 
     #[test]
     fn swim_jump_submerged_ascends_and_surface_transitions_to_jumping() {
-        let mut hum = Humanoid { state: State::Swimming, ..Default::default() };
+        let mut hum = Humanoid {
+            state: State::Swimming,
+            ..Default::default()
+        };
         // Deep underwater (submerged = true): Jump stays in Swimming and applies 500*m once.
         let out = hum.frame(&swim_frame(Vec3::ZERO, true, true, true));
         assert_eq!(out.changed, None);
         assert_eq!(hum.state, State::Swimming);
         let f1 = hum.swimming_force(&body(Vec3::ZERO, 10.0));
-        assert!((f1.force.y - M * SWIM_JUMP_ACCEL).abs() < 1e-2, "first step jump force: {:?}", f1.force);
+        assert!(
+            (f1.force.y - M * SWIM_JUMP_ACCEL).abs() < 1e-2,
+            "first step jump force: {:?}",
+            f1.force
+        );
         let f2 = hum.swimming_force(&body(Vec3::ZERO, 10.0));
         assert_eq!(f2.force.y, 0.0, "swim_jump must clear after firing once");
 
@@ -1526,7 +1776,10 @@ mod tests {
 
     #[test]
     fn swim_orientation_pitches_into_swim_direction_and_recovers_upright_when_idle() {
-        let mut hum = Humanoid { state: State::Swimming, ..Default::default() };
+        let mut hum = Humanoid {
+            state: State::Swimming,
+            ..Default::default()
+        };
         let inertia = Mat3::from_diagonal(Vec3::splat(10.0));
         let inv_i = inertia.inverse();
         let mut rot = Mat3::IDENTITY;
@@ -1545,8 +1798,16 @@ mod tests {
             w += inv_i * f.torque * H;
             rot = rotation(w * H) * rot;
         }
-        assert!(rot.y_axis.z < -0.98, "head (+Y) must pitch along -Z: {:?}", rot.y_axis);
-        assert!(rot.z_axis.y > 0.98, "back (+Z) must face world +Y: {:?}", rot.z_axis);
+        assert!(
+            rot.y_axis.z < -0.98,
+            "head (+Y) must pitch along -Z: {:?}",
+            rot.y_axis
+        );
+        assert!(
+            rot.z_axis.y > 0.98,
+            "back (+Z) must face world +Y: {:?}",
+            rot.z_axis
+        );
         assert!(w.length() < 0.2, "angular velocity should settle: {w:?}");
 
         // Release movement (treading water) for 0.5 s: torso +Y recovers upright toward +Y.
@@ -1562,8 +1823,15 @@ mod tests {
             w += inv_i * f.torque * H;
             rot = rotation(w * H) * rot;
         }
-        assert!(rot.y_axis.y > 0.98, "treading water must recover upright: {:?}", rot.y_axis);
-        assert!(w.length() < 0.2, "treading angular velocity should settle: {w:?}");
+        assert!(
+            rot.y_axis.y > 0.98,
+            "treading water must recover upright: {:?}",
+            rot.y_axis
+        );
+        assert!(
+            w.length() < 0.2,
+            "treading angular velocity should settle: {w:?}"
+        );
     }
 
     #[test]
@@ -1618,19 +1886,39 @@ mod tests {
         hum.configure_controller(State::Running, Vec3::new(0.0, 0.0, 16.0), 4.0, &inp);
         let b_stand = body(Vec3::new(0.0, 3.0, 0.0), 10.0);
         let f_walk = hum.force(&b_stand, &step, 1, H);
-        assert!(f_walk.force.z > 100.0, "GroundController should accelerate along MovingDirection: {:?}", f_walk.force);
-        assert!(f_walk.torque.y > 0.0, "GroundController should turn toward FacingDirection: {:?}", f_walk.torque);
+        assert!(
+            f_walk.force.z > 100.0,
+            "GroundController should accelerate along MovingDirection: {:?}",
+            f_walk.force
+        );
+        assert!(
+            f_walk.torque.y > 0.0,
+            "GroundController should turn toward FacingDirection: {:?}",
+            f_walk.torque
+        );
 
         // Upward jump impulse while GroundController is still active must not be braked downward.
         let mut b_jump = body(Vec3::new(0.0, 2.8, 0.0), 10.0);
         b_jump.v = Vec3::new(0.0, 50.0, 0.0);
         let f_jump = hum.force(&b_jump, &step, 1, H);
-        assert!(f_jump.force.y >= -1e-3, "GroundController must not pull downward on upward jump impulse: {:?}", f_jump.force);
+        assert!(
+            f_jump.force.y >= -1e-3,
+            "GroundController must not pull downward on upward jump impulse: {:?}",
+            f_jump.force
+        );
 
         // AirController accelerates horizontally and turns in mid-air.
         hum.configure_controller(State::Freefall, Vec3::new(16.0, 0.0, 0.0), -3.0, &inp);
         let f_air = hum.force(&b_jump, &step, 1, H);
-        assert!(f_air.force.x > 100.0, "AirController should steer horizontally: {:?}", f_air.force);
-        assert!(f_air.torque.y < 0.0, "AirController should apply yaw torque: {:?}", f_air.torque);
+        assert!(
+            f_air.force.x > 100.0,
+            "AirController should steer horizontally: {:?}",
+            f_air.force
+        );
+        assert!(
+            f_air.torque.y < 0.0,
+            "AirController should apply yaw torque: {:?}",
+            f_air.torque
+        );
     }
 }

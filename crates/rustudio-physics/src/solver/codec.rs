@@ -137,7 +137,11 @@ fn quant(x: f64, k: i32) -> i64 {
     if l1 < r {
         return l1; // @Studio jge not taken
     }
-    if r < neg_l { neg_l } else { r } // @Studio cmovl
+    if r < neg_l {
+        neg_l
+    } else {
+        r
+    } // @Studio cmovl
 }
 
 /// Studio(out, v[3] f64, ebits): shared-exponent fixed point, precision 0.01 absolute,
@@ -147,16 +151,27 @@ pub fn encode_vec(v: [f64; 3], ebits: u32) -> VecCode {
     let a = [v[0].abs(), v[1].abs(), v[2].abs()];
     let m01 = if a[1] <= a[0] { a[0] } else { a[1] }; // cmovbe @Studio
     let m = if a[2] > m01 { a[2] } else { m01 }; // ja @Studio
-    // @Studio: 2^-12 >= m → the zero record {1, 0, 0, 0, 0, 0}
+                                                 // @Studio: 2^-12 >= m → the zero record {1, 0, 0, 0, 0, 0}
     if VEC_ZERO_D >= m {
-        return VecCode { zero: 1, e: 0, bits: 0, q: [0; 3] };
+        return VecCode {
+            zero: 1,
+            e: 0,
+            bits: 0,
+            q: [0; 3],
+        };
     }
     // @Studio ilogb (import Studio); E = clamp(ilogb(m) + 1, 0, 2^ebits − 1)
     let il = ilogb(m);
     let emax = (1i32 << ebits) - 1; // @Studio..dc3
     let e1 = il + 1;
-    let e = if emax < e1 { emax } else if e1 < 0 { 0 } else { e1 }; // @Studio..dd0
-    // @Studio..e4b: c_i = min(1, max(−1, 2^-E · v_i))
+    let e = if emax < e1 {
+        emax
+    } else if e1 < 0 {
+        0
+    } else {
+        e1
+    }; // @Studio..dd0
+       // @Studio..e4b: c_i = min(1, max(−1, 2^-E · v_i))
     let sc = pow2_bits((0x3ff - e) as i64);
     let c0 = ONE_D.min_sse(NEG_ONE_D.max_sse(sc * v[0]));
     let c1 = ONE_D.min_sse(NEG_ONE_D.max_sse(sc * v[1]));
@@ -185,7 +200,11 @@ pub fn encode_vec(v: [f64; 3], ebits: u32) -> VecCode {
         zero: 0,
         e: e as u8,
         bits: bits as u8,
-        q: [quant(c0, bits - 1), quant(c1, bits - 1), quant(c2, bits - 1)],
+        q: [
+            quant(c0, bits - 1),
+            quant(c1, bits - 1),
+            quant(c2, bits - 1),
+        ],
     }
 }
 
@@ -219,11 +238,19 @@ trait SseMinMax {
 impl SseMinMax for f64 {
     #[inline]
     fn min_sse(self, src: f64) -> f64 {
-        if self < src { self } else { src }
+        if self < src {
+            self
+        } else {
+            src
+        }
     }
     #[inline]
     fn max_sse(self, src: f64) -> f64 {
-        if self > src { self } else { src }
+        if self > src {
+            self
+        } else {
+            src
+        }
     }
 }
 
@@ -460,7 +487,7 @@ fn is_identity(r: &[f32; 9]) -> bool {
 /// Studio: CoordinateFrame → rotation vector (axis·angle), f32.
 pub fn axis_angle(r: &[f32; 9]) -> [f32; 3] {
     let tr = ((r[0] + r[4]) + r[8]) - ONE_F; // @Studio..8a3
-    // @Studio..91d: t = R − Rᵀ, then negated (xorps Studio): −(a − b), kept literal
+                                             // @Studio..91d: t = R − Rᵀ, then negated (xorps Studio): −(a − b), kept literal
     let z = -(r[1] - r[3]); // xmm9
     let x = -(r[5] - r[7]); // xmm11
     let y = -(r[6] - r[2]); // xmm10
@@ -594,7 +621,7 @@ pub fn decode_rotvec(e: &Lattice, code: u64) -> [f32; 3] {
         z = ONE_F;
     } else {
         let n_off = e.off.len() as i64; // @Studio..928
-        // @Studio..973: polar guess from the area: acos(1 − lo·d²/π) (acos thunk Studio)
+                                        // @Studio..973: polar guess from the area: acos(1 − lo·d²/π) (acos thunk Studio)
         let t = ONE_D - ((lo as f64) * e.d * e.d) / PI_D;
         let g = (t.acos() * e.inv_dpolar).floor(); // @Studio..979 floor (thunk Studio)
         let g = cvttsd2si_i64(g) as i64; // @Studio
@@ -699,7 +726,7 @@ pub fn encode(pv: &Pv, tol: f32) -> Packed {
         code = 0u64;
     } else {
         let t = lattice(); // @Studio..663
-        // @Studio..6bc: first k with 0.01f >= tol·T[k], else the last entry
+                           // @Studio..6bc: first k with 0.01f >= tol·T[k], else the last entry
         let mut k = t.len() - 1;
         for (i, err) in LEVEL_ERR.iter().enumerate().take(t.len()) {
             if CENTI_F >= tol * *err {
@@ -714,7 +741,13 @@ pub fn encode(pv: &Pv, tol: f32) -> Packed {
     // @Studio..721 v, @Studio..76a w: 4 exponent bits
     let v = encode_vec([pv.v[0] as f64, pv.v[1] as f64, pv.v[2] as f64], 4);
     let w = encode_vec([pv.w[0] as f64, pv.w[1] as f64, pv.w[2] as f64], 4);
-    Packed { p, level, code, v, w }
+    Packed {
+        p,
+        level,
+        code,
+        v,
+        w,
+    }
 }
 
 /// Studio(pk, out).
@@ -742,14 +775,22 @@ mod tests {
     use super::*;
 
     fn ident_pv() -> Pv {
-        Pv { r: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], p: [0.0; 3], v: [0.0; 3], w: [0.0; 3] }
+        Pv {
+            r: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            p: [0.0; 3],
+            v: [0.0; 3],
+            w: [0.0; 3],
+        }
     }
 
     /// Tiny deterministic generator (no deps).
     struct Lcg(u64);
     impl Lcg {
         fn f(&mut self) -> f64 {
-            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
         }
     }
@@ -774,7 +815,11 @@ mod tests {
 
     /// ≈ rotation angle between A and B for small differences: ‖A − B‖_F / √2.
     fn rot_err(a: &[f32; 9], b: &[f32; 9]) -> f64 {
-        let s: f64 = a.iter().zip(b.iter()).map(|(x, y)| ((*x as f64) - (*y as f64)).powi(2)).sum();
+        let s: f64 = a
+            .iter()
+            .zip(b.iter())
+            .map(|(x, y)| ((*x as f64) - (*y as f64)).powi(2))
+            .sum();
         (s / 2.0).sqrt()
     }
 
@@ -850,7 +895,10 @@ mod tests {
                 worst = worst.min((r - r.round()).abs());
                 i += 1.0;
             }
-            println!("e0={} worst distance of a ring count from an integer: {worst:.3e}", e.e0);
+            println!(
+                "e0={} worst distance of a ring count from an integer: {worst:.3e}",
+                e.e0
+            );
             assert!(worst > 1e-9);
         }
     }
@@ -864,7 +912,12 @@ mod tests {
             let axis = [g.f() * 2.0 - 1.0, g.f() * 2.0 - 1.0, g.f() * 2.0 - 1.0];
             let ang = g.f() * std::f64::consts::PI;
             let r = rot_from(axis, ang);
-            let pv = Pv { r, p: [g.f() as f32 * 50.0, 3.0, -7.25], v: [1.0, 2.0, 3.0], w: [0.1, 0.0, -0.2] };
+            let pv = Pv {
+                r,
+                p: [g.f() as f32 * 50.0, 3.0, -7.25],
+                v: [1.0, 2.0, 3.0],
+                w: [0.1, 0.0, -0.2],
+            };
             let out = roundtrip(&pv);
             worst_o = worst_o.max(ortho_err(&out.r));
             worst_e = worst_e.max(rot_err(&r, &out.r));
@@ -921,15 +974,22 @@ mod tests {
     /// Studio's recordings: is each recorded pose a fixed point of roundtrip()?
     #[test]
     fn recordings_fixed_points() {
-        for name in ["wedge_drop.r1.txt.gz", "hinge_free.r1.txt.gz", "stack3.r1.txt.gz"] {
+        for name in [
+            "wedge_drop.r1.txt.gz",
+            "hinge_free.r1.txt.gz",
+            "stack3.r1.txt.gz",
+        ] {
             let Some(path) = rec_path(name) else {
                 println!("{name}: not found, skipped");
                 continue;
             };
             // (flate2, not `zcat`: Windows has none)
             let mut text = String::new();
-            std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(std::fs::File::open(&path).unwrap()), &mut text)
-                .expect("gunzip");
+            std::io::Read::read_to_string(
+                &mut flate2::read::GzDecoder::new(std::fs::File::open(&path).unwrap()),
+                &mut text,
+            )
+            .expect("gunzip");
             let (mut rows, mut fx_all, mut fx_p, mut fx_r, mut fx_v, mut fx_w) = (0, 0, 0, 0, 0, 0);
             let (mut dp, mut dr) = (0.0f64, 0.0f64);
             for line in text.lines() {

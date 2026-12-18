@@ -133,7 +133,11 @@ fn vint(b: &[u8], at: usize, strip: bool) -> Option<(u64, usize)> {
     if len > 8 || at + len > b.len() {
         return None;
     }
-    let mut v = if strip { (first as u64) & (0xFFu64 >> len) } else { first as u64 };
+    let mut v = if strip {
+        (first as u64) & (0xFFu64 >> len)
+    } else {
+        first as u64
+    };
     for i in 1..len {
         v = (v << 8) | b[at + i] as u64;
     }
@@ -165,12 +169,20 @@ pub fn demux(bytes: Arc<Vec<u8>>) -> Option<Track> {
                 tracks.push(std::mem::take(&mut cur));
             }
         }
-        let Some((id, il)) = vint(b, at, false) else { break };
-        let Some((size, sl)) = vint(b, at + il, true) else { break };
+        let Some((id, il)) = vint(b, at, false) else {
+            break;
+        };
+        let Some((size, sl)) = vint(b, at + il, true) else {
+            break;
+        };
         let body = at + il + sl;
         let unknown = size == (1u64 << (7 * sl)) - 1;
         let parent_end = stack.last().unwrap().0;
-        let end = if unknown { parent_end } else { (body as u64).saturating_add(size).min(b.len() as u64) as usize };
+        let end = if unknown {
+            parent_end
+        } else {
+            (body as u64).saturating_add(size).min(b.len() as u64) as usize
+        };
         let data = &b[body.min(b.len())..end.max(body).min(b.len())];
         let uint = || data.iter().fold(0u64, |a, x| (a << 8) | *x as u64);
         match id {
@@ -193,7 +205,11 @@ pub fn demux(bytes: Arc<Vec<u8>>) -> Option<Track> {
             }
             0xD7 => cur.0 = uint(),
             0x83 => cur.1 = uint(),
-            0x86 => cur.2 = String::from_utf8_lossy(data).trim_end_matches('\0').to_string(),
+            0x86 => {
+                cur.2 = String::from_utf8_lossy(data)
+                    .trim_end_matches('\0')
+                    .to_string()
+            }
             0xB0 => cur.3 = uint() as u32,
             0xBA => cur.4 = uint() as u32,
             0x9F => cur_channels = uint() as u32,
@@ -226,20 +242,20 @@ pub fn demux(bytes: Arc<Vec<u8>>) -> Option<Track> {
             tracks.push(std::mem::take(&mut cur));
         }
     }
-    let audio = tracks
+    let audio = tracks.iter().find(|t| t.2 == "A_OPUS").and_then(|t| {
+        let (ch, private) = audio_info.get(&t.0).cloned().unwrap_or((2, Vec::new()));
+        let mut pk: Vec<(i64, usize, usize)> = raw_packets
+            .iter()
+            .filter(|p| p.0 == t.0)
+            .map(|p| (p.1, p.3, p.4))
+            .collect();
+        pk.sort_by_key(|p| p.0);
+        decode_opus(&bytes, &pk, ch.max(1), &private).map(Arc::new)
+    });
+    let video = tracks
         .iter()
-        .find(|t| t.2 == "A_OPUS")
-        .and_then(|t| {
-            let (ch, private) = audio_info.get(&t.0).cloned().unwrap_or((2, Vec::new()));
-            let mut pk: Vec<(i64, usize, usize)> = raw_packets
-                .iter()
-                .filter(|p| p.0 == t.0)
-                .map(|p| (p.1, p.3, p.4))
-                .collect();
-            pk.sort_by_key(|p| p.0);
-            decode_opus(&bytes, &pk, ch.max(1), &private).map(Arc::new)
-        });
-    let video = tracks.iter().find(|t| t.1 == 1 || t.2.starts_with("V_"))?.clone();
+        .find(|t| t.1 == 1 || t.2.starts_with("V_"))?
+        .clone();
     let codec = match video.2.as_str() {
         "V_VP8" => Codec::Vp8,
         "V_VP9" => Codec::Vp9,
@@ -248,7 +264,12 @@ pub fn demux(bytes: Arc<Vec<u8>>) -> Option<Track> {
     let mut packets: Vec<Packet> = raw_packets
         .into_iter()
         .filter(|p| p.0 == video.0)
-        .map(|(_, tc, key, at, len)| Packet { t: tc as f64 * scale / 1e9, key, at, len })
+        .map(|(_, tc, key, at, len)| Packet {
+            t: tc as f64 * scale / 1e9,
+            key,
+            at,
+            len,
+        })
         .collect();
     packets.sort_by(|a, b| a.t.total_cmp(&b.t));
     if let Some(p) = packets.first_mut() {
@@ -267,8 +288,18 @@ pub fn demux(bytes: Arc<Vec<u8>>) -> Option<Track> {
             }
         }
     }
-    let len = dur.map(|d| d * scale / 1e9).or_else(|| packets.last().map(|p| p.t))?;
-    Some(Track { audio, bytes, codec, w: video.3, h: video.4, len, packets })
+    let len = dur
+        .map(|d| d * scale / 1e9)
+        .or_else(|| packets.last().map(|p| p.t))?;
+    Some(Track {
+        audio,
+        bytes,
+        codec,
+        w: video.3,
+        h: video.4,
+        len,
+        packets,
+    })
 }
 
 /// VP9 uncompressed header: frame marker (2), profile bits, show_existing,
@@ -279,7 +310,11 @@ fn vp9_key(h: u8) -> bool {
     }
     let profile = ((h >> 5) & 1) | (((h >> 4) & 1) << 1);
     // Bits after the profile: [reserved_zero if profile 3] show_existing_frame, frame_type.
-    let (show_existing, frame_type) = if profile == 3 { ((h >> 2) & 1, (h >> 1) & 1) } else { ((h >> 3) & 1, (h >> 2) & 1) };
+    let (show_existing, frame_type) = if profile == 3 {
+        ((h >> 2) & 1, (h >> 1) & 1)
+    } else {
+        ((h >> 3) & 1, (h >> 2) & 1)
+    };
     show_existing == 0 && frame_type == 0
 }
 
@@ -325,7 +360,12 @@ fn opus() -> Option<&'static Opus> {
 
 /// A WebM's Opus track → planar f32 at 48 kHz (pre-skip from OpusHead
 /// dropped). Up to 2 channels (Roblox videos are stereo at most).
-fn decode_opus(bytes: &[u8], packets: &[(i64, usize, usize)], channels: u32, head: &[u8]) -> Option<crate::audio::Pcm> {
+fn decode_opus(
+    bytes: &[u8],
+    packets: &[(i64, usize, usize)],
+    channels: u32,
+    head: &[u8],
+) -> Option<crate::audio::Pcm> {
     let o = opus()?;
     let ch = channels.clamp(1, 2) as usize;
     let pre_skip = if head.len() >= 12 && &head[..8] == b"OpusHead" {
@@ -341,7 +381,9 @@ fn decode_opus(bytes: &[u8], packets: &[(i64, usize, usize)], channels: u32, hea
     let mut chans = vec![Vec::new(); ch];
     let mut buf = vec![0f32; 5760 * ch];
     for &(_, at, len) in packets {
-        let Some(data) = bytes.get(at..at + len) else { continue };
+        let Some(data) = bytes.get(at..at + len) else {
+            continue;
+        };
         let n = unsafe { (o.decode)(dec, data.as_ptr(), len as i32, buf.as_mut_ptr(), 5760, 0) };
         if n > 0 {
             for i in 0..n as usize {
@@ -390,7 +432,13 @@ impl Decoder {
             return None;
         }
         vpx()?;
-        Some(Decoder { track, ctx: Box::new([0; 32]), live: false, next: 0, last: None })
+        Some(Decoder {
+            track,
+            ctx: Box::new([0; 32]),
+            live: false,
+            next: 0,
+            last: None,
+        })
     }
 
     fn close(&mut self) {
@@ -406,9 +454,27 @@ impl Decoder {
         self.close();
         let Some(v) = vpx() else { return false };
         *self.ctx = [0; 32];
-        let iface = unsafe { if self.track.codec == Codec::Vp8 { (v.vp8)() } else { (v.vp9)() } };
-        let cfg = DecCfg { threads: 2, w: 0, h: 0 };
-        let r = unsafe { (v.init)(self.ctx.as_mut_ptr() as *mut c_void, iface, &cfg, 0, VPX_DECODER_ABI_VERSION) };
+        let iface = unsafe {
+            if self.track.codec == Codec::Vp8 {
+                (v.vp8)()
+            } else {
+                (v.vp9)()
+            }
+        };
+        let cfg = DecCfg {
+            threads: 2,
+            w: 0,
+            h: 0,
+        };
+        let r = unsafe {
+            (v.init)(
+                self.ctx.as_mut_ptr() as *mut c_void,
+                iface,
+                &cfg,
+                0,
+                VPX_DECODER_ABI_VERSION,
+            )
+        };
         self.live = r == 0;
         self.live
     }
@@ -419,7 +485,15 @@ impl Decoder {
         let p = self.track.packets.get(i)?.clone();
         let data = &self.track.bytes[p.at..p.at + p.len];
         let ctx = self.ctx.as_mut_ptr() as *mut c_void;
-        let r = unsafe { (v.decode)(ctx, data.as_ptr(), data.len() as c_uint, std::ptr::null_mut(), 0) };
+        let r = unsafe {
+            (v.decode)(
+                ctx,
+                data.as_ptr(),
+                data.len() as c_uint,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
         if r != 0 {
             return None;
         }
@@ -474,7 +548,11 @@ unsafe fn to_rgba(img: &VpxImage) -> Option<(u32, u32, Vec<u8>)> {
     }
     let (w, h) = (img.d_w as usize, img.d_h as usize);
     let hbd = img.fmt & FMT_HIGHBITDEPTH != 0;
-    let shift = if hbd { img.bit_depth.saturating_sub(8) } else { 0 };
+    let shift = if hbd {
+        img.bit_depth.saturating_sub(8)
+    } else {
+        0
+    };
     let (xs, ys) = (img.x_chroma_shift, img.y_chroma_shift);
     let full = img.range == 1;
     let mut out = vec![0u8; w * h * 4];
@@ -514,7 +592,10 @@ pub fn fit(f: &Frame, max: u32) -> (u32, u32, Vec<u8>) {
         return (f.w, f.h, f.rgba.clone());
     }
     let s = max as f64 / big as f64;
-    let (w, h) = (((f.w as f64 * s).round() as u32).max(1), ((f.h as f64 * s).round() as u32).max(1));
+    let (w, h) = (
+        ((f.w as f64 * s).round() as u32).max(1),
+        ((f.h as f64 * s).round() as u32).max(1),
+    );
     let mut out = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
         let sy = ((y as f64 + 0.5) / s) as u32;
@@ -600,7 +681,9 @@ mod tests {
         // Made with ffmpeg testsrc2 320x240 (the media.md test clips).
         for id in ["8000000000099010", "8000000000099011"] {
             let Some(dir) = dirs_assets() else { return };
-            let Ok(b) = std::fs::read(dir.join(format!("{id}.webm"))) else { return };
+            let Ok(b) = std::fs::read(dir.join(format!("{id}.webm"))) else {
+                return;
+            };
             let t = demux(Arc::new(b)).expect("demux");
             assert_eq!((t.w, t.h), (320, 240));
             assert!((t.len - 4.0).abs() < 0.02, "{}", t.len);
@@ -620,8 +703,11 @@ mod tests {
             assert_eq!((f.w, f.h), (320, 240));
             assert!((f.t - 1.5).abs() < 0.05);
             // testsrc2 is colourful: not a flat image.
-            let distinct: std::collections::HashSet<[u8; 3]> =
-                f.rgba.chunks(4).map(|p| [p[0] / 32, p[1] / 32, p[2] / 32]).collect();
+            let distinct: std::collections::HashSet<[u8; 3]> = f
+                .rgba
+                .chunks(4)
+                .map(|p| [p[0] / 32, p[1] / 32, p[2] / 32])
+                .collect();
             assert!(distinct.len() > 8);
             // Going back restarts from a keyframe.
             assert!(d.frame_at(0.1).is_some());

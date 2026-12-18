@@ -44,7 +44,8 @@ fn build(ed: &mut Editor) {
     ed.show_grid = false;
     let root = ed.game.doc.dom.root_ref();
     let ws = ed.game.doc.workspace().expect("workspace");
-    let start: Vec<Ref> = ed.game
+    let start: Vec<Ref> = ed
+        .game
         .doc
         .dom
         .get_by_ref(ws)
@@ -53,7 +54,8 @@ fn build(ed: &mut Editor) {
     let parts: Vec<Ref> = start
         .into_iter()
         .filter(|c| {
-            ed.game.doc
+            ed.game
+                .doc
                 .class_of(*c)
                 .is_some_and(|k| rustudio_core::doc::is_a(&k, "BasePart"))
         })
@@ -61,11 +63,13 @@ fn build(ed: &mut Editor) {
     ed.game.doc.remove(&parts);
     let lighting = match ed.game.doc.find_child(root, "Lighting") {
         Some(l) => l,
-        None => ed.game
+        None => ed
+            .game
             .doc
             .insert(root, InstanceBuilder::new("Lighting").with_name("Lighting")),
     };
-    let effects: Vec<Ref> = ed.game
+    let effects: Vec<Ref> = ed
+        .game
         .doc
         .dom
         .get_by_ref(lighting)
@@ -144,7 +148,9 @@ fn profile(frame: &(u32, u32, Vec<u8>), c: (f32, f32)) -> Profile {
     let span = 80i64;
     for y in -span..=span {
         for x in -span..=span {
-            if at(c.0 as i64 + x, c.1 as i64 + y).is_some_and(|p| p.iter().cloned().fold(0.0, f32::max) >= 250.0) {
+            if at(c.0 as i64 + x, c.1 as i64 + y)
+                .is_some_and(|p| p.iter().cloned().fold(0.0, f32::max) >= 250.0)
+            {
                 lit += 1;
             }
         }
@@ -157,7 +163,10 @@ fn profile(frame: &(u32, u32, Vec<u8>), c: (f32, f32)) -> Profile {
     let reach = (radius + RINGS as f32 + 2.0) as i64;
     for y in -reach..=reach {
         for x in -reach..=reach {
-            let (fx, fy) = (c.0.floor() + x as f32 + 0.5 - c.0, c.1.floor() + y as f32 + 0.5 - c.1);
+            let (fx, fy) = (
+                c.0.floor() + x as f32 + 0.5 - c.0,
+                c.1.floor() + y as f32 + 0.5 - c.1,
+            );
             let d = (fx * fx + fy * fy).sqrt() - radius;
             if d < 0.5 {
                 continue;
@@ -174,7 +183,9 @@ fn profile(frame: &(u32, u32, Vec<u8>), c: (f32, f32)) -> Profile {
             acc[k][1] += p[0];
             acc[k][2] += p[1];
             acc[k][3] += 1.0;
-            let s = (((fy.atan2(fx) + std::f32::consts::PI) / std::f32::consts::TAU * SECTORS as f32) as usize).min(SECTORS - 1);
+            let s = (((fy.atan2(fx) + std::f32::consts::PI) / std::f32::consts::TAU
+                * SECTORS as f32) as usize)
+                .min(SECTORS - 1);
             sec[k][2 * s] += m;
             sec[k][2 * s + 1] += 1.0;
         }
@@ -201,7 +212,11 @@ fn profile(frame: &(u32, u32, Vec<u8>), c: (f32, f32)) -> Profile {
             petals = petals.max((hi - lo) / slope);
         }
     }
-    Profile { radius, rings, petals }
+    Profile {
+        radius,
+        rings,
+        petals,
+    }
 }
 
 impl SelfTest {
@@ -220,7 +235,8 @@ impl SelfTest {
             place_camera(ed);
             return false;
         }
-        let frame = ed.game
+        let frame = ed
+            .game
             .renderer
             .as_ref()
             .zip(ed.game.render_state.as_ref())

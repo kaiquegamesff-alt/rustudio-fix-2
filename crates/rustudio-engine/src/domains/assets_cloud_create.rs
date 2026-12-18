@@ -25,7 +25,10 @@ struct CreateJobs {
 
 enum CreateOutcome {
     Ok(u64),
-    Err { result: &'static str, message: String },
+    Err {
+        result: &'static str,
+        message: String,
+    },
 }
 
 enum UploadPayload {
@@ -243,78 +246,78 @@ fn execute_upload(spec: UploadSpec) -> CreateOutcome {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    let api = match open_cloud_api() {
-        Ok(api) => api,
-        Err((result, message)) => return CreateOutcome::Err { result, message },
-    };
+        let api = match open_cloud_api() {
+            Ok(api) => api,
+            Err((result, message)) => return CreateOutcome::Err { result, message },
+        };
 
-    let req = AssetUploadRequest {
-        asset_type: spec.asset_type,
-        display_name: &spec.display_name,
-        description: &spec.description,
-        group_id: spec.group_id,
-        asset_id: spec.asset_id,
-        expected_price: spec.expected_price,
-        filename: spec.filename,
-        mime: spec.mime,
-        bytes: &bytes,
-        resolve_image_id: spec.asset_type == "Decal" && spec.asset_id.is_none(),
-    };
+        let req = AssetUploadRequest {
+            asset_type: spec.asset_type,
+            display_name: &spec.display_name,
+            description: &spec.description,
+            group_id: spec.group_id,
+            asset_id: spec.asset_id,
+            expected_price: spec.expected_price,
+            filename: spec.filename,
+            mime: spec.mime,
+            bytes: &bytes,
+            resolve_image_id: spec.asset_type == "Decal" && spec.asset_id.is_none(),
+        };
 
-    let uploaded = match api.upload_asset_ex(&req) {
-        Ok(u) => u,
-        Err(first_err)
-            if spec.asset_type == "Image"
-                && spec.asset_id.is_none()
-                && is_image_type_rejected(&first_err.0) =>
-        {
-            // Older/user-auth endpoints that only accept Decal for PNG uploads:
-            // retry as Decal and resolve the underlying Image asset ID.
-            let fallback = AssetUploadRequest {
-                asset_type: "Decal",
-                resolve_image_id: true,
-                ..req
-            };
-            match api.upload_asset_ex(&fallback) {
-                Ok(u) => u,
-                Err(e) => {
-                    return CreateOutcome::Err {
-                        result: classify_error(&e.0),
-                        message: e.0,
-                    };
+        let uploaded = match api.upload_asset_ex(&req) {
+            Ok(u) => u,
+            Err(first_err)
+                if spec.asset_type == "Image"
+                    && spec.asset_id.is_none()
+                    && is_image_type_rejected(&first_err.0) =>
+            {
+                // Older/user-auth endpoints that only accept Decal for PNG uploads:
+                // retry as Decal and resolve the underlying Image asset ID.
+                let fallback = AssetUploadRequest {
+                    asset_type: "Decal",
+                    resolve_image_id: true,
+                    ..req
+                };
+                match api.upload_asset_ex(&fallback) {
+                    Ok(u) => u,
+                    Err(e) => {
+                        return CreateOutcome::Err {
+                            result: classify_error(&e.0),
+                            message: e.0,
+                        };
+                    }
                 }
             }
+            Err(e) => {
+                return CreateOutcome::Err {
+                    result: classify_error(&e.0),
+                    message: e.0,
+                };
+            }
+        };
+
+        let final_asset_id = if spec.asset_type == "Image" {
+            uploaded.image_asset_id.unwrap_or(uploaded.asset_id)
+        } else {
+            uploaded.asset_id
+        };
+
+        // Write uploaded bytes to the local asset cache immediately so follow-up
+        // calls like CreateMeshPartAsync(Content.fromAssetId(id)) work without
+        // waiting on CDN propagation.
+        if spec.asset_type == "Mesh"
+            || spec.asset_type == "Image"
+            || matches!(spec.asset_type, "Model" | "Plugin" | "Animation")
+        {
+            cache_uploaded_bytes(final_asset_id, &bytes);
         }
-        Err(e) => {
-            return CreateOutcome::Err {
-                result: classify_error(&e.0),
-                message: e.0,
-            };
-        }
-    };
 
-    let final_asset_id = if spec.asset_type == "Image" {
-        uploaded.image_asset_id.unwrap_or(uploaded.asset_id)
-    } else {
-        uploaded.asset_id
-    };
-
-    // Write uploaded bytes to the local asset cache immediately so follow-up
-    // calls like CreateMeshPartAsync(Content.fromAssetId(id)) work without
-    // waiting on CDN propagation.
-    if spec.asset_type == "Mesh"
-        || spec.asset_type == "Image"
-        || matches!(spec.asset_type, "Model" | "Plugin" | "Animation")
-    {
-        cache_uploaded_bytes(final_asset_id, &bytes);
-    }
-
-    let returned_id = if spec.asset_id.is_some() {
-        uploaded.revision_id.unwrap_or(final_asset_id)
-    } else {
-        final_asset_id
-    };
-    CreateOutcome::Ok(returned_id)
+        let returned_id = if spec.asset_id.is_some() {
+            uploaded.revision_id.unwrap_or(final_asset_id)
+        } else {
+            final_asset_id
+        };
+        CreateOutcome::Ok(returned_id)
     }
 }
 
@@ -347,7 +350,11 @@ fn begin_upload(
                 )));
             }
             let bytes = crate::runtime::editable::serialize_mesh_bytes(r).map_err(rt_err)?;
-            ("asset.mesh", "model/x-file-mesh-data", UploadPayload::Bytes(bytes))
+            (
+                "asset.mesh",
+                "model/x-file-mesh-data",
+                UploadPayload::Bytes(bytes),
+            )
         }
         "Image" => {
             if class != "EditableImage" {
@@ -468,8 +475,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 }
                 CreateOutcome::Err { result, message } => {
                     let res = Value::UserData(lua.create_userdata(
-                        LEnumItem::from_name("CreateAssetResult", result)
-                            .unwrap_or_else(|| LEnumItem::from_name("CreateAssetResult", "Unknown").unwrap()),
+                        LEnumItem::from_name("CreateAssetResult", result).unwrap_or_else(|| {
+                            LEnumItem::from_name("CreateAssetResult", "Unknown").unwrap()
+                        }),
                     )?);
                     Ok((true, res, Value::String(lua.create_string(&message)?)))
                 }
@@ -571,7 +579,9 @@ mod tests {
 
     fn run_lua_script(mode: RunMode, src: &str) -> Vec<(rustudio_core::log::Level, String)> {
         let mut d = Document::new_place();
-        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let parent = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let script = d.dom.insert(
             parent,
             InstanceBuilder::new("Script").with_property("Source", src.to_string()),
@@ -727,17 +737,31 @@ __create_test_done()
 "#,
         );
         assert!(
-            output.iter().any(|(_, s)| s.contains("create-asset-edit-ok")),
+            output
+                .iter()
+                .any(|(_, s)| s.contains("create-asset-edit-ok")),
             "{output:?}"
         );
 
         let recorded = requests.lock().unwrap();
         assert_eq!(recorded.len(), 4, "expected 4 upload requests");
-        assert!(recorded[0].2.contains("version 2.00"), "mesh upload must send binary .mesh");
+        assert!(
+            recorded[0].2.contains("version 2.00"),
+            "mesh upload must send binary .mesh"
+        );
         assert!(recorded[0].2.contains("model/x-file-mesh-data"));
-        assert!(recorded[1].2.contains("image/png"), "image upload must send PNG");
-        assert!(recorded[2].2.contains("model/x-rbxm"), "model upload must send .rbxm");
-        assert!(recorded[2].2.contains(r#""groupId":"777""#), "group creator must be forwarded");
+        assert!(
+            recorded[1].2.contains("image/png"),
+            "image upload must send PNG"
+        );
+        assert!(
+            recorded[2].2.contains("model/x-rbxm"),
+            "model upload must send .rbxm"
+        );
+        assert!(
+            recorded[2].2.contains(r#""groupId":"777""#),
+            "group creator must be forwarded"
+        );
         assert_eq!(recorded[3].0, "PATCH");
         assert_eq!(recorded[3].1, "/apis/assets/user-auth/v1/assets/99000103");
     }
@@ -771,7 +795,9 @@ __create_test_done()
 "#,
         );
         assert!(
-            output.iter().any(|(_, s)| s.contains("create-asset-errors-ok")),
+            output
+                .iter()
+                .any(|(_, s)| s.contains("create-asset-errors-ok")),
             "{output:?}"
         );
     }

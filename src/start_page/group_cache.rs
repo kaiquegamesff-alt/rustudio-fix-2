@@ -23,7 +23,12 @@ pub struct CachedGroup {
 
 impl CachedGroup {
     pub fn info(&self) -> GroupInfo {
-        GroupInfo { id: self.id, name: self.name.clone(), role: self.role.clone(), can_edit: None }
+        GroupInfo {
+            id: self.id,
+            name: self.name.clone(),
+            role: self.role.clone(),
+            can_edit: None,
+        }
     }
 }
 
@@ -87,7 +92,10 @@ pub fn save(uid: u64, groups: &[GroupInfo], pages: &[Result<(Vec<Experience>, bo
                 Err(_) => old.iter().find(|c| c.id == g.id).cloned(),
             })
             .collect();
-        if let Ok(text) = serde_json::to_string(&File { version: VERSION, groups: keep }) {
+        if let Ok(text) = serde_json::to_string(&File {
+            version: VERSION,
+            groups: keep,
+        }) {
             if let Some(s) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
                 let _ = s.set_item(&format!("rustudio_start_groups_{uid}"), &text);
             }
@@ -99,7 +107,11 @@ pub fn save(uid: u64, groups: &[GroupInfo], pages: &[Result<(Vec<Experience>, bo
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn save_to(p: &std::path::Path, groups: &[GroupInfo], pages: &[Result<(Vec<Experience>, bool), String>]) {
+fn save_to(
+    p: &std::path::Path,
+    groups: &[GroupInfo],
+    pages: &[Result<(Vec<Experience>, bool), String>],
+) {
     let old = load_from(p).unwrap_or_default();
     let keep: Vec<CachedGroup> = groups
         .iter()
@@ -116,7 +128,12 @@ fn save_to(p: &std::path::Path, groups: &[GroupInfo], pages: &[Result<(Vec<Exper
             Err(_) => old.iter().find(|c| c.id == g.id).cloned(),
         })
         .collect();
-    let Ok(text) = serde_json::to_vec(&File { version: VERSION, groups: keep }) else { return };
+    let Ok(text) = serde_json::to_vec(&File {
+        version: VERSION,
+        groups: keep,
+    }) else {
+        return;
+    };
     if let Some(dir) = p.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -145,7 +162,12 @@ mod tests {
     }
 
     fn group(id: u64) -> GroupInfo {
-        GroupInfo { id, name: format!("g{id}"), role: "r".into(), can_edit: None }
+        GroupInfo {
+            id,
+            name: format!("g{id}"),
+            role: "r".into(),
+            can_edit: None,
+        }
     }
 
     #[test]
@@ -153,13 +175,39 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rustudio-group-cache-{}", std::process::id()));
         let p = dir.join("c.json");
         let groups = [group(1), group(2), group(3)];
-        save_to(&p, &groups, &[Ok((vec![exp(10)], false)), Ok((vec![], false)), Ok((vec![exp(30)], true))]);
+        save_to(
+            &p,
+            &groups,
+            &[
+                Ok((vec![exp(10)], false)),
+                Ok((vec![], false)),
+                Ok((vec![exp(30)], true)),
+            ],
+        );
         let c = load_from(&p).unwrap();
-        assert_eq!(c.iter().map(|g| (g.id, g.experiences.len(), g.more)).collect::<Vec<_>>(), vec![(1, 1, false), (3, 1, true)]);
+        assert_eq!(
+            c.iter()
+                .map(|g| (g.id, g.experiences.len(), g.more))
+                .collect::<Vec<_>>(),
+            vec![(1, 1, false), (3, 1, true)]
+        );
         // Group 3's request fails next time: its cached page stays.
-        save_to(&p, &groups, &[Ok((vec![exp(10), exp(11)], false)), Ok((vec![], false)), Err("429".into())]);
+        save_to(
+            &p,
+            &groups,
+            &[
+                Ok((vec![exp(10), exp(11)], false)),
+                Ok((vec![], false)),
+                Err("429".into()),
+            ],
+        );
         let c = load_from(&p).unwrap();
-        assert_eq!(c.iter().map(|g| (g.id, g.experiences.len())).collect::<Vec<_>>(), vec![(1, 2), (3, 1)]);
+        assert_eq!(
+            c.iter()
+                .map(|g| (g.id, g.experiences.len()))
+                .collect::<Vec<_>>(),
+            vec![(1, 2), (3, 1)]
+        );
         assert_eq!(c[0].info(), group(1));
         let _ = std::fs::remove_dir_all(dir);
     }

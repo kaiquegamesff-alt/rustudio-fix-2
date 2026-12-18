@@ -974,7 +974,11 @@ impl Default for SettingsState {
 
 impl SettingsState {
     pub fn config_path() -> Option<PathBuf> {
-        Some(rustudio_core::paths::config().join("rustudio").join("anim_editor_settings.json"))
+        Some(
+            rustudio_core::paths::config()
+                .join("rustudio")
+                .join("anim_editor_settings.json"),
+        )
     }
 
     pub fn load() -> Self {
@@ -1320,7 +1324,10 @@ mod scroll_tests {
         for _ in 0..45 {
             st.apply_vertical_scroll(-0.4, 24.0, 20);
         }
-        assert_eq!(st.top_track_index, 2, "45 * 0.4 = 18 px should advance 1 row");
+        assert_eq!(
+            st.top_track_index, 2,
+            "45 * 0.4 = 18 px should advance 1 row"
+        );
         // Reversing direction clears leftover remainder and scrolls back cleanly.
         for _ in 0..45 {
             st.apply_vertical_scroll(0.4, 24.0, 20);

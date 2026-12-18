@@ -24,29 +24,56 @@ pub fn install() {
     egui_wgpu::winit::set_present_observer(observe);
 }
 
-fn observe(stage: PresentStage, window: &winit::window::Window, render_state: &egui_wgpu::RenderState) {
+fn observe(
+    stage: PresentStage,
+    window: &winit::window::Window,
+    render_state: &egui_wgpu::RenderState,
+) {
     let frame = crate::present_trace::stage(&stage, render_state);
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    ))]
     if matches!(stage, PresentStage::Present) {
         wayland::before_present(window, frame);
     }
-    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    #[cfg(not(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )))]
     let _ = (window, frame);
 }
 
 /// The display's most recent vblank the compositor reported and its refresh
 /// period; None without Wayland presentation feedback.
 pub fn vblank() -> Option<(Instant, Duration)> {
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    ))]
     return wayland::vblank();
-    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    #[cfg(not(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )))]
     None
 }
 
 /// CLOCK_MONOTONIC in µs, the clock of presentation feedback.
 #[cfg(unix)]
 pub fn now_us() -> u64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY: a valid timespec to fill.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as u64 * 1_000_000 + ts.tv_nsec as u64 / 1_000
@@ -59,19 +86,28 @@ pub fn now_us() -> u64 {
 }
 
 /// `wp_presentation` feedback for each presented root frame.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(
+    unix,
+    not(target_os = "macos"),
+    not(target_os = "ios"),
+    not(target_os = "android")
+))]
 mod wayland {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
-    use eframe::egui_wgpu::wgpu::rwh::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+    use eframe::egui_wgpu::wgpu::rwh::{
+        HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle,
+    };
     use wayland_client::backend::{Backend, ObjectId};
     use wayland_client::globals::{registry_queue_init, GlobalListContents};
     use wayland_client::protocol::{wl_registry::WlRegistry, wl_surface::WlSurface};
     use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
     use wayland_protocols::wp::presentation_time::client::wp_presentation::{self, WpPresentation};
-    use wayland_protocols::wp::presentation_time::client::wp_presentation_feedback::{self, WpPresentationFeedback};
+    use wayland_protocols::wp::presentation_time::client::wp_presentation_feedback::{
+        self, WpPresentationFeedback,
+    };
     use winit::platform::wayland::WindowExtWayland;
 
     struct Feedback {
@@ -92,11 +128,26 @@ mod wayland {
     struct State;
 
     impl Dispatch<WlRegistry, GlobalListContents> for State {
-        fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+        fn event(
+            _: &mut Self,
+            _: &WlRegistry,
+            _: <WlRegistry as Proxy>::Event,
+            _: &GlobalListContents,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
     }
 
     impl Dispatch<WpPresentation, ()> for State {
-        fn event(_: &mut Self, _: &WpPresentation, event: wp_presentation::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        fn event(
+            _: &mut Self,
+            _: &WpPresentation,
+            event: wp_presentation::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
             if let wp_presentation::Event::ClockId { clk_id } = event {
                 MONOTONIC.store(clk_id == libc::CLOCK_MONOTONIC as u32, Ordering::Relaxed);
                 crate::present_trace::line(format_args!("clock {clk_id}"));
@@ -105,9 +156,24 @@ mod wayland {
     }
 
     impl Dispatch<WpPresentationFeedback, u64> for State {
-        fn event(_: &mut Self, _: &WpPresentationFeedback, event: wp_presentation_feedback::Event, frame: &u64, _: &Connection, _: &QueueHandle<Self>) {
+        fn event(
+            _: &mut Self,
+            _: &WpPresentationFeedback,
+            event: wp_presentation_feedback::Event,
+            frame: &u64,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
             match event {
-                wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, seq_hi, seq_lo, flags } => {
+                wp_presentation_feedback::Event::Presented {
+                    tv_sec_hi,
+                    tv_sec_lo,
+                    tv_nsec,
+                    refresh,
+                    seq_hi,
+                    seq_lo,
+                    flags,
+                } => {
                     let secs = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
                     let at = secs * 1_000_000 + u64::from(tv_nsec) / 1_000;
                     VBLANK_US.store(at, Ordering::Relaxed);
@@ -117,9 +183,13 @@ mod wayland {
                         WEnum::Value(kind) => kind.bits(),
                         WEnum::Unknown(bits) => bits,
                     };
-                    crate::present_trace::line(format_args!("p {frame} t={at} refresh={refresh} seq={seq} flags={flags:#x}"));
+                    crate::present_trace::line(format_args!(
+                        "p {frame} t={at} refresh={refresh} seq={seq} flags={flags:#x}"
+                    ));
                 }
-                wp_presentation_feedback::Event::Discarded => crate::present_trace::line(format_args!("d {frame}")),
+                wp_presentation_feedback::Event::Discarded => {
+                    crate::present_trace::line(format_args!("d {frame}"))
+                }
                 _ => {}
             }
         }
@@ -127,10 +197,14 @@ mod wayland {
 
     /// Asks for the feedback of the commit `present` is about to make.
     pub(super) fn before_present(window: &winit::window::Window, frame: u64) {
-        let Some(feedback) = FEEDBACK.get_or_init(|| init(window)) else { return };
+        let Some(feedback) = FEEDBACK.get_or_init(|| init(window)) else {
+            return;
+        };
         {
             let feedback = feedback.lock().unwrap();
-            feedback.presentation.feedback(&feedback.surface, &feedback.qh, frame);
+            feedback
+                .presentation
+                .feedback(&feedback.surface, &feedback.qh, frame);
         }
         if !OVERLAP.load(Ordering::Relaxed) && vblank().is_some() {
             OVERLAP.store(true, Ordering::Relaxed);
@@ -139,7 +213,10 @@ mod wayland {
     }
 
     pub(super) fn vblank() -> Option<(Instant, Duration)> {
-        let (at, refresh) = (VBLANK_US.load(Ordering::Relaxed), REFRESH_NS.load(Ordering::Relaxed));
+        let (at, refresh) = (
+            VBLANK_US.load(Ordering::Relaxed),
+            REFRESH_NS.load(Ordering::Relaxed),
+        );
         if !MONOTONIC.load(Ordering::Relaxed) || at == 0 || refresh == 0 {
             return None;
         }
@@ -156,19 +233,29 @@ mod wayland {
             return None;
         };
         // SAFETY: winit's wl_display lives as long as its windows.
-        let conn = Connection::from_backend(unsafe { Backend::from_foreign_display(display.display.as_ptr().cast()) });
+        let conn = Connection::from_backend(unsafe {
+            Backend::from_foreign_display(display.display.as_ptr().cast())
+        });
         let (globals, mut queue) = registry_queue_init::<State>(&conn).ok()?;
         let qh = queue.handle();
         let Ok(presentation) = globals.bind::<WpPresentation, _, _>(&qh, 1..=2, ()) else {
-            log::info!("present_pacing: no wp_presentation; frames keep winit's frame-callback pacing");
+            log::info!(
+                "present_pacing: no wp_presentation; frames keep winit's frame-callback pacing"
+            );
             return None;
         };
         // SAFETY: the root window's live wl_surface.
-        let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast()) }.ok()?;
+        let id =
+            unsafe { ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast()) }
+                .ok()?;
         let surface = WlSurface::from_id(&conn, id).ok()?;
         let _ = std::thread::Builder::new()
             .name("rustudio-present-feedback".into())
             .spawn(move || while queue.blocking_dispatch(&mut State).is_ok() {});
-        Some(Mutex::new(Feedback { qh, presentation, surface }))
+        Some(Mutex::new(Feedback {
+            qh,
+            presentation,
+            surface,
+        }))
     }
 }

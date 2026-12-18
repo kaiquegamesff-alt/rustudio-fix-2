@@ -21,7 +21,10 @@ pub fn fetch_places(
     universe_id: u64,
     known_root: Option<u64>,
 ) -> Result<(Vec<CloudPlace>, Option<u64>), String> {
-    let api = CloudApi { session: session.downloader(), ep: Endpoints::default() };
+    let api = CloudApi {
+        session: session.downloader(),
+        ep: Endpoints::default(),
+    };
     let places = api.places(universe_id).map_err(|e| e.0)?;
     let root = known_root.or_else(|| api.universe_root_place_id(universe_id).ok().flatten());
     Ok((places, root))
@@ -39,7 +42,11 @@ pub async fn fetch_places_async(
     let places = api.places_async(universe_id).await.map_err(|e| e.0)?;
     let root = match known_root {
         Some(id) => Some(id),
-        None => api.universe_root_place_id_async(universe_id).await.ok().flatten(),
+        None => api
+            .universe_root_place_id_async(universe_id)
+            .await
+            .ok()
+            .flatten(),
     };
     Ok((places, root))
 }
@@ -47,29 +54,47 @@ pub async fn fetch_places_async(
 /// Creates a new sub-place inside `universe_id` and sets its name.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn create_place(session: &Session, universe_id: u64, name: &str) -> Result<u64, String> {
-    let api = CloudApi { session: session.downloader(), ep: Endpoints::default() };
+    let api = CloudApi {
+        session: session.downloader(),
+        ep: Endpoints::default(),
+    };
     api.create_place(universe_id, name).map_err(|e| e.0)
 }
 
 /// Creates a new sub-place inside `universe_id` and sets its name (browser async).
 #[cfg(target_arch = "wasm32")]
-pub async fn create_place_async(session: &Session, universe_id: u64, name: &str) -> Result<u64, String> {
+pub async fn create_place_async(
+    session: &Session,
+    universe_id: u64,
+    name: &str,
+) -> Result<u64, String> {
     let api = CloudApi::new(session.downloader(), Endpoints::default(), None);
-    api.create_place_async(universe_id, name).await.map_err(|e| e.0)
+    api.create_place_async(universe_id, name)
+        .await
+        .map_err(|e| e.0)
 }
 
 /// Renames an existing place.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn rename_place(session: &Session, place_id: u64, name: &str) -> Result<(), String> {
-    let api = CloudApi { session: session.downloader(), ep: Endpoints::default() };
+    let api = CloudApi {
+        session: session.downloader(),
+        ep: Endpoints::default(),
+    };
     api.rename_place(place_id, name).map_err(|e| e.0)
 }
 
 /// Renames an existing place (browser async).
 #[cfg(target_arch = "wasm32")]
-pub async fn rename_place_async(session: &Session, place_id: u64, name: &str) -> Result<(), String> {
+pub async fn rename_place_async(
+    session: &Session,
+    place_id: u64,
+    name: &str,
+) -> Result<(), String> {
     let api = CloudApi::new(session.downloader(), Endpoints::default(), None);
-    api.rename_place_async(place_id, name).await.map_err(|e| e.0)
+    api.rename_place_async(place_id, name)
+        .await
+        .map_err(|e| e.0)
 }
 
 /// Fetches the first page of a user's or group's creations + inventory across
@@ -79,14 +104,20 @@ pub fn fetch_inventory_first_page(
     h: &dyn Http,
     group_id: Option<u64>,
     cancel: &dyn Fn() -> bool,
-) -> (Vec<AssetEntry>, HashMap<(AssetKind, bool), Option<String>>, Option<Failure>) {
+) -> (
+    Vec<AssetEntry>,
+    HashMap<(AssetKind, bool), Option<String>>,
+    Option<Failure>,
+) {
     let mut items = Vec::new();
     let mut seen = HashSet::new();
     let mut cursors = HashMap::new();
     let mut first_err: Option<Failure> = None;
 
     for &kind in &AssetKind::INVENTORY_KINDS {
-        let Some(tb_kind) = kind.to_toolbox_kind() else { continue };
+        let Some(tb_kind) = kind.to_toolbox_kind() else {
+            continue;
+        };
         for is_creation in [true, false] {
             if cancel() {
                 return (items, cursors, Some(Failure::Cancelled));
@@ -134,7 +165,11 @@ pub async fn fetch_inventory_first_page_async(
     h: &WebHttp,
     group_id: Option<u64>,
     cancel: &std::sync::atomic::AtomicBool,
-) -> (Vec<AssetEntry>, HashMap<(AssetKind, bool), Option<String>>, Option<Failure>) {
+) -> (
+    Vec<AssetEntry>,
+    HashMap<(AssetKind, bool), Option<String>>,
+    Option<Failure>,
+) {
     use std::sync::atomic::Ordering;
     let mut items = Vec::new();
     let mut seen = HashSet::new();
@@ -142,7 +177,9 @@ pub async fn fetch_inventory_first_page_async(
     let mut first_err: Option<Failure> = None;
 
     for &kind in &AssetKind::INVENTORY_KINDS {
-        let Some(tb_kind) = kind.to_toolbox_kind() else { continue };
+        let Some(tb_kind) = kind.to_toolbox_kind() else {
+            continue;
+        };
         for is_creation in [true, false] {
             if cancel.load(Ordering::Relaxed) {
                 return (items, cursors, Some(Failure::Cancelled));
@@ -191,15 +228,23 @@ pub fn fetch_inventory_next_page(
     group_id: Option<u64>,
     prev_cursors: &HashMap<(AssetKind, bool), Option<String>>,
     cancel: &dyn Fn() -> bool,
-) -> (Vec<AssetEntry>, HashMap<(AssetKind, bool), Option<String>>, Option<Failure>) {
+) -> (
+    Vec<AssetEntry>,
+    HashMap<(AssetKind, bool), Option<String>>,
+    Option<Failure>,
+) {
     let mut items = Vec::new();
     let mut seen = HashSet::new();
     let mut next_cursors = prev_cursors.clone();
     let mut first_err = None;
 
     for (&(kind, is_creation), cursor) in prev_cursors {
-        let Some(cur) = cursor.as_deref() else { continue };
-        let Some(tb_kind) = kind.to_toolbox_kind() else { continue };
+        let Some(cur) = cursor.as_deref() else {
+            continue;
+        };
+        let Some(tb_kind) = kind.to_toolbox_kind() else {
+            continue;
+        };
         if cancel() {
             return (items, next_cursors, Some(Failure::Cancelled));
         }
@@ -245,7 +290,11 @@ pub async fn fetch_inventory_next_page_async(
     group_id: Option<u64>,
     prev_cursors: &HashMap<(AssetKind, bool), Option<String>>,
     cancel: &std::sync::atomic::AtomicBool,
-) -> (Vec<AssetEntry>, HashMap<(AssetKind, bool), Option<String>>, Option<Failure>) {
+) -> (
+    Vec<AssetEntry>,
+    HashMap<(AssetKind, bool), Option<String>>,
+    Option<Failure>,
+) {
     use std::sync::atomic::Ordering;
     let mut items = Vec::new();
     let mut seen = HashSet::new();
@@ -253,8 +302,12 @@ pub async fn fetch_inventory_next_page_async(
     let mut first_err = None;
 
     for (&(kind, is_creation), cursor) in prev_cursors {
-        let Some(cur) = cursor.as_deref() else { continue };
-        let Some(tb_kind) = kind.to_toolbox_kind() else { continue };
+        let Some(cur) = cursor.as_deref() else {
+            continue;
+        };
+        let Some(tb_kind) = kind.to_toolbox_kind() else {
+            continue;
+        };
         if cancel.load(Ordering::Relaxed) {
             return (items, next_cursors, Some(Failure::Cancelled));
         }
@@ -403,7 +456,9 @@ pub fn extract_dom_asset_ids(dom: &rbx_dom_weak::WeakDom) -> (Vec<u64>, Vec<u64>
                 _ => None,
             };
             let Some(uri) = uri else { continue };
-            let Some(a) = rustudio_core::assets::asset_ref(uri) else { continue };
+            let Some(a) = rustudio_core::assets::asset_ref(uri) else {
+                continue;
+            };
             if a.id != 0 {
                 if !ids.contains(&a.id) {
                     ids.push(a.id);
@@ -422,7 +477,9 @@ pub fn extract_dom_asset_ids(dom: &rbx_dom_weak::WeakDom) -> (Vec<u64>, Vec<u64>
 /// Upload an import item. Permission grants are separate, explicit operations.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn upload_import_item(
-    session: &Session, item: &ImportItem, group_id: Option<u64>,
+    session: &Session,
+    item: &ImportItem,
+    group_id: Option<u64>,
 ) -> Result<u64, String> {
     Ok(upload_import_item_ex(session, item, group_id, None, None, false)?.asset_id)
 }
@@ -439,7 +496,10 @@ pub fn upload_import_item_ex(
     resolve_image_id: bool,
 ) -> Result<UploadedAsset, String> {
     if item.mime == "application/zip" {
-        return Err("ZIP archives can be inserted locally; upload individual assets or a .glb to Roblox.".into());
+        return Err(
+            "ZIP archives can be inserted locally; upload individual assets or a .glb to Roblox."
+                .into(),
+        );
     }
     let owned;
     let bytes: &[u8] = if let Some(b) = &item.bytes {
@@ -453,7 +513,10 @@ pub fn upload_import_item_ex(
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("asset");
-    let api = CloudApi { session: session.downloader(), ep: Endpoints::default() };
+    let api = CloudApi {
+        session: session.downloader(),
+        ep: Endpoints::default(),
+    };
     api.upload_asset_ex(&AssetUploadRequest {
         asset_type: item.asset_type,
         display_name: &item.display_name,
@@ -472,9 +535,15 @@ pub fn upload_import_item_ex(
 /// Uploads one `ImportItem` from browser memory. Permission grants require a separate review.
 #[cfg(target_arch = "wasm32")]
 pub async fn upload_import_item_async(
-    session: &Session, item: &ImportItem, group_id: Option<u64>,
+    session: &Session,
+    item: &ImportItem,
+    group_id: Option<u64>,
 ) -> Result<u64, String> {
-    Ok(upload_import_item_ex_async(session, item, group_id, None, None, false).await?.asset_id)
+    Ok(
+        upload_import_item_ex_async(session, item, group_id, None, None, false)
+            .await?
+            .asset_id,
+    )
 }
 
 /// Full browser asset upload / update (`wasm32`).
@@ -488,7 +557,10 @@ pub async fn upload_import_item_ex_async(
     resolve_image_id: bool,
 ) -> Result<UploadedAsset, String> {
     if item.mime == "application/zip" {
-        return Err("ZIP archives can be inserted locally; upload individual assets or a .glb to Roblox.".into());
+        return Err(
+            "ZIP archives can be inserted locally; upload individual assets or a .glb to Roblox."
+                .into(),
+        );
     }
     let bytes = item
         .bytes

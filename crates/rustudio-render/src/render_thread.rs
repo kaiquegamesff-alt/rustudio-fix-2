@@ -41,7 +41,9 @@ struct Thread {
 static THREAD: LazyLock<Option<Thread>> = LazyLock::new(|| {
     // (the window's painter joins this thread / flushes HELD before egui's paint)
     egui_wgpu::prewarm::set_before_paint(wait);
-    if cfg!(target_arch = "wasm32") || std::env::var("RUSTUDIO_RENDER_THREAD").is_ok_and(|v| v == "0") {
+    if cfg!(target_arch = "wasm32")
+        || std::env::var("RUSTUDIO_RENDER_THREAD").is_ok_and(|v| v == "0")
+    {
         return None;
     }
     let (tx, rx) = std::sync::mpsc::channel::<Job>();
@@ -49,27 +51,34 @@ static THREAD: LazyLock<Option<Thread>> = LazyLock::new(|| {
         .name("rustudio-render".into())
         .stack_size(crate::SHADER_STACK_SIZE)
         .spawn(move || {
-        // (waits for this initializer to finish)
-        let Some(me) = THREAD.as_ref() else { return };
-        for job in rx {
-            let t0 = rustudio_core::time::Instant::now();
-            let span = rustudio_core::profiler::scope("render_perform", rustudio_core::profiler::Cat::Render);
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
-            drop(span);
-            let ms = t0.elapsed().as_secs_f64() * 1e3;
-            let mut d = me.done.lock().unwrap_or_else(|e| e.into_inner());
-            d.count += 1;
-            d.perform.0 += ms;
-            d.perform.1 += 1;
-            if let Err(p) = result {
-                d.panic.get_or_insert(p);
+            // (waits for this initializer to finish)
+            let Some(me) = THREAD.as_ref() else { return };
+            for job in rx {
+                let t0 = rustudio_core::time::Instant::now();
+                let span = rustudio_core::profiler::scope(
+                    "render_perform",
+                    rustudio_core::profiler::Cat::Render,
+                );
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                drop(span);
+                let ms = t0.elapsed().as_secs_f64() * 1e3;
+                let mut d = me.done.lock().unwrap_or_else(|e| e.into_inner());
+                d.count += 1;
+                d.perform.0 += ms;
+                d.perform.1 += 1;
+                if let Err(p) = result {
+                    d.panic.get_or_insert(p);
+                }
+                me.cv.notify_all();
             }
-            me.cv.notify_all();
-        }
-    });
+        });
     spawned.ok().map(|_| Thread {
         tx: Mutex::new(tx),
-        done: Mutex::new(Done { count: 0, panic: None, perform: (0.0, 0) }),
+        done: Mutex::new(Done {
+            count: 0,
+            panic: None,
+            perform: (0.0, 0),
+        }),
         cv: Condvar::new(),
     })
 });
@@ -109,7 +118,10 @@ pub fn run(job: impl FnOnce() + Send + 'static) {
         return;
     };
     SENT.fetch_add(1, Ordering::AcqRel);
-    let sent = t.tx.lock().unwrap_or_else(|e| e.into_inner()).send(Box::new(job));
+    let sent =
+        t.tx.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .send(Box::new(job));
     if let Err(std::sync::mpsc::SendError(job)) = sent {
         // (the thread is gone: perform here, and count it done)
         job();
@@ -144,7 +156,10 @@ struct Owner {
 
 impl Owner {
     fn of(queue: &wgpu::Queue) -> Self {
-        Self { queue: queue.clone(), thread: std::thread::current().id() }
+        Self {
+            queue: queue.clone(),
+            thread: std::thread::current().id(),
+        }
     }
 
     fn same(&self, other: &Self) -> bool {
@@ -152,7 +167,11 @@ impl Owner {
     }
 }
 
-static HELD: Mutex<Held> = Mutex::new(Held { owner: None, bufs: Vec::new(), after: Vec::new() });
+static HELD: Mutex<Held> = Mutex::new(Held {
+    owner: None,
+    bufs: Vec::new(),
+    after: Vec::new(),
+});
 
 /// Submits what is held for `owner` (another owner's on its own first)
 /// with `bufs`, then runs the held and the given `after`s.
@@ -178,7 +197,10 @@ fn submit_with_held(owner: &Owner, bufs: Vec<wgpu::CommandBuffer>, after: Option
 pub fn finish(queue: &wgpu::Queue, encoders: Vec<wgpu::CommandEncoder>, after: Option<Job>) {
     let owner = Owner::of(queue);
     run(move || {
-        let bufs: Vec<_> = encoders.into_iter().map(wgpu::CommandEncoder::finish).collect();
+        let bufs: Vec<_> = encoders
+            .into_iter()
+            .map(wgpu::CommandEncoder::finish)
+            .collect();
         let mut h = HELD.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(o) = h.owner.take().filter(|o| !o.same(&owner)) {
             let held = std::mem::take(&mut h.bufs);
@@ -198,7 +220,10 @@ pub fn finish(queue: &wgpu::Queue, encoders: Vec<wgpu::CommandEncoder>, after: O
 pub fn perform(queue: &wgpu::Queue, encoders: Vec<wgpu::CommandEncoder>, after: Option<Job>) {
     let owner = Owner::of(queue);
     run(move || {
-        let bufs: Vec<_> = encoders.into_iter().map(wgpu::CommandEncoder::finish).collect();
+        let bufs: Vec<_> = encoders
+            .into_iter()
+            .map(wgpu::CommandEncoder::finish)
+            .collect();
         submit_with_held(&owner, bufs, after);
     });
 }
@@ -228,7 +253,10 @@ pub fn wait() {
             // (with its message: the render thread's own report went to that
             // thread's output, which a test harness hands to whichever test
             // first started the thread)
-            let msg = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
+            let msg = p
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| p.downcast_ref::<String>().cloned());
             match msg {
                 Some(msg) => panic!("render thread: {msg}"),
                 None => std::panic::resume_unwind(p),
@@ -257,7 +285,10 @@ struct Workers {
 
 impl Workers {
     const fn new() -> Self {
-        Workers { state: Mutex::new((0, false)), done: Condvar::new() }
+        Workers {
+            state: Mutex::new((0, false)),
+            done: Condvar::new(),
+        }
     }
 
     fn enter(&'static self) -> Option<GpuWork> {
@@ -278,7 +309,11 @@ impl Workers {
             if left.is_zero() {
                 return false;
             }
-            w = self.done.wait_timeout(w, left).unwrap_or_else(|e| e.into_inner()).0;
+            w = self
+                .done
+                .wait_timeout(w, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
         }
         true
     }
@@ -319,18 +354,30 @@ mod tests {
     #[test]
     fn another_instances_queue_is_another_owner() {
         let queue = || {
-            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-            let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
-            pollster::block_on(adapter.request_device(&Default::default())).ok().map(|(_, q)| q)
+            let instance =
+                wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+            let adapter = pollster::block_on(
+                instance.request_adapter(&wgpu::RequestAdapterOptions::default()),
+            )
+            .ok()?;
+            pollster::block_on(adapter.request_device(&Default::default()))
+                .ok()
+                .map(|(_, q)| q)
         };
         let Some(a) = queue() else {
             eprintln!("no GPU adapter here: skipped");
             return;
         };
-        let b = std::thread::spawn(move || queue().map(|q| super::Owner::of(&q))).join().unwrap().unwrap();
+        let b = std::thread::spawn(move || queue().map(|q| super::Owner::of(&q)))
+            .join()
+            .unwrap()
+            .unwrap();
         let here = super::Owner::of(&a);
         assert!(here.same(&super::Owner::of(&a)));
-        assert!(!here.same(&b), "a queue of another instance, handed over from another thread");
+        assert!(
+            !here.same(&b),
+            "a queue of another instance, handed over from another thread"
+        );
     }
 
     #[test]

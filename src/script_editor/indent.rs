@@ -79,7 +79,11 @@ impl Cfg {
     }
 
     fn unit(&self) -> String {
-        if self.spaces { " ".repeat(self.width) } else { "\t".to_string() }
+        if self.spaces {
+            " ".repeat(self.width)
+        } else {
+            "\t".to_string()
+        }
     }
 }
 
@@ -124,18 +128,27 @@ fn blank(s: &str) -> bool {
 
 /// Width of `s` in columns, tabs to the next stop.
 fn columns(s: &str, width: usize) -> usize {
-    s.chars().fold(0, |col, c| if c == '\t' { (col / width + 1) * width } else { col + 1 })
+    s.chars().fold(0, |col, c| {
+        if c == '\t' {
+            (col / width + 1) * width
+        } else {
+            col + 1
+        }
+    })
 }
 
 /// Tokens that aren't whitespace or comments, as (byte range, kind).
 fn significant(src: &str) -> impl Iterator<Item = (std::ops::Range<usize>, Tok)> + '_ {
-    tokenize(src)
-        .into_iter()
-        .filter(move |(r, t)| *t != Tok::Comment && !(*t == Tok::Plain && src[r.clone()].trim().is_empty()))
+    tokenize(src).into_iter().filter(move |(r, t)| {
+        *t != Tok::Comment && !(*t == Tok::Plain && src[r.clone()].trim().is_empty())
+    })
 }
 
 fn opener(kind: Kind, closer: &str) -> bool {
-    matches!((kind, closer), (Kind::Paren, ")") | (Kind::Brace, "}") | (Kind::Bracket, "]"))
+    matches!(
+        (kind, closer),
+        (Kind::Paren, ")") | (Kind::Brace, "}") | (Kind::Bracket, "]")
+    )
 }
 
 /// Pops what `word` closes; returns the outermost frame it closed.
@@ -166,8 +179,20 @@ fn scan(src: &str, end: usize) -> Vec<Frame> {
                 // `x = if a then b else c`: an expression, never `end`ed.
                 let expr = match prev {
                     Some((Tok::Op, p)) => !matches!(p, ")" | "]" | "}" | ";"),
-                    Some((Tok::Keyword, p)) => matches!(p, "return" | "and" | "or" | "not" | "in" | "until" | "while" | "if" | "elseif")
-                        || (matches!(p, "then" | "else") && top == Some(Kind::IfExpr)),
+                    Some((Tok::Keyword, p)) => {
+                        matches!(
+                            p,
+                            "return"
+                                | "and"
+                                | "or"
+                                | "not"
+                                | "in"
+                                | "until"
+                                | "while"
+                                | "if"
+                                | "elseif"
+                        ) || (matches!(p, "then" | "else") && top == Some(Kind::IfExpr))
+                    }
                     _ => false,
                 };
                 if expr {
@@ -219,7 +244,11 @@ fn leading_closers(stack: &mut Vec<Frame>, line: &str) -> Option<Frame> {
             (Tok::Keyword, "end" | "until") | (Tok::Op, ")" | "}" | "]") => close(stack, w),
             // `else`/`elseif` line up with their `if`: out one level.
             (Tok::Keyword, "else" | "elseif") if i == 0 => {
-                if matches!(stack.last(), Some(f) if matches!(f.kind, Kind::Block | Kind::IfExpr)) { stack.pop() } else { None }
+                if matches!(stack.last(), Some(f) if matches!(f.kind, Kind::Block | Kind::IfExpr)) {
+                    stack.pop()
+                } else {
+                    None
+                }
             }
             _ => break,
         };
@@ -268,7 +297,9 @@ fn indent_for_line(src: &str, ls: usize, cfg: &Cfg) -> Option<String> {
             if let Some(f) = closed {
                 return Some(leading_ws(src, f.line).to_string());
             }
-            let Some(r) = reference_line(src, ls) else { return Some(String::new()) };
+            let Some(r) = reference_line(src, ls) else {
+                return Some(String::new());
+            };
             let mut ws = leading_ws(src, r).to_string();
             if stack.last().is_some_and(|f| f.line == r) {
                 ws.push_str(&cfg.unit());
@@ -441,18 +472,30 @@ pub fn after_typing(text: &mut String, cursor: usize, typed: &str, cfg: &Cfg) ->
     let word = &text[ls + ws..cursor];
     let is_closer = |w: &str| {
         !w.is_empty()
-            && significant(w).all(|(r, t)| matches!((t, &w[r]), (Tok::Keyword, "end" | "until" | "else" | "elseif") | (Tok::Op, ")" | "}" | "]")))
+            && significant(w).all(|(r, t)| {
+                matches!(
+                    (t, &w[r]),
+                    (Tok::Keyword, "end" | "until" | "else" | "elseif")
+                        | (Tok::Op, ")" | "}" | "]")
+                )
+            })
     };
     // (`else` on its way to `elseif` stays put)
     let was = word.strip_suffix(typed).is_some_and(is_closer) && !"elseif".starts_with(word);
     if !is_closer(word) && !was {
         return cursor;
     }
-    let Some(target) = indent_for_line(text, ls, cfg) else { return cursor };
+    let Some(target) = indent_for_line(text, ls, cfg) else {
+        return cursor;
+    };
     let current = &text[ls..ls + ws];
     // A closer only moves a line out; an identifier that began like one
     // (`endTime`) goes back to where Enter put it.
-    let apply = if is_closer(word) { columns(&target, cfg.width) < columns(current, cfg.width) } else { target != current };
+    let apply = if is_closer(word) {
+        columns(&target, cfg.width) < columns(current, cfg.width)
+    } else {
+        target != current
+    };
     if !apply {
         return cursor;
     }
@@ -517,23 +560,31 @@ pub fn handle_keys_with_pairs(
     if cfg.rule == Rule::Off && !cfg.spaces && !pairs_cfg.any_enabled() {
         return false;
     }
-    let Some(mut state) = egui::TextEdit::load_state(ctx, id) else { return false };
-    let Some(range) = state.cursor.char_range() else { return false };
+    let Some(mut state) = egui::TextEdit::load_state(ctx, id) else {
+        return false;
+    };
+    let Some(range) = state.cursor.char_range() else {
+        return false;
+    };
     let mut primary = byte_of(text, range.primary.index.0);
     let mut secondary = byte_of(text, range.secondary.index.0);
     let mut changed = false;
     let mut cursor_dirty = false;
 
-    let push_undo = |state: &mut egui::text_edit::TextEditState, snap: &str, sec: usize, pri: usize| {
-        let r = if pri == sec {
-            CCursorRange::one(CCursor::new(char_of(snap, pri)))
-        } else {
-            CCursorRange::two(CCursor::new(char_of(snap, sec)), CCursor::new(char_of(snap, pri)))
+    let push_undo =
+        |state: &mut egui::text_edit::TextEditState, snap: &str, sec: usize, pri: usize| {
+            let r = if pri == sec {
+                CCursorRange::one(CCursor::new(char_of(snap, pri)))
+            } else {
+                CCursorRange::two(
+                    CCursor::new(char_of(snap, sec)),
+                    CCursor::new(char_of(snap, pri)),
+                )
+            };
+            let mut undoer = state.undoer();
+            undoer.add_undo(&(r, snap.to_owned()));
+            state.set_undoer(undoer);
         };
-        let mut undoer = state.undoer();
-        undoer.add_undo(&(r, snap.to_owned()));
-        state.set_undoer(undoer);
-    };
 
     ctx.input_mut(|i| {
         let mut keep = Vec::with_capacity(i.events.len());
@@ -544,22 +595,28 @@ pub fn handle_keys_with_pairs(
                 continue;
             }
             match &ev {
-                Event::Key { key: Key::Enter, modifiers: m, .. }
-                    if cfg.rule != Rule::Off && !m.ctrl && !m.command && !m.alt && !m.mac_cmd =>
-                {
+                Event::Key {
+                    key: Key::Enter,
+                    modifiers: m,
+                    ..
+                } if cfg.rule != Rule::Off && !m.ctrl && !m.command && !m.alt && !m.mac_cmd => {
                     push_undo(&mut state, text, secondary, primary);
                     primary = enter(text, secondary, primary, cfg);
                     secondary = primary;
                     changed = true;
                     cursor_dirty = true;
                 }
-                Event::Key { key: Key::Backspace, modifiers: m, .. }
-                    if !m.ctrl && !m.command && !m.alt && !m.mac_cmd =>
-                {
+                Event::Key {
+                    key: Key::Backspace,
+                    modifiers: m,
+                    ..
+                } if !m.ctrl && !m.command && !m.alt && !m.mac_cmd => {
                     let snap = text.clone();
                     let (snap_sec, snap_pri) = (secondary, primary);
                     if pairs_cfg.auto_delete {
-                        if let Some(res) = super::pairs::on_backspace(text, secondary, primary, pairs_cfg) {
+                        if let Some(res) =
+                            super::pairs::on_backspace(text, secondary, primary, pairs_cfg)
+                        {
                             if res.modified {
                                 push_undo(&mut state, &snap, snap_sec, snap_pri);
                                 changed = true;
@@ -593,18 +650,29 @@ pub fn handle_keys_with_pairs(
                         cursor_dirty = true;
                     }
                 }
-                Event::Key { key: Key::ArrowLeft, modifiers: m, .. } if m.is_none() => {
+                Event::Key {
+                    key: Key::ArrowLeft,
+                    modifiers: m,
+                    ..
+                } if m.is_none() => {
                     primary = if secondary != primary {
                         secondary.min(primary)
                     } else if primary > 0 {
-                        text[..primary].char_indices().next_back().map_or(0, |(idx, _)| idx)
+                        text[..primary]
+                            .char_indices()
+                            .next_back()
+                            .map_or(0, |(idx, _)| idx)
                     } else {
                         0
                     };
                     secondary = primary;
                     cursor_dirty = true;
                 }
-                Event::Key { key: Key::ArrowRight, modifiers: m, .. } if m.is_none() => {
+                Event::Key {
+                    key: Key::ArrowRight,
+                    modifiers: m,
+                    ..
+                } if m.is_none() => {
                     primary = if secondary != primary {
                         secondary.max(primary)
                     } else if primary < text.len() {
@@ -615,14 +683,23 @@ pub fn handle_keys_with_pairs(
                     secondary = primary;
                     cursor_dirty = true;
                 }
-                Event::Key { key: Key::Home, modifiers: m, .. } if m.is_none() => {
+                Event::Key {
+                    key: Key::Home,
+                    modifiers: m,
+                    ..
+                } if m.is_none() => {
                     primary = line_start(text, primary);
                     secondary = primary;
                     cursor_dirty = true;
                 }
-                Event::Key { key: Key::End, modifiers: m, .. } if m.is_none() => {
+                Event::Key {
+                    key: Key::End,
+                    modifiers: m,
+                    ..
+                } if m.is_none() => {
                     let le = line_end(text, primary);
-                    primary = if le > line_start(text, primary) && text.as_bytes()[le - 1] == b'\r' {
+                    primary = if le > line_start(text, primary) && text.as_bytes()[le - 1] == b'\r'
+                    {
                         le - 1
                     } else {
                         le
@@ -636,7 +713,9 @@ pub fn handle_keys_with_pairs(
                     if pairs_cfg.any_enabled() {
                         let snap = text.clone();
                         let (snap_sec, snap_pri) = (secondary, primary);
-                        if let Some(res) = super::pairs::on_text(text, secondary, primary, t, pairs_cfg) {
+                        if let Some(res) =
+                            super::pairs::on_text(text, secondary, primary, t, pairs_cfg)
+                        {
                             if res.modified {
                                 push_undo(&mut state, &snap, snap_sec, snap_pri);
                                 changed = true;
@@ -663,7 +742,11 @@ pub fn handle_keys_with_pairs(
                         continue;
                     }
                 }
-                Event::Key { key: Key::Tab, modifiers: m, .. } if cfg.spaces && m.is_none() && primary == secondary => {
+                Event::Key {
+                    key: Key::Tab,
+                    modifiers: m,
+                    ..
+                } if cfg.spaces && m.is_none() && primary == secondary => {
                     push_undo(&mut state, text, secondary, primary);
                     let ls = line_start(text, primary);
                     let col = columns(&text[ls..primary], cfg.width);
@@ -702,10 +785,26 @@ pub fn handle_keys_with_pairs(
 mod tests {
     use super::*;
 
-    const ABS: Cfg = Cfg { rule: Rule::Absolute, spaces: false, width: 4, format_on_type: true, clean_empty: true, auto_close_blocks: false };
-    const REL: Cfg = Cfg { rule: Rule::Relative, ..ABS };
-    const OFF: Cfg = Cfg { rule: Rule::Off, ..ABS };
-    const SPACES: Cfg = Cfg { spaces: true, ..ABS };
+    const ABS: Cfg = Cfg {
+        rule: Rule::Absolute,
+        spaces: false,
+        width: 4,
+        format_on_type: true,
+        clean_empty: true,
+        auto_close_blocks: false,
+    };
+    const REL: Cfg = Cfg {
+        rule: Rule::Relative,
+        ..ABS
+    };
+    const OFF: Cfg = Cfg {
+        rule: Rule::Off,
+        ..ABS
+    };
+    const SPACES: Cfg = Cfg {
+        spaces: true,
+        ..ABS
+    };
 
     /// Presses Enter at the `|` in `src`; returns the text with `|` at the cursor.
     fn press_enter(src: &str, cfg: &Cfg) -> String {
@@ -727,15 +826,30 @@ mod tests {
 
     #[test]
     fn keeps_the_current_lines_indent() {
-        assert_eq!(press_enter("function f()\n\tprint(1)|", &ABS), "function f()\n\tprint(1)\n\t|");
-        assert_eq!(press_enter("function f()\n\tprint(1)|", &REL), "function f()\n\tprint(1)\n\t|");
+        assert_eq!(
+            press_enter("function f()\n\tprint(1)|", &ABS),
+            "function f()\n\tprint(1)\n\t|"
+        );
+        assert_eq!(
+            press_enter("function f()\n\tprint(1)|", &REL),
+            "function f()\n\tprint(1)\n\t|"
+        );
         // The user's report: inside a function, Enter went to column 0.
-        assert_eq!(press_enter("local function f()\n\tlocal a = 1|\nend", &ABS), "local function f()\n\tlocal a = 1\n\t|\nend");
+        assert_eq!(
+            press_enter("local function f()\n\tlocal a = 1|\nend", &ABS),
+            "local function f()\n\tlocal a = 1\n\t|\nend"
+        );
         // Relative keeps whatever the reference line has (4 spaces here).
-        assert_eq!(press_enter("function f()\n    print(1)|", &REL), "function f()\n    print(1)\n    |");
+        assert_eq!(
+            press_enter("function f()\n    print(1)|", &REL),
+            "function f()\n    print(1)\n    |"
+        );
         assert_eq!(press_enter("    x = 1|", &REL), "    x = 1\n    |");
         // Absolute indents by structure, with the configured unit.
-        assert_eq!(press_enter("function f()\n    print(1)|", &SPACES), "function f()\n    print(1)\n    |");
+        assert_eq!(
+            press_enter("function f()\n    print(1)|", &SPACES),
+            "function f()\n    print(1)\n    |"
+        );
         assert_eq!(press_enter("x = 1|", &ABS), "x = 1\n|");
         assert_eq!(press_enter("|", &ABS), "\n|");
     }
@@ -758,12 +872,37 @@ mod tests {
             assert_eq!(press_enter(line, &ABS), exp, "{line}");
             assert_eq!(press_enter(line, &REL), exp, "{line} relative");
         }
-        assert_eq!(press_enter("if a then\n\tx()\nelse|", &ABS), "if a then\n\tx()\nelse\n\t|");
-        assert_eq!(press_enter("if a then\n\tx()\nelseif b then|", &ABS), "if a then\n\tx()\nelseif b then\n\t|");
-        assert_eq!(press_enter("if a then\n\tx()\nelseif b then|", &REL), "if a then\n\tx()\nelseif b then\n\t|");
-        assert_eq!(press_enter("function f()\n\tif a then|", &ABS), "function f()\n\tif a then\n\t\t|");
-        assert_eq!(press_enter("function f()\n\tif a then|", &SPACES), "function f()\n\tif a then\n        |");
-        assert_eq!(press_enter("function f()\n    if a then|", &Cfg { rule: Rule::Relative, spaces: true, ..ABS }), "function f()\n    if a then\n        |");
+        assert_eq!(
+            press_enter("if a then\n\tx()\nelse|", &ABS),
+            "if a then\n\tx()\nelse\n\t|"
+        );
+        assert_eq!(
+            press_enter("if a then\n\tx()\nelseif b then|", &ABS),
+            "if a then\n\tx()\nelseif b then\n\t|"
+        );
+        assert_eq!(
+            press_enter("if a then\n\tx()\nelseif b then|", &REL),
+            "if a then\n\tx()\nelseif b then\n\t|"
+        );
+        assert_eq!(
+            press_enter("function f()\n\tif a then|", &ABS),
+            "function f()\n\tif a then\n\t\t|"
+        );
+        assert_eq!(
+            press_enter("function f()\n\tif a then|", &SPACES),
+            "function f()\n\tif a then\n        |"
+        );
+        assert_eq!(
+            press_enter(
+                "function f()\n    if a then|",
+                &Cfg {
+                    rule: Rule::Relative,
+                    spaces: true,
+                    ..ABS
+                }
+            ),
+            "function f()\n    if a then\n        |"
+        );
     }
 
     #[test]
@@ -777,66 +916,167 @@ mod tests {
             "local x = if a then 1 else 2|",
             "return if a then b elseif c then d else e|",
         ] {
-            assert_eq!(press_enter(line, &ABS), format!("{}\n|", &line[..line.len() - 1]), "{line}");
+            assert_eq!(
+                press_enter(line, &ABS),
+                format!("{}\n|", &line[..line.len() - 1]),
+                "{line}"
+            );
         }
-        assert_eq!(press_enter("function f()\n\tx()\nend|", &ABS), "function f()\n\tx()\nend\n|");
-        assert_eq!(press_enter("function f()\n\tx()\n\tend|", &REL), "function f()\n\tx()\n\tend\n\t|");
-        assert_eq!(press_enter("foo(function()\n\tx()\nend)|", &ABS), "foo(function()\n\tx()\nend)\n|");
-        assert_eq!(press_enter("repeat\n\tx()\nuntil done|", &ABS), "repeat\n\tx()\nuntil done\n|");
+        assert_eq!(
+            press_enter("function f()\n\tx()\nend|", &ABS),
+            "function f()\n\tx()\nend\n|"
+        );
+        assert_eq!(
+            press_enter("function f()\n\tx()\n\tend|", &REL),
+            "function f()\n\tx()\n\tend\n\t|"
+        );
+        assert_eq!(
+            press_enter("foo(function()\n\tx()\nend)|", &ABS),
+            "foo(function()\n\tx()\nend)\n|"
+        );
+        assert_eq!(
+            press_enter("repeat\n\tx()\nuntil done|", &ABS),
+            "repeat\n\tx()\nuntil done\n|"
+        );
     }
 
     #[test]
     fn mid_line_selection_and_split() {
         // The rest of the line moves down to the new indent.
-        assert_eq!(press_enter("function f()\n\tlocal a = 1|   local b = 2\nend", &ABS), "function f()\n\tlocal a = 1\n\t|local b = 2\nend");
+        assert_eq!(
+            press_enter("function f()\n\tlocal a = 1|   local b = 2\nend", &ABS),
+            "function f()\n\tlocal a = 1\n\t|local b = 2\nend"
+        );
         // A selection is replaced by the break.
         let mut t = "if a then\n\tfoo()\nend".to_string();
         let (a, b) = (t.find("foo").unwrap(), t.find("()").unwrap() + 2);
         let c = enter(&mut t, b, a, &ABS);
-        assert_eq!((t.as_str(), c), ("if a then\n\n\t\nend", "if a then\n\n\t".len()));
+        assert_eq!(
+            (t.as_str(), c),
+            ("if a then\n\n\t\nend", "if a then\n\n\t".len())
+        );
         // Between an opener and its closer: the closer goes a line down.
         assert_eq!(press_enter("local t = {|}", &ABS), "local t = {\n\t|\n}");
         assert_eq!(press_enter("\tfoo(|)", &REL), "\tfoo(\n\t\t|\n\t)");
-        assert_eq!(press_enter("function f()|end", &ABS), "function f()\n\t|\nend");
+        assert_eq!(
+            press_enter("function f()|end", &ABS),
+            "function f()\n\t|\nend"
+        );
         // A closer that doesn't close what this line opened just lines up.
-        assert_eq!(press_enter("function f()\n\tx()|end", &ABS), "function f()\n\tx()\n|end");
+        assert_eq!(
+            press_enter("function f()\n\tx()|end", &ABS),
+            "function f()\n\tx()\n|end"
+        );
     }
 
     #[test]
     fn crlf_and_clean_empty_line() {
-        assert_eq!(press_enter("function f()|\r\nend", &ABS), "function f()\r\n\t|\r\nend");
-        assert_eq!(press_enter("function f()\r|\nend", &ABS), "function f()\r\n\t|\r\nend");
+        assert_eq!(
+            press_enter("function f()|\r\nend", &ABS),
+            "function f()\r\n\t|\r\nend"
+        );
+        assert_eq!(
+            press_enter("function f()\r|\nend", &ABS),
+            "function f()\r\n\t|\r\nend"
+        );
         // Enter on an indent-only line leaves it empty.
-        assert_eq!(press_enter("function f()\n\t|\nend", &ABS), "function f()\n\n\t|\nend");
-        assert_eq!(press_enter("function f()\n\t|", &Cfg { clean_empty: false, ..ABS }), "function f()\n\t\n\t|");
-        assert_eq!(press_enter("if a then\r\n\t|\r\nend", &ABS), "if a then\r\n\r\n\t|\r\nend");
+        assert_eq!(
+            press_enter("function f()\n\t|\nend", &ABS),
+            "function f()\n\n\t|\nend"
+        );
+        assert_eq!(
+            press_enter(
+                "function f()\n\t|",
+                &Cfg {
+                    clean_empty: false,
+                    ..ABS
+                }
+            ),
+            "function f()\n\t\n\t|"
+        );
+        assert_eq!(
+            press_enter("if a then\r\n\t|\r\nend", &ABS),
+            "if a then\r\n\r\n\t|\r\nend"
+        );
         // Relative looks past blank lines for its reference.
-        assert_eq!(press_enter("if a then\n\tx()\n\n|", &REL), "if a then\n\tx()\n\n\n\t|");
+        assert_eq!(
+            press_enter("if a then\n\tx()\n\n|", &REL),
+            "if a then\n\tx()\n\n\n\t|"
+        );
     }
 
     #[test]
     fn off_rule_is_column_zero() {
-        assert_eq!(press_enter("function f()\n\tx()|", &OFF), "function f()\n\tx()\n|");
-        assert_eq!(type_text("function f()\n\t|", "end", &OFF), "function f()\n\tend|");
+        assert_eq!(
+            press_enter("function f()\n\tx()|", &OFF),
+            "function f()\n\tx()\n|"
+        );
+        assert_eq!(
+            type_text("function f()\n\t|", "end", &OFF),
+            "function f()\n\tend|"
+        );
     }
 
     #[test]
     fn typing_a_closer_dedents() {
-        assert_eq!(type_text("function f()\n\tx()\n\ten|", "d", &ABS), "function f()\n\tx()\nend|");
-        assert_eq!(type_text("if a then\n\tx()\n\tels|", "e", &ABS), "if a then\n\tx()\nelse|");
-        assert_eq!(type_text("if a then\n\tx()\nelse|", "i", &ABS), "if a then\n\tx()\nelsei|");
-        assert_eq!(type_text("if a then\n\tx()\nelsei|", "f", &ABS), "if a then\n\tx()\nelseif|");
-        assert_eq!(type_text("repeat\n\tx()\n\tunti|", "l", &ABS), "repeat\n\tx()\nuntil|");
-        assert_eq!(type_text("local t = {\n\t1,\n\t|", "}", &ABS), "local t = {\n\t1,\n}|");
-        assert_eq!(type_text("foo(function()\n\tx()\n\tend|", ")", &ABS), "foo(function()\n\tx()\nend)|");
+        assert_eq!(
+            type_text("function f()\n\tx()\n\ten|", "d", &ABS),
+            "function f()\n\tx()\nend|"
+        );
+        assert_eq!(
+            type_text("if a then\n\tx()\n\tels|", "e", &ABS),
+            "if a then\n\tx()\nelse|"
+        );
+        assert_eq!(
+            type_text("if a then\n\tx()\nelse|", "i", &ABS),
+            "if a then\n\tx()\nelsei|"
+        );
+        assert_eq!(
+            type_text("if a then\n\tx()\nelsei|", "f", &ABS),
+            "if a then\n\tx()\nelseif|"
+        );
+        assert_eq!(
+            type_text("repeat\n\tx()\n\tunti|", "l", &ABS),
+            "repeat\n\tx()\nuntil|"
+        );
+        assert_eq!(
+            type_text("local t = {\n\t1,\n\t|", "}", &ABS),
+            "local t = {\n\t1,\n}|"
+        );
+        assert_eq!(
+            type_text("foo(function()\n\tx()\n\tend|", ")", &ABS),
+            "foo(function()\n\tx()\nend)|"
+        );
         // Relative lines up with the opener's own indentation.
-        assert_eq!(type_text("  if a then\n      x()\n      en|", "d", &REL), "  if a then\n      x()\n  end|");
+        assert_eq!(
+            type_text("  if a then\n      x()\n      en|", "d", &REL),
+            "  if a then\n      x()\n  end|"
+        );
         // Never moves a line in, and only at the line's first word.
-        assert_eq!(type_text("function f()\nen|", "d", &ABS), "function f()\nend|");
-        assert_eq!(type_text("function f()\n\tx = a.en|", "d", &ABS), "function f()\n\tx = a.end|");
+        assert_eq!(
+            type_text("function f()\nen|", "d", &ABS),
+            "function f()\nend|"
+        );
+        assert_eq!(
+            type_text("function f()\n\tx = a.en|", "d", &ABS),
+            "function f()\n\tx = a.end|"
+        );
         // `endTime`: back to the block's indent once it isn't `end`.
-        assert_eq!(type_text("function f()\n\tx()\nend|", "T", &ABS), "function f()\n\tx()\n\tendT|");
-        assert_eq!(type_text("function f()\n\tx()\n\ten|", "d", &Cfg { format_on_type: false, ..ABS }), "function f()\n\tx()\n\tend|");
+        assert_eq!(
+            type_text("function f()\n\tx()\nend|", "T", &ABS),
+            "function f()\n\tx()\n\tendT|"
+        );
+        assert_eq!(
+            type_text(
+                "function f()\n\tx()\n\ten|",
+                "d",
+                &Cfg {
+                    format_on_type: false,
+                    ..ABS
+                }
+            ),
+            "function f()\n\tx()\n\tend|"
+        );
     }
 
     /// Drives a real egui TextEdit: Enter, typing and Tab reach it through
@@ -849,10 +1089,18 @@ mod tests {
             let mut text = start.replacen('|', "", 1);
             let at = start.find('|').unwrap();
             let frame = |ctx: &egui::Context, text: &mut String, events: Vec<Event>| {
-                let input = egui::RawInput { events, ..Default::default() };
+                let input = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
                 let mut out = ctx.run_ui(input, |ui| {
                     handle_keys(ui.ctx(), id, text, cfg);
-                    ui.add(egui::TextEdit::multiline(text).id(id).code_editor().lock_focus(true));
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .id(id)
+                            .code_editor()
+                            .lock_focus(true),
+                    );
                 });
                 // No renderer here: the font atlas upload is dropped on purpose.
                 out.textures_delta.clear();
@@ -860,41 +1108,97 @@ mod tests {
             frame(&ctx, &mut text, vec![]);
             ctx.memory_mut(|m| m.request_focus(id));
             let mut st = egui::TextEdit::load_state(&ctx, id).unwrap();
-            st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(char_of(&text, at)))));
+            st.cursor
+                .set_char_range(Some(CCursorRange::one(CCursor::new(char_of(&text, at)))));
             st.store(&ctx, id);
             frame(&ctx, &mut text, vec![]);
             frame(&ctx, &mut text, events);
-            let c = egui::TextEdit::load_state(&ctx, id).unwrap().cursor.char_range().unwrap().primary.index;
+            let c = egui::TextEdit::load_state(&ctx, id)
+                .unwrap()
+                .cursor
+                .char_range()
+                .unwrap()
+                .primary
+                .index;
             let b = byte_of(&text, c.0);
             text.insert(b, '|');
             text
         }
-        let key = |k: Key, m: egui::Modifiers| Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: m };
+        let key = |k: Key, m: egui::Modifiers| Event::Key {
+            key: k,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: m,
+        };
         let enter = key(Key::Enter, egui::Modifiers::NONE);
         let src = "local function f()\n\tlocal a = 1|\nend";
-        assert_eq!(run(&ABS, src, vec![enter.clone()]), "local function f()\n\tlocal a = 1\n\t|\nend");
+        assert_eq!(
+            run(&ABS, src, vec![enter.clone()]),
+            "local function f()\n\tlocal a = 1\n\t|\nend"
+        );
         // Typing, Enter and more typing in one frame stay in order.
         assert_eq!(
-            run(&ABS, src, vec![Event::Text("2".into()), enter.clone(), Event::Text("x".into())]),
+            run(
+                &ABS,
+                src,
+                vec![
+                    Event::Text("2".into()),
+                    enter.clone(),
+                    Event::Text("x".into())
+                ]
+            ),
             "local function f()\n\tlocal a = 12\n\tx|\nend"
         );
         // Shift+Enter is a line break too.
-        assert_eq!(run(&ABS, "if a then|", vec![key(Key::Enter, egui::Modifiers::SHIFT)]), "if a then\n\t|");
+        assert_eq!(
+            run(
+                &ABS,
+                "if a then|",
+                vec![key(Key::Enter, egui::Modifiers::SHIFT)]
+            ),
+            "if a then\n\t|"
+        );
         // Enter, Enter, `end`: the blank line is cleaned and `end` dedents.
         assert_eq!(
-            run(&ABS, "if a then|", vec![enter.clone(), enter.clone(), Event::Text("e".into()), Event::Text("n".into()), Event::Text("d".into())]),
+            run(
+                &ABS,
+                "if a then|",
+                vec![
+                    enter.clone(),
+                    enter.clone(),
+                    Event::Text("e".into()),
+                    Event::Text("n".into()),
+                    Event::Text("d".into())
+                ]
+            ),
             "if a then\n\nend|"
         );
         // Backspace + Enter in one frame stays ordered and keeps auto-indent.
-        assert_eq!(run(&ABS, "if a then|", vec![key(Key::Backspace, egui::Modifiers::NONE), enter.clone()]), "if a the\n|");
         assert_eq!(
-            run(&ABS, src, vec![key(Key::Backspace, egui::Modifiers::NONE), enter.clone()]),
+            run(
+                &ABS,
+                "if a then|",
+                vec![key(Key::Backspace, egui::Modifiers::NONE), enter.clone()]
+            ),
+            "if a the\n|"
+        );
+        assert_eq!(
+            run(
+                &ABS,
+                src,
+                vec![key(Key::Backspace, egui::Modifiers::NONE), enter.clone()]
+            ),
             "local function f()\n\tlocal a = \n\t|\nend"
         );
         // End + Enter, mouse-up + Enter, and Linux IME lifecycle events + Enter
         // all keep auto-indent instead of falling through to egui's raw newline.
         assert_eq!(
-            run(&ABS, "local function f()\n\t|local a = 1\nend", vec![key(Key::End, egui::Modifiers::NONE), enter.clone()]),
+            run(
+                &ABS,
+                "local function f()\n\t|local a = 1\nend",
+                vec![key(Key::End, egui::Modifiers::NONE), enter.clone()]
+            ),
             "local function f()\n\tlocal a = 1\n\t|\nend"
         );
         assert_eq!(
@@ -919,27 +1223,33 @@ mod tests {
             "local function f()\n\tlocal a = 1\n\t|\nend"
         );
         // Off: egui's own plain line break.
-        assert_eq!(run(&OFF, src, vec![enter.clone()]), "local function f()\n\tlocal a = 1\n|\nend");
+        assert_eq!(
+            run(&OFF, src, vec![enter.clone()]),
+            "local function f()\n\tlocal a = 1\n|\nend"
+        );
         // Indent Using Spaces: Tab to the next stop.
-        assert_eq!(run(&SPACES, "ab|", vec![key(Key::Tab, egui::Modifiers::NONE)]), "ab  |");
-        assert_eq!(run(&ABS, "ab|", vec![key(Key::Tab, egui::Modifiers::NONE)]), "ab\t|");
+        assert_eq!(
+            run(&SPACES, "ab|", vec![key(Key::Tab, egui::Modifiers::NONE)]),
+            "ab  |"
+        );
+        assert_eq!(
+            run(&ABS, "ab|", vec![key(Key::Tab, egui::Modifiers::NONE)]),
+            "ab\t|"
+        );
     }
 
     #[test]
     fn enter_completes_missing_block_header_keywords() {
-        let auto = Cfg { auto_close_blocks: true, ..ABS };
+        let auto = Cfg {
+            auto_close_blocks: true,
+            ..ABS
+        };
         assert_eq!(
             press_enter("for _, v in pairs(workspace:GetChildren())|", &auto),
             "for _, v in pairs(workspace:GetChildren()) do\n\t|\nend"
         );
-        assert_eq!(
-            press_enter("while true|", &auto),
-            "while true do\n\t|\nend"
-        );
-        assert_eq!(
-            press_enter("if x == 1|", &auto),
-            "if x == 1 then\n\t|\nend"
-        );
+        assert_eq!(press_enter("while true|", &auto), "while true do\n\t|\nend");
+        assert_eq!(press_enter("if x == 1|", &auto), "if x == 1 then\n\t|\nend");
         assert_eq!(
             press_enter("if a then\n\tx()\nelseif b|\nend", &auto),
             "if a then\n\tx()\nelseif b then\n\t|\nend"
@@ -953,13 +1263,7 @@ mod tests {
             "function f()\n\tfor i, g in pairs(workspace:GetChildren()) do\n\t\t|\n\tend\n\tif a then\n\t\tif b then\n\t\t\tx()\n\t\tend\n\tend\nend"
         );
         // Multiline condition ending with `and` or trailing comment does not auto-append `then`.
-        assert_eq!(
-            press_enter("if a and|", &auto),
-            "if a and\n|"
-        );
-        assert_eq!(
-            press_enter("if a -- note|", &auto),
-            "if a -- note\n|"
-        );
+        assert_eq!(press_enter("if a and|", &auto), "if a and\n|");
+        assert_eq!(press_enter("if a -- note|", &auto), "if a -- note\n|");
     }
 }

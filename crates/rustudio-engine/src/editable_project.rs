@@ -24,7 +24,9 @@ fn need(t: &Value, param: &str, key: &str, who: &str) -> mlua::Result<Value> {
     if v.is_nil() {
         // Studio words both calls' checks as DrawImageProjected's.
         let _ = who;
-        return Err(rt_err(format!("EditableImage::DrawImageProjected Param {param}, is missing {key}")));
+        return Err(rt_err(format!(
+            "EditableImage::DrawImageProjected Param {param}, is missing {key}"
+        )));
     }
     Ok(v)
 }
@@ -32,17 +34,25 @@ fn need(t: &Value, param: &str, key: &str, who: &str) -> mlua::Result<Value> {
 fn projection(t: &Value, who: &str) -> mlua::Result<Box3> {
     let vec = |k: &str| -> mlua::Result<Vec3> {
         let v = need(t, "ProjectionParams", k, who)?;
-        opt_ud::<LVector3>(&v).map(|v| v.0).ok_or_else(|| rt_err(format!("EditableImage::DrawImageProjected Param ProjectionParams, is missing {k}")))
+        opt_ud::<LVector3>(&v).map(|v| v.0).ok_or_else(|| {
+            rt_err(format!(
+                "EditableImage::DrawImageProjected Param ProjectionParams, is missing {k}"
+            ))
+        })
     };
     let dir = vec("Direction")?;
     let pos = vec("Position")?;
     let size = vec("Size")?;
     let up = vec("Up")?;
     if !size.is_finite() {
-        return Err(rt_err("Projection size cannot be Nan or Inf in any dimension."));
+        return Err(rt_err(
+            "Projection size cannot be Nan or Inf in any dimension.",
+        ));
     }
     if size.cmplt(Vec3::ZERO).any() {
-        return Err(rt_err("Projection size cannot be negative in any dimension."));
+        return Err(rt_err(
+            "Projection size cannot be negative in any dimension.",
+        ));
     }
     if size.cmpeq(Vec3::ZERO).any() {
         return Err(rt_err("Projection size cannot be 0 in any dimension."));
@@ -62,11 +72,19 @@ fn projection(t: &Value, who: &str) -> mlua::Result<Box3> {
     let dir = dir.normalize();
     let right = dir.cross(up.normalize());
     if right.length_squared() < 1e-10 {
-        return Err(rt_err("Projection Up and Direction Vectors cannot be parallel"));
+        return Err(rt_err(
+            "Projection Up and Direction Vectors cannot be parallel",
+        ));
     }
     let right = right.normalize();
     let up = right.cross(dir);
-    Ok(Box3 { pos, right, up, dir, size })
+    Ok(Box3 {
+        pos,
+        right,
+        up,
+        dir,
+        size,
+    })
 }
 
 struct Brush {
@@ -85,12 +103,26 @@ fn brush(t: &Value, who: &str, decal: bool) -> mlua::Result<(Brush, Option<Ref>)
     };
     let color = enum_val(&need(t, "BrushConfig", "ColorBlendType", who)?).unwrap_or(1);
     let alpha = enum_val(&need(t, "BrushConfig", "AlphaBlendType", who)?).unwrap_or(1);
-    let intensity = if decal { num(&need(t, "BrushConfig", "BlendIntensity", who)?).unwrap_or(1.0) as f32 } else { 1.0 };
+    let intensity = if decal {
+        num(&need(t, "BrushConfig", "BlendIntensity", who)?).unwrap_or(1.0) as f32
+    } else {
+        1.0
+    };
     let fade = num(&need(t, "BrushConfig", "FadeAngle", who)?).unwrap_or(90.0) as f32;
     if decal && color == 7 {
-        return Err(rt_err("EditableImage:DrawImageProjected: Enum.ImageCombineType.Subtract is not yet supported"));
+        return Err(rt_err(
+            "EditableImage:DrawImageProjected: Enum.ImageCombineType.Subtract is not yet supported",
+        ));
     }
-    Ok((Brush { color_mode: color, alpha_mode: alpha, intensity: intensity.clamp(0.0, 1.0), cos_fade: fade.clamp(0.0, 180.0).to_radians().cos() }, d))
+    Ok((
+        Brush {
+            color_mode: color,
+            alpha_mode: alpha,
+            intensity: intensity.clamp(0.0, 1.0),
+            cos_fade: fade.clamp(0.0, 180.0).to_radians().cos(),
+        },
+        d,
+    ))
 }
 
 /// One texel blended with the alpha mode (LockCanvasAlpha keeps the
@@ -109,7 +141,12 @@ fn sample(px: &[u8], w: u32, h: u32, u: f32, v: f32) -> [f32; 4] {
     let x = ((u * w as f32).floor() as i64).clamp(0, w as i64 - 1);
     let y = ((v * h as f32).floor() as i64).clamp(0, h as i64 - 1);
     let o = ((y * w as i64 + x) * 4) as usize;
-    [px[o] as f32 / 255.0, px[o + 1] as f32 / 255.0, px[o + 2] as f32 / 255.0, px[o + 3] as f32 / 255.0]
+    [
+        px[o] as f32 / 255.0,
+        px[o + 1] as f32 / 255.0,
+        px[o + 2] as f32 / 255.0,
+        px[o + 3] as f32 / 255.0,
+    ]
 }
 
 /// (positions, uvs) per triangle of the mesh.
@@ -120,28 +157,39 @@ pub(super) fn mesh_tris(m: &Mesh) -> Vec<Triangle> {
         .into_iter()
         .filter_map(|(_, f, k)| {
             let p = [m.pos(f.v[k[0]])?, m.pos(f.v[k[1]])?, m.pos(f.v[k[2]])?];
-            let uv = [k[0], k[1], k[2]].map(|i| f.uv.get(i).and_then(|u| m.uvs.get(*u).copied()).unwrap_or(Vec2::ZERO));
+            let uv = [k[0], k[1], k[2]].map(|i| {
+                f.uv.get(i)
+                    .and_then(|u| m.uvs.get(*u).copied())
+                    .unwrap_or(Vec2::ZERO)
+            });
             Some((p, uv))
         })
         .collect()
 }
 
 fn triangles(lua: &Lua, v: &Value, who: &str) -> mlua::Result<Arc<Vec<Triangle>>> {
-    let r = opt_inst(v).ok_or_else(|| rt_err(if who == "SampleImageProjected" {
-        "SampleImageProjected: sourceMesh is nil"
-    } else {
-        "DrawImageProjected: EditableMesh is nil"
-    }))?;
+    let r = opt_inst(v).ok_or_else(|| {
+        rt_err(if who == "SampleImageProjected" {
+            "SampleImageProjected: sourceMesh is nil"
+        } else {
+            "DrawImageProjected: EditableMesh is nil"
+        })
+    })?;
     if let Some(mesh) = with(|s| s.meshes.get(&r).cloned()) {
         return Ok(Arc::new(mesh_tris(&lock(&mesh))));
     }
     let mut w = world(lua)?;
-    if w.d().class_any(r).is_some_and(|c| c == "WrapTextureTransfer") {
+    if w.d()
+        .class_any(r)
+        .is_some_and(|c| c == "WrapTextureTransfer")
+    {
         return transfer::cached(&mut w, r).ok_or_else(|| rt_err(format!(
             "{who}: WrapTextureTransfer projection data is not prepared; call PrepareProjectionMeshDataAsync first"
         )));
     }
-    Err(rt_err(format!("{who}: projectionSource must be an EditableMesh or WrapTextureTransfer")))
+    Err(rt_err(format!(
+        "{who}: projectionSource must be an EditableMesh or WrapTextureTransfer"
+    )))
 }
 
 pub fn draw_projected(lua: &Lua, this: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
@@ -150,7 +198,8 @@ pub fn draw_projected(lua: &Lua, this: Ref, args: &MultiValue) -> mlua::Result<M
     let (b, decal) = brush(&arg(args, 3), who, true)?;
     let tris = triangles(lua, &arg(args, 1), who)?;
     let decal = decal.expect("decal");
-    let (dw, dh, dpx) = with(|s| s.images.get(&decal).map(|i| (i.w, i.h, i.px.clone()))).ok_or_else(|| rt_err(format!("{who}: Decal is nil")))?;
+    let (dw, dh, dpx) = with(|s| s.images.get(&decal).map(|i| (i.w, i.h, i.px.clone())))
+        .ok_or_else(|| rt_err(format!("{who}: Decal is nil")))?;
     edit_pixels(this, |w, h, px| {
         let scale = Vec2::new(w as f32, h as f32);
         for (p, uv) in tris.iter() {
@@ -176,8 +225,15 @@ pub fn draw_projected(lua: &Lua, this: Ref, args: &MultiValue) -> mlua::Result<M
                     }
                     let world = p[0] * w0 + p[1] * w1 + p[2] * w2;
                     let l = world - bx.pos;
-                    let (u, v, d) = (l.dot(bx.right) / bx.size.x + 0.5, 0.5 - l.dot(bx.up) / bx.size.y, l.dot(bx.dir));
-                    if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) || d.abs() > bx.size.z * 0.5 {
+                    let (u, v, d) = (
+                        l.dot(bx.right) / bx.size.x + 0.5,
+                        0.5 - l.dot(bx.up) / bx.size.y,
+                        l.dot(bx.dir),
+                    );
+                    if !(0.0..1.0).contains(&u)
+                        || !(0.0..1.0).contains(&v)
+                        || d.abs() > bx.size.z * 0.5
+                    {
                         continue;
                     }
                     let mut s = sample(&dpx, dw, dh, u, v);
@@ -197,17 +253,22 @@ pub fn sample_projected(lua: &Lua, this: Ref, args: &MultiValue) -> mlua::Result
     let bx = projection(&arg(args, 3), who)?;
     let (b, _) = brush(&arg(args, 4), who, false)?;
     let tris = triangles(lua, &arg(args, 1), who)?;
-    let src = opt_inst(&arg(args, 2)).ok_or_else(|| rt_err("SampleImageProjected: sourceTexture is nil"))?;
-    let (sw, sh, spx) = with(|s| s.images.get(&src).map(|i| (i.w, i.h, i.px.clone()))).ok_or_else(|| rt_err("SampleImageProjected: sourceTexture is nil"))?;
+    let src = opt_inst(&arg(args, 2))
+        .ok_or_else(|| rt_err("SampleImageProjected: sourceTexture is nil"))?;
+    let (sw, sh, spx) = with(|s| s.images.get(&src).map(|i| (i.w, i.h, i.px.clone())))
+        .ok_or_else(|| rt_err("SampleImageProjected: sourceTexture is nil"))?;
     if sw == 0 || sh == 0 {
-        return Err(rt_err("SampleImageProjected: sourceTexture has zero dimensions"));
+        return Err(rt_err(
+            "SampleImageProjected: sourceTexture has zero dimensions",
+        ));
     }
     edit_pixels(this, |w, h, px| {
         for y in 0..h as i64 {
             for x in 0..w as i64 {
                 let u = (x as f32 + 0.5) / w as f32 - 0.5;
                 let v = 0.5 - (y as f32 + 0.5) / h as f32;
-                let o = bx.pos + bx.right * u * bx.size.x + bx.up * v * bx.size.y - bx.dir * bx.size.z * 0.5;
+                let o = bx.pos + bx.right * u * bx.size.x + bx.up * v * bx.size.y
+                    - bx.dir * bx.size.z * 0.5;
                 let mut best: Option<(f32, Vec2)> = None;
                 for (p, uv) in tris.iter() {
                     let n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();

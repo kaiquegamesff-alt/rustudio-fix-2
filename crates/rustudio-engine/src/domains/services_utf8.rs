@@ -38,15 +38,19 @@ fn composite(previous: u32, code: u32) -> Option<u32> {
     if code < table::COMPOSING_MIN {
         return None;
     }
-    if (L_BASE..L_BASE + L_COUNT).contains(&previous) && (V_BASE..V_BASE + V_COUNT).contains(&code) {
+    if (L_BASE..L_BASE + L_COUNT).contains(&previous) && (V_BASE..V_BASE + V_COUNT).contains(&code)
+    {
         return Some(S_BASE + ((previous - L_BASE) * V_COUNT + (code - V_BASE)) * T_COUNT);
     }
-    if (S_BASE..S_BASE + S_COUNT).contains(&previous) && (T_BASE..T_BASE + T_COUNT).contains(&code) {
+    if (S_BASE..S_BASE + S_COUNT).contains(&previous) && (T_BASE..T_BASE + T_COUNT).contains(&code)
+    {
         return Some(previous + (code - T_BASE));
     }
     let pair = (u64::from(previous) << 21) | u64::from(code);
     let idx = table::COMPOSITIONS
-        .binary_search_by_key(&pair, |&entry| table::DECOMPOSITIONS[usize::from(entry)] & PAIR)
+        .binary_search_by_key(&pair, |&entry| {
+            table::DECOMPOSITIONS[usize::from(entry)] & PAIR
+        })
         .ok()?;
     Some((table::DECOMPOSITIONS[usize::from(table::COMPOSITIONS[idx])] >> 42) as u32)
 }
@@ -104,16 +108,24 @@ pub fn nfc(text: &str) -> String {
 /// utf8_normalize).
 fn normalize_call(lua: &Lua, args: MultiValue, compose: bool) -> mlua::Result<Value> {
     use crate::cmeta::located;
-    let name = if compose { "nfcnormalize" } else { "nfdnormalize" };
+    let name = if compose {
+        "nfcnormalize"
+    } else {
+        "nfdnormalize"
+    };
     let Some(value) = args.front() else {
-        return Err(located(format!("missing argument #1 to '{name}' (string expected)")));
+        return Err(located(format!(
+            "missing argument #1 to '{name}' (string expected)"
+        )));
     };
     let text = match value {
         Value::String(s) => s.clone(),
         Value::Integer(_) | Value::Number(_) => match lua.coerce_string(value.clone())? {
             Some(s) => s,
             None => {
-                return Err(located(format!("invalid argument #1 to '{name}' (string expected, got number)")));
+                return Err(located(format!(
+                    "invalid argument #1 to '{name}' (string expected, got number)"
+                )));
             }
         },
         other => {
@@ -143,18 +155,27 @@ fn normalize_call(lua: &Lua, args: MultiValue, compose: bool) -> mlua::Result<Va
 /// Installs Roblox-matching `utf8.nfcnormalize` and `utf8.nfdnormalize` on the
 /// VM's `utf8` library table (once per VM).
 pub fn ensure_installed(lua: &Lua) {
-    if lua.named_registry_value::<bool>("rs_utf8_norm_installed").unwrap_or(false) {
+    if lua
+        .named_registry_value::<bool>("rs_utf8_norm_installed")
+        .unwrap_or(false)
+    {
         return;
     }
     let _ = lua.set_named_registry_value("rs_utf8_norm_installed", true);
-    let Ok(nfc_fn) = lua.create_function(|lua, args: MultiValue| normalize_call(lua, args, true)) else {
+    let Ok(nfc_fn) = lua.create_function(|lua, args: MultiValue| normalize_call(lua, args, true))
+    else {
         return;
     };
-    let Ok(nfd_fn) = lua.create_function(|lua, args: MultiValue| normalize_call(lua, args, false)) else {
+    let Ok(nfd_fn) = lua.create_function(|lua, args: MultiValue| normalize_call(lua, args, false))
+    else {
         return;
     };
-    let Ok(nfc_w) = crate::cmeta::wrap_named(lua, "nfcnormalize", nfc_fn) else { return };
-    let Ok(nfd_w) = crate::cmeta::wrap_named(lua, "nfdnormalize", nfd_fn) else { return };
+    let Ok(nfc_w) = crate::cmeta::wrap_named(lua, "nfcnormalize", nfc_fn) else {
+        return;
+    };
+    let Ok(nfd_w) = crate::cmeta::wrap_named(lua, "nfdnormalize", nfd_fn) else {
+        return;
+    };
 
     let patch = |tbl: &Table| {
         if let Ok(utf8) = tbl.raw_get::<Table>("utf8") {

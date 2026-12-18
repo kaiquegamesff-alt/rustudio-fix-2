@@ -219,7 +219,12 @@ impl ChunkStreamer {
         self.apply(keys, has_surface, false)
     }
 
-    fn apply(&mut self, keys: &[[i32; 3]], has_surface: impl Fn([i32; 3]) -> bool, urgent: bool) -> Vec<[i32; 3]> {
+    fn apply(
+        &mut self,
+        keys: &[[i32; 3]],
+        has_surface: impl Fn([i32; 3]) -> bool,
+        urgent: bool,
+    ) -> Vec<[i32; 3]> {
         let mut removed = Vec::new();
         for &k in keys {
             self.empty.remove(&k);
@@ -448,7 +453,11 @@ impl ChunkStreamer {
                         break;
                     };
                     let d_far = d_far_sq.sqrt();
-                    let min_gain = if is_dirty { 0.0 } else { HYSTERESIS_STUDS * 0.5 };
+                    let min_gain = if is_dirty {
+                        0.0
+                    } else {
+                        HYSTERESIS_STUDS * 0.5
+                    };
                     if d_far > d_k + min_gain {
                         self.evict_key(far, &mut plan.evict);
                     } else {
@@ -459,7 +468,10 @@ impl ChunkStreamer {
                 if blocked {
                     // Remaining chunks in `desired_queue` are at least as far as `k`
                     // (except dirty resident ones which were already popped first).
-                    self.desired_queue.retain(|q| (self.dirty.contains(q) || self.stale.contains(q)) && self.resident.contains_key(q));
+                    self.desired_queue.retain(|q| {
+                        (self.dirty.contains(q) || self.stale.contains(q))
+                            && self.resident.contains_key(q)
+                    });
                     break;
                 }
             }
@@ -604,7 +616,10 @@ mod tests {
                 break;
             }
         }
-        assert!(evicted_total >= 16, "old origin chunks must be evicted ({evicted_total})");
+        assert!(
+            evicted_total >= 16,
+            "old origin chunks must be evicted ({evicted_total})"
+        );
         assert_eq!(s.resident_count(), 16);
         assert!(s.is_resident(&[39, 0, 39]));
         assert!(!s.is_resident(&[0, 0, 0]));
@@ -635,7 +650,10 @@ mod tests {
                 break;
             }
         }
-        assert!(settled, "streamer must settle once byte budget is filled with closest chunks");
+        assert!(
+            settled,
+            "streamer must settle once byte budget is filled with closest chunks"
+        );
         assert_eq!(s.resident_count(), 5);
         assert_eq!(s.resident_bytes(), 5_000);
         assert!(s.is_resident(&[0, 0, 0]));
@@ -672,7 +690,10 @@ mod tests {
         // Chunks 3, 4, 5, 6 should all be resident (4 non-empty chunks).
         assert_eq!(s.resident_count(), 4);
         for x in 3..7 {
-            assert!(s.is_resident(&[x, 0, 0]), "expected chunk [{x}, 0, 0] resident");
+            assert!(
+                s.is_resident(&[x, 0, 0]),
+                "expected chunk [{x}, 0, 0] resident"
+            );
         }
         assert!(!s.is_resident(&[7, 0, 0]));
     }
@@ -746,7 +767,17 @@ mod tests {
             }
             built.extend(plan.build);
         }
-        assert_eq!(built, vec![[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0], [6, 0, 0]]);
+        assert_eq!(
+            built,
+            vec![
+                [0, 0, 0],
+                [1, 0, 0],
+                [2, 0, 0],
+                [3, 0, 0],
+                [4, 0, 0],
+                [6, 0, 0]
+            ]
+        );
         assert!(s.plan_step(cam, false).build.is_empty());
     }
 }

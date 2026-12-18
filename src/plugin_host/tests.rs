@@ -27,7 +27,12 @@ pub(crate) fn temp_data() {
 fn tree(src: &str, extra: Vec<InstanceBuilder>) -> Arc<WeakDom> {
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
     let root = dom.root_ref();
-    dom.insert(root, InstanceBuilder::new("Script").with_name("Main").with_property("Source", src.to_string()));
+    dom.insert(
+        root,
+        InstanceBuilder::new("Script")
+            .with_name("Main")
+            .with_property("Source", src.to_string()),
+    );
     for e in extra {
         dom.insert(root, e);
     }
@@ -35,7 +40,11 @@ fn tree(src: &str, extra: Vec<InstanceBuilder>) -> Arc<WeakDom> {
 }
 
 fn source(name: &str, src: &str) -> PluginSource {
-    PluginSource::Tree { name: format!("user_{name}.rbxmx"), asset_id: None, dom: tree(src, vec![]) }
+    PluginSource::Tree {
+        name: format!("user_{name}.rbxmx"),
+        asset_id: None,
+        dom: tree(src, vec![]),
+    }
 }
 
 /// Output lines without their " — source" suffix.
@@ -87,12 +96,21 @@ fn plugin_runs_in_the_edit_document() {
     assert!(!doc.dirty());
     frames(&mut h, &mut doc, 12);
     let out = lines(&mut h);
-    assert!(has(&out, "start Instance Plugin user_Basic.rbxmx Main true nil"), "{out:#?}");
+    assert!(
+        has(&out, "start Instance Plugin user_Basic.rbxmx Main true nil"),
+        "{out:#?}"
+    );
     assert!(has(&out, "ident 5"), "{out:#?}");
     assert!(has(&out, "Current asset id is -2"), "{out:#?}");
-    assert!(has(&out, "rs true false true true true false 0"), "{out:#?}");
+    assert!(
+        has(&out, "rs true false true true true false 0"),
+        "{out:#?}"
+    );
     assert!(has(&out, "caps true true"), "{out:#?}");
-    assert!(has(&out, "children 2 MultipleDocumentInterfaceInstance"), "{out:#?}");
+    assert!(
+        has(&out, "children 2 MultipleDocumentInterfaceInstance"),
+        "{out:#?}"
+    );
     assert!(has(&out, "frames true true 0"), "{out:#?}");
     assert!(has(&out, "loadstring 2"), "{out:#?}");
     // The plugin's Part is in the editor's own document, not a copy.
@@ -111,7 +129,9 @@ fn temporary_camera_preview_does_not_dirty_baseplate() {
     temp_data();
     let mut doc = crate::start_page::templates::baseplate();
     let mut h = PluginHost::default();
-    h.load(source("CameraPreview", r#"
+    h.load(source(
+        "CameraPreview",
+        r#"
         local preview = Instance.new("Folder")
         preview.Archivable = false
         preview.Parent = workspace.CurrentCamera
@@ -119,7 +139,9 @@ fn temporary_camera_preview_does_not_dirty_baseplate() {
         task.wait()
         preview:Destroy()
         print("removed")
-    "#)).unwrap();
+    "#,
+    ))
+    .unwrap();
     frames(&mut h, &mut doc, 6);
     let out = lines(&mut h);
     assert!(has(&out, "removed"), "{out:?}");
@@ -152,11 +174,21 @@ fn own_bookkeeping_keeps_the_place_saved() {
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
     let base_place_rev = doc.place_revision;
-    h.load(source("Quiet", "local f = Instance.new('Folder') f.Parent = plugin print('ok')")).unwrap();
+    h.load(source(
+        "Quiet",
+        "local f = Instance.new('Folder') f.Parent = plugin print('ok')",
+    ))
+    .unwrap();
     frames(&mut h, &mut doc, 3);
     assert!(has(&lines(&mut h), "ok"));
-    assert!(!doc.dirty(), "a plugin working on its own instances must not dirty the place");
-    assert_eq!(doc.place_revision, base_place_rev, "plugin bookkeeping must not bump place_revision");
+    assert!(
+        !doc.dirty(),
+        "a plugin working on its own instances must not dirty the place"
+    );
+    assert_eq!(
+        doc.place_revision, base_place_rev,
+        "plugin bookkeeping must not bump place_revision"
+    );
 
     // Even on an already-dirty document (such as a Team Create session after
     // earlier synced edits), plugin ticks that only create/update/destroy
@@ -211,7 +243,11 @@ fn editor_edits_reach_plugins_as_signals() {
     // The editor (not Lua) edits the document between frames.
     doc.insert(ws, InstanceBuilder::new("Part").with_name("NewOne"));
     doc.rename(existing, "Renamed");
-    doc.set_props("Anchor", vec![(existing, ustr("Anchored"), Variant::Bool(true))], None);
+    doc.set_props(
+        "Anchor",
+        vec![(existing, ustr("Anchored"), Variant::Bool(true))],
+        None,
+    );
     frames(&mut h, &mut doc, 1);
     let out = lines(&mut h);
     assert!(has(&out, "added NewOne"), "{out:#?}");
@@ -237,9 +273,15 @@ fn editor_edits_reach_plugins_as_signals() {
 fn modules_have_no_plugin_global_and_scripts_run_as_studio_picks() {
     temp_data();
     let mut doc = Document::new_place();
-    doc.insert(doc.workspace().unwrap(), InstanceBuilder::new("ModuleScript")
-        .with_name("PlaceModule")
-        .with_property("Source", "return _G.pluginInit == nil and shared.pluginInit == nil"));
+    doc.insert(
+        doc.workspace().unwrap(),
+        InstanceBuilder::new("ModuleScript")
+            .with_name("PlaceModule")
+            .with_property(
+                "Source",
+                "return _G.pluginInit == nil and shared.pluginInit == nil",
+            ),
+    );
     let mut h = PluginHost::default();
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
     let root = dom.root_ref();
@@ -247,31 +289,96 @@ fn modules_have_no_plugin_global_and_scripts_run_as_studio_picks() {
         root,
         InstanceBuilder::new("Script")
             .with_name("Main")
-            .with_property("Source", r#"
+            .with_property(
+                "Source",
+                r#"
                 _G.pluginInit = { value = 42 }
                 shared.pluginInit = true
                 assert(require(workspace.PlaceModule))
                 print('main', typeof(require(script.Mod)))
-            "#),
+            "#,
+            ),
     );
-    dom.insert(main, InstanceBuilder::new("ModuleScript").with_name("Mod").with_property("Source", r#"
+    dom.insert(
+        main,
+        InstanceBuilder::new("ModuleScript")
+            .with_name("Mod")
+            .with_property(
+                "Source",
+                r#"
         assert(shared.pluginInit and _G.pluginInit.value == 42)
         print('mod plugin', plugin)
         printidentity('mod')
         return 1
-    "#));
-    dom.insert(main, InstanceBuilder::new("Script").with_name("Nested").with_property("Source", "print('nested', typeof(plugin))".to_string()));
-    dom.insert(main, InstanceBuilder::new("LocalScript").with_name("Loc").with_property("Source", "print('local')".to_string()));
-    dom.insert(main, InstanceBuilder::new("Script").with_name("Off").with_property("Source", "print('off')".to_string()).with_property("Disabled", true));
+    "#,
+            ),
+    );
+    dom.insert(
+        main,
+        InstanceBuilder::new("Script")
+            .with_name("Nested")
+            .with_property("Source", "print('nested', typeof(plugin))".to_string()),
+    );
+    dom.insert(
+        main,
+        InstanceBuilder::new("LocalScript")
+            .with_name("Loc")
+            .with_property("Source", "print('local')".to_string()),
+    );
+    dom.insert(
+        main,
+        InstanceBuilder::new("Script")
+            .with_name("Off")
+            .with_property("Source", "print('off')".to_string())
+            .with_property("Disabled", true),
+    );
     let rc = |v: u32| Variant::Enum(rbx_dom_weak::types::Enum::from_u32(v));
-    dom.insert(main, InstanceBuilder::new("Script").with_name("Srv").with_property("Source", "print('server ctx')".to_string()).with_property("RunContext", rc(1)));
-    dom.insert(main, InstanceBuilder::new("Script").with_name("Cli").with_property("Source", "print('client ctx')".to_string()).with_property("RunContext", rc(2)));
-    dom.insert(main, InstanceBuilder::new("Script").with_name("Plg").with_property("Source", "print('plugin ctx')".to_string()).with_property("RunContext", rc(3)));
-    h.load(PluginSource::Tree { name: "user_Tree.rbxmx".into(), asset_id: None, dom: Arc::new(dom) }).unwrap();
+    dom.insert(
+        main,
+        InstanceBuilder::new("Script")
+            .with_name("Srv")
+            .with_property("Source", "print('server ctx')".to_string())
+            .with_property("RunContext", rc(1)),
+    );
+    dom.insert(
+        main,
+        InstanceBuilder::new("Script")
+            .with_name("Cli")
+            .with_property("Source", "print('client ctx')".to_string())
+            .with_property("RunContext", rc(2)),
+    );
+    dom.insert(
+        main,
+        InstanceBuilder::new("Script")
+            .with_name("Plg")
+            .with_property("Source", "print('plugin ctx')".to_string())
+            .with_property("RunContext", rc(3)),
+    );
+    h.load(PluginSource::Tree {
+        name: "user_Tree.rbxmx".into(),
+        asset_id: None,
+        dom: Arc::new(dom),
+    })
+    .unwrap();
     frames(&mut h, &mut doc, 2);
     let out = lines(&mut h);
-    let order: Vec<String> = out.iter().filter(|l| !l.starts_with("Current asset")).cloned().collect();
-    assert_eq!(order, ["mod plugin nil", "mod 5", "main number", "nested Instance", "local", "plugin ctx"], "{out:#?}");
+    let order: Vec<String> = out
+        .iter()
+        .filter(|l| !l.starts_with("Current asset"))
+        .cloned()
+        .collect();
+    assert_eq!(
+        order,
+        [
+            "mod plugin nil",
+            "mod 5",
+            "main number",
+            "nested Instance",
+            "local",
+            "plugin ctx"
+        ],
+        "{out:#?}"
+    );
 }
 
 #[test]
@@ -282,7 +389,10 @@ fn nested_model_entry_script_receives_plugin_global_and_creates_toolbar() {
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
     let root = dom.root_ref();
     let container = dom.insert(root, InstanceBuilder::new("Folder").with_name("SyncServer"));
-    let modules = dom.insert(container, InstanceBuilder::new("Folder").with_name("modules"));
+    let modules = dom.insert(
+        container,
+        InstanceBuilder::new("Folder").with_name("modules"),
+    );
     dom.insert(
         modules,
         InstanceBuilder::new("ModuleScript")
@@ -320,7 +430,11 @@ fn nested_model_entry_script_receives_plugin_global_and_creates_toolbar() {
         .and_then(|g| g.buttons.first())
         .expect("a Script below a model Folder must expose its plugin toolbar");
     assert_eq!(button.id, "COPY");
-    assert!(host.loaded().iter().find(|p| p.id == id).is_some_and(|p| p.errors.is_empty()));
+    assert!(host
+        .loaded()
+        .iter()
+        .find(|p| p.id == id)
+        .is_some_and(|p| p.errors.is_empty()));
 
     host.trigger(Trigger::Fire(button.r, "Click"));
     frames(&mut host, &mut doc, 1);
@@ -335,11 +449,24 @@ fn errors_are_attributed_and_reported() {
     h.load(source("Err", "local x = nil\nprint(x.y)")).unwrap();
     frames(&mut h, &mut doc, 1);
     let out = lines(&mut h);
-    assert!(has(&out, "user_Err.rbxmx.Main:2: attempt to index nil with 'y'"), "{out:#?}");
-    assert!(out.iter().any(|l| l.ends_with("Script 'user_Err.rbxmx.Main', Line 2")), "{out:#?}");
+    assert!(
+        has(&out, "user_Err.rbxmx.Main:2: attempt to index nil with 'y'"),
+        "{out:#?}"
+    );
+    assert!(
+        out.iter()
+            .any(|l| l.ends_with("Script 'user_Err.rbxmx.Main', Line 2")),
+        "{out:#?}"
+    );
     let info = &h.loaded()[0];
-    assert_eq!(info.errors, vec!["user_Err.rbxmx.Main:2: attempt to index nil with 'y'".to_string()]);
-    assert!(h.result_json()[0]["errors"][0].as_str().unwrap().contains("attempt to index nil"));
+    assert_eq!(
+        info.errors,
+        vec!["user_Err.rbxmx.Main:2: attempt to index nil with 'y'".to_string()]
+    );
+    assert!(h.result_json()[0]["errors"][0]
+        .as_str()
+        .unwrap()
+        .contains("attempt to index nil"));
 }
 
 #[test]
@@ -364,7 +491,10 @@ fn unload_fires_unloading_then_stops_everything() {
     frames(&mut h, &mut doc, 1);
     let out = lines(&mut h);
     assert!(has(&out, "unloading nil true"), "{out:#?}");
-    assert!(!has(&out, "destroying"), "Studio fires no Destroying on unload: {out:#?}");
+    assert!(
+        !has(&out, "destroying"),
+        "Studio fires no Destroying on unload: {out:#?}"
+    );
     assert!(h.loaded().is_empty());
 }
 
@@ -395,12 +525,22 @@ fn unload_stops_threads_waiting_inside_modules() {
         "#,
         vec![module],
     );
-    let id = h.load(PluginSource::Tree { name: "user_ModWait.rbxmx".into(), asset_id: None, dom }).unwrap();
+    let id = h
+        .load(PluginSource::Tree {
+            name: "user_ModWait.rbxmx".into(),
+            asset_id: None,
+            dom,
+        })
+        .unwrap();
     frames(&mut h, &mut doc, 3);
     h.unload(id);
     frames(&mut h, &mut doc, 40);
     let out = lines(&mut h);
-    assert!(!out.iter().any(|l| l.contains("resumed") || l.contains("not loaded")), "{out:#?}");
+    assert!(
+        !out.iter()
+            .any(|l| l.contains("resumed") || l.contains("not loaded")),
+        "{out:#?}"
+    );
     assert!(h.loaded().is_empty());
 }
 
@@ -428,15 +568,25 @@ fn settings_round_trip_and_share_between_local_plugins() {
     ))
     .unwrap();
     frames(&mut h, &mut doc, 1);
-    h.load(source("GetB", "print('getB', plugin:GetSetting('st_n'))")).unwrap();
+    h.load(source("GetB", "print('getB', plugin:GetSetting('st_n'))"))
+        .unwrap();
     frames(&mut h, &mut doc, 1);
     let out = lines(&mut h);
-    assert!(has(&out, "getA 5 x 1, 2, 3 Grass Instance 2 7 nil nil"), "{out:#?}");
-    assert!(has(&out, "argerr false Argument 1 missing or nil"), "{out:#?}");
+    assert!(
+        has(&out, "getA 5 x 1, 2, 3 Grass Instance 2 7 nil nil"),
+        "{out:#?}"
+    );
+    assert!(
+        has(&out, "argerr false Argument 1 missing or nil"),
+        "{out:#?}"
+    );
     assert!(has(&out, "getB 5"), "{out:#?}");
     let file = settings::file("0");
     let text = std::fs::read_to_string(&file).unwrap();
-    assert!(text.starts_with("{ ") && text.contains("\"st_v\":\"1, 2, 3\""), "{text}");
+    assert!(
+        text.starts_with("{ ") && text.contains("\"st_v\":\"1, 2, 3\""),
+        "{text}"
+    );
 }
 
 #[test]
@@ -470,20 +620,46 @@ fn toolbar_button_and_action_fire_from_the_harness() {
     h.trigger(Trigger::parse("plugin-action:act").unwrap());
     frames(&mut h, &mut doc, 1);
     let out = lines(&mut h);
-    assert!(has(&out, "objs PluginToolbar Instance nil PluginToolbarButton true"), "{out:#?}");
+    assert!(
+        has(
+            &out,
+            "objs PluginToolbar Instance nil PluginToolbarButton true"
+        ),
+        "{out:#?}"
+    );
     assert!(has(&out, "action user_Ui.rbxmx_act Instance"), "{out:#?}");
-    assert!(has(&out, "argerr false Argument 3 missing or nil"), "{out:#?}");
-    assert!(has(&out, "dup false This plugin cannot create more than one PluginAction with id: \"act\""), "{out:#?}");
-    assert!(has(&out, "mouse PluginMouse Instance -1 -1 true"), "{out:#?}");
+    assert!(
+        has(&out, "argerr false Argument 3 missing or nil"),
+        "{out:#?}"
+    );
+    assert!(
+        has(
+            &out,
+            "dup false This plugin cannot create more than one PluginAction with id: \"act\""
+        ),
+        "{out:#?}"
+    );
+    assert!(
+        has(&out, "mouse PluginMouse Instance -1 -1 true"),
+        "{out:#?}"
+    );
     assert!(
         has(&out, "info InitialDockState:Float InitialEnabled:1 InitialEnabledShouldOverrideRestore:0 FloatingXSize:300 FloatingYSize:200 MinWidth:100 MinHeight:80 false 'FloatingXSize' is not a valid member of DockWidgetPluginGuiInfo"),
         "{out:#?}"
     );
-    assert!(has(&out, "widget DockWidgetPluginGui PluginGui  true PluginGuiService"), "{out:#?}");
+    assert!(
+        has(
+            &out,
+            "widget DockWidgetPluginGui PluginGui  true PluginGuiService"
+        ),
+        "{out:#?}"
+    );
     assert!(has(&out, "click"), "{out:#?}");
     assert!(has(&out, "triggered"), "{out:#?}");
     let kinds: Vec<_> = h.ui_items().into_iter().map(|u| u.kind).collect();
-    assert!(kinds.iter().any(|k| matches!(k, UiKind::Button { id, .. } if id == "Go")));
+    assert!(kinds
+        .iter()
+        .any(|k| matches!(k, UiKind::Button { id, .. } if id == "Go")));
     assert!(kinds.iter().any(|k| matches!(k, UiKind::DockWidget { id, info } if id == "W" && info.initial_dock_state == "Float")));
     // The widget's service isn't saved with the place.
     let bytes = doc.encode_all(true).unwrap();
@@ -514,9 +690,19 @@ fn selection_changes_announce_after_the_caller_yields() {
     frames(&mut h, &mut doc, 1);
     let out = lines(&mut h);
     assert!(has(&out, "right after 0 2"), "{out:#?}");
-    assert_eq!(out.iter().filter(|l| l.starts_with("changed")).count(), 2, "{out:#?}");
-    assert!(has(&out, "err1 false Unable to cast value to Object"), "{out:#?}");
-    assert!(has(&out, "err2 false Expected table argument, got userdata"), "{out:#?}");
+    assert_eq!(
+        out.iter().filter(|l| l.starts_with("changed")).count(),
+        2,
+        "{out:#?}"
+    );
+    assert!(
+        has(&out, "err1 false Unable to cast value to Object"),
+        "{out:#?}"
+    );
+    assert!(
+        has(&out, "err2 false Expected table argument, got userdata"),
+        "{out:#?}"
+    );
     assert_eq!(doc.selection.len(), 2);
     // The editor selects: one SelectionChanged next frame.
     doc.selection = vec![a];
@@ -630,7 +816,10 @@ fn plugin_debug_service_is_available_to_plugin_identity() {
     ))
     .unwrap();
     frames(&mut host, &mut doc, 1);
-    assert!(has(&lines(&mut host), "plugin debug service PluginDebugService true true"));
+    assert!(has(
+        &lines(&mut host),
+        "plugin debug service PluginDebugService true true"
+    ));
 }
 
 #[test]
@@ -638,12 +827,25 @@ fn new_document_reloads_plugins() {
     temp_data();
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
-    h.load(source("Again", "print('loaded in', game.Name ~= nil)")).unwrap();
+    h.load(source("Again", "print('loaded in', game.Name ~= nil)"))
+        .unwrap();
     frames(&mut h, &mut doc, 1);
-    assert_eq!(lines(&mut h).iter().filter(|l| l.starts_with("loaded in")).count(), 1);
+    assert_eq!(
+        lines(&mut h)
+            .iter()
+            .filter(|l| l.starts_with("loaded in"))
+            .count(),
+        1
+    );
     let mut other = Document::new_place();
     frames(&mut h, &mut other, 1);
-    assert_eq!(lines(&mut h).iter().filter(|l| l.starts_with("loaded in")).count(), 1);
+    assert_eq!(
+        lines(&mut h)
+            .iter()
+            .filter(|l| l.starts_with("loaded in"))
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -676,19 +878,35 @@ fn opening_a_place_starts_eager_builtins_once() {
 
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
-    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| { r.unwrap(); });
+    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| {
+        r.unwrap();
+    });
     frames(&mut h, &mut doc, 2);
     let out = lines(&mut h);
-    assert_eq!(out.iter().filter(|l| l.as_str() == "started").count(), 1, "{out:#?}");
+    assert_eq!(
+        out.iter().filter(|l| l.as_str() == "started").count(),
+        1,
+        "{out:#?}"
+    );
 
     // The place switch: the editor's on-place-opened swaps the built-ins.
     let mut other = Document::new_place();
     h.specs.retain(|s| !s.source.is_builtin());
-    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| { r.unwrap(); });
+    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| {
+        r.unwrap();
+    });
     frames(&mut h, &mut other, 2);
     let out = lines(&mut h);
-    assert_eq!(out.iter().filter(|l| l.as_str() == "started").count(), 1, "{out:#?}");
-    assert!(out.iter().all(|l| !l.contains("Cannot create more than one button")), "{out:#?}");
+    assert_eq!(
+        out.iter().filter(|l| l.as_str() == "started").count(),
+        1,
+        "{out:#?}"
+    );
+    assert!(
+        out.iter()
+            .all(|l| !l.contains("Cannot create more than one button")),
+        "{out:#?}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -709,7 +927,11 @@ fn play_copies_run_with_play_values() {
     rt.dispatch();
     h.unload_from_play(&rt);
     let w = rt.leave();
-    let out: Vec<String> = w.output.iter().map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()).collect();
+    let out: Vec<String> = w
+        .output
+        .iter()
+        .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string())
+        .collect();
     assert!(has(&out, "dm false true true false"), "{out:#?}");
     assert!(has(&out, "id 5"), "{out:#?}");
 }
@@ -719,13 +941,38 @@ fn plugins_folder_order() {
     let dir = std::env::temp_dir().join(format!("rustudio-plugin-order-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("Sub/Deeper")).unwrap();
-    for f in ["Zz.lua", "Aa.lua", "b.LUA", "Ab.rbxmx", "Zy.rbxmx", "M.rbxm", "skip.luau", "x.txt", "Sub/In.lua", "Sub/Deeper/D.lua", "Sub/no.rbxmx"] {
+    for f in [
+        "Zz.lua",
+        "Aa.lua",
+        "b.LUA",
+        "Ab.rbxmx",
+        "Zy.rbxmx",
+        "M.rbxm",
+        "skip.luau",
+        "x.txt",
+        "Sub/In.lua",
+        "Sub/Deeper/D.lua",
+        "Sub/no.rbxmx",
+    ] {
         std::fs::write(dir.join(f), "").unwrap();
     }
-    let names: Vec<String> = source::dir_order(&dir).unwrap().iter().map(|s| s.plugin_name()).collect();
+    let names: Vec<String> = source::dir_order(&dir)
+        .unwrap()
+        .iter()
+        .map(|s| s.plugin_name())
+        .collect();
     assert_eq!(
         names,
-        ["user_Aa.lua", "user_b.LUA", "user_Sub/Deeper/D.lua", "user_Sub/In.lua", "user_Zz.lua", "user_Ab.rbxmx", "user_Zy.rbxmx", "user_M.rbxm"]
+        [
+            "user_Aa.lua",
+            "user_b.LUA",
+            "user_Sub/Deeper/D.lua",
+            "user_Sub/In.lua",
+            "user_Zz.lua",
+            "user_Ab.rbxmx",
+            "user_Zy.rbxmx",
+            "user_M.rbxm"
+        ]
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -787,7 +1034,13 @@ fn input_object_changed_and_property_signals_fire_once_per_write() {
     .unwrap();
     frames(&mut h, &mut doc, 2);
     let out = lines(&mut h);
-    assert!(has(&out, "io 1 UserInputState,Position false Nope is not a valid property name."), "{out:#?}");
+    assert!(
+        has(
+            &out,
+            "io 1 UserInputState,Position false Nope is not a valid property name."
+        ),
+        "{out:#?}"
+    );
 }
 
 #[test]
@@ -798,8 +1051,11 @@ fn command_identity_gets_plugin_manager_interface() {
     rt.enter(World::new(Document::new_place(), RunMode::Run));
     rt.bind_globals().unwrap();
     let class = with_main_identity(&rt.lua, COMMAND, || {
-        rt.lua.load("return PluginManager().ClassName").eval::<String>()
-    }).unwrap();
+        rt.lua
+            .load("return PluginManager().ClassName")
+            .eval::<String>()
+    })
+    .unwrap();
     assert_eq!(class, "PluginManagerInterface");
 }
 
@@ -839,15 +1095,23 @@ fn builtin_plugin_runs_at_identity_6_with_roblox_script_capabilities() {
 
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
-    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| { r.unwrap(); });
+    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| {
+        r.unwrap();
+    });
     frames(&mut h, &mut doc, 4);
     let out = lines(&mut h);
     assert!(has(&out, "bi 6"), "{out:#?}");
     assert!(has(&out, "name builtin_SampleTool.rbxm"), "{out:#?}");
     assert!(has(&out, "dm Edit true"), "{out:#?}");
-    assert!(has(&out, "mdi MultipleDocumentInterfaceInstance Edit"), "{out:#?}");
+    assert!(
+        has(&out, "mdi MultipleDocumentInterfaceInstance Edit"),
+        "{out:#?}"
+    );
     assert!(has(&out, "flag true true"), "{out:#?}");
-    assert!(has(&out, "widget_parent RobloxPluginGuiService"), "{out:#?}");
+    assert!(
+        has(&out, "widget_parent RobloxPluginGuiService"),
+        "{out:#?}"
+    );
     // Built-in widget under RobloxPluginGuiService must not dirty the place.
     assert!(!doc.dirty());
     let _ = std::fs::remove_dir_all(&dir);
@@ -1029,14 +1293,19 @@ fn builtin_plugin_round2_apis_and_security_gates() {
     {
         let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 255, 255, 255]));
         image::DynamicImage::ImageRgba8(img)
-            .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png_bytes),
+                image::ImageFormat::Png,
+            )
             .unwrap();
     }
     rustudio_core::assets::register_generated("rbxtemp://987654321", png_bytes);
 
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
-    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| { r.unwrap(); });
+    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| {
+        r.unwrap();
+    });
     // User plugin (identity 5) must NOT see StudioPublishService, ProcessAssetInsertionDrag, or HttpService:RequestInternal.
     h.load(source(
         "UserGate",
@@ -1130,12 +1399,17 @@ fn deferred_builtin_plugins_load_on_first_use() {
 
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
-    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| { r.unwrap(); });
+    h.load_builtin_dir(&dir, None).into_iter().for_each(|r| {
+        r.unwrap();
+    });
 
     // Nothing runs yet; ribbon model already exposes deferred buttons & actions.
     frames(&mut h, &mut doc, 3);
     let out = lines(&mut h);
-    assert!(out.is_empty(), "deferred plugins must not run at startup: {out:#?}");
+    assert!(
+        out.is_empty(),
+        "deferred plugins must not run at startup: {out:#?}"
+    );
     assert!(h.loaded().iter().all(|p| !p.running));
     let model = h.ui_model_for_edit(&doc);
     let tag_btn = model
@@ -1171,7 +1445,10 @@ fn deferred_builtin_plugins_load_on_first_use() {
     frames(&mut h, &mut doc, 5);
     let out = lines(&mut h);
     assert!(has(&out, "tb_loaded"), "{out:#?}");
-    assert!(!out.iter().any(|l| l.starts_with("tb_clicked")), "must not toggle off InitialEnabled widget: {out:#?}");
+    assert!(
+        !out.iter().any(|l| l.starts_with("tb_clicked")),
+        "must not toggle off InitialEnabled widget: {out:#?}"
+    );
 
     // Triggering PathEditor's deferred action materializes it and fires Triggered.
     h.trigger(Trigger::Fire(path_act, "Triggered"));
@@ -1182,7 +1459,9 @@ fn deferred_builtin_plugins_load_on_first_use() {
 
     // Selecting a PointLight automatically wakes LightGuides.
     let ws = doc.workspace().unwrap();
-    let light = doc.dom.insert(ws, InstanceBuilder::new("PointLight").with_name("L"));
+    let light = doc
+        .dom
+        .insert(ws, InstanceBuilder::new("PointLight").with_name("L"));
     doc.selection = vec![light];
     frames(&mut h, &mut doc, 3);
     let out = lines(&mut h);
@@ -1256,9 +1535,17 @@ fn builtin_tool_selector_registers_one_of_each_and_never_materializes_unchosen()
         frames(&mut h, &mut doc, 3);
         assert!(h.loaded().is_empty());
         assert!(lines(&mut h).is_empty());
-        assert!(crate::app::default_dock_for(choices).find_tab(&crate::app::Tab::Toolbox).is_some());
-        assert_eq!(ui_ribbon::promoted_builtin_tool("builtin_Toolbox.rbxm", choices), None);
-        assert_eq!(ui_ribbon::promoted_builtin_tool("builtin_MaterialPicker.rbxm", choices), None);
+        assert!(crate::app::default_dock_for(choices)
+            .find_tab(&crate::app::Tab::Toolbox)
+            .is_some());
+        assert_eq!(
+            ui_ribbon::promoted_builtin_tool("builtin_Toolbox.rbxm", choices),
+            None
+        );
+        assert_eq!(
+            ui_ribbon::promoted_builtin_tool("builtin_MaterialPicker.rbxm", choices),
+            None
+        );
     }
 
     // 2) Built-in plugins ON, default (all rustudio): only non-duplicated TagEditor registers.
@@ -1266,7 +1553,10 @@ fn builtin_tool_selector_registers_one_of_each_and_never_materializes_unchosen()
     {
         let mut doc = Document::new_place();
         let mut h = PluginHost::default();
-        let choices = BuiltinToolChoices { plugins_enabled: true, ..Default::default() };
+        let choices = BuiltinToolChoices {
+            plugins_enabled: true,
+            ..Default::default()
+        };
         h.load_builtin_dir_with_choices(&dir, None, choices);
         assert_eq!(names(&h), vec!["builtin_TagEditor.rbxm"]);
         let model = h.ui_model_for_edit(&doc);
@@ -1285,28 +1575,56 @@ fn builtin_tool_selector_registers_one_of_each_and_never_materializes_unchosen()
             "RigGenerator",
             "MaterialPicker",
         ] {
-            assert!(h.wake_plugin_by_name(stem).is_none(), "unchosen {stem} must not exist");
+            assert!(
+                h.wake_plugin_by_name(stem).is_none(),
+                "unchosen {stem} must not exist"
+            );
         }
-        h.trigger(Trigger::Button("luaToolboxToolbar".into(), "luaToolboxButton".into()));
-        h.trigger(Trigger::Button("TerrainEditorLuaToolbarName".into(), "Editor".into()));
+        h.trigger(Trigger::Button(
+            "luaToolboxToolbar".into(),
+            "luaToolboxButton".into(),
+        ));
+        h.trigger(Trigger::Button(
+            "TerrainEditorLuaToolbarName".into(),
+            "Editor".into(),
+        ));
         h.trigger(Trigger::Button("Home".into(), "Select".into()));
-        h.trigger(Trigger::Button("ViewSelector".into(), "ViewSelector".into()));
-        h.trigger(Trigger::Button("Rig Generator".into(), "Generate Rig".into()));
+        h.trigger(Trigger::Button(
+            "ViewSelector".into(),
+            "ViewSelector".into(),
+        ));
+        h.trigger(Trigger::Button(
+            "Rig Generator".into(),
+            "Generate Rig".into(),
+        ));
         h.trigger(Trigger::Button("Edit".into(), "MaterialPicker".into()));
         frames(&mut h, &mut doc, 4);
         let out = lines(&mut h);
-        assert!(!out.iter().any(|l| l.starts_with("loaded:")), "unchosen plugins must never materialize: {out:#?}");
+        assert!(
+            !out.iter().any(|l| l.starts_with("loaded:")),
+            "unchosen plugins must never materialize: {out:#?}"
+        );
         assert!(h.loaded().iter().all(|p| !p.running));
-        assert!(crate::app::default_dock_for(choices).find_tab(&crate::app::Tab::Toolbox).is_some());
+        assert!(crate::app::default_dock_for(choices)
+            .find_tab(&crate::app::Tab::Toolbox)
+            .is_some());
     }
 
     // 3) Each duplicated tool set to Roblox's registers only its plugin(s), promotes them out
     //    of the Plugins tab, and keeps every other duplicated plugin absent.
     let cases: &[(BuiltinTool, &[&str], &[&str])] = &[
-        (BuiltinTool::Toolbox, &["builtin_TagEditor.rbxm", "builtin_Toolbox.rbxm"], &["builtin_Toolbox.rbxm"]),
+        (
+            BuiltinTool::Toolbox,
+            &["builtin_TagEditor.rbxm", "builtin_Toolbox.rbxm"],
+            &["builtin_Toolbox.rbxm"],
+        ),
         (
             BuiltinTool::TerrainEditor,
-            &["builtin_TagEditor.rbxm", "builtin_TerrainEditor.rbxm", "builtin_TerrainPaletteEditor.rbxm"],
+            &[
+                "builtin_TagEditor.rbxm",
+                "builtin_TerrainEditor.rbxm",
+                "builtin_TerrainPaletteEditor.rbxm",
+            ],
             &["builtin_TerrainEditor.rbxm"],
         ),
         (
@@ -1325,8 +1643,16 @@ fn builtin_tool_selector_registers_one_of_each_and_never_materializes_unchosen()
                 "builtin_SelectDragger.rbxm",
             ],
         ),
-        (BuiltinTool::ViewSelector, &["builtin_TagEditor.rbxm", "builtin_ViewSelector.rbxm"], &["builtin_ViewSelector.rbxm"]),
-        (BuiltinTool::RigBuilder, &["builtin_RigGenerator.rbxm", "builtin_TagEditor.rbxm"], &["builtin_RigGenerator.rbxm"]),
+        (
+            BuiltinTool::ViewSelector,
+            &["builtin_TagEditor.rbxm", "builtin_ViewSelector.rbxm"],
+            &["builtin_ViewSelector.rbxm"],
+        ),
+        (
+            BuiltinTool::RigBuilder,
+            &["builtin_RigGenerator.rbxm", "builtin_TagEditor.rbxm"],
+            &["builtin_RigGenerator.rbxm"],
+        ),
         (
             BuiltinTool::MaterialPicker,
             &["builtin_MaterialPicker.rbxm", "builtin_TagEditor.rbxm"],
@@ -1335,7 +1661,10 @@ fn builtin_tool_selector_registers_one_of_each_and_never_materializes_unchosen()
     ];
 
     for &(tool, expected_loaded, expected_promoted) in cases {
-        let mut choices = BuiltinToolChoices { plugins_enabled: true, ..Default::default() };
+        let mut choices = BuiltinToolChoices {
+            plugins_enabled: true,
+            ..Default::default()
+        };
         match tool {
             BuiltinTool::Toolbox => choices.toolbox = ToolImpl::Roblox,
             BuiltinTool::TerrainEditor => choices.terrain_editor = ToolImpl::Roblox,
@@ -1365,16 +1694,24 @@ fn builtin_tool_selector_registers_one_of_each_and_never_materializes_unchosen()
             .map(|g| g.plugin_name.as_str())
             .collect();
         promoted.sort();
-        assert!(plugins_tab.is_empty(), "Plugins tab must hide all built-ins for {tool:?}: {plugins_tab:?}");
+        assert!(
+            plugins_tab.is_empty(),
+            "Plugins tab must hide all built-ins for {tool:?}: {plugins_tab:?}"
+        );
         assert_eq!(promoted, expected_promoted, "promoted groups for {tool:?}");
 
         // Native Toolbox tab is omitted from default dock only when Toolbox is Roblox's.
-        let has_native_tb = crate::app::default_dock_for(choices).find_tab(&crate::app::Tab::Toolbox).is_some();
+        let has_native_tb = crate::app::default_dock_for(choices)
+            .find_tab(&crate::app::Tab::Toolbox)
+            .is_some();
         assert_eq!(has_native_tb, tool != BuiltinTool::Toolbox);
 
         // Unchosen plugins still stay absent and unmaterialized after ticking.
         frames(&mut h, &mut doc, 2);
-        assert!(lines(&mut h).is_empty(), "deferred plugins stay unmaterialized until used");
+        assert!(
+            lines(&mut h).is_empty(),
+            "deferred plugins stay unmaterialized until used"
+        );
     }
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -1405,11 +1742,20 @@ fn builtin_plugins_stay_off_plugins_tab_and_have_studio_icons() {
                     g.name,
                     b.id
                 );
-                icon_uris.push((plugin_name.clone(), g.name.clone(), b.id.clone(), b.icon.clone()));
+                icon_uris.push((
+                    plugin_name.clone(),
+                    g.name.clone(),
+                    b.id.clone(),
+                    b.icon.clone(),
+                ));
             }
         }
     }
-    assert!(icon_uris.len() >= 45, "expected all 46 built-in toolbar buttons, got {}", icon_uris.len());
+    assert!(
+        icon_uris.len() >= 45,
+        "expected all 46 built-in toolbar buttons, got {}",
+        icon_uris.len()
+    );
 
     // User / cloud plugins stay on the Plugins tab; built-ins never do.
     assert!(!ui_ribbon::is_builtin_plugin_group("user_MyPlugin.lua"));
@@ -1430,7 +1776,10 @@ fn builtin_plugins_stay_off_plugins_tab_and_have_studio_icons() {
                 missing.push(format!("{p} {tb}/{id} -> {uri}"));
             }
         }
-        assert!(missing.is_empty(), "unresolved built-in icons: {missing:#?}");
+        assert!(
+            missing.is_empty(),
+            "unresolved built-in icons: {missing:#?}"
+        );
     }
 }
 
@@ -1491,8 +1840,11 @@ fn edit_sound_preview_syncs_dom_properties_and_edit_vm() {
 
     // Studio 0.748 parity: setting Playing=true in Edit updates flags without
     // starting audible audio or advancing TimePosition.
-    game.doc
-        .set_props("Set Playing", vec![(s, ustr("Playing"), Variant::Bool(true))], None);
+    game.doc.set_props(
+        "Set Playing",
+        vec![(s, ustr("Playing"), Variant::Bool(true))],
+        None,
+    );
     tick(&mut game, &mut host);
     std::thread::sleep(Duration::from_millis(60));
     tick(&mut game, &mut host);
@@ -1510,8 +1862,11 @@ fn edit_sound_preview_syncs_dom_properties_and_edit_vm() {
 
     // Properties panel Preview plays audibly and advances preview_state while
     // remaining completely invisible to Sound properties and Edit Luau.
-    game.doc
-        .set_props("Clear Playing", vec![(s, ustr("Playing"), Variant::Bool(false))], None);
+    game.doc.set_props(
+        "Clear Playing",
+        vec![(s, ustr("Playing"), Variant::Bool(false))],
+        None,
+    );
     game.doc.selection = vec![s];
     game.edit_audio_preview_toggle(s);
     std::thread::sleep(Duration::from_millis(80));
@@ -1552,7 +1907,10 @@ fn sound_and_audio_player_props_layout_matches_studio() {
         });
     if let Some(rows) = sound_asset {
         assert!(rows.contains(&"AudioContent".to_string()), "got {rows:?}");
-        assert!(!rows.contains(&"SoundId".to_string()), "SoundId should be hidden: {rows:?}");
+        assert!(
+            !rows.contains(&"SoundId".to_string()),
+            "SoundId should be hidden: {rows:?}"
+        );
         assert!(rows.contains(&"IsLoaded".to_string()), "got {rows:?}");
         assert!(rows.contains(&"TimeLength".to_string()), "got {rows:?}");
     }
@@ -1570,7 +1928,10 @@ fn sound_and_audio_player_props_layout_matches_studio() {
         });
     if let Some(rows) = ap_asset {
         assert!(rows.contains(&"AudioContent".to_string()), "got {rows:?}");
-        assert!(!rows.contains(&"Asset".to_string()), "Asset should be hidden: {rows:?}");
+        assert!(
+            !rows.contains(&"Asset".to_string()),
+            "Asset should be hidden: {rows:?}"
+        );
         assert!(rows.contains(&"IsReady".to_string()), "got {rows:?}");
         assert!(rows.contains(&"TimeLength".to_string()), "got {rows:?}");
     }
@@ -1590,10 +1951,18 @@ fn native_plugin_suite_register_toggle_swap_and_unload() {
     let choices = BuiltinToolChoices::default();
     host.sync_native_builtins(choices, None);
     assert!(host.native().is_loaded(PLUGIN_ID));
-    assert!(host.edit_lua().is_none(), "native plugins must not boot the Luau VM");
-    assert!(host.native_plugin::<AnimationEditorPlugin>(PLUGIN_ID).is_some());
+    assert!(
+        host.edit_lua().is_none(),
+        "native plugins must not boot the Luau VM"
+    );
+    assert!(host
+        .native_plugin::<AnimationEditorPlugin>(PLUGIN_ID)
+        .is_some());
     assert!(host.native().find_by_capability(CAPABILITY).is_some());
-    assert!(host.loaded().iter().any(|p| p.name == PLUGIN_ID && p.running));
+    assert!(host
+        .loaded()
+        .iter()
+        .any(|p| p.name == PLUGIN_ID && p.running));
 
     // Toggle widget open / close cleanly.
     assert_eq!(host.native_mut().toggle_widget(PLUGIN_ID), Some(true));
@@ -1664,7 +2033,8 @@ tb:CreateButton("open", "Open", "")
 
     let out = lines(&mut host);
     assert!(
-        out.iter().any(|l| l.contains("BUNDLED_OK:helper:vide-test-1:rustudio_QuickTool")),
+        out.iter()
+            .any(|l| l.contains("BUNDLED_OK:helper:vide-test-1:rustudio_QuickTool")),
         "unexpected output: {out:?}"
     );
     assert!(ui_ribbon::is_builtin_plugin_group("rustudio_QuickTool"));
@@ -1685,7 +2055,11 @@ fn bundled_vide_and_studio_theme_run_reactively_in_plugin_host() {
         .join("plugins")
         .join("_packages");
     std::fs::copy(repo_pkgs.join("Vide.luau"), pkgs.join("Vide.luau")).unwrap();
-    std::fs::copy(repo_pkgs.join("StudioTheme.luau"), pkgs.join("StudioTheme.luau")).unwrap();
+    std::fs::copy(
+        repo_pkgs.join("StudioTheme.luau"),
+        pkgs.join("StudioTheme.luau"),
+    )
+    .unwrap();
 
     std::fs::write(
         plug.join("init.server.luau"),
@@ -1753,7 +2127,8 @@ print(string.format(
     let out = lines(&mut host);
     assert!(
         out.iter()
-            .any(|l| l.contains("VIDE_OK:n=0,2n=0|n=3,2n=6|badge=true->false|bg=true|unmounted=true")),
+            .any(|l| l
+                .contains("VIDE_OK:n=0,2n=0|n=3,2n=6|badge=true->false|bg=true|unmounted=true")),
         "unexpected Vide output: {out:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -1764,7 +2139,8 @@ fn suite_disable_persists_and_survives_sync_builtin_choices() {
     use crate::anim_editor::host::PLUGIN_ID;
     use rustudio_core::rustudio_settings::BuiltinToolChoices;
 
-    let prefs_path = std::env::temp_dir().join(format!("rustudio_suite_prefs_{}.json", std::process::id()));
+    let prefs_path =
+        std::env::temp_dir().join(format!("rustudio_suite_prefs_{}.json", std::process::id()));
     let _ = std::fs::remove_file(&prefs_path);
 
     let mut host = PluginHost::default();
@@ -1815,7 +2191,11 @@ fn all_nine_rust_builtin_suite_plugins_register_toggle_and_coordinate_with_choic
         builtin_suite::UI_EDITOR_ID,
     ];
     let registered: Vec<&str> = host.native().registered().map(|m| m.id).collect();
-    assert_eq!(registered.len(), expected.len(), "expected all 11 native Rust suite plugins");
+    assert_eq!(
+        registered.len(),
+        expected.len(),
+        "expected all 11 native Rust suite plugins"
+    );
     for id in expected {
         assert!(host.native().has_factory(id), "missing factory for {id}");
     }
@@ -1824,17 +2204,26 @@ fn all_nine_rust_builtin_suite_plugins_register_toggle_and_coordinate_with_choic
     host.sync_native_builtins(BuiltinToolChoices::default(), None);
     assert!(host.edit_lua().is_none());
     for id in expected {
-        assert!(host.native().is_loaded(id), "{id} should be loaded by default");
+        assert!(
+            host.native().is_loaded(id),
+            "{id} should be loaded by default"
+        );
     }
 
     // Disabling each plugin via suite toggle unloads only that plugin.
     for id in builtin_suite::ALL_IDS {
         host.native_mut().set_suite_enabled_pref(id, false);
         host.sync_native_builtins(BuiltinToolChoices::default(), None);
-        assert!(!host.native().is_loaded(id), "{id} should unload when disabled");
+        assert!(
+            !host.native().is_loaded(id),
+            "{id} should unload when disabled"
+        );
         host.native_mut().set_suite_enabled_pref(id, true);
         host.sync_native_builtins(BuiltinToolChoices::default(), None);
-        assert!(host.native().is_loaded(id), "{id} should reload when re-enabled");
+        assert!(
+            host.native().is_loaded(id),
+            "{id} should reload when re-enabled"
+        );
     }
 
     // Switching all Roblox-backed BuiltinTools to Roblox unloads the 8
@@ -1861,7 +2250,10 @@ fn all_nine_rust_builtin_suite_plugins_register_toggle_and_coordinate_with_choic
         builtin_suite::DRAGGERS_ID,
         builtin_suite::UI_EDITOR_ID,
     ] {
-        assert!(!host.native().is_loaded(id), "{id} should unload when switched to Roblox");
+        assert!(
+            !host.native().is_loaded(id),
+            "{id} should unload when switched to Roblox"
+        );
     }
     assert!(host.native().is_loaded(crate::command_bar::PLUGIN_ID));
     assert!(host.native().is_loaded(builtin_suite::ASSET_MANAGER_ID));
@@ -1874,7 +2266,10 @@ fn bundled_vide_tag_editor_mounts_reacts_and_unmounts_cleanly() {
 
     let suite_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("plugins");
     assert!(
-        suite_dir.join("TagEditor").join("init.server.luau").is_file(),
+        suite_dir
+            .join("TagEditor")
+            .join("init.server.luau")
+            .is_file(),
         "expected shipped TagEditor Vide plugin in {}",
         suite_dir.display()
     );
@@ -1886,13 +2281,19 @@ fn bundled_vide_tag_editor_mounts_reacts_and_unmounts_cleanly() {
         ws,
         InstanceBuilder::new("Part")
             .with_name("TaggedBlock")
-            .with_property("Tags", Variant::Tags(vec!["Interactable".into(), "SpawnZone".into()].into())),
+            .with_property(
+                "Tags",
+                Variant::Tags(vec!["Interactable".into(), "SpawnZone".into()].into()),
+            ),
     );
     doc.selection = vec![part];
 
     let mut host = PluginHost::default();
     let results = host.load_bundled_dir(&suite_dir);
-    assert!(!results.is_empty(), "expected at least TagEditor bundled plugin");
+    assert!(
+        !results.is_empty(),
+        "expected at least TagEditor bundled plugin"
+    );
     for r in &results {
         assert!(r.is_ok(), "bundled plugin failed to load: {r:?}");
     }
@@ -1905,7 +2306,11 @@ fn bundled_vide_tag_editor_mounts_reacts_and_unmounts_cleanly() {
         .find(|p| p.name == "rustudio_TagEditor")
         .expect("rustudio_TagEditor should be loaded");
     assert!(te.running, "TagEditor should be running");
-    assert!(te.errors.is_empty(), "TagEditor had startup errors: {:?}", te.errors);
+    assert!(
+        te.errors.is_empty(),
+        "TagEditor had startup errors: {:?}",
+        te.errors
+    );
 
     // Toolbar button exists and is initially inactive; widget starts closed & unmounted (0 children).
     let model = host.ui_model_for_edit(&doc);
@@ -1945,13 +2350,23 @@ fn bundled_vide_tag_editor_mounts_reacts_and_unmounts_cleanly() {
         .get_by_ref(widget_ref)
         .and_then(|w| w.children().first().copied())
         .expect("mounted TagEditorRoot Frame");
-    assert_eq!(doc.dom.get_by_ref(root).map(|i| i.name.as_str()), Some("TagEditorRoot"));
+    assert_eq!(
+        doc.dom.get_by_ref(root).map(|i| i.name.as_str()),
+        Some("TagEditorRoot")
+    );
 
-    let tag_list = doc.find_named(root, "TagList").expect("TagList ScrollingFrame");
-    let row_interactable = doc.find_named(tag_list, "Row_Interactable")
+    let tag_list = doc
+        .find_named(root, "TagList")
+        .expect("TagList ScrollingFrame");
+    let row_interactable = doc
+        .find_named(tag_list, "Row_Interactable")
         .unwrap_or_else(|| panic!("Row_Interactable missing; logs={:?}", host.take_log()));
-    let row_spawn = doc.find_named(tag_list, "Row_SpawnZone").expect("Row_SpawnZone");
-    let chk = doc.find_named(row_interactable, "Checkbox").expect("Checkbox");
+    let row_spawn = doc
+        .find_named(tag_list, "Row_SpawnZone")
+        .expect("Row_SpawnZone");
+    let chk = doc
+        .find_named(row_interactable, "Checkbox")
+        .expect("Checkbox");
     assert_eq!(
         doc.prop(chk, "Text"),
         Some(Variant::String("✔".into())),
@@ -1971,7 +2386,10 @@ fn bundled_vide_tag_editor_mounts_reacts_and_unmounts_cleanly() {
         doc.prop(part, "Tags"),
     );
     assert_eq!(
-        doc.prop(doc.find_named(row_interactable, "CountBadge").unwrap(), "Text"),
+        doc.prop(
+            doc.find_named(row_interactable, "CountBadge").unwrap(),
+            "Text"
+        ),
         Some(Variant::String("0".into()))
     );
 
@@ -2001,14 +2419,26 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
         InstanceBuilder::new("Part")
             .with_name("PartA")
             .with_property("Size", Variant::Vector3(Vector3::new(4.0, 2.0, 2.0)))
-            .with_property("CFrame", Variant::CFrame(CFrame::new(Vector3::new(0.0, 5.0, 0.0), Matrix3::identity()))),
+            .with_property(
+                "CFrame",
+                Variant::CFrame(CFrame::new(
+                    Vector3::new(0.0, 5.0, 0.0),
+                    Matrix3::identity(),
+                )),
+            ),
     );
     let p2 = doc.dom.insert(
         ws,
         InstanceBuilder::new("Part")
             .with_name("PartB")
             .with_property("Size", Variant::Vector3(Vector3::new(4.0, 2.0, 2.0)))
-            .with_property("CFrame", Variant::CFrame(CFrame::new(Vector3::new(10.0, 5.0, 0.0), Matrix3::identity()))),
+            .with_property(
+                "CFrame",
+                Variant::CFrame(CFrame::new(
+                    Vector3::new(10.0, 5.0, 0.0),
+                    Matrix3::identity(),
+                )),
+            ),
     );
     // One Sound for AudioDiscovery.
     let _snd = doc.dom.insert(
@@ -2021,7 +2451,11 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
 
     let mut host = PluginHost::default();
     let res = host.load_bundled_dir(&suite_dir);
-    assert!(res.len() >= 5, "expected at least 5 Vide suite plugins, got {}", res.len());
+    assert!(
+        res.len() >= 5,
+        "expected at least 5 Vide suite plugins, got {}",
+        res.len()
+    );
     for r in &res {
         assert!(r.is_ok(), "bundled plugin failed to load: {r:?}");
     }
@@ -2040,7 +2474,11 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
             .find(|p| p.name == name)
             .unwrap_or_else(|| panic!("expected {name} to be loaded"));
         assert!(info.running, "{name} should be running");
-        assert!(info.errors.is_empty(), "{name} had startup errors: {:?}", info.errors);
+        assert!(
+            info.errors.is_empty(),
+            "{name} had startup errors: {:?}",
+            info.errors
+        );
     }
 
     let model = host.ui_model_for_edit(&doc);
@@ -2067,7 +2505,10 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     // 1) AlignmentTool: open, click Align (default Center + X) -> both parts move to X = 5.0!
     let align_btn = btn_of("rustudio_AlignmentTool");
     let align_w = widget_of("AlignmentTool");
-    assert_eq!(doc.dom.get_by_ref(align_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(align_w).map(|i| i.children().len()),
+        Some(0)
+    );
     host.trigger(super::Trigger::Fire(align_btn, "Click"));
     frames(&mut host, &mut doc, 4);
     let align_go = doc.find_named(align_w, "AlignButton").expect("AlignButton");
@@ -2081,20 +2522,35 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
         Some(Variant::CFrame(cf)) => cf.position.x,
         other => panic!("unexpected p2 CFrame: {other:?}"),
     };
-    assert!((x1 - 5.0).abs() < 0.01 && (x2 - 5.0).abs() < 0.01, "expected aligned X=5.0, got {x1}, {x2}");
+    assert!(
+        (x1 - 5.0).abs() < 0.01 && (x2 - 5.0).abs() < 0.01,
+        "expected aligned X=5.0, got {x1}, {x2}"
+    );
     host.trigger(super::Trigger::Fire(align_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(align_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(align_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 2) WindControl: open (mounts CoreGui ScreenGui overlay!), verify GlobalWind HUD & unmount cleanly.
     let wind_btn = btn_of("rustudio_WindControl");
-    let core_gui = doc.find_child(doc.dom.root_ref(), "CoreGui").expect("CoreGui");
+    let core_gui = doc
+        .find_child(doc.dom.root_ref(), "CoreGui")
+        .expect("CoreGui");
     assert!(doc.find_named(core_gui, "RustudioWindControlGui").is_none());
     host.trigger(super::Trigger::Fire(wind_btn, "Click"));
     frames(&mut host, &mut doc, 4);
-    let wind_gui = doc.find_named(core_gui, "RustudioWindControlGui").expect("CoreGui WindControl HUD");
-    let val_disp = doc.find_named(wind_gui, "ValueDisplay").expect("ValueDisplay");
-    assert_eq!(doc.prop(val_disp, "Text"), Some(Variant::String("0.0 sps".into())));
+    let wind_gui = doc
+        .find_named(core_gui, "RustudioWindControlGui")
+        .expect("CoreGui WindControl HUD");
+    let val_disp = doc
+        .find_named(wind_gui, "ValueDisplay")
+        .expect("ValueDisplay");
+    assert_eq!(
+        doc.prop(val_disp, "Text"),
+        Some(Variant::String("0.0 sps".into()))
+    );
     host.trigger(super::Trigger::Fire(wind_btn, "Click"));
     frames(&mut host, &mut doc, 2);
     assert!(doc.find_named(core_gui, "RustudioWindControlGui").is_none());
@@ -2104,24 +2560,39 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     let cg_w = widget_of("CollisionGroups");
     host.trigger(super::Trigger::Fire(cg_btn, "Click"));
     frames(&mut host, &mut doc, 4);
-    let sel_def = doc.find_named(cg_w, "SelectGroup_Default").expect("SelectGroup_Default");
+    let sel_def = doc
+        .find_named(cg_w, "SelectGroup_Default")
+        .expect("SelectGroup_Default");
     host.trigger(super::Trigger::Fire(sel_def, "Activated"));
     frames(&mut host, &mut doc, 3);
-    let def_toggle = doc.find_named(cg_w, "Toggle_Default").expect("Toggle_Default");
-    assert_eq!(doc.prop(def_toggle, "Text"), Some(Variant::String("✔".into())));
+    let def_toggle = doc
+        .find_named(cg_w, "Toggle_Default")
+        .expect("Toggle_Default");
+    assert_eq!(
+        doc.prop(def_toggle, "Text"),
+        Some(Variant::String("✔".into()))
+    );
     host.trigger(super::Trigger::Fire(def_toggle, "Activated"));
     frames(&mut host, &mut doc, 3);
-    assert_eq!(doc.prop(def_toggle, "Text"), Some(Variant::String("".into())));
+    assert_eq!(
+        doc.prop(def_toggle, "Text"),
+        Some(Variant::String("".into()))
+    );
     host.trigger(super::Trigger::Fire(cg_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(cg_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(cg_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 4) AudioDiscovery: open, verify WindLoop row renders with its SoundId!
     let ad_btn = btn_of("rustudio_AudioDiscovery");
     let ad_w = widget_of("AudioDiscovery");
     host.trigger(super::Trigger::Fire(ad_btn, "Click"));
     frames(&mut host, &mut doc, 4);
-    let row = doc.find_named(ad_w, "Audio_WindLoop").expect("Audio_WindLoop");
+    let row = doc
+        .find_named(ad_w, "Audio_WindLoop")
+        .expect("Audio_WindLoop");
     let id_lbl = doc.find_named(row, "AssetIdLabel").expect("AssetIdLabel");
     assert_eq!(
         doc.prop(id_lbl, "Text"),
@@ -2129,7 +2600,10 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     );
     host.trigger(super::Trigger::Fire(ad_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(ad_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(ad_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // Verify the remaining 12 Vide plugins also loaded with zero errors,
     // exercise their core actions, and unmount cleanly!
@@ -2153,7 +2627,11 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
             .find(|p| p.name == name)
             .unwrap_or_else(|| panic!("expected {name} to be loaded"));
         assert!(info.running, "{name} should be running");
-        assert!(info.errors.is_empty(), "{name} had startup errors: {:?}", info.errors);
+        assert!(
+            info.errors.is_empty(),
+            "{name} had startup errors: {:?}",
+            info.errors
+        );
     }
 
     // 5) MaterialManager: open, click CreateVariantBtn -> inserts MaterialVariant under MaterialService.
@@ -2161,17 +2639,29 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     let mm_w = widget_of("MaterialManager");
     host.trigger(super::Trigger::Fire(mm_btn, "Click"));
     frames(&mut host, &mut doc, 4);
-    let create_var = doc.find_named(mm_w, "CreateVariantBtn").expect("CreateVariantBtn");
+    let create_var = doc
+        .find_named(mm_w, "CreateVariantBtn")
+        .expect("CreateVariantBtn");
     host.trigger(super::Trigger::Fire(create_var, "Activated"));
     frames(&mut host, &mut doc, 3);
-    let ms = doc.find_child(doc.dom.root_ref(), "MaterialService").expect("MaterialService");
+    let ms = doc
+        .find_child(doc.dom.root_ref(), "MaterialService")
+        .expect("MaterialService");
     assert!(
-        doc.dom.get_by_ref(ms).unwrap().children().iter().any(|c| doc.class_of(*c).as_deref() == Some("MaterialVariant")),
+        doc.dom
+            .get_by_ref(ms)
+            .unwrap()
+            .children()
+            .iter()
+            .any(|c| doc.class_of(*c).as_deref() == Some("MaterialVariant")),
         "MaterialManager should create a MaterialVariant under MaterialService"
     );
     host.trigger(super::Trigger::Fire(mm_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(mm_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(mm_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 6) PivotEditor: open, click SnapBottom -> sets PartA PivotOffset.Y = -1.0, then ResetPivotBtn resets to 0.
     doc.selection = vec![p1, p2];
@@ -2187,18 +2677,29 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
         Some(Variant::CFrame(cf)) => cf.position.y,
         other => panic!("unexpected PivotOffset after SnapBottom: {other:?}"),
     };
-    assert!((py - (-1.0)).abs() < 0.01, "expected SnapBottom PivotOffset.Y=-1.0, got {py}");
-    let reset_piv = doc.find_named(piv_w, "ResetPivotBtn").expect("ResetPivotBtn");
+    assert!(
+        (py - (-1.0)).abs() < 0.01,
+        "expected SnapBottom PivotOffset.Y=-1.0, got {py}"
+    );
+    let reset_piv = doc
+        .find_named(piv_w, "ResetPivotBtn")
+        .expect("ResetPivotBtn");
     host.trigger(super::Trigger::Fire(reset_piv, "Activated"));
     frames(&mut host, &mut doc, 3);
     let py2 = match doc.prop(p1, "PivotOffset") {
         Some(Variant::CFrame(cf)) => cf.position.y,
         other => panic!("unexpected PivotOffset after Reset: {other:?}"),
     };
-    assert!(py2.abs() < 0.01, "expected Reset PivotOffset.Y=0.0, got {py2}");
+    assert!(
+        py2.abs() < 0.01,
+        "expected Reset PivotOffset.Y=0.0, got {py2}"
+    );
     host.trigger(super::Trigger::Fire(piv_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(piv_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(piv_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 7) StyleEditor: open, click NewSheetBtn + AddRuleBtn -> creates StyleSheet + StyleRule.
     let se_btn = btn_of("rustudio_StyleEditor");
@@ -2211,14 +2712,19 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     let add_rule = doc.find_named(se_w, "AddRuleBtn").expect("AddRuleBtn");
     host.trigger(super::Trigger::Fire(add_rule, "Activated"));
     frames(&mut host, &mut doc, 3);
-    let rs = doc.find_child(doc.dom.root_ref(), "ReplicatedStorage").expect("ReplicatedStorage");
+    let rs = doc
+        .find_child(doc.dom.root_ref(), "ReplicatedStorage")
+        .expect("ReplicatedStorage");
     assert!(
         doc.dom.descendants_of(rs).any(|i| i.class == "StyleRule"),
         "StyleEditor should create StyleSheet + StyleRule under ReplicatedStorage"
     );
     host.trigger(super::Trigger::Fire(se_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(se_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(se_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 8) LocalizationTools: open, click NewTableBtn -> creates LocalizationTable under LocalizationService.
     let loc_btn = btn_of("rustudio_LocalizationTools");
@@ -2228,14 +2734,21 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     let new_tbl = doc.find_named(loc_w, "NewTableBtn").expect("NewTableBtn");
     host.trigger(super::Trigger::Fire(new_tbl, "Activated"));
     frames(&mut host, &mut doc, 3);
-    let ls = doc.find_child(doc.dom.root_ref(), "LocalizationService").expect("LocalizationService");
+    let ls = doc
+        .find_child(doc.dom.root_ref(), "LocalizationService")
+        .expect("LocalizationService");
     assert!(
-        doc.dom.descendants_of(ls).any(|i| i.class == "LocalizationTable"),
+        doc.dom
+            .descendants_of(ls)
+            .any(|i| i.class == "LocalizationTable"),
         "LocalizationTools should create LocalizationTable under LocalizationService"
     );
     host.trigger(super::Trigger::Fire(loc_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(loc_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(loc_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 9) FindInPlace: open, verify root mounts and unmounts cleanly.
     let fip_btn = btn_of("rustudio_FindInPlace");
@@ -2245,7 +2758,10 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     assert!(doc.find_named(fip_w, "FindInput").is_some());
     host.trigger(super::Trigger::Fire(fip_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(fip_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(fip_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 10) ObjectBrowser: open, verify live Enum list populates and unmounts cleanly.
     let ob_btn = btn_of("rustudio_ObjectBrowser");
@@ -2254,17 +2770,31 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     frames(&mut host, &mut doc, 4);
     let enum_list = doc.find_named(ob_w, "EnumList").expect("EnumList");
     assert!(
-        doc.dom.get_by_ref(enum_list).map(|i| i.children().len()).unwrap_or(0) > 10,
+        doc.dom
+            .get_by_ref(enum_list)
+            .map(|i| i.children().len())
+            .unwrap_or(0)
+            > 10,
         "ObjectBrowser should list live Studio Enums"
     );
     host.trigger(super::Trigger::Fire(ob_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(ob_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(ob_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 11) 9SliceEditor: select an ImageLabel, open, apply "16 px" preset -> updates SliceCenter, then Revert restores it.
-    let starter_gui = doc.find_child(doc.dom.root_ref(), "StarterGui").expect("StarterGui");
-    let sg = doc.dom.insert(starter_gui, InstanceBuilder::new("ScreenGui").with_name("SliceGui"));
-    let img = doc.dom.insert(sg, InstanceBuilder::new("ImageLabel").with_name("SliceImg"));
+    let starter_gui = doc
+        .find_child(doc.dom.root_ref(), "StarterGui")
+        .expect("StarterGui");
+    let sg = doc.dom.insert(
+        starter_gui,
+        InstanceBuilder::new("ScreenGui").with_name("SliceGui"),
+    );
+    let img = doc
+        .dom
+        .insert(sg, InstanceBuilder::new("ImageLabel").with_name("SliceImg"));
     doc.selection = vec![img];
     frames(&mut host, &mut doc, 2);
     let ns_btn = btn_of("rustudio_9SliceEditor");
@@ -2276,7 +2806,10 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     frames(&mut host, &mut doc, 3);
     match doc.prop(img, "SliceCenter") {
         Some(Variant::Rect(rc)) => {
-            assert!((rc.min.x - 16.0).abs() < 0.5 && (rc.min.y - 16.0).abs() < 0.5, "unexpected SliceCenter: {rc:?}");
+            assert!(
+                (rc.min.x - 16.0).abs() < 0.5 && (rc.min.y - 16.0).abs() < 0.5,
+                "unexpected SliceCenter: {rc:?}"
+            );
         }
         other => panic!("unexpected SliceCenter after Preset_16 px: {other:?}"),
     }
@@ -2285,7 +2818,10 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     frames(&mut host, &mut doc, 3);
     host.trigger(super::Trigger::Fire(ns_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(ns_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(ns_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 12) PathEditor: open, click CreatePathBtn -> inserts starter Path2D with 3 control points, then apply S-Curve.
     doc.selection = vec![sg];
@@ -2294,7 +2830,9 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     let pe_w = widget_of("PathEditor");
     host.trigger(super::Trigger::Fire(pe_btn, "Click"));
     frames(&mut host, &mut doc, 4);
-    let create_path = doc.find_named(pe_w, "CreatePathBtn").expect("CreatePathBtn");
+    let create_path = doc
+        .find_named(pe_w, "CreatePathBtn")
+        .expect("CreatePathBtn");
     host.trigger(super::Trigger::Fire(create_path, "Activated"));
     frames(&mut host, &mut doc, 4);
     assert!(
@@ -2306,7 +2844,10 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     frames(&mut host, &mut doc, 3);
     host.trigger(super::Trigger::Fire(pe_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(pe_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(pe_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 13) TextureViewer: add a Decal with a Texture URI, open, verify table lists it and unmounts cleanly.
     let _dec = doc.dom.insert(
@@ -2320,20 +2861,30 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     let tv_w = widget_of("TextureViewer");
     host.trigger(super::Trigger::Fire(tv_btn, "Click"));
     frames(&mut host, &mut doc, 4);
-    assert!(doc.find_named(tv_w, "TexRow_1").is_some(), "TextureViewer should find Decal.Texture");
+    assert!(
+        doc.find_named(tv_w, "TexRow_1").is_some(),
+        "TextureViewer should find Decal.Texture"
+    );
     host.trigger(super::Trigger::Fire(tv_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(tv_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(tv_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 14) PlayerEmulator: open, toggle MainSwitchToggle, open Country dropdown & pick JP, unmount cleanly.
     let pem_btn = btn_of("rustudio_PlayerEmulator");
     let pem_w = widget_of("PlayerEmulator");
     host.trigger(super::Trigger::Fire(pem_btn, "Click"));
     frames(&mut host, &mut doc, 4);
-    let main_sw = doc.find_named(pem_w, "MainSwitchToggle").expect("MainSwitchToggle");
+    let main_sw = doc
+        .find_named(pem_w, "MainSwitchToggle")
+        .expect("MainSwitchToggle");
     host.trigger(super::Trigger::Fire(main_sw, "Activated"));
     frames(&mut host, &mut doc, 2);
-    let c_dd = doc.find_named(pem_w, "CountryDropdownBtn").expect("CountryDropdownBtn");
+    let c_dd = doc
+        .find_named(pem_w, "CountryDropdownBtn")
+        .expect("CountryDropdownBtn");
     host.trigger(super::Trigger::Fire(c_dd, "Activated"));
     frames(&mut host, &mut doc, 2);
     let jp_btn = doc.find_named(pem_w, "Country_JP").expect("Country_JP");
@@ -2341,7 +2892,10 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     frames(&mut host, &mut doc, 3);
     host.trigger(super::Trigger::Fire(pem_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(pem_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(pem_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 15) EventEmulator: open, click SaveBtn & SendBtn -> adds RepopulatableHistory item, unmount cleanly.
     let ev_btn = btn_of("rustudio_EventEmulator");
@@ -2354,23 +2908,38 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
     let send_btn = doc.find_named(ev_w, "SendBtn").expect("SendBtn");
     host.trigger(super::Trigger::Fire(send_btn, "Activated"));
     frames(&mut host, &mut doc, 2);
-    assert!(doc.find_named(ev_w, "HistoryItem_2").is_some(), "EventEmulator SaveBtn should append to RepopulatableHistory");
+    assert!(
+        doc.find_named(ev_w, "HistoryItem_2").is_some(),
+        "EventEmulator SaveBtn should append to RepopulatableHistory"
+    );
     host.trigger(super::Trigger::Fire(ev_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert_eq!(doc.dom.get_by_ref(ev_w).map(|i| i.children().len()), Some(0));
+    assert_eq!(
+        doc.dom.get_by_ref(ev_w).map(|i| i.children().len()),
+        Some(0)
+    );
 
     // 16) ForceVisualizationControl: CoreGui viewport HUD mounts, toggles DrawTotalNetForce, and unmounts cleanly.
     let fv_btn = btn_of("rustudio_ForceVisualizationControl");
-    let cg = doc.find_child(doc.dom.root_ref(), "CoreGui").expect("CoreGui");
+    let cg = doc
+        .find_child(doc.dom.root_ref(), "CoreGui")
+        .expect("CoreGui");
     host.trigger(super::Trigger::Fire(fv_btn, "Click"));
     frames(&mut host, &mut doc, 4);
-    let fv_hud = doc.find_named(cg, "RustudioForceVisualization").expect("ForceVisualization CoreGui HUD");
-    let net_btn = doc.find_named(fv_hud, "Toggle_DrawTotalNetForce").expect("Toggle_DrawTotalNetForce");
+    let fv_hud = doc
+        .find_named(cg, "RustudioForceVisualization")
+        .expect("ForceVisualization CoreGui HUD");
+    let net_btn = doc
+        .find_named(fv_hud, "Toggle_DrawTotalNetForce")
+        .expect("Toggle_DrawTotalNetForce");
     host.trigger(super::Trigger::Fire(net_btn, "Activated"));
     frames(&mut host, &mut doc, 2);
     host.trigger(super::Trigger::Fire(fv_btn, "Click"));
     frames(&mut host, &mut doc, 2);
-    assert!(doc.find_named(cg, "RustudioForceVisualization").is_none(), "ForceVisualization HUD should unmount cleanly");
+    assert!(
+        doc.find_named(cg, "RustudioForceVisualization").is_none(),
+        "ForceVisualization HUD should unmount cleanly"
+    );
 
     // Verify every bundled Vide plugin's placement matches STUDIO-PANELS.md.
     use crate::panels::{placement, Spot};
@@ -2392,18 +2961,38 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
         let pk = super::widgets_ui::studio_plugin_placement_key(plugin_name)
             .unwrap_or_else(|| panic!("missing placement_key for {plugin_name}"));
         let p = placement(pk);
-        assert_eq!(p.spot, want_spot, "{plugin_name} ({pk}) should dock at {want_spot:?}");
-        assert!(!p.floats, "{plugin_name} ({pk}) should open docked, not floating");
+        assert_eq!(
+            p.spot, want_spot,
+            "{plugin_name} ({pk}) should dock at {want_spot:?}"
+        );
+        assert!(
+            !p.floats,
+            "{plugin_name} ({pk}) should open docked, not floating"
+        );
     }
     // WindControl uses a CoreGui viewport HUD; PivotEditor, 9SliceEditor, and ForceVisualizationControl float.
-    assert_eq!(super::widgets_ui::studio_plugin_placement_key("rustudio_WindControl"), None);
-    assert_eq!(super::widgets_ui::studio_plugin_placement_key("rustudio_PivotEditor"), None);
-    assert_eq!(super::widgets_ui::studio_plugin_placement_key("rustudio_9SliceEditor"), None);
-    assert_eq!(super::widgets_ui::studio_plugin_placement_key("rustudio_ForceVisualizationControl"), None);
+    assert_eq!(
+        super::widgets_ui::studio_plugin_placement_key("rustudio_WindControl"),
+        None
+    );
+    assert_eq!(
+        super::widgets_ui::studio_plugin_placement_key("rustudio_PivotEditor"),
+        None
+    );
+    assert_eq!(
+        super::widgets_ui::studio_plugin_placement_key("rustudio_9SliceEditor"),
+        None
+    );
+    assert_eq!(
+        super::widgets_ui::studio_plugin_placement_key("rustudio_ForceVisualizationControl"),
+        None
+    );
     let piv_state = ui_items
         .iter()
         .find_map(|u| match &u.kind {
-            super::UiKind::DockWidget { id, info } if id == "PivotEditor" => Some(info.initial_dock_state.as_str()),
+            super::UiKind::DockWidget { id, info } if id == "PivotEditor" => {
+                Some(info.initial_dock_state.as_str())
+            }
             _ => None,
         })
         .expect("missing DockInfo for PivotEditor");
@@ -2442,8 +3031,15 @@ fn bundled_vide_suite_plugins_load_act_and_unmount_cleanly() {
             .into_iter()
             .find(|p| p.name == name)
             .unwrap_or_else(|| panic!("{name} missing after replace_builtins on new place"));
-        assert!(info.running, "{name} should be running after replace_builtins");
-        assert!(info.errors.is_empty(), "{name} had errors after replace_builtins: {:?}", info.errors);
+        assert!(
+            info.running,
+            "{name} should be running after replace_builtins"
+        );
+        assert!(
+            info.errors.is_empty(),
+            "{name} had errors after replace_builtins: {:?}",
+            info.errors
+        );
     }
 }
 
@@ -2482,8 +3078,16 @@ fn decal_content_alias_allows_local_plugin_toolbar_registration() {
         .iter()
         .find(|g| g.plugin == id && g.name == "Decal regression")
         .expect("local toolbar must be registered");
-    assert_eq!(group.buttons.len(), 3, "all buttons must reach the ribbon model");
-    assert!(host.loaded().iter().find(|p| p.id == id).is_some_and(|p| p.errors.is_empty()));
+    assert_eq!(
+        group.buttons.len(),
+        3,
+        "all buttons must reach the ribbon model"
+    );
+    assert!(host
+        .loaded()
+        .iter()
+        .find(|p| p.id == id)
+        .is_some_and(|p| p.errors.is_empty()));
 }
 
 #[test]
@@ -2507,7 +3111,10 @@ fn local_signed_rbxm_plugin_strips_hash_sign_and_loads_toolbar() {
     let end_pos = bin.len() - (16 + 9);
     let mut signed = Vec::with_capacity(bin.len() + 64);
     signed.extend_from_slice(&bin[..end_pos]);
-    for (tag, payload) in [(b"HASH", b"fake-hash".as_slice()), (b"SIGN", b"fake-sig".as_slice())] {
+    for (tag, payload) in [
+        (b"HASH", b"fake-hash".as_slice()),
+        (b"SIGN", b"fake-sig".as_slice()),
+    ] {
         signed.extend_from_slice(tag);
         signed.extend_from_slice(&0u32.to_le_bytes());
         signed.extend_from_slice(&(payload.len() as u32).to_le_bytes());
@@ -2641,7 +3248,10 @@ kfs:Destroy()
     let save = save.expect("expected SaveToRoblox prompt");
     assert_eq!(save.0, "Runni");
     assert_eq!(save.1, crate::save_to_roblox::SaveAssetKind::Animation);
-    assert!(!save.2.is_empty(), "snapshotted animation bytes must be non-empty");
+    assert!(
+        !save.2.is_empty(),
+        "snapshotted animation bytes must be non-empty"
+    );
 
     let decoded = Document::decode(&save.2).expect("decode snapshotted animation rbxm");
     let root_kids = decoded.root().children();
@@ -2649,5 +3259,9 @@ kfs:Destroy()
     let seq = decoded.get_by_ref(root_kids[0]).unwrap();
     assert_eq!(seq.class.as_str(), "KeyframeSequence");
     assert_eq!(seq.name, "Runni");
-    assert_eq!(seq.children().len(), 2, "both keyframes must survive upload snapshot");
+    assert_eq!(
+        seq.children().len(),
+        2,
+        "both keyframes must survive upload snapshot"
+    );
 }

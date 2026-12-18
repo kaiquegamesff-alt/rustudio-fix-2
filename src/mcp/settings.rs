@@ -34,7 +34,13 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [Group::Read, Group::Edit, Group::Play, Group::Places, Group::Live];
+    pub const ALL: [Group; 5] = [
+        Group::Read,
+        Group::Edit,
+        Group::Play,
+        Group::Places,
+        Group::Live,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -102,7 +108,13 @@ pub struct Groups {
 impl Default for Groups {
     fn default() -> Self {
         // Live writes are off until the person turns them on.
-        Groups { read: true, edit: true, play: true, places: true, live: false }
+        Groups {
+            read: true,
+            edit: true,
+            play: true,
+            places: true,
+            live: false,
+        }
     }
 }
 
@@ -166,7 +178,11 @@ pub fn path() -> Option<PathBuf> {
         if let Some(p) = std::env::var_os("RUSTUDIO_MCP_SETTINGS") {
             return Some(PathBuf::from(p));
         }
-        Some(rustudio_core::paths::config().join("rustudio").join("mcp.json"))
+        Some(
+            rustudio_core::paths::config()
+                .join("rustudio")
+                .join("mcp.json"),
+        )
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -302,7 +318,8 @@ mod tests {
 
     #[test]
     fn settings_round_trip_through_the_file() {
-        let dir = std::env::temp_dir().join(format!("rustudio-mcp-settings-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("rustudio-mcp-settings-{}", std::process::id()));
         let file = dir.join("mcp.json");
         let mut s = McpSettings::load(None);
         s.enabled = true;
@@ -315,7 +332,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
         // Unknown or missing keys fall back to defaults.
         std::fs::write(&file, r#"{"enabled": true, "future": 1}"#).unwrap();

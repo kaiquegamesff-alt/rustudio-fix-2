@@ -141,20 +141,53 @@ shared.memoryLiveDone=true;print('MEMORY SCRATCH ROUNDTRIP PASSED',name)
     #[test]
     #[ignore = "writes only the explicitly authorized scratch universe via Studio UMS scope"]
     fn live_memory_scratch_roundtrip() {
+        use crate::runtime::{RunMode, Runtime, World};
+        use rbx_dom_weak::{types::Variant, ustr, InstanceBuilder};
         use rustudio_core::doc::Document;
-        use crate::runtime::{RunMode,Runtime,World};
-        use rbx_dom_weak::{types::Variant,ustr,InstanceBuilder};
-        let mut d=Document::new_place();let root=d.dom.root_ref();
-        let i=d.dom.get_by_ref_mut(root).unwrap();i.properties.insert(ustr("PlaceId"),Variant::Int64(10000000000008));i.properties.insert(ustr("GameId"),Variant::Int64(10000000007));
-        let parent=d.find_child(root,"ServerScriptService").unwrap();
-        let script=d.dom.insert(parent,InstanceBuilder::new("Script").with_name("MemoryScratch").with_property("Source",LIVE_PROBE.to_string()));
-        let rt=Runtime::new().unwrap();rt.enter(World::new(d,RunMode::Run));rt.bind_globals().unwrap();rt.run_script(script);
+        let mut d = Document::new_place();
+        let root = d.dom.root_ref();
+        let i = d.dom.get_by_ref_mut(root).unwrap();
+        i.properties
+            .insert(ustr("PlaceId"), Variant::Int64(10000000000008));
+        i.properties
+            .insert(ustr("GameId"), Variant::Int64(10000000007));
+        let parent = d.find_child(root, "ServerScriptService").unwrap();
+        let script = d.dom.insert(
+            parent,
+            InstanceBuilder::new("Script")
+                .with_name("MemoryScratch")
+                .with_property("Source", LIVE_PROBE.to_string()),
+        );
+        let rt = Runtime::new().unwrap();
+        rt.enter(World::new(d, RunMode::Run));
+        rt.bind_globals().unwrap();
+        rt.run_script(script);
         for _ in 0..6000 {
             rt.step(0.02);
-            if rt.lua.globals().get::<Table>("shared").unwrap().get::<bool>("memoryLiveDone").unwrap_or(false){return}
-            if rt.world_mut().unwrap().output.iter().any(|(l,_)|matches!(l,rustudio_core::log::Level::Error)){break}
+            if rt
+                .lua
+                .globals()
+                .get::<Table>("shared")
+                .unwrap()
+                .get::<bool>("memoryLiveDone")
+                .unwrap_or(false)
+            {
+                return;
+            }
+            if rt
+                .world_mut()
+                .unwrap()
+                .output
+                .iter()
+                .any(|(l, _)| matches!(l, rustudio_core::log::Level::Error))
+            {
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        panic!("memory scratch roundtrip failed: {:?}",rt.world_mut().unwrap().output);
+        panic!(
+            "memory scratch roundtrip failed: {:?}",
+            rt.world_mut().unwrap().output
+        );
     }
 }

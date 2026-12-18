@@ -13,15 +13,25 @@ fn load(session: &LiveSession) -> (LiveModel, u64) {
     while Instant::now() < until {
         match session.events.recv_timeout(Duration::from_secs(1)) {
             Ok(LiveEvent::Identity(id)) => user = id,
-            Ok(LiveEvent::Stage(_) | LiveEvent::Waiting(..) | LiveEvent::InitialProgress { .. } | LiveEvent::InitialModel(_)) => {}
+            Ok(
+                LiveEvent::Stage(_)
+                | LiveEvent::Waiting(..)
+                | LiveEvent::InitialProgress { .. }
+                | LiveEvent::InitialModel(_),
+            ) => {}
             Ok(LiveEvent::Batch(ops)) => {
                 for op in ops {
                     model.apply(op);
                 }
             }
             Ok(LiveEvent::Ready) => return (model, user),
-            Ok(LiveEvent::Error(e) | LiveEvent::EditRejected(e) | LiveEvent::Disconnected(e)) => panic!("{e}"),
-            Ok(LiveEvent::EditFailed { error, .. } | LiveEvent::PropertySkipped { reason: error, .. }) => panic!("{error}"),
+            Ok(LiveEvent::Error(e) | LiveEvent::EditRejected(e) | LiveEvent::Disconnected(e)) => {
+                panic!("{e}")
+            }
+            Ok(
+                LiveEvent::EditFailed { error, .. }
+                | LiveEvent::PropertySkipped { reason: error, .. },
+            ) => panic!("{error}"),
             Ok(LiveEvent::Notice(message)) => println!("notice: {message}"),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(e) => panic!("event channel: {e}"),
@@ -152,7 +162,12 @@ fn main() {
                     }
                 }
             }
-            Ok(LiveEvent::Error(e) | LiveEvent::EditRejected(e) | LiveEvent::Disconnected(e) | LiveEvent::Notice(e)) => {
+            Ok(
+                LiveEvent::Error(e)
+                | LiveEvent::EditRejected(e)
+                | LiveEvent::Disconnected(e)
+                | LiveEvent::Notice(e),
+            ) => {
                 println!("live: {e}")
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,

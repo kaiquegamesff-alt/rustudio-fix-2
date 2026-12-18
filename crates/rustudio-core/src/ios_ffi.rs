@@ -240,8 +240,6 @@ pub fn set_input_wake_callback(cb: impl Fn() + Send + Sync + 'static) {
 
 /// Registers a callback invoked by `IosBridge.swift`'s `NSSetUncaughtExceptionHandler`
 /// before Objective-C aborts the process.
-pub fn set_objc_exception_callback(
-    cb: extern "C" fn(*const c_char, *const c_char, *const c_char),
-) {
+pub fn set_objc_exception_callback(cb: extern "C" fn(*const c_char, *const c_char, *const c_char)) {
     unsafe { rustudio_ios_set_objc_exception_cb(Some(cb)) };
 }

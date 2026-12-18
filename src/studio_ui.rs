@@ -57,7 +57,12 @@ pub enum RunType {
 }
 
 impl RunType {
-    pub const ALL: [RunType; 4] = [RunType::Test, RunType::TestHere, RunType::Run, RunType::ServerClients];
+    pub const ALL: [RunType; 4] = [
+        RunType::Test,
+        RunType::TestHere,
+        RunType::Run,
+        RunType::ServerClients,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             RunType::Test => "Test",
@@ -314,7 +319,11 @@ impl UiState {
                 self.desktop_zoom = self.zoom.clamp(0.5, 3.0);
             }
             self.last_mobile_ui_mode = mobile_ui;
-            self.zoom = if mobile_ui { self.mobile_zoom } else { self.desktop_zoom };
+            self.zoom = if mobile_ui {
+                self.mobile_zoom
+            } else {
+                self.desktop_zoom
+            };
             self.layout_dirty = true;
             return true;
         }
@@ -371,7 +380,11 @@ pub fn save_recent(ui: &UiState) {
     if let Some(d) = f.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let text: String = ui.recent.iter().map(|p| format!("{}\n", p.display())).collect();
+    let text: String = ui
+        .recent
+        .iter()
+        .map(|p| format!("{}\n", p.display()))
+        .collect();
     let _ = std::fs::write(f, text);
 }
 
@@ -440,11 +453,29 @@ pub const EDIT: &[M] = &[
     I("Duplicate", "Ctrl+D", "duplicate"),
     I("Delete", "Del", "delete"),
     S,
-    Sub("Group", &[I("Group as Model", "Ctrl+G", "group"), I("Group as Folder", "Ctrl+Alt+G", "group_folder")]),
+    Sub(
+        "Group",
+        &[
+            I("Group as Model", "Ctrl+G", "group"),
+            I("Group as Folder", "Ctrl+Alt+G", "group_folder"),
+        ],
+    ),
     I("Ungroup", "Ctrl+U", "ungroup"),
-    Sub("Lock", &[I("Lock Tool", "Alt+L", "lock_tool"), I("Lock Selection", "", "lock")]),
+    Sub(
+        "Lock",
+        &[
+            I("Lock Tool", "Alt+L", "lock_tool"),
+            I("Lock Selection", "", "lock"),
+        ],
+    ),
     I("Unlock All", "", "unlock_all"),
-    Sub("Anchor", &[I("Anchor Selection", "Alt+A", "anchor"), I("Anchor Tool", "", "anchor_tool")]),
+    Sub(
+        "Anchor",
+        &[
+            I("Anchor Selection", "Alt+A", "anchor"),
+            I("Anchor Tool", "", "anchor_tool"),
+        ],
+    ),
     I("Select All", "Ctrl+A", "select_all"),
     S,
     I("Convert to Package", "", "convert_package"),
@@ -468,20 +499,26 @@ pub const VIEW: &[M] = &[
     I("Viewport Fullscreen", "F11", "full_screen"),
     I("Mobile UI", "", "mobile_ui"),
     I("Virtual Keyboard", "", "virtual_keyboard"),
-    Sub("Movement Gizmos", &[
-        I("Show Movement Gizmos", "", "fly_pad"),
-        I("Customize Movement Gizmos…", "", "customize_fly_pad"),
-    ]),
+    Sub(
+        "Movement Gizmos",
+        &[
+            I("Show Movement Gizmos", "", "fly_pad"),
+            I("Customize Movement Gizmos…", "", "customize_fly_pad"),
+        ],
+    ),
     S,
     I("Show Status Bar", "", "show_status_bar"),
     I("Show View Selector", "", "view_selector"),
     I("Show Wind Direction", "", "wind_direction"),
-    Sub("Show Grid", &[
-        I("Show Grid", "Alt+G", "show_grid"),
-        I("2 Studs", "", "grid_2"),
-        I("4 Studs", "", "grid_4"),
-        I("16 Studs", "", "grid_16"),
-    ]),
+    Sub(
+        "Show Grid",
+        &[
+            I("Show Grid", "Alt+G", "show_grid"),
+            I("2 Studs", "", "grid_2"),
+            I("4 Studs", "", "grid_4"),
+            I("16 Studs", "", "grid_16"),
+        ],
+    ),
     I("Show Grid Material", "", "grid_material"),
     I("Show Wireframe Rendering", "", "wireframe"),
     I("Show UI", "", "show_ui"),
@@ -517,13 +554,16 @@ pub const PLUGINS: &[M] = &[
 ];
 
 pub const TEST: &[M] = &[
-    Sub("Start Test Session", &[
-        I("Test", "F5", "test"),
-        I("Test Here", "", "test_here"),
-        I("Run", "F8", "run"),
-        I("Server and Clients", "F7", "server_clients"),
-        I("Team Test", "", "team_test"),
-    ]),
+    Sub(
+        "Start Test Session",
+        &[
+            I("Test", "F5", "test"),
+            I("Test Here", "", "test_here"),
+            I("Run", "F8", "run"),
+            I("Server and Clients", "F7", "server_clients"),
+            I("Team Test", "", "team_test"),
+        ],
+    ),
     S,
     I("Device Simulator", "", "device_simulator"),
     I("Controller Emulator", "", "controller_emulator"),
@@ -531,11 +571,14 @@ pub const TEST: &[M] = &[
     I("Event Emulator", "", "event_emulator"),
     I("Force Visualization", "", "force_visualization"),
     S,
-    Sub("Debug Error", &[
-        I("Never", "", "break_never"),
-        I("On Unhandled Exceptions", "", "break_unhandled"),
-        I("On All Exceptions", "", "break_all"),
-    ]),
+    Sub(
+        "Debug Error",
+        &[
+            I("Never", "", "break_never"),
+            I("On Unhandled Exceptions", "", "break_unhandled"),
+            I("On All Exceptions", "", "break_all"),
+        ],
+    ),
     I("Reload Script", "Ctrl+R", "reload_script"),
     S,
     I("Toggle Client/Server View", "", "toggle_client_server"),
@@ -564,46 +607,82 @@ pub const WINDOW: &[M] = &[
     I("Asset Manager", "", "asset_manager"),
     I("Insert Object", "", "insert_object"),
     S,
-    Sub("3D", &[
-        I("Align", "", "align"),
-        I("Collision Groups", "", "collision_groups"),
-        I("Material", "", "material_manager"),
-        I("Material Generator", "", "material_generator"),
-        I("Terrain", "", "terrain_editor"),
-    ]),
-    Sub("Avatar", &[I("Clip Editor+", "", "bee_animate"), I("Legacy Clip Editor", "", "clip_editor"), I("Accessory", "", "accessory_editor"), I("Setup", "", "avatar_setup")]),
+    Sub(
+        "3D",
+        &[
+            I("Align", "", "align"),
+            I("Collision Groups", "", "collision_groups"),
+            I("Material", "", "material_manager"),
+            I("Material Generator", "", "material_generator"),
+            I("Terrain", "", "terrain_editor"),
+        ],
+    ),
+    Sub(
+        "Avatar",
+        &[
+            I("Clip Editor+", "", "bee_animate"),
+            I("Legacy Clip Editor", "", "clip_editor"),
+            I("Accessory", "", "accessory_editor"),
+            I("Setup", "", "avatar_setup"),
+        ],
+    ),
     Sub("Audio", &[I("View Sounds", "", "audio_discovery")]),
-    Sub("UI & 2D", &[
-        I("Style Editor", "", "style_editor"),
-        I("9-Slice Editor", "", "nine_slice_editor"),
-        I("Path2D Editor", "", "path_editor"),
-        I("Texture Viewer", "", "texture_viewer"),
-    ]),
-    Sub("Collaboration", &[I("Live Collaborators", "", "live_collaborators"), I("Invite Collaborators", "", "invite_collaborators")]),
-    Sub("Debug", &[I("Breakpoints", "", "breakpoints"), I("Call Stack", "", "call_stack"), I("Watch", "", "watch")]),
-    Sub("Localization", &[I("Localization Tools", "", "localization_tools")]),
-    Sub("Performance Summary", &[
-        I("Performance Diagnostics", "", "perf_diagnostics"),
-        I("MicroProfiler", "Ctrl+F6", "microprofiler"),
-        I("Network Summary", "Ctrl+Shift+F3", "net_summary"),
-        I("Performance Summary", "Ctrl+Shift+F5", "perf_summary"),
-        I("Physics", "Ctrl+Shift+F4", "physics_stats"),
-        I("Render", "Ctrl+Shift+F2", "render_stats"),
-        I("Stats", "Ctrl+Shift+F1", "stats"),
-        I("Scene Analysis", "", "scene_analysis"),
-    ]),
-    Sub("Script", &[
-        I("Bytecode", "", "panel_bytecode"),
-        I("Command Bar", "", "command_bar"),
-        I("Drafts", "", "drafts"),
-        I("Find in Place", "", "find_in_place"),
-        I("Object Browser", "", "object_browser"),
-        I("Analysis", "", "script_analysis"),
-        I("Script Activity", "", "script_activity"),
-        I("Run Script", "", "run_script"),
-        I("Tag Editor", "", "tag_editor"),
-        I("Task Scheduler", "", "task_scheduler"),
-    ]),
+    Sub(
+        "UI & 2D",
+        &[
+            I("Style Editor", "", "style_editor"),
+            I("9-Slice Editor", "", "nine_slice_editor"),
+            I("Path2D Editor", "", "path_editor"),
+            I("Texture Viewer", "", "texture_viewer"),
+        ],
+    ),
+    Sub(
+        "Collaboration",
+        &[
+            I("Live Collaborators", "", "live_collaborators"),
+            I("Invite Collaborators", "", "invite_collaborators"),
+        ],
+    ),
+    Sub(
+        "Debug",
+        &[
+            I("Breakpoints", "", "breakpoints"),
+            I("Call Stack", "", "call_stack"),
+            I("Watch", "", "watch"),
+        ],
+    ),
+    Sub(
+        "Localization",
+        &[I("Localization Tools", "", "localization_tools")],
+    ),
+    Sub(
+        "Performance Summary",
+        &[
+            I("Performance Diagnostics", "", "perf_diagnostics"),
+            I("MicroProfiler", "Ctrl+F6", "microprofiler"),
+            I("Network Summary", "Ctrl+Shift+F3", "net_summary"),
+            I("Performance Summary", "Ctrl+Shift+F5", "perf_summary"),
+            I("Physics", "Ctrl+Shift+F4", "physics_stats"),
+            I("Render", "Ctrl+Shift+F2", "render_stats"),
+            I("Stats", "Ctrl+Shift+F1", "stats"),
+            I("Scene Analysis", "", "scene_analysis"),
+        ],
+    ),
+    Sub(
+        "Script",
+        &[
+            I("Bytecode", "", "panel_bytecode"),
+            I("Command Bar", "", "command_bar"),
+            I("Drafts", "", "drafts"),
+            I("Find in Place", "", "find_in_place"),
+            I("Object Browser", "", "object_browser"),
+            I("Analysis", "", "script_analysis"),
+            I("Script Activity", "", "script_activity"),
+            I("Run Script", "", "run_script"),
+            I("Tag Editor", "", "tag_editor"),
+            I("Task Scheduler", "", "task_scheduler"),
+        ],
+    ),
     S,
     I("Dock All Windows", "", "dock_all"),
     I("Reset Layout", "", "reset_layout"),
@@ -669,7 +748,8 @@ pub fn parse_shortcut(s: &str) -> Option<KeyboardShortcut> {
 /// Ctrl+Shift+V is taken before Ctrl+V). The menus are a static table, so
 /// this is worked out once (it was parsed every frame).
 pub fn menu_shortcuts() -> &'static [(KeyboardShortcut, &'static str)] {
-    static ALL: std::sync::OnceLock<Vec<(KeyboardShortcut, &'static str)>> = std::sync::OnceLock::new();
+    static ALL: std::sync::OnceLock<Vec<(KeyboardShortcut, &'static str)>> =
+        std::sync::OnceLock::new();
     ALL.get_or_init(build_menu_shortcuts)
 }
 
@@ -699,7 +779,9 @@ fn build_menu_shortcuts() -> Vec<(KeyboardShortcut, &'static str)> {
         !dup
     });
     out.sort_by_key(|(k, _)| {
-        std::cmp::Reverse(k.modifiers.command as u8 + k.modifiers.shift as u8 + k.modifiers.alt as u8)
+        std::cmp::Reverse(
+            k.modifiers.command as u8 + k.modifiers.shift as u8 + k.modifiers.alt as u8,
+        )
     });
     out
 }
@@ -755,7 +837,9 @@ mod tests {
         fn walk(items: &[M], bad: &mut Vec<String>) {
             for m in items {
                 match m {
-                    I(l, sc, _) if !sc.is_empty() && parse_shortcut(sc).is_none() => bad.push(format!("{l}: {sc}")),
+                    I(l, sc, _) if !sc.is_empty() && parse_shortcut(sc).is_none() => {
+                        bad.push(format!("{l}: {sc}"))
+                    }
                     Sub(_, s) => walk(s, bad),
                     _ => {}
                 }

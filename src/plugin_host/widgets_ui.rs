@@ -173,12 +173,18 @@ struct Saved {
 
 fn reg() -> std::sync::MutexGuard<'static, Registry> {
     static R: std::sync::OnceLock<Mutex<Registry>> = std::sync::OnceLock::new();
-    R.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+    R.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 /// `Tab::Plugin(n)`'s key (`plugin:edit_<plugin>_<id>`).
 pub fn slot_key(n: u32) -> &'static str {
-    reg().slots.get(n as usize).map(|s| s.key).unwrap_or("plugin:")
+    reg()
+        .slots
+        .get(n as usize)
+        .map(|s| s.key)
+        .unwrap_or("plugin:")
 }
 
 /// A plugin panel key's static form, InitialDockState name, and optional
@@ -198,7 +204,10 @@ pub fn slot_placement(key: &str) -> Option<(&'static str, String, Option<&'stati
 /// (e.g. a modular native/bundled Studio tool like Animation Editor).
 pub fn is_studio_placed_plugin_tab(tab: &Tab) -> bool {
     let Tab::Plugin(n) = tab else { return false };
-    reg().slots.get(*n as usize).is_some_and(|s| s.placement_key.is_some())
+    reg()
+        .slots
+        .get(*n as usize)
+        .is_some_and(|s| s.placement_key.is_some())
 }
 
 /// A panel window's title when it holds a plugin widget (its key starts
@@ -212,7 +221,13 @@ pub fn window_title(win_key: &str) -> Option<String> {
         .iter()
         .filter(|s| win_key.starts_with(s.key))
         .max_by_key(|s| s.key.len())
-        .map(|s| if s.title.is_empty() { " ".to_string() } else { s.title.clone() })
+        .map(|s| {
+            if s.title.is_empty() {
+                " ".to_string()
+            } else {
+                s.title.clone()
+            }
+        })
 }
 
 /// Studio's client area for a Float widget's FloatingXSize × FloatingYSize:
@@ -315,7 +330,11 @@ pub fn initial_size(state: &str, fx: f64, fy: f64) -> [f32; 2] {
     if let Some(s) = r.dock_sizes.get(state) {
         return *s;
     }
-    let v = if r.view[0] > 0.0 { r.view } else { [1265.0, 836.0] };
+    let v = if r.view[0] > 0.0 {
+        r.view
+    } else {
+        [1265.0, 836.0]
+    };
     match state {
         "Left" => [278.0, 265.0],
         "Right" => [174.0, 287.0],
@@ -828,7 +847,11 @@ impl Editor {
 
     /// The tab title of `Tab::Plugin(n)`: the widget's Title.
     pub fn plugin_widget_title(&self, n: u32) -> String {
-        let t = reg().slots.get(n as usize).map(|s| s.title.clone()).unwrap_or_default();
+        let t = reg()
+            .slots
+            .get(n as usize)
+            .map(|s| s.title.clone())
+            .unwrap_or_default();
         if t.is_empty() {
             " ".into()
         } else {
@@ -900,7 +923,8 @@ impl Editor {
             let idx = match self.plugin_ui.slots.iter().position(|s| s.key == key) {
                 Some(i) => i,
                 None => {
-                    let full: &'static str = Box::leak(format!("{KEY_PREFIX}{key}").into_boxed_str());
+                    let full: &'static str =
+                        Box::leak(format!("{KEY_PREFIX}{key}").into_boxed_str());
                     reg().slots.push(RegSlot {
                         key: full,
                         state: v.spec.dock_state.to_string(),
@@ -955,7 +979,9 @@ impl Editor {
             }
             if s.native_id.is_some() && s.want != s.open && s.asked != Some(s.want) {
                 s.asked = Some(s.want);
-                self.ui.panel_requests.push((Tab::Plugin(i as u32), Some(s.want)));
+                self.ui
+                    .panel_requests
+                    .push((Tab::Plugin(i as u32), Some(s.want)));
             }
         }
     }
@@ -973,7 +999,10 @@ impl Editor {
     fn plugin_context_doc(&mut self, at: Where) -> Option<*mut Document> {
         match at {
             Where::Edit => Some(edit_doc(self) as *mut Document),
-            Where::Play(side) => self.game.play_side_doc_mut(side).map(|d| d as *mut Document),
+            Where::Play(side) => self
+                .game
+                .play_side_doc_mut(side)
+                .map(|d| d as *mut Document),
         }
     }
 
@@ -988,12 +1017,14 @@ impl Editor {
             let doc: *mut Document = edit_doc(self);
             // SAFETY: as in plugin_widget_ui.
             let doc = unsafe { &mut *doc };
-            self.plugins.with_edit(doc, |rt| fire_inputs(rt, late, active_mouse, None));
+            self.plugins
+                .with_edit(doc, |rt| fire_inputs(rt, late, active_mouse, None));
         }
         let play_now = self.game.play.is_some();
         let ui_rev = self.plugins.ui_rev();
         static PLUGIN_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let debug_on = *PLUGIN_DEBUG.get_or_init(|| std::env::var_os("RUSTUDIO_PLUGIN_DEBUG").is_some());
+        let debug_on =
+            *PLUGIN_DEBUG.get_or_init(|| std::env::var_os("RUSTUDIO_PLUGIN_DEBUG").is_some());
         if !play_now
             && !self.plugin_ui.had_play
             && self.plugin_ui.slots.is_empty()
@@ -1023,15 +1054,24 @@ impl Editor {
                 }
             }
         }
-        let names: HashMap<PluginId, String> = self.plugins.loaded().into_iter().map(|p| (p.id, p.name)).collect();
+        let names: HashMap<PluginId, String> = self
+            .plugins
+            .loaded()
+            .into_iter()
+            .map(|p| (p.id, p.name))
+            .collect();
         // Every DataModel's widgets: the edit VM's, and the Play copies'.
         let mut sets: Vec<(Where, Vec<super::UiItem>)> = vec![(Where::Edit, items)];
         for side in self.game.play_sides() {
             let its = if self.game.has_play_worker() {
                 self.plugins.play_widgets(side)
             } else {
-                self.game.play_side_lua(side)
-                    .and_then(|l| l.app_data_ref::<super::vm::PluginVm>().map(|v| v.ui.clone()))
+                self.game
+                    .play_side_lua(side)
+                    .and_then(|l| {
+                        l.app_data_ref::<super::vm::PluginVm>()
+                            .map(|v| v.ui.clone())
+                    })
                     .unwrap_or_default()
             };
             sets.push((Where::Play(side), its));
@@ -1047,21 +1087,28 @@ impl Editor {
             let at = *at;
             for it in items {
                 let (id, state) = match &it.kind {
-                    UiKind::DockWidget { id, info } => (id.clone(), info.initial_dock_state.clone()),
+                    UiKind::DockWidget { id, info } => {
+                        (id.clone(), info.initial_dock_state.clone())
+                    }
                     UiKind::QWidget { id, .. } => (id.clone(), "Float".to_string()),
                     _ => continue,
                 };
-                let Some(pname) = names.get(&it.plugin) else { continue };
+                let Some(pname) = names.get(&it.plugin) else {
+                    continue;
+                };
                 let key = format!("{}_{pname}_{id}", context_prefix(at));
                 let float = match &it.kind {
                     UiKind::DockWidget { info, .. } => [info.float_x as f32, info.float_y as f32],
-                    UiKind::QWidget { float_x, float_y, .. } => [*float_x as f32, *float_y as f32],
+                    UiKind::QWidget {
+                        float_x, float_y, ..
+                    } => [*float_x as f32, *float_y as f32],
                     _ => [0.0, 0.0],
                 };
                 let idx = match self.plugin_ui.slots.iter().position(|s| s.key == key) {
                     Some(i) => i,
                     None => {
-                        let full: &'static str = Box::leak(format!("{KEY_PREFIX}{key}").into_boxed_str());
+                        let full: &'static str =
+                            Box::leak(format!("{KEY_PREFIX}{key}").into_boxed_str());
                         reg().slots.push(RegSlot {
                             key: full,
                             state: state.clone(),
@@ -1135,10 +1182,15 @@ impl Editor {
                     s.plugin = None;
                 }
                 let alive = widget_alive(doc, s.r);
-                let enabled = alive && matches!(doc.prop(s.r, "Enabled"), Some(Variant::Bool(true)));
+                let enabled =
+                    alive && matches!(doc.prop(s.r, "Enabled"), Some(Variant::Bool(true)));
                 s.enabled = enabled;
                 s.want = enabled && at == front;
-                let title = if alive { str_prop(doc, s.r, "Title") } else { String::new() };
+                let title = if alive {
+                    str_prop(doc, s.r, "Title")
+                } else {
+                    String::new()
+                };
                 titles.push((i, title, enabled));
                 if enabled && (s.open || s.want) {
                     if s.synced_visible {
@@ -1158,7 +1210,12 @@ impl Editor {
         }
         // Widgets of a DataModel that is gone (a Play session stopped).
         let contexts: Vec<Where> = sets.iter().map(|(a, _)| *a).collect();
-        for s in self.plugin_ui.slots.iter_mut().filter(|s| s.native_id.is_none() && !contexts.contains(&s.at)) {
+        for s in self
+            .plugin_ui
+            .slots
+            .iter_mut()
+            .filter(|s| s.native_id.is_none() && !contexts.contains(&s.at))
+        {
             if s.r.is_some() {
                 reg().live.remove(&s.r);
             }
@@ -1168,7 +1225,11 @@ impl Editor {
             s.want = false;
             s.focused = false;
         }
-        if self.plugin_ui.text_focus.is_some_and(|n| self.plugin_ui.slots.get(n as usize).is_none_or(|s| !s.want)) {
+        if self
+            .plugin_ui
+            .text_focus
+            .is_some_and(|n| self.plugin_ui.slots.get(n as usize).is_none_or(|s| !s.want))
+        {
             self.plugin_ui.text_focus = None;
         }
         let mut layout_changed = false;
@@ -1182,7 +1243,10 @@ impl Editor {
                 // (Play's widgets are not restored: only the edit layout is kept)
                 if s.r.is_some() && s.at == Where::Edit {
                     let docked = s.state != "Float";
-                    let next = Saved { enabled: en, docked };
+                    let next = Saved {
+                        enabled: en,
+                        docked,
+                    };
                     if r.now.get(&s.key) != Some(&next) {
                         r.now.insert(s.key.clone(), next);
                         layout_changed = true;
@@ -1203,7 +1267,10 @@ impl Editor {
                     if left > 0 {
                         self.plugin_ui.pending_widget_actions.push((act, left - 1));
                     } else {
-                        self.push_log(crate::app::Level::Warn, format!("--action {act}: deferred plugin widget did not appear"));
+                        self.push_log(
+                            crate::app::Level::Warn,
+                            format!("--action {act}: deferred plugin widget did not appear"),
+                        );
                     }
                 }
             }
@@ -1219,7 +1286,9 @@ impl Editor {
             }
             if !mobile_on && s.want != s.open && s.asked != Some(s.want) {
                 s.asked = Some(s.want);
-                self.ui.panel_requests.push((Tab::Plugin(i as u32), Some(s.want)));
+                self.ui
+                    .panel_requests
+                    .push((Tab::Plugin(i as u32), Some(s.want)));
             }
         }
     }
@@ -1251,7 +1320,13 @@ impl Editor {
             let want = egui::vec2(c[0], c[1]);
             let d = want - rect.size();
             if std::env::var_os("RUSTUDIO_PLUGIN_DEBUG").is_some() {
-                eprintln!("[plugin-float] {} content {:?} want {want:?} win {:?} area {:?}", s.key, rect.size(), s.win, r.dock_area);
+                eprintln!(
+                    "[plugin-float] {} content {:?} want {want:?} win {:?} area {:?}",
+                    s.key,
+                    rect.size(),
+                    s.win,
+                    r.dock_area
+                );
             }
             // (the last correction changed nothing: the window is held by the
             // main window's bounds; leave it)
@@ -1262,8 +1337,13 @@ impl Editor {
             s.last_fix_rect = Some(rect.size());
             if d.length() > 0.5 && want.x > 0.0 && want.y > 0.0 {
                 // (the window's content size as last set: float_size at first)
-                let base = s.win.or(sizes[i].map(|v| egui::vec2(v[0], v[1]))).unwrap_or(rect.size());
-                let size = (base + d).min(r.dock_area - egui::vec2(8.0, 8.0)).max(egui::vec2(60.0, 40.0));
+                let base = s
+                    .win
+                    .or(sizes[i].map(|v| egui::vec2(v[0], v[1])))
+                    .unwrap_or(rect.size());
+                let size = (base + d)
+                    .min(r.dock_area - egui::vec2(8.0, 8.0))
+                    .max(egui::vec2(60.0, 40.0));
                 s.win = Some(size);
                 out.push((Tab::Plugin(i as u32), size));
             }
@@ -1310,13 +1390,25 @@ impl Editor {
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let ctx = ui.ctx().clone();
         let n = idx;
-        let Some(r) = self.plugin_ui.slots.get(n).map(|s| s.r).filter(|r| r.is_some()) else {
+        let Some(r) = self
+            .plugin_ui
+            .slots
+            .get(n)
+            .map(|s| s.r)
+            .filter(|r| r.is_some())
+        else {
             return;
         };
         self.plugin_ui.slots[n].drawn = self.plugin_ui.frame;
         self.plugin_ui.slots[n].rect = Some(rect);
         let painter = ui.painter_at(rect);
-        let doc_dir = self.game.doc.path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf());
+        let doc_dir = self
+            .game
+            .doc
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(|p| p.to_path_buf());
         let at = self.plugin_ui.slots[n].at;
         let _ch = rustudio_engine::gui::share_channel(channel(at));
         let state = self.plugin_ui.slots[n].state.clone();
@@ -1342,17 +1434,30 @@ impl Editor {
             );
         }
         // (its own DataModel: the edit one, or its Play side's)
-        let Some(doc) = self.plugin_context_doc(at) else { return };
+        let Some(doc) = self.plugin_context_doc(at) else {
+            return;
+        };
         // SAFETY: the document is not moved while this runs (the VMs
         // borrow theirs only inside plugin_tick / with_edit / the Play tick).
         let doc = unsafe { &mut *doc };
-        let has_sf = doc.dom.descendants_of(r).any(|i| i.class == "ScrollingFrame");
+        let has_sf = doc
+            .dom
+            .descendants_of(r)
+            .any(|i| i.class == "ScrollingFrame");
         let draw_rect = if !has_sf {
-        let scroll_id = egui::Id::new(("plugin_fallback_scroll", r));
-        let mut scroll_y = ctx.data(|d| d.get_temp::<f32>(scroll_id)).unwrap_or(0.0);
-        let drag_y = if resp.dragged() { resp.drag_delta().y } else { 0.0 };
-        let wheel_y = if resp.hovered() { ctx.input(|i| i.smooth_scroll_delta.y) } else { 0.0 };
-        let dy = drag_y + wheel_y;
+            let scroll_id = egui::Id::new(("plugin_fallback_scroll", r));
+            let mut scroll_y = ctx.data(|d| d.get_temp::<f32>(scroll_id)).unwrap_or(0.0);
+            let drag_y = if resp.dragged() {
+                resp.drag_delta().y
+            } else {
+                0.0
+            };
+            let wheel_y = if resp.hovered() {
+                ctx.input(|i| i.smooth_scroll_delta.y)
+            } else {
+                0.0
+            };
+            let dy = drag_y + wheel_y;
             if dy.abs() > 0.5 {
                 scroll_y = (scroll_y - dy).clamp(0.0, 1200.0);
                 ctx.data_mut(|d| d.insert_temp(scroll_id, scroll_y));
@@ -1363,7 +1468,14 @@ impl Editor {
         };
         let Editor {
             plugin_ui,
-            game: Game { cam, assets, render_state, fixed_dt, .. },
+            game:
+                Game {
+                    cam,
+                    assets,
+                    render_state,
+                    fixed_dt,
+                    ..
+                },
             ..
         } = self;
         let slot = &mut plugin_ui.slots[n];
@@ -1383,7 +1495,16 @@ impl Editor {
             },
         );
         let mut q: Vec<In> = Vec::new();
-        match explorer_drag_widget(&ctx, rect, r, xd, &mut plugin_ui.xdrag_over, plugin_ui.xdrag_dead, slot, &mut q) {
+        match explorer_drag_widget(
+            &ctx,
+            rect,
+            r,
+            xd,
+            &mut plugin_ui.xdrag_over,
+            plugin_ui.xdrag_dead,
+            slot,
+            &mut q,
+        ) {
             XGui::Normal => {
                 let _took = slot.gui.input(&ctx, &resp, draw_rect);
             }
@@ -1415,10 +1536,12 @@ impl Editor {
         // Window focus: a press in the panel focuses it; elsewhere releases.
         // On touchscreens `resp.hovered()` can be false on touch-down, so also
         // check `is_pointer_button_down_on` and `interact_pos` inside `rect`.
-        let (any_pressed, interact_pos) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.interact_pos()));
+        let (any_pressed, interact_pos) =
+            ctx.input(|i| (i.pointer.any_pressed(), i.pointer.interact_pos()));
         let in_panel = resp.hovered()
             || resp.is_pointer_button_down_on()
-            || interact_pos.is_some_and(|p| rect.contains(p) && ctx.layer_id_at(p) == Some(resp.layer_id));
+            || interact_pos
+                .is_some_and(|p| rect.contains(p) && ctx.layer_id_at(p) == Some(resp.layer_id));
         let pressed_in = any_pressed && in_panel;
         let pressed_out = any_pressed && !in_panel;
         if pressed_in && !slot.focused {
@@ -1502,7 +1625,13 @@ impl Editor {
     /// then its input, the pointer for PluginMouse, and whether the
     /// editor's tools must leave this press alone (a CoreGui button, a
     /// handle, or an active plugin with the exclusive mouse took it).
-    pub fn plugin_viewport(&mut self, ctx: &egui::Context, painter: &egui::Painter, rect: Rect, resp: &egui::Response) -> bool {
+    pub fn plugin_viewport(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        rect: Rect,
+        resp: &egui::Response,
+    ) -> bool {
         if !self.plugins_on() || self.game.play.is_some() {
             self.plugin_ui.view = ViewIn::default();
             // A press that was down when Play started ended in Play, not here.
@@ -1511,7 +1640,13 @@ impl Editor {
         }
         reg().view = [rect.width(), rect.height()];
         let _ch = rustudio_engine::gui::share_channel(1);
-        let doc_dir = self.game.doc.path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf());
+        let doc_dir = self
+            .game
+            .doc
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(|p| p.to_path_buf());
         // (a Toolbox card dragged in and inserted: the plugin drags it, so
         // its mouse follows the pointer though egui's drag owns it;
         // on touchscreens `resp.hover_pos()` is `None` on touch-down and
@@ -1525,8 +1660,10 @@ impl Editor {
             });
             (i.focused, bp)
         });
-        let joy_layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("edit_fly_joystick_area"));
-        let alt_layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("edit_fly_altitude_area"));
+        let joy_layer =
+            egui::LayerId::new(egui::Order::Middle, egui::Id::new("edit_fly_joystick_area"));
+        let alt_layer =
+            egui::LayerId::new(egui::Order::Middle, egui::Id::new("edit_fly_altitude_area"));
         let exclusive_user_plugin = self.plugins.has_exclusive_user_plugin();
         let allow_joy_pass = !self.mobile_ui.joystick_active;
         self.plugin_ui.core.pass_through_layers.clear();
@@ -1551,7 +1688,13 @@ impl Editor {
         } else {
             resp.hover_pos()
                 .or_else(|| resp.interact_pointer_pos().filter(|p| on_vp_layer(*p)))
-                .or_else(|| if self.toolbox_drag_in_live() { ctx.pointer_hover_pos() } else { None })
+                .or_else(|| {
+                    if self.toolbox_drag_in_live() {
+                        ctx.pointer_hover_pos()
+                    } else {
+                        None
+                    }
+                })
                 .filter(|p| rect.contains(*p))
         };
         // Fire UserInputService.WindowFocused / WindowFocusReleased on OS
@@ -1583,7 +1726,9 @@ impl Editor {
             ]
         });
         let ray = pointer.map(|p| self.game.cam.ray(rect, p));
-        let hit = ray.as_ref().and_then(|r| self.plugin_pick(r).map(|(t, d)| (t, r.at(d))));
+        let hit = ray
+            .as_ref()
+            .and_then(|r| self.plugin_pick(r).map(|(t, d)| (t, r.at(d))));
         self.plugin_ui.view = ViewIn {
             rect: Some(rect),
             xy: pointer.map(|p| [p.x - rect.min.x, p.y - rect.min.y]),
@@ -1600,7 +1745,15 @@ impl Editor {
         }
         let Editor {
             plugin_ui,
-            game: Game { doc, cam, assets, render_state, fixed_dt, .. },
+            game:
+                Game {
+                    doc,
+                    cam,
+                    assets,
+                    render_state,
+                    fixed_dt,
+                    ..
+                },
             ..
         } = self;
         plugin_ui.core.defer_screen_shapes = true;
@@ -1650,7 +1803,8 @@ impl Editor {
             let s = rustudio_engine::gui::share();
             (s.adorn_hot, s.adorn_handles)
         };
-        let (primary_pressed, primary_down) = ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down()));
+        let (primary_pressed, primary_down) =
+            ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down()));
         // On touch-down (or a fast press without a prior hover frame), Lua's
         // `step_adorns` has not yet run for the new pointer position. Evaluate
         // the synchronous screen-space handle hit immediately on frame 1 so
@@ -1693,11 +1847,16 @@ impl Editor {
                     .events
                     .iter()
                     .filter_map(|e| match e {
-                        egui::Event::PointerButton { button, pressed, .. } => Some((*button, *pressed)),
+                        egui::Event::PointerButton {
+                            button, pressed, ..
+                        } => Some((*button, *pressed)),
                         _ => None,
                     })
                     .collect();
-                (p, i.pointer.delta() != egui::Vec2::ZERO || prev_xy != self.plugin_ui.view.xy)
+                (
+                    p,
+                    i.pointer.delta() != egui::Vec2::ZERO || prev_xy != self.plugin_ui.view.xy,
+                )
             });
             // A press on a handle is the handle's: the PluginMouse gets no
             // Button1Down, only the Button1Up (captures/studio-core.txt).
@@ -1759,9 +1918,22 @@ impl Editor {
         if let (Some(p), Some(mouse)) = (pointer, self.plugins.active_mouse()) {
             let icon = str_prop(&self.game.doc, mouse, "Icon");
             if !icon.is_empty() && !over_gui {
-                let doc_dir = self.game.doc.path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf());
-                let Editor { plugin_ui, game: Game { assets, .. }, .. } = self;
-                if plugin_ui.core.draw_cursor(ctx, painter, assets, doc_dir.as_deref(), &icon, p) {
+                let doc_dir = self
+                    .game
+                    .doc
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.parent())
+                    .map(|p| p.to_path_buf());
+                let Editor {
+                    plugin_ui,
+                    game: Game { assets, .. },
+                    ..
+                } = self;
+                if plugin_ui
+                    .core
+                    .draw_cursor(ctx, painter, assets, doc_dir.as_deref(), &icon, p)
+                {
                     ctx.set_cursor_icon(egui::CursorIcon::None);
                 }
             }
@@ -1827,9 +1999,10 @@ impl Editor {
                     if i == 0 && std::mem::take(&mut self.plugin_ui.handle_press) {
                         self.plugin_ui.late.push(In::Mouse("Button1Up", None));
                     } else {
-                        self.plugin_ui
-                            .queue
-                            .push(In::Mouse(if i == 0 { "Button1Up" } else { "Button2Up" }, None));
+                        self.plugin_ui.queue.push(In::Mouse(
+                            if i == 0 { "Button1Up" } else { "Button2Up" },
+                            None,
+                        ));
                     }
                 }
             }
@@ -1861,7 +2034,8 @@ impl Editor {
             && self.plugins.has_exclusive_user_plugin()
             && self.plugin_ui.view.xy.is_some();
         let vk_active = !text_box && self.mobile_ui.virtual_keyboard.frame_has_virtual_keys;
-        let in_widget = !vp_exclusive && !vk_active && self.plugin_ui.slots.iter().any(|s| s.focused);
+        let in_widget =
+            !vp_exclusive && !vk_active && self.plugin_ui.slots.iter().any(|s| s.focused);
         if ctx.egui_wants_keyboard_input() && !text_box {
             // Release any modifier that went up while an egui text field had
             // focus so plugins don't see Alt/Ctrl/Shift stuck down afterward.
@@ -1985,15 +2159,24 @@ impl Editor {
             self.plugin_ui
                 .slots
                 .iter()
-                .find(|s| s.drawn == frame && s.rect.is_some_and(|r| r.contains(p)) && s.r.is_some())
+                .find(|s| {
+                    s.drawn == frame && s.rect.is_some_and(|r| r.contains(p)) && s.r.is_some()
+                })
                 .map(|s| s.r)
         });
         let moved = ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
-        let released = ctx.input(|i| i.pointer.any_released()) || !ctx.input(|i| i.pointer.primary_down());
+        let released =
+            ctx.input(|i| i.pointer.any_released()) || !ctx.input(|i| i.pointer.primary_down());
         // (each widget hears it in its own VM; the drag itself is the one
         // of the DataModel in front, whose widgets are shown)
         let front = self.plugin_front();
-        let at_of = |ui: &PluginUi, r: Ref| ui.slots.iter().find(|s| s.r == r).map(|s| s.at).unwrap_or(front);
+        let at_of = |ui: &PluginUi, r: Ref| {
+            ui.slots
+                .iter()
+                .find(|s| s.r == r)
+                .map(|s| s.at)
+                .unwrap_or(front)
+        };
         let mut out: Vec<(Where, In)> = Vec::new();
         if over != self.plugin_ui.drag_over {
             if let Some(old) = self.plugin_ui.drag_over {
@@ -2004,8 +2187,14 @@ impl Editor {
             if let Some(new) = over {
                 // (Studio: a PluginDragMoved at once, at the same point:
                 // captures/ui.txt F58, captures/xdrag.txt)
-                out.push((at_of(&self.plugin_ui, new), In::Drag(new, "PluginDragEntered")));
-                out.push((at_of(&self.plugin_ui, new), In::Drag(new, "PluginDragMoved")));
+                out.push((
+                    at_of(&self.plugin_ui, new),
+                    In::Drag(new, "PluginDragEntered"),
+                ));
+                out.push((
+                    at_of(&self.plugin_ui, new),
+                    In::Drag(new, "PluginDragMoved"),
+                ));
             }
             self.plugin_ui.drag_over = over;
         } else if moved {
@@ -2031,11 +2220,11 @@ impl Editor {
     pub(super) fn prepare_plugin_ui_flush(&mut self) -> PluginUiFlush {
         self.plugin_ui.frame += 1;
         let frame = self.plugin_ui.frame;
-        let has_edit_slots = self
-            .plugin_ui
-            .slots
-            .iter()
-            .any(|s| s.at == Where::Edit && (s.drawn + 2 >= frame || s.open || s.enabled) && !s.gui.layout.is_empty());
+        let has_edit_slots = self.plugin_ui.slots.iter().any(|s| {
+            s.at == Where::Edit
+                && (s.drawn + 2 >= frame || s.open || s.enabled)
+                && !s.gui.layout.is_empty()
+        });
         // Layout of every GUI drawn in the edit viewport (world SurfaceGui /
         // BillboardGui and StarterGui from `game.gui`), overlaid with CoreGui
         // and open plugin dock widgets.
@@ -2049,7 +2238,11 @@ impl Editor {
                 None
             }
         } else {
-            let mut l: HashMap<Ref, GuiBox> = if world { self.game.gui.layout.clone() } else { HashMap::new() };
+            let mut l: HashMap<Ref, GuiBox> = if world {
+                self.game.gui.layout.clone()
+            } else {
+                HashMap::new()
+            };
             l.extend(self.plugin_ui.core.layout.iter().map(|(k, v)| (*k, *v)));
             for s in self.plugin_ui.slots.iter().filter(|s| s.at == Where::Edit) {
                 if s.drawn + 2 >= frame || s.open || s.enabled {
@@ -2112,7 +2305,11 @@ impl Editor {
         let cam_now = (self.game.play.is_none()).then(|| {
             let c = &self.game.cam;
             let rot = glam::Mat3::from_cols(c.right(), c.up(), -c.forward());
-            (rustudio_core::math::Xform { pos: c.pos, rot }, c.focus, c.fov_deg)
+            (
+                rustudio_core::math::Xform { pos: c.pos, rot },
+                c.focus,
+                c.fov_deg,
+            )
         });
         // Identical views in two documents still need separate initial
         // writes. Otherwise the new Camera's default pose looks like a
@@ -2138,7 +2335,10 @@ impl Editor {
         }
     }
 
-    pub(super) fn finish_plugin_ui_flush(&mut self, cam_sent: Option<(rustudio_core::math::Xform, glam::Vec3, f32)>) {
+    pub(super) fn finish_plugin_ui_flush(
+        &mut self,
+        cam_sent: Option<(rustudio_core::math::Xform, glam::Vec3, f32)>,
+    ) {
         self.plugin_ui.cam_sent = cam_sent;
         if self.game.play.is_some() {
             self.plugin_play_flush();
@@ -2189,7 +2389,9 @@ impl Editor {
                         for k in old.keys().filter(|k| !layout.contains_key(k)) {
                             w.input.gui_layout.remove(k);
                         }
-                        w.input.gui_layout.extend(layout.iter().map(|(k, v)| (*k, *v)));
+                        w.input
+                            .gui_layout
+                            .extend(layout.iter().map(|(k, v)| (*k, *v)));
                     }
                     let _ = rustudio_engine::runtime::ext::fire_layout_changes(lua);
                 }
@@ -2210,11 +2412,15 @@ impl Editor {
     /// A plugin wrote workspace.CurrentCamera's CFrame / Focus /
     /// FieldOfView: the editor's view follows (Studio moves its camera).
     fn plugin_camera_follow(&mut self) {
-        let Some(sent) = self.plugin_ui.cam_sent else { return };
+        let Some(sent) = self.plugin_ui.cam_sent else {
+            return;
+        };
         if self.game.play.is_some() {
             return;
         }
-        let Some(now) = read_camera(&self.game.doc) else { return };
+        let Some(now) = read_camera(&self.game.doc) else {
+            return;
+        };
         if same_cam(&sent, &now) {
             return;
         }
@@ -2332,7 +2538,10 @@ fn read_camera(d: &Document) -> Option<(rustudio_core::math::Xform, glam::Vec3, 
     Some((xf, focus, fov))
 }
 
-fn same_cam(a: &(rustudio_core::math::Xform, glam::Vec3, f32), b: &(rustudio_core::math::Xform, glam::Vec3, f32)) -> bool {
+fn same_cam(
+    a: &(rustudio_core::math::Xform, glam::Vec3, f32),
+    b: &(rustudio_core::math::Xform, glam::Vec3, f32),
+) -> bool {
     a.0.pos.distance(b.0.pos) < 1e-3
         && (a.0.rot.x_axis - b.0.rot.x_axis).length() < 1e-4
         && (a.0.rot.y_axis - b.0.rot.y_axis).length() < 1e-4
@@ -2342,8 +2551,13 @@ fn same_cam(a: &(rustudio_core::math::Xform, glam::Vec3, f32), b: &(rustudio_cor
 
 /// The editor's view into the edit VM's Camera (its properties change as
 /// when Studio's camera moves: Changed fires; the place stays saved).
-fn write_camera(rt: &rustudio_engine::runtime::Runtime, now: &(rustudio_core::math::Xform, glam::Vec3, f32)) {
-    let Ok(mut w) = rustudio_engine::runtime::world(&rt.lua) else { return };
+fn write_camera(
+    rt: &rustudio_engine::runtime::Runtime,
+    now: &(rustudio_core::math::Xform, glam::Vec3, f32),
+) {
+    let Ok(mut w) = rustudio_engine::runtime::world(&rt.lua) else {
+        return;
+    };
     let Some(c) = camera_of(w.d()) else { return };
     let old = read_camera(w.d());
     let mut changed: Vec<&str> = Vec::new();
@@ -2353,7 +2567,8 @@ fn write_camera(rt: &rustudio_engine::runtime::Runtime, now: &(rustudio_core::ma
                 || (o.0.rot.x_axis - now.0.rot.x_axis).length() > 1e-5
                 || (o.0.rot.y_axis - now.0.rot.y_axis).length() > 1e-5
         }) {
-            i.properties.insert("CFrame".into(), Variant::CFrame(now.0.to_cframe()));
+            i.properties
+                .insert("CFrame".into(), Variant::CFrame(now.0.to_cframe()));
             changed.push("CFrame");
         }
         if old.is_none_or(|o| o.1.distance(now.1) > 1e-4) {
@@ -2361,7 +2576,8 @@ fn write_camera(rt: &rustudio_engine::runtime::Runtime, now: &(rustudio_core::ma
             changed.push("Focus");
         }
         if old.is_none_or(|o| (o.2 - now.2).abs() > 1e-4) {
-            i.properties.insert("FieldOfView".into(), Variant::Float32(now.2));
+            i.properties
+                .insert("FieldOfView".into(), Variant::Float32(now.2));
             changed.push("FieldOfView");
         }
     }
@@ -2374,7 +2590,12 @@ fn write_camera(rt: &rustudio_engine::runtime::Runtime, now: &(rustudio_core::ma
 }
 
 /// Fires queued input in the entered edit VM, in order.
-fn fire_inputs(rt: &rustudio_engine::runtime::Runtime, queue: Vec<In>, active_mouse: Option<Ref>, gui_service: Option<Ref>) {
+fn fire_inputs(
+    rt: &rustudio_engine::runtime::Runtime,
+    queue: Vec<In>,
+    active_mouse: Option<Ref>,
+    gui_service: Option<Ref>,
+) {
     let lua = &rt.lua;
     for ev in queue {
         match ev {
@@ -2440,14 +2661,25 @@ fn fire_inputs(rt: &rustudio_engine::runtime::Runtime, queue: Vec<In>, active_mo
             }
             In::Close(r) => W::close(rt, r),
             In::Show(r) => rt.set(r, "Enabled", Value::Boolean(true)),
-            In::Focus(r, on) => rt.fire(r, if on { "WindowFocused" } else { "WindowFocusReleased" }, vec![]),
+            In::Focus(r, on) => rt.fire(
+                r,
+                if on {
+                    "WindowFocused"
+                } else {
+                    "WindowFocusReleased"
+                },
+                vec![],
+            ),
             In::Drag(r, name) => W::drag_fire(rt, r, name),
             In::XDrag(r, name) => W::explorer_drag_fire(rt, r, name),
             In::DragEnd => W::drag_end(lua),
             In::MouseDragEnter(refs) => {
                 if let Some(m) = active_mouse {
                     let alive: Vec<Ref> = match rt.world_mut() {
-                        Some(mut w) => refs.into_iter().filter(|r| w.dm().dom.get_by_ref(*r).is_some()).collect(),
+                        Some(mut w) => refs
+                            .into_iter()
+                            .filter(|r| w.dm().dom.get_by_ref(*r).is_some())
+                            .collect(),
                         None => Vec::new(),
                     };
                     let list = lua.create_table().and_then(|t| {
@@ -2469,7 +2701,11 @@ fn fire_inputs(rt: &rustudio_engine::runtime::Runtime, queue: Vec<In>, active_mo
                 if let Some(ms) = svc {
                     rt.fire(
                         ms,
-                        if entered { "MouseEnterStudioViewport" } else { "MouseLeaveStudioViewport" },
+                        if entered {
+                            "MouseEnterStudioViewport"
+                        } else {
+                            "MouseLeaveStudioViewport"
+                        },
                         vec![],
                     );
                 }
@@ -2482,7 +2718,11 @@ fn fire_inputs(rt: &rustudio_engine::runtime::Runtime, queue: Vec<In>, active_mo
                 if let Some(uis) = svc {
                     rt.fire(
                         uis,
-                        if focused { "WindowFocused" } else { "WindowFocusReleased" },
+                        if focused {
+                            "WindowFocused"
+                        } else {
+                            "WindowFocusReleased"
+                        },
                         vec![],
                     );
                 }
@@ -2598,7 +2838,9 @@ fn push_buttons(ctx: &egui::Context, q: &mut Vec<In>, gp: bool, xy: [f32; 2]) {
         i.events
             .iter()
             .filter_map(|e| match e {
-                egui::Event::PointerButton { button, pressed, .. } => Some((*button, *pressed)),
+                egui::Event::PointerButton {
+                    button, pressed, ..
+                } => Some((*button, *pressed)),
                 _ => None,
             })
             .collect()
@@ -2661,7 +2903,9 @@ fn clamp_core_gui_windows_to_safe_area(doc: &mut Document, vp: Rect, safe: Rect)
     let mut edits: Vec<(Ref, rbx_dom_weak::types::UDim2)> = Vec::new();
 
     while let Some(r) = stack.pop() {
-        let Some(inst) = doc.dom.get_by_ref(r) else { continue };
+        let Some(inst) = doc.dom.get_by_ref(r) else {
+            continue;
+        };
         if skip_mobile_core_gui_container(&inst.name) {
             continue;
         }
@@ -2673,7 +2917,9 @@ fn clamp_core_gui_windows_to_safe_area(doc: &mut Document, vp: Rect, safe: Rect)
             let ignore_inset = matches!(doc.prop(r, "IgnoreGuiInset"), Some(Variant::Bool(true)));
             let kids: Vec<Ref> = inst.children().to_vec();
             for &kid in &kids {
-                let Some(ki) = doc.dom.get_by_ref(kid) else { continue };
+                let Some(ki) = doc.dom.get_by_ref(kid) else {
+                    continue;
+                };
                 let kcls = ki.class.as_str();
                 if kcls == "ScreenGui" || kcls == "Folder" {
                     stack.push(kid);
@@ -2718,7 +2964,13 @@ fn clamp_core_gui_windows_to_safe_area(doc: &mut Document, vp: Rect, safe: Rect)
                     doc.dom.get_by_ref(c).is_some_and(|ci| {
                         matches!(
                             ci.name.as_str(),
-                            "TitleBar" | "Header" | "TopBar" | "BG" | "Background" | "Drag" | "DragBar"
+                            "TitleBar"
+                                | "Header"
+                                | "TopBar"
+                                | "BG"
+                                | "Background"
+                                | "Drag"
+                                | "DragBar"
                         )
                     })
                 });
@@ -2746,8 +2998,14 @@ fn clamp_core_gui_windows_to_safe_area(doc: &mut Document, vp: Rect, safe: Rect)
                     let dy = (new_top - top).round() as i32;
                     if dx != 0 || dy != 0 {
                         let updated = rbx_dom_weak::types::UDim2::new(
-                            rbx_dom_weak::types::UDim::new(pos.x.scale, pos.x.offset.saturating_add(dx)),
-                            rbx_dom_weak::types::UDim::new(pos.y.scale, pos.y.offset.saturating_add(dy)),
+                            rbx_dom_weak::types::UDim::new(
+                                pos.x.scale,
+                                pos.x.offset.saturating_add(dx),
+                            ),
+                            rbx_dom_weak::types::UDim::new(
+                                pos.y.scale,
+                                pos.y.offset.saturating_add(dy),
+                            ),
                         );
                         edits.push((kid, updated));
                     }
@@ -2808,8 +3066,16 @@ impl Editor {
     /// Where widget `who` (`<plugin Name>/<widget id>`) of the DataModel in
     /// front was drawn last frame (the edit one's, or Play's shown side's).
     pub fn plugin_widget_rect(&self, who: &str) -> Option<Rect> {
-        let key = format!("{}_{}", context_prefix(self.plugin_front()), who.replacen('/', "_", 1));
-        self.plugin_ui.slots.iter().find(|s| s.key == key).and_then(|s| s.rect)
+        let key = format!(
+            "{}_{}",
+            context_prefix(self.plugin_front()),
+            who.replacen('/', "_", 1)
+        );
+        self.plugin_ui
+            .slots
+            .iter()
+            .find(|s| s.key == key)
+            .and_then(|s| s.rect)
     }
 
     /// `--action plugin-widget:<plugin>/<widget id>:CMD@S` (CMD: show, hide
@@ -2822,7 +3088,10 @@ impl Editor {
         if let Some(pname) = name.strip_prefix("plugin-reload:") {
             match self.plugins.loaded().into_iter().find(|p| p.name == pname) {
                 Some(p) => self.plugins.reload(p.id),
-                None => self.push_log(crate::app::Level::Warn, format!("--action {name}: no plugin {pname}")),
+                None => self.push_log(
+                    crate::app::Level::Warn,
+                    format!("--action {name}: no plugin {pname}"),
+                ),
             }
             return true;
         }
@@ -2832,7 +3101,10 @@ impl Editor {
         if let Some(rest) = name.strip_prefix("plugin-core:") {
             let (verb, path) = rest.split_once(':').unwrap_or((rest, ""));
             let Some(p) = self.gui_press_point(None, path) else {
-                self.push_log(crate::app::Level::Warn, format!("--action {name}: no laid-out CoreGui object {path}"));
+                self.push_log(
+                    crate::app::Level::Warn,
+                    format!("--action {name}: no laid-out CoreGui object {path}"),
+                );
                 return true;
             };
             push_pointer(raw, p, verb);
@@ -2845,7 +3117,12 @@ impl Editor {
         true
     }
 
-    fn try_plugin_widget_action(&mut self, name: &str, raw: &mut egui::RawInput, wake_deferred: bool) -> bool {
+    fn try_plugin_widget_action(
+        &mut self,
+        name: &str,
+        raw: &mut egui::RawInput,
+        wake_deferred: bool,
+    ) -> bool {
         let Some(rest) = name.strip_prefix("plugin-widget:") else {
             return false;
         };
@@ -2865,8 +3142,11 @@ impl Editor {
                     // SAFETY: the context document stays put during this lookup.
                     let doc = unsafe { &*doc };
                     if let Some(s) = self.plugin_ui.slots.iter().find(|s| {
-                        s.at == at && s.key.starts_with(&prefix) && widget_alive(doc, s.r)
-                            && (str_prop(doc, s.r, "Title") == wname || str_prop(doc, s.r, "Name") == wname)
+                        s.at == at
+                            && s.key.starts_with(&prefix)
+                            && widget_alive(doc, s.r)
+                            && (str_prop(doc, s.r, "Title") == wname
+                                || str_prop(doc, s.r, "Name") == wname)
                     }) {
                         key = s.key.clone();
                     }
@@ -2877,13 +3157,18 @@ impl Editor {
             if wake_deferred && at == Where::Edit {
                 if let Some((pname, _)) = who.split_once('/') {
                     if self.plugins.wake_plugin_by_name(pname).is_some() {
-                        self.plugin_ui.pending_widget_actions.push((name.to_string(), 20));
+                        self.plugin_ui
+                            .pending_widget_actions
+                            .push((name.to_string(), 20));
                         return false;
                     }
                 }
             }
             if wake_deferred {
-                self.push_log(crate::app::Level::Warn, format!("--action {name}: no plugin widget {key}"));
+                self.push_log(
+                    crate::app::Level::Warn,
+                    format!("--action {name}: no plugin widget {key}"),
+                );
             }
             return false;
         };
@@ -2899,7 +3184,9 @@ impl Editor {
             // popout: into its own OS window (the tab's pop-out button)
             "popout" => {
                 if let Some(i) = self.plugin_ui.slots.iter().position(|s| s.key == key) {
-                    self.ui.dock_moves.push(crate::panels::DockMove::PopOut(Tab::Plugin(i as u32)));
+                    self.ui
+                        .dock_moves
+                        .push(crate::panels::DockMove::PopOut(Tab::Plugin(i as u32)));
                 }
             }
             "hide" => self.plugin_ui.q(at).push(In::Close(r)),
@@ -2907,7 +3194,11 @@ impl Editor {
             // wheel:X,Y:N — N notches (positive = forward) at X,Y.
             "wheel" => {
                 let Some(p) = xy() else { return true };
-                let n: f32 = arg.rsplit(':').next().and_then(|n| n.parse().ok()).unwrap_or(1.0);
+                let n: f32 = arg
+                    .rsplit(':')
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(1.0);
                 raw.events.push(egui::Event::PointerMoved(p));
                 raw.events.push(egui::Event::MouseWheel {
                     unit: egui::MouseWheelUnit::Line,
@@ -2970,14 +3261,20 @@ impl Editor {
         }
         if !self.plugin_ui.shot_asked {
             self.plugin_ui.shot_asked = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::new(PluginShot)));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::new(
+                PluginShot,
+            )));
             ctx.request_repaint();
             return;
         }
         let image = ctx.input(|i| {
             i.raw.events.iter().find_map(|e| match e {
-                egui::Event::Screenshot { image, user_data, .. }
-                    if user_data.data.as_ref().is_some_and(|d| d.downcast_ref::<PluginShot>().is_some()) =>
+                egui::Event::Screenshot {
+                    image, user_data, ..
+                } if user_data
+                    .data
+                    .as_ref()
+                    .is_some_and(|d| d.downcast_ref::<PluginShot>().is_some()) =>
                 {
                     Some(image.clone())
                 }
@@ -2991,8 +3288,17 @@ impl Editor {
         self.plugin_ui.shot_asked = false;
         let ppp = ctx.pixels_per_point();
         for (key, path) in std::mem::take(&mut self.plugin_ui.shots) {
-            let Some(r) = self.plugin_ui.slots.iter().find(|s| s.key == key).and_then(|s| s.rect) else {
-                self.push_log(crate::app::Level::Warn, format!("plugin widget shot: {key} isn't drawn"));
+            let Some(r) = self
+                .plugin_ui
+                .slots
+                .iter()
+                .find(|s| s.key == key)
+                .and_then(|s| s.rect)
+            else {
+                self.push_log(
+                    crate::app::Level::Warn,
+                    format!("plugin widget shot: {key} isn't drawn"),
+                );
                 continue;
             };
             let crop = crop(&image, r, ppp);
@@ -3044,7 +3350,10 @@ impl Editor {
                 "Right" => egui::pos2(screen.max.x - size.x, screen.min.y + *off),
                 "Top" => egui::pos2(screen.min.x, screen.min.y + *off),
                 "Bottom" => egui::pos2(screen.min.x, screen.max.y - size.y - *off),
-                _ => egui::pos2(screen.center().x - size.x / 2.0 + *off, screen.center().y - size.y / 2.0 + *off),
+                _ => egui::pos2(
+                    screen.center().x - size.x / 2.0 + *off,
+                    screen.center().y - size.y / 2.0 + *off,
+                ),
             };
             *off += if side == "Float" { 24.0 } else { size.y };
             let rect = egui::Rect::from_min_size(min, size);
@@ -3054,7 +3363,9 @@ impl Editor {
                 .show(ctx, |ui| {
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
                     child.set_clip_rect(rect);
-                    child.painter().rect_filled(rect, 0.0, rustudio_engine::theme::bg());
+                    child
+                        .painter()
+                        .rect_filled(rect, 0.0, rustudio_engine::theme::bg());
                     self.plugin_widget_ui(&mut child, i as u32);
                 });
         }
@@ -3171,9 +3482,19 @@ mod tests {
         crate::plugin_host::tests::temp_data();
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
-        dom.insert(root, InstanceBuilder::new("Script").with_name("Main").with_property("Source", src.to_string()));
+        dom.insert(
+            root,
+            InstanceBuilder::new("Script")
+                .with_name("Main")
+                .with_property("Source", src.to_string()),
+        );
         let mut h = PluginHost::default();
-        h.load(PluginSource::Tree { name: "user_WTest.rbxmx".into(), asset_id: None, dom: Arc::new(dom) }).unwrap();
+        h.load(PluginSource::Tree {
+            name: "user_WTest.rbxmx".into(),
+            asset_id: None,
+            dom: Arc::new(dom),
+        })
+        .unwrap();
         (h, Document::new_place())
     }
 
@@ -3181,7 +3502,11 @@ mod tests {
         let mut out = Vec::new();
         for _ in 0..n {
             h.tick(doc, 1.0 / 60.0, true, false);
-            out.extend(h.take_log().into_iter().map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()));
+            out.extend(
+                h.take_log()
+                    .into_iter()
+                    .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()),
+            );
         }
         out
     }
@@ -3190,7 +3515,12 @@ mod tests {
     fn unchanged_view_is_sent_again_for_a_new_document() {
         let ctx = egui::Context::default();
         let mut app = crate::app::RustudioApp::new_in(
-            &ctx, None, None, None, crate::app::Harness::test_empty(), false,
+            &ctx,
+            None,
+            None,
+            None,
+            crate::app::Harness::test_empty(),
+            false,
         );
         let ed = &mut app.ed;
         let view = ed.prepare_plugin_ui_flush().cam_now.unwrap();
@@ -3224,7 +3554,10 @@ mod tests {
         // The client's game GUI laid out anew keeps a Play widget's box.
         let (w, game) = (Ref::new(), Ref::new());
         note_play_laid(w);
-        let b = GuiBox { size: [10.0, 20.0], ..Default::default() };
+        let b = GuiBox {
+            size: [10.0, 20.0],
+            ..Default::default()
+        };
         let old: HashMap<Ref, GuiBox> = [(w, b), (game, b)].into_iter().collect();
         let mut new: HashMap<Ref, GuiBox> = HashMap::new();
         keep_play_layout(&old, &mut new);
@@ -3241,7 +3574,10 @@ mod tests {
     fn view_pointer_motion_reaches_user_input_service() {
         assert_eq!(mouse_motion(None, [5.0, 6.0]), Some(("Begin", [0.0, 0.0])));
         assert_eq!(mouse_motion(Some([5.0, 6.0]), [5.0, 6.0]), None);
-        assert_eq!(mouse_motion(Some([5.0, 6.0]), [8.0, 2.0]), Some(("Change", [3.0, -4.0])));
+        assert_eq!(
+            mouse_motion(Some([5.0, 6.0]), [8.0, 2.0]),
+            Some(("Change", [3.0, -4.0]))
+        );
         let (mut h, mut doc) = host_with(
             r#"
             local UIS = game:GetService("UserInputService")
@@ -3254,15 +3590,30 @@ mod tests {
         let mut prev = None;
         for xy in [[350.0, 250.0], [360.0, 255.0], [360.0, 255.0]] {
             if let Some((state, delta)) = mouse_motion(prev, xy) {
-                q.push(In::Uis { state, uit: "MouseMovement", key: "Unknown".into(), pos: [xy[0], xy[1], 0.0], delta, gp: false });
+                q.push(In::Uis {
+                    state,
+                    uit: "MouseMovement",
+                    key: "Unknown".into(),
+                    pos: [xy[0], xy[1], 0.0],
+                    delta,
+                    gp: false,
+                });
             }
             prev = Some(xy);
         }
         assert_eq!(q.len(), 2);
         h.with_edit(&mut doc, |rt| fire_inputs(rt, q, None, None));
         let out = run(&mut h, &mut doc, 2);
-        assert!(out.iter().any(|l| l == "[T] began MouseMovement 350 250 false"), "{out:#?}");
-        assert!(out.iter().any(|l| l.starts_with("[T] changed MouseMovement 360 255 ")), "{out:#?}");
+        assert!(
+            out.iter()
+                .any(|l| l == "[T] began MouseMovement 350 250 false"),
+            "{out:#?}"
+        );
+        assert!(
+            out.iter()
+                .any(|l| l.starts_with("[T] changed MouseMovement 360 255 ")),
+            "{out:#?}"
+        );
     }
 
     #[test]
@@ -3271,7 +3622,10 @@ mod tests {
         assert_eq!(plugin_placement("plugin:a", "Left").spot, Spot::Left);
         assert_eq!(plugin_placement("plugin:a", "Right").spot, Spot::Right);
         assert_eq!(plugin_placement("plugin:a", "Top").spot, Spot::Top);
-        assert_eq!(plugin_placement("plugin:a", "Bottom").spot, Spot::BottomFull);
+        assert_eq!(
+            plugin_placement("plugin:a", "Bottom").spot,
+            Spot::BottomFull
+        );
         assert!(plugin_placement("plugin:a", "Float").floats);
     }
 
@@ -3291,14 +3645,21 @@ mod tests {
             "#,
         );
         let out = run(&mut h, &mut doc, 8);
-        assert!(out.iter().any(|l| l == "[T] float 318 216 true"), "{out:#?}");
+        assert!(
+            out.iter().any(|l| l == "[T] float 318 216 true"),
+            "{out:#?}"
+        );
         assert!(out.iter().any(|l| l == "[T] hidden 0 0"), "{out:#?}");
         assert!(out.iter().any(|l| l == "[T] rel 0, 0"), "{out:#?}");
         assert!(out.iter().any(|l| l == "[T] drag true"), "{out:#?}");
         assert!(W::drag_active());
         let items = h.ui_items();
         let get = |id: &str| {
-            items.iter().find(|u| matches!(&u.kind, UiKind::DockWidget { id: i, .. } if i == id)).map(|u| u.r).unwrap()
+            items
+                .iter()
+                .find(|u| matches!(&u.kind, UiKind::DockWidget { id: i, .. } if i == id))
+                .map(|u| u.r)
+                .unwrap()
         };
         let (f, hid) = (get("F"), get("H"));
         h.with_edit(&mut doc, |rt| {
@@ -3307,7 +3668,11 @@ mod tests {
             W::drag_fire(rt, f, "PluginDragDropped");
             W::drag_end(&rt.lua);
         });
-        let out: Vec<String> = h.take_log().into_iter().map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()).collect();
+        let out: Vec<String> = h
+            .take_log()
+            .into_iter()
+            .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string())
+            .collect();
         assert!(out.iter().any(|l| l == "[T] enabled false"), "{out:#?}");
         assert!(out.iter().any(|l| l == "[T] bound close"), "{out:#?}");
         assert!(out.iter().any(|l| l == "[T] dropped S x table"), "{out:#?}");
@@ -3332,15 +3697,25 @@ mod tests {
         );
         run(&mut h, &mut doc, 4);
         let items = h.ui_items();
-        let w = items.iter().find(|u| matches!(&u.kind, UiKind::DockWidget { id, .. } if id == "S")).map(|u| u.r).unwrap();
+        let w = items
+            .iter()
+            .find(|u| matches!(&u.kind, UiKind::DockWidget { id, .. } if id == "S"))
+            .map(|u| u.r)
+            .unwrap();
         h.with_edit(&mut doc, |rt| {
             W::close(rt, w);
             W::close(rt, w);
         });
         let log = h.take_log();
-        let closing = log.iter().filter(|(_, t)| t.starts_with("[T] closing")).count();
+        let closing = log
+            .iter()
+            .filter(|(_, t)| t.starts_with("[T] closing"))
+            .count();
         assert_eq!(closing, 1, "{log:#?}");
-        assert!(!log.iter().any(|(_, t)| t.contains("attempt to index nil")), "{log:#?}");
+        assert!(
+            !log.iter().any(|(_, t)| t.contains("attempt to index nil")),
+            "{log:#?}"
+        );
     }
 
     /// Rojo's sync confirmation: the plugin destroys its enabled widget
@@ -3356,7 +3731,11 @@ mod tests {
         );
         run(&mut h, &mut doc, 4);
         let items = h.ui_items();
-        let w = items.iter().find(|u| matches!(&u.kind, UiKind::DockWidget { id, .. } if id == "D")).map(|u| u.r).unwrap();
+        let w = items
+            .iter()
+            .find(|u| matches!(&u.kind, UiKind::DockWidget { id, .. } if id == "D"))
+            .map(|u| u.r)
+            .unwrap();
         assert!(widget_alive(&doc, w));
         h.with_edit(&mut doc, |rt| W::close(rt, w));
         run(&mut h, &mut doc, 2);
@@ -3376,7 +3755,11 @@ mod tests {
             "#,
         );
         let out = run(&mut h, &mut doc, 4);
-        assert!(out.iter().any(|l| l == "[T] after true DockWidgetPluginGui"), "{out:#?}");
+        assert!(
+            out.iter()
+                .any(|l| l == "[T] after true DockWidgetPluginGui"),
+            "{out:#?}"
+        );
     }
 
     #[test]
@@ -3386,8 +3769,20 @@ mod tests {
         {
             let mut r = reg();
             let saved = r.saved.get_or_insert_with(HashMap::new);
-            saved.insert(bundled.to_string(), Saved { enabled: true, docked: true });
-            saved.insert(user.to_string(), Saved { enabled: true, docked: true });
+            saved.insert(
+                bundled.to_string(),
+                Saved {
+                    enabled: true,
+                    docked: true,
+                },
+            );
+            saved.insert(
+                user.to_string(),
+                Saved {
+                    enabled: true,
+                    docked: true,
+                },
+            );
             r.now.remove(bundled);
             r.now.remove(user);
         }
@@ -3400,8 +3795,20 @@ mod tests {
         // rather than snapping back to stale `r.saved`.
         {
             let mut r = reg();
-            r.now.insert(bundled.to_string(), Saved { enabled: false, docked: true });
-            r.now.insert(user.to_string(), Saved { enabled: false, docked: true });
+            r.now.insert(
+                bundled.to_string(),
+                Saved {
+                    enabled: false,
+                    docked: true,
+                },
+            );
+            r.now.insert(
+                user.to_string(),
+                Saved {
+                    enabled: false,
+                    docked: true,
+                },
+            );
         }
         assert_eq!(restored_for_ui(bundled, false), Some(false));
         assert_eq!(restored_for_ui(user, false), Some(false));
@@ -3427,27 +3834,40 @@ mod tests {
         let core = doc
             .find_child(root, "CoreGui")
             .unwrap_or_else(|| doc.dom.insert(root, InstanceBuilder::new("CoreGui")));
-        let folder = doc.dom.insert(core, InstanceBuilder::new("Folder").with_name("MoonAnimator2Gui"));
+        let folder = doc.dom.insert(
+            core,
+            InstanceBuilder::new("Folder").with_name("MoonAnimator2Gui"),
+        );
 
-        let make_win = |doc: &mut Document, parent: Ref, name: &str, x: i32, y: i32, w: i32, h: i32| -> Ref {
-            let sg = doc.dom.insert(
-                parent,
-                InstanceBuilder::new("ScreenGui")
-                    .with_name(name)
-                    .with_property("Enabled", Variant::Bool(true)),
-            );
-            let frame = doc.dom.insert(
-                sg,
-                InstanceBuilder::new("Frame")
-                    .with_name("Frame")
-                    .with_property("Active", Variant::Bool(true))
-                    .with_property("BackgroundTransparency", Variant::Float32(1.0))
-                    .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, w), UDim::new(0.0, h))))
-                    .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, x), UDim::new(0.0, y)))),
-            );
-            doc.dom.insert(frame, InstanceBuilder::new("ImageButton").with_name("TitleBar"));
-            frame
-        };
+        let make_win =
+            |doc: &mut Document, parent: Ref, name: &str, x: i32, y: i32, w: i32, h: i32| -> Ref {
+                let sg = doc.dom.insert(
+                    parent,
+                    InstanceBuilder::new("ScreenGui")
+                        .with_name(name)
+                        .with_property("Enabled", Variant::Bool(true)),
+                );
+                let frame = doc.dom.insert(
+                    sg,
+                    InstanceBuilder::new("Frame")
+                        .with_name("Frame")
+                        .with_property("Active", Variant::Bool(true))
+                        .with_property("BackgroundTransparency", Variant::Float32(1.0))
+                        .with_property(
+                            "Size",
+                            Variant::UDim2(UDim2::new(UDim::new(0.0, w), UDim::new(0.0, h))),
+                        )
+                        .with_property(
+                            "Position",
+                            Variant::UDim2(UDim2::new(UDim::new(0.0, x), UDim::new(0.0, y))),
+                        ),
+                );
+                doc.dom.insert(
+                    frame,
+                    InstanceBuilder::new("ImageButton").with_name("TitleBar"),
+                );
+                frame
+            };
 
         // Moon Animator centered on 800x360 lands at y=28 (under the mobile top toolbar).
         let moon = make_win(&mut doc, folder, "MoonAnimator", 134, 28, 532, 304);
@@ -3469,20 +3889,33 @@ mod tests {
             fx_sg,
             InstanceBuilder::new("Frame")
                 .with_name("TopBar")
-                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(1.0, 0), UDim::new(0.0, 80))))
-                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 0), UDim::new(0.0, 0)))),
+                .with_property(
+                    "Size",
+                    Variant::UDim2(UDim2::new(UDim::new(1.0, 0), UDim::new(0.0, 80))),
+                )
+                .with_property(
+                    "Position",
+                    Variant::UDim2(UDim2::new(UDim::new(0.0, 0), UDim::new(0.0, 0))),
+                ),
         );
 
         // Built-in UIEditor ScreenGui must not be touched.
-        let uied_sg = doc
-            .dom
-            .insert(core, InstanceBuilder::new("ScreenGui").with_name("UIEditor"));
+        let uied_sg = doc.dom.insert(
+            core,
+            InstanceBuilder::new("ScreenGui").with_name("UIEditor"),
+        );
         let uied_box = doc.dom.insert(
             uied_sg,
             InstanceBuilder::new("Frame")
                 .with_name("Selection")
-                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 200), UDim::new(0.0, 100))))
-                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 10), UDim::new(0.0, 10)))),
+                .with_property(
+                    "Size",
+                    Variant::UDim2(UDim2::new(UDim::new(0.0, 200), UDim::new(0.0, 100))),
+                )
+                .with_property(
+                    "Position",
+                    Variant::UDim2(UDim2::new(UDim::new(0.0, 10), UDim::new(0.0, 10))),
+                ),
         );
 
         let vp = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 360.0));

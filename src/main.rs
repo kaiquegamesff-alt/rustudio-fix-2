@@ -12,7 +12,8 @@
 // Counts bytes allocated per profiler scope while the profiler asks for it
 // (one atomic load per allocation otherwise).
 #[global_allocator]
-static ALLOC: rustudio_core::profiler::alloc::CountingAlloc = rustudio_core::profiler::alloc::CountingAlloc;
+static ALLOC: rustudio_core::profiler::alloc::CountingAlloc =
+    rustudio_core::profiler::alloc::CountingAlloc;
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rustudio_core::ios_dialog as rfd;

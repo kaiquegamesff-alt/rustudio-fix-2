@@ -10,8 +10,7 @@ use crate::anim_editor::constants::{
 };
 use crate::anim_editor::model::{clamp_tick, Tick};
 use crate::anim_editor::state::{
-    has_multiple_selected_ticks, selection_bounds, ActiveDialog, EditorMode, EditorState,
-    PlayState,
+    has_multiple_selected_ticks, selection_bounds, ActiveDialog, EditorMode, EditorState, PlayState,
 };
 use crate::anim_editor::theme::AceTheme;
 use crate::anim_editor::ui_curve_editor::{fit_curve_view, show_curve_editor};
@@ -107,12 +106,18 @@ pub fn show_animation_editor_panel(
         Vec2::new(splitter_w, total_h),
     );
     let right_strip_rect = Rect::from_min_size(
-        Pos2::new((panel_rect.max.x - right_strip_w).max(splitter_rect.max.x), panel_rect.min.y),
+        Pos2::new(
+            (panel_rect.max.x - right_strip_w).max(splitter_rect.max.x),
+            panel_rect.min.y,
+        ),
         Vec2::new(right_strip_w, total_h),
     );
     let center_rect = Rect::from_min_max(
         Pos2::new(splitter_rect.max.x, panel_rect.min.y),
-        Pos2::new(right_strip_rect.min.x.max(splitter_rect.max.x + 1.0), panel_rect.max.y),
+        Pos2::new(
+            right_strip_rect.min.x.max(splitter_rect.max.x + 1.0),
+            panel_rect.max.y,
+        ),
     );
 
     // Paint panel background.
@@ -178,14 +183,17 @@ pub fn show_animation_editor_panel(
     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
     .show(|ui| {
         let max_menu_h = (ui.ctx().content_rect().height() - 104.0).max(140.0);
-        egui::ScrollArea::vertical().max_height(max_menu_h).show(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            if let Some(cmd) = crate::anim_editor::ui_menus::show_animation_clip_menu(ui, state) {
-                result.menu_cmd = Some(cmd);
-                close_clip_menu = true;
-                ui.close();
-            }
-        });
+        egui::ScrollArea::vertical()
+            .max_height(max_menu_h)
+            .show(ui, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                if let Some(cmd) = crate::anim_editor::ui_menus::show_animation_clip_menu(ui, state)
+                {
+                    result.menu_cmd = Some(cmd);
+                    close_clip_menu = true;
+                    ui.close();
+                }
+            });
     });
     state.menus.show_clip_menu = clip_menu_open && !close_clip_menu;
 
@@ -216,8 +224,7 @@ pub fn show_animation_editor_panel(
     .open_bool(&mut clip_selector_open)
     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
     .show(|ui| {
-        let sel_out =
-            crate::anim_editor::ui_menus::show_animation_clip_selector(ui, state, &theme);
+        let sel_out = crate::anim_editor::ui_menus::show_animation_clip_selector(ui, state, &theme);
         if let Some(cmd) = sel_out.cmd {
             result.menu_cmd = Some(cmd);
         }
@@ -291,7 +298,11 @@ pub fn show_animation_editor_panel(
     // Column 2: Draggable TrackListBorder splitter (2px visual / wider touch hit area)
     // ------------------------------------------------------------------------
     ui.painter().rect_filled(splitter_rect, 0.0, theme.border);
-    let touch_pad = if rustudio_core::rustudio_settings::mobile_ui() { 11.0 } else { 2.0 };
+    let touch_pad = if rustudio_core::rustudio_settings::mobile_ui() {
+        11.0
+    } else {
+        2.0
+    };
     let splitter_hit = Rect::from_min_max(
         Pos2::new(splitter_rect.min.x - touch_pad, splitter_rect.min.y),
         Pos2::new(splitter_rect.max.x + touch_pad, splitter_rect.max.y),
@@ -465,11 +476,13 @@ pub fn show_animation_editor_panel(
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             let max_menu_h = (ui.ctx().content_rect().height() - 104.0).max(140.0);
-            egui::ScrollArea::vertical().max_height(max_menu_h).show(ui, |ui| {
-                result.needs_rig_step |= super::shortcuts::menu(ui, state);
-                ui.separator();
-                show_settings_menu(ui, state);
-            });
+            egui::ScrollArea::vertical()
+                .max_height(max_menu_h)
+                .show(ui, |ui| {
+                    result.needs_rig_step |= super::shortcuts::menu(ui, state);
+                    ui.separator();
+                    show_settings_menu(ui, state);
+                });
         });
 
     if timeline_rect.max.y > settings_btn_rect.max.y {
@@ -579,8 +592,18 @@ fn advance_playback(state: &mut EditorState, dt: f32) -> bool {
     }
 
     if let Some(p) = &mut state.event_preview {
-        let wraps = if anim.metadata.looping { (next / end_tick as f32).floor().abs() as u32 } else { 0 };
-        p.advance(from, state.playback.playhead, end_tick, play_state == PlayState::Reverse, wraps);
+        let wraps = if anim.metadata.looping {
+            (next / end_tick as f32).floor().abs() as u32
+        } else {
+            0
+        };
+        p.advance(
+            from,
+            state.playback.playhead,
+            end_tick,
+            play_state == PlayState::Reverse,
+            wraps,
+        );
     }
     true
 }

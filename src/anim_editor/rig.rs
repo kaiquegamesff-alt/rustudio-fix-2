@@ -3,8 +3,8 @@
 //! native `AnimationClipEditor` (derived from `Util/RigInfo`,
 //! `Util/RigUtils`, and `Util/RigValidation`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use rustudio_core::time::{SystemTime, UNIX_EPOCH};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use glam::{Mat3, Vec3};
 use rbx_dom_weak::types::{CFrame, Ref, Tags, Variant};
@@ -1327,10 +1327,15 @@ fn solve_edit_mode_fk(
 /// Preview a physical drag without changing tracks, joint instances or history.
 /// Untouched branches keep their current local transforms.
 pub(super) fn preview_ik(doc: &mut Document, rig: &RigCache, solved: &[(String, Xform)]) {
-    let Some(root) = rig.root_part_ref.and_then(|r| rustudio_core::doc::xform_of(doc, r)) else {
+    let Some(root) = rig
+        .root_part_ref
+        .and_then(|r| rustudio_core::doc::xform_of(doc, r))
+    else {
         return;
     };
-    let mut transforms: HashMap<_, _> = rig.joints_by_part.iter()
+    let mut transforms: HashMap<_, _> = rig
+        .joints_by_part
+        .iter()
         .map(|(name, joint)| (name.clone(), cframe_prop(doc, joint.joint_ref, "Transform")))
         .collect();
     transforms.extend(solved.iter().cloned());
@@ -1421,7 +1426,8 @@ pub fn apply_rig_pose_direct(
         base_root
     };
 
-    let mut scaled_transforms: HashMap<String, Xform> = HashMap::with_capacity(rig.joints_by_part.len());
+    let mut scaled_transforms: HashMap<String, Xform> =
+        HashMap::with_capacity(rig.joints_by_part.len());
     for (part_name, joint) in &rig.joints_by_part {
         let xf = transforms
             .get(part_name)
@@ -1581,7 +1587,8 @@ fn collect_clips_in_container(
         let Some(ci) = doc.dom.get_by_ref(child) else {
             continue;
         };
-        if matches!(ci.class.as_str(), "KeyframeSequence" | "CurveAnimation") && seen.insert(child) {
+        if matches!(ci.class.as_str(), "KeyframeSequence" | "CurveAnimation") && seen.insert(child)
+        {
             out.push(RigAnimSaveEntry {
                 anim_ref: child,
                 name: ci.name.clone(),
@@ -1619,7 +1626,13 @@ pub fn list_anim_saves(doc: &Document, root_model: Ref) -> (Vec<RigAnimSaveEntry
                     // (or has no Value set, e.g. a Model/Folder target).
                     let target_val = ref_prop(doc, server_target, "Value");
                     if target_val.is_none() || target_val == Some(root_model) {
-                        collect_clips_in_container(doc, server_target, false, &mut seen, &mut entries);
+                        collect_clips_in_container(
+                            doc,
+                            server_target,
+                            false,
+                            &mut seen,
+                            &mut entries,
+                        );
                     }
                 }
                 // Any animation clips still parented directly under the ObjectValue are legacy.
@@ -1643,7 +1656,9 @@ pub fn list_anim_saves(doc: &Document, root_model: Ref) -> (Vec<RigAnimSaveEntry
                     continue;
                 }
                 for &entry in folder_inst.children() {
-                    if doc.class_of(entry).is_some_and(|c| c.as_str() == "ObjectValue")
+                    if doc
+                        .class_of(entry)
+                        .is_some_and(|c| c.as_str() == "ObjectValue")
                         && ref_prop(doc, entry, "Value") == Some(root_model)
                     {
                         collect_clips_in_container(doc, entry, false, &mut seen, &mut entries);
@@ -1725,7 +1740,8 @@ fn ensure_anim_saves_folder(doc: &mut Document, root_model: Ref) -> (Ref, Ref) {
         .or_else(|| {
             doc.dom.get_by_ref(server_folder).and_then(|sf| {
                 sf.children().iter().copied().find(|&c| {
-                    doc.class_of(c).is_some_and(|cl| cl.as_str() == "ObjectValue")
+                    doc.class_of(c)
+                        .is_some_and(|cl| cl.as_str() == "ObjectValue")
                         && ref_prop(doc, c, "Value") == Some(root_model)
                 })
             })
@@ -1858,8 +1874,7 @@ fn collect_curve_folder_tracks<'a>(
         };
         let cls = ci.class.as_str();
         if (ci.name == PROP_POSITION && cls == "Vector3Curve")
-            || (ci.name == PROP_ROTATION
-                && matches!(cls, "RotationCurve" | "EulerRotationCurve"))
+            || (ci.name == PROP_ROTATION && matches!(cls, "RotationCurve" | "EulerRotationCurve"))
         {
             has_pos_or_rot = true;
         } else if cls == "Folder" {
@@ -1959,9 +1974,8 @@ pub fn list_compatible_place_anims(doc: &Document, rig: &RigCache) -> Vec<PlaceA
     if rig.root_ref.is_none() {
         return Vec::new();
     }
-    let mut exclude: HashSet<Ref> = HashSet::with_capacity(
-        rig.anim_saves.len() + rig.legacy_anim_saves.len(),
-    );
+    let mut exclude: HashSet<Ref> =
+        HashSet::with_capacity(rig.anim_saves.len() + rig.legacy_anim_saves.len());
     for e in &rig.anim_saves {
         exclude.insert(e.anim_ref);
     }

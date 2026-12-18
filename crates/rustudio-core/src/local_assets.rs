@@ -31,7 +31,9 @@ fn uri(value: &Variant) -> Option<&str> {
 // interpret arbitrary strings (e.g. Script.Source) as files.
 fn reference<'a>(name: &str, value: &'a Variant) -> Option<&'a str> {
     match value {
-        Variant::String(s) if name.ends_with("Content") || doc::content_twin(name).is_some() => Some(s.as_str()),
+        Variant::String(s) if name.ends_with("Content") || doc::content_twin(name).is_some() => {
+            Some(s.as_str())
+        }
         _ => uri(value),
     }
     .filter(|s| !s.trim().is_empty())
@@ -73,14 +75,11 @@ fn looks_like_local_path(id: &str) -> bool {
         .file_stem()
         .and_then(|s| s.to_str())
         .is_some_and(|s| !s.is_empty());
-    let has_ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| {
-            (2..=6).contains(&e.len())
-                && e.as_bytes()[0].is_ascii_alphabetic()
-                && e.bytes().all(|b| b.is_ascii_alphanumeric())
-        });
+    let has_ext = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        (2..=6).contains(&e.len())
+            && e.as_bytes()[0].is_ascii_alphabetic()
+            && e.bytes().all(|b| b.is_ascii_alphanumeric())
+    });
     has_stem && has_ext
 }
 
@@ -106,7 +105,8 @@ pub fn validate_snapshot(snapshot: &SaveSnapshot) -> Result<(), String> {
             return;
         }
         pending = inst.properties.iter().any(|(k, v)| {
-            reference(k.as_str(), v).and_then(source).is_some() && !doc::shadowed_decal_view(inst, k.as_str())
+            reference(k.as_str(), v).and_then(source).is_some()
+                && !doc::shadowed_decal_view(inst, k.as_str())
         });
     });
     if pending {
@@ -273,13 +273,20 @@ fn locate(
     let id = id.trim();
     Some(match source(id) {
         Some(Source::Embedded) if digest(id).is_some() => Ok(None),
-        Some(Source::Embedded) => Err("Temporary content. Reimport from a file or replace its ID.".into()),
+        Some(Source::Embedded) => {
+            Err("Temporary content. Reimport from a file or replace its ID.".into())
+        }
         Some(Source::Content(rel)) => {
-            if !Path::new(&rel).components().all(|c| matches!(c, Component::Normal(_))) {
+            if !Path::new(&rel)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_)))
+            {
                 return Some(Err("Invalid content path.".into()));
             }
             let Some((root, path)) = assets::content_file(content, &rel) else {
-                return Some(Err("File missing or inaccessible. Restore it and refresh.".into()));
+                return Some(Err(
+                    "File missing or inaccessible. Restore it and refresh.".into()
+                ));
             };
             DiskFile::at(&path, Some(&root)).map(Some)
         }
@@ -287,11 +294,13 @@ fn locate(
             let path = Path::new(id.strip_prefix("file://").unwrap_or(id));
             let root = if assets::local_content_opt_in() {
                 None
-            } else if let Some(dir) = dir.filter(|d| d.join(assets::LOCAL_CONTENT_MARKER).is_file()) {
+            } else if let Some(dir) = dir.filter(|d| d.join(assets::LOCAL_CONTENT_MARKER).is_file())
+            {
                 Some(dir)
             } else {
                 return Some(Err(
-                    "Import the file or opt this place folder in with .rustudio-local-content.".into(),
+                    "Import the file or opt this place folder in with .rustudio-local-content."
+                        .into(),
                 ));
             };
             let path = if path.is_absolute() {
@@ -306,7 +315,10 @@ fn locate(
         None => {
             // A configured fallback may also be a perfectly valid Roblox ID.
             // Never publish it again, rewrite it or block cloud saves for it.
-            if id.get(..11).is_some_and(|p| p.eq_ignore_ascii_case("rbxasset://")) {
+            if id
+                .get(..11)
+                .is_some_and(|p| p.eq_ignore_ascii_case("rbxasset://"))
+            {
                 return None;
             }
             let asset = assets::asset_ref(id)?;
@@ -399,7 +411,8 @@ fn scan_with(snapshot: &SaveSnapshot, dir: Option<&Path>, content: &Path) -> Vec
                 {
                     row.kind = Err("Conflicting references. Reassign this property first.".into());
                 } else if row.kind != Kind::of(inst.class.as_str(), name) {
-                    row.kind = Err("Mixed or unsupported uses. Replace these references manually.".into());
+                    row.kind =
+                        Err("Mixed or unsupported uses. Replace these references manually.".into());
                 }
             }
             let id = inst.referent();
@@ -459,7 +472,10 @@ pub fn model_mesh_id(bytes: &[u8], model: u64) -> Option<u64> {
         bytes
     };
     if data.len() > 16 * 1024 * 1024
-        || (!data.starts_with(b"<roblox!") && data.windows(9).any(|s| s.eq_ignore_ascii_case(b"<!DOCTYPE")))
+        || (!data.starts_with(b"<roblox!")
+            && data
+                .windows(9)
+                .any(|s| s.eq_ignore_ascii_case(b"<!DOCTYPE")))
     {
         return None;
     }
@@ -477,7 +493,9 @@ pub fn model_mesh_id(bytes: &[u8], model: u64) -> Option<u64> {
         let id = uri(value)?.trim();
         let parsed = if let Some(num) = id.strip_prefix("rbxassetid://") {
             num.parse::<u64>().ok()?
-        } else if id.starts_with("https://www.roblox.com/asset/") || id.starts_with("http://www.roblox.com/asset/") {
+        } else if id.starts_with("https://www.roblox.com/asset/")
+            || id.starts_with("http://www.roblox.com/asset/")
+        {
             let a = assets::asset_ref(id)?;
             if a.version.is_some() {
                 return None;
@@ -537,7 +555,10 @@ impl Upload {
         self.native_mesh
     }
 
-    pub fn prepare(asset: &LocalAsset, mesh_glb: fn(&mesh::MeshData) -> Result<Vec<u8>, String>) -> Result<Self, String> {
+    pub fn prepare(
+        asset: &LocalAsset,
+        mesh_glb: fn(&mesh::MeshData) -> Result<Vec<u8>, String>,
+    ) -> Result<Self, String> {
         let kind = asset.kind.clone()?;
         let data = asset.bytes()?;
         let raw = data.as_slice();
@@ -549,7 +570,8 @@ impl Upload {
                     // Studio 0.750 UploadMeshAsset serializes FileMeshData
                     // (type 4). Keep the original envelopes, subset palettes,
                     // bind frames and LOD table together in one Mesh.
-                    if !raw.starts_with(b"version ") || mesh.positions.is_empty()
+                    if !raw.starts_with(b"version ")
+                        || mesh.positions.is_empty()
                         || mesh.positions.iter().any(|p| !p.is_finite())
                         || mesh.normals.iter().any(|n| !n.is_finite())
                         || mesh.uvs.iter().any(|uv| !uv.is_finite())
@@ -571,7 +593,12 @@ impl Upload {
                 let (img, _) = texture::decode_with_orig_size(raw, 0)?;
                 let mut png = Vec::new();
                 image::codecs::png::PngEncoder::new(&mut png)
-                    .write_image(&img.pixels, img.width, img.height, image::ExtendedColorType::Rgba8)
+                    .write_image(
+                        &img.pixels,
+                        img.width,
+                        img.height,
+                        image::ExtendedColorType::Rgba8,
+                    )
                     .map_err(|e| e.to_string())?;
                 ("image.png", "image/png", png)
             }
@@ -582,7 +609,11 @@ impl Upload {
                     ("sound.flac", "audio/flac")
                 } else if raw.starts_with(b"RIFF") && raw.get(8..12) == Some(b"WAVE") {
                     ("sound.wav", "audio/wav")
-                } else if raw.starts_with(b"ID3") || raw.get(..2).is_some_and(|b| b[0] == 0xff && b[1] & 0xe0 == 0xe0) {
+                } else if raw.starts_with(b"ID3")
+                    || raw
+                        .get(..2)
+                        .is_some_and(|b| b[0] == 0xff && b[1] & 0xe0 == 0xe0)
+                {
                     ("sound.mp3", "audio/mpeg")
                 } else {
                     return Err("Unrecognized audio payload".into());
@@ -602,7 +633,11 @@ impl Upload {
 
     pub fn request<'a>(&'a self, name: &'a str, group_id: Option<u64>) -> AssetUploadRequest<'a> {
         AssetUploadRequest {
-            asset_type: if self.native_mesh.is_some() { "Mesh" } else { self.kind.api_name() },
+            asset_type: if self.native_mesh.is_some() {
+                "Mesh"
+            } else {
+                self.kind.api_name()
+            },
             display_name: name,
             description: "Imported through Rustudio",
             group_id,
@@ -654,7 +689,8 @@ mod tests {
         assert_eq!(image.usages.len(), 2);
         assert_eq!(apply(&mut d, &[(image, 12345)]), 2);
         for xml in [true, false] {
-            let reopened = Document::from_place_bytes(&d.encode_all(xml).unwrap(), "test".into()).unwrap();
+            let reopened =
+                Document::from_place_bytes(&d.encode_all(xml).unwrap(), "test".into()).unwrap();
             let left = scan(&reopened.save_snapshot_async());
             assert_eq!(left.len(), 1);
             assert_eq!(left[0].kind, Ok(Kind::Audio));
@@ -688,7 +724,8 @@ mod tests {
             .unwrap();
         d.insert(
             d.default_parent(),
-            InstanceBuilder::new("MeshPart").with_property("MeshContent", Content::from_uri("rbxtemp://mesh")),
+            InstanceBuilder::new("MeshPart")
+                .with_property("MeshContent", Content::from_uri("rbxtemp://mesh")),
         );
         let r = d.insert(
             d.default_parent(),
@@ -741,7 +778,14 @@ mod tests {
             .unwrap();
         assert_eq!(created.asset_id, 500);
         assert_eq!(created.image_asset_id, Some(501));
-        assert_eq!(server.requests().iter().filter(|r| r.method != "GET").count(), 1);
+        assert_eq!(
+            server
+                .requests()
+                .iter()
+                .filter(|r| r.method != "GET")
+                .count(),
+            1
+        );
     }
     #[test]
     fn only_saved_asset_references_enter_the_review() {
@@ -749,17 +793,20 @@ mod tests {
         let ws = doc.default_parent();
         doc.insert(
             ws,
-            InstanceBuilder::new("StringValue").with_property("Value", Variant::String("rbxtemp://plain-text".into())),
+            InstanceBuilder::new("StringValue")
+                .with_property("Value", Variant::String("rbxtemp://plain-text".into())),
         );
         let gui = doc.insert(doc.dom.root_ref(), InstanceBuilder::new("CoreGui"));
         doc.insert(
             gui,
-            InstanceBuilder::new("ImageLabel").with_property("ImageContent", Content::from_uri("rbxtemp://editor")),
+            InstanceBuilder::new("ImageLabel")
+                .with_property("ImageContent", Content::from_uri("rbxtemp://editor")),
         );
         validate_snapshot(&doc.save_snapshot_async()).unwrap();
         doc.insert(
             ws,
-            InstanceBuilder::new("Decal").with_property("Texture", Variant::String("rbxtemp://legacy".into())),
+            InstanceBuilder::new("Decal")
+                .with_property("Texture", Variant::String("rbxtemp://legacy".into())),
         );
         let snapshot = doc.save_snapshot_async();
         assert_eq!(scan(&snapshot)[0].source, "rbxtemp://legacy");
@@ -803,13 +850,21 @@ mod tests {
             InstanceBuilder::new("MeshPart")
                 .with_property("TextureContent", Content::from_uri(image))
                 .with_property("TextureID", Variant::ContentId(image.into()))
-                .with_property("MeshContent", Content::from_uri("rbxasset://models/project/part.mesh")),
+                .with_property(
+                    "MeshContent",
+                    Content::from_uri("rbxasset://models/project/part.mesh"),
+                ),
         );
         let second = put(&mut d, "MeshPart", "TextureID", alias);
         put(&mut d, "SurfaceAppearance", "ColorMapContent", image);
         put(&mut d, "Sky", "SkyboxBk", image);
         put(&mut d, "ScrollingFrame", "BottomImageContent", image);
-        put(&mut d, "Sound", "SoundId", "rbxasset://models/project/clip.wav");
+        put(
+            &mut d,
+            "Sound",
+            "SoundId",
+            "rbxasset://models/project/clip.wav",
+        );
         let snap = d.save_snapshot_async();
         assert!(validate_snapshot(&snap).is_err());
         let rows = scan_with(&snap, None, &dir);
@@ -850,7 +905,12 @@ mod tests {
         let path = dir.join("models/project/plate.png");
         put(&mut d, "ImageLabel", "Image", "models/project/plate.png");
         put(&mut d, "ImageLabel", "Image", &path.to_string_lossy());
-        put(&mut d, "ImageLabel", "Image", &format!("file://{}", path.display()));
+        put(
+            &mut d,
+            "ImageLabel",
+            "Image",
+            &format!("file://{}", path.display()),
+        );
         let snap = d.save_snapshot_async();
         if !assets::local_content_opt_in() {
             assert!(scan_in(&snap, Some(&dir)).iter().all(|a| a.kind.is_err()));
@@ -875,7 +935,11 @@ mod tests {
         );
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(dir.join(assets::LOCAL_CONTENT_MARKER), dir.join("models/other.png")).unwrap();
+            std::os::unix::fs::symlink(
+                dir.join(assets::LOCAL_CONTENT_MARKER),
+                dir.join("models/other.png"),
+            )
+            .unwrap();
             put(&mut bad, "ImageLabel", "Image", "rbxasset://other.png");
         }
         let rows = scan_with(&bad.save_snapshot_async(), None, &dir.join("models"));
@@ -916,7 +980,11 @@ mod tests {
             assert!(matches!(source(id), Some(Source::Content(_))));
         }
         let fallback = |id| (id == 14).then(|| PathBuf::from("14.png"));
-        for id in ["14", "rbxassetid://14", "https://www.roblox.com/asset/?id=14"] {
+        for id in [
+            "14",
+            "rbxassetid://14",
+            "https://www.roblox.com/asset/?id=14",
+        ] {
             assert!(source(id).is_none());
             assert!(locate(id, Path::new(""), None, &fallback).unwrap().is_err());
         }

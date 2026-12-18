@@ -14,12 +14,12 @@ use std::sync::{
 mod bodies;
 #[path = "play_network_input.rs"]
 pub(super) mod input;
-#[path = "play_network_prediction.rs"]
-mod sync;
-#[path = "play_network_streams.rs"]
-mod streams;
 #[path = "play_network_simulation.rs"]
 mod simulation;
+#[path = "play_network_streams.rs"]
+mod streams;
+#[path = "play_network_prediction.rs"]
+mod sync;
 #[path = "play_wire.rs"]
 mod wire;
 use wire::{decode, encode, Call, CallKind, Motion, ToHost, Update};
@@ -179,7 +179,10 @@ fn send_update(link: &Link, mut update: Update) -> Result<(), String> {
     // Unreliable signals bypass the ordered stream. The initial snapshot
     // always travels reliably, before peers can address its instances.
     if update.welcome.is_none() {
-        for call in update.calls.extract_if(.., |c| matches!(c.kind, CallKind::Unreliable)) {
+        for call in update
+            .calls
+            .extract_if(.., |c| matches!(c.kind, CallKind::Unreliable))
+        {
             let frame = Update {
                 simulation: None,
                 lifecycle: vec![],
@@ -248,7 +251,10 @@ impl Peer {
         // RTT, including any configured asymmetric test delay exactly once.
         let rtt = if s.time >= self.next_ping {
             self.next_ping = s.time + mech::PLAYER_PING_INTERVAL_S;
-            let server = s.server.as_mut().and_then(|side| side.world.as_mut())
+            let server = s
+                .server
+                .as_mut()
+                .and_then(|side| side.world.as_mut())
                 .ok_or("missing server")?;
             let seconds = (server.network_ping + self.link.rtt().as_secs_f64()) as f32;
             (server.player_pings.insert(s.player, seconds) != Some(seconds)).then_some(seconds)
@@ -336,9 +342,11 @@ impl Peer {
                     // A guest can request overlap tests for visible objects.
                     // Contact pairs and begin/end decisions only come from the solver.
                     for id in ids {
-                        if s.map.c2s.contains_key(&id) && doc.dom.get_by_ref(id).is_some_and(|i| {
-                            i.class == "Humanoid" || doc::is_a(&i.class, "BasePart")
-                        }) {
+                        if s.map.c2s.contains_key(&id)
+                            && doc.dom.get_by_ref(id).is_some_and(|i| {
+                                i.class == "Humanoid" || doc::is_a(&i.class, "BasePart")
+                            })
+                        {
                             w.note_touch_interest(id, "Touched");
                         }
                     }
@@ -370,11 +378,15 @@ impl Peer {
                         .and_then(|c| c.world.as_ref())
                         .ok_or("missing server")?;
                     for (id, motion) in commands {
-                        let Some(&part) = s.map.c2s.get(&id) else { continue };
+                        let Some(&part) = s.map.c2s.get(&id) else {
+                            continue;
+                        };
                         if self.bodies.holds(part)
                             || s.player.is_none()
                             || !s.physics.loose_members(part).is_some_and(|parts| {
-                                parts.iter().any(|r| server.network_owners.owner(*r) == s.player)
+                                parts
+                                    .iter()
+                                    .any(|r| server.network_owners.owner(*r) == s.player)
                             })
                         {
                             continue;
@@ -384,12 +396,15 @@ impl Peer {
                                 if x.pos.is_finite()
                                     && x.rot.is_finite()
                                     && (x.rot.determinant() - 1.).abs() < 0.01
-                                    && (x.rot.transpose() * x.rot).abs_diff_eq(glam::Mat3::IDENTITY, 0.01) =>
+                                    && (x.rot.transpose() * x.rot)
+                                        .abs_diff_eq(glam::Mat3::IDENTITY, 0.01) =>
                             {
                                 s.physics.set_loose_root_pose(part, &x.orthonormalized());
                             }
                             Motion::Linear(v) if v.is_finite() => s.physics.set_velocity(part, v),
-                            Motion::Angular(v, add) if v.is_finite() => s.physics.set_spin(part, v, add),
+                            Motion::Angular(v, add) if v.is_finite() => {
+                                s.physics.set_spin(part, v, add)
+                            }
                             _ => return Err("invalid body motion".into()),
                         }
                     }
@@ -402,13 +417,15 @@ impl Peer {
                     if !dir.is_finite() {
                         return Err("invalid movement".into());
                     }
-                    w.play_peer.as_mut().ok_or("missing peer")?.direction = dir.clamp_length_max(1.0);
+                    w.play_peer.as_mut().ok_or("missing peer")?.direction =
+                        dir.clamp_length_max(1.0);
                     s.game.jump |= jump;
                 }
                 ToHost::CancelStream(id) => {
                     // IDs are scoped to this peer. A late cancellation can
                     // race a completion already travelling in the other direction.
-                    if let Some((_, done)) = self.streams.iter().find(|(pending, _)| *pending == id) {
+                    if let Some((_, done)) = self.streams.iter().find(|(pending, _)| *pending == id)
+                    {
                         done.store(true, Ordering::Release);
                     }
                 }
@@ -432,9 +449,15 @@ impl Peer {
                 }
                 ToHost::Calls(calls) => {
                     for call in calls {
-                        let class = doc.dom.get_by_ref(call.inst).map(|i| i.class.as_str()).unwrap_or("");
+                        let class = doc
+                            .dom
+                            .get_by_ref(call.inst)
+                            .map(|i| i.class.as_str())
+                            .unwrap_or("");
                         let kind = match call.kind {
-                            CallKind::Event if class == "RemoteEvent" || gui_request(class, &call.args) => {
+                            CallKind::Event
+                                if class == "RemoteEvent" || gui_request(class, &call.args) =>
+                            {
                                 RemoteKind::Event
                             }
                             CallKind::Unreliable if class == "UnreliableRemoteEvent" => {
@@ -445,8 +468,12 @@ impl Peer {
                                 }
                                 RemoteKind::UnreliableEvent
                             }
-                            CallKind::Invoke(id) if class == "RemoteFunction" => RemoteKind::Invoke(id),
-                            CallKind::Reply(id, ok) if self.invokes.remove(&id) => RemoteKind::Reply(id, ok),
+                            CallKind::Invoke(id) if class == "RemoteFunction" => {
+                                RemoteKind::Invoke(id)
+                            }
+                            CallKind::Reply(id, ok) if self.invokes.remove(&id) => {
+                                RemoteKind::Reply(id, ok)
+                            }
                             CallKind::Tool(on) if class == "Tool" => {
                                 RemoteKind::ToolEvent(if on { "Activated" } else { "Deactivated" })
                             }
@@ -472,14 +499,19 @@ impl Peer {
 }
 
 fn valid_tracks(tracks: &[ClientTrackSnap]) -> bool {
-    tracks.len() <= SLOTS && tracks.iter().enumerate().all(|(i, t)| {
-        t.track.is_some() && !tracks[..i].iter().any(|prior| prior.track == t.track)
-            && !t.id.is_empty() && t.id.len() <= 4096
-            && t.time.is_finite() && t.speed.is_finite()
-            && t.fade.is_finite() && t.target.is_finite()
-            && matches!(t.priority, 0..=6 | 1000)
-            && t.play_gen <= 0x00ff_ffff
-    })
+    tracks.len() <= SLOTS
+        && tracks.iter().enumerate().all(|(i, t)| {
+            t.track.is_some()
+                && !tracks[..i].iter().any(|prior| prior.track == t.track)
+                && !t.id.is_empty()
+                && t.id.len() <= 4096
+                && t.time.is_finite()
+                && t.speed.is_finite()
+                && t.fade.is_finite()
+                && t.target.is_finite()
+                && matches!(t.priority, 0..=6 | 1000)
+                && t.play_gen <= 0x00ff_ffff
+        })
 }
 
 impl Guest {
@@ -487,7 +519,9 @@ impl Guest {
         let pair = game.play.as_ref().and_then(|s| {
             let doc = s.other_doc.as_ref()?;
             let local = *s.map.s2c.get(&s.player)?;
-            let Variant::Ref(model) = doc.prop(local, "Character")? else { return None };
+            let Variant::Ref(model) = doc.prop(local, "Character")? else {
+                return None;
+            };
             let hum = doc.find_child(model, "Humanoid")?;
             let animator = doc.find_child(hum, "Animator")?;
             Some((animator, *s.map.c2s.get(&animator)?))
@@ -496,22 +530,38 @@ impl Guest {
             self.tracks = None;
             return Ok(());
         };
-        let Some(tracks) = game.with_side(Side::Client, |rt, _, _| collect_client_tracks(&rt.lua, animator)) else {
+        let Some(tracks) = game.with_side(Side::Client, |rt, _, _| {
+            collect_client_tracks(&rt.lua, animator)
+        }) else {
             return Ok(());
         };
         // As in the in-process slot protocol, use the clock only on play
         // and restart. Each observer advances its own Animator in between.
         let same = self.tracks.as_ref().is_some_and(|(prev, old)| {
-            *prev == wire && old.len() == tracks.len() && old.iter().zip(&tracks).all(|(a, b)| {
-                a.track == b.track && a.id == b.id && a.play_gen == b.play_gen
-                    && a.graph == b.graph
-                    && a.speed == b.speed && a.target == b.target && a.fade == b.fade
-                    && a.playing == b.playing && a.looped == b.looped && a.priority == b.priority
-            })
+            *prev == wire
+                && old.len() == tracks.len()
+                && old.iter().zip(&tracks).all(|(a, b)| {
+                    a.track == b.track
+                        && a.id == b.id
+                        && a.play_gen == b.play_gen
+                        && a.graph == b.graph
+                        && a.speed == b.speed
+                        && a.target == b.target
+                        && a.fade == b.fade
+                        && a.playing == b.playing
+                        && a.looped == b.looped
+                        && a.priority == b.priority
+                })
         });
         if !same && valid_tracks(&tracks) {
-            if !tracks.is_empty() || self.tracks.as_ref().is_some_and(|(r, t)| *r == wire && !t.is_empty()) {
-                self.link.send(encode(&ToHost::Tracks(wire, tracks.clone()))?, false)?;
+            if !tracks.is_empty()
+                || self
+                    .tracks
+                    .as_ref()
+                    .is_some_and(|(r, t)| *r == wire && !t.is_empty())
+            {
+                self.link
+                    .send(encode(&ToHost::Tracks(wire, tracks.clone()))?, false)?;
             }
             self.tracks = Some((wire, tracks));
         }
@@ -530,7 +580,10 @@ impl Guest {
             .ok_or("Missing Players")?;
         client.set_prop_live(players, ustr("LocalPlayer"), Variant::Ref(local));
         map.joined = true;
-        rustudio_engine::runtime::domains::services::populate_starting_tree(&mut client, Side::Client);
+        rustudio_engine::runtime::domains::services::populate_starting_tree(
+            &mut client,
+            Side::Client,
+        );
         let core = init_client_core_scripts(&mut client);
         // (Fixed until the first character: mech::CAMERA_TYPE_FIXED)
         if let Some(cam) = Game::doc_camera(&client) {
@@ -576,7 +629,8 @@ impl Guest {
             match core {
                 Ok((installed, note)) => {
                     game.info(note);
-                    match game.with_side(Side::Client, |rt, _, _| rt.start_core_scripts(installed)) {
+                    match game.with_side(Side::Client, |rt, _, _| rt.start_core_scripts(installed))
+                    {
                         Some(Ok(())) => game.play.as_mut().unwrap().game.core_scripts_active = true,
                         Some(Err(e)) => game.error(format!("CoreScripts: {e}")),
                         None => {}
@@ -603,7 +657,8 @@ impl Guest {
             } // early unreliable datagram
             wire::apply(&mut game.doc, frame.changes, &mut self.terrain)?
         };
-        self.bodies.deliver_with_mirror(game.play.as_mut().unwrap(), &game.doc, frame.bodies);
+        self.bodies
+            .deliver_with_mirror(game.play.as_mut().unwrap(), &game.doc, frame.bodies);
         let player = game.play.as_ref().unwrap().player;
         game.with_side(Side::Client, |rt, mirror, map| {
             if let Some(rtt) = frame.rtt.filter(|v| v.is_finite() && *v >= 0.0) {
@@ -618,7 +673,8 @@ impl Guest {
                     if signal.removing() != removing {
                         continue;
                     }
-                    if let (Some(&target), Some(&value)) = (map.s2c.get(&owner), map.s2c.get(&arg)) {
+                    if let (Some(&target), Some(&value)) = (map.s2c.get(&owner), map.s2c.get(&arg))
+                    {
                         rt.fire(target, signal.name(), vec![rt.inst(value)]);
                         rt.dispatch();
                     }
@@ -660,7 +716,10 @@ impl Guest {
                     // in-process client: REE loopback camera_respawn)
                     let first = self.camera_subject.is_none();
                     let follows = rt.world_mut().is_some_and(|w| {
-                        matches!(rustudio_render::scene::enum_u32(w.d().prop(cam, "CameraType")), Some(1 | 3 | 4 | 5))
+                        matches!(
+                            rustudio_render::scene::enum_u32(w.d().prop(cam, "CameraType")),
+                            Some(1 | 3 | 4 | 5)
+                        )
                     });
                     if first || follows {
                         rt.set(cam, "CameraSubject", rt.inst(hum));
@@ -669,7 +728,9 @@ impl Guest {
                         rt.apply_prop(
                             cam,
                             "CameraType",
-                            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(mech::CAMERA_TYPE_CUSTOM)),
+                            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(
+                                mech::CAMERA_TYPE_CUSTOM,
+                            )),
                         );
                     }
                     self.camera_subject = Some(hum);
@@ -712,7 +773,9 @@ impl Guest {
             rt.dispatch();
         });
         if let Some(sim) = frame.simulation {
-            let own = self.camera_subject.and_then(|h| game.play.as_ref()?.map.c2s.get(&h).copied());
+            let own = self
+                .camera_subject
+                .and_then(|h| game.play.as_ref()?.map.c2s.get(&h).copied());
             self.simulation.receive(*sim, own);
         }
         if let Some(ack) = frame.ack {
@@ -738,16 +801,20 @@ impl Guest {
             }
             self.deliver(game, frame)?;
         }
-        let Some(s) = game.play.as_mut() else { return Ok(()) };
+        let Some(s) = game.play.as_mut() else {
+            return Ok(());
+        };
         self.simulation.publish_motion(game.doc.id);
         self.bodies.prepare(s, &mut game.doc);
         s.time += dt as f64;
         // The guest mirror is already filtered. Only the host owns an
         // interest map. Send transitions reliably, including recovery.
         if s.authority.streaming {
-            if let Some(low) = replicate::sample_stream_pressure(s.time, &mut self.memory_check_at) {
+            if let Some(low) = replicate::sample_stream_pressure(s.time, &mut self.memory_check_at)
+            {
                 if low != self.low_memory {
-                    self.link.send(encode(&ToHost::MemoryPressure(low))?, false)?;
+                    self.link
+                        .send(encode(&ToHost::MemoryPressure(low))?, false)?;
                     self.low_memory = low;
                     if low {
                         self.streams.abandon();
@@ -759,10 +826,16 @@ impl Guest {
         let mut keys = game.capture_play_keys(&keyboard);
         let held = |k: &str| i32::from(keys.keys.contains(k)) as f32;
         let forward = (game.cam.forward() * Vec3::new(1., 0., 1.)).normalize_or_zero();
-        let mut direction = (forward * (held("W") - held("S")) + forward.cross(Vec3::Y) * (held("D") - held("A")))
-            .clamp_length_max(1.);
-        let jump = keys.began.iter().any(|(key, consumed)| key == "Space" && !consumed);
-        let sim_frames = input::step(game, dt, |frame| self.link.send(encode(&ToHost::Input(frame))?, false))?;
+        let mut direction = (forward * (held("W") - held("S"))
+            + forward.cross(Vec3::Y) * (held("D") - held("A")))
+        .clamp_length_max(1.);
+        let jump = keys
+            .began
+            .iter()
+            .any(|(key, consumed)| key == "Space" && !consumed);
+        let sim_frames = input::step(game, dt, |frame| {
+            self.link.send(encode(&ToHost::Input(frame))?, false)
+        })?;
         if sim_frames.is_none() {
             // Classic guests have no host simulation phase of their own.
             // Run the same PreAnimation, Animator and PreSimulation work as
@@ -771,7 +844,8 @@ impl Guest {
             game.lua_pre_physics(RunMode::Play, dt, 1);
         }
         if sim_frames.is_some_and(|n| n > 0) {
-            self.targets.update(game.play.as_ref().unwrap(), &self.link)?;
+            self.targets
+                .update(game.play.as_ref().unwrap(), &self.link)?;
         }
         let mut phase = ServerPhase {
             mode: RunMode::Play,
@@ -805,7 +879,8 @@ impl Guest {
         let s = game.play.as_mut().unwrap();
         self.bodies.send(s, &self.link)?;
         for batch in s.map.guest_collected().chunks(4096) {
-            self.link.send(encode(&ToHost::Collected(batch.to_vec()))?, false)?;
+            self.link
+                .send(encode(&ToHost::Collected(batch.to_vec()))?, false)?;
         }
         let w = s
             .client
@@ -817,8 +892,11 @@ impl Guest {
                 let mut ids = pending.drain(..).filter_map(|r| s.map.c2s.get(&r).copied());
                 loop {
                     let batch: Vec<_> = ids.by_ref().take(4096).collect();
-                    if batch.is_empty() { break; }
-                    self.link.send(encode(&ToHost::TouchInterest(batch))?, false)?;
+                    if batch.is_empty() {
+                        break;
+                    }
+                    self.link
+                        .send(encode(&ToHost::TouchInterest(batch))?, false)?;
                 }
             }
         }
@@ -828,7 +906,12 @@ impl Guest {
                 .drain()
                 .map(|(r, x)| (r, Motion::Pose(x)))
                 .chain(writes.linear.drain(..).map(|(r, v)| (r, Motion::Linear(v))))
-                .chain(writes.angular.drain(..).map(|(r, v, add)| (r, Motion::Angular(v, add))))
+                .chain(
+                    writes
+                        .angular
+                        .drain(..)
+                        .map(|(r, v, add)| (r, Motion::Angular(v, add))),
+                )
                 .filter_map(|(r, v)| Some((*s.map.c2s.get(&r)?, v)))
                 .collect::<Vec<_>>();
             if !motions.is_empty() {
@@ -847,7 +930,12 @@ impl Guest {
             self.link.send(encode(&ToHost::Calls(calls))?, false)?;
         }
         if !w.stream_requests.is_empty() {
-            let local = s.map.s2c.get(&s.player).copied().filter(|_| !self.low_memory);
+            let local = s
+                .map
+                .s2c
+                .get(&s.player)
+                .copied()
+                .filter(|_| !self.low_memory);
             self.streams.queue(&mut w.stream_requests, local);
         }
         for id in self.streams.cancellations() {
@@ -873,7 +961,8 @@ impl Guest {
         }
         let movement = direction.to_array();
         if !s.authority.server && (self.movement != Some(movement) || jump) {
-            self.link.send(encode(&ToHost::Movement(movement, jump))?, false)?;
+            self.link
+                .send(encode(&ToHost::Movement(movement, jump))?, false)?;
             self.movement = Some(movement);
         }
         game.shown_front();
@@ -894,7 +983,10 @@ mod pressure_tests {
             MemoryPressure(T),
         }
         let valid = encode(&Packet::MemoryPressure(true)).unwrap();
-        assert!(matches!(decode::<ToHost>(&valid), Ok(ToHost::MemoryPressure(true))));
+        assert!(matches!(
+            decode::<ToHost>(&valid),
+            Ok(ToHost::MemoryPressure(true))
+        ));
         let number = encode(&Packet::MemoryPressure(1)).unwrap();
         let targeted = encode(&Packet::MemoryPressure((Ref::new(), true))).unwrap();
         assert!(decode::<ToHost>(&number).is_err());
@@ -917,7 +1009,10 @@ mod pressure_tests {
                     .with_name(name)
                     .with_property("Anchored", true)
                     .with_property("Size", Vector3::new(32.0, 1.0, 32.0))
-                    .with_property("CFrame", CFrame::new(Vector3::new(x, 0.0, 0.0), Matrix3::identity())),
+                    .with_property(
+                        "CFrame",
+                        CFrame::new(Vector3::new(x, 0.0, 0.0), Matrix3::identity()),
+                    ),
             );
         }
 
@@ -928,19 +1023,30 @@ mod pressure_tests {
         let mut wait_views = |outer: &[bool]| {
             let deadline = Instant::now() + Duration::from_secs(10);
             loop {
-                server.tick(&mut game, &mut (), &ctx, 1.0 / 60.0, false).unwrap();
+                server
+                    .tick(&mut game, &mut (), &ctx, 1.0 / 60.0, false)
+                    .unwrap();
                 let s = game.play.as_ref().unwrap();
-                let Network::Host(_, peers) = &server else { unreachable!() };
-                if peers.len() == outer.len() && peers.iter().all(|p| p.joined)
+                let Network::Host(_, peers) = &server else {
+                    unreachable!()
+                };
+                if peers.len() == outer.len()
+                    && peers.iter().all(|p| p.joined)
                     && outer.iter().enumerate().all(|(idx, &expected)| {
-                        let Some(doc) = s.client_doc(idx, &game.doc) else { return false };
+                        let Some(doc) = s.client_doc(idx, &game.doc) else {
+                            return false;
+                        };
                         let ws = doc.workspace().unwrap();
-                        doc.find_named(ws, "Near").is_some() && doc.find_named(ws, "Outer").is_some() == expected
+                        doc.find_named(ws, "Near").is_some()
+                            && doc.find_named(ws, "Outer").is_some() == expected
                     })
                 {
                     return;
                 }
-                assert!(Instant::now() < deadline, "waiting for guest views {outer:?}");
+                assert!(
+                    Instant::now() < deadline,
+                    "waiting for guest views {outer:?}"
+                );
                 std::thread::yield_now();
             }
         };
@@ -984,19 +1090,30 @@ mod animation_tests {
             plays: 3,
         };
         let data = encode(&ToHost::Tracks(animator, vec![track.clone()])).unwrap();
-        let ToHost::Tracks(target, tracks) = decode(&data).unwrap() else { panic!("wrong message") };
+        let ToHost::Tracks(target, tracks) = decode(&data).unwrap() else {
+            panic!("wrong message")
+        };
         assert_eq!(target, animator);
         assert_eq!(tracks, [track.clone()]);
         assert!(valid_tracks(&tracks));
         assert!(valid_tracks(&[]));
         assert!(!valid_tracks(&[track.clone(), track.clone()]));
-        let mut slots = (0..SLOTS).map(|_| ClientTrackSnap {
-            track: Ref::new(), ..track.clone()
-        }).collect::<Vec<_>>();
+        let mut slots = (0..SLOTS)
+            .map(|_| ClientTrackSnap {
+                track: Ref::new(),
+                ..track.clone()
+            })
+            .collect::<Vec<_>>();
         assert!(valid_tracks(&slots));
         slots.push(track.clone());
         assert!(!valid_tracks(&slots));
-        assert!(!valid_tracks(&[ClientTrackSnap { speed: f32::NAN, ..track.clone() }]));
-        assert!(!valid_tracks(&[ClientTrackSnap { time: f64::INFINITY, ..track }]));
+        assert!(!valid_tracks(&[ClientTrackSnap {
+            speed: f32::NAN,
+            ..track.clone()
+        }]));
+        assert!(!valid_tracks(&[ClientTrackSnap {
+            time: f64::INFINITY,
+            ..track
+        }]));
     }
 }

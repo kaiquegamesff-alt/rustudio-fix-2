@@ -11,10 +11,10 @@
 //! one. A new or changed file is acted on once it has stopped changing for
 //! one poll, so a file still being written isn't loaded half-written.
 
+use rustudio_core::time::Instant;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-use rustudio_core::time::Instant;
 
 use super::runtime::PluginRuntime;
 use super::{scan_local, Store};
@@ -46,15 +46,30 @@ fn stamp(p: &Path) -> Stamp {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let m = std::fs::metadata(p).ok();
-        (m.as_ref().and_then(|m| m.modified().ok()), m.map(|m| m.len()).unwrap_or(0))
+        (
+            m.as_ref().and_then(|m| m.modified().ok()),
+            m.map(|m| m.len()).unwrap_or(0),
+        )
     }
 }
 
 impl Watcher {
     /// Starts from what is in `dir` now (those are loaded at startup).
     pub fn new(dir: &Path) -> Watcher {
-        let seen = scan_local(dir).into_iter().map(|p| { let s = stamp(&p); (p, s) }).collect();
-        Watcher { dir: dir.to_path_buf(), seen, pending: BTreeMap::new(), last: Some(Instant::now()), interval: Duration::from_millis(1000) }
+        let seen = scan_local(dir)
+            .into_iter()
+            .map(|p| {
+                let s = stamp(&p);
+                (p, s)
+            })
+            .collect();
+        Watcher {
+            dir: dir.to_path_buf(),
+            seen,
+            pending: BTreeMap::new(),
+            last: Some(Instant::now()),
+            interval: Duration::from_millis(1000),
+        }
     }
 
     pub fn dir(&self) -> &Path {
@@ -72,7 +87,13 @@ impl Watcher {
     /// Polls now: settled changes since the last poll.
     pub fn poll(&mut self) -> Vec<Change> {
         self.last = Some(Instant::now());
-        let now: BTreeMap<PathBuf, Stamp> = scan_local(&self.dir).into_iter().map(|p| { let s = stamp(&p); (p, s) }).collect();
+        let now: BTreeMap<PathBuf, Stamp> = scan_local(&self.dir)
+            .into_iter()
+            .map(|p| {
+                let s = stamp(&p);
+                (p, s)
+            })
+            .collect();
         let mut raw = Vec::new();
         for (p, s) in &now {
             match self.seen.get(p) {
@@ -135,7 +156,12 @@ pub enum Level {
 
 /// Acts on folder changes when `reload_on_change` is on (else nothing, as
 /// in Studio): load / reload / unload in the runtime. Returns Output lines.
-pub fn apply(store: &Store, rt: &mut dyn PluginRuntime, changes: &[Change], reload_on_change: bool) -> Vec<(Level, String)> {
+pub fn apply(
+    store: &Store,
+    rt: &mut dyn PluginRuntime,
+    changes: &[Change],
+    reload_on_change: bool,
+) -> Vec<(Level, String)> {
     let mut out = Vec::new();
     if changes.is_empty() || !reload_on_change || !rt.enabled() {
         return out;
@@ -147,18 +173,26 @@ pub fn apply(store: &Store, rt: &mut dyn PluginRuntime, changes: &[Change], relo
         let loaded = rt.loaded().contains(&id);
         match c {
             Change::Added(_) | Change::Changed(_) => {
-                let Some(s) = list.iter().find(|s| s.id == id) else { continue };
+                let Some(s) = list.iter().find(|s| s.id == id) else {
+                    continue;
+                };
                 if !s.enabled {
                     continue;
                 }
-                out.push((Level::Warn, format!("Detected add/change: {id}; loading/reloading the plugin now!")));
+                out.push((
+                    Level::Warn,
+                    format!("Detected add/change: {id}; loading/reloading the plugin now!"),
+                ));
                 let r = if loaded { rt.reload(s) } else { rt.load(s) };
                 if let Err(e) = r {
                     out.push((Level::Error, format!("Plugin {id} failed to load: {e}")));
                 }
             }
             Change::Removed(_) => {
-                out.push((Level::Warn, format!("Detected removal: {id}; unloading the plugin now!")));
+                out.push((
+                    Level::Warn,
+                    format!("Detected removal: {id}; unloading the plugin now!"),
+                ));
                 if loaded {
                     rt.unload(&id);
                 }
@@ -236,7 +270,13 @@ mod tests {
         std::fs::write(&a, "print(2) -- longer").unwrap();
         let ch = settle(&mut w);
         let lines = apply(&store, &mut rt, &ch, true);
-        assert_eq!(lines, vec![(Level::Warn, "Detected add/change: user_A.lua; loading/reloading the plugin now!".to_string())]);
+        assert_eq!(
+            lines,
+            vec![(
+                Level::Warn,
+                "Detected add/change: user_A.lua; loading/reloading the plugin now!".to_string()
+            )]
+        );
         assert_eq!(rt.loaded, vec!["user_A.lua"]);
         std::fs::write(&a, "print(3) -- longer still").unwrap();
         let ch = settle(&mut w);
@@ -245,7 +285,10 @@ mod tests {
         std::fs::remove_file(&a).unwrap();
         let ch = w.poll();
         let lines = apply(&store, &mut rt, &ch, true);
-        assert_eq!(lines[0].1, "Detected removal: user_A.lua; unloading the plugin now!");
+        assert_eq!(
+            lines[0].1,
+            "Detected removal: user_A.lua; unloading the plugin now!"
+        );
         assert!(rt.loaded.is_empty());
         // A disabled file isn't loaded when it appears.
         std::fs::write(dir.join("B.lua"), "x").unwrap();

@@ -4,11 +4,15 @@
 
 pub fn model_bytes(bytes: &[u8]) -> &[u8] {
     let mut bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
-    while bytes.first().is_some_and(u8::is_ascii_whitespace) { bytes = &bytes[1..]; }
+    while bytes.first().is_some_and(u8::is_ascii_whitespace) {
+        bytes = &bytes[1..];
+    }
     if bytes.starts_with(b"<?xml") {
         if let Some(end) = bytes.windows(2).position(|w| w == b"?>") {
             bytes = &bytes[end + 2..];
-            while bytes.first().is_some_and(u8::is_ascii_whitespace) { bytes = &bytes[1..]; }
+            while bytes.first().is_some_and(u8::is_ascii_whitespace) {
+                bytes = &bytes[1..];
+            }
         }
     }
     bytes
@@ -26,7 +30,9 @@ pub fn select_model_source(
     local: Option<Vec<u8>>,
     delivered: impl FnOnce() -> Result<Vec<u8>, String>,
 ) -> Result<Vec<u8>, String> {
-    if let Some(bytes) = local.filter(|b| is_model_source(b)) { return Ok(bytes); }
+    if let Some(bytes) = local.filter(|b| is_model_source(b)) {
+        return Ok(bytes);
+    }
     delivered()
 }
 
@@ -69,10 +75,9 @@ pub fn select_model_source_with_ledger(
 }
 
 pub fn asset_bytes(id: u64) -> Result<Vec<u8>, String> {
-    let local_only = rustudio_core::assets::local_only_asset_path(id)
-        .and_then(|p| std::fs::read(p).ok());
-    let ledger = rustudio_core::assets::upload_ledger_path(id)
-        .and_then(|p| std::fs::read(p).ok());
+    let local_only =
+        rustudio_core::assets::local_only_asset_path(id).and_then(|p| std::fs::read(p).ok());
+    let ledger = rustudio_core::assets::upload_ledger_path(id).and_then(|p| std::fs::read(p).ok());
     select_model_source_with_ledger(local_only, ledger, || {
         rustudio_core::assets::remote_cached(id).map(|b| (*b).clone())
     })
@@ -85,7 +90,9 @@ pub(super) fn version_model(root: &std::path::Path, version: u64) -> Result<Vec<
     let bytes = std::fs::read(root.join("versioned").join(format!("{version}.rbxm")))
         .map_err(|_| format!("offline: asset version {version} is unavailable"))?;
     if !is_roblox_model(&bytes) {
-        return Err(format!("offline: asset version {version} is not a Roblox model"));
+        return Err(format!(
+            "offline: asset version {version} is not a Roblox model"
+        ));
     }
     Ok(bytes)
 }
@@ -94,7 +101,10 @@ pub(super) fn version_model(root: &std::path::Path, version: u64) -> Result<Vec<
 pub(super) fn latest_version(root: &std::path::Path, asset: u64) -> Result<u64, String> {
     let pin = std::fs::read_to_string(root.join("versioned").join(format!("{asset}.latest")))
         .map_err(|_| format!("offline: no pinned version for asset {asset}"))?;
-    pin.trim().parse::<u64>().ok().filter(|&v| v != 0)
+    pin.trim()
+        .parse::<u64>()
+        .ok()
+        .filter(|&v| v != 0)
         .ok_or_else(|| format!("offline: invalid pinned version for asset {asset}"))
 }
 
@@ -124,7 +134,8 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn pinned_versions_use_separate_ids_and_require_model_data() {
-        let root = std::env::temp_dir().join(format!("model-store-{}", rbx_dom_weak::types::Ref::new()));
+        let root =
+            std::env::temp_dir().join(format!("model-store-{}", rbx_dom_weak::types::Ref::new()));
         let dir = root.join("versioned");
         std::fs::create_dir(&root).unwrap();
         std::fs::create_dir(&dir).unwrap();
@@ -132,7 +143,10 @@ mod tests {
         std::fs::write(dir.join("17.latest"), "23\n").unwrap();
         let version = latest_version(&root, 17).unwrap();
         assert_eq!(version, 23);
-        assert!(version_model(&root, version).is_err(), "regular asset must not satisfy a version read");
+        assert!(
+            version_model(&root, version).is_err(),
+            "regular asset must not satisfy a version read"
+        );
         std::fs::write(dir.join("23.rbxm"), b"Kaydara FBX Binary  \x00\x1a\x00").unwrap();
         assert!(version_model(&root, version).is_err());
         let dom = Document::decode(FACTORY_DECAL).unwrap();
@@ -153,30 +167,50 @@ mod tests {
     fn real_factory_decal_ignores_png_upload_source() {
         // Actual first 32 bytes of its ledger source PNG. The former loader
         // passed these image bytes to the model decoder instead of the model.
-        let png_source = [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,0x0d,0x49,0x48,0x44,0x52,0,0,4,0,0,0,2,0,8,2,0,0,0,0x93,0xaf,0x89];
-        assert!(Document::decode(&png_source).unwrap_err().contains("Invalid file header"));
+        let png_source = [
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52,
+            0, 0, 4, 0, 0, 0, 2, 0, 8, 2, 0, 0, 0, 0x93, 0xaf, 0x89,
+        ];
+        assert!(Document::decode(&png_source)
+            .unwrap_err()
+            .contains("Invalid file header"));
         let delivered = std::cell::Cell::new(false);
         let bytes = select_model_source(Some(png_source.to_vec()), || {
             delivered.set(true);
             Ok(FACTORY_DECAL.to_vec())
-        }).unwrap();
+        })
+        .unwrap();
         assert!(delivered.get());
         let dom = Document::decode(model_bytes(&bytes)).unwrap();
         let decal = dom.get_by_ref(dom.root().children()[0]).unwrap();
         assert_eq!(decal.class.as_str(), "Decal");
-        assert_eq!(decal.properties[&rbx_dom_weak::ustr("TextureContent")], rbx_dom_weak::types::Variant::Content(rbx_dom_weak::types::Content::from_uri("http://www.roblox.com/asset/?id=103327827611569")));
+        assert_eq!(
+            decal.properties[&rbx_dom_weak::ustr("TextureContent")],
+            rbx_dom_weak::types::Variant::Content(rbx_dom_weak::types::Content::from_uri(
+                "http://www.roblox.com/asset/?id=103327827611569"
+            ))
+        );
     }
 
     #[test]
     fn real_model_xml_and_binary_still_bypass_download() {
         let mut declared = b"\xef\xbb\xbf  <?xml version=\"1.0\"?>\n".to_vec();
         declared.extend_from_slice(FACTORY_DECAL);
-        let selected = select_model_source(Some(declared), || panic!("model must not download")).unwrap();
+        let selected =
+            select_model_source(Some(declared), || panic!("model must not download")).unwrap();
         let dom = Document::decode(model_bytes(&selected)).unwrap();
         let mut binary = Vec::new();
         rbx_binary::to_writer(&mut binary, &dom, dom.root().children()).unwrap();
-        let selected = select_model_source(Some(binary), || panic!("binary model must not download")).unwrap();
-        assert_eq!(Document::decode(model_bytes(&selected)).unwrap().root().children().len(), 1);
+        let selected =
+            select_model_source(Some(binary), || panic!("binary model must not download")).unwrap();
+        assert_eq!(
+            Document::decode(model_bytes(&selected))
+                .unwrap()
+                .root()
+                .children()
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -193,10 +227,9 @@ mod tests {
         assert_eq!(got, FACTORY_DECAL);
 
         // When Roblox refuses or offline, ledger FBX is used as fallback.
-        let got = select_model_source_with_ledger(None, Some(fbx.clone()), || {
-            Err("refused".into())
-        })
-        .unwrap();
+        let got =
+            select_model_source_with_ledger(None, Some(fbx.clone()), || Err("refused".into()))
+                .unwrap();
         assert_eq!(got, fbx);
 
         // Local-only FBX (RUSTUDIO_LOCAL_ASSETS / asset-sources.json) bypasses download.

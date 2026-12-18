@@ -147,7 +147,10 @@ pub fn show_track_list(
 
     // Handle vertical mouse-wheel scrolling over TrackList
     let visible_rows = ((avail_h / row_height).floor() as usize).max(1);
-    let max_top = total_rows.saturating_sub(visible_rows).saturating_add(1).max(1);
+    let max_top = total_rows
+        .saturating_sub(visible_rows)
+        .saturating_add(1)
+        .max(1);
     state.top_track_index = state.top_track_index.clamp(1, max_top);
     if list_resp.hovered() {
         let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
@@ -199,10 +202,8 @@ pub fn show_track_list(
 
     // Clicking empty background below the last track row clears selected tracks
     if rendered_bottom < list_rect.max.y {
-        let empty_rect = Rect::from_min_max(
-            Pos2::new(list_rect.min.x, rendered_bottom),
-            list_rect.max,
-        );
+        let empty_rect =
+            Rect::from_min_max(Pos2::new(list_rect.min.x, rendered_bottom), list_rect.max);
         let empty_resp = ui.interact(empty_rect, ui.id().with("tracklist_empty"), Sense::click());
         if empty_resp.clicked() {
             state.selected_tracks.clear();
@@ -324,7 +325,11 @@ pub fn show_mode_toolbar(
         let is_move = state.viewport_dragger.tool == ToolMode::Move;
         let tool_w = if compact { 28.0 } else { 46.0 };
         let tool_lbl = if is_move {
-            if compact { "Mv" } else { "Move" }
+            if compact {
+                "Mv"
+            } else {
+                "Move"
+            }
         } else if compact {
             "Rot"
         } else {
@@ -353,38 +358,93 @@ pub fn show_mode_toolbar(
     if let Some(mode) = state.viewport_dragger.pivot_mode.as_mut() {
         use crate::anim_editor::state::PivotMode;
         let room = rect.max.x - x - 4.0;
-        let reserve = if state.rig_cache.has_face_controls() { 20.0 } else { 0.0 };
+        let reserve = if state.rig_cache.has_face_controls() {
+            20.0
+        } else {
+            0.0
+        };
         let full = room >= 134.0 + 46.0 + reserve;
         let space = &mut state.viewport_dragger.world_space;
         if full {
             let r = Rect::from_min_size(Pos2::new(x, y), Vec2::new(48.0, btn_h));
-            if draw_toolbar_pill(ui, r, if *space { "World" } else { "Local" }, false, theme,
-                "Switch between local and world axes (Ctrl+L)") {
+            if draw_toolbar_pill(
+                ui,
+                r,
+                if *space { "World" } else { "Local" },
+                false,
+                theme,
+                "Switch between local and world axes (Ctrl+L)",
+            ) {
                 *space = !*space;
             }
             x = r.right() + 4.0;
         }
         let choices = [
-            (PivotMode::Median, "Median", "Rotate together around the average joint position"),
-            (PivotMode::Individual, "Individual", "Rotate each joint around its own origin"),
-            (PivotMode::Active, "Active", "Rotate together around the last selected joint"),
+            (
+                PivotMode::Median,
+                "Median",
+                "Rotate together around the average joint position",
+            ),
+            (
+                PivotMode::Individual,
+                "Individual",
+                "Rotate each joint around its own origin",
+            ),
+            (
+                PivotMode::Active,
+                "Active",
+                "Rotate together around the last selected joint",
+            ),
         ];
         if room >= 24.0 {
-            let width = if full { 80.0 } else if room >= 98.0 + reserve { 50.0 } else { 24.0 };
+            let width = if full {
+                80.0
+            } else if room >= 98.0 + reserve {
+                50.0
+            } else {
+                24.0
+            };
             let r = Rect::from_min_size(Pos2::new(x, y), Vec2::new(width, btn_h));
             let response = ui.interact(r, ui.id().with("rotation_pivot"), Sense::click());
-            let bg = if response.hovered() { theme.scrollbar_hover } else { theme.scrollbar_control };
+            let bg = if response.hovered() {
+                theme.scrollbar_hover
+            } else {
+                theme.scrollbar_control
+            };
             ui.painter().rect_filled(r, CornerRadius::same(3), bg);
-            let label = if !full { "Pivot" } else if state.ik.enabled { "Active (IK)" }
-                else { choices.iter().find(|c| c.0 == *mode).unwrap().1 };
+            let label = if !full {
+                "Pivot"
+            } else if state.ik.enabled {
+                "Active (IK)"
+            } else {
+                choices.iter().find(|c| c.0 == *mode).unwrap().1
+            };
             if width > 24.0 {
-                ui.painter().text(r.center() - Vec2::new(5., 0.), Align2::CENTER_CENTER, label,
-                    FontId::proportional(theme.font_size_track - 3.0), theme.text);
+                ui.painter().text(
+                    r.center() - Vec2::new(5., 0.),
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::proportional(theme.font_size_track - 3.0),
+                    theme.text,
+                );
             }
-            let c = Pos2::new(if width > 24.0 {r.right() - 9.} else {r.center().x}, r.center().y);
+            let c = Pos2::new(
+                if width > 24.0 {
+                    r.right() - 9.
+                } else {
+                    r.center().x
+                },
+                r.center().y,
+            );
             ui.painter().add(egui::Shape::convex_polygon(
-                vec![c + Vec2::new(-3.5, -2.), c + Vec2::new(3.5, -2.), c + Vec2::new(0., 2.)],
-                theme.text, Stroke::NONE));
+                vec![
+                    c + Vec2::new(-3.5, -2.),
+                    c + Vec2::new(3.5, -2.),
+                    c + Vec2::new(0., 2.),
+                ],
+                theme.text,
+                Stroke::NONE,
+            ));
             egui::Popup::menu(&response).show(|ui| {
                 ui.set_min_width(146.);
                 if !full {
@@ -397,12 +457,18 @@ pub fn show_mode_toolbar(
                 ui.weak("Rotation pivot");
                 ui.add_enabled_ui(!state.ik.enabled, |ui| {
                     for (value, name, help) in choices {
-                        if ui.selectable_value(mode, value, name).on_hover_text(help).clicked() {
+                        if ui
+                            .selectable_value(mode, value, name)
+                            .on_hover_text(help)
+                            .clicked()
+                        {
                             ui.close();
                         }
                     }
                 });
-                if state.ik.enabled { ui.weak("Turn off IK to rotate a group."); }
+                if state.ik.enabled {
+                    ui.weak("Turn off IK to rotate a group.");
+                }
             });
             response.on_hover_text("Rotation pivot for selected joints");
             x = r.right() + 4.;
@@ -588,7 +654,10 @@ fn draw_summary_header_row(
     };
     let title_rect = Rect::from_min_max(
         Pos2::new(rect.min.x + INDENT_PADDING, rect.min.y),
-        Pos2::new((add_rect.min.x - 4.0).max(rect.min.x + INDENT_PADDING), rect.max.y),
+        Pos2::new(
+            (add_rect.min.x - 4.0).max(rect.min.x + INDENT_PADDING),
+            rect.max.y,
+        ),
     );
     painter.with_clip_rect(title_rect).text(
         Pos2::new(title_rect.min.x, title_rect.center().y),
@@ -822,13 +891,11 @@ fn draw_track_row(
             menu_changed = true;
         }
     });
-    egui::Popup::menu(&ctx_resp)
-        .id(menu_popup_id)
-        .show(|ui| {
-            if show_track_context_menu_items(ui, row, state) {
-                menu_changed = true;
-            }
-        });
+    egui::Popup::menu(&ctx_resp).id(menu_popup_id).show(|ui| {
+        if show_track_context_menu_items(ui, row, state) {
+            menu_changed = true;
+        }
+    });
 
     if menu_changed {
         action = TrackListAction::TrackListChanged;

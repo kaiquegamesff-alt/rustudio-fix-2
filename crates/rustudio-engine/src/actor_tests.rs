@@ -198,14 +198,24 @@ print("ACTOR_WRITE|" .. message)
 "#;
 
 fn actor_script(doc: &mut Document, name: &str, source: &str) -> Ref {
-    let sss = doc.find_child(doc.dom.root_ref(), "ServerScriptService").unwrap();
-    let actor = doc.dom.insert(sss, InstanceBuilder::new("Actor").with_name(name));
-    doc.dom.insert(actor, InstanceBuilder::new("Script").with_property("Source", source))
+    let sss = doc
+        .find_child(doc.dom.root_ref(), "ServerScriptService")
+        .unwrap();
+    let actor = doc
+        .dom
+        .insert(sss, InstanceBuilder::new("Actor").with_name(name));
+    doc.dom.insert(
+        actor,
+        InstanceBuilder::new("Script").with_property("Source", source),
+    )
 }
 
 fn watchdog(run: impl FnOnce() + Send + 'static) {
     let (done, finished) = std::sync::mpsc::channel();
-    let handle = std::thread::spawn(move || { run(); done.send(()).unwrap(); });
+    let handle = std::thread::spawn(move || {
+        run();
+        done.send(()).unwrap();
+    });
     match finished.recv_timeout(Duration::from_secs(30)) {
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("Actor phase deadlock"),
         _ => handle.join().unwrap(),
@@ -214,8 +224,15 @@ fn watchdog(run: impl FnOnce() + Send + 'static) {
 
 fn check_output(rt: Runtime, prefix: &str, count: usize) {
     let out = rt.leave().output;
-    assert!(!out.iter().any(|(level, _)| *level == Level::Error), "{out:?}");
-    assert_eq!(out.iter().filter(|(_, s)| s.starts_with(prefix)).count(), count, "{out:?}");
+    assert!(
+        !out.iter().any(|(level, _)| *level == Level::Error),
+        "{out:?}"
+    );
+    assert_eq!(
+        out.iter().filter(|(_, s)| s.starts_with(prefix)).count(),
+        count,
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -223,10 +240,18 @@ fn actor_only_remote_receives_live_and_early_invocations_in_order() {
     watchdog(|| {
         let mut d = Document::new_place();
         let rs = d.find_child(d.dom.root_ref(), "ReplicatedStorage").unwrap();
-        let remote = d.dom.insert(rs, InstanceBuilder::new("RemoteEvent").with_name("Interact"));
-        let player = d.dom.insert(d.find_child(d.dom.root_ref(), "Players").unwrap(),
-            InstanceBuilder::new("Player").with_name("Sender"));
-        let script = actor_script(&mut d, "Match", r#"
+        let remote = d.dom.insert(
+            rs,
+            InstanceBuilder::new("RemoteEvent").with_name("Interact"),
+        );
+        let player = d.dom.insert(
+            d.find_child(d.dom.root_ref(), "Players").unwrap(),
+            InstanceBuilder::new("Player").with_name("Sender"),
+        );
+        let script = actor_script(
+            &mut d,
+            "Match",
+            r#"
             local event = game.ReplicatedStorage.Interact.OnServerEvent
             local n = 0
             local function receive(player, index, target)
@@ -237,19 +262,29 @@ fn actor_only_remote_receives_live_and_early_invocations_in_order() {
             end
             event:Once(receive)
             event:Connect(receive)
-        "#);
+        "#,
+        );
         let workspace = d.workspace().unwrap();
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
         rt.bind_globals().unwrap();
-        let send = |n| rt.deliver_event(remote, "OnServerEvent", Some(player),
-            &[Xfer::Num(n), Xfer::Inst(remote)], &|r| (r == remote).then_some(workspace));
+        let send = |n| {
+            rt.deliver_event(
+                remote,
+                "OnServerEvent",
+                Some(player),
+                &[Xfer::Num(n), Xfer::Inst(remote)],
+                &|r| (r == remote).then_some(workspace),
+            )
+        };
         send(1.0);
         send(2.0);
         rt.run_script(script);
         rt.step(1.0 / 60.0);
         send(3.0);
-        for _ in 0..3 { rt.step(1.0 / 60.0); }
+        for _ in 0..3 {
+            rt.step(1.0 / 60.0);
+        }
         check_output(rt, "MATCH received", 3);
     });
 }
@@ -259,7 +294,9 @@ fn actor_remote_copies_tables_and_buffers_for_each_listener() {
     watchdog(|| {
         let mut d = Document::new_place();
         let rs = d.find_child(d.dom.root_ref(), "ReplicatedStorage").unwrap();
-        let remote = d.dom.insert(rs, InstanceBuilder::new("RemoteEvent").with_name("Test"));
+        let remote = d
+            .dom
+            .insert(rs, InstanceBuilder::new("RemoteEvent").with_name("Test"));
         let source = r#"
             game.ReplicatedStorage.Test.OnServerEvent:Connect(function(t, b)
                 assert(t[1] == 42 and buffer.readu8(b, 0) == 7)
@@ -268,17 +305,32 @@ fn actor_remote_copies_tables_and_buffers_for_each_listener() {
                 print("COPIED")
             end)
         "#;
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
-        let main = d.dom.insert(sss, InstanceBuilder::new("Script").with_property("Source", source));
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
+        let main = d.dom.insert(
+            sss,
+            InstanceBuilder::new("Script").with_property("Source", source),
+        );
         let actor = actor_script(&mut d, "Match", &source.repeat(2));
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
         rt.bind_globals().unwrap();
         rt.run_script(main);
         rt.run_script(actor);
-        rt.deliver_event(remote, "OnServerEvent", None,
-            &[Xfer::Array(Box::new([Xfer::Num(42.0)])), Xfer::Buffer(Box::new([7]))], &Some);
-        for _ in 0..3 { rt.step(1.0 / 60.0); }
+        rt.deliver_event(
+            remote,
+            "OnServerEvent",
+            None,
+            &[
+                Xfer::Array(Box::new([Xfer::Num(42.0)])),
+                Xfer::Buffer(Box::new([7])),
+            ],
+            &Some,
+        );
+        for _ in 0..3 {
+            rt.step(1.0 / 60.0);
+        }
         check_output(rt, "COPIED", 3);
     });
 }
@@ -287,34 +339,75 @@ fn actor_remote_copies_tables_and_buffers_for_each_listener() {
 fn actor_parallel_datatype_matrix_matches_parent_values() {
     watchdog(|| {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
-        let script = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("T").with_property(
-            "Source", DATATYPE_MATRIX_SCRIPT));
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
+        let script = d.dom.insert(
+            sss,
+            InstanceBuilder::new("Script")
+                .with_name("T")
+                .with_property("Source", DATATYPE_MATRIX_SCRIPT),
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(script);
-        for _ in 0..90 { rt.step(1.0 / 60.0); }
+        for _ in 0..90 {
+            rt.step(1.0 / 60.0);
+        }
 
         // Core metatables plus native/domain globals outside dtmeta. Every
         // path must report exactly once.
         let types = crate::dtmeta::TYPES.iter().map(|t| t.name).chain([
-            "EnumItem", "Enum", "Enums", "Instance", "SharedTable", "buffer", "table",
-            "FloatCurveKey", "RotationCurveKey", "ValueCurveKey", "Path2DControlPoint",
-            "SecurityCapabilities", "User", "AdReward", "Object", "InputObject",
-            "boolean", "number", "string", "nil", "ReceiptConnection",
+            "EnumItem",
+            "Enum",
+            "Enums",
+            "Instance",
+            "SharedTable",
+            "buffer",
+            "table",
+            "FloatCurveKey",
+            "RotationCurveKey",
+            "ValueCurveKey",
+            "Path2DControlPoint",
+            "SecurityCapabilities",
+            "User",
+            "AdReward",
+            "Object",
+            "InputObject",
+            "boolean",
+            "number",
+            "string",
+            "nil",
+            "ReceiptConnection",
         ]);
-        let mut remaining: std::collections::BTreeSet<_> = types.flat_map(|t|
-            ["store", "serial", "parallel", "serial-store", "parallel-store"].map(|p| format!("MATRIX|{p}|{t}|PASS"))).collect();
+        let mut remaining: std::collections::BTreeSet<_> = types
+            .flat_map(|t| {
+                [
+                    "store",
+                    "serial",
+                    "parallel",
+                    "serial-store",
+                    "parallel-store",
+                ]
+                .map(|p| format!("MATRIX|{p}|{t}|PASS"))
+            })
+            .collect();
         remaining.insert("MATRIX_CONTROL|mutable-alias-and-foreign-disconnect|PASS".into());
         // Studio's SendMessage sends functions, threads and plain userdata
         // as nil; a cyclic table is refused.
-        remaining.extend(["closure", "coroutine", "opaque"].map(|k| format!("POLICY|send|{k}|accepted")));
-        remaining.extend(["closure", "coroutine", "opaque"].map(|k| format!("POLICY|receive|{k}|nil")));
+        remaining.extend(
+            ["closure", "coroutine", "opaque"].map(|k| format!("POLICY|send|{k}|accepted")),
+        );
+        remaining
+            .extend(["closure", "coroutine", "opaque"].map(|k| format!("POLICY|receive|{k}|nil")));
         remaining.insert("POLICY|cyclic|rejected".into());
         for (level, line) in rt.leave().output {
             assert_ne!(level, Level::Error, "{line}");
-            if line.starts_with("MATRIX|") || line.starts_with("MATRIX_CONTROL|") || line.starts_with("POLICY|") {
+            if line.starts_with("MATRIX|")
+                || line.starts_with("MATRIX_CONTROL|")
+                || line.starts_with("POLICY|")
+            {
                 let row = line.split("  —  ").next().unwrap();
                 assert!(remaining.remove(row), "unexpected or duplicate {line}");
             }
@@ -360,16 +453,26 @@ fn actor_parallel_messages_overlap_and_share_handles_not_vm_globals() {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
-        for script in scripts { rt.run_script(script); }
-        rt.lua.load(r#"
+        for script in scripts {
+            rt.run_script(script);
+        }
+        rt.lua
+            .load(
+                r#"
             local s = game:GetService("SharedTableRegistry"):GetSharedTable("latch")
             s.arrived = 0
             local actors = game:GetService("ServerScriptService")
             actors.Left:SendMessage("go", {latch=s})
             actors.Right:SendMessage("go", {latch=s})
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.dispatch();
-        rt.lua.load(r#"assert(workspace:GetAttribute("Left") and workspace:GetAttribute("Right"))"#).exec().unwrap();
+        rt.lua
+            .load(r#"assert(workspace:GetAttribute("Left") and workspace:GetAttribute("Right"))"#)
+            .exec()
+            .unwrap();
         check_output(rt, "arrived:", 2);
     });
 }
@@ -378,7 +481,10 @@ fn actor_parallel_messages_overlap_and_share_handles_not_vm_globals() {
 fn actor_parallel_signal_preserves_phase_after_wait_and_defer() {
     watchdog(|| {
         let mut d = Document::new_place();
-        let script = actor_script(&mut d, "Observer", r#"
+        let script = actor_script(
+            &mut d,
+            "Observer",
+            r#"
             local event = workspace.PhaseEvent
             event.Event:ConnectParallel(function(value)
                 assert(value == "signal" and workspace.Name == "Workspace")
@@ -394,15 +500,24 @@ fn actor_parallel_signal_preserves_phase_after_wait_and_defer() {
                 workspace:SetAttribute("waited", true)
                 print("signal resumed")
             end)
-        "#);
+        "#,
+        );
         let ws = d.workspace().unwrap();
-        d.dom.insert(ws, InstanceBuilder::new("BindableEvent").with_name("PhaseEvent"));
+        d.dom.insert(
+            ws,
+            InstanceBuilder::new("BindableEvent").with_name("PhaseEvent"),
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(script);
-        rt.lua.load("workspace.PhaseEvent:Fire('signal')").exec().unwrap();
-        for _ in 0..3 { rt.step(1.0 / 60.0); }
+        rt.lua
+            .load("workspace.PhaseEvent:Fire('signal')")
+            .exec()
+            .unwrap();
+        for _ in 0..3 {
+            rt.step(1.0 / 60.0);
+        }
         rt.lua.load(r#"assert(workspace:GetAttribute("waited") and workspace:GetAttribute("deferred") and not workspace:GetAttribute("bad"))"#).exec().unwrap();
         check_output(rt, "signal resumed", 1);
     });
@@ -412,18 +527,28 @@ fn actor_parallel_signal_preserves_phase_after_wait_and_defer() {
 fn actor_parallel_destroy_retires_worker_before_parked_write() {
     watchdog(|| {
         let mut d = Document::new_place();
-        let script = actor_script(&mut d, "Retired", r#"
+        let script = actor_script(
+            &mut d,
+            "Retired",
+            r#"
             task.desynchronize()
             task.synchronize()
             workspace:SetAttribute("zombie", true)
-        "#);
+        "#,
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(script);
-        rt.lua.load("game:GetService('ServerScriptService').Retired:Destroy()").exec().unwrap();
+        rt.lua
+            .load("game:GetService('ServerScriptService').Retired:Destroy()")
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
-        rt.lua.load("assert(not workspace:GetAttribute('zombie'))").exec().unwrap();
+        rt.lua
+            .load("assert(not workspace:GetAttribute('zombie'))")
+            .exec()
+            .unwrap();
         check_output(rt, "zombie", 0);
     });
 }
@@ -435,28 +560,50 @@ fn actor_parallel_destroy_retires_worker_before_parked_write() {
 fn actor_worker_panic_stops_only_that_actor() {
     watchdog(|| {
         let mut d = Document::new_place();
-        let broken = actor_script(&mut d, "Broken", r#"
+        let broken = actor_script(
+            &mut d,
+            "Broken",
+            r#"
             task.wait()
             __rs_actor_test_panic()
-        "#);
-        let healthy = actor_script(&mut d, "Healthy", r#"
+        "#,
+        );
+        let healthy = actor_script(
+            &mut d,
+            "Healthy",
+            r#"
             for i = 1, 4 do
                 task.wait()
                 workspace:SetAttribute("healthy", i)
             end
-        "#);
+        "#,
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(broken);
         rt.run_script(healthy);
         assert_eq!(actor_scheduler::workers(&rt.lua), 2);
-        for _ in 0..8 { rt.step(1.0 / 60.0); }
-        rt.lua.load(r#"workspace:SetAttribute("host", true)"#).exec().unwrap();
+        for _ in 0..8 {
+            rt.step(1.0 / 60.0);
+        }
+        rt.lua
+            .load(r#"workspace:SetAttribute("host", true)"#)
+            .exec()
+            .unwrap();
         rt.lua.load(r#"assert(workspace:GetAttribute("healthy") == 4 and workspace:GetAttribute("host"))"#).exec().unwrap();
-        assert_eq!(actor_scheduler::workers(&rt.lua), 1, "the failed worker is dropped");
+        assert_eq!(
+            actor_scheduler::workers(&rt.lua),
+            1,
+            "the failed worker is dropped"
+        );
         let out = rt.leave().output;
-        assert!(out.iter().any(|(level, line)| *level == Level::Error && line.contains("Broken") && line.contains("internal error")), "{out:?}");
+        assert!(
+            out.iter().any(|(level, line)| *level == Level::Error
+                && line.contains("Broken")
+                && line.contains("internal error")),
+            "{out:?}"
+        );
     });
 }
 
@@ -465,21 +612,29 @@ fn actor_worker_panic_stops_only_that_actor() {
 fn actor_destroy_joins_its_worker() {
     watchdog(|| {
         let mut d = Document::new_place();
-        let scripts: Vec<Ref> = (0..6).map(|i| actor_script(&mut d, &format!("A{i}"), "task.wait(60)")).collect();
+        let scripts: Vec<Ref> = (0..6)
+            .map(|i| actor_script(&mut d, &format!("A{i}"), "task.wait(60)"))
+            .collect();
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
-        for s in scripts { rt.run_script(s); }
+        for s in scripts {
+            rt.run_script(s);
+        }
         rt.step(1.0 / 60.0);
         assert_eq!(actor_scheduler::workers(&rt.lua), 6);
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             for _, a in game:GetService("ServerScriptService"):GetChildren() do
                 if a:IsA("Actor") then a:Destroy() end
             end
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
         assert_eq!(actor_scheduler::workers(&rt.lua), 0);
         check_output(rt, "", 0);
     });
 }
-

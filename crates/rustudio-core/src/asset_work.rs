@@ -22,17 +22,22 @@ static POOL: LazyLock<Mutex<mpsc::Sender<Job>>> = LazyLock::new(|| {
     let n = if cfg!(any(target_os = "ios", target_os = "android")) {
         1
     } else {
-        (std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) / 2)
-            .clamp(1, crate::mech::ASSET_WORK_THREADS)
+        (std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            / 2)
+        .clamp(1, crate::mech::ASSET_WORK_THREADS)
     };
     for i in 0..n {
         let rx = rx.clone();
-        let _ = std::thread::Builder::new().name(format!("asset-work-{i}")).spawn(move || loop {
-            let job = rx.lock().ok().and_then(|r| r.recv().ok());
-            let Some(job) = job else { return };
-            let _p = crate::profiler::scope("asset_work", crate::profiler::Cat::Assets);
-            job();
-        });
+        let _ = std::thread::Builder::new()
+            .name(format!("asset-work-{i}"))
+            .spawn(move || loop {
+                let job = rx.lock().ok().and_then(|r| r.recv().ok());
+                let Some(job) = job else { return };
+                let _p = crate::profiler::scope("asset_work", crate::profiler::Cat::Assets);
+                job();
+            });
     }
     Mutex::new(tx)
 });
@@ -95,12 +100,20 @@ pub struct Jobs<T> {
     running: std::collections::HashMap<String, u64>,
     next: u64,
     done: std::collections::HashMap<String, T>,
-    chan: (mpsc::Sender<(String, u64, T)>, mpsc::Receiver<(String, u64, T)>),
+    chan: (
+        mpsc::Sender<(String, u64, T)>,
+        mpsc::Receiver<(String, u64, T)>,
+    ),
 }
 
 impl<T> Default for Jobs<T> {
     fn default() -> Self {
-        Jobs { running: Default::default(), next: 0, done: Default::default(), chan: mpsc::channel() }
+        Jobs {
+            running: Default::default(),
+            next: 0,
+            done: Default::default(),
+            chan: mpsc::channel(),
+        }
     }
 }
 

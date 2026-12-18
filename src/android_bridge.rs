@@ -89,13 +89,21 @@ pub fn play_safe_insets_dp(_ppp: f32) -> [f32; 4] {
     {
         let [l, t, r, b] = rustudio_core::ios_ffi::safe_insets_dp();
         let horiz = l.max(r);
-        return if horiz > 0.0 { [horiz, t, horiz, 0.0] } else { [l, t, r, b] };
+        return if horiz > 0.0 {
+            [horiz, t, horiz, 0.0]
+        } else {
+            [l, t, r, b]
+        };
     }
     #[cfg(target_os = "android")]
     {
         let [l, t, r, b] = rustudio_core::android_ffi::safe_insets_dp();
         let horiz = l.max(r);
-        return if horiz > 0.0 { [horiz, t, horiz, 0.0] } else { [l, t, r, b] };
+        return if horiz > 0.0 {
+            [horiz, t, horiz, 0.0]
+        } else {
+            [l, t, r, b]
+        };
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -110,7 +118,10 @@ pub fn play_safe_insets_dp(_ppp: f32) -> [f32; 4] {
 /// Returns `[left, top, right, bottom]` safe-area insets for Roblox Play mode
 /// in egui logical points (adjusted for `ctx.zoom_factor()`).
 pub fn play_safe_insets_for(ctx: &egui::Context) -> [f32; 4] {
-    scale_insets_for_zoom(play_safe_insets_dp(ctx.pixels_per_point()), ctx.zoom_factor())
+    scale_insets_for_zoom(
+        play_safe_insets_dp(ctx.pixels_per_point()),
+        ctx.zoom_factor(),
+    )
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -159,7 +170,11 @@ pub fn ime_height_dp(_ppp: f32) -> f32 {
 /// Web CSS `px`) into egui logical points for the active `zoom_factor`.
 pub fn scale_ime_height_for_zoom(ime_h: f32, zoom: f32) -> f32 {
     let z = if zoom.is_finite() { zoom.max(0.5) } else { 1.0 };
-    if ime_h.is_finite() { ime_h.max(0.0) / z } else { 0.0 }
+    if ime_h.is_finite() {
+        ime_h.max(0.0) / z
+    } else {
+        0.0
+    }
 }
 
 /// Returns the soft-keyboard / IME height in egui logical points (adjusted for
@@ -312,7 +327,10 @@ pub fn track_ios_ime_telemetry(ctx: &eframe::egui::Context) {
     let te_foc = ctx.text_edit_focused();
     let Ok(mut st) = IOS_DIAG.lock() else { return };
     if ime_open != st.last_ime_open {
-        let ms = st.last_shown_at.map(|t| t.elapsed().as_millis()).unwrap_or(0);
+        let ms = st
+            .last_shown_at
+            .map(|t| t.elapsed().as_millis())
+            .unwrap_or(0);
         rustudio_core::android_telemetry::push(
             "ime",
             &format!(
@@ -324,7 +342,9 @@ pub fn track_ios_ime_telemetry(ctx: &eframe::egui::Context) {
     }
     if focused != st.last_focused {
         if let Some(prev) = st.last_focused {
-            if focused.is_none() && (ime_open || st.last_shown_at.is_some_and(|t| t.elapsed().as_secs() < 5)) {
+            if focused.is_none()
+                && (ime_open || st.last_shown_at.is_some_and(|t| t.elapsed().as_secs() < 5))
+            {
                 let (any_click, any_press, esc, enter, touches, ptr) = ctx.input(|i| {
                     (
                         i.pointer.any_click(),
@@ -339,7 +359,10 @@ pub fn track_ios_ime_telemetry(ctx: &eframe::egui::Context) {
                     .data(|d| d.get_temp::<f32>(eframe::egui::Id::new("ios_keyboard_lift")))
                     .unwrap_or(0.0);
                 let prev_rect = ctx.read_response(prev).map(|r| r.rect);
-                let ms = st.last_shown_at.map(|t| t.elapsed().as_millis()).unwrap_or(0);
+                let ms = st
+                    .last_shown_at
+                    .map(|t| t.elapsed().as_millis())
+                    .unwrap_or(0);
                 rustudio_core::android_telemetry::push(
                     "ime",
                     &format!(
@@ -362,8 +385,10 @@ pub fn track_ios_ime_telemetry(ctx: &eframe::egui::Context) {
 #[cfg(target_os = "android")]
 pub fn sync_android_keyboard(ctx: &eframe::egui::Context) {
     let focused = ctx.memory(|m| m.focused());
-    let focused_is_readonly_select =
-        focused == Some(eframe::egui::Id::new(crate::assistant::ui::ASSISTANT_SELECT_EDIT_ID));
+    let focused_is_readonly_select = focused
+        == Some(eframe::egui::Id::new(
+            crate::assistant::ui::ASSISTANT_SELECT_EDIT_ID,
+        ));
     let script_ime_suppressed = ctx.data(|d| {
         d.get_temp::<u64>(eframe::egui::Id::new(
             crate::script_editor::SCRIPT_IME_SUPPRESSED_FRAME_KEY,
@@ -378,7 +403,9 @@ pub fn sync_android_keyboard(ctx: &eframe::egui::Context) {
     let ime_open = ime_h > 40.0;
     let ffi_blurred = rustudio_core::android_ffi::take_input_blurred();
 
-    let Ok(mut st) = android_ime_state::STATE.lock() else { return };
+    let Ok(mut st) = android_ime_state::STATE.lock() else {
+        return;
+    };
     let since_show_ms = st.shown_at.map(|t| t.elapsed().as_millis()).unwrap_or(0);
     if ime_open != st.last_ime_open {
         rustudio_core::android_telemetry::push(
@@ -393,7 +420,9 @@ pub fn sync_android_keyboard(ctx: &eframe::egui::Context) {
     let blurred = ffi_blurred || std::mem::take(&mut st.pending_blur);
     if blurred {
         let applied = st.shown
-            && st.shown_at.is_none_or(|t| t.elapsed() > std::time::Duration::from_millis(450));
+            && st
+                .shown_at
+                .is_none_or(|t| t.elapsed() > std::time::Duration::from_millis(450));
         rustudio_core::android_telemetry::push(
             "ime",
             &format!(
@@ -442,7 +471,9 @@ pub fn sync_android_keyboard(ctx: &eframe::egui::Context) {
             st.last_focused = focused;
             rustudio_core::android_telemetry::push(
                 "ime",
-                &format!("restart prev={prev:?} next={focused:?} h={ime_h:.0} since_ms={since_show_ms}"),
+                &format!(
+                    "restart prev={prev:?} next={focused:?} h={ime_h:.0} since_ms={since_show_ms}"
+                ),
             );
             rustudio_core::android_ffi::show_keyboard();
         }
@@ -538,7 +569,8 @@ pub fn hide_keyboard_now() {
                         || wasm_bindgen::JsCast::dyn_ref::<web_sys::HtmlElement>(&el)
                             .is_some_and(|h| h.is_content_editable());
                     if is_text_input {
-                        if let Ok(html) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(el) {
+                        if let Ok(html) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(el)
+                        {
                             let _ = html.blur();
                         }
                     }
@@ -607,7 +639,8 @@ pub fn sync_web_text_rects(single_tap: &[[f32; 4]], double_tap: &[[f32; 4]]) {
                 arr
             };
             let _ = js_sys::Reflect::set(&win, &"__rswTextRects".into(), &to_js(single_tap));
-            let _ = js_sys::Reflect::set(&win, &"__rswDoubleTapTextRects".into(), &to_js(double_tap));
+            let _ =
+                js_sys::Reflect::set(&win, &"__rswDoubleTapTextRects".into(), &to_js(double_tap));
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -661,7 +694,10 @@ pub fn haptic(kind: HapticKind) {
         if let Some(win) = web_sys::window() {
             if let Ok(fn_val) = js_sys::Reflect::get(&win, &"__rswHaptic".into()) {
                 if let Ok(func) = wasm_bindgen::JsCast::dyn_into::<js_sys::Function>(fn_val) {
-                    let _ = func.call1(&wasm_bindgen::JsValue::NULL, &wasm_bindgen::JsValue::from(kind as u32));
+                    let _ = func.call1(
+                        &wasm_bindgen::JsValue::NULL,
+                        &wasm_bindgen::JsValue::from(kind as u32),
+                    );
                 }
             }
         }
@@ -683,7 +719,10 @@ pub fn clipboard_set(text: &str) {
         if let Some(win) = web_sys::window() {
             if let Ok(fn_val) = js_sys::Reflect::get(&win, &"__rswCopyText".into()) {
                 if let Ok(func) = wasm_bindgen::JsCast::dyn_into::<js_sys::Function>(fn_val) {
-                    let _ = func.call1(&wasm_bindgen::JsValue::NULL, &wasm_bindgen::JsValue::from_str(text));
+                    let _ = func.call1(
+                        &wasm_bindgen::JsValue::NULL,
+                        &wasm_bindgen::JsValue::from_str(text),
+                    );
                 }
             }
         }
@@ -744,7 +783,11 @@ pub fn clipboard_get() -> Option<String> {
             }
         }
     }
-    LAST_CLIPBOARD.lock().ok().filter(|s| !s.is_empty()).map(|s| s.clone())
+    LAST_CLIPBOARD
+        .lock()
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.clone())
 }
 
 pub fn share_text(title: &str, text: &str) -> bool {
@@ -801,7 +844,8 @@ pub fn save_mobile_layout(layout: &rustudio_core::mobile_layout::MobileLayoutCon
     #[cfg(target_arch = "wasm32")]
     {
         if let Ok(json) = layout.to_json_pretty() {
-            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+            {
                 let _ = storage.set_item("rustudio_mobile_layout_v1", &json);
             }
         }
@@ -822,7 +866,9 @@ pub fn load_mobile_layout() -> rustudio_core::mobile_layout::MobileLayoutConfig 
                     .ok()
                     .and_then(|v| v.get("version")?.as_u64())
                     .unwrap_or(1) as u32;
-                if let Ok(mut prev) = rustudio_core::mobile_layout::MobileLayoutConfig::decode_import(&raw) {
+                if let Ok(mut prev) =
+                    rustudio_core::mobile_layout::MobileLayoutConfig::decode_import(&raw)
+                {
                     if prev.layout.migrate_saved(saved_version) {
                         save_mobile_layout(&prev.layout);
                     }
@@ -859,11 +905,14 @@ pub fn is_touch_browser() -> bool {
 #[cfg(target_arch = "wasm32")]
 pub fn web_layout_override() -> Option<bool> {
     let search = web_sys::window()?.location().search().ok()?;
-    search.trim_start_matches('?').split('&').find_map(|p| match p {
-        "mobile=1" | "mobile=true" => Some(true),
-        "mobile=0" | "mobile=false" => Some(false),
-        _ => None,
-    })
+    search
+        .trim_start_matches('?')
+        .split('&')
+        .find_map(|p| match p {
+            "mobile=1" | "mobile=true" => Some(true),
+            "mobile=0" | "mobile=false" => Some(false),
+            _ => None,
+        })
 }
 
 /// Detects whether the current browser should default to Mobile UI (a touch
@@ -882,8 +931,8 @@ pub fn detect_mobile_browser() -> bool {
             }
             let nav = win.navigator();
             let ua = nav.user_agent().unwrap_or_default();
-            let is_ipad = ua.contains("iPad")
-                || (ua.contains("Macintosh") && nav.max_touch_points() > 1);
+            let is_ipad =
+                ua.contains("iPad") || (ua.contains("Macintosh") && nav.max_touch_points() > 1);
             if is_ipad {
                 return false;
             }
@@ -896,8 +945,16 @@ pub fn detect_mobile_browser() -> bool {
                         (w > 0.0 && h > 0.0).then(|| w.min(h))
                     })
                     .unwrap_or_else(|| {
-                        let w = win.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                        let h = win.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                        let w = win
+                            .inner_width()
+                            .ok()
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(0.0) as f32;
+                        let h = win
+                            .inner_height()
+                            .ok()
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(0.0) as f32;
                         w.min(h)
                     });
                 if rustudio_core::rustudio_settings::android_prefers_desktop_ui(sw) {

@@ -68,83 +68,515 @@ pub struct VirtualKeySpec {
 /// Complete catalog of keys supported by the Virtual Keyboard.
 pub const KEY_CATALOG: &[VirtualKeySpec] = &[
     // Top row (numbers + punctuation + control)
-    VirtualKeySpec { id: "Escape", label: "ESC", shift_label: None, key: egui::Key::Escape, text: None },
-    VirtualKeySpec { id: "1", label: "1", shift_label: Some("!"), key: egui::Key::Num1, text: Some(("1", "!")) },
-    VirtualKeySpec { id: "2", label: "2", shift_label: Some("@"), key: egui::Key::Num2, text: Some(("2", "@")) },
-    VirtualKeySpec { id: "3", label: "3", shift_label: Some("#"), key: egui::Key::Num3, text: Some(("3", "#")) },
-    VirtualKeySpec { id: "4", label: "4", shift_label: Some("$"), key: egui::Key::Num4, text: Some(("4", "$")) },
-    VirtualKeySpec { id: "5", label: "5", shift_label: Some("%"), key: egui::Key::Num5, text: Some(("5", "%")) },
-    VirtualKeySpec { id: "6", label: "6", shift_label: Some("^"), key: egui::Key::Num6, text: Some(("6", "^")) },
-    VirtualKeySpec { id: "7", label: "7", shift_label: Some("&"), key: egui::Key::Num7, text: Some(("7", "&")) },
-    VirtualKeySpec { id: "8", label: "8", shift_label: Some("*"), key: egui::Key::Num8, text: Some(("8", "*")) },
-    VirtualKeySpec { id: "9", label: "9", shift_label: Some("("), key: egui::Key::Num9, text: Some(("9", "(")) },
-    VirtualKeySpec { id: "0", label: "0", shift_label: Some(")"), key: egui::Key::Num0, text: Some(("0", ")")) },
-    VirtualKeySpec { id: "-", label: "-", shift_label: Some("_"), key: egui::Key::Minus, text: Some(("-", "_")) },
-    VirtualKeySpec { id: "=", label: "=", shift_label: Some("+"), key: egui::Key::Equals, text: Some(("=", "+")) },
-    VirtualKeySpec { id: "Backspace", label: "BKSP", shift_label: None, key: egui::Key::Backspace, text: None },
+    VirtualKeySpec {
+        id: "Escape",
+        label: "ESC",
+        shift_label: None,
+        key: egui::Key::Escape,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "1",
+        label: "1",
+        shift_label: Some("!"),
+        key: egui::Key::Num1,
+        text: Some(("1", "!")),
+    },
+    VirtualKeySpec {
+        id: "2",
+        label: "2",
+        shift_label: Some("@"),
+        key: egui::Key::Num2,
+        text: Some(("2", "@")),
+    },
+    VirtualKeySpec {
+        id: "3",
+        label: "3",
+        shift_label: Some("#"),
+        key: egui::Key::Num3,
+        text: Some(("3", "#")),
+    },
+    VirtualKeySpec {
+        id: "4",
+        label: "4",
+        shift_label: Some("$"),
+        key: egui::Key::Num4,
+        text: Some(("4", "$")),
+    },
+    VirtualKeySpec {
+        id: "5",
+        label: "5",
+        shift_label: Some("%"),
+        key: egui::Key::Num5,
+        text: Some(("5", "%")),
+    },
+    VirtualKeySpec {
+        id: "6",
+        label: "6",
+        shift_label: Some("^"),
+        key: egui::Key::Num6,
+        text: Some(("6", "^")),
+    },
+    VirtualKeySpec {
+        id: "7",
+        label: "7",
+        shift_label: Some("&"),
+        key: egui::Key::Num7,
+        text: Some(("7", "&")),
+    },
+    VirtualKeySpec {
+        id: "8",
+        label: "8",
+        shift_label: Some("*"),
+        key: egui::Key::Num8,
+        text: Some(("8", "*")),
+    },
+    VirtualKeySpec {
+        id: "9",
+        label: "9",
+        shift_label: Some("("),
+        key: egui::Key::Num9,
+        text: Some(("9", "(")),
+    },
+    VirtualKeySpec {
+        id: "0",
+        label: "0",
+        shift_label: Some(")"),
+        key: egui::Key::Num0,
+        text: Some(("0", ")")),
+    },
+    VirtualKeySpec {
+        id: "-",
+        label: "-",
+        shift_label: Some("_"),
+        key: egui::Key::Minus,
+        text: Some(("-", "_")),
+    },
+    VirtualKeySpec {
+        id: "=",
+        label: "=",
+        shift_label: Some("+"),
+        key: egui::Key::Equals,
+        text: Some(("=", "+")),
+    },
+    VirtualKeySpec {
+        id: "Backspace",
+        label: "BKSP",
+        shift_label: None,
+        key: egui::Key::Backspace,
+        text: None,
+    },
     // Function keys (Fn layer)
-    VirtualKeySpec { id: "F1", label: "F1", shift_label: None, key: egui::Key::F1, text: None },
-    VirtualKeySpec { id: "F2", label: "F2", shift_label: None, key: egui::Key::F2, text: None },
-    VirtualKeySpec { id: "F3", label: "F3", shift_label: None, key: egui::Key::F3, text: None },
-    VirtualKeySpec { id: "F4", label: "F4", shift_label: None, key: egui::Key::F4, text: None },
-    VirtualKeySpec { id: "F5", label: "F5", shift_label: None, key: egui::Key::F5, text: None },
-    VirtualKeySpec { id: "F6", label: "F6", shift_label: None, key: egui::Key::F6, text: None },
-    VirtualKeySpec { id: "F7", label: "F7", shift_label: None, key: egui::Key::F7, text: None },
-    VirtualKeySpec { id: "F8", label: "F8", shift_label: None, key: egui::Key::F8, text: None },
-    VirtualKeySpec { id: "F9", label: "F9", shift_label: None, key: egui::Key::F9, text: None },
-    VirtualKeySpec { id: "F10", label: "F10", shift_label: None, key: egui::Key::F10, text: None },
-    VirtualKeySpec { id: "F11", label: "F11", shift_label: None, key: egui::Key::F11, text: None },
-    VirtualKeySpec { id: "F12", label: "F12", shift_label: None, key: egui::Key::F12, text: None },
-    VirtualKeySpec { id: "Insert", label: "INS", shift_label: None, key: egui::Key::Insert, text: None },
+    VirtualKeySpec {
+        id: "F1",
+        label: "F1",
+        shift_label: None,
+        key: egui::Key::F1,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F2",
+        label: "F2",
+        shift_label: None,
+        key: egui::Key::F2,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F3",
+        label: "F3",
+        shift_label: None,
+        key: egui::Key::F3,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F4",
+        label: "F4",
+        shift_label: None,
+        key: egui::Key::F4,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F5",
+        label: "F5",
+        shift_label: None,
+        key: egui::Key::F5,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F6",
+        label: "F6",
+        shift_label: None,
+        key: egui::Key::F6,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F7",
+        label: "F7",
+        shift_label: None,
+        key: egui::Key::F7,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F8",
+        label: "F8",
+        shift_label: None,
+        key: egui::Key::F8,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F9",
+        label: "F9",
+        shift_label: None,
+        key: egui::Key::F9,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F10",
+        label: "F10",
+        shift_label: None,
+        key: egui::Key::F10,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F11",
+        label: "F11",
+        shift_label: None,
+        key: egui::Key::F11,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "F12",
+        label: "F12",
+        shift_label: None,
+        key: egui::Key::F12,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "Insert",
+        label: "INS",
+        shift_label: None,
+        key: egui::Key::Insert,
+        text: None,
+    },
     // QWERTY row
-    VirtualKeySpec { id: "Tab", label: "TAB", shift_label: None, key: egui::Key::Tab, text: None },
-    VirtualKeySpec { id: "Q", label: "Q", shift_label: None, key: egui::Key::Q, text: Some(("q", "Q")) },
-    VirtualKeySpec { id: "W", label: "W", shift_label: None, key: egui::Key::W, text: Some(("w", "W")) },
-    VirtualKeySpec { id: "E", label: "E", shift_label: None, key: egui::Key::E, text: Some(("e", "E")) },
-    VirtualKeySpec { id: "R", label: "R", shift_label: None, key: egui::Key::R, text: Some(("r", "R")) },
-    VirtualKeySpec { id: "T", label: "T", shift_label: None, key: egui::Key::T, text: Some(("t", "T")) },
-    VirtualKeySpec { id: "Y", label: "Y", shift_label: None, key: egui::Key::Y, text: Some(("y", "Y")) },
-    VirtualKeySpec { id: "U", label: "U", shift_label: None, key: egui::Key::U, text: Some(("u", "U")) },
-    VirtualKeySpec { id: "I", label: "I", shift_label: None, key: egui::Key::I, text: Some(("i", "I")) },
-    VirtualKeySpec { id: "O", label: "O", shift_label: None, key: egui::Key::O, text: Some(("o", "O")) },
-    VirtualKeySpec { id: "P", label: "P", shift_label: None, key: egui::Key::P, text: Some(("p", "P")) },
-    VirtualKeySpec { id: "[", label: "[", shift_label: Some("{"), key: egui::Key::OpenBracket, text: Some(("[", "{")) },
-    VirtualKeySpec { id: "]", label: "]", shift_label: Some("}"), key: egui::Key::CloseBracket, text: Some(("]", "}")) },
-    VirtualKeySpec { id: "\\", label: "\\", shift_label: Some("|"), key: egui::Key::Backslash, text: Some(("\\", "|")) },
+    VirtualKeySpec {
+        id: "Tab",
+        label: "TAB",
+        shift_label: None,
+        key: egui::Key::Tab,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "Q",
+        label: "Q",
+        shift_label: None,
+        key: egui::Key::Q,
+        text: Some(("q", "Q")),
+    },
+    VirtualKeySpec {
+        id: "W",
+        label: "W",
+        shift_label: None,
+        key: egui::Key::W,
+        text: Some(("w", "W")),
+    },
+    VirtualKeySpec {
+        id: "E",
+        label: "E",
+        shift_label: None,
+        key: egui::Key::E,
+        text: Some(("e", "E")),
+    },
+    VirtualKeySpec {
+        id: "R",
+        label: "R",
+        shift_label: None,
+        key: egui::Key::R,
+        text: Some(("r", "R")),
+    },
+    VirtualKeySpec {
+        id: "T",
+        label: "T",
+        shift_label: None,
+        key: egui::Key::T,
+        text: Some(("t", "T")),
+    },
+    VirtualKeySpec {
+        id: "Y",
+        label: "Y",
+        shift_label: None,
+        key: egui::Key::Y,
+        text: Some(("y", "Y")),
+    },
+    VirtualKeySpec {
+        id: "U",
+        label: "U",
+        shift_label: None,
+        key: egui::Key::U,
+        text: Some(("u", "U")),
+    },
+    VirtualKeySpec {
+        id: "I",
+        label: "I",
+        shift_label: None,
+        key: egui::Key::I,
+        text: Some(("i", "I")),
+    },
+    VirtualKeySpec {
+        id: "O",
+        label: "O",
+        shift_label: None,
+        key: egui::Key::O,
+        text: Some(("o", "O")),
+    },
+    VirtualKeySpec {
+        id: "P",
+        label: "P",
+        shift_label: None,
+        key: egui::Key::P,
+        text: Some(("p", "P")),
+    },
+    VirtualKeySpec {
+        id: "[",
+        label: "[",
+        shift_label: Some("{"),
+        key: egui::Key::OpenBracket,
+        text: Some(("[", "{")),
+    },
+    VirtualKeySpec {
+        id: "]",
+        label: "]",
+        shift_label: Some("}"),
+        key: egui::Key::CloseBracket,
+        text: Some(("]", "}")),
+    },
+    VirtualKeySpec {
+        id: "\\",
+        label: "\\",
+        shift_label: Some("|"),
+        key: egui::Key::Backslash,
+        text: Some(("\\", "|")),
+    },
     // ASDF row
-    VirtualKeySpec { id: "A", label: "A", shift_label: None, key: egui::Key::A, text: Some(("a", "A")) },
-    VirtualKeySpec { id: "S", label: "S", shift_label: None, key: egui::Key::S, text: Some(("s", "S")) },
-    VirtualKeySpec { id: "D", label: "D", shift_label: None, key: egui::Key::D, text: Some(("d", "D")) },
-    VirtualKeySpec { id: "F", label: "F", shift_label: None, key: egui::Key::F, text: Some(("f", "F")) },
-    VirtualKeySpec { id: "G", label: "G", shift_label: None, key: egui::Key::G, text: Some(("g", "G")) },
-    VirtualKeySpec { id: "H", label: "H", shift_label: None, key: egui::Key::H, text: Some(("h", "H")) },
-    VirtualKeySpec { id: "J", label: "J", shift_label: None, key: egui::Key::J, text: Some(("j", "J")) },
-    VirtualKeySpec { id: "K", label: "K", shift_label: None, key: egui::Key::K, text: Some(("k", "K")) },
-    VirtualKeySpec { id: "L", label: "L", shift_label: None, key: egui::Key::L, text: Some(("l", "L")) },
-    VirtualKeySpec { id: ";", label: ";", shift_label: Some(":"), key: egui::Key::Semicolon, text: Some((";", ":")) },
-    VirtualKeySpec { id: "'", label: "'", shift_label: Some("\""), key: egui::Key::Quote, text: Some(("'", "\"")) },
-    VirtualKeySpec { id: "Enter", label: "ENTER", shift_label: None, key: egui::Key::Enter, text: None },
+    VirtualKeySpec {
+        id: "A",
+        label: "A",
+        shift_label: None,
+        key: egui::Key::A,
+        text: Some(("a", "A")),
+    },
+    VirtualKeySpec {
+        id: "S",
+        label: "S",
+        shift_label: None,
+        key: egui::Key::S,
+        text: Some(("s", "S")),
+    },
+    VirtualKeySpec {
+        id: "D",
+        label: "D",
+        shift_label: None,
+        key: egui::Key::D,
+        text: Some(("d", "D")),
+    },
+    VirtualKeySpec {
+        id: "F",
+        label: "F",
+        shift_label: None,
+        key: egui::Key::F,
+        text: Some(("f", "F")),
+    },
+    VirtualKeySpec {
+        id: "G",
+        label: "G",
+        shift_label: None,
+        key: egui::Key::G,
+        text: Some(("g", "G")),
+    },
+    VirtualKeySpec {
+        id: "H",
+        label: "H",
+        shift_label: None,
+        key: egui::Key::H,
+        text: Some(("h", "H")),
+    },
+    VirtualKeySpec {
+        id: "J",
+        label: "J",
+        shift_label: None,
+        key: egui::Key::J,
+        text: Some(("j", "J")),
+    },
+    VirtualKeySpec {
+        id: "K",
+        label: "K",
+        shift_label: None,
+        key: egui::Key::K,
+        text: Some(("k", "K")),
+    },
+    VirtualKeySpec {
+        id: "L",
+        label: "L",
+        shift_label: None,
+        key: egui::Key::L,
+        text: Some(("l", "L")),
+    },
+    VirtualKeySpec {
+        id: ";",
+        label: ";",
+        shift_label: Some(":"),
+        key: egui::Key::Semicolon,
+        text: Some((";", ":")),
+    },
+    VirtualKeySpec {
+        id: "'",
+        label: "'",
+        shift_label: Some("\""),
+        key: egui::Key::Quote,
+        text: Some(("'", "\"")),
+    },
+    VirtualKeySpec {
+        id: "Enter",
+        label: "ENTER",
+        shift_label: None,
+        key: egui::Key::Enter,
+        text: None,
+    },
     // ZXCV row
-    VirtualKeySpec { id: "Z", label: "Z", shift_label: None, key: egui::Key::Z, text: Some(("z", "Z")) },
-    VirtualKeySpec { id: "X", label: "X", shift_label: None, key: egui::Key::X, text: Some(("x", "X")) },
-    VirtualKeySpec { id: "C", label: "C", shift_label: None, key: egui::Key::C, text: Some(("c", "C")) },
-    VirtualKeySpec { id: "V", label: "V", shift_label: None, key: egui::Key::V, text: Some(("v", "V")) },
-    VirtualKeySpec { id: "B", label: "B", shift_label: None, key: egui::Key::B, text: Some(("b", "B")) },
-    VirtualKeySpec { id: "N", label: "N", shift_label: None, key: egui::Key::N, text: Some(("n", "N")) },
-    VirtualKeySpec { id: "M", label: "M", shift_label: None, key: egui::Key::M, text: Some(("m", "M")) },
-    VirtualKeySpec { id: ",", label: ",", shift_label: Some("<"), key: egui::Key::Comma, text: Some((",", "<")) },
-    VirtualKeySpec { id: ".", label: ".", shift_label: Some(">"), key: egui::Key::Period, text: Some((".", ">")) },
-    VirtualKeySpec { id: "/", label: "/", shift_label: Some("?"), key: egui::Key::Slash, text: Some(("/", "?")) },
-    VirtualKeySpec { id: "Up", label: "↑", shift_label: None, key: egui::Key::ArrowUp, text: None },
-    VirtualKeySpec { id: "Delete", label: "DEL", shift_label: None, key: egui::Key::Delete, text: None },
+    VirtualKeySpec {
+        id: "Z",
+        label: "Z",
+        shift_label: None,
+        key: egui::Key::Z,
+        text: Some(("z", "Z")),
+    },
+    VirtualKeySpec {
+        id: "X",
+        label: "X",
+        shift_label: None,
+        key: egui::Key::X,
+        text: Some(("x", "X")),
+    },
+    VirtualKeySpec {
+        id: "C",
+        label: "C",
+        shift_label: None,
+        key: egui::Key::C,
+        text: Some(("c", "C")),
+    },
+    VirtualKeySpec {
+        id: "V",
+        label: "V",
+        shift_label: None,
+        key: egui::Key::V,
+        text: Some(("v", "V")),
+    },
+    VirtualKeySpec {
+        id: "B",
+        label: "B",
+        shift_label: None,
+        key: egui::Key::B,
+        text: Some(("b", "B")),
+    },
+    VirtualKeySpec {
+        id: "N",
+        label: "N",
+        shift_label: None,
+        key: egui::Key::N,
+        text: Some(("n", "N")),
+    },
+    VirtualKeySpec {
+        id: "M",
+        label: "M",
+        shift_label: None,
+        key: egui::Key::M,
+        text: Some(("m", "M")),
+    },
+    VirtualKeySpec {
+        id: ",",
+        label: ",",
+        shift_label: Some("<"),
+        key: egui::Key::Comma,
+        text: Some((",", "<")),
+    },
+    VirtualKeySpec {
+        id: ".",
+        label: ".",
+        shift_label: Some(">"),
+        key: egui::Key::Period,
+        text: Some((".", ">")),
+    },
+    VirtualKeySpec {
+        id: "/",
+        label: "/",
+        shift_label: Some("?"),
+        key: egui::Key::Slash,
+        text: Some(("/", "?")),
+    },
+    VirtualKeySpec {
+        id: "Up",
+        label: "↑",
+        shift_label: None,
+        key: egui::Key::ArrowUp,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "Delete",
+        label: "DEL",
+        shift_label: None,
+        key: egui::Key::Delete,
+        text: None,
+    },
     // Bottom row
-    VirtualKeySpec { id: "`", label: "`", shift_label: Some("~"), key: egui::Key::Backtick, text: Some(("`", "~")) },
-    VirtualKeySpec { id: "Home", label: "HOME", shift_label: None, key: egui::Key::Home, text: None },
-    VirtualKeySpec { id: "Space", label: "SPC", shift_label: None, key: egui::Key::Space, text: Some((" ", " ")) },
-    VirtualKeySpec { id: "End", label: "END", shift_label: None, key: egui::Key::End, text: None },
-    VirtualKeySpec { id: "Left", label: "←", shift_label: None, key: egui::Key::ArrowLeft, text: None },
-    VirtualKeySpec { id: "Down", label: "↓", shift_label: None, key: egui::Key::ArrowDown, text: None },
-    VirtualKeySpec { id: "Right", label: "→", shift_label: None, key: egui::Key::ArrowRight, text: None },
+    VirtualKeySpec {
+        id: "`",
+        label: "`",
+        shift_label: Some("~"),
+        key: egui::Key::Backtick,
+        text: Some(("`", "~")),
+    },
+    VirtualKeySpec {
+        id: "Home",
+        label: "HOME",
+        shift_label: None,
+        key: egui::Key::Home,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "Space",
+        label: "SPC",
+        shift_label: None,
+        key: egui::Key::Space,
+        text: Some((" ", " ")),
+    },
+    VirtualKeySpec {
+        id: "End",
+        label: "END",
+        shift_label: None,
+        key: egui::Key::End,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "Left",
+        label: "←",
+        shift_label: None,
+        key: egui::Key::ArrowLeft,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "Down",
+        label: "↓",
+        shift_label: None,
+        key: egui::Key::ArrowDown,
+        text: None,
+    },
+    VirtualKeySpec {
+        id: "Right",
+        label: "→",
+        shift_label: None,
+        key: egui::Key::ArrowRight,
+        text: None,
+    },
 ];
 
 pub fn find_key(id: &str) -> Option<&'static VirtualKeySpec> {
@@ -174,7 +606,12 @@ impl Eq for PinnedKeySpec {}
 
 impl PinnedKeySpec {
     pub const fn plain(spec: &'static VirtualKeySpec) -> Self {
-        Self { ctrl: false, shift: false, alt: false, spec }
+        Self {
+            ctrl: false,
+            shift: false,
+            alt: false,
+            spec,
+        }
     }
 
     pub const fn has_modifiers(&self) -> bool {
@@ -270,7 +707,12 @@ pub fn parse_pinned_entry(raw: &str) -> Option<PinnedKeySpec> {
         break;
     }
     let spec = find_key(rest)?;
-    Some(PinnedKeySpec { ctrl, shift, alt, spec })
+    Some(PinnedKeySpec {
+        ctrl,
+        shift,
+        alt,
+        spec,
+    })
 }
 
 /// Any entry that can live on the customizable Quick-Key Bar: a single key, a
@@ -464,7 +906,10 @@ impl Default for PersistedVirtualKeyboard {
 }
 
 fn default_pinned_keys() -> Vec<String> {
-    DEFAULT_PINNED_KEYS.iter().map(|s| (*s).to_string()).collect()
+    DEFAULT_PINNED_KEYS
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
 }
 
 fn sanitize_pinned_keys(raw: Vec<String>) -> Vec<String> {
@@ -825,7 +1270,13 @@ impl VirtualKeyboardState {
         }
     }
 
-    pub fn toggle_pinned_combo(&mut self, ctrl: bool, shift: bool, alt: bool, key_id: &str) -> bool {
+    pub fn toggle_pinned_combo(
+        &mut self,
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+        key_id: &str,
+    ) -> bool {
         let entry = format_pinned_entry(ctrl, shift, alt, key_id);
         self.toggle_pinned(&entry)
     }
@@ -896,7 +1347,11 @@ impl VirtualKeyboardState {
     pub fn press_pinned(&mut self, pinned: PinnedKeySpec) {
         // Mark any currently held modifier touch as having been used as a chord
         // so lifting the modifier thumb afterward won't leave it armed.
-        for kind in [VirtualModifier::Shift, VirtualModifier::Ctrl, VirtualModifier::Alt] {
+        for kind in [
+            VirtualModifier::Shift,
+            VirtualModifier::Ctrl,
+            VirtualModifier::Alt,
+        ] {
             let slot = self.mod_slot_mut(kind);
             if let Some((_, _, used_as_chord, _)) = &mut slot.touch {
                 *used_as_chord = true;
@@ -953,7 +1408,12 @@ impl VirtualKeyboardState {
         }
     }
 
-    pub fn begin_modifier(&mut self, kind: VirtualModifier, touch_id: Option<egui::TouchId>, now: f64) {
+    pub fn begin_modifier(
+        &mut self,
+        kind: VirtualModifier,
+        touch_id: Option<egui::TouchId>,
+        now: f64,
+    ) {
         let slot = self.mod_slot_mut(kind);
         slot.held = true;
         if let Some(id) = touch_id {
@@ -963,7 +1423,11 @@ impl VirtualKeyboardState {
 
     pub fn tick_modifier_holds(&mut self, now: f64) -> bool {
         let mut latched_any = false;
-        for kind in [VirtualModifier::Shift, VirtualModifier::Ctrl, VirtualModifier::Alt] {
+        for kind in [
+            VirtualModifier::Shift,
+            VirtualModifier::Ctrl,
+            VirtualModifier::Alt,
+        ] {
             let slot = self.mod_slot_mut(kind);
             if let Some((_, start_t, used_as_chord, latched_on_hold)) = &mut slot.touch {
                 if !*used_as_chord
@@ -1025,7 +1489,11 @@ impl VirtualKeyboardState {
     }
 
     fn clear_oneshot_modifiers(&mut self) {
-        for kind in [VirtualModifier::Shift, VirtualModifier::Ctrl, VirtualModifier::Alt] {
+        for kind in [
+            VirtualModifier::Shift,
+            VirtualModifier::Ctrl,
+            VirtualModifier::Alt,
+        ] {
             let slot = self.mod_slot_mut(kind);
             if slot.mode == ModifierMode::OneShot {
                 slot.mode = ModifierMode::Off;
@@ -1087,7 +1555,8 @@ impl VirtualKeyboardState {
         self.frame_has_virtual_keys = !drained.is_empty() || mods_changed;
 
         if mods_changed {
-            raw.events.push(egui::Event::ModifiersChanged(effective_mods));
+            raw.events
+                .push(egui::Event::ModifiersChanged(effective_mods));
         } else if !effective_mods.is_none() {
             for ev in &mut raw.events {
                 if let egui::Event::ModifiersChanged(m) = ev {
@@ -1122,7 +1591,9 @@ impl VirtualKeyboardState {
     }
 
     fn key_is_down(&self, id: &str) -> bool {
-        self.keys_down.iter().any(|k| !k.has_modifiers() && k.spec.id == id)
+        self.keys_down
+            .iter()
+            .any(|k| !k.has_modifiers() && k.spec.id == id)
     }
 
     fn pinned_is_down(&self, pinned: PinnedKeySpec) -> bool {
@@ -1212,12 +1683,10 @@ impl VirtualKeyboardState {
                 let base_grip_w = 13.0f32;
                 let base_expand_w = 28.0f32;
                 let base_util_w = 16.0f32; // stacked frameless [ rotate / resize ]
-                let base_fixed_w = base_pad * 2.0
-                    + base_grip_w
-                    + base_expand_w
-                    + base_util_w
-                    + base_gap * 2.0;
-                let avail_for_keys = (safe_w - 8.0 - base_fixed_w - base_gap * (count as f32)).max(60.0);
+                let base_fixed_w =
+                    base_pad * 2.0 + base_grip_w + base_expand_w + base_util_w + base_gap * 2.0;
+                let avail_for_keys =
+                    (safe_w - 8.0 - base_fixed_w - base_gap * (count as f32)).max(60.0);
                 let kw = (avail_for_keys / count as f32).clamp(28.0, 40.0);
                 let bw = (base_fixed_w + count as f32 * kw + count as f32 * base_gap)
                     .min((safe_w - 4.0).max(140.0));
@@ -1227,12 +1696,10 @@ impl VirtualKeyboardState {
                 let base_grip_h = 13.0f32;
                 let base_expand_h = 24.0f32;
                 let base_util_h = 16.0f32; // side-by-side frameless [ rotate | resize ]
-                let base_fixed_h = base_pad * 2.0
-                    + base_grip_h
-                    + base_expand_h
-                    + base_util_h
-                    + base_gap * 2.0;
-                let avail_for_keys = (safe_h - 64.0 - base_fixed_h - base_gap * (count as f32)).max(60.0);
+                let base_fixed_h =
+                    base_pad * 2.0 + base_grip_h + base_expand_h + base_util_h + base_gap * 2.0;
+                let avail_for_keys =
+                    (safe_h - 64.0 - base_fixed_h - base_gap * (count as f32)).max(60.0);
                 let kh = (avail_for_keys / count as f32).clamp(22.0, 34.0);
                 let kw = 38.0f32;
                 let bw = kw + base_pad * 2.0;
@@ -1280,16 +1747,19 @@ impl VirtualKeyboardState {
                 let default_y = if default_bar_top {
                     (safe_top + 52.0).clamp(safe_top, (safe_bottom - bar_h).max(safe_top))
                 } else {
-                    (safe_bottom - bar_h - 32.0).clamp(safe_top, (safe_bottom - bar_h).max(safe_top))
+                    (safe_bottom - bar_h - 32.0)
+                        .clamp(safe_top, (safe_bottom - bar_h).max(safe_top))
                 };
                 Pos2::new(
-                    (safe_left + (safe_w - bar_w) * 0.5).clamp(safe_left, (safe_right - bar_w).max(safe_left)),
+                    (safe_left + (safe_w - bar_w) * 0.5)
+                        .clamp(safe_left, (safe_right - bar_w).max(safe_left)),
                     default_y,
                 )
             } else {
                 Pos2::new(
                     (safe_left + 8.0).clamp(safe_left, (safe_right - bar_w).max(safe_left)),
-                    (safe_top + (safe_h - bar_h) * 0.42).clamp(safe_top + 48.0, (safe_bottom - bar_h).max(safe_top)),
+                    (safe_top + (safe_h - bar_h) * 0.42)
+                        .clamp(safe_top + 48.0, (safe_bottom - bar_h).max(safe_top)),
                 )
             };
             let pos = self
@@ -1317,7 +1787,10 @@ impl VirtualKeyboardState {
                         ui.set_width(inner_w);
                         let mut paint_pinned_items = |ui: &mut egui::Ui| {
                             for &item in &pinned_items {
-                                let (r, resp) = ui.allocate_exact_size(Vec2::new(key_w, key_h), Sense::click_and_drag());
+                                let (r, resp) = ui.allocate_exact_size(
+                                    Vec2::new(key_w, key_h),
+                                    Sense::click_and_drag(),
+                                );
                                 match item {
                                     PinnedEntry::Modifier(kind) => {
                                         hit_targets.push((r, HitTarget::Modifier(kind)));
@@ -1327,7 +1800,15 @@ impl VirtualKeyboardState {
                                             VirtualModifier::Shift => "⇧",
                                             VirtualModifier::Alt => "ALT",
                                         };
-                                        paint_modifier_cap(ui.painter(), r, lbl, slot.mode, slot.held, 10.0 * scale, key_cr);
+                                        paint_modifier_cap(
+                                            ui.painter(),
+                                            r,
+                                            lbl,
+                                            slot.mode,
+                                            slot.held,
+                                            10.0 * scale,
+                                            key_cr,
+                                        );
                                         if !touch_mode
                                             && resp.is_pointer_button_down_on()
                                             && ctx.input(|i| i.pointer.primary_pressed())
@@ -1344,11 +1825,23 @@ impl VirtualKeyboardState {
                                             pinned.spec.label
                                         };
                                         let base_fs = if lbl.len() > 2 { 9.5 } else { 11.5 };
-                                        paint_pinned_key_cap(ui.painter(), r, pinned, lbl, down, base_fs * scale, key_cr);
+                                        paint_pinned_key_cap(
+                                            ui.painter(),
+                                            r,
+                                            pinned,
+                                            lbl,
+                                            down,
+                                            base_fs * scale,
+                                            key_cr,
+                                        );
                                         if !touch_mode {
-                                            if resp.is_pointer_button_down_on() && ctx.input(|i| i.pointer.primary_pressed()) {
+                                            if resp.is_pointer_button_down_on()
+                                                && ctx.input(|i| i.pointer.primary_pressed())
+                                            {
                                                 mouse_pressed_key = Some(pinned);
-                                            } else if resp.clicked() && self.mouse_held_key.is_none() {
+                                            } else if resp.clicked()
+                                                && self.mouse_held_key.is_none()
+                                            {
                                                 mouse_clicked_key = Some(pinned);
                                             }
                                         }
@@ -1362,7 +1855,10 @@ impl VirtualKeyboardState {
                                 ui.spacing_mut().item_spacing = Vec2::new(gap, 0.0);
 
                                 // Left drag grip (double-tap/click rotates Horizontal <-> Vertical)
-                                let (gr, gresp) = ui.allocate_exact_size(Vec2::new(13.0 * scale, key_h), Sense::click_and_drag());
+                                let (gr, gresp) = ui.allocate_exact_size(
+                                    Vec2::new(13.0 * scale, key_h),
+                                    Sense::click_and_drag(),
+                                );
                                 drag_rect = gr;
                                 if gresp.double_clicked() {
                                     toggle_bar_vertical = true;
@@ -1373,17 +1869,39 @@ impl VirtualKeyboardState {
                                 if !touch_mode && gresp.drag_stopped() {
                                     persist_layout = true;
                                 }
-                                paint_grip_dots(ui.painter(), gr, gresp.dragged() || self.drag_touch.is_some());
+                                paint_grip_dots(
+                                    ui.painter(),
+                                    gr,
+                                    gresp.dragged() || self.drag_touch.is_some(),
+                                );
 
                                 paint_pinned_items(ui);
 
                                 // Expand full keyboard button
-                                let (er, eresp) = ui.allocate_exact_size(Vec2::new(28.0 * scale, key_h), Sense::click());
+                                let (er, eresp) = ui.allocate_exact_size(
+                                    Vec2::new(28.0 * scale, key_h),
+                                    Sense::click(),
+                                );
                                 let p = ui.painter();
-                                p.rect_filled(er, CornerRadius::same(key_cr), glass_ink(if eresp.hovered() { 34 } else { 20 }));
-                                p.rect_stroke(er, CornerRadius::same(key_cr), Stroke::new(1.0, glass_ink(44)), egui::StrokeKind::Inside);
-                                let icon_pad = (er.width().min(er.height()) * 0.22).clamp(4.0, 10.0);
-                                rustudio_engine::ti::paint(p, er.shrink(icon_pad), "keyboard", theme::text());
+                                p.rect_filled(
+                                    er,
+                                    CornerRadius::same(key_cr),
+                                    glass_ink(if eresp.hovered() { 34 } else { 20 }),
+                                );
+                                p.rect_stroke(
+                                    er,
+                                    CornerRadius::same(key_cr),
+                                    Stroke::new(1.0, glass_ink(44)),
+                                    egui::StrokeKind::Inside,
+                                );
+                                let icon_pad =
+                                    (er.width().min(er.height()) * 0.22).clamp(4.0, 10.0);
+                                rustudio_engine::ti::paint(
+                                    p,
+                                    er.shrink(icon_pad),
+                                    "keyboard",
+                                    theme::text(),
+                                );
                                 if eresp.clicked() {
                                     toggle_expand = true;
                                 }
@@ -1393,13 +1911,20 @@ impl VirtualKeyboardState {
                                 let half_h = ((key_h - 1.0) * 0.5).max(10.0);
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing = Vec2::new(0.0, 1.0);
-                                    let (rotr, rotresp) = ui.allocate_exact_size(Vec2::new(util_w, half_h), Sense::click());
-                                    let rot_col = if rotresp.hovered() || rotresp.is_pointer_button_down_on() {
+                                    let (rotr, rotresp) = ui.allocate_exact_size(
+                                        Vec2::new(util_w, half_h),
+                                        Sense::click(),
+                                    );
+                                    let rot_col = if rotresp.hovered()
+                                        || rotresp.is_pointer_button_down_on()
+                                    {
                                         theme::accent()
                                     } else {
                                         glass_ink(145)
                                     };
-                                    let ic_sz = Vec2::splat((rotr.width().min(rotr.height()) * 0.85).clamp(10.0, 18.0));
+                                    let ic_sz = Vec2::splat(
+                                        (rotr.width().min(rotr.height()) * 0.85).clamp(10.0, 18.0),
+                                    );
                                     rustudio_engine::ti::paint(
                                         ui.painter(),
                                         Rect::from_center_size(rotr.center(), ic_sz),
@@ -1410,7 +1935,10 @@ impl VirtualKeyboardState {
                                         toggle_bar_vertical = true;
                                     }
 
-                                    let (rr, rresp) = ui.allocate_exact_size(Vec2::new(util_w, half_h), Sense::click_and_drag());
+                                    let (rr, rresp) = ui.allocate_exact_size(
+                                        Vec2::new(util_w, half_h),
+                                        Sense::click_and_drag(),
+                                    );
                                     resize_rect = rr;
                                     if rresp.hovered() || rresp.dragged() {
                                         ctx.set_cursor_icon(egui::CursorIcon::ResizeNwSe);
@@ -1433,7 +1961,10 @@ impl VirtualKeyboardState {
                                 ui.spacing_mut().item_spacing = Vec2::new(0.0, gap);
 
                                 // Top horizontal drag grip (double-tap/click rotates Vertical <-> Horizontal)
-                                let (gr, gresp) = ui.allocate_exact_size(Vec2::new(key_w, 13.0 * scale), Sense::click_and_drag());
+                                let (gr, gresp) = ui.allocate_exact_size(
+                                    Vec2::new(key_w, 13.0 * scale),
+                                    Sense::click_and_drag(),
+                                );
                                 drag_rect = gr;
                                 if gresp.double_clicked() {
                                     toggle_bar_vertical = true;
@@ -1444,17 +1975,38 @@ impl VirtualKeyboardState {
                                 if !touch_mode && gresp.drag_stopped() {
                                     persist_layout = true;
                                 }
-                                paint_grip_dots(ui.painter(), gr, gresp.dragged() || self.drag_touch.is_some());
+                                paint_grip_dots(
+                                    ui.painter(),
+                                    gr,
+                                    gresp.dragged() || self.drag_touch.is_some(),
+                                );
 
                                 paint_pinned_items(ui);
 
                                 // Expand full keyboard button
-                                let (er, eresp) = ui.allocate_exact_size(Vec2::new(key_w, 24.0 * scale), Sense::click());
+                                let (er, eresp) = ui.allocate_exact_size(
+                                    Vec2::new(key_w, 24.0 * scale),
+                                    Sense::click(),
+                                );
                                 let p = ui.painter();
-                                p.rect_filled(er, CornerRadius::same(key_cr), glass_ink(if eresp.hovered() { 34 } else { 20 }));
-                                p.rect_stroke(er, CornerRadius::same(key_cr), Stroke::new(1.0, glass_ink(44)), egui::StrokeKind::Inside);
+                                p.rect_filled(
+                                    er,
+                                    CornerRadius::same(key_cr),
+                                    glass_ink(if eresp.hovered() { 34 } else { 20 }),
+                                );
+                                p.rect_stroke(
+                                    er,
+                                    CornerRadius::same(key_cr),
+                                    Stroke::new(1.0, glass_ink(44)),
+                                    egui::StrokeKind::Inside,
+                                );
                                 let ic_sz = Vec2::splat((er.height() * 0.62).clamp(11.0, 20.0));
-                                rustudio_engine::ti::paint(p, Rect::from_center_size(er.center(), ic_sz), "keyboard", theme::text());
+                                rustudio_engine::ti::paint(
+                                    p,
+                                    Rect::from_center_size(er.center(), ic_sz),
+                                    "keyboard",
+                                    theme::text(),
+                                );
                                 if eresp.clicked() {
                                     toggle_expand = true;
                                 }
@@ -1464,13 +2016,20 @@ impl VirtualKeyboardState {
                                 let half_w = ((key_w - 2.0) * 0.5).max(12.0);
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing = Vec2::new(2.0, 0.0);
-                                    let (rotr, rotresp) = ui.allocate_exact_size(Vec2::new(half_w, util_h), Sense::click());
-                                    let rot_col = if rotresp.hovered() || rotresp.is_pointer_button_down_on() {
+                                    let (rotr, rotresp) = ui.allocate_exact_size(
+                                        Vec2::new(half_w, util_h),
+                                        Sense::click(),
+                                    );
+                                    let rot_col = if rotresp.hovered()
+                                        || rotresp.is_pointer_button_down_on()
+                                    {
                                         theme::accent()
                                     } else {
                                         glass_ink(145)
                                     };
-                                    let ic_sz = Vec2::splat((rotr.width().min(rotr.height()) * 0.82).clamp(10.0, 18.0));
+                                    let ic_sz = Vec2::splat(
+                                        (rotr.width().min(rotr.height()) * 0.82).clamp(10.0, 18.0),
+                                    );
                                     rustudio_engine::ti::paint(
                                         ui.painter(),
                                         Rect::from_center_size(rotr.center(), ic_sz),
@@ -1481,7 +2040,10 @@ impl VirtualKeyboardState {
                                         toggle_bar_vertical = true;
                                     }
 
-                                    let (rr, rresp) = ui.allocate_exact_size(Vec2::new(half_w, util_h), Sense::click_and_drag());
+                                    let (rr, rresp) = ui.allocate_exact_size(
+                                        Vec2::new(half_w, util_h),
+                                        Sense::click_and_drag(),
+                                    );
                                     resize_rect = rr;
                                     if rresp.hovered() || rresp.dragged() {
                                         ctx.set_cursor_icon(egui::CursorIcon::ResizeNwSe);
@@ -1525,17 +2087,32 @@ impl VirtualKeyboardState {
             let compact_h = screen.height() < 460.0;
             let base_key_gap = if safe_w < 420.0 { 2.0f32 } else { 3.0 };
             let base_pad = if safe_w < 420.0 { 5.0f32 } else { 7.0 };
-            let base_panel_w = (safe_w - 8.0).min(if portrait { 420.0 } else { 520.0 }).max(280.0);
-            let base_row_h = if compact_h { 25.0f32 } else if portrait { 30.0 } else { 29.0 };
+            let base_panel_w = (safe_w - 8.0)
+                .min(if portrait { 420.0 } else { 520.0 })
+                .max(280.0);
+            let base_row_h = if compact_h {
+                25.0f32
+            } else if portrait {
+                30.0
+            } else {
+                29.0
+            };
             let base_header_h = 24.0f32;
             let base_footer_h = 8.0f32;
-            let base_panel_h = base_pad * 2.0 + base_header_h + 4.0 + (base_row_h * 5.0) + (base_key_gap * 4.0) + base_footer_h;
+            let base_panel_h = base_pad * 2.0
+                + base_header_h
+                + 4.0
+                + (base_row_h * 5.0)
+                + (base_key_gap * 4.0)
+                + base_footer_h;
             base_panel_size = Vec2::new(base_panel_w, base_panel_h);
 
             panel_max_scale = ((safe_w - 6.0) / base_panel_w)
                 .min((safe_h - 48.0) / base_panel_h)
                 .clamp(VIRTUAL_KEY_MIN_SCALE, VIRTUAL_KEY_MAX_SCALE);
-            let scale = self.panel_scale.clamp(VIRTUAL_KEY_MIN_SCALE, panel_max_scale);
+            let scale = self
+                .panel_scale
+                .clamp(VIRTUAL_KEY_MIN_SCALE, panel_max_scale);
 
             let key_gap = (base_key_gap * scale).max(1.5);
             let pad = (base_pad * scale).round().clamp(4.0, 14.0);
@@ -1548,13 +2125,21 @@ impl VirtualKeyboardState {
             } else {
                 0.0
             };
-            let est_h = pad * 2.0 + header_h + pin_preview_h + 4.0 * scale + (row_h * 5.0) + (key_gap * 4.0) + footer_h;
+            let est_h = pad * 2.0
+                + header_h
+                + pin_preview_h
+                + 4.0 * scale
+                + (row_h * 5.0)
+                + (key_gap * 4.0)
+                + footer_h;
             let frame_cr = (14.0 * scale).round().clamp(9.0, 22.0) as u8;
             let key_cr = (7.0 * scale).round().clamp(4.0, 12.0) as u8;
 
             let default_pos = Pos2::new(
-                (safe_left + (safe_w - panel_w) * 0.5).clamp(safe_left, (safe_right - panel_w).max(safe_left)),
-                (safe_bottom - est_h - 8.0).clamp(safe_top + 48.0, (safe_bottom - est_h).max(safe_top)),
+                (safe_left + (safe_w - panel_w) * 0.5)
+                    .clamp(safe_left, (safe_right - panel_w).max(safe_left)),
+                (safe_bottom - est_h - 8.0)
+                    .clamp(safe_top + 48.0, (safe_bottom - est_h).max(safe_top)),
             );
             let pos = self
                 .panel_pos
@@ -1613,7 +2198,10 @@ impl VirtualKeyboardState {
                                     pin_w + col_w + hdr_gap * 2.0
                                 };
                                 let drag_w = (inner_w - right_w - hdr_gap).max(60.0);
-                                let (dr, dresp) = ui.allocate_exact_size(Vec2::new(drag_w, header_h), Sense::drag());
+                                let (dr, dresp) = ui.allocate_exact_size(
+                                    Vec2::new(drag_w, header_h),
+                                    Sense::drag(),
+                                );
                                 drag_rect = dr;
                                 if !touch_mode && dresp.dragged() {
                                     drag_delta_mouse = dresp.drag_delta();
@@ -1622,8 +2210,13 @@ impl VirtualKeyboardState {
                                     persist_layout = true;
                                 }
                                 let p = ui.painter().clone();
-                                let grip_r = Rect::from_min_size(dr.min, Vec2::new(14.0 * scale, header_h));
-                                paint_grip_dots(&p, grip_r, dresp.dragged() || self.drag_touch.is_some());
+                                let grip_r =
+                                    Rect::from_min_size(dr.min, Vec2::new(14.0 * scale, header_h));
+                                paint_grip_dots(
+                                    &p,
+                                    grip_r,
+                                    dresp.dragged() || self.drag_touch.is_some(),
+                                );
                                 let title = if pin_edit {
                                     let combo_prefix = format_pinned_entry(
                                         self.pin_edit_ctrl,
@@ -1632,12 +2225,23 @@ impl VirtualKeyboardState {
                                         "",
                                     );
                                     if combo_prefix.is_empty() {
-                                        format!("Tap keys or mods+key ({}/{})", self.pinned_keys.len(), MAX_PINNED_KEYS)
+                                        format!(
+                                            "Tap keys or mods+key ({}/{})",
+                                            self.pinned_keys.len(),
+                                            MAX_PINNED_KEYS
+                                        )
                                     } else {
-                                        format!("Tap key for {combo_prefix}… ({}/{})", self.pinned_keys.len(), MAX_PINNED_KEYS)
+                                        format!(
+                                            "Tap key for {combo_prefix}… ({}/{})",
+                                            self.pinned_keys.len(),
+                                            MAX_PINNED_KEYS
+                                        )
                                     }
                                 } else if resizing_now {
-                                    format!("Virtual Keyboard · {}%", (scale * 100.0).round() as i32)
+                                    format!(
+                                        "Virtual Keyboard · {}%",
+                                        (scale * 100.0).round() as i32
+                                    )
                                 } else {
                                     "Virtual Keyboard".to_string()
                                 };
@@ -1647,7 +2251,11 @@ impl VirtualKeyboardState {
                                     egui::Align2::LEFT_CENTER,
                                     title,
                                     egui::FontId::proportional(title_fs),
-                                    if pin_edit { theme::accent() } else { glass_text(210) },
+                                    if pin_edit {
+                                        theme::accent()
+                                    } else {
+                                        glass_text(210)
+                                    },
                                 );
 
                                 let btn_h = (header_h - 2.0).max(16.0);
@@ -1656,9 +2264,22 @@ impl VirtualKeyboardState {
 
                                 // Reset quick keys button (only in Quick Keys edit mode)
                                 if pin_edit {
-                                    let (rr, rresp) = ui.allocate_exact_size(Vec2::new(reset_w, btn_h), Sense::click());
-                                    p.rect_filled(rr, CornerRadius::same(btn_cr), glass_ink(if rresp.hovered() { 32 } else { 18 }));
-                                    p.text(rr.center(), egui::Align2::CENTER_CENTER, "Reset", egui::FontId::proportional(btn_fs), glass_text(220));
+                                    let (rr, rresp) = ui.allocate_exact_size(
+                                        Vec2::new(reset_w, btn_h),
+                                        Sense::click(),
+                                    );
+                                    p.rect_filled(
+                                        rr,
+                                        CornerRadius::same(btn_cr),
+                                        glass_ink(if rresp.hovered() { 32 } else { 18 }),
+                                    );
+                                    p.text(
+                                        rr.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        "Reset",
+                                        egui::FontId::proportional(btn_fs),
+                                        glass_text(220),
+                                    );
                                     if rresp.clicked() {
                                         reset_pins = true;
                                     }
@@ -1666,30 +2287,55 @@ impl VirtualKeyboardState {
 
                                 // Quick Keys / Done button
                                 let pin_lbl = if pin_edit { "Done" } else { "Quick Keys" };
-                                let (pr, presp) = ui.allocate_exact_size(Vec2::new(pin_w, btn_h), Sense::click());
+                                let (pr, presp) =
+                                    ui.allocate_exact_size(Vec2::new(pin_w, btn_h), Sense::click());
                                 let pfill = if pin_edit {
                                     theme::accent()
                                 } else {
                                     glass_ink(if presp.hovered() { 34 } else { 20 })
                                 };
                                 p.rect_filled(pr, CornerRadius::same(btn_cr), pfill);
-                                p.rect_stroke(pr, CornerRadius::same(btn_cr), Stroke::new(1.0, glass_ink(40)), egui::StrokeKind::Inside);
+                                p.rect_stroke(
+                                    pr,
+                                    CornerRadius::same(btn_cr),
+                                    Stroke::new(1.0, glass_ink(40)),
+                                    egui::StrokeKind::Inside,
+                                );
                                 p.text(
                                     pr.center(),
                                     egui::Align2::CENTER_CENTER,
                                     pin_lbl,
                                     egui::FontId::proportional(btn_fs),
-                                    if pin_edit { Color32::WHITE } else { glass_text(235) },
+                                    if pin_edit {
+                                        Color32::WHITE
+                                    } else {
+                                        glass_text(235)
+                                    },
                                 );
                                 if presp.clicked() {
                                     toggle_pin_edit = true;
                                 }
 
                                 // Collapse button (back to Quick-Key Bar)
-                                let (cr, cresp) = ui.allocate_exact_size(Vec2::new(col_w, btn_h), Sense::click());
-                                p.rect_filled(cr, CornerRadius::same(btn_cr), glass_ink(if cresp.hovered() { 34 } else { 20 }));
-                                p.rect_stroke(cr, CornerRadius::same(btn_cr), Stroke::new(1.0, glass_ink(40)), egui::StrokeKind::Inside);
-                                rustudio_engine::ti::paint(&p, cr.shrink((5.0 * scale).clamp(3.0, 9.0)), "chevron-down", theme::text());
+                                let (cr, cresp) =
+                                    ui.allocate_exact_size(Vec2::new(col_w, btn_h), Sense::click());
+                                p.rect_filled(
+                                    cr,
+                                    CornerRadius::same(btn_cr),
+                                    glass_ink(if cresp.hovered() { 34 } else { 20 }),
+                                );
+                                p.rect_stroke(
+                                    cr,
+                                    CornerRadius::same(btn_cr),
+                                    Stroke::new(1.0, glass_ink(40)),
+                                    egui::StrokeKind::Inside,
+                                );
+                                rustudio_engine::ti::paint(
+                                    &p,
+                                    cr.shrink((5.0 * scale).clamp(3.0, 9.0)),
+                                    "chevron-down",
+                                    theme::text(),
+                                );
                                 if cresp.clicked() {
                                     toggle_expand = true;
                                 }
@@ -1709,18 +2355,27 @@ impl VirtualKeyboardState {
                                     .pinned_keys
                                     .iter()
                                     .filter_map(|raw| {
-                                        parse_pinned_item(raw).map(|p| (raw.clone(), p.chip_label(), p.is_accent()))
+                                        parse_pinned_item(raw)
+                                            .map(|p| (raw.clone(), p.chip_label(), p.is_accent()))
                                     })
                                     .collect();
-                                let single_armed_mod = match (self.pin_edit_ctrl, self.pin_edit_shift, self.pin_edit_alt) {
+                                let single_armed_mod = match (
+                                    self.pin_edit_ctrl,
+                                    self.pin_edit_shift,
+                                    self.pin_edit_alt,
+                                ) {
                                     (true, false, false) => Some(("Ctrl", "+ Pin CTRL")),
                                     (false, true, false) => Some(("Shift", "+ Pin ⇧")),
                                     (false, false, true) => Some(("Alt", "+ Pin ALT")),
                                     _ => None,
                                 }
-                                .filter(|(id, _)| !self.is_pinned(id) && self.pinned_keys.len() < MAX_PINNED_KEYS);
-                                let total_items = chips.len() + usize::from(single_armed_mod.is_some());
-                                let max_chip_w = ((inner_w - chip_gap * (total_items.saturating_sub(1) as f32))
+                                .filter(|(id, _)| {
+                                    !self.is_pinned(id) && self.pinned_keys.len() < MAX_PINNED_KEYS
+                                });
+                                let total_items =
+                                    chips.len() + usize::from(single_armed_mod.is_some());
+                                let max_chip_w = ((inner_w
+                                    - chip_gap * (total_items.saturating_sub(1) as f32))
                                     / total_items.max(1) as f32)
                                     .max(28.0);
                                 ui.horizontal(|ui| {
@@ -1731,14 +2386,28 @@ impl VirtualKeyboardState {
                                         } else {
                                             label.clone()
                                         };
-                                        let est_w = (text.chars().count() as f32 * chip_fs * 0.62 + 12.0 * scale)
+                                        let est_w = (text.chars().count() as f32 * chip_fs * 0.62
+                                            + 12.0 * scale)
                                             .clamp(32.0 * scale, max_chip_w);
-                                        let (cr, cresp) = ui.allocate_exact_size(Vec2::new(est_w, chip_h), Sense::click());
+                                        let (cr, cresp) = ui.allocate_exact_size(
+                                            Vec2::new(est_w, chip_h),
+                                            Sense::click(),
+                                        );
                                         let p = ui.painter();
                                         let fill = if *is_accent {
-                                            theme::accent().gamma_multiply(if cresp.hovered() && can_remove { 0.42 } else { 0.28 })
+                                            theme::accent().gamma_multiply(
+                                                if cresp.hovered() && can_remove {
+                                                    0.42
+                                                } else {
+                                                    0.28
+                                                },
+                                            )
                                         } else {
-                                            glass_ink(if cresp.hovered() && can_remove { 36 } else { 22 })
+                                            glass_ink(if cresp.hovered() && can_remove {
+                                                36
+                                            } else {
+                                                22
+                                            })
                                         };
                                         let stroke = if *is_accent {
                                             theme::accent().gamma_multiply(0.85)
@@ -1746,25 +2415,51 @@ impl VirtualKeyboardState {
                                             glass_ink(48)
                                         };
                                         p.rect_filled(cr, CornerRadius::same(chip_cr), fill);
-                                        p.rect_stroke(cr, CornerRadius::same(chip_cr), Stroke::new(1.0, stroke), egui::StrokeKind::Inside);
+                                        p.rect_stroke(
+                                            cr,
+                                            CornerRadius::same(chip_cr),
+                                            Stroke::new(1.0, stroke),
+                                            egui::StrokeKind::Inside,
+                                        );
                                         let fs = fit_key_font_size(cr, &text, chip_fs);
-                                        p.text(cr.center(), egui::Align2::CENTER_CENTER, &text, egui::FontId::proportional(fs), glass_text(240));
+                                        p.text(
+                                            cr.center(),
+                                            egui::Align2::CENTER_CENTER,
+                                            &text,
+                                            egui::FontId::proportional(fs),
+                                            glass_text(240),
+                                        );
                                         if can_remove && cresp.clicked() {
                                             unpin_entry = Some(raw_id.clone());
                                         }
                                     }
                                     if let Some((mod_id, btn_text)) = single_armed_mod {
-                                        let est_w = (btn_text.chars().count() as f32 * chip_fs * 0.62 + 12.0 * scale)
-                                            .clamp(44.0 * scale, max_chip_w.max(66.0 * scale));
-                                        let (ar, aresp) = ui.allocate_exact_size(Vec2::new(est_w, chip_h), Sense::click());
+                                        let est_w =
+                                            (btn_text.chars().count() as f32 * chip_fs * 0.62
+                                                + 12.0 * scale)
+                                                .clamp(44.0 * scale, max_chip_w.max(66.0 * scale));
+                                        let (ar, aresp) = ui.allocate_exact_size(
+                                            Vec2::new(est_w, chip_h),
+                                            Sense::click(),
+                                        );
                                         let p = ui.painter();
                                         p.rect_filled(
                                             ar,
                                             CornerRadius::same(chip_cr),
-                                            if aresp.hovered() { theme::accent() } else { theme::accent().gamma_multiply(0.82) },
+                                            if aresp.hovered() {
+                                                theme::accent()
+                                            } else {
+                                                theme::accent().gamma_multiply(0.82)
+                                            },
                                         );
                                         let fs = fit_key_font_size(ar, btn_text, chip_fs);
-                                        p.text(ar.center(), egui::Align2::CENTER_CENTER, btn_text, egui::FontId::proportional(fs), Color32::WHITE);
+                                        p.text(
+                                            ar.center(),
+                                            egui::Align2::CENTER_CENTER,
+                                            btn_text,
+                                            egui::FontId::proportional(fs),
+                                            Color32::WHITE,
+                                        );
                                         if aresp.clicked() {
                                             unpin_entry = Some(mod_id.to_string());
                                         }
@@ -1784,23 +2479,33 @@ impl VirtualKeyboardState {
                                 let total_weight: f32 = row
                                     .iter()
                                     .map(|it| match *it {
-                                        RowItem::Key(_, w) | RowItem::Mod(_, _, w) | RowItem::FnToggle(w) => w,
+                                        RowItem::Key(_, w)
+                                        | RowItem::Mod(_, _, w)
+                                        | RowItem::FnToggle(w) => w,
                                     })
                                     .sum();
-                                let usable_w = (inner_w - key_gap * (row.len().saturating_sub(1) as f32)).max(100.0);
+                                let usable_w = (inner_w
+                                    - key_gap * (row.len().saturating_sub(1) as f32))
+                                    .max(100.0);
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing = Vec2::new(key_gap, 0.0);
                                     for item in row {
                                         let weight = match *item {
-                                            RowItem::Key(_, w) | RowItem::Mod(_, _, w) | RowItem::FnToggle(w) => w,
+                                            RowItem::Key(_, w)
+                                            | RowItem::Mod(_, _, w)
+                                            | RowItem::FnToggle(w) => w,
                                         };
                                         let w = (usable_w * (weight / total_weight)).max(14.0);
-                                        let (r, resp) = ui.allocate_exact_size(Vec2::new(w, row_h), Sense::click_and_drag());
+                                        let (r, resp) = ui.allocate_exact_size(
+                                            Vec2::new(w, row_h),
+                                            Sense::click_and_drag(),
+                                        );
                                         match *item {
                                             RowItem::Key(id, _) => {
                                                 let Some(spec) = find_key(id) else { continue };
                                                 let target_pinned = PinnedKeySpec::plain(spec);
-                                                hit_targets.push((r, HitTarget::Key(target_pinned)));
+                                                hit_targets
+                                                    .push((r, HitTarget::Key(target_pinned)));
                                                 let down = !pin_edit && self.key_is_down(spec.id);
                                                 let pinned = self.is_pinned_combo(
                                                     self.pin_edit_ctrl,
@@ -1818,7 +2523,11 @@ impl VirtualKeyboardState {
                                                 let base_fs = if spec.id == "Space" {
                                                     10.0
                                                 } else if lbl.len() >= 4 {
-                                                    if base_panel_w < 380.0 { 7.8 } else { 8.5 }
+                                                    if base_panel_w < 380.0 {
+                                                        7.8
+                                                    } else {
+                                                        8.5
+                                                    }
                                                 } else if lbl.len() == 3 {
                                                     9.5
                                                 } else if base_panel_w < 380.0 {
@@ -1826,17 +2535,29 @@ impl VirtualKeyboardState {
                                                 } else {
                                                     11.5
                                                 };
-                                                paint_key_cap(ui.painter(), r, lbl, down, pin_edit, pinned, base_fs * scale, key_cr);
+                                                paint_key_cap(
+                                                    ui.painter(),
+                                                    r,
+                                                    lbl,
+                                                    down,
+                                                    pin_edit,
+                                                    pinned,
+                                                    base_fs * scale,
+                                                    key_cr,
+                                                );
                                                 if !touch_mode {
                                                     if pin_edit {
                                                         if resp.clicked() {
                                                             mouse_clicked_key = Some(target_pinned);
                                                         }
                                                     } else if resp.is_pointer_button_down_on()
-                                                        && ctx.input(|i| i.pointer.primary_pressed())
+                                                        && ctx
+                                                            .input(|i| i.pointer.primary_pressed())
                                                     {
                                                         mouse_pressed_key = Some(target_pinned);
-                                                    } else if resp.clicked() && self.mouse_held_key.is_none() {
+                                                    } else if resp.clicked()
+                                                        && self.mouse_held_key.is_none()
+                                                    {
                                                         mouse_clicked_key = Some(target_pinned);
                                                     }
                                                 }
@@ -1845,7 +2566,14 @@ impl VirtualKeyboardState {
                                                 hit_targets.push((r, HitTarget::Modifier(kind)));
                                                 let (mode, held) = if pin_edit {
                                                     let on = self.pin_edit_modifier_active(kind);
-                                                    (if on { ModifierMode::OneShot } else { ModifierMode::Off }, false)
+                                                    (
+                                                        if on {
+                                                            ModifierMode::OneShot
+                                                        } else {
+                                                            ModifierMode::Off
+                                                        },
+                                                        false,
+                                                    )
                                                 } else {
                                                     let slot = self.mod_slot(kind);
                                                     (slot.mode, slot.held)
@@ -1856,7 +2584,8 @@ impl VirtualKeyboardState {
                                                     lbl,
                                                     mode,
                                                     held,
-                                                    (if lbl.len() >= 3 { 9.5 } else { 12.0 }) * scale,
+                                                    (if lbl.len() >= 3 { 9.5 } else { 12.0 })
+                                                        * scale,
                                                     key_cr,
                                                 );
                                                 if !touch_mode {
@@ -1865,7 +2594,8 @@ impl VirtualKeyboardState {
                                                             mouse_clicked_pin_mod = Some(kind);
                                                         }
                                                     } else if resp.is_pointer_button_down_on()
-                                                        && ctx.input(|i| i.pointer.primary_pressed())
+                                                        && ctx
+                                                            .input(|i| i.pointer.primary_pressed())
                                                     {
                                                         mouse_pressed_mod = Some(kind);
                                                     }
@@ -1873,7 +2603,16 @@ impl VirtualKeyboardState {
                                             }
                                             RowItem::FnToggle(_) => {
                                                 hit_targets.push((r, HitTarget::FnToggle));
-                                                paint_key_cap(ui.painter(), r, "FN", fn_on, false, false, 9.5 * scale, key_cr);
+                                                paint_key_cap(
+                                                    ui.painter(),
+                                                    r,
+                                                    "FN",
+                                                    fn_on,
+                                                    false,
+                                                    false,
+                                                    9.5 * scale,
+                                                    key_cr,
+                                                );
                                                 if !touch_mode && resp.clicked() {
                                                     mouse_clicked_fn = true;
                                                 }
@@ -1895,7 +2634,11 @@ impl VirtualKeyboardState {
                             outer_r.max,
                         );
                         resize_rect = r_rect;
-                        let r_resp = ui.interact(r_rect, egui::Id::new("mobile_vk_panel_resize"), Sense::click_and_drag());
+                        let r_resp = ui.interact(
+                            r_rect,
+                            egui::Id::new("mobile_vk_panel_resize"),
+                            Sense::click_and_drag(),
+                        );
                         if r_resp.hovered() || r_resp.dragged() {
                             ctx.set_cursor_icon(egui::CursorIcon::ResizeNwSe);
                         }
@@ -1983,7 +2726,10 @@ impl VirtualKeyboardState {
                             self.drag_touch = Some((id, tpos));
                             continue;
                         }
-                        if let Some((_, target)) = hit_targets.iter().find(|(r, _)| r.expand(1.5).contains(tpos)) {
+                        if let Some((_, target)) = hit_targets
+                            .iter()
+                            .find(|(r, _)| r.expand(1.5).contains(tpos))
+                        {
                             match *target {
                                 HitTarget::Key(pinned) => {
                                     if self.pin_edit_mode {
@@ -2065,14 +2811,24 @@ impl VirtualKeyboardState {
                             self.drag_touch = None;
                             persist_layout = true;
                         }
-                        if let Some(pos_idx) = self.key_touches.iter().position(|(tid, _)| *tid == id) {
+                        if let Some(pos_idx) =
+                            self.key_touches.iter().position(|(tid, _)| *tid == id)
+                        {
                             let (_, pinned) = self.key_touches.remove(pos_idx);
                             if !self.key_touches.iter().any(|(_, p)| *p == pinned) {
                                 self.release_pinned(pinned);
                             }
                         }
-                        for kind in [VirtualModifier::Shift, VirtualModifier::Ctrl, VirtualModifier::Alt] {
-                            if self.mod_slot(kind).touch.is_some_and(|(tid, _, _, _)| tid == id) {
+                        for kind in [
+                            VirtualModifier::Shift,
+                            VirtualModifier::Ctrl,
+                            VirtualModifier::Alt,
+                        ] {
+                            if self
+                                .mod_slot(kind)
+                                .touch
+                                .is_some_and(|(tid, _, _, _)| tid == id)
+                            {
                                 self.end_modifier(kind);
                             }
                         }
@@ -2144,7 +2900,11 @@ impl VirtualKeyboardState {
                     self.release_pinned(pinned);
                 }
             }
-            for kind in [VirtualModifier::Shift, VirtualModifier::Ctrl, VirtualModifier::Alt] {
+            for kind in [
+                VirtualModifier::Shift,
+                VirtualModifier::Ctrl,
+                VirtualModifier::Alt,
+            ] {
                 if self.mod_slot(kind).touch.is_some() {
                     self.end_modifier(kind);
                 }
@@ -2187,7 +2947,11 @@ fn paint_grip_dots(p: &egui::Painter, r: Rect, active: bool) {
         let dot_r = (r.height() * 0.09).clamp(1.0, 1.8);
         for col_i in -1..=1 {
             for row_y in [-dy, dy] {
-                p.circle_filled(r.center() + Vec2::new(col_i as f32 * spacing, row_y), dot_r, col);
+                p.circle_filled(
+                    r.center() + Vec2::new(col_i as f32 * spacing, row_y),
+                    dot_r,
+                    col,
+                );
             }
         }
     } else {
@@ -2196,14 +2960,22 @@ fn paint_grip_dots(p: &egui::Painter, r: Rect, active: bool) {
         let dot_r = (r.width() * 0.09).clamp(1.0, 1.8);
         for row in -1..=1 {
             for col_x in [-dx, dx] {
-                p.circle_filled(r.center() + Vec2::new(col_x, row as f32 * spacing), dot_r, col);
+                p.circle_filled(
+                    r.center() + Vec2::new(col_x, row as f32 * spacing),
+                    dot_r,
+                    col,
+                );
             }
         }
     }
 }
 
 fn paint_resize_grip(p: &egui::Painter, r: Rect, active: bool) {
-    let col = if active { theme::accent() } else { glass_ink(115) };
+    let col = if active {
+        theme::accent()
+    } else {
+        glass_ink(115)
+    };
     let b = r.max - Vec2::new(2.0, 2.0);
     let span = r.width().min(r.height()).clamp(8.0, 14.0);
     for frac in [0.35f32, 0.68, 1.0] {
@@ -2216,7 +2988,11 @@ fn paint_resize_grip(p: &egui::Painter, r: Rect, active: bool) {
 }
 
 fn paint_corner_resize_grip(p: &egui::Painter, outer_r: Rect, active: bool) {
-    let col = if active { theme::accent() } else { glass_ink(115) };
+    let col = if active {
+        theme::accent()
+    } else {
+        glass_ink(115)
+    };
     let b = outer_r.max - Vec2::new(4.0, 3.0);
     for step in [3.5f32, 7.0, 10.5] {
         p.line_segment(
@@ -2250,7 +3026,12 @@ fn paint_pinned_key_cap(
         theme::accent().gamma_multiply(0.68)
     };
     p.rect_filled(r, CornerRadius::same(corner_radius), fill);
-    p.rect_stroke(r, CornerRadius::same(corner_radius), Stroke::new(1.0, stroke_col), egui::StrokeKind::Inside);
+    p.rect_stroke(
+        r,
+        CornerRadius::same(corner_radius),
+        Stroke::new(1.0, stroke_col),
+        egui::StrokeKind::Inside,
+    );
 
     let top_r = Rect::from_min_max(r.min, Pos2::new(r.max.x, r.min.y + r.height() * 0.44));
     let bot_r = Rect::from_min_max(Pos2::new(r.min.x, r.min.y + r.height() * 0.36), r.max);
@@ -2261,14 +3042,22 @@ fn paint_pinned_key_cap(
         egui::Align2::CENTER_CENTER,
         badge,
         egui::FontId::proportional(badge_fs),
-        if down { Color32::WHITE } else { theme::accent() },
+        if down {
+            Color32::WHITE
+        } else {
+            theme::accent()
+        },
     );
     p.text(
         Pos2::new(r.center().x, r.min.y + r.height() * 0.68),
         egui::Align2::CENTER_CENTER,
         label,
         egui::FontId::proportional(key_fs),
-        if down { Color32::WHITE } else { glass_text(245) },
+        if down {
+            Color32::WHITE
+        } else {
+            glass_text(245)
+        },
     );
 }
 
@@ -2297,17 +3086,30 @@ fn paint_key_cap(
         glass_ink(42)
     };
     p.rect_filled(r, CornerRadius::same(corner_radius), fill);
-    p.rect_stroke(r, CornerRadius::same(corner_radius), Stroke::new(1.0, stroke_col), egui::StrokeKind::Inside);
+    p.rect_stroke(
+        r,
+        CornerRadius::same(corner_radius),
+        Stroke::new(1.0, stroke_col),
+        egui::StrokeKind::Inside,
+    );
     let fs = fit_key_font_size(r, label, font_size);
     p.text(
         r.center(),
         egui::Align2::CENTER_CENTER,
         label,
         egui::FontId::proportional(fs),
-        if down { Color32::WHITE } else { glass_text(240) },
+        if down {
+            Color32::WHITE
+        } else {
+            glass_text(240)
+        },
     );
     if pin_edit && pinned {
-        p.circle_filled(Pos2::new(r.max.x - 4.5, r.min.y + 4.5), 2.3, theme::accent());
+        p.circle_filled(
+            Pos2::new(r.max.x - 4.5, r.min.y + 4.5),
+            2.3,
+            theme::accent(),
+        );
     }
 }
 
@@ -2330,20 +3132,41 @@ fn paint_modifier_cap(
     } else {
         glass_ink(16)
     };
-    let stroke_col = if active { Color32::WHITE } else { glass_ink(44) };
+    let stroke_col = if active {
+        Color32::WHITE
+    } else {
+        glass_ink(44)
+    };
     p.rect_filled(r, CornerRadius::same(corner_radius), fill);
-    p.rect_stroke(r, CornerRadius::same(corner_radius), Stroke::new(1.0, stroke_col), egui::StrokeKind::Inside);
+    p.rect_stroke(
+        r,
+        CornerRadius::same(corner_radius),
+        Stroke::new(1.0, stroke_col),
+        egui::StrokeKind::Inside,
+    );
     let fs = fit_key_font_size(r, label, font_size);
     p.text(
         r.center(),
         egui::Align2::CENTER_CENTER,
         label,
         egui::FontId::proportional(fs),
-        if active { Color32::WHITE } else { glass_text(220) },
+        if active {
+            Color32::WHITE
+        } else {
+            glass_text(220)
+        },
     );
     if latched || oneshot {
-        let dot_col = if latched { Color32::WHITE } else { Color32::from_rgba_unmultiplied(255, 255, 255, 185) };
-        p.circle_filled(Pos2::new(r.max.x - 4.5, r.min.y + 4.5), if latched { 2.3 } else { 1.7 }, dot_col);
+        let dot_col = if latched {
+            Color32::WHITE
+        } else {
+            Color32::from_rgba_unmultiplied(255, 255, 255, 185)
+        };
+        p.circle_filled(
+            Pos2::new(r.max.x - 4.5, r.min.y + 4.5),
+            if latched { 2.3 } else { 1.7 },
+            dot_col,
+        );
     }
 }
 
@@ -2353,7 +3176,10 @@ mod tests {
 
     #[test]
     fn row_weights_align_and_all_keys_resolve() {
-        for (idx, row) in [ROW_1_NORMAL, ROW_1_FN, ROW_2, ROW_3, ROW_4, ROW_5].iter().enumerate() {
+        for (idx, row) in [ROW_1_NORMAL, ROW_1_FN, ROW_2, ROW_3, ROW_4, ROW_5]
+            .iter()
+            .enumerate()
+        {
             let mut sum = 0.0f32;
             for item in *row {
                 match *item {
@@ -2364,7 +3190,10 @@ mod tests {
                     RowItem::Mod(_, _, w) | RowItem::FnToggle(w) => sum += w,
                 }
             }
-            assert!((sum - 14.4).abs() < 1e-3, "row {idx} weight sum was {sum}, expected 14.4");
+            assert!(
+                (sum - 14.4).abs() < 1e-3,
+                "row {idx} weight sum was {sum}, expected 14.4"
+            );
         }
     }
 
@@ -2427,7 +3256,10 @@ mod tests {
         // Frame 1: ModifiersChanged(Ctrl) + Z pressed
         let mut raw1 = egui::RawInput::default();
         vk.inject_into_raw_input(&mut raw1, false);
-        assert!(raw1.events.iter().any(|e| matches!(e, egui::Event::ModifiersChanged(m) if m.ctrl && m.command)));
+        assert!(raw1
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::ModifiersChanged(m) if m.ctrl && m.command)));
         assert!(raw1.events.iter().any(|e| matches!(
             e,
             egui::Event::Key { key: egui::Key::Z, pressed: true, modifiers, .. } if modifiers.ctrl
@@ -2445,7 +3277,10 @@ mod tests {
         // Frame 3: OneShot Ctrl clears cleanly and emits ModifiersChanged(NONE)
         let mut raw3 = egui::RawInput::default();
         vk.inject_into_raw_input(&mut raw3, false);
-        assert!(raw3.events.iter().any(|e| matches!(e, egui::Event::ModifiersChanged(m) if !m.ctrl)));
+        assert!(raw3
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::ModifiersChanged(m) if !m.ctrl)));
         assert_eq!(vk.ctrl.mode, ModifierMode::Off);
     }
 
@@ -2463,7 +3298,10 @@ mod tests {
         vk.press_key(r_spec);
         let mut raw = egui::RawInput::default();
         vk.inject_into_raw_input(&mut raw, true);
-        assert!(raw.events.iter().any(|e| matches!(e, egui::Event::Text(s) if s == "R")));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Text(s) if s == "R")));
 
         // Latched shift remains on until tapped again
         vk.release_key(r_spec);
@@ -2531,12 +3369,30 @@ mod tests {
     fn uniform_resize_preserves_aspect_and_clamps() {
         let base = Vec2::new(500.0, 200.0);
         // Dragging along the diagonal scales 1:1
-        let grown = apply_uniform_resize(1.0, base * 0.25, base, VIRTUAL_KEY_MIN_SCALE, VIRTUAL_KEY_MAX_SCALE);
+        let grown = apply_uniform_resize(
+            1.0,
+            base * 0.25,
+            base,
+            VIRTUAL_KEY_MIN_SCALE,
+            VIRTUAL_KEY_MAX_SCALE,
+        );
         assert!((grown - 1.25).abs() < 1e-3, "got {grown}");
         // Clamped at min and max
-        let tiny = apply_uniform_resize(1.0, Vec2::new(-5000.0, -5000.0), base, VIRTUAL_KEY_MIN_SCALE, VIRTUAL_KEY_MAX_SCALE);
+        let tiny = apply_uniform_resize(
+            1.0,
+            Vec2::new(-5000.0, -5000.0),
+            base,
+            VIRTUAL_KEY_MIN_SCALE,
+            VIRTUAL_KEY_MAX_SCALE,
+        );
         assert_eq!(tiny, VIRTUAL_KEY_MIN_SCALE);
-        let huge = apply_uniform_resize(1.0, Vec2::new(5000.0, 5000.0), base, VIRTUAL_KEY_MIN_SCALE, 1.4);
+        let huge = apply_uniform_resize(
+            1.0,
+            Vec2::new(5000.0, 5000.0),
+            base,
+            VIRTUAL_KEY_MIN_SCALE,
+            1.4,
+        );
         assert_eq!(huge, 1.4);
         // Width-clamped keycap text never overflows narrow keys
         let narrow = Rect::from_min_size(Pos2::ZERO, Vec2::new(22.0, 28.0));
@@ -2588,7 +3444,10 @@ mod tests {
             egui::Event::Key { key: egui::Key::Z, pressed: false, modifiers, .. }
                 if modifiers.ctrl && modifiers.shift
         )));
-        assert!(vk.has_pending_work(), "must schedule follow-up frame to release combo modifiers");
+        assert!(
+            vk.has_pending_work(),
+            "must schedule follow-up frame to release combo modifiers"
+        );
 
         let mut raw3 = egui::RawInput::default();
         vk.inject_into_raw_input(&mut raw3, false);
@@ -2605,7 +3464,10 @@ mod tests {
         // Pin and unpin standalone modifiers ("Ctrl", "Shift", "Alt")
         assert!(vk.toggle_pinned("ctrl"));
         assert!(vk.is_pinned("Ctrl"));
-        assert_eq!(parse_pinned_item("Ctrl"), Some(PinnedEntry::Modifier(VirtualModifier::Ctrl)));
+        assert_eq!(
+            parse_pinned_item("Ctrl"),
+            Some(PinnedEntry::Modifier(VirtualModifier::Ctrl))
+        );
         assert!(vk.toggle_pinned("Ctrl"));
         assert!(!vk.is_pinned("Ctrl"));
     }

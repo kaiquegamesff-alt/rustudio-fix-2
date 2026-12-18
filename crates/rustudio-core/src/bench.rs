@@ -1,9 +1,9 @@
 //! Frame-time measurement: `--bench OUT.json` and the self-test's perf step,
 //! plus a tiny section profiler (`prof::scope`) whose totals go in the report.
 
+use crate::time::Instant;
 use std::cell::RefCell;
 use std::path::PathBuf;
-use crate::time::Instant;
 
 thread_local! {
     static SECTIONS: RefCell<Vec<(&'static str, f64, u64)>> = const { RefCell::new(Vec::new()) };
@@ -30,7 +30,11 @@ pub fn scope(name: &'static str) -> Scope {
     Scope {
         name,
         t0: measure.then(Instant::now),
-        i0: if measure && instr_on() { instructions() } else { 0 },
+        i0: if measure && instr_on() {
+            instructions()
+        } else {
+            0
+        },
         _prof: crate::profiler::scope(name, crate::profiler::Cat::Auto),
     }
 }
@@ -75,7 +79,9 @@ pub fn instructions() -> u64 {
 /// report says so (`work_unit`): cycles, not instructions.
 #[cfg(windows)]
 pub fn instructions() -> u64 {
-    use windows_sys::Win32::System::{Threading::GetCurrentThread, WindowsProgramming::QueryThreadCycleTime};
+    use windows_sys::Win32::System::{
+        Threading::GetCurrentThread, WindowsProgramming::QueryThreadCycleTime,
+    };
     let mut cycles = 0u64;
     // SAFETY: the current thread's pseudo-handle and a u64 out-pointer.
     unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut cycles) };
@@ -197,7 +203,10 @@ fn add_total(kind: &str, name: &str, ms: f64) {
         let last = *t.0.get_or_insert_with(Instant::now);
         if last.elapsed().as_secs_f64() >= 5.0 {
             t.0 = Some(Instant::now());
-            let mut v: Vec<_> = t.1.iter().map(|(k, (ms, n))| (k.clone(), *ms, *n)).collect();
+            let mut v: Vec<_> =
+                t.1.iter()
+                    .map(|(k, (ms, n))| (k.clone(), *ms, *n))
+                    .collect();
             v.sort_by(|a, b| b.1.total_cmp(&a.1));
             let th = std::thread::current().name().unwrap_or("?").to_string();
             for (k, ms, n) in v.into_iter().take(15) {
@@ -275,7 +284,9 @@ pub fn api_timed<R>(kind: &'static str, name: &str, f: impl FnOnce() -> R) -> R 
     (kind, name).hash(&mut h);
     API.with(|m| {
         let mut m = m.borrow_mut();
-        let e = m.entry(h.finish()).or_insert_with(|| (format!("{kind} {name}"), 0.0, 0));
+        let e = m
+            .entry(h.finish())
+            .or_insert_with(|| (format!("{kind} {name}"), 0.0, 0));
         e.1 += ms;
         e.2 += 1;
     });
@@ -307,22 +318,33 @@ pub fn record_site(key: String) {
 /// Writes this thread's RUSTUDIO_API_SITES counts (the Play worker's at the
 /// bench's end, as the display thread's are).
 pub fn write_sites(frames: usize) {
-    let Some(base) = std::env::var_os("RUSTUDIO_API_SITES") else { return };
+    let Some(base) = std::env::var_os("RUSTUDIO_API_SITES") else {
+        return;
+    };
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let mut v: Vec<(String, u64)> = SITES.with(|m| std::mem::take(&mut *m.borrow_mut())).into_iter().collect();
+    let mut v: Vec<(String, u64)> = SITES
+        .with(|m| std::mem::take(&mut *m.borrow_mut()))
+        .into_iter()
+        .collect();
     if v.is_empty() {
         return;
     }
     v.sort_by(|a, b| b.1.cmp(&a.1));
     let frames = frames.max(1) as f64;
-    let text: String = v.iter().map(|(k, n)| format!("{n:9} {:9.2}/f  {k}\n", *n as f64 / frames)).collect();
+    let text: String = v
+        .iter()
+        .map(|(k, n)| format!("{n:9} {:9.2}/f  {k}\n", *n as f64 / frames))
+        .collect();
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let _ = std::fs::write(format!("{}.{n}", base.to_string_lossy()), text);
 }
 
 /// This thread's engine calls timed from Lua (slowest first), taken.
 pub fn take_api() -> Vec<(String, f64, u64)> {
-    let mut v: Vec<(String, f64, u64)> = API.with(|m| std::mem::take(&mut *m.borrow_mut())).into_values().collect();
+    let mut v: Vec<(String, f64, u64)> = API
+        .with(|m| std::mem::take(&mut *m.borrow_mut()))
+        .into_values()
+        .collect();
     v.sort_by(|a, b| b.1.total_cmp(&a.1));
     v
 }
@@ -404,7 +426,11 @@ pub fn add(name: &'static str, ms: f64, calls: u64) {
 /// took the sections (Stats.PhysicsStepTime reads its deltas).
 pub fn section_total(name: &str) -> (f64, u64) {
     SECTIONS.with(|s| {
-        s.borrow().iter().find(|e| e.0 == name).map(|e| (e.1, e.2)).unwrap_or((0.0, 0))
+        s.borrow()
+            .iter()
+            .find(|e| e.0 == name)
+            .map(|e| (e.1, e.2))
+            .unwrap_or((0.0, 0))
     })
 }
 
@@ -418,7 +444,10 @@ pub fn take_sections() -> Vec<(&'static str, f64, u64)> {
 fn thread_cpu_ms() -> f64 {
     #[cfg(unix)]
     {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
         // SAFETY: a valid timespec out-pointer and a clock id the OS defines.
         if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) } == 0 {
             return ts.tv_sec as f64 * 1000.0 + ts.tv_nsec as f64 / 1e6;
@@ -430,11 +459,25 @@ fn thread_cpu_ms() -> f64 {
     {
         use windows_sys::Win32::Foundation::FILETIME;
         use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadTimes};
-        let z = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let z = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
         let (mut created, mut exited, mut kernel, mut user) = (z, z, z, z);
         // SAFETY: the current thread's pseudo-handle and four FILETIME out-pointers.
-        if unsafe { GetThreadTimes(GetCurrentThread(), &mut created, &mut exited, &mut kernel, &mut user) } != 0 {
-            let ms = |f: FILETIME| (((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64) as f64 / 1e4;
+        if unsafe {
+            GetThreadTimes(
+                GetCurrentThread(),
+                &mut created,
+                &mut exited,
+                &mut kernel,
+                &mut user,
+            )
+        } != 0
+        {
+            let ms = |f: FILETIME| {
+                (((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64) as f64 / 1e4
+            };
             return ms(kernel) + ms(user);
         }
     }
@@ -448,7 +491,10 @@ fn thread_cpu_ms() -> f64 {
 fn monotonic_s() -> f64 {
     #[cfg(unix)]
     {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
         // SAFETY: a valid timespec out-pointer and a clock id the OS defines.
         if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) } == 0 {
             return ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9;
@@ -580,7 +626,10 @@ impl Bench {
         // thousands of triangles per pass, averaged like the sections.
         let pf = perf::frame();
         for (i, name) in [
-            "count: scene draws", "count: scene ktris", "count: shadow draws", "count: shadow ktris",
+            "count: scene draws",
+            "count: scene ktris",
+            "count: shadow draws",
+            "count: shadow ktris",
         ]
         .into_iter()
         .enumerate()
@@ -597,8 +646,18 @@ impl Bench {
         let gpu_last = gpu_totals.last().copied().unwrap_or(-1.0) as f32;
         self.gpu_frames.extend(gpu_totals);
         if let (Some(last), Some(m)) = (self.last, self.measuring) {
-            let rebuild = frame_sections.iter().filter(|e| e.0 == "render_static_rebuild").map(|e| e.1).sum::<f64>() as f32;
-            self.timeline.push([m.elapsed().as_secs_f32(), now.duration_since(last).as_secs_f32() * 1000.0, work_ms, rebuild, gpu_last]);
+            let rebuild = frame_sections
+                .iter()
+                .filter(|e| e.0 == "render_static_rebuild")
+                .map(|e| e.1)
+                .sum::<f64>() as f32;
+            self.timeline.push([
+                m.elapsed().as_secs_f32(),
+                now.duration_since(last).as_secs_f32() * 1000.0,
+                work_ms,
+                rebuild,
+                gpu_last,
+            ]);
         }
         if let Some(last) = self.last {
             let ms = now.duration_since(last).as_secs_f32() * 1000.0;
@@ -621,14 +680,20 @@ impl Bench {
             // take slow frames apart)
             static KEEP: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
             keep.truncate(*KEEP.get_or_init(|| {
-                std::env::var("RUSTUDIO_BENCH_FRAME_SECTIONS").ok().and_then(|v| v.parse().ok()).unwrap_or(8)
+                std::env::var("RUSTUDIO_BENCH_FRAME_SECTIONS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(8)
             }));
             self.per_frame.push((mi, ms, keep));
             // (RUSTUDIO_BENCH_SLOW=MS prints each frame over MS with the
             // CLOCK_MONOTONIC time it ended, to line `perf record -k
             // CLOCK_MONOTONIC` samples up with the slow frames)
-            static SLOW: std::sync::LazyLock<Option<f32>> =
-                std::sync::LazyLock::new(|| std::env::var("RUSTUDIO_BENCH_SLOW").ok().and_then(|v| v.parse().ok()));
+            static SLOW: std::sync::LazyLock<Option<f32>> = std::sync::LazyLock::new(|| {
+                std::env::var("RUSTUDIO_BENCH_SLOW")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+            });
             if SLOW.is_some_and(|slow| ms >= slow) {
                 eprintln!("BENCH_SLOW {:.6} {ms:.1} {work_ms:.1}", monotonic_s());
             }
@@ -667,9 +732,20 @@ impl Bench {
         self.per_frame
             .iter()
             .map(|(mi, ms, secs)| {
-                let m: serde_json::Map<String, serde_json::Value> =
-                    secs.iter().map(|(n, t)| (n.to_string(), serde_json::json!((t * 100.0).round() / 100.0))).collect();
-                serde_json::json!([(mi * 100.0).round() / 100.0, (*ms * 100.0).round() / 100.0, m])
+                let m: serde_json::Map<String, serde_json::Value> = secs
+                    .iter()
+                    .map(|(n, t)| {
+                        (
+                            n.to_string(),
+                            serde_json::json!((t * 100.0).round() / 100.0),
+                        )
+                    })
+                    .collect();
+                serde_json::json!([
+                    (mi * 100.0).round() / 100.0,
+                    (*ms * 100.0).round() / 100.0,
+                    m
+                ])
             })
             .collect()
     }
@@ -807,7 +883,11 @@ pub mod perf {
         pub cpu_s: f64,
         pub gpu_s: f64,
     }
-    static LAST: Mutex<Frame> = Mutex::new(Frame { n: [0; 8], cpu_s: 0.0, gpu_s: 0.0 });
+    static LAST: Mutex<Frame> = Mutex::new(Frame {
+        n: [0; 8],
+        cpu_s: 0.0,
+        gpu_s: 0.0,
+    });
 
     /// One draw of `kind`: `calls` draw calls covering `tris` triangles.
     pub fn draw(kind: usize, calls: u64, tris: u64) {
@@ -819,21 +899,39 @@ pub mod perf {
     /// `cpu_s`: the frame's render encoding on the CPU; `gpu_s`: GPU time
     /// when known (0 otherwise).
     pub fn end_frame(cpu_s: f64, gpu_s: f64) {
-        let mut f = Frame { n: [0; 8], cpu_s, gpu_s };
+        let mut f = Frame {
+            n: [0; 8],
+            cpu_s,
+            gpu_s,
+        };
         for (i, a) in ACC.iter().enumerate() {
             f.n[i] = a.swap(0, Relaxed);
         }
         if crate::profiler::active() {
             use crate::profiler::{counter, counter_unit, Cat, Unit};
             const NAMES: [&str; 8] = [
-                "scene draw calls", "scene triangles", "shadow draw calls", "shadow triangles",
-                "UI 2D draw calls", "UI 2D triangles", "UI 3D draw calls", "UI 3D triangles",
+                "scene draw calls",
+                "scene triangles",
+                "shadow draw calls",
+                "shadow triangles",
+                "UI 2D draw calls",
+                "UI 2D triangles",
+                "UI 3D draw calls",
+                "UI 3D triangles",
             ];
             for (i, n) in NAMES.iter().enumerate() {
                 counter(n, Cat::Render, f.n[i] as f64);
             }
-            counter("draw calls (all)", Cat::Render, (f.n[0] + f.n[2] + f.n[4] + f.n[6]) as f64);
-            counter("triangles (all)", Cat::Render, (f.n[1] + f.n[3] + f.n[5] + f.n[7]) as f64);
+            counter(
+                "draw calls (all)",
+                Cat::Render,
+                (f.n[0] + f.n[2] + f.n[4] + f.n[6]) as f64,
+            );
+            counter(
+                "triangles (all)",
+                Cat::Render,
+                (f.n[1] + f.n[3] + f.n[5] + f.n[7]) as f64,
+            );
             counter_unit("render CPU encode", Cat::Render, Unit::Ms, cpu_s * 1000.0);
             if gpu_s > 0.0 {
                 counter_unit("GPU frame", Cat::Gpu, Unit::Ms, gpu_s * 1000.0);
@@ -860,6 +958,10 @@ pub mod perf {
     }
 
     pub fn contacts(doc: u64) -> usize {
-        CONTACTS.lock().ok().and_then(|m| m.as_ref().and_then(|m| m.get(&doc).copied())).unwrap_or(0)
+        CONTACTS
+            .lock()
+            .ok()
+            .and_then(|m| m.as_ref().and_then(|m| m.get(&doc).copied()))
+            .unwrap_or(0)
     }
 }

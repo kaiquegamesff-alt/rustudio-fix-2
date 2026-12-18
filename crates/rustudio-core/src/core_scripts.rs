@@ -96,10 +96,7 @@ fn intern_bytecode_in(map: &mut BytecodeInternMap, bytes: &[u8]) -> Bytecode {
 pub fn patch_path() -> Option<PathBuf> {
     #[cfg(target_arch = "wasm32")]
     {
-        let cached = PATCH_CACHE
-            .lock()
-            .ok()
-            .is_some_and(|g| g.is_some());
+        let cached = PATCH_CACHE.lock().ok().is_some_and(|g| g.is_some());
         if cached || crate::studio_vfs::has_core_patch() {
             return Some(PathBuf::from("vfs://DataModelPatch.rbxm"));
         }
@@ -220,7 +217,11 @@ pub fn install_cached(doc: &mut Document, path: &Path) -> Result<(Installed, boo
             let taken = {
                 let mut guard = PATCH_CACHE.lock().unwrap_or_else(|e| e.into_inner());
                 let matches = guard.as_ref().is_some_and(|c| c.path == path);
-                if matches { guard.take().map(|c| c.patch) } else { None }
+                if matches {
+                    guard.take().map(|c| c.patch)
+                } else {
+                    None
+                }
             };
             let (patch, hit) = match taken {
                 Some(p) => (p, true),
@@ -244,11 +245,18 @@ fn fill_cache(cache: &mut Option<CachedPatch>, path: &Path) -> Result<bool, Stri
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mtime = meta.modified().ok();
     let len = meta.len();
-    let hit = cache.as_ref().is_some_and(|c| c.path == path && c.mtime == mtime && c.len == len);
+    let hit = cache
+        .as_ref()
+        .is_some_and(|c| c.path == path && c.mtime == mtime && c.len == len);
     if !hit {
         let mut patch = read(path)?;
         patch.dom.share_properties();
-        *cache = Some(CachedPatch { path: path.to_path_buf(), mtime, len, patch });
+        *cache = Some(CachedPatch {
+            path: path.to_path_buf(),
+            mtime,
+            len,
+            patch,
+        });
     }
     Ok(hit)
 }
@@ -261,10 +269,12 @@ fn fill_cache(cache: &mut Option<CachedPatch>, path: &Path) -> Result<bool, Stri
 /// it).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn prefetch(path: PathBuf) {
-    let _ = std::thread::Builder::new().name("corescripts-decode".into()).spawn(move || {
-        let mut guard = PATCH_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = fill_cache(&mut guard, &path);
-    });
+    let _ = std::thread::Builder::new()
+        .name("corescripts-decode".into())
+        .spawn(move || {
+            let mut guard = PATCH_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = fill_cache(&mut guard, &path);
+        });
 }
 
 pub fn read(path: &Path) -> Result<Patch, String> {
@@ -285,7 +295,9 @@ pub fn decode(file: &[u8]) -> Result<Patch, String> {
     let key = rbx_dom_weak::ustr(BC_PROP);
     let refs: Vec<Ref> = dom.descendants().map(|i| i.referent()).collect();
     for r in refs {
-        let Some(i) = dom.get_by_ref_mut(r) else { continue };
+        let Some(i) = dom.get_by_ref_mut(r) else {
+            continue;
+        };
         let index = match i.properties.get(&key) {
             Some(Variant::Int32(n)) if *n >= 0 => Some(*n as usize),
             _ => None,
@@ -371,7 +383,10 @@ fn protected_to_marks(file: &[u8]) -> Result<(Vec<u8>, Vec<Bytecode>), String> {
                 let prop = b.string()?;
                 if prop == b"Source" && b.0.first() == Some(&PROTECTED_STRING) {
                     b.take(1)?;
-                    let n = counts.get(&type_id).copied().ok_or("PROP chunk before its INST chunk")?;
+                    let n = counts
+                        .get(&type_id)
+                        .copied()
+                        .ok_or("PROP chunk before its INST chunk")?;
                     // Encode the source index as a Roblox Int32 array (zig-zag + byte-interleaved)
                     // to avoid 49k heap String allocations and UTF-8 parsing in rbx_binary.
                     let base = sources.len();
@@ -437,7 +452,10 @@ fn ensure_roblox_gui(doc: &mut Document, core_gui: Ref) {
             InstanceBuilder::new("ScreenGui")
                 .with_name("RobloxGui")
                 .with_property("ResetOnSpawn", false)
-                .with_property("ZIndexBehavior", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1))),
+                .with_property(
+                    "ZIndexBehavior",
+                    Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
+                ),
         )
     });
     // Roblox's C++ engine creates RobloxGui.ControlFrame.BottomLeftControl;
@@ -468,21 +486,32 @@ fn ensure_roblox_gui(doc: &mut Document, core_gui: Ref) {
 /// engine makes it), the `CoreScriptLocalization` tables under CoreGui, and
 /// `PatchRoot.CoreScripts` aside by name.
 pub fn install(doc: &mut Document, mut patch: Patch) -> Result<Installed, String> {
-    let patch_root = named(&patch.dom, patch.dom.root_ref(), "PatchRoot").ok_or("the patch has no PatchRoot")?;
+    let patch_root =
+        named(&patch.dom, patch.dom.root_ref(), "PatchRoot").ok_or("the patch has no PatchRoot")?;
     // (A patch without DataModelInstances: its root's children stand for
     // the services.)
     let instances = named(&patch.dom, patch_root, "DataModelInstances").unwrap_or(patch_root);
     let root = doc.dom.root_ref();
     let service = |doc: &mut Document, class: &str| {
-        doc.find_child(root, class)
-            .unwrap_or_else(|| doc.dom.insert(root, InstanceBuilder::new(class).with_name(class)))
+        doc.find_child(root, class).unwrap_or_else(|| {
+            doc.dom
+                .insert(root, InstanceBuilder::new(class).with_name(class))
+        })
     };
     let core_gui = service(doc, "CoreGui");
     ensure_roblox_gui(doc, core_gui);
-    let tops: Vec<Ref> = patch.dom.get_by_ref(instances).map(|i| i.children().to_vec()).unwrap_or_default();
+    let tops: Vec<Ref> = patch
+        .dom
+        .get_by_ref(instances)
+        .map(|i| i.children().to_vec())
+        .unwrap_or_default();
     let mut touched = vec![core_gui];
     for top in tops {
-        let name = patch.dom.get_by_ref(top).map(|i| i.name.clone()).unwrap_or_default();
+        let name = patch
+            .dom
+            .get_by_ref(top)
+            .map(|i| i.name.clone())
+            .unwrap_or_default();
         if !crate::doc::is_service(&name) {
             return Err(format!("DataModelInstances.{name} is not a service"));
         }
@@ -495,9 +524,15 @@ pub fn install(doc: &mut Document, mut patch: Patch) -> Result<Installed, String
     }
     let mut installed = Installed::default();
     if let Some(scripts) = named(&patch.dom, patch_root, "CoreScripts") {
-        let kids = patch.dom.get_by_ref(scripts).map(|i| i.children().to_vec()).unwrap_or_default();
+        let kids = patch
+            .dom
+            .get_by_ref(scripts)
+            .map(|i| i.children().to_vec())
+            .unwrap_or_default();
         for k in kids {
-            let Some(i) = patch.dom.get_by_ref(k) else { continue };
+            let Some(i) = patch.dom.get_by_ref(k) else {
+                continue;
+            };
             if i.class == "LocalizationTable" {
                 patch.dom.transfer(k, &mut doc.dom, core_gui);
             } else if let Some(b) = patch.bytecode.remove(&k) {
@@ -505,7 +540,11 @@ pub fn install(doc: &mut Document, mut patch: Patch) -> Result<Installed, String
             }
         }
     }
-    installed.modules = patch.bytecode.into_iter().filter(|(r, _)| doc.dom.get_by_ref(*r).is_some()).collect();
+    installed.modules = patch
+        .bytecode
+        .into_iter()
+        .filter(|(r, _)| doc.dom.get_by_ref(*r).is_some())
+        .collect();
     for r in touched {
         doc.mark_tree(r);
     }
@@ -514,12 +553,15 @@ pub fn install(doc: &mut Document, mut patch: Patch) -> Result<Installed, String
 
 /// Clones a cached [`Patch`] into `doc` without mutating the cached tree.
 fn install_cloned(doc: &mut Document, patch: &Patch) -> Result<Installed, String> {
-    let patch_root = named(&patch.dom, patch.dom.root_ref(), "PatchRoot").ok_or("the patch has no PatchRoot")?;
+    let patch_root =
+        named(&patch.dom, patch.dom.root_ref(), "PatchRoot").ok_or("the patch has no PatchRoot")?;
     let instances = named(&patch.dom, patch_root, "DataModelInstances").unwrap_or(patch_root);
     let root = doc.dom.root_ref();
     let service = |doc: &mut Document, class: &str| {
-        doc.find_child(root, class)
-            .unwrap_or_else(|| doc.dom.insert(root, InstanceBuilder::new(class).with_name(class)))
+        doc.find_child(root, class).unwrap_or_else(|| {
+            doc.dom
+                .insert(root, InstanceBuilder::new(class).with_name(class))
+        })
     };
     let core_gui = service(doc, "CoreGui");
     ensure_roblox_gui(doc, core_gui);
@@ -531,12 +573,21 @@ fn install_cloned(doc: &mut Document, patch: &Patch) -> Result<Installed, String
     let mut touched = vec![core_gui];
     if let Some(inst_node) = patch.dom.get_by_ref(instances) {
         for &top in inst_node.children() {
-            let Some(ti) = patch.dom.get_by_ref(top) else { continue };
+            let Some(ti) = patch.dom.get_by_ref(top) else {
+                continue;
+            };
             if !crate::doc::is_service(&ti.name) {
                 return Err(format!("DataModelInstances.{} is not a service", ti.name));
             }
             let target = service(doc, &ti.name);
-            merge_cloned(&patch.dom, &patch.bytecode, top, doc, target, &mut installed.modules);
+            merge_cloned(
+                &patch.dom,
+                &patch.bytecode,
+                top,
+                doc,
+                target,
+                &mut installed.modules,
+            );
             if ti.name != "CorePackages" {
                 touched.push(target);
             }
@@ -545,9 +596,18 @@ fn install_cloned(doc: &mut Document, patch: &Patch) -> Result<Installed, String
     if let Some(scripts) = named(&patch.dom, patch_root, "CoreScripts") {
         if let Some(sn) = patch.dom.get_by_ref(scripts) {
             for &k in sn.children() {
-                let Some(i) = patch.dom.get_by_ref(k) else { continue };
+                let Some(i) = patch.dom.get_by_ref(k) else {
+                    continue;
+                };
                 if i.class == "LocalizationTable" {
-                    clone_subtree(&patch.dom, &patch.bytecode, k, doc, core_gui, &mut installed.modules);
+                    clone_subtree(
+                        &patch.dom,
+                        &patch.bytecode,
+                        k,
+                        doc,
+                        core_gui,
+                        &mut installed.modules,
+                    );
                 } else if let Some(b) = patch.bytecode.get(&k) {
                     installed.scripts.insert(i.name.clone(), b.clone());
                 }
@@ -568,7 +628,9 @@ fn clone_subtree(
     dst_parent: Ref,
     out_modules: &mut HashMap<Ref, Bytecode>,
 ) {
-    let Some(i) = src_dom.get_by_ref(src) else { return };
+    let Some(i) = src_dom.get_by_ref(src) else {
+        return;
+    };
     let b = InstanceBuilder::new(i.class)
         .with_name(i.name.as_str())
         .with_prop_map(i.properties.clone());
@@ -589,11 +651,17 @@ fn merge_cloned(
     dst: Ref,
     out_modules: &mut HashMap<Ref, Bytecode>,
 ) {
-    let Some(sn) = src_dom.get_by_ref(src) else { return };
+    let Some(sn) = src_dom.get_by_ref(src) else {
+        return;
+    };
     for &k in sn.children() {
-        let Some(i) = src_dom.get_by_ref(k) else { continue };
+        let Some(i) = src_dom.get_by_ref(k) else {
+            continue;
+        };
         match (i.class.as_str(), named(&doc.dom, dst, &i.name)) {
-            ("Folder", Some(existing)) => merge_cloned(src_dom, src_bc, k, doc, existing, out_modules),
+            ("Folder", Some(existing)) => {
+                merge_cloned(src_dom, src_bc, k, doc, existing, out_modules)
+            }
             _ => clone_subtree(src_dom, src_bc, k, doc, dst, out_modules),
         }
     }
@@ -602,9 +670,14 @@ fn merge_cloned(
 /// Moves `src`'s children under `dst`: a Folder whose name is already a
 /// child there stands for that child and merges into it.
 fn merge(patch: &mut WeakDom, src: Ref, doc: &mut Document, dst: Ref) {
-    let kids = patch.get_by_ref(src).map(|i| i.children().to_vec()).unwrap_or_default();
+    let kids = patch
+        .get_by_ref(src)
+        .map(|i| i.children().to_vec())
+        .unwrap_or_default();
     for k in kids {
-        let Some(i) = patch.get_by_ref(k) else { continue };
+        let Some(i) = patch.get_by_ref(k) else {
+            continue;
+        };
         match (i.class.as_str(), named(&doc.dom, dst, &i.name)) {
             ("Folder", Some(existing)) => merge(patch, k, doc, existing),
             _ => patch.transfer(k, &mut doc.dom, dst),
@@ -634,19 +707,32 @@ mod tests {
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
         let pr = dom.insert(root, InstanceBuilder::new("Folder").with_name("PatchRoot"));
-        let dmi = dom.insert(pr, InstanceBuilder::new("Folder").with_name("DataModelInstances"));
+        let dmi = dom.insert(
+            pr,
+            InstanceBuilder::new("Folder").with_name("DataModelInstances"),
+        );
         let cg = dom.insert(dmi, InstanceBuilder::new("Folder").with_name("CoreGui"));
         let rg = dom.insert(cg, InstanceBuilder::new("Folder").with_name("RobloxGui"));
         let modules = dom.insert(rg, InstanceBuilder::new("Folder").with_name("Modules"));
-        let module = |name: &str, n: u8| InstanceBuilder::new("ModuleScript").with_name(name).with_property("Source", format!("#{n}"));
+        let module = |name: &str, n: u8| {
+            InstanceBuilder::new("ModuleScript")
+                .with_name(name)
+                .with_property("Source", format!("#{n}"))
+        };
         dom.insert(modules, module("TopBar", 1));
-        let cp = dom.insert(dmi, InstanceBuilder::new("Folder").with_name("CorePackages"));
+        let cp = dom.insert(
+            dmi,
+            InstanceBuilder::new("Folder").with_name("CorePackages"),
+        );
         let pk = dom.insert(cp, InstanceBuilder::new("Folder").with_name("Packages"));
         dom.insert(pk, module("Roact", 2));
         let cs = dom.insert(pr, InstanceBuilder::new("Folder").with_name("CoreScripts"));
         dom.insert(cs, module("StarterScript", 3));
         dom.insert(cs, module("CoreScripts/ExperienceChatMain", 4));
-        dom.insert(cs, InstanceBuilder::new("LocalizationTable").with_name("CoreScriptLocalization"));
+        dom.insert(
+            cs,
+            InstanceBuilder::new("LocalizationTable").with_name("CoreScriptLocalization"),
+        );
         let tops: Vec<Ref> = dom.root().children().to_vec();
         let mut bin = Vec::new();
         rbx_binary::to_writer(&mut bin, &dom, &tops).unwrap();
@@ -662,7 +748,9 @@ mod tests {
             rest = &rest[16 + payload.len()..];
             let mut data = match c {
                 0 => payload.to_vec(),
-                _ if payload.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) => zstd::bulk::decompress(payload, len).unwrap(),
+                _ if payload.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) => {
+                    zstd::bulk::decompress(payload, len).unwrap()
+                }
                 _ => lz4_flex::block::decompress(payload, len).unwrap(),
             };
             if &name == b"PROP" && data[8..14] == *b"Source" {
@@ -697,7 +785,10 @@ mod tests {
         let root = d.dom.root_ref();
         let cg = d.find_child(root, "CoreGui").unwrap();
         let rg = crate::default_scripts::child_named(&d, cg, "RobloxGui").unwrap();
-        assert_eq!(d.class_of(rg).map(|c| c.to_string()).as_deref(), Some("ScreenGui"));
+        assert_eq!(
+            d.class_of(rg).map(|c| c.to_string()).as_deref(),
+            Some("ScreenGui")
+        );
         assert!(crate::default_scripts::child_named(&d, cg, "CoreScriptLocalization").is_some());
         let cp = d.find_child(root, "CorePackages").unwrap();
         let mut modules: Vec<(String, u8)> = installed
@@ -708,15 +799,30 @@ mod tests {
         modules.sort();
         assert_eq!(
             modules,
-            vec![("CoreGui.RobloxGui.Modules.TopBar".into(), 1), ("CorePackages.Packages.Roact".into(), 2)]
+            vec![
+                ("CoreGui.RobloxGui.Modules.TopBar".into(), 1),
+                ("CorePackages.Packages.Roact".into(), 2)
+            ]
         );
         assert!(d.dom.get_by_ref(cp).is_some());
         // The script sources are out of the tree.
         let source = rbx_dom_weak::ustr("Source");
-        assert!(installed.modules.keys().all(|r| !d.dom.get_by_ref(*r).unwrap().properties.contains_key(&source)));
-        let mut scripts: Vec<(&str, u8)> = installed.scripts.iter().map(|(k, b)| (k.as_str(), b[2])).collect();
+        assert!(installed.modules.keys().all(|r| !d
+            .dom
+            .get_by_ref(*r)
+            .unwrap()
+            .properties
+            .contains_key(&source)));
+        let mut scripts: Vec<(&str, u8)> = installed
+            .scripts
+            .iter()
+            .map(|(k, b)| (k.as_str(), b[2]))
+            .collect();
         scripts.sort();
-        assert_eq!(scripts, vec![("CoreScripts/ExperienceChatMain", 4), ("StarterScript", 3)]);
+        assert_eq!(
+            scripts,
+            vec![("CoreScripts/ExperienceChatMain", 4), ("StarterScript", 3)]
+        );
     }
 
     #[test]
@@ -730,11 +836,14 @@ mod tests {
             assert!((3..=14).contains(&b[0]), "bytecode version {}", b[0]);
         }
         assert!(installed.scripts.contains_key("StarterScript"));
-        assert!(installed.scripts.contains_key("CoreScripts/ExperienceChatMain"));
+        assert!(installed
+            .scripts
+            .contains_key("CoreScripts/ExperienceChatMain"));
         let root = d.dom.root_ref();
         let cg = d.find_child(root, "CoreGui").unwrap();
         let rg = crate::default_scripts::child_named(&d, cg, "RobloxGui").unwrap();
-        let control_frame = crate::default_scripts::child_named(&d, rg, "ControlFrame").expect("RobloxGui.ControlFrame");
+        let control_frame = crate::default_scripts::child_named(&d, rg, "ControlFrame")
+            .expect("RobloxGui.ControlFrame");
         assert!(
             crate::default_scripts::child_named(&d, control_frame, "BottomLeftControl").is_some(),
             "RobloxGui.ControlFrame.BottomLeftControl must exist for mobile StarterScript"
@@ -743,7 +852,10 @@ mod tests {
         assert!(crate::default_scripts::child_named(&d, modules, "TopBar").is_some());
         let cp = d.find_child(root, "CorePackages").unwrap();
         for name in ["Packages", "Workspace"] {
-            assert!(crate::default_scripts::child_named(&d, cp, name).is_some(), "CorePackages.{name}");
+            assert!(
+                crate::default_scripts::child_named(&d, cp, name).is_some(),
+                "CorePackages.{name}"
+            );
         }
         assert!(installed.modules.len() > 10_000);
     }
@@ -756,7 +868,10 @@ mod tests {
         let end_pos = base.len() - (16 + 9); // END\0 header (16) + "</roblox>" (9)
         let mut signed = Vec::with_capacity(base.len() + 64);
         signed.extend_from_slice(&base[..end_pos]);
-        for (tag, payload) in [(b"HASH", b"fake-hash-bytes".as_slice()), (b"SIGN", b"fake-signature-bytes".as_slice())] {
+        for (tag, payload) in [
+            (b"HASH", b"fake-hash-bytes".as_slice()),
+            (b"SIGN", b"fake-signature-bytes".as_slice()),
+        ] {
             signed.extend_from_slice(tag);
             signed.extend_from_slice(&0u32.to_le_bytes());
             signed.extend_from_slice(&(payload.len() as u32).to_le_bytes());
@@ -795,7 +910,10 @@ mod tests {
         let (i2, hit2) = install_cached(&mut d2, &path).unwrap();
         let warm_ms = t1.elapsed().as_millis();
         eprintln!("core_scripts::install_cached: cold={cold_ms}ms (hit={hit1}), warm={warm_ms}ms (hit={hit2})");
-        assert!(hit2, "second install_cached must reuse cached decoded patch");
+        assert!(
+            hit2,
+            "second install_cached must reuse cached decoded patch"
+        );
         assert_eq!(i1.modules.len(), i2.modules.len());
         assert_eq!(i1.scripts.len(), i2.scripts.len());
     }

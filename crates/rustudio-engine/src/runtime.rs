@@ -8,8 +8,8 @@
 //! coroutines; `task.wait`, `Signal:Wait` and `WaitForChild` yield the running
 //! coroutine and the scheduler here resumes it later.
 
-use std::collections::{HashMap, HashSet, VecDeque};
 use rustudio_core::time::{Duration, Instant};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use glam::Vec3;
 use mlua::thread::ThreadStatus;
@@ -24,47 +24,47 @@ use rbx_dom_weak::types::{
 use rbx_dom_weak::{ustr, InstanceBuilder};
 use rbx_reflection::{DataType, PropertyKind, PropertyTag, Scriptability};
 
-use rustudio_core::log::Level;
-use rustudio_core::doc::{self, Document};
 use crate::ltypes::*;
+use rustudio_core::doc::{self, Document};
+use rustudio_core::log::Level;
 use rustudio_core::math::Xform;
 use rustudio_core::mech;
 
-#[path = "runtime_signals.rs"]
-pub mod signal_timing;
-#[path = "actor_vm.rs"]
-pub(crate) mod actor_vm;
-#[path = "actor_snapshot.rs"]
-mod actor_snapshot;
-#[path = "actor_value.rs"]
-pub(crate) mod actor_value;
 #[path = "actor_datatype.rs"]
 mod actor_datatype;
 #[path = "actor_scheduler.rs"]
 mod actor_scheduler;
+#[path = "actor_snapshot.rs"]
+mod actor_snapshot;
+#[path = "actor_value.rs"]
+pub(crate) mod actor_value;
+#[path = "actor_vm.rs"]
+pub(crate) mod actor_vm;
+#[path = "runtime_signals.rs"]
+pub mod signal_timing;
 
-#[path = "runtime_ext.rs"]
-pub mod ext;
-#[path = "runtime_server_gui.rs"]
-pub mod server_gui;
-#[path = "stubs.rs"]
-pub mod stubs;
-#[path = "editable.rs"]
-pub mod editable;
 #[path = "domains/mod.rs"]
 pub mod domains;
-#[path = "security.rs"]
-pub mod security;
-#[path = "runtime_routes.rs"]
-mod routes;
-#[path = "sim_access.rs"]
-pub mod sim_access;
+#[path = "editable.rs"]
+pub mod editable;
+#[path = "runtime_ext.rs"]
+pub mod ext;
 #[path = "instance_handle.rs"]
 pub mod instance_handle;
 #[path = "remote_xfer.rs"]
 pub mod remote_xfer;
+#[path = "runtime_routes.rs"]
+mod routes;
+#[path = "security.rs"]
+pub mod security;
+#[path = "runtime_server_gui.rs"]
+pub mod server_gui;
+#[path = "sim_access.rs"]
+pub mod sim_access;
+#[path = "stubs.rs"]
+pub mod stubs;
 pub use remote_xfer::{
-    Xfer, XferContent, export, export_args, import, wire_tuple_bytes, wire_xfer_bytes,
+    export, export_args, import, wire_tuple_bytes, wire_xfer_bytes, Xfer, XferContent,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -804,12 +804,18 @@ impl World {
 
     /// Whether `r` is in the LocalPlayer's Character (client).
     fn in_local_character(&self, r: Ref) -> bool {
-        self.local_character().is_some_and(|c| self.d().is_ancestor(c, r))
+        self.local_character()
+            .is_some_and(|c| self.d().is_ancestor(c, r))
     }
 
     /// Queues scripts at and under `r` that now run here.
     fn queue_scripts(&mut self, r: Ref) {
-        let refs: Vec<Ref> = self.d().dom.descendants_of(r).map(|i| i.referent()).collect();
+        let refs: Vec<Ref> = self
+            .d()
+            .dom
+            .descendants_of(r)
+            .map(|i| i.referent())
+            .collect();
         self.queue_subtree_scripts(&refs);
     }
 
@@ -843,7 +849,8 @@ impl World {
         if let Some(Variant::String(src)) = self.d().prop(s, "Source") {
             self.queued_sources.insert(s, src);
         }
-        self.events.push((s, ustr(START_HOOK), Vec::new(), seq, depth));
+        self.events
+            .push((s, ustr(START_HOOK), Vec::new(), seq, depth));
     }
 }
 
@@ -893,13 +900,15 @@ enum ChildWaitTimeout {
 #[derive(Default)]
 struct BoundThreads(Vec<Thread>);
 
-
 /// Thread handle stored in `Sched`: either a standard `mlua::Thread` or a
 /// zero-allocation raw `lua_State` anchored in registry table `"rs_sched_threads"`
 /// at integer index `slot` (eliminating `exec_raw_lua` + `mlua::Thread` ref/unref churn).
 enum SchedThread {
     Handle(Thread),
-    Slot { state: *mut mlua::ffi::lua_State, slot: i32 },
+    Slot {
+        state: *mut mlua::ffi::lua_State,
+        slot: i32,
+    },
 }
 
 impl SchedThread {
@@ -962,7 +971,10 @@ struct DeferPoint {
 
 impl DeferPoint {
     fn at(w: &World) -> Self {
-        Self { after_events: w.events.len(), depth: w.defer_depth + 1 }
+        Self {
+            after_events: w.events.len(),
+            depth: w.defer_depth + 1,
+        }
     }
 }
 
@@ -1046,7 +1058,14 @@ impl Sched {
         }
     }
 
-    fn schedule(&mut self, now: f64, delay: f64, thread: Thread, args: Option<Vec<Value>>, legacy: bool) {
+    fn schedule(
+        &mut self,
+        now: f64,
+        delay: f64,
+        thread: Thread,
+        args: Option<Vec<Value>>,
+        legacy: bool,
+    ) {
         self.schedule_with_thread(now, delay, SchedThread::Handle(thread), args, legacy, None);
     }
 
@@ -1059,7 +1078,14 @@ impl Sched {
         slot: i32,
         args: Option<Vec<Value>>,
     ) {
-        self.schedule_with_thread(now, delay, SchedThread::Slot { state, slot }, args, false, None);
+        self.schedule_with_thread(
+            now,
+            delay,
+            SchedThread::Slot { state, slot },
+            args,
+            false,
+            None,
+        );
     }
 
     fn schedule_child_wait(&mut self, now: f64, thread: Thread, cw: Box<ChildWait>) {
@@ -1081,7 +1107,13 @@ impl Sched {
         // elsewhere the frame's time plus what its scripts have spent so
         // far, at most a frame, so one made after a frame's long work counts
         // from the frame after it: REE long_frame "begun after it")
-        let now = if legacy { now + self.legacy_lookahead.max(self.frame_spent().min(self.frame_dt)) } else { now };
+        let now = if legacy {
+            now + self
+                .legacy_lookahead
+                .max(self.frame_spent().min(self.frame_dt))
+        } else {
+            now
+        };
         let at = now + delay.max(minimum);
         self.next_id += 1;
         let id = self.next_id;
@@ -1113,16 +1145,24 @@ impl Sched {
         }
         self.next_id += 1;
         let id = self.next_id;
-        self.thread_states.insert(thread.to_pointer() as usize, ("deferred", id));
-        self.deferred.push_back((id, SchedThread::Handle(thread), args, point));
+        self.thread_states
+            .insert(thread.to_pointer() as usize, ("deferred", id));
+        self.deferred
+            .push_back((id, SchedThread::Handle(thread), args, point));
     }
 
     #[inline]
-    fn push_deferred_slot(&mut self, state: *mut mlua::ffi::lua_State, slot: i32, point: DeferPoint) {
+    fn push_deferred_slot(
+        &mut self,
+        state: *mut mlua::ffi::lua_State,
+        slot: i32,
+        point: DeferPoint,
+    ) {
         self.next_id += 1;
         let id = self.next_id;
         self.thread_states.insert(state as usize, ("deferred", id));
-        self.deferred.push_back((id, SchedThread::Slot { state, slot }, Vec::new(), point));
+        self.deferred
+            .push_back((id, SchedThread::Slot { state, slot }, Vec::new(), point));
     }
 
     #[inline]
@@ -1130,7 +1170,9 @@ impl Sched {
         if self.thread_states.is_empty() {
             return None;
         }
-        self.thread_states.get(&(th.to_pointer() as usize)).map(|(st, _)| *st)
+        self.thread_states
+            .get(&(th.to_pointer() as usize))
+            .map(|(st, _)| *st)
     }
 
     fn cancel_thread(&mut self, th: &Thread) -> Option<i32> {
@@ -1233,7 +1275,8 @@ impl Sched {
                 if t.scheduled_step < step
                     && wanted(t)
                     && (t.at <= now + 1e-9
-                        || wall_now.saturating_duration_since(t.wall).as_secs_f64() >= t.at - t.started)
+                        || wall_now.saturating_duration_since(t.wall).as_secs_f64()
+                            >= t.at - t.started)
                 {
                     due_ids.push(id);
                 }
@@ -1282,8 +1325,13 @@ impl Sched {
             // (a task.delay coming due on a thread that cannot run, dead or
             // raised, leaves it "delayed": REE callback_threads
             // "refused-states", "delay-wait")
-            if self.thread_states.get(&key).is_some_and(|(_, eid)| *eid == id)
-                && !(t.args.is_some() && !t.legacy && unsafe { cannot_run(key as *mut mlua::ffi::lua_State) })
+            if self
+                .thread_states
+                .get(&key)
+                .is_some_and(|(_, eid)| *eid == id)
+                && !(t.args.is_some()
+                    && !t.legacy
+                    && unsafe { cannot_run(key as *mut mlua::ffi::lua_State) })
             {
                 self.thread_states.remove(&key);
             }
@@ -1297,7 +1345,11 @@ impl Sched {
         if t.legacy {
             self.legacy_count += 1;
         } else if t.child_wait.is_none() {
-            let st = if t.args.is_some() { "delayed" } else { "waiting" };
+            let st = if t.args.is_some() {
+                "delayed"
+            } else {
+                "waiting"
+            };
             self.thread_states.insert(t.thread.ptr_usize(), (st, id));
         }
         self.timer_map.insert(id, t);
@@ -1306,7 +1358,10 @@ impl Sched {
 
     /// The deferred threads still wanted; a cancelled one's slot goes to
     /// `freed_slots_out` still taken, as `pop_ready`'s do.
-    fn drain_deferred(&mut self, freed_slots_out: &mut Vec<i32>) -> Vec<(SchedThread, Vec<Value>, DeferPoint)> {
+    fn drain_deferred(
+        &mut self,
+        freed_slots_out: &mut Vec<i32>,
+    ) -> Vec<(SchedThread, Vec<Value>, DeferPoint)> {
         if self.deferred.is_empty() {
             return Vec::new();
         }
@@ -1319,7 +1374,11 @@ impl Sched {
                 continue;
             }
             let key = th.ptr_usize();
-            if self.thread_states.get(&key).is_some_and(|(_, eid)| *eid == id) {
+            if self
+                .thread_states
+                .get(&key)
+                .is_some_and(|(_, eid)| *eid == id)
+            {
                 self.thread_states.remove(&key);
             }
             out.push((th, args, point));
@@ -1338,7 +1397,10 @@ impl Sched {
     }
 
     fn child_wait_timer_count(&self) -> usize {
-        self.timer_map.values().filter(|t| t.child_wait.is_some()).count()
+        self.timer_map
+            .values()
+            .filter(|t| t.child_wait.is_some())
+            .count()
     }
 }
 
@@ -1378,17 +1440,30 @@ fn check_remote_listener(lua: &Lua, r: Ref, name: &str) -> mlua::Result<()> {
         return Ok(());
     }
     let w = world(lua)?;
-    if w.mode != RunMode::Edit && w.d().class_of(r).is_some_and(|c| matches!(c.as_str(), "RemoteEvent" | "UnreliableRemoteEvent")) {
+    if w.mode != RunMode::Edit
+        && w.d()
+            .class_of(r)
+            .is_some_and(|c| matches!(c.as_str(), "RemoteEvent" | "UnreliableRemoteEvent"))
+    {
         match (w.side, name) {
-            (Side::Server, "OnClientEvent") => return Err(rt_err("OnClientEvent can only be used on the client")),
-            (Side::Client, "OnServerEvent") => return Err(rt_err("OnServerEvent can only be used on the server")),
+            (Side::Server, "OnClientEvent") => {
+                return Err(rt_err("OnClientEvent can only be used on the client"))
+            }
+            (Side::Client, "OnServerEvent") => {
+                return Err(rt_err("OnServerEvent can only be used on the server"))
+            }
             _ => {}
         }
     }
     Ok(())
 }
 
-fn import_event_args(lua: &Lua, vals: &mut Vec<Value>, args: &[Xfer], map: &dyn Fn(Ref) -> Option<Ref>) {
+fn import_event_args(
+    lua: &Lua,
+    vals: &mut Vec<Value>,
+    args: &[Xfer],
+    map: &dyn Fn(Ref) -> Option<Ref>,
+) {
     for a in args {
         match import(lua, a, map) {
             Ok(v @ (Value::Table(_) | Value::Buffer(_))) => {
@@ -1402,10 +1477,17 @@ fn import_event_args(lua: &Lua, vals: &mut Vec<Value>, args: &[Xfer], map: &dyn 
 
 /// A Wait or Once claims one invocation. A persistent connection claims
 /// the remaining FIFO. Import outside the World borrow in the listener's VM.
-fn flush_remote_queue(lua: &Lua, key: (Ref, rbx_dom_weak::Ustr), id: u64, once: bool) -> mlua::Result<()> {
+fn flush_remote_queue(
+    lua: &Lua,
+    key: (Ref, rbx_dom_weak::Ustr),
+    id: u64,
+    once: bool,
+) -> mlua::Result<()> {
     let pending = {
         let mut w = world(lua)?;
-        let Some(mut pending) = w.remote_queue.remove(&key) else { return Ok(()) };
+        let Some(mut pending) = w.remote_queue.remove(&key) else {
+            return Ok(());
+        };
         if once && pending.len() > 1 {
             let first = pending.pop_front().unwrap();
             w.remote_queue.insert(key, pending);
@@ -1454,8 +1536,14 @@ fn reap_dead_of(lua: &Lua, script: Ref) {
         if s.dead.is_empty() {
             return;
         }
-        let keys: Vec<_> = s.script_connections.get(&script).map_or_else(Vec::new, |k| k.keys().copied().collect());
-        keys.into_iter().filter(|key| s.purge_dead(key)).map(|key| key.0).collect()
+        let keys: Vec<_> = s
+            .script_connections
+            .get(&script)
+            .map_or_else(Vec::new, |k| k.keys().copied().collect());
+        keys.into_iter()
+            .filter(|key| s.purge_dead(key))
+            .map(|key| key.0)
+            .collect()
     };
     for r in emptied {
         prune_listener(lua, r);
@@ -1470,7 +1558,11 @@ fn reap_all_dead(lua: &Lua) {
             return;
         }
         let keys: Vec<_> = s.conns.keys().copied().collect();
-        let emptied = keys.into_iter().filter(|key| s.purge_dead(key)).map(|key| key.0).collect();
+        let emptied = keys
+            .into_iter()
+            .filter(|key| s.purge_dead(key))
+            .map(|key| key.0)
+            .collect();
         s.dead.clear();
         emptied
     };
@@ -1530,8 +1622,16 @@ impl DynSigNames {
     }
 
     /// Frees the slots not in `live`; returns them.
-    fn release_unused(&mut self, live: &rustc_hash::FxHashSet<rbx_dom_weak::Ustr>) -> rustc_hash::FxHashSet<rbx_dom_weak::Ustr> {
-        let freed: rustc_hash::FxHashSet<_> = self.text_of.keys().filter(|u| !live.contains(u)).copied().collect();
+    fn release_unused(
+        &mut self,
+        live: &rustc_hash::FxHashSet<rbx_dom_weak::Ustr>,
+    ) -> rustc_hash::FxHashSet<rbx_dom_weak::Ustr> {
+        let freed: rustc_hash::FxHashSet<_> = self
+            .text_of
+            .keys()
+            .filter(|u| !live.contains(u))
+            .copied()
+            .collect();
         for u in &freed {
             if let Some(t) = self.text_of.remove(u) {
                 self.by_text.remove(&t);
@@ -1549,7 +1649,10 @@ fn sig_key_name(lua: &Lua, name: &str) -> rbx_dom_weak::Ustr {
     if !is_dyn_sig_name(name) {
         return ustr(name);
     }
-    if lua.app_data_ref::<World>().is_some_and(|w| w.dyn_sigs.needs_sweep()) {
+    if lua
+        .app_data_ref::<World>()
+        .is_some_and(|w| w.dyn_sigs.needs_sweep())
+    {
         sweep_dyn_sig_names(lua);
     }
     match lua.app_data_mut::<World>() {
@@ -1594,9 +1697,19 @@ fn sweep_dyn_sig_names(lua: &Lua) {
         return;
     }
     let is_slot = |u: &rbx_dom_weak::Ustr| u.as_str().starts_with(DYN_SIG_MARK);
-    live.extend(s.conns.iter().filter(|(k, v)| is_slot(&k.1) && !v.is_empty()).map(|(k, _)| k.1));
+    live.extend(
+        s.conns
+            .iter()
+            .filter(|(k, v)| is_slot(&k.1) && !v.is_empty())
+            .map(|(k, _)| k.1),
+    );
     live.extend(s.retired.keys().filter(|k| is_slot(&k.1)).map(|k| k.1));
-    live.extend(s.waiters.iter().filter(|(k, v)| is_slot(&k.1) && !v.is_empty()).map(|(k, _)| k.1));
+    live.extend(
+        s.waiters
+            .iter()
+            .filter(|(k, v)| is_slot(&k.1) && !v.is_empty())
+            .map(|(k, _)| k.1),
+    );
     let freed = w.dyn_sigs.release_unused(&live);
     if freed.is_empty() {
         return;
@@ -1633,7 +1746,8 @@ struct Signals {
     conn_names: rustc_hash::FxHashMap<Ref, Vec<rbx_dom_weak::Ustr>>,
     /// Active and queued handlers by their callback's script.
     /// Destroy can stop a script without inspecting other scripts' callbacks.
-    script_connections: rustc_hash::FxHashMap<Ref, rustc_hash::FxHashMap<(Ref, rbx_dom_weak::Ustr), usize>>,
+    script_connections:
+        rustc_hash::FxHashMap<Ref, rustc_hash::FxHashMap<(Ref, rbx_dom_weak::Ustr), usize>>,
     /// Connections of a script that stopped, not yet disconnected: they read
     /// Connected and run no more. Studio drops them lazily: a Disabled
     /// script's at the next resumption point (REAP_HOOK), a destroyed or
@@ -1683,11 +1797,16 @@ impl Signals {
 
     /// O(log N) removal of a single connection by monotonic `id` (zero heap allocation).
     fn remove_conn_by_id(&mut self, key: &(Ref, rbx_dom_weak::Ustr), id: u64) -> bool {
-        let Some(arc) = self.conns.get_mut(key) else { return false };
-        let Ok(idx) = arc.binary_search_by_key(&id, |c| c.id) else { return false };
+        let Some(arc) = self.conns.get_mut(key) else {
+            return false;
+        };
+        let Ok(idx) = arc.binary_search_by_key(&id, |c| c.id) else {
+            return false;
+        };
         let list = std::sync::Arc::make_mut(arc);
         let owner = list.remove(idx).owner;
-        self.disconnect_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.disconnect_gen
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let became_empty = list.is_empty();
         if owner.is_some() {
             self.forget_connection(key, owner);
@@ -1695,12 +1814,21 @@ impl Signals {
         became_empty
     }
 
-    fn remove_connections(&mut self, key: &(Ref, rbx_dom_weak::Ustr), retired: bool, mut remove: impl FnMut(&Conn) -> bool) -> bool {
+    fn remove_connections(
+        &mut self,
+        key: &(Ref, rbx_dom_weak::Ustr),
+        retired: bool,
+        mut remove: impl FnMut(&Conn) -> bool,
+    ) -> bool {
         let list: &mut Vec<Conn> = if retired {
-            let Some((_, list)) = self.retired.get_mut(key) else { return false };
+            let Some((_, list)) = self.retired.get_mut(key) else {
+                return false;
+            };
             list
         } else {
-            let Some(arc) = self.conns.get_mut(key) else { return false };
+            let Some(arc) = self.conns.get_mut(key) else {
+                return false;
+            };
             if !arc.iter().any(&mut remove) {
                 return false;
             }
@@ -1718,7 +1846,8 @@ impl Signals {
             false
         });
         if list.len() != before {
-            self.disconnect_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.disconnect_gen
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let became_empty = before != 0 && list.is_empty();
         for owner in owners {
@@ -1730,9 +1859,16 @@ impl Signals {
     /// subsequent fire must never consume that old waiter. New waits on
     /// the same signal have IDs above the cutoff.
     fn take_waiters(&mut self, key: &(Ref, rbx_dom_weak::Ustr), seq: u64) -> Vec<(u64, Thread)> {
-        let Some(all) = self.waiters.remove(key) else { return Vec::new() };
-        let floor = self.retired.get(key).map_or(0, |&(cutoff, _)| if seq > cutoff { cutoff } else { 0 });
-        let (now, later): (Vec<_>, Vec<_>) = all.into_iter().partition(|(id, _)| floor < *id && *id <= seq);
+        let Some(all) = self.waiters.remove(key) else {
+            return Vec::new();
+        };
+        let floor = self
+            .retired
+            .get(key)
+            .map_or(0, |&(cutoff, _)| if seq > cutoff { cutoff } else { 0 });
+        let (now, later): (Vec<_>, Vec<_>) = all
+            .into_iter()
+            .partition(|(id, _)| floor < *id && *id <= seq);
         if !later.is_empty() {
             self.waiters.insert(*key, later);
         }
@@ -1743,7 +1879,9 @@ impl Signals {
     }
 
     fn drop_retired_waiters(&mut self, key: &(Ref, rbx_dom_weak::Ustr), cutoff: u64) {
-        let Some(list) = self.waiters.get_mut(key) else { return };
+        let Some(list) = self.waiters.get_mut(key) else {
+            return;
+        };
         list.retain(|(id, th)| {
             if *id > cutoff {
                 return true;
@@ -1787,16 +1925,28 @@ impl Signals {
             }
         }
         if !self.waiters.is_empty() {
-            if self.waiters.get(&(cur, k_da)).is_some_and(|v| !v.is_empty())
-                || self.waiters.get(&(cur, k_dr)).is_some_and(|v| !v.is_empty())
+            if self
+                .waiters
+                .get(&(cur, k_da))
+                .is_some_and(|v| !v.is_empty())
+                || self
+                    .waiters
+                    .get(&(cur, k_dr))
+                    .is_some_and(|v| !v.is_empty())
             {
                 return true;
             }
             if direct {
                 let k_ca = rustudio_core::ukey!("ChildAdded");
                 let k_cr = rustudio_core::ukey!("ChildRemoved");
-                if self.waiters.get(&(cur, k_ca)).is_some_and(|v| !v.is_empty())
-                    || self.waiters.get(&(cur, k_cr)).is_some_and(|v| !v.is_empty())
+                if self
+                    .waiters
+                    .get(&(cur, k_ca))
+                    .is_some_and(|v| !v.is_empty())
+                    || self
+                        .waiters
+                        .get(&(cur, k_cr))
+                        .is_some_and(|v| !v.is_empty())
                 {
                     return true;
                 }
@@ -1832,7 +1982,6 @@ fn prune_listener(lua: &Lua, r: Ref) {
         w.forget_layout_listener(r);
     }
 }
-
 
 #[derive(Default)]
 pub struct Cache {
@@ -1917,7 +2066,11 @@ fn timeout_limit(lua: &Lua) -> f64 {
     if let Some(t) = world(lua).ok().and_then(|w| w.script_timeout) {
         return t;
     }
-    let base_limit = domains::settings_host::num("Studio", "ScriptTimeoutLength", mech::SCRIPT_TIMEOUT_S as f64);
+    let base_limit = domains::settings_host::num(
+        "Studio",
+        "ScriptTimeoutLength",
+        mech::SCRIPT_TIMEOUT_S as f64,
+    );
     if base_limit > 0.0 && world(lua).is_ok_and(|w| w.mode == RunMode::Edit) {
         base_limit.max(60.0)
     } else {
@@ -1928,7 +2081,10 @@ fn timeout_limit(lua: &Lua) -> f64 {
 /// The running thread is the open resumption point's first one if none ran
 /// yet (`timeout_message`).
 fn note_first_thread(lua: &Lua) {
-    if lua.app_data_ref::<Budget>().is_some_and(|b| b.first.is_none()) {
+    if lua
+        .app_data_ref::<Budget>()
+        .is_some_and(|b| b.first.is_none())
+    {
         let cur = lua.current_thread();
         if let Some(mut b) = lua.app_data_mut::<Budget>() {
             b.first = Some((cur, b.entries));
@@ -1940,7 +2096,9 @@ fn note_first_thread(lua: &Lua) {
 /// resumption point times out at the call that takes it past the limit.
 fn game_clock_tick(lua: &Lua) -> mlua::Result<()> {
     let elapsed = {
-        let Some(mut b) = lua.app_data_mut::<Budget>() else { return Ok(()) };
+        let Some(mut b) = lua.app_data_mut::<Budget>() else {
+            return Ok(());
+        };
         b.vspent += GAME_CLOCK_CALL;
         let Some(start) = b.start else { return Ok(()) };
         (!b.timed_out).then(|| b.elapsed(start))
@@ -1977,7 +2135,9 @@ pub(crate) fn use_game_clock(lua: &Lua) {
 /// (Studio 0.747: REE timeout_points).
 fn timeout_message(lua: &Lua) -> String {
     const MSG: &str = "Script timeout: exhausted allowed execution time";
-    let (first, entries) = lua.app_data_ref::<Budget>().map_or((None, 0), |b| (b.first.clone(), b.entries));
+    let (first, entries) = lua
+        .app_data_ref::<Budget>()
+        .map_or((None, 0), |b| (b.first.clone(), b.entries));
     let cur = lua.current_thread();
     let later = first.is_some_and(|(f, at)| {
         if f.to_pointer() == cur.to_pointer() {
@@ -1992,7 +2152,11 @@ fn timeout_message(lua: &Lua) -> String {
     let mut user = (0..32)
         .map_while(|level| {
             lua.inspect_stack(level, |d| {
-                let src = d.source().short_src.map(|s| s.trim_start_matches(['=', '@']).to_string()).unwrap_or_default();
+                let src = d
+                    .source()
+                    .short_src
+                    .map(|s| s.trim_start_matches(['=', '@']).to_string())
+                    .unwrap_or_default();
                 (src, d.current_line())
             })
         })
@@ -2044,8 +2208,8 @@ impl Drop for Runtime {
 /// a large share of tight Luau loops.) Luau supports setting it from another
 /// thread; Roblox arms its script timeout the same way.
 mod interrupt_watchdog {
-    use std::sync::Mutex;
     use mlua::ffi;
+    use std::sync::Mutex;
     type Proc = unsafe extern "C-unwind" fn(*mut ffi::lua_State, std::ffi::c_int);
     #[cfg(not(target_arch = "wasm32"))]
     const WATCHDOG_MS: u64 = 100;
@@ -2093,28 +2257,28 @@ mod interrupt_watchdog {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-        let proc = unsafe { (*cb).interrupt.take() };
-        let Some(proc) = proc else { return };
-        VMS.lock().unwrap().push((cb as usize, proc as usize));
-        STARTED.call_once(|| {
-            std::thread::Builder::new()
-                .name("lua-watchdog".into())
-                .spawn(|| loop {
-                    std::thread::sleep(std::time::Duration::from_millis(WATCHDOG_MS));
-                    for &(cb, proc) in VMS.lock().unwrap().iter() {
-                        let cb = cb as *mut ffi::lua_Callbacks;
-                        // SAFETY: registered VMs are alive until unregister,
-                        // which takes this lock first.
-                        unsafe {
-                            std::ptr::write_volatile(
-                                &mut (*cb).interrupt,
-                                Some(std::mem::transmute::<usize, Proc>(proc)),
-                            )
-                        };
-                    }
-                })
-                .ok();
-        });
+            let proc = unsafe { (*cb).interrupt.take() };
+            let Some(proc) = proc else { return };
+            VMS.lock().unwrap().push((cb as usize, proc as usize));
+            STARTED.call_once(|| {
+                std::thread::Builder::new()
+                    .name("lua-watchdog".into())
+                    .spawn(|| loop {
+                        std::thread::sleep(std::time::Duration::from_millis(WATCHDOG_MS));
+                        for &(cb, proc) in VMS.lock().unwrap().iter() {
+                            let cb = cb as *mut ffi::lua_Callbacks;
+                            // SAFETY: registered VMs are alive until unregister,
+                            // which takes this lock first.
+                            unsafe {
+                                std::ptr::write_volatile(
+                                    &mut (*cb).interrupt,
+                                    Some(std::mem::transmute::<usize, Proc>(proc)),
+                                )
+                            };
+                        }
+                    })
+                    .ok();
+            });
         }
     }
 
@@ -2134,7 +2298,12 @@ mod interrupt_watchdog {
             let c = c as *mut ffi::lua_Callbacks;
             // SAFETY: registered VMs are alive until unregister, which
             // takes this lock first.
-            unsafe { std::ptr::write_volatile(&mut (*c).interrupt, Some(std::mem::transmute::<usize, Proc>(proc))) };
+            unsafe {
+                std::ptr::write_volatile(
+                    &mut (*c).interrupt,
+                    Some(std::mem::transmute::<usize, Proc>(proc)),
+                )
+            };
         }
     }
 
@@ -2194,7 +2363,10 @@ fn sched(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, Sched>> {
 /// notify. Use the same connection order and waiter index as signal delivery.
 pub(crate) fn watched_style_props(lua: &Lua, r: Ref) -> mlua::Result<Vec<String>> {
     let s = signals(lua)?;
-    Ok(s.conn_names.get(&r).into_iter().flatten()
+    Ok(s.conn_names
+        .get(&r)
+        .into_iter()
+        .flatten()
         .filter_map(|name| name.as_str().strip_prefix("StyledProp:").map(str::to_owned))
         .collect())
 }
@@ -2213,7 +2385,11 @@ impl World {
         w
     }
 
-    fn with_document(doc: Option<Document>, mode: RunMode, signal_mode: signal_timing::SignalMode) -> Self {
+    fn with_document(
+        doc: Option<Document>,
+        mode: RunMode,
+        signal_mode: signal_timing::SignalMode,
+    ) -> Self {
         World {
             actor_owner: None,
             read_view: None,
@@ -2324,7 +2500,14 @@ impl World {
             text_seen: HashMap::new(),
             viewport_seen: None,
             device_seen: None,
-            pivot_cache: std::cell::Cell::new((Ref::none(), u64::MAX, Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY })),
+            pivot_cache: std::cell::Cell::new((
+                Ref::none(),
+                u64::MAX,
+                Xform {
+                    pos: Vec3::ZERO,
+                    rot: glam::Mat3::IDENTITY,
+                },
+            )),
             abs_fast_cache: None,
             server_gui: Default::default(),
             pad_seen: None,
@@ -2381,7 +2564,9 @@ impl World {
     }
 
     pub fn d(&self) -> &Document {
-        self.doc.as_ref().or(self.read_view.as_deref())
+        self.doc
+            .as_ref()
+            .or(self.read_view.as_deref())
             .expect("play document present while Lua runs")
     }
 
@@ -2390,7 +2575,9 @@ impl World {
         // They never receive mutable access to the borrowed live DataModel.
         if self.doc.is_none() {
             if let Some(view) = &self.read_view {
-                let mut mirror = rbx_dom_weak::with_scratch_refs(|| Document::from_play_dom(view.dom.clone(), view.title.clone()));
+                let mut mirror = rbx_dom_weak::with_scratch_refs(|| {
+                    Document::from_play_dom(view.dom.clone(), view.title.clone())
+                });
                 mirror.path.clone_from(&view.path);
                 mirror.cloud.clone_from(&view.cloud);
                 self.doc = Some(mirror);
@@ -2402,10 +2589,13 @@ impl World {
     }
 
     fn vm_marks(&mut self, reader: doc::Reader, pos: &mut Option<u64>) -> doc::Marks {
-        if self.actor_owner.is_none() { return self.dm().marks_for(reader); }
+        if self.actor_owner.is_none() {
+            return self.dm().marks_for(reader);
+        }
         let d = self.d();
         let prev = pos.replace(d.journal_end());
-        prev.and_then(|p| d.marks_since(p)).map_or(doc::Marks::All, |m| doc::Marks::Some(m.to_vec()))
+        prev.and_then(|p| d.marks_since(p))
+            .map_or(doc::Marks::All, |m| doc::Marks::Some(m.to_vec()))
     }
 
     /// The top bar's height over a client's ScreenGuis
@@ -2429,11 +2619,17 @@ impl World {
 
     pub fn topbar_inset(&self, width: f32) -> LRect {
         if self.mode == RunMode::Edit {
-            return LRect { min: glam::Vec2::ZERO, max: glam::Vec2::ZERO };
+            return LRect {
+                min: glam::Vec2::ZERO,
+                max: glam::Vec2::ZERO,
+            };
         }
         // (no top bar: the band is empty unless a script set one)
         if self.gui_inset() == 0.0 {
-            return self.topbar_inset.unwrap_or(LRect { min: glam::Vec2::ZERO, max: glam::Vec2::ZERO });
+            return self.topbar_inset.unwrap_or(LRect {
+                min: glam::Vec2::ZERO,
+                max: glam::Vec2::ZERO,
+            });
         }
         self.topbar_inset.unwrap_or_else(|| {
             let f = self.input.device.flags;
@@ -2462,7 +2658,9 @@ impl World {
         }
         let d = self.d();
         // (ReplicatedFirst too: a joining client takes what is in it)
-        let was_in = old.is_some() && d.dom.get_by_ref(old).is_some() && crate::replicate::in_containers(d, old);
+        let was_in = old.is_some()
+            && d.dom.get_by_ref(old).is_some()
+            && crate::replicate::in_containers(d, old);
         let now_in = crate::replicate::in_containers(d, r);
         if was_in == now_in || (!now_in && self.rep_ranks.is_empty()) {
             return (was_in, now_in);
@@ -2534,7 +2732,9 @@ impl World {
         if !self.layout_listening.is_empty() && self.layout_listening.contains(&r) {
             return;
         }
-        let Some(class) = self.d().class_of(r) else { return };
+        let Some(class) = self.d().class_of(r) else {
+            return;
+        };
         // Direct-mapped cache for GuiBase2d (1) / UIGridStyleLayout (2) / other (0),
         // avoiding two api::is_a HashMap walks on every BindableEvent/RunService/Part Connect.
         const SLOTS: usize = 64;
@@ -2670,7 +2870,8 @@ impl World {
                 return;
             }
             if self.hold_events {
-                self.held_events.push((r, uname, args, seq, self.defer_depth));
+                self.held_events
+                    .push((r, uname, args, seq, self.defer_depth));
             } else {
                 self.events.push((r, uname, args, seq, self.defer_depth));
             }
@@ -2692,8 +2893,17 @@ impl World {
                 return;
             }
             // Studio's deferred order differs for numeric and object values.
-            if self.signal_mode == signal_timing::SignalMode::Deferred && matches!(class.as_deref(),
-                Some("IntValue" | "NumberValue" | "IntConstrainedValue" | "DoubleConstrainedValue" | "ObjectValue"))
+            if self.signal_mode == signal_timing::SignalMode::Deferred
+                && matches!(
+                    class.as_deref(),
+                    Some(
+                        "IntValue"
+                            | "NumberValue"
+                            | "IntConstrainedValue"
+                            | "DoubleConstrainedValue"
+                            | "ObjectValue"
+                    )
+                )
             {
                 self.fire(r, "Changed:Value", vec![]);
                 self.fire(r, "Changed", vec![arg]);
@@ -2710,7 +2920,8 @@ impl World {
     pub fn queue_hook(&mut self, r: Ref, after: &str, hook: &str, dt: Value) {
         let uhook = ustr(hook);
         if self.signal_mode.defers(after, &[]) {
-            self.events.push((r, uhook, vec![dt], self.conn_seq, self.defer_depth));
+            self.events
+                .push((r, uhook, vec![dt], self.conn_seq, self.defer_depth));
         } else {
             self.now.push((r, uhook, vec![dt], self.conn_seq));
         }
@@ -2743,7 +2954,10 @@ impl World {
         if self.raw_names.is_empty() {
             fallback
         } else {
-            self.raw_names.get(&r).map(|v| v.as_slice()).unwrap_or(fallback)
+            self.raw_names
+                .get(&r)
+                .map(|v| v.as_slice())
+                .unwrap_or(fallback)
         }
     }
 
@@ -2790,8 +3004,10 @@ pub fn inst_value(lua: &Lua, r: Ref) -> mlua::Result<Value> {
     if r.is_none() {
         return Ok(Value::Nil);
     }
-    if domains::assets_cloud::scene::access_blocked(lua,r){
-        return Err(rt_err("The current thread cannot access 'RealtimeMedia' (lacking capability InternalTest)"));
+    if domains::assets_cloud::scene::access_blocked(lua, r) {
+        return Err(rt_err(
+            "The current thread cannot access 'RealtimeMedia' (lacking capability InternalTest)",
+        ));
     }
     let mut c = cache(lua)?;
     let slot = c.instance_slot(r);
@@ -2818,7 +3034,11 @@ fn instance_access_denial(d: &Document, r: Ref) -> Option<&'static str> {
     }
     let inst = d.dom.get_by_ref(r)?;
     if security::is_hidden_service_class(&inst.class) {
-        return Some(if inst.class == "CoreGui" { "CoreGui" } else { "CorePackages" });
+        return Some(if inst.class == "CoreGui" {
+            "CoreGui"
+        } else {
+            "CorePackages"
+        });
     }
     let locked_key = ROBLOX_LOCKED.with(|k| *k);
     if matches!(inst.properties.get(&locked_key), Some(Variant::Bool(true))) {
@@ -2828,7 +3048,9 @@ fn instance_access_denial(d: &Document, r: Ref) -> Option<&'static str> {
     let mut cur = inst.parent();
     let mut steps = 0usize;
     while cur.is_some() && cur != root && steps < 512 {
-        let Some(p) = d.dom.get_by_ref(cur) else { break };
+        let Some(p) = d.dom.get_by_ref(cur) else {
+            break;
+        };
         if security::is_hidden_service_class(&p.class) {
             return Some("Instance");
         }
@@ -2904,7 +3126,11 @@ fn mark_ud_protected(lua: &Lua, refs: &[Ref]) {
 /// ones through `check_instance_access`.
 fn new_inst_ud(lua: &Lua, r: Ref) -> mlua::Result<AnyUserData> {
     let (class, protected) = class_for_ud(lua, r);
-    let inline = if protected { rbx_dom_weak::Ustr::default() } else { class };
+    let inline = if protected {
+        rbx_dom_weak::Ustr::default()
+    } else {
+        class
+    };
     if !class.is_empty() && !is_instance_class(class) {
         lua.create_userdata(LObj(r, inline))
     } else {
@@ -2981,7 +3207,8 @@ impl FromLua for LInst {
     unsafe fn from_stack(idx: std::ffi::c_int, lua: &mlua::state::RawLua) -> mlua::Result<Self> {
         unsafe {
             let l = lua.state();
-            let p = mlua::ffi::lua_touserdatatagged(l, idx, crate::ltypes::INST_TAG) as *const LInst;
+            let p =
+                mlua::ffi::lua_touserdatatagged(l, idx, crate::ltypes::INST_TAG) as *const LInst;
             if !p.is_null() {
                 return Ok(p.read_unaligned());
             }
@@ -3021,44 +3248,44 @@ pub fn opt_ud<T: Clone + 'static>(v: &Value) -> Option<T> {
 
 macro_rules! inst_userdata {
     ($ty:ty, $type_name:literal, $tag:expr) => {
-impl UserData for $ty {
-    fn inline_tag() -> Option<std::ffi::c_int> {
-        Some($tag)
-    }
-    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
-        f.add_meta_field("__type", $type_name);
-        // The bridge's C functions (crates/rustudio-engine/src/cmeta.rs, RE-BRIDGE.md): unnamed,
-        // shared by every Instance; the metatable is locked (lock_bridge).
-        f.add_meta_field_with("__namecall", |lua| {
-            lua.named_registry_value::<Function>("rs_inst_namecall")
-        });
-        f.add_meta_field_with("__index", |lua| {
-            lua.named_registry_value::<Function>("rs_inst_index")
-        });
-        f.add_meta_field_with("__newindex", |lua| {
-            lua.named_registry_value::<Function>("rs_inst_newindex")
-        });
-    }
-
-    // No __eq [verified: matches Roblox: an Instance's metatable has
-    // __index, __newindex, __namecall, __tostring and no __eq]. Each
-    // instance has one Lua value (`inst_value` interns it), so `==` and
-    // table.find compare identities in the VM; an __eq made every
-    // comparison of two different instances a call into Rust.
-    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
-        m.add_meta_function(MetaMethod::ToString, |lua, this: LInst| {
-            if this.1.is_empty() {
-                check_instance_access(lua, this.0)?;
+        impl UserData for $ty {
+            fn inline_tag() -> Option<std::ffi::c_int> {
+                Some($tag)
             }
-            Ok(world(lua)?
-                .d()
-                .dom
-                .get_by_ref(this.0)
-                .map(|i| i.name.clone())
-                .unwrap_or_default())
-        });
-    }
-}
+            fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+                f.add_meta_field("__type", $type_name);
+                // The bridge's C functions (crates/rustudio-engine/src/cmeta.rs, RE-BRIDGE.md): unnamed,
+                // shared by every Instance; the metatable is locked (lock_bridge).
+                f.add_meta_field_with("__namecall", |lua| {
+                    lua.named_registry_value::<Function>("rs_inst_namecall")
+                });
+                f.add_meta_field_with("__index", |lua| {
+                    lua.named_registry_value::<Function>("rs_inst_index")
+                });
+                f.add_meta_field_with("__newindex", |lua| {
+                    lua.named_registry_value::<Function>("rs_inst_newindex")
+                });
+            }
+
+            // No __eq [verified: matches Roblox: an Instance's metatable has
+            // __index, __newindex, __namecall, __tostring and no __eq]. Each
+            // instance has one Lua value (`inst_value` interns it), so `==` and
+            // table.find compare identities in the VM; an __eq made every
+            // comparison of two different instances a call into Rust.
+            fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+                m.add_meta_function(MetaMethod::ToString, |lua, this: LInst| {
+                    if this.1.is_empty() {
+                        check_instance_access(lua, this.0)?;
+                    }
+                    Ok(world(lua)?
+                        .d()
+                        .dom
+                        .get_by_ref(this.0)
+                        .map(|i| i.name.clone())
+                        .unwrap_or_default())
+                });
+            }
+        }
     };
 }
 inst_userdata!(LInst, "Instance", crate::ltypes::INST_TAG);
@@ -3085,10 +3312,11 @@ impl UserData for LConn {
                     let this = this.borrow::<LConn>()?.clone();
                     match key {
                         "Connected" | "connected" => {
-                            let conn = signals(lua)?
-                                .conns
-                                .get(&this.key)
-                                .and_then(|v| v.binary_search_by_key(&this.id, |c| c.id).ok().map(|i| v[i].once));
+                            let conn = signals(lua)?.conns.get(&this.key).and_then(|v| {
+                                v.binary_search_by_key(&this.id, |c| c.id)
+                                    .ok()
+                                    .map(|i| v[i].once)
+                            });
                             let alive = match conn {
                                 None => false,
                                 Some(false) => true,
@@ -3105,23 +3333,26 @@ impl UserData for LConn {
                         // (`disconnect` is the deprecated spelling Animate
                         // still uses.) A new function each read, as Studio's.
                         "Disconnect" | "disconnect" => {
-                            let check = crate::cmeta::cached(lua, "rs_conn_disconnect_check", |lua| {
-                                lua.create_function(|lua, this: AnyUserData| {
-                                    let this = this.borrow::<LConn>()?.clone();
-                                    let empty = {
-                                        let mut s = signals(lua)?;
-                                        let mut e = s.remove_conn_by_id(&this.key, this.id);
-                                        if !s.retired.is_empty() {
-                                            e |= s.remove_connections(&this.key, true, |c| c.id == this.id);
+                            let check =
+                                crate::cmeta::cached(lua, "rs_conn_disconnect_check", |lua| {
+                                    lua.create_function(|lua, this: AnyUserData| {
+                                        let this = this.borrow::<LConn>()?.clone();
+                                        let empty = {
+                                            let mut s = signals(lua)?;
+                                            let mut e = s.remove_conn_by_id(&this.key, this.id);
+                                            if !s.retired.is_empty() {
+                                                e |= s.remove_connections(&this.key, true, |c| {
+                                                    c.id == this.id
+                                                });
+                                            }
+                                            e
+                                        };
+                                        if empty {
+                                            prune_listener(lua, this.key.0);
                                         }
-                                        e
-                                    };
-                                    if empty {
-                                        prune_listener(lua, this.key.0);
-                                    }
-                                    Ok(true)
-                                })
-                            })?;
+                                        Ok(true)
+                                    })
+                                })?;
                             Ok(Value::Function(crate::cmeta::method(
                                 lua,
                                 key,
@@ -3130,7 +3361,9 @@ impl UserData for LConn {
                                 Some("RBXScriptConnection"),
                             )?))
                         }
-                        _ => Err(rt_err(format!("{key} is not a valid member of RBXScriptConnection"))),
+                        _ => Err(rt_err(format!(
+                            "{key} is not a valid member of RBXScriptConnection"
+                        ))),
                     }
                 })?;
                 crate::cmeta::wrap_meta(lua, inner, false, &CONN_INDEX)
@@ -3168,42 +3401,56 @@ impl UserData for LConn {
                         Ok(MultiValue::from_iter([Value::Boolean(true)]))
                     },
                 )?;
-                let fallback = crate::cmeta::simple_namecall(lua, dispatch, Some("RBXScriptConnection"))?;
-                unsafe extern "C-unwind" fn conn_namecall_fast(l: *mut mlua::ffi::lua_State) -> std::ffi::c_int {
+                let fallback =
+                    crate::cmeta::simple_namecall(lua, dispatch, Some("RBXScriptConnection"))?;
+                unsafe extern "C-unwind" fn conn_namecall_fast(
+                    l: *mut mlua::ffi::lua_State,
+                ) -> std::ffi::c_int {
                     use mlua::ffi;
                     unsafe {
                         let name = ffi::lua_namecallatom(l, std::ptr::null_mut());
                         if !name.is_null() {
                             let bytes = std::ffi::CStr::from_ptr(name).to_bytes();
                             if bytes == b"Disconnect" || bytes == b"disconnect" {
-                                let p = ffi::lua_touserdatatagged(l, 1, crate::ltypes::CONN_TAG) as *const LConn;
+                                let p = ffi::lua_touserdatatagged(l, 1, crate::ltypes::CONN_TAG)
+                                    as *const LConn;
                                 if !p.is_null() {
                                     let conn = p.read_unaligned();
-                                    let res = Lua::rs_fast_app_mut::<SLOT_SIGNALS, Signals, _>(l, |s| {
-                                        let mut e = s.remove_conn_by_id(&conn.key, conn.id);
-                                        if !s.retired.is_empty() {
-                                            e |= s.remove_connections(&conn.key, true, |c| c.id == conn.id);
-                                        }
-                                        if e {
-                                            !s.has_listener(conn.key.0)
-                                        } else {
-                                            false
-                                        }
-                                    });
+                                    let res =
+                                        Lua::rs_fast_app_mut::<SLOT_SIGNALS, Signals, _>(l, |s| {
+                                            let mut e = s.remove_conn_by_id(&conn.key, conn.id);
+                                            if !s.retired.is_empty() {
+                                                e |= s.remove_connections(&conn.key, true, |c| {
+                                                    c.id == conn.id
+                                                });
+                                            }
+                                            if e {
+                                                !s.has_listener(conn.key.0)
+                                            } else {
+                                                false
+                                            }
+                                        });
                                     if let Some(prune) = res {
                                         if prune {
-                                            let once = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
-                                                !w.has_once.is_empty()
-                                            });
+                                            let once = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(
+                                                l,
+                                                |w| !w.has_once.is_empty(),
+                                            );
                                             if once == Some(true) {
                                                 // (its `:Once` cutoffs go too)
-                                                prune_listener(Lua::get_or_init_from_ptr(l), conn.key.0);
+                                                prune_listener(
+                                                    Lua::get_or_init_from_ptr(l),
+                                                    conn.key.0,
+                                                );
                                             } else {
-                                                Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
-                                                    if w.listening.remove(&conn.key.0) {
-                                                        w.forget_layout_listener(conn.key.0);
-                                                    }
-                                                });
+                                                Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(
+                                                    l,
+                                                    |w| {
+                                                        if w.listening.remove(&conn.key.0) {
+                                                            w.forget_layout_listener(conn.key.0);
+                                                        }
+                                                    },
+                                                );
                                             }
                                         }
                                         return 0;
@@ -3220,7 +3467,13 @@ impl UserData for LConn {
                 }
                 unsafe {
                     lua.exec_raw::<Function>(fallback, |l| {
-                        mlua::ffi::lua_pushcclosurek(l, conn_namecall_fast, std::ptr::null(), 1, None);
+                        mlua::ffi::lua_pushcclosurek(
+                            l,
+                            conn_namecall_fast,
+                            std::ptr::null(),
+                            1,
+                            None,
+                        );
                     })
                 }
             })
@@ -3228,7 +3481,9 @@ impl UserData for LConn {
         f.add_meta_field_with("__newindex", |lua| {
             crate::cmeta::cached(lua, "rs_conn_newindex", |lua| {
                 let inner = lua.create_function(|_, (_, key): (Value, String)| {
-                    Err::<(), _>(rt_err(format!("{key} is not a valid member of RBXScriptConnection")))
+                    Err::<(), _>(rt_err(format!(
+                        "{key} is not a valid member of RBXScriptConnection"
+                    )))
                 })?;
                 crate::cmeta::wrap_meta(lua, inner, false, &CONN_NEWINDEX)
             })
@@ -3240,10 +3495,14 @@ impl UserData for LConn {
     }
 }
 
-const CONN_INDEX: crate::cmeta::Spec =
-    crate::cmeta::Spec { self_types: &[c"RBXScriptConnection"], key_first: false };
-const CONN_NEWINDEX: crate::cmeta::Spec =
-    crate::cmeta::Spec { self_types: &[c"RBXScriptConnection"], key_first: true };
+const CONN_INDEX: crate::cmeta::Spec = crate::cmeta::Spec {
+    self_types: &[c"RBXScriptConnection"],
+    key_first: false,
+};
+const CONN_NEWINDEX: crate::cmeta::Spec = crate::cmeta::Spec {
+    self_types: &[c"RBXScriptConnection"],
+    key_first: true,
+};
 
 // ------------------------------------------------------- class knowledge
 
@@ -3338,18 +3597,24 @@ pub(super) fn prop_hidden_from_scripts(class: &str, name: &str) -> bool {
     if (class == "Workspace" && name == "AuthorityMode")
         || (class == "Terrain" && matches!(name, "Decoration" | "GrassLength"))
         || (doc::is_a(class, "TriangleMeshPart")
-            && matches!(name, "CollisionFidelity" | "CollisionPrecision" | "FluidFidelity"))
+            && matches!(
+                name,
+                "CollisionFidelity" | "CollisionPrecision" | "FluidFidelity"
+            ))
         || security::rule(class, name).is_some_and(|r| !r.not_scriptable)
     {
         return false;
     }
     let db = doc::db();
-    let Some(c) = db.classes.get(class) else { return false };
+    let Some(c) = db.classes.get(class) else {
+        return false;
+    };
     db.superclasses_iter(c)
         .find_map(|cls| cls.properties.get(name))
         .is_some_and(|p| {
             !matches!(p.kind, PropertyKind::Alias { .. })
-                && (matches!(p.scriptability, Scriptability::None) || p.tags.contains(&PropertyTag::NotScriptable))
+                && (matches!(p.scriptability, Scriptability::None)
+                    || p.tags.contains(&PropertyTag::NotScriptable))
         })
 }
 
@@ -3365,11 +3630,16 @@ fn prop_signal_hidden(class: &str, name: &str) -> bool {
         return false;
     }
     let db = doc::db();
-    let Some(c) = db.classes.get(class) else { return false };
-    db.superclasses_iter(c).find_map(|cls| cls.properties.get(name)).is_some_and(|p| {
-        matches!(p.kind, PropertyKind::Alias { .. })
-            && (matches!(p.scriptability, Scriptability::None) || p.tags.contains(&PropertyTag::NotScriptable))
-    })
+    let Some(c) = db.classes.get(class) else {
+        return false;
+    };
+    db.superclasses_iter(c)
+        .find_map(|cls| cls.properties.get(name))
+        .is_some_and(|p| {
+            matches!(p.kind, PropertyKind::Alias { .. })
+                && (matches!(p.scriptability, Scriptability::None)
+                    || p.tags.contains(&PropertyTag::NotScriptable))
+        })
 }
 
 /// A property the reflection database hides (Scriptability::None) that game
@@ -3387,7 +3657,11 @@ fn prop_desc<'a>(class: &str, name: &'a str) -> Option<(&'a str, DataType<'stati
     // other three views and it signals under its own name (REE
     // decal_color_map).
     if name == "ColorMapContent" && doc::is_a(class, "Decal") {
-        return Some(("ColorMapContent", DataType::Value(VariantType::Content), false));
+        return Some((
+            "ColorMapContent",
+            DataType::Value(VariantType::Content),
+            false,
+        ));
     }
     // Sound.Pitch is a deprecated alias of PlaybackSpeed in Roblox, but the
     // reflection database lists it as its own property (RbxCharacterSounds sets it).
@@ -3495,7 +3769,10 @@ fn validate_prop_changed_signal(lua: &Lua, r: Ref, class: &str, p: &str) -> mlua
     if security::rule(class, p).is_some_and(|rule| !rule.not_scriptable) {
         security::index_hook(lua, r, p)?;
     }
-    if prop_signal_hidden(class, p) && security::current(lua) < security::CORE && !security::internal(lua) {
+    if prop_signal_hidden(class, p)
+        && security::current(lua) < security::CORE
+        && !security::internal(lua)
+    {
         return Err(rt_err(format!("{p} is not a scriptable property.")));
     }
     if matches!(p, "name" | "parent" | "className") {
@@ -3525,7 +3802,6 @@ fn prop_signal_canon<'a>(class: &str, p: &'a str, canon: Option<&'a str>) -> &'a
     }
     canon.unwrap_or(p)
 }
-
 
 /// Reflected property metadata for `TweenService:Create` validation.
 pub(crate) fn tween_prop_info<'a>(
@@ -3585,17 +3861,24 @@ pub fn variant_to_lua(lua: &Lua, v: &Variant, enum_name: Option<&str>) -> mlua::
             },
         })?)?,
         Variant::Enum(e) => match enum_name {
-            Some(n) => crate::ltypes::enum_value_of(lua, n, e.to_u32())?.unwrap_or(Value::Number(e.to_u32() as f64)),
+            Some(n) => crate::ltypes::enum_value_of(lua, n, e.to_u32())?
+                .unwrap_or(Value::Number(e.to_u32() as f64)),
             None => Value::Number(e.to_u32() as f64),
         },
-        Variant::EnumItem(e) => {
-            crate::ltypes::enum_value_of(lua, &e.ty, e.value)?.unwrap_or(Value::Number(e.value as f64))
-        }
+        Variant::EnumItem(e) => crate::ltypes::enum_value_of(lua, &e.ty, e.value)?
+            .unwrap_or(Value::Number(e.value as f64)),
         Variant::Ref(r) => {
             if security::hides_core_services(lua)
-                && lua.try_app_data_ref::<World>().ok().flatten().is_some_and(|w| {
-                    w.d().dom.get_by_ref(*r).is_some_and(|i| domains::services::hidden_from_game(&i.class))
-                })
+                && lua
+                    .try_app_data_ref::<World>()
+                    .ok()
+                    .flatten()
+                    .is_some_and(|w| {
+                        w.d()
+                            .dom
+                            .get_by_ref(*r)
+                            .is_some_and(|i| domains::services::hidden_from_game(&i.class))
+                    })
             {
                 return Ok(Value::Nil);
             }
@@ -3616,10 +3899,16 @@ fn bad_assign(prop: &str, expected: &str, got: &Value) -> mlua::Error {
 /// A write of the wrong type to a property whose API type is a DataType the
 /// variant layer has no type for, checked before any read-only refusal (REE
 /// property_types "Tween.TweenInfo | TweenInfo <- table ... nil").
-pub(crate) fn datatype_mismatch(class: &str, name: &str, key: &str, value: &Value) -> Option<mlua::Error> {
+pub(crate) fn datatype_mismatch(
+    class: &str,
+    name: &str,
+    key: &str,
+    value: &Value,
+) -> Option<mlua::Error> {
     let api = rustudio_core::api::get()?;
     let (cat, want) = api.lookup(class, name)?.1.value_type.as_ref()?;
-    (cat == "DataType" && crate::cmeta::type_name(value) != *want).then(|| bad_assign(key, want, value))
+    (cat == "DataType" && crate::cmeta::type_name(value) != *want)
+        .then(|| bad_assign(key, want, value))
 }
 
 /// What a number property takes from a script's write, as Roblox converts
@@ -3631,7 +3920,11 @@ pub(crate) fn prop_number(v: &Value) -> f64 {
     match v {
         Value::Number(n) => *n,
         Value::Integer(n) => *n as f64,
-        Value::String(s) => s.to_str().ok().and_then(|t| lua_number_text(t.trim())).unwrap_or(0.0),
+        Value::String(s) => s
+            .to_str()
+            .ok()
+            .and_then(|t| lua_number_text(t.trim()))
+            .unwrap_or(0.0),
         _ => 0.0,
     }
 }
@@ -3812,7 +4105,8 @@ fn lua_to_variant_for(
         VariantType::Color3 | VariantType::Color3uint8 => {
             let c = opt_ud::<LColor3>(v).ok_or_else(|| bad_assign(prop, "Color3", v))?;
             let c3 = Color3::new(c.0[0], c.0[1], c.0[2]);
-            let uint8 = ty == VariantType::Color3uint8 || matches!(existing, Some(Variant::Color3uint8(_)));
+            let uint8 =
+                ty == VariantType::Color3uint8 || matches!(existing, Some(Variant::Color3uint8(_)));
             stored_color_for(class, prop, c3, uint8)
         }
         VariantType::BrickColor => Variant::BrickColor(
@@ -3944,7 +4238,11 @@ fn lua_to_variant_for(
         }
         VariantType::Region3int16 => match crate::ltypes::datatype_to_variant(v) {
             Some(var) if var.ty() == VariantType::Region3int16 => var,
-            _ => return Err(rt_err(format!("Unable to set property {prop}, type Region3int16"))),
+            _ => {
+                return Err(rt_err(format!(
+                    "Unable to set property {prop}, type Region3int16"
+                )))
+            }
         },
         other => match crate::ltypes::datatype_to_variant(v) {
             Some(var) if var.ty() == other => var,
@@ -4011,14 +4309,22 @@ struct MethodNames {
 
 static METHOD_NAMES: std::sync::LazyLock<MethodNames> = std::sync::LazyLock::new(|| {
     let mut lua = rustc_hash::FxHashMap::<&'static str, Vec<&'static str>>::default();
-    for (m, base) in LUA_METHODS.iter().chain(ext::LUA_METHODS).chain(domains::lua_methods()) {
+    for (m, base) in LUA_METHODS
+        .iter()
+        .chain(ext::LUA_METHODS)
+        .chain(domains::lua_methods())
+    {
         lua.entry(*m).or_default().push(*base);
     }
     let mut rust = rustc_hash::FxHashMap::<&'static str, Vec<(&'static str, bool)>>::default();
     for (m, base) in METHODS.iter() {
         rust.entry(*m).or_default().push((*base, true));
     }
-    for (m, base) in ext::METHODS.iter().chain(editable::METHODS).chain(domains::methods()) {
+    for (m, base) in ext::METHODS
+        .iter()
+        .chain(editable::METHODS)
+        .chain(domains::methods())
+    {
         rust.entry(*m).or_default().push((*base, false));
     }
     MethodNames { lua, rust }
@@ -4052,12 +4358,20 @@ fn disp(class: rbx_dom_weak::Ustr, key: &str) -> Disp {
                 return Disp::Method(m, base);
             }
         }
-        if event_exists(&class, key) || ext::event_exists(&class, key) || domains::event_exists(&class, key) {
+        if event_exists(&class, key)
+            || ext::event_exists(&class, key)
+            || domains::event_exists(&class, key)
+        {
             return Disp::Event;
         }
         Disp::Other
     })();
-    CACHE.with(|c| c.borrow_mut().entry(class).or_default().insert(key.into(), d));
+    CACHE.with(|c| {
+        c.borrow_mut()
+            .entry(class)
+            .or_default()
+            .insert(key.into(), d)
+    });
     d
 }
 
@@ -4073,7 +4387,12 @@ fn method_owner(class: rbx_dom_weak::Ustr, name: &str) -> (bool, bool) {
     let bases = METHOD_NAMES.rust.get(name).map_or(&[][..], Vec::as_slice);
     let core = bases.iter().any(|(b, core)| *core && doc::is_a(&class, b));
     let extended = bases.iter().any(|(b, core)| !*core && doc::is_a(&class, b));
-    CACHE.with(|c| c.borrow_mut().entry(class).or_default().insert(name.into(), (core, extended)));
+    CACHE.with(|c| {
+        c.borrow_mut()
+            .entry(class)
+            .or_default()
+            .insert(name.into(), (core, extended))
+    });
     (core, extended)
 }
 
@@ -4081,7 +4400,11 @@ fn method_owner(class: rbx_dom_weak::Ustr, name: &str) -> (bool, bool) {
 /// `name` of `base`, else Studio's `Expected ':' not '.' calling member
 /// function X` (no position), checked before any argument.
 fn member_self(lua: &Lua, args: &MultiValue, base: &str, name: &str) -> mlua::Result<Ref> {
-    let expected = || rt_err(format!("Expected ':' not '.' calling member function {name}"));
+    let expected = || {
+        rt_err(format!(
+            "Expected ':' not '.' calling member function {name}"
+        ))
+    };
     let this = opt_inst(&arg(args, 0)).ok_or_else(expected)?;
     let class = inst_class(lua, this)?.0;
     if !doc::is_a(&class, base) {
@@ -4138,7 +4461,10 @@ fn method_fn(
     let raw = lua.create_function(move |lua, args: MultiValue| {
         crate::lua_bridge::site(lua, "call", name);
         let r = rustudio_core::bench::api_timed("call", name, || {
-            checked(lua, member_self(lua, &args, base, cache_key).and_then(|_| call_method(lua, name, args)))
+            checked(
+                lua,
+                member_self(lua, &args, base, cache_key).and_then(|_| call_method(lua, name, args)),
+            )
         });
         signal_timing::flush_immediate(lua);
         r
@@ -4192,7 +4518,11 @@ fn not_member(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Error {
         Ok(w) => {
             let full = w.full_name(r);
             if full.is_empty() {
-                w.d().dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default()
+                w.d()
+                    .dom
+                    .get_by_ref(r)
+                    .map(|i| i.name.clone())
+                    .unwrap_or_default()
             } else {
                 full
             }
@@ -4207,7 +4537,8 @@ fn not_member(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Error {
 /// Only methods are callable: properties, events, children and unknown
 /// names are `not a valid member`.
 fn namecall(lua: &Lua, name: &str, atom: i32, args: MultiValue) -> mlua::Result<MultiValue> {
-    let (this, inline_class) = opt_inst_class(&arg(&args, 0)).ok_or_else(|| rt_err("Instance expected"))?;
+    let (this, inline_class) =
+        opt_inst_class(&arg(&args, 0)).ok_or_else(|| rt_err("Instance expected"))?;
     if inline_class.is_empty() {
         if let Err(e) = check_instance_access(lua, this) {
             return checked(lua, Err(e));
@@ -4230,7 +4561,10 @@ fn namecall(lua: &Lua, name: &str, atom: i32, args: MultiValue) -> mlua::Result<
     // as they do for reads; a property is no method to call, gated or not
     // (REE capability_property_names "call DataCost error DataCost is not
     // a valid member of Folder").
-    if rt.restricted && matches!(rt.disp, Disp::Other) && prop_desc(class_u.as_str(), name).is_some() {
+    if rt.restricted
+        && matches!(rt.disp, Disp::Other)
+        && prop_desc(class_u.as_str(), name).is_some()
+    {
         return checked(lua, Err(not_member(lua, this, class_u.as_str(), name)));
     }
     if rt.restricted {
@@ -4250,7 +4584,8 @@ fn namecall(lua: &Lua, name: &str, atom: i32, args: MultiValue) -> mlua::Result<
         Disp::Method(m, _) => {
             if rt.overridable {
                 if let Some(f) = cache(lua)?.overrides.get(m).cloned() {
-                    if let Err(e) = stubs::prevalidate_method_args(lua, class_u.as_str(), m, &args) {
+                    if let Err(e) = stubs::prevalidate_method_args(lua, class_u.as_str(), m, &args)
+                    {
                         return checked(lua, Err(e));
                     }
                     return Ok(MultiValue::from_iter([Value::Function(f)]));
@@ -4258,7 +4593,10 @@ fn namecall(lua: &Lua, name: &str, atom: i32, args: MultiValue) -> mlua::Result<
             }
             crate::lua_bridge::site(lua, "call", m);
             let r = rustudio_core::bench::api_timed("call", m, || {
-                checked(lua, call_method_routed(lua, m, args, this, class_u, &rt.method))
+                checked(
+                    lua,
+                    call_method_routed(lua, m, args, this, class_u, &rt.method),
+                )
             });
             signal_timing::flush_immediate(lua);
             r
@@ -4273,7 +4611,9 @@ fn namecall(lua: &Lua, name: &str, atom: i32, args: MultiValue) -> mlua::Result<
                 None => checked(lua, Ok(MultiValue::new())),
             }
         }
-        Disp::Callback | Disp::Event => checked(lua, Err(not_member(lua, this, class_u.as_str(), name))),
+        Disp::Callback | Disp::Event => {
+            checked(lua, Err(not_member(lua, this, class_u.as_str(), name)))
+        }
         Disp::Other => {
             // A lower-case spelling calls the method of that name before
             // anything else (a child included: REE camelcase "namecall ... ok
@@ -4283,15 +4623,22 @@ fn namecall(lua: &Lua, name: &str, atom: i32, args: MultiValue) -> mlua::Result<
             if let Some(cap) = capitalized(name) {
                 match routes::route(class_u, &cap, -1).disp {
                     Disp::Method(..) | Disp::LuaMethod(..) => return namecall(lua, &cap, -1, args),
-                    Disp::Callback => return checked(lua, Err(not_member(lua, this, class_u.as_str(), name))),
+                    Disp::Callback => {
+                        return checked(lua, Err(not_member(lua, this, class_u.as_str(), name)))
+                    }
                     _ => {}
                 }
             }
-            if !matches!(name, "Name" | "name" | "ClassName" | "className" | "Parent" | "parent") {
+            if !matches!(
+                name,
+                "Name" | "name" | "ClassName" | "className" | "Parent" | "parent"
+            ) {
                 // A member only index knows (stubs, gated members): its
                 // function, or its failure (a capability refusal).
                 match index(lua, this, name) {
-                    Ok(Value::Function(f)) => return Ok(MultiValue::from_iter([Value::Function(f)])),
+                    Ok(Value::Function(f)) => {
+                        return Ok(MultiValue::from_iter([Value::Function(f)]))
+                    }
                     Err(e) => return checked(lua, Err(e)),
                     Ok(_) => {}
                 }
@@ -4326,9 +4673,11 @@ pub fn error_message(e: &mlua::Error) -> String {
 /// `error_message`, keeping cmeta's LOCATED mark for the C bridge.
 fn raw_error_message(e: &mlua::Error) -> String {
     match e {
-        mlua::Error::RuntimeError(m) => {
-            m.split("\nstack traceback:").next().unwrap_or(m).to_string()
-        }
+        mlua::Error::RuntimeError(m) => m
+            .split("\nstack traceback:")
+            .next()
+            .unwrap_or(m)
+            .to_string(),
         mlua::Error::SyntaxError { message, .. } => {
             message.lines().next().unwrap_or("").to_string()
         }
@@ -4344,7 +4693,10 @@ fn raw_error_message(e: &mlua::Error) -> String {
 fn checked1(lua: &Lua, r: mlua::Result<Value>) -> mlua::Result<(bool, Value)> {
     Ok(match r {
         Ok(v) => (true, v),
-        Err(e) => (false, Value::String(lua.create_string(raw_error_message(&e))?)),
+        Err(e) => (
+            false,
+            Value::String(lua.create_string(raw_error_message(&e))?),
+        ),
     })
 }
 
@@ -4389,9 +4741,16 @@ pub fn take_class_events(lua: &Lua, id: usize) -> mlua::Result<Vec<(bool, Value)
     if w.events.is_empty() && w.held_events.is_empty() {
         return Ok(Vec::new());
     }
-    let (added, removing) = (ustr(&format!("ClassAdded:{id}")), ustr(&format!("ClassRemoving:{id}")));
+    let (added, removing) = (
+        ustr(&format!("ClassAdded:{id}")),
+        ustr(&format!("ClassRemoving:{id}")),
+    );
     let mut out = Vec::new();
-    let World { events, held_events, .. } = &mut *w;
+    let World {
+        events,
+        held_events,
+        ..
+    } = &mut *w;
     for q in [events, held_events] {
         q.retain_mut(|(_, name, args, _, _)| {
             let is_add = *name == added;
@@ -4410,13 +4769,22 @@ pub fn take_class_events(lua: &Lua, id: usize) -> mlua::Result<Vec<(bool, Value)
 /// The events a part's touches fire (play.rs `fire_touches`, rig.rs
 /// `fire_humanoid_touched`): connecting to one is what makes Studio test the part's
 /// overlaps (its TouchTransmitter).
-pub const TOUCH_EVENTS: [&str; 4] = ["Touched", "TouchEnded", "LocalSimulationTouched", "StoppedTouching"];
+pub const TOUCH_EVENTS: [&str; 4] = [
+    "Touched",
+    "TouchEnded",
+    "LocalSimulationTouched",
+    "StoppedTouching",
+];
 
 /// The id of the newest connection on `r`'s `event` (connection ids and
 /// `World::conn_seq` count on one counter).
 pub(crate) fn newest_conn(lua: &Lua, r: Ref, event: &str) -> Option<u64> {
-    let Ok(Some(s)) = lua.try_app_data_ref::<Signals>() else { return None };
-    s.conns.get(&(r, ustr(event))).and_then(|v| v.iter().map(|c| c.id).max())
+    let Ok(Some(s)) = lua.try_app_data_ref::<Signals>() else {
+        return None;
+    };
+    s.conns
+        .get(&(r, ustr(event)))
+        .and_then(|v| v.iter().map(|c| c.id).max())
 }
 
 pub(crate) fn hears(lua: &Lua, r: Ref, event: &str) -> bool {
@@ -4435,7 +4803,9 @@ pub(crate) fn hears(lua: &Lua, r: Ref, event: &str) -> bool {
 
 /// The class watches (`class_signals`) that instance `d` is one of.
 fn class_watch_hits(w: &mut World, d: Ref) -> Vec<usize> {
-    let Some(class) = w.d().class_of(d) else { return Vec::new() };
+    let Some(class) = w.d().class_of(d) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for (i, (classes, cache)) in w.class_watches.iter_mut().enumerate() {
         let hit = *cache
@@ -4453,7 +4823,10 @@ pub(crate) fn signal(lua: &Lua, r: Ref, name: &str) -> mlua::Result<Value> {
     // RBXScriptSignal.values: two reads are `==` but not rawequal).
     // Inline tagged 16-byte userdata: zero Lua table allocs, zero heap box, zero Drop.
     let dynamic = is_dyn_sig_name(name);
-    let sig = lua.create_userdata(crate::ltypes::LInstSignal { inst: r, name: sig_key_name(lua, name) })?;
+    let sig = lua.create_userdata(crate::ltypes::LInstSignal {
+        inst: r,
+        name: sig_key_name(lua, name),
+    })?;
     if dynamic {
         // Its slot stays taken while the object lives.
         let objects = match lua.named_registry_value::<Table>(DYN_SIG_OBJECTS) {
@@ -4476,7 +4849,9 @@ pub(crate) fn signal(lua: &Lua, r: Ref, name: &str) -> mlua::Result<Value> {
 /// gates first (security.rs), for members a rule names, then `index`.
 pub(crate) fn index_entry(lua: &Lua, r: Ref, key: &str, atom: i32) -> mlua::Result<Value> {
     let (class_u, parent) = inst_class(lua, r)?;
-    if matches!(key, "CFrame" | "Position" | "Orientation" | "Rotation") && domains::world::part::bodies_kept() {
+    if matches!(key, "CFrame" | "Position" | "Orientation" | "Rotation")
+        && domains::world::part::bodies_kept()
+    {
         domains::world::part::keep_motion(&mut *world(lua)?, r);
     }
     actor_vm::check_read(lua, class_u.as_str(), key)?;
@@ -4539,7 +4914,8 @@ fn index_entry_fast(lua: &Lua, r: Ref, key: &str, atom: i32) -> (mlua::Result<Fv
             // member lookup misses): a stored non-reflected property of that
             // name still wins, as in prop_get_plain; big child lists use
             // the child index (find_named_child).
-            let stored = rbx_dom_weak::Ustr::from_existing(key).is_some_and(|k| i.properties.contains_key(&k));
+            let stored = rbx_dom_weak::Ustr::from_existing(key)
+                .is_some_and(|k| i.properties.contains_key(&k));
             if stored || i.children().len() >= CHILD_INDEX_MIN {
                 Got::Full(i.parent())
             } else {
@@ -4554,15 +4930,21 @@ fn index_entry_fast(lua: &Lua, r: Ref, key: &str, atom: i32) -> (mlua::Result<Fv
                     None => Got::Full(i.parent()),
                 }
             }
-        } else if key == "Position" && rt.core_special && rt.domains == 0 && !rt.ext
-            && !rt.restricted && doc::is_a(class_u.as_str(), "BasePart")
+        } else if key == "Position"
+            && rt.core_special
+            && rt.domains == 0
+            && !rt.ext
+            && !rt.restricted
+            && doc::is_a(class_u.as_str(), "BasePart")
         {
             thread_local!(static CFRAME_KEY: rbx_dom_weak::Ustr = ustr("CFrame"));
             let cf_key = CFRAME_KEY.with(|k| *k);
             let pos = match i.properties.get(&cf_key) {
                 Some(Variant::CFrame(cf)) => Vec3::new(cf.position.x, cf.position.y, cf.position.z),
                 _ => match w.d().prop_key(r, cf_key) {
-                    Some(Variant::CFrame(cf)) => Vec3::new(cf.position.x, cf.position.y, cf.position.z),
+                    Some(Variant::CFrame(cf)) => {
+                        Vec3::new(cf.position.x, cf.position.y, cf.position.z)
+                    }
                     _ => Vec3::ZERO,
                 },
             };
@@ -4595,7 +4977,9 @@ fn index_entry_fast(lua: &Lua, r: Ref, key: &str, atom: i32) -> (mlua::Result<Fv
                         // isn't an object property, which may yield to a
                         // child of the same name).
                         None => match script_default(w.d(), r, p.canon) {
-                            Some(v) if !matches!(v, Variant::Ref(_)) => Got::Default(v, p.enum_name, p.canon),
+                            Some(v) if !matches!(v, Variant::Ref(_)) => {
+                                Got::Default(v, p.enum_name, p.canon)
+                            }
                             _ => Got::Full(i.parent()),
                         },
                     },
@@ -4619,7 +5003,10 @@ fn index_entry_fast(lua: &Lua, r: Ref, key: &str, atom: i32) -> (mlua::Result<Fv
                     Err(e) => return (Err(e), false),
                 }
             }
-            return (index_routed(lua, r, key, class_u, parent, &rt).map(Fv::V), quiet);
+            return (
+                index_routed(lua, r, key, class_u, parent, &rt).map(Fv::V),
+                quiet,
+            );
         }
         Got::Name(name) => {
             rustudio_core::telemetry::touch(class_u.as_str(), key);
@@ -4701,7 +5088,13 @@ fn child_result(children: &[Ref]) -> Fv {
 /// the arguments are the plain types it takes; else None, and the general
 /// dispatcher runs. Answers as `call_method` would, and whether it was
 /// quiet (nothing fired).
-pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg]) -> Option<mlua::Result<(Fv, bool)>> {
+pub(crate) fn native_call(
+    lua: &Lua,
+    r: Ref,
+    name: &str,
+    atom: i32,
+    args: &[NArg],
+) -> Option<mlua::Result<(Fv, bool)>> {
     let w = world(lua).ok()?;
     let instance = w.d().dom.get_by_ref(r)?;
     let class_u = instance.class;
@@ -4711,7 +5104,9 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
     // once, without waiting; answered here without entering Lua. A missing
     // child (or a FindFirstChild a domain or gate takes) goes to Lua.
     if let Disp::LuaMethod("WaitForChild", _) = rt.disp {
-        let Some(NArg::Str(child, _)) = args.first() else { return None };
+        let Some(NArg::Str(child, _)) = args.first() else {
+            return None;
+        };
         // (a timeout is checked in Lua first: 0 or less raises even with
         // the child there)
         if rt.restricted || args.len() > 1 || !routes::find_first_child_core(class_u) {
@@ -4730,7 +5125,9 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
         rustudio_core::telemetry::touch(class_u.as_str(), name);
         return Some(Ok((Fv::Inst(found.0), found.1)));
     }
-    let Disp::Method(m, _) = rt.disp else { return None };
+    let Disp::Method(m, _) = rt.disp else {
+        return None;
+    };
     if rt.restricted || rt.overridable || rt.method.domains != 0 {
         return None;
     }
@@ -4747,7 +5144,11 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
                 .children()
                 .iter()
                 .copied()
-                .filter(|c| d.dom.get_by_ref(*c).is_none_or(|i| !security::is_hidden_service_class(&i.class)))
+                .filter(|c| {
+                    d.dom
+                        .get_by_ref(*c)
+                        .is_none_or(|i| !security::is_hidden_service_class(&i.class))
+                })
                 .collect();
             child_result(&kids)
         } else {
@@ -4768,10 +5169,15 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
         let d = w.d();
         match (m, args) {
             ("GetPlayers", []) => {
-                let mut players = instance.children().iter().copied()
+                let mut players = instance
+                    .children()
+                    .iter()
+                    .copied()
                     .filter(|r| d.class_of(*r).is_some_and(|class| class == "Player"));
                 let value = match (players.next(), players.next()) {
-                    (Some(first), Some(second)) => Fv::Insts([first, second].into_iter().chain(players).collect()),
+                    (Some(first), Some(second)) => {
+                        Fv::Insts([first, second].into_iter().chain(players).collect())
+                    }
                     (Some(player), None) => Fv::OneChild(player),
                     _ => Fv::NoChildren,
                 };
@@ -4795,14 +5201,14 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
             let hide_core = is_root && security::hides_core_services(lua);
             let child = instance.children().iter().copied().find(|c| {
                 w.d().dom.get_by_ref(*c).is_some_and(|i| {
-                    i.name == child_name && !(hide_core && security::is_hidden_service_class(&i.class))
+                    i.name == child_name
+                        && !(hide_core && security::is_hidden_service_class(&i.class))
                 })
             });
             // (`game:FindFirstChild("Run Service")`, a service by its
             // Roblox name: find_named_child's alias, the slow way)
-            let aliased = child.is_none()
-                && mech::service_class_for_name(child_name).is_some()
-                && is_root;
+            let aliased =
+                child.is_none() && mech::service_class_for_name(child_name).is_some() && is_root;
             if !aliased {
                 rustudio_core::telemetry::touch(class, name);
                 return Some(Ok((Fv::Inst(child.unwrap_or_else(Ref::none)), true)));
@@ -4811,7 +5217,8 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
     }
     if m == "GetAttribute" && rt.method.core {
         let name = str1()?;
-        static ATTRS: std::sync::LazyLock<rbx_dom_weak::Ustr> = std::sync::LazyLock::new(|| ustr("Attributes"));
+        static ATTRS: std::sync::LazyLock<rbx_dom_weak::Ustr> =
+            std::sync::LazyLock::new(|| ustr("Attributes"));
         let value = match instance.properties.get(&*ATTRS) {
             Some(Variant::Attributes(attributes)) => attributes.get(name),
             _ => None,
@@ -4844,8 +5251,13 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
     }
     let out = match m {
         "IsA" => {
-            let Some(NArg::Str(base, atom)) = args.first() else { return None };
-            Ok((Fv::V(Value::Boolean(routes::is_a(class_u, base, *atom))), true))
+            let Some(NArg::Str(base, atom)) = args.first() else {
+                return None;
+            };
+            Ok((
+                Fv::V(Value::Boolean(routes::is_a(class_u, base, *atom))),
+                true,
+            ))
         }
         "FindFirstChild" => {
             let n = str1()?;
@@ -4863,23 +5275,23 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
         }
         "FindFirstChildOfClass" => {
             let c = str1()?;
-            find_child(lua, r, |i| i.class == c, false).map(|f| (Fv::Inst(f.unwrap_or_else(Ref::none)), true))
+            find_child(lua, r, |i| i.class == c, false)
+                .map(|f| (Fv::Inst(f.unwrap_or_else(Ref::none)), true))
         }
         "FindFirstAncestorOfClass" => {
             let c = str1()?;
-            find_ancestor(lua, r, |i| i.class == c).map(|f| (Fv::Inst(f.unwrap_or_else(Ref::none)), true))
+            find_ancestor(lua, r, |i| i.class == c)
+                .map(|f| (Fv::Inst(f.unwrap_or_else(Ref::none)), true))
         }
-        "IsDescendantOf" => {
-            match args.first() {
-                None => return None,
-                Some(NArg::Nil) => Ok((Fv::V(Value::Boolean(true)), true)),
-                Some(NArg::Inst(o)) => {
-                    let w = world(lua).ok()?;
-                    Ok((Fv::V(Value::Boolean(w.d().is_ancestor(*o, r))), true))
-                }
-                _ => return None,
+        "IsDescendantOf" => match args.first() {
+            None => return None,
+            Some(NArg::Nil) => Ok((Fv::V(Value::Boolean(true)), true)),
+            Some(NArg::Inst(o)) => {
+                let w = world(lua).ok()?;
+                Ok((Fv::V(Value::Boolean(w.d().is_ancestor(*o, r))), true))
             }
-        }
+            _ => return None,
+        },
         "GetService" | "FindService" => {
             let c = str1()?;
             let c = c.split('\0').next().unwrap_or(c);
@@ -4894,7 +5306,8 @@ pub(crate) fn native_call(lua: &Lua, r: Ref, name: &str, atom: i32, args: &[NArg
                 });
                 match existing {
                     Some(f) if !service_studio_only(lua, c) => Ok((Fv::Inst(f), true)),
-                    _ => get_service(lua, c, m == "GetService").map(|f| (Fv::Inst(f.unwrap_or_else(Ref::none)), false)),
+                    _ => get_service(lua, c, m == "GetService")
+                        .map(|f| (Fv::Inst(f.unwrap_or_else(Ref::none)), false)),
                 }
             }
         }
@@ -4988,7 +5401,10 @@ fn brightness_write(lua: &Lua, r: Ref, atom: i32, value: f32) -> Option<mlua::Re
     if instance.properties.get(&info.canon) == Some(&value) {
         return Some(Ok(no_dispatch));
     }
-    let quiet = no_dispatch && !w.listening.contains(&r) && !w.item_changed && !rustudio_core::telemetry::on();
+    let quiet = no_dispatch
+        && !w.listening.contains(&r)
+        && !w.item_changed
+        && !rustudio_core::telemetry::on();
     Some(store_prop_in_world(lua, w, r, info.canon, value, true).map(|_| quiet))
 }
 
@@ -5010,7 +5426,9 @@ pub(crate) enum FastVal<'a> {
 pub fn joint_pose_property(class: &str, name: &str) -> bool {
     match name {
         "Anchored" => doc::is_a(class, "BasePart"),
-        "C0" | "C1" | "Enabled" | "Part0" | "Part1" => domains::world::part::poses_immediately(class),
+        "C0" | "C1" | "Enabled" | "Part0" | "Part1" => {
+            domains::world::part::poses_immediately(class)
+        }
         "Attachment0" | "Attachment1" => matches!(class, "RigidConstraint" | "AnimationConstraint"),
         _ => false,
     }
@@ -5044,7 +5462,13 @@ fn camera_zoom_opposite(class: &str, property: &str) -> Option<&'static str> {
 /// looking the World up again; an unchanged value is not stored again
 /// (it fires nothing either way). Some(quiet): done (quiet: nothing can
 /// have been fired); None: take the full path.
-pub(crate) fn typed_write(lua: &Lua, r: Ref, key: &str, atom: i32, val: FastVal<'_>) -> Option<mlua::Result<bool>> {
+pub(crate) fn typed_write(
+    lua: &Lua,
+    r: Ref,
+    key: &str,
+    atom: i32,
+    val: FastVal<'_>,
+) -> Option<mlua::Result<bool>> {
     if domains::route_check_on() {
         return None;
     }
@@ -5091,7 +5515,8 @@ pub(crate) fn typed_write(lua: &Lua, r: Ref, key: &str, atom: i32, val: FastVal<
         {
             return None;
         }
-        static CFRAME: std::sync::LazyLock<rbx_dom_weak::Ustr> = std::sync::LazyLock::new(|| ustr("CFrame"));
+        static CFRAME: std::sync::LazyLock<rbx_dom_weak::Ustr> =
+            std::sync::LazyLock::new(|| ustr("CFrame"));
         let rot = match w.d().prop_key(r, *CFRAME) {
             Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf).rot,
             _ => glam::Mat3::IDENTITY,
@@ -5106,7 +5531,10 @@ pub(crate) fn typed_write(lua: &Lua, r: Ref, key: &str, atom: i32, val: FastVal<
     }
     let canon = info.canon.as_str();
     // (A plugin writing Source asks the store first: newindex_entry.)
-    if key == "FontSize" || canon == "Disabled" || canon == "Source" || (canon == "Health" && class == "Humanoid")
+    if key == "FontSize"
+        || canon == "Disabled"
+        || canon == "Source"
+        || (canon == "Health" && class == "Humanoid")
         || (class == "ScreenGui" && matches!(canon, "IgnoreGuiInset" | "ScreenInsets"))
         || camera_zoom_opposite(class, canon).is_some()
     {
@@ -5116,7 +5544,8 @@ pub(crate) fn typed_write(lua: &Lua, r: Ref, key: &str, atom: i32, val: FastVal<
     // The same text again: nothing to convert or store (React-lua writes
     // every prop of an element it updates).
     if let (VariantType::String, FastVal::Str(b)) = (ty, val) {
-        if matches!(instance.properties.get(&info.canon), Some(Variant::String(s)) if s.as_bytes() == b) {
+        if matches!(instance.properties.get(&info.canon), Some(Variant::String(s)) if s.as_bytes() == b)
+        {
             rustudio_core::telemetry::touch(class, key);
             if !info.acts {
                 crate::lua_bridge::plain_write(lua, class, canon);
@@ -5138,12 +5567,17 @@ pub(crate) fn typed_write(lua: &Lua, r: Ref, key: &str, atom: i32, val: FastVal<
                 if !v.x.is_finite() || !v.y.is_finite() || !v.z.is_finite() {
                     return Some(Ok(w.now.is_empty()));
                 }
-                Variant::Vector3(rustudio_core::math::rv3(mech::clamp_part_size(v, class == "TrussPart")))
+                Variant::Vector3(rustudio_core::math::rv3(mech::clamp_part_size(
+                    v,
+                    class == "TrussPart",
+                )))
             } else {
                 Variant::Vector3(Vector3::new(v.x, v.y, v.z))
             }
         }
-        (VariantType::CFrame, FastVal::CFrame(x)) => Variant::CFrame(stored_cframe_for(class, canon, x).to_cframe()),
+        (VariantType::CFrame, FastVal::CFrame(x)) => {
+            Variant::CFrame(stored_cframe_for(class, canon, x).to_cframe())
+        }
         (VariantType::Vector2, FastVal::Vec2(v)) => Variant::Vector2(Vector2::new(v.x, v.y)),
         (VariantType::Color3 | VariantType::Color3uint8, FastVal::Color3(c)) => {
             // (As lua_to_variant: a property stored as Color3uint8 stays
@@ -5157,9 +5591,10 @@ pub(crate) fn typed_write(lua: &Lua, r: Ref, key: &str, atom: i32, val: FastVal<
             stored_color_for(class, canon, c3, uint8)
         }
         (VariantType::UDim, FastVal::UDim(x)) => Variant::UDim(UDim::new(x.scale, x.offset)),
-        (VariantType::UDim2, FastVal::UDim2(x)) => {
-            Variant::UDim2(UDim2::new(UDim::new(x.x.scale, x.x.offset), UDim::new(x.y.scale, x.y.offset)))
-        }
+        (VariantType::UDim2, FastVal::UDim2(x)) => Variant::UDim2(UDim2::new(
+            UDim::new(x.x.scale, x.x.offset),
+            UDim::new(x.y.scale, x.y.offset),
+        )),
         // (As lua_to_variant: up to the first NUL, byte for byte.)
         (VariantType::String, FastVal::Str(b)) => property_text(b),
         _ => return None,
@@ -5170,7 +5605,8 @@ pub(crate) fn typed_write(lua: &Lua, r: Ref, key: &str, atom: i32, val: FastVal<
     }
     let no_dispatch = w.now.is_empty();
     if instance.properties.get(&info.canon) == Some(&value)
-        || (matches!(value, Variant::CFrame(_)) && w.d().prop_key(r, info.canon).as_ref() == Some(&value))
+        || (matches!(value, Variant::CFrame(_))
+            && w.d().prop_key(r, info.canon).as_ref() == Some(&value))
     {
         return Some(Ok(no_dispatch));
     }
@@ -5183,14 +5619,20 @@ pub(crate) fn typed_write(lua: &Lua, r: Ref, key: &str, atom: i32, val: FastVal<
     } else {
         None
     };
-    let quiet = no_dispatch && !w.listening.contains(&r) && !w.item_changed && !rustudio_core::telemetry::on();
+    let quiet = no_dispatch
+        && !w.listening.contains(&r)
+        && !w.item_changed
+        && !rustudio_core::telemetry::on();
     // Nothing to fire or record for the change history: the value goes
     // into its slot in place (store_prop_in_world's changed path with no
     // listener, outside Edit; ScreenGui's twinned inset properties excepted).
     let mut w = w;
-    if quiet && w.mode != RunMode::Edit && class_u != "ScreenGui"
+    if quiet
+        && w.mode != RunMode::Edit
+        && class_u != "ScreenGui"
         && canon != "CanvasPosition"
-        && !joint_pose_property(class, canon) && store_in_place(&mut w, r, info.canon, &value)
+        && !joint_pose_property(class, canon)
+        && store_in_place(&mut w, r, info.canon, &value)
     {
         crate::spatial_grid::on_prop_written(lua, w.d(), r, canon);
         if carry.is_some() {
@@ -5218,14 +5660,25 @@ pub(crate) fn typed_write_direct(
     atom: i32,
     val: FastVal<'_>,
 ) -> bool {
-    if !w.now.is_empty() || w.mode == RunMode::Edit || w.item_changed || (w.side == Side::Server && w.has_peer) {
+    if !w.now.is_empty()
+        || w.mode == RunMode::Edit
+        || w.item_changed
+        || (w.side == Side::Server && w.has_peer)
+    {
         return false;
     }
     let route = routes::route(class_u, key, atom);
     let Some(info) = route.set else { return false };
     if matches!(
         info.canon.as_str(),
-        "CFrame" | "Size" | "Anchored" | "CanCollide" | "CanTouch" | "Massless" | "RootPriority" | "Name"
+        "CFrame"
+            | "Size"
+            | "Anchored"
+            | "CanCollide"
+            | "CanTouch"
+            | "Massless"
+            | "RootPriority"
+            | "Name"
     ) && doc::is_a(class_u.as_str(), "BasePart")
     {
         return false;
@@ -5263,14 +5716,17 @@ pub(crate) fn typed_write_direct(
         {
             return false;
         }
-        static CFRAME: std::sync::LazyLock<rbx_dom_weak::Ustr> = std::sync::LazyLock::new(|| ustr("CFrame"));
+        static CFRAME: std::sync::LazyLock<rbx_dom_weak::Ustr> =
+            std::sync::LazyLock::new(|| ustr("CFrame"));
         let cf_key = *CFRAME;
         let rot = match w.d().prop_key(r, cf_key) {
             Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf).rot,
             _ => glam::Mat3::IDENTITY,
         };
         let value = Variant::CFrame(Xform { pos: v, rot }.to_cframe());
-        let Some(inst) = w.d().dom.get_by_ref(r) else { return false };
+        let Some(inst) = w.d().dom.get_by_ref(r) else {
+            return false;
+        };
         if inst.properties.get(&cf_key) == Some(&value) {
             return true;
         }
@@ -5288,17 +5744,22 @@ pub(crate) fn typed_write_direct(
         return false;
     }
     let Some((ty, _)) = info.ty else { return false };
-    let Some(inst) = w.d().dom.get_by_ref(r) else { return false };
+    let Some(inst) = w.d().dom.get_by_ref(r) else {
+        return false;
+    };
     // Fast in-place String write (reuses existing String capacity, zero heap allocation;
     // also handles first-time insert on newly created quiet GUI/Value instances).
     if let (VariantType::String, FastVal::Str(b)) = (ty, val) {
-        if matches!(inst.properties.get(&info.canon), Some(Variant::String(s)) if s.as_bytes() == b) {
+        if matches!(inst.properties.get(&info.canon), Some(Variant::String(s)) if s.as_bytes() == b)
+        {
             return true;
         }
         if w.listening.contains(&r) {
             return false;
         }
-        let Ok(text) = std::str::from_utf8(b) else { return false };
+        let Ok(text) = std::str::from_utf8(b) else {
+            return false;
+        };
         let d = w.dm();
         if let Some(i) = d.dom.get_by_ref_mut(r) {
             if let Some(Variant::String(slot)) = i.properties.get_mut(&info.canon) {
@@ -5310,11 +5771,19 @@ pub(crate) fn typed_write_direct(
             if !info.acts
                 && matches!(
                     class,
-                    "Frame" | "TextLabel" | "TextButton" | "ImageLabel" | "ImageButton"
-                        | "ScrollingFrame" | "CanvasGroup" | "Folder" | "StringValue"
+                    "Frame"
+                        | "TextLabel"
+                        | "TextButton"
+                        | "ImageLabel"
+                        | "ImageButton"
+                        | "ScrollingFrame"
+                        | "CanvasGroup"
+                        | "Folder"
+                        | "StringValue"
                 )
             {
-                i.properties.insert(info.canon, Variant::String(text.to_string()));
+                i.properties
+                    .insert(info.canon, Variant::String(text.to_string()));
                 d.mark_prop(r, info.canon);
                 return true;
             }
@@ -5335,12 +5804,17 @@ pub(crate) fn typed_write_direct(
                 if !v.x.is_finite() || !v.y.is_finite() || !v.z.is_finite() {
                     return true;
                 }
-                Variant::Vector3(rustudio_core::math::rv3(mech::clamp_part_size(v, class == "TrussPart")))
+                Variant::Vector3(rustudio_core::math::rv3(mech::clamp_part_size(
+                    v,
+                    class == "TrussPart",
+                )))
             } else {
                 Variant::Vector3(Vector3::new(v.x, v.y, v.z))
             }
         }
-        (VariantType::CFrame, FastVal::CFrame(x)) => Variant::CFrame(stored_cframe_for(class, canon, x).to_cframe()),
+        (VariantType::CFrame, FastVal::CFrame(x)) => {
+            Variant::CFrame(stored_cframe_for(class, canon, x).to_cframe())
+        }
         (VariantType::Vector2, FastVal::Vec2(v)) => Variant::Vector2(Vector2::new(v.x, v.y)),
         (VariantType::Color3 | VariantType::Color3uint8, FastVal::Color3(c)) => {
             let c3 = Color3::new(c[0], c[1], c[2]);
@@ -5352,13 +5826,15 @@ pub(crate) fn typed_write_direct(
             stored_color_for(class, canon, c3, uint8)
         }
         (VariantType::UDim, FastVal::UDim(x)) => Variant::UDim(UDim::new(x.scale, x.offset)),
-        (VariantType::UDim2, FastVal::UDim2(x)) => {
-            Variant::UDim2(UDim2::new(UDim::new(x.x.scale, x.x.offset), UDim::new(x.y.scale, x.y.offset)))
-        }
+        (VariantType::UDim2, FastVal::UDim2(x)) => Variant::UDim2(UDim2::new(
+            UDim::new(x.x.scale, x.x.offset),
+            UDim::new(x.y.scale, x.y.offset),
+        )),
         _ => return false,
     };
     if inst.properties.get(&info.canon) == Some(&value)
-        || (matches!(value, Variant::CFrame(_)) && w.d().prop_key(r, info.canon).as_ref() == Some(&value))
+        || (matches!(value, Variant::CFrame(_))
+            && w.d().prop_key(r, info.canon).as_ref() == Some(&value))
     {
         return true;
     }
@@ -5412,7 +5888,11 @@ pub(crate) fn typed_write_direct(
 /// (nothing done) when the instance has no value for it at all.
 fn store_in_place(w: &mut World, r: Ref, key: rbx_dom_weak::Ustr, value: &Variant) -> bool {
     let d = w.dm();
-    let Some(slot) = d.dom.get_by_ref_mut(r).and_then(|i| i.properties.get_mut(&key)) else {
+    let Some(slot) = d
+        .dom
+        .get_by_ref_mut(r)
+        .and_then(|i| i.properties.get_mut(&key))
+    else {
         return false;
     };
     match (slot, value) {
@@ -5425,7 +5905,9 @@ fn store_in_place(w: &mut World, r: Ref, key: rbx_dom_weak::Ustr, value: &Varian
     d.mark_prop(r, key);
     if let Some(writes) = &mut w.guest_writes {
         if let Variant::CFrame(cf) = value {
-            if key == "CFrame" { writes.poses.insert(r, Xform::from_cframe(cf)); }
+            if key == "CFrame" {
+                writes.poses.insert(r, Xform::from_cframe(cf));
+            }
         }
     }
     if !w.vf_cameras.is_empty() || key == "CurrentCamera" {
@@ -5474,18 +5956,24 @@ fn mirror_vf_camera(w: &mut World, r: Ref, name: &str) {
             Some(Variant::CFrame(cf)) => Some(cf),
             _ => None,
         });
-        let cf = cf.unwrap_or_else(|| rbx_dom_weak::types::CFrame::new(
-            rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0),
-            rbx_dom_weak::types::Matrix3::identity(),
-        ));
+        let cf = cf.unwrap_or_else(|| {
+            rbx_dom_weak::types::CFrame::new(
+                rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0),
+                rbx_dom_weak::types::Matrix3::identity(),
+            )
+        });
         let fov = match cam.and_then(|c| w.d().prop(c, "FieldOfView")) {
             Some(Variant::Float32(f)) => f,
             _ => 70.0,
         };
         let d = w.dm();
         if let Some(i) = d.dom.get_by_ref_mut(f) {
-            i.properties.insert(ustr("CameraCFrame"), Variant::CFrame(cf));
-            i.properties.insert(ustr("CameraFieldOfView"), Variant::Float32(fov.to_radians()));
+            i.properties
+                .insert(ustr("CameraCFrame"), Variant::CFrame(cf));
+            i.properties.insert(
+                ustr("CameraFieldOfView"),
+                Variant::Float32(fov.to_radians()),
+            );
         }
         d.mark_prop(f, ustr("CameraCFrame"));
         d.mark_prop(f, ustr("CameraFieldOfView"));
@@ -5516,11 +6004,15 @@ fn newindex_entry(lua: &Lua, r: Ref, key: &str, value: Value, atom: i32) -> mlua
     if key.as_bytes().first().is_some_and(u8::is_ascii_lowercase) {
         let class = class_u.as_str();
         let listed = rustudio_core::api::get().map(|a| {
-            a.lookup(class, key).is_some_and(|(_, m)| m.kind == rustudio_core::api::Kind::Property) || a.lookup(class, "ClassName").is_none()
+            a.lookup(class, key)
+                .is_some_and(|(_, m)| m.kind == rustudio_core::api::Kind::Property)
+                || a.lookup(class, "ClassName").is_none()
         });
         // (the constrained values refuse in their domain, naming the
         // instance "Value": REE constrained_values, services.rs)
-        if listed == Some(false) && !matches!(class, "IntConstrainedValue" | "DoubleConstrainedValue") {
+        if listed == Some(false)
+            && !matches!(class, "IntConstrainedValue" | "DoubleConstrainedValue")
+        {
             return Err(not_member(lua, r, class, key));
         }
     }
@@ -5537,7 +6029,14 @@ fn newindex_entry(lua: &Lua, r: Ref, key: &str, value: Value, atom: i32) -> mlua
 
 fn index(lua: &Lua, r: Ref, key: &str) -> mlua::Result<Value> {
     let (class_u, parent) = inst_class(lua, r)?;
-    index_routed(lua, r, key, class_u, parent, &routes::route(class_u, key, -1))
+    index_routed(
+        lua,
+        r,
+        key,
+        class_u,
+        parent,
+        &routes::route(class_u, key, -1),
+    )
 }
 
 fn index_routed(
@@ -5584,10 +6083,20 @@ fn index_routed(
             )));
         }
         Disp::LuaMethod(method, base) => {
-            return Ok(Value::Function(lua_method_fn(lua, method, base, ext::deprecated_name(key))?));
+            return Ok(Value::Function(lua_method_fn(
+                lua,
+                method,
+                base,
+                ext::deprecated_name(key),
+            )?));
         }
         Disp::Method(method, base) => {
-            return Ok(Value::Function(method_fn(lua, method, base, ext::deprecated_name(key))?));
+            return Ok(Value::Function(method_fn(
+                lua,
+                method,
+                base,
+                ext::deprecated_name(key),
+            )?));
         }
         Disp::Event => {
             crate::lua_bridge::event_used(lua, class, key);
@@ -5617,7 +6126,8 @@ fn index_routed(
     // real capitalised member before any stub of the deprecated name; only
     // the ones Roblox has (in the API dump): `frame.transparency` is a child
     // named "transparency" there (VFX Suite's buttons), not Transparency.
-    let api_alias = |c: &str| rustudio_core::api::get().map_or(true, |a| a.lookup(c, key).is_some());
+    let api_alias =
+        |c: &str| rustudio_core::api::get().map_or(true, |a| a.lookup(c, key).is_some());
     if let Some(cap) = capitalized(key).filter(|c| real_member(&class, c) && api_alias(&class)) {
         if event_alias_target(key).is_some() {
             // The deprecated signal has its own identity but shares listeners
@@ -5626,10 +6136,20 @@ fn index_routed(
         }
         if key == "loadAsset" && class == "InsertService" {
             if let Disp::Method(method, base) = routes::route(class_u, &cap, -1).disp {
-                return Ok(Value::Function(method_fn(lua, method, base, Some("loadAsset"))?));
+                return Ok(Value::Function(method_fn(
+                    lua,
+                    method,
+                    base,
+                    Some("loadAsset"),
+                )?));
             }
             if let Disp::LuaMethod(method, base) = routes::route(class_u, &cap, -1).disp {
-                return Ok(Value::Function(lua_method_fn(lua, method, base, Some("loadAsset"))?));
+                return Ok(Value::Function(lua_method_fn(
+                    lua,
+                    method,
+                    base,
+                    Some("loadAsset"),
+                )?));
             }
         }
         return index(lua, r, &cap);
@@ -5677,8 +6197,14 @@ fn index_routed(
 /// or a reflected property), as opposed to answering it with a stub.
 fn real_member(class: &str, name: &str) -> bool {
     let names = &*METHOD_NAMES;
-    names.lua.get(name).is_some_and(|bases| bases.iter().any(|b| doc::is_a(class, b)))
-        || names.rust.get(name).is_some_and(|bases| bases.iter().any(|(b, _)| doc::is_a(class, b)))
+    names
+        .lua
+        .get(name)
+        .is_some_and(|bases| bases.iter().any(|b| doc::is_a(class, b)))
+        || names
+            .rust
+            .get(name)
+            .is_some_and(|bases| bases.iter().any(|(b, _)| doc::is_a(class, b)))
         || event_exists(class, name)
         || ext::event_exists(class, name)
         || domains::event_exists(class, name)
@@ -5734,7 +6260,8 @@ fn attachment_frames(lua: &Lua, r: Ref) -> mlua::Result<(Xform, Xform)> {
     // A regular Attachment parented under a Bone follows the posed Bone.Transform.
     let transformed = d.class_of(r).map(|c| c.as_str()) != Some("Bone");
     let part = rustudio_core::attachment::parent(d, r, transformed).unwrap_or(Xform {
-        pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY,
+        pos: Vec3::ZERO,
+        rot: glam::Mat3::IDENTITY,
     });
     Ok((local, part))
 }
@@ -5777,7 +6304,9 @@ fn prop_get_special(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<O
             let w = world(lua)?;
             let d = w.d();
             let stored = |n: &str| {
-                d.dom.get_by_ref(r).and_then(|i| i.properties.get(&rbx_dom_weak::ustr(n)).cloned())
+                d.dom
+                    .get_by_ref(r)
+                    .and_then(|i| i.properties.get(&rbx_dom_weak::ustr(n)).cloned())
             };
             match (stored("FontFace"), stored("Font")) {
                 (Some(Variant::Font(f)), _) => crate::font_enum::enum_of_face(&f),
@@ -5788,27 +6317,40 @@ fn prop_get_special(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<O
                 },
             }
         };
-        return Ok(Some(variant_to_lua(lua, &Variant::Enum(Enum::from_u32(v)), Some("Font"))?));
+        return Ok(Some(variant_to_lua(
+            lua,
+            &Variant::Enum(Enum::from_u32(v)),
+            Some("Font"),
+        )?));
     }
     if class == "Bone" && matches!(key, "TransformedCFrame" | "TransformedWorldCFrame") {
         let d = world(lua)?;
-        let xf = if key == "TransformedCFrame" { rustudio_core::attachment::local(d.d(), r, true) }
-            else { rustudio_core::attachment::world(d.d(), r, true).unwrap_or(rustudio_core::attachment::local(d.d(), r, true)) };
+        let xf = if key == "TransformedCFrame" {
+            rustudio_core::attachment::local(d.d(), r, true)
+        } else {
+            rustudio_core::attachment::world(d.d(), r, true)
+                .unwrap_or(rustudio_core::attachment::local(d.d(), r, true))
+        };
         return Ok(Some(LCFrame(xf).into_lua(lua)?));
     }
     if doc::is_a(class, "Attachment")
         && matches!(
             key,
-            "WorldCFrame" | "WorldPosition" | "WorldOrientation" | "Position" | "Orientation"
-            | "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis"
+            "WorldCFrame"
+                | "WorldPosition"
+                | "WorldOrientation"
+                | "Position"
+                | "Orientation"
+                | "Axis"
+                | "SecondaryAxis"
+                | "WorldAxis"
+                | "WorldSecondaryAxis"
         )
     {
         let (local, part) = attachment_frames(lua, r)?;
         let worldf = compose(&part, &local);
         let v = match key {
-            "WorldCFrame" => {
-                return Ok(Some(crate::ltypes::LCFrame(worldf).into_lua(lua)?))
-            }
+            "WorldCFrame" => return Ok(Some(crate::ltypes::LCFrame(worldf).into_lua(lua)?)),
             "WorldPosition" => worldf.pos,
             "WorldOrientation" => worldf.orientation_deg(),
             "Position" => local.pos,
@@ -5924,7 +6466,9 @@ fn prop_get_special(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<O
         let color3_prop = match key {
             "BackgroundColor" => Some("BackgroundColor3"),
             "BorderColor" => Some("BorderColor3"),
-            "TextColor" if matches!(class, "TextLabel" | "TextButton" | "TextBox") => Some("TextColor3"),
+            "TextColor" if matches!(class, "TextLabel" | "TextButton" | "TextBox") => {
+                Some("TextColor3")
+            }
             _ => None,
         };
         if let Some(c3_key) = color3_prop {
@@ -5952,14 +6496,23 @@ fn prop_get_special(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<O
 /// "string=" for every Image / Texture twin of an EditableImage).
 fn script_default(d: &Document, r: Ref, canon: rbx_dom_weak::Ustr) -> Option<Variant> {
     if let Some(twin) = doc::content_twin(canon.as_str()) {
-        if let Some(Variant::Content(c)) = d.dom.get_by_ref(r).and_then(|i| i.properties.get(&rbx_dom_weak::ustr(twin))) {
+        if let Some(Variant::Content(c)) = d
+            .dom
+            .get_by_ref(r)
+            .and_then(|i| i.properties.get(&rbx_dom_weak::ustr(twin)))
+        {
             if c.as_object().is_some() {
-                return Some(Variant::ContentId(rbx_dom_weak::types::ContentId::from(String::new())));
+                return Some(Variant::ContentId(rbx_dom_weak::types::ContentId::from(
+                    String::new(),
+                )));
             }
         }
     }
     // (an unset ColorMapContent is its decal's TextureContent: decal_views)
-    if canon.as_str() == "ColorMapContent" && d.class_of(r).is_some_and(|c| is_decal_view(c.as_str(), "ColorMapContent")) {
+    if canon.as_str() == "ColorMapContent"
+        && d.class_of(r)
+            .is_some_and(|c| is_decal_view(c.as_str(), "ColorMapContent"))
+    {
         return d.prop_key(r, rbx_dom_weak::ustr("TextureContent"));
     }
     d.prop_key(r, canon)
@@ -5982,7 +6535,8 @@ fn prop_get_plain(
     // Instance.Attributes): a child of that name answers, as in Studio.
     // A game's `require(Packages.Attributes)` got nil here and its
     // whole player setup failed (2026-11-21).
-    if prop.is_some_and(|p| p.hidden) && !security::internal(lua) && !script_reads_hidden_prop(key) {
+    if prop.is_some_and(|p| p.hidden) && !security::internal(lua) && !script_reads_hidden_prop(key)
+    {
         return Ok(None);
     }
     let (enum_name, value, defaulted) = match prop {
@@ -5992,9 +6546,15 @@ fn prop_get_plain(
                 let d = w.d();
                 // (ScreenGui's IgnoreGuiInset / ScreenInsets are one value: doc.rs)
                 let derived = |i: &rbx_dom_weak::Instance| {
-                    i.class == "ScreenGui" && matches!(p.canon.as_str(), "IgnoreGuiInset" | "ScreenInsets")
+                    i.class == "ScreenGui"
+                        && matches!(p.canon.as_str(), "IgnoreGuiInset" | "ScreenInsets")
                 };
-                match d.dom.get_by_ref(r).filter(|i| !derived(i)).and_then(|i| i.properties.get(&p.canon)) {
+                match d
+                    .dom
+                    .get_by_ref(r)
+                    .filter(|i| !derived(i))
+                    .and_then(|i| i.properties.get(&p.canon))
+                {
                     Some(v) => (true, Some(v.clone())),
                     None => (false, script_default(d, r, p.canon)),
                 }
@@ -6008,7 +6568,11 @@ fn prop_get_plain(
                 .get_by_ref(r)
                 // (A name never interned is no instance's property: don't
                 // intern every child name a script indexes.)
-                .and_then(|i| i.properties.get(&rbx_dom_weak::Ustr::from_existing(key)?).cloned());
+                .and_then(|i| {
+                    i.properties
+                        .get(&rbx_dom_weak::Ustr::from_existing(key)?)
+                        .cloned()
+                });
             match v {
                 // A stored non-reflected value (the file's own data) never
                 // hides a child of that name (see `prop_hidden_from_scripts`).
@@ -6061,7 +6625,8 @@ fn prop_get_plain(
         // Known to the reflection database but with no default there: the
         // stub's typed default (false, 0, Enum.X.Default…) rather than nil.
         // (An unset object property is nil in Roblox too: not a stub.)
-        None if stubs::typed_default(class, key) => match stubs::default_value(lua, r, class, key)? {
+        None if stubs::typed_default(class, key) => match stubs::default_value(lua, r, class, key)?
+        {
             Some(v) => Ok(Some(v)),
             None => Ok(Some(Value::Nil)),
         },
@@ -6070,23 +6635,54 @@ fn prop_get_plain(
 }
 
 const INSTANCE_LOCKED_SERVICES: &[&str] = &[
-    "AnimationClipProvider", "AssetService", "CollectionService", "ContentProvider",
-    "ContextActionService", "CookiesService", "Debris", "GuidRegistryService",
-    "HeightmapImporterService", "KeyboardService", "KeyframeSequenceProvider",
-    "MemoryStoreService", "PermissionsService", "PhysicsService", "Players",
-    "ProximityPromptService", "RunService", "ScriptService", "Selection",
-    "SpawnerService", "StarterGui", "StarterPack", "Stats", "TeleportService",
-    "TestService", "TextService", "TouchInputService", "TweenService",
-    "VirtualInputManager", "Workspace",
+    "AnimationClipProvider",
+    "AssetService",
+    "CollectionService",
+    "ContentProvider",
+    "ContextActionService",
+    "CookiesService",
+    "Debris",
+    "GuidRegistryService",
+    "HeightmapImporterService",
+    "KeyboardService",
+    "KeyframeSequenceProvider",
+    "MemoryStoreService",
+    "PermissionsService",
+    "PhysicsService",
+    "Players",
+    "ProximityPromptService",
+    "RunService",
+    "ScriptService",
+    "Selection",
+    "SpawnerService",
+    "StarterGui",
+    "StarterPack",
+    "Stats",
+    "TeleportService",
+    "TestService",
+    "TextService",
+    "TouchInputService",
+    "TweenService",
+    "VirtualInputManager",
+    "Workspace",
 ];
 
 // (A TextFilterResult is destroyed as any instance, only its Parent writes
 // refuse: REE text_filter "destroy: ok nil nil", services.rs.)
 const CLASS_LOCKED_PARENTS: &[&str] = &[
-    "BubbleChatConfiguration", "ChannelTabsConfiguration", "ChatInputBarConfiguration",
-    "ChatWindowConfiguration", "ClientReplicator", "PlayerGui", "PlayerScripts",
-    "ScreenshotHud", "ServerReplicator", "StarterCharacterScripts",
-    "StarterPlayerScripts", "Terrain", "Translator",
+    "BubbleChatConfiguration",
+    "ChannelTabsConfiguration",
+    "ChatInputBarConfiguration",
+    "ChatWindowConfiguration",
+    "ClientReplicator",
+    "PlayerGui",
+    "PlayerScripts",
+    "ScreenshotHud",
+    "ServerReplicator",
+    "StarterCharacterScripts",
+    "StarterPlayerScripts",
+    "Terrain",
+    "Translator",
     "UserGameSettings",
 ];
 
@@ -6105,7 +6701,9 @@ fn is_class_parent_locked(class_str: &str, old_is_root: bool, is_internal: bool)
 /// every write to one of its services is refused, the same parent too).
 fn is_service_root(d: &Document, parent: Ref) -> bool {
     parent.is_some()
-        && (parent == d.dom.root_ref() || d.class_of(parent).is_some_and(|c| c.as_str() == "GlobalSettings"))
+        && (parent == d.dom.root_ref()
+            || d.class_of(parent)
+                .is_some_and(|c| c.as_str() == "GlobalSettings"))
 }
 thread_local! {
     /// A session's own Parent write or Destroy (Runtime::apply_parent,
@@ -6114,7 +6712,15 @@ thread_local! {
 }
 
 pub fn set_parent(lua: &Lua, r: Ref, new_parent: Ref) -> mlua::Result<()> {
-    set_parent_opts(lua, r, new_parent, true, true, domains::world::part::EnterPose::Full, false)
+    set_parent_opts(
+        lua,
+        r,
+        new_parent,
+        true,
+        true,
+        domains::world::part::EnterPose::Full,
+        false,
+    )
 }
 
 /// `destroy_detach`: Destroy taking a descendant out of its destroyed
@@ -6130,20 +6736,50 @@ fn set_parent_opts(
 ) -> mlua::Result<()> {
     // A script taking a player out of Players on a server: the player's
     // leave, then the move, then its Parent locks (REE services/players.rs).
-    if !ENGINE_MOVE.with(|f| f.get()) && domains::players_chat::player_leaving(lua, r, new_parent)? {
+    if !ENGINE_MOVE.with(|f| f.get()) && domains::players_chat::player_leaving(lua, r, new_parent)?
+    {
         let was = ENGINE_MOVE.with(|f| f.replace(true));
-        let moved = set_parent_opts(lua, r, new_parent, replicate, stop_scripts, pose, destroy_detach);
+        let moved = set_parent_opts(
+            lua,
+            r,
+            new_parent,
+            replicate,
+            stop_scripts,
+            pose,
+            destroy_detach,
+        );
         ENGINE_MOVE.with(|f| f.set(was));
         moved?;
         return domains::players_chat::player_left(lua, r);
     }
     if world(lua).is_ok_and(|mut w| w.side == Side::Client && w.players_leaving.remove(&r)) {
         world(lua)?.leaving_player = r;
-        let moved = set_parent_opts(lua, r, new_parent, replicate, stop_scripts, pose, destroy_detach);
+        let moved = set_parent_opts(
+            lua,
+            r,
+            new_parent,
+            replicate,
+            stop_scripts,
+            pose,
+            destroy_detach,
+        );
         world(lua)?.leaving_player = Ref::none();
         return moved;
     }
-    let (old, descendants, lost, snaps, enters_ws, enters_protected, stopped, gripped, ungripped, moved_sounds, tool_equip, tool_unequip) = {
+    let (
+        old,
+        descendants,
+        lost,
+        snaps,
+        enters_ws,
+        enters_protected,
+        stopped,
+        gripped,
+        ungripped,
+        moved_sounds,
+        tool_equip,
+        tool_unequip,
+    ) = {
         let mut w = world(lua)?;
         let old = w
             .d()
@@ -6168,7 +6804,13 @@ fn set_parent_opts(
         // (destroy_inst, Immediate signals) is the engine's own detach, not
         // a script's Parent write: the class lock does not stop it. A
         // handler's write during that Destroy is still a script's.
-        if !destroy_detach && is_class_parent_locked(class_str, is_service_root(w.d(), old), security::internal(lua)) {
+        if !destroy_detach
+            && is_class_parent_locked(
+                class_str,
+                is_service_root(w.d(), old),
+                security::internal(lua),
+            )
+        {
             return Err(rt_err(format!("Cannot change Parent of type {class_str}")));
         }
         // Assigning the existing parent is a no-op, including nil after
@@ -6181,7 +6823,9 @@ fn set_parent_opts(
         if old.is_some() {
             let under_lc = |d: &Document, mut cur: Ref| -> bool {
                 for _ in 0..64 {
-                    let Some(i) = d.dom.get_by_ref(cur) else { break };
+                    let Some(i) = d.dom.get_by_ref(cur) else {
+                        break;
+                    };
                     if doc::is_a(&i.class, "LayerCollector") {
                         return true;
                     }
@@ -6199,7 +6843,10 @@ fn set_parent_opts(
             if p.is_none() {
                 "NULL".into()
             } else {
-                d.dom.get_by_ref(p).map(|i| i.name.clone()).unwrap_or_else(|| "NULL".into())
+                d.dom
+                    .get_by_ref(p)
+                    .map(|i| i.name.clone())
+                    .unwrap_or_else(|| "NULL".into())
             }
         };
         let inst_locked = w.destroyed.contains(&r)
@@ -6217,12 +6864,18 @@ fn set_parent_opts(
         if new_parent.is_some() {
             if new_parent == r {
                 let full = w.full_name(r);
-                let shown = if full.is_empty() { inst_name.clone() } else { full };
+                let shown = if full.is_empty() {
+                    inst_name.clone()
+                } else {
+                    full
+                };
                 return Err(rt_err(format!("Attempt to set {shown} as its own parent")));
             }
             // The settings roots take a new parent only with RobloxScript; the label is Roblox's.
-            const ROOT_PARENT_LABELS: &[(&str, &str)] =
-                &[("UserSettings", "UserSettings parent"), ("GlobalSettings", "settings parent")];
+            const ROOT_PARENT_LABELS: &[(&str, &str)] = &[
+                ("UserSettings", "UserSettings parent"),
+                ("GlobalSettings", "settings parent"),
+            ];
             if let Some((_, label)) = ROOT_PARENT_LABELS.iter().find(|(c, _)| *c == class_str) {
                 if security::current(lua) < security::CORE && !security::internal(lua) {
                     return Err(rt_err(format!(
@@ -6238,7 +6891,9 @@ fn set_parent_opts(
                     w.full_name(new_parent)
                 )));
             }
-            if !security::internal(lua) && domains::services::settings::in_settings_tree(w.d(), new_parent) {
+            if !security::internal(lua)
+                && domains::services::settings::in_settings_tree(w.d(), new_parent)
+            {
                 // (REE tools/parity/expected/global_settings_tree.txt "add root
                 // error Not allowed to add that under settings")
                 return Err(rt_err("Not allowed to add that under settings"));
@@ -6273,10 +6928,15 @@ fn set_parent_opts(
                 && !doc::is_a(p_class, "Humanoid")
                 && !doc::is_a(p_class, "AnimationController")
             {
-                return Err(rt_err("Animator has to be placed under Humanoid or AnimationController!"));
+                return Err(rt_err(
+                    "Animator has to be placed under Humanoid or AnimationController!",
+                ));
             }
-            if class_str == "Bone" && !doc::is_a(p_class, "BasePart") && !doc::is_a(p_class, "Bone") {
-                return Err(rt_err("Bones must be parented to a BasePart or another Bone."));
+            if class_str == "Bone" && !doc::is_a(p_class, "BasePart") && !doc::is_a(p_class, "Bone")
+            {
+                return Err(rt_err(
+                    "Bones must be parented to a BasePart or another Bone.",
+                ));
             }
             if doc::is_a(class_str, "BaseWrap") && !doc::is_a(p_class, "MeshPart") {
                 return Err(rt_err("BaseWrap must be parented to a MeshPart."));
@@ -6307,7 +6967,9 @@ fn set_parent_opts(
             None
         };
         if let Some(target) = parent_denial {
-            if !matches!(pose, domains::world::part::EnterPose::Replicated) && security::hides_core_services(lua) {
+            if !matches!(pose, domains::world::part::EnterPose::Replicated)
+                && security::hides_core_services(lua)
+            {
                 return Err(rt_err(format!(
                     "The current thread cannot access '{target}' (lacking capability Plugin)"
                 )));
@@ -6315,16 +6977,33 @@ fn set_parent_opts(
         }
         let enters_protected = parent_denial.is_some();
         let was_in = w.mode == RunMode::Edit && w.d().records_change(r);
-        let in_ws = |d: &Document, p: Ref| p.is_some() && d.workspace().is_some_and(|ws| p == ws || d.is_ancestor(ws, p));
+        let in_ws = |d: &Document, p: Ref| {
+            p.is_some()
+                && d.workspace()
+                    .is_some_and(|ws| p == ws || d.is_ancestor(ws, p))
+        };
         let enters_ws = !in_ws(w.d(), old) && in_ws(w.d(), new_parent);
         let lost = primary_parts_leaving(&w, r, old, new_parent);
         let root = w.d().dom.root_ref();
 
-        if replicate && w.mode != RunMode::Edit && (w.side == Side::Client || !w.has_peer)
-            && w.d().is_ancestor(root, r) && new_parent != root && !w.d().is_ancestor(root, new_parent)
+        if replicate
+            && w.mode != RunMode::Edit
+            && (w.side == Side::Client || !w.has_peer)
+            && w.d().is_ancestor(root, r)
+            && new_parent != root
+            && !w.d().is_ancestor(root, new_parent)
         {
-            let removed: Vec<_> = w.d().dom.descendants_of(r)
-                .filter_map(|instance| crate::audio_scene::on_remove(w.d(), instance.referent(), w.input.sound_listener))
+            let removed: Vec<_> = w
+                .d()
+                .dom
+                .descendants_of(r)
+                .filter_map(|instance| {
+                    crate::audio_scene::on_remove(
+                        w.d(),
+                        instance.referent(),
+                        w.input.sound_listener,
+                    )
+                })
                 .collect();
             w.requests.removed_sounds.extend(removed);
         }
@@ -6346,9 +7025,17 @@ fn set_parent_opts(
             let is_in = w.d().records_change(r);
             if was_in || is_in {
                 let c = if is_in && !was_in {
-                    doc::Change::Enter { r, old, new: new_parent }
+                    doc::Change::Enter {
+                        r,
+                        old,
+                        new: new_parent,
+                    }
                 } else {
-                    doc::Change::Parent { r, old, new: new_parent }
+                    doc::Change::Parent {
+                        r,
+                        old,
+                        new: new_parent,
+                    }
                 };
                 w.dm().note_script_change(c);
             }
@@ -6375,7 +7062,11 @@ fn set_parent_opts(
                 }
             }
         }
-        let is_leaf = w.d().dom.get_by_ref(r).is_some_and(|i| i.children().is_empty());
+        let is_leaf = w
+            .d()
+            .dom
+            .get_by_ref(r)
+            .is_some_and(|i| i.children().is_empty());
         let descendants = if is_leaf {
             Desc::Leaf(r)
         } else {
@@ -6394,7 +7085,8 @@ fn set_parent_opts(
                     .get_by_ref(r)
                     .is_some_and(|i| i.name == "Handle" && doc::is_a(&i.class, "BasePart"))
                     && (d.class_of(old).is_some_and(|c| doc::is_a(&c, "Tool"))
-                        || d.class_of(new_parent).is_some_and(|c| doc::is_a(&c, "Tool"))));
+                        || d.class_of(new_parent)
+                            .is_some_and(|c| doc::is_a(&c, "Tool"))));
             if touches_tool {
                 w.touch_rev = w.touch_rev.wrapping_add(1);
             }
@@ -6421,9 +7113,11 @@ fn set_parent_opts(
         // A legacy Script moved from Workspace into ReplicatedStorage
         // stops. LocalScripts also stop on leaving a runnable container.
         let stopped = if stop_scripts && w.mode != RunMode::Edit && !w.started.is_empty() {
-            desc_slice.iter().copied().filter(|d| {
-                w.started.contains(d) && !w.runs_here(*d)
-            }).collect()
+            desc_slice
+                .iter()
+                .copied()
+                .filter(|d| w.started.contains(d) && !w.runs_here(*d))
+                .collect()
         } else {
             HashSet::new()
         };
@@ -6432,7 +7126,10 @@ fn set_parent_opts(
         // leaving, in Edit and in Play alike (checks/sound-clone-load).
         let moved_sounds: Vec<Ref> = {
             let d = w.d();
-            if desc_slice.iter().any(|s| d.dom.get_by_ref(*s).is_some_and(|i| i.class == "Sound")) {
+            if desc_slice
+                .iter()
+                .any(|s| d.dom.get_by_ref(*s).is_some_and(|i| i.class == "Sound"))
+            {
                 desc_slice
                     .iter()
                     .copied()
@@ -6442,18 +7139,32 @@ fn set_parent_opts(
                 Vec::new()
             }
         };
-        let gripped = if w.mode != RunMode::Edit { crate::tool_grip::gripped_tools(w.d(), r, enters_ws, old) } else { Vec::new() };
-        let mut ungripped = if w.mode != RunMode::Edit { crate::tool_grip::ungripped_welds(w.d(), r, old) } else { Vec::new() };
+        let gripped = if w.mode != RunMode::Edit {
+            crate::tool_grip::gripped_tools(w.d(), r, enters_ws, old)
+        } else {
+            Vec::new()
+        };
+        let mut ungripped = if w.mode != RunMode::Edit {
+            crate::tool_grip::ungripped_welds(w.d(), r, old)
+        } else {
+            Vec::new()
+        };
         // (a Play client's own move takes away only its own grip, and only as
         // the tool goes elsewhere in the DataModel than the Workspace (its
         // Backpack, ReplicatedStorage); a drop's grip and any of the server's
         // its server's removal takes, a tool gone to nil keeps it: REE
         // services/tools.rs `left`)
-        if w.side == Side::Client && w.has_peer && !matches!(pose, domains::world::part::EnterPose::Replicated) && !ungripped.is_empty() {
+        if w.side == Side::Client
+            && w.has_peer
+            && !matches!(pose, domains::world::part::EnterPose::Replicated)
+            && !ungripped.is_empty()
+        {
             let d = w.d();
             let elsewhere = new_parent.is_some()
                 && d.is_ancestor(d.dom.root_ref(), new_parent)
-                && !d.workspace().is_some_and(|ws| ws == new_parent || d.is_ancestor(ws, new_parent));
+                && !d
+                    .workspace()
+                    .is_some_and(|ws| ws == new_parent || d.is_ancestor(ws, new_parent));
             let own = &w.own_grips;
             ungripped.retain(|g| elsewhere && own.contains(g));
         }
@@ -6474,19 +7185,23 @@ fn set_parent_opts(
             let has_handle_ok = matches!(d.prop(r, "RequiresHandle"), Some(Variant::Bool(false)))
                 || d.dom.get_by_ref(r).is_some_and(|ti| {
                     ti.children().iter().any(|&ch| {
-                        d.dom
-                            .get_by_ref(ch)
-                            .is_some_and(|hi| hi.name == "Handle" && doc::is_a(&hi.class, "BasePart"))
+                        d.dom.get_by_ref(ch).is_some_and(|hi| {
+                            hi.name == "Handle" && doc::is_a(&hi.class, "BasePart")
+                        })
                     })
                 });
             // (a Play client's own move equips only in its own character, and
             // unequips a tool it held: one it puts in an NPC is no equip; REE
             // services/tools.rs `entered`)
-            let own_move = w.side == Side::Client && w.has_peer && !matches!(pose, domains::world::part::EnterPose::Replicated);
+            let own_move = w.side == Side::Client
+                && w.has_peer
+                && !matches!(pose, domains::world::part::EnterPose::Replicated);
             let local_character = || {
-                let lp = d.find_child(d.dom.root_ref(), "Players").and_then(|p| match d.prop(p, "LocalPlayer") {
-                    Some(Variant::Ref(lp)) => Some(lp),
-                    _ => None,
+                let lp = d.find_child(d.dom.root_ref(), "Players").and_then(|p| {
+                    match d.prop(p, "LocalPlayer") {
+                        Some(Variant::Ref(lp)) => Some(lp),
+                        _ => None,
+                    }
                 })?;
                 match d.prop(lp, "Character") {
                     Some(Variant::Ref(c)) if c.is_some() => Some(c),
@@ -6499,19 +7214,37 @@ fn set_parent_opts(
                 && !holds(new_parent)
                 && (!own_move || local_character() == Some(old) || w.equipped_fired.contains(&r))
                 && (in_ws(old) || w.equipped_fired.contains(&r)))
-                .then_some(r);
+            .then_some(r);
             (eq, un)
         } else {
             (None, None)
         };
-        (old, descendants, lost, snaps, enters_ws, enters_protected, stopped, gripped, ungripped, moved_sounds, tool_equip, tool_unequip)
+        (
+            old,
+            descendants,
+            lost,
+            snaps,
+            enters_ws,
+            enters_protected,
+            stopped,
+            gripped,
+            ungripped,
+            moved_sounds,
+            tool_equip,
+            tool_unequip,
+        )
     };
     if enters_protected {
         mark_ud_protected(lua, descendants.as_slice());
     }
     for (model, pivot) in lost {
         store_prop(lua, model, "PrimaryPart", Variant::Ref(Ref::none()))?;
-        store_prop(lua, model, "WorldPivotData", Variant::OptionalCFrame(Some(pivot.to_cframe())))?;
+        store_prop(
+            lua,
+            model,
+            "WorldPivotData",
+            Variant::OptionalCFrame(Some(pivot.to_cframe())),
+        )?;
     }
     for (part, xf) in snaps {
         store_prop(lua, part, "CFrame", Variant::CFrame(xf.to_cframe()))?;
@@ -6537,8 +7270,16 @@ fn set_parent_opts(
     let (old_wr, new_wr) = {
         let w = world(lua)?;
         let d = w.d();
-        let ow = if old.is_some() { crate::spatial_grid::world_root_of_parent(d, old) } else { None };
-        let nw = if new_parent.is_some() { crate::spatial_grid::world_root_of_parent(d, new_parent) } else { None };
+        let ow = if old.is_some() {
+            crate::spatial_grid::world_root_of_parent(d, old)
+        } else {
+            None
+        };
+        let nw = if new_parent.is_some() {
+            crate::spatial_grid::world_root_of_parent(d, new_parent)
+        } else {
+            None
+        };
         (ow, nw)
     };
     if old_wr != new_wr {
@@ -6554,7 +7295,17 @@ fn set_parent_opts(
     let ungrip_late = tool_unequip.is_none() || world(lua).is_ok_and(|w| w.side == Side::Client);
     if tool_unequip.is_some() {
         let early: &[Ref] = if ungrip_late { &[] } else { &ungripped };
-        fire_parent_signals_slice_ex(lua, r, old, new_parent, descendants.as_slice(), true, early, tool_unequip, replicate)?;
+        fire_parent_signals_slice_ex(
+            lua,
+            r,
+            old,
+            new_parent,
+            descendants.as_slice(),
+            true,
+            early,
+            tool_unequip,
+            replicate,
+        )?;
     } else {
         fire_parent_signals_slice(lua, r, old, new_parent, descendants.as_slice(), true)?;
     }
@@ -6582,7 +7333,15 @@ fn set_parent_opts(
                 }
                 destroy_inst(lua, weld)?;
             } else {
-                set_parent_opts(lua, weld, Ref::none(), replicate, false, domains::world::part::EnterPose::Full, false)?;
+                set_parent_opts(
+                    lua,
+                    weld,
+                    Ref::none(),
+                    replicate,
+                    false,
+                    domains::world::part::EnterPose::Full,
+                    false,
+                )?;
             }
         }
     }
@@ -6618,9 +7377,11 @@ fn set_parent_opts(
             let w = world(lua)?;
             let d = w.d();
             let local = || {
-                d.find_child(d.dom.root_ref(), "Players").and_then(|p| match d.prop(p, "LocalPlayer") {
-                    Some(Variant::Ref(lp)) if lp.is_some() => Some(lp),
-                    _ => None,
+                d.find_child(d.dom.root_ref(), "Players").and_then(|p| {
+                    match d.prop(p, "LocalPlayer") {
+                        Some(Variant::Ref(lp)) if lp.is_some() => Some(lp),
+                        _ => None,
+                    }
                 })
             };
             // (a client sends a grip of a move it took from its server; its own
@@ -6629,7 +7390,12 @@ fn set_parent_opts(
             // (a tool new to a linked client arriving in a character: whether
             // its server grips it or waits for this client's grip shows once
             // the replication that brought it is in, `settle_tool_arrivals`)
-            let unsettled = w.side == Side::Client && w.has_peer && w.play_peer.is_none() && received && g.owner.is_none() && old.is_none();
+            let unsettled = w.side == Side::Client
+                && w.has_peer
+                && w.play_peer.is_none()
+                && received
+                && g.owner.is_none()
+                && old.is_none();
             match (w.side, g.owner) {
                 (Side::Client, None) if unsettled => {
                     unsettled_tool = d.dom.get_by_ref(g.tool).map(|i| (g.tool, i.parent()));
@@ -6639,9 +7405,14 @@ fn set_parent_opts(
                 (Side::Server, Some(_)) => (crate::tool_grip::Form::RECEIVED, false, false),
                 (Side::Server, None) => (crate::tool_grip::Form::OWN, false, false),
                 (Side::Client, _) if w.play_peer.is_some() => continue,
-                (Side::Client, Some(owner)) if Some(owner) == local() => {
-                    (crate::tool_grip::Form { network: !w.has_peer, plus_zero: false }, w.has_peer && received, w.has_peer)
-                }
+                (Side::Client, Some(owner)) if Some(owner) == local() => (
+                    crate::tool_grip::Form {
+                        network: !w.has_peer,
+                        plus_zero: false,
+                    },
+                    w.has_peer && received,
+                    w.has_peer,
+                ),
                 (Side::Client, _) if w.has_peer => continue,
                 (Side::Client, _) => (crate::tool_grip::Form::RECEIVED, false, false),
             }
@@ -6683,7 +7454,12 @@ fn set_parent_opts(
         if outgoing {
             let step = sched(lua).map_or(0, |s| s.step);
             let mut w = world(lua)?;
-            let holder = w.d().dom.get_by_ref(g.tool).map(|i| i.parent()).unwrap_or_else(Ref::none);
+            let holder = w
+                .d()
+                .dom
+                .get_by_ref(g.tool)
+                .map(|i| i.parent())
+                .unwrap_or_else(Ref::none);
             w.outgoing_grips.push((step, g.tool, holder, weld));
         }
     }
@@ -6693,7 +7469,6 @@ fn set_parent_opts(
     }
     Ok(())
 }
-
 
 /// A RightGrip Weld holding `handle` in `hand`, parented there.
 fn new_grip(
@@ -6718,7 +7493,15 @@ fn new_grip(
         w.orphans.insert(wref);
         wref
     };
-    set_parent_opts(lua, weld, hand, replicate, false, domains::world::part::EnterPose::Full, false)?;
+    set_parent_opts(
+        lua,
+        weld,
+        hand,
+        replicate,
+        false,
+        domains::world::part::EnterPose::Full,
+        false,
+    )?;
     Ok(weld)
 }
 
@@ -6733,27 +7516,44 @@ pub fn grip_arrived(lua: &Lua, tool: Ref, holder: Ref) -> mlua::Result<Option<Re
 
 /// A RightGrip of `tool`'s handle in `holder`'s arm, in `form`, unless the arm
 /// holds that handle already.
-fn grip_tool(lua: &Lua, tool: Ref, holder: Ref, form: crate::tool_grip::Form, replicate: bool) -> mlua::Result<Option<Ref>> {
+fn grip_tool(
+    lua: &Lua,
+    tool: Ref,
+    holder: Ref,
+    form: crate::tool_grip::Form,
+    replicate: bool,
+) -> mlua::Result<Option<Ref>> {
     let made = {
         let w = world(lua)?;
         let d = w.d();
         let child = |p: Ref, name: &str| {
             d.dom.get_by_ref(p)?.children().iter().copied().find(|&c| {
-                d.dom.get_by_ref(c).is_some_and(|i| i.name == name && doc::is_a(&i.class, "BasePart"))
+                d.dom
+                    .get_by_ref(c)
+                    .is_some_and(|i| i.name == name && doc::is_a(&i.class, "BasePart"))
             })
         };
-        let Some(handle) = child(tool, "Handle") else { return Ok(None) };
+        let Some(handle) = child(tool, "Handle") else {
+            return Ok(None);
+        };
         let Some(hum) = d.dom.get_by_ref(holder).and_then(|m| {
-            m.children().iter().copied().find(|&c| d.class_of(c).is_some_and(|k| doc::is_a(&k, "Humanoid")))
+            m.children()
+                .iter()
+                .copied()
+                .find(|&c| d.class_of(c).is_some_and(|k| doc::is_a(&k, "Humanoid")))
         }) else {
             return Ok(None);
         };
         let r15 = rustudio_render::scene::enum_u32(d.prop(hum, "RigType")).unwrap_or(0) != 0;
-        let Some(hand) = child(holder, if r15 { "RightHand" } else { "Right Arm" }) else { return Ok(None) };
+        let Some(hand) = child(holder, if r15 { "RightHand" } else { "Right Arm" }) else {
+            return Ok(None);
+        };
         let held = d.dom.get_by_ref(hand).is_some_and(|h| {
             h.children().iter().any(|&c| {
                 d.dom.get_by_ref(c).is_some_and(|i| {
-                    i.name == "RightGrip" && doc::is_a(&i.class, "Weld") && matches!(d.prop(c, "Part1"), Some(Variant::Ref(p)) if p == handle)
+                    i.name == "RightGrip"
+                        && doc::is_a(&i.class, "Weld")
+                        && matches!(d.prop(c, "Part1"), Some(Variant::Ref(p)) if p == handle)
                 })
             })
         });
@@ -6762,9 +7562,18 @@ fn grip_tool(lua: &Lua, tool: Ref, holder: Ref, form: crate::tool_grip::Form, re
         }
         let c1 = match d.prop(tool, "Grip") {
             Some(Variant::CFrame(cf)) => cf,
-            _ => Xform { pos: glam::Vec3::ZERO, rot: glam::Mat3::IDENTITY }.to_cframe(),
+            _ => Xform {
+                pos: glam::Vec3::ZERO,
+                rot: glam::Mat3::IDENTITY,
+            }
+            .to_cframe(),
         };
-        (hand, handle, crate::tool_grip::grip_c0(d, hand, r15, form), c1)
+        (
+            hand,
+            handle,
+            crate::tool_grip::grip_c0(d, hand, r15, form),
+            c1,
+        )
     };
     let (hand, handle, c0, c1) = made;
     new_grip(lua, hand, handle, c0, c1, replicate).map(Some)
@@ -6793,28 +7602,39 @@ fn weld_snaps(d: &Document, subtree: &[Ref]) -> (Vec<(Ref, Xform)>, Vec<(Ref, Xf
         _ => None,
     };
     let part = |x: Option<Variant>| match x {
-        Some(Variant::Ref(p)) if p.is_some() && d.class_of(p).is_some_and(|c| doc::is_a(&c, "BasePart")) => Some(p),
+        Some(Variant::Ref(p))
+            if p.is_some() && d.class_of(p).is_some_and(|c| doc::is_a(&c, "BasePart")) =>
+        {
+            Some(p)
+        }
         _ => None,
     };
     // (Part0, Part1, Part0⁻¹ · Part1) for each enabled weld between live parts.
     let mut welds: Vec<(Ref, Ref, Xform)> = Vec::new();
     let mut activated: Vec<(Ref, Xform)> = Vec::new();
     for x in subtree {
-        let Some(i) = d.dom.get_by_ref(*x) else { continue };
+        let Some(i) = d.dom.get_by_ref(*x) else {
+            continue;
+        };
         if i.class != "WeldConstraint" || !rustudio_core::body::joint_enabled(d, *x) {
             continue;
         }
         if let Some((p0, p1)) = rustudio_core::body::joint_parts(d, *x) {
             // (a weld to a part outside the Workspace holds nothing: a clone's weld to
             // its template's part, still in ReplicatedStorage)
-            let live = |p: Ref| part(Some(Variant::Ref(p))).is_some() && d.workspace().is_some_and(|ws| d.is_ancestor(ws, p));
+            let live = |p: Ref| {
+                part(Some(Variant::Ref(p))).is_some()
+                    && d.workspace().is_some_and(|ws| d.is_ancestor(ws, p))
+            };
             if p0 == p1 || !live(p0) || !live(p1) {
                 continue;
             }
             match weld_offset(d, *x) {
                 Some(off) => welds.push((p0, p1, off)),
                 None => {
-                    let (Some(a), Some(b)) = (cf(p0), cf(p1)) else { continue };
+                    let (Some(a), Some(b)) = (cf(p0), cf(p1)) else {
+                        continue;
+                    };
                     let rel = compose(&a.inverse(), &b);
                     activated.push((*x, rel));
                     welds.push((p0, p1, rel));
@@ -6840,7 +7660,10 @@ fn weld_snaps(d: &Document, subtree: &[Ref]) -> (Vec<(Ref, Xform)>, Vec<(Ref, Xf
         }
     }
     let mut out = Vec::new();
-    let inv = |x: &Xform| Xform { rot: x.rot.transpose(), pos: -(x.rot.transpose() * x.pos) };
+    let inv = |x: &Xform| Xform {
+        rot: x.rot.transpose(),
+        pos: -(x.rot.transpose() * x.pos),
+    };
     loop {
         while let Some(p) = queue.pop_front() {
             let px = at[&p];
@@ -6859,14 +7682,17 @@ fn weld_snaps(d: &Document, subtree: &[Ref]) -> (Vec<(Ref, Xform)>, Vec<(Ref, Xf
                 at.insert(q, want);
                 queue.push_back(q);
                 if let Some(cur) = cf(q) {
-                    if (cur.pos - want.pos).length() > 1e-3 || !cur.rot.abs_diff_eq(want.rot, 1e-4) {
+                    if (cur.pos - want.pos).length() > 1e-3 || !cur.rot.abs_diff_eq(want.rot, 1e-4)
+                    {
                         out.push((q, want));
                     }
                 }
             }
         }
         // A tree of its own: placed from its first weld's Part0, which stays.
-        let Some(start) = welds.iter().map(|w| w.0).find(|p| !at.contains_key(p)) else { break };
+        let Some(start) = welds.iter().map(|w| w.0).find(|p| !at.contains_key(p)) else {
+            break;
+        };
         let Some(x) = cf(start) else { break };
         at.insert(start, x);
         queue.push_back(start);
@@ -6900,11 +7726,14 @@ pub(crate) fn weld_offset(d: &Document, j: Ref) -> Option<Xform> {
 /// weld takes a new one when it next becomes active).
 fn set_weld_offset(d: &mut Document, j: Ref, rel: Option<Xform>) {
     let enabled = rustudio_core::body::joint_enabled(d, j);
-    let Some(i) = d.dom.get_by_ref_mut(j) else { return };
+    let Some(i) = d.dom.get_by_ref_mut(j) else {
+        return;
+    };
     let bit0 = i32::from(enabled);
     match rel {
         Some(x) => {
-            i.properties.insert(ustr("CFrame0"), Variant::CFrame(x.to_cframe()));
+            i.properties
+                .insert(ustr("CFrame0"), Variant::CFrame(x.to_cframe()));
             i.properties.insert(ustr("State"), Variant::Int32(bit0 | 2));
         }
         None => {
@@ -6952,7 +7781,9 @@ fn primary_parts_leaving(w: &World, r: Ref, old: Ref, new_parent: Ref) -> Vec<(R
     let mut out = Vec::new();
     let mut cur = old;
     while cur.is_some() {
-        let Some(i) = d.dom.get_by_ref(cur) else { break };
+        let Some(i) = d.dom.get_by_ref(cur) else {
+            break;
+        };
         let pp = if doc::is_a(&i.class, "Model") {
             match d.prop(cur, "PrimaryPart") {
                 Some(Variant::Ref(pp)) => pp,
@@ -6970,7 +7801,10 @@ fn primary_parts_leaving(w: &World, r: Ref, old: Ref, new_parent: Ref) -> Vec<(R
                     Some(Variant::CFrame(cf)) => {
                         let off = match d.prop(pp, "PivotOffset") {
                             Some(Variant::CFrame(o)) => Xform::from_cframe(&o),
-                            _ => Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY },
+                            _ => Xform {
+                                pos: Vec3::ZERO,
+                                rot: glam::Mat3::IDENTITY,
+                            },
                         };
                         compose(&Xform::from_cframe(&cf), &off)
                     }
@@ -7011,9 +7845,15 @@ pub fn fire_descendant_removing(lua: &Lua, old: Ref, descendants: &[Ref]) -> mlu
         let mut cur = old;
         while cur.is_some() {
             out.push(cur);
-            cur = d.dom.get_by_ref(cur).map(|i| i.parent()).unwrap_or_else(Ref::none);
+            cur = d
+                .dom
+                .get_by_ref(cur)
+                .map(|i| i.parent())
+                .unwrap_or_else(Ref::none);
         }
-        out.into_iter().filter(|a| w.listening.contains(a) && hears(lua, *a, "DescendantRemoving")).collect()
+        out.into_iter()
+            .filter(|a| w.listening.contains(a) && hears(lua, *a, "DescendantRemoving"))
+            .collect()
     };
     for a in chain {
         for d in descendants {
@@ -7045,7 +7885,17 @@ fn fire_parent_signals_slice(
     descendants: &[Ref],
     removing: bool,
 ) -> mlua::Result<()> {
-    fire_parent_signals_slice_ex(lua, r, old, new_parent, descendants, removing, &[], None, true)
+    fire_parent_signals_slice_ex(
+        lua,
+        r,
+        old,
+        new_parent,
+        descendants,
+        removing,
+        &[],
+        None,
+        true,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7077,7 +7927,11 @@ fn fire_parent_signals_slice_ex(
             if cur == root {
                 return (out, true);
             }
-            cur = d.dom.get_by_ref(cur).map(|i| i.parent()).unwrap_or_else(Ref::none);
+            cur = d
+                .dom
+                .get_by_ref(cur)
+                .map(|i| i.parent())
+                .unwrap_or_else(Ref::none);
         }
         (out, false)
     };
@@ -7132,12 +7986,24 @@ fn fire_parent_signals_slice_ex(
             .filter(|a| w.listening.contains(a) && hears(lua, *a, event))
             .collect())
     };
-    let old_only = old_chain.iter().position(|a| new_chain.contains(a)).unwrap_or(old_chain.len());
-    let new_only = new_chain.iter().position(|a| old_chain.contains(a)).unwrap_or(new_chain.len());
-    let old_listen = if removing { listening(&old_chain[..old_only], "DescendantRemoving")? } else { Vec::new() };
+    let old_only = old_chain
+        .iter()
+        .position(|a| new_chain.contains(a))
+        .unwrap_or(old_chain.len());
+    let new_only = new_chain
+        .iter()
+        .position(|a| old_chain.contains(a))
+        .unwrap_or(new_chain.len());
+    let old_listen = if removing {
+        listening(&old_chain[..old_only], "DescendantRemoving")?
+    } else {
+        Vec::new()
+    };
     let new_listen = listening(&new_chain[..new_only], "DescendantAdded")?;
     let preorder: Vec<Ref>;
-    let nodes: &[Ref] = if descendants.len() > 1 && (!old_listen.is_empty() || !new_listen.is_empty() || cs.is_some()) {
+    let nodes: &[Ref] = if descendants.len() > 1
+        && (!old_listen.is_empty() || !new_listen.is_empty() || cs.is_some())
+    {
         let w = world(lua)?;
         let d = w.d();
         let mut out = Vec::with_capacity(descendants.len());
@@ -7153,7 +8019,10 @@ fn fire_parent_signals_slice_ex(
     } else {
         descendants
     };
-    let tag_map: HashMap<Ref, &[String]> = tagged_moved.iter().map(|(t, tags)| (*t, tags.as_slice())).collect();
+    let tag_map: HashMap<Ref, &[String]> = tagged_moved
+        .iter()
+        .map(|(t, tags)| (*t, tags.as_slice()))
+        .collect();
     let mut fires: Vec<(Ref, std::borrow::Cow<'static, str>, Value)> = Vec::new();
     let mut add_fires: Vec<(Ref, std::borrow::Cow<'static, str>, Value)> = Vec::new();
     let busy = !old_listen.is_empty() || !new_listen.is_empty() || !tag_map.is_empty();
@@ -7175,7 +8044,11 @@ fn fire_parent_signals_slice_ex(
         }
         if let (Some(cs), Some(tags)) = (cs, tag_map.get(&d)) {
             let tags: &[String] = tags;
-            let (ev, out) = if now_in { ("TagAdded:", &mut add_fires) } else { ("TagRemoved:", &mut fires) };
+            let (ev, out) = if now_in {
+                ("TagAdded:", &mut add_fires)
+            } else {
+                ("TagRemoved:", &mut fires)
+            };
             for t in tags {
                 out.push((cs, format!("{ev}{t}").into(), value_of(d)?));
             }
@@ -7207,11 +8080,16 @@ fn fire_parent_signals_slice_ex(
     // f.AncestryChanged EvFolder", "Ta, Tb1, Tb2, Tb, Tc start").
     // Skip the traversal entirely when the subtree has neither.
     let is_script = |w: &World, d: Ref| {
-        w.d().dom.get_by_ref(d).is_some_and(|i| i.class == "Script" || i.class == "LocalScript")
+        w.d()
+            .dom
+            .get_by_ref(d)
+            .is_some_and(|i| i.class == "Script" || i.class == "LocalScript")
     };
     let (ancestry, fires_any) = {
         let w = world(lua)?;
-        let fires_any = descendants.iter().any(|d| w.listening.contains(d) && hears(lua, *d, "AncestryChanged"));
+        let fires_any = descendants
+            .iter()
+            .any(|d| w.listening.contains(d) && hears(lua, *d, "AncestryChanged"));
         let starts_any = new_parent.is_some() && descendants.iter().any(|&d| is_script(&*w, d));
         if fires_any || starts_any {
             let mut targets = Vec::new();
@@ -7242,9 +8120,21 @@ fn fire_parent_signals_slice_ex(
             w.item_changed || w.listening.contains(&r),
         )
     };
-    let me = if needs_child { value_of(r)? } else { Value::Nil };
-    let pname = if needs_property { Value::String(lua.create_string("Parent")?) } else { Value::Nil };
-    let parent = if fires_any { inst_value(lua, new_parent)? } else { Value::Nil };
+    let me = if needs_child {
+        value_of(r)?
+    } else {
+        Value::Nil
+    };
+    let pname = if needs_property {
+        Value::String(lua.create_string("Parent")?)
+    } else {
+        Value::Nil
+    };
+    let parent = if fires_any {
+        inst_value(lua, new_parent)?
+    } else {
+        Value::Nil
+    };
     domains::services::note_collection_event(lua, "move", r, Some("Parent"));
     // (a WaitForChild on the new parent for this child's name ends now)
     if sched(lua).is_ok_and(|s| !s.wfc_targets.is_empty()) {
@@ -7253,22 +8143,41 @@ fn fire_parent_signals_slice_ex(
             child_wait_named(lua, new_parent, r, &name);
         }
     }
-    let cas_out = if old.is_some() { cas_tool_event(lua, r, old)? } else { None };
-    let cas_in = if new_parent.is_some() { cas_tool_event(lua, r, new_parent)? } else { None };
+    let cas_out = if old.is_some() {
+        cas_tool_event(lua, r, old)?
+    } else {
+        None
+    };
+    let cas_in = if new_parent.is_some() {
+        cas_tool_event(lua, r, new_parent)?
+    } else {
+        None
+    };
     let removing_player = if leaving { Some(value_of(r)?) } else { None };
     let mut w = world(lua)?;
     // A rule's owner changes at reparent time. Waiting for a class-watch
     // callback would put this signal a full round behind the Parent write.
     if (w.listening.contains(&old) || w.listening.contains(&new_parent))
-        && w.d().dom.get_by_ref(r).is_some_and(|i| i.class == "StyleRule")
+        && w.d()
+            .dom
+            .get_by_ref(r)
+            .is_some_and(|i| i.class == "StyleRule")
     {
         // (InsertStyleRule / SetStyleRules fire their sheet's once
         // themselves: `__rs_style_batch` names that sheet meanwhile.)
-        let batch = lua.globals().raw_get::<Value>("__rs_style_batch").ok().as_ref().and_then(opt_inst);
+        let batch = lua
+            .globals()
+            .raw_get::<Value>("__rs_style_batch")
+            .ok()
+            .as_ref()
+            .and_then(opt_inst);
         for owner in [old, new_parent] {
             if batch != Some(owner)
                 && w.listening.contains(&owner)
-                && w.d().dom.get_by_ref(owner).is_some_and(|i| doc::is_a(&i.class, "StyleBase"))
+                && w.d()
+                    .dom
+                    .get_by_ref(owner)
+                    .is_some_and(|i| doc::is_a(&i.class, "StyleBase"))
             {
                 w.fire(owner, "StyleRulesChanged", vec![]);
             }
@@ -7309,7 +8218,15 @@ fn fire_parent_signals_slice_ex(
         for &weld in pre_ancestry_ungripped {
             let still_exists = world(lua).is_ok_and(|w| w.d().exists(weld));
             if still_exists {
-                set_parent_opts(lua, weld, Ref::none(), replicate, false, domains::world::part::EnterPose::Full, false)?;
+                set_parent_opts(
+                    lua,
+                    weld,
+                    Ref::none(),
+                    replicate,
+                    false,
+                    domains::world::part::EnterPose::Full,
+                    false,
+                )?;
             }
         }
         w = world(lua)?;
@@ -7345,7 +8262,12 @@ fn cas_tool_event(lua: &Lua, tool: Ref, parent: Ref) -> mlua::Result<Option<(Ref
     let cas = {
         let w = world(lua)?;
         let d = w.d();
-        if w.side != Side::Client || !d.dom.get_by_ref(tool).is_some_and(|i| doc::is_a(&i.class, "Tool")) {
+        if w.side != Side::Client
+            || !d
+                .dom
+                .get_by_ref(tool)
+                .is_some_and(|i| doc::is_a(&i.class, "Tool"))
+        {
             return Ok(None);
         }
         if w.local_character().or(w.cas_character) != Some(parent) {
@@ -7361,7 +8283,12 @@ fn cas_tool_event(lua: &Lua, tool: Ref, parent: Ref) -> mlua::Result<Option<(Ref
 
 /// UICorner's per-corner radii (API dump): top left, top right, bottom
 /// left, bottom right.
-pub const UICORNER_RADII: [&str; 4] = ["TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius"];
+pub const UICORNER_RADII: [&str; 4] = [
+    "TopLeftRadius",
+    "TopRightRadius",
+    "BottomLeftRadius",
+    "BottomRightRadius",
+];
 
 pub(crate) fn store_prop(lua: &Lua, r: Ref, name: &str, v: Variant) -> mlua::Result<()> {
     store_prop_key(lua, r, ustr(name), v)
@@ -7388,7 +8315,10 @@ fn store_prop_key(lua: &Lua, r: Ref, key: rbx_dom_weak::Ustr, v: Variant) -> mlu
 
 /// One of the four names of a Decal's (or Texture's) texture.
 fn is_decal_view(class: &str, name: &str) -> bool {
-    matches!(name, "TextureContent" | "Texture" | "ColorMap" | "ColorMapContent") && doc::is_a(class, "Decal")
+    matches!(
+        name,
+        "TextureContent" | "Texture" | "ColorMap" | "ColorMapContent"
+    ) && doc::is_a(class, "Decal")
 }
 
 /// A Decal's (or Texture's) TextureContent, Texture, ColorMap and
@@ -7396,11 +8326,23 @@ fn is_decal_view(class: &str, name: &str) -> bool {
 /// order, each firing its own change; the string views of an object read
 /// empty (REE decal_color_map "C:TextureContent,S:TextureContent,C:Texture,
 /// S:Texture,C:ColorMap,S:ColorMap,C:ColorMapContent,S:ColorMapContent").
-fn decal_views(lua: &Lua, r: Ref, key: rbx_dom_weak::Ustr, v: &Variant) -> mlua::Result<Option<[(&'static str, Variant); 4]>> {
-    if !matches!(key.as_str(), "TextureContent" | "Texture" | "ColorMap" | "ColorMapContent") {
+fn decal_views(
+    lua: &Lua,
+    r: Ref,
+    key: rbx_dom_weak::Ustr,
+    v: &Variant,
+) -> mlua::Result<Option<[(&'static str, Variant); 4]>> {
+    if !matches!(
+        key.as_str(),
+        "TextureContent" | "Texture" | "ColorMap" | "ColorMapContent"
+    ) {
         return Ok(None);
     }
-    if !world(lua)?.d().class_of(r).is_some_and(|c| doc::is_a(c.as_str(), "Decal")) {
+    if !world(lua)?
+        .d()
+        .class_of(r)
+        .is_some_and(|c| doc::is_a(c.as_str(), "Decal"))
+    {
         return Ok(None);
     }
     use rbx_dom_weak::types::{Content, ContentId};
@@ -7410,10 +8352,21 @@ fn decal_views(lua: &Lua, r: Ref, key: rbx_dom_weak::Ustr, v: &Variant) -> mlua:
             None => (c.clone(), String::new()),
         },
         Variant::ContentId(s) => (
-            if s.as_str().is_empty() { Content::none() } else { Content::from_uri(s.as_str().to_string()) },
+            if s.as_str().is_empty() {
+                Content::none()
+            } else {
+                Content::from_uri(s.as_str().to_string())
+            },
             s.as_str().to_string(),
         ),
-        Variant::String(s) => (if s.is_empty() { Content::none() } else { Content::from_uri(s.clone()) }, s.clone()),
+        Variant::String(s) => (
+            if s.is_empty() {
+                Content::none()
+            } else {
+                Content::from_uri(s.clone())
+            },
+            s.clone(),
+        ),
         _ => return Ok(None),
     };
     Ok(Some([
@@ -7442,7 +8395,9 @@ fn store_prop_in_world(
         .then(|| w.d().dom.get_by_ref(r).map(|i| i.properties.clone()))
         .flatten();
     let old_frame = if matches!(name, "C0" | "C1") {
-        w.d().prop_key(r, key).or_else(|| Some(Variant::CFrame(rbx_dom_weak::types::CFrame::identity())))
+        w.d()
+            .prop_key(r, key)
+            .or_else(|| Some(Variant::CFrame(rbx_dom_weak::types::CFrame::identity())))
     } else {
         None
     };
@@ -7463,7 +8418,10 @@ fn store_prop_in_world(
                 // fixtures/layout-canvas-unparented.luau, the rule the
                 // Anime-Vanguards r-interface project measured)
                 let range = ext::canvas_position_range(&mut w, r);
-                v = Variant::Vector2(rbx_dom_weak::types::Vector2::new(cp.x.clamp(0.0, range[0]), cp.y.clamp(0.0, range[1])));
+                v = Variant::Vector2(rbx_dom_weak::types::Vector2::new(
+                    cp.x.clamp(0.0, range[0]),
+                    cp.y.clamp(0.0, range[1]),
+                ));
             }
         }
     }
@@ -7549,10 +8507,14 @@ fn store_prop_in_world(
         (true, true) => {
             let d = w.d();
             let class = d.class_of(r);
-            let dflt = class.and_then(|c| doc::studio_default(c.as_str(), name).or_else(|| {
-                let db = doc::db();
-                db.classes.get(c.as_str()).and_then(|cd| db.find_default_property(cd, name).cloned())
-            }));
+            let dflt = class.and_then(|c| {
+                doc::studio_default(c.as_str(), name).or_else(|| {
+                    let db = doc::db();
+                    db.classes
+                        .get(c.as_str())
+                        .and_then(|cd| db.find_default_property(cd, name).cloned())
+                })
+            });
             dflt.as_ref() != Some(&v)
         }
         (c, _) => c,
@@ -7572,22 +8534,35 @@ fn store_prop_in_world(
         // while a Tool is equipped updates its live RightGrip Weld's C1 so
         // physics, client_joints, and remote clients see the new grip pose
         // (Pizza eating, Bloxy Cola drinking, Sword lunge, Magic Carpet).
-        let right_grip = if name == "Grip" && w.d().class_of(r).is_some_and(|c| doc::is_a(&c, "Tool")) {
-            crate::tool_grip::right_grip_of(w.d(), r)
-        } else {
-            None
-        };
-        if matches!(name, "Part0" | "Part1" | "Enabled") && w.d().class_of(r).is_some_and(|c| c == "WeldConstraint") {
+        let right_grip =
+            if name == "Grip" && w.d().class_of(r).is_some_and(|c| doc::is_a(&c, "Tool")) {
+                crate::tool_grip::right_grip_of(w.d(), r)
+            } else {
+                None
+            };
+        if matches!(name, "Part0" | "Part1" | "Enabled")
+            && w.d().class_of(r).is_some_and(|c| c == "WeldConstraint")
+        {
             weld_rejoined(&mut w, r);
         }
         if pose_joints
             && matches!(
                 name,
-                "Anchored" | "C0" | "C1" | "Enabled" | "Part0" | "Part1" | "Attachment0" | "Attachment1"
+                "Anchored"
+                    | "C0"
+                    | "C1"
+                    | "Enabled"
+                    | "Part0"
+                    | "Part1"
+                    | "Attachment0"
+                    | "Attachment1"
             )
-            && w.d().class_of(r).is_some_and(|class| joint_pose_property(class.as_str(), name))
+            && w.d()
+                .class_of(r)
+                .is_some_and(|class| joint_pose_property(class.as_str(), name))
         {
-            let moves = domains::world::part::joint_property_moves(w.d(), r, name, old_frame.as_ref());
+            let moves =
+                domains::world::part::joint_property_moves(w.d(), r, name, old_frame.as_ref());
             apply_assembly_pose(&mut w, moves);
         }
         crate::spatial_grid::on_prop_written(lua, w.d(), r, name);
@@ -7626,7 +8601,8 @@ fn store_prop_in_world(
         let part_massless_changed = name == "Massless" && is_part;
         let part_anchored_changed = name == "Anchored" && is_part;
         // between teams once Changed for it is queued (as in Roblox).
-        let team_link = matches!(name, "TeamColor" | "Neutral") && class.is_some_and(|c| c == "Player" || c == "Team");
+        let team_link = matches!(name, "TeamColor" | "Neutral")
+            && class.is_some_and(|c| c == "Player" || c == "Team");
         let mark_locked = name == "RobloxLocked" && matches!(v, Variant::Bool(true));
         // A Motor6D's, Bone's or AnimationConstraint's Transform fires no
         // Changed, a script's write or an animator's (REE tools/parity/
@@ -7636,11 +8612,16 @@ fn store_prop_in_world(
         // nothing when there is none (CHANGED_AS).
         let reported = changed_as(w.d(), r, name);
         let silent = reported == Some(None)
-            || name == "Transform" && w.d().class_of(r).is_some_and(|c| matches!(c.as_str(), "Motor6D" | "Bone" | "AnimationConstraint"));
+            || name == "Transform"
+                && w.d().class_of(r).is_some_and(|c| {
+                    matches!(c.as_str(), "Motor6D" | "Bone" | "AnimationConstraint")
+                });
         let name = reported.flatten().unwrap_or(name);
         // Nobody listening to this instance or to game.ItemChanged
         // (services' on_fire), telemetry off: both fires below would do nothing.
-        if silent || (!w.listening.contains(&r) && !w.item_changed && !rustudio_core::telemetry::on()) {
+        if silent
+            || (!w.listening.contains(&r) && !w.item_changed && !rustudio_core::telemetry::on())
+        {
             if let Some(rg) = right_grip {
                 store_prop_in_world(lua, w, rg, ustr("C1"), v, pose_joints)?;
             } else {
@@ -7673,17 +8654,31 @@ fn store_prop_in_world(
         };
         let mut w = world(lua)?;
         if part_color_changed {
-            w.fire(r, "Changed", vec![Value::String(lua.create_string("BrickColor")?)]);
+            w.fire(
+                r,
+                "Changed",
+                vec![Value::String(lua.create_string("BrickColor")?)],
+            );
             w.fire(r, "Changed:BrickColor", vec![]);
         }
         if part_phys_changed {
-            w.fire(r, "Changed", vec![Value::String(lua.create_string("CurrentPhysicalProperties")?)]);
+            w.fire(
+                r,
+                "Changed",
+                vec![Value::String(
+                    lua.create_string("CurrentPhysicalProperties")?,
+                )],
+            );
             w.fire(r, "Changed:CurrentPhysicalProperties", vec![]);
         }
         // (PlaybackSpeed's deprecated twin Pitch changes first: REE
         // sound_pitch "Changed Pitch,PlaybackSpeed")
         if name == "PlaybackSpeed" && w.d().class_of(r).is_some_and(|c| c == "Sound") {
-            w.fire(r, "Changed", vec![Value::String(lua.create_string("Pitch")?)]);
+            w.fire(
+                r,
+                "Changed",
+                vec![Value::String(lua.create_string("Pitch")?)],
+            );
             w.fire(r, "Changed:Pitch", vec![]);
         }
         // (the last Character the LocalPlayer had: cas_tool_event)
@@ -7696,17 +8691,33 @@ fn store_prop_in_world(
         // (a Content property's legacy string view changes with it: REE
         // editable_image_content "changed-signal ok Image,ImageContent")
         if name.ends_with("Content") {
-            if let Some(c) = w.d().class_of(r).filter(|c| !is_decal_view(c.as_str(), name)) {
+            if let Some(c) = w
+                .d()
+                .class_of(r)
+                .filter(|c| !is_decal_view(c.as_str(), name))
+            {
                 for legacy in doc::content_legacy_names(name) {
-                    if rustudio_core::api::get().and_then(|a| a.lookup(c.as_str(), legacy)).is_some() {
-                        w.fire(r, "Changed", vec![Value::String(lua.create_string(legacy)?)]);
+                    if rustudio_core::api::get()
+                        .and_then(|a| a.lookup(c.as_str(), legacy))
+                        .is_some()
+                    {
+                        w.fire(
+                            r,
+                            "Changed",
+                            vec![Value::String(lua.create_string(legacy)?)],
+                        );
                         w.fire(r, &format!("Changed:{legacy}"), vec![]);
                     }
                 }
             }
         }
         if part_cf_changed {
-            for k in ["Position", "AssemblyCenterOfMass", "Orientation", "Rotation"] {
+            for k in [
+                "Position",
+                "AssemblyCenterOfMass",
+                "Orientation",
+                "Rotation",
+            ] {
                 w.fire(r, "Changed", vec![Value::String(lua.create_string(k)?)]);
                 w.fire(r, &format!("Changed:{k}"), vec![]);
             }
@@ -7718,7 +8729,13 @@ fn store_prop_in_world(
             }
         }
         if part_mat_changed {
-            w.fire(r, "Changed", vec![Value::String(lua.create_string("CurrentPhysicalProperties")?)]);
+            w.fire(
+                r,
+                "Changed",
+                vec![Value::String(
+                    lua.create_string("CurrentPhysicalProperties")?,
+                )],
+            );
             w.fire(r, "Changed:CurrentPhysicalProperties", vec![]);
         }
         if part_phys_changed || part_anchored_changed {
@@ -7728,7 +8745,11 @@ fn store_prop_in_world(
             }
         }
         if part_massless_changed {
-            w.fire(r, "Changed", vec![Value::String(lua.create_string("AssemblyMass")?)]);
+            w.fire(
+                r,
+                "Changed",
+                vec![Value::String(lua.create_string("AssemblyMass")?)],
+            );
             w.fire(r, "Changed:AssemblyMass", vec![]);
         }
         drop(w);
@@ -7799,7 +8820,12 @@ fn fire_changed(lua: &Lua, r: Ref, key: &str) -> mlua::Result<()> {
 /// - `Position`/`WorldPosition`: `[Position, WorldPosition, CFrame, WorldCFrame]`
 /// - `Orientation`/`WorldOrientation`/`Rotation`/`WorldRotation`/`Axis`/`WorldAxis`: `[Axis, WorldAxis, SecondaryAxis, WorldSecondaryAxis, Orientation, WorldOrientation, CFrame, WorldCFrame]`
 /// - `SecondaryAxis`/`WorldSecondaryAxis`: `[SecondaryAxis, WorldSecondaryAxis, Orientation, WorldOrientation, CFrame, WorldCFrame]`
-pub(crate) fn store_attachment_cframe(lua: &Lua, r: Ref, key: &str, new_local: Xform) -> mlua::Result<()> {
+pub(crate) fn store_attachment_cframe(
+    lua: &Lua,
+    r: Ref,
+    key: &str,
+    new_local: Xform,
+) -> mlua::Result<()> {
     store_attachment_cframe_flags(lua, r, key, new_local, None)
 }
 
@@ -7812,12 +8838,22 @@ fn store_attachment_cframe_flags(
 ) -> mlua::Result<()> {
     const FAN_POS: &[&str] = &["Position", "WorldPosition", "CFrame", "WorldCFrame"];
     const FAN_ORI: &[&str] = &[
-        "Axis", "WorldAxis", "SecondaryAxis", "WorldSecondaryAxis",
-        "Orientation", "WorldOrientation", "CFrame", "WorldCFrame",
+        "Axis",
+        "WorldAxis",
+        "SecondaryAxis",
+        "WorldSecondaryAxis",
+        "Orientation",
+        "WorldOrientation",
+        "CFrame",
+        "WorldCFrame",
     ];
     const FAN_SEC: &[&str] = &[
-        "SecondaryAxis", "WorldSecondaryAxis", "Orientation", "WorldOrientation",
-        "CFrame", "WorldCFrame",
+        "SecondaryAxis",
+        "WorldSecondaryAxis",
+        "Orientation",
+        "WorldOrientation",
+        "CFrame",
+        "WorldCFrame",
     ];
     let cf_key = ustr("CFrame");
     let v = Variant::CFrame(new_local.to_cframe());
@@ -7832,7 +8868,10 @@ fn store_attachment_cframe_flags(
         let old = inst.properties.insert(cf_key, v.clone());
         let old_xf = match &old {
             Some(Variant::CFrame(c)) => Xform::from_cframe(c),
-            _ => Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY },
+            _ => Xform {
+                pos: Vec3::ZERO,
+                rot: glam::Mat3::IDENTITY,
+            },
         };
         let unset = old.is_none();
         let ch = if unset {
@@ -7862,11 +8901,18 @@ fn store_attachment_cframe_flags(
     let fan: &[&'static str] = match key {
         "Position" | "WorldPosition" => FAN_POS,
         "SecondaryAxis" | "WorldSecondaryAxis" => FAN_SEC,
-        "Orientation" | "WorldOrientation" | "Rotation" | "WorldRotation" | "Axis" | "WorldAxis" => FAN_ORI,
+        "Orientation" | "WorldOrientation" | "Rotation" | "WorldRotation" | "Axis"
+        | "WorldAxis" => FAN_ORI,
         _ => {
             let (axis_ch, sec_ch) = match accepted {
-                Some((a, s)) => (a && old_xf.rot.x_axis != new_local.rot.x_axis, s && old_xf.rot.y_axis != new_local.rot.y_axis),
-                None => (old_xf.rot.x_axis != new_local.rot.x_axis, old_xf.rot.y_axis != new_local.rot.y_axis),
+                Some((a, s)) => (
+                    a && old_xf.rot.x_axis != new_local.rot.x_axis,
+                    s && old_xf.rot.y_axis != new_local.rot.y_axis,
+                ),
+                None => (
+                    old_xf.rot.x_axis != new_local.rot.x_axis,
+                    old_xf.rot.y_axis != new_local.rot.y_axis,
+                ),
             };
             let rot_ch = axis_ch || sec_ch || old_xf.rot.z_axis != new_local.rot.z_axis;
             let pos_ch = old_xf.pos != new_local.pos;
@@ -7925,7 +8971,10 @@ fn motor_offset(d: &Document, j: Ref, class: &str) -> Option<Xform> {
         Some(Variant::Float64(a)) if a.is_finite() && a != 0.0 => a as f32,
         _ => return None,
     };
-    Some(Xform { pos: Vec3::ZERO, rot: glam::Mat3::from_rotation_z(angle) })
+    Some(Xform {
+        pos: Vec3::ZERO,
+        rot: glam::Mat3::from_rotation_z(angle),
+    })
 }
 
 /// After a script sets `BasePart.Position`, `Orientation`, or `Rotation` on `r`
@@ -7938,7 +8987,9 @@ fn motor_offset(d: &Document, j: Ref, class: &str) -> Option<Xform> {
 fn adjust_joints_after_part_move(lua: &Lua, r: Ref) -> mlua::Result<()> {
     let mut w = world(lua)?;
     let d = w.d();
-    let Some(ws) = d.workspace() else { return Ok(()) };
+    let Some(ws) = d.workspace() else {
+        return Ok(());
+    };
     if !d.is_ancestor(ws, r) {
         return Ok(());
     }
@@ -8003,11 +9054,17 @@ fn adjust_joints_after_part_move(lua: &Lua, r: Ref) -> mlua::Result<()> {
                         {
                             if r == p1 {
                                 if let Some(xf0) = cf(d, p0) {
-                                    rigid_snap = Some(compose(&compose(&xf0, &c0), &c1.inverse()).orthonormalized());
+                                    rigid_snap = Some(
+                                        compose(&compose(&xf0, &c0), &c1.inverse())
+                                            .orthonormalized(),
+                                    );
                                 }
                             } else if r == p0 {
                                 if let Some(xf1) = cf(d, p1) {
-                                    rigid_snap = Some(compose(&compose(&xf1, &c1), &c0.inverse()).orthonormalized());
+                                    rigid_snap = Some(
+                                        compose(&compose(&xf1, &c1), &c0.inverse())
+                                            .orthonormalized(),
+                                    );
                                 }
                             }
                         }
@@ -8048,7 +9105,11 @@ fn carry_assembly(lua: &Lua, r: Ref, before: Option<Xform>) -> mlua::Result<()> 
     }
     if w.guest_writes.is_some() {
         if let Some(Variant::CFrame(cf)) = w.d().prop(r, "CFrame") {
-            w.guest_writes.as_mut().unwrap().poses.insert(r, Xform::from_cframe(&cf));
+            w.guest_writes
+                .as_mut()
+                .unwrap()
+                .poses
+                .insert(r, Xform::from_cframe(&cf));
         }
     }
     let moves = {
@@ -8083,7 +9144,8 @@ fn carry_assembly(lua: &Lua, r: Ref, before: Option<Xform>) -> mlua::Result<()> 
 }
 
 fn apply_assembly_pose(w: &mut World, moves: Vec<(Ref, Xform)>) {
-    static CFRAME: std::sync::LazyLock<rbx_dom_weak::Ustr> = std::sync::LazyLock::new(|| ustr("CFrame"));
+    static CFRAME: std::sync::LazyLock<rbx_dom_weak::Ustr> =
+        std::sync::LazyLock::new(|| ustr("CFrame"));
     for (q, pose) in moves {
         let v = Variant::CFrame(pose.to_cframe());
         if !store_in_place(w, q, *CFRAME, &v) {
@@ -8102,16 +9164,28 @@ fn apply_assembly_pose(w: &mut World, moves: Vec<(Ref, Xform)>) {
 /// property of `r` that differs from `before` (the written one and its
 /// twins).
 pub(crate) fn note_prop_changes(w: &mut World, r: Ref, before: &rbx_dom_weak::PropMap) {
-    let Some(inst) = w.d().dom.get_by_ref(r) else { return };
+    let Some(inst) = w.d().dom.get_by_ref(r) else {
+        return;
+    };
     let mut changes = Vec::new();
     for (k, nv) in inst.properties.iter() {
         if before.get(k) != Some(nv) {
-            changes.push(doc::Change::Prop { r, name: *k, old: before.get(k).cloned(), new: Some(nv.clone()) });
+            changes.push(doc::Change::Prop {
+                r,
+                name: *k,
+                old: before.get(k).cloned(),
+                new: Some(nv.clone()),
+            });
         }
     }
     for (k, ov) in before.iter() {
         if !inst.properties.contains_key(k) {
-            changes.push(doc::Change::Prop { r, name: *k, old: Some(ov.clone()), new: None });
+            changes.push(doc::Change::Prop {
+                r,
+                name: *k,
+                old: Some(ov.clone()),
+                new: None,
+            });
         }
     }
     for c in changes {
@@ -8121,13 +9195,27 @@ pub(crate) fn note_prop_changes(w: &mut World, r: Ref, before: &rbx_dom_weak::Pr
 
 /// A script's write of one property the runtime makes directly (Tags…),
 /// `old` its value before: into the change history as `store_prop` does.
-pub(crate) fn note_script_prop(w: &mut World, r: Ref, key: rbx_dom_weak::Ustr, old: Option<Variant>) {
+pub(crate) fn note_script_prop(
+    w: &mut World,
+    r: Ref,
+    key: rbx_dom_weak::Ustr,
+    old: Option<Variant>,
+) {
     if w.mode != RunMode::Edit || !w.d().records_change(r) {
         return;
     }
-    let new = w.d().dom.get_by_ref(r).and_then(|i| i.properties.get(&key).cloned());
+    let new = w
+        .d()
+        .dom
+        .get_by_ref(r)
+        .and_then(|i| i.properties.get(&key).cloned());
     if new != old {
-        w.dm().note_script_change(doc::Change::Prop { r, name: key, old, new });
+        w.dm().note_script_change(doc::Change::Prop {
+            r,
+            name: key,
+            old,
+            new,
+        });
     }
 }
 
@@ -8231,7 +9319,14 @@ pub(crate) fn set_callback(lua: &Lua, r: Ref, key: &str, value: Value) -> mlua::
 
 fn newindex(lua: &Lua, r: Ref, key: &str, value: Value) -> mlua::Result<()> {
     let (class_u, _) = inst_class(lua, r)?;
-    newindex_routed(lua, r, key, value, class_u, &routes::route(class_u, key, -1))
+    newindex_routed(
+        lua,
+        r,
+        key,
+        value,
+        class_u,
+        &routes::route(class_u, key, -1),
+    )
 }
 
 /// `inst.key = value` with the member's route (runtime_routes.rs): only
@@ -8253,7 +9348,17 @@ fn newindex_routed(
     if class == "UICorner" && (UICORNER_RADII.contains(&key) || key == "CornerRadius") {
         let x = opt_ud::<LUDim>(&value).ok_or_else(|| bad_assign(key, "UDim", &value))?;
         let u = Variant::UDim(UDim::new(x.scale, x.offset));
-        let keys: &[&str] = if key == "CornerRadius" { &["CornerRadius", "TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius"] } else { std::slice::from_ref(&key) };
+        let keys: &[&str] = if key == "CornerRadius" {
+            &[
+                "CornerRadius",
+                "TopLeftRadius",
+                "TopRightRadius",
+                "BottomLeftRadius",
+                "BottomRightRadius",
+            ]
+        } else {
+            std::slice::from_ref(&key)
+        };
         for k in keys {
             store_prop(lua, r, k, u.clone())?;
             fire_changed(lua, r, k)?;
@@ -8335,7 +9440,8 @@ fn newindex_routed(
                     changed = true;
                     let old = std::mem::replace(&mut i.name, s.clone());
                     if rec {
-                        w.dm().note_script_change(doc::Change::Name { r, old, new: s });
+                        w.dm()
+                            .note_script_change(doc::Change::Name { r, old, new: s });
                     }
                 }
             }
@@ -8354,7 +9460,11 @@ fn newindex_routed(
             // (a child renamed to a name a WaitForChild on its parent waits
             // for ends that wait now)
             if sched(lua).is_ok_and(|s| !s.wfc_targets.is_empty()) {
-                let at = world(lua)?.d().dom.get_by_ref(r).map(|i| (i.parent(), i.name.clone()));
+                let at = world(lua)?
+                    .d()
+                    .dom
+                    .get_by_ref(r)
+                    .map(|i| (i.parent(), i.name.clone()));
                 if let Some((parent, name)) = at {
                     child_wait_named(lua, parent, r, &name);
                 }
@@ -8378,12 +9488,15 @@ fn newindex_routed(
             // (the value's type before the read-only refusal: REE
             // capability_property_names "ClassName table error ... string
             // expected, got table")
-            if !matches!(value, Value::String(_) | Value::Number(_) | Value::Integer(_)) {
+            if !matches!(
+                value,
+                Value::String(_) | Value::Number(_) | Value::Integer(_)
+            ) {
                 return Err(bad_assign(key, "string", &value));
             }
             return Err(rt_err(
                 "Unable to assign property ClassName. Property is read only",
-            ))
+            ));
         }
         "OnInvoke" | "OnServerInvoke" | "OnClientInvoke" => {
             return set_callback(lua, r, key, value)
@@ -8404,7 +9517,11 @@ fn newindex_routed(
                 if let Some(i) = w.dm().dom.get_by_ref_mut(r) {
                     i.properties.remove(&ustr("Enabled"));
                 }
-                w.fire(r, "Changed", vec![Value::String(lua.create_string("Enabled")?)]);
+                w.fire(
+                    r,
+                    "Changed",
+                    vec![Value::String(lua.create_string("Enabled")?)],
+                );
                 w.fire(r, "Changed:Enabled", vec![]);
             }
             if on {
@@ -8424,8 +9541,14 @@ fn newindex_routed(
                     if !is_cam {
                         // (REE camera_current "assign Part false Expected
                         // Camera got Part for Workspace.CurrentCamera.")
-                        let got = world(lua)?.d().class_of(c).map(|c| c.to_string()).unwrap_or_default();
-                        return Err(rt_err(format!("Expected Camera got {got} for Workspace.CurrentCamera.")));
+                        let got = world(lua)?
+                            .d()
+                            .class_of(c)
+                            .map(|c| c.to_string())
+                            .unwrap_or_default();
+                        return Err(rt_err(format!(
+                            "Expected Camera got {got} for Workspace.CurrentCamera."
+                        )));
                     }
                     c
                 }
@@ -8447,8 +9570,7 @@ fn newindex_routed(
                                     .iter()
                                     .copied()
                                     .filter(|&ch| {
-                                        ch != new_cam
-                                            && d.class_of(ch).as_deref() == Some("Camera")
+                                        ch != new_cam && d.class_of(ch).as_deref() == Some("Camera")
                                     })
                                     .collect()
                             })
@@ -8472,14 +9594,19 @@ fn newindex_routed(
             .0;
         let held = match world(lua)?.d().prop(r, "CFrame") {
             Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
-            _ => Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY },
+            _ => Xform {
+                pos: Vec3::ZERO,
+                rot: glam::Mat3::IDENTITY,
+            },
         };
         let (cf, a_ok, s_ok) = rustudio_core::math::cf32::stored_attachment_flags(held, written);
         return store_attachment_cframe_flags(lua, r, key, cf, Some((a_ok, s_ok)));
     }
     if rt.set_attachment && key == "Position" {
         // (Only its own frame's turn is kept: the part's frame isn't needed.)
-        let v = opt_ud::<LVector3>(&value).ok_or_else(|| bad_assign(key, "Vector3", &value))?.0;
+        let v = opt_ud::<LVector3>(&value)
+            .ok_or_else(|| bad_assign(key, "Vector3", &value))?
+            .0;
         let rot = match world(lua)?.d().prop(r, "CFrame") {
             Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf).rot,
             _ => glam::Mat3::IDENTITY,
@@ -8493,62 +9620,63 @@ fn newindex_routed(
             let cf = opt_ud::<LCFrame>(&value)
                 .ok_or_else(|| bad_assign(key, "CoordinateFrame", &value))?;
             let rel = rustudio_core::math::cf32::object_space(&part, &cf.0);
-            let (new_local, a_ok, s_ok) = rustudio_core::math::cf32::stored_attachment_flags(local, rel);
+            let (new_local, a_ok, s_ok) =
+                rustudio_core::math::cf32::stored_attachment_flags(local, rel);
             return store_attachment_cframe_flags(lua, r, key, new_local, Some((a_ok, s_ok)));
         }
         let v = opt_ud::<LVector3>(&value)
             .ok_or_else(|| bad_assign(key, "Vector3", &value))?
             .0;
         let new_local = match key {
-                    "WorldPosition" => rustudio_core::math::cf32::object_space(
-                        &part,
-                        &Xform {
-                            pos: v,
-                            rot: worldf.rot,
-                        },
-                    ),
-                    "WorldOrientation" => {
-                        let rel = rustudio_core::math::cf32::object_space(
-                            &part,
-                            &Xform::from_orientation_deg(worldf.pos, v),
-                        );
-                        rustudio_core::math::cf32::stored_attachment(local, rel)
-                    }
-                    "WorldRotation" => {
-                        let rel = rustudio_core::math::cf32::object_space(
-                            &part,
-                            &Xform::from_rotation_deg(worldf.pos, v),
-                        );
-                        rustudio_core::math::cf32::stored_attachment(local, rel)
-                    }
-                    "Rotation" => rustudio_core::math::cf32::stored_attachment(
-                        local,
-                        Xform::from_rotation_deg(local.pos, v),
-                    ),
-                    "Position" => Xform {
-                        pos: v,
-                        rot: local.rot,
-                    },
-                    "Axis" | "WorldAxis" => {
-                        let axis = if key == "WorldAxis" {
-                            rustudio_core::math::cf32::vector_to_object(&part, v)
-                        } else {
-                            v
-                        };
-                        rustudio_core::math::cf32::with_axis(local, axis)
-                    }
-                    "SecondaryAxis" | "WorldSecondaryAxis" => {
-                        let sec = if key == "WorldSecondaryAxis" {
-                            rustudio_core::math::cf32::vector_to_object(&part, v)
-                        } else {
-                            v
-                        };
-                        rustudio_core::math::cf32::with_secondary_axis(local, sec)
-                    }
-                    _ => rustudio_core::math::cf32::stored_attachment(
-                        local,
-                        Xform::from_orientation_deg(local.pos, v),
-                    ),
+            "WorldPosition" => rustudio_core::math::cf32::object_space(
+                &part,
+                &Xform {
+                    pos: v,
+                    rot: worldf.rot,
+                },
+            ),
+            "WorldOrientation" => {
+                let rel = rustudio_core::math::cf32::object_space(
+                    &part,
+                    &Xform::from_orientation_deg(worldf.pos, v),
+                );
+                rustudio_core::math::cf32::stored_attachment(local, rel)
+            }
+            "WorldRotation" => {
+                let rel = rustudio_core::math::cf32::object_space(
+                    &part,
+                    &Xform::from_rotation_deg(worldf.pos, v),
+                );
+                rustudio_core::math::cf32::stored_attachment(local, rel)
+            }
+            "Rotation" => rustudio_core::math::cf32::stored_attachment(
+                local,
+                Xform::from_rotation_deg(local.pos, v),
+            ),
+            "Position" => Xform {
+                pos: v,
+                rot: local.rot,
+            },
+            "Axis" | "WorldAxis" => {
+                let axis = if key == "WorldAxis" {
+                    rustudio_core::math::cf32::vector_to_object(&part, v)
+                } else {
+                    v
+                };
+                rustudio_core::math::cf32::with_axis(local, axis)
+            }
+            "SecondaryAxis" | "WorldSecondaryAxis" => {
+                let sec = if key == "WorldSecondaryAxis" {
+                    rustudio_core::math::cf32::vector_to_object(&part, v)
+                } else {
+                    v
+                };
+                rustudio_core::math::cf32::with_secondary_axis(local, sec)
+            }
+            _ => rustudio_core::math::cf32::stored_attachment(
+                local,
+                Xform::from_orientation_deg(local.pos, v),
+            ),
         };
         return store_attachment_cframe(lua, r, key, new_local);
     }
@@ -8576,7 +9704,12 @@ fn newindex_routed(
             "Size" => {
                 let v =
                     opt_ud::<LVector3>(&value).ok_or_else(|| bad_assign(key, "Vector3", &value))?;
-                return store_prop(lua, r, "Size", Variant::Vector3(rustudio_core::math::rv3(v.0)));
+                return store_prop(
+                    lua,
+                    r,
+                    "Size",
+                    Variant::Vector3(rustudio_core::math::rv3(v.0)),
+                );
             }
             "BrickColor" | "brickColor" => {
                 let b = opt_ud::<LBrickColor>(&value)
@@ -8595,8 +9728,8 @@ fn newindex_routed(
         }
     }
     if doc::is_a(class, "GuiBase3d") && key == "Color" {
-        let b = opt_ud::<LBrickColor>(&value)
-            .ok_or_else(|| bad_assign(key, "BrickColor", &value))?;
+        let b =
+            opt_ud::<LBrickColor>(&value).ok_or_else(|| bad_assign(key, "BrickColor", &value))?;
         let u = b.0.to_color3uint8();
         let c3 = rbx_dom_weak::types::Color3::new(
             u.r as f32 / 255.0,
@@ -8610,7 +9743,9 @@ fn newindex_routed(
         let color3_prop = match key {
             "BackgroundColor" => Some("BackgroundColor3"),
             "BorderColor" => Some("BorderColor3"),
-            "TextColor" if matches!(class, "TextLabel" | "TextButton" | "TextBox") => Some("TextColor3"),
+            "TextColor" if matches!(class, "TextLabel" | "TextButton" | "TextBox") => {
+                Some("TextColor3")
+            }
             _ => None,
         };
         if let Some(c3_key) = color3_prop {
@@ -8632,14 +9767,15 @@ fn newindex_routed(
         // is a deprecated property in Roblox's reflection (e.g. `archivable`,
         // `brickColor`, `name`, `parent`, `className`, `localPlayer`), not
         // arbitrary auto-capitalized properties like `part.position`.
-        let lower_prop_exists = (matches!(key, "name" | "parent" | "className" | "archivable") && !(class == "Terrain" && key == "name"))
+        let lower_prop_exists = (matches!(key, "name" | "parent" | "className" | "archivable")
+            && !(class == "Terrain" && key == "name"))
             || rustudio_core::api::get()
                 .and_then(|a| a.lookup(class, key))
                 .is_some_and(|(_, m)| m.kind == rustudio_core::api::Kind::Property);
         if lower_prop_exists {
-            if let Some(cap) = capitalized(key)
-                .filter(|c| prop_desc(class, c).is_some() || c == "Parent" || c == "Name" || c == "ClassName")
-            {
+            if let Some(cap) = capitalized(key).filter(|c| {
+                prop_desc(class, c).is_some() || c == "Parent" || c == "Name" || c == "ClassName"
+            }) {
                 return newindex(lua, r, &cap, value);
             }
         }
@@ -8650,14 +9786,19 @@ fn newindex_routed(
         return Err(not_member(lua, r, class, key));
     };
     let canon = info.canon.as_str();
-    if class == "Debris" && key == "MaxItems" && security::current(lua) == security::GAME && !security::internal(lua) {
+    if class == "Debris"
+        && key == "MaxItems"
+        && security::current(lua) == security::GAME
+        && !security::internal(lua)
+    {
         return Err(rt_err(
             "The current thread cannot access 'DebrisService MaxItems is restricted' (lacking capability LocalUser)",
         ));
     }
     // A Player's writes need WritePlayer (or RobloxScript), which neither a game script nor the
     // command bar (identity 4) holds (REE tools/parity/expected/refused_writes_four.txt).
-    let lacks_write_player = matches!(security::current(lua), security::GAME | security::COMMAND) && !security::internal(lua);
+    let lacks_write_player = matches!(security::current(lua), security::GAME | security::COMMAND)
+        && !security::internal(lua);
     if class == "Player" && matches!(key, "UserId" | "userId") && lacks_write_player {
         let cur = match world(lua)?.d().prop(r, "UserId") {
             Some(Variant::Int64(n)) => n,
@@ -8667,7 +9808,11 @@ fn newindex_routed(
         let same = match &value {
             Value::Integer(n) => i64::from(*n) == cur,
             Value::Number(n) => n.is_finite() && (*n as i64) == cur && (*n as i64 as f64) == *n,
-            Value::String(s) => s.to_str().ok().and_then(|t| t.trim().parse::<f64>().ok()).is_some_and(|n| (n as i64) == cur && (n as i64 as f64) == n),
+            Value::String(s) => s
+                .to_str()
+                .ok()
+                .and_then(|t| t.trim().parse::<f64>().ok())
+                .is_some_and(|n| (n as i64) == cur && (n as i64 as f64) == n),
             _ => false,
         };
         if same {
@@ -8690,8 +9835,7 @@ fn newindex_routed(
     };
     // Validate Ref class and value type BEFORE read-only check (matches Roblox).
     if ty == VariantType::Ref && !value.is_nil() {
-        let want = rustudio_core::api::get()
-            .and_then(|a| a.prop_value_class(class, canon));
+        let want = rustudio_core::api::get().and_then(|a| a.prop_value_class(class, canon));
         match opt_inst(&value) {
             Some(ir) => {
                 if let Some(want) = want {
@@ -8730,7 +9874,12 @@ fn newindex_routed(
         if canon == "DisplayName" {
             let cur = match world(lua)?.d().prop(r, "DisplayName") {
                 Some(Variant::String(s)) => s,
-                _ => world(lua)?.d().dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default(),
+                _ => world(lua)?
+                    .d()
+                    .dom
+                    .get_by_ref(r)
+                    .map(|i| i.name.clone())
+                    .unwrap_or_default(),
             };
             if matches!(&v, Variant::String(s) if *s == cur) {
                 return Ok(());
@@ -8756,7 +9905,10 @@ fn newindex_routed(
                     canon
                 };
                 if let Ok(mut w) = world(lua) {
-                    w.output.push((Level::Error, format!("Insufficent permissions to set {label}")));
+                    w.output.push((
+                        Level::Error,
+                        format!("Insufficent permissions to set {label}"),
+                    ));
                 }
                 return Err(rt_err(format!(
                     "The current thread cannot set '{label}' (lacking capability RobloxScript)"
@@ -8769,7 +9921,10 @@ fn newindex_routed(
             let db = doc::db();
             db.classes
                 .get(class)
-                .and_then(|c| db.superclasses_iter(c).find_map(|cls| cls.properties.get(canon)))
+                .and_then(|c| {
+                    db.superclasses_iter(c)
+                        .find_map(|cls| cls.properties.get(canon))
+                })
                 .is_some_and(|p| {
                     !p.tags.contains(&PropertyTag::ReadOnly)
                         && matches!(p.scriptability, Scriptability::None | Scriptability::Read)
@@ -8834,7 +9989,9 @@ fn newindex_routed(
     // faces); Enum.Font.Unknown writes nothing.
     if canon == "Font" && crate::font_enum::has_font_view(class) {
         let Variant::Enum(e) = v else { return Ok(()) };
-        let Some(face) = crate::font_enum::face_of_enum(e.to_u32()) else { return Ok(()) };
+        let Some(face) = crate::font_enum::face_of_enum(e.to_u32()) else {
+            return Ok(());
+        };
         let before = world(lua)?.d().prop(r, "FontFace");
         let changed = !matches!(&before, Some(Variant::Font(f))
             if f.family == face.family && f.weight == face.weight && f.style == face.style);
@@ -8894,7 +10051,10 @@ fn newindex_routed(
 
 /// The script a function was written in: its environment's `script`.
 fn script_of_function(f: &Function) -> Option<Ref> {
-    f.environment().and_then(|e| e.raw_get::<Value>("script").ok()).as_ref().and_then(opt_inst)
+    f.environment()
+        .and_then(|e| e.raw_get::<Value>("script").ok())
+        .as_ref()
+        .and_then(opt_inst)
 }
 
 /// Zero-allocation raw-stack version of `script_of_function`: reads `getfenv(idx).script`.
@@ -8916,7 +10076,11 @@ unsafe fn script_of_function_at(l: *mut mlua::ffi::lua_State, idx: std::ffi::c_i
             Some(p.read_unaligned().0)
         } else {
             let p2 = ffi::lua_touserdatatagged(l, -1, crate::ltypes::OBJ_TAG) as *const LObj;
-            if !p2.is_null() { Some(p2.read_unaligned().0) } else { None }
+            if !p2.is_null() {
+                Some(p2.read_unaligned().0)
+            } else {
+                None
+            }
         };
         ffi::lua_pop(l, 2);
         out
@@ -8987,7 +10151,11 @@ fn thread_runs(lua: &Lua, th: &Thread, pred: impl FnMut(Ref) -> bool) -> bool {
     thread_runs_state(lua, th.state(), pred)
 }
 
-fn thread_runs_state(lua: &Lua, thread: *mut mlua::ffi::lua_State, mut pred: impl FnMut(Ref) -> bool) -> bool {
+fn thread_runs_state(
+    lua: &Lua,
+    thread: *mut mlua::ffi::lua_State,
+    mut pred: impl FnMut(Ref) -> bool,
+) -> bool {
     if unsafe { security::script_of_state(lua, thread) }.is_some_and(&mut pred) {
         return true;
     }
@@ -9029,7 +10197,8 @@ fn thread_runs_state(lua: &Lua, thread: *mut mlua::ffi::lua_State, mut pred: imp
         })
     }
     .unwrap_or_default();
-    owners.iter().filter_map(opt_inst).any(&mut pred) || unstarted_script_state(thread).is_some_and(pred)
+    owners.iter().filter_map(opt_inst).any(&mut pred)
+        || unstarted_script_state(thread).is_some_and(pred)
 }
 
 /// Whether any Lua frame of a suspended thread runs code of one of `set`'s
@@ -9055,7 +10224,8 @@ fn stop_code_of(lua: &Lua, set: &HashSet<Ref>, lazy: bool) {
     if let Ok(mut w) = world(lua) {
         if w.has_actors {
             let owner = w.actor_owner;
-            w.actor_stops.push((owner, set.iter().copied().collect(), true));
+            w.actor_stops
+                .push((owner, set.iter().copied().collect(), true));
         }
         for r in set {
             w.started.remove(r);
@@ -9067,7 +10237,8 @@ fn stop_code_of(lua: &Lua, set: &HashSet<Ref>, lazy: bool) {
 fn stop_script_callbacks(lua: &Lua, set: &HashSet<Ref>, include_retired: bool, lazy: bool) {
     let (mut waiters, mut changed) = {
         let Ok(mut s) = signals(lua) else { return };
-        let keys: rustc_hash::FxHashSet<_> = set.iter()
+        let keys: rustc_hash::FxHashSet<_> = set
+            .iter()
             .filter_map(|r| s.script_connections.get(r))
             .flat_map(|keys| keys.keys().cloned())
             .collect();
@@ -9080,7 +10251,8 @@ fn stop_script_callbacks(lua: &Lua, set: &HashSet<Ref>, include_retired: bool, l
                 });
                 if !ids.is_empty() {
                     s.dead.extend(ids);
-                    s.disconnect_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    s.disconnect_gen
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
             } else if s.remove_connections(&key, false, remove) {
                 changed.push(key.0);
@@ -9112,7 +10284,9 @@ fn stop_script_callbacks(lua: &Lua, set: &HashSet<Ref>, include_retired: bool, l
         a.retain(|th| !thread_runs_any(lua, th, set));
     }
     retain_invokes(lua, |th| !thread_runs_any(lua, th, set));
-    let module_waits = lua.app_data_mut::<ModuleWaits>().map(|mut w| std::mem::take(&mut w.0));
+    let module_waits = lua
+        .app_data_mut::<ModuleWaits>()
+        .map(|mut w| std::mem::take(&mut w.0));
     if let Some(mut waits) = module_waits {
         for list in waits.values_mut() {
             list.retain(|th| !thread_runs_any(lua, th, set));
@@ -9246,7 +10420,11 @@ fn retain_scheduled_states(lua: &Lua, mut keep: impl FnMut(*mut mlua::ffi::lua_S
             if t.legacy {
                 s.legacy_count += 1;
             } else if t.child_wait.is_none() {
-                let st = if t.args.is_some() { "delayed" } else { "waiting" };
+                let st = if t.args.is_some() {
+                    "delayed"
+                } else {
+                    "waiting"
+                };
                 s.thread_states.insert(t.thread.ptr_usize(), (st, id));
             }
         }
@@ -9254,7 +10432,11 @@ fn retain_scheduled_states(lua: &Lua, mut keep: impl FnMut(*mut mlua::ffi::lua_S
             if t.legacy {
                 s.legacy_count += 1;
             } else if t.child_wait.is_none() {
-                let st = if t.args.is_some() { "delayed" } else { "waiting" };
+                let st = if t.args.is_some() {
+                    "delayed"
+                } else {
+                    "waiting"
+                };
                 s.thread_states.insert(t.thread.ptr_usize(), (st, *id));
             }
         }
@@ -9266,7 +10448,6 @@ fn retain_scheduled_states(lua: &Lua, mut keep: impl FnMut(*mut mlua::ffi::lua_S
         s.deferred = deferred;
     }
 }
-
 
 /// Whether a script is enabled: not Disabled (and no saved Enabled false).
 fn script_enabled_here(lua: &Lua, r: Ref) -> mlua::Result<bool> {
@@ -9306,7 +10487,10 @@ pub(crate) fn cast_number_text(number: f64) -> String {
     let exponent: i32 = exponent.parse().unwrap_or(0);
     let trimmed = |digits: &str| {
         if digits.contains('.') {
-            digits.trim_end_matches('0').trim_end_matches('.').to_string()
+            digits
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_string()
         } else {
             digits.to_string()
         }
@@ -9335,7 +10519,12 @@ pub(crate) fn cast_vector_text(vector: mlua::Vector) -> String {
             crate::ltypes::fmt_g(c as f64, 9)
         }
     };
-    format!("{}, {}, {}", fmt(vector.x()), fmt(vector.y()), fmt(vector.z()))
+    format!(
+        "{}, {}, {}",
+        fmt(vector.x()),
+        fmt(vector.y()),
+        fmt(vector.z())
+    )
 }
 
 /// Casts any non-nil Lua value to the text Roblox's reflected string parameter
@@ -9384,9 +10573,7 @@ fn capture_script_stack_lines(lua: &Lua) -> Vec<String> {
                 && mlua::ffi::lua_getinfo(state, level, c"sln".as_ptr(), &mut debug) != 0
             {
                 level += 1;
-                if debug.what.is_null()
-                    || std::ffi::CStr::from_ptr(debug.what).to_bytes() == b"C"
-                {
+                if debug.what.is_null() || std::ffi::CStr::from_ptr(debug.what).to_bytes() == b"C" {
                     continue;
                 }
                 let raw_src = if !debug.short_src.is_null() {
@@ -9488,7 +10675,10 @@ fn arg_str(args: &MultiValue, i: usize, _what: &str) -> mlua::Result<String> {
         Value::Boolean(b) => Ok(b.to_string()),
         Value::Nil => Err(rt_err(format!("Argument {i} missing or nil"))),
         Value::Table(_) => Ok("{}".into()),
-        v => Err(rt_err(format!("Unable to cast {} to string", crate::cmeta::type_name(&v)))),
+        v => Err(rt_err(format!(
+            "Unable to cast {} to string",
+            crate::cmeta::type_name(&v)
+        ))),
     }
 }
 
@@ -9501,7 +10691,9 @@ fn arg_str_lua(lua: &Lua, args: &MultiValue, i: usize) -> mlua::Result<String> {
 /// pending siblings rather than copying every child into a second stack.
 /// Both the bulk namecall and the general method must use this order.
 fn descendant_refs(lua: &Lua, d: &Document, root: Ref) -> Vec<Ref> {
-    let Some(top) = d.dom.get_by_ref(root) else { return Vec::new() };
+    let Some(top) = d.dom.get_by_ref(root) else {
+        return Vec::new();
+    };
     let hide_core = root == d.dom.root_ref() && security::hides_core_services(lua);
     let mut siblings = top.children();
     let mut out = Vec::with_capacity(siblings.len());
@@ -9513,7 +10705,9 @@ fn descendant_refs(lua: &Lua, d: &Document, root: Ref) -> Vec<Ref> {
             continue;
         };
         siblings = rest;
-        let Some(node) = d.dom.get_by_ref(r) else { continue };
+        let Some(node) = d.dom.get_by_ref(r) else {
+            continue;
+        };
         if hide_core && node.parent() == root && security::is_hidden_service_class(&node.class) {
             continue;
         }
@@ -9539,7 +10733,11 @@ fn children_of(lua: &Lua, r: Ref) -> mlua::Result<Vec<Ref>> {
                 i.children()
                     .iter()
                     .copied()
-                    .filter(|c| d.dom.get_by_ref(*c).is_none_or(|ci| !security::is_hidden_service_class(&ci.class)))
+                    .filter(|c| {
+                        d.dom
+                            .get_by_ref(*c)
+                            .is_none_or(|ci| !security::is_hidden_service_class(&ci.class))
+                    })
                     .collect()
             } else {
                 i.children().to_vec()
@@ -9550,7 +10748,9 @@ fn children_of(lua: &Lua, r: Ref) -> mlua::Result<Vec<Ref>> {
 
 fn list(lua: &Lua, refs: Vec<Ref>) -> mlua::Result<Table> {
     if domains::assets_cloud::scene::any_access_blocked(lua, &refs) {
-        return Err(rt_err("The current thread cannot access 'RealtimeMedia' (lacking capability InternalTest)"));
+        return Err(rt_err(
+            "The current thread cannot access 'RealtimeMedia' (lacking capability InternalTest)",
+        ));
     }
     let t = lua.create_table_with_capacity(refs.len(), 0)?;
     let mut c = cache(lua)?;
@@ -9589,13 +10789,18 @@ fn find_child(
     let hide_core = d.dom.root_ref() == r && security::hides_core_services(lua);
     Ok(if recursive {
         if hide_core {
-            let Some(top) = d.dom.get_by_ref(r) else { return Ok(None) };
+            let Some(top) = d.dom.get_by_ref(r) else {
+                return Ok(None);
+            };
             top.children().iter().copied().find_map(|c| {
                 let ci = d.dom.get_by_ref(c)?;
                 if security::is_hidden_service_class(&ci.class) {
                     return None;
                 }
-                d.dom.descendants_of(c).find(|i| pred(i)).map(|i| i.referent())
+                d.dom
+                    .descendants_of(c)
+                    .find(|i| pred(i))
+                    .map(|i| i.referent())
             })
         } else {
             d.dom
@@ -9607,9 +10812,9 @@ fn find_child(
     } else {
         d.dom.get_by_ref(r).and_then(|i| {
             i.children().iter().copied().find(|c| {
-                d.dom
-                    .get_by_ref(*c)
-                    .is_some_and(|ci| !(hide_core && security::is_hidden_service_class(&ci.class)) && pred(ci))
+                d.dom.get_by_ref(*c).is_some_and(|ci| {
+                    !(hide_core && security::is_hidden_service_class(&ci.class)) && pred(ci)
+                })
             })
         })
     })
@@ -9623,10 +10828,14 @@ fn find_named_descendant(lua: &Lua, r: Ref, name: &str) -> mlua::Result<Option<R
     let w = world(lua)?;
     let d = w.d();
     let hide_core = d.dom.root_ref() == r && security::hides_core_services(lua);
-    let Some(top) = d.dom.get_by_ref(r) else { return Ok(None) };
+    let Some(top) = d.dom.get_by_ref(r) else {
+        return Ok(None);
+    };
     let mut stack: Vec<Ref> = top.children().iter().rev().copied().collect();
     while let Some(x) = stack.pop() {
-        let Some(i) = d.dom.get_by_ref(x) else { continue };
+        let Some(i) = d.dom.get_by_ref(x) else {
+            continue;
+        };
         if hide_core && i.parent() == r && security::is_hidden_service_class(&i.class) {
             continue;
         }
@@ -9690,9 +10899,9 @@ fn find_named_child_plain(lua: &Lua, r: Ref, name: &str) -> mlua::Result<Option<
     let hide_core = d.dom.root_ref() == r && security::hides_core_services(lua);
     if i.children().len() < CHILD_INDEX_MIN {
         return Ok(i.children().iter().copied().find(|c| {
-            d.dom
-                .get_by_ref(*c)
-                .is_some_and(|ci| ci.name == name && !(hide_core && security::is_hidden_service_class(&ci.class)))
+            d.dom.get_by_ref(*c).is_some_and(|ci| {
+                ci.name == name && !(hide_core && security::is_hidden_service_class(&ci.class))
+            })
         }));
     }
     drop(w);
@@ -9710,7 +10919,9 @@ fn find_named_child_plain(lua: &Lua, r: Ref, name: &str) -> mlua::Result<Option<
                     doc::Mark::Prop(c, n) if n == "Name" => c,
                     _ => continue,
                 };
-                let Some(ci) = d.dom.get_by_ref(c) else { continue };
+                let Some(ci) = d.dom.get_by_ref(c) else {
+                    continue;
+                };
                 if let Some(names) = ix.by_parent.get_mut(&ci.parent()) {
                     let list = names.entry(ci.name.clone()).or_default();
                     if !list.contains(&c) {
@@ -9744,14 +10955,25 @@ fn find_named_child_plain(lua: &Lua, r: Ref, name: &str) -> mlua::Result<Option<
     // Still here under that name; with several, the first in child order.
     // (The index is shared by every caller, so only stale entries leave it;
     // what this caller may see is filtered below.)
-    list.retain(|c| d.dom.get_by_ref(*c).is_some_and(|ci| ci.parent() == r && ci.name == name));
+    list.retain(|c| {
+        d.dom
+            .get_by_ref(*c)
+            .is_some_and(|ci| ci.parent() == r && ci.name == name)
+    });
     let visible = |c: &Ref| {
-        !(hide_core && d.dom.get_by_ref(*c).is_some_and(|ci| security::is_hidden_service_class(&ci.class)))
+        !(hide_core
+            && d.dom
+                .get_by_ref(*c)
+                .is_some_and(|ci| security::is_hidden_service_class(&ci.class)))
     };
     Ok(match list.iter().filter(|c| visible(c)).count() {
         0 => None,
         1 => list.iter().copied().find(|c| visible(c)),
-        _ => i.children().iter().copied().find(|c| list.contains(c) && visible(c)),
+        _ => i
+            .children()
+            .iter()
+            .copied()
+            .find(|c| list.contains(c) && visible(c)),
     })
 }
 
@@ -9858,7 +11080,8 @@ fn get_service(lua: &Lua, class: &str, create: bool) -> mlua::Result<Option<Ref>
 /// RunService:setThrottleFramerateEnabled: a CoreScript asked for a lower
 /// frame rate (its page lost focus); the host paces frames at
 /// `mech::APP_THROTTLE_FPS` while it is set.
-pub static THROTTLE_FRAMERATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static THROTTLE_FRAMERATE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// A model's pivot: its PrimaryPart, else the centre of its parts.
 /// When this process started (os.clock's origin, as in Studio).
@@ -9916,8 +11139,14 @@ fn part_pivot(d: &Document, r: Ref) -> Option<Xform> {
 pub(crate) fn model_pivot(w: &World, r: Ref) -> Xform {
     // Roblox: the PrimaryPart's pivot (CFrame · PivotOffset), else the
     // model's own WorldPivotData, else the centre of its parts' bounds.
-    static KEYS: std::sync::LazyLock<[rbx_dom_weak::Ustr; 4]> =
-        std::sync::LazyLock::new(|| [ustr("PrimaryPart"), ustr("WorldPivotData"), ustr("CFrame"), ustr("Size")]);
+    static KEYS: std::sync::LazyLock<[rbx_dom_weak::Ustr; 4]> = std::sync::LazyLock::new(|| {
+        [
+            ustr("PrimaryPart"),
+            ustr("WorldPivotData"),
+            ustr("CFrame"),
+            ustr("Size"),
+        ]
+    });
     let [k_primary, k_pivot, k_cframe, k_size] = *KEYS;
     let d = w.d();
     let rev = d.revision;
@@ -9926,7 +11155,10 @@ pub(crate) fn model_pivot(w: &World, r: Ref) -> Xform {
         return cxf;
     }
     let Some(root_inst) = d.dom.get_by_ref(r) else {
-        return Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY };
+        return Xform {
+            pos: Vec3::ZERO,
+            rot: glam::Mat3::IDENTITY,
+        };
     };
     if let Some(Variant::Ref(pp)) = root_inst.properties.get(&k_primary) {
         if pp.is_some() {
@@ -9950,7 +11182,9 @@ pub(crate) fn model_pivot(w: &World, r: Ref) -> Xform {
     let mut best_basis: Option<Xform> = None;
     let mut best_ground: f64 = -1.0;
     while let Some(cur) = stack.pop() {
-        let Some(i) = d.dom.get_by_ref(cur) else { continue };
+        let Some(i) = d.dom.get_by_ref(cur) else {
+            continue;
+        };
         if (i.class == "Part" || doc::is_a(&i.class, "BasePart")) && i.class != "Terrain" {
             let cf = match i.properties.get(&k_cframe) {
                 Some(Variant::CFrame(cf)) => Some(*cf),
@@ -10011,7 +11245,10 @@ pub(crate) fn model_pivot(w: &World, r: Ref) -> Xform {
             rot: basis.rot,
         }
     } else {
-        Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY }
+        Xform {
+            pos: Vec3::ZERO,
+            rot: glam::Mat3::IDENTITY,
+        }
     };
     w.pivot_cache.set((r, rev, out));
     out
@@ -10080,7 +11317,10 @@ pub(crate) fn model_parts(lua: &Lua, model: Ref) -> mlua::Result<std::rc::Rc<[(R
         .ok_or_else(|| rt_err("model part lists missing"))?;
     let c = &mut *c;
     // An Actor's VM keeps its own place in the journal (World::vm_marks).
-    let actor_marks = w.actor_owner.is_some().then(|| w.vm_marks(doc::Reader::ModelParts, &mut c.cursor));
+    let actor_marks = w
+        .actor_owner
+        .is_some()
+        .then(|| w.vm_marks(doc::Reader::ModelParts, &mut c.cursor));
     let d = w.dm();
     if c.doc_id != d.id || c.lists.is_empty() {
         c.lists.clear();
@@ -10134,7 +11374,13 @@ pub(crate) fn model_parts(lua: &Lua, model: Ref) -> mlua::Result<std::rc::Rc<[(R
         }
     }
     let parts: std::rc::Rc<[(Ref, Ref)]> = parts.into();
-    c.lists.insert(model, ModelPartList { parts: parts.clone(), members });
+    c.lists.insert(
+        model,
+        ModelPartList {
+            parts: parts.clone(),
+            members,
+        },
+    );
     Ok(parts)
 }
 
@@ -10179,7 +11425,13 @@ pub(crate) fn model_parts_map<T>(
         .collect())
 }
 
-fn move_model(lua: &Lua, r: Ref, target: Xform, primary: Option<(Ref, Xform)>, is_model: bool) -> mlua::Result<()> {
+fn move_model(
+    lua: &Lua,
+    r: Ref,
+    target: Xform,
+    primary: Option<(Ref, Xform)>,
+    is_model: bool,
+) -> mlua::Result<()> {
     let (pivot, direct_root) = {
         let w = world(lua)?;
         let pv = primary.map_or_else(|| model_pivot(&w, r), |(_, frame)| frame);
@@ -10214,7 +11466,9 @@ fn move_model(lua: &Lua, r: Ref, target: Xform, primary: Option<(Ref, Xform)>, i
             // Set PrimaryPart CFrame directly from target (and PivotOffset⁻¹ if non-identity)
             // so non-orthogonal frames don't accumulate delta * frame inverse drift.
             let _ = root;
-            rustudio_core::math::cf32::stored_part(off.map_or(target, |o| cf_mul(&target, &cf_inv(&o))))
+            rustudio_core::math::cf32::stored_part(
+                off.map_or(target, |o| cf_mul(&target, &cf_inv(&o))),
+            )
         } else {
             rustudio_core::math::cf32::stored_part(cf_mul(&delta, &frame))
         };
@@ -10239,14 +11493,24 @@ fn move_model(lua: &Lua, r: Ref, target: Xform, primary: Option<(Ref, Xform)>, i
             if pp.is_some() && matches!(d.prop(pp, "CFrame"), Some(Variant::CFrame(_))))
     };
     if !primary_moves && is_model {
-        store_prop(lua, r, "WorldPivotData", Variant::OptionalCFrame(Some(target.to_cframe())))?;
+        store_prop(
+            lua,
+            r,
+            "WorldPivotData",
+            Variant::OptionalCFrame(Some(target.to_cframe())),
+        )?;
     }
     // The models inside keep their pivots with their parts: each stored one
     // moves by the same delta (REE loopback replicated_model_moves "inner 1
     // 14.000,20.000,0.000").
     let nested = nested_pivots(world(lua)?.d(), r);
     for (m, cf) in nested {
-        store_prop(lua, m, "WorldPivotData", Variant::OptionalCFrame(Some(cf_mul(&delta, &cf).to_cframe())))?;
+        store_prop(
+            lua,
+            m,
+            "WorldPivotData",
+            Variant::OptionalCFrame(Some(cf_mul(&delta, &cf).to_cframe())),
+        )?;
     }
     Ok(())
 }
@@ -10318,7 +11582,11 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
             // The Parent property of Lua is locked", starting_place "The
             // Parent property of TextChatService.ChatWindowConfiguration is
             // locked").
-            let shown = if under_root { inst_name } else { w.full_name(r) };
+            let shown = if under_root {
+                inst_name
+            } else {
+                w.full_name(r)
+            };
             return Err(rt_err(format!("The Parent property of {shown} is locked")));
         }
         // (its services are destroyed first: the first refuses, REE
@@ -10328,7 +11596,8 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
             let locked = w.d().dom.get_by_ref(r).and_then(|i| {
                 i.children().iter().find_map(|&c| {
                     let ci = w.d().dom.get_by_ref(c)?;
-                    is_class_parent_locked(ci.class.as_str(), true, security::internal(lua)).then(|| ci.name.clone())
+                    is_class_parent_locked(ci.class.as_str(), true, security::internal(lua))
+                        .then(|| ci.name.clone())
                 })
             });
             if let Some(name) = locked {
@@ -10337,7 +11606,9 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
         }
         let is_service = doc::is_service(&class_str);
         let inst_locked = old.is_some()
-            && ((old == root && is_service && INSTANCE_LOCKED_SERVICES.contains(&class_str.as_str()))
+            && ((old == root
+                && is_service
+                && INSTANCE_LOCKED_SERVICES.contains(&class_str.as_str()))
                 || matches!(class_str.as_str(), "PlayerMouse" | "GetTextBoundsParams"));
         if inst_locked {
             let cur = w
@@ -10355,7 +11626,10 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
     // before Destroy drops the connections (REE input_action_resets
     // "destroy-ctx: destroy-ctx Released | ... StateChanged boolean:false").
     if matches!(class_str.as_str(), "InputContext" | "InputAction") {
-        if let Ok(release) = lua.globals().get::<mlua::Function>("__rs_ias_release_under") {
+        if let Ok(release) = lua
+            .globals()
+            .get::<mlua::Function>("__rs_ias_release_under")
+        {
             release.call::<()>(inst_value(lua, r)?)?;
         }
     }
@@ -10373,16 +11647,30 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
             }
         }
         if w.side == Side::Server && w.has_peer && crate::replicate::replicated(w.d(), r) {
-            let below: Vec<(Ref, Ref)> = w.d().dom.descendants_of(r).skip(1).map(|i| (i.referent(), i.parent())).collect();
+            let below: Vec<(Ref, Ref)> = w
+                .d()
+                .dom
+                .descendants_of(r)
+                .skip(1)
+                .map(|i| (i.referent(), i.parent()))
+                .collect();
             if !below.is_empty() {
                 w.destroyed_trees.insert(r, below);
             }
         }
         w.record(RepOp::Destroy(r));
     }
-    if matches!(class_str.as_str(), "PlayerGui" | "PlayerScripts" | "Translator") {
+    if matches!(
+        class_str.as_str(),
+        "PlayerGui" | "PlayerScripts" | "Translator"
+    ) {
         let mut w = world(lua)?;
-        let old = w.d().dom.get_by_ref(r).map(|i| i.parent()).unwrap_or(Ref::none());
+        let old = w
+            .d()
+            .dom
+            .get_by_ref(r)
+            .map(|i| i.parent())
+            .unwrap_or(Ref::none());
         if old.is_some() {
             w.dm().dom.transfer_within(r, Ref::none());
             w.orphans.insert(r);
@@ -10391,8 +11679,19 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
         }
     } else {
         // (those whose Parent is locked yet Destroy takes, above)
-        let past_lock = matches!(class_str.as_str(), "BubbleChatConfiguration" | "ScreenshotHud");
-        set_parent_opts(lua, r, Ref::none(), true, false, domains::world::part::EnterPose::Full, past_lock)?;
+        let past_lock = matches!(
+            class_str.as_str(),
+            "BubbleChatConfiguration" | "ScreenshotHud"
+        );
+        set_parent_opts(
+            lua,
+            r,
+            Ref::none(),
+            true,
+            false,
+            domains::world::part::EnterPose::Full,
+            past_lock,
+        )?;
     }
     domains::services::note_collection_event(lua, "destroy", r, None);
     let immediate = {
@@ -10421,7 +11720,11 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
     };
     let order = if observable_descendants {
         let mut order = Vec::new();
-        let mut stack: Vec<_> = children_of(lua, r)?.into_iter().rev().map(|d| (d, r)).collect();
+        let mut stack: Vec<_> = children_of(lua, r)?
+            .into_iter()
+            .rev()
+            .map(|d| (d, r))
+            .collect();
         while let Some((d, p)) = stack.pop() {
             let mut w = world(lua)?;
             if !w.d().dom.get_by_ref(d).is_some_and(|i| i.parent() == p) {
@@ -10433,7 +11736,15 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
             }
             w.fire(d, "Destroying", vec![]);
             drop(w);
-            set_parent_opts(lua, d, Ref::none(), false, false, domains::world::part::EnterPose::Full, true)?;
+            set_parent_opts(
+                lua,
+                d,
+                Ref::none(),
+                false,
+                false,
+                domains::world::part::EnterPose::Full,
+                true,
+            )?;
             world(lua)?.destroyed.insert(d);
             signal_timing::flush_immediate(lua);
             order.push((d, p));
@@ -10462,7 +11773,8 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
         let key = rustudio_core::ukey!("PrimaryPart");
         for x in std::iter::once(r).chain(order.iter().map(|x| x.0)) {
             let holds = w.d().dom.get_by_ref(x).is_some_and(|i| {
-                doc::is_a(&i.class, "Model") && matches!(i.properties.get(&key), Some(Variant::Ref(p)) if p.is_some())
+                doc::is_a(&i.class, "Model")
+                    && matches!(i.properties.get(&key), Some(Variant::Ref(p)) if p.is_some())
             });
             if holds {
                 if let Some(i) = w.dm().dom.get_by_ref_mut(x) {
@@ -10472,7 +11784,12 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
             }
         }
         if !w.replication_foci.is_empty() {
-            let World { destroyed, replication_foci, rep, .. } = &mut *w;
+            let World {
+                destroyed,
+                replication_foci,
+                rep,
+                ..
+            } = &mut *w;
             replication_foci.retain(|&(player, part)| {
                 let remove = destroyed.contains(&player) || destroyed.contains(&part);
                 if remove {
@@ -10501,7 +11818,9 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
         let cutoff = s.next_id;
         let mut retired = false;
         for &x in &listened {
-            let Some(mut names) = s.conn_names.remove(&x) else { continue };
+            let Some(mut names) = s.conn_names.remove(&x) else {
+                continue;
+            };
             names.retain(|&name| {
                 let key = (x, name);
                 if let Some(arc) = s.conns.remove(&key) {
@@ -10533,7 +11852,10 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
     }
     if let Ok(mut w) = world(lua) {
         if !w.remote_queue.is_empty() || !w.remote_drops.is_empty() {
-            let evs = [rustudio_core::ukey!("OnClientEvent"), rustudio_core::ukey!("OnServerEvent")];
+            let evs = [
+                rustudio_core::ukey!("OnClientEvent"),
+                rustudio_core::ukey!("OnServerEvent"),
+            ];
             for x in std::iter::once(r).chain(order.iter().map(|x| x.0)) {
                 for ev in evs {
                     let key = (x, ev);
@@ -10545,7 +11867,9 @@ pub(crate) fn destroy_inst(lua: &Lua, r: Ref) -> mlua::Result<()> {
     }
     if let Ok(mut c) = cache(lua) {
         if !c.callbacks.is_empty() {
-            let gone: rustc_hash::FxHashSet<Ref> = std::iter::once(r).chain(order.iter().map(|x| x.0)).collect();
+            let gone: rustc_hash::FxHashSet<Ref> = std::iter::once(r)
+                .chain(order.iter().map(|x| x.0))
+                .collect();
             c.callbacks.retain(|(inst, _), _| !gone.contains(inst));
         }
     }
@@ -10572,11 +11896,16 @@ fn detach_quiet_leaf_prefix(lua: &Lua, w: &mut World, parent: Ref, first: Ref) -
         return None;
     }
     let primary = d.prop(parent, "PrimaryPart");
-    let count = children.iter().take_while(|&&child| {
-        !w.listening.contains(&child)
-            && !matches!(&primary, Some(Variant::Ref(r)) if *r == child)
-            && d.dom.get_by_ref(child).is_some_and(|i| i.children().is_empty())
-    }).count();
+    let count = children
+        .iter()
+        .take_while(|&&child| {
+            !w.listening.contains(&child)
+                && !matches!(&primary, Some(Variant::Ref(r)) if *r == child)
+                && d.dom
+                    .get_by_ref(child)
+                    .is_some_and(|i| i.children().is_empty())
+        })
+        .count();
     if count == 0 {
         return None;
     }
@@ -10650,7 +11979,9 @@ fn detach_descendants(lua: &Lua, r: Ref) -> mlua::Result<Vec<(Ref, Ref)>> {
     let ancestry: Vec<usize> = {
         let w = world(lua)?;
         (0..n)
-            .filter(|&i| w.listening.contains(&order[i].0) && hears(lua, order[i].0, "AncestryChanged"))
+            .filter(|&i| {
+                w.listening.contains(&order[i].0) && hears(lua, order[i].0, "AncestryChanged")
+            })
             .collect()
     };
     let pname = Value::String(lua.create_string("Parent")?);
@@ -10674,7 +12005,11 @@ fn detach_descendants(lua: &Lua, r: Ref) -> mlua::Result<Vec<(Ref, Ref)>> {
         }
         // A parent and its last child share an end index.
         targets.sort_unstable_by_key(|&j| (end[j], std::cmp::Reverse(j)));
-        let child = if targets.is_empty() { Value::Nil } else { value_of(d)? };
+        let child = if targets.is_empty() {
+            Value::Nil
+        } else {
+            value_of(d)?
+        };
         let (p_hears, d_hears) = {
             let w = world(lua)?;
             (w.listening.contains(&p), w.listening.contains(&d))
@@ -10686,7 +12021,9 @@ fn detach_descendants(lua: &Lua, r: Ref) -> mlua::Result<Vec<(Ref, Ref)>> {
             world(lua)?.fire(d, "Destroying", vec![]);
         }
         if p_hears && hears(lua, p, "DescendantRemoving") {
-            let subtree: Vec<Value> = (i..end[i]).map(|j| value_of(order[j].0)).collect::<mlua::Result<_>>()?;
+            let subtree: Vec<Value> = (i..end[i])
+                .map(|j| value_of(order[j].0))
+                .collect::<mlua::Result<_>>()?;
             let mut w = world(lua)?;
             for v in subtree {
                 w.fire(p, "DescendantRemoving", vec![v]);
@@ -10701,7 +12038,11 @@ fn detach_descendants(lua: &Lua, r: Ref) -> mlua::Result<Vec<(Ref, Ref)>> {
         }
         let mut w = world(lua)?;
         for j in targets {
-            w.fire(order[j].0, "AncestryChanged", vec![child.clone(), Value::Nil]);
+            w.fire(
+                order[j].0,
+                "AncestryChanged",
+                vec![child.clone(), Value::Nil],
+            );
         }
         if d_hears || item_changed {
             w.property_changed(d, "Parent", pname.clone());
@@ -10735,53 +12076,87 @@ fn check_attribute_name(n: &str) -> mlua::Result<()> {
     {
         // (a byte past ASCII prints as \xNN: REE instances "illegal character
         // '\xC3' (\"Ünï\")")
-        let shown = if c.is_ascii() { (c as char).to_string() } else { format!("\\x{c:02X}") };
-        return Err(rt_err(format!("Attribute name contains illegal character '{shown}' (\"{n}\")")));
+        let shown = if c.is_ascii() {
+            (c as char).to_string()
+        } else {
+            format!("\\x{c:02X}")
+        };
+        return Err(rt_err(format!(
+            "Attribute name contains illegal character '{shown}' (\"{n}\")"
+        )));
     }
     Ok(())
 }
 
 pub(crate) fn is_known_reflection_name(name: &str) -> bool {
-    static NAMES: std::sync::LazyLock<rustc_hash::FxHashSet<String>> = std::sync::LazyLock::new(|| {
-        let mut s = rustc_hash::FxHashSet::default();
-        for &k in &[
-            "nil", "function", "EventInstance", "bool", "int", "int32", "int64", "uint",
-            "float", "double", "string", "Variant", "Tuple", "Array", "Dictionary",
-            "ValueArray", "ValueTable", "Instances", "Object", "Instance",
-            "InstanceRef", "User", "Buffer", "buffer", "Content", "ContentId",
-            "ProtectedString", "BinaryString", "CoordinateFrame", "Rect2D",
-            "Vector3int16", "Region3int16", "WeakFunctionRef",
-        ] {
-            s.insert(k.to_string());
-        }
-        if let Some(api) = rustudio_core::api::get() {
-            for (cls, c) in &api.classes {
-                s.insert(cls.clone());
-                for m in c.members.keys() {
-                    s.insert(m.clone());
+    static NAMES: std::sync::LazyLock<rustc_hash::FxHashSet<String>> =
+        std::sync::LazyLock::new(|| {
+            let mut s = rustc_hash::FxHashSet::default();
+            for &k in &[
+                "nil",
+                "function",
+                "EventInstance",
+                "bool",
+                "int",
+                "int32",
+                "int64",
+                "uint",
+                "float",
+                "double",
+                "string",
+                "Variant",
+                "Tuple",
+                "Array",
+                "Dictionary",
+                "ValueArray",
+                "ValueTable",
+                "Instances",
+                "Object",
+                "Instance",
+                "InstanceRef",
+                "User",
+                "Buffer",
+                "buffer",
+                "Content",
+                "ContentId",
+                "ProtectedString",
+                "BinaryString",
+                "CoordinateFrame",
+                "Rect2D",
+                "Vector3int16",
+                "Region3int16",
+                "WeakFunctionRef",
+            ] {
+                s.insert(k.to_string());
+            }
+            if let Some(api) = rustudio_core::api::get() {
+                for (cls, c) in &api.classes {
+                    s.insert(cls.clone());
+                    for m in c.members.keys() {
+                        s.insert(m.clone());
+                    }
                 }
             }
-        }
-        let db = doc::db();
-        for (cls, cd) in &db.classes {
-            s.insert(cls.to_string());
-            for prop in cd.properties.keys() {
-                s.insert(prop.to_string());
+            let db = doc::db();
+            for (cls, cd) in &db.classes {
+                s.insert(cls.to_string());
+                for prop in cd.properties.keys() {
+                    s.insert(prop.to_string());
+                }
             }
-        }
-        for (en, ed) in &db.enums {
-            s.insert(en.to_string());
-            for item in ed.items.keys() {
-                s.insert(item.to_string());
+            for (en, ed) in &db.enums {
+                s.insert(en.to_string());
+                for item in ed.items.keys() {
+                    s.insert(item.to_string());
+                }
             }
-        }
-        // Names the API dump has that a 0.747 client does not know (FindService and
-        // GetService raise for them: REE tools/parity/expected/service_names_newer.txt).
-        for newer in ["ImprovedAnimationConstraint", "UseInputSink"] {
-            s.remove(newer);
-        }
-        s
-    });
+            // Names the API dump has that a 0.747 client does not know (FindService and
+            // GetService raise for them: REE tools/parity/expected/service_names_newer.txt).
+            for newer in ["ImprovedAnimationConstraint", "UseInputSink"] {
+                s.remove(newer);
+            }
+            s
+        });
     NAMES.contains(name)
 }
 
@@ -10791,7 +12166,13 @@ fn omitted_from_clone(class: &str) -> bool {
     // (ScreenshotHud, the replicators: REE starting_tree "clone true nil")
     matches!(
         class,
-        "Player" | "Path" | "PlayerGui" | "PlayerScripts" | "GetTextBoundsParams" | "ScreenshotHud" | "ClientReplicator"
+        "Player"
+            | "Path"
+            | "PlayerGui"
+            | "PlayerScripts"
+            | "GetTextBoundsParams"
+            | "ScreenshotHud"
+            | "ClientReplicator"
             | "ServerReplicator"
     )
 }
@@ -10800,14 +12181,45 @@ fn omitted_from_clone(class: &str) -> bool {
 /// service scripts cannot create clones to nil (REE starting_tree "copies
 /// refused refused true {...}", "clone OpenCloudService false").
 const CLONE_REFUSING_SERVICES: &[&str] = &[
-    "AssetService", "Chat", "CollectionService", "ContextActionService", "CookiesService",
-    "DataStoreService", "Debris", "GamePassService", "GuidRegistryService", "HttpService",
-    "InsertService", "Lighting", "LocalizationService", "MaterialService", "OpenCloudService",
-    "Packages", "PermissionsService", "PhysicsService", "Players", "ReplicatedFirst",
-    "ReplicatedStorage", "ScriptService", "Selection", "ServerScriptService", "SoundService",
-    "StarterGui", "StarterPack", "StarterPlayer", "Teams", "TeleportService", "TextChatService",
-    "TimerService", "TouchInputService", "TweenService", "VRService", "VideoCaptureService",
-    "VideoService", "VoiceChatService", "Workspace",
+    "AssetService",
+    "Chat",
+    "CollectionService",
+    "ContextActionService",
+    "CookiesService",
+    "DataStoreService",
+    "Debris",
+    "GamePassService",
+    "GuidRegistryService",
+    "HttpService",
+    "InsertService",
+    "Lighting",
+    "LocalizationService",
+    "MaterialService",
+    "OpenCloudService",
+    "Packages",
+    "PermissionsService",
+    "PhysicsService",
+    "Players",
+    "ReplicatedFirst",
+    "ReplicatedStorage",
+    "ScriptService",
+    "Selection",
+    "ServerScriptService",
+    "SoundService",
+    "StarterGui",
+    "StarterPack",
+    "StarterPlayer",
+    "Teams",
+    "TeleportService",
+    "TextChatService",
+    "TimerService",
+    "TouchInputService",
+    "TweenService",
+    "VRService",
+    "VideoCaptureService",
+    "VideoService",
+    "VoiceChatService",
+    "Workspace",
 ];
 
 /// Stitch keys (and client-made prediction markers) for a `Clone` copy made
@@ -10837,18 +12249,22 @@ fn record_clone_keys(lua: &Lua, this: Ref, r: Ref) -> mlua::Result<()> {
         let mut stack = vec![(this, r)];
         let arch = ustr("Archivable");
         while let Some((s_ref, c_ref)) = stack.pop() {
-            let Some(si) = d.dom.get_by_ref(s_ref) else { continue };
-            let Some(ci) = d.dom.get_by_ref(c_ref) else { continue };
+            let Some(si) = d.dom.get_by_ref(s_ref) else {
+                continue;
+            };
+            let Some(ci) = d.dom.get_by_ref(c_ref) else {
+                continue;
+            };
             out.push((s_ref, c_ref, ci.class));
             let s_kids: Vec<Ref> = si
                 .children()
                 .iter()
                 .copied()
                 .filter(|k| {
-                    d.dom
-                        .get_by_ref(*k)
-                        .is_some_and(|ki| !omitted_from_clone(ki.class.as_str())
-                            && !matches!(ki.properties.get(&arch), Some(Variant::Bool(false))))
+                    d.dom.get_by_ref(*k).is_some_and(|ki| {
+                        !omitted_from_clone(ki.class.as_str())
+                            && !matches!(ki.properties.get(&arch), Some(Variant::Bool(false)))
+                    })
                 })
                 .collect();
             let c_kids = ci.children();
@@ -10860,7 +12276,13 @@ fn record_clone_keys(lua: &Lua, this: Ref, r: Ref) -> mlua::Result<()> {
     };
     let frame = w.sim.frame;
     for (s, c, class) in pairs {
-        w.stitch.record(c, class, crate::stitch::Source::Instance(s), frame, is_client);
+        w.stitch.record(
+            c,
+            class,
+            crate::stitch::Source::Instance(s),
+            frame,
+            is_client,
+        );
     }
     Ok(())
 }
@@ -10870,12 +12292,16 @@ fn record_clone_keys(lua: &Lua, this: Ref, r: Ref) -> mlua::Result<()> {
 fn attribute_payload_bytes(v: &Variant) -> usize {
     let kind = match v {
         Variant::String(s) => return mech::SA_ATTR_STRING_OVERHEAD + s.len(),
-        Variant::BinaryString(s) => return mech::SA_ATTR_STRING_OVERHEAD + AsRef::<[u8]>::as_ref(s).len(),
+        Variant::BinaryString(s) => {
+            return mech::SA_ATTR_STRING_OVERHEAD + AsRef::<[u8]>::as_ref(s).len()
+        }
         Variant::ColorSequence(cs) => {
-            return mech::SA_ATTR_STRING_OVERHEAD + cs.keypoints.len() * mech::SA_ATTR_COLOR_SEQ_KEYPOINT_BYTES;
+            return mech::SA_ATTR_STRING_OVERHEAD
+                + cs.keypoints.len() * mech::SA_ATTR_COLOR_SEQ_KEYPOINT_BYTES;
         }
         Variant::NumberSequence(ns) => {
-            return mech::SA_ATTR_STRING_OVERHEAD + ns.keypoints.len() * mech::SA_ATTR_NUMBER_SEQ_KEYPOINT_BYTES;
+            return mech::SA_ATTR_STRING_OVERHEAD
+                + ns.keypoints.len() * mech::SA_ATTR_NUMBER_SEQ_KEYPOINT_BYTES;
         }
         Variant::Bool(_) => "bool",
         Variant::Vector2int16(_) => "Vector2int16",
@@ -10897,7 +12323,10 @@ fn attribute_payload_bytes(v: &Variant) -> usize {
         Variant::CFrame(_) => "CFrame",
         _ => "other",
     };
-    mech::SA_ATTR_VALUE_BYTES.iter().find(|(k, _)| *k == kind).map_or(16, |(_, b)| *b)
+    mech::SA_ATTR_VALUE_BYTES
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or(16, |(_, b)| *b)
 }
 
 /// Server Authority (NextGenerationReplication), on the server only
@@ -10907,7 +12336,12 @@ fn attribute_payload_bytes(v: &Variant) -> usize {
 /// Skipped on Client, in `RunMode::Edit`, for internal/CoreScripts, and for
 /// `TestService` and its descendants.
 #[inline(never)]
-fn check_server_attribute_limits(lua: &Lua, r: Ref, name: &str, var: Option<&Variant>) -> mlua::Result<()> {
+fn check_server_attribute_limits(
+    lua: &Lua,
+    r: Ref,
+    name: &str,
+    var: Option<&Variant>,
+) -> mlua::Result<()> {
     if security::internal(lua) {
         return Ok(());
     }
@@ -10924,7 +12358,10 @@ fn check_server_attribute_limits(lua: &Lua, r: Ref, name: &str, var: Option<&Var
     }
     // Studio : checks UTF-8 byte length (> 0x32), not char count.
     if name.len() > mech::SA_ATTR_NAME_MAX {
-        return Err(rt_err(format!("Attribute name exceeds {} character limit (\"{name}\")", mech::SA_ATTR_NAME_MAX)));
+        return Err(rt_err(format!(
+            "Attribute name exceeds {} character limit (\"{name}\")",
+            mech::SA_ATTR_NAME_MAX
+        )));
     }
     let Some(var) = var else { return Ok(()) };
     let long_string = match var {
@@ -10939,18 +12376,34 @@ fn check_server_attribute_limits(lua: &Lua, r: Ref, name: &str, var: Option<&Var
         )));
     }
     let empty = Attributes::new();
-    let attrs = match d.dom.get_by_ref(r).and_then(|i| i.properties.get(&ustr("Attributes"))) {
+    let attrs = match d
+        .dom
+        .get_by_ref(r)
+        .and_then(|i| i.properties.get(&ustr("Attributes")))
+    {
         Some(Variant::Attributes(a)) => a,
         _ => &empty,
     };
     let count = attrs.iter().filter(|(k, _)| k.as_str() != name).count() + 1;
     if count > mech::SA_ATTR_MAX {
-        return Err(rt_err(format!("Attribute count exceeds {} attributes", mech::SA_ATTR_MAX)));
+        return Err(rt_err(format!(
+            "Attribute count exceeds {} attributes",
+            mech::SA_ATTR_MAX
+        )));
     }
-    let entry = |k: &str, v: &Variant| k.len() + mech::SA_ATTR_ENTRY_OVERHEAD + attribute_payload_bytes(v);
-    let payload: usize = attrs.iter().filter(|(k, _)| k.as_str() != name).map(|(k, v)| entry(k, v)).sum::<usize>() + entry(name, var);
+    let entry =
+        |k: &str, v: &Variant| k.len() + mech::SA_ATTR_ENTRY_OVERHEAD + attribute_payload_bytes(v);
+    let payload: usize = attrs
+        .iter()
+        .filter(|(k, _)| k.as_str() != name)
+        .map(|(k, v)| entry(k, v))
+        .sum::<usize>()
+        + entry(name, var);
     if payload > mech::SA_ATTR_PAYLOAD_MAX {
-        return Err(rt_err(format!("Attribute total payload exceeds {} bytes", mech::SA_ATTR_PAYLOAD_MAX)));
+        return Err(rt_err(format!(
+            "Attribute total payload exceeds {} bytes",
+            mech::SA_ATTR_PAYLOAD_MAX
+        )));
     }
     Ok(())
 }
@@ -10994,8 +12447,14 @@ pub(crate) fn attribute_value(v: &Value) -> mlua::Result<Option<Variant>> {
             } else if opt_ud::<LAxes>(v).is_some() {
                 return Err(rt_err("Axes is not a supported attribute type"));
             } else if let Some(x) = crate::ltypes::datatype_to_variant(v) {
-                if matches!(x, Variant::Ray(_) | Variant::Region3(_) | Variant::Vector3int16(_)) {
-                    return Err(rt_err(format!("{:?} is not a supported attribute type", x.ty())));
+                if matches!(
+                    x,
+                    Variant::Ray(_) | Variant::Region3(_) | Variant::Vector3int16(_)
+                ) {
+                    return Err(rt_err(format!(
+                        "{:?} is not a supported attribute type",
+                        x.ty()
+                    )));
                 }
                 Some(x)
             } else if let Some(p) = opt_ud::<LVector3>(v) {
@@ -11014,7 +12473,11 @@ pub(crate) fn attribute_value(v: &Value) -> mlua::Result<Option<Variant>> {
                 crate::sharedtable::mark(v);
                 // (REE instances "attribute function error Function is not a
                 // supported attribute type"; a buffer keeps its own name)
-                let name = if matches!(v, Value::Function(_)) { "Function".to_string() } else { crate::cmeta::type_name(v) };
+                let name = if matches!(v, Value::Function(_)) {
+                    "Function".to_string()
+                } else {
+                    crate::cmeta::type_name(v)
+                };
                 return Err(rt_err(format!("{name} is not a supported attribute type")));
             }
         }
@@ -11083,7 +12546,11 @@ fn call_method_routed(
     let none = || -> mlua::Result<MultiValue> { Ok(MultiValue::new()) };
     match name {
         "GetAxis" | "GetSecondaryAxis" => {
-            let key = if name == "GetAxis" { "Axis" } else { "SecondaryAxis" };
+            let key = if name == "GetAxis" {
+                "Axis"
+            } else {
+                "SecondaryAxis"
+            };
             one(prop_get(lua, this, &class, key)?.unwrap_or(Value::Nil))
         }
         "FindFirstChild" => {
@@ -11201,14 +12668,26 @@ fn call_method_routed(
             {
                 let w = world(lua)?;
                 if domains::services::settings::in_settings_tree(w.d(), this) {
-                    let name = w.d().dom.get_by_ref(this).map(|i| i.name.clone()).unwrap_or_default();
+                    let name = w
+                        .d()
+                        .dom
+                        .get_by_ref(this)
+                        .map(|i| i.name.clone())
+                        .unwrap_or_default();
                     return Err(rt_err(format!("{name} cannot be cloned")));
                 }
             }
-            let not_creatable = rustudio_core::api::get().and_then(|a| a.classes.get(class)).is_some_and(|c| !c.creatable);
+            let not_creatable = rustudio_core::api::get()
+                .and_then(|a| a.classes.get(class))
+                .is_some_and(|c| !c.creatable);
             if doc::is_service(class) && not_creatable {
                 if CLONE_REFUSING_SERVICES.contains(&class) {
-                    let name = world(lua)?.d().dom.get_by_ref(this).map(|i| i.name.clone()).unwrap_or_default();
+                    let name = world(lua)?
+                        .d()
+                        .dom
+                        .get_by_ref(this)
+                        .map(|i| i.name.clone())
+                        .unwrap_or_default();
                     return Err(rt_err(format!("{name} cannot be cloned")));
                 }
                 return one(Value::Nil);
@@ -11222,7 +12701,12 @@ fn call_method_routed(
                 // (the DataModel by its Name: REE starting_tree "clone
                 // DataModel <game> cannot be cloned")
                 let full = if class == "DataModel" {
-                    world(lua)?.d().dom.get_by_ref(this).map(|i| i.name.clone()).unwrap_or_default()
+                    world(lua)?
+                        .d()
+                        .dom
+                        .get_by_ref(this)
+                        .map(|i| i.name.clone())
+                        .unwrap_or_default()
                 } else {
                     world(lua)?.full_name(this)
                 };
@@ -11240,7 +12724,11 @@ fn call_method_routed(
             // rolled-back speculative leaf clone of the same source & class.
             let recycled = {
                 let mut w = world(lua)?;
-                let is_leaf = w.d().dom.get_by_ref(this).is_some_and(|i| i.children().is_empty());
+                let is_leaf = w
+                    .d()
+                    .dom
+                    .get_by_ref(this)
+                    .is_some_and(|i| i.children().is_empty());
                 if is_leaf && in_simulation() && w.side == Side::Client && w.authority.server {
                     let frame = w.sim.frame;
                     if let Some((class, name, props)) = w
@@ -11249,9 +12737,11 @@ fn call_method_routed(
                         .get_by_ref(this)
                         .map(|i| (i.class, i.name.clone(), i.properties.clone()))
                     {
-                        if let Some((old_ref, _)) =
-                            w.stitch.try_recycle(class, crate::stitch::Source::Instance(this), frame)
-                        {
+                        if let Some((old_ref, _)) = w.stitch.try_recycle(
+                            class,
+                            crate::stitch::Source::Instance(this),
+                            frame,
+                        ) {
                             if let Some(inst) = w.dm().dom.get_by_ref_mut(old_ref) {
                                 inst.name = name;
                                 inst.properties = props;
@@ -11283,9 +12773,7 @@ fn call_method_routed(
             {
                 let mut w = world(lua)?;
                 let key = ustr("Attributes");
-                let holds_ref = |i: &rbx_dom_weak::Instance| {
-                    matches!(i.properties.get(&key), Some(Variant::Attributes(a)) if a.iter().any(|(_, v)| matches!(v, Variant::Ref(_))))
-                };
+                let holds_ref = |i: &rbx_dom_weak::Instance| matches!(i.properties.get(&key), Some(Variant::Attributes(a)) if a.iter().any(|(_, v)| matches!(v, Variant::Ref(_))));
                 if w.d().dom.descendants_of(r).any(holds_ref) {
                     let copies: rustc_hash::FxHashMap<Ref, Ref> = w
                         .d()
@@ -11295,8 +12783,12 @@ fn call_method_routed(
                         .zip(w.d().dom.descendants_of(r).map(|i| i.referent()))
                         .collect();
                     for &copy in copies.values() {
-                        let Some(inst) = w.dm().dom.get_by_ref_mut(copy) else { continue };
-                        let Some(Variant::Attributes(attrs)) = inst.properties.get_mut(&key) else { continue };
+                        let Some(inst) = w.dm().dom.get_by_ref_mut(copy) else {
+                            continue;
+                        };
+                        let Some(Variant::Attributes(attrs)) = inst.properties.get_mut(&key) else {
+                            continue;
+                        };
                         let moved: Vec<(String, Ref)> = attrs
                             .iter()
                             .filter_map(|(name, v)| match v {
@@ -11313,8 +12805,14 @@ fn call_method_routed(
             {
                 let mut w = world(lua)?;
                 if !w.raw_names.is_empty() {
-                    let orig_refs: Vec<Ref> = w.d().dom.descendants_of(this).map(|i| i.referent()).collect();
-                    let copy_refs: Vec<Ref> = w.d().dom.descendants_of(r).map(|i| i.referent()).collect();
+                    let orig_refs: Vec<Ref> = w
+                        .d()
+                        .dom
+                        .descendants_of(this)
+                        .map(|i| i.referent())
+                        .collect();
+                    let copy_refs: Vec<Ref> =
+                        w.d().dom.descendants_of(r).map(|i| i.referent()).collect();
                     for (o, c) in orig_refs.into_iter().zip(copy_refs) {
                         if let Some(raw) = w.raw_names.get(&o).cloned() {
                             w.raw_names.insert(c, raw);
@@ -11351,7 +12849,10 @@ fn call_method_routed(
                     .filter(|i| {
                         i.referent() != r
                             && (omitted_from_clone(i.class.as_str())
-                                || matches!(i.properties.get(&ustr("Archivable")), Some(Variant::Bool(false))))
+                                || matches!(
+                                    i.properties.get(&ustr("Archivable")),
+                                    Some(Variant::Bool(false))
+                                ))
                     })
                     .map(|i| i.referent())
                     .collect();
@@ -11398,9 +12899,10 @@ fn call_method_routed(
             for c in children_of(lua, this)?.into_iter().rev() {
                 let skip = {
                     let w = world(lua)?;
-                    w.d().dom.get_by_ref(c).is_some_and(|i| {
-                        doc::is_service(&i.class) || doc::is_singleton(&i.class)
-                    })
+                    w.d()
+                        .dom
+                        .get_by_ref(c)
+                        .is_some_and(|i| doc::is_service(&i.class) || doc::is_singleton(&i.class))
                 };
                 if skip {
                     continue;
@@ -11414,7 +12916,8 @@ fn call_method_routed(
             let bytes = {
                 let w = world(lua)?;
                 if this == w.d().dom.root_ref() {
-                    w.name_bytes(this, w.d().dom.root().name.as_bytes()).to_vec()
+                    w.name_bytes(this, w.d().dom.root().name.as_bytes())
+                        .to_vec()
                 } else {
                     w.full_name_bytes(this)
                 }
@@ -11428,7 +12931,11 @@ fn call_method_routed(
             let v = {
                 let w = world(lua)?;
                 let d = w.d();
-                match d.dom.get_by_ref(this).and_then(|i| i.properties.get(&rustudio_core::ukey!("Attributes"))) {
+                match d
+                    .dom
+                    .get_by_ref(this)
+                    .and_then(|i| i.properties.get(&rustudio_core::ukey!("Attributes")))
+                {
                     Some(Variant::Attributes(a)) => a.get(n.as_str()).cloned(),
                     _ => None,
                 }
@@ -11640,7 +13147,11 @@ fn call_method_routed(
             let payload = export_args(args.iter().skip(1))?;
             let mut w = world(lua)?;
             if w.has_peer {
-                let kind = if w.d().class_of(this).is_some_and(|k| k == "UnreliableRemoteEvent") {
+                let kind = if w
+                    .d()
+                    .class_of(this)
+                    .is_some_and(|k| k == "UnreliableRemoteEvent")
+                {
                     if !remote_xfer::check_unreliable_send(&mut w, None, &payload) {
                         return none();
                     }
@@ -11666,7 +13177,9 @@ fn call_method_routed(
                     .ok_or_else(|| rt_err("FireClient: player argument must be a Player object"))?;
                 let is_player = world(lua)?.d().class_of(p).is_some_and(|k| k == "Player");
                 if !is_player {
-                    return Err(rt_err("FireClient: player argument must be a Player object"));
+                    return Err(rt_err(
+                        "FireClient: player argument must be a Player object",
+                    ));
                 }
                 Some(p)
             } else {
@@ -11679,18 +13192,23 @@ fn call_method_routed(
             let mut w = world(lua)?;
             let has_recipient = if name == "FireAllClients" {
                 let d = w.d();
-                d.find_child(d.dom.root_ref(), "Players").is_some_and(|players| {
-                    d.dom.get_by_ref(players).is_some_and(|i| {
-                        i.children()
-                            .iter()
-                            .any(|c| d.class_of(*c).is_some_and(|k| k == "Player"))
+                d.find_child(d.dom.root_ref(), "Players")
+                    .is_some_and(|players| {
+                        d.dom.get_by_ref(players).is_some_and(|i| {
+                            i.children()
+                                .iter()
+                                .any(|c| d.class_of(*c).is_some_and(|k| k == "Player"))
+                        })
                     })
-                })
             } else {
                 true
             };
             if w.has_peer && has_recipient {
-                let kind = if w.d().class_of(this).is_some_and(|k| k == "UnreliableRemoteEvent") {
+                let kind = if w
+                    .d()
+                    .class_of(this)
+                    .is_some_and(|k| k == "UnreliableRemoteEvent")
+                {
                     if !remote_xfer::check_unreliable_send(&mut w, target, &payload) {
                         return none();
                     }
@@ -11745,7 +13263,9 @@ fn call_method_routed(
         // IsClient, IsServer and IsStudio true, IsRunning and IsRunMode false.
         "IsClient" => {
             let w = world(lua)?;
-            one(Value::Boolean(w.side == Side::Client || w.mode == RunMode::Edit))
+            one(Value::Boolean(
+                w.side == Side::Client || w.mode == RunMode::Edit,
+            ))
         }
         "IsServer" => one(Value::Boolean(world(lua)?.side == Side::Server)),
         "IsStudio" => one(Value::Boolean(world(lua)?.is_studio)),
@@ -11760,7 +13280,12 @@ fn call_method_routed(
                 Value::Nil => return Err(rt_err("Argument 1 missing or nil")),
                 v => match opt_ud::<LEnumItem>(v) {
                     Some(k) if k.enum_type == "KeyCode" => k.name.clone(),
-                    _ => return Err(rt_err(format!("Unable to cast {} to KeyCode", stubs::cast_value_name(lua, v)))),
+                    _ => {
+                        return Err(rt_err(format!(
+                            "Unable to cast {} to KeyCode",
+                            stubs::cast_value_name(lua, v)
+                        )))
+                    }
                 },
             };
             one(Value::Boolean(world(lua)?.keys_down.contains(&name)))
@@ -12245,7 +13770,6 @@ return inst_index, inst_newindex, wrap
 
 // ---------------------------------------------------------------- runtime
 
-
 /// The threads of callbacks (OnInvoke, OnServerInvoke, OnClientInvoke), as a
 /// 0.747 client and server run them (REE engine_threads "invoke-threads",
 /// "invoke-setter", callback_threads; `run_own`).
@@ -12268,12 +13792,15 @@ fn callback_written(lua: &Lua, r: Ref) {
     if lua.app_data_ref::<CallbackThreads>().is_none() {
         lua.set_app_data(CallbackThreads::default());
     }
-    let Some(mut t) = lua.app_data_mut::<CallbackThreads>() else { return };
+    let Some(mut t) = lua.app_data_mut::<CallbackThreads>() else {
+        return;
+    };
     t.writes += 1;
     let at = t.writes;
     t.written.insert(r, at);
     t.kept.remove(&r);
-    t.setters.insert(r, lua.current_thread().to_pointer() as usize);
+    t.setters
+        .insert(r, lua.current_thread().to_pointer() as usize);
 }
 
 /// `__rs_run_own(target, key, ...)`: runs `target`'s callback `key` with
@@ -12291,7 +13818,10 @@ fn callback_written(lua: &Lua, r: Ref) {
 /// `false, error` when a resumption by the scheduler ends it (`await_end`).
 fn run_own(lua: &Lua, args: MultiValue) -> mlua::Result<MultiValue> {
     let mut it = args.into_iter();
-    let target = it.next().and_then(|v| opt_inst(&v)).ok_or_else(|| rt_err("run_own: bad target"))?;
+    let target = it
+        .next()
+        .and_then(|v| opt_inst(&v))
+        .ok_or_else(|| rt_err("run_own: bad target"))?;
     let key = match it.next() {
         Some(Value::String(s)) => s.to_string_lossy(),
         _ => return Err(rt_err("run_own: bad key")),
@@ -12303,10 +13833,17 @@ fn run_own(lua: &Lua, args: MultiValue) -> mlua::Result<MultiValue> {
         lua.set_app_data(CallbackThreads::default());
     }
     let (kept, began, setter) = {
-        let mut t = lua.app_data_mut::<CallbackThreads>().expect("callback threads");
-        (t.kept.remove(&target), t.writes, t.setters.get(&target).copied())
+        let mut t = lua
+            .app_data_mut::<CallbackThreads>()
+            .expect("callback threads");
+        (
+            t.kept.remove(&target),
+            t.writes,
+            t.setters.get(&target).copied(),
+        )
     };
-    let reused = kept.and_then(|(kf, th)| (kf == f && th.status() == ThreadStatus::Finished).then_some(th));
+    let reused =
+        kept.and_then(|(kf, th)| (kf == f && th.status() == ThreadStatus::Finished).then_some(th));
     let fresh = reused.is_none();
     let th = match reused {
         Some(th) => th,
@@ -12324,7 +13861,9 @@ fn run_own(lua: &Lua, args: MultiValue) -> mlua::Result<MultiValue> {
     let (st, results) = resume_nested(lua, &th, (!fresh).then_some(&f), &call, false);
     match st {
         mlua::ffi::LUA_OK => {
-            let mut t = lua.app_data_mut::<CallbackThreads>().expect("callback threads");
+            let mut t = lua
+                .app_data_mut::<CallbackThreads>()
+                .expect("callback threads");
             if t.written.get(&target).is_none_or(|&at| at <= began) {
                 t.kept.insert(target, (f, th));
             }
@@ -12338,10 +13877,16 @@ fn run_own(lua: &Lua, args: MultiValue) -> mlua::Result<MultiValue> {
             Ok(MultiValue::from_iter([crate::lua_int(2)]))
         }
         _ => {
-            report_frames(lua, &unsafe { lua.exec_raw_lua(|raw| {
-                mlua::ffi::lua_pushvalue(th.state(), -1);
-                raw.rs_pop_error(th.state(), mlua::ffi::LUA_ERRRUN)
-            }) }, thread_frames(lua, &th));
+            report_frames(
+                lua,
+                &unsafe {
+                    lua.exec_raw_lua(|raw| {
+                        mlua::ffi::lua_pushvalue(th.state(), -1);
+                        raw.rs_pop_error(th.state(), mlua::ffi::LUA_ERRRUN)
+                    })
+                },
+                thread_frames(lua, &th),
+            );
             Ok(std::iter::once(crate::lua_int(0)).chain(results).collect())
         }
     }
@@ -12351,7 +13896,11 @@ fn run_own(lua: &Lua, args: MultiValue) -> mlua::Result<MultiValue> {
 /// as in Studio: one throwaway object of each type.
 fn lock_bridge(lua: &Lua) -> mlua::Result<()> {
     use crate::cmeta::lock;
-    fn bind_inline_tag<T: mlua::UserData + Copy + 'static>(lua: &Lua, sample: &AnyUserData, tag: std::ffi::c_int) -> mlua::Result<()> {
+    fn bind_inline_tag<T: mlua::UserData + Copy + 'static>(
+        lua: &Lua,
+        sample: &AnyUserData,
+        tag: std::ffi::c_int,
+    ) -> mlua::Result<()> {
         lock(lua, sample)?;
         unsafe {
             lua.exec_raw::<()>(sample, |l| {
@@ -12368,13 +13917,20 @@ fn lock_bridge(lua: &Lua) -> mlua::Result<()> {
     bind_inline_tag::<LInst>(lua, &inst_sample, crate::ltypes::INST_TAG)?;
     let obj_sample = lua.create_userdata(LObj(Ref::none(), rbx_dom_weak::Ustr::default()))?;
     bind_inline_tag::<LObj>(lua, &obj_sample, crate::ltypes::OBJ_TAG)?;
-    let conn_sample = lua.create_userdata(LConn { key: (Ref::none(), rbx_dom_weak::Ustr::default()), id: 0 })?;
+    let conn_sample = lua.create_userdata(LConn {
+        key: (Ref::none(), rbx_dom_weak::Ustr::default()),
+        id: 0,
+    })?;
     bind_inline_tag::<LConn>(lua, &conn_sample, crate::ltypes::CONN_TAG)?;
     let inst_sig_sample = lua.create_userdata(crate::ltypes::LInstSignal {
         inst: Ref::none(),
         name: rbx_dom_weak::Ustr::default(),
     })?;
-    bind_inline_tag::<crate::ltypes::LInstSignal>(lua, &inst_sig_sample, crate::ltypes::SIGNAL_TAG)?;
+    bind_inline_tag::<crate::ltypes::LInstSignal>(
+        lua,
+        &inst_sig_sample,
+        crate::ltypes::SIGNAL_TAG,
+    )?;
     lua.register_inline_userdata_alias::<crate::ltypes::LSignal>(crate::ltypes::SIGNAL_TAG);
     let sig: AnyUserData = lua
         .globals()
@@ -12389,7 +13945,11 @@ fn lock_bridge(lua: &Lua) -> mlua::Result<()> {
 /// `\nstack traceback:` suffix.
 pub fn describe_error(e: &mlua::Error) -> String {
     fn strip_tb(s: &str) -> String {
-        s.split("\nstack traceback:").next().unwrap_or("").trim_end().to_string()
+        s.split("\nstack traceback:")
+            .next()
+            .unwrap_or("")
+            .trim_end()
+            .to_string()
     }
     fn cause_msg(e: &mlua::Error) -> String {
         match e {
@@ -12485,17 +14045,26 @@ pub(crate) mod table_copy {
                 let mut path = Vec::new();
                 let mut tally = 0u64;
                 let sent = capture_inner(lua, v, height, true, &mut path, &mut tally)?;
-                Ok(Value::UserData(lua.create_userdata(SentArg(Rc::new(sent)))?))
+                Ok(Value::UserData(
+                    lua.create_userdata(SentArg(Rc::new(sent)))?,
+                ))
             }
             Value::Buffer(b) => {
                 let sent = SentVal::Buffer(Rc::from(b.to_vec()));
-                Ok(Value::UserData(lua.create_userdata(SentArg(Rc::new(sent)))?))
+                Ok(Value::UserData(
+                    lua.create_userdata(SentArg(Rc::new(sent)))?,
+                ))
             }
             Value::Thread(_) => Ok(Value::Nil),
             Value::UserData(u) if is_script_proxy(u) => Ok(Value::Nil),
-            Value::UserData(u) if u.is::<instance_handle::LInstanceHandle>() || domains::web_social::user::is_user(u) => {
+            Value::UserData(u)
+                if u.is::<instance_handle::LInstanceHandle>()
+                    || domains::web_social::user::is_user(u) =>
+            {
                 let sent = SentVal::Raw(v.clone());
-                Ok(Value::UserData(lua.create_userdata(SentArg(Rc::new(sent)))?))
+                Ok(Value::UserData(
+                    lua.create_userdata(SentArg(Rc::new(sent)))?,
+                ))
             }
             _ => {
                 crate::sharedtable::mark(v);
@@ -12525,7 +14094,13 @@ pub(crate) mod table_copy {
                     let mut len = 0usize;
                     let p = ffi::lua_tolstring(l, -1, &mut len);
                     if !p.is_null() {
-                        out = Some(String::from_utf8_lossy(std::slice::from_raw_parts(p as *const u8, len)).into_owned());
+                        out = Some(
+                            String::from_utf8_lossy(std::slice::from_raw_parts(
+                                p as *const u8,
+                                len,
+                            ))
+                            .into_owned(),
+                        );
                     } else {
                         out = Some(String::new());
                     }
@@ -12534,7 +14109,13 @@ pub(crate) mod table_copy {
                     let mut len = 0usize;
                     let p = ffi::lua_tolstring(l, -1, &mut len);
                     if !p.is_null() {
-                        err_str = Some(String::from_utf8_lossy(std::slice::from_raw_parts(p as *const u8, len)).into_owned());
+                        err_str = Some(
+                            String::from_utf8_lossy(std::slice::from_raw_parts(
+                                p as *const u8,
+                                len,
+                            ))
+                            .into_owned(),
+                        );
                     } else {
                         err_str = Some(String::new());
                     }
@@ -12603,14 +14184,22 @@ pub(crate) mod table_copy {
                             Value::String(s) => String::from_utf8_lossy(&s.as_bytes()).into_owned(),
                             Value::Integer(i) => i.to_string(),
                             Value::Number(n) => {
-                                let i = if n.is_finite() && *n >= i64::MIN as f64 && *n <= i64::MAX as f64 {
+                                let i = if n.is_finite()
+                                    && *n >= i64::MIN as f64
+                                    && *n <= i64::MAX as f64
+                                {
                                     n.trunc() as i64
                                 } else {
                                     i64::MIN
                                 };
                                 i.to_string()
                             }
-                            Value::Boolean(_) | Value::Thread(_) | Value::Nil | Value::LightUserData(_) | Value::Error(_) | Value::Other(..) => {
+                            Value::Boolean(_)
+                            | Value::Thread(_)
+                            | Value::Nil
+                            | Value::LightUserData(_)
+                            | Value::Error(_)
+                            | Value::Other(..) => {
                                 path.pop();
                                 return Err(rt_err("Invalid table key type used"));
                             }
@@ -12688,7 +14277,9 @@ pub(crate) mod table_copy {
     /// handler unpacks for itself, anything else unpacked once.
     pub(crate) fn message_arg(lua: &Lua, p: &super::actor_value::Payload) -> mlua::Result<Value> {
         if matches!(p, super::actor_value::Payload::Table(_)) {
-            return Ok(Value::UserData(lua.create_userdata(SentArg(Rc::new(SentVal::Payload(p.clone()))))?));
+            return Ok(Value::UserData(
+                lua.create_userdata(SentArg(Rc::new(SentVal::Payload(p.clone()))))?,
+            ));
         }
         p.unpack(lua)
     }
@@ -12719,7 +14310,9 @@ pub(crate) mod table_copy {
 
 /// C's `strtod`-style leading number parser (credit: roblox-engine-emulator).
 fn leading_number(text: &[u8]) -> Option<f64> {
-    let start = text.iter().position(|b| !matches!(b, b' ' | b'\t'..=b'\r'))?;
+    let start = text
+        .iter()
+        .position(|b| !matches!(b, b' ' | b'\t'..=b'\r'))?;
     let text = &text[start..];
     let sign = usize::from(matches!(text.first(), Some(b'+' | b'-')));
     let body = &text[sign..];
@@ -12734,7 +14327,12 @@ fn leading_number(text: &[u8]) -> Option<f64> {
             .map_while(|b| (*b as char).to_digit(16))
             .fold(0.0, |sum, d| sum * 16.0 + f64::from(d))
     } else {
-        let digits = |from: usize| body[from..].iter().take_while(|b| b.is_ascii_digit()).count();
+        let digits = |from: usize| {
+            body[from..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count()
+        };
         let whole = digits(0);
         let point = usize::from(body.get(whole) == Some(&b'.'));
         let fraction = if point == 1 { digits(whole + 1) } else { 0 };
@@ -12751,12 +14349,20 @@ fn leading_number(text: &[u8]) -> Option<f64> {
         }
         std::str::from_utf8(&body[..end]).ok()?.parse().ok()?
     };
-    Some(if text.first() == Some(&b'-') { -number } else { number })
+    Some(if text.first() == Some(&b'-') {
+        -number
+    } else {
+        number
+    })
 }
 
 /// Parses Roblox's string-to-UDim2 format (credit: roblox-engine-emulator).
 pub(crate) fn parse_udim2_text(text: &[u8]) -> Option<LUDim2> {
-    let parts = |t: &[u8]| -> Vec<Vec<u8>> { t.split(|b| matches!(b, b',' | b';')).map(<[u8]>::to_vec).collect() };
+    let parts = |t: &[u8]| -> Vec<Vec<u8>> {
+        t.split(|b| matches!(b, b',' | b';'))
+            .map(<[u8]>::to_vec)
+            .collect()
+    };
     let mut axes: Vec<Vec<u8>> = Vec::new();
     let mut rest = text;
     if rest.contains(&b'{') {
@@ -12778,14 +14384,31 @@ pub(crate) fn parse_udim2_text(text: &[u8]) -> Option<LUDim2> {
     }
     let scale = |p: &[u8]| leading_number(p).unwrap_or(0.0) as f32;
     let offset = |p: &[u8]| {
-        let start = p.iter().position(|b| !matches!(b, b' ' | b'\t'..=b'\r')).unwrap_or(p.len());
+        let start = p
+            .iter()
+            .position(|b| !matches!(b, b' ' | b'\t'..=b'\r'))
+            .unwrap_or(p.len());
         let sign = usize::from(matches!(p.get(start), Some(b'+' | b'-')));
-        let end = start + sign + p[start + sign..].iter().take_while(|b| b.is_ascii_digit()).count();
-        std::str::from_utf8(&p[start..end]).ok().and_then(|d| d.parse::<i32>().ok()).unwrap_or(0)
+        let end = start
+            + sign
+            + p[start + sign..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+        std::str::from_utf8(&p[start..end])
+            .ok()
+            .and_then(|d| d.parse::<i32>().ok())
+            .unwrap_or(0)
     };
     Some(LUDim2 {
-        x: LUDim { scale: scale(&axes[0]), offset: offset(&axes[1]) },
-        y: LUDim { scale: scale(&axes[2]), offset: offset(&axes[3]) },
+        x: LUDim {
+            scale: scale(&axes[0]),
+            offset: offset(&axes[1]),
+        },
+        y: LUDim {
+            scale: scale(&axes[2]),
+            offset: offset(&axes[3]),
+        },
     })
 }
 
@@ -12844,7 +14467,8 @@ unsafe fn cannot_run(co: *mut mlua::ffi::lua_State) -> bool {
 fn thread_suspended(lua: &Lua, th: &Thread) -> bool {
     th.status() == ThreadStatus::Resumable
         && unsafe {
-            lua.exec_raw_lua(|raw| mlua::ffi::lua_costatus(raw.state(), th.state())) == mlua::ffi::LUA_COSUS
+            lua.exec_raw_lua(|raw| mlua::ffi::lua_costatus(raw.state(), th.state()))
+                == mlua::ffi::LUA_COSUS
         }
 }
 
@@ -12919,8 +14543,11 @@ impl Runtime {
         // code, as in Roblox (vendor mlua state/raw.rs: other chunks are
         // interpreted). RUSTUDIO_NO_NATIVE=1: everything interpreted.
         // Builds without luau-jit must not enqueue scripts for native compilation.
-        let native_on = !cfg!(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))
-            && !std::env::var_os("RUSTUDIO_NO_NATIVE").is_some_and(|v| v != "0");
+        let native_on = !cfg!(any(
+            target_arch = "wasm32",
+            target_os = "ios",
+            target_os = "android"
+        )) && !std::env::var_os("RUSTUDIO_NO_NATIVE").is_some_and(|v| v != "0");
         #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
         if !native_on {
             lua.enable_jit(false);
@@ -12987,7 +14614,10 @@ impl Runtime {
         lua.set_interrupt(move |lua| {
             // A resume that timed out stays interrupted at every edge (the
             // interrupt stays armed: see Budget::timed_out).
-            if lua.app_data_ref::<Budget>().is_some_and(|b| b.timed_out && b.start.is_some()) {
+            if lua
+                .app_data_ref::<Budget>()
+                .is_some_and(|b| b.timed_out && b.start.is_some())
+            {
                 return Err(rt_err(timeout_message(lua)));
             }
             // On native, armed periodically by interrupt_watchdog: one check, then off.
@@ -12995,7 +14625,10 @@ impl Runtime {
             // 65,536 edges so we reach here rarely without per-edge callback overhead.
             #[cfg(not(target_arch = "wasm32"))]
             interrupt_watchdog::disarm(callbacks);
-            let Some(elapsed) = lua.app_data_ref::<Budget>().and_then(|b| b.start.map(|s| b.elapsed(s))) else {
+            let Some(elapsed) = lua
+                .app_data_ref::<Budget>()
+                .and_then(|b| b.start.map(|s| b.elapsed(s)))
+            else {
                 return Ok(mlua::VmState::Continue);
             };
             note_first_thread(lua);
@@ -13014,7 +14647,11 @@ impl Runtime {
         let shared = lua.create_table().map_err(|e| e.to_string())?;
         crate::script_profiler::attach(&lua, callbacks as *mut mlua::ffi::lua_Callbacks);
         interrupt_watchdog::register(callbacks as *mut mlua::ffi::lua_Callbacks);
-        let rt = Runtime { lua, shared, callbacks };
+        let rt = Runtime {
+            lua,
+            shared,
+            callbacks,
+        };
         rustudio_core::load_trace::mark("runtime: hooks");
         rt.install(actor).map_err(|e| describe_error(&e))?;
         rustudio_core::load_trace::mark("runtime: installed");
@@ -13032,103 +14669,117 @@ impl Runtime {
 
         let inst = lua.create_table()?;
         let inst_new = lua.create_function(|lua, args: MultiValue| {
-                actor_vm::require_serial(lua)?;
-                let raw_class = match args.front() {
-                    None => {
-                        return Err(crate::cmeta::located(
-                            "missing argument #1 to 'new' (string expected)",
-                        ))
-                    }
-                    Some(Value::String(s)) => lua_text(s),
-                    Some(Value::Number(n)) => n.to_string(),
-                    Some(Value::Integer(n)) => n.to_string(),
-                    Some(other) => {
-                        return Err(crate::cmeta::located(format!(
-                            "invalid argument #1 to 'new' (string expected, got {})",
-                            crate::cmeta::type_name(other)
-                        )))
-                    }
+            actor_vm::require_serial(lua)?;
+            let raw_class = match args.front() {
+                None => {
+                    return Err(crate::cmeta::located(
+                        "missing argument #1 to 'new' (string expected)",
+                    ))
+                }
+                Some(Value::String(s)) => lua_text(s),
+                Some(Value::Number(n)) => n.to_string(),
+                Some(Value::Integer(n)) => n.to_string(),
+                Some(other) => {
+                    return Err(crate::cmeta::located(format!(
+                        "invalid argument #1 to 'new' (string expected, got {})",
+                        crate::cmeta::type_name(other)
+                    )))
+                }
+            };
+            let parent = args.get(1).cloned().unwrap_or(Value::Nil);
+            let class = raw_class
+                .split('\0')
+                .next()
+                .unwrap_or(&raw_class)
+                .to_string();
+            if class == "NetworkClient" {
+                return Err(rt_err(
+                    "Unable to create an Instance of type \"NetworkClient\"",
+                ));
+            }
+            security::check_create(lua, &class)?;
+            if security::is_sandboxed(lua) {
+                security::sandbox_check_create(lua, &class)?;
+            }
+            if !doc::is_script_creatable(&class) {
+                return Err(rt_err(format!(
+                    "Unable to create an Instance of type \"{class}\""
+                )));
+            }
+            // (Inside a simulation callback under Server Authority the
+            // instance gets a stitch key: stitch.rs.)
+            let script = in_simulation().then(|| running_script(lua)).flatten();
+            let (r, recycled) = {
+                let mut w = world(lua)?;
+                let is_client = w.side == Side::Client;
+                let class_u = ustr(&class);
+                // Studio : during client resimulation, recycle
+                // a rolled-back speculative instance with the same stitch
+                // key so existing Lua object references stay identical!
+                let reused = if let (Some(s), true, true) = (script, is_client, w.authority.server)
+                {
+                    let frame = w.sim.frame;
+                    w.stitch
+                        .try_recycle(class_u, crate::stitch::Source::Script(s), frame)
+                        .and_then(|(old_ref, _)| {
+                            let inst = w.dm().dom.get_by_ref_mut(old_ref)?;
+                            inst.name = doc::default_instance_name(&class).to_string();
+                            inst.properties.clear();
+                            w.dm().mark_tree(old_ref);
+                            w.structure_changed = true;
+                            Some(old_ref)
+                        })
+                } else {
+                    None
                 };
-                let parent = args.get(1).cloned().unwrap_or(Value::Nil);
-                let class = raw_class.split('\0').next().unwrap_or(&raw_class).to_string();
-                if class == "NetworkClient" {
-                    return Err(rt_err("Unable to create an Instance of type \"NetworkClient\""));
-                }
-                security::check_create(lua, &class)?;
-                if security::is_sandboxed(lua) {
-                    security::sandbox_check_create(lua, &class)?;
-                }
-                if !doc::is_script_creatable(&class) {
-                    return Err(rt_err(format!(
-                        "Unable to create an Instance of type \"{class}\""
-                    )));
-                }
-                // (Inside a simulation callback under Server Authority the
-                // instance gets a stitch key: stitch.rs.)
-                let script = in_simulation().then(|| running_script(lua)).flatten();
-                let (r, recycled) = {
-                    let mut w = world(lua)?;
-                    let is_client = w.side == Side::Client;
-                    let class_u = ustr(&class);
-                    // Studio : during client resimulation, recycle
-                    // a rolled-back speculative instance with the same stitch
-                    // key so existing Lua object references stay identical!
-                    let reused = if let (Some(s), true, true) = (script, is_client, w.authority.server) {
+                if let Some(old_ref) = reused {
+                    (old_ref, true)
+                } else {
+                    // The constructor's Name (BindableEvent "Event", BloomEffect "Bloom" …).
+                    let r = w.dm().dom.insert(
+                        Ref::none(),
+                        InstanceBuilder::new(class.as_str())
+                            .with_name(doc::default_instance_name(&class)),
+                    );
+                    w.structure_changed = true;
+                    // (Server Authority: the client's own instances are never
+                    // predicted automatically, prediction.rs.)
+                    if is_client && w.authority.server {
+                        w.predicted.client_made.insert(r);
+                    }
+                    if let (Some(s), true) = (script, w.authority.server) {
                         let frame = w.sim.frame;
-                        w.stitch
-                            .try_recycle(class_u, crate::stitch::Source::Script(s), frame)
-                            .and_then(|(old_ref, _)| {
-                                let inst = w.dm().dom.get_by_ref_mut(old_ref)?;
-                                inst.name = doc::default_instance_name(&class).to_string();
-                                inst.properties.clear();
-                                w.dm().mark_tree(old_ref);
-                                w.structure_changed = true;
-                                Some(old_ref)
-                            })
-                    } else {
-                        None
-                    };
-                    if let Some(old_ref) = reused {
-                        (old_ref, true)
-                    } else {
-                        // The constructor's Name (BindableEvent "Event", BloomEffect "Bloom" …).
-                        let r = w.dm().dom.insert(
-                            Ref::none(),
-                            InstanceBuilder::new(class.as_str()).with_name(doc::default_instance_name(&class)),
+                        w.stitch.record(
+                            r,
+                            class_u,
+                            crate::stitch::Source::Script(s),
+                            frame,
+                            is_client,
                         );
-                        w.structure_changed = true;
-                        // (Server Authority: the client's own instances are never
-                        // predicted automatically, prediction.rs.)
-                        if is_client && w.authority.server {
-                            w.predicted.client_made.insert(r);
-                        }
-                        if let (Some(s), true) = (script, w.authority.server) {
-                            let frame = w.sim.frame;
-                            w.stitch.record(r, class_u, crate::stitch::Source::Script(s), frame, is_client);
-                        }
-                        (r, false)
                     }
+                    (r, false)
+                }
+            };
+            if !recycled {
+                domains::assets_cloud::scene::track_instance(lua, r)?;
+            }
+            if !recycled {
+                crate::spatial_grid::note_created(lua, r);
+            }
+            if !parent.is_nil() {
+                let Some(p) = opt_inst(&parent) else {
+                    return Err(crate::cmeta::located(format!(
+                        "invalid argument #2 to 'new' (Instance expected, got {})",
+                        crate::cmeta::type_name(&parent)
+                    )));
                 };
-                if !recycled {
-                    domains::assets_cloud::scene::track_instance(lua, r)?;
+                if security::is_sandboxed(lua) {
+                    security::sandbox_check_reparent(lua, r, Some(p))?;
                 }
-                if !recycled {
-                    crate::spatial_grid::note_created(lua, r);
-                }
-                if !parent.is_nil() {
-                    let Some(p) = opt_inst(&parent) else {
-                        return Err(crate::cmeta::located(format!(
-                            "invalid argument #2 to 'new' (Instance expected, got {})",
-                            crate::cmeta::type_name(&parent)
-                        )));
-                    };
-                    if security::is_sandboxed(lua) {
-                        security::sandbox_check_reparent(lua, r, Some(p))?;
-                    }
-                    set_parent(lua, r, p)?;
-                }
-                inst_value(lua, r)
-            })?;
+                set_parent(lua, r, p)?;
+            }
+            inst_value(lua, r)
+        })?;
         let inst_new_wrap = crate::cmeta::wrap_named(lua, "new", inst_new)?;
         unsafe extern "C-unwind" fn inst_new_fast(l: *mut mlua::ffi::lua_State) -> std::ffi::c_int {
             use mlua::ffi;
@@ -13136,7 +14787,10 @@ impl Runtime {
                 let n = ffi::lua_gettop(l);
                 if n == 0 {
                     ffi::luaL_where(l, 1);
-                    ffi::lua_pushstring(l, c"missing argument #1 to 'new' (string expected)".as_ptr());
+                    ffi::lua_pushstring(
+                        l,
+                        c"missing argument #1 to 'new' (string expected)".as_ptr(),
+                    );
                     ffi::lua_concat(l, 2);
                     ffi::lua_error(l);
                 }
@@ -13162,14 +14816,21 @@ impl Runtime {
                                 .ok()
                                 .is_some_and(|raw| {
                                     let cls = raw.split('\0').next().unwrap_or(raw);
-                                    !security::has_create_restriction(cls) && doc::is_script_creatable(cls)
+                                    !security::has_create_restriction(cls)
+                                        && doc::is_script_creatable(cls)
                                 });
                         if creatable {
                             let got = crate::dtmeta::type_name_at_public(l, 2);
                             if got != "Instance" {
-                                let msg = format!("invalid argument #2 to 'new' (Instance expected, got {got})");
+                                let msg = format!(
+                                    "invalid argument #2 to 'new' (Instance expected, got {got})"
+                                );
                                 ffi::luaL_where(l, 1);
-                                ffi::lua_pushlstring(l, msg.as_ptr() as *const std::ffi::c_char, msg.len());
+                                ffi::lua_pushlstring(
+                                    l,
+                                    msg.as_ptr() as *const std::ffi::c_char,
+                                    msg.len(),
+                                );
                                 drop(msg);
                                 ffi::lua_concat(l, 2);
                                 ffi::lua_error(l);
@@ -13181,12 +14842,15 @@ impl Runtime {
                     && ty1 == ffi::LUA_TSTRING
                     && !in_simulation()
                     && !security::is_sandboxed_state(l)
-                    && Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.actor_owner.is_none()).unwrap_or(false)
+                    && Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.actor_owner.is_none())
+                        .unwrap_or(false)
                 {
                     let mut len = 0usize;
                     let p = ffi::lua_tolstring(l, 1, &mut len);
                     if !p.is_null() {
-                        if let Ok(raw_cls) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
+                        if let Ok(raw_cls) =
+                            std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len))
+                        {
                             let class = raw_cls.split('\0').next().unwrap_or(raw_cls);
                             // Direct-mapped cache for creatable class check + pre-interned Ustr,
                             // avoiding security + api HashMap lookups on every Instance.new().
@@ -13197,7 +14861,11 @@ impl Runtime {
                             }
                             // Luau interns strings, so `p as usize` is stable for live interned strings;
                             // compare against the stored Ustr text to guard against GC address reuse.
-                            let key_ptr = if raw_cls.len() == class.len() { p as usize } else { 0 };
+                            let key_ptr = if raw_cls.len() == class.len() {
+                                p as usize
+                            } else {
+                                0
+                            };
                             let cached_u = if key_ptr != 0 {
                                 let slot = (key_ptr >> 4) & (CLS_SLOTS - 1);
                                 CREATABLE_CACHE.with(|cache| {
@@ -13230,41 +14898,56 @@ impl Runtime {
                                 }
                             };
                             if let Some(class_u) = class_u {
-                                let created = Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
-                                    if w.authority.server {
-                                        return None;
-                                    }
-                                    let name = doc::default_instance_name(class_u.as_str());
-                                    let r = w.dm().dom.insert_leaf(Ref::none(), class_u, name.to_string());
-                                    w.structure_changed = true;
-                                    Some(r)
-                                }).flatten();
+                                let created =
+                                    Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
+                                        if w.authority.server {
+                                            return None;
+                                        }
+                                        let name = doc::default_instance_name(class_u.as_str());
+                                        let r = w.dm().dom.insert_leaf(
+                                            Ref::none(),
+                                            class_u,
+                                            name.to_string(),
+                                        );
+                                        w.structure_changed = true;
+                                        Some(r)
+                                    })
+                                    .flatten();
                                 if let Some(r) = created {
                                     if ffi::lua_mainthread(l) != l {
                                         let lua = Lua::get_or_init_from_ptr(l);
                                         let _ = lua.with_current_state(l, || {
-                                            let _ = domains::assets_cloud::scene::track_instance(lua, r);
+                                            let _ = domains::assets_cloud::scene::track_instance(
+                                                lua, r,
+                                            );
                                         });
                                     }
-                                    let slot = Lua::rs_fast_app_mut::<SLOT_CACHE, Cache, _>(l, |c| {
-                                        c.next_slot += 1;
-                                        let slot = c.next_slot;
-                                        c.slots.insert(r, slot);
-                                        c.fresh.push(r);
-                                        slot
-                                    });
+                                    let slot =
+                                        Lua::rs_fast_app_mut::<SLOT_CACHE, Cache, _>(l, |c| {
+                                            c.next_slot += 1;
+                                            let slot = c.next_slot;
+                                            c.slots.insert(r, slot);
+                                            c.fresh.push(r);
+                                            slot
+                                        });
                                     if let Some(slot) = slot {
-                                        if ffi::lua_type(l, ffi::lua_upvalueindex(2)) == ffi::LUA_TTABLE
+                                        if ffi::lua_type(l, ffi::lua_upvalueindex(2))
+                                            == ffi::LUA_TTABLE
                                             && ffi::lua_checkstack(l, 2) != 0
                                         {
                                             let ud = ffi::lua_newuserdatataggedwithmetatable(
                                                 l,
                                                 std::mem::size_of::<LInst>(),
                                                 crate::ltypes::INST_TAG,
-                                            ) as *mut LInst;
+                                            )
+                                                as *mut LInst;
                                             ud.write_unaligned(LInst(r, class_u));
                                             ffi::lua_pushvalue(l, -1);
-                                            ffi::lua_rawseti(l, ffi::lua_upvalueindex(2), slot as _);
+                                            ffi::lua_rawseti(
+                                                l,
+                                                ffi::lua_upvalueindex(2),
+                                                slot as _,
+                                            );
                                             return 1;
                                         }
                                     }
@@ -13311,66 +14994,88 @@ impl Runtime {
         // properties (not its children), parentless (Studio: Name and
         // values kept, Parent nil).
         let inst_from_existing = lua.create_function(|lua, v: Value| {
-                actor_vm::require_serial(lua)?;
-                let src = opt_inst(&v).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
-                let class = world(lua)?.d().class_of(src).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
-                // (a service is no class to make, before any capability:
-                // REE starting_tree "copies nil refused true {... NetworkClient ...}")
-                if doc::is_service(&class) && !doc::is_script_creatable(&class) {
-                    return Err(rt_err(format!("Unable to create an Instance of type \"{class}\"")));
-                }
-                security::check_create(lua, &class)?;
-                if security::is_sandboxed(lua) {
-                    security::sandbox_check_create(lua, &class)?;
-                }
-                if !doc::is_script_creatable(&class) {
-                    return Err(rt_err(format!("Unable to create an Instance of type \"{class}\"")));
-                }
-                let (r, recycled) = {
-                    let mut w = world(lua)?;
-                    let is_client = w.side == Side::Client;
-                    let class_u = ustr(&class);
-                    let (name, props) = {
-                        let i = w.d().dom.get_by_ref(src).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
-                        (i.name.clone(), i.properties.clone())
-                    };
-                    let reused = if in_simulation() && is_client && w.authority.server {
-                        let frame = w.sim.frame;
-                        w.stitch
-                            .try_recycle(class_u, crate::stitch::Source::Instance(src), frame)
-                            .and_then(|(old_ref, _)| {
-                                let inst = w.dm().dom.get_by_ref_mut(old_ref)?;
-                                inst.name = name.clone();
-                                inst.properties = props.clone();
-                                w.dm().mark_tree(old_ref);
-                                w.structure_changed = true;
-                                Some(old_ref)
-                            })
-                    } else {
-                        None
-                    };
-                    if let Some(old_ref) = reused {
-                        (old_ref, true)
-                    } else {
-                        let b = InstanceBuilder::new(class.as_str()).with_name(name).with_prop_map(props);
-                        let r = w.dm().dom.insert(Ref::none(), b);
-                        w.structure_changed = true;
-                        if is_client && w.authority.server {
-                            w.predicted.client_made.insert(r);
-                        }
-                        if in_simulation() && w.authority.server {
-                            let frame = w.sim.frame;
-                            w.stitch.record(r, class_u, crate::stitch::Source::Instance(src), frame, is_client);
-                        }
-                        (r, false)
-                    }
+            actor_vm::require_serial(lua)?;
+            let src = opt_inst(&v).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
+            let class = world(lua)?
+                .d()
+                .class_of(src)
+                .ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
+            // (a service is no class to make, before any capability:
+            // REE starting_tree "copies nil refused true {... NetworkClient ...}")
+            if doc::is_service(&class) && !doc::is_script_creatable(&class) {
+                return Err(rt_err(format!(
+                    "Unable to create an Instance of type \"{class}\""
+                )));
+            }
+            security::check_create(lua, &class)?;
+            if security::is_sandboxed(lua) {
+                security::sandbox_check_create(lua, &class)?;
+            }
+            if !doc::is_script_creatable(&class) {
+                return Err(rt_err(format!(
+                    "Unable to create an Instance of type \"{class}\""
+                )));
+            }
+            let (r, recycled) = {
+                let mut w = world(lua)?;
+                let is_client = w.side == Side::Client;
+                let class_u = ustr(&class);
+                let (name, props) = {
+                    let i = w
+                        .d()
+                        .dom
+                        .get_by_ref(src)
+                        .ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
+                    (i.name.clone(), i.properties.clone())
                 };
-                if !recycled {
-                    domains::assets_cloud::scene::track_instance(lua, r)?;
+                let reused = if in_simulation() && is_client && w.authority.server {
+                    let frame = w.sim.frame;
+                    w.stitch
+                        .try_recycle(class_u, crate::stitch::Source::Instance(src), frame)
+                        .and_then(|(old_ref, _)| {
+                            let inst = w.dm().dom.get_by_ref_mut(old_ref)?;
+                            inst.name = name.clone();
+                            inst.properties = props.clone();
+                            w.dm().mark_tree(old_ref);
+                            w.structure_changed = true;
+                            Some(old_ref)
+                        })
+                } else {
+                    None
+                };
+                if let Some(old_ref) = reused {
+                    (old_ref, true)
+                } else {
+                    let b = InstanceBuilder::new(class.as_str())
+                        .with_name(name)
+                        .with_prop_map(props);
+                    let r = w.dm().dom.insert(Ref::none(), b);
+                    w.structure_changed = true;
+                    if is_client && w.authority.server {
+                        w.predicted.client_made.insert(r);
+                    }
+                    if in_simulation() && w.authority.server {
+                        let frame = w.sim.frame;
+                        w.stitch.record(
+                            r,
+                            class_u,
+                            crate::stitch::Source::Instance(src),
+                            frame,
+                            is_client,
+                        );
+                    }
+                    (r, false)
                 }
-                inst_value(lua, r)
-            })?;
-        inst.set("fromExisting", crate::cmeta::wrap_named(lua, "fromExisting", inst_from_existing)?)?;
+            };
+            if !recycled {
+                domains::assets_cloud::scene::track_instance(lua, r)?;
+            }
+            inst_value(lua, r)
+        })?;
+        inst.set(
+            "fromExisting",
+            crate::cmeta::wrap_named(lua, "fromExisting", inst_from_existing)?,
+        )?;
         g.set("Instance", inst)?;
 
         let task = lua.create_table()?;
@@ -13392,7 +15097,9 @@ impl Runtime {
                 };
                 if status != ThreadStatus::Resumable || is_normal {
                     if !rest.is_empty() {
-                        return Err(rt_err("cannot spawn non-suspended coroutine with arguments"));
+                        return Err(rt_err(
+                            "cannot spawn non-suspended coroutine with arguments",
+                        ));
                     }
                     if is_normal || matches!(status, ThreadStatus::Running | ThreadStatus::Error) {
                         let frames = if status == ThreadStatus::Error && !is_normal {
@@ -13400,7 +15107,13 @@ impl Runtime {
                         } else {
                             thread_frames(lua, &th)
                         };
-                        report_frames(lua, &mlua::Error::RuntimeError("cannot resume non-suspended coroutine".into()), frames);
+                        report_frames(
+                            lua,
+                            &mlua::Error::RuntimeError(
+                                "cannot resume non-suspended coroutine".into(),
+                            ),
+                            frames,
+                        );
                     }
                     return Ok(th);
                 }
@@ -13414,14 +15127,17 @@ impl Runtime {
             Ok(th)
         })?;
         let task_spawn_wrap = crate::cmeta::wrap_named(lua, "spawn", task_spawn)?;
-        unsafe extern "C-unwind" fn task_spawn_fast(l: *mut mlua::ffi::lua_State) -> std::ffi::c_int {
+        unsafe extern "C-unwind" fn task_spawn_fast(
+            l: *mut mlua::ffi::lua_State,
+        ) -> std::ffi::c_int {
             use mlua::ffi;
             unsafe {
                 let n = ffi::lua_gettop(l);
                 if n >= 1
                     && ffi::lua_type(l, 1) == ffi::LUA_TFUNCTION
                     && !crate::script_profiler::on()
-                    && Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.actor_owner.is_none()).unwrap_or(false)
+                    && Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.actor_owner.is_none())
+                        .unwrap_or(false)
                     && !rustudio_core::bench::hitch_on()
                 {
                     ffi::luaL_checkstack(l, 3, std::ptr::null());
@@ -13464,7 +15180,10 @@ impl Runtime {
                 }
                 if n == 0 || !matches!(ffi::lua_type(l, 1), ffi::LUA_TFUNCTION | ffi::LUA_TTHREAD) {
                     ffi::luaL_where(l, 1);
-                    ffi::lua_pushstring(l, c"invalid argument #1 to 'spawn' (function or thread expected)".as_ptr());
+                    ffi::lua_pushstring(
+                        l,
+                        c"invalid argument #1 to 'spawn' (function or thread expected)".as_ptr(),
+                    );
                     ffi::lua_concat(l, 2);
                     ffi::lua_error(l);
                 }
@@ -13490,7 +15209,9 @@ impl Runtime {
             }
             let rest: Vec<Value> = it.collect();
             if was_thread && !rest.is_empty() && !thread_suspended(lua, &th) {
-                return Err(rt_err("cannot defer non-suspended coroutine with arguments"));
+                return Err(rt_err(
+                    "cannot defer non-suspended coroutine with arguments",
+                ));
             }
             let point = DeferPoint::at(&*world(lua)?);
             if point.depth > signal_timing::MAX_REENTRANCY {
@@ -13503,15 +15224,23 @@ impl Runtime {
         let sched_threads = lua.create_table()?;
         lua.set_named_registry_value("rs_sched_threads", sched_threads.clone())?;
         let task_defer_wrap = crate::cmeta::wrap_named(lua, "defer", task_defer)?;
-        unsafe extern "C-unwind" fn task_defer_fast(l: *mut mlua::ffi::lua_State) -> std::ffi::c_int {
+        unsafe extern "C-unwind" fn task_defer_fast(
+            l: *mut mlua::ffi::lua_State,
+        ) -> std::ffi::c_int {
             use mlua::ffi;
             unsafe {
                 let n = ffi::lua_gettop(l);
-                let point = if n == 1 && ffi::lua_type(l, 1) == ffi::LUA_TFUNCTION && !crate::script_profiler::on() {
+                let point = if n == 1
+                    && ffi::lua_type(l, 1) == ffi::LUA_TFUNCTION
+                    && !crate::script_profiler::on()
+                {
                     Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
-                        (w.actor_owner.is_none() && w.defer_depth < signal_timing::MAX_REENTRANCY && !w.drop_deferred)
+                        (w.actor_owner.is_none()
+                            && w.defer_depth < signal_timing::MAX_REENTRANCY
+                            && !w.drop_deferred)
                             .then(|| DeferPoint::at(w))
-                    }).flatten()
+                    })
+                    .flatten()
                 } else {
                     None
                 };
@@ -13534,7 +15263,10 @@ impl Runtime {
                 }
                 if n == 0 || !matches!(ffi::lua_type(l, 1), ffi::LUA_TFUNCTION | ffi::LUA_TTHREAD) {
                     ffi::luaL_where(l, 1);
-                    ffi::lua_pushstring(l, c"invalid argument #1 to 'defer' (function or thread expected)".as_ptr());
+                    ffi::lua_pushstring(
+                        l,
+                        c"invalid argument #1 to 'defer' (function or thread expected)".as_ptr(),
+                    );
                     ffi::lua_concat(l, 2);
                     ffi::lua_error(l);
                 }
@@ -13572,14 +15304,18 @@ impl Runtime {
             }
             let rest: Vec<Value> = it.collect();
             if was_thread && !rest.is_empty() && !thread_suspended(lua, &th) {
-                return Err(rt_err("cannot delay non-suspended coroutine with arguments"));
+                return Err(rt_err(
+                    "cannot delay non-suspended coroutine with arguments",
+                ));
             }
             let now = world(lua)?.time;
             sched(lua)?.schedule(now, t, th.clone(), Some(rest), false);
             Ok(th)
         })?;
         let task_delay_wrap = crate::cmeta::wrap_named(lua, "delay", task_delay)?;
-        unsafe extern "C-unwind" fn task_delay_fast(l: *mut mlua::ffi::lua_State) -> std::ffi::c_int {
+        unsafe extern "C-unwind" fn task_delay_fast(
+            l: *mut mlua::ffi::lua_State,
+        ) -> std::ffi::c_int {
             use mlua::ffi;
             unsafe {
                 let n = ffi::lua_gettop(l);
@@ -13587,7 +15323,8 @@ impl Runtime {
                     && ffi::lua_type(l, 1) == ffi::LUA_TNUMBER
                     && ffi::lua_type(l, 2) == ffi::LUA_TFUNCTION
                     && !crate::script_profiler::on()
-                    && Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.actor_owner.is_none()).unwrap_or(false)
+                    && Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.actor_owner.is_none())
+                        .unwrap_or(false)
                 {
                     let t = ffi::lua_tonumber(l, 1);
                     if let Some(now) = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.time) {
@@ -13610,7 +15347,8 @@ impl Runtime {
                 }
                 if n >= 1 && !matches!(ffi::lua_type(l, 1), ffi::LUA_TNIL | ffi::LUA_TNUMBER) {
                     let got = crate::dtmeta::type_name_at_public(l, 1);
-                    let msg = format!("invalid argument #1 to 'delay' (number expected, got {got})");
+                    let msg =
+                        format!("invalid argument #1 to 'delay' (number expected, got {got})");
                     ffi::luaL_where(l, 1);
                     ffi::lua_pushlstring(l, msg.as_ptr() as *const std::ffi::c_char, msg.len());
                     drop(msg);
@@ -13619,7 +15357,10 @@ impl Runtime {
                 }
                 if n < 2 || !matches!(ffi::lua_type(l, 2), ffi::LUA_TFUNCTION | ffi::LUA_TTHREAD) {
                     ffi::luaL_where(l, 1);
-                    ffi::lua_pushstring(l, c"invalid argument #2 to 'delay' (function or thread expected)".as_ptr());
+                    ffi::lua_pushstring(
+                        l,
+                        c"invalid argument #2 to 'delay' (function or thread expected)".as_ptr(),
+                    );
                     ffi::lua_concat(l, 2);
                     ffi::lua_error(l);
                 }
@@ -13674,7 +15415,10 @@ impl Runtime {
                     let cur = raw.state();
                     let co = th.state();
                     let st = mlua::ffi::lua_costatus(cur, co);
-                    if st == mlua::ffi::LUA_COSUS || st == mlua::ffi::LUA_COFIN || st == mlua::ffi::LUA_COERR {
+                    if st == mlua::ffi::LUA_COSUS
+                        || st == mlua::ffi::LUA_COFIN
+                        || st == mlua::ffi::LUA_COERR
+                    {
                         mlua::ffi::lua_resetthread(co);
                         true
                     } else {
@@ -13688,7 +15432,9 @@ impl Runtime {
             Ok(())
         })?;
         let task_cancel_wrap = crate::cmeta::wrap_named(lua, "cancel", task_cancel_inner)?;
-        unsafe extern "C-unwind" fn task_cancel_fast(l: *mut mlua::ffi::lua_State) -> std::ffi::c_int {
+        unsafe extern "C-unwind" fn task_cancel_fast(
+            l: *mut mlua::ffi::lua_State,
+        ) -> std::ffi::c_int {
             use mlua::ffi;
             unsafe {
                 let n = ffi::lua_gettop(l);
@@ -13708,7 +15454,9 @@ impl Runtime {
                         && (st == ffi::LUA_COSUS || st == ffi::LUA_COFIN || st == ffi::LUA_COERR)
                     {
                         if let Some(Some(freed_slot)) =
-                            Lua::rs_fast_app_mut::<SLOT_SCHED, Sched, _>(l, |s| s.cancel_thread_ptr(tptr))
+                            Lua::rs_fast_app_mut::<SLOT_SCHED, Sched, _>(l, |s| {
+                                s.cancel_thread_ptr(tptr)
+                            })
                         {
                             if let Some(slot) = freed_slot {
                                 ffi::lua_pushnil(l);
@@ -13736,13 +15484,14 @@ impl Runtime {
             .load("return function(target) return function(el, now) return target(el, now) end end")
             .set_name("=rustudio.legacy_spawn")
             .eval()?;
-        let make_legacy_thread = move |lua: &Lua, v: Value, tramp: &Function| -> mlua::Result<Thread> {
-            let f = match v {
-                Value::Function(func) => func,
-                other => tramp.call::<Function>(other)?,
+        let make_legacy_thread =
+            move |lua: &Lua, v: Value, tramp: &Function| -> mlua::Result<Thread> {
+                let f = match v {
+                    Value::Function(func) => func,
+                    other => tramp.call::<Function>(other)?,
+                };
+                domains::assets_cloud::scene::create_thread(lua, f)
             };
-            domains::assets_cloud::scene::create_thread(lua, f)
-        };
         let tramp1 = legacy_trampoline.clone();
         let legacy_spawn = lua.create_function(move |lua, args: Variadic<Value>| {
             let Some(f) = args.into_iter().next() else {
@@ -13753,7 +15502,10 @@ impl Runtime {
             sched(lua)?.schedule(now, 0.0, th, None, true);
             Ok(())
         })?;
-        g.set("spawn", crate::cmeta::wrap_named(lua, "spawn", legacy_spawn)?)?;
+        g.set(
+            "spawn",
+            crate::cmeta::wrap_named(lua, "spawn", legacy_spawn)?,
+        )?;
         let tramp2 = legacy_trampoline;
         let legacy_delay = lua.create_function(move |lua, args: Variadic<Value>| {
             let mut it = args.into_iter();
@@ -13780,7 +15532,10 @@ impl Runtime {
             sched(lua)?.schedule(now, t, th, None, true);
             Ok(())
         })?;
-        g.set("delay", crate::cmeta::wrap_named(lua, "delay", legacy_delay)?)?;
+        g.set(
+            "delay",
+            crate::cmeta::wrap_named(lua, "delay", legacy_delay)?,
+        )?;
         let rs_copy_invoke = lua.create_function(|lua, args: Variadic<Value>| {
             let mut it = args.into_iter();
             let height = it.next().and_then(|v| num(&v)).unwrap_or(1.0) as usize;
@@ -13790,7 +15545,10 @@ impl Runtime {
             }
             Ok(out)
         })?;
-        g.set("__rs_copy_invoke", crate::cmeta::wrap_named(lua, "__rs_copy_invoke", rs_copy_invoke)?)?;
+        g.set(
+            "__rs_copy_invoke",
+            crate::cmeta::wrap_named(lua, "__rs_copy_invoke", rs_copy_invoke)?,
+        )?;
         g.set("__rs_run_own", lua.create_function(run_own)?)?;
         g.set("__rs_run_chunk", lua.create_function(run_chunk)?)?;
         // The threads waiting for a module's chunk to end, by its thread (the
@@ -13815,7 +15573,9 @@ impl Runtime {
         g.set(
             "__rs_module_wake",
             lua.create_function(|lua, loader: Thread| {
-                let list = lua.app_data_mut::<ModuleWaits>().and_then(|mut w| w.0.remove(&(loader.to_pointer() as usize)));
+                let list = lua
+                    .app_data_mut::<ModuleWaits>()
+                    .and_then(|mut w| w.0.remove(&(loader.to_pointer() as usize)));
                 for th in list.unwrap_or_default() {
                     resume(lua, &th, Vec::new());
                 }
@@ -13872,7 +15632,16 @@ impl Runtime {
         // way the Lua ticker's `task.wait()` was run. Returns its id, for
         // rs_child_wait_done when the wait ends.
         let rs_child_wait = lua.create_function(
-            |lua, (inst, key, th, start, timeout, warn_after, conn): (LInst, String, Thread, f64, Value, f64, Value)| {
+            |lua,
+             (inst, key, th, start, timeout, warn_after, conn): (
+                LInst,
+                String,
+                Thread,
+                f64,
+                Value,
+                f64,
+                Value,
+            )| {
                 // (the prelude passes a number or nil: a timeout of 0 or less
                 // raised there, and any other value waits without one)
                 let timeout = match timeout {
@@ -13887,7 +15656,16 @@ impl Runtime {
                 s.child_waits.insert(id);
                 s.wfc_threads.insert(id, th.clone());
                 s.wfc_targets.insert(id, (inst.0, key.clone()));
-                let cw = ChildWait { id, parent: inst.0, key, start, timeout, warn_after, warned: false, conn };
+                let cw = ChildWait {
+                    id,
+                    parent: inst.0,
+                    key,
+                    start,
+                    timeout,
+                    warn_after,
+                    warned: false,
+                    conn,
+                };
                 s.schedule_child_wait(now, th, Box::new(cw));
                 Ok(id)
             },
@@ -13919,7 +15697,9 @@ impl Runtime {
                     });
                     // (a plugin in the play server's DataModel may: `security::plugin_caller`)
                     if is_server_rs && !security::plugin_caller(lua) {
-                        return Err(rt_err("RenderStepped event can only be used from local scripts"));
+                        return Err(rt_err(
+                            "RenderStepped event can only be used from local scripts",
+                        ));
                     }
                 }
                 let uname = sig_key_name(lua, &name);
@@ -13951,103 +15731,135 @@ impl Runtime {
                 w.note_actor_listener(inst.0, &name, id);
                 Ok(())
             })?;
-        let rs_output = lua.create_function(
-            |lua, (kind, msg_raw, src, line): (String, mlua::LuaString, Option<String>, Option<i64>)| {
-                // (logged from a MessageOut handler: dropped, runtime_signals deliver)
-                if matches!(kind.as_str(), "print" | "warn")
-                    && lua.app_data_ref::<World>().is_some_and(|w| w.message_out_depth > 0)
-                {
-                    return Ok(());
-                }
-                let msg = lua_text(&msg_raw);
-                if kind == "syntax_error" {
-                    let first = msg.lines().next().unwrap_or(&msg);
-                    let clean = first.strip_prefix("syntax error: ").unwrap_or(first).to_string();
-                    if let Some(mut w) = lua.app_data_mut::<World>() {
-                        w.output.push((Level::Error, clean));
+        let rs_output =
+            lua.create_function(
+                |lua,
+                 (kind, msg_raw, src, line): (
+                    String,
+                    mlua::LuaString,
+                    Option<String>,
+                    Option<i64>,
+                )| {
+                    // (logged from a MessageOut handler: dropped, runtime_signals deliver)
+                    if matches!(kind.as_str(), "print" | "warn")
+                        && lua
+                            .app_data_ref::<World>()
+                            .is_some_and(|w| w.message_out_depth > 0)
+                    {
+                        return Ok(());
                     }
-                    return Ok(());
-                }
-                if kind == "module_error" {
-                    let tb = src.unwrap_or_default();
-                    let mut frames = Vec::new();
-                    for raw in tb.lines() {
-                        let t = raw.trim();
-                        if t.starts_with("rustudio.") {
-                            break;
+                    let msg = lua_text(&msg_raw);
+                    if kind == "syntax_error" {
+                        let first = msg.lines().next().unwrap_or(&msg);
+                        let clean = first
+                            .strip_prefix("syntax error: ")
+                            .unwrap_or(first)
+                            .to_string();
+                        if let Some(mut w) = lua.app_data_mut::<World>() {
+                            w.output.push((Level::Error, clean));
                         }
-                        if let Some(f) = parse_frame(t) {
-                            frames.push(f);
-                        }
+                        return Ok(());
                     }
-                    report_frames(lua, &mlua::Error::RuntimeError(msg), frames);
-                    return Ok(());
-                }
-                // An engine error a script's call made: Studio's edit session
-                // follows it with the script's stack as MessageInfo lines; a
-                // play session logs the error alone (REE logservice_edit
-                // "engine-message ... out(MessageInfo:Script '<probe>', Line
-                // @205)", logservice "engine-message ... out(MessageError:...)").
-                if kind == "error_stack" {
-                    let mut w = world(lua)?;
-                    let edit = w.mode == RunMode::Edit;
-                    w.output.push((Level::Error, msg));
-                    if edit {
-                        let mark = STACK_MARK;
-                        w.output.push((Level::Info, format!("{mark}Stack Begin")));
-                        for (path, ln, func) in src.unwrap_or_default().lines().filter_map(parse_frame) {
-                            let text = match func {
-                                Some(f) => format!("Script '{path}', Line {ln} - function {f}"),
-                                None => format!("Script '{path}', Line {ln}"),
-                            };
-                            w.output.push((Level::Info, format!("{mark}{text}  —  {path}:{ln}")));
+                    if kind == "module_error" {
+                        let tb = src.unwrap_or_default();
+                        let mut frames = Vec::new();
+                        for raw in tb.lines() {
+                            let t = raw.trim();
+                            if t.starts_with("rustudio.") {
+                                break;
+                            }
+                            if let Some(f) = parse_frame(t) {
+                                frames.push(f);
+                            }
                         }
-                        w.output.push((Level::Info, format!("{mark}Stack End")));
+                        report_frames(lua, &mlua::Error::RuntimeError(msg), frames);
+                        return Ok(());
                     }
-                    return Ok(());
-                }
-                if kind == "warn_stack" {
-                    let tb = src.unwrap_or_default();
-                    let frames: Vec<_> = tb.lines().filter_map(parse_frame).collect();
-                    let mut w = world(lua)?;
-                    let loc = frames
-                        .first()
-                        .map(|(p, l, _)| format!("{p}:{l}"))
-                        .unwrap_or_default();
-                    let line = if loc.is_empty() { msg } else { format!("{msg}  —  {loc}") };
-                    w.output.push((Level::Warn, line));
-                    if !frames.is_empty() {
-                        let mark = STACK_MARK;
-                        w.output.push((Level::Info, format!("{mark}Stack Begin")));
-                        for (path, ln, func) in &frames {
-                            let text = match func {
-                                Some(f) => format!("Script '{path}', Line {ln} - function {f}"),
-                                None => format!("Script '{path}', Line {ln}"),
-                            };
-                            w.output.push((Level::Info, format!("{mark}{text}  —  {path}:{ln}")));
+                    // An engine error a script's call made: Studio's edit session
+                    // follows it with the script's stack as MessageInfo lines; a
+                    // play session logs the error alone (REE logservice_edit
+                    // "engine-message ... out(MessageInfo:Script '<probe>', Line
+                    // @205)", logservice "engine-message ... out(MessageError:...)").
+                    if kind == "error_stack" {
+                        let mut w = world(lua)?;
+                        let edit = w.mode == RunMode::Edit;
+                        w.output.push((Level::Error, msg));
+                        if edit {
+                            let mark = STACK_MARK;
+                            w.output.push((Level::Info, format!("{mark}Stack Begin")));
+                            for (path, ln, func) in
+                                src.unwrap_or_default().lines().filter_map(parse_frame)
+                            {
+                                let text = match func {
+                                    Some(f) => format!("Script '{path}', Line {ln} - function {f}"),
+                                    None => format!("Script '{path}', Line {ln}"),
+                                };
+                                w.output
+                                    .push((Level::Info, format!("{mark}{text}  —  {path}:{ln}")));
+                            }
+                            w.output.push((Level::Info, format!("{mark}Stack End")));
                         }
-                        w.output.push((Level::Info, format!("{mark}Stack End")));
+                        return Ok(());
                     }
-                    return Ok(());
-                }
-                let src = src.unwrap_or_default();
-                let src = src.trim_start_matches(['=', '@']);
-                let loc = match line {
-                    Some(l) if l > 0 => format!("{src}:{l}"),
-                    _ => src.to_string(),
-                };
-                let level = match kind.as_str() {
-                    "warn" => Level::Warn,
-                    "error" => Level::Error,
-                    _ => Level::Info,
-                };
-                let line = if loc.is_empty() { msg } else { format!("{msg}  —  {loc}") };
-                world(lua)?.output.push((level, line));
-                Ok(())
-            },
-        )?;
+                    if kind == "warn_stack" {
+                        let tb = src.unwrap_or_default();
+                        let frames: Vec<_> = tb.lines().filter_map(parse_frame).collect();
+                        let mut w = world(lua)?;
+                        let loc = frames
+                            .first()
+                            .map(|(p, l, _)| format!("{p}:{l}"))
+                            .unwrap_or_default();
+                        let line = if loc.is_empty() {
+                            msg
+                        } else {
+                            format!("{msg}  —  {loc}")
+                        };
+                        w.output.push((Level::Warn, line));
+                        if !frames.is_empty() {
+                            let mark = STACK_MARK;
+                            w.output.push((Level::Info, format!("{mark}Stack Begin")));
+                            for (path, ln, func) in &frames {
+                                let text = match func {
+                                    Some(f) => format!("Script '{path}', Line {ln} - function {f}"),
+                                    None => format!("Script '{path}', Line {ln}"),
+                                };
+                                w.output
+                                    .push((Level::Info, format!("{mark}{text}  —  {path}:{ln}")));
+                            }
+                            w.output.push((Level::Info, format!("{mark}Stack End")));
+                        }
+                        return Ok(());
+                    }
+                    let src = src.unwrap_or_default();
+                    let src = src.trim_start_matches(['=', '@']);
+                    let loc = match line {
+                        Some(l) if l > 0 => format!("{src}:{l}"),
+                        _ => src.to_string(),
+                    };
+                    let level = match kind.as_str() {
+                        "warn" => Level::Warn,
+                        "error" => Level::Error,
+                        _ => Level::Info,
+                    };
+                    let line = if loc.is_empty() {
+                        msg
+                    } else {
+                        format!("{msg}  —  {loc}")
+                    };
+                    world(lua)?.output.push((level, line));
+                    Ok(())
+                },
+            )?;
         let rs_connect = lua.create_function(
-            |lua, (inst, name, f, once, dead, parallel): (LInst, String, Function, bool, Option<bool>, Option<bool>)| {
+            |lua,
+             (inst, name, f, once, dead, parallel): (
+                LInst,
+                String,
+                Function,
+                bool,
+                Option<bool>,
+                Option<bool>,
+            )| {
                 if security::is_sandboxed(lua) {
                     security::sandbox_check_event(lua, inst.0, &name, "connect")?;
                 }
@@ -14059,7 +15871,9 @@ impl Runtime {
                             && w.d().class_of(inst.0).is_some_and(|c| c == "RunService")
                     });
                     if is_server_rs && !security::plugin_caller(lua) {
-                        return Err(rt_err("RenderStepped event can only be used from local scripts"));
+                        return Err(rt_err(
+                            "RenderStepped event can only be used from local scripts",
+                        ));
                     }
                 }
                 let dead = dead.unwrap_or(false);
@@ -14082,9 +15896,8 @@ impl Runtime {
                     let env = if is_eng {
                         None
                     } else {
-                        crate::globals_parity::current_thread_env(lua).filter(|e| {
-                            f.environment().as_ref().is_none_or(|fe| fe != e)
-                        })
+                        crate::globals_parity::current_thread_env(lua)
+                            .filter(|e| f.environment().as_ref().is_none_or(|fe| fe != e))
                     };
                     list.push(Conn {
                         id,
@@ -14126,36 +15939,41 @@ impl Runtime {
         let rs_load_module = lua.create_function(|lua, (m, vm): (LInst, Option<Table>)| {
             compile_script(lua, m.0, vm.as_ref())
         })?;
-        let rs_index = lua.create_function(|lua, (this, key, atom): (LInst, mlua::LuaString, Option<i32>)| {
-            let key = key.to_str()?;
-            let key: &str = &key;
-            crate::lua_bridge::site(lua, "index", key);
-            rustudio_core::bench::api_timed("index", key, || {
-                let res = if this.1.is_empty() {
-                    check_instance_access(lua, this.0).and_then(|()| index_entry(lua, this.0, key, atom.unwrap_or(-1)))
-                } else {
-                    index_entry(lua, this.0, key, atom.unwrap_or(-1))
-                };
-                checked1(lua, res)
-            })
-            .inspect(|_| signal_timing::flush_immediate(lua))
-        })?;
-        let rs_newindex =
-            lua.create_function(|lua, (this, key, value, atom): (LInst, mlua::LuaString, Value, Option<i32>)| {
+        let rs_index = lua.create_function(
+            |lua, (this, key, atom): (LInst, mlua::LuaString, Option<i32>)| {
+                let key = key.to_str()?;
+                let key: &str = &key;
+                crate::lua_bridge::site(lua, "index", key);
+                rustudio_core::bench::api_timed("index", key, || {
+                    let res = if this.1.is_empty() {
+                        check_instance_access(lua, this.0)
+                            .and_then(|()| index_entry(lua, this.0, key, atom.unwrap_or(-1)))
+                    } else {
+                        index_entry(lua, this.0, key, atom.unwrap_or(-1))
+                    };
+                    checked1(lua, res)
+                })
+                .inspect(|_| signal_timing::flush_immediate(lua))
+            },
+        )?;
+        let rs_newindex = lua.create_function(
+            |lua, (this, key, value, atom): (LInst, mlua::LuaString, Value, Option<i32>)| {
                 let key = key.to_str()?;
                 let key: &str = &key;
                 crate::lua_bridge::site(lua, "newindex", key);
                 rustudio_core::bench::api_timed("newindex", key, || {
                     let res = if this.1.is_empty() {
-                        check_instance_access(lua, this.0)
-                            .and_then(|()| newindex_entry(lua, this.0, key, value, atom.unwrap_or(-1)))
+                        check_instance_access(lua, this.0).and_then(|()| {
+                            newindex_entry(lua, this.0, key, value, atom.unwrap_or(-1))
+                        })
                     } else {
                         newindex_entry(lua, this.0, key, value, atom.unwrap_or(-1))
                     };
                     checked1(lua, res.map(|_| Value::Nil))
                 })
                 .inspect(|_| signal_timing::flush_immediate(lua))
-            })?;
+            },
+        )?;
         lua.set_named_registry_value("rustudio_shared", self.shared.clone())?;
         let (rs_index_raw, rs_newindex_raw) = (rs_index.clone(), rs_newindex.clone());
         security::install_globals(lua)?;
@@ -14174,24 +15992,29 @@ impl Runtime {
             security::restore_current_ctx(lua, ident, owner);
             Ok(())
         })?;
-        let rs_cast_str = lua.create_function(|lua, v: Value| {
-            string_param(lua, &v, 1, false, 2)
-        })?;
-        let rs_resolve_alias = lua.create_function(|lua, (ctx, alias, full_path): (LInst, String, String)| {
-            match resolve_require_alias(lua, ctx.0, &alias, &full_path) {
-                Ok(r) => Ok((true, inst_value(lua, r)?)),
-                Err(msg) => Ok((false, Value::String(lua.create_string(&msg)?))),
-            }
-        })?;
+        let rs_cast_str =
+            lua.create_function(|lua, v: Value| string_param(lua, &v, 1, false, 2))?;
+        let rs_resolve_alias =
+            lua.create_function(|lua, (ctx, alias, full_path): (LInst, String, String)| {
+                match resolve_require_alias(lua, ctx.0, &alias, &full_path) {
+                    Ok(r) => Ok((true, inst_value(lua, r)?)),
+                    Err(msg) => Ok((false, Value::String(lua.create_string(&msg)?))),
+                }
+            })?;
         lua.globals().set("__rs_resolve_alias", rs_resolve_alias)?;
         // print and warn convert their arguments through a C function
         // carrying their own name, so a __tostring sees them one level up
         // (REE engine_functions "levels print @ 390 __tostring / [C] -1 print").
-        unsafe extern "C-unwind" fn named_tostring(l: *mut mlua::ffi::lua_State) -> std::ffi::c_int {
+        unsafe extern "C-unwind" fn named_tostring(
+            l: *mut mlua::ffi::lua_State,
+        ) -> std::ffi::c_int {
             unsafe { mlua::ffi::luaL_tolstring_(l, 1, std::ptr::null_mut()) };
             1
         }
-        for (global, name) in [("__rs_print_tostring", c"print"), ("__rs_warn_tostring", c"warn")] {
+        for (global, name) in [
+            ("__rs_print_tostring", c"print"),
+            ("__rs_warn_tostring", c"warn"),
+        ] {
             let f = unsafe {
                 lua.exec_raw::<Function>((), |l| {
                     mlua::ffi::lua_pushcclosurek(l, named_tostring, name.as_ptr(), 0, None);
@@ -14226,7 +16049,9 @@ impl Runtime {
             let task_tbl: Table = g.get("task")?;
             let lua_task_wait: Function = task_tbl.get("wait")?;
             let sched_tbl: Table = lua.named_registry_value("rs_sched_threads")?;
-            unsafe extern "C-unwind" fn task_wait_fast(l: *mut mlua::ffi::lua_State) -> std::ffi::c_int {
+            unsafe extern "C-unwind" fn task_wait_fast(
+                l: *mut mlua::ffi::lua_State,
+            ) -> std::ffi::c_int {
                 use mlua::ffi;
                 unsafe {
                     let n = ffi::lua_gettop(l);
@@ -14237,9 +16062,15 @@ impl Runtime {
                     } else {
                         if ffi::lua_isyieldable(l) != 0 {
                             let got = crate::dtmeta::type_name_at_public(l, 1);
-                            let msg = format!("invalid argument #1 to 'wait' (number expected, got {got})");
+                            let msg = format!(
+                                "invalid argument #1 to 'wait' (number expected, got {got})"
+                            );
                             ffi::luaL_where(l, 1);
-                            ffi::lua_pushlstring(l, msg.as_ptr() as *const std::ffi::c_char, msg.len());
+                            ffi::lua_pushlstring(
+                                l,
+                                msg.as_ptr() as *const std::ffi::c_char,
+                                msg.len(),
+                            );
                             drop(msg);
                             ffi::lua_concat(l, 2);
                             ffi::lua_error(l);
@@ -14252,7 +16083,8 @@ impl Runtime {
                             let tptr = l as usize;
                             let already = lua
                                 .with_app_data_ref::<Sched, _>(|s| {
-                                    !s.thread_states.is_empty() && s.thread_states.contains_key(&tptr)
+                                    !s.thread_states.is_empty()
+                                        && s.thread_states.contains_key(&tptr)
                                 })
                                 .unwrap_or(true);
                             if !already {
@@ -14309,400 +16141,505 @@ impl Runtime {
         }
         use crate::cmeta::INSTANCE;
 
-// ------------------------------------------ require-by-string .config aliases
+        // ------------------------------------------ require-by-string .config aliases
 
-#[derive(Default)]
-struct AliasConfigCache {
-    by_source: HashMap<String, Option<std::rc::Rc<std::collections::BTreeMap<String, String>>>>,
-}
-
-const CONFIG_LINT_RULES: &[&str] = &[
-    "*", "UnknownGlobal", "DeprecatedGlobal", "GlobalUsedAsLocal", "LocalShadow",
-    "SameLineStatement", "MultiLineStatement", "LocalUnused", "FunctionUnused",
-    "ImportUnused", "BuiltinGlobalWrite", "PlaceholderRead", "UnreachableCode",
-    "UnknownType", "ForRange", "UnbalancedAssignment", "ImplicitReturn",
-    "DuplicateLocal", "FormatString", "TableLiteral", "UninitializedLocal",
-    "DuplicateFunction", "DeprecatedApi", "TableOperations", "DuplicateCondition",
-    "MisleadingAndOr", "CommentDirective", "IntegerParsing", "ComparisonPrecedence",
-    "RedundantNativeAttribute",
-];
-
-fn alias_c_str(bytes: &[u8]) -> &[u8] {
-    &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())]
-}
-
-fn alias_valid_name(name: &[u8]) -> bool {
-    if name == b"@" {
-        return true;
-    }
-    if name.is_empty() || name == b"." || name == b".." {
-        return false;
-    }
-    let rest = name.strip_prefix(b"@").unwrap_or(name);
-    rest.iter()
-        .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-}
-
-fn alias_convertible(v: &Value, depth: usize) -> bool {
-    match v {
-        Value::Nil | Value::Boolean(_) | Value::Integer(_) | Value::Number(_) | Value::String(_) => true,
-        Value::Table(t) if depth < 100 => t.pairs::<Value, Value>().all(|p| match p {
-            Ok((k, v)) => {
-                matches!(k, Value::String(_) | Value::Integer(_) | Value::Number(_))
-                    && alias_convertible(&v, depth + 1)
-            }
-            Err(_) => false,
-        }),
-        _ => false,
-    }
-}
-
-fn alias_parse_table(v: Value) -> Option<std::collections::BTreeMap<String, String>> {
-    let Value::Table(root) = v else { return None };
-    for pair in root.pairs::<Value, Value>() {
-        let (k, val) = pair.ok()?;
-        if !matches!(k, Value::String(_) | Value::Integer(_) | Value::Number(_)) || !alias_convertible(&val, 0) {
-            return None;
+        #[derive(Default)]
+        struct AliasConfigCache {
+            by_source:
+                HashMap<String, Option<std::rc::Rc<std::collections::BTreeMap<String, String>>>>,
         }
-    }
-    let Value::Table(luau) = root.raw_get::<Value>("luau").ok()? else {
-        return None;
-    };
-    let mut names = std::collections::BTreeMap::new();
-    for pair in luau.pairs::<Value, Value>() {
-        let (k, val) = pair.ok()?;
-        let Value::String(k) = k else { return None };
-        match &*k.as_bytes() {
-            b"aliases" => {
-                let Value::Table(at) = val else { return None };
-                let mut entries: Vec<(Vec<u8>, String)> = Vec::new();
-                for ap in at.pairs::<Value, Value>() {
-                    let (Value::String(nm), Value::String(path)) = ap.ok()? else {
-                        return None;
-                    };
-                    let nm = alias_c_str(&nm.as_bytes()).to_vec();
-                    if !alias_valid_name(&nm) {
-                        return None;
-                    }
-                    entries.push((
-                        nm,
-                        String::from_utf8_lossy(alias_c_str(&path.as_bytes())).into_owned(),
-                    ));
-                }
-                entries.sort_by(|a, b| a.0.cmp(&b.0));
-                for (nm, path) in entries {
-                    names
-                        .entry(String::from_utf8_lossy(&nm).to_ascii_lowercase())
-                        .or_insert(path);
-                }
+
+        const CONFIG_LINT_RULES: &[&str] = &[
+            "*",
+            "UnknownGlobal",
+            "DeprecatedGlobal",
+            "GlobalUsedAsLocal",
+            "LocalShadow",
+            "SameLineStatement",
+            "MultiLineStatement",
+            "LocalUnused",
+            "FunctionUnused",
+            "ImportUnused",
+            "BuiltinGlobalWrite",
+            "PlaceholderRead",
+            "UnreachableCode",
+            "UnknownType",
+            "ForRange",
+            "UnbalancedAssignment",
+            "ImplicitReturn",
+            "DuplicateLocal",
+            "FormatString",
+            "TableLiteral",
+            "UninitializedLocal",
+            "DuplicateFunction",
+            "DeprecatedApi",
+            "TableOperations",
+            "DuplicateCondition",
+            "MisleadingAndOr",
+            "CommentDirective",
+            "IntegerParsing",
+            "ComparisonPrecedence",
+            "RedundantNativeAttribute",
+        ];
+
+        fn alias_c_str(bytes: &[u8]) -> &[u8] {
+            &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())]
+        }
+
+        fn alias_valid_name(name: &[u8]) -> bool {
+            if name == b"@" {
+                return true;
             }
-            b"languagemode" => match &val {
-                Value::String(m) if matches!(&*m.as_bytes(), b"strict" | b"nonstrict" | b"nocheck") => {}
-                _ => return None,
-            },
-            b"lint" => {
-                let Value::Table(lt) = val else { return None };
-                for lp in lt.pairs::<Value, Value>() {
-                    let (Value::String(rule), Value::Boolean(_)) = lp.ok()? else {
-                        return None;
-                    };
-                    if !CONFIG_LINT_RULES.iter().any(|k| k.as_bytes() == &*rule.as_bytes()) {
-                        return None;
-                    }
-                }
+            if name.is_empty() || name == b"." || name == b".." {
+                return false;
             }
-            b"globals" => {
-                let Value::Table(gt) = val else { return None };
-                let len = gt.raw_len();
-                let mut count = 0usize;
-                for gp in gt.pairs::<Value, Value>() {
-                    let (Value::Integer(idx), Value::String(_)) = gp.ok()? else {
-                        return None;
-                    };
-                    if idx < 1 || idx as usize > len {
-                        return None;
+            let rest = name.strip_prefix(b"@").unwrap_or(name);
+            rest.iter()
+                .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        }
+
+        fn alias_convertible(v: &Value, depth: usize) -> bool {
+            match v {
+                Value::Nil
+                | Value::Boolean(_)
+                | Value::Integer(_)
+                | Value::Number(_)
+                | Value::String(_) => true,
+                Value::Table(t) if depth < 100 => t.pairs::<Value, Value>().all(|p| match p {
+                    Ok((k, v)) => {
+                        matches!(k, Value::String(_) | Value::Integer(_) | Value::Number(_))
+                            && alias_convertible(&v, depth + 1)
                     }
-                    count += 1;
-                }
-                if count != len {
+                    Err(_) => false,
+                }),
+                _ => false,
+            }
+        }
+
+        fn alias_parse_table(v: Value) -> Option<std::collections::BTreeMap<String, String>> {
+            let Value::Table(root) = v else { return None };
+            for pair in root.pairs::<Value, Value>() {
+                let (k, val) = pair.ok()?;
+                if !matches!(k, Value::String(_) | Value::Integer(_) | Value::Number(_))
+                    || !alias_convertible(&val, 0)
+                {
                     return None;
                 }
             }
-            _ => {}
-        }
-    }
-    Some(names)
-}
-
-fn alias_config_env(lua: &Lua) -> mlua::Result<Table> {
-    const GLOBALS: &[&str] = &[
-        "_VERSION", "assert", "bit32", "buffer", "coroutine", "error", "gcinfo",
-        "getfenv", "getmetatable", "ipairs", "math", "newproxy", "next", "pairs",
-        "pcall", "rawequal", "rawget", "rawlen", "rawset", "select", "setfenv",
-        "setmetatable", "string", "table", "tonumber", "tostring", "type",
-        "unpack", "vector", "xpcall",
-    ];
-    let g = lua.globals();
-    let env = lua.create_table()?;
-    for name in GLOBALS {
-        env.raw_set(*name, g.raw_get::<Value>(*name)?)?;
-    }
-    for (lib, names) in [
-        ("os", &["clock", "date", "difftime", "time"][..]),
-        ("debug", &["info", "traceback"][..]),
-        // (Luau's own utf8, without Roblox's additions: REE
-        // require_alias_configs "utf8 keys ... char,charpattern,codepoint,codes,len,offset")
-        ("utf8", &["char", "charpattern", "codepoint", "codes", "len", "offset"][..]),
-    ] {
-        let kept = lua.create_table()?;
-        if let Value::Table(full) = g.raw_get::<Value>(lib)? {
-            for n in names {
-                kept.raw_set(*n, full.raw_get::<Value>(*n)?)?;
-            }
-        }
-        env.raw_set(lib, kept)?;
-    }
-    env.raw_set("print", lua.create_function(|_, _: MultiValue| Ok(()))?)?;
-    let game_typeof = g.raw_get::<Function>("typeof")?;
-    let cfg_typeof = lua.create_function(move |lua, v: Value| match v {
-        Value::Vector(_) => Ok(Value::String(lua.create_string("vector")?)),
-        other => game_typeof.call::<Value>(other),
-    })?;
-    env.raw_set("typeof", cfg_typeof)?;
-    env.raw_set("_G", env.clone())?;
-    env.set_readonly(true);
-    Ok(env)
-}
-
-fn eval_alias_config(lua: &Lua, source: &str) -> Option<std::rc::Rc<std::collections::BTreeMap<String, String>>> {
-    if lua.app_data_ref::<AliasConfigCache>().is_none() {
-        lua.set_app_data(AliasConfigCache::default());
-    }
-    if let Some(hit) = lua
-        .app_data_ref::<AliasConfigCache>()
-        .and_then(|c| c.by_source.get(source).cloned())
-    {
-        return hit;
-    }
-    let parsed = (|| -> Option<std::rc::Rc<std::collections::BTreeMap<String, String>>> {
-        let env = alias_config_env(lua).ok()?;
-        let bytecode = mlua::chunk::Compiler::new().compile(source).ok()?;
-        let chunk = lua
-            .load(&bytecode[..])
-            .set_mode(mlua::chunk::ChunkMode::Binary)
-            // (REE require_alias_configs "chunk name ... \"config\"", "a global
-            // write ... \"falseconfig:1: attempt to modify a readonly table\"")
-            .set_name("=config")
-            .set_environment(env)
-            .into_function()
-            .ok()?;
-        let th = lua.create_thread(chunk).ok()?;
-        let mut ret = th.resume::<MultiValue>(()).ok()?;
-        if th.status() != ThreadStatus::Finished || ret.len() != 1 {
-            return None;
-        }
-        alias_parse_table(ret.pop_front()?).map(std::rc::Rc::new)
-    })();
-    if let Some(mut c) = lua.app_data_mut::<AliasConfigCache>() {
-        c.by_source.insert(source.to_string(), parsed.clone());
-    }
-    parsed
-}
-
-fn alias_config_of(lua: &Lua, dir: Ref) -> Option<(Ref, String)> {
-    let w = world(lua).ok()?;
-    let d = w.d();
-    let child = d
-        .dom
-        .get_by_ref(dir)?
-        .children()
-        .iter()
-        .copied()
-        .find(|&c| d.dom.get_by_ref(c).is_some_and(|i| i.name == ".config"))?;
-    let inst = d.dom.get_by_ref(child)?;
-    if inst.class != "ModuleScript" {
-        return None;
-    }
-    let src = match d.prop(child, "Source") {
-        Some(Variant::String(s)) => s,
-        _ => String::new(),
-    };
-    Some((child, src))
-}
-
-fn alias_walk(lua: &Lua, start: Ref, rel: &str, full_path: &str) -> Result<Ref, String> {
-    let fail = |why: String| format!("error requiring \"{full_path}\": {why}");
-    let mut node = start;
-    let rest = if let Some(r) = rel.strip_prefix("./") {
-        r
-    } else if let Some(r) = rel.strip_prefix("../") {
-        let w = world(lua).map_err(|_| fail("could not get parent of requiring context".into()))?;
-        let p = w.d().dom.get_by_ref(node).map(|i| i.parent()).unwrap_or(Ref::none());
-        if p.is_none() {
-            // (REE require_aliases "@GameUp/A" with GameUp = "../x" on a
-            // config in game: "could not get parent of requiring context")
-            return Err(fail("could not get parent of requiring context".into()));
-        }
-        node = p;
-        r
-    } else {
-        rel
-    };
-    let w = world(lua).map_err(|_| fail("could not get requiring context".into()))?;
-    let d = w.d();
-    // (a path whose very first step leaves the root names the requiring
-    // context: REE require_alias_values "@game/..": "could not get parent of
-    // requiring context", "@game/ReplicatedStorage/../..": "could not get
-    // parent of component \"..\"")
-    let mut first = std::ptr::eq(rest, rel);
-    for comp in rest.split('/') {
-        if comp.is_empty() || comp == "." {
-            continue;
-        }
-        if comp == ".." {
-            let p = d.dom.get_by_ref(node).map(|i| i.parent()).unwrap_or(Ref::none());
-            if p.is_none() {
-                return Err(fail(if first {
-                    "could not get parent of requiring context".into()
-                } else {
-                    "could not get parent of component \"..\"".into()
-                }));
-            }
-            node = p;
-            first = false;
-        } else {
-            // As the direct path's FindFirstChild: no hidden core service for game scripts.
-            let hide_core = d.dom.root_ref() == node && security::hides_core_services(lua);
-            let c = d.dom.get_by_ref(node).and_then(|i| {
-                i.children().iter().copied().find(|&ch| {
-                    d.dom.get_by_ref(ch).is_some_and(|ci| {
-                        ci.name == comp && !(hide_core && security::is_hidden_service_class(&ci.class))
-                    })
-                })
-            });
-            let Some(c) = c else {
-                return Err(fail(format!("could not resolve child component \"{comp}\"")));
+            let Value::Table(luau) = root.raw_get::<Value>("luau").ok()? else {
+                return None;
             };
-            node = c;
-            first = false;
-        }
-    }
-    Ok(node)
-}
-
-fn alias_find(lua: &Lua, start_dir: Ref, lower_name: &str) -> (Option<(String, Ref)>, bool) {
-    let mut any_config = false;
-    let mut dir = start_dir;
-    while dir.is_some() {
-        if let Some((cfg, src)) = alias_config_of(lua, dir) {
-            any_config = true;
-            if let Some(val) = eval_alias_config(lua, &src).and_then(|t| t.get(lower_name).cloned()) {
-                return (Some((val, cfg)), any_config);
-            }
-        }
-        dir = world(lua)
-            .ok()
-            .and_then(|w| w.d().dom.get_by_ref(dir).map(|i| i.parent()))
-            .unwrap_or(Ref::none());
-    }
-    (None, any_config)
-}
-
-fn alias_resolve_value(
-    lua: &Lua,
-    value: &str,
-    config: Ref,
-    current: &str,
-    full_path: &str,
-) -> Result<Ref, String> {
-    let fail = |why: String| format!("error requiring \"{full_path}\": {why}");
-    let dir = world(lua)
-        .ok()
-        .and_then(|w| w.d().dom.get_by_ref(config).map(|i| i.parent()))
-        .unwrap_or(Ref::none());
-    if value.starts_with("./") || value.starts_with("../") {
-        if dir.is_none() {
-            return Err(fail("could not get parent of requiring context".into()));
-        }
-        return alias_walk(lua, dir, value, full_path);
-    }
-    let Some(alias) = value.strip_prefix('@') else {
-        return Err(fail(format!("could not jump to alias \"{value}\"")));
-    };
-    let (name, rest) = match alias.find('/') {
-        Some(at) => (&alias[..at], &alias[at + 1..]),
-        None => (alias, ""),
-    };
-    match name {
-        "game" => {
-            let root = world(lua).map_err(|_| fail("could not get requiring context".into()))?.d().dom.root_ref();
-            alias_walk(lua, root, rest, full_path)
-        }
-        "rbx" | "roblox" | "std" => Err(fail(format!("@{name} is not a valid alias (ambiguous)"))),
-        _ if name == current => Err(fail(format!("detected alias cycle (@{current} -> @{current})"))),
-        _ => {
-            let parent_dir = world(lua)
-                .ok()
-                .and_then(|w| w.d().dom.get_by_ref(dir).map(|i| i.parent()))
-                .unwrap_or(Ref::none());
-            let (found, any_cfg) = alias_find(lua, parent_dir, name);
-            match found {
-                Some((v, cfg)) => {
-                    let start = alias_resolve_value(lua, &v, cfg, name, full_path)?;
-                    alias_walk(lua, start, rest, full_path)
+            let mut names = std::collections::BTreeMap::new();
+            for pair in luau.pairs::<Value, Value>() {
+                let (k, val) = pair.ok()?;
+                let Value::String(k) = k else { return None };
+                match &*k.as_bytes() {
+                    b"aliases" => {
+                        let Value::Table(at) = val else { return None };
+                        let mut entries: Vec<(Vec<u8>, String)> = Vec::new();
+                        for ap in at.pairs::<Value, Value>() {
+                            let (Value::String(nm), Value::String(path)) = ap.ok()? else {
+                                return None;
+                            };
+                            let nm = alias_c_str(&nm.as_bytes()).to_vec();
+                            if !alias_valid_name(&nm) {
+                                return None;
+                            }
+                            entries.push((
+                                nm,
+                                String::from_utf8_lossy(alias_c_str(&path.as_bytes())).into_owned(),
+                            ));
+                        }
+                        entries.sort_by(|a, b| a.0.cmp(&b.0));
+                        for (nm, path) in entries {
+                            names
+                                .entry(String::from_utf8_lossy(&nm).to_ascii_lowercase())
+                                .or_insert(path);
+                        }
+                    }
+                    b"languagemode" => match &val {
+                        Value::String(m)
+                            if matches!(&*m.as_bytes(), b"strict" | b"nonstrict" | b"nocheck") => {}
+                        _ => return None,
+                    },
+                    b"lint" => {
+                        let Value::Table(lt) = val else { return None };
+                        for lp in lt.pairs::<Value, Value>() {
+                            let (Value::String(rule), Value::Boolean(_)) = lp.ok()? else {
+                                return None;
+                            };
+                            if !CONFIG_LINT_RULES
+                                .iter()
+                                .any(|k| k.as_bytes() == &*rule.as_bytes())
+                            {
+                                return None;
+                            }
+                        }
+                    }
+                    b"globals" => {
+                        let Value::Table(gt) = val else { return None };
+                        let len = gt.raw_len();
+                        let mut count = 0usize;
+                        for gp in gt.pairs::<Value, Value>() {
+                            let (Value::Integer(idx), Value::String(_)) = gp.ok()? else {
+                                return None;
+                            };
+                            if idx < 1 || idx as usize > len {
+                                return None;
+                            }
+                            count += 1;
+                        }
+                        if count != len {
+                            return None;
+                        }
+                    }
+                    _ => {}
                 }
-                None => Err(fail(if any_cfg {
-                    format!("could not resolve alias \"{name}\"")
-                } else {
-                    format!("@{name} is not a valid alias")
-                })),
             }
+            Some(names)
         }
-    }
-}
 
-fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) -> Result<Ref, String> {
-    let fail = |why: String| format!("error requiring \"{full_path}\": {why}");
-    let lower = raw_alias.to_ascii_lowercase();
-    if matches!(lower.as_str(), "rbx" | "roblox" | "std") {
-        if lower == "rbx" {
-            if let Ok(w) = world(lua) {
-                let d = w.d();
-                if let Some(pl) = d.find_child(d.dom.root_ref(), "PlatformLibraries") {
-                    if let Some(rbx) = d.find_child(pl, "rbx") {
-                        return Ok(rbx);
+        fn alias_config_env(lua: &Lua) -> mlua::Result<Table> {
+            const GLOBALS: &[&str] = &[
+                "_VERSION",
+                "assert",
+                "bit32",
+                "buffer",
+                "coroutine",
+                "error",
+                "gcinfo",
+                "getfenv",
+                "getmetatable",
+                "ipairs",
+                "math",
+                "newproxy",
+                "next",
+                "pairs",
+                "pcall",
+                "rawequal",
+                "rawget",
+                "rawlen",
+                "rawset",
+                "select",
+                "setfenv",
+                "setmetatable",
+                "string",
+                "table",
+                "tonumber",
+                "tostring",
+                "type",
+                "unpack",
+                "vector",
+                "xpcall",
+            ];
+            let g = lua.globals();
+            let env = lua.create_table()?;
+            for name in GLOBALS {
+                env.raw_set(*name, g.raw_get::<Value>(*name)?)?;
+            }
+            for (lib, names) in [
+                ("os", &["clock", "date", "difftime", "time"][..]),
+                ("debug", &["info", "traceback"][..]),
+                // (Luau's own utf8, without Roblox's additions: REE
+                // require_alias_configs "utf8 keys ... char,charpattern,codepoint,codes,len,offset")
+                (
+                    "utf8",
+                    &["char", "charpattern", "codepoint", "codes", "len", "offset"][..],
+                ),
+            ] {
+                let kept = lua.create_table()?;
+                if let Value::Table(full) = g.raw_get::<Value>(lib)? {
+                    for n in names {
+                        kept.raw_set(*n, full.raw_get::<Value>(*n)?)?;
+                    }
+                }
+                env.raw_set(lib, kept)?;
+            }
+            env.raw_set("print", lua.create_function(|_, _: MultiValue| Ok(()))?)?;
+            let game_typeof = g.raw_get::<Function>("typeof")?;
+            let cfg_typeof = lua.create_function(move |lua, v: Value| match v {
+                Value::Vector(_) => Ok(Value::String(lua.create_string("vector")?)),
+                other => game_typeof.call::<Value>(other),
+            })?;
+            env.raw_set("typeof", cfg_typeof)?;
+            env.raw_set("_G", env.clone())?;
+            env.set_readonly(true);
+            Ok(env)
+        }
+
+        fn eval_alias_config(
+            lua: &Lua,
+            source: &str,
+        ) -> Option<std::rc::Rc<std::collections::BTreeMap<String, String>>> {
+            if lua.app_data_ref::<AliasConfigCache>().is_none() {
+                lua.set_app_data(AliasConfigCache::default());
+            }
+            if let Some(hit) = lua
+                .app_data_ref::<AliasConfigCache>()
+                .and_then(|c| c.by_source.get(source).cloned())
+            {
+                return hit;
+            }
+            let parsed = (|| -> Option<std::rc::Rc<std::collections::BTreeMap<String, String>>> {
+                let env = alias_config_env(lua).ok()?;
+                let bytecode = mlua::chunk::Compiler::new().compile(source).ok()?;
+                let chunk = lua
+                    .load(&bytecode[..])
+                    .set_mode(mlua::chunk::ChunkMode::Binary)
+                    // (REE require_alias_configs "chunk name ... \"config\"", "a global
+                    // write ... \"falseconfig:1: attempt to modify a readonly table\"")
+                    .set_name("=config")
+                    .set_environment(env)
+                    .into_function()
+                    .ok()?;
+                let th = lua.create_thread(chunk).ok()?;
+                let mut ret = th.resume::<MultiValue>(()).ok()?;
+                if th.status() != ThreadStatus::Finished || ret.len() != 1 {
+                    return None;
+                }
+                alias_parse_table(ret.pop_front()?).map(std::rc::Rc::new)
+            })();
+            if let Some(mut c) = lua.app_data_mut::<AliasConfigCache>() {
+                c.by_source.insert(source.to_string(), parsed.clone());
+            }
+            parsed
+        }
+
+        fn alias_config_of(lua: &Lua, dir: Ref) -> Option<(Ref, String)> {
+            let w = world(lua).ok()?;
+            let d = w.d();
+            let child = d
+                .dom
+                .get_by_ref(dir)?
+                .children()
+                .iter()
+                .copied()
+                .find(|&c| d.dom.get_by_ref(c).is_some_and(|i| i.name == ".config"))?;
+            let inst = d.dom.get_by_ref(child)?;
+            if inst.class != "ModuleScript" {
+                return None;
+            }
+            let src = match d.prop(child, "Source") {
+                Some(Variant::String(s)) => s,
+                _ => String::new(),
+            };
+            Some((child, src))
+        }
+
+        fn alias_walk(lua: &Lua, start: Ref, rel: &str, full_path: &str) -> Result<Ref, String> {
+            let fail = |why: String| format!("error requiring \"{full_path}\": {why}");
+            let mut node = start;
+            let rest = if let Some(r) = rel.strip_prefix("./") {
+                r
+            } else if let Some(r) = rel.strip_prefix("../") {
+                let w = world(lua)
+                    .map_err(|_| fail("could not get parent of requiring context".into()))?;
+                let p = w
+                    .d()
+                    .dom
+                    .get_by_ref(node)
+                    .map(|i| i.parent())
+                    .unwrap_or(Ref::none());
+                if p.is_none() {
+                    // (REE require_aliases "@GameUp/A" with GameUp = "../x" on a
+                    // config in game: "could not get parent of requiring context")
+                    return Err(fail("could not get parent of requiring context".into()));
+                }
+                node = p;
+                r
+            } else {
+                rel
+            };
+            let w = world(lua).map_err(|_| fail("could not get requiring context".into()))?;
+            let d = w.d();
+            // (a path whose very first step leaves the root names the requiring
+            // context: REE require_alias_values "@game/..": "could not get parent of
+            // requiring context", "@game/ReplicatedStorage/../..": "could not get
+            // parent of component \"..\"")
+            let mut first = std::ptr::eq(rest, rel);
+            for comp in rest.split('/') {
+                if comp.is_empty() || comp == "." {
+                    continue;
+                }
+                if comp == ".." {
+                    let p = d
+                        .dom
+                        .get_by_ref(node)
+                        .map(|i| i.parent())
+                        .unwrap_or(Ref::none());
+                    if p.is_none() {
+                        return Err(fail(if first {
+                            "could not get parent of requiring context".into()
+                        } else {
+                            "could not get parent of component \"..\"".into()
+                        }));
+                    }
+                    node = p;
+                    first = false;
+                } else {
+                    // As the direct path's FindFirstChild: no hidden core service for game scripts.
+                    let hide_core = d.dom.root_ref() == node && security::hides_core_services(lua);
+                    let c = d.dom.get_by_ref(node).and_then(|i| {
+                        i.children().iter().copied().find(|&ch| {
+                            d.dom.get_by_ref(ch).is_some_and(|ci| {
+                                ci.name == comp
+                                    && !(hide_core && security::is_hidden_service_class(&ci.class))
+                            })
+                        })
+                    });
+                    let Some(c) = c else {
+                        return Err(fail(format!(
+                            "could not resolve child component \"{comp}\""
+                        )));
+                    };
+                    node = c;
+                    first = false;
+                }
+            }
+            Ok(node)
+        }
+
+        fn alias_find(
+            lua: &Lua,
+            start_dir: Ref,
+            lower_name: &str,
+        ) -> (Option<(String, Ref)>, bool) {
+            let mut any_config = false;
+            let mut dir = start_dir;
+            while dir.is_some() {
+                if let Some((cfg, src)) = alias_config_of(lua, dir) {
+                    any_config = true;
+                    if let Some(val) =
+                        eval_alias_config(lua, &src).and_then(|t| t.get(lower_name).cloned())
+                    {
+                        return (Some((val, cfg)), any_config);
+                    }
+                }
+                dir = world(lua)
+                    .ok()
+                    .and_then(|w| w.d().dom.get_by_ref(dir).map(|i| i.parent()))
+                    .unwrap_or(Ref::none());
+            }
+            (None, any_config)
+        }
+
+        fn alias_resolve_value(
+            lua: &Lua,
+            value: &str,
+            config: Ref,
+            current: &str,
+            full_path: &str,
+        ) -> Result<Ref, String> {
+            let fail = |why: String| format!("error requiring \"{full_path}\": {why}");
+            let dir = world(lua)
+                .ok()
+                .and_then(|w| w.d().dom.get_by_ref(config).map(|i| i.parent()))
+                .unwrap_or(Ref::none());
+            if value.starts_with("./") || value.starts_with("../") {
+                if dir.is_none() {
+                    return Err(fail("could not get parent of requiring context".into()));
+                }
+                return alias_walk(lua, dir, value, full_path);
+            }
+            let Some(alias) = value.strip_prefix('@') else {
+                return Err(fail(format!("could not jump to alias \"{value}\"")));
+            };
+            let (name, rest) = match alias.find('/') {
+                Some(at) => (&alias[..at], &alias[at + 1..]),
+                None => (alias, ""),
+            };
+            match name {
+                "game" => {
+                    let root = world(lua)
+                        .map_err(|_| fail("could not get requiring context".into()))?
+                        .d()
+                        .dom
+                        .root_ref();
+                    alias_walk(lua, root, rest, full_path)
+                }
+                "rbx" | "roblox" | "std" => {
+                    Err(fail(format!("@{name} is not a valid alias (ambiguous)")))
+                }
+                _ if name == current => Err(fail(format!(
+                    "detected alias cycle (@{current} -> @{current})"
+                ))),
+                _ => {
+                    let parent_dir = world(lua)
+                        .ok()
+                        .and_then(|w| w.d().dom.get_by_ref(dir).map(|i| i.parent()))
+                        .unwrap_or(Ref::none());
+                    let (found, any_cfg) = alias_find(lua, parent_dir, name);
+                    match found {
+                        Some((v, cfg)) => {
+                            let start = alias_resolve_value(lua, &v, cfg, name, full_path)?;
+                            alias_walk(lua, start, rest, full_path)
+                        }
+                        None => Err(fail(if any_cfg {
+                            format!("could not resolve alias \"{name}\"")
+                        } else {
+                            format!("@{name} is not a valid alias")
+                        })),
                     }
                 }
             }
         }
-        return Err(fail(format!("@{lower} is not a valid alias (ambiguous)")));
-    }
-    let start_dir = world(lua)
-        .ok()
-        .and_then(|w| w.d().dom.get_by_ref(ctx).map(|i| i.parent()))
-        .unwrap_or(Ref::none());
-    let (found, any_cfg) = alias_find(lua, start_dir, &lower);
-    match found {
-        Some((val, cfg)) => alias_resolve_value(lua, &val, cfg, &lower, full_path),
-        None => Err(fail(if any_cfg {
-            format!("could not resolve alias \"{lower}\"")
-        } else {
-            format!("@{lower} is not a valid alias")
-        })),
-    }
-}
+
+        fn resolve_require_alias(
+            lua: &Lua,
+            ctx: Ref,
+            raw_alias: &str,
+            full_path: &str,
+        ) -> Result<Ref, String> {
+            let fail = |why: String| format!("error requiring \"{full_path}\": {why}");
+            let lower = raw_alias.to_ascii_lowercase();
+            if matches!(lower.as_str(), "rbx" | "roblox" | "std") {
+                if lower == "rbx" {
+                    if let Ok(w) = world(lua) {
+                        let d = w.d();
+                        if let Some(pl) = d.find_child(d.dom.root_ref(), "PlatformLibraries") {
+                            if let Some(rbx) = d.find_child(pl, "rbx") {
+                                return Ok(rbx);
+                            }
+                        }
+                    }
+                }
+                return Err(fail(format!("@{lower} is not a valid alias (ambiguous)")));
+            }
+            let start_dir = world(lua)
+                .ok()
+                .and_then(|w| w.d().dom.get_by_ref(ctx).map(|i| i.parent()))
+                .unwrap_or(Ref::none());
+            let (found, any_cfg) = alias_find(lua, start_dir, &lower);
+            match found {
+                Some((val, cfg)) => alias_resolve_value(lua, &val, cfg, &lower, full_path),
+                None => Err(fail(if any_cfg {
+                    format!("could not resolve alias \"{lower}\"")
+                } else {
+                    format!("@{lower} is not a valid alias")
+                })),
+            }
+        }
         lua.set_named_registry_value(
             "rs_inst_index",
             crate::cmeta::wrap_meta_atom(lua, rs_index_raw, true, &INSTANCE, None)?,
         )?;
-        lua.set_named_registry_value("rs_inst_newindex", crate::cmeta::wrap_meta_atom(lua, rs_newindex_raw, true, &crate::cmeta::INSTANCE_NEWINDEX, None)?)?;
+        lua.set_named_registry_value(
+            "rs_inst_newindex",
+            crate::cmeta::wrap_meta_atom(
+                lua,
+                rs_newindex_raw,
+                true,
+                &crate::cmeta::INSTANCE_NEWINDEX,
+                None,
+            )?,
+        )?;
         let rs_namecall = lua.create_function(|lua, mut args: MultiValue| {
             // The method name: a C string from lua_namecallatom, read now
             // (cmeta::namecall_fn), before anything else can run.
             let name = match args.pop_front() {
-                Some(Value::LightUserData(p)) if !p.0.is_null() => {
-                    unsafe { std::ffi::CStr::from_ptr(p.0 as *const std::ffi::c_char) }
-                }
+                Some(Value::LightUserData(p)) if !p.0.is_null() => unsafe {
+                    std::ffi::CStr::from_ptr(p.0 as *const std::ffi::c_char)
+                },
                 _ => return checked(lua, Err(rt_err("attempt to call a nil value"))),
             };
             let atom = match args.pop_front() {
@@ -14712,8 +16649,14 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             let name = name.to_str().unwrap_or("");
             namecall(lua, name, atom, args)
         })?;
-        lua.set_named_registry_value("rs_inst_namecall", crate::cmeta::namecall(lua, rs_namecall)?)?;
-        lua.set_named_registry_value("rs_lua_methods", lua.globals().get::<Table>("__rs_lua_methods")?)?;
+        lua.set_named_registry_value(
+            "rs_inst_namecall",
+            crate::cmeta::namecall(lua, rs_namecall)?,
+        )?;
+        lua.set_named_registry_value(
+            "rs_lua_methods",
+            lua.globals().get::<Table>("__rs_lua_methods")?,
+        )?;
         lock_bridge(lua)?;
         // Studio's fast member reads (runtime_routes.rs), once the bridge
         // objects exist. (Not in an Actor's VM: every member access there is
@@ -14794,9 +16737,13 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                         out: &mut Vec<PoseRow>,
                         row: &dyn Fn(&Document, Ref, &str, f64) -> Option<PoseRow>,
                     ) {
-                        let Some(i) = d.dom.get_by_ref(parent) else { return };
+                        let Some(i) = d.dom.get_by_ref(parent) else {
+                            return;
+                        };
                         for c in i.children() {
-                            let Some(ci) = d.dom.get_by_ref(*c) else { continue };
+                            let Some(ci) = d.dom.get_by_ref(*c) else {
+                                continue;
+                            };
                             if !doc::is_a(&ci.class, "Pose") {
                                 continue;
                             }
@@ -14814,16 +16761,22 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                             parent: parent.into(),
                             name: d.dom.get_by_ref(p)?.name.clone(),
                             t,
-                            cf: d
-                                .prop(p, "CFrame")
-                                .unwrap_or(Variant::CFrame(rbx_dom_weak::types::CFrame::identity())),
+                            cf: d.prop(p, "CFrame").unwrap_or(Variant::CFrame(
+                                rbx_dom_weak::types::CFrame::identity(),
+                            )),
                             style: enum_name(d.prop(p, "EasingStyle"), "PoseEasingStyle", "Linear"),
-                            dir: enum_name(d.prop(p, "EasingDirection"), "PoseEasingDirection", "In"),
+                            dir: enum_name(
+                                d.prop(p, "EasingDirection"),
+                                "PoseEasingDirection",
+                                "In",
+                            ),
                         })
                     };
                     if let Some(ki) = d.dom.get_by_ref(kfs.0) {
                         for k in ki.children() {
-                            let Some(kk) = d.dom.get_by_ref(*k) else { continue };
+                            let Some(kk) = d.dom.get_by_ref(*k) else {
+                                continue;
+                            };
                             if !doc::is_a(&kk.class, "Keyframe") {
                                 continue;
                             }
@@ -14849,14 +16802,15 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 };
                 let joints = lua.create_table()?;
                 for p in poses {
-                    let children: Table = match joints.raw_get::<Option<Table>>(p.parent.as_str())? {
-                        Some(children) => children,
-                        None => {
-                            let children = lua.create_table()?;
-                            joints.raw_set(p.parent, children.clone())?;
-                            children
-                        }
-                    };
+                    let children: Table =
+                        match joints.raw_get::<Option<Table>>(p.parent.as_str())? {
+                            Some(children) => children,
+                            None => {
+                                let children = lua.create_table()?;
+                                joints.raw_set(p.parent, children.clone())?;
+                                children
+                            }
+                        };
                     let list: Table = match children.raw_get::<Option<Table>>(p.name.as_str())? {
                         Some(l) => l,
                         None => {
@@ -14904,11 +16858,22 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                     return Ok((0.0f32, 0.0f32, 0.0f32, 0.0f32, false, false, false));
                 }
                 let [sw, sh] = dev.screen_or(w.input.view_size);
-                Ok((sw, sh, dev.safe[0], dev.safe[1], true, dev.portrait, dev.flags.ten_foot))
+                Ok((
+                    sw,
+                    sh,
+                    dev.safe[0],
+                    dev.safe[1],
+                    true,
+                    dev.portrait,
+                    dev.flags.ten_foot,
+                ))
             })?,
         )?;
         // GuiService:GetGuiInset's top bar height (`World::gui_inset`).
-        g.set("__rs_gui_inset", lua.create_function(|lua, ()| Ok(world(lua)?.gui_inset()))?)?;
+        g.set(
+            "__rs_gui_inset",
+            lua.create_function(|lua, ()| Ok(world(lua)?.gui_inset()))?,
+        )?;
         // A public asset's download state: true (on disk), false (downloading
         // in the background) or the reason it can't be had.
         g.set(
@@ -14917,7 +16882,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 Ok(match rustudio_core::assets::public_prefetch(id as u64) {
                     rustudio_core::assets::Fetch::Ready(_) => Value::Boolean(true),
                     rustudio_core::assets::Fetch::Pending => Value::Boolean(false),
-                    rustudio_core::assets::Fetch::Unavailable(e) => Value::String(lua.create_string(&e)?),
+                    rustudio_core::assets::Fetch::Unavailable(e) => {
+                        Value::String(lua.create_string(&e)?)
+                    }
                 })
             })?,
         )?;
@@ -14958,16 +16925,19 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         g.set(
             "__rs_product_info",
             lua.create_function(|lua, (id, kind): (f64, String)| {
-                Ok(match rustudio_core::assets::product_info(id as u64, &kind) {
-                    rustudio_core::assets::Fetch::Ready(b) => (
-                        Value::String(lua.create_string(&b[..])?),
-                        Value::Nil,
-                    ),
-                    rustudio_core::assets::Fetch::Pending => (Value::Boolean(false), Value::Nil),
-                    rustudio_core::assets::Fetch::Unavailable(e) => {
-                        (Value::Nil, Value::String(lua.create_string(&e)?))
-                    }
-                })
+                Ok(
+                    match rustudio_core::assets::product_info(id as u64, &kind) {
+                        rustudio_core::assets::Fetch::Ready(b) => {
+                            (Value::String(lua.create_string(&b[..])?), Value::Nil)
+                        }
+                        rustudio_core::assets::Fetch::Pending => {
+                            (Value::Boolean(false), Value::Nil)
+                        }
+                        rustudio_core::assets::Fetch::Unavailable(e) => {
+                            (Value::Nil, Value::String(lua.create_string(&e)?))
+                        }
+                    },
+                )
             })?,
         )?;
         // ParticleEmitter:Emit(n) / :Clear() (n −1) for the viewport's
@@ -15006,68 +16976,75 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         // shared table.
         g.set(
             "__rs_cg",
-            lua.create_function(|lua, (op, a, b, on): (String, Option<String>, Option<String>, Option<bool>)| {
-                let shared = world(lua)?.groups.clone();
-                let mut cg = shared.lock().map_err(|_| rt_err("collision groups poisoned"))?;
-                let a = a.unwrap_or_default();
-                let b = b.unwrap_or_default();
-                Ok(match op.as_str() {
-                    "register" => {
-                        cg.register(&a).map_err(rt_err)?;
-                        Value::Number((cg.names().len() - 1) as f64)
-                    }
-                    "unregister" => {
-                        rustudio_core::collision_groups::check_name(&a).map_err(rt_err)?;
-                        cg.unregister(&a);
-                        Value::Nil
-                    }
-                    "rename" => {
-                        rustudio_core::collision_groups::check_name(&a).map_err(rt_err)?;
-                        rustudio_core::collision_groups::check_name(&b).map_err(rt_err)?;
-                        cg.rename(&a, &b);
-                        Value::Nil
-                    }
-                    "set" => {
-                        // Server only while the game runs.
-                        if world(lua)?.side == Side::Client {
-                            return Err(rt_err("This API can only be used on the server!"));
+            lua.create_function(
+                |lua, (op, a, b, on): (String, Option<String>, Option<String>, Option<bool>)| {
+                    let shared = world(lua)?.groups.clone();
+                    let mut cg = shared
+                        .lock()
+                        .map_err(|_| rt_err("collision groups poisoned"))?;
+                    let a = a.unwrap_or_default();
+                    let b = b.unwrap_or_default();
+                    Ok(match op.as_str() {
+                        "register" => {
+                            cg.register(&a).map_err(rt_err)?;
+                            Value::Number((cg.names().len() - 1) as f64)
                         }
-                        cg.set_collidable_checked(&a, &b, on.unwrap_or(true)).map_err(rt_err)?;
-                        Value::Nil
-                    }
-                    "id" => match cg.id(&a) {
-                        Some(i) => Value::Number(i as f64),
-                        // GetCollisionGroupId.
-                        None => return Err(rt_err("Collision group not found.")),
-                    },
-                    "name" => {
-                        // GetCollisionGroupName: ids 0..31.
-                        let id = a.parse::<i64>().unwrap_or(-1);
-                        if !(0..rustudio_core::collision_groups::MAX_GROUPS as i64).contains(&id) {
-                            return Err(rt_err(format!(
-                                "The Collision group Id must be between 0 and {}",
-                                rustudio_core::collision_groups::MAX_GROUPS
-                            )));
+                        "unregister" => {
+                            rustudio_core::collision_groups::check_name(&a).map_err(rt_err)?;
+                            cg.unregister(&a);
+                            Value::Nil
                         }
-                        let n = cg.names().get(id as usize).cloned().unwrap_or_default();
-                        Value::String(lua.create_string(&n)?)
-                    }
-                    "collidable" => Value::Boolean(cg.collidable(&a, &b)),
-                    "registered" => Value::Boolean(cg.is_registered(&a)),
-                    "list" => {
-                        let t = lua.create_table()?;
-                        for (i, n) in cg.names().iter().enumerate() {
-                            let e = lua.create_table()?;
-                            e.set("name", n.as_str())?;
-                            e.set("id", i)?;
-                            e.set("mask", (cg.bits(n).1) as f64)?;
-                            t.set(i + 1, e)?;
+                        "rename" => {
+                            rustudio_core::collision_groups::check_name(&a).map_err(rt_err)?;
+                            rustudio_core::collision_groups::check_name(&b).map_err(rt_err)?;
+                            cg.rename(&a, &b);
+                            Value::Nil
                         }
-                        Value::Table(t)
-                    }
-                    _ => Value::Nil,
-                })
-            })?,
+                        "set" => {
+                            // Server only while the game runs.
+                            if world(lua)?.side == Side::Client {
+                                return Err(rt_err("This API can only be used on the server!"));
+                            }
+                            cg.set_collidable_checked(&a, &b, on.unwrap_or(true))
+                                .map_err(rt_err)?;
+                            Value::Nil
+                        }
+                        "id" => match cg.id(&a) {
+                            Some(i) => Value::Number(i as f64),
+                            // GetCollisionGroupId.
+                            None => return Err(rt_err("Collision group not found.")),
+                        },
+                        "name" => {
+                            // GetCollisionGroupName: ids 0..31.
+                            let id = a.parse::<i64>().unwrap_or(-1);
+                            if !(0..rustudio_core::collision_groups::MAX_GROUPS as i64)
+                                .contains(&id)
+                            {
+                                return Err(rt_err(format!(
+                                    "The Collision group Id must be between 0 and {}",
+                                    rustudio_core::collision_groups::MAX_GROUPS
+                                )));
+                            }
+                            let n = cg.names().get(id as usize).cloned().unwrap_or_default();
+                            Value::String(lua.create_string(&n)?)
+                        }
+                        "collidable" => Value::Boolean(cg.collidable(&a, &b)),
+                        "registered" => Value::Boolean(cg.is_registered(&a)),
+                        "list" => {
+                            let t = lua.create_table()?;
+                            for (i, n) in cg.names().iter().enumerate() {
+                                let e = lua.create_table()?;
+                                e.set("name", n.as_str())?;
+                                e.set("id", i)?;
+                                e.set("mask", (cg.bits(n).1) as f64)?;
+                                t.set(i + 1, e)?;
+                            }
+                            Value::Table(t)
+                        }
+                        _ => Value::Nil,
+                    })
+                },
+            )?,
         )?;
         // A callback's function (plus registrant identity and owning-script
         // slot), for the engine's own invoke code (scripts can't read callbacks:
@@ -15093,7 +17070,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             "__rs_call_callback",
             lua.create_function(|lua, args: MultiValue| {
                 let mut it = args.into_iter();
-                let inst = it.next().and_then(|v| opt_inst(&v)).ok_or_else(|| rt_err("instance expected"))?;
+                let inst = it
+                    .next()
+                    .and_then(|v| opt_inst(&v))
+                    .ok_or_else(|| rt_err("instance expected"))?;
                 let key = match it.next() {
                     Some(Value::String(s)) => s.to_str()?.to_string(),
                     _ => return Err(rt_err("callback name expected")),
@@ -15108,7 +17088,11 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 let res = f.call::<Value>(call_args);
                 security::restore_current_ctx(lua, prev_id, prev_owner);
                 match res {
-                    Ok(v) => Ok(MultiValue::from_iter([Value::Boolean(true), Value::Boolean(true), v])),
+                    Ok(v) => Ok(MultiValue::from_iter([
+                        Value::Boolean(true),
+                        Value::Boolean(true),
+                        v,
+                    ])),
                     Err(e) => Ok(MultiValue::from_iter([
                         Value::Boolean(true),
                         Value::Boolean(false),
@@ -15121,25 +17105,27 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         // owning script. The library captures this before it is removed from globals.
         g.set(
             "__rs_call_action",
-            lua.create_function(|lua, (ident, owner, f, call_args): (u8, u32, Function, MultiValue)| {
-                let th = lua.create_thread(f)?;
-                security::set_thread(&th, ident);
-                security::set_thread_script_slot(lua, &th, owner);
-                match th.resume::<Value>(call_args) {
-                    Ok(v) => Ok(MultiValue::from_iter([Value::Boolean(true), v])),
-                    // (reported here with the handler's own frames, so
-                    // ScriptContext.Error has its trace whatever it raised:
-                    // REE context_actions "rebind | Error boom | trace true")
-                    Err(e) => {
-                        report_frames(lua, &e, errored_thread_frames(lua, &th));
-                        Ok(MultiValue::from_iter([
-                            Value::Boolean(false),
-                            Value::String(lua.create_string(error_message(&e))?),
-                            Value::Boolean(true),
-                        ]))
+            lua.create_function(
+                |lua, (ident, owner, f, call_args): (u8, u32, Function, MultiValue)| {
+                    let th = lua.create_thread(f)?;
+                    security::set_thread(&th, ident);
+                    security::set_thread_script_slot(lua, &th, owner);
+                    match th.resume::<Value>(call_args) {
+                        Ok(v) => Ok(MultiValue::from_iter([Value::Boolean(true), v])),
+                        // (reported here with the handler's own frames, so
+                        // ScriptContext.Error has its trace whatever it raised:
+                        // REE context_actions "rebind | Error boom | trace true")
+                        Err(e) => {
+                            report_frames(lua, &e, errored_thread_frames(lua, &th));
+                            Ok(MultiValue::from_iter([
+                                Value::Boolean(false),
+                                Value::String(lua.create_string(error_message(&e))?),
+                                Value::Boolean(true),
+                            ]))
+                        }
                     }
-                }
-            })?,
+                },
+            )?,
         )?;
         g.set(
             "__rs_get_identity",
@@ -15187,7 +17173,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                     crate::script_profiler::EntryKind::Event,
                     || {
                         let name = match name {
-                            Value::String(s) => Some(format!("BindToRenderStep:{}", s.to_string_lossy())),
+                            Value::String(s) => {
+                                Some(format!("BindToRenderStep:{}", s.to_string_lossy()))
+                            }
                             _ => Some("BindToRenderStep".to_owned()),
                         };
                         (None, name)
@@ -15199,7 +17187,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         )?;
         // The running thread, without handing it out as `coroutine.running`
         // does (a binding's binder, for its memory category).
-        g.set("__rs_running", lua.create_function(|lua, ()| Ok(lua.current_thread()))?)?;
+        g.set(
+            "__rs_running",
+            lua.create_function(|lua, ()| Ok(lua.current_thread()))?,
+        )?;
         // RunService:BindToRenderStep / BindToSimulation / BindToAnimation
         // calls (library.luau, services.luau): on a pooled thread
         // (`BoundThreads`), starting in the binder's memory category.
@@ -15215,7 +17206,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                     Function,
                     MultiValue,
                 )| {
-                    let spare = lua.app_data_mut::<BoundThreads>().and_then(|mut p| p.0.pop());
+                    let spare = lua
+                        .app_data_mut::<BoundThreads>()
+                        .and_then(|mut p| p.0.pop());
                     let th = match spare {
                         Some(th) => {
                             // SAFETY: `th` is a reset thread of this VM; the
@@ -15237,7 +17230,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                     security::set_thread(&th, ident.unwrap_or(security::GAME));
                     security::set_thread_script_slot(lua, &th, owner.unwrap_or(0));
                     let ptr = th.to_pointer() as usize;
-                    match binder.and_then(|b| crate::globals_parity::get_memory_category(b.to_pointer() as usize)) {
+                    match binder.and_then(|b| {
+                        crate::globals_parity::get_memory_category(b.to_pointer() as usize)
+                    }) {
                         Some(cat) => {
                             crate::globals_parity::set_memory_category(ptr, cat);
                         }
@@ -15248,7 +17243,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                         crate::script_profiler::EntryKind::Event,
                         || {
                             let label = match &name {
-                                Value::String(s) => format!("BindToRenderStep:{}", s.to_string_lossy()),
+                                Value::String(s) => {
+                                    format!("BindToRenderStep:{}", s.to_string_lossy())
+                                }
                                 _ => "BindToSimulation".to_owned(),
                             };
                             (None, Some(label))
@@ -15287,7 +17284,8 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                     DataType::Enum(e) => (VariantType::Enum, Some(e.to_string())),
                     _ => return Err(rt_err(format!("Unable to assign property {key}"))),
                 };
-                let v = lua_to_variant_for(&class, &key, &value, ty, en.as_deref(), existing.as_ref())?;
+                let v =
+                    lua_to_variant_for(&class, &key, &value, ty, en.as_deref(), existing.as_ref())?;
                 store_prop(lua, inst.0, canon, v)
             })?,
         )?;
@@ -15445,17 +17443,17 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             if w.side == Side::Client && w.mode != RunMode::Edit {
                 let root = w.d().dom.root_ref();
                 if w.d().find_child(root, "NetworkClient").is_none() {
-                    let nc = w
-                        .dm()
-                        .dom
-                        .insert(root, InstanceBuilder::new("NetworkClient").with_name("NetworkClient"));
+                    let nc = w.dm().dom.insert(
+                        root,
+                        InstanceBuilder::new("NetworkClient").with_name("NetworkClient"),
+                    );
                     w.dm().mark_tree(nc);
                 }
             }
             let d = w.d();
             (d.dom.root_ref(), d.workspace().unwrap_or_else(Ref::none))
         };
-        domains::assets_cloud::scene::scan_access(lua,root)?;
+        domains::assets_cloud::scene::scan_access(lua, root)?;
         let g = lua.globals();
         g.set("game", inst_value(lua, root)?)?;
         g.set("Game", inst_value(lua, root)?)?;
@@ -15503,7 +17501,8 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                     *e
                 };
                 game_clock_tick(lua)?;
-                let frame = rustudio_core::sim_clock::seconds().unwrap_or_else(|| world(lua).map(|w| w.time).unwrap_or(0.0));
+                let frame = rustudio_core::sim_clock::seconds()
+                    .unwrap_or_else(|| world(lua).map(|w| w.time).unwrap_or(0.0));
                 return Ok(frame + 1000.0 + spent);
             }
             if instr_clock {
@@ -15512,7 +17511,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             // (Unix only; elsewhere the wall clock below.)
             #[cfg(unix)]
             if cpu_clock {
-                let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+                let mut ts = libc::timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                };
                 unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) };
                 return Ok(ts.tv_sec as f64 + ts.tv_nsec as f64 * 1e-9);
             }
@@ -15542,11 +17544,18 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             let date: Function = os.get("date")?;
             let date_wrapped = lua.create_function(move |_, (fmt, t): (Value, Value)| {
                 let t = match t {
-                    Value::Nil if sim => Value::Number(rustudio_core::sim_clock::epoch_secs().floor()),
-                    Value::Number(n) if !(mech::OS_DATE_MIN_TIME..=mech::OS_DATE_MAX_TIME).contains(&n) => {
+                    Value::Nil if sim => {
+                        Value::Number(rustudio_core::sim_clock::epoch_secs().floor())
+                    }
+                    Value::Number(n)
+                        if !(mech::OS_DATE_MIN_TIME..=mech::OS_DATE_MAX_TIME).contains(&n) =>
+                    {
                         return Ok(mlua::MultiValue::from_vec(vec![Value::Nil]));
                     }
-                    Value::Integer(n) if !(mech::OS_DATE_MIN_TIME..=mech::OS_DATE_MAX_TIME).contains(&(n as f64)) => {
+                    Value::Integer(n)
+                        if !(mech::OS_DATE_MIN_TIME..=mech::OS_DATE_MAX_TIME)
+                            .contains(&(n as f64)) =>
+                    {
                         return Ok(mlua::MultiValue::from_vec(vec![Value::Nil]));
                     }
                     other => other,
@@ -15558,13 +17567,17 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 let orig: Function = os.get("time")?;
                 let time_wrapped = lua.create_function(move |_, t: mlua::MultiValue| {
                     if t.is_empty() || matches!(t.front(), Some(Value::Nil)) {
-                        Ok(Value::Number(rustudio_core::sim_clock::epoch_secs().floor()))
+                        Ok(Value::Number(
+                            rustudio_core::sim_clock::epoch_secs().floor(),
+                        ))
                     } else {
                         // (its argument errors carry the caller's position, as
                         // Luau's own: REE engine_functions "pcall os.time error
                         // @367: invalid argument #1 to 'time'")
                         orig.call::<Value>(t).map_err(|e| match e {
-                            mlua::Error::RuntimeError(m) => rt_err(format!("{}{m}", crate::cmeta::LOCATED)),
+                            mlua::Error::RuntimeError(m) => {
+                                rt_err(format!("{}{m}", crate::cmeta::LOCATED))
+                            }
                             other => other,
                         })
                     }
@@ -15575,8 +17588,19 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         crate::float_mode::install(lua)?;
         crate::globals_parity::sync(lua)?;
         for lib in [
-            "string", "table", "math", "bit32", "buffer", "vector", "coroutine",
-            "utf8", "os", "debug", "task", "Instance", "SharedTable",
+            "string",
+            "table",
+            "math",
+            "bit32",
+            "buffer",
+            "vector",
+            "coroutine",
+            "utf8",
+            "os",
+            "debug",
+            "task",
+            "Instance",
+            "SharedTable",
         ] {
             if let Ok(t) = g.raw_get::<Table>(lib) {
                 t.set_readonly(true);
@@ -15588,7 +17612,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
     /// Takes the CoreScripts core_scripts::install put in this side's
     /// DataModel and starts the engine's entry CoreScript, StarterScript
     /// (core_scripts.rs), which adds the others.
-    pub fn start_core_scripts(&self, installed: rustudio_core::core_scripts::Installed) -> Result<(), String> {
+    pub fn start_core_scripts(
+        &self,
+        installed: rustudio_core::core_scripts::Installed,
+    ) -> Result<(), String> {
         if let Ok(mut w) = world(&self.lua) {
             w.core_scripts = installed;
         }
@@ -15604,8 +17631,12 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
     /// Studio). The already-open server and Run worlds never wait.
     pub fn finish_client_loading(&self) {
         let pending = {
-            let Some(mut w) = self.world_mut() else { return };
-            let Some(pending) = w.loading_scripts.take() else { return };
+            let Some(mut w) = self.world_mut() else {
+                return;
+            };
+            let Some(pending) = w.loading_scripts.take() else {
+                return;
+            };
             let root = w.d().dom.root_ref();
             w.fire(root, "Loaded", Vec::new());
             pending
@@ -15631,7 +17662,6 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
     pub fn run_script(&self, r: Ref) {
         self.run_script_as(r, security::GAME)
     }
-
 
     /// `run_script` at identity `ident` (plugins run at security::PLUGIN).
     pub fn run_script_as(&self, r: Ref, ident: u8) {
@@ -15714,7 +17744,12 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         match started {
             Ok(th) if rustudio_core::bench::lua_prof_on() => rustudio_core::bench::lua_timed(
                 th.to_pointer() as usize,
-                || format!("(start) {}", world(lua).map(|w| w.full_name(r)).unwrap_or_default()),
+                || {
+                    format!(
+                        "(start) {}",
+                        world(lua).map(|w| w.full_name(r)).unwrap_or_default()
+                    )
+                },
                 || resume(lua, &th, vec![]),
             ),
             Ok(th) => crate::script_profiler::with_entry(
@@ -15759,7 +17794,11 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             } else {
                 domains::anim::hook_after(w.side, name).map(|h| (h, args.first().cloned()))
             };
-            let seq = if name == "Heartbeat" { w.heartbeat_seq.take() } else { None };
+            let seq = if name == "Heartbeat" {
+                w.heartbeat_seq.take()
+            } else {
+                None
+            };
             match seq {
                 Some(seq) => w.fire_at_seq(r, name, args, seq),
                 None => w.fire(r, name, args),
@@ -15816,7 +17855,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         let fast = routes::FastPaths::off(&self.lua);
         SIM_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         IN_SIMULATION.with(|c| c.set(true));
-        let _guard = SimBindGuard { lua: &self.lua, fast };
+        let _guard = SimBindGuard {
+            lua: &self.lua,
+            fast,
+        };
         let r = domains::services::run_sim_binds(&self.lua, name, frame);
         drop(_guard);
         if let Err(e) = r {
@@ -15910,7 +17952,11 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         self.fire(
             rs,
             "Misprediction",
-            vec![Value::Number(rollback_time), Value::Table(list), Value::Table(info)],
+            vec![
+                Value::Number(rollback_time),
+                Value::Table(list),
+                Value::Table(info),
+            ],
         );
         self.dispatch();
     }
@@ -15961,7 +18007,8 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 Err(_) => None,
             },
         };
-        m.and_then(|r| inst_value(lua, r).ok()).unwrap_or(Value::Nil)
+        m.and_then(|r| inst_value(lua, r).ok())
+            .unwrap_or(Value::Nil)
     }
 
     /// Creates a fresh per-equip `PlayerMouse` for `Tool.Equipped(mouse)`,
@@ -15978,7 +18025,8 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             }
             Err(_) => None,
         };
-        m.and_then(|r| inst_value(lua, r).ok()).unwrap_or(Value::Nil)
+        m.and_then(|r| inst_value(lua, r).ok())
+            .unwrap_or(Value::Nil)
     }
 
     pub fn take_equipped_fired(&self, r: Ref) -> bool {
@@ -16154,7 +18202,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
     /// remote event fired as the tool arrived). None waiting: one check.
     fn send_grips(&self) {
         let step = sched(&self.lua).map_or(0, |s| s.step);
-        let Some(mut w) = self.lua.app_data_mut::<World>() else { return };
+        let Some(mut w) = self.lua.app_data_mut::<World>() else {
+            return;
+        };
         if w.outgoing_grips.is_empty() {
             return;
         }
@@ -16163,7 +18213,12 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             if made >= step {
                 return true;
             }
-            sent.push(RemoteMsg { inst: tool, target: None, kind: RemoteKind::ToolGrip, args: vec![Xfer::Inst(holder), Xfer::Inst(grip)] });
+            sent.push(RemoteMsg {
+                inst: tool,
+                target: None,
+                kind: RemoteKind::ToolGrip,
+                args: vec![Xfer::Inst(holder), Xfer::Inst(grip)],
+            });
             false
         });
         w.outbox.extend(sent);
@@ -16183,19 +18238,31 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         for (tool, holder) in arrivals {
             let own = self.lua.app_data_ref::<World>().is_some_and(|w| {
                 let d = w.d();
-                let character = d.find_child(d.dom.root_ref(), "Players").and_then(|p| match d.prop(p, "LocalPlayer") {
-                    Some(Variant::Ref(lp)) if lp.is_some() => match d.prop(lp, "Character") {
-                        Some(Variant::Ref(c)) => Some(c),
+                let character = d.find_child(d.dom.root_ref(), "Players").and_then(|p| {
+                    match d.prop(p, "LocalPlayer") {
+                        Some(Variant::Ref(lp)) if lp.is_some() => match d.prop(lp, "Character") {
+                            Some(Variant::Ref(c)) => Some(c),
+                            _ => None,
+                        },
                         _ => None,
-                    },
-                    _ => None,
+                    }
                 });
-                character == Some(holder) && d.dom.get_by_ref(tool).map(|i| i.parent()) == Some(holder)
+                character == Some(holder)
+                    && d.dom.get_by_ref(tool).map(|i| i.parent()) == Some(holder)
             });
             if !own {
                 continue;
             }
-            let made = grip_tool(&self.lua, tool, holder, crate::tool_grip::Form { network: false, plus_zero: false }, false);
+            let made = grip_tool(
+                &self.lua,
+                tool,
+                holder,
+                crate::tool_grip::Form {
+                    network: false,
+                    plus_zero: false,
+                },
+                false,
+            );
             match made {
                 Ok(Some(grip)) => {
                     let step = sched(&self.lua).map_or(0, |s| s.step);
@@ -16255,7 +18322,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         // (ended WaitForChild waits first, then the path requests due, then
         // the legacy waits due)
         let resumed = self.resume_ended_child_waits() | self.resume_parked_paths();
-        let Some((now, realtime)) = lua.app_data_ref::<World>().map(|w| (w.time, w.realtime)) else { return };
+        let Some((now, realtime)) = lua.app_data_ref::<World>().map(|w| (w.time, w.realtime))
+        else {
+            return;
+        };
         let fixed_step = !realtime && fixed_dt_env();
         if let Ok(mut s) = sched(lua) {
             if s.legacy_count == 0 {
@@ -16295,7 +18365,11 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             Ok(mut s) if !s.wfc_ended.is_empty() => {
                 let mut v = std::mem::take(&mut s.wfc_ended);
                 v.sort_by_key(|e| e.0);
-                v.into_iter().filter_map(|(id, answer)| s.wfc_threads.get(&id).cloned().map(|th| (th, answer))).collect::<Vec<_>>()
+                v.into_iter()
+                    .filter_map(|(id, answer)| {
+                        s.wfc_threads.get(&id).cloned().map(|th| (th, answer))
+                    })
+                    .collect::<Vec<_>>()
             }
             _ => return false,
         };
@@ -16346,7 +18420,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         actor_scheduler::timers(lua, dt);
         // The engine step after the waits and delays: Debris items due
         // (library.luau), before the timers' deferred pass.
-        if let Ok(Some(f)) = lua.globals().raw_get::<Option<Function>>("__rs_debris_step") {
+        if let Ok(Some(f)) = lua
+            .globals()
+            .raw_get::<Option<Function>>("__rs_debris_step")
+        {
             if let Err(e) = f.call::<()>(()) {
                 report(lua, &e);
             }
@@ -16367,7 +18444,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         }
         // On the server a timer's style changes are visible to its deferred
         // work, not to code still running inside that timer.
-        let server_styles = lua.app_data_ref::<World>().is_some_and(|w| w.side == Side::Server && w.mode == RunMode::Play);
+        let server_styles = lua
+            .app_data_ref::<World>()
+            .is_some_and(|w| w.side == Side::Server && w.mode == RunMode::Play);
         if server_styles {
             domains::gui_input::restyle_dt(lua, dt);
         }
@@ -16400,7 +18479,11 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         drop(_s2);
         // A server's spatial index takes in the parts its waits made before
         // Heartbeat (domains::world::camera::take_in).
-        if which == Due::Tasks && lua.app_data_ref::<World>().is_some_and(|w| w.side == Side::Server) {
+        if which == Due::Tasks
+            && lua
+                .app_data_ref::<World>()
+                .is_some_and(|w| w.side == Side::Server)
+        {
             domains::world::camera::take_in(lua);
         }
         ext::flush_terrain(lua);
@@ -16410,7 +18493,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
     /// runs the domains and dispatches).
     fn step_actor_timers(&self, _dt: f64) {
         let lua = &self.lua;
-        let Some((now, realtime)) = lua.app_data_ref::<World>().map(|w| (w.time, w.realtime)) else { return };
+        let Some((now, realtime)) = lua.app_data_ref::<World>().map(|w| (w.time, w.realtime))
+        else {
+            return;
+        };
         if let Ok(mut s) = sched(lua) {
             s.step += 1;
         }
@@ -16427,13 +18513,21 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         }
         let started = Instant::now();
         let budgeted = !fixed_step && !rustudio_core::sim_clock::on();
-        let wall_now = if fixed_step { started } else { rustudio_core::sim_clock::now() };
+        let wall_now = if fixed_step {
+            started
+        } else {
+            rustudio_core::sim_clock::now()
+        };
         // (An Actor's VM resumes each thread through actor_vm::route.)
         let fast_resume = !rustudio_core::bench::lua_prof_on()
             && !crate::script_profiler::on()
             && !rustudio_core::bench::hitch_on()
             && !in_actor_vm(lua);
-        let outermost = if fast_resume { begin_budget(lua) } else { false };
+        let outermost = if fast_resume {
+            begin_budget(lua)
+        } else {
+            false
+        };
         let mut freed_slots = Vec::new();
         let sched_tbl = lua.named_registry_value::<Table>("rs_sched_threads").ok();
         if fast_resume {
@@ -16451,7 +18545,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                             .with_app_data_mut::<Sched, _>(|s| s.pop_ready(&mut freed_slots))
                             .flatten()
                         {
-                            if t.legacy || t.child_wait.is_some() || !t.args.as_ref().is_none_or(|a| a.is_empty()) {
+                            if t.legacy
+                                || t.child_wait.is_some()
+                                || !t.args.as_ref().is_none_or(|a| a.is_empty())
+                            {
                                 slow_one = Some((tid, t));
                                 break;
                             }
@@ -16489,10 +18586,13 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                                 } else {
                                     batch_errors.push((co, raw.rs_pop_error(co, st)));
                                 }
-                            } else if matches!(cs, ffi::LUA_CONOR | ffi::LUA_CORUN | ffi::LUA_COERR) {
+                            } else if matches!(cs, ffi::LUA_CONOR | ffi::LUA_CORUN | ffi::LUA_COERR)
+                            {
                                 batch_errors.push((
                                     co,
-                                    mlua::Error::RuntimeError("cannot resume non-suspended coroutine".into()),
+                                    mlua::Error::RuntimeError(
+                                        "cannot resume non-suspended coroutine".into(),
+                                    ),
                                 ));
                             }
                             if let Some(slot) = slot_opt {
@@ -16521,7 +18621,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                     report_frames(lua, &err, thread_frames_state(lua, co));
                 }
                 hand_on_ends(lua);
-                let Some((tid, t)) = slow_one.take() else { break };
+                let Some((tid, t)) = slow_one.take() else {
+                    break;
+                };
                 if t.legacy && budgeted && started.elapsed() >= LEGACY_TIMER_BUDGET {
                     if let Ok(mut s) = sched(lua) {
                         s.push_back_timer(tid, t);
@@ -16569,7 +18671,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 }
             }
         } else {
-            while let Some((tid, t)) = sched(lua).ok().and_then(|mut s| s.pop_ready(&mut freed_slots)) {
+            while let Some((tid, t)) = sched(lua)
+                .ok()
+                .and_then(|mut s| s.pop_ready(&mut freed_slots))
+            {
                 if t.legacy && budgeted && started.elapsed() >= LEGACY_TIMER_BUDGET {
                     if let Ok(mut s) = sched(lua) {
                         s.push_back_timer(tid, t);
@@ -16651,7 +18756,11 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             return Vec::new();
         }
         for r in c.fresh.drain(..).chain(actor_fresh) {
-            if w.d().dom.get_by_ref(r).is_some_and(|i| i.parent().is_none()) {
+            if w.d()
+                .dom
+                .get_by_ref(r)
+                .is_some_and(|i| i.parent().is_none())
+            {
                 if w.orphans.insert(r) && !w.gc_queue.is_empty() {
                     w.gc_queue.push(r);
                 }
@@ -16669,7 +18778,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             return Vec::new();
         }
         if w.gc_queue.is_empty() {
-            let World { gc_queue, orphans, .. } = &mut *w;
+            let World {
+                gc_queue, orphans, ..
+            } = &mut *w;
             gc_queue.extend(orphans.iter().copied());
         }
         let root = w.d().dom.root_ref();
@@ -16711,7 +18822,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                     || c.slots.get(&x).is_some_and(|slot| {
                         // Slots contain only userdata or nil. Luau's
                         // truth test avoids rooting each checked userdata.
-                        c.weak.as_ref().is_some_and(|t| t.raw_get::<bool>(*slot).unwrap_or(false))
+                        c.weak
+                            .as_ref()
+                            .is_some_and(|t| t.raw_get::<bool>(*slot).unwrap_or(false))
                     })
             };
             looked += 1;
@@ -16827,7 +18940,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         drop(w);
         if let Some(mut s) = lua.app_data_mut::<Signals>() {
             for &r in &freed {
-                let Some(names) = s.conn_names.remove(&r) else { continue };
+                let Some(names) = s.conn_names.remove(&r) else {
+                    continue;
+                };
                 for name in names {
                     let key = (r, name);
                     if let Some(arc) = s.conns.remove(&key) {
@@ -16894,13 +19009,14 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         } else {
             heap_kb * (dt / mech::GC_IDLE_CYCLE_S).clamp(0.0, 1.0)
         };
-        let frame_max_kb = if cfg!(any(target_os = "ios", target_os = "android")) && heap_kb > 150_000.0 {
-            // Allow up to 1 MiB/frame of incremental GC when a large iOS place's
-            // Luau heap exceeds 150 MiB so GC keeps pace at 15–30 FPS.
-            1024.0
-        } else {
-            mech::GC_FRAME_MAX_KB
-        };
+        let frame_max_kb =
+            if cfg!(any(target_os = "ios", target_os = "android")) && heap_kb > 150_000.0 {
+                // Allow up to 1 MiB/frame of incremental GC when a large iOS place's
+                // Luau heap exceeds 150 MiB so GC keeps pace at 15–30 FPS.
+                1024.0
+            } else {
+                mech::GC_FRAME_MAX_KB
+            };
         let kb = kb.ceil().clamp(1.0, frame_max_kb);
         let _ = unsafe {
             lua.exec_raw::<()>((), |state| {
@@ -16912,7 +19028,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
     /// Instances with a slot in the Lua value cache (bounded by the ones
     /// alive: a freed instance gives its slot back).
     pub fn lua_slots(&self) -> usize {
-        self.lua.app_data_ref::<Cache>().map(|c| c.slots.len()).unwrap_or(0)
+        self.lua
+            .app_data_ref::<Cache>()
+            .map(|c| c.slots.len())
+            .unwrap_or(0)
     }
 
     /// An instance the engine itself took out of the tree (a fallen part):
@@ -16932,7 +19051,12 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             .app_data_ref::<World>()
             .and_then(|w| {
                 let d = w.doc.as_ref()?;
-                Some((d.dom.descendants().count(), w.orphans.len(), w.freed, w.destroyed.len()))
+                Some((
+                    d.dom.descendants().count(),
+                    w.orphans.len(),
+                    w.freed,
+                    w.destroyed.len(),
+                ))
             })
             .unwrap_or_default();
         let (slots, _, cbs) = lua
@@ -16941,7 +19065,12 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             .unwrap_or_default();
         let (conns, waiters) = lua
             .app_data_ref::<Signals>()
-            .map(|s| (s.conns.values().map(|v| v.len()).sum::<usize>(), s.waiters.values().map(|v| v.len()).sum::<usize>()))
+            .map(|s| {
+                (
+                    s.conns.values().map(|v| v.len()).sum::<usize>(),
+                    s.waiters.values().map(|v| v.len()).sum::<usize>(),
+                )
+            })
             .unwrap_or_default();
         let (timers, deferred) = lua
             .app_data_ref::<Sched>()
@@ -16958,8 +19087,13 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         self.dispatch_rounds(mech::MAX_DISPATCH_ROUNDS);
     }
 
-    fn event_delivery_count(lua: &Lua, events: &[(Ref, rbx_dom_weak::Ustr, Vec<Value>, u64, u32)]) -> usize {
-        let Ok(s) = signals(lua) else { return events.len() };
+    fn event_delivery_count(
+        lua: &Lua,
+        events: &[(Ref, rbx_dom_weak::Ustr, Vec<Value>, u64, u32)],
+    ) -> usize {
+        let Ok(s) = signals(lua) else {
+            return events.len();
+        };
         let mut total = 0usize;
         for (r, name, _, seq, _) in events {
             if name.as_str().starts_with('\0') {
@@ -17015,7 +19149,9 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 let _sc = rustudio_core::bench::scope("dis_immediate");
                 signal_timing::flush_immediate(lua);
             }
-            let deferred = sched(lua).map(|mut s| s.drain_deferred(&mut freed_slots)).unwrap_or_default();
+            let deferred = sched(lua)
+                .map(|mut s| s.drain_deferred(&mut freed_slots))
+                .unwrap_or_default();
             release_sched_slots(lua, &freed_slots);
             let events: Vec<(Ref, rbx_dom_weak::Ustr, Vec<Value>, u64, u32)> = lua
                 .app_data_mut::<World>()
@@ -17024,9 +19160,16 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
             // Immediate listeners may themselves have queued more work.
             let more = || {
                 sched(lua).is_ok_and(|s| !s.deferred.is_empty())
-                    || lua.app_data_ref::<World>().is_some_and(|w| w.actor_owner.is_none() && !w.to_start.is_empty())
+                    || lua
+                        .app_data_ref::<World>()
+                        .is_some_and(|w| w.actor_owner.is_none() && !w.to_start.is_empty())
             };
-            if deferred.is_empty() && events.is_empty() && starting.is_empty() && !more() && !actors_ran {
+            if deferred.is_empty()
+                && events.is_empty()
+                && starting.is_empty()
+                && !more()
+                && !actors_ran
+            {
                 if let Ok(mut s) = signals(lua) {
                     if !s.retired.is_empty() {
                         let mut w = world(lua).ok();
@@ -17094,8 +19237,14 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 // Keep consecutive tasks batched, including the registry-slot
                 // fast path. Work they enqueue belongs to the next round.
                 let _sc = rustudio_core::bench::scope("dis_deferred");
-                let batch = pending.as_slice().iter().take_while(|t| t.2 == point).count();
-                let prev = world(lua).map(|mut w| std::mem::replace(&mut w.defer_depth, point.depth)).ok();
+                let batch = pending
+                    .as_slice()
+                    .iter()
+                    .take_while(|t| t.2 == point)
+                    .count();
+                let prev = world(lua)
+                    .map(|mut w| std::mem::replace(&mut w.defer_depth, point.depth))
+                    .ok();
                 let fast_def = !rustudio_core::bench::lua_prof_on()
                     && !crate::script_profiler::on()
                     && !rustudio_core::bench::hitch_on()
@@ -17103,10 +19252,14 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                 let sched_tbl = lua.named_registry_value::<Table>("rs_sched_threads").ok();
                 let outermost = if fast_def { begin_budget(lua) } else { false };
                 let mut done_slots: Vec<i32> = Vec::new();
-                let no_args = fast_def && pending.as_slice()[..batch].iter().all(|(_, a, _)| a.is_empty());
+                let no_args = fast_def
+                    && pending.as_slice()[..batch]
+                        .iter()
+                        .all(|(_, a, _)| a.is_empty());
                 let deferred = pending.by_ref().take(batch);
                 if no_args {
-                    let mut batch_errors: Vec<(*mut mlua::ffi::lua_State, mlua::Error)> = Vec::new();
+                    let mut batch_errors: Vec<(*mut mlua::ffi::lua_State, mlua::Error)> =
+                        Vec::new();
                     unsafe {
                         lua.exec_raw_lua(|raw| {
                             use mlua::ffi;
@@ -17126,10 +19279,15 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
                                     } else {
                                         batch_errors.push((co, raw.rs_pop_error(co, st)));
                                     }
-                                } else if matches!(cs, ffi::LUA_CONOR | ffi::LUA_CORUN | ffi::LUA_COERR) {
+                                } else if matches!(
+                                    cs,
+                                    ffi::LUA_CONOR | ffi::LUA_CORUN | ffi::LUA_COERR
+                                ) {
                                     batch_errors.push((
                                         co,
-                                        mlua::Error::RuntimeError("cannot resume non-suspended coroutine".into()),
+                                        mlua::Error::RuntimeError(
+                                            "cannot resume non-suspended coroutine".into(),
+                                        ),
                                     ));
                                 }
                                 if let Some(slot) = slot_opt {
@@ -17244,11 +19402,22 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
         // (the frame event's handlers and the work they and earlier deferred
         // threads queue are one resumption point for the script timeout)
         let outermost = begin_budget(&self.lua);
-        let prior = self.lua.app_data_ref::<World>().map_or(0, |w| w.events.len());
+        let prior = self
+            .lua
+            .app_data_ref::<World>()
+            .map_or(0, |w| w.events.len());
         self.fire(r, name, args);
-        let events = self.lua.app_data_mut::<World>().map(|mut w| {
-            if prior == 0 { std::mem::take(&mut w.events) } else { w.events.split_off(prior) }
-        }).unwrap_or_default();
+        let events = self
+            .lua
+            .app_data_mut::<World>()
+            .map(|mut w| {
+                if prior == 0 {
+                    std::mem::take(&mut w.events)
+                } else {
+                    w.events.split_off(prior)
+                }
+            })
+            .unwrap_or_default();
         for (er, ename, eargs, seq, depth) in events {
             if ename.as_str() == START_HOOK {
                 self.start_queued(er);
@@ -17278,7 +19447,10 @@ fn resolve_require_alias(lua: &Lua, ctx: Ref, raw_alias: &str, full_path: &str) 
 
     /// Ends the timeout point `step_tasks` left open for Heartbeat.
     fn close_open_point(&self) {
-        let open = self.lua.app_data_mut::<World>().is_some_and(|mut w| std::mem::replace(&mut w.open_point, false));
+        let open = self
+            .lua
+            .app_data_mut::<World>()
+            .is_some_and(|mut w| std::mem::replace(&mut w.open_point, false));
         if open {
             end_budget(&self.lua);
         }
@@ -17306,7 +19478,8 @@ fn thread_frames(lua: &Lua, th: &Thread) -> Vec<(String, u32, Option<String>)> {
             mlua::ffi::lua_remove(state, 1);
         })
     };
-    tb.map(|s| s.lines().filter_map(parse_frame).collect()).unwrap_or_default()
+    tb.map(|s| s.lines().filter_map(parse_frame).collect())
+        .unwrap_or_default()
 }
 
 /// Where an errored (dead) thread stood, as Studio reports it when something
@@ -17325,7 +19498,10 @@ fn errored_thread_frames(lua: &Lua, th: &Thread) -> Vec<(String, u32, Option<Str
     frames
 }
 
-fn thread_frames_state(lua: &Lua, thread: *mut mlua::ffi::lua_State) -> Vec<(String, u32, Option<String>)> {
+fn thread_frames_state(
+    lua: &Lua,
+    thread: *mut mlua::ffi::lua_State,
+) -> Vec<(String, u32, Option<String>)> {
     let _scope = rustudio_core::bench::scope("script_traceback");
     let tb = unsafe {
         lua.exec_raw::<String>((), |state| {
@@ -17334,7 +19510,8 @@ fn thread_frames_state(lua: &Lua, thread: *mut mlua::ffi::lua_State) -> Vec<(Str
         })
     };
     note_errored_script(lua, thread);
-    tb.map(|s| s.lines().filter_map(parse_frame).collect()).unwrap_or_default()
+    tb.map(|s| s.lines().filter_map(parse_frame).collect())
+        .unwrap_or_default()
 }
 
 /// Notes the script owning a thread whose frames an error report reads
@@ -17381,7 +19558,9 @@ fn resume_state(lua: &Lua, co: *mut mlua::ffi::lua_State, args: Vec<Value>) {
             let cs = ffi::lua_costatus(cur, co);
             if cs != ffi::LUA_COSUS {
                 return if matches!(cs, ffi::LUA_CONOR | ffi::LUA_CORUN | ffi::LUA_COERR) {
-                    Some(mlua::Error::RuntimeError("cannot resume non-suspended coroutine".into()))
+                    Some(mlua::Error::RuntimeError(
+                        "cannot resume non-suspended coroutine".into(),
+                    ))
                 } else {
                     None
                 };
@@ -17432,7 +19611,8 @@ fn parse_frame(l: &str) -> Option<(String, u32, Option<String>)> {
     };
     let (path, line) = loc.rsplit_once(':')?;
     let line = line.trim().parse().ok()?;
-    (!path.starts_with('[') && !path.starts_with("rustudio.")).then(|| (path.to_string(), line, func))
+    (!path.starts_with('[') && !path.starts_with("rustudio."))
+        .then(|| (path.to_string(), line, func))
 }
 
 fn report(lua: &Lua, e: &mlua::Error) {
@@ -17490,104 +19670,111 @@ fn report_frames(lua: &Lua, e: &mlua::Error, mut frames: Vec<(String, u32, Optio
         .flatten()
         .and_then(|mut w| w.errored_script.take())
         .or_else(|| security::current_script(lua));
-    let target = {
-        let Some(mut w) = lua.app_data_mut::<World>() else { return };
-        if let Some((_, stack)) = &log_err {
-            // (the stack where it was thrown last: a caught one thrown again
-            // reports the error() call's line, REE logservice_methods
-            // "rethrown 4 ... Script '<probe>', Line @183"; with no frames,
-            // where LogService:Error made it)
-            let mark = STACK_MARK;
-            if frames.is_empty() {
-                for line in stack.lines() {
-                    w.output.push((Level::Info, format!("{mark}{line}")));
+    let target =
+        {
+            let Some(mut w) = lua.app_data_mut::<World>() else {
+                return;
+            };
+            if let Some((_, stack)) = &log_err {
+                // (the stack where it was thrown last: a caught one thrown again
+                // reports the error() call's line, REE logservice_methods
+                // "rethrown 4 ... Script '<probe>', Line @183"; with no frames,
+                // where LogService:Error made it)
+                let mark = STACK_MARK;
+                if frames.is_empty() {
+                    for line in stack.lines() {
+                        w.output.push((Level::Info, format!("{mark}{line}")));
+                    }
+                } else {
+                    w.output.push((Level::Info, format!("{mark}Stack Begin")));
+                    for (path, line, func) in &frames {
+                        let text = match func {
+                            Some(f) => format!("Script '{path}', Line {line} - function {f}"),
+                            None => format!("Script '{path}', Line {line}"),
+                        };
+                        w.output.push((Level::Info, format!("{mark}{text}")));
+                    }
+                    w.output.push((Level::Info, format!("{mark}Stack End")));
                 }
-            } else {
+            } else if w.mode == RunMode::Edit {
+                w.output.push((Level::Error, msg.clone()));
+                let mark = STACK_MARK;
                 w.output.push((Level::Info, format!("{mark}Stack Begin")));
                 for (path, line, func) in &frames {
                     let text = match func {
                         Some(f) => format!("Script '{path}', Line {line} - function {f}"),
                         None => format!("Script '{path}', Line {line}"),
                     };
-                    w.output.push((Level::Info, format!("{mark}{text}")));
+                    w.output
+                        .push((Level::Info, format!("{mark}{text}  —  {path}:{line}")));
                 }
                 w.output.push((Level::Info, format!("{mark}Stack End")));
-            }
-        } else if w.mode == RunMode::Edit {
-            w.output.push((Level::Error, msg.clone()));
-            let mark = STACK_MARK;
-            w.output.push((Level::Info, format!("{mark}Stack Begin")));
-            for (path, line, func) in &frames {
-                let text = match func {
-                    Some(f) => format!("Script '{path}', Line {line} - function {f}"),
-                    None => format!("Script '{path}', Line {line}"),
-                };
-                w.output.push((Level::Info, format!("{mark}{text}  —  {path}:{line}")));
-            }
-            w.output.push((Level::Info, format!("{mark}Stack End")));
-        } else if frames.is_empty() && msg.starts_with("attempt to call a ") {
-            // No script frame (a legacy spawn of a value that is no
-            // function): Studio prints the indent of an empty trace and no
-            // Stack Begin / End (REE legacy_spawn_args).
-            w.output.push((Level::Error, format!("{msg}\n    ")));
-        } else if frames.is_empty() {
-            // An engine function that raised with no script frame under it
-            // (task.spawn(error, …)): an empty trace (REE logservice
-            // "spawned-error … +2 lines", logservice_text "direct").
-            w.output.push((Level::Error, format!("{msg}\n    Stack Begin\n    Stack End")));
-        } else {
-            let mut combined = format!("{msg}\n    Stack Begin");
-            for (path, line, func) in &frames {
-                match func {
-                    Some(f) => combined.push_str(&format!("\n    Script '{path}', Line {line} - function {f}")),
-                    None => combined.push_str(&format!("\n    Script '{path}', Line {line}")),
-                }
-            }
-            combined.push_str("\n    Stack End");
-            w.output.push((Level::Error, combined));
-        }
-        // ScriptContext.Error(message, stackTrace, script): the script from
-        // the message's "Full.Name:line:" prefix when it resolves.
-        w.doc.as_ref().and_then(|d| {
-            let root = d.dom.root_ref();
-            let sc = d.find_child(root, "ScriptContext")?;
-            if !w.listening.contains(&sc) {
-                rustudio_core::telemetry::fired("Error");
-                return None;
-            }
-            // An engine error has no prefix: the innermost frame's script.
-            let path = match error_origin(&msg) {
-                Some((p, _)) => p,
-                None => frames.first().map(|f| f.0.as_str()).unwrap_or(""),
-            };
-            if path.is_empty() {
-                return Some((sc, fallback_script.filter(|&r| d.exists(r))));
-            }
-            let mut cur = root;
-            let mut found = !path.is_empty();
-            for name in path.split('.') {
-                let next = d
-                    .dom
-                    .get_by_ref(cur)
-                    .and_then(|parent| {
-                        parent
-                            .children()
-                            .iter()
-                            .copied()
-                            .find(|&c| d.dom.get_by_ref(c).is_some_and(|ch| ch.name == name))
-                    })
-                    .or_else(|| d.find_child(cur, name));
-                match next {
-                    Some(c) => cur = c,
-                    None => {
-                        found = false;
-                        break;
+            } else if frames.is_empty() && msg.starts_with("attempt to call a ") {
+                // No script frame (a legacy spawn of a value that is no
+                // function): Studio prints the indent of an empty trace and no
+                // Stack Begin / End (REE legacy_spawn_args).
+                w.output.push((Level::Error, format!("{msg}\n    ")));
+            } else if frames.is_empty() {
+                // An engine function that raised with no script frame under it
+                // (task.spawn(error, …)): an empty trace (REE logservice
+                // "spawned-error … +2 lines", logservice_text "direct").
+                w.output.push((
+                    Level::Error,
+                    format!("{msg}\n    Stack Begin\n    Stack End"),
+                ));
+            } else {
+                let mut combined = format!("{msg}\n    Stack Begin");
+                for (path, line, func) in &frames {
+                    match func {
+                        Some(f) => combined.push_str(&format!(
+                            "\n    Script '{path}', Line {line} - function {f}"
+                        )),
+                        None => combined.push_str(&format!("\n    Script '{path}', Line {line}")),
                     }
                 }
+                combined.push_str("\n    Stack End");
+                w.output.push((Level::Error, combined));
             }
-            Some((sc, found.then_some(cur)))
-        })
-    };
+            // ScriptContext.Error(message, stackTrace, script): the script from
+            // the message's "Full.Name:line:" prefix when it resolves.
+            w.doc.as_ref().and_then(|d| {
+                let root = d.dom.root_ref();
+                let sc = d.find_child(root, "ScriptContext")?;
+                if !w.listening.contains(&sc) {
+                    rustudio_core::telemetry::fired("Error");
+                    return None;
+                }
+                // An engine error has no prefix: the innermost frame's script.
+                let path = match error_origin(&msg) {
+                    Some((p, _)) => p,
+                    None => frames.first().map(|f| f.0.as_str()).unwrap_or(""),
+                };
+                if path.is_empty() {
+                    return Some((sc, fallback_script.filter(|&r| d.exists(r))));
+                }
+                let mut cur = root;
+                let mut found = !path.is_empty();
+                for name in path.split('.') {
+                    let next =
+                        d.dom
+                            .get_by_ref(cur)
+                            .and_then(|parent| {
+                                parent.children().iter().copied().find(|&c| {
+                                    d.dom.get_by_ref(c).is_some_and(|ch| ch.name == name)
+                                })
+                            })
+                            .or_else(|| d.find_child(cur, name));
+                    match next {
+                        Some(c) => cur = c,
+                        None => {
+                            found = false;
+                            break;
+                        }
+                    }
+                }
+                Some((sc, found.then_some(cur)))
+            })
+        };
     if let Some((sc, script)) = target {
         // The stack trace as Studio passes it: "Full.Name, line N\n" per
         // frame (" - function f" when named).
@@ -17627,7 +19814,10 @@ fn function_label(f: &Function) -> String {
     let i = f.info();
     format!(
         "{}:{}",
-        i.short_src.or(i.source).unwrap_or_default().trim_start_matches('='),
+        i.short_src
+            .or(i.source)
+            .unwrap_or_default()
+            .trim_start_matches('='),
         i.line_defined.unwrap_or(0)
     )
 }
@@ -17647,9 +19837,14 @@ fn thread_label(lua: &Lua, th: &Thread) -> String {
     for level in 1..6 {
         match info.call::<(Option<String>, Option<i64>)>((th.clone(), level, "sl")) {
             Ok((Some(src), line))
-                if !src.trim_start_matches('=').starts_with("rustudio.") && !src.starts_with('[') =>
+                if !src.trim_start_matches('=').starts_with("rustudio.")
+                    && !src.starts_with('[') =>
             {
-                return format!("(resume) {}:{}", src.trim_start_matches('='), line.unwrap_or(0));
+                return format!(
+                    "(resume) {}:{}",
+                    src.trim_start_matches('='),
+                    line.unwrap_or(0)
+                );
             }
             Ok((Some(_), _)) => continue,
             _ => break,
@@ -17675,7 +19870,8 @@ fn unstarted_label(th: &Thread) -> Option<String> {
         }
         let src = std::ffi::CStr::from_ptr(ar.source).to_string_lossy();
         let src = src.trim_start_matches(['=', '@']);
-        (!src.starts_with('[') && !src.starts_with("rustudio.")).then(|| format!("(resume) {src}:{}", ar.linedefined))
+        (!src.starts_with('[') && !src.starts_with("rustudio."))
+            .then(|| format!("(resume) {src}:{}", ar.linedefined))
     }
 }
 
@@ -17692,7 +19888,14 @@ fn resume_thread_timed(lua: &Lua, th: &Thread, args: Vec<Value>) {
     if rustudio_core::bench::lua_prof_on() && th.status() == ThreadStatus::Resumable {
         let key = th.to_pointer() as usize;
         let pre = (!rustudio_core::bench::lua_seen(key)).then(|| thread_label(lua, th));
-        rustudio_core::bench::lua_timed(key, || pre.filter(|l| l != "(resume) ?").unwrap_or_else(|| thread_label(lua, th)), || resume(lua, th, args))
+        rustudio_core::bench::lua_timed(
+            key,
+            || {
+                pre.filter(|l| l != "(resume) ?")
+                    .unwrap_or_else(|| thread_label(lua, th))
+            },
+            || resume(lua, th, args),
+        )
     } else {
         resume(lua, th, args)
     }
@@ -17713,14 +19916,18 @@ fn child_wait_tick(lua: &Lua, th: Thread, mut cw: Box<ChildWait>) {
     let dead = |th: &Thread| matches!(th.status(), ThreadStatus::Finished | ThreadStatus::Error);
     let ended = sched(lua).is_ok_and(|s| s.wfc_ended_ids.contains(&cw.id));
     if !ended && th.status() == ThreadStatus::Resumable {
-        let Ok((time, edit)) = world(lua).map(|w| (w.time, w.mode == RunMode::Edit)) else { return };
+        let Ok((time, edit)) = world(lua).map(|w| (w.time, w.mode == RunMode::Edit)) else {
+            return;
+        };
         // (time() as the waiter reads it: 0 in the edit DataModel)
         let elapsed = if edit { 0.0 } else { time } - cw.start;
         // (FindFirstChild as the waiter calls it: at its identity, which
         // decides whether a hidden service answers on `game`)
-        let found = security::with_main_identity(lua, security::of(&th), || find_named_child(lua, cw.parent, &cw.key))
-            .ok()
-            .flatten();
+        let found = security::with_main_identity(lua, security::of(&th), || {
+            find_named_child(lua, cw.parent, &cw.key)
+        })
+        .ok()
+        .flatten();
         let answer = match found {
             Some(c) => Some(inst_value(lua, c).unwrap_or(Value::Nil)),
             None => match cw.timeout {
@@ -17730,7 +19937,10 @@ fn child_wait_tick(lua: &Lua, th: Thread, mut cw: Box<ChildWait>) {
         };
         if let Some(answer) = answer {
             end_child_wait(lua, cw.id, answer);
-        } else if matches!(cw.timeout, ChildWaitTimeout::None) && !cw.warned && elapsed >= cw.warn_after {
+        } else if matches!(cw.timeout, ChildWaitTimeout::None)
+            && !cw.warned
+            && elapsed >= cw.warn_after
+        {
             cw.warned = true;
             crate::script_profiler::with_entry(
                 crate::script_profiler::EntryKind::Timer,
@@ -17756,7 +19966,9 @@ fn child_wait_tick(lua: &Lua, th: Thread, mut cw: Box<ChildWait>) {
         };
         return;
     }
-    let Ok(now) = world(lua).map(|w| w.time) else { return };
+    let Ok(now) = world(lua).map(|w| w.time) else {
+        return;
+    };
     s.schedule_child_wait(now, th, cw);
 }
 
@@ -17766,7 +19978,12 @@ fn child_wait_tick(lua: &Lua, th: Thread, mut cw: Box<ChildWait>) {
 /// "add-then-rename", "add-then-remove").
 pub(crate) fn child_wait_named(lua: &Lua, parent: Ref, child: Ref, name: &str) {
     let ids: Vec<u64> = match sched(lua) {
-        Ok(s) => s.wfc_targets.iter().filter(|(_, (p, k))| *p == parent && k == name).map(|(id, _)| *id).collect(),
+        Ok(s) => s
+            .wfc_targets
+            .iter()
+            .filter(|(_, (p, k))| *p == parent && k == name)
+            .map(|(id, _)| *id)
+            .collect(),
         Err(_) => return,
     };
     if ids.is_empty() {
@@ -17877,7 +20094,12 @@ pub(crate) unsafe fn note_entry_raw(l: *mut mlua::ffi::lua_State) {
 fn without_budget<R>(lua: &Lua, f: impl FnOnce() -> R) -> R {
     let saved = unsafe {
         lua.with_fast_slot_mut::<SLOT_BUDGET, Budget, _>(|b| {
-            (b.start.take(), std::mem::take(&mut b.timed_out), b.first.take(), std::mem::take(&mut b.entries))
+            (
+                b.start.take(),
+                std::mem::take(&mut b.timed_out),
+                b.first.take(),
+                std::mem::take(&mut b.entries),
+            )
         })
     };
     let out = f();
@@ -18021,15 +20243,28 @@ fn tool_equipped_now(d: &Document, r: Ref) -> bool {
     if !d.class_of(r).is_some_and(|c| doc::is_a(&c, "Tool")) {
         return false;
     }
-    let Some(model) = d.dom.get_by_ref(r).map(|i| i.parent()).filter(|m| m.is_some()) else { return false };
+    let Some(model) = d
+        .dom
+        .get_by_ref(r)
+        .map(|i| i.parent())
+        .filter(|m| m.is_some())
+    else {
+        return false;
+    };
     let holds_humanoid = d.class_of(model).is_some_and(|c| doc::is_a(&c, "Model"))
         && d.dom.get_by_ref(model).is_some_and(|mi| {
-            mi.children().iter().any(|&ch| d.class_of(ch).is_some_and(|kc| doc::is_a(&kc, "Humanoid")))
+            mi.children()
+                .iter()
+                .any(|&ch| d.class_of(ch).is_some_and(|kc| doc::is_a(&kc, "Humanoid")))
         });
     let in_ws = d.workspace().is_some_and(|ws| d.is_ancestor(ws, model));
     let handle_ok = matches!(d.prop(r, "RequiresHandle"), Some(Variant::Bool(false)))
         || d.dom.get_by_ref(r).is_some_and(|ti| {
-            ti.children().iter().any(|&ch| d.dom.get_by_ref(ch).is_some_and(|hi| hi.name == "Handle" && doc::is_a(&hi.class, "BasePart")))
+            ti.children().iter().any(|&ch| {
+                d.dom
+                    .get_by_ref(ch)
+                    .is_some_and(|hi| hi.name == "Handle" && doc::is_a(&hi.class, "BasePart"))
+            })
         });
     holds_humanoid && in_ws && handle_ok
 }
@@ -18039,17 +20274,24 @@ fn tool_equipped_now(d: &Document, r: Ref) -> bool {
 /// at the next resumption point, with the Mouse; the handlers connected
 /// before do not again (REE services/tools.rs "Equipped", loopback/
 /// character_equipped). True when it was queued so.
-fn replay_equipped(lua: &Lua, key: (Ref, rbx_dom_weak::Ustr), id: Option<u64>, waiter: Option<&Thread>) -> bool {
+fn replay_equipped(
+    lua: &Lua,
+    key: (Ref, rbx_dom_weak::Ustr),
+    id: Option<u64>,
+    waiter: Option<&Thread>,
+) -> bool {
     if key.1 != rustudio_core::ukey!("Equipped") {
         return false;
     }
-    let Some(mouse) = world(lua)
-        .ok()
-        .and_then(|w| (w.tools_equipped.contains(&key.0) && tool_equipped_now(w.d(), key.0)).then_some(w.input.tool_mouse))
-    else {
+    let Some(mouse) = world(lua).ok().and_then(|w| {
+        (w.tools_equipped.contains(&key.0) && tool_equipped_now(w.d(), key.0))
+            .then_some(w.input.tool_mouse)
+    }) else {
         return false;
     };
-    let args = vec![mouse.and_then(|m| inst_value(lua, m).ok()).unwrap_or(Value::Nil)];
+    let args = vec![mouse
+        .and_then(|m| inst_value(lua, m).ok())
+        .unwrap_or(Value::Nil)];
     let queued = (|| -> mlua::Result<()> {
         let th = match (id, waiter) {
             (_, Some(th)) => th.clone(),
@@ -18104,7 +20346,11 @@ pub fn begin_close(lua: &Lua, reason: &str) -> mlua::Result<()> {
 
 /// Whether a BindToClose callback is still running (yielded).
 pub fn close_pending(lua: &Lua) -> bool {
-    world(lua).is_ok_and(|w| w.close_threads.iter().any(|t| t.status() == ThreadStatus::Resumable))
+    world(lua).is_ok_and(|w| {
+        w.close_threads
+            .iter()
+            .any(|t| t.status() == ThreadStatus::Resumable)
+    })
 }
 
 /// Resumes a coroutine under the script timeout, routing errors to Output.
@@ -18112,15 +20358,17 @@ pub fn resume(lua: &Lua, th: &Thread, args: Vec<Value>) {
     use mlua::ffi;
     let spawned = SPAWN_RESUME.replace(false);
     let co = th.state();
-    let costatus = unsafe {
-        lua.exec_raw_lua(|raw| ffi::lua_costatus(raw.state(), co))
-    };
+    let costatus = unsafe { lua.exec_raw_lua(|raw| ffi::lua_costatus(raw.state(), co)) };
     if costatus != ffi::LUA_COSUS {
         if matches!(costatus, ffi::LUA_CONOR | ffi::LUA_CORUN | ffi::LUA_COERR) {
             report_frames(
                 lua,
                 &mlua::Error::RuntimeError("cannot resume non-suspended coroutine".into()),
-                if costatus == ffi::LUA_COERR { errored_thread_frames(lua, th) } else { thread_frames(lua, th) },
+                if costatus == ffi::LUA_COERR {
+                    errored_thread_frames(lua, th)
+                } else {
+                    thread_frames(lua, th)
+                },
             );
         }
         return;
@@ -18153,8 +20401,10 @@ pub fn resume(lua: &Lua, th: &Thread, args: Vec<Value>) {
         });
     }
     let prof = crate::script_profiler::begin_resume(lua, th);
-    let core = (rustudio_core::bench::lua_prof_on() && security::of(th) == security::CORE && !CORE_RESUMING.replace(true))
-        .then(|| rustudio_core::bench::scope("lua_core"));
+    let core = (rustudio_core::bench::lua_prof_on()
+        && security::of(th) == security::CORE
+        && !CORE_RESUMING.replace(true))
+    .then(|| rustudio_core::bench::scope("lua_core"));
     let r: mlua::Result<()> = if hitch.is_none() && prof.is_none() {
         let st = unsafe {
             lua.exec_raw_lua(|raw| {
@@ -18168,7 +20418,9 @@ pub fn resume(lua: &Lua, th: &Thread, args: Vec<Value>) {
                             Value::Boolean(b) => ffi::lua_pushboolean(co, *b as _),
                             Value::Integer(i) => ffi::lua_pushnumber(co, *i as f64),
                             Value::Number(x) => ffi::lua_pushnumber(co, *x),
-                            Value::Vector(vec) => ffi::lua_pushvector(co, vec.x(), vec.y(), vec.z()),
+                            Value::Vector(vec) => {
+                                ffi::lua_pushvector(co, vec.x(), vec.y(), vec.z())
+                            }
                             other => {
                                 let _ = raw.push_value(other);
                                 ffi::lua_xmove(cur, co, 1);
@@ -18212,8 +20464,14 @@ pub fn resume(lua: &Lua, th: &Thread, args: Vec<Value>) {
             Ok(_) if !AWAITING.get() || th.status() == ThreadStatus::Resumable => Ok(()),
             r => {
                 let outcome = match &r {
-                    Ok(vals) => std::iter::once(Value::Boolean(true)).chain(vals.iter().cloned()).collect(),
-                    Err(e) => vec![Value::Boolean(false), lua.create_string(describe_error(e)).map_or(Value::Nil, Value::String)],
+                    Ok(vals) => std::iter::once(Value::Boolean(true))
+                        .chain(vals.iter().cloned())
+                        .collect(),
+                    Err(e) => vec![
+                        Value::Boolean(false),
+                        lua.create_string(describe_error(e))
+                            .map_or(Value::Nil, Value::String),
+                    ],
                 };
                 match take_awaiter(lua, vm_key(lua), th.to_pointer() as usize) {
                     Some(awaiter) => {
@@ -18239,7 +20497,11 @@ pub fn resume(lua: &Lua, th: &Thread, args: Vec<Value>) {
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         if ms > 10.0 {
             let after = thread_label(lua, th);
-            let err = r.as_ref().err().map(|e| describe_error(e)).unwrap_or_default();
+            let err = r
+                .as_ref()
+                .err()
+                .map(|e| describe_error(e))
+                .unwrap_or_default();
             eprintln!("HITCH resume {ms:.1} ms {l} / after {after} {err:.200}");
             if outermost && ms > 300.0 {
                 for (k, t, n) in rustudio_core::bench::hitch_api_take().into_iter().take(12) {
@@ -18322,7 +20584,9 @@ fn drop_dead_awaited(lua: &Lua, vm: usize) {
     if AWAITED_DEAD.with(|d| d.borrow().is_empty()) {
         return;
     }
-    let Some(dead) = AWAITED_DEAD.with(|d| d.borrow_mut().remove(&vm)) else { return };
+    let Some(dead) = AWAITED_DEAD.with(|d| d.borrow_mut().remove(&vm)) else {
+        return;
+    };
     let gone: Vec<Awaiter> = match lua.app_data_mut::<Awaits>() {
         Some(mut a) => dead.iter().filter_map(|t| a.awaited.remove(t)).collect(),
         None => Vec::new(),
@@ -18342,7 +20606,12 @@ fn take_awaiter(lua: &Lua, vm: usize, th: usize) -> Option<Awaiter> {
 /// # Safety
 /// `raw` is the running state's, `co` a thread of its VM that just ended.
 #[inline(always)]
-unsafe fn ended_for_awaiter(raw: &mlua::state::RawLua, co: *mut mlua::ffi::lua_State, st: std::ffi::c_int, leave: bool) -> bool {
+unsafe fn ended_for_awaiter(
+    raw: &mlua::state::RawLua,
+    co: *mut mlua::ffi::lua_State,
+    st: std::ffi::c_int,
+    leave: bool,
+) -> bool {
     st != mlua::ffi::LUA_YIELD && AWAITING.get() && unsafe { take_end(raw, co, st, leave) }
 }
 
@@ -18354,7 +20623,12 @@ unsafe fn ended_for_awaiter(raw: &mlua::state::RawLua, co: *mut mlua::ffi::lua_S
 /// "slow-done ... chunk=suspended").
 #[cold]
 #[inline(never)]
-unsafe fn take_end(raw: &mlua::state::RawLua, co: *mut mlua::ffi::lua_State, st: std::ffi::c_int, leave: bool) -> bool {
+unsafe fn take_end(
+    raw: &mlua::state::RawLua,
+    co: *mut mlua::ffi::lua_State,
+    st: std::ffi::c_int,
+    leave: bool,
+) -> bool {
     let lua = raw.rs_lua();
     let vm = unsafe { mlua::ffi::lua_callbacks(raw.state()) } as usize;
     let Some(awaiter) = take_awaiter(lua, vm, co as usize) else {
@@ -18373,12 +20647,21 @@ unsafe fn take_end(raw: &mlua::state::RawLua, co: *mut mlua::ffi::lua_State, st:
 ///
 /// # Safety
 /// As `take_end`.
-unsafe fn take_outcome(raw: &mlua::state::RawLua, co: *mut mlua::ffi::lua_State, st: std::ffi::c_int, leave: bool) -> Vec<Value> {
+unsafe fn take_outcome(
+    raw: &mlua::state::RawLua,
+    co: *mut mlua::ffi::lua_State,
+    st: std::ffi::c_int,
+    leave: bool,
+) -> Vec<Value> {
     use mlua::ffi;
     let cur = raw.state();
     let mut out = Vec::new();
     unsafe {
-        let n = if st == ffi::LUA_OK { ffi::lua_gettop(co) } else { 1 };
+        let n = if st == ffi::LUA_OK {
+            ffi::lua_gettop(co)
+        } else {
+            1
+        };
         ffi::luaL_checkstack(cur, n + 1, std::ptr::null());
         if leave || st != ffi::LUA_OK {
             for i in 1..=n {
@@ -18456,7 +20739,13 @@ fn report_ended(lua: &Lua, th: &Thread) {
 /// "normal" meanwhile), `f` first back at the bottom of a returned one, with
 /// `args`: its status and what it returned (left on its stack with `leave`,
 /// else taken off) or raised (left on its stack).
-fn resume_nested(lua: &Lua, th: &Thread, f: Option<&Function>, args: &[Value], leave: bool) -> (std::ffi::c_int, Vec<Value>) {
+fn resume_nested(
+    lua: &Lua,
+    th: &Thread,
+    f: Option<&Function>,
+    args: &[Value],
+    leave: bool,
+) -> (std::ffi::c_int, Vec<Value>) {
     let co = th.state();
     // SAFETY: `co` is `th`, suspended (new, yielded) or returned (dead, its
     // stack empty) and getting `f` back at its bottom.
@@ -18556,7 +20845,9 @@ fn native_marked(source: &str) -> bool {
         end -= 1;
     }
     source[..end]
-        .lines().take_while(|l| l.trim_start().is_empty() || l.trim_start().starts_with("--")).any(|l| l.contains("--!native"))
+        .lines()
+        .take_while(|l| l.trim_start().is_empty() || l.trim_start().starts_with("--"))
+        .any(|l| l.contains("--!native"))
 }
 
 /// The --!native scripts loaded without their native code yet: a big
@@ -18579,7 +20870,9 @@ struct NativeQueue {
 /// a frame): called at the start of every Runtime::step.
 fn native_drain(lua: &Lua) {
     const BUDGET: std::time::Duration = std::time::Duration::from_millis(3);
-    let Some(mut q) = lua.app_data_mut::<NativeQueue>() else { return };
+    let Some(mut q) = lua.app_data_mut::<NativeQueue>() else {
+        return;
+    };
     if q.items.is_empty() {
         return;
     }
@@ -18620,103 +20913,114 @@ fn compile_script(lua: &Lua, r: Ref, vm: Option<&Table>) -> mlua::Result<Functio
         };
         // A name with a NUL in it (an Place B script) can't be a chunk
         // name; Studio runs the script all the same.
-        (src, w.full_name(r).replace('\0', ""), w.core_scripts.modules.get(&r).cloned())
+        (
+            src,
+            w.full_name(r).replace('\0', ""),
+            w.core_scripts.modules.get(&r).cloned(),
+        )
     };
-    let memory_category=domains::assets_cloud::scene::begin(lua,r)?;
-    let result=(|| {
-    // `_G`, `shared`, `script`, locked, reading through to `shared` (the
-    // public globals) and flagged safe for Luau's fast paths (fastcall
-    // builtins, pairs/ipairs loops, pcall), as Roblox's sandboxed script
-    // envs are; Luau clears it itself if the script calls getfenv/setfenv.
-    let env = crate::globals_parity::new_env_in(lua, Some(inst_value(lua, r)?), vm)?;
-    // A Script inside a loaded plugin's tree also gets `plugin`.
-    domains::script_env(lua, r, &env)?;
-    // CoreScript modules and plugin scripts don't share game scripts' _G
-    // and shared.
-    if core.is_some() || !matches!(env.raw_get::<Value>("plugin")?, Value::Nil) {
-        crate::globals_parity::use_privileged_globals(lua, &env)?;
-    }
-    // A module from Studio's data model patch (CorePackages, RobloxGui's
-    // Modules): Roblox's own bytecode.
-    if let Some(b) = core {
-        return lua.load(&b[..]).set_mode(mlua::chunk::ChunkMode::Binary)
-            .set_name(place_chunk_name(&name))
-            .set_environment(env)
-            .into_function();
-    }
-    // Big sources compile once (the other side of Play, the next run):
-    // bytecode_cache.rs.
-    let t0 = Instant::now();
-    let cached = crate::bytecode_cache::get(&source);
-    let (bytes, was_cached, native) = (source.len(), cached.is_some(), native_marked(&source));
-    // (NativeQueue: a --!native script loads interpreted and is built in
-    // the frames after)
-    let defer = native && lua.app_data_ref::<NativeQueue>().is_some_and(|q| q.on);
-    #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-    if defer {
-        lua.enable_jit(false);
-    }
-    // Weak-value per-VM chunk-sharing cache (matches Studio: identical module
-    // source text keeps the first live compiled chunk's name until GC frees it).
-    let chunk_protos: Option<Table> = match vm {
-        Some(vmt) => match vmt.raw_get::<Value>("__chunk_protos") {
-            Ok(Value::Table(t)) => Some(t),
-            _ => {
-                let t = lua.create_table()?;
-                let mt = lua.create_table()?;
-                mt.raw_set("__mode", "v")?;
-                let _ = t.set_metatable(Some(mt));
-                let _ = vmt.raw_set("__chunk_protos", t.clone());
-                Some(t)
-            }
-        },
-        None => match lua.named_registry_value::<Table>("rs_chunk_protos") {
-            Ok(t) => Some(t),
-            Err(_) => {
-                let t = lua.create_table()?;
-                let mt = lua.create_table()?;
-                mt.raw_set("__mode", "v")?;
-                let _ = t.set_metatable(Some(mt));
-                let _ = lua.set_named_registry_value("rs_chunk_protos", t.clone());
-                Some(t)
-            }
-        },
-    };
-    let shared_chunk_name = chunk_protos.as_ref().and_then(|t| {
-        t.raw_get::<Value>(source.as_str()).ok().and_then(|v| match v {
-            Value::Function(prev) => prev.info().short_src,
-            _ => None,
-        })
-    });
-    let chunk_label = match &shared_chunk_name {
-        Some(prev_name) => place_chunk_name(prev_name),
-        None => place_chunk_name(&name),
-    };
-    let f = match cached {
-        Some(b) => lua.load(&b[..]).set_mode(mlua::chunk::ChunkMode::Binary)
-            .set_name(chunk_label)
-            .set_environment(env)
-            .into_function(),
-        None => lua.load(&source)
-            .set_name(chunk_label)
-            .set_environment(env)
-            .into_function(),
-    };
-    if let (Ok(func), None, Some(t)) = (&f, &shared_chunk_name, &chunk_protos) {
-        let _ = t.raw_set(source.as_str(), func.clone());
-    }
-    if defer {
-        #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
-        lua.enable_jit(true);
-        if let (Ok(f), Some(mut q)) = (&f, lua.app_data_mut::<NativeQueue>()) {
-            q.items.push((f.clone(), bytes));
+    let memory_category = domains::assets_cloud::scene::begin(lua, r)?;
+    let result = (|| {
+        // `_G`, `shared`, `script`, locked, reading through to `shared` (the
+        // public globals) and flagged safe for Luau's fast paths (fastcall
+        // builtins, pairs/ipairs loops, pcall), as Roblox's sandboxed script
+        // envs are; Luau clears it itself if the script calls getfenv/setfenv.
+        let env = crate::globals_parity::new_env_in(lua, Some(inst_value(lua, r)?), vm)?;
+        // A Script inside a loaded plugin's tree also gets `plugin`.
+        domains::script_env(lua, r, &env)?;
+        // CoreScript modules and plugin scripts don't share game scripts' _G
+        // and shared.
+        if core.is_some() || !matches!(env.raw_get::<Value>("plugin")?, Value::Nil) {
+            crate::globals_parity::use_privileged_globals(lua, &env)?;
         }
-    }
-    // (the `[startup]` summary of a Play's compiling: load_trace.rs)
-    rustudio_core::load_trace::note_compile(bytes, was_cached, native, t0.elapsed());
-    f
+        // A module from Studio's data model patch (CorePackages, RobloxGui's
+        // Modules): Roblox's own bytecode.
+        if let Some(b) = core {
+            return lua
+                .load(&b[..])
+                .set_mode(mlua::chunk::ChunkMode::Binary)
+                .set_name(place_chunk_name(&name))
+                .set_environment(env)
+                .into_function();
+        }
+        // Big sources compile once (the other side of Play, the next run):
+        // bytecode_cache.rs.
+        let t0 = Instant::now();
+        let cached = crate::bytecode_cache::get(&source);
+        let (bytes, was_cached, native) = (source.len(), cached.is_some(), native_marked(&source));
+        // (NativeQueue: a --!native script loads interpreted and is built in
+        // the frames after)
+        let defer = native && lua.app_data_ref::<NativeQueue>().is_some_and(|q| q.on);
+        #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+        if defer {
+            lua.enable_jit(false);
+        }
+        // Weak-value per-VM chunk-sharing cache (matches Studio: identical module
+        // source text keeps the first live compiled chunk's name until GC frees it).
+        let chunk_protos: Option<Table> = match vm {
+            Some(vmt) => match vmt.raw_get::<Value>("__chunk_protos") {
+                Ok(Value::Table(t)) => Some(t),
+                _ => {
+                    let t = lua.create_table()?;
+                    let mt = lua.create_table()?;
+                    mt.raw_set("__mode", "v")?;
+                    let _ = t.set_metatable(Some(mt));
+                    let _ = vmt.raw_set("__chunk_protos", t.clone());
+                    Some(t)
+                }
+            },
+            None => match lua.named_registry_value::<Table>("rs_chunk_protos") {
+                Ok(t) => Some(t),
+                Err(_) => {
+                    let t = lua.create_table()?;
+                    let mt = lua.create_table()?;
+                    mt.raw_set("__mode", "v")?;
+                    let _ = t.set_metatable(Some(mt));
+                    let _ = lua.set_named_registry_value("rs_chunk_protos", t.clone());
+                    Some(t)
+                }
+            },
+        };
+        let shared_chunk_name = chunk_protos.as_ref().and_then(|t| {
+            t.raw_get::<Value>(source.as_str())
+                .ok()
+                .and_then(|v| match v {
+                    Value::Function(prev) => prev.info().short_src,
+                    _ => None,
+                })
+        });
+        let chunk_label = match &shared_chunk_name {
+            Some(prev_name) => place_chunk_name(prev_name),
+            None => place_chunk_name(&name),
+        };
+        let f = match cached {
+            Some(b) => lua
+                .load(&b[..])
+                .set_mode(mlua::chunk::ChunkMode::Binary)
+                .set_name(chunk_label)
+                .set_environment(env)
+                .into_function(),
+            None => lua
+                .load(&source)
+                .set_name(chunk_label)
+                .set_environment(env)
+                .into_function(),
+        };
+        if let (Ok(func), None, Some(t)) = (&f, &shared_chunk_name, &chunk_protos) {
+            let _ = t.raw_set(source.as_str(), func.clone());
+        }
+        if defer {
+            #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+            lua.enable_jit(true);
+            if let (Ok(f), Some(mut q)) = (&f, lua.app_data_mut::<NativeQueue>()) {
+                q.items.push((f.clone(), bytes));
+            }
+        }
+        // (the `[startup]` summary of a Play's compiling: load_trace.rs)
+        rustudio_core::load_trace::note_compile(bytes, was_cached, native, t0.elapsed());
+        f
     })();
-    domains::assets_cloud::scene::restore(lua,memory_category)?;
+    domains::assets_cloud::scene::restore(lua, memory_category)?;
     result
 }
 
@@ -18725,19 +21029,26 @@ fn compile_script(lua: &Lua, r: Ref, vm: Option<&Table>) -> mlua::Result<Functio
 /// on compile failure). Disabled at game-script identity (matching Studio when
 /// `FFlagEnableLoadModule` is off); enabled at elevated identities (`>= COMMAND`).
 pub(crate) fn load_module_for_debug(lua: &Lua, args: Variadic<Value>) -> mlua::Result<MultiValue> {
-    if security::current(lua) == security::GAME && !world(lua).is_ok_and(|w| w.load_module_enabled) {
+    if security::current(lua) == security::GAME && !world(lua).is_ok_and(|w| w.load_module_enabled)
+    {
         return Err(rt_err("debug.loadmodule is not enabled."));
     }
     if args.len() != 1 {
-        return Err(rt_err("Attempted to call loadmodule with invalid argument(s)."));
+        return Err(rt_err(
+            "Attempted to call loadmodule with invalid argument(s).",
+        ));
     }
     let Some(r) = opt_inst(&args[0]) else {
-        return Err(rt_err("Attempted to call loadmodule with invalid argument(s)."));
+        return Err(rt_err(
+            "Attempted to call loadmodule with invalid argument(s).",
+        ));
     };
     let (is_mod, source, name) = {
         let w = world(lua)?;
         let Some(i) = w.d().dom.get_by_ref(r) else {
-            return Err(rt_err("Attempted to call loadmodule with invalid argument(s)."));
+            return Err(rt_err(
+                "Attempted to call loadmodule with invalid argument(s).",
+            ));
         };
         if i.class.as_str() != "ModuleScript" {
             (false, String::new(), String::new())
@@ -18750,7 +21061,9 @@ pub(crate) fn load_module_for_debug(lua: &Lua, args: Variadic<Value>) -> mlua::R
         }
     };
     if !is_mod {
-        return Err(rt_err("Attempted to call loadmodule with invalid argument(s)."));
+        return Err(rt_err(
+            "Attempted to call loadmodule with invalid argument(s).",
+        ));
     }
     let env = crate::globals_parity::new_env_in(lua, Some(inst_value(lua, r)?), None)?;
     domains::script_env(lua, r, &env)?;
@@ -18772,7 +21085,8 @@ pub(crate) fn load_module_for_debug(lua: &Lua, args: Variadic<Value>) -> mlua::R
             let msg = match &e {
                 mlua::Error::SyntaxError { message, .. } => {
                     let m = message.strip_prefix("syntax error: ").unwrap_or(message);
-                    m.strip_prefix("[string \"").map_or_else(|| m.to_string(), |_| m.to_string())
+                    m.strip_prefix("[string \"")
+                        .map_or_else(|| m.to_string(), |_| m.to_string())
                 }
                 other => other.to_string(),
             };
@@ -18793,8 +21107,13 @@ pub(crate) fn load_module_for_debug(lua: &Lua, args: Variadic<Value>) -> mlua::R
 pub(crate) fn start_core_script(lua: &Lua, name: &str, parent: Ref) -> mlua::Result<Option<Ref>> {
     let (r, code, full) = {
         let mut w = world(lua)?;
-        let Some(code) = w.core_scripts.scripts.get(name).cloned() else { return Ok(None) };
-        let r = w.dm().dom.insert(parent, InstanceBuilder::new("CoreScript").with_name(name));
+        let Some(code) = w.core_scripts.scripts.get(name).cloned() else {
+            return Ok(None);
+        };
+        let r = w
+            .dm()
+            .dom
+            .insert(parent, InstanceBuilder::new("CoreScript").with_name(name));
         if parent.is_none() {
             w.orphans.insert(r);
         } else {
@@ -18806,7 +21125,12 @@ pub(crate) fn start_core_script(lua: &Lua, name: &str, parent: Ref) -> mlua::Res
         (r, code, full)
     };
     let env = crate::globals_parity::new_privileged_env(lua, Some(inst_value(lua, r)?))?;
-    let f = lua.load(&code[..]).set_mode(mlua::chunk::ChunkMode::Binary).set_name(format!("={full}")).set_environment(env).into_function()?;
+    let f = lua
+        .load(&code[..])
+        .set_mode(mlua::chunk::ChunkMode::Binary)
+        .set_name(format!("={full}"))
+        .set_environment(env)
+        .into_function()?;
     let th = domains::assets_cloud::scene::create_thread(lua, f)?;
     security::set(&th, security::CORE);
     security::set_script(lua, &th, Some(r));
@@ -18938,7 +21262,10 @@ impl Runtime {
             })();
             checked(lua, r)
         })?;
-        g.set("__rs_invoke_server", crate::cmeta::wrap(lua, invoke_server_fn, true)?)?;
+        g.set(
+            "__rs_invoke_server",
+            crate::cmeta::wrap(lua, invoke_server_fn, true)?,
+        )?;
         g.set(
             "__rs_invoke_reply",
             lua.create_function(|lua, args: MultiValue| {
@@ -18948,10 +21275,14 @@ impl Runtime {
                 let target = it.next().and_then(|v| opt_inst(&v));
                 let rest: Vec<Value> = it.collect();
                 // (a callback's results sit alone in the frame)
-                let (reply_ok, payload) = match remote_xfer::export_args_with_depth(rest.iter(), rest.len()) {
-                    Ok(p) => (ok, p),
-                    Err(e) => (false, vec![Xfer::Str(error_message(&e).into_bytes().into_boxed_slice())]),
-                };
+                let (reply_ok, payload) =
+                    match remote_xfer::export_args_with_depth(rest.iter(), rest.len()) {
+                        Ok(p) => (ok, p),
+                        Err(e) => (
+                            false,
+                            vec![Xfer::Str(error_message(&e).into_bytes().into_boxed_slice())],
+                        ),
+                    };
                 world(lua)?.outbox.push(RemoteMsg {
                     inst: Ref::none(),
                     target,
@@ -18987,9 +21318,13 @@ impl Runtime {
             // drop (REE tools/parity/expected/loopback/remote_unreliable.txt,
             // remote_queue.txt: "(2 events dropped)").
             let unreliable = !listening && class.is_some_and(|c| c == "UnreliableRemoteEvent");
-            let reliable = class.is_some_and(|c| c == "RemoteEvent") && (!listening || w.remote_queue.contains_key(&key));
+            let reliable = class.is_some_and(|c| c == "RemoteEvent")
+                && (!listening || w.remote_queue.contains_key(&key));
             if unreliable || reliable {
-                let queued = reliable && w.remote_queue.get(&key).is_none_or(|q| q.len() < REMOTE_QUEUE_LIMIT);
+                let queued = reliable
+                    && w.remote_queue
+                        .get(&key)
+                        .is_none_or(|q| q.len() < REMOTE_QUEUE_LIMIT);
                 if queued {
                     // Map now, while the sending peer's instance map is current.
                     // The Player argument is already a receiving-side reference.
@@ -19006,7 +21341,11 @@ impl Runtime {
                     let count = *dropped;
                     if count.is_power_of_two() {
                         let full = w.full_name(remote);
-                        let what = if unreliable { "discarded event" } else { "queue exhausted" };
+                        let what = if unreliable {
+                            "discarded event"
+                        } else {
+                            "queue exhausted"
+                        };
                         w.output.push((Level::Error, format!(
                             "Remote event invocation {what} for {full}; did you forget to implement {event}? ({count} events dropped)"
                         )));
@@ -19035,7 +21374,7 @@ impl Runtime {
         let lua = &self.lua;
         let run = || -> mlua::Result<()> {
             let f: Function = lua.globals().get("__rs_serve_invoke")?;
-            let th = domains::assets_cloud::scene::create_thread(lua,f)?;
+            let th = domains::assets_cloud::scene::create_thread(lua, f)?;
             let mut vals = vec![
                 self.inst(remote),
                 self.inst(player),
@@ -19068,7 +21407,7 @@ impl Runtime {
         let lua = &self.lua;
         let run = || -> mlua::Result<()> {
             let f: Function = lua.globals().get("__rs_serve_client_invoke")?;
-            let th = domains::assets_cloud::scene::create_thread(lua,f)?;
+            let th = domains::assets_cloud::scene::create_thread(lua, f)?;
             let mut vals = vec![self.inst(remote), Value::Number(id as f64)];
             for a in args {
                 vals.push(import(lua, a, map)?);
@@ -19146,7 +21485,9 @@ impl Runtime {
             })
             .unwrap_or_default();
         for (id, remote) in calls {
-            let name = world(&self.lua).map(|w| w.full_name(remote)).unwrap_or_default();
+            let name = world(&self.lua)
+                .map(|w| w.full_name(remote))
+                .unwrap_or_default();
             let err_args = [Xfer::Str(format!("{reason} to {name}").into_bytes().into())];
             self.finish_invoke(id, false, &err_args, &|_| None);
         }
@@ -19159,7 +21500,7 @@ impl Runtime {
         let Ok(f) = self.lua.globals().get::<Function>(name) else {
             return;
         };
-        match domains::assets_cloud::scene::create_thread(&self.lua,f) {
+        match domains::assets_cloud::scene::create_thread(&self.lua, f) {
             Ok(th) if rustudio_core::bench::lua_prof_on() => rustudio_core::bench::lua_timed(
                 name_key(name),
                 || format!("(rustudio) {name}"),
@@ -19181,10 +21522,19 @@ impl Runtime {
     pub fn clear_replicated_prop(&self, r: Ref, name: &str) {
         let key = ustr(name);
         if let Some(mut w) = self.world_mut() {
-            if w.dm().dom.get_by_ref_mut(r).and_then(|i| i.properties.remove(&key)).is_none() { return; }
+            if w.dm()
+                .dom
+                .get_by_ref_mut(r)
+                .and_then(|i| i.properties.remove(&key))
+                .is_none()
+            {
+                return;
+            }
             w.dm().mark_prop(r, key);
         }
-        if let Err(e) = fire_changed(&self.lua, r, name) { report(&self.lua, &e); }
+        if let Err(e) = fire_changed(&self.lua, r, name) {
+            report(&self.lua, &e);
+        }
     }
 
     /// Replication: sets a property as the server did (fires Changed here).
@@ -19306,7 +21656,9 @@ impl Runtime {
         // Workspace's groups from the server become the session's table
         // (Roblox: `WorldRoot::deprecatedSetCollisionGroupDataCallback`
         // decodes them into the client's CollisionGroups).
-        if let ("CollisionGroupData", Variant::BinaryString(data), Ok(w)) = (name, &v, world(&self.lua)) {
+        if let ("CollisionGroupData", Variant::BinaryString(data), Ok(w)) =
+            (name, &v, world(&self.lua))
+        {
             if w.d().class_of(r).is_some_and(|c| c == "Workspace") {
                 w.groups.lock().unwrap().load_data(data.as_ref());
             }
@@ -19442,7 +21794,15 @@ impl Runtime {
     }
 
     pub(crate) fn apply_parent_replicated(&self, r: Ref, parent: Ref) {
-        if let Err(e) = set_parent_opts(&self.lua, r, parent, true, true, domains::world::part::EnterPose::Replicated, false) {
+        if let Err(e) = set_parent_opts(
+            &self.lua,
+            r,
+            parent,
+            true,
+            true,
+            domains::world::part::EnterPose::Replicated,
+            false,
+        ) {
             report(&self.lua, &e);
         }
     }
@@ -19471,7 +21831,10 @@ impl Runtime {
             return false;
         }
         let departing: rustc_hash::FxHashSet<_> = parts.iter().copied().collect();
-        world.dm().dom.detach_matching_children(workspace, |r| departing.contains(&r));
+        world
+            .dm()
+            .dom
+            .detach_matching_children(workspace, |r| departing.contains(&r));
         for &r in parts {
             world.orphans.insert(r);
             world.note_rep_rank(r, workspace);
@@ -19600,7 +21963,10 @@ extern "C" fn collect_luau_parse_error(
     let col = (it.begin_column as usize).max(1);
     let end_line = (it.end_line as usize).max(line);
     let end_col = (it.end_column as usize).max(1);
-    if !out.iter().any(|d| d.line == line && d.col == col && d.message == message) {
+    if !out
+        .iter()
+        .any(|d| d.line == line && d.col == col && d.message == message)
+    {
         out.push(ScriptDiag {
             severity: DiagSeverity::Error,
             line,
@@ -19798,16 +22164,28 @@ pub fn check_diagnostics(source: &str, name: &str) -> Vec<ScriptDiag> {
     }
     if diags.is_empty() {
         let lua = Lua::new();
-        if let Err(err) = lua.load(source).set_name(format!("={name}")).into_function() {
+        if let Err(err) = lua
+            .load(source)
+            .set_name(format!("={name}"))
+            .into_function()
+        {
             let raw = describe_error(&err);
-            let (line, message) = if let Some(rest) = raw.strip_prefix(name).and_then(|r| r.strip_prefix(':')) {
-                let mut parts = rest.splitn(2, ':');
-                let ln = parts.next().and_then(|n| n.trim().parse::<usize>().ok()).unwrap_or(1);
-                let msg = parts.next().map(|s| s.trim()).filter(|s| !s.is_empty()).unwrap_or(&raw);
-                (ln, msg.to_string())
-            } else {
-                (1, raw)
-            };
+            let (line, message) =
+                if let Some(rest) = raw.strip_prefix(name).and_then(|r| r.strip_prefix(':')) {
+                    let mut parts = rest.splitn(2, ':');
+                    let ln = parts
+                        .next()
+                        .and_then(|n| n.trim().parse::<usize>().ok())
+                        .unwrap_or(1);
+                    let msg = parts
+                        .next()
+                        .map(|s| s.trim())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&raw);
+                    (ln, msg.to_string())
+                } else {
+                    (1, raw)
+                };
             diags.push(ScriptDiag {
                 severity: DiagSeverity::Error,
                 line,
@@ -19878,7 +22256,11 @@ mod tests {
             assert(math.isinf(table.unpack({math.huge, 1})))
             print("classifier arguments preserved")
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("classifier arguments preserved")), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|(_, s)| s.starts_with("classifier arguments preserved")),
+            "{out:?}"
+        );
     }
 
     /// MeshSize reads the size a union was made at (InitialSize), not its
@@ -19890,13 +22272,23 @@ mod tests {
         use rbx_dom_weak::types::Vector3;
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        d.dom.insert(ws, InstanceBuilder::new("UnionOperation").with_name("U")
-            .with_property("Size", Vector3::new(3.0, 4.0, 25.0))
-            .with_property("InitialSize", Vector3::new(3.0, 4.0, 19.375)));
-        let out = run_in_place(d, r#"
+        d.dom.insert(
+            ws,
+            InstanceBuilder::new("UnionOperation")
+                .with_name("U")
+                .with_property("Size", Vector3::new(3.0, 4.0, 25.0))
+                .with_property("InitialSize", Vector3::new(3.0, 4.0, 19.375)),
+        );
+        let out = run_in_place(
+            d,
+            r#"
             print("MESH", tostring(workspace.U.MeshSize))
-        "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("MESH 3, 4, 19.375")), "{out:?}");
+        "#,
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("MESH 3, 4, 19.375")),
+            "{out:?}"
+        );
     }
 
     /// Vector2 and Vector3 take `lerp` as well as `Lerp` (Studio: 2, 3 and
@@ -19908,7 +22300,10 @@ mod tests {
             print("V3", tostring(Vector3.new(1, 2, 3):lerp(Vector3.new(3, 4, 5), 0.5)))
         "#);
         assert!(out.iter().any(|(_, s)| s.starts_with("V2 2, 3")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("V3 2, 3, 4")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("V3 2, 3, 4")),
+            "{out:?}"
+        );
     }
 
     /// Instances compare by identity, with no __eq in their metatable (as
@@ -19923,13 +22318,25 @@ mod tests {
             print("EQ", a == workspace:FindFirstChild("Folder"), rawequal(game.Workspace, workspace), a == b, a ~= b)
             print("FIND", table.find(list, a), table.find(list, game:GetService("Workspace")), table.find(list, Instance.new("Folder")))
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("EQ true true false true ")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("FIND 3 2 nil ")), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|(_, s)| s.starts_with("EQ true true false true ")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("FIND 3 2 nil ")),
+            "{out:?}"
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(Document::new_place(), RunMode::Run));
         rt.bind_globals().unwrap();
         let ws: mlua::AnyUserData = rt.lua.load("return workspace").eval().unwrap();
-        assert!(ws.metatable().unwrap().get::<Value>("__eq").unwrap().is_nil());
+        assert!(ws
+            .metatable()
+            .unwrap()
+            .get::<Value>("__eq")
+            .unwrap()
+            .is_nil());
     }
 
     /// Vector3 methods called as `v:M(...)` (dtmeta's namecall fast path)
@@ -19953,7 +22360,10 @@ mod tests {
             assert(not ok and not ok2, "Dot(5) fails")
             print("V3FAST ok")
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("V3FAST ok")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("V3FAST ok")),
+            "{out:?}"
+        );
     }
 
     /// Enum property reads hand out the one EnumItem per item (the same
@@ -19977,7 +22387,10 @@ mod tests {
             assert(p.Size == Vector3.new(3, 1, 5) and p.Anchored == true, "Size / Anchored stored")
             print("ENUMCF ok")
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("ENUMCF ok")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("ENUMCF ok")),
+            "{out:?}"
+        );
     }
 
     /// A class neither the reflection database nor the API dump lists (a
@@ -19987,13 +22400,24 @@ mod tests {
     fn an_unlisted_class_has_instance_members() {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        let odd = d.dom.insert(ws, InstanceBuilder::new("NoSuchClassInTheDump").with_name("Odd"));
-        d.dom.insert(odd, InstanceBuilder::new("Folder").with_name("Inner"));
-        let out = run_in_place(d, r#"
+        let odd = d.dom.insert(
+            ws,
+            InstanceBuilder::new("NoSuchClassInTheDump").with_name("Odd"),
+        );
+        d.dom
+            .insert(odd, InstanceBuilder::new("Folder").with_name("Inner"));
+        let out = run_in_place(
+            d,
+            r#"
             local odd = workspace:WaitForChild("Odd")
             print("unlisted", odd:IsA("BasePart"), odd:FindFirstChild("Inner") ~= nil, #odd:GetChildren(), odd:GetFullName())
-        "#);
-        assert!(out.iter().any(|(_, t)| t.starts_with("unlisted false true 1 Workspace.Odd")), "{out:?}");
+        "#,
+        );
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.starts_with("unlisted false true 1 Workspace.Odd")),
+            "{out:?}"
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
     }
 
@@ -20008,7 +22432,10 @@ mod tests {
             assert(f.IconTint == Color3.new(230/255, 1, 0), tostring(f.IconTint))
             print("tint passed")
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("tint passed")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("tint passed")),
+            "{out:?}"
+        );
     }
 
     /// Text cut mid-character by `string.sub` (a display name shortened to
@@ -20029,7 +22456,11 @@ mod tests {
             print("utf8", v.Value, v.Name, f:GetAttribute("a") == bad, f:FindFirstChild(bad) == v,
                 f:GetAttribute("b") == bytes, #f:GetAttribute("b"), typeof(f:GetAttribute("b")))
         "#);
-        assert!(out.iter().any(|(_, t)| t.starts_with("utf8 abcdef... abcdef... true true true 16 string")), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.starts_with("utf8 abcdef... abcdef... true true true 16 string")),
+            "{out:?}"
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
     }
 
@@ -20061,9 +22492,15 @@ mod tests {
         rt.bind_globals().unwrap();
         rt.lua.load(src).exec().unwrap();
         let out = rt.leave().output;
-        assert!(out.iter().any(|(_, t)| t.starts_with("fits true false")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("fits true false")),
+            "{out:?}"
+        );
         let out = run(src);
-        assert!(out.iter().any(|(_, t)| t.starts_with("fits false false")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("fits false false")),
+            "{out:?}"
+        );
     }
 
     /// The Developer Console's Script Profiler tab: ClientStart / ClientStop
@@ -20101,8 +22538,15 @@ mod tests {
         assert!(r.is_ok(), "{r:?}");
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(out.iter().any(|(_, t)| t.starts_with("tree 2 3 1 nil 4 nil nil")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("data true 2 0 true")), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.starts_with("tree 2 3 1 nil 4 nil nil")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("data true 2 0 true")),
+            "{out:?}"
+        );
     }
 
     /// Bytecode whose loader raises an error (a constant table keyed by a
@@ -20113,20 +22557,38 @@ mod tests {
     /// UTF-8 text).
     #[test]
     fn a_loader_error_fails_the_load_with_native_code_on() {
-        let mut bytes = crate::bytecode_cache::compiler().compile("--!native\nlocal t = {zz = {}} return t").unwrap();
+        let mut bytes = crate::bytecode_cache::compiler()
+            .compile("--!native\nlocal t = {zz = {}} return t")
+            .unwrap();
         // The table constant {zz}: LBC_CONSTANT_TABLE (5) or
         // LBC_CONSTANT_TABLE_WITH_CONSTANTS (8), one key, constant 0 ("zz"),
         // right after the "zz" string constant (3, string 1). Point its key
         // at the table's own slot (1), still nil while it is built.
-        let at = bytes.windows(5).position(|w| w[..2] == [3, 1] && (w[2] == 5 || w[2] == 8) && w[3..] == [1, 0]).expect("the {zz} constant");
+        let at = bytes
+            .windows(5)
+            .position(|w| w[..2] == [3, 1] && (w[2] == 5 || w[2] == 8) && w[3..] == [1, 0])
+            .expect("the {zz} constant");
         bytes[at + 4] = 1;
         let lua = Lua::new();
         lua.enable_jit(true);
-        let err = lua.load(&bytes[..]).set_mode(mlua::chunk::ChunkMode::Binary).set_name("=T").into_function().unwrap_err();
+        let err = lua
+            .load(&bytes[..])
+            .set_mode(mlua::chunk::ChunkMode::Binary)
+            .set_name("=T")
+            .into_function()
+            .unwrap_err();
         assert!(err.to_string().contains("T: table index is nil"), "{err}");
         // The stack is as it was: a good chunk loads and runs after.
-        let good = crate::bytecode_cache::compiler().compile("--!native\nreturn 1 + 2").unwrap();
-        assert_eq!(lua.load(&good[..]).set_mode(mlua::chunk::ChunkMode::Binary).eval::<i32>().unwrap(), 3);
+        let good = crate::bytecode_cache::compiler()
+            .compile("--!native\nreturn 1 + 2")
+            .unwrap();
+        assert_eq!(
+            lua.load(&good[..])
+                .set_mode(mlua::chunk::ChunkMode::Binary)
+                .eval::<i32>()
+                .unwrap(),
+            3
+        );
     }
 
     /// Damaged bytecode fails to load instead of crashing the process. A
@@ -20147,7 +22609,12 @@ mod tests {
         let good = crate::bytecode_cache::compiler().compile(source).unwrap();
         let lua = Lua::new();
         lua.enable_jit(false);
-        let load = |b: &[u8]| lua.load(b).set_mode(mlua::chunk::ChunkMode::Binary).set_name("=T").into_function();
+        let load = |b: &[u8]| {
+            lua.load(b)
+                .set_mode(mlua::chunk::ChunkMode::Binary)
+                .set_name("=T")
+                .into_function()
+        };
         let lossy = String::from_utf8_lossy(&good).into_owned().into_bytes();
         assert_ne!(lossy, good, "the chunk has non-UTF-8 bytes");
         let err = load(&lossy).unwrap_err().to_string();
@@ -20176,9 +22643,10 @@ mod tests {
         let api = rustudio_core::api::get().expect("bundled api-dump.json");
         let db = doc::db();
         let in_db = |class: &str, prop: &str| {
-            db.classes
-                .get(class)
-                .is_some_and(|c| db.superclasses_iter(c).any(|cls| cls.properties.contains_key(prop)))
+            db.classes.get(class).is_some_and(|c| {
+                db.superclasses_iter(c)
+                    .any(|cls| cls.properties.contains_key(prop))
+            })
         };
 
         // Find a writable, creatable dump-only Enum property with >= 2 enum items.
@@ -20195,7 +22663,10 @@ mod tests {
             }
             for prop_name in &class.order {
                 let m = &class.members[prop_name];
-                if m.kind != rustudio_core::api::Kind::Property || m.read_only || m.security != "None" {
+                if m.kind != rustudio_core::api::Kind::Property
+                    || m.read_only
+                    || m.security != "None"
+                {
                     continue;
                 }
                 if in_db(class_name, prop_name) {
@@ -20204,8 +22675,17 @@ mod tests {
                 if let Some((cat, ty)) = m.value_type.as_ref() {
                     if enum_case.is_none() && cat == "Enum" {
                         if let Some(items) = api.enums.get(ty) {
-                            if let Some((item_name, _)) = items.iter().find(|(_, v)| *v != 0).or_else(|| items.first()) {
-                                enum_case = Some((class_name.clone(), prop_name.clone(), ty.clone(), item_name.clone()));
+                            if let Some((item_name, _)) = items
+                                .iter()
+                                .find(|(_, v)| *v != 0)
+                                .or_else(|| items.first())
+                            {
+                                enum_case = Some((
+                                    class_name.clone(),
+                                    prop_name.clone(),
+                                    ty.clone(),
+                                    item_name.clone(),
+                                ));
                             }
                         }
                     }
@@ -20225,8 +22705,11 @@ mod tests {
             }
         }
 
-        let (e_cls, e_prop, e_ty, e_item) = enum_case.expect("expected at least one dump-only enum property");
-        assert!(matches!(prop_desc(&e_cls, &e_prop), Some((_, DataType::Enum(t), false)) if t == e_ty));
+        let (e_cls, e_prop, e_ty, e_item) =
+            enum_case.expect("expected at least one dump-only enum property");
+        assert!(
+            matches!(prop_desc(&e_cls, &e_prop), Some((_, DataType::Enum(t), false)) if t == e_ty)
+        );
         let out = run(&format!(
             r#"
             local inst = Instance.new("{e_cls}")
@@ -20237,12 +22720,24 @@ mod tests {
             print("enum-ok:" .. tostring(not ok))
             "#
         ));
-        let text = out.iter().map(|(_, s)| s.as_str()).collect::<Vec<_>>().join("\n");
+        let text = out
+            .iter()
+            .map(|(_, s)| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(text.contains("enum-ok:true"), "{e_cls}.{e_prop}: {text}");
 
-        let (p_cls, p_prop, p_ty) = prim_case.expect("expected at least one dump-only primitive property");
-        assert!(matches!(prop_desc(&p_cls, &p_prop), Some((_, DataType::Value(_), false))));
-        let good_val = if matches!(p_ty.as_str(), "int" | "int64") { "7" } else { "0.5" };
+        let (p_cls, p_prop, p_ty) =
+            prim_case.expect("expected at least one dump-only primitive property");
+        assert!(matches!(
+            prop_desc(&p_cls, &p_prop),
+            Some((_, DataType::Value(_), false))
+        ));
+        let good_val = if matches!(p_ty.as_str(), "int" | "int64") {
+            "7"
+        } else {
+            "0.5"
+        };
         // (text that is no number writes 0, as in Roblox: REE
         // tools/parity/expected/coercion.txt "five" -> 0)
         let out = run(&format!(
@@ -20254,7 +22749,11 @@ mod tests {
             print("prim-ok:" .. tostring(ok and inst.{p_prop} == 0))
             "#
         ));
-        let text = out.iter().map(|(_, s)| s.as_str()).collect::<Vec<_>>().join("\n");
+        let text = out
+            .iter()
+            .map(|(_, s)| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(text.contains("prim-ok:true"), "{p_cls}.{p_prop}: {text}");
     }
 
@@ -20262,7 +22761,10 @@ mod tests {
     fn camera_zoom_limits_clamp_the_property_being_set() {
         let mut doc = Document::new_place();
         let players = doc.find_child(doc.dom.root_ref(), "Players").unwrap();
-        doc.dom.insert(players, InstanceBuilder::new("Player").with_name("TestPlayer"));
+        doc.dom.insert(
+            players,
+            InstanceBuilder::new("Player").with_name("TestPlayer"),
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(doc, RunMode::Run));
         rt.bind_globals().unwrap();
@@ -20291,7 +22793,9 @@ mod tests {
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             local CAS = game:GetService("ContextActionService")
             local once = true
             local function f(_, state)
@@ -20305,7 +22809,10 @@ mod tests {
             CAS:UnbindAction("A")
             assert(next(CAS:GetBoundActionInfo("A")) == nil, "GetBoundActionInfo")
             assert(CAS:GetAllBoundActionInfo().A == nil, "GetAllBoundActionInfo still lists A")
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
     }
 
     /// A Bool action released because it moved to another InputContext reads
@@ -20319,7 +22826,9 @@ mod tests {
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             local ctx1 = Instance.new("InputContext", workspace)
             local ctx2 = Instance.new("InputContext", workspace)
             local a = Instance.new("InputAction")
@@ -20328,17 +22837,28 @@ mod tests {
             a.Parent = ctx1
             _G.a, _G.ctx2, _G.log = a, ctx2, {}
             a.Released:Connect(function() table.insert(_G.log, "Released") end)
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
-        rt.lua.load("_G.a:Fire(true) _G.a.Parent = _G.ctx2").exec().unwrap();
+        rt.lua
+            .load("_G.a:Fire(true) _G.a.Parent = _G.ctx2")
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             assert(_G.a:GetState() == false, "the move released it")
             _G.log = {}
             __rs_input_event("Begin", "Keyboard", "Space", 0, 0, 0, 0, 0, false)
             assert(_G.a:GetState() == true, "Space held")
             Instance.new("Part", workspace)
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
         rt.lua.load(r#"
             assert(_G.a:GetState() == true and #_G.log == 0, `after a tree change: {_G.a:GetState()} {table.concat(_G.log, ",")}`)
@@ -20353,11 +22873,17 @@ mod tests {
         rt.enter(World::new(Document::new_place(), RunMode::Run));
         rt.bind_globals().unwrap();
         let got: String = security::with_main_identity(&rt.lua, security::GAME, || {
-            rt.lua.load(r#"
+            rt.lua
+                .load(
+                    r#"
                 local f, m = Instance.new("Folder"), Instance.new("Model")
                 return typeof(f.Capabilities) .. " " .. typeof(m.Capabilities)
-            "#).set_name("=Workspace.Script").eval()
-        }).unwrap();
+            "#,
+                )
+                .set_name("=Workspace.Script")
+                .eval()
+        })
+        .unwrap();
         assert_eq!(got, "SecurityCapabilities SecurityCapabilities");
     }
 
@@ -20370,24 +22896,38 @@ mod tests {
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             local ctx = Instance.new("InputContext", workspace)
             ctx.Name = "Ctx"
             local throttle = Instance.new("InputAction", ctx)
             throttle.Name = "Throttle"
             throttle.Type = Enum.InputActionType.Direction1D
             Instance.new("InputBinding", throttle).Up = Enum.KeyCode.W
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
-        rt.lua.load(r#"__rs_input_event("Begin", "Keyboard", "W", 0, 0, 0, 0, 0, false)"#).exec().unwrap();
-        rt.lua.load("assert(workspace.Ctx.Throttle:GetState() == 1)").exec().unwrap();
+        rt.lua
+            .load(r#"__rs_input_event("Begin", "Keyboard", "W", 0, 0, 0, 0, 0, false)"#)
+            .exec()
+            .unwrap();
+        rt.lua
+            .load("assert(workspace.Ctx.Throttle:GetState() == 1)")
+            .exec()
+            .unwrap();
         rt.lua.gc_collect().unwrap();
         rt.lua.gc_collect().unwrap();
         rt.lua.load(r#"assert(workspace.Ctx.Throttle:GetState() == 1, "after a collection: " .. tostring(workspace.Ctx.Throttle:GetState()))"#)
             .exec()
             .unwrap();
         // A destroyed action's state goes.
-        rt.lua.load("workspace.Ctx.Throttle:Destroy()").exec().unwrap();
+        rt.lua
+            .load("workspace.Ctx.Throttle:Destroy()")
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
     }
 
@@ -20422,7 +22962,11 @@ mod tests {
         for _ in 0..10 {
             rt.step(1.0 / 60.0);
         }
-        let out: String = rt.lua.load("return table.concat(_G.out, ',')").eval().unwrap();
+        let out: String = rt
+            .lua
+            .load("return table.concat(_G.out, ',')")
+            .eval()
+            .unwrap();
         assert_eq!(out, "late");
     }
 
@@ -20433,7 +22977,9 @@ mod tests {
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             local ctx = Instance.new("InputContext", workspace)
             ctx.Name = "TestInputContext"
             local move = Instance.new("InputAction", ctx)
@@ -20450,9 +22996,14 @@ mod tests {
             jump.Name = "Jump"
             local button = Instance.new("InputBinding", jump)
             button.KeyCode = Enum.KeyCode.ButtonA
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             local move = workspace.TestInputContext.Move
             local jump = workspace.TestInputContext.Jump
             local presses, releases = 0, 0
@@ -20478,10 +23029,16 @@ mod tests {
             input("End", "Gamepad2", "ButtonA")
             assert(not jump:GetState())
             task.defer(function() assert(presses == 1 and releases == 1) end)
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -20528,7 +23085,10 @@ mod tests {
         "#).exec().unwrap();
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -20575,26 +23135,41 @@ mod tests {
             end
         "#).exec().unwrap();
         rt.step(1.0 / 60.0);
-        let button = |name: &str| rt.lua.load(format!("return workspace.TestGui.{name}")).eval::<Value>().unwrap();
-        let ui = |name: &str, down: bool| domains::gui_input::ui_button(&rt.lua, button(name), down);
+        let button = |name: &str| {
+            rt.lua
+                .load(format!("return workspace.TestGui.{name}"))
+                .eval::<Value>()
+                .unwrap()
+        };
+        let ui =
+            |name: &str, down: bool| domains::gui_input::ui_button(&rt.lua, button(name), down);
         let check = |src: &str| rt.lua.load(format!("assert({src})")).exec().unwrap();
 
         ui("Text", true);
-        check(r#"state("Open") and not state("Fire") and not state("Off") and not state("Shut") and not state("Jump")"#);
+        check(
+            r#"state("Open") and not state("Fire") and not state("Off") and not state("Shut") and not state("Jump")"#,
+        );
         // The key bound with it neither presses nor lets go again.
-        check(r#"(function() input("Begin", "Keyboard", "E") input("End", "Keyboard", "E") return state("Open") end)()"#);
+        check(
+            r#"(function() input("Begin", "Keyboard", "E") input("End", "Keyboard", "E") return state("Open") end)()"#,
+        );
         ui("Text", false);
         check(r#"not state("Open")"#);
         // Held while the mouse is down; let go with no MouseButton1Up (the
         // button was hidden) when the left button comes up.
         ui("Image", true);
         check(r#"state("Fire") and not state("Open")"#);
-        check(r#"(function() input("End", "MouseButton1", "Unknown") return not state("Fire") end)()"#);
+        check(
+            r#"(function() input("End", "MouseButton1", "Unknown") return not state("Fire") end)()"#,
+        );
         ui("Image", false);
         // A button destroyed mid-press lets its action go.
         ui("Image", true);
         check(r#"state("Fire")"#);
-        rt.lua.load("workspace.TestGui.Image:Destroy()").exec().unwrap();
+        rt.lua
+            .load("workspace.TestGui.Image:Destroy()")
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
         check(r#"not workspace.TestInputContext.Fire:GetState()"#);
         rt.step(1.0 / 60.0);
@@ -20602,7 +23177,10 @@ mod tests {
         check(r#"counts.Fire[1] == 2 and counts.Fire[2] == 2"#);
         check(r#"counts.Off[1] == 0 and counts.Shut[1] == 0 and counts.Jump[1] == 0"#);
         let out = rt.leave().output;
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -20614,7 +23192,9 @@ mod tests {
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             local rs = game:GetService("RunService")
             local current
             local function tween(to)
@@ -20630,17 +23210,32 @@ mod tests {
             tween(104)
             first = current
             tween(49)
-        "#).exec().unwrap();
-        let rs = { let w = world(&rt.lua).unwrap(); w.d().find_child(w.d().dom.root_ref(), "RunService").unwrap() };
+        "#,
+            )
+            .exec()
+            .unwrap();
+        let rs = {
+            let w = world(&rt.lua).unwrap();
+            w.d()
+                .find_child(w.d().dom.root_ref(), "RunService")
+                .unwrap()
+        };
         for _ in 0..5 {
             rt.fire(rs, "RenderStepped", vec![Value::Number(1.0 / 60.0)]);
             let v: f64 = rt.lua.load("return value").eval().unwrap();
             assert_eq!(v, 49.0, "the cancelled tween wrote");
         }
-        let status: String = rt.lua.load("return coroutine.status(first)").eval().unwrap();
+        let status: String = rt
+            .lua
+            .load("return coroutine.status(first)")
+            .eval()
+            .unwrap();
         assert_eq!(status, "dead");
         let out = rt.leave().output;
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -20655,11 +23250,19 @@ mod tests {
             game:GetService("RunService").RenderStepped:Connect(function() seen = true end)
             task.spawn(function() task.wait(); assert(seen, "render callback ran after task.wait") end)
         "#).exec().unwrap();
-        let rs = { let w = world(&rt.lua).unwrap(); w.d().find_child(w.d().dom.root_ref(), "RunService").unwrap() };
+        let rs = {
+            let w = world(&rt.lua).unwrap();
+            w.d()
+                .find_child(w.d().dom.root_ref(), "RunService")
+                .unwrap()
+        };
         rt.fire(rs, "RenderStepped", vec![Value::Number(1.0 / 60.0)]);
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -20667,7 +23270,9 @@ mod tests {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(Document::new_place(), RunMode::Run));
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             result = {}
             local function mark(name)
                 table.insert(result, name)
@@ -20685,8 +23290,16 @@ mod tests {
                 wait()
                 mark("wait")
             end)
-        "#).exec().unwrap();
-        let state = || rt.lua.load("return table.concat(result, ',')").eval::<String>().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
+        let state = || {
+            rt.lua
+                .load("return table.concat(result, ',')")
+                .eval::<String>()
+                .unwrap()
+        };
         rt.step(1.0 / 60.0);
         assert_eq!(state(), "task");
         rt.step(1.0 / 60.0);
@@ -20727,8 +23340,15 @@ mod tests {
                 Variant::Enum(rbx_dom_weak::types::Enum::from_u32(signal_behavior)),
             );
             let out = run_in_place(d, &format!("local immediate = {immediate}\n{probe}"));
-            assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
-            assert!(out.iter().any(|(_, msg)| msg.starts_with("sound request checked")), "{out:?}");
+            assert!(
+                out.iter().all(|(level, _)| *level != Level::Error),
+                "{out:?}"
+            );
+            assert!(
+                out.iter()
+                    .any(|(_, msg)| msg.starts_with("sound request checked")),
+                "{out:?}"
+            );
         }
     }
 
@@ -20770,23 +23390,41 @@ mod tests {
                 return box
             "#).eval::<Value>().unwrap()).unwrap();
             rt.dispatch();
-            crate::gui::share().tb_script_sel.retain(|(box_ref, ..)| *box_ref != r);
+            crate::gui::share()
+                .tb_script_sel
+                .retain(|(box_ref, ..)| *box_ref != r);
 
             domains::gui_input::apply_textbox_edit(&rt.lua, r, Some("a".into()), Some(2), None);
             rt.dispatch();
-            rt.lua.load(r#"
+            rt.lua
+                .load(
+                    r#"
                 assert(table.concat(events, ",") == "CursorPosition:a:2:-1,Text:a:2:-1")
-            "#).exec().unwrap();
-            assert!(!crate::gui::share().tb_script_sel.iter().any(|(box_ref, ..)| *box_ref == r));
+            "#,
+                )
+                .exec()
+                .unwrap();
+            assert!(!crate::gui::share()
+                .tb_script_sel
+                .iter()
+                .any(|(box_ref, ..)| *box_ref == r));
 
-            rt.lua.load(r#"
+            rt.lua
+                .load(
+                    r#"
                 box:GetPropertyChangedSignal("Text"):Connect(function()
                     box.CursorPosition = 1
                 end)
-            "#).exec().unwrap();
+            "#,
+                )
+                .exec()
+                .unwrap();
             domains::gui_input::apply_textbox_edit(&rt.lua, r, Some("ab".into()), Some(3), None);
             rt.dispatch();
-            rt.lua.load("assert(box.Text == 'ab' and box.CursorPosition == 1)").exec().unwrap();
+            rt.lua
+                .load("assert(box.Text == 'ab' and box.CursorPosition == 1)")
+                .exec()
+                .unwrap();
             let mut gui = crate::gui::share();
             assert!(gui.tb_script_sel.contains(&(r, Some(1), None)));
             gui.focus = None;
@@ -20804,13 +23442,15 @@ mod tests {
         rt.bind_globals().unwrap();
         let exec = |source| rt.lua.load(source).exec().unwrap();
         let journal_end = || world(&rt.lua).unwrap().d().journal_end();
-        exec(r#"
+        exec(
+            r#"
             light = Instance.new("PointLight", workspace)
             changes = 0
             light.Changed:Connect(function(name)
                 if name == "Brightness" then changes += 1 end
             end)
-        "#);
+        "#,
+        );
         let before = journal_end();
         exec("light.Brightness = light.Brightness");
         rt.dispatch();
@@ -20844,7 +23484,10 @@ mod tests {
             assert(child:IsA("BasePart") and not other:IsA("BasePart"))
             assert(not child:IsA("a class that doesn't exist"))
         "#);
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     /// A WaitForChild ends when the child comes in, but its thread resumes
@@ -20894,8 +23537,14 @@ mod tests {
         assert!(has("order Knife,Gun "), "{out:?}");
         assert!(has("timeout nil "), "{out:?}");
         assert!(has("renamed Renamed "), "{out:?}");
-        assert!(has("zero illegal argument #2 (timeOut must be greater than 0) "), "{out:?}");
-        assert!(has("nan illegal argument #2 (timeOut must be greater than 0) "), "{out:?}");
+        assert!(
+            has("zero illegal argument #2 (timeOut must be greater than 0) "),
+            "{out:?}"
+        );
+        assert!(
+            has("nan illegal argument #2 (timeOut must be greater than 0) "),
+            "{out:?}"
+        );
     }
 
     /// The last handler leaving an instance stops it being listened to
@@ -20924,7 +23573,11 @@ mod tests {
             .unwrap();
         let r = opt_inst(&p).unwrap();
         assert!(world(&rt.lua).unwrap().listening.contains(&r));
-        rt.lua.load(r#"local _, b = _G.keep() b:Disconnect()"#).set_environment(env).exec().unwrap();
+        rt.lua
+            .load(r#"local _, b = _G.keep() b:Disconnect()"#)
+            .set_environment(env)
+            .exec()
+            .unwrap();
         assert!(!world(&rt.lua).unwrap().listening.contains(&r));
         rt.leave();
     }
@@ -20986,7 +23639,10 @@ mod tests {
         "#);
         let has = |want: &str| out.iter().any(|(_, s)| s.starts_with(want));
         assert!(has("kept 3 true true dead dead"), "{out:?}");
-        assert!(has("order plain,keep,plain,plain,keep,keep,plain,plain,resumed,yield"), "{out:?}");
+        assert!(
+            has("order plain,keep,plain,plain,keep,keep,plain,plain,resumed,yield"),
+            "{out:?}"
+        );
         assert!(out.iter().any(|(_, s)| s.contains("boom")), "{out:?}");
         assert!(has("main true"), "{out:?}");
     }
@@ -20997,7 +23653,9 @@ mod tests {
     #[test]
     fn wait_for_child_ticks_natively() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("T").with_property(
@@ -21027,10 +23685,18 @@ mod tests {
             (s.child_waits.len(), s.child_wait_timer_count())
         };
         let out = rt.leave().output;
-        let warned = out.iter().filter(|(_, s)| s.starts_with("Infinite yield possible on 'Workspace:WaitForChild(\"Never\")'")).count();
+        let warned = out
+            .iter()
+            .filter(|(_, s)| {
+                s.starts_with("Infinite yield possible on 'Workspace:WaitForChild(\"Never\")'")
+            })
+            .count();
         assert_eq!(warned, 1, "{out:?}");
         assert!(!out.iter().any(|(_, s)| s.contains("\"Gone\"")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("got Later")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("got Later")),
+            "{out:?}"
+        );
         assert_eq!((waits, ticks), (1, 1), "only the endless wait still ticks");
     }
 
@@ -21048,7 +23714,10 @@ mod tests {
             light:SetAttribute("BaseBrightness", nil)
             assert(light:GetAttribute("BaseBrightness") == nil)
         "#);
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -21073,7 +23742,10 @@ mod tests {
             assert(styled:GetStyled('TextSize') == 200 and styled.TextSize ~= 200)
             print('clamps applied')
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("clamps applied")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("clamps applied")),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -21112,7 +23784,10 @@ mod tests {
             assert(fires == 2 and frame:GetStyled('Rotation') == 10)
             print('modifier scope')
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("modifier scope")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("modifier scope")),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -21136,7 +23811,10 @@ mod tests {
             assert(folder:GetStyled('ExplorerIconContent') == folder.ExplorerIconContent)
             print('style applied')
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("style applied")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("style applied")),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -21160,7 +23838,10 @@ mod tests {
             end
             print('checked lookup')
         "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("checked lookup")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("checked lookup")),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -21171,9 +23852,18 @@ mod tests {
             n:GetPropertyChangedSignal("Value"):Connect(function(...) assert(select("#", ...) == 0); print("property") end)
             n.Value = .25
         "##);
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("value 0.75 ")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("property ")), "{out:?}");
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("value 0.75 ")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("property ")),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -21230,7 +23920,10 @@ mod tests {
             print(\"D\", k3.PrimaryPart)\n");
         let text: Vec<&str> = out.iter().map(|(_, s)| s.as_str()).collect();
         assert!(text[0].starts_with("A nil 0, 900, 0"), "{text:?}");
-        assert!(text[1].starts_with("B 10, 400, 300 10, 400, 360"), "{text:?}");
+        assert!(
+            text[1].starts_with("B 10, 400, 300 10, 400, 360"),
+            "{text:?}"
+        );
         assert!(text[2].starts_with("C nil 0, 900, 0"), "{text:?}");
         assert!(text[3].starts_with("D nil"), "{text:?}");
     }
@@ -21260,7 +23953,8 @@ mod tests {
             print("legacy primary part frame")
         "#);
         assert!(
-            out.iter().any(|(level, line)| *level == Level::Info && line.starts_with("legacy primary part frame")),
+            out.iter().any(|(level, line)| *level == Level::Info
+                && line.starts_with("legacy primary part frame")),
             "{out:?}"
         );
     }
@@ -21320,7 +24014,9 @@ mod tests {
             print("model part lists ok")
         "#);
         assert!(
-            out.iter().any(|(level, line)| *level == Level::Info && line.starts_with("model part lists ok")),
+            out.iter()
+                .any(|(level, line)| *level == Level::Info
+                    && line.starts_with("model part lists ok")),
             "{out:?}"
         );
     }
@@ -21331,7 +24027,9 @@ mod tests {
         let out = run("local function inner()\n\terror(\"deep\")\nend\nlocal function outer()\n\tinner()\nend\nouter()\n");
         let combined = out
             .iter()
-            .find_map(|(lvl, s)| (*lvl == Level::Error && s.contains("Stack Begin")).then_some(s.as_str()))
+            .find_map(|(lvl, s)| {
+                (*lvl == Level::Error && s.contains("Stack Begin")).then_some(s.as_str())
+            })
             .expect("stack");
         let lines: Vec<&str> = combined.lines().collect();
         assert_eq!(
@@ -21426,17 +24124,34 @@ mod tests {
             shown = tostring(f:GetAttributeChangedSignal("sigkey_kept"))
         "#).exec().unwrap();
         rt.dispatch();
-        let mut log: Vec<String> = rt.lua.load("return {table.unpack(log, 51)}").eval().unwrap();
+        let mut log: Vec<String> = rt
+            .lua
+            .load("return {table.unpack(log, 51)}")
+            .eval()
+            .unwrap();
         log.sort();
         assert_eq!(log, ["kept", "sigkey_kept", "sigkey_waited", "waited"]);
         let shown: String = rt.lua.load("return shown").eval().unwrap();
         assert_eq!(shown, "Signal sigkey_keptAttributeChanged");
         let interned: Vec<String> = (1..=50)
-            .flat_map(|i| [format!("AttributeChanged:sigkey_fired_{i}"), format!("AttributeChanged:sigkey_conn_{i}")])
-            .chain(["AttributeChanged:sigkey_kept".into(), "AttributeChanged:sigkey_waited".into()])
+            .flat_map(|i| {
+                [
+                    format!("AttributeChanged:sigkey_fired_{i}"),
+                    format!("AttributeChanged:sigkey_conn_{i}"),
+                ]
+            })
+            .chain([
+                "AttributeChanged:sigkey_kept".into(),
+                "AttributeChanged:sigkey_waited".into(),
+            ])
             .filter(|k| rbx_dom_weak::Ustr::from_existing(k).is_some())
             .collect();
-        assert!(interned.is_empty(), "{} keys interned for good, e.g. {:?}", interned.len(), interned.first());
+        assert!(
+            interned.is_empty(),
+            "{} keys interned for good, e.g. {:?}",
+            interned.len(),
+            interned.first()
+        );
     }
 
     /// The slots script-named signals are keyed by go back for reuse once
@@ -21483,29 +24198,65 @@ mod tests {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(Document::new_place(), RunMode::Run));
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             f = Instance.new("Folder")
             f.Parent = workspace
             hits = {}
             stale = f:GetAttributeChangedSignal("stale"):Connect(function() hits.stale = true end)
             stale:Disconnect()
-        "#).exec().unwrap();
-        let slot = rt.world_mut().unwrap().dyn_sigs.get("AttributeChanged:stale").unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
+        let slot = rt
+            .world_mut()
+            .unwrap()
+            .dyn_sigs
+            .get("AttributeChanged:stale")
+            .unwrap();
         rt.lua.gc_collect().unwrap();
         sweep_dyn_sig_names(&rt.lua);
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             f:GetAttributeChangedSignal("fresh"):Connect(function() hits.fresh = true end)
-        "#).exec().unwrap();
-        assert_eq!(rt.world_mut().unwrap().dyn_sigs.get("AttributeChanged:fresh"), Some(slot));
-        assert_eq!(rt.world_mut().unwrap().dyn_sigs.get("AttributeChanged:stale"), None);
-        rt.lua.load(r#"
+        "#,
+            )
+            .exec()
+            .unwrap();
+        assert_eq!(
+            rt.world_mut()
+                .unwrap()
+                .dyn_sigs
+                .get("AttributeChanged:fresh"),
+            Some(slot)
+        );
+        assert_eq!(
+            rt.world_mut()
+                .unwrap()
+                .dyn_sigs
+                .get("AttributeChanged:stale"),
+            None
+        );
+        rt.lua
+            .load(
+                r#"
             assert(not stale.Connected, "the old connection reads connected")
             stale:Disconnect()
             f:SetAttribute("stale", 1)
             f:SetAttribute("fresh", 1)
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.dispatch();
-        let hits: (bool, bool) = rt.lua.load("return hits.stale == true, hits.fresh == true").eval().unwrap();
+        let hits: (bool, bool) = rt
+            .lua
+            .load("return hits.stale == true, hits.fresh == true")
+            .eval()
+            .unwrap();
         assert_eq!(hits, (false, true));
     }
 
@@ -21516,7 +24267,9 @@ mod tests {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(Document::new_place(), RunMode::Run));
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             f = Instance.new("Folder")
             f.Parent = workspace
             f.Changed:Once(function() end)
@@ -21524,12 +24277,18 @@ mod tests {
             local a = f:GetAttributeChangedSignal("a"):Once(function() end)
             f:SetAttribute("b", 1)
             a:Disconnect()
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.dispatch();
         let f = opt_inst(&rt.lua.load("return f").eval::<Value>().unwrap()).unwrap();
         let w = rt.world_mut().unwrap();
         assert!(!w.has_once.iter().any(|k| k.0 == f), "has_once kept {f:?}");
-        assert!(!w.once_fired.keys().any(|k| k.0 == f), "once_fired kept {f:?}");
+        assert!(
+            !w.once_fired.keys().any(|k| k.0 == f),
+            "once_fired kept {f:?}"
+        );
     }
 
     /// The `:Once` bookkeeping (`World::has_once`, `once_fired`) goes with
@@ -21543,9 +24302,15 @@ mod tests {
         w.signal_mode = signal_timing::SignalMode::Deferred;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        let sizes = || rt.world_mut().map(|w| (w.has_once.len(), w.once_fired.len())).unwrap();
+        let sizes = || {
+            rt.world_mut()
+                .map(|w| (w.has_once.len(), w.once_fired.len()))
+                .unwrap()
+        };
         let before = sizes();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             for i = 1, 200 do
                 local p = Instance.new("Part")
                 p.Parent = workspace
@@ -21553,9 +24318,16 @@ mod tests {
                 p.Name = "x" .. i
                 p:Destroy()
             end
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.dispatch();
-        assert_eq!(sizes(), (before.0 + 200, before.1 + 200), "the parts took :Once connections and fired");
+        assert_eq!(
+            sizes(),
+            (before.0 + 200, before.1 + 200),
+            "the parts took :Once connections and fired"
+        );
         // Unbudgeted passes until one ends without a cut: no wall clock.
         rt.lua.gc_collect().unwrap();
         rt.lua.gc_collect().unwrap();
@@ -21568,7 +24340,10 @@ mod tests {
             }
             assert!(passes < 10_000, "the passes never finish");
         }
-        assert!(rt.world_mut().is_some_and(|w| w.orphans.is_empty()), "the destroyed parts were freed");
+        assert!(
+            rt.world_mut().is_some_and(|w| w.orphans.is_empty()),
+            "the destroyed parts were freed"
+        );
         assert_eq!(sizes(), before);
     }
 }
@@ -21587,9 +24362,12 @@ mod legacy_tests {
         let root = d.dom.root_ref();
         let players = match d.find_child(root, "Players") {
             Some(p) => p,
-            None => d.dom.insert(root, InstanceBuilder::new("Players").with_name("Players")),
+            None => d
+                .dom
+                .insert(root, InstanceBuilder::new("Players").with_name("Players")),
         };
-        d.dom.insert(players, InstanceBuilder::new("Player").with_name("Player"));
+        d.dom
+            .insert(players, InstanceBuilder::new("Player").with_name("Player"));
         run_in(d, src)
     }
 
@@ -21622,7 +24400,8 @@ mod legacy_tests {
 
     #[test]
     fn cloning_omits_players_and_path_subtrees() {
-        let out = run_with_player(r#"
+        let out = run_with_player(
+            r#"
             local player = game:GetService('Players'):GetPlayers()[1]
             player.Archivable = true
             assert(player:Clone() == nil)
@@ -21636,8 +24415,13 @@ mod legacy_tests {
             assert(route:Clone() == nil and #copy:GetDescendants() == 1 and copy.Keep.Parent == copy)
             assert(route.Parent == folder and #route:GetChildren() == 1)
             print('runtime objects omitted')
-        "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("runtime objects omitted")), "{out:?}");
+        "#,
+        );
+        assert!(
+            out.iter()
+                .any(|(_, s)| s.starts_with("runtime objects omitted")),
+            "{out:?}"
+        );
     }
 
     /// Round 12's members, against Roblox's documented results.
@@ -21677,10 +24461,19 @@ mod legacy_tests {
         assert!(has("job true 0"), "{text:?}");
         assert!(has("archivable 1"), "{text:?}");
         // Studio's own messages: max radius 256 = ShapecastMaxSize 512 / 2.
-        let lim = |s: &str| text.iter().any(|t| t.starts_with("limits") && t.contains(s));
+        let lim = |s: &str| {
+            text.iter()
+                .any(|t| t.starts_with("limits") && t.contains(s))
+        };
         assert!(lim("The maximum radius is 256.000000."), "{text:?}");
-        assert!(lim("Attempt to shapecast with distance 2000.000000. The maximum distance is 1024."), "{text:?}");
-        assert!(lim("Invalid Radius. Must be greater than or equal to 0, got -1.000000."), "{text:?}");
+        assert!(
+            lim("Attempt to shapecast with distance 2000.000000. The maximum distance is 1024."),
+            "{text:?}"
+        );
+        assert!(
+            lim("Invalid Radius. Must be greater than or equal to 0, got -1.000000."),
+            "{text:?}"
+        );
     }
 
     #[test]
@@ -21752,7 +24545,10 @@ mod legacy_tests {
             s.Name = \"source\"\n\
             s.Parent = m\n\
             print(m.source == s)\n");
-        let text: Vec<String> = out.iter().map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()).collect();
+        let text: Vec<String> = out
+            .iter()
+            .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string())
+            .collect();
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(text, ["true 18", "true"], "{out:?}");
     }
@@ -21795,17 +24591,24 @@ mod legacy_tests {
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
         let text: Vec<&str> = out.iter().map(|(_, t)| t.as_str()).collect();
-        assert!(text.iter().any(|t| t.starts_with("req sib sib+b true true")), "{text:?}");
         assert!(
-            text.iter().any(|t| t.starts_with("missing") && t.contains("could not resolve child component \"Missing\"")),
+            text.iter()
+                .any(|t| t.starts_with("req sib sib+b true true")),
             "{text:?}"
         );
         assert!(
-            text.iter().any(|t| t.starts_with("noret") && t.contains("did not return exactly one value")),
+            text.iter().any(|t| t.starts_with("missing")
+                && t.contains("could not resolve child component \"Missing\"")),
             "{text:?}"
         );
         assert!(
-            text.iter().any(|t| t.starts_with("prefix") && t.contains("must start with a valid prefix")),
+            text.iter()
+                .any(|t| t.starts_with("noret") && t.contains("did not return exactly one value")),
+            "{text:?}"
+        );
+        assert!(
+            text.iter()
+                .any(|t| t.starts_with("prefix") && t.contains("must start with a valid prefix")),
             "{text:?}"
         );
     }
@@ -21820,18 +24623,25 @@ mod legacy_tests {
         let root = d.dom.root_ref();
         let cg = match d.find_child(root, "CoreGui") {
             Some(c) => c,
-            None => d.dom.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")),
+            None => d
+                .dom
+                .insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")),
         };
         d.dom.insert(
             cg,
-            InstanceBuilder::new("ModuleScript").with_name("Probe").with_property("Source", "return 'leaked'".to_string()),
+            InstanceBuilder::new("ModuleScript")
+                .with_name("Probe")
+                .with_property("Source", "return 'leaked'".to_string()),
         );
         let sss = d.find_child(root, "ServerScriptService").unwrap();
         d.dom.insert(
             sss,
             InstanceBuilder::new("ModuleScript")
                 .with_name(".config")
-                .with_property("Source", "return { luau = { aliases = { core = '@game/CoreGui' } } }".to_string()),
+                .with_property(
+                    "Source",
+                    "return { luau = { aliases = { core = '@game/CoreGui' } } }".to_string(),
+                ),
         );
         let out = run_in(
             d,
@@ -21850,13 +24660,21 @@ mod legacy_tests {
         assert!(doc::is_service("PlatformLibraries"));
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let pl = d.dom.insert(root, InstanceBuilder::new("PlatformLibraries").with_name("PlatformLibraries"));
-        let rbx = d.dom.insert(pl, InstanceBuilder::new("Folder").with_name("rbx"));
+        let pl = d.dom.insert(
+            root,
+            InstanceBuilder::new("PlatformLibraries").with_name("PlatformLibraries"),
+        );
+        let rbx = d
+            .dom
+            .insert(pl, InstanceBuilder::new("Folder").with_name("rbx"));
         let aa = d.dom.insert(
             rbx,
             InstanceBuilder::new("ModuleScript")
                 .with_name("AvatarAbilities")
-                .with_property("Source", "return { version = '1.1.0', sub = require('@self/Sub') }".to_string()),
+                .with_property(
+                    "Source",
+                    "return { version = '1.1.0', sub = require('@self/Sub') }".to_string(),
+                ),
         );
         d.dom.insert(
             aa,
@@ -21882,9 +24700,14 @@ mod legacy_tests {
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
         let text: Vec<&str> = out.iter().map(|(_, t)| t.as_str()).collect();
-        assert!(text.iter().any(|t| t.starts_with("rbx 1.1.0 ok")), "{text:?}");
         assert!(
-            text.iter().any(|t| t.starts_with("miss") && t.contains("Unsupported rbx library 'DoesNotExist'")),
+            text.iter().any(|t| t.starts_with("rbx 1.1.0 ok")),
+            "{text:?}"
+        );
+        assert!(
+            text.iter()
+                .any(|t| t.starts_with("miss")
+                    && t.contains("Unsupported rbx library 'DoesNotExist'")),
             "{text:?}"
         );
     }
@@ -21895,13 +24718,19 @@ mod legacy_tests {
     #[test]
     fn actor_scripts_have_their_own_vm() {
         let module = |name: &str, src: &str| {
-            InstanceBuilder::new("ModuleScript").with_name(name).with_property("Source", src.to_string())
+            InstanceBuilder::new("ModuleScript")
+                .with_name(name)
+                .with_property("Source", src.to_string())
         };
         let script = |name: &str, src: &str| {
-            InstanceBuilder::new("Script").with_name(name).with_property("Source", src.to_string())
+            InstanceBuilder::new("Script")
+                .with_name(name)
+                .with_property("Source", src.to_string())
         };
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         d.dom.insert(
             sss,
             module("L", "shared.loads = (shared.loads or 0) + 1\n\
@@ -21911,18 +24740,29 @@ mod legacy_tests {
         );
         let main = d.dom.insert(
             sss,
-            script("Main", "shared.Main = true; _G.g = 1\n\
+            script(
+                "Main",
+                "shared.Main = true; _G.g = 1\n\
                 local m = require(script.Parent.L)\n\
                 shared.mainmod = m\n\
-                print('main', m.n, m.main, m.inner.main, m.par)"),
+                print('main', m.n, m.main, m.inner.main, m.par)",
+            ),
         );
-        let actor = d.dom.insert(sss, InstanceBuilder::new("Actor").with_name("A"));
+        let actor = d
+            .dom
+            .insert(sss, InstanceBuilder::new("Actor").with_name("A"));
         let x = d.dom.insert(
             actor,
             script("X", "local m = require(game.ServerScriptService.L)\n\
                 print('actor', m.n, m.main, m.inner.main, _G.g, shared.mainmod, script:GetActor() == script.Parent, m.par)"),
         );
-        let y = d.dom.insert(actor, script("Y", "local m = require(game.ServerScriptService.L)\nprint('same', m.n, shared.loads)"));
+        let y = d.dom.insert(
+            actor,
+            script(
+                "Y",
+                "local m = require(game.ServerScriptService.L)\nprint('same', m.n, shared.loads)",
+            ),
+        );
         // A main-VM script asking after the Actor loaded it, from a
         // spawned thread: the main VM's result.
         let z = d.dom.insert(
@@ -21938,9 +24778,19 @@ mod legacy_tests {
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
         let text: Vec<&str> = out.iter().map(|(_, t)| t.as_str()).collect();
-        assert!(text.iter().any(|t| t.starts_with("main 1 true true false")), "{text:?}");
-        assert!(text.iter().any(|t| t.starts_with("actor 1 nil nil nil nil true true")), "{text:?}");
-        assert!(text.iter().any(|t| t.starts_with("mainagain 1 true")), "{text:?}");
+        assert!(
+            text.iter().any(|t| t.starts_with("main 1 true true false")),
+            "{text:?}"
+        );
+        assert!(
+            text.iter()
+                .any(|t| t.starts_with("actor 1 nil nil nil nil true true")),
+            "{text:?}"
+        );
+        assert!(
+            text.iter().any(|t| t.starts_with("mainagain 1 true")),
+            "{text:?}"
+        );
         assert!(text.iter().any(|t| t.starts_with("same 1 1")), "{text:?}");
     }
 
@@ -21950,10 +24800,14 @@ mod legacy_tests {
     #[test]
     fn viewport_frames_copy_their_cameras_view() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_property("Source", r#"
+            InstanceBuilder::new("Script").with_property(
+                "Source",
+                r#"
                 local vf = Instance.new("ViewportFrame")
                 vf.Name = "View"
                 vf.Parent = workspace
@@ -21967,7 +24821,9 @@ mod legacy_tests {
                 other.CurrentCamera = cam
                 other.CurrentCamera = nil
                 _G.cam = cam
-            "#.to_string()),
+            "#
+                .to_string(),
+            ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
@@ -21978,7 +24834,15 @@ mod legacy_tests {
         let d = w.d();
         let ws = d.workspace().unwrap();
         let view = |name: &str| {
-            let f = d.dom.get_by_ref(ws).unwrap().children().iter().copied().find(|c| d.dom.get_by_ref(*c).unwrap().name == name).unwrap();
+            let f = d
+                .dom
+                .get_by_ref(ws)
+                .unwrap()
+                .children()
+                .iter()
+                .copied()
+                .find(|c| d.dom.get_by_ref(*c).unwrap().name == name)
+                .unwrap();
             let pos = match d.prop(f, "CameraCFrame") {
                 Some(Variant::CFrame(cf)) => [cf.position.x, cf.position.y, cf.position.z],
                 other => panic!("{other:?}"),
@@ -22022,10 +24886,19 @@ mod legacy_tests {
         rt.run_script(s);
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        let ran = out.iter().filter(|(_, t)| t.starts_with("later ran")).count();
+        let ran = out
+            .iter()
+            .filter(|(_, t)| t.starts_with("later ran"))
+            .count();
         assert_eq!(ran, 1, "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("before false")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("state true false")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("before false")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("state true false")),
+            "{out:?}"
+        );
     }
 
     /// An event is a userdata, typeof "RBXScriptSignal", and a bool property takes any
@@ -22063,7 +24936,10 @@ mod legacy_tests {
                 .any(|(_, t)| t.starts_with("types userdata Signal FocusLost true RBXScriptSignal RBXScriptConnection table Instance x")),
             "{out:?}"
         );
-        assert!(out.iter().any(|(_, t)| t.starts_with("bool true false")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("bool true false")),
+            "{out:?}"
+        );
     }
 
     /// A legacy Script in a player's PlayerGui runs on the server, as in
@@ -22074,10 +24950,16 @@ mod legacy_tests {
         let root = d.dom.root_ref();
         let players = match d.find_child(root, "Players") {
             Some(p) => p,
-            None => d.dom.insert(root, InstanceBuilder::new("Players").with_name("Players")),
+            None => d
+                .dom
+                .insert(root, InstanceBuilder::new("Players").with_name("Players")),
         };
-        let p = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Player"));
-        let gui = d.dom.insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let p = d
+            .dom
+            .insert(players, InstanceBuilder::new("Player").with_name("Player"));
+        let gui = d
+            .dom
+            .insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
         d.dom.insert(
             gui,
             InstanceBuilder::new("Script")
@@ -22099,7 +24981,10 @@ mod legacy_tests {
         rt.run_script(s);
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(out.iter().any(|(_, t)| t.starts_with("gui script ran")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("gui script ran")),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -22110,30 +24995,51 @@ mod legacy_tests {
             let players = d.find_child(root, "Players").unwrap();
             let player = d.dom.insert(players, InstanceBuilder::new("Player"));
             let other = d.dom.insert(players, InstanceBuilder::new("Player"));
-            d.dom.get_by_ref_mut(players).unwrap().properties
+            d.dom
+                .get_by_ref_mut(players)
+                .unwrap()
+                .properties
                 .insert(ustr("LocalPlayer"), Variant::Ref(player));
             let workspace = d.workspace().unwrap();
             let character = d.dom.insert(workspace, InstanceBuilder::new("Model"));
             let script_parent = if character_first { root } else { character };
-            let script = d.dom.insert(script_parent, InstanceBuilder::new("LocalScript")
-                .with_property("Source", "print('character script ran')".to_string()));
-            d.dom.insert(character, InstanceBuilder::new("LocalScript")
-                .with_property("Disabled", true)
-                .with_property("Source", "error('disabled character script ran')".to_string()));
+            let script = d.dom.insert(
+                script_parent,
+                InstanceBuilder::new("LocalScript")
+                    .with_property("Source", "print('character script ran')".to_string()),
+            );
+            d.dom.insert(
+                character,
+                InstanceBuilder::new("LocalScript")
+                    .with_property("Disabled", true)
+                    .with_property(
+                        "Source",
+                        "error('disabled character script ran')".to_string(),
+                    ),
+            );
             let rt = Runtime::new().unwrap();
             let mut w = World::new(d, RunMode::Play);
             w.side = Side::Client;
             rt.enter(w);
             rt.bind_globals().unwrap();
             rt.apply_prop(other, "Character", Variant::Ref(character));
-            assert!(!world(&rt.lua).unwrap().events.iter().any(|e| e.1.as_str() == START_HOOK));
+            assert!(!world(&rt.lua)
+                .unwrap()
+                .events
+                .iter()
+                .any(|e| e.1.as_str() == START_HOOK));
             rt.apply_prop(player, "Character", Variant::Ref(character));
             if character_first {
                 rt.apply_parent(script, character);
             }
             // Repeated replication before dispatch must still execute once.
             rt.apply_prop(player, "Character", Variant::Ref(character));
-            assert!(world(&rt.lua).unwrap().events.iter().filter(|e| e.1.as_str() == START_HOOK).all(|e| e.0 == script));
+            assert!(world(&rt.lua)
+                .unwrap()
+                .events
+                .iter()
+                .filter(|e| e.1.as_str() == START_HOOK)
+                .all(|e| e.0 == script));
             rt.dispatch();
             rt.apply_prop(player, "Character", Variant::Ref(character));
             rt.dispatch();
@@ -22190,7 +25096,10 @@ mod legacy_tests {
             "{out:?}"
         );
         // Server-only in Roblox: a LocalScript gets the engine's error.
-        assert!(has("filter false Must only be called from server scripts"), "{out:?}");
+        assert!(
+            has("filter false Must only be called from server scripts"),
+            "{out:?}"
+        );
         assert!(has("coregui false false true"), "{out:?}");
         assert!(has("animator true"), "{out:?}");
     }
@@ -22262,24 +25171,30 @@ mod legacy_tests {
         let server_doc = Document::new_place();
         let (mut client_doc, _) = crate::replicate::initial_client(&server_doc, "c".into());
         assert!(
-            client_doc.find_child(client_doc.dom.root_ref(), "NetworkClient").is_some(),
+            client_doc
+                .find_child(client_doc.dom.root_ref(), "NetworkClient")
+                .is_some(),
             "initial_client must create NetworkClient"
         );
-        let sp = client_doc.find_child(client_doc.dom.root_ref(), "StarterPlayer").unwrap();
+        let sp = client_doc
+            .find_child(client_doc.dom.root_ref(), "StarterPlayer")
+            .unwrap();
         let sps = client_doc.find_child(sp, "StarterPlayerScripts").unwrap();
         let c_script = client_doc.dom.insert(
             sps,
-            InstanceBuilder::new("LocalScript").with_name("C").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("LocalScript")
+                .with_name("C")
+                .with_property(
+                    "Source",
+                    r#"
                     local nc = game:GetService("NetworkClient")
                     local conn = nc.ChildRemoved:Connect(function() end)
                     local found = game:FindService("NetworkClient")
                     local ok_new, err_new = pcall(Instance.new, "NetworkClient")
                     print("client", nc.ClassName, nc == found, conn.Connected, ok_new, err_new)
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
         let crt = Runtime::new().unwrap();
         let mut cw = World::new(client_doc, RunMode::Play);
@@ -22302,7 +25217,9 @@ mod legacy_tests {
         );
 
         let mut sdoc = Document::new_place();
-        let sss = sdoc.find_child(sdoc.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = sdoc
+            .find_child(sdoc.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s_script = sdoc.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("S").with_property(
@@ -22358,7 +25275,8 @@ mod legacy_tests {
         );
         // Game scripts can't make a Player (WritePlayer); the test places one.
         let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
-        d.dom.insert(players, InstanceBuilder::new("Player").with_name("P"));
+        d.dom
+            .insert(players, InstanceBuilder::new("Player").with_name("P"));
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
@@ -22373,21 +25291,29 @@ mod legacy_tests {
             .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string())
             .collect();
         assert!(
-            text.iter().any(|t| t == "member false Nope is not a valid member of Workspace \"Workspace\""),
+            text.iter()
+                .any(|t| t == "member false Nope is not a valid member of Workspace \"Workspace\""),
             "{text:?}"
         );
-        assert!(text.iter().any(|t| t == "tr Translator en-us hi true"), "{text:?}");
+        assert!(
+            text.iter().any(|t| t == "tr Translator en-us hi true"),
+            "{text:?}"
+        );
         // an admin script's anti-kick check, word for word.
         assert!(
-            text.iter().any(|t| t == "dot false Expected ':' not '.' calling member function Kick"),
+            text.iter()
+                .any(|t| t == "dot false Expected ':' not '.' calling member function Kick"),
             "{text:?}"
         );
         assert!(
-            text.iter().any(|t| t == "wskick false Kick is not a valid member of Workspace \"Workspace\""),
+            text.iter()
+                .any(|t| t == "wskick false Kick is not a valid member of Workspace \"Workspace\""),
             "{text:?}"
         );
         assert!(
-            text.iter().any(|t| t == "ds false You must publish this place to the web to access DataStore."),
+            text.iter().any(
+                |t| t == "ds false You must publish this place to the web to access DataStore."
+            ),
             "{text:?}"
         );
     }
@@ -22411,10 +25337,23 @@ mod legacy_tests {
             print('detached', m.Parent == nil, a.Parent == nil, b.Parent == nil, c.Parent == nil, #m:GetChildren(), #a:GetChildren(), #b:GetChildren())\n\
             print('locked', pcall(function() c.Parent = workspace end))\n\
             print('again', pcall(function() b:Destroy() end))\n");
-        assert!(out.iter().any(|(_, t)| t.starts_with("order C,B,A")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("detached true true true true 0 0 0")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("locked false")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("again true")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("order C,B,A")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.starts_with("detached true true true true 0 0 0")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("locked false")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("again true")),
+            "{out:?}"
+        );
     }
 
     /// Destroy takes a subtree apart from the inside, so the parent lock on
@@ -22431,11 +25370,20 @@ mod legacy_tests {
         let root = d.dom.root_ref();
         let players = match d.find_child(root, "Players") {
             Some(p) => p,
-            None => d.dom.insert(root, InstanceBuilder::new("Players").with_name("Players")),
+            None => d
+                .dom
+                .insert(root, InstanceBuilder::new("Players").with_name("Players")),
         };
-        let player = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Player"));
-        d.dom.insert(player, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
-        let out = run_in(d, r#"
+        let player = d
+            .dom
+            .insert(players, InstanceBuilder::new("Player").with_name("Player"));
+        d.dom.insert(
+            player,
+            InstanceBuilder::new("PlayerGui").with_name("PlayerGui"),
+        );
+        let out = run_in(
+            d,
+            r#"
             local p = game:GetService("Players"):FindFirstChildOfClass("Player")
             local pg = p:FindFirstChild("PlayerGui")
             local g = Instance.new("ScreenGui")
@@ -22449,9 +25397,19 @@ mod legacy_tests {
             local ok, err = pcall(function() p:Destroy() end)
             print("DESTROY", ok, err, p.Parent, pg.Parent, g.Parent == pg)
             print("MOVE", moveErr)
-        "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("DESTROY true nil nil nil false")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.contains("MOVE") && s.contains("Cannot change Parent of type PlayerGui")), "{out:?}");
+        "#,
+        );
+        assert!(
+            out.iter()
+                .any(|(_, s)| s.starts_with("DESTROY true nil nil nil false")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|(_, s)| s.contains("MOVE")
+                    && s.contains("Cannot change Parent of type PlayerGui")),
+            "{out:?}"
+        );
     }
 
     /// Regressions for #93 and #98: DataModel services and Workspace.Terrain
@@ -22509,15 +25467,49 @@ mod legacy_tests {
                 terrain.Parent == workspace
             )
         "#);
-        assert!(out.iter().any(|(_, t)| t.contains("td false Cannot Destroy() Terrain")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.contains("ld false The Parent property of Lighting is locked")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.contains("wd false The Parent property of Workspace is locked")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.contains("lp false Cannot change Parent of type Lighting")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.contains("tp false Cannot change Parent of type Terrain")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.contains("ins false Cannot change Parent of type Lighting")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("rem false")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("destroying 0")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("alive true true true true true true true")), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.contains("td false Cannot Destroy() Terrain")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.contains("ld false The Parent property of Lighting is locked")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.contains("wd false The Parent property of Workspace is locked")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.contains("lp false Cannot change Parent of type Lighting")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.contains("tp false Cannot change Parent of type Terrain")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.contains("ins false Cannot change Parent of type Lighting")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("rem false")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("destroying 0")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|(_, t)| t.starts_with("alive true true true true true true true")),
+            "{out:?}"
+        );
     }
 
     /// class_signals: DescendantAdded / Removing on game for the watched
@@ -22527,10 +25519,16 @@ mod legacy_tests {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(Document::new_place(), RunMode::Run));
         rt.bind_globals().unwrap();
-        let (added, removing, _) = class_signals(&rt.lua, vec!["ProximityPrompt".into(), "HandleAdornment".into()]).unwrap();
+        let (added, removing, _) = class_signals(
+            &rt.lua,
+            vec!["ProximityPrompt".into(), "HandleAdornment".into()],
+        )
+        .unwrap();
         rt.lua.globals().set("added_sig", added).unwrap();
         rt.lua.globals().set("removing_sig", removing).unwrap();
-        rt.lua.load("_G.log = {}\n\
+        rt.lua
+            .load(
+                "_G.log = {}\n\
             added_sig:Connect(function(i) table.insert(_G.log, '+' .. i.Name) end)\n\
             removing_sig:Connect(function(i) table.insert(_G.log, '-' .. i.Name) end)\n\
             local m = Instance.new('Model') m.Name = 'M'\n\
@@ -22539,9 +25537,16 @@ mod legacy_tests {
             local box = Instance.new('BoxHandleAdornment') box.Name = 'Box' box.Parent = m\n\
             m.Parent = workspace\n\
             local f = Instance.new('Folder', workspace) m.Parent = f\n\
-            f:Destroy()").exec().unwrap();
+            f:Destroy()",
+            )
+            .exec()
+            .unwrap();
         rt.step(1.0 / 60.0);
-        let log: String = rt.lua.load("table.sort(_G.log) return table.concat(_G.log, ',')").eval().unwrap();
+        let log: String = rt
+            .lua
+            .load("table.sort(_G.log) return table.concat(_G.log, ',')")
+            .eval()
+            .unwrap();
         assert_eq!(log, "+Box,+Box,+PP,+PP,-Box,-Box,-PP,-PP");
     }
 
@@ -22553,9 +25558,18 @@ mod legacy_tests {
             print('detached', p.Parent == nil)\n\
             print('nilparent', pcall(function() p.Parent = nil end))\n\
             print('reparent', pcall(function() p.Parent = workspace end))\n");
-        assert!(out.iter().any(|(_, t)| t.starts_with("detached true")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("nilparent true")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("reparent false")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("detached true")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("nilparent true")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("reparent false")),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -22571,9 +25585,15 @@ mod legacy_tests {
     fn assert_model_scripts_retire(action: &str) {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        let model = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Npc"));
+        let model = d
+            .dom
+            .insert(ws, InstanceBuilder::new("Model").with_name("Npc"));
         d.dom.insert(model, InstanceBuilder::new("Humanoid"));
-        let worker = d.dom.insert(model, InstanceBuilder::new("Script").with_property("Source", r#"
+        let worker = d.dom.insert(
+            model,
+            InstanceBuilder::new("Script").with_property(
+                "Source",
+                r#"
             local model = script.Parent
             local run = game:GetService("RunService")
             _G.npc_connection = run.Heartbeat:Connect(function()
@@ -22584,8 +25604,12 @@ mod legacy_tests {
                 warn("retired NPC resumed")
             end)
             task.delay(1, function() warn("retired NPC delay fired") end)
-        "#.to_owned()));
-        let observer_source = format!(r#"
+        "#
+                .to_owned(),
+            ),
+        );
+        let observer_source = format!(
+            r#"
             local run = game:GetService("RunService")
             local count = 0
             local live = run.Heartbeat:Connect(function() count += 1 end)
@@ -22602,21 +25626,35 @@ mod legacy_tests {
             task.wait(1.25)
             assert(live.Connected and count > before)
             print("NPC script stopped")
-        "#);
-        let observer = d.dom.insert(ws, InstanceBuilder::new("Script").with_property("Source", observer_source));
+        "#
+        );
+        let observer = d.dom.insert(
+            ws,
+            InstanceBuilder::new("Script").with_property("Source", observer_source),
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(worker);
         rt.run_script(observer);
         for _ in 0..120 {
-            let run = world(&rt.lua).ok().and_then(|w| w.d().find_child(w.d().dom.root_ref(), "RunService")).unwrap();
+            let run = world(&rt.lua)
+                .ok()
+                .and_then(|w| w.d().find_child(w.d().dom.root_ref(), "RunService"))
+                .unwrap();
             rt.fire(run, "Heartbeat", vec![]);
             rt.step(1.0 / 60.0);
         }
         let out = rt.leave().output;
-        assert!(out.iter().any(|(_, text)| text.starts_with("NPC script stopped")), "{out:?}");
-        assert!(out.iter().all(|(level, _)| *level == Level::Info), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|(_, text)| text.starts_with("NPC script stopped")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().all(|(level, _)| *level == Level::Info),
+            "{out:?}"
+        );
     }
 
     /// Tagged instances entering / leaving the DataModel fire the tag's
@@ -22644,11 +25682,26 @@ mod legacy_tests {
             task.wait()\n\
             print('added2', table.concat(added, ','))\n\
             print('removed', table.concat(removed, ','))\n");
-        assert!(out.iter().any(|(_, t)| t.starts_with("before 0")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("added Lid")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("desc M,Lid")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("added2 Lid,Lid2")), "{out:?}");
-        assert!(out.iter().any(|(_, t)| t.starts_with("removed Lid")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("before 0")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("added Lid")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("desc M,Lid")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("added2 Lid,Lid2")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("removed Lid")),
+            "{out:?}"
+        );
     }
 
     /// A profileend whose begin was before a yield warns, as in Studio
@@ -22657,7 +25710,8 @@ mod legacy_tests {
     #[test]
     fn profile_markers_and_move_warnings() {
         // (A game script can't Instance.new a Player: WritePlayer.)
-        let out = run_with_player("debug.profilebegin('a')\n\
+        let out = run_with_player(
+            "debug.profilebegin('a')\n\
             debug.profileend()\n\
             debug.profilebegin('b')\n\
             task.wait()\n\
@@ -22668,17 +25722,35 @@ mod legacy_tests {
             local f = Instance.new('Folder')\n\
             local l = Instance.new('PointLight', f)\n\
             f:Destroy()\n\
-            print('twice', pcall(l.Destroy, l))\n");
+            print('twice', pcall(l.Destroy, l))\n",
+        );
         // Destroying a destroyed instance's descendant is a no-op.
-        assert!(out.iter().any(|(_, t)| t.starts_with("twice true")), "{out:?}");
-        let warns: Vec<&String> = out.iter().filter(|(l, _)| *l == Level::Warn).map(|(_, t)| t).collect();
+        assert!(
+            out.iter().any(|(_, t)| t.starts_with("twice true")),
+            "{out:?}"
+        );
+        let warns: Vec<&String> = out
+            .iter()
+            .filter(|(l, _)| *l == Level::Warn)
+            .map(|(_, t)| t)
+            .collect();
         assert_eq!(
-            warns.iter().filter(|t| t.starts_with("debug.profileEnd() - No active profile annotation. At: Stack Begin")).count(),
+            warns
+                .iter()
+                .filter(|t| t.starts_with(
+                    "debug.profileEnd() - No active profile annotation. At: Stack Begin"
+                ))
+                .count(),
             1,
             "{warns:?}"
         );
         assert_eq!(
-            warns.iter().filter(|t| t.starts_with("Player:Move called, but player currently has no character.")).count(),
+            warns
+                .iter()
+                .filter(
+                    |t| t.starts_with("Player:Move called, but player currently has no character.")
+                )
+                .count(),
             1,
             "{warns:?}"
         );
@@ -22715,7 +25787,8 @@ pub fn notify_prop_in(lua: &Lua, r: Ref, name: &str) {
     let v = if value_changed {
         let v = w.d().prop(r, name);
         drop(w);
-        v.and_then(|v| variant_to_lua(lua, &v, None).ok()).unwrap_or(Value::Nil)
+        v.and_then(|v| variant_to_lua(lua, &v, None).ok())
+            .unwrap_or(Value::Nil)
     } else {
         drop(w);
         match lua.create_string(name) {
@@ -22738,7 +25811,12 @@ mod weld_offset_tests {
         setup(&mut d);
         let root = d.dom.root_ref();
         let sss = d.find_child(root, "ServerScriptService").unwrap();
-        let s = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("T").with_property("Source", src.to_string()));
+        let s = d.dom.insert(
+            sss,
+            InstanceBuilder::new("Script")
+                .with_name("T")
+                .with_property("Source", src.to_string()),
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
@@ -22751,13 +25829,18 @@ mod weld_offset_tests {
 
     fn line(out: &[(Level, String)], tag: &str) -> String {
         out.iter()
-            .find_map(|(_, s)| s.strip_prefix(tag).map(|r| r.split("  —  ").next().unwrap_or(r).trim().to_string()))
+            .find_map(|(_, s)| {
+                s.strip_prefix(tag)
+                    .map(|r| r.split("  —  ").next().unwrap_or(r).trim().to_string())
+            })
             .unwrap_or_else(|| panic!("no {tag} in {out:?}"))
     }
 
     #[test]
     fn racing_suspension_weld_wins_over_redundant_manual_weld() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local function part()
                 local p = Instance.new("Part")
                 p.CFrame = CFrame.new(0, 100, 0)
@@ -22780,7 +25863,8 @@ mod weld_offset_tests {
             assert(suspension.Active)
             assert(math.abs(wheel.Position.Y - 99.1) < 0.001, tostring(wheel.Position.Y))
             print("SUSPENSION", "ok")
-        "#);
+        "#,
+        );
         assert_eq!(line(&out, "SUSPENSION"), "ok");
     }
 
@@ -22792,7 +25876,9 @@ mod weld_offset_tests {
     /// rustudio snapped every such weld to an identity offset.
     #[test]
     fn weld_constraint_offset_is_taken_when_active() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local RS = game:GetService("ReplicatedStorage")
             local function mk(parent)
                 local f = Instance.new("Model")
@@ -22818,9 +25904,14 @@ mod weld_offset_tests {
             kw.Enabled = false kw.Enabled = true k.Parent = workspace
             table.insert(r, off(k))
             print("OFFSETS", table.concat(r, " "))
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert_eq!(line(&out, "OFFSETS"), "7.00 9.00 3.00 3.00 15.00", "{out:?}");
+        assert_eq!(
+            line(&out, "OFFSETS"),
+            "7.00 9.00 3.00 3.00 15.00",
+            "{out:?}"
+        );
     }
 
     /// a game's hunter rigs were built in ReplicatedStorage: their welds are
@@ -22830,34 +25921,61 @@ mod weld_offset_tests {
     /// active (State 3) still puts a moved part back (a game's lantern).
     #[test]
     fn saved_never_active_weld_keeps_the_parts_where_they_are() {
-        let cf = |x: f32, y: f32| Variant::CFrame(rbx_dom_weak::types::CFrame::new(rbx_dom_weak::types::Vector3::new(x, y, 0.0), rbx_dom_weak::types::Matrix3::identity()));
+        let cf = |x: f32, y: f32| {
+            Variant::CFrame(rbx_dom_weak::types::CFrame::new(
+                rbx_dom_weak::types::Vector3::new(x, y, 0.0),
+                rbx_dom_weak::types::Matrix3::identity(),
+            ))
+        };
         let at = |x: f32| cf(x, 50.0);
-        let out = run(|d| {
-            let rs = d.find_child(d.dom.root_ref(), "ReplicatedStorage").unwrap();
-            for (name, state, c0) in [("Never", 1i32, 0.0f32), ("Active", 3i32, 2.0f32)] {
-                let m = d.dom.insert(rs, InstanceBuilder::new("Model").with_name(name));
-                let a = d.dom.insert(m, InstanceBuilder::new("Part").with_name("Torso").with_property("Anchored", true).with_property("CFrame", at(0.0)));
-                let b = d.dom.insert(m, InstanceBuilder::new("Part").with_name("Stain").with_property("Anchored", true).with_property("CFrame", at(0.45)));
-                d.dom.insert(b, InstanceBuilder::new("WeldConstraint")
-                    .with_property("Part0", Variant::Ref(a))
-                    .with_property("Part1", Variant::Ref(b))
-                    .with_property("State", state)
-                    .with_property("CFrame0", cf(c0, 0.0)));
-            }
-        }, r#"
+        let out = run(
+            |d| {
+                let rs = d.find_child(d.dom.root_ref(), "ReplicatedStorage").unwrap();
+                for (name, state, c0) in [("Never", 1i32, 0.0f32), ("Active", 3i32, 2.0f32)] {
+                    let m = d
+                        .dom
+                        .insert(rs, InstanceBuilder::new("Model").with_name(name));
+                    let a = d.dom.insert(
+                        m,
+                        InstanceBuilder::new("Part")
+                            .with_name("Torso")
+                            .with_property("Anchored", true)
+                            .with_property("CFrame", at(0.0)),
+                    );
+                    let b = d.dom.insert(
+                        m,
+                        InstanceBuilder::new("Part")
+                            .with_name("Stain")
+                            .with_property("Anchored", true)
+                            .with_property("CFrame", at(0.45)),
+                    );
+                    d.dom.insert(
+                        b,
+                        InstanceBuilder::new("WeldConstraint")
+                            .with_property("Part0", Variant::Ref(a))
+                            .with_property("Part1", Variant::Ref(b))
+                            .with_property("State", state)
+                            .with_property("CFrame0", cf(c0, 0.0)),
+                    );
+                }
+            },
+            r#"
             local RS = game:GetService("ReplicatedStorage")
             local function off(m) return string.format("%.2f", (m.Torso.CFrame:Inverse() * m.Stain.CFrame).Position.X) end
             local never = RS.Never:Clone() never.Parent = workspace
             local active = RS.Active:Clone() active.Parent = workspace
             print("SAVED", off(never), off(active))
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "SAVED"), "0.45 2.00", "{out:?}");
     }
 
     #[test]
     fn run_service_resolves_by_roblox_name() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local property = game.RunService
             local a = game["Run Service"]
             local b = game:FindFirstChild("Run Service")
@@ -22868,14 +25986,17 @@ mod weld_offset_tests {
             assert(property == d and property:IsServer() == d:IsServer(), "RunService property")
             assert(folder:FindFirstChild("Run Service") == nil, "only on DataModel")
             print("RUN_SVC", a.ClassName)
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "RUN_SVC"), "RunService", "{out:?}");
     }
 
     #[test]
     fn legacy_datamodel_service_indexing() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local cp = game.ContentProvider
             assert(cp == game:GetService("ContentProvider"), "ContentProvider dot")
             assert(game:FindFirstChild("ContentProvider") == cp, "ContentProvider FindFirstChild")
@@ -22912,7 +26033,8 @@ mod weld_offset_tests {
             local ok_set, err_set = pcall(settings)
             assert(not ok_set and string.find(err_set, "lacking capability Plugin"), "settings still denied")
             print("LEGACY_SVC", cp.ClassName)
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "LEGACY_SVC"), "ContentProvider", "{out:?}");
     }
@@ -22922,7 +26044,9 @@ mod weld_offset_tests {
     /// sets all four (Foundation's `.radius-circle ::UICorner` sets them).
     #[test]
     fn ui_corner_radii_per_corner() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local c = Instance.new("UICorner")
             local a = tostring(c.TopLeftRadius)
             c.TopLeftRadius = UDim.new(0.5, 0)
@@ -22930,9 +26054,14 @@ mod weld_offset_tests {
             c.CornerRadius = UDim.new(0, 4)
             local d = tostring(c.TopLeftRadius) .. "/" .. tostring(c.BottomRightRadius)
             print("CORNERS", a, b, d)
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert_eq!(line(&out, "CORNERS"), "0, 8 0.5, 0/0, 8 0, 4/0, 4", "{out:?}");
+        assert_eq!(
+            line(&out, "CORNERS"),
+            "0, 8 0.5, 0/0, 8 0, 4/0, 4",
+            "{out:?}"
+        );
     }
 
     /// A RobloxScript member rustudio doesn't implement yet is a typed stub
@@ -22956,9 +26085,15 @@ mod weld_offset_tests {
             end)
             return tostring(ok) .. " " .. tostring(v)
         "#;
-        assert_eq!(run_as(crate::runtime::security::CORE, src).unwrap(), "true false");
+        assert_eq!(
+            run_as(crate::runtime::security::CORE, src).unwrap(),
+            "true false"
+        );
         let game = run_as(crate::runtime::security::GAME, src).unwrap();
-        assert!(game.starts_with("false ") && game.contains("lacking capability"), "{game}");
+        assert!(
+            game.starts_with("false ") && game.contains("lacking capability"),
+            "{game}"
+        );
     }
 
     /// MemStorageService's `GUAC:<UserId>:<bundle>` keys answer the GUAC
@@ -22970,10 +26105,16 @@ mod weld_offset_tests {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(Document::new_place(), RunMode::Play));
         rt.bind_globals().unwrap();
-        let f = rt.lua.load(r#"
+        let f = rt
+            .lua
+            .load(
+                r#"
             local ms = game:GetService("MemStorageService")
             return ms:GetItem("GUAC:7:app-policy"), ms:GetItem("GUAC:7:other")
-        "#).into_function().unwrap();
+        "#,
+            )
+            .into_function()
+            .unwrap();
         let th = rt.lua.create_thread(f).unwrap();
         crate::runtime::security::set(&th, crate::runtime::security::CORE);
         let (got, other) = th.resume::<(String, String)>(()).unwrap();
@@ -22986,15 +26127,25 @@ mod weld_offset_tests {
         // No external content: bind both idle choices to a local sequence.
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        let model = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Rig"));
-        d.dom.insert(model, InstanceBuilder::new("Humanoid").with_child(InstanceBuilder::new("Animator")));
-        let animate = d.dom.insert(model, rustudio_core::default_scripts::built_in_animate(crate::rig::RigType::R6));
+        let model = d
+            .dom
+            .insert(ws, InstanceBuilder::new("Model").with_name("Rig"));
+        d.dom.insert(
+            model,
+            InstanceBuilder::new("Humanoid").with_child(InstanceBuilder::new("Animator")),
+        );
+        let animate = d.dom.insert(
+            model,
+            rustudio_core::default_scripts::built_in_animate(crate::rig::RigType::R6),
+        );
         let rt = Runtime::new().unwrap();
         let mut w = World::new(d, RunMode::Play);
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             local seq = Instance.new("KeyframeSequence")
             for _, time in {0, 1} do
                 Instance.new("Keyframe", seq).Time = time
@@ -23005,11 +26156,18 @@ mod weld_offset_tests {
             rig.Humanoid.Animator.AnimationPlayed:Connect(function(track)
                 if track.Animation.AnimationId == id then print("configured idle played") end
             end)
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         rt.run_script(animate);
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(out.iter().any(|(_, text)| text.starts_with("configured idle played")), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|(_, text)| text.starts_with("configured idle played")),
+            "{out:?}"
+        );
     }
 
     /// Studio's R6 model from a description: PrimaryPart Head, with the
@@ -23018,7 +26176,9 @@ mod weld_offset_tests {
     /// tools/parity/expected/waiter_expiry.txt "an existing child, timeout 0".)
     #[test]
     fn created_r6_model_is_studio_shaped() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local m = game:GetService("Players"):CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R6)
             print("PRIMARY", m.PrimaryPart and m.PrimaryPart.Name)
             local animate = m:FindFirstChild("Animate")
@@ -23032,7 +26192,8 @@ mod weld_offset_tests {
                 Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
             assert(other.Animate.swim.Swim:IsA("Animation"))
             print("WEIGHT", other.Animate.idle.Animation1.Weight.Value)
-        "#);
+        "#,
+        );
         assert_eq!(line(&out, "PRIMARY"), "Head", "{out:?}");
         assert_eq!(line(&out, "WEIGHT"), "9", "{out:?}");
     }
@@ -23043,7 +26204,9 @@ mod weld_offset_tests {
     /// editor sets a dynamic head on the Head child only).
     #[test]
     fn body_part_properties_live_in_body_part_descriptions() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local d = Instance.new("HumanoidDescription")
             print("FRESH", #d:GetChildren())
             d.Head = 0
@@ -23056,7 +26219,8 @@ mod weld_offset_tests {
             print("KIDS", #d:GetChildren())
             print("HEAD", d.Head)
             print("TORSO", d.Torso)
-        "#);
+        "#,
+        );
         assert_eq!(line(&out, "FRESH"), "0", "{out:?}");
         assert_eq!(line(&out, "KIDS"), "2", "{out:?}");
         assert_eq!(line(&out, "HEAD"), "15093053680", "{out:?}");
@@ -23086,13 +26250,19 @@ mod weld_offset_tests {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(Document::new_place(), RunMode::Play));
         rt.bind_globals().unwrap();
-        let f = rt.lua.load(r#"
+        let f = rt
+            .lua
+            .load(
+                r#"
             local rs = game:GetService("RunService")
             rs:setThrottleFramerateEnabled(true)
             local on = rs:getThrottleFramerateEnabled()
             rs:setThrottleFramerateEnabled(false)
             return on, rs:getThrottleFramerateEnabled()
-        "#).into_function().unwrap();
+        "#,
+            )
+            .into_function()
+            .unwrap();
         let th = rt.lua.create_thread(f).unwrap();
         crate::runtime::security::set(&th, crate::runtime::security::CORE);
         let got = th.resume::<(bool, bool)>(());
@@ -23105,10 +26275,17 @@ mod weld_offset_tests {
         let out = run(
             |d| {
                 let root = d.dom.root_ref();
-                let cg = d.dom.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
-                d.dom.insert(cg, InstanceBuilder::new("ScreenGui").with_name("RobloxGui"));
-                let cp = d.dom.insert(root, InstanceBuilder::new("CorePackages").with_name("CorePackages"));
-                d.dom.insert(cp, InstanceBuilder::new("Folder").with_name("Packages"));
+                let cg = d
+                    .dom
+                    .insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
+                d.dom
+                    .insert(cg, InstanceBuilder::new("ScreenGui").with_name("RobloxGui"));
+                let cp = d.dom.insert(
+                    root,
+                    InstanceBuilder::new("CorePackages").with_name("CorePackages"),
+                );
+                d.dom
+                    .insert(cp, InstanceBuilder::new("Folder").with_name("Packages"));
             },
             r#"
                 assert(game:FindFirstChild("CoreGui") == nil, "CoreGui FFC hidden")
@@ -23134,7 +26311,9 @@ mod weld_offset_tests {
 
     #[test]
     fn camera_coordinate_frame_alias() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local cam = Instance.new("Camera")
             local sig = 0
             cam:GetPropertyChangedSignal("CFrame"):Connect(function() sig += 1 end)
@@ -23148,28 +26327,34 @@ mod weld_offset_tests {
             assert(cam.CoordinateFrame == cf2, "CFrame write updates CoordinateFrame")
             assert(sig == 22, "both CFrame and CoordinateFrame signals fired, got " .. tostring(sig))
             print("CAM_CF_OK", sig)
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "CAM_CF_OK"), "22", "{out:?}");
     }
 
     #[test]
     fn custom_physical_properties_accepts_nil() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local p = Instance.new("Part")
             p.CustomPhysicalProperties = PhysicalProperties.new(2, 0.4, 0.3)
             assert(p.CustomPhysicalProperties ~= nil)
             p.CustomPhysicalProperties = nil
             assert(p.CustomPhysicalProperties == nil, tostring(p.CustomPhysicalProperties))
             print("CPP", tostring(p.CustomPhysicalProperties))
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "CPP"), "nil", "{out:?}");
     }
 
     #[test]
     fn invoke_waits_for_the_callback() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local bf = Instance.new("BindableFunction")
             local rf = Instance.new("RemoteFunction")
             local got = {}
@@ -23185,7 +26370,8 @@ mod weld_offset_tests {
             task.wait()
             task.wait()
             print("INV", tostring(got[1]), tostring(got[2]))
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "INV"), "hi! 42", "{out:?}");
     }
@@ -23194,15 +26380,26 @@ mod weld_offset_tests {
     fn stop_script_cancels_pending_invoke_through_module() {
         let mut d = Document::new_place();
         let rs = d.find_child(d.dom.root_ref(), "ReplicatedStorage").unwrap();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
-        d.dom.insert(rs, InstanceBuilder::new("RemoteFunction").with_name("GetVal"));
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
+        d.dom.insert(
+            rs,
+            InstanceBuilder::new("RemoteFunction").with_name("GetVal"),
+        );
         d.dom.insert(
             rs,
             InstanceBuilder::new("ModuleScript")
                 .with_name("Helper")
-                .with_property("Source", "return function() return game.ReplicatedStorage.GetVal:InvokeServer() end".to_string()),
+                .with_property(
+                    "Source",
+                    "return function() return game.ReplicatedStorage.GetVal:InvokeServer() end"
+                        .to_string(),
+                ),
         );
-        let holder = d.dom.insert(sss, InstanceBuilder::new("Folder").with_name("Holder"));
+        let holder = d
+            .dom
+            .insert(sss, InstanceBuilder::new("Folder").with_name("Holder"));
         let scr = d.dom.insert(
             holder,
             InstanceBuilder::new("Script")
@@ -23219,19 +26416,35 @@ mod weld_offset_tests {
         rt.bind_globals().unwrap();
         rt.install_side().unwrap();
         rt.run_script(scr);
-        let req_id = rt.lua.app_data_ref::<Invokes>().and_then(|i| i.waiting.keys().next().copied());
-        assert!(req_id.is_some(), "InvokeServer should register a pending invoke");
+        let req_id = rt
+            .lua
+            .app_data_ref::<Invokes>()
+            .and_then(|i| i.waiting.keys().next().copied());
+        assert!(
+            req_id.is_some(),
+            "InvokeServer should register a pending invoke"
+        );
         rt.apply_destroy(holder);
-        rt.finish_invoke(req_id.unwrap(), true, &[Xfer::Str(b"ok".as_slice().into())], &|r| Some(r));
+        rt.finish_invoke(
+            req_id.unwrap(),
+            true,
+            &[Xfer::Str(b"ok".as_slice().into())],
+            &|r| Some(r),
+        );
         let out = rt.leave().output;
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert!(!out.iter().any(|(_, s)| s.contains("RESUMED")), "destroyed script should not resume after invoke: {out:?}");
+        assert!(
+            !out.iter().any(|(_, s)| s.contains("RESUMED")),
+            "destroyed script should not resume after invoke: {out:?}"
+        );
     }
 
     #[test]
     fn native_script_loads_deferred_and_drains_on_step() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_property(
@@ -23243,13 +26456,22 @@ mod weld_offset_tests {
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(s);
-        let queued = rt.lua.app_data_ref::<NativeQueue>().map_or(0, |q| q.items.len());
+        let queued = rt
+            .lua
+            .app_data_ref::<NativeQueue>()
+            .map_or(0, |q| q.items.len());
         let on = rt.lua.app_data_ref::<NativeQueue>().is_some_and(|q| q.on);
         if on {
-            assert_eq!(queued, 1, "--!native script queued for deferred native build");
+            assert_eq!(
+                queued, 1,
+                "--!native script queued for deferred native build"
+            );
         }
         rt.step(1.0 / 60.0);
-        let remaining = rt.lua.app_data_ref::<NativeQueue>().map_or(0, |q| q.items.len());
+        let remaining = rt
+            .lua
+            .app_data_ref::<NativeQueue>()
+            .map_or(0, |q| q.items.len());
         assert_eq!(remaining, 0, "native queue drained on step");
         let out = rt.leave().output;
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
@@ -23260,13 +26482,20 @@ mod weld_offset_tests {
     fn topbar_inset_safe_insets_and_set_core_topbar_enabled() {
         let mut d = Document::new_place();
         let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
-        let p = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Local"));
-        let pg = d.dom.insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let p = d
+            .dom
+            .insert(players, InstanceBuilder::new("Player").with_name("Local"));
+        let pg = d
+            .dom
+            .insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
         let sg = d.dom.insert(
             pg,
             InstanceBuilder::new("ScreenGui")
                 .with_name("TopbarGui")
-                .with_property("ScreenInsets", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(3))),
+                .with_property(
+                    "ScreenInsets",
+                    Variant::Enum(rbx_dom_weak::types::Enum::from_u32(3)),
+                ),
         );
         let s = d.dom.insert(
             pg,
@@ -23311,10 +26540,16 @@ mod weld_offset_tests {
         }
         let w = rt.leave();
         let _ = sg;
-        assert!(w.topbar_off, "TopbarEnabled=false reflected in World::topbar_off");
+        assert!(
+            w.topbar_off,
+            "TopbarEnabled=false reflected in World::topbar_off"
+        );
         let out = w.output;
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("TOPBAR 164 120")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("TOPBAR 164 120")),
+            "{out:?}"
+        );
     }
 
     /// A client with no window builds no top bar: GetGuiInset (0, 0), an
@@ -23351,8 +26586,12 @@ mod weld_offset_tests {
     fn kept_box_reads_follow_a_change_above() {
         let mut d = Document::new_place();
         let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
-        let p = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Local"));
-        let pg = d.dom.insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let p = d
+            .dom
+            .insert(players, InstanceBuilder::new("Player").with_name("Local"));
+        let pg = d
+            .dom
+            .insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
         let s = d.dom.insert(
             pg,
             InstanceBuilder::new("LocalScript").with_property(
@@ -23416,8 +26655,12 @@ mod weld_offset_tests {
     fn get_core_waits_for_a_yielding_handler() {
         let mut d = Document::new_place();
         let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
-        let p = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Local"));
-        let pg = d.dom.insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let p = d
+            .dom
+            .insert(players, InstanceBuilder::new("Player").with_name("Local"));
+        let pg = d
+            .dom
+            .insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
         let s = d.dom.insert(
             pg,
             InstanceBuilder::new("LocalScript").with_property(
@@ -23441,12 +26684,18 @@ mod weld_offset_tests {
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        let f = rt.lua.load(r#"
+        let f = rt
+            .lua
+            .load(
+                r#"
             game:GetService("StarterGui"):RegisterGetCore("SlowList", function()
                 task.wait()
                 return { 42 }
             end)
-        "#).into_function().unwrap();
+        "#,
+            )
+            .into_function()
+            .unwrap();
         let th = rt.lua.create_thread(f).unwrap();
         crate::runtime::security::set(&th, crate::runtime::security::CORE);
         th.resume::<()>(()).unwrap();
@@ -23456,8 +26705,14 @@ mod weld_offset_tests {
         }
         let out = rt.leave().output;
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("GOT table 42 true ")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("RESUMED 1 ")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("GOT table 42 true ")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("RESUMED 1 ")),
+            "{out:?}"
+        );
     }
 
     /// A game script's SetCore reaches a CoreScript handler at the
@@ -23469,8 +26724,12 @@ mod weld_offset_tests {
     fn set_core_runs_its_handler_at_the_registrants_identity() {
         let mut d = Document::new_place();
         let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
-        let p = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Local"));
-        let pg = d.dom.insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let p = d
+            .dom
+            .insert(players, InstanceBuilder::new("Player").with_name("Local"));
+        let pg = d
+            .dom
+            .insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
         let s = d.dom.insert(
             pg,
             InstanceBuilder::new("LocalScript").with_property(
@@ -23490,25 +26749,43 @@ mod weld_offset_tests {
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        let f = rt.lua.load(r#"
+        let f = rt
+            .lua
+            .load(
+                r#"
             local sg = game:GetService("StarterGui")
             sg:RegisterSetCore("Probe", function(v)
                 print("HANDLER", v, game:GetEngineFeature("X"))
             end)
             sg:RegisterSetCore("Broken", function() error("nope", 0) end)
-        "#).into_function().unwrap();
+        "#,
+            )
+            .into_function()
+            .unwrap();
         let th = rt.lua.create_thread(f).unwrap();
         crate::runtime::security::set(&th, crate::runtime::security::CORE);
         th.resume::<()>(()).unwrap();
         rt.run_script(s);
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(out.iter().any(|(_, s)| s.starts_with("HANDLER 7 false")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("SET true")), "{out:?}");
-        // (the game script itself still lacks the capability)
-        assert!(out.iter().any(|(_, s)| s.starts_with("ID false") && s.contains("lacking capability")), "{out:?}");
         assert!(
-            out.iter().any(|(_, s)| s.starts_with("BROKEN false SetCore: Unexpected error while invoking callback: nope")),
+            out.iter().any(|(_, s)| s.starts_with("HANDLER 7 false")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("SET true")),
+            "{out:?}"
+        );
+        // (the game script itself still lacks the capability)
+        assert!(
+            out.iter()
+                .any(|(_, s)| s.starts_with("ID false") && s.contains("lacking capability")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with(
+                "BROKEN false SetCore: Unexpected error while invoking callback: nope"
+            )),
             "{out:?}"
         );
     }
@@ -23539,14 +26816,23 @@ mod weld_offset_tests {
         let run_with = |core_scripts: bool| {
             let mut d = Document::new_place();
             let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
-            let p = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Local"));
-            let pg = d.dom.insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
-            let s = d.dom.insert(pg, InstanceBuilder::new("LocalScript").with_property("Source", script.to_string()));
+            let p = d
+                .dom
+                .insert(players, InstanceBuilder::new("Player").with_name("Local"));
+            let pg = d
+                .dom
+                .insert(p, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+            let s = d.dom.insert(
+                pg,
+                InstanceBuilder::new("LocalScript").with_property("Source", script.to_string()),
+            );
             let rt = Runtime::new().unwrap();
             let mut w = World::new(d, RunMode::Play);
             w.side = Side::Client;
             if core_scripts {
-                w.core_scripts.scripts.insert("Probe".into(), std::sync::Arc::from(&b""[..]));
+                w.core_scripts
+                    .scripts
+                    .insert("Probe".into(), std::sync::Arc::from(&b""[..]));
             }
             rt.enter(w);
             rt.bind_globals().unwrap();
@@ -23556,11 +26842,17 @@ mod weld_offset_tests {
             }
             // The settings CoreScript registers the name and, as its reset
             // button does, fires the callback it was given.
-            let f = rt.lua.load(r#"
+            let f = rt
+                .lua
+                .load(
+                    r#"
                 game:GetService("StarterGui"):RegisterSetCore("ResetButtonCallback", function(v)
                     if typeof(v) == "Instance" then v:Fire() end
                 end)
-            "#).into_function().unwrap();
+            "#,
+                )
+                .into_function()
+                .unwrap();
             let th = rt.lua.create_thread(f).unwrap();
             crate::runtime::security::set(&th, crate::runtime::security::CORE);
             th.resume::<()>(()).unwrap();
@@ -23571,34 +26863,54 @@ mod weld_offset_tests {
         };
         let out = run_with(true);
         assert!(
-            out.iter().any(|(_, s)| s.starts_with("GET false GetCore: ResetButtonCallback has not been registered by the CoreScripts")),
+            out.iter().any(|(_, s)| s.starts_with(
+                "GET false GetCore: ResetButtonCallback has not been registered by the CoreScripts"
+            )),
             "{out:?}"
         );
         assert!(
             out.iter().any(|(_, s)| s.starts_with("SETERR false SetCore: ResetButtonCallback has not been registered by the CoreScripts")),
             "{out:?}"
         );
-        assert!(out.iter().any(|(_, s)| s.starts_with("SET after") && !s.starts_with("SET after 1")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("RESET fired")), "{out:?}");
+        assert!(
+            out.iter()
+                .any(|(_, s)| s.starts_with("SET after") && !s.starts_with("SET after 1")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("RESET fired")),
+            "{out:?}"
+        );
         // No CoreScripts: the engine's own answer, at once (nothing fires it).
         let out = run_with(false);
-        assert!(out.iter().any(|(_, s)| s.starts_with("GET true")), "{out:?}");
-        assert!(out.iter().any(|(_, s)| s.starts_with("SET after 1")), "{out:?}");
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("GET true")),
+            "{out:?}"
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("SET after 1")),
+            "{out:?}"
+        );
     }
 
     #[test]
     fn get_last_input_type_defaults_to_device_kind() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local uis = game:GetService("UserInputService")
             print("UIT", tostring(uis:GetLastInputType()))
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "UIT"), "Enum.UserInputType.Keyboard", "{out:?}");
     }
 
     #[test]
     fn collection_service_only_indexes_live_datamodel_members() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local tags = game:GetService("CollectionService")
             local folder = Instance.new("Folder")
             local part = Instance.new("Part", folder)
@@ -23614,13 +26926,19 @@ mod weld_offset_tests {
             assert(#tags:GetTagged("LifecycleProbe") == 1)
             folder:Destroy()
             assert(#tags:GetTagged("LifecycleProbe") == 0)
-        "#);
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        "#,
+        );
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     #[test]
     fn hsv_extrapolation_and_packed_part_color_match_studio() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local part = Instance.new("Part", workspace)
             local function close(a, b)
                 return math.abs(a.R - b.R) < 1e-5
@@ -23637,13 +26955,19 @@ mod weld_offset_tests {
             assert(close(part.Color, Color3.fromRGB(201, 91, 229)))
             part.Color = Color3.fromHSV(66, 70, 248)
             assert(close(part.Color, Color3.fromRGB(8, 216, 128)))
-        "#);
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        "#,
+        );
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
     }
 
     #[test]
     fn collision_group_empty_assignment_keeps_name_and_id() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local physics = game:GetService('PhysicsService')
             local seen = false
             local connection = physics.CollisionGroupCollidableChanged:Connect(function() seen = true end)
@@ -23661,13 +26985,19 @@ mod weld_offset_tests {
             assert(connection.Connected and not seen)
             connection:Disconnect()
             print('group preserved')
-        "#);
-        assert!(out.iter().any(|(_, s)| s.starts_with("group preserved")), "{out:?}");
+        "#,
+        );
+        assert!(
+            out.iter().any(|(_, s)| s.starts_with("group preserved")),
+            "{out:?}"
+        );
     }
 
     #[test]
     fn legacy_collision_groups_warn_once_and_apply_changes() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local physics = game:GetService("PhysicsService")
             local part = Instance.new("Part", workspace)
             local first = physics:CreateCollisionGroup("LegacyFirst")
@@ -23681,8 +27011,12 @@ mod weld_offset_tests {
             physics:SetPartCollisionGroup(part, "LegacySecond")
             assert(physics:IsCollisionGroupRegistered("LegacyFirst"))
             assert(part.CollisionGroup == "LegacySecond")
-        "#);
-        assert!(out.iter().all(|(level, _)| *level != Level::Error), "{out:?}");
+        "#,
+        );
+        assert!(
+            out.iter().all(|(level, _)| *level != Level::Error),
+            "{out:?}"
+        );
         for warning in [
             "CreateCollisionGroup is deprecated, please use RegisterCollisionGroup instead.",
             "SetPartCollisionGroup is deprecated, please use BasePart.CollisionGroup instead.",
@@ -23702,7 +27036,10 @@ mod weld_offset_tests {
     fn get_humanoid_description_populates_clothing_and_accessories() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let sss = d.dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"));
+        let sss = d.dom.insert(
+            root,
+            InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
+        );
         let s = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("S").with_property(
@@ -23755,22 +27092,30 @@ mod weld_offset_tests {
         rt.run_script(s);
         let out = rt.leave().output;
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert_eq!(line(&out, "DESC"), "1001 1002 1003 2001,2002 2003 2004", "{out:?}");
+        assert_eq!(
+            line(&out, "DESC"),
+            "1001 1002 1003 2001,2002 2003 2004",
+            "{out:?}"
+        );
         assert_eq!(line(&out, "CLONE"), "1001 2001,2002 2004", "{out:?}");
     }
 
     #[test]
     fn failed_animation_load_warns_with_sanitized_id() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local m = Instance.new("Model", workspace)
             local h = Instance.new("Humanoid", m)
             local animator = Instance.new("Animator", h)
             local anim = Instance.new("Animation")
             anim.AnimationId = "invalid://missing-clip"
             animator:LoadAnimation(anim)
-        "#);
+        "#,
+        );
         assert!(
-            out.iter().any(|(l, s)| *l == Level::Warn && s.contains("Failed to load animation - sanitized ID: invalid://missing-clip")),
+            out.iter().any(|(l, s)| *l == Level::Warn
+                && s.contains("Failed to load animation - sanitized ID: invalid://missing-clip")),
             "{out:?}"
         );
     }
@@ -23780,10 +27125,13 @@ mod weld_offset_tests {
         let mut d = Document::new_place();
         let part = d.dom.insert(
             d.workspace().unwrap(),
-            InstanceBuilder::new("Part").with_name("Falling")
+            InstanceBuilder::new("Part")
+                .with_name("Falling")
                 .with_property("Velocity", rbx_types::Vector3::new(0.0, 0.0, 0.0)),
         );
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let script = d.dom.insert(sss, InstanceBuilder::new("Script").with_property(
             "Source", "local p = workspace.Falling; print('FALL', p.Velocity.Y, p.AssemblyLinearVelocity.Y)".to_string(),
         ));
@@ -23794,7 +27142,11 @@ mod weld_offset_tests {
         rt.bind_globals().unwrap();
         rt.run_script(script);
         let out = rt.leave().output;
-        assert_eq!(line(&out, "FALL").split_whitespace().collect::<Vec<_>>(), ["-113", "-113"], "{out:?}");
+        assert_eq!(
+            line(&out, "FALL").split_whitespace().collect::<Vec<_>>(),
+            ["-113", "-113"],
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -23805,12 +27157,17 @@ mod weld_offset_tests {
             ws,
             InstanceBuilder::new("Part")
                 .with_name("Corner")
-                .with_property("CFrame", Variant::CFrame(rbx_types::CFrame::new(
-                    rbx_types::Vector3::new(10.0, 2.0, 0.0),
-                    rbx_types::Matrix3::identity(),
-                ))),
+                .with_property(
+                    "CFrame",
+                    Variant::CFrame(rbx_types::CFrame::new(
+                        rbx_types::Vector3::new(10.0, 2.0, 0.0),
+                        rbx_types::Matrix3::identity(),
+                    )),
+                ),
         );
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s = d.dom.insert(
             sss,
             InstanceBuilder::new("Script")
@@ -23830,7 +27187,9 @@ mod weld_offset_tests {
         w.velocities.insert(part, Vec3::new(1.0, 2.0, 3.0));
         let mut stats = rustudio_physics::physics::live::Stats::default();
         // spin = (0, 0, 2) rad/s about COM (0, 2, 0), part at (10, 2, 0) => spin x r = (0, 20, 0)
-        stats.spin.insert(part, (Vec3::new(0.0, 0.0, 2.0), Vec3::new(0.0, 2.0, 0.0)));
+        stats
+            .spin
+            .insert(part, (Vec3::new(0.0, 0.0, 2.0), Vec3::new(0.0, 2.0, 0.0)));
         rustudio_physics::physics::live::publish(doc_id, stats);
         let rt = Runtime::new().unwrap();
         rt.enter(w);
@@ -23840,7 +27199,11 @@ mod weld_offset_tests {
         let out = rt.leave().output;
         rustudio_physics::physics::live::publish(doc_id, Default::default());
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert_eq!(line(&out, "VEL"), "1.00 22.00 3.00 | 1.00 2.00 3.00", "{out:?}");
+        assert_eq!(
+            line(&out, "VEL"),
+            "1.00 22.00 3.00 | 1.00 2.00 3.00",
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -23864,7 +27227,11 @@ mod weld_offset_tests {
             "#,
         );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert_eq!(line(&out, "RES"), "Alice Alice false Unable to cast string to User", "{out:?}");
+        assert_eq!(
+            line(&out, "RES"),
+            "Alice Alice false Unable to cast string to User",
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -23933,7 +27300,10 @@ mod weld_offset_tests {
                     rs,
                     InstanceBuilder::new("ModuleScript")
                         .with_name("Outer")
-                        .with_property("Source", "local i = require(script.Parent.Inner)\nreturn i"),
+                        .with_property(
+                            "Source",
+                            "local i = require(script.Parent.Inner)\nreturn i",
+                        ),
                 );
             },
             r#"
@@ -23942,11 +27312,15 @@ mod weld_offset_tests {
         );
         let texts: Vec<&str> = out.iter().map(|(_, s)| s.as_str()).collect();
         assert!(
-            texts.iter().any(|s| s.contains("Script 'ReplicatedStorage.Inner', Line 2")),
+            texts
+                .iter()
+                .any(|s| s.contains("Script 'ReplicatedStorage.Inner', Line 2")),
             "missing inner module stack frame: {texts:?}"
         );
         assert!(
-            texts.iter().any(|s| s.contains("Script 'ReplicatedStorage.Outer', Line 1")),
+            texts
+                .iter()
+                .any(|s| s.contains("Script 'ReplicatedStorage.Outer', Line 1")),
             "missing outer module stack frame: {texts:?}"
         );
     }
@@ -23963,10 +27337,9 @@ mod weld_offset_tests {
             rs,
             InstanceBuilder::new("UnreliableRemoteEvent").with_name("Unreliable"),
         );
-        let cap_re = d.dom.insert(
-            rs,
-            InstanceBuilder::new("RemoteEvent").with_name("Capped"),
-        );
+        let cap_re = d
+            .dom
+            .insert(rs, InstanceBuilder::new("RemoteEvent").with_name("Capped"));
         let script = d.dom.insert(
             rs,
             InstanceBuilder::new("LocalScript")
@@ -24023,13 +27396,31 @@ mod weld_offset_tests {
         let nomap = |_: Ref| None;
         // Deliver 4 invocations to reliable before any listener connects.
         for n in 1..=4 {
-            rt.deliver_event(reliable, "OnClientEvent", None, &[Xfer::Num(n as f64)], &nomap);
+            rt.deliver_event(
+                reliable,
+                "OnClientEvent",
+                None,
+                &[Xfer::Num(n as f64)],
+                &nomap,
+            );
         }
         // UnreliableRemoteEvent must drop pre-connect invocations.
-        rt.deliver_event(unreliable, "OnClientEvent", None, &[Xfer::Num(99.0)], &nomap);
+        rt.deliver_event(
+            unreliable,
+            "OnClientEvent",
+            None,
+            &[Xfer::Num(99.0)],
+            &nomap,
+        );
         // Ten drops should report at 1, 2, 4 and 8, without displacing queued events.
         for n in 0..(REMOTE_QUEUE_LIMIT + 10) {
-            rt.deliver_event(cap_re, "OnClientEvent", None, &[Xfer::Num(n as f64)], &nomap);
+            rt.deliver_event(
+                cap_re,
+                "OnClientEvent",
+                None,
+                &[Xfer::Num(n as f64)],
+                &nomap,
+            );
         }
 
         rt.run_script(script);
@@ -24047,19 +27438,40 @@ mod weld_offset_tests {
             "{out:?}"
         );
         assert_eq!(line(&out, "UNRELIABLE"), "0", "{out:?}");
-        assert_eq!(line(&out, "CAPPED"), REMOTE_QUEUE_LIMIT.to_string(), "{out:?}");
-        let errors: Vec<_> = out.iter().filter(|(l, _)| *l == Level::Error).map(|(_, s)| s.as_str()).collect();
+        assert_eq!(
+            line(&out, "CAPPED"),
+            REMOTE_QUEUE_LIMIT.to_string(),
+            "{out:?}"
+        );
+        let errors: Vec<_> = out
+            .iter()
+            .filter(|(l, _)| *l == Level::Error)
+            .map(|(_, s)| s.as_str())
+            .collect();
         assert_eq!(errors.len(), 5, "{out:?}");
-        assert!(errors[0].contains("discarded event for ReplicatedStorage.Unreliable"), "{errors:?}");
+        assert!(
+            errors[0].contains("discarded event for ReplicatedStorage.Unreliable"),
+            "{errors:?}"
+        );
         for (error, count) in errors[1..].iter().zip([1, 2, 4, 8]) {
-            assert!(error.contains("Remote event invocation queue exhausted for ReplicatedStorage.Capped"), "{error}");
-            assert!(error.ends_with(&format!("OnClientEvent? ({count} events dropped)")), "{error}");
+            assert!(
+                error.contains(
+                    "Remote event invocation queue exhausted for ReplicatedStorage.Capped"
+                ),
+                "{error}"
+            );
+            assert!(
+                error.ends_with(&format!("OnClientEvent? ({count} events dropped)")),
+                "{error}"
+            );
         }
     }
 
     #[test]
     fn key_code_string_maps_symbols_and_letters() {
-        let out = run(|_| {}, r#"
+        let out = run(
+            |_| {},
+            r#"
             local UIS = game:GetService("UserInputService")
             local cases = {
                 { Enum.KeyCode.Slash, "/" },
@@ -24084,7 +27496,8 @@ mod weld_offset_tests {
                 assert(got == c[2], c[1].Name .. " expected '" .. c[2] .. "' got '" .. tostring(got) .. "'")
             end
             print("OK")
-        "#);
+        "#,
+        );
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "OK"), "", "{out:?}");
     }
@@ -24093,13 +27506,21 @@ mod weld_offset_tests {
     fn prop_ref_keeps_unparented_instance_alive() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        d.dom.insert(root, InstanceBuilder::new("Workspace").with_name("Workspace"));
-        let sss = d.dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"));
+        d.dom.insert(
+            root,
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
+        let sss = d.dom.insert(
+            root,
+            InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
+        );
         let s1 = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_name("S1").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("Script")
+                .with_name("S1")
+                .with_property(
+                    "Source",
+                    r#"
                 local btn = Instance.new("TextButton")
                 btn.Name = "RefBtn"
                 btn.Parent = workspace
@@ -24108,20 +27529,24 @@ mod weld_offset_tests {
                     sel.Name = "VRSelector"
                     btn.SelectionImageObject = sel
                 end
-                "#.to_string(),
-            ),
+                "#
+                    .to_string(),
+                ),
         );
         let s2 = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_name("S2").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("Script")
+                .with_name("S2")
+                .with_property(
+                    "Source",
+                    r#"
                 local btn = workspace:FindFirstChild("RefBtn")
                 local kept = btn and btn.SelectionImageObject
                 assert(kept ~= nil and kept.Name == "VRSelector", "orphan ref collected")
                 print("OK")
-                "#.to_string(),
-            ),
+                "#
+                    .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
@@ -24139,8 +27564,14 @@ mod weld_offset_tests {
     #[test]
     fn detached_beam_tree_only_survives_external_references() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
-        let script = d.dom.insert(sss, InstanceBuilder::new("Script").with_property("Source", r#"
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
+        let script = d.dom.insert(
+            sss,
+            InstanceBuilder::new("Script").with_property(
+                "Source",
+                r#"
             local holder = Instance.new("ObjectValue", workspace)
             for _, name in {"Free", "Held"} do
                 local part = Instance.new("Part", workspace)
@@ -24152,7 +27583,10 @@ mod weld_offset_tests {
                 if name == "Held" then holder.Value = a end
                 part.Parent = nil
             end
-        "#.to_string()));
+        "#
+                .to_string(),
+            ),
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
         rt.bind_globals().unwrap();
@@ -24161,9 +27595,17 @@ mod weld_offset_tests {
         rt.lua.gc_collect().unwrap();
         rt.collect(&|_| false, 1000);
         let w = rt.leave();
-        assert!(w.output.iter().all(|(l, _)| *l != Level::Error), "{:?}", w.output);
-        let names: Vec<_> = w.orphans.iter().filter_map(|r| w.d().dom.get_by_ref(*r))
-            .map(|i| i.name.as_str()).collect();
+        assert!(
+            w.output.iter().all(|(l, _)| *l != Level::Error),
+            "{:?}",
+            w.output
+        );
+        let names: Vec<_> = w
+            .orphans
+            .iter()
+            .filter_map(|r| w.d().dom.get_by_ref(*r))
+            .map(|i| i.name.as_str())
+            .collect();
         assert_eq!(names, ["Held"]);
     }
 
@@ -24175,7 +27617,9 @@ mod weld_offset_tests {
     #[test]
     fn collector_passes_go_on_past_held_instances() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("S").with_property(
@@ -24207,7 +27651,11 @@ mod weld_offset_tests {
         let names: Vec<String> = {
             let w = rt.world_mut().unwrap();
             let d = w.d();
-            w.orphans.iter().filter_map(|r| d.dom.get_by_ref(*r)).map(|i| i.name.clone()).collect()
+            w.orphans
+                .iter()
+                .filter_map(|r| d.dom.get_by_ref(*r))
+                .map(|i| i.name.clone())
+                .collect()
         };
         assert_eq!(names.len(), 50, "{names:?}");
         assert!(names.iter().all(|n| n == "Held"), "{names:?}");
@@ -24244,7 +27692,10 @@ mod weld_offset_tests {
         let first_ms = started.elapsed().as_secs_f64() * 1000.0;
         // 2000 models of 25 parts, each model and its parts.
         let total = 2000 * 26;
-        assert!(cut(&rt), "a {total}-instance pass ran {first_ms:.1} ms uncut");
+        assert!(
+            cut(&rt),
+            "a {total}-instance pass ran {first_ms:.1} ms uncut"
+        );
         assert!(first < total, "{first} instances freed in one pass");
         let mut freed = first;
         let mut passes = 1;
@@ -24260,25 +27711,35 @@ mod weld_offset_tests {
     fn scrolling_frame_canvas_position_clamps_on_write() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let sg = d.dom.insert(root, InstanceBuilder::new("ScreenGui").with_name("G"));
+        let sg = d
+            .dom
+            .insert(root, InstanceBuilder::new("ScreenGui").with_name("G"));
         let sf = d.dom.insert(
             sg,
             InstanceBuilder::new("ScrollingFrame")
                 .with_name("S")
-                .with_property("Size", Variant::UDim2(rbx_dom_weak::types::UDim2::new(
-                    rbx_dom_weak::types::UDim::new(0.0, 200),
-                    rbx_dom_weak::types::UDim::new(0.0, 100),
-                )))
-                .with_property("CanvasSize", Variant::UDim2(rbx_dom_weak::types::UDim2::new(
-                    rbx_dom_weak::types::UDim::new(0.0, 0),
-                    rbx_dom_weak::types::UDim::new(0.0, 150),
-                ))),
+                .with_property(
+                    "Size",
+                    Variant::UDim2(rbx_dom_weak::types::UDim2::new(
+                        rbx_dom_weak::types::UDim::new(0.0, 200),
+                        rbx_dom_weak::types::UDim::new(0.0, 100),
+                    )),
+                )
+                .with_property(
+                    "CanvasSize",
+                    Variant::UDim2(rbx_dom_weak::types::UDim2::new(
+                        rbx_dom_weak::types::UDim::new(0.0, 0),
+                        rbx_dom_weak::types::UDim::new(0.0, 150),
+                    )),
+                ),
         );
         let s = d.dom.insert(
             sg,
-            InstanceBuilder::new("LocalScript").with_name("T").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("LocalScript")
+                .with_name("T")
+                .with_property(
+                    "Source",
+                    r#"
                 local sf = game:FindFirstChild("S", true)
                 sf.CanvasPosition = Vector2.new(50, 999)
                 assert(sf.CanvasPosition == Vector2.new(0, 50), tostring(sf.CanvasPosition))
@@ -24286,8 +27747,9 @@ mod weld_offset_tests {
                 sf.CanvasPosition = Vector2.new(0, 500)
                 assert(sf.CanvasPosition == Vector2.new(0, 0), tostring(sf.CanvasPosition))
                 print("OK")
-                "#.to_string(),
-            ),
+                "#
+                    .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         let mut w = World::new(d, RunMode::Play);
@@ -24320,14 +27782,22 @@ mod weld_offset_tests {
     fn stats_item_display_name_and_core_action_identity() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let stats = d.dom.insert(root, InstanceBuilder::new("Stats").with_name("Stats"));
-        let perf = d.dom.insert(stats, InstanceBuilder::new("Folder").with_name("PerformanceStats"));
-        d.dom.insert(perf, InstanceBuilder::new("StatsItem").with_name("Memory"));
+        let stats = d
+            .dom
+            .insert(root, InstanceBuilder::new("Stats").with_name("Stats"));
+        let perf = d.dom.insert(
+            stats,
+            InstanceBuilder::new("Folder").with_name("PerformanceStats"),
+        );
+        d.dom
+            .insert(perf, InstanceBuilder::new("StatsItem").with_name("Memory"));
         let s = d.dom.insert(
             root,
-            InstanceBuilder::new("LocalScript").with_name("T").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("LocalScript")
+                .with_name("T")
+                .with_property(
+                    "Source",
+                    r#"
                 local Stats = game:GetService("Stats")
                 local CAS = game:GetService("ContextActionService")
                 local mem = Stats.PerformanceStats.Memory
@@ -24341,8 +27811,9 @@ mod weld_offset_tests {
                 __rs_input_event("Begin", "Keyboard", "Period", 0, 0, 0, 0, 0, false)
                 assert(got == "0", "got=" .. tostring(got))
                 print("OK")
-                "#.to_string(),
-            ),
+                "#
+                    .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
@@ -24357,7 +27828,10 @@ mod weld_offset_tests {
     fn fire_and_smoke_defaults_clamps_and_fast_forward() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let ws = d.dom.insert(root, InstanceBuilder::new("Workspace").with_name("Workspace"));
+        let ws = d.dom.insert(
+            root,
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
         let s = d.dom.insert(
             ws,
             InstanceBuilder::new("Script").with_name("FireSmokeTest").with_property(
@@ -24426,9 +27900,11 @@ mod weld_offset_tests {
         );
         let core_s = d.dom.insert(
             ws,
-            InstanceBuilder::new("LocalScript").with_name("FireSmokeCoreFF").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("LocalScript")
+                .with_name("FireSmokeCoreFF")
+                .with_property(
+                    "Source",
+                    r#"
                 local part = Instance.new("Part")
                 part.Parent = workspace
                 local fire = Instance.new("Fire")
@@ -24444,8 +27920,9 @@ mod weld_offset_tests {
                 pe.Parent = part
                 pe:FastForward(15)
                 print("CORE_OK")
-                "#.to_string(),
-            ),
+                "#
+                    .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
@@ -24468,12 +27945,16 @@ mod weld_offset_tests {
     fn destroyed_script_cancels_module_connected_callbacks_and_preserves_module_top_level() {
         let mut d = Document::new_place();
         let ws = d.find_child(d.dom.root_ref(), "Workspace").unwrap();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         d.dom.insert(
             sss,
-            InstanceBuilder::new("ModuleScript").with_name("BgMod").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("ModuleScript")
+                .with_name("BgMod")
+                .with_property(
+                    "Source",
+                    r#"
                 local M = { ticks = 0 }
                 local co = coroutine.create(function()
                     while true do
@@ -24484,14 +27965,16 @@ mod weld_offset_tests {
                 coroutine.resume(co)
                 return M
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
         d.dom.insert(
             sss,
-            InstanceBuilder::new("ModuleScript").with_name("Handler").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("ModuleScript")
+                .with_name("Handler")
+                .with_property(
+                    "Source",
+                    r#"
                 local RunService = game:GetService("RunService")
                 local Handler = { entries = {}, respawns = 0, leaks = 0 }
                 function Handler.watch(model)
@@ -24528,45 +28011,55 @@ mod weld_offset_tests {
                 end
                 return Handler
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
-        let bandit = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Bandit"));
+        let bandit = d
+            .dom
+            .insert(ws, InstanceBuilder::new("Model").with_name("Bandit"));
         // A rootless Humanoid does not die from damage (REE humanoid_damage):
         // with its state machine off, ChangeState(Dead) kills it at once.
         d.dom.insert(
             bandit,
-            InstanceBuilder::new("Humanoid").with_name("Humanoid").with_property("EvaluateStateMachine", false),
+            InstanceBuilder::new("Humanoid")
+                .with_name("Humanoid")
+                .with_property("EvaluateStateMachine", false),
         );
         let reg = d.dom.insert(
             bandit,
-            InstanceBuilder::new("Script").with_name("Reg").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("Script")
+                .with_name("Reg")
+                .with_property(
+                    "Source",
+                    r#"
                 local _ = require(game.ServerScriptService.BgMod)
                 local H = require(game.ServerScriptService.Handler)
                 H.register(script.Parent)
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
         let ctrl = d.dom.insert(
             bandit,
-            InstanceBuilder::new("Script").with_name("Ctrl").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("Script")
+                .with_name("Ctrl")
+                .with_property(
+                    "Source",
+                    r#"
                 local H = require(game.ServerScriptService.Handler)
                 H.register(script.Parent)
                 H.startLeak(script.Parent)
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
         let driver = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_name("Driver").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("Script")
+                .with_name("Driver")
+                .with_property(
+                    "Source",
+                    r#"
                 local Bg = require(game.ServerScriptService.BgMod)
                 local H = require(game.ServerScriptService.Handler)
                 wait(0.05)
@@ -24591,8 +28084,8 @@ mod weld_offset_tests {
                 end
                 print("RES", count1, count2, H.respawns, leaksAfterWait - leaksAfter1, bg2 > bg1)
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
@@ -24600,10 +28093,16 @@ mod weld_offset_tests {
         rt.run_script(reg);
         rt.run_script(ctrl);
         rt.run_script(driver);
-        let rs_ref = rt.lua.app_data_ref::<World>().unwrap().d().find_child(
-            rt.lua.app_data_ref::<World>().unwrap().d().dom.root_ref(),
-            "RunService",
-        ).unwrap();
+        let rs_ref = rt
+            .lua
+            .app_data_ref::<World>()
+            .unwrap()
+            .d()
+            .find_child(
+                rt.lua.app_data_ref::<World>().unwrap().d().dom.root_ref(),
+                "RunService",
+            )
+            .unwrap();
         for _ in 0..80 {
             rt.fire(rs_ref, "Heartbeat", vec![Value::Number(1.0 / 60.0)]);
             rt.step(1.0 / 60.0);
@@ -24628,10 +28127,17 @@ mod weld_offset_tests {
     #[test]
     fn studio_parity_task_cancel_on_invoke_yielding_require_and_render_step() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
-        let rs_ref = d.find_child(d.dom.root_ref(), "RunService").unwrap_or_else(|| {
-            d.dom.insert(d.dom.root_ref(), InstanceBuilder::new("RunService").with_name("RunService"))
-        });
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
+        let rs_ref = d
+            .find_child(d.dom.root_ref(), "RunService")
+            .unwrap_or_else(|| {
+                d.dom.insert(
+                    d.dom.root_ref(),
+                    InstanceBuilder::new("RunService").with_name("RunService"),
+                )
+            });
 
         // Yielding require test
         d.dom.insert(
@@ -24644,7 +28150,10 @@ mod weld_offset_tests {
             sss,
             InstanceBuilder::new("ModuleScript")
                 .with_name("YieldRes")
-                .with_property("Source", "return { first = 'none', second = 'none' }\n".to_string()),
+                .with_property(
+                    "Source",
+                    "return { first = 'none', second = 'none' }\n".to_string(),
+                ),
         );
         let first_req = d.dom.insert(
             sss,
@@ -24662,9 +28171,16 @@ mod weld_offset_tests {
         );
 
         // BindableFunction.OnInvoke ownership test
-        d.dom.insert(sss, InstanceBuilder::new("BindableFunction").with_name("BF1"));
-        d.dom.insert(sss, InstanceBuilder::new("BindableFunction").with_name("BF2"));
-        d.dom.insert(sss, InstanceBuilder::new("BindableEvent").with_name("BFEv"));
+        d.dom.insert(
+            sss,
+            InstanceBuilder::new("BindableFunction").with_name("BF1"),
+        );
+        d.dom.insert(
+            sss,
+            InstanceBuilder::new("BindableFunction").with_name("BF2"),
+        );
+        d.dom
+            .insert(sss, InstanceBuilder::new("BindableEvent").with_name("BFEv"));
         d.dom.insert(
             sss,
             InstanceBuilder::new("ModuleScript").with_name("BFMod").with_property(
@@ -24731,21 +28247,29 @@ mod weld_offset_tests {
             sss,
             InstanceBuilder::new("Script")
                 .with_name("RSA")
-                .with_property("Source", "require(game.ServerScriptService.RSMod).bindA()\n".to_string()),
+                .with_property(
+                    "Source",
+                    "require(game.ServerScriptService.RSMod).bindA()\n".to_string(),
+                ),
         );
         let rs_b = d.dom.insert(
             sss,
             InstanceBuilder::new("Script")
                 .with_name("RSB")
-                .with_property("Source", "require(game.ServerScriptService.RSMod).bindB()\n".to_string()),
+                .with_property(
+                    "Source",
+                    "require(game.ServerScriptService.RSMod).bindB()\n".to_string(),
+                ),
         );
 
         // Driver
         let driver = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_name("Driver").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("Script")
+                .with_name("Driver")
+                .with_property(
+                    "Source",
+                    r#"
                 local SSS = game.ServerScriptService
                 -- task.cancel on Event:Wait() and task.delay()
                 local be = Instance.new("BindableEvent")
@@ -24784,8 +28308,8 @@ mod weld_offset_tests {
                 print("YIELD_REQ", R.first, R.second)
                 print("RENDER_STEP", a0 > 0, RSM.a - a0, RSM.b - b0 > 0, RSM.aConn, RSM.aDelay)
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
 
         let rt = Runtime::new().unwrap();
@@ -24793,7 +28317,9 @@ mod weld_offset_tests {
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        for s in [first_req, second_req, reg1, caller1, reg2, caller2, rs_a, rs_b, driver] {
+        for s in [
+            first_req, second_req, reg1, caller1, reg2, caller2, rs_a, rs_b, driver,
+        ] {
             rt.run_script(s);
         }
         for _ in 0..30 {
@@ -24802,7 +28328,11 @@ mod weld_offset_tests {
         }
         let out = rt.leave().output;
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert_eq!(line(&out, "CANCEL"), "dead false dead false false", "{out:?}");
+        assert_eq!(
+            line(&out, "CANCEL"),
+            "dead false dead false false",
+            "{out:?}"
+        );
         assert_eq!(line(&out, "INVOKE"), "1 0", "{out:?}");
         assert_eq!(line(&out, "YIELD_REQ"), "none YIELD_OK", "{out:?}");
         assert_eq!(line(&out, "RENDER_STEP"), "true 0 true 1 1", "{out:?}");
@@ -24817,14 +28347,23 @@ mod weld_offset_tests {
     fn rootless_humanoid_damage_is_unclamped_and_never_dies() {
         let mut d = Document::new_place();
         let ws = d.find_child(d.dom.root_ref(), "Workspace").unwrap();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
-        let model = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Bandit"));
-        d.dom.insert(model, InstanceBuilder::new("Humanoid").with_name("Humanoid"));
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
+        let model = d
+            .dom
+            .insert(ws, InstanceBuilder::new("Model").with_name("Bandit"));
+        d.dom.insert(
+            model,
+            InstanceBuilder::new("Humanoid").with_name("Humanoid"),
+        );
         let script = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_name("Test").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("Script")
+                .with_name("Test")
+                .with_property(
+                    "Source",
+                    r#"
                 local h = workspace.Bandit.Humanoid
                 local died = 0
                 h.Died:Connect(function() died += 1 end)
@@ -24838,8 +28377,8 @@ mod weld_offset_tests {
                 h:TakeDamage(10)
                 print("HUM", inf, healed, clamped, h.Health, died)
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
@@ -24847,7 +28386,11 @@ mod weld_offset_tests {
         rt.run_script(script);
         rt.dispatch();
         let w = rt.leave();
-        assert!(w.output.iter().all(|(l, _)| *l != Level::Error), "{:?}", w.output);
+        assert!(
+            w.output.iter().all(|(l, _)| *l != Level::Error),
+            "{:?}",
+            w.output
+        );
         assert_eq!(line(&w.output, "HUM"), "true 150 0 -10 0", "{:?}", w.output);
         assert!(w.died.is_empty());
     }
@@ -24856,7 +28399,10 @@ mod weld_offset_tests {
     fn inspect_player_from_user_id_with_ctx_fires_request_or_falls_back() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let sss = d.dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"));
+        let sss = d.dom.insert(
+            root,
+            InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
+        );
         let script = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("Test").with_property(
@@ -24896,8 +28442,17 @@ mod weld_offset_tests {
             rt.step(1.0 / 60.0);
         }
         let w = rt.leave();
-        assert!(w.output.iter().all(|(l, _)| *l != Level::Error), "{:?}", w.output);
-        assert_eq!(line(&w.output, "REQ"), "12345 playerList 1", "{:?}", w.output);
+        assert!(
+            w.output.iter().all(|(l, _)| *l != Level::Error),
+            "{:?}",
+            w.output
+        );
+        assert_eq!(
+            line(&w.output, "REQ"),
+            "12345 playerList 1",
+            "{:?}",
+            w.output
+        );
         assert_eq!(line(&w.output, "FALLBACK"), "true false", "{:?}", w.output);
     }
 
@@ -24905,7 +28460,10 @@ mod weld_offset_tests {
     fn input_object_inherits_from_instance_and_supports_raw_index() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let sss = d.dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"));
+        let sss = d.dom.insert(
+            root,
+            InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
+        );
         let script = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("Test").with_property(
@@ -24934,16 +28492,31 @@ mod weld_offset_tests {
             rt.step(1.0 / 60.0);
         }
         let w = rt.leave();
-        assert!(w.output.iter().all(|(l, _)| *l != Level::Error), "{:?}", w.output);
-        assert_eq!(line(&w.output, "IO"), "Instance true true true false 1", "{:?}", w.output);
+        assert!(
+            w.output.iter().all(|(l, _)| *l != Level::Error),
+            "{:?}",
+            w.output
+        );
+        assert_eq!(
+            line(&w.output, "IO"),
+            "Instance true true true false 1",
+            "{:?}",
+            w.output
+        );
     }
 
     #[test]
     fn bone_world_cframe_stays_bind_pose_while_transformed_world_cframe_includes_transform() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let ws = d.dom.insert(root, InstanceBuilder::new("Workspace").with_name("Workspace"));
-        let sss = d.dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"));
+        let ws = d.dom.insert(
+            root,
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
+        let sss = d.dom.insert(
+            root,
+            InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
+        );
         let script = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("Test").with_property(
@@ -24973,7 +28546,11 @@ mod weld_offset_tests {
         rt.run_script(script);
         rt.dispatch();
         let w = rt.leave();
-        assert!(w.output.iter().all(|(l, _)| *l != Level::Error), "{:?}", w.output);
+        assert!(
+            w.output.iter().all(|(l, _)| *l != Level::Error),
+            "{:?}",
+            w.output
+        );
         assert_eq!(line(&w.output, "BIND"), "10 5", "{:?}", w.output);
         assert_eq!(line(&w.output, "POSED"), "10 11", "{:?}", w.output);
     }
@@ -24982,8 +28559,14 @@ mod weld_offset_tests {
     fn engine_api_parity() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let _ws = d.dom.insert(root, InstanceBuilder::new("Workspace").with_name("Workspace"));
-        let sss = d.dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"));
+        let _ws = d.dom.insert(
+            root,
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
+        let sss = d.dom.insert(
+            root,
+            InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
+        );
         let script = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("Parity").with_property(
@@ -25109,9 +28692,23 @@ mod weld_offset_tests {
         rt.dispatch();
         rt.step(1.0 / 60.0);
         let w = rt.leave();
-        assert!(w.output.iter().all(|(l, _)| *l != Level::Error), "{:?}", w.output);
-        assert_eq!(line(&w.output, "BE"), "false false nil false 1", "{:?}", w.output);
-        assert_eq!(line(&w.output, "BF"), "false false nil false 42 nil", "{:?}", w.output);
+        assert!(
+            w.output.iter().all(|(l, _)| *l != Level::Error),
+            "{:?}",
+            w.output
+        );
+        assert_eq!(
+            line(&w.output, "BE"),
+            "false false nil false 1",
+            "{:?}",
+            w.output
+        );
+        assert_eq!(
+            line(&w.output, "BF"),
+            "false false nil false 42 nil",
+            "{:?}",
+            w.output
+        );
         assert_eq!(line(&w.output, "CYC"), "true true true", "{:?}", w.output);
         assert_eq!(line(&w.output, "BUF"), "abc XYc true", "{:?}", w.output);
         assert_eq!(line(&w.output, "SNAP"), "1", "{:?}", w.output);
@@ -25121,25 +28718,34 @@ mod weld_offset_tests {
         assert_eq!(line(&w.output, "INT"), "4 -4", "{:?}", w.output);
         assert_eq!(line(&w.output, "RBX"), "false true", "{:?}", w.output);
         assert_eq!(line(&w.output, "ORI"), "0, 90, 0", "{:?}", w.output);
-        assert_eq!(line(&w.output, "ERRS"), "true true true true true true", "{:?}", w.output);
+        assert_eq!(
+            line(&w.output, "ERRS"),
+            "true true true true true true",
+            "{:?}",
+            w.output
+        );
     }
 
     #[test]
     fn bind_to_close_runs_yielding_callbacks() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let s = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_name("Closer").with_property(
-                "Source",
-                "game:BindToClose(function(reason)
+            InstanceBuilder::new("Script")
+                .with_name("Closer")
+                .with_property(
+                    "Source",
+                    "game:BindToClose(function(reason)
                     print('close begins', reason)
                     task.wait(0.25)
                     print('close saved')
                     print('rebind', pcall(game.BindToClose, game, function() end))
                 end)"
-                .to_string(),
-            ),
+                        .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
@@ -25153,24 +28759,44 @@ mod weld_offset_tests {
             rt.step(1.0 / 60.0);
             frames += 1;
         }
-        assert!(!super::close_pending(&rt.lua), "finished within {frames} frames");
+        assert!(
+            !super::close_pending(&rt.lua),
+            "finished within {frames} frames"
+        );
         let out: Vec<String> = rt.leave().output.into_iter().map(|(_, s)| s).collect();
         let has = |p: &str| out.iter().any(|l| l.starts_with(p));
-        assert!(has("close begins Enum.CloseReason.DeveloperShutdown"), "{out:?}");
+        assert!(
+            has("close begins Enum.CloseReason.DeveloperShutdown"),
+            "{out:?}"
+        );
         assert!(has("close saved"), "{out:?}");
-        assert!(has("rebind false BindToClose failed because the model is already being closed."), "{out:?}");
+        assert!(
+            has("rebind false BindToClose failed because the model is already being closed."),
+            "{out:?}"
+        );
     }
 
     #[test]
     fn bind_to_close_is_server_only() {
         let mut d = Document::new_place();
         let rt = Runtime::new().unwrap();
-        let mut w = World::new(std::mem::replace(&mut d, Document::new_place()), RunMode::Play);
+        let mut w = World::new(
+            std::mem::replace(&mut d, Document::new_place()),
+            RunMode::Play,
+        );
         w.side = Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        let err = rt.lua.load("game:BindToClose(function() end)").exec().unwrap_err().to_string();
-        assert!(err.contains("BindToClose can only be called on the server."), "{err}");
+        let err = rt
+            .lua
+            .load("game:BindToClose(function() end)")
+            .exec()
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("BindToClose can only be called on the server."),
+            "{err}"
+        );
     }
 }
 
@@ -25182,13 +28808,18 @@ mod error_and_keycode_tests {
     #[test]
     fn describe_error_preserves_multiline_script_error_and_strips_mlua_traceback() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let script = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_name("MultiErr").with_property(
-                "Source",
-                r#"error("error while running root():\n\ninner detail\nline 2", 0)"#.to_string(),
-            ),
+            InstanceBuilder::new("Script")
+                .with_name("MultiErr")
+                .with_property(
+                    "Source",
+                    r#"error("error while running root():\n\ninner detail\nline 2", 0)"#
+                        .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
@@ -25204,20 +28835,30 @@ mod error_and_keycode_tests {
             .collect();
         assert_eq!(errs.len(), 1, "{errs:?}");
         assert!(errs[0].contains("error while running root():"), "{errs:?}");
-        assert!(errs[0].contains("inner detail"), "inner error lines must not be truncated: {errs:?}");
+        assert!(
+            errs[0].contains("inner detail"),
+            "inner error lines must not be truncated: {errs:?}"
+        );
         assert!(errs[0].contains("line 2"), "{errs:?}");
-        assert!(!errs[0].contains("stack traceback:"), "mlua traceback suffix must stay stripped: {errs:?}");
+        assert!(
+            !errs[0].contains("stack traceback:"),
+            "mlua traceback suffix must stay stripped: {errs:?}"
+        );
     }
 
     #[test]
     fn get_string_for_key_code_supports_format() {
         let mut d = Document::new_place();
-        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let sss = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let script = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script").with_name("KeyStr").with_property(
-                "Source",
-                r#"
+            InstanceBuilder::new("Script")
+                .with_name("KeyStr")
+                .with_property(
+                    "Source",
+                    r#"
                 local uis = game:GetService("UserInputService")
                 local abbr = Enum.KeyCodeStringFormat.Abbreviated
                 local def = Enum.KeyCodeStringFormat.Default
@@ -25231,8 +28872,8 @@ mod error_and_keycode_tests {
                     uis:GetStringForKeyCode(Enum.KeyCode.Unknown, abbr) == ""
                 )
                 "#
-                .to_string(),
-            ),
+                    .to_string(),
+                ),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
@@ -25240,7 +28881,11 @@ mod error_and_keycode_tests {
         rt.run_script(script);
         rt.dispatch();
         let w = rt.leave();
-        assert!(w.output.iter().all(|(l, _)| *l != Level::Error), "{:?}", w.output);
+        assert!(
+            w.output.iter().all(|(l, _)| *l != Level::Error),
+            "{:?}",
+            w.output
+        );
         let got = w
             .output
             .iter()
@@ -25259,7 +28904,10 @@ mod error_and_keycode_tests {
             ws,
             InstanceBuilder::new("Part")
                 .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
-                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 0.0, 0.0), Matrix3::identity())),
+                .with_property(
+                    "CFrame",
+                    CFrame::new(Vector3::new(0.0, 0.0, 0.0), Matrix3::identity()),
+                ),
         );
         let _arc = d.insert(
             ws,
@@ -25275,7 +28923,10 @@ mod error_and_keycode_tests {
             ws,
             InstanceBuilder::new("Part")
                 .with_property("Size", Vector3::new(8.0, 8.0, 1.0))
-                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 0.0, 3.0), Matrix3::identity())),
+                .with_property(
+                    "CFrame",
+                    CFrame::new(Vector3::new(0.0, 0.0, 3.0), Matrix3::identity()),
+                ),
         );
         let _box_adorn = d.insert(
             ws,
@@ -25323,7 +28974,9 @@ mod error_and_keycode_tests {
         let ring_world = glam::Vec3::new(radius * 0.7071, radius * 0.7071, 0.0);
         let ring_px = cam.project(rect, ring_world).unwrap();
         let touch_down_px = ring_px + egui::vec2(20.0, 0.0);
-        let drag_px = cam.project(rect, glam::Vec3::new(0.0, radius, 0.0)).unwrap();
+        let drag_px = cam
+            .project(rect, glam::Vec3::new(0.0, radius, 0.0))
+            .unwrap();
 
         let _ch = crate::gui::share_channel(0);
         {
@@ -25349,12 +29002,24 @@ mod error_and_keycode_tests {
         }
         rt.step(1.0 / 60.0);
 
-        let (downs, drags, box_downs, last_ang): (i64, i64, i64, f64) =
-            rt.lua.load("return downs, drags, box_downs, last_ang").eval().unwrap();
+        let (downs, drags, box_downs, last_ang): (i64, i64, i64, f64) = rt
+            .lua
+            .load("return downs, drags, box_downs, last_ang")
+            .eval()
+            .unwrap();
         let out = rt.leave().output;
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert_eq!(box_downs, 0, "closer BoxHandleAdornment must not steal touch from ArcHandles");
-        assert_eq!(downs, 1, "20dp touch near ArcHandles ring must trigger MouseButton1Down");
-        assert!(drags >= 1 && last_ang.abs() > 0.1, "dragging ArcHandles ring must fire MouseDrag (drags={drags}, last_ang={last_ang})");
+        assert_eq!(
+            box_downs, 0,
+            "closer BoxHandleAdornment must not steal touch from ArcHandles"
+        );
+        assert_eq!(
+            downs, 1,
+            "20dp touch near ArcHandles ring must trigger MouseButton1Down"
+        );
+        assert!(
+            drags >= 1 && last_ang.abs() > 0.1,
+            "dragging ArcHandles ring must fire MouseDrag (drags={drags}, last_ang={last_ang})"
+        );
     }
 }

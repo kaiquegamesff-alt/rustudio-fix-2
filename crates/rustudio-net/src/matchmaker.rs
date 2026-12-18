@@ -160,7 +160,12 @@ impl<'a> Matchmaker<'a> {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn post_timeout(&self, url: &str, body: &str, timeout: rustudio_core::time::Duration) -> Result<(u16, String)> {
+    fn post_timeout(
+        &self,
+        url: &str,
+        body: &str,
+        timeout: rustudio_core::time::Duration,
+    ) -> Result<(u16, String)> {
         let uid = self.session.profile.id.to_string();
         Ok(self.session.post_csrf_with_timeout(
             url,
@@ -179,9 +184,15 @@ impl<'a> Matchmaker<'a> {
     /// `GetCanCollaborate` for a universe. Read-only on Roblox's side.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn can_collaborate(&self, universe_id: u64) -> Result<()> {
-        let (status, text) = self.post(CAN_COLLABORATE, &CanCollaborateRequest::to_json(universe_id))?;
+        let (status, text) = self.post(
+            CAN_COLLABORATE,
+            &CanCollaborateRequest::to_json(universe_id),
+        )?;
         if status != 200 {
-            return Err(NetError::Http { what: "GetCanCollaborate".into(), status });
+            return Err(NetError::Http {
+                what: "GetCanCollaborate".into(),
+                status,
+            });
         }
         let v: serde_json::Value = serde_json::from_str(&text)?;
         if v.get("CanCollaborate").and_then(|b| b.as_bool()) == Some(true) {
@@ -238,7 +249,14 @@ impl<'a> Matchmaker<'a> {
         progress: &mut dyn FnMut(u32, &str),
     ) -> Result<JoinResult> {
         let never_cancel = std::sync::atomic::AtomicBool::new(false);
-        self.join_with_progress_cancel(universe_id, place_id, consent, budget, &never_cancel, progress)
+        self.join_with_progress_cancel(
+            universe_id,
+            place_id,
+            consent,
+            budget,
+            &never_cancel,
+            progress,
+        )
     }
 
     /// [`Self::join_with_progress`], stopping promptly when `cancel` is set.
@@ -281,7 +299,10 @@ impl<'a> Matchmaker<'a> {
         let mut polls: u32 = 0;
         for attempt in 0..budget.attempts {
             if cancel.load(Ordering::Acquire) {
-                log::info!("Team Create matchmaker cancelled (place={place_id}, attempt={})", attempt + 1);
+                log::info!(
+                    "Team Create matchmaker cancelled (place={place_id}, attempt={})",
+                    attempt + 1
+                );
                 return Err(NetError::Other("Cancelled".into()));
             }
             progress(attempt + 1, &last);
@@ -309,7 +330,9 @@ impl<'a> Matchmaker<'a> {
                     ))
                     .min(total.saturating_sub(started.elapsed()));
                     if sleep_cancellable(wait, cancel) {
-                        log::info!("Team Create matchmaker cancelled (place={place_id}, attempt={polls})");
+                        log::info!(
+                            "Team Create matchmaker cancelled (place={place_id}, attempt={polls})"
+                        );
                         return Err(NetError::Other("Cancelled".into()));
                     }
                     continue;
@@ -328,15 +351,22 @@ impl<'a> Matchmaker<'a> {
                     ))
                     .min(total.saturating_sub(started.elapsed()));
                     if sleep_cancellable(wait, cancel) {
-                        log::info!("Team Create matchmaker cancelled (place={place_id}, attempt={polls})");
+                        log::info!(
+                            "Team Create matchmaker cancelled (place={place_id}, attempt={polls})"
+                        );
                         return Err(NetError::Other("Cancelled".into()));
                     }
                     continue;
                 }
             };
             if status != 200 {
-                log::warn!("Team Create matchmaker (place={place_id}, attempt={polls}): HTTP {status}");
-                return Err(NetError::Http { what: "Team Create request".into(), status });
+                log::warn!(
+                    "Team Create matchmaker (place={place_id}, attempt={polls}): HTTP {status}"
+                );
+                return Err(NetError::Http {
+                    what: "Team Create request".into(),
+                    status,
+                });
             }
             consecutive_errors = 0;
             let resp: GameJoinResponse = serde_json::from_str(&text)?;
@@ -346,7 +376,10 @@ impl<'a> Matchmaker<'a> {
                     Some(other) => other.to_string(),
                     None => String::new(),
                 };
-                return Ok(JoinResult { join: resp.parse_join_script()?, raw: crate::Redacted::new(raw) });
+                return Ok(JoinResult {
+                    join: resp.parse_join_script()?,
+                    raw: crate::Redacted::new(raw),
+                });
             }
             if !resp.is_waiting() {
                 let msg = resp.message.unwrap_or_default();
@@ -371,11 +404,9 @@ impl<'a> Matchmaker<'a> {
             }
             last = waiting_summary(&resp);
             progress(polls, &last);
-            let wait = rustudio_core::time::Duration::from_millis(poll_delay_ms(
-                budget.delay_ms,
-                polls,
-            ))
-            .min(total.saturating_sub(started.elapsed()));
+            let wait =
+                rustudio_core::time::Duration::from_millis(poll_delay_ms(budget.delay_ms, polls))
+                    .min(total.saturating_sub(started.elapsed()));
             if sleep_cancellable(wait, cancel) {
                 log::info!("Team Create matchmaker cancelled (place={place_id}, attempt={polls})");
                 return Err(NetError::Other("Cancelled".into()));
@@ -411,7 +442,10 @@ impl<'a> Matchmaker<'a> {
     #[cfg(target_arch = "wasm32")]
     pub async fn can_collaborate_async(&self, universe_id: u64) -> Result<()> {
         let (status, text) = self
-            .post_async(CAN_COLLABORATE, &CanCollaborateRequest::to_json(universe_id))
+            .post_async(
+                CAN_COLLABORATE,
+                &CanCollaborateRequest::to_json(universe_id),
+            )
             .await?;
         if status != 200 {
             return Err(NetError::Http {
@@ -453,7 +487,10 @@ impl<'a> Matchmaker<'a> {
         }
         let attempt_id = new_attempt_id();
         let body = TeamCreateRequest::new(place_id, attempt_id).to_json();
-        match self.post_async(GAMEJOIN_TEAM_CREATE_PREEMPTIVE, &body).await {
+        match self
+            .post_async(GAMEJOIN_TEAM_CREATE_PREEMPTIVE, &body)
+            .await
+        {
             Ok((200, _)) => {}
             Ok((status, _)) => {
                 log::warn!("Team Create pre-warm (place={place_id}): HTTP {status}");
@@ -511,7 +548,9 @@ impl<'a> Matchmaker<'a> {
                 }
             };
             if status != 200 {
-                log::warn!("Team Create matchmaker (place={place_id}, attempt={polls}): HTTP {status}");
+                log::warn!(
+                    "Team Create matchmaker (place={place_id}, attempt={polls}): HTTP {status}"
+                );
                 return Err(NetError::Http {
                     what: "Team Create request".into(),
                     status,
@@ -553,11 +592,9 @@ impl<'a> Matchmaker<'a> {
             }
             last = waiting_summary(&resp);
             progress(polls, &last);
-            let wait = rustudio_core::time::Duration::from_millis(poll_delay_ms(
-                budget.delay_ms,
-                polls,
-            ))
-            .min(total.saturating_sub(started.elapsed()));
+            let wait =
+                rustudio_core::time::Duration::from_millis(poll_delay_ms(budget.delay_ms, polls))
+                    .min(total.saturating_sub(started.elapsed()));
             rustudio_account::web::web_http::sleep_ms(wait.as_millis() as u32).await;
         }
         log::warn!(
@@ -594,7 +631,12 @@ pub(crate) fn retry_delay_ms(base_ms: u64, consecutive_errors: u32) -> u64 {
 
 /// Human-readable summary of a waiting `GameJoinResponse` (no secrets).
 pub(crate) fn waiting_summary(resp: &GameJoinResponse) -> String {
-    if let Some(msg) = resp.message.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+    if let Some(msg) = resp
+        .message
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+    {
         return msg.to_string();
     }
     let base = match resp.status {
@@ -651,8 +693,12 @@ mod tests {
 
     #[test]
     fn retries_temporary_failures_but_not_permission_denials() {
-        for status in [408, 429, 500, 502, 503, 504] { assert!(retryable_http(status)); }
-        for status in [200, 400, 401, 403, 404] { assert!(!retryable_http(status)); }
+        for status in [408, 429, 500, 502, 503, 504] {
+            assert!(retryable_http(status));
+        }
+        for status in [200, 400, 401, 403, 404] {
+            assert!(!retryable_http(status));
+        }
     }
 
     #[test]
@@ -729,7 +775,10 @@ mod tests {
         let with_msg: GameJoinResponse =
             serde_json::from_str(r#"{"status":0,"message":"Waiting for an available server"}"#)
                 .unwrap();
-        assert_eq!(waiting_summary(&with_msg), "Waiting for an available server");
+        assert_eq!(
+            waiting_summary(&with_msg),
+            "Waiting for an available server"
+        );
 
         let status0: GameJoinResponse = serde_json::from_str(r#"{"status":0}"#).unwrap();
         assert!(waiting_summary(&status0).contains("status 0"));

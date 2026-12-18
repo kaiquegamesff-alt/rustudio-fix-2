@@ -272,7 +272,11 @@ impl Default for Meta {
             host: std::env::var("HOSTNAME")
                 .ok()
                 .or_else(|| std::env::var("COMPUTERNAME").ok())
-                .or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_string()))
+                .or_else(|| {
+                    std::fs::read_to_string("/etc/hostname")
+                        .ok()
+                        .map(|s| s.trim().to_string())
+                })
                 .unwrap_or_default(),
             epoch_unix_ms: super::record::epoch_unix_ms(),
             instr_mode: false,
@@ -357,16 +361,24 @@ pub const CAPTURE_VERSION: u32 = 1;
 
 impl Capture {
     pub fn new() -> Capture {
-        Capture { version: CAPTURE_VERSION, ..Default::default() }
+        Capture {
+            version: CAPTURE_VERSION,
+            ..Default::default()
+        }
     }
 
     /// The source location of a span, if recorded ("path/file.rs:123").
     pub fn location(&self, loc: u32) -> Option<&str> {
-        loc.checked_sub(1).and_then(|i| self.locations.get(i as usize)).map(String::as_str)
+        loc.checked_sub(1)
+            .and_then(|i| self.locations.get(i as usize))
+            .map(String::as_str)
     }
 
     pub fn name(&self, i: u32) -> &str {
-        self.names.get(i as usize).map(String::as_str).unwrap_or("?")
+        self.names
+            .get(i as usize)
+            .map(String::as_str)
+            .unwrap_or("?")
     }
 
     /// The display frames (or an empty list).
@@ -452,16 +464,45 @@ impl Capture {
         };
         for t in &self.tracks {
             let spans: VecDeque<SpanRec> = t.spans_in(t0, t1).copied().collect();
-            let marks = t.marks.iter().filter(|m| m.t >= t0 && m.t <= t1).copied().collect();
+            let marks = t
+                .marks
+                .iter()
+                .filter(|m| m.t >= t0 && m.t <= t1)
+                .copied()
+                .collect();
             let max_dur = spans.iter().map(|s| s.dur()).max().unwrap_or(0);
-            c.tracks.push(Track { id: t.id, name: t.name.clone(), kind: t.kind, spans, marks, max_dur, dropped: 0 });
+            c.tracks.push(Track {
+                id: t.id,
+                name: t.name.clone(),
+                kind: t.kind,
+                spans,
+                marks,
+                max_dur,
+                dropped: 0,
+            });
         }
         for (k, f) in &self.frames {
-            c.frames.insert(*k, f.iter().filter(|f| f.end > t0 && f.start < t1).copied().collect());
+            c.frames.insert(
+                *k,
+                f.iter()
+                    .filter(|f| f.end > t0 && f.start < t1)
+                    .copied()
+                    .collect(),
+            );
         }
         for ct in &self.counters {
-            let samples = ct.samples.iter().filter(|s| s.0 >= t0 && s.0 <= t1).copied().collect();
-            c.counters.push(CounterTrack { name: ct.name.clone(), cat: ct.cat, unit: ct.unit, samples });
+            let samples = ct
+                .samples
+                .iter()
+                .filter(|s| s.0 >= t0 && s.0 <= t1)
+                .copied()
+                .collect();
+            c.counters.push(CounterTrack {
+                name: ct.name.clone(),
+                cat: ct.cat,
+                unit: ct.unit,
+                samples,
+            });
         }
         c
     }

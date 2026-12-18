@@ -11,14 +11,25 @@ use rustudio_core::doc::Document;
 
 fn run(src: &str) -> Vec<String> {
     let mut d = Document::new_place();
-    let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
-    let s = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("T").with_property("Source", src.to_string()));
+    let sss = d
+        .find_child(d.dom.root_ref(), "ServerScriptService")
+        .unwrap();
+    let s = d.dom.insert(
+        sss,
+        InstanceBuilder::new("Script")
+            .with_name("T")
+            .with_property("Source", src.to_string()),
+    );
     let rt = Runtime::new().unwrap();
     rt.enter(World::new(d, RunMode::Run));
     rt.bind_globals().unwrap();
     rt.run_script(s);
     rt.step(1.0 / 60.0);
-    rt.leave().output.iter().map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()).collect()
+    rt.leave()
+        .output
+        .iter()
+        .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string())
+        .collect()
 }
 
 const TREE: &str = r#"
@@ -145,21 +156,48 @@ fn errors_are_roblox_texts() {
         ("Model >", "ERR Expected at least one filter"),
         ("Part,", "ERR Expected at least one combinator or a filter"),
         ("Part)", "ERR Unexpected trailing character: ')'"),
-        (":not(> Part)", "ERR Selector cannot start with a combinator here"),
+        (
+            ":not(> Part)",
+            "ERR Selector cannot start with a combinator here",
+        ),
         (":hover", "ERR Pseudo-class 'hover' filter is not supported"),
         ("Part::Foo", "ERR Pseudo-instance selectors are not allowed"),
         ("@Mobile", "ERR StyleQuery filters are not allowed"),
         (".", "ERR Expected identifier for a tag name"),
-        ("[Name ~= x]", "ERR comparison operator expected after property name"),
-        ("[Name = x", "ERR Expected ']' to complete a property filter"),
-        ("[Name = \"a\\b\"]", "ERR String literal encountered an unsupported character: '\\'"),
-        ("[Name = \"ab", "ERR Expected '\"' to complete a string literal"),
+        (
+            "[Name ~= x]",
+            "ERR comparison operator expected after property name",
+        ),
+        (
+            "[Name = x",
+            "ERR Expected ']' to complete a property filter",
+        ),
+        (
+            "[Name = \"a\\b\"]",
+            "ERR String literal encountered an unsupported character: '\\'",
+        ),
+        (
+            "[Name = \"ab",
+            "ERR Expected '\"' to complete a string literal",
+        ),
         ("[Name = ]", "ERR Expected a property value"),
         (":not Part", "ERR '(' expected after 'not'"),
         (":has(Part", "ERR Expected ')' to complete a 'has' filter"),
-        ("Part:in-radius(5 #Seat)", "ERR ':in-radius' requires a comma after the radius, e.g. :in-radius(20, .SafeZone)"),
-        ("[$Owner > a]", "ERR Attribute Owner of type string does not support ordered comparison"),
-        ("[$Speed = abc]", "ERR Cannot compare numerical attribute Speed to a value 'abc'"),
-        ("[CanCollide > 1]", "ERR Property CanCollide of type bool does not support ordered comparison"),
+        (
+            "Part:in-radius(5 #Seat)",
+            "ERR ':in-radius' requires a comma after the radius, e.g. :in-radius(20, .SafeZone)",
+        ),
+        (
+            "[$Owner > a]",
+            "ERR Attribute Owner of type string does not support ordered comparison",
+        ),
+        (
+            "[$Speed = abc]",
+            "ERR Cannot compare numerical attribute Speed to a value 'abc'",
+        ),
+        (
+            "[CanCollide > 1]",
+            "ERR Property CanCollide of type bool does not support ordered comparison",
+        ),
     ]);
 }

@@ -2,9 +2,9 @@
 //! DOM asset scanning, insertion via the Toolbox pipeline, drag-and-drop,
 //! audio preview, place opening, and bulk import file dialog.
 
+use rustudio_core::time::{Duration, Instant};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use rustudio_core::time::{Duration, Instant};
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rustudio_core::ios_dialog as rfd;
@@ -23,7 +23,10 @@ impl Editor {
         #[cfg(target_arch = "wasm32")]
         {
             self.asset_manager.pool.set_ctx(ctx);
-            if self.dialogs.pending_multi_bytes_is(&Purpose::AssetManagerImport) {
+            if self
+                .dialogs
+                .pending_multi_bytes_is(&Purpose::AssetManagerImport)
+            {
                 if let Some((_, files)) = self.dialogs.poll_multi_bytes() {
                     if !files.is_empty() {
                         self.asset_manager_import_bytes(files);
@@ -31,7 +34,11 @@ impl Editor {
                 }
             }
         }
-        if self.asset_manager.session_checked.is_none_or(|t| t.elapsed().as_millis() > 500) {
+        if self
+            .asset_manager
+            .session_checked
+            .is_none_or(|t| t.elapsed().as_millis() > 500)
+        {
             self.asset_manager.session_checked = Some(Instant::now());
             if let Some(c) = self.game.account.shared_client() {
                 let got = c
@@ -88,7 +95,9 @@ impl Editor {
     /// Draws the Asset Manager dock panel.
     pub fn asset_manager_ui(&mut self, ui: &mut egui::Ui) {
         if self.asset_manager.persist.scope == Scope::Local {
-            self.asset_manager.local.refresh(&self.game.doc, self.game.is_playing());
+            self.asset_manager
+                .local
+                .refresh(&self.game.doc, self.game.is_playing());
         } else {
             self.asset_manager.scan_document(&self.game.doc);
         }
@@ -171,8 +180,13 @@ impl Editor {
         let actions = std::mem::take(&mut self.asset_manager.actions);
         for action in actions {
             match action {
-                Action::Insert { entry, into_selection } => {
-                    self.toolbox.assets.insert(entry.id, entry.to_toolbox_asset());
+                Action::Insert {
+                    entry,
+                    into_selection,
+                } => {
+                    self.toolbox
+                        .assets
+                        .insert(entry.id, entry.to_toolbox_asset());
                     let target = if into_selection {
                         self.game
                             .doc
@@ -248,7 +262,10 @@ impl Editor {
                     );
                     if let Some(modal) = self.asset_manager.import_modal.as_mut() {
                         let is_retryable = |s: &super::ImportStatus| {
-                            matches!(s, super::ImportStatus::Pending | super::ImportStatus::Failed(_))
+                            matches!(
+                                s,
+                                super::ImportStatus::Pending | super::ImportStatus::Failed(_)
+                            )
                         };
                         let target_idx = modal
                             .items
@@ -271,7 +288,11 @@ impl Editor {
                     }
                     match result {
                         Ok(refs) => {
-                            self.info(format!("Inserted {} object(s) from {}", refs.len(), path.display()));
+                            self.info(format!(
+                                "Inserted {} object(s) from {}",
+                                refs.len(),
+                                path.display()
+                            ));
                             self.select_created(refs);
                         }
                         Err(err) => {
@@ -301,16 +322,16 @@ impl Editor {
             &owned
         };
         #[cfg(target_arch = "wasm32")]
-        let bytes: &[u8] = {
-            in_memory.ok_or_else(|| "File bytes unavailable in browser".to_string())?
-        };
+        let bytes: &[u8] =
+            { in_memory.ok_or_else(|| "File bytes unavailable in browser".to_string())? };
         let parent = self.paste_target(false);
         let target = self.import_target_kind(parent);
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("asset");
-        let base_dir = if in_memory.is_some() { None } else { path.parent() };
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("asset");
+        let base_dir = if in_memory.is_some() {
+            None
+        } else {
+            path.parent()
+        };
         let dom = rustudio_core::asset_import::import_local_bytes_with_siblings(
             name, bytes, base_dir, companions, target,
         )?;
@@ -326,7 +347,8 @@ impl Editor {
     /// `wasm32` where spawning a second app process is not permitted. The place
     /// already open here is not opened twice.
     fn asset_manager_open_place_window(&mut self, place: u64) {
-        let current = self.live_team_create_place()
+        let current = self
+            .live_team_create_place()
             .or_else(|| self.game.doc.cloud.as_ref().map(|o| o.place_id));
         if current == Some(place) {
             self.info(format!("Place {place} is already open in this window"));
@@ -404,7 +426,12 @@ impl Editor {
             )
             .add_filter("Images", &["png", "jpg", "jpeg", "bmp", "tga"])
             .add_filter("Audio", &["mp3", "ogg", "wav", "flac"])
-            .add_filter("Models & Meshes", &["rbxm", "rbxmx", "fbx", "obj", "gltf", "glb", "zip", "bin", "mtl"]);
+            .add_filter(
+                "Models & Meshes",
+                &[
+                    "rbxm", "rbxmx", "fbx", "obj", "gltf", "glb", "zip", "bin", "mtl",
+                ],
+            );
         self.dialogs.start_multi(Purpose::AssetManagerImport, d);
     }
 
@@ -422,7 +449,11 @@ impl Editor {
         if let Some(modal) = self.asset_manager.import_modal.as_mut() {
             let mut added = 0usize;
             for item in items {
-                if !modal.items.iter().any(|existing| existing.path == item.path) {
+                if !modal
+                    .items
+                    .iter()
+                    .any(|existing| existing.path == item.path)
+                {
                     modal.items.push(item);
                     added += 1;
                 }
@@ -448,7 +479,12 @@ impl Editor {
             return;
         }
         let target_group = self.asset_manager_default_upload_group();
-        let target_folder = self.asset_manager.persist.scope.folder_id().map(str::to_string);
+        let target_folder = self
+            .asset_manager
+            .persist
+            .scope
+            .folder_id()
+            .map(str::to_string);
         let mut modal = ImportModal {
             items,
             companions: std::collections::HashMap::new(),
@@ -499,7 +535,11 @@ impl Editor {
             modal.companions.extend(companions);
             let mut added = 0usize;
             for item in items {
-                if !modal.items.iter().any(|existing| existing.path == item.path) {
+                if !modal
+                    .items
+                    .iter()
+                    .any(|existing| existing.path == item.path)
+                {
                     modal.items.push(item);
                     added += 1;
                 }
@@ -525,7 +565,12 @@ impl Editor {
             return;
         }
         let target_group = self.asset_manager_default_upload_group();
-        let target_folder = self.asset_manager.persist.scope.folder_id().map(str::to_string);
+        let target_folder = self
+            .asset_manager
+            .persist
+            .scope
+            .folder_id()
+            .map(str::to_string);
         let mut modal = ImportModal {
             items,
             companions,

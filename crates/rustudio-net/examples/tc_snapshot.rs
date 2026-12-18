@@ -2,7 +2,10 @@
 //! DataModel, write it to an .rbxl, disconnect. Sends no edits.
 //!
 //!   cargo run --release -p rustudio-net --example tc_snapshot -- UNIVERSE PLACE OUT.rbxl
-use rustudio_net::{live::{LiveEvent, LiveSession}, model::LiveModel};
+use rustudio_net::{
+    live::{LiveEvent, LiveSession},
+    model::LiveModel,
+};
 use std::time::{Duration, Instant};
 
 fn main() {
@@ -12,9 +15,15 @@ fn main() {
     let mut model = LiveModel::new();
     let until = Instant::now() + Duration::from_secs(180);
     loop {
-        if Instant::now() > until { panic!("initial model timed out"); }
+        if Instant::now() > until {
+            panic!("initial model timed out");
+        }
         match session.events.recv_timeout(Duration::from_secs(1)) {
-            Ok(LiveEvent::Batch(ops)) => for op in ops { model.apply(op) },
+            Ok(LiveEvent::Batch(ops)) => {
+                for op in ops {
+                    model.apply(op)
+                }
+            }
             Ok(LiveEvent::Ready) => break,
             Ok(LiveEvent::Error(e) | LiveEvent::Disconnected(e)) => panic!("{e}"),
             Ok(LiveEvent::Notice(m)) => eprintln!("notice: {m}"),
@@ -25,7 +34,9 @@ fn main() {
     let settle = Instant::now() + Duration::from_secs(5);
     while Instant::now() < settle {
         if let Ok(LiveEvent::Batch(ops)) = session.events.recv_timeout(Duration::from_millis(200)) {
-            for op in ops { model.apply(op) }
+            for op in ops {
+                model.apply(op)
+            }
         }
     }
     drop(session);

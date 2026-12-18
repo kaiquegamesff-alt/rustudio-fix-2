@@ -56,13 +56,21 @@ impl LCaps {
 pub fn cap_name(v: &Value) -> mlua::Result<String> {
     const ENUM: &str = "SecurityCapability";
     let item = match v {
-        Value::UserData(u) => u.borrow::<crate::ltypes::LEnumItem>().ok().map(|e| e.clone()),
+        Value::UserData(u) => u
+            .borrow::<crate::ltypes::LEnumItem>()
+            .ok()
+            .map(|e| e.clone()),
         _ => None,
     };
     match item {
         Some(e) if e.enum_type == ENUM => Ok(canonical_cap(&e.name).to_string()),
-        Some(e) => Err(mlua::Error::runtime(format!("Invalid type '{}' for enum '{ENUM}'", e.enum_type))),
-        None => Err(mlua::Error::runtime(format!("Invalid value for enum '{ENUM}'"))),
+        Some(e) => Err(mlua::Error::runtime(format!(
+            "Invalid type '{}' for enum '{ENUM}'",
+            e.enum_type
+        ))),
+        None => Err(mlua::Error::runtime(format!(
+            "Invalid value for enum '{ENUM}'"
+        ))),
     }
 }
 
@@ -78,15 +86,57 @@ pub fn canonical_cap(name: &str) -> &str {
 /// Every capability, in the order Studio prints a set (REE proxy_values
 /// "capabilities-all ok Plugin | LocalUser | WritePlayer | ...").
 const ALL_SECURITY_CAPABILITIES: &[&str] = &[
-    "Plugin", "LocalUser", "WritePlayer", "RobloxScript", "RobloxEngine", "RunClientScript",
-    "RunServerScript", "AccessOutsideWrite", "Unassigned", "LoadUnownedAsset", "LoadString",
-    "ScriptGlobals", "CreateInstances", "Basic", "Audio", "DataStore", "Network", "Physics", "UI",
-    "CSG", "Chat", "Animation", "AvatarAppearance", "Input", "Environment", "RemoteEvent",
-    "LegacySound", "Players", "CapabilityControl", "AssetRead", "AssetManagement",
-    "DynamicGeneration", "PlatformAvatarEditing", "AssetCreateUpdate", "Capture", "SensitiveInput",
-    "Monetization", "LoadOwnedAsset", "Social", "ServerCommunication", "Logging",
-    "PromptExternalPurchase", "Groups", "Teleport", "Consequences", "Material", "AvatarBehavior",
-    "RemoteCommand", "InternalTest", "PluginOrOpenCloud", "Assistant",
+    "Plugin",
+    "LocalUser",
+    "WritePlayer",
+    "RobloxScript",
+    "RobloxEngine",
+    "RunClientScript",
+    "RunServerScript",
+    "AccessOutsideWrite",
+    "Unassigned",
+    "LoadUnownedAsset",
+    "LoadString",
+    "ScriptGlobals",
+    "CreateInstances",
+    "Basic",
+    "Audio",
+    "DataStore",
+    "Network",
+    "Physics",
+    "UI",
+    "CSG",
+    "Chat",
+    "Animation",
+    "AvatarAppearance",
+    "Input",
+    "Environment",
+    "RemoteEvent",
+    "LegacySound",
+    "Players",
+    "CapabilityControl",
+    "AssetRead",
+    "AssetManagement",
+    "DynamicGeneration",
+    "PlatformAvatarEditing",
+    "AssetCreateUpdate",
+    "Capture",
+    "SensitiveInput",
+    "Monetization",
+    "LoadOwnedAsset",
+    "Social",
+    "ServerCommunication",
+    "Logging",
+    "PromptExternalPurchase",
+    "Groups",
+    "Teleport",
+    "Consequences",
+    "Material",
+    "AvatarBehavior",
+    "RemoteCommand",
+    "InternalTest",
+    "PluginOrOpenCloud",
+    "Assistant",
 ];
 
 impl UserData for LCaps {
@@ -123,9 +173,10 @@ impl UserData for LCaps {
             Ok(ordered.join(" | "))
         });
         m.add_meta_method(MetaMethod::Eq, |_, this, other: mlua::AnyUserData| {
-            Ok(other.borrow::<LCaps>().map(|o| {
-                o.0.len() == this.0.len() && o.0.iter().all(|c| this.0.contains(c))
-            }).unwrap_or(false))
+            Ok(other
+                .borrow::<LCaps>()
+                .map(|o| o.0.len() == this.0.len() && o.0.iter().all(|c| this.0.contains(c)))
+                .unwrap_or(false))
         });
         // (Contains with nothing is true; Add and Remove answer a new set:
         // REE proxy_values "capabilities-methods ... Network Network | UI
@@ -182,23 +233,42 @@ fn class<'a>(d: &'a Dump, name: &str) -> Option<&'a J> {
 }
 
 fn tags(v: &J) -> Vec<&str> {
-    v.get("Tags").and_then(|t| t.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default()
+    v.get("Tags")
+        .and_then(|t| t.as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+        .unwrap_or_default()
 }
 
 fn caps(lua: &Lua, list: Option<&J>) -> mlua::Result<Value> {
     let mut v: Vec<String> = list
         .and_then(|l| l.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
-    v.sort_by_key(|c| ALL_SECURITY_CAPABILITIES.iter().position(|x| *x == c.as_str()).unwrap_or(usize::MAX));
+    v.sort_by_key(|c| {
+        ALL_SECURITY_CAPABILITIES
+            .iter()
+            .position(|x| *x == c.as_str())
+            .unwrap_or(usize::MAX)
+    });
     Ok(Value::UserData(lua.create_userdata(LCaps(v))?))
 }
 
 fn default_game_caps() -> Vec<String> {
     const RESTRICTED: &[&str] = &[
-        "Plugin", "LocalUser", "WritePlayer", "RobloxScript",
-        "RobloxEngine", "Unassigned", "InternalTest", "PluginOrOpenCloud",
-        "Assistant", "RemoteCommand",
+        "Plugin",
+        "LocalUser",
+        "WritePlayer",
+        "RobloxScript",
+        "RobloxEngine",
+        "Unassigned",
+        "InternalTest",
+        "PluginOrOpenCloud",
+        "Assistant",
+        "RemoteCommand",
     ];
     ALL_SECURITY_CAPABILITIES
         .iter()
@@ -227,7 +297,9 @@ fn legacy_sec_ok(sec_str: &str, allowed: &[String]) -> bool {
 fn cap_list_ok(list: Option<&J>, allowed: &[String]) -> bool {
     match list.and_then(|l| l.as_array()) {
         None => true,
-        Some(arr) => arr.iter().all(|x| x.as_str().is_none_or(|c| caps_has(allowed, c))),
+        Some(arr) => arr
+            .iter()
+            .all(|x| x.as_str().is_none_or(|c| caps_has(allowed, c))),
     }
 }
 
@@ -236,7 +308,10 @@ fn member_visible(m: &J, allowed: &[String]) -> bool {
     let all_engine = caps_has(allowed, "RobloxEngine");
     let mname = m["Name"].as_str().unwrap_or("");
     if tg.contains(&"NotScriptable") && !all_engine {
-        if matches!(mname, "Attributes" | "AttributesSerialize" | "Tags" | "HistoryId") {
+        if matches!(
+            mname,
+            "Attributes" | "AttributesSerialize" | "Tags" | "HistoryId"
+        ) {
             return false;
         }
     }
@@ -252,8 +327,8 @@ fn member_visible(m: &J, allowed: &[String]) -> bool {
                 ),
                 _ => ("None", "None"),
             };
-            let read_ok = legacy_sec_ok(rs, allowed)
-                && cap_list_ok(cap.and_then(|c| c.get("Read")), allowed);
+            let read_ok =
+                legacy_sec_ok(rs, allowed) && cap_list_ok(cap.and_then(|c| c.get("Read")), allowed);
             let write_ok = !tg.contains(&"ReadOnly")
                 && legacy_sec_ok(ws, allowed)
                 && cap_list_ok(cap.and_then(|c| c.get("Write")), allowed);
@@ -341,13 +416,19 @@ fn default_value(lua: &Lua, s: &str, ty: &J) -> mlua::Result<Value> {
         let v: Value = lua.load("return OverlapParams.new()").eval()?;
         return Ok(v);
     }
-    if matches!(tname, "Dictionary" | "Array" | "Map" | "ValueTable" | "ValueArray") {
+    if matches!(
+        tname,
+        "Dictionary" | "Array" | "Map" | "ValueTable" | "ValueArray"
+    ) {
         let t = lua.create_table()?;
         t.set_readonly(true);
         return Ok(Value::Table(t));
     }
     if tname == "Vector3" {
-        let nums: Vec<f32> = s.split(',').filter_map(|p| p.trim().parse::<f32>().ok()).collect();
+        let nums: Vec<f32> = s
+            .split(',')
+            .filter_map(|p| p.trim().parse::<f32>().ok())
+            .collect();
         let v = if nums.len() == 3 {
             glam::Vec3::new(nums[0], nums[1], nums[2])
         } else {
@@ -356,16 +437,27 @@ fn default_value(lua: &Lua, s: &str, ty: &J) -> mlua::Result<Value> {
         return crate::runtime::domains::world::util::vec3(lua, v);
     }
     if tname == "Vector2" {
-        let nums: Vec<f32> = s.split(',').filter_map(|p| p.trim().parse::<f32>().ok()).collect();
+        let nums: Vec<f32> = s
+            .split(',')
+            .filter_map(|p| p.trim().parse::<f32>().ok())
+            .collect();
         let v = if nums.len() == 2 {
             glam::Vec2::new(nums[0], nums[1])
         } else {
             glam::Vec2::ZERO
         };
-        return Ok(Value::UserData(lua.create_userdata(crate::ltypes::LVector2(v))?));
+        return Ok(Value::UserData(
+            lua.create_userdata(crate::ltypes::LVector2(v))?,
+        ));
     }
     if tname == "CFrame" {
-        return crate::runtime::domains::world::util::cframe(lua, rustudio_core::math::Xform { pos: glam::Vec3::ZERO, rot: glam::Mat3::IDENTITY });
+        return crate::runtime::domains::world::util::cframe(
+            lua,
+            rustudio_core::math::Xform {
+                pos: glam::Vec3::ZERO,
+                rot: glam::Mat3::IDENTITY,
+            },
+        );
     }
     if cat == "Enum" {
         if let Ok(en) = lua.globals().get::<Table>("Enum") {
@@ -401,7 +493,10 @@ fn display(lua: &Lua, m: &J, with_category: bool) -> mlua::Result<Table> {
     // "brickColor" -> "Use `BrickColor` instead.", Humanoid:LoadAnimation ->
     // "Use `LoadAnimation` instead.", Debris.MaxItems none).
     if tags(m).contains(&"Deprecated") {
-        if let Some(p) = m.get("PreferredDescriptor").and_then(|p| p["Name"].as_str()) {
+        if let Some(p) = m
+            .get("PreferredDescriptor")
+            .and_then(|p| p["Name"].as_str())
+        {
             d.set("DeprecationMessage", format!("Use `{p}` instead."))?;
         } else if let Some(mname) = m["Name"].as_str() {
             let mut chars = mname.chars();
@@ -462,20 +557,30 @@ fn parse_filter(v: &Value, what: &str, is_class_filter: bool) -> mlua::Result<Fi
         }
         Value::Table(t) => t,
         Value::Number(_) | Value::Integer(_) => {
-            return Err(mlua::Error::RuntimeError("Unable to cast double to Dictionary".into()));
+            return Err(mlua::Error::RuntimeError(
+                "Unable to cast double to Dictionary".into(),
+            ));
         }
         Value::String(_) => {
-            return Err(mlua::Error::RuntimeError("Unable to cast string to Dictionary".into()));
+            return Err(mlua::Error::RuntimeError(
+                "Unable to cast string to Dictionary".into(),
+            ));
         }
         Value::Boolean(_) => {
-            return Err(mlua::Error::RuntimeError("Unable to cast bool to Dictionary".into()));
+            return Err(mlua::Error::RuntimeError(
+                "Unable to cast bool to Dictionary".into(),
+            ));
         }
         _ => {
-            return Err(mlua::Error::RuntimeError("Unable to cast value to Dictionary".into()));
+            return Err(mlua::Error::RuntimeError(
+                "Unable to cast value to Dictionary".into(),
+            ));
         }
     };
     if !matches!(t.raw_get::<Value>(1)?, Value::Nil) {
-        return Err(mlua::Error::RuntimeError("Unable to cast Array to Dictionary".into()));
+        return Err(mlua::Error::RuntimeError(
+            "Unable to cast Array to Dictionary".into(),
+        ));
     }
     let security = match t.raw_get::<Value>("Security")? {
         Value::Nil => None,
@@ -535,7 +640,9 @@ fn parse_filter(v: &Value, what: &str, is_class_filter: bool) -> mlua::Result<Fi
 /// string_parameter_methods).
 fn class_name_arg(lua: &Lua, v: &Value) -> mlua::Result<Option<String>> {
     match v {
-        Value::Nil => Err(mlua::Error::RuntimeError("Argument 2 missing or nil".into())),
+        Value::Nil => Err(mlua::Error::RuntimeError(
+            "Argument 2 missing or nil".into(),
+        )),
         Value::String(s) => Ok(Some(s.to_string_lossy())),
         other => crate::runtime::string_param(lua, other, 1, true, 2).map(Some),
     }
@@ -572,7 +679,10 @@ fn member(lua: &Lua, owner: &str, m: &J, exclude_display: bool) -> mlua::Result<
                     Some("Audio")
                 } else if pname.contains("Animation") {
                     Some("Animation")
-                } else if pname.contains("Texture") || pname.contains("Image") || pname.contains("Icon") {
+                } else if pname.contains("Texture")
+                    || pname.contains("Image")
+                    || pname.contains("Icon")
+                {
                     Some("Image")
                 } else {
                     None
@@ -589,7 +699,9 @@ fn member(lua: &Lua, owner: &str, m: &J, exclude_display: bool) -> mlua::Result<
             {
                 false
             } else {
-                m.get("Serialization").and_then(|s| s["CanSave"].as_bool()).unwrap_or(false)
+                m.get("Serialization")
+                    .and_then(|s| s["CanSave"].as_bool())
+                    .unwrap_or(false)
             };
             t.set("Serialized", serialized)?;
             if !tg.contains(&"NotScriptable") {
@@ -607,8 +719,10 @@ fn member(lua: &Lua, owner: &str, m: &J, exclude_display: bool) -> mlua::Result<
                 v => v.clone(),
             };
             let rt = type_table(lua, &ret, false)?;
-            if matches!(m["Name"].as_str(), Some("GetPartBoundsInBox" | "GetPartBoundsInRadius" | "GetPartsInPart"))
-                && rt.get::<Option<String>>("EngineType")?.as_deref() == Some("Instances")
+            if matches!(
+                m["Name"].as_str(),
+                Some("GetPartBoundsInBox" | "GetPartBoundsInRadius" | "GetPartsInPart")
+            ) && rt.get::<Option<String>>("EngineType")?.as_deref() == Some("Instances")
             {
                 rt.set_readonly(false);
                 rt.set("InstanceType", "BasePart")?;
@@ -633,7 +747,13 @@ fn member(lua: &Lua, owner: &str, m: &J, exclude_display: bool) -> mlua::Result<
                 t.set("Display", display(lua, m, false)?)?;
             }
             if sec_ok("Listen") {
-                let c = cap.and_then(|c| if c.is_array() { Some(c) } else { c.get("Listen") });
+                let c = cap.and_then(|c| {
+                    if c.is_array() {
+                        Some(c)
+                    } else {
+                        c.get("Listen")
+                    }
+                });
                 permits.set("Listen", caps(lua, c)?)?;
             }
         }
@@ -673,10 +793,14 @@ fn class_table(lua: &Lua, d: &Dump, c: &J, exclude_display: bool) -> mlua::Resul
         let disp = lua.create_table()?;
         disp.set("Category", "General")?;
         if tg.contains(&"Deprecated") {
-            let replacement = DEPRECATED_CLASS_REPLACEMENTS.iter().find(|(c, _)| *c == name);
+            let replacement = DEPRECATED_CLASS_REPLACEMENTS
+                .iter()
+                .find(|(c, _)| *c == name);
             disp.set(
                 "DeprecationMessage",
-                replacement.map(|(_, r)| format!("Use `{r}` instead.")).unwrap_or_default(),
+                replacement
+                    .map(|(_, r)| format!("Use `{r}` instead."))
+                    .unwrap_or_default(),
             )?;
         }
         disp.set_readonly(true);
@@ -705,84 +829,325 @@ fn class_visible(name: &str) -> bool {
 /// listed 660 / 637), taken against the 0.750 dump's classes (it lacks
 /// AuroraScriptService, which Studio lists). Sorted for binary search.
 const HIDDEN_CLASSES: &[&str] = &[
-    "AccountService", "AchievementService", "ActivityHistoryEventService", "AnimatedImageService",
-    "AnimationFromVideoCreatorStudioService", "AnimationImportData", "AnimationStreamTrack",
-    "AnnotationsService", "AppAgeSignalsService", "AppHandle", "AppLifecycleObserverService",
-    "AppRatingPromptService", "AppStorageService", "AppUpdateService", "AssetCounterService",
-    "AssetImportService", "AssetImportSession", "AssetManagerService", "AssetQualityService", "AssetSoundEffect",
-    "AudioFocusService", "AuroraScriptObject", "AvatarAbilityRules", "AvatarChatService", "AvatarImportService",
-    "AvatarSettings", "BackendReplicatedStorage", "BackendServerScriptService", "BackendServerStorage",
-    "BaseImportData", "BranchService", "Breakpoint", "BugReporterService", "CSGDictionaryService",
-    "CallingService", "CalloutService", "ChangeHistoryStreamingService", "ChannelSelectorSoundEffect",
-    "ClientStorageService", "CloudCRUDService", "CloudClientService", "CloudExecutionService",
-    "CloudLocalizationTable", "Collaborator", "CollaboratorsService", "ComputeFunctionEditingService",
-    "ComputeFunctionService", "ConnectivityService", "CoreGui", "CorePackages", "CoreScript",
-    "CoreScriptDebuggingManagerHelper", "CoreScriptSyncService", "CreationDBService", "CrossDMCommandService",
-    "CrossDMScriptChangeListener", "CustomFaceControls", "CustomLog", "CustomSoundEffect",
-    "DataModelChangeLogService", "DataModelDiff", "DebugSettings", "DebuggablePluginWatcher",
-    "DebuggerBreakpoint", "DebuggerConnection", "DebuggerConnectionManager", "DebuggerLuaResponse",
-    "DebuggerManager", "DebuggerUIService", "DebuggerVariable", "DebuggerWatch", "DeferredAssetManagerService",
-    "DesignFoundationsService", "DeviceDisplayService", "DeviceIdService", "DisplayWakeLock",
-    "DockWidgetPluginGui", "DraftsService", "DraggerService", "EditableService", "EditorSourceService",
-    "EventIngestService", "ExampleV2Service", "ExecutedRemoteCommand", "ExperienceAuthService",
-    "ExperienceService", "ExperienceStateCaptureService", "ExperienceStateRecordingService", "ExplorerFilter",
-    "ExplorerFilterAutocompleter", "ExplorerServiceVisibilityService", "ExternalIdentityService",
-    "FaceAnimatorService", "FacialAgeEstimationService", "FacialAnimationRecordingService",
-    "FacialAnimationStreamingServiceStats", "FacialAnimationStreamingServiceV2",
-    "FacialAnimationStreamingSubsessionStats", "FacsImportData", "FeatureMatchingSession", "FeatureSearchParams",
-    "FileManagerService", "FilePickerService", "FileSyncReplicationService", "FlyweightService",
-    "FollowRotationBoneBehavior", "FollowTwistBoneBehavior", "FriendsCallingInstance",
-    "FriendsCallingParticipant", "FriendsCallingService", "GameDownloaderService", "GameSettings",
-    "GenericSettings", "GlobalSettings", "GongService", "GroupImportData", "HarmonyService",
-    "HeatmapQueryService", "HeatmapService", "HiddenPlayerService", "HttpRequest", "IXPService",
-    "ImageScreenCaptureService", "ImportSession", "InputDebugService", "InputReplayService",
-    "InstanceFileSyncService", "IntentService", "InternalMessagingService", "InternalMessagingServiceVerifier",
-    "JointImportData", "LanguageService", "LegacyStudioBridge", "LinkingService", "LiveScriptingService",
-    "LiveSyncService", "LoadedFile", "LoadedFileService", "LocalDebuggerConnection", "LocalStorageService",
-    "LodDataEntity", "LodDataService", "LogReporterService", "LuaSettings", "LuauExpression",
-    "LuauExpressionService", "LuauScriptAnalyzerService", "MLModelDeliveryService", "MaterialGenerationService",
-    "MaterialImportData", "MeshImportData", "MessageBusConnection", "MessageBusService", "MetaBreakpoint",
-    "MetaBreakpointContext", "MetaBreakpointManager", "ModelInfoService", "MultipleDocumentInterfaceInstance",
-    "NavigationGenerator", "NavigationLink", "NavigationModifier", "NavigationService", "NetworkClient",
-    "NetworkServer", "NetworkSettings", "Noise", "NonReplicatedCSGDictionaryService",
-    "OmniRecommendationsService", "OutputLink", "PackageUIService", "ParabolaAdornment", "ParticipantHandle",
-    "PartyEmulatorService", "PausedState", "PausedStateBreakpoint", "PausedStateException",
-    "PerformanceControlService", "PhysicsSettings", "PickedFile", "PinShortcutService", "PlaceAssetIdsService",
-    "PlaceSettings", "PlaceStatsService", "PlatformCloudStorageService", "PlatformFriendsService",
-    "PlatformLibraries", "Player", "PlayerEmulatorService", "PlayerHydrationService", "Plugin", "PluginAction",
-    "PluginCapabilities", "PluginConnection", "PluginConnectionService", "PluginDebugService", "PluginDragEvent",
-    "PluginGui", "PluginGuiService", "PluginManager", "PluginManagerInterface", "PluginMenu", "PluginMouse",
-    "PluginPolicyService", "PluginToolbar", "PluginToolbarButton", "ProceduralBehaviorSchedulerService",
-    "ProjectService", "QWidgetPluginGui", "RTAnimationTracker", "RbxAnalyticsService", "RealtimeMedia",
-    "RelativeGui", "RemoteCursorService", "RenderSettings", "RequestOrchestratorService",
-    "RibbonNotificationService", "RobloxPluginGuiService", "RobloxReplicatedStorage",
-    "RobloxSerializableInstance", "RobloxServerStorage", "RolloutValidation", "RolloutValidationService",
-    "RomarkRbxAnalyticsService", "RomarkService", "RootImportData", "RtMessagingService",
-    "RuntimeContentService", "RuntimeScriptService", "SafetyService", "SceneSnapshot", "ScriptChangeService",
-    "ScriptCloneWatcher", "ScriptCloneWatcherHelper", "ScriptCommitService", "ScriptDebugger",
-    "ScriptDebuggerService", "ScriptDiagnosticsService", "ScriptDocument", "ScriptEditorService",
-    "ScriptRegistrationService", "ScriptRuntime", "ScriptScannerService", "SessionService", "SessionStorage",
-    "SlimAnimationDataEntity", "SlimAnimationReplicationService", "SlimDebugSettings", "SlimReplicationService",
-    "SlimService", "SmoothVoxelsUpgraderService", "SoundShimService", "StackFrame", "StandalonePluginScripts",
-    "StartPageService", "StateMachineDefinition", "Studio", "StudioActionOverride", "StudioAssetService",
-    "StudioAttachment", "StudioCallout", "StudioCameraService", "StudioCaptureService", "StudioData",
-    "StudioDeviceEmulatorService", "StudioDeviceSimulatorService", "StudioObjectBase", "StudioPublishService",
-    "StudioScreenshotCapture", "StudioScriptDebugEventListener", "StudioSdkService", "StudioService",
-    "StudioUserService", "StudioWidget", "StudioWidgetsService", "SystemThemeService", "TaskScheduler",
-    "TeamCreateData", "TeamCreatePublishService", "TeamCreateService", "TelemetryService",
-    "TemporaryCageMeshProvider", "TemporaryScriptService", "TestCoordinatorService",
-    "TextureGenerationPartGroup", "TextureGenerationService", "TextureGenerationUnwrappingRequest",
-    "ThirdPartyUserService", "ThreadState", "ToastNotificationService", "TracerService", "TrackerLodController",
-    "TrackerStreamAnimation", "TutorialService", "UGCAvatarService", "UnvalidatedAssetService",
-    "UserGameSettings", "UserSettings", "UserStorageService", "VersionControlService", "VideoDeviceInput",
-    "VirtualFileSystem", "VoxelBuffer", "WebSocketClient", "WebSocketService", "WebViewService",
-    "WindowProtocolService", "WrapContentProvider",
+    "AccountService",
+    "AchievementService",
+    "ActivityHistoryEventService",
+    "AnimatedImageService",
+    "AnimationFromVideoCreatorStudioService",
+    "AnimationImportData",
+    "AnimationStreamTrack",
+    "AnnotationsService",
+    "AppAgeSignalsService",
+    "AppHandle",
+    "AppLifecycleObserverService",
+    "AppRatingPromptService",
+    "AppStorageService",
+    "AppUpdateService",
+    "AssetCounterService",
+    "AssetImportService",
+    "AssetImportSession",
+    "AssetManagerService",
+    "AssetQualityService",
+    "AssetSoundEffect",
+    "AudioFocusService",
+    "AuroraScriptObject",
+    "AvatarAbilityRules",
+    "AvatarChatService",
+    "AvatarImportService",
+    "AvatarSettings",
+    "BackendReplicatedStorage",
+    "BackendServerScriptService",
+    "BackendServerStorage",
+    "BaseImportData",
+    "BranchService",
+    "Breakpoint",
+    "BugReporterService",
+    "CSGDictionaryService",
+    "CallingService",
+    "CalloutService",
+    "ChangeHistoryStreamingService",
+    "ChannelSelectorSoundEffect",
+    "ClientStorageService",
+    "CloudCRUDService",
+    "CloudClientService",
+    "CloudExecutionService",
+    "CloudLocalizationTable",
+    "Collaborator",
+    "CollaboratorsService",
+    "ComputeFunctionEditingService",
+    "ComputeFunctionService",
+    "ConnectivityService",
+    "CoreGui",
+    "CorePackages",
+    "CoreScript",
+    "CoreScriptDebuggingManagerHelper",
+    "CoreScriptSyncService",
+    "CreationDBService",
+    "CrossDMCommandService",
+    "CrossDMScriptChangeListener",
+    "CustomFaceControls",
+    "CustomLog",
+    "CustomSoundEffect",
+    "DataModelChangeLogService",
+    "DataModelDiff",
+    "DebugSettings",
+    "DebuggablePluginWatcher",
+    "DebuggerBreakpoint",
+    "DebuggerConnection",
+    "DebuggerConnectionManager",
+    "DebuggerLuaResponse",
+    "DebuggerManager",
+    "DebuggerUIService",
+    "DebuggerVariable",
+    "DebuggerWatch",
+    "DeferredAssetManagerService",
+    "DesignFoundationsService",
+    "DeviceDisplayService",
+    "DeviceIdService",
+    "DisplayWakeLock",
+    "DockWidgetPluginGui",
+    "DraftsService",
+    "DraggerService",
+    "EditableService",
+    "EditorSourceService",
+    "EventIngestService",
+    "ExampleV2Service",
+    "ExecutedRemoteCommand",
+    "ExperienceAuthService",
+    "ExperienceService",
+    "ExperienceStateCaptureService",
+    "ExperienceStateRecordingService",
+    "ExplorerFilter",
+    "ExplorerFilterAutocompleter",
+    "ExplorerServiceVisibilityService",
+    "ExternalIdentityService",
+    "FaceAnimatorService",
+    "FacialAgeEstimationService",
+    "FacialAnimationRecordingService",
+    "FacialAnimationStreamingServiceStats",
+    "FacialAnimationStreamingServiceV2",
+    "FacialAnimationStreamingSubsessionStats",
+    "FacsImportData",
+    "FeatureMatchingSession",
+    "FeatureSearchParams",
+    "FileManagerService",
+    "FilePickerService",
+    "FileSyncReplicationService",
+    "FlyweightService",
+    "FollowRotationBoneBehavior",
+    "FollowTwistBoneBehavior",
+    "FriendsCallingInstance",
+    "FriendsCallingParticipant",
+    "FriendsCallingService",
+    "GameDownloaderService",
+    "GameSettings",
+    "GenericSettings",
+    "GlobalSettings",
+    "GongService",
+    "GroupImportData",
+    "HarmonyService",
+    "HeatmapQueryService",
+    "HeatmapService",
+    "HiddenPlayerService",
+    "HttpRequest",
+    "IXPService",
+    "ImageScreenCaptureService",
+    "ImportSession",
+    "InputDebugService",
+    "InputReplayService",
+    "InstanceFileSyncService",
+    "IntentService",
+    "InternalMessagingService",
+    "InternalMessagingServiceVerifier",
+    "JointImportData",
+    "LanguageService",
+    "LegacyStudioBridge",
+    "LinkingService",
+    "LiveScriptingService",
+    "LiveSyncService",
+    "LoadedFile",
+    "LoadedFileService",
+    "LocalDebuggerConnection",
+    "LocalStorageService",
+    "LodDataEntity",
+    "LodDataService",
+    "LogReporterService",
+    "LuaSettings",
+    "LuauExpression",
+    "LuauExpressionService",
+    "LuauScriptAnalyzerService",
+    "MLModelDeliveryService",
+    "MaterialGenerationService",
+    "MaterialImportData",
+    "MeshImportData",
+    "MessageBusConnection",
+    "MessageBusService",
+    "MetaBreakpoint",
+    "MetaBreakpointContext",
+    "MetaBreakpointManager",
+    "ModelInfoService",
+    "MultipleDocumentInterfaceInstance",
+    "NavigationGenerator",
+    "NavigationLink",
+    "NavigationModifier",
+    "NavigationService",
+    "NetworkClient",
+    "NetworkServer",
+    "NetworkSettings",
+    "Noise",
+    "NonReplicatedCSGDictionaryService",
+    "OmniRecommendationsService",
+    "OutputLink",
+    "PackageUIService",
+    "ParabolaAdornment",
+    "ParticipantHandle",
+    "PartyEmulatorService",
+    "PausedState",
+    "PausedStateBreakpoint",
+    "PausedStateException",
+    "PerformanceControlService",
+    "PhysicsSettings",
+    "PickedFile",
+    "PinShortcutService",
+    "PlaceAssetIdsService",
+    "PlaceSettings",
+    "PlaceStatsService",
+    "PlatformCloudStorageService",
+    "PlatformFriendsService",
+    "PlatformLibraries",
+    "Player",
+    "PlayerEmulatorService",
+    "PlayerHydrationService",
+    "Plugin",
+    "PluginAction",
+    "PluginCapabilities",
+    "PluginConnection",
+    "PluginConnectionService",
+    "PluginDebugService",
+    "PluginDragEvent",
+    "PluginGui",
+    "PluginGuiService",
+    "PluginManager",
+    "PluginManagerInterface",
+    "PluginMenu",
+    "PluginMouse",
+    "PluginPolicyService",
+    "PluginToolbar",
+    "PluginToolbarButton",
+    "ProceduralBehaviorSchedulerService",
+    "ProjectService",
+    "QWidgetPluginGui",
+    "RTAnimationTracker",
+    "RbxAnalyticsService",
+    "RealtimeMedia",
+    "RelativeGui",
+    "RemoteCursorService",
+    "RenderSettings",
+    "RequestOrchestratorService",
+    "RibbonNotificationService",
+    "RobloxPluginGuiService",
+    "RobloxReplicatedStorage",
+    "RobloxSerializableInstance",
+    "RobloxServerStorage",
+    "RolloutValidation",
+    "RolloutValidationService",
+    "RomarkRbxAnalyticsService",
+    "RomarkService",
+    "RootImportData",
+    "RtMessagingService",
+    "RuntimeContentService",
+    "RuntimeScriptService",
+    "SafetyService",
+    "SceneSnapshot",
+    "ScriptChangeService",
+    "ScriptCloneWatcher",
+    "ScriptCloneWatcherHelper",
+    "ScriptCommitService",
+    "ScriptDebugger",
+    "ScriptDebuggerService",
+    "ScriptDiagnosticsService",
+    "ScriptDocument",
+    "ScriptEditorService",
+    "ScriptRegistrationService",
+    "ScriptRuntime",
+    "ScriptScannerService",
+    "SessionService",
+    "SessionStorage",
+    "SlimAnimationDataEntity",
+    "SlimAnimationReplicationService",
+    "SlimDebugSettings",
+    "SlimReplicationService",
+    "SlimService",
+    "SmoothVoxelsUpgraderService",
+    "SoundShimService",
+    "StackFrame",
+    "StandalonePluginScripts",
+    "StartPageService",
+    "StateMachineDefinition",
+    "Studio",
+    "StudioActionOverride",
+    "StudioAssetService",
+    "StudioAttachment",
+    "StudioCallout",
+    "StudioCameraService",
+    "StudioCaptureService",
+    "StudioData",
+    "StudioDeviceEmulatorService",
+    "StudioDeviceSimulatorService",
+    "StudioObjectBase",
+    "StudioPublishService",
+    "StudioScreenshotCapture",
+    "StudioScriptDebugEventListener",
+    "StudioSdkService",
+    "StudioService",
+    "StudioUserService",
+    "StudioWidget",
+    "StudioWidgetsService",
+    "SystemThemeService",
+    "TaskScheduler",
+    "TeamCreateData",
+    "TeamCreatePublishService",
+    "TeamCreateService",
+    "TelemetryService",
+    "TemporaryCageMeshProvider",
+    "TemporaryScriptService",
+    "TestCoordinatorService",
+    "TextureGenerationPartGroup",
+    "TextureGenerationService",
+    "TextureGenerationUnwrappingRequest",
+    "ThirdPartyUserService",
+    "ThreadState",
+    "ToastNotificationService",
+    "TracerService",
+    "TrackerLodController",
+    "TrackerStreamAnimation",
+    "TutorialService",
+    "UGCAvatarService",
+    "UnvalidatedAssetService",
+    "UserGameSettings",
+    "UserSettings",
+    "UserStorageService",
+    "VersionControlService",
+    "VideoDeviceInput",
+    "VirtualFileSystem",
+    "VoxelBuffer",
+    "WebSocketClient",
+    "WebSocketService",
+    "WebViewService",
+    "WindowProtocolService",
+    "WrapContentProvider",
 ];
 
 /// Classes reflected without Serialized (Studio 0.747, reflection and
 /// reflection_members: LogService, ReflectionService, EditableImage,
 /// CoreGui, Player).
-const NOT_SERIALIZED: &[&str] = &["CoreGui", "EditableImage", "LogService", "Player", "ReflectionService"];
+const NOT_SERIALIZED: &[&str] = &[
+    "CoreGui",
+    "EditableImage",
+    "LogService",
+    "Player",
+    "ReflectionService",
+];
 
 /// A deprecated class's named replacement; any other deprecated class
 /// carries an empty message (Studio 0.747, reflection: Glue "Use
@@ -793,7 +1158,9 @@ pub fn get_class_val(lua: &Lua, name_val: &Value, f: &Value) -> mlua::Result<Val
     let Some(name) = class_name_arg(lua, name_val)? else {
         return Ok(Value::Nil);
     };
-    let Some(d) = dump() else { return Ok(Value::Nil) };
+    let Some(d) = dump() else {
+        return Ok(Value::Nil);
+    };
     let Some(c) = class(d, &name) else {
         if !matches!(f, Value::Nil | Value::Table(_)) {
             parse_filter(f, "ReflectionClassFilter", true)?;
@@ -846,7 +1213,9 @@ pub fn members_of_val(lua: &Lua, class_val: &Value, kind: &str, f: &Value) -> ml
     let Some(class_name) = class_name_arg(lua, class_val)? else {
         return Ok(Value::Nil);
     };
-    let Some(d) = dump() else { return Ok(Value::Nil) };
+    let Some(d) = dump() else {
+        return Ok(Value::Nil);
+    };
     let Some(mut c) = class(d, &class_name) else {
         if !matches!(f, Value::Nil | Value::Table(_)) {
             parse_filter(f, "ReflectionMemberFilter", false)?;

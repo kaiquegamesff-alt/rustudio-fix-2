@@ -103,11 +103,18 @@ impl BeeAnimatePlugin {
                         Self::dialog(ctx, true);
                         ui.close();
                     }
-                    let count=super::ops::clip_fragments(&self.inner.state).count();
-                    if ui.add_enabled(self.inner.state.animation_data.is_some(),egui::Button::new("Open event script"))
-                        .on_hover_text(format!("Edit all {count} fragments and shared helpers in Script Editor."))
-                        .clicked() {
-                        act.open_module=true;
+                    let count = super::ops::clip_fragments(&self.inner.state).count();
+                    if ui
+                        .add_enabled(
+                            self.inner.state.animation_data.is_some(),
+                            egui::Button::new("Open event script"),
+                        )
+                        .on_hover_text(format!(
+                            "Edit all {count} fragments and shared helpers in Script Editor."
+                        ))
+                        .clicked()
+                    {
+                        act.open_module = true;
                         ui.close();
                     }
                     if ui.button("Export scene…").clicked() {
@@ -133,7 +140,11 @@ impl BeeAnimatePlugin {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(color) = self.recovery.indicator() {
                 let response = project_button.response;
-                ui.painter().circle_filled(response.rect.right_top() + Vec2::new(-1., 1.), 2.5, color);
+                ui.painter().circle_filled(
+                    response.rect.right_top() + Vec2::new(-1., 1.),
+                    2.5,
+                    color,
+                );
                 response.on_hover_text(self.recovery.status());
             }
             if !compact && !p.actors.is_empty() {

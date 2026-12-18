@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-use super::capture::{Capture, CounterTrack, FrameKindKey, FrameRec, MarkRec, SpanRec, Track, TrackKind};
+use super::capture::{
+    Capture, CounterTrack, FrameKindKey, FrameRec, MarkRec, SpanRec, Track, TrackKind,
+};
 use super::record::{self, Name, Pending, ACTIVE, INSTR};
 use super::Cat;
 
@@ -142,7 +144,10 @@ fn update_active(s: &Store) {
     let on = s.users > 0 && !s.paused && s.frozen.is_none();
     INSTR.store(on && s.cfg.instr_mode, Ordering::Relaxed);
     record::GPU.store(on && s.cfg.gpu_timing, Ordering::Relaxed);
-    super::alloc::ON.store(on && s.cfg.track_alloc && super::alloc::installed(), Ordering::Relaxed);
+    super::alloc::ON.store(
+        on && s.cfg.track_alloc && super::alloc::installed(),
+        Ordering::Relaxed,
+    );
     ACTIVE.store(on, Ordering::Relaxed);
 }
 
@@ -244,7 +249,10 @@ fn clear_locked(s: &mut Store) {
 }
 
 fn discard_pending() {
-    let lanes: Vec<_> = record::threads().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let lanes: Vec<_> = record::threads()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     for l in lanes {
         let mut p = l.pending.lock().unwrap_or_else(|e| e.into_inner());
         p.spans.clear();
@@ -353,8 +361,15 @@ pub fn register_extension(key: &'static str, f: ExtensionFn) {
 pub fn snapshot() -> Capture {
     let mut c = lock().capture.clone();
     c.meta.load_avg = super::capture::load_avg();
-    c.meta.instr_unit = if c.meta.instr_mode { super::capture::instr_unit_here().to_string() } else { String::new() };
-    let ext: Vec<_> = extensions().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    c.meta.instr_unit = if c.meta.instr_mode {
+        super::capture::instr_unit_here().to_string()
+    } else {
+        String::new()
+    };
+    let ext: Vec<_> = extensions()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     for (key, f) in ext {
         if let Some(v) = f() {
             c.extensions.insert(key.to_string(), v);
@@ -375,14 +390,25 @@ pub fn last_spike() -> Option<(u64, f64)> {
 /// capture, trims the ring, and runs the spike / capture-N bookkeeping.
 pub(crate) fn gather(now: u64) {
     let t0 = crate::time::Instant::now();
-    let lanes: Vec<Arc<record::ThreadBuf>> = record::threads().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let lanes: Vec<Arc<record::ThreadBuf>> = record::threads()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let mut s = lock();
     let s = &mut *s;
     let mut dead = Vec::new();
     // lanes whose thread is still running (its thread-local holds a third reference)
-    let live: Vec<u32> = lanes.iter().filter(|l| l.id >= record::VIRTUAL_BASE || Arc::strong_count(l) > 2).map(|l| l.id).collect();
+    let live: Vec<u32> = lanes
+        .iter()
+        .filter(|l| l.id >= record::VIRTUAL_BASE || Arc::strong_count(l) > 2)
+        .map(|l| l.id)
+        .collect();
     // counters sampled since the previous display boundary belong to this frame
-    let frame_start = s.last_boundary.get(&FrameKindKey::Render).copied().unwrap_or(0);
+    let frame_start = s
+        .last_boundary
+        .get(&FrameKindKey::Render)
+        .copied()
+        .unwrap_or(0);
     for lane in &lanes {
         let mut batch = s.spare.remove(&lane.id).unwrap_or_default();
         {
@@ -390,7 +416,11 @@ pub(crate) fn gather(now: u64) {
             std::mem::swap(&mut *p, &mut batch);
         }
         // (a thread that ended and has nothing left: forget it)
-        if lane.id < record::VIRTUAL_BASE && Arc::strong_count(lane) <= 2 && batch.spans.is_empty() && batch.frames.is_empty() {
+        if lane.id < record::VIRTUAL_BASE
+            && Arc::strong_count(lane) <= 2
+            && batch.spans.is_empty()
+            && batch.frames.is_empty()
+        {
             dead.push(lane.id);
         }
         absorb(s, lane, &mut batch, frame_start, &live);
@@ -417,7 +447,11 @@ pub(crate) fn gather(now: u64) {
             if amount != 0.0 {
                 r.window.push_back((now, amount));
             }
-            while r.window.front().is_some_and(|w| now.saturating_sub(w.0) > 1_000_000_000) {
+            while r
+                .window
+                .front()
+                .is_some_and(|w| now.saturating_sub(w.0) > 1_000_000_000)
+            {
                 r.window.pop_front();
             }
             // (+ 0.0: an empty f64 sum is -0.0, which prints as "-0")
@@ -426,7 +460,12 @@ pub(crate) fn gather(now: u64) {
             let ci = match s.counter_of.get(&key) {
                 Some(&i) => i,
                 None => {
-                    s.capture.counters.push(CounterTrack { name: r.name.to_string(), cat: r.cat, unit: r.unit, samples: VecDeque::new() });
+                    s.capture.counters.push(CounterTrack {
+                        name: r.name.to_string(),
+                        cat: r.cat,
+                        unit: r.unit,
+                        samples: VecDeque::new(),
+                    });
                     let i = s.capture.counters.len() - 1;
                     s.counter_of.insert(key, i);
                     i
@@ -439,15 +478,26 @@ pub(crate) fn gather(now: u64) {
     // the ring
     let history = (s.cfg.history_secs.max(0.5) as f64 * 1e9) as u64;
     if s.capture_left.is_none() {
-        let counters = ((s.cfg.counter_history_secs.max(s.cfg.history_secs).max(0.5)) as f64 * 1e9) as u64;
-        s.capture.trim_before(now.saturating_sub(history), now.saturating_sub(counters));
+        let counters =
+            ((s.cfg.counter_history_secs.max(s.cfg.history_secs).max(0.5)) as f64 * 1e9) as u64;
+        s.capture
+            .trim_before(now.saturating_sub(history), now.saturating_sub(counters));
     }
 
     // spike capture: freeze a few frames after a slow one
     let last_ms = s.capture.render_frames().back().map(|f| f.ms());
     if let Some(ms) = last_ms {
-        if s.cfg.spike_capture && s.spike_left.is_none() && s.frozen.is_none() && ms > s.cfg.spike_ms as f64 {
-            let at = s.capture.render_frames().back().map(|f| f.start).unwrap_or(now);
+        if s.cfg.spike_capture
+            && s.spike_left.is_none()
+            && s.frozen.is_none()
+            && ms > s.cfg.spike_ms as f64
+        {
+            let at = s
+                .capture
+                .render_frames()
+                .back()
+                .map(|f| f.start)
+                .unwrap_or(now);
             s.spike = Some((at, ms));
             s.spike_left = Some(s.cfg.spike_frames_after);
         }
@@ -506,8 +556,19 @@ fn intern_name(c: &mut Capture, n: &str) -> u32 {
     (c.names.len() - 1) as u32
 }
 
-fn absorb(s: &mut Store, lane: &record::ThreadBuf, batch: &mut Pending, frame_start: u64, live: &[u32]) {
-    if batch.spans.is_empty() && batch.marks.is_empty() && batch.frames.is_empty() && batch.counters.is_empty() && batch.dropped == 0 {
+fn absorb(
+    s: &mut Store,
+    lane: &record::ThreadBuf,
+    batch: &mut Pending,
+    frame_start: u64,
+    live: &[u32],
+) {
+    if batch.spans.is_empty()
+        && batch.marks.is_empty()
+        && batch.frames.is_empty()
+        && batch.counters.is_empty()
+        && batch.dropped == 0
+    {
         return;
     }
     let ti = match s.track_of.get(&lane.id) {
@@ -517,7 +578,12 @@ fn absorb(s: &mut Store, lane: &record::ThreadBuf, batch: &mut Pending, frame_st
             // lane of an ended thread of the same name instead of adding one
             // lane per request, when their times don't overlap.
             let name = lane.name.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            let first = batch.spans.iter().map(|x| x.start).min().unwrap_or(u64::MAX);
+            let first = batch
+                .spans
+                .iter()
+                .map(|x| x.start)
+                .min()
+                .unwrap_or(u64::MAX);
             let reuse = s.capture.tracks.iter().position(|t| {
                 t.kind == TrackKind::Thread
                     && t.name == name
@@ -531,8 +597,16 @@ fn absorb(s: &mut Store, lane: &record::ThreadBuf, batch: &mut Pending, frame_st
                     i
                 }
                 None => {
-                    let kind = if lane.id >= record::VIRTUAL_BASE { TrackKind::Gpu } else { TrackKind::Thread };
-                    s.capture.tracks.push(Track { id: lane.id, kind, ..Default::default() });
+                    let kind = if lane.id >= record::VIRTUAL_BASE {
+                        TrackKind::Gpu
+                    } else {
+                        TrackKind::Thread
+                    };
+                    s.capture.tracks.push(Track {
+                        id: lane.id,
+                        kind,
+                        ..Default::default()
+                    });
                     let i = s.capture.tracks.len() - 1;
                     s.track_of.insert(lane.id, i);
                     i
@@ -568,7 +642,11 @@ fn absorb(s: &mut Store, lane: &record::ThreadBuf, batch: &mut Pending, frame_st
                 match s.loc_ids.get(&key) {
                     Some(&i) => i,
                     None => {
-                        s.capture.locations.push(format!("{}:{}", l.file().replace('\\', "/"), l.line()));
+                        s.capture.locations.push(format!(
+                            "{}:{}",
+                            l.file().replace('\\', "/"),
+                            l.line()
+                        ));
                         let i = s.capture.locations.len() as u32;
                         s.loc_ids.insert(key, i);
                         i
@@ -576,7 +654,16 @@ fn absorb(s: &mut Store, lane: &record::ThreadBuf, batch: &mut Pending, frame_st
                 }
             }
         };
-        let rec = SpanRec { start: sp.start, end: sp.end, name: n, cat, depth: sp.depth, instr: sp.instr, alloc: sp.alloc, loc };
+        let rec = SpanRec {
+            start: sp.start,
+            end: sp.end,
+            name: n,
+            cat,
+            depth: sp.depth,
+            instr: sp.instr,
+            alloc: sp.alloc,
+            loc,
+        };
         let t = &mut s.capture.tracks[ti];
         t.max_dur = t.max_dur.max(rec.dur());
         // (an external lane may deliver slightly out of end order: keep the deque sorted)
@@ -589,7 +676,11 @@ fn absorb(s: &mut Store, lane: &record::ThreadBuf, batch: &mut Pending, frame_st
     }
     for m in &batch.marks {
         let n = name_index(s, m.name);
-        s.capture.tracks[ti].marks.push_back(MarkRec { t: m.t, name: n, cat: m.cat });
+        s.capture.tracks[ti].marks.push_back(MarkRec {
+            t: m.t,
+            name: n,
+            cat: m.cat,
+        });
     }
     for &(t, kind) in &batch.frames {
         let key: FrameKindKey = kind.into();
@@ -598,7 +689,14 @@ fn absorb(s: &mut Store, lane: &record::ThreadBuf, batch: &mut Pending, frame_st
         }
         if let Some(prev) = s.last_boundary.insert(key, t) {
             if t > prev {
-                s.capture.frames.entry(key).or_default().push_back(FrameRec { start: prev, end: t });
+                s.capture
+                    .frames
+                    .entry(key)
+                    .or_default()
+                    .push_back(FrameRec {
+                        start: prev,
+                        end: t,
+                    });
             }
         }
     }
@@ -626,7 +724,9 @@ fn absorb(s: &mut Store, lane: &record::ThreadBuf, batch: &mut Pending, frame_st
         let ct = &mut s.capture.counters[ci];
         // one sample per display frame: the latest wins
         match ct.samples.back_mut() {
-            Some(last) if last.0 >= frame_start && c.t >= last.0 && frame_start > 0 => *last = (c.t, c.value),
+            Some(last) if last.0 >= frame_start && c.t >= last.0 && frame_start > 0 => {
+                *last = (c.t, c.value)
+            }
             _ => ct.samples.push_back((c.t, c.value)),
         }
     }
@@ -652,7 +752,16 @@ pub fn lane_span(lane: &str, name: &'static str, cat: Cat, start: u64, end: u64)
     });
     record::push_external(
         &buf,
-        record::RawSpan { start, end: end.max(start), instr: 0, alloc: 0, loc: None, name: Name::Static(name), cat, depth: 0 },
+        record::RawSpan {
+            start,
+            end: end.max(start),
+            instr: 0,
+            alloc: 0,
+            loc: None,
+            name: Name::Static(name),
+            cat,
+            depth: 0,
+        },
     );
 }
 
@@ -663,5 +772,9 @@ pub fn frame_at(kind: super::FrameKind, t: u64) {
         return;
     }
     let buf = record::virtual_lane("GPU");
-    buf.pending.lock().unwrap_or_else(|e| e.into_inner()).frames.push((t, kind));
+    buf.pending
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .frames
+        .push((t, kind));
 }

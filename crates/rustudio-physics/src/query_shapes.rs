@@ -72,8 +72,27 @@ struct ConvexHull {
     faces: [ConvexFace; 5],
 }
 
-const WEDGE_EDGES: [(u8, u8); 9] = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 4), (1, 5), (2, 5), (3, 4), (4, 5)];
-const CORNER_EDGES: [(u8, u8); 8] = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 4), (1, 4), (2, 4), (3, 4)];
+const WEDGE_EDGES: [(u8, u8); 9] = [
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 0),
+    (0, 4),
+    (1, 5),
+    (2, 5),
+    (3, 4),
+    (4, 5),
+];
+const CORNER_EDGES: [(u8, u8); 8] = [
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 0),
+    (0, 4),
+    (1, 4),
+    (2, 4),
+    (3, 4),
+];
 
 impl ConvexHull {
     fn new(kind: u8, half: Vec3) -> Self {
@@ -81,7 +100,13 @@ impl ConvexHull {
         let face = |normal: Vec3, offset: f32, corners: &[u8]| {
             let mut arr = [0u8; 4];
             arr[..corners.len()].copy_from_slice(corners);
-            ConvexFace { normal, offset, corners: arr, count: corners.len() as u8, boxed: offset != 0.0 }
+            ConvexFace {
+                normal,
+                offset,
+                corners: arr,
+                count: corners.len() as u8,
+                boxed: offset != 0.0,
+            }
         };
         let unit = |v: Vec3| v.normalize_or(Vec3::Y);
         if kind == WEDGE {
@@ -136,7 +161,11 @@ impl ConvexHull {
     }
 
     fn edges(&self) -> &'static [(u8, u8)] {
-        if self.kind == WEDGE { &WEDGE_EDGES } else { &CORNER_EDGES }
+        if self.kind == WEDGE {
+            &WEDGE_EDGES
+        } else {
+            &CORNER_EDGES
+        }
     }
 
     fn ray(&self, o: Vec3, d: Vec3) -> Option<(f32, Vec3)> {
@@ -170,7 +199,11 @@ impl ConvexHull {
         use glam::DVec3;
         let (all, count) = self.dvertices();
         let vertices = &all[..count];
-        if self.faces.iter().all(|f| f.normal.as_dvec3().dot(p) <= f64::from(f.offset)) {
+        if self
+            .faces
+            .iter()
+            .all(|f| f.normal.as_dvec3().dot(p) <= f64::from(f.offset))
+        {
             return (p, true);
         }
         let mut best = (f64::INFINITY, p);
@@ -263,11 +296,20 @@ impl ConvexHull {
         let t = best?;
         let center = o + d * t;
         let (touch, _) = self.closest(center);
-        Some((t as f32, touch.as_vec3(), (center - touch).normalize_or(DVec3::Y).as_vec3()))
+        Some((
+            t as f32,
+            touch.as_vec3(),
+            (center - touch).normalize_or(DVec3::Y).as_vec3(),
+        ))
     }
 }
 
-fn inside_convex_face(vertices: &[glam::DVec3], corners: &[u8], n: glam::DVec3, q: glam::DVec3) -> bool {
+fn inside_convex_face(
+    vertices: &[glam::DVec3],
+    corners: &[u8],
+    n: glam::DVec3,
+    q: glam::DVec3,
+) -> bool {
     let count = corners.len();
     (0..count).all(|i| {
         let a = vertices[corners[i] as usize];
@@ -287,7 +329,10 @@ fn ray_truss(o: Vec3, d: Vec3, half: Vec3) -> Option<(f32, Vec3)> {
             }
             continue;
         }
-        let (mut near, mut far) = ((-extent - origin) / direction, (extent - origin) / direction);
+        let (mut near, mut far) = (
+            (-extent - origin) / direction,
+            (extent - origin) / direction,
+        );
         let mut sign = -1.0;
         if near > far {
             std::mem::swap(&mut near, &mut far);
@@ -306,7 +351,14 @@ fn ray_truss(o: Vec3, d: Vec3, half: Vec3) -> Option<(f32, Vec3)> {
     if !(enter > 0.0 && enter < exit) {
         return None;
     }
-    Some((enter, if tied { -d.normalize_or(Vec3::Y) } else { normal }))
+    Some((
+        enter,
+        if tied {
+            -d.normalize_or(Vec3::Y)
+        } else {
+            normal
+        },
+    ))
 }
 
 /// The faces of a convex shape in unit-cube space (corners at ±1): n·p <= d.
@@ -570,7 +622,16 @@ pub fn part_pieces(
     pieces: &crate::physics_mesh::Pieces,
     hull_shapes: &[Option<rp::SharedShape>],
 ) -> bool {
-    part_pieces_tol(probe, probe_size, probe_kind, part, scale, pieces, hull_shapes, 0.0)
+    part_pieces_tol(
+        probe,
+        probe_size,
+        probe_kind,
+        part,
+        scale,
+        pieces,
+        hull_shapes,
+        0.0,
+    )
 }
 
 /// Tolerance-aware variant of [`part_pieces`] (`tol >= 0` expands contact distance).
@@ -602,15 +663,24 @@ pub fn part_pieces_tol(
     let mut sp_pose: Option<(rp::SharedShape, rp::Pose)> = None;
     let make_probe = || {
         let (sp, op) = parry_shape(probe_kind, probe_size);
-        let rel_xf = Xform { pos: rel_pos, rot: rel_rot };
+        let rel_xf = Xform {
+            pos: rel_pos,
+            rot: rel_rot,
+        };
         (sp, parry_pose(&rel_xf, op))
     };
 
-    let shapes_hit = |pose: &rp::Pose, sp: &dyn parry::shape::Shape, other: &dyn parry::shape::Shape| -> bool {
+    let shapes_hit = |pose: &rp::Pose,
+                      sp: &dyn parry::shape::Shape,
+                      other: &dyn parry::shape::Shape|
+     -> bool {
         if tol == 0.0 {
             matches!(parry::query::intersection_test(pose, sp, &rp::Pose::IDENTITY, other), Ok(i) if i.intersecting)
         } else {
-            matches!(parry::query::contact(pose, sp, &rp::Pose::IDENTITY, other, tol), Ok(Some(_)))
+            matches!(
+                parry::query::contact(pose, sp, &rp::Pose::IDENTITY, other, tol),
+                Ok(Some(_))
+            )
         }
     };
 
@@ -618,9 +688,12 @@ pub fn part_pieces_tol(
     let mut hit = false;
     pieces.hull_bvh.walk_aabb(plo, phi, |idx| {
         let hull = &pieces.hulls[idx];
-        if hull.hi.x < plo.x || hull.lo.x > phi.x
-            || hull.hi.y < plo.y || hull.lo.y > phi.y
-            || hull.hi.z < plo.z || hull.lo.z > phi.z
+        if hull.hi.x < plo.x
+            || hull.lo.x > phi.x
+            || hull.hi.y < plo.y
+            || hull.lo.y > phi.y
+            || hull.hi.z < plo.z
+            || hull.lo.z > phi.z
         {
             return false;
         }
@@ -654,9 +727,12 @@ pub fn part_pieces_tol(
             let t = &pieces.tris[idx];
             let tlo = t[0].min(t[1]).min(t[2]);
             let thi = t[0].max(t[1]).max(t[2]);
-            if thi.x < plo.x || tlo.x > phi.x
-                || thi.y < plo.y || tlo.y > phi.y
-                || thi.z < plo.z || tlo.z > phi.z
+            if thi.x < plo.x
+                || tlo.x > phi.x
+                || thi.y < plo.y
+                || tlo.y > phi.y
+                || thi.z < plo.z
+                || tlo.z > phi.z
             {
                 return false;
             }
@@ -677,9 +753,12 @@ pub fn part_pieces_tol(
             let t = &pieces.tris[idx];
             let tlo = t[0].min(t[1]).min(t[2]);
             let thi = t[0].max(t[1]).max(t[2]);
-            if thi.x < plo.x || tlo.x > phi.x
-                || thi.y < plo.y || tlo.y > phi.y
-                || thi.z < plo.z || tlo.z > phi.z
+            if thi.x < plo.x
+                || tlo.x > phi.x
+                || thi.y < plo.y
+                || tlo.y > phi.y
+                || thi.z < plo.z
+                || tlo.z > phi.z
             {
                 return false;
             }
@@ -709,7 +788,9 @@ pub fn pieces_pieces(
     b_pieces: &crate::physics_mesh::Pieces,
     b_hulls: &[Option<rp::SharedShape>],
 ) -> bool {
-    pieces_pieces_tol(a, a_scale, a_pieces, a_hulls, b, b_scale, b_pieces, b_hulls, 0.0)
+    pieces_pieces_tol(
+        a, a_scale, a_pieces, a_hulls, b, b_scale, b_pieces, b_hulls, 0.0,
+    )
 }
 
 /// Tolerance-aware variant of [`pieces_pieces`] (`tol >= 0` expands contact distance).
@@ -731,13 +812,22 @@ pub fn pieces_pieces_tol(
     let inv_b = b.rot.transpose();
     let rel_rot = inv_b * a.rot;
     let rel_pos = inv_b * (a.pos - b.pos);
-    let a_in_b = parry_pose(&Xform { pos: rel_pos, rot: rel_rot }, Mat3::IDENTITY);
+    let a_in_b = parry_pose(
+        &Xform {
+            pos: rel_pos,
+            rot: rel_rot,
+        },
+        Mat3::IDENTITY,
+    );
 
     let shapes_hit = |ash: &dyn parry::shape::Shape, bsh: &dyn parry::shape::Shape| -> bool {
         if tol == 0.0 {
             matches!(parry::query::intersection_test(&a_in_b, ash, &rp::Pose::IDENTITY, bsh), Ok(i) if i.intersecting)
         } else {
-            matches!(parry::query::contact(&a_in_b, ash, &rp::Pose::IDENTITY, bsh, tol), Ok(Some(_)))
+            matches!(
+                parry::query::contact(&a_in_b, ash, &rp::Pose::IDENTITY, bsh, tol),
+                Ok(Some(_))
+            )
         }
     };
 
@@ -817,7 +907,14 @@ pub fn sweep_part(
     // Laser Tag's 121×5×381 FLOOR up to 0.29 studs early at a grazing angle,
     // where Studio is exact).
     if kind == BOX && probe_kind == BALL {
-        return sphere_box(probe.pos, probe_size.min_element() * 0.5, dir, len, part, size);
+        return sphere_box(
+            probe.pos,
+            probe_size.min_element() * 0.5,
+            dir,
+            len,
+            part,
+            size,
+        );
     }
     if matches!(kind, WEDGE | CORNER_WEDGE) && probe_kind == BALL {
         let inv = part.rot.transpose();
@@ -826,7 +923,11 @@ pub fn sweep_part(
         let h = (size * 0.5).max(Vec3::splat(1e-4));
         let r = probe_size.min_element() * 0.5;
         let (frac, touch_local, n_local) = ConvexHull::new(kind, h).sweep_sphere(lo, ld, r)?;
-        return Some((frac * len, part.pos + part.rot * touch_local, clean_zero_v3(part.rot * n_local)));
+        return Some((
+            frac * len,
+            part.pos + part.rot * touch_local,
+            clean_zero_v3(part.rot * n_local),
+        ));
     }
     let toi = if kind == BOX && probe_kind == BOX {
         Some(box_box_toi(probe, probe_size, dir, len, part, size)?)
@@ -838,9 +939,16 @@ pub fn sweep_part(
     // With the exact time known, parry only finds the touching point, cast
     // from just short of it.
     let back = toi.map_or(0.0, |(t, _)| (t - 0.05).max(0.0));
-    let start = Xform { pos: probe.pos + dir * back, rot: probe.rot };
+    let start = Xform {
+        pos: probe.pos + dir * back,
+        rot: probe.rot,
+    };
     let opts = parry::query::ShapeCastOptions {
-        max_time_of_impact: if toi.is_some() { (len - back).min(1.0) } else { len },
+        max_time_of_impact: if toi.is_some() {
+            (len - back).min(1.0)
+        } else {
+            len
+        },
         target_distance: 0.0,
         stop_at_penetration: true,
         compute_impact_geometry_on_penetration: false,
@@ -874,7 +982,14 @@ pub fn sweep_part(
 /// The distance from the centre to the box is convex along the path, so the
 /// first contact is a root left of its minimum. None when the sphere starts
 /// touching the box (Roblox skips parts a cast starts in).
-fn sphere_box(c: Vec3, r: f32, dir: Vec3, len: f32, part: &Xform, size: Vec3) -> Option<(f32, Vec3, Vec3)> {
+fn sphere_box(
+    c: Vec3,
+    r: f32,
+    dir: Vec3,
+    len: f32,
+    part: &Xform,
+    size: Vec3,
+) -> Option<(f32, Vec3, Vec3)> {
     use glam::DVec3;
     let inv = part.rot.transpose();
     let o = (inv * (c - part.pos)).as_dvec3();
@@ -951,9 +1066,17 @@ fn sphere_box(c: Vec3, r: f32, dir: Vec3, len: f32, part: &Xform, size: Vec3) ->
 /// a box: the time of first contact and the part's face normal there, by the
 /// moving separating-axis test (the 15 axes of two boxes). None when it
 /// misses or starts overlapping.
-fn box_box_toi(probe: &Xform, probe_size: Vec3, dir: Vec3, len: f32, part: &Xform, size: Vec3) -> Option<(f32, Vec3)> {
+fn box_box_toi(
+    probe: &Xform,
+    probe_size: Vec3,
+    dir: Vec3,
+    len: f32,
+    part: &Xform,
+    size: Vec3,
+) -> Option<(f32, Vec3)> {
     use glam::DVec3;
-    let ax: [DVec3; 3] = [probe.rot.x_axis, probe.rot.y_axis, probe.rot.z_axis].map(|v| v.as_dvec3());
+    let ax: [DVec3; 3] =
+        [probe.rot.x_axis, probe.rot.y_axis, probe.rot.z_axis].map(|v| v.as_dvec3());
     let bx: [DVec3; 3] = [part.rot.x_axis, part.rot.y_axis, part.rot.z_axis].map(|v| v.as_dvec3());
     let (ha, hb) = ((probe_size * 0.5).as_dvec3(), (size * 0.5).as_dvec3());
     let c0 = (part.pos - probe.pos).as_dvec3();
@@ -992,7 +1115,10 @@ fn box_box_toi(probe: &Xform, probe_size: Vec3, dir: Vec3, len: f32, part: &Xfor
     if enter > exit || enter <= 0.0 || enter >= len as f64 {
         return None;
     }
-    Some((enter as f32, clean_zero_v3(normal.as_vec3().normalize_or_zero())))
+    Some((
+        enter as f32,
+        clean_zero_v3(normal.as_vec3().normalize_or_zero()),
+    ))
 }
 
 /// A probe (as for `sweep_part`) swept against a part's collision pieces
@@ -1020,7 +1146,9 @@ pub fn sweep_pieces(
             stop_at_penetration: true,
             compute_impact_geometry_on_penetration: false,
         };
-        let Ok(Some(hit)) = parry::query::cast_shapes(&ppose, rp::Vector::ZERO, &**s, &pose, rv(dir), &*sp, opts) else {
+        let Ok(Some(hit)) =
+            parry::query::cast_shapes(&ppose, rp::Vector::ZERO, &**s, &pose, rv(dir), &*sp, opts)
+        else {
             continue;
         };
         if hit.time_of_impact <= 1e-5 || best.is_some_and(|b| hit.time_of_impact >= b.0) {
@@ -1080,7 +1208,12 @@ pub fn sweep_triangles(
             // The contact normal (a sphere on a corner: from the corner to
             // its centre), as Studio reports it.
             let cn = gv(hit.normal1).normalize_or_zero();
-            best = Some((*i, hit.time_of_impact, gv(hit.witness1), if cn == Vec3::ZERO { n } else { cn }));
+            best = Some((
+                *i,
+                hit.time_of_impact,
+                gv(hit.witness1),
+                if cn == Vec3::ZERO { n } else { cn },
+            ));
         }
     }
     Ok(best)
@@ -1108,23 +1241,53 @@ pub fn obb_obb(a: &Xform, a_size: Vec3, b: &Xform, b_size: Vec3) -> bool {
     let (a20, a21, a22) = (ar.x_axis.z, ar.y_axis.z, ar.z_axis.z);
 
     // 3 axes of A.
-    if t.x.abs() > ha.x + hb.x * a00 + hb.y * a01 + hb.z * a02 { return false; }
-    if t.y.abs() > ha.y + hb.x * a10 + hb.y * a11 + hb.z * a12 { return false; }
-    if t.z.abs() > ha.z + hb.x * a20 + hb.y * a21 + hb.z * a22 { return false; }
+    if t.x.abs() > ha.x + hb.x * a00 + hb.y * a01 + hb.z * a02 {
+        return false;
+    }
+    if t.y.abs() > ha.y + hb.x * a10 + hb.y * a11 + hb.z * a12 {
+        return false;
+    }
+    if t.z.abs() > ha.z + hb.x * a20 + hb.y * a21 + hb.z * a22 {
+        return false;
+    }
     // 3 axes of B.
-    if (t.x * r00 + t.y * r10 + t.z * r20).abs() > ha.x * a00 + ha.y * a10 + ha.z * a20 + hb.x { return false; }
-    if (t.x * r01 + t.y * r11 + t.z * r21).abs() > ha.x * a01 + ha.y * a11 + ha.z * a21 + hb.y { return false; }
-    if (t.x * r02 + t.y * r12 + t.z * r22).abs() > ha.x * a02 + ha.y * a12 + ha.z * a22 + hb.z { return false; }
+    if (t.x * r00 + t.y * r10 + t.z * r20).abs() > ha.x * a00 + ha.y * a10 + ha.z * a20 + hb.x {
+        return false;
+    }
+    if (t.x * r01 + t.y * r11 + t.z * r21).abs() > ha.x * a01 + ha.y * a11 + ha.z * a21 + hb.y {
+        return false;
+    }
+    if (t.x * r02 + t.y * r12 + t.z * r22).abs() > ha.x * a02 + ha.y * a12 + ha.z * a22 + hb.z {
+        return false;
+    }
     // 9 cross-product axes A_i × B_j.
-    if (t.z * r10 - t.y * r20).abs() > ha.y * a20 + ha.z * a10 + hb.y * a02 + hb.z * a01 { return false; }
-    if (t.z * r11 - t.y * r21).abs() > ha.y * a21 + ha.z * a11 + hb.x * a02 + hb.z * a00 { return false; }
-    if (t.z * r12 - t.y * r22).abs() > ha.y * a22 + ha.z * a12 + hb.x * a01 + hb.y * a00 { return false; }
-    if (t.x * r20 - t.z * r00).abs() > ha.x * a20 + ha.z * a00 + hb.y * a12 + hb.z * a11 { return false; }
-    if (t.x * r21 - t.z * r01).abs() > ha.x * a21 + ha.z * a01 + hb.x * a12 + hb.z * a10 { return false; }
-    if (t.x * r22 - t.z * r02).abs() > ha.x * a22 + ha.z * a02 + hb.x * a11 + hb.y * a10 { return false; }
-    if (t.y * r00 - t.x * r10).abs() > ha.x * a10 + ha.y * a00 + hb.y * a22 + hb.z * a21 { return false; }
-    if (t.y * r01 - t.x * r11).abs() > ha.x * a11 + ha.y * a01 + hb.x * a22 + hb.z * a20 { return false; }
-    if (t.y * r02 - t.x * r12).abs() > ha.x * a12 + ha.y * a02 + hb.x * a21 + hb.y * a20 { return false; }
+    if (t.z * r10 - t.y * r20).abs() > ha.y * a20 + ha.z * a10 + hb.y * a02 + hb.z * a01 {
+        return false;
+    }
+    if (t.z * r11 - t.y * r21).abs() > ha.y * a21 + ha.z * a11 + hb.x * a02 + hb.z * a00 {
+        return false;
+    }
+    if (t.z * r12 - t.y * r22).abs() > ha.y * a22 + ha.z * a12 + hb.x * a01 + hb.y * a00 {
+        return false;
+    }
+    if (t.x * r20 - t.z * r00).abs() > ha.x * a20 + ha.z * a00 + hb.y * a12 + hb.z * a11 {
+        return false;
+    }
+    if (t.x * r21 - t.z * r01).abs() > ha.x * a21 + ha.z * a01 + hb.x * a12 + hb.z * a10 {
+        return false;
+    }
+    if (t.x * r22 - t.z * r02).abs() > ha.x * a22 + ha.z * a02 + hb.x * a11 + hb.y * a10 {
+        return false;
+    }
+    if (t.y * r00 - t.x * r10).abs() > ha.x * a10 + ha.y * a00 + hb.y * a22 + hb.z * a21 {
+        return false;
+    }
+    if (t.y * r01 - t.x * r11).abs() > ha.x * a11 + ha.y * a01 + hb.x * a22 + hb.z * a20 {
+        return false;
+    }
+    if (t.y * r02 - t.x * r12).abs() > ha.x * a12 + ha.y * a02 + hb.x * a21 + hb.y * a20 {
+        return false;
+    }
     true
 }
 
@@ -1141,7 +1304,10 @@ pub fn sphere_obb(center: Vec3, radius: f32, b: &Xform, b_size: Vec3) -> bool {
 /// Whether an oriented box `(a, a_size)` overlaps an axis-aligned box `[lo, hi]`.
 #[inline]
 pub fn obb_aabb(a: &Xform, a_size: Vec3, lo: Vec3, hi: Vec3) -> bool {
-    let b = Xform { pos: (lo + hi) * 0.5, rot: Mat3::IDENTITY };
+    let b = Xform {
+        pos: (lo + hi) * 0.5,
+        rot: Mat3::IDENTITY,
+    };
     obb_obb(a, a_size, &b, (hi - lo).max(Vec3::ZERO))
 }
 
@@ -1203,7 +1369,11 @@ pub fn part_overlaps_triangle(xf: &Xform, size: Vec3, kind: u8, tri: [Vec3; 3], 
         let h = (size * 0.5).max(Vec3::ZERO);
         return aabb_triangle(
             h,
-            [inv * (tri[0] - xf.pos), inv * (tri[1] - xf.pos), inv * (tri[2] - xf.pos)],
+            [
+                inv * (tri[0] - xf.pos),
+                inv * (tri[1] - xf.pos),
+                inv * (tri[2] - xf.pos),
+            ],
         );
     }
     if kind == BALL {
@@ -1214,7 +1384,10 @@ pub fn part_overlaps_triangle(xf: &Xform, size: Vec3, kind: u8, tri: [Vec3; 3], 
     if tol == 0.0 {
         matches!(parry::query::intersection_test(&parry_pose(xf, off), &*sp, &rp::Pose::IDENTITY, &t), Ok(i) if i.intersecting)
     } else {
-        matches!(parry::query::contact(&parry_pose(xf, off), &*sp, &rp::Pose::IDENTITY, &t, tol), Ok(Some(_)))
+        matches!(
+            parry::query::contact(&parry_pose(xf, off), &*sp, &rp::Pose::IDENTITY, &t, tol),
+            Ok(Some(_))
+        )
     }
 }
 
@@ -1350,7 +1523,13 @@ fn inside_mesh(p: Vec3, tris: &[[Vec3; 3]]) -> bool {
 /// An oriented box against a MeshPart's triangles (unit-mesh space, scaled
 /// by `mesh_size` and placed at `mesh`): touching any triangle, or wholly
 /// inside the mesh.
-pub fn obb_mesh(b: &Xform, b_size: Vec3, mesh: &Xform, mesh_size: Vec3, tris: &[[Vec3; 3]]) -> bool {
+pub fn obb_mesh(
+    b: &Xform,
+    b_size: Vec3,
+    mesh: &Xform,
+    mesh_size: Vec3,
+    tris: &[[Vec3; 3]],
+) -> bool {
     // Work in the box's frame: each triangle to world, then into the box's axes.
     let inv: Mat3 = b.rot.transpose();
     let h = b_size * 0.5;
@@ -1366,7 +1545,13 @@ pub fn obb_mesh(b: &Xform, b_size: Vec3, mesh: &Xform, mesh_size: Vec3, tris: &[
 }
 
 /// `obb_mesh` through the mesh's BVH: only triangles near the box are tested.
-pub fn obb_mesh_bvh(b: &Xform, b_size: Vec3, mesh: &Xform, mesh_size: Vec3, bvh: &rustudio_core::mesh_bvh::MeshBvh) -> bool {
+pub fn obb_mesh_bvh(
+    b: &Xform,
+    b_size: Vec3,
+    mesh: &Xform,
+    mesh_size: Vec3,
+    bvh: &rustudio_core::mesh_bvh::MeshBvh,
+) -> bool {
     let inv: Mat3 = b.rot.transpose();
     let h = b_size * 0.5;
     let to_box = |v: Vec3| inv * (mesh.pos + mesh.rot * (v * mesh_size) - b.pos);
@@ -1386,7 +1571,9 @@ pub fn obb_mesh_bvh(b: &Xform, b_size: Vec3, mesh: &Xform, mesh_size: Vec3, bvh:
         hi = hi.max(m);
     }
     let eps = Vec3::splat(1e-5);
-    if bvh.any_in_box(lo - eps, hi + eps, |t| aabb_triangle(h, [to_box(t[0]), to_box(t[1]), to_box(t[2])])) {
+    if bvh.any_in_box(lo - eps, hi + eps, |t| {
+        aabb_triangle(h, [to_box(t[0]), to_box(t[1]), to_box(t[2])])
+    }) {
         return true;
     }
     let centre = to_mesh * (b.pos - mesh.pos) / ms;
@@ -1398,13 +1585,26 @@ mod tests {
     use super::*;
 
     fn at(p: Vec3) -> Xform {
-        Xform { pos: p, rot: Mat3::IDENTITY }
+        Xform {
+            pos: p,
+            rot: Mat3::IDENTITY,
+        }
     }
 
     #[test]
     fn boxes_overlap_exactly() {
-        assert!(obb_obb(&at(Vec3::ZERO), Vec3::ONE, &at(Vec3::new(0.9, 0.0, 0.0)), Vec3::ONE));
-        assert!(!obb_obb(&at(Vec3::ZERO), Vec3::ONE, &at(Vec3::new(1.1, 0.0, 0.0)), Vec3::ONE));
+        assert!(obb_obb(
+            &at(Vec3::ZERO),
+            Vec3::ONE,
+            &at(Vec3::new(0.9, 0.0, 0.0)),
+            Vec3::ONE
+        ));
+        assert!(!obb_obb(
+            &at(Vec3::ZERO),
+            Vec3::ONE,
+            &at(Vec3::new(1.1, 0.0, 0.0)),
+            Vec3::ONE
+        ));
         // A long bar turned 45°: its bounding box covers a point it misses.
         let bar = Xform {
             pos: Vec3::ZERO,
@@ -1412,8 +1612,18 @@ mod tests {
         };
         // (+45° about Y turns its length along (1, 0, -1).)
         let probe = at(Vec3::new(4.0, 0.0, 4.0));
-        assert!(!obb_obb(&bar, Vec3::new(20.0, 1.0, 1.0), &probe, Vec3::splat(0.5)));
-        assert!(obb_obb(&bar, Vec3::new(20.0, 1.0, 1.0), &at(Vec3::new(4.0, 0.0, -4.0)), Vec3::splat(0.5)));
+        assert!(!obb_obb(
+            &bar,
+            Vec3::new(20.0, 1.0, 1.0),
+            &probe,
+            Vec3::splat(0.5)
+        ));
+        assert!(obb_obb(
+            &bar,
+            Vec3::new(20.0, 1.0, 1.0),
+            &at(Vec3::new(4.0, 0.0, -4.0)),
+            Vec3::splat(0.5)
+        ));
     }
 
     fn close(a: Vec3, b: Vec3) -> bool {
@@ -1424,19 +1634,78 @@ mod tests {
     #[test]
     fn rays_hit_true_shapes() {
         let down = Vec3::new(0.0, -1.0, 0.0);
-        let (t, n) = ray_part(&at(Vec3::new(0.0, 110.0, 0.0)), Vec3::splat(4.0), BALL, Vec3::new(1.0, 120.0, 0.0), down).unwrap();
-        assert!((t - 8.268).abs() < 2e-3 && close(n, Vec3::new(0.5, 0.866, 0.0)), "{t} {n}");
-        let (t, n) = ray_part(&at(Vec3::new(10.0, 110.0, 0.0)), Vec3::splat(4.0), CYLINDER, Vec3::new(10.0, 120.0, 1.0), down).unwrap();
-        assert!((t - 8.268).abs() < 2e-3 && close(n, Vec3::new(0.0, 0.866, 0.5)), "{t} {n}");
-        let (t, n) = ray_part(&at(Vec3::new(20.0, 102.0, 0.0)), Vec3::splat(4.0), WEDGE, Vec3::new(20.0, 120.0, 0.0), down).unwrap();
-        assert!((t - 18.0).abs() < 2e-3 && close(n, Vec3::new(0.0, 0.7071, -0.7071)), "{t} {n}");
+        let (t, n) = ray_part(
+            &at(Vec3::new(0.0, 110.0, 0.0)),
+            Vec3::splat(4.0),
+            BALL,
+            Vec3::new(1.0, 120.0, 0.0),
+            down,
+        )
+        .unwrap();
+        assert!(
+            (t - 8.268).abs() < 2e-3 && close(n, Vec3::new(0.5, 0.866, 0.0)),
+            "{t} {n}"
+        );
+        let (t, n) = ray_part(
+            &at(Vec3::new(10.0, 110.0, 0.0)),
+            Vec3::splat(4.0),
+            CYLINDER,
+            Vec3::new(10.0, 120.0, 1.0),
+            down,
+        )
+        .unwrap();
+        assert!(
+            (t - 8.268).abs() < 2e-3 && close(n, Vec3::new(0.0, 0.866, 0.5)),
+            "{t} {n}"
+        );
+        let (t, n) = ray_part(
+            &at(Vec3::new(20.0, 102.0, 0.0)),
+            Vec3::splat(4.0),
+            WEDGE,
+            Vec3::new(20.0, 120.0, 0.0),
+            down,
+        )
+        .unwrap();
+        assert!(
+            (t - 18.0).abs() < 2e-3 && close(n, Vec3::new(0.0, 0.7071, -0.7071)),
+            "{t} {n}"
+        );
         // Cylinder end cap, wedge back face, misses past the ball's edge.
-        let (t, n) = ray_part(&at(Vec3::ZERO), Vec3::splat(4.0), CYLINDER, Vec3::new(10.0, 0.0, 0.0), -Vec3::X).unwrap();
+        let (t, n) = ray_part(
+            &at(Vec3::ZERO),
+            Vec3::splat(4.0),
+            CYLINDER,
+            Vec3::new(10.0, 0.0, 0.0),
+            -Vec3::X,
+        )
+        .unwrap();
         assert!((t - 8.0).abs() < 1e-3 && close(n, Vec3::X));
-        let (t, n) = ray_part(&at(Vec3::ZERO), Vec3::splat(4.0), WEDGE, Vec3::new(0.0, 1.0, 10.0), -Vec3::Z).unwrap();
+        let (t, n) = ray_part(
+            &at(Vec3::ZERO),
+            Vec3::splat(4.0),
+            WEDGE,
+            Vec3::new(0.0, 1.0, 10.0),
+            -Vec3::Z,
+        )
+        .unwrap();
         assert!((t - 8.0).abs() < 1e-3 && close(n, Vec3::Z));
-        assert!(ray_part(&at(Vec3::ZERO), Vec3::splat(4.0), BALL, Vec3::new(1.9, 10.0, 1.9), down).is_none());
-        assert!(ray_part(&at(Vec3::ZERO), Vec3::splat(4.0), WEDGE, Vec3::new(0.0, 10.0, -1.5), down).map(|h| (h.0 - 11.5).abs() < 1e-3).unwrap());
+        assert!(ray_part(
+            &at(Vec3::ZERO),
+            Vec3::splat(4.0),
+            BALL,
+            Vec3::new(1.9, 10.0, 1.9),
+            down
+        )
+        .is_none());
+        assert!(ray_part(
+            &at(Vec3::ZERO),
+            Vec3::splat(4.0),
+            WEDGE,
+            Vec3::new(0.0, 10.0, -1.5),
+            down
+        )
+        .map(|h| (h.0 - 11.5).abs() < 1e-3)
+        .unwrap());
         // Starting inside: no hit.
         assert!(ray_part(&at(Vec3::ZERO), Vec3::splat(4.0), BALL, Vec3::ZERO, down).is_none());
     }
@@ -1445,23 +1714,72 @@ mod tests {
     fn parts_overlap_by_shape() {
         let ball = at(Vec3::new(0.0, 110.0, 0.0));
         let corner = at(Vec3::new(1.8, 111.8, 0.0));
-        assert!(!part_part(&ball, Vec3::splat(4.0), BALL, &corner, Vec3::splat(0.5), BOX));
-        assert!(part_part(&ball, Vec3::splat(4.0), BALL, &at(Vec3::new(1.0, 111.0, 0.0)), Vec3::splat(0.5), BOX));
+        assert!(!part_part(
+            &ball,
+            Vec3::splat(4.0),
+            BALL,
+            &corner,
+            Vec3::splat(0.5),
+            BOX
+        ));
+        assert!(part_part(
+            &ball,
+            Vec3::splat(4.0),
+            BALL,
+            &at(Vec3::new(1.0, 111.0, 0.0)),
+            Vec3::splat(0.5),
+            BOX
+        ));
         // Above the wedge's low front, inside its box.
         let w = at(Vec3::ZERO);
-        assert!(!part_part(&w, Vec3::splat(4.0), WEDGE, &at(Vec3::new(0.0, 1.5, -1.5)), Vec3::splat(0.5), BOX));
-        assert!(part_part(&w, Vec3::splat(4.0), WEDGE, &at(Vec3::new(0.0, 1.5, 1.5)), Vec3::splat(0.5), BOX));
+        assert!(!part_part(
+            &w,
+            Vec3::splat(4.0),
+            WEDGE,
+            &at(Vec3::new(0.0, 1.5, -1.5)),
+            Vec3::splat(0.5),
+            BOX
+        ));
+        assert!(part_part(
+            &w,
+            Vec3::splat(4.0),
+            WEDGE,
+            &at(Vec3::new(0.0, 1.5, 1.5)),
+            Vec3::splat(0.5),
+            BOX
+        ));
     }
 
     #[test]
     fn sweeps_hit_true_shapes() {
         // A 1-stud ball dropped onto a ball: touches its top at y = 112.
-        let (t, p, n) = sweep_part(&at(Vec3::new(0.0, 120.0, 0.0)), Vec3::splat(1.0), BALL, -Vec3::Y, 20.0,
-            &at(Vec3::new(0.0, 110.0, 0.0)), Vec3::splat(4.0), BALL).unwrap();
-        assert!((t - 7.5).abs() < 1e-2 && close(p, Vec3::new(0.0, 112.0, 0.0)) && close(n, Vec3::Y), "{t} {p} {n}");
+        let (t, p, n) = sweep_part(
+            &at(Vec3::new(0.0, 120.0, 0.0)),
+            Vec3::splat(1.0),
+            BALL,
+            -Vec3::Y,
+            20.0,
+            &at(Vec3::new(0.0, 110.0, 0.0)),
+            Vec3::splat(4.0),
+            BALL,
+        )
+        .unwrap();
+        assert!(
+            (t - 7.5).abs() < 1e-2 && close(p, Vec3::new(0.0, 112.0, 0.0)) && close(n, Vec3::Y),
+            "{t} {p} {n}"
+        );
         // Past a box's corner diagonally: the grown box would hit, the sphere doesn't.
-        assert!(sweep_part(&at(Vec3::new(2.4, 10.0, 2.4)), Vec3::splat(1.0), BALL, -Vec3::Y, 20.0,
-            &at(Vec3::ZERO), Vec3::splat(4.0), BOX).is_none());
+        assert!(sweep_part(
+            &at(Vec3::new(2.4, 10.0, 2.4)),
+            Vec3::splat(1.0),
+            BALL,
+            -Vec3::Y,
+            20.0,
+            &at(Vec3::ZERO),
+            Vec3::splat(4.0),
+            BOX
+        )
+        .is_none());
     }
 
     /// Laser Tag's FLOOR (121×5×381.5) and its sky-high containment slab,
@@ -1479,10 +1797,33 @@ mod tests {
             (Vec3::new(3.0, -1.0, 0.0), 0.4, 11.3842),
             (Vec3::new(0.0, -1.0, 0.0), 0.4, 3.5999),
         ] {
-            let (t, p, n) = sweep_part(&o, Vec3::splat(r * 2.0), BALL, d.normalize(), 100.0, &floor, fsize, BOX).unwrap();
-            assert!((t - want).abs() < 2e-3 && (p.y - 5.0).abs() < 1e-3 && close(n, Vec3::Y), "{d} {r}: {t} {p} {n}");
+            let (t, p, n) = sweep_part(
+                &o,
+                Vec3::splat(r * 2.0),
+                BALL,
+                d.normalize(),
+                100.0,
+                &floor,
+                fsize,
+                BOX,
+            )
+            .unwrap();
+            assert!(
+                (t - want).abs() < 2e-3 && (p.y - 5.0).abs() < 1e-3 && close(n, Vec3::Y),
+                "{d} {r}: {t} {p} {n}"
+            );
         }
-        let (t, _, n) = sweep_part(&o, Vec3::ONE, BOX, Vec3::new(10.0, -1.0, 0.0).normalize(), 100.0, &floor, fsize, BOX).unwrap();
+        let (t, _, n) = sweep_part(
+            &o,
+            Vec3::ONE,
+            BOX,
+            Vec3::new(10.0, -1.0, 0.0).normalize(),
+            100.0,
+            &floor,
+            fsize,
+            BOX,
+        )
+        .unwrap();
         assert!((t - 35.1746).abs() < 2e-3 && close(n, Vec3::Y), "{t} {n}");
         let slab = Xform {
             pos: Vec3::new(40.6045532, 42.3855896, 153.331039),
@@ -1491,12 +1832,23 @@ mod tests {
         let ssize = Vec3::new(378.88, 31.752857, 389.20905);
         let o = at(Vec3::new(40.0, 12.0, 153.0));
         let up = Vec3::new(3.0, 1.0, 0.0).normalize();
-        let (t, _, n) = sweep_part(&o, Vec3::splat(0.8), BALL, up, 100.0, &slab, ssize, BOX).unwrap();
+        let (t, _, n) =
+            sweep_part(&o, Vec3::splat(0.8), BALL, up, 100.0, &slab, ssize, BOX).unwrap();
         assert!((t - 44.6161).abs() < 2e-3 && close(n, -Vec3::Y), "{t} {n}");
         let (t, _, _) = sweep_part(&o, Vec3::ONE, BOX, up, 100.0, &slab, ssize, BOX).unwrap();
         assert!((t - 44.3009).abs() < 2e-3, "{t}");
         // Starting inside / touching: skipped.
-        assert!(sweep_part(&at(Vec3::new(-83.0, 5.3, 160.0)), Vec3::splat(0.8), BALL, -Vec3::Y, 10.0, &floor, fsize, BOX).is_none());
+        assert!(sweep_part(
+            &at(Vec3::new(-83.0, 5.3, 160.0)),
+            Vec3::splat(0.8),
+            BALL,
+            -Vec3::Y,
+            10.0,
+            &floor,
+            fsize,
+            BOX
+        )
+        .is_none());
     }
 
     /// A slab mesh (unit cube triangles) only overlaps where it really is.
@@ -1512,17 +1864,43 @@ mod tests {
             Vec3::new(0.5, 0.5, 0.5),
             Vec3::new(-0.5, 0.5, 0.5),
         ];
-        let q = |a: usize, b: usize, cc: usize, d: usize| [[c[a], c[b], c[cc]], [c[a], c[cc], c[d]]];
+        let q =
+            |a: usize, b: usize, cc: usize, d: usize| [[c[a], c[b], c[cc]], [c[a], c[cc], c[d]]];
         let mut tris = Vec::new();
-        for f in [q(0, 1, 2, 3), q(4, 5, 6, 7), q(0, 1, 5, 4), q(3, 2, 6, 7), q(0, 3, 7, 4), q(1, 2, 6, 5)] {
+        for f in [
+            q(0, 1, 2, 3),
+            q(4, 5, 6, 7),
+            q(0, 1, 5, 4),
+            q(3, 2, 6, 7),
+            q(0, 3, 7, 4),
+            q(1, 2, 6, 5),
+        ] {
             tris.extend(f);
         }
         let slab = at(Vec3::ZERO);
         let size = Vec3::new(10.0, 1.0, 10.0);
         // Above the slab: clear; crossing its top: hit; buried inside: hit.
-        assert!(!obb_mesh(&at(Vec3::new(0.0, 2.0, 0.0)), Vec3::splat(1.0), &slab, size, &tris));
-        assert!(obb_mesh(&at(Vec3::new(0.0, 0.8, 0.0)), Vec3::splat(1.0), &slab, size, &tris));
-        assert!(obb_mesh(&at(Vec3::ZERO), Vec3::splat(0.2), &slab, size, &tris));
+        assert!(!obb_mesh(
+            &at(Vec3::new(0.0, 2.0, 0.0)),
+            Vec3::splat(1.0),
+            &slab,
+            size,
+            &tris
+        ));
+        assert!(obb_mesh(
+            &at(Vec3::new(0.0, 0.8, 0.0)),
+            Vec3::splat(1.0),
+            &slab,
+            size,
+            &tris
+        ));
+        assert!(obb_mesh(
+            &at(Vec3::ZERO),
+            Vec3::splat(0.2),
+            &slab,
+            size,
+            &tris
+        ));
     }
 
     // (from mesh_bvh's tests: the BVH must answer like the brute-force test)
@@ -1536,7 +1914,11 @@ mod tests {
         (0..n)
             .map(|_| {
                 let c = Vec3::new(r(), r(), r());
-                [c, c + Vec3::new(r(), r(), r()) * 0.2, c + Vec3::new(r(), r(), r()) * 0.2]
+                [
+                    c,
+                    c + Vec3::new(r(), r(), r()) * 0.2,
+                    c + Vec3::new(r(), r(), r()) * 0.2,
+                ]
             })
             .collect()
     }
@@ -1546,7 +1928,10 @@ mod tests {
         use rustudio_core::math::Xform;
         let tris = std::sync::Arc::new(soup(1500));
         let bvh = rustudio_core::mesh_bvh::MeshBvh::build(tris.clone());
-        let mesh = Xform { pos: Vec3::new(3.0, -1.0, 2.0), rot: glam::Mat3::from_rotation_y(0.7) };
+        let mesh = Xform {
+            pos: Vec3::new(3.0, -1.0, 2.0),
+            rot: glam::Mat3::from_rotation_y(0.7),
+        };
         let size = Vec3::new(40.0, 10.0, 25.0);
         let mut s = 99u32;
         let mut r = || {
@@ -1559,7 +1944,11 @@ mod tests {
                 pos: mesh.pos + Vec3::new(r() * 50.0, r() * 14.0, r() * 30.0),
                 rot: glam::Mat3::from_rotation_x(r()) * glam::Mat3::from_rotation_z(r()),
             };
-            let bs = Vec3::new(r().abs() * 3.0 + 0.1, r().abs() * 6.0 + 0.1, r().abs() * 3.0 + 0.1);
+            let bs = Vec3::new(
+                r().abs() * 3.0 + 0.1,
+                r().abs() * 6.0 + 0.1,
+                r().abs() * 3.0 + 0.1,
+            );
             let a = obb_mesh(&b, bs, &mesh, size, &tris);
             let c = obb_mesh_bvh(&b, bs, &mesh, size, &bvh);
             assert_eq!(a, c);
@@ -1567,5 +1956,4 @@ mod tests {
         }
         assert!(hits > 20);
     }
-
 }

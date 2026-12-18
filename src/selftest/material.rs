@@ -151,7 +151,8 @@ impl SelfTest {
         // constants at the shader consumed by the actual GPU pipeline.
         for reflectance in [0.0, 0.5, 1.0] {
             for material in [256, 272, 1568] {
-                ok &= rustudio_render::render::material_reflectance(material, reflectance) == reflectance;
+                ok &= rustudio_render::render::material_reflectance(material, reflectance)
+                    == reflectance;
             }
             ok &= rustudio_render::render::material_reflectance(1088, reflectance) == 0.0;
         }
@@ -172,7 +173,8 @@ impl SelfTest {
 
         let mut notes = Vec::new();
         let installed = rustudio_core::default_scripts::studio_dir().is_some();
-        let frame = ed.game
+        let frame = ed
+            .game
             .renderer
             .as_ref()
             .zip(ed.game.render_state.as_ref())
@@ -201,18 +203,19 @@ impl SelfTest {
             (_, false) => notes.push("no Studio install: surfaces drawn smooth (skipped)".into()),
         }
         // Studio's default terrain colours (its materials.json; GetMaterialColor in an offline Studio).
-        let grass =
-            rustudio_core::terrain::material_color(rustudio_core::terrain::material_index("Grass").unwrap_or(2));
-        let rock =
-            rustudio_core::terrain::material_color(rustudio_core::terrain::material_index("Rock").unwrap_or(8));
+        let grass = rustudio_core::terrain::material_color(
+            rustudio_core::terrain::material_index("Grass").unwrap_or(2),
+        );
+        let rock = rustudio_core::terrain::material_color(
+            rustudio_core::terrain::material_index("Rock").unwrap_or(8),
+        );
         let terrain_ok = !installed || (grass == [106, 127, 63] && rock == [102, 108, 111]);
         ok &= terrain_ok;
         notes.push(format!("terrain Grass {grass:?}, Rock {rock:?} (Studio's GetMaterialColor: [106, 127, 63], [102, 108, 111])"));
         // The MaterialVariant's ColorMap covers the part (six tiled quads).
-        let variant = ed.game
-            .doc
-            .workspace()
-            .and_then(|ws| rustudio_core::default_scripts::child_named(&ed.game.doc, ws, "Variant"));
+        let variant = ed.game.doc.workspace().and_then(|ws| {
+            rustudio_core::default_scripts::child_named(&ed.game.doc, ws, "Variant")
+        });
         let quads = variant
             .and_then(|v| ed.game.scene.parts.iter().find(|p| p.r == v))
             .map(|p| {

@@ -131,9 +131,7 @@ pub fn call(lua: &Lua, name: &str, args: &MultiValue) -> Option<mlua::Result<Mul
         let item = parse_req_type(v1)?;
         let i = item.value as usize;
         if i > 16 {
-            return Err(error(
-                "SetRateLimitForRequestType: Unknown request type.",
-            ));
+            return Err(error("SetRateLimitForRequestType: Unknown request type."));
         }
         let cast_int = |v: &Value| -> mlua::Result<f32> {
             match v {

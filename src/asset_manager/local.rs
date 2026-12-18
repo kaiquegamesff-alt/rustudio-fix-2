@@ -247,7 +247,9 @@ impl Local {
     }
 
     fn review(&mut self, indices: &[usize], account: u64) {
-        let Some(stamp) = self.stamp.clone() else { return };
+        let Some(stamp) = self.stamp.clone() else {
+            return;
+        };
         if self.playing || self.batch.is_some() || account == 0 {
             return;
         }
@@ -360,7 +362,9 @@ impl Editor {
         if let Some(rx) = &batch.pending {
             let result = match rx.try_recv() {
                 Ok(r) => r,
-                Err(TryRecvError::Disconnected) => Err("Upload outcome unknown. Check your inventory.".into()),
+                Err(TryRecvError::Disconnected) => {
+                    Err("Upload outcome unknown. Check your inventory.".into())
+                }
                 Err(TryRecvError::Empty) => {
                     local.batch = Some(batch);
                     ctx.request_repaint_after(std::time::Duration::from_millis(80));
@@ -378,23 +382,36 @@ impl Editor {
             return;
         }
         if batch.next == batch.items.len() {
-            let resolved: Vec<_> = batch.resolved.iter().map(|&(i, id)| (&batch.items[i], id)).collect();
+            let resolved: Vec<_> = batch
+                .resolved
+                .iter()
+                .map(|&(i, id)| (&batch.items[i], id))
+                .collect();
             let count = local_assets::apply(&mut self.game.doc, &resolved);
-            let failed = batch.items.len() - resolved.iter().filter(|(row, _)| row.current()).count();
+            let failed =
+                batch.items.len() - resolved.iter().filter(|(row, _)| row.current()).count();
             if failed > 0 {
                 manager.local.stamp = None;
             }
             self.info(format!("Updated {count} local references. {failed} assets remain unresolved. Review Asset Permissions before publishing."));
             return;
         }
-        let Some(session) = manager.session.as_ref().filter(|s| s.profile.id == batch.account) else {
+        let Some(session) = manager
+            .session
+            .as_ref()
+            .filter(|s| s.profile.id == batch.account)
+        else {
             self.warn("Sign in again before uploading.");
             return;
         };
         let api = CloudApi::new(session.downloader(), Endpoints::default(), None);
         let row = batch.items[batch.next].clone();
         let Ok(kind) = row.kind else { return };
-        let prior = manager.local.known.get(&(group, kind, row.key().into())).copied();
+        let prior = manager
+            .local
+            .known
+            .get(&(group, kind, row.key().into()))
+            .copied();
         let (tx, rx) = channel();
         batch.pending = Some(rx);
         manager.local.batch = Some(batch);
@@ -451,7 +468,11 @@ fn mesh_preview(bytes: &[u8]) -> Option<egui::ColorImage> {
     let mesh = rustudio_core::mesh::parse(bytes).ok()?;
     let view = Quat::from_rotation_x(-0.35) * Quat::from_rotation_y(-0.55);
     let center = (mesh.min + mesh.max) * 0.5;
-    let radius = mesh.positions.iter().map(|p| p.distance(center)).fold(0.0, f32::max);
+    let radius = mesh
+        .positions
+        .iter()
+        .map(|p| p.distance(center))
+        .fold(0.0, f32::max);
     if !radius.is_finite() || radius <= 0.0 {
         return None;
     }
@@ -473,7 +494,11 @@ fn mesh_preview(bytes: &[u8]) -> Option<egui::ColorImage> {
         }
         let n = cross.normalize() * cross.z.signum();
         let bright = (0.42 + 0.55 * Vec3::new(n.x, -n.y, n.z).dot(light)).clamp(0.24, 1.);
-        let color = Color32::from_rgb((207. * bright) as u8, (221. * bright) as u8, (246. * bright) as u8);
+        let color = Color32::from_rgb(
+            (207. * bright) as u8,
+            (221. * bright) as u8,
+            (246. * bright) as u8,
+        );
         let lo = a.min(b).min(c).floor().as_uvec3();
         let hi = a.max(b).max(c).ceil().as_uvec3();
         for y in lo.y as usize..(hi.y as usize).min(N) {
@@ -503,7 +528,9 @@ fn thumbnail(row: &LocalAsset) -> Option<egui::ColorImage> {
     }
     let img = rustudio_core::texture::decode(&bytes).ok()?;
     let raw = image::RgbaImage::from_raw(img.width, img.height, img.pixels)?;
-    let small = image::DynamicImage::ImageRgba8(raw).thumbnail(180, 180).to_rgba8();
+    let small = image::DynamicImage::ImageRgba8(raw)
+        .thumbnail(180, 180)
+        .to_rgba8();
     Some(egui::ColorImage::from_rgba_unmultiplied(
         [small.width() as usize, small.height() as usize],
         &small,
@@ -537,13 +564,24 @@ impl AssetManager {
             } else if source_kind == Kind::Mesh {
                 format!("Model #{} has no single usable mesh ID yet. Retry to check this model again without uploading another copy.", upload.asset_id)
             } else {
-                format!("Decal #{} is processing. Retry to check its image ID.", upload.asset_id)
+                format!(
+                    "Decal #{} is processing. Retry to check its image ID.",
+                    upload.asset_id
+                )
             };
             self.local.errors.insert(row.key().into(), reason);
         }
-        self.record_upload(upload.asset_id, row.name.clone(), String::new(), kind, batch.group);
-        self.log
-            .push((false, format!("{} · Roblox asset {}", row.name, upload.asset_id)));
+        self.record_upload(
+            upload.asset_id,
+            row.name.clone(),
+            String::new(),
+            kind,
+            batch.group,
+        );
+        self.log.push((
+            false,
+            format!("{} · Roblox asset {}", row.name, upload.asset_id),
+        ));
         self.local
             .known
             .insert((batch.group, source_kind, row.key().into()), upload);
@@ -551,44 +589,61 @@ impl AssetManager {
 
     pub(super) fn draw_local_details(&mut self, ui: &mut egui::Ui, dctx: &super::ui::DrawCtx<'_>) {
         let local = &self.local;
-        let Some(row) = local.focused.and_then(|i| local.rows.get(i)).filter(|_| !local.playing) else {
+        let Some(row) = local
+            .focused
+            .and_then(|i| local.rows.get(i))
+            .filter(|_| !local.playing)
+        else {
             ui.weak("Select a local asset to view its details.");
             return;
         };
-        egui::ScrollArea::vertical().id_salt("local_details").show(ui, |ui| {
-            ui.strong(&row.name);
-            ui.weak(format!(
-                "{}  ·  {} {}",
-                label(row),
-                row.usages.len(),
-                if row.usages.len() == 1 { "use" } else { "uses" }
-            ));
-            if let Some(Some(texture)) = local.thumbnails.get(row.key()) {
-                let size = texture.size_vec2();
-                ui.vertical_centered(|ui| {
-                    ui.image((texture.id(), size * (ui.available_width().min(144.) / size.max_elem())));
-                });
-            }
-            if let Some(msg) = row.kind.as_ref().err().or_else(|| local.errors.get(row.key())) {
-                ui.colored_label(theme::warn(), msg);
-            }
-            ui.add(egui::Label::new(details(row)).wrap().selectable(true));
-            ui.separator();
-            if ui.button("Select Usages").clicked() {
-                self.actions.push(Action::SelectInstances(row.usages.clone()));
-            }
-            for &id in &row.usages {
-                if ui.link((dctx.instance_name)(id)).clicked() {
-                    self.actions.push(Action::SelectInstances(vec![id]));
+        egui::ScrollArea::vertical()
+            .id_salt("local_details")
+            .show(ui, |ui| {
+                ui.strong(&row.name);
+                ui.weak(format!(
+                    "{}  ·  {} {}",
+                    label(row),
+                    row.usages.len(),
+                    if row.usages.len() == 1 { "use" } else { "uses" }
+                ));
+                if let Some(Some(texture)) = local.thumbnails.get(row.key()) {
+                    let size = texture.size_vec2();
+                    ui.vertical_centered(|ui| {
+                        ui.image((
+                            texture.id(),
+                            size * (ui.available_width().min(144.) / size.max_elem()),
+                        ));
+                    });
                 }
-            }
-        });
+                if let Some(msg) = row
+                    .kind
+                    .as_ref()
+                    .err()
+                    .or_else(|| local.errors.get(row.key()))
+                {
+                    ui.colored_label(theme::warn(), msg);
+                }
+                ui.add(egui::Label::new(details(row)).wrap().selectable(true));
+                ui.separator();
+                if ui.button("Select Usages").clicked() {
+                    self.actions
+                        .push(Action::SelectInstances(row.usages.clone()));
+                }
+                for &id in &row.usages {
+                    if ui.link((dctx.instance_name)(id)).clicked() {
+                        self.actions.push(Action::SelectInstances(vec![id]));
+                    }
+                }
+            });
     }
 
     pub(super) fn draw_local(&mut self, ui: &mut egui::Ui, rect: Rect, footer: Rect) {
         ui.painter().rect_filled(footer, 0., theme::panel_dark());
-        let mut bottom = ui.new_child(egui::UiBuilder::new().max_rect(footer.shrink2(Vec2::new(7., 4.))));
-        let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(5., 2.))));
+        let mut bottom =
+            ui.new_child(egui::UiBuilder::new().max_rect(footer.shrink2(Vec2::new(7., 4.))));
+        let mut panel =
+            ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(5., 2.))));
         panel.set_clip_rect(panel.clip_rect().intersect(rect));
         let ui = &mut panel;
         let local = &mut self.local;
@@ -614,9 +669,16 @@ impl AssetManager {
             );
             return;
         }
-        let selected: Vec<_> = visible.iter().copied().filter(|i| local.selected.contains(i)).collect();
+        let selected: Vec<_> = visible
+            .iter()
+            .copied()
+            .filter(|i| local.selected.contains(i))
+            .collect();
         let enabled = self.signed_in && local.batch.is_none();
-        let total = visible.iter().filter(|&&i| local.rows[i].kind.is_ok()).count();
+        let total = visible
+            .iter()
+            .filter(|&&i| local.rows[i].kind.is_ok())
+            .count();
         let compact = footer.width() < 540.;
         let status = local.status(visible.len(), self.signed_in);
         if compact {
@@ -626,14 +688,20 @@ impl AssetManager {
             if !compact {
                 ui.add_sized(
                     [ui.available_width() - 350., 22.],
-                    egui::Label::new(egui::RichText::new(&status).size(11.).color(theme::text_dim())).truncate(),
+                    egui::Label::new(
+                        egui::RichText::new(&status)
+                            .size(11.)
+                            .color(theme::text_dim()),
+                    )
+                    .truncate(),
                 );
             }
             let button = if compact { "Upload" } else { "Upload Selected" };
             if ui
                 .add_enabled(
                     enabled && !selected.is_empty(),
-                    egui::Button::new(format!("{button} ({})", selected.len())).fill(theme::accent()),
+                    egui::Button::new(format!("{button} ({})", selected.len()))
+                        .fill(theme::accent()),
                 )
                 .clicked()
             {
@@ -645,7 +713,10 @@ impl AssetManager {
                 "Upload Shown"
             };
             if ui
-                .add_enabled(enabled && total > 0, egui::Button::new(format!("{all} ({total})")))
+                .add_enabled(
+                    enabled && total > 0,
+                    egui::Button::new(format!("{all} ({total})")),
+                )
                 .clicked()
             {
                 local.review(&visible, self.user_id);
@@ -679,7 +750,9 @@ impl AssetManager {
         let tile = self.persist.tile_size.clamp(72., 180.);
         let gap = if grid { 8. } else { 2. };
         let cols = if grid {
-            ((ui.available_width() + gap) / (tile + gap)).floor().max(1.) as usize
+            ((ui.available_width() + gap) / (tile + gap))
+                .floor()
+                .max(1.) as usize
         } else {
             1
         };
@@ -696,8 +769,10 @@ impl AssetManager {
             .auto_shrink([false, false])
             .show_rows(ui, height, visible.len().div_ceil(cols), |ui, range| {
                 for line in range {
-                    let (strip, _) =
-                        ui.allocate_exact_size(Vec2::new(ui.available_width(), height), egui::Sense::hover());
+                    let (strip, _) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), height),
+                        egui::Sense::hover(),
+                    );
                     let step = (strip.width() + gap) / cols as f32;
                     for col in 0..cols {
                         let Some(&i) = visible.get(line * cols + col) else {
@@ -705,12 +780,14 @@ impl AssetManager {
                         };
                         let row = &local.rows[i];
                         let can = row.kind.is_ok();
-                        let selected = local.selected.contains(&i) || (!can && local.focused == Some(i));
+                        let selected =
+                            local.selected.contains(&i) || (!can && local.focused == Some(i));
                         let r = Rect::from_min_size(
                             strip.min + egui::vec2(col as f32 * step, 0.),
                             egui::vec2(step - gap, height),
                         );
-                        let response = ui.interact(r, ui.id().with(("local_asset", i)), egui::Sense::click());
+                        let response =
+                            ui.interact(r, ui.id().with(("local_asset", i)), egui::Sense::click());
                         if grid {
                             ui.painter().rect_filled(r, 5., theme::panel_alt());
                         }
@@ -725,7 +802,11 @@ impl AssetManager {
                                 },
                             );
                         }
-                        let fg = if selected { Color32::WHITE } else { theme::text() };
+                        let fg = if selected {
+                            Color32::WHITE
+                        } else {
+                            theme::text()
+                        };
                         let secondary = if selected { fg } else { theme::text_dim() };
                         let icon = if grid {
                             let preview = Rect::from_min_max(
@@ -738,7 +819,10 @@ impl AssetManager {
                                 Vec2::splat(preview.width().min(preview.height()).max(0.)),
                             )
                         } else {
-                            Rect::from_center_size(egui::pos2(r.left() + 42., r.center().y), Vec2::splat(height - 4.))
+                            Rect::from_center_size(
+                                egui::pos2(r.left() + 42., r.center().y),
+                                Vec2::splat(height - 4.),
+                            )
                         };
                         let box_rect = Rect::from_center_size(
                             egui::pos2(
@@ -747,15 +831,17 @@ impl AssetManager {
                             ),
                             Vec2::splat(14.),
                         );
-                        if matches!(row.kind, Ok(Kind::Image | Kind::Mesh)) && !local.thumbnails.contains_key(row.key())
+                        if matches!(row.kind, Ok(Kind::Image | Kind::Mesh))
+                            && !local.thumbnails.contains_key(row.key())
                         {
                             let preview = row.clone();
                             let key = row.key().to_owned();
                             local.thumbnails.insert(key.clone(), None);
                             let ctx = ui.ctx().clone();
                             let load = move || {
-                                let texture = thumbnail(&preview)
-                                    .map(|image| ctx.load_texture("local preview", image, Default::default()));
+                                let texture = thumbnail(&preview).map(|image| {
+                                    ctx.load_texture("local preview", image, Default::default())
+                                });
                                 ctx.request_repaint();
                                 Some(super::Msg::LocalThumbnail(key, texture))
                             };
@@ -766,7 +852,10 @@ impl AssetManager {
                         }
                         if let Some(Some(tex)) = local.thumbnails.get(row.key()) {
                             let size = tex.size_vec2();
-                            let fit = Rect::from_center_size(icon.center(), size * (icon.width() / size.max_elem()));
+                            let fit = Rect::from_center_size(
+                                icon.center(),
+                                size * (icon.width() / size.max_elem()),
+                            );
                             ui.painter().image(
                                 tex.id(),
                                 fit,
@@ -793,7 +882,11 @@ impl AssetManager {
                         }
                         if can {
                             if grid {
-                                ui.painter().rect_filled(box_rect.expand(2.), 4., theme::panel_dark());
+                                ui.painter().rect_filled(
+                                    box_rect.expand(2.),
+                                    4.,
+                                    theme::panel_dark(),
+                                );
                             }
                             ui.painter().rect_stroke(
                                 box_rect,
@@ -805,7 +898,11 @@ impl AssetManager {
                                 rustudio_engine::ti::paint(ui.painter(), box_rect, "check", fg);
                             }
                         }
-                        let err = row.kind.as_ref().err().or_else(|| local.errors.get(row.key()));
+                        let err = row
+                            .kind
+                            .as_ref()
+                            .err()
+                            .or_else(|| local.errors.get(row.key()));
                         let status = if !can {
                             match err.map(String::as_str) {
                                 Some(e) if e.starts_with("File missing") => "Missing",
@@ -831,7 +928,11 @@ impl AssetManager {
                             row.usages.len(),
                             if row.usages.len() == 1 { "use" } else { "uses" }
                         );
-                        let color = if err.is_some() { theme::warn() } else { secondary };
+                        let color = if err.is_some() {
+                            theme::warn()
+                        } else {
+                            secondary
+                        };
                         let font = egui::FontId::proportional(11.5);
                         if grid {
                             name_rect = Rect::from_min_max(
@@ -877,13 +978,15 @@ impl AssetManager {
                                 color,
                             );
                         }
-                        ui.painter().with_clip_rect(name_rect.intersect(ui.clip_rect())).text(
-                            name_rect.left_center(),
-                            egui::Align2::LEFT_CENTER,
-                            &row.name,
-                            egui::FontId::proportional(13.),
-                            fg,
-                        );
+                        ui.painter()
+                            .with_clip_rect(name_rect.intersect(ui.clip_rect()))
+                            .text(
+                                name_rect.left_center(),
+                                egui::Align2::LEFT_CENTER,
+                                &row.name,
+                                egui::FontId::proportional(13.),
+                                fg,
+                            );
                         if response.clicked() {
                             let mods = ui.input(|i| i.modifiers);
                             select = Some((
@@ -897,12 +1000,16 @@ impl AssetManager {
                             ));
                         }
                         response.context_menu(|ui| {
-                            if ui.add_enabled(can && enabled, egui::Button::new("Upload…")).clicked() {
+                            if ui
+                                .add_enabled(can && enabled, egui::Button::new("Upload…"))
+                                .clicked()
+                            {
                                 individual = Some(i);
                                 ui.close();
                             }
                             if ui.button("Select Usages").clicked() {
-                                self.actions.push(Action::SelectInstances(row.usages.clone()));
+                                self.actions
+                                    .push(Action::SelectInstances(row.usages.clone()));
                                 ui.close();
                             }
                             if let Some(msg) = err {
@@ -947,7 +1054,10 @@ mod tests {
         for (name, bytes) in [
             ("A.wav", b"RIFF1234WAVE".as_slice()),
             ("B.obj", b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
-            ("C.png", include_bytes!("../../assets/icons/rustudio-32.png")),
+            (
+                "C.png",
+                include_bytes!("../../assets/icons/rustudio-32.png"),
+            ),
             ("D.ogg", b"OggS-Test"),
         ] {
             let dom = import_local_bytes(name, bytes, None, TargetKind::Workspace).unwrap();
@@ -1001,7 +1111,11 @@ mod tests {
                 );
             }
             bytes.extend(b"Root\0Tip\0");
-            bytes.extend([0, 2 + u32::from(lod), 0, 4, 2].into_iter().flat_map(u32::to_le_bytes));
+            bytes.extend(
+                [0, 2 + u32::from(lod), 0, 4, 2]
+                    .into_iter()
+                    .flat_map(u32::to_le_bytes),
+            );
             bytes.extend([1, 0, 0, 0]);
             bytes.extend([0; 48]);
         }
@@ -1017,7 +1131,8 @@ mod tests {
         for (skinned, lod) in [(true, false), (false, true), (true, true)] {
             let bytes = native_fixture(skinned, lod);
             let mut doc = Document::new_place();
-            let dom = import_local_bytes("Square.mesh", &bytes, None, TargetKind::Workspace).unwrap();
+            let dom =
+                import_local_bytes("Square.mesh", &bytes, None, TargetKind::Workspace).unwrap();
             doc.try_paste_dom(dom, doc.default_parent(), "Mesh");
             let row = &local_assets::scan(&doc.save_snapshot_async())[0];
             assert!(thumbnail(row).is_some());
@@ -1043,9 +1158,10 @@ mod tests {
                 assert_eq!(s.vertex_weights[0], [64, 191, 0, 0]);
                 let base = skin::base(&row.source, request.bytes).unwrap();
                 let part = row.usages[0];
-                let root = doc
-                    .dom
-                    .insert(part, rbx_dom_weak::InstanceBuilder::new("Bone").with_name("Root"));
+                let root = doc.dom.insert(
+                    part,
+                    rbx_dom_weak::InstanceBuilder::new("Bone").with_name("Root"),
+                );
                 let tip = Xform {
                     pos: Vec3::Y,
                     rot: Mat3::IDENTITY,
@@ -1087,7 +1203,8 @@ mod tests {
         let compressed = gzip.finish().unwrap();
         let mut doc = Document::new_place();
         for _ in 0..2 {
-            let dom = import_local_bytes("Square.mesh", &compressed, None, TargetKind::Workspace).unwrap();
+            let dom = import_local_bytes("Square.mesh", &compressed, None, TargetKind::Workspace)
+                .unwrap();
             doc.try_paste_dom(dom, doc.default_parent(), "Mesh");
         }
         let mut manager = AssetManager::default();
@@ -1101,27 +1218,34 @@ mod tests {
             br#"<roblox version="4"><Item class="MeshPart"/></roblox>"#.to_vec(),
         ));
         let response = delivery.clone();
-        let server = MockServer::start(Arc::new(move |r| match (r.method.as_str(), r.path.as_str()) {
-            ("POST", "/apis/assets/user-auth/v1/assets") => {
-                let body = String::from_utf8_lossy(&r.body);
-                assert!(body.contains("model/x-file-mesh-data") && body.contains("\"assetType\":\"Mesh\""));
-                assert!(body.contains("\"expectedPrice\":0") && body.contains("\"groupId\":\"7\""));
-                assert!(r.body.windows(bytes.len()).any(|w| w == bytes));
-                MockReply::json(200, r#"{"done":true,"response":{"assetId":"802"}}"#)
-            }
-            ("GET", "/assetdelivery/v2/assetId/802") => MockReply::json(
-                200,
-                &format!(
-                    r#"{{"locations":[{{"location":"{}/cdn/mesh"}}]}}"#,
-                    address.lock().unwrap()
+        let server = MockServer::start(Arc::new(move |r| {
+            match (r.method.as_str(), r.path.as_str()) {
+                ("POST", "/apis/assets/user-auth/v1/assets") => {
+                    let body = String::from_utf8_lossy(&r.body);
+                    assert!(
+                        body.contains("model/x-file-mesh-data")
+                            && body.contains("\"assetType\":\"Mesh\"")
+                    );
+                    assert!(
+                        body.contains("\"expectedPrice\":0") && body.contains("\"groupId\":\"7\"")
+                    );
+                    assert!(r.body.windows(bytes.len()).any(|w| w == bytes));
+                    MockReply::json(200, r#"{"done":true,"response":{"assetId":"802"}}"#)
+                }
+                ("GET", "/assetdelivery/v2/assetId/802") => MockReply::json(
+                    200,
+                    &format!(
+                        r#"{{"locations":[{{"location":"{}/cdn/mesh"}}]}}"#,
+                        address.lock().unwrap()
+                    ),
                 ),
-            ),
-            ("GET", "/cdn/mesh") => MockReply {
-                status: 200,
-                headers: vec![],
-                body: response.lock().unwrap().clone(),
-            },
-            _ => MockReply::json(404, "{}"),
+                ("GET", "/cdn/mesh") => MockReply {
+                    status: 200,
+                    headers: vec![],
+                    body: response.lock().unwrap().clone(),
+                },
+                _ => MockReply::json(404, "{}"),
+            }
         }))
         .unwrap();
         *base.lock().unwrap() = server.base.clone();
@@ -1145,7 +1269,10 @@ mod tests {
         let saved = manager.local.known[&(batch.group, Kind::Mesh, row.key().into())];
         for altered in [native_fixture(false, true), native_fixture(true, false)] {
             *delivery.lock().unwrap() = altered;
-            assert!(publish(&api, &row, batch.group, Some(saved)).unwrap().target.is_none());
+            assert!(publish(&api, &row, batch.group, Some(saved))
+                .unwrap()
+                .target
+                .is_none());
         }
         assert_eq!(row.bytes().unwrap().as_slice(), compressed);
         *delivery.lock().unwrap() = compressed;
@@ -1153,11 +1280,23 @@ mod tests {
         manager.finish_local_item(&mut batch, Ok(retry));
         assert_eq!(batch.resolved, [(0, 802)]);
         assert_eq!(manager.persist.recent_uploads[0].kind, AssetKind::MeshPart);
-        assert_eq!(server.requests().iter().filter(|r| r.method != "GET").count(), 1);
+        assert_eq!(
+            server
+                .requests()
+                .iter()
+                .filter(|r| r.method != "GET")
+                .count(),
+            1
+        );
         assert_eq!(local_assets::apply(&mut doc, &[(&row, 802)]), 2);
         assert!(local_assets::scan(&doc.save_snapshot_async()).is_empty());
         doc.undo();
-        assert_eq!(local_assets::scan(&doc.save_snapshot_async())[0].usages.len(), 2);
+        assert_eq!(
+            local_assets::scan(&doc.save_snapshot_async())[0]
+                .usages
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -1169,15 +1308,16 @@ mod tests {
         let root = offsets + 3 * 4;
         for (offset, invalid) in [
             (first_vertex, f32::NAN.to_le_bytes().to_vec()),
-            (envelopes, vec![2]),                       // nonzero weight beyond subset palette
+            (envelopes, vec![2]), // nonzero weight beyond subset palette
             (offsets + 4, 3u32.to_le_bytes().to_vec()), // empty LOD1
-            (root + 4, 1u16.to_le_bytes().to_vec()),    // parent cycle
-            (root + 12, 0f32.to_le_bytes().to_vec()),   // singular bind
+            (root + 4, 1u16.to_le_bytes().to_vec()), // parent cycle
+            (root + 12, 0f32.to_le_bytes().to_vec()), // singular bind
         ] {
             let mut bytes = raw.clone();
             bytes[offset..offset + invalid.len()].copy_from_slice(&invalid);
             let mut doc = Document::new_place();
-            let dom = import_local_bytes("Invalid.mesh", &bytes, None, TargetKind::Workspace).unwrap();
+            let dom =
+                import_local_bytes("Invalid.mesh", &bytes, None, TargetKind::Workspace).unwrap();
             doc.try_paste_dom(dom, doc.default_parent(), "Mesh");
             let row = &local_assets::scan(&doc.save_snapshot_async())[0];
             assert!(Upload::prepare(row, |_| panic!("lossy conversion")).is_err());
@@ -1217,8 +1357,15 @@ mod tests {
         assert_eq!(request.asset_type, "Model");
         assert_eq!(request.mime, "model/gltf-binary");
         assert_eq!(&request.bytes[..4], b"glTF");
-        let round_trip = import_local_bytes("mesh.glb", request.bytes, None, TargetKind::Workspace).unwrap();
-        assert_eq!(round_trip.descendants().filter(|i| i.class == "MeshPart").count(), 1);
+        let round_trip =
+            import_local_bytes("mesh.glb", request.bytes, None, TargetKind::Workspace).unwrap();
+        assert_eq!(
+            round_trip
+                .descendants()
+                .filter(|i| i.class == "MeshPart")
+                .count(),
+            1
+        );
         let base = Arc::new(Mutex::new(String::new()));
         let address = base.clone();
         let available = Arc::new(AtomicBool::new(false));
@@ -1258,14 +1405,26 @@ mod tests {
         let retry = publish(&api, row, None, Some(saved)).unwrap();
         manager.finish_local_item(&mut batch, Ok(retry));
         assert_eq!(batch.resolved, [(0, 801)]);
-        assert_eq!(server.requests().iter().filter(|r| r.method != "GET").count(), 1);
+        assert_eq!(
+            server
+                .requests()
+                .iter()
+                .filter(|r| r.method != "GET")
+                .count(),
+            1
+        );
         assert_eq!(local_assets::apply(&mut doc, &[(&batch.items[0], 801)]), 1);
         for xml in [true, false] {
-            let reopened = Document::from_place_bytes(&doc.encode_all(xml).unwrap(), "test".into()).unwrap();
+            let reopened =
+                Document::from_place_bytes(&doc.encode_all(xml).unwrap(), "test".into()).unwrap();
             assert!(local_assets::scan(&reopened.save_snapshot_async()).is_empty());
             assert!(reopened.dom.descendants().any(|i| i.class == "MeshPart"
-                && rustudio_core::doc::content_string(i.properties.get(&rbx_dom_weak::ustr("MeshContent")).cloned())
-                    .as_deref()
+                && rustudio_core::doc::content_string(
+                    i.properties
+                        .get(&rbx_dom_weak::ustr("MeshContent"))
+                        .cloned()
+                )
+                .as_deref()
                     == Some("rbxassetid://801")));
         }
         doc.undo();
@@ -1277,7 +1436,10 @@ mod tests {
     fn local_mesh_place_round_trip() {
         let path = std::env::var_os("RUSTUDIO_MESH_FIXTURE").unwrap();
         let mut doc = Document::open(std::path::Path::new(&path)).unwrap();
-        let rows = local_assets::scan_in(&doc.save_snapshot_async(), doc.path.as_deref().and_then(|p| p.parent()));
+        let rows = local_assets::scan_in(
+            &doc.save_snapshot_async(),
+            doc.path.as_deref().and_then(|p| p.parent()),
+        );
         let mut converted = vec![];
         for row in rows.iter().filter(|r| r.kind == Ok(Kind::Mesh)) {
             let upload = Upload::prepare(row, crate::mesh_export::local_mesh_glb).unwrap();
@@ -1291,7 +1453,10 @@ mod tests {
             };
             let model = import_local_bytes(filename, bytes, None, TargetKind::Workspace).unwrap();
             assert_eq!(
-                model.descendants().filter(|i| i.class == "MeshPart").count(),
+                model
+                    .descendants()
+                    .filter(|i| i.class == "MeshPart")
+                    .count(),
                 1,
                 "{}",
                 row.name
@@ -1300,15 +1465,26 @@ mod tests {
         }
         assert!(!converted.is_empty());
         let updated = local_assets::apply(&mut doc, &converted);
-        eprintln!("{} meshes converted, {updated} references updated", converted.len());
+        eprintln!(
+            "{} meshes converted, {updated} references updated",
+            converted.len()
+        );
         for xml in [true, false] {
-            let reopened = Document::from_place_bytes(&doc.encode_all(xml).unwrap(), "test".into()).unwrap();
+            let reopened =
+                Document::from_place_bytes(&doc.encode_all(xml).unwrap(), "test".into()).unwrap();
             let remaining = local_assets::scan(&reopened.save_snapshot_async());
             assert_eq!(remaining.len(), rows.len() - converted.len());
             assert!(remaining.iter().all(|r| r.kind != Ok(Kind::Mesh)));
         }
         doc.undo();
-        assert_eq!(local_assets::scan_in(&doc.save_snapshot_async(), doc.path.as_deref().and_then(|p| p.parent())).len(), rows.len());
+        assert_eq!(
+            local_assets::scan_in(
+                &doc.save_snapshot_async(),
+                doc.path.as_deref().and_then(|p| p.parent())
+            )
+            .len(),
+            rows.len()
+        );
     }
 
     #[test]
@@ -1406,9 +1582,16 @@ mod tests {
         assert_eq!(manager.local.errors.len(), 2);
         let image = &batch.items[1];
         let key = image.key().to_owned();
-        assert_eq!(manager.local.known[&(Some(7), Kind::Image, key.clone())].asset_id, 91);
+        assert_eq!(
+            manager.local.known[&(Some(7), Kind::Image, key.clone())].asset_id,
+            91
+        );
         assert!(!manager.local.known.contains_key(&(None, Kind::Image, key)));
-        let resolved: Vec<_> = batch.resolved.iter().map(|&(i, id)| (&batch.items[i], id)).collect();
+        let resolved: Vec<_> = batch
+            .resolved
+            .iter()
+            .map(|&(i, id)| (&batch.items[i], id))
+            .collect();
         assert_eq!(local_assets::apply(&mut doc, &resolved), 1);
         assert_eq!(local_assets::scan(&doc.save_snapshot_async()).len(), 3);
         doc.undo();

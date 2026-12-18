@@ -56,14 +56,29 @@ pub enum FileKind {
 pub enum Origin {
     /// A node of a project file without `$path` (its `$properties` live in
     /// that project file).
-    Node { project: PathBuf, json_path: Vec<String> },
+    Node {
+        project: PathBuf,
+        json_path: Vec<String>,
+    },
     /// A file (`file`), its data file beside it (`data`, may not exist).
-    File { file: PathBuf, kind: FileKind, data: PathBuf },
+    File {
+        file: PathBuf,
+        kind: FileKind,
+        data: PathBuf,
+    },
     /// A directory; `init` is its init file when the directory is a script
     /// or value; `data` its init.meta.json / .data.json.
-    Dir { dir: PathBuf, init: Option<(PathBuf, FileKind)>, data: PathBuf },
+    Dir {
+        dir: PathBuf,
+        init: Option<(PathBuf, FileKind)>,
+        data: PathBuf,
+    },
     /// The root instance of a model file.
-    Model { file: PathBuf, kind: FileKind, data: PathBuf },
+    Model {
+        file: PathBuf,
+        kind: FileKind,
+        data: PathBuf,
+    },
     /// Inside a model file (the model root owns it).
     InModel { file: PathBuf },
 }
@@ -235,7 +250,8 @@ pub struct Reader<'a> {
 /// them for every such node.
 pub fn argon_project(file: &Path, json: &J) -> bool {
     let text = json.to_string();
-    file.parent().is_some_and(|d| d.join("argon.toml").is_file())
+    file.parent()
+        .is_some_and(|d| d.join("argon.toml").is_file())
         || text.contains("\"$keepUnknowns\"")
         || json.get("syncback").is_some()
         || json.get("ignoreGlobs").is_some()
@@ -265,7 +281,10 @@ impl<'a> Reader<'a> {
 
     fn bytes(&mut self, p: &Path) -> Option<Vec<u8>> {
         if !self.inside(p) {
-            self.warnings.push(format!("{}: outside the project's repository, not read", p.display()));
+            self.warnings.push(format!(
+                "{}: outside the project's repository, not read",
+                p.display()
+            ));
             return None;
         }
         match std::fs::read(p) {
@@ -312,7 +331,10 @@ impl<'a> Reader<'a> {
             return None;
         }
         if !self.inside(path) {
-            self.warnings.push(format!("{}: outside the project's repository, not read", path.display()));
+            self.warnings.push(format!(
+                "{}: outside the project's repository, not read",
+                path.display()
+            ));
             return None;
         }
         if path.is_dir() {
@@ -361,7 +383,9 @@ impl<'a> Reader<'a> {
                 return s;
             }
             Some((p, kind)) => {
-                let mut s = self.file(p, &name, *kind).unwrap_or_else(|| Snap::new(&name, "Folder"));
+                let mut s = self
+                    .file(p, &name, *kind)
+                    .unwrap_or_else(|| Snap::new(&name, "Folder"));
                 s.name = name.clone();
                 s
             }
@@ -405,7 +429,10 @@ impl<'a> Reader<'a> {
                 if !legacy && kind != FileKind::Module {
                     s.class = "Script".into();
                     let rc = if kind == FileKind::Server { 1 } else { 2 };
-                    s.set("RunContext", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(rc)));
+                    s.set(
+                        "RunContext",
+                        Variant::Enum(rbx_dom_weak::types::Enum::from_u32(rc)),
+                    );
                 }
                 s
             }
@@ -424,7 +451,10 @@ impl<'a> Reader<'a> {
             FileKind::JsonModule => {
                 let v = self.json(p)?;
                 let mut s = Snap::new(name, "ModuleScript");
-                s.set("Source", Variant::String(format!("return {}", json_to_luau(&v, 0))));
+                s.set(
+                    "Source",
+                    Variant::String(format!("return {}", json_to_luau(&v, 0))),
+                );
                 s
             }
             FileKind::JsonModel => {
@@ -483,7 +513,11 @@ impl<'a> Reader<'a> {
             }
         }
         if let Some(a) = get("Attributes", "attributes") {
-            if let Ok((n, val)) = resolve(&class, "Attributes", &serde_json::json!({ "Attributes": a })) {
+            if let Ok((n, val)) = resolve(
+                &class,
+                "Attributes",
+                &serde_json::json!({ "Attributes": a }),
+            ) {
                 s.set(&n, val);
             }
         }
@@ -492,7 +526,11 @@ impl<'a> Reader<'a> {
                 s.set(&n, val);
             }
         }
-        for c in get("Children", "children").and_then(|c| c.as_array()).into_iter().flatten() {
+        for c in get("Children", "children")
+            .and_then(|c| c.as_array())
+            .into_iter()
+            .flatten()
+        {
             let cname = c
                 .get("Name")
                 .or_else(|| c.get("name"))
@@ -553,7 +591,11 @@ impl<'a> Reader<'a> {
     /// A project file as one instance (its tree's root).
     pub fn project_file(&mut self, p: &Path) -> Option<Snap> {
         let v = self.json(p)?;
-        let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string();
+        let name = v
+            .get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or("")
+            .to_string();
         let tree = v.get("tree")?;
         let outer = self.argon;
         self.argon = argon_project(p, &v);
@@ -566,15 +608,22 @@ impl<'a> Reader<'a> {
     /// `$tags`, `$keepUnknowns` / `$ignoreUnknownInstances`, children.
     pub fn node(&mut self, name: &str, n: &J, project: &Path, json_path: &mut Vec<String>) -> Snap {
         let explicit = n.get("$className").and_then(|c| c.as_str());
-        let class = explicit
-            .map(String::from)
-            .unwrap_or_else(|| if is_service(name) { name.to_string() } else { "Folder".to_string() });
+        let class = explicit.map(String::from).unwrap_or_else(|| {
+            if is_service(name) {
+                name.to_string()
+            } else {
+                "Folder".to_string()
+            }
+        });
         let mut s = Snap::new(name, &class);
         s.origin = Some(Origin::Node {
             project: project.to_path_buf(),
             json_path: json_path.clone(),
         });
-        if let Some(path) = n.get("$path").and_then(|p| p.as_str().or_else(|| p.get("optional").and_then(|o| o.as_str()))) {
+        if let Some(path) = n.get("$path").and_then(|p| {
+            p.as_str()
+                .or_else(|| p.get("optional").and_then(|o| o.as_str()))
+        }) {
             let full = clean(&project.parent().unwrap_or(Path::new(".")).join(path));
             let inside = self.inside(&full);
             if !inside {
@@ -589,9 +638,15 @@ impl<'a> Reader<'a> {
                     }
                     s = ps;
                 }
-                None if inside && n.get("$path").is_some_and(|p| p.is_string()) && !full.exists() => {
-                    self.warnings
-                        .push(format!("{}: $path {} doesn't exist", project.display(), full.display()));
+                None if inside
+                    && n.get("$path").is_some_and(|p| p.is_string())
+                    && !full.exists() =>
+                {
+                    self.warnings.push(format!(
+                        "{}: $path {} doesn't exist",
+                        project.display(),
+                        full.display()
+                    ));
                 }
                 None => {}
             }
@@ -710,7 +765,11 @@ pub fn within(root: &Path, p: &Path) -> bool {
     loop {
         if std::fs::symlink_metadata(probe).is_ok() {
             return match std::fs::canonicalize(probe) {
-                Ok(c) => rest.iter().rev().fold(c, |a, n| a.join(n)).starts_with(&root),
+                Ok(c) => rest
+                    .iter()
+                    .rev()
+                    .fold(c, |a, n| a.join(n))
+                    .starts_with(&root),
                 Err(_) => false,
             };
         }
@@ -746,7 +805,10 @@ pub fn json_to_luau(v: &J, depth: usize) -> String {
         J::String(s) => format!("{s:?}"),
         J::Array(a) if a.is_empty() => format!("{{\n{end}}}"),
         J::Array(a) => {
-            let items: Vec<String> = a.iter().map(|x| format!("{pad}{},", json_to_luau(x, depth + 1))).collect();
+            let items: Vec<String> = a
+                .iter()
+                .map(|x| format!("{pad}{},", json_to_luau(x, depth + 1)))
+                .collect();
             format!("{{\n{}\n{end}}}", items.join("\n"))
         }
         J::Object(o) if o.is_empty() => format!("{{\n{end}}}"),
@@ -769,7 +831,8 @@ pub fn csv_to_contents(text: &str) -> String {
         return "[]".into();
     };
     let col = |n: &str| header.iter().position(|h| h.eq_ignore_ascii_case(n));
-    let (key, source, context, example) = (col("Key"), col("Source"), col("Context"), col("Example"));
+    let (key, source, context, example) =
+        (col("Key"), col("Source"), col("Context"), col("Example"));
     let mut out = Vec::new();
     for r in rows.iter().skip(1) {
         let get = |i: Option<usize>| i.and_then(|i| r.get(i)).cloned().unwrap_or_default();
@@ -782,12 +845,20 @@ pub fn csv_to_contents(text: &str) -> String {
             }
         }
         let mut e = serde_json::Map::new();
-        for (k, v) in [("key", get(key)), ("context", get(context)), ("examples", get(example)), ("source", get(source))] {
+        for (k, v) in [
+            ("key", get(key)),
+            ("context", get(context)),
+            ("examples", get(example)),
+            ("source", get(source)),
+        ] {
             if !v.is_empty() {
                 e.insert(k.into(), J::String(v));
             }
         }
-        e.insert("values".into(), serde_json::to_value(values).unwrap_or_default());
+        e.insert(
+            "values".into(),
+            serde_json::to_value(values).unwrap_or_default(),
+        );
         out.push(J::Object(e));
     }
     serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
@@ -839,23 +910,47 @@ mod tests {
 
     #[test]
     fn names_and_kinds() {
-        assert_eq!(classify("Foo.server.luau"), Some(("Foo".into(), FileKind::Server)));
-        assert_eq!(classify("Foo.client.lua"), Some(("Foo".into(), FileKind::Client)));
-        assert_eq!(classify("Foo.spec.luau"), Some(("Foo.spec".into(), FileKind::Module)));
-        assert_eq!(classify("Map.model.json"), Some(("Map".into(), FileKind::JsonModel)));
-        assert_eq!(classify("data.json"), Some(("data".into(), FileKind::JsonModule)));
+        assert_eq!(
+            classify("Foo.server.luau"),
+            Some(("Foo".into(), FileKind::Server))
+        );
+        assert_eq!(
+            classify("Foo.client.lua"),
+            Some(("Foo".into(), FileKind::Client))
+        );
+        assert_eq!(
+            classify("Foo.spec.luau"),
+            Some(("Foo.spec".into(), FileKind::Module))
+        );
+        assert_eq!(
+            classify("Map.model.json"),
+            Some(("Map".into(), FileKind::JsonModel))
+        );
+        assert_eq!(
+            classify("data.json"),
+            Some(("data".into(), FileKind::JsonModule))
+        );
         assert_eq!(classify("Foo.meta.json"), None);
         assert_eq!(classify(".gitkeep"), None);
-        assert_eq!(classify("Nested.project.json"), Some(("Nested".into(), FileKind::Project)));
+        assert_eq!(
+            classify("Nested.project.json"),
+            Some(("Nested".into(), FileKind::Project))
+        );
     }
 
     #[test]
     fn json_module_and_csv() {
         let v: J = serde_json::json!({"a": 1, "b c": [true, "x"]});
         let l = json_to_luau(&v, 0);
-        assert!(l.contains("[\"a\"] = 1") && l.contains("[\"b c\"] = {"), "{l}");
+        assert!(
+            l.contains("[\"a\"] = 1") && l.contains("[\"b c\"] = {"),
+            "{l}"
+        );
         let c = csv_to_contents("Key,Source,Context,Example,es\nhi,Hello,,,Hola\n");
-        assert!(c.contains("\"key\":\"hi\"") && c.contains("\"es\":\"Hola\""), "{c}");
+        assert!(
+            c.contains("\"key\":\"hi\"") && c.contains("\"es\":\"Hola\""),
+            "{c}"
+        );
     }
 
     #[test]
@@ -866,9 +961,19 @@ mod tests {
         assert!(matches!(v, Variant::Enum(_)));
         let (_, v) = resolve("Part", "Color", &serde_json::json!([80, 22, 30])).unwrap();
         assert!(matches!(v, Variant::Color3uint8(c) if c.r == 80));
-        let (_, v) = resolve("Part", "Whatever", &serde_json::json!({"Vector3": [1, 2, 3]})).unwrap();
+        let (_, v) = resolve(
+            "Part",
+            "Whatever",
+            &serde_json::json!({"Vector3": [1, 2, 3]}),
+        )
+        .unwrap();
         assert!(matches!(v, Variant::Vector3(_)));
-        let (_, v) = resolve("Folder", "Attributes", &serde_json::json!({"Attributes": {"x": 1, "y": "s"}})).unwrap();
+        let (_, v) = resolve(
+            "Folder",
+            "Attributes",
+            &serde_json::json!({"Attributes": {"x": 1, "y": "s"}}),
+        )
+        .unwrap();
         assert!(matches!(v, Variant::Attributes(_)));
     }
 }

@@ -16,8 +16,12 @@ struct Jobs {
     done: HashMap<u64, Option<Reply>>,
 }
 
-static JOBS: std::sync::LazyLock<Mutex<Jobs>> =
-    std::sync::LazyLock::new(|| Mutex::new(Jobs { next: 1, done: HashMap::new() }));
+static JOBS: std::sync::LazyLock<Mutex<Jobs>> = std::sync::LazyLock::new(|| {
+    Mutex::new(Jobs {
+        next: 1,
+        done: HashMap::new(),
+    })
+});
 
 /// The signed-in session, waiting briefly for a check still under way.
 #[cfg(not(target_arch = "wasm32"))]
@@ -88,24 +92,28 @@ pub fn start(method: &str, url: String, body: Option<String>) -> u64 {
     };
     #[cfg(not(target_arch = "wasm32"))]
     {
-    let post = method.eq_ignore_ascii_case("POST");
-    crate::runtime::domains::spawn_io(move || {
-        let r: Reply = match session() {
-            None => Err(http_error(401)),
-            Some(s) => {
-                let r = if post {
-                    s.post_csrf(&url, "application/json", body.unwrap_or_default().as_bytes())
-                } else {
-                    s.get(&url)
-                };
-                r.map_err(|e| e.to_string())
+        let post = method.eq_ignore_ascii_case("POST");
+        crate::runtime::domains::spawn_io(move || {
+            let r: Reply = match session() {
+                None => Err(http_error(401)),
+                Some(s) => {
+                    let r = if post {
+                        s.post_csrf(
+                            &url,
+                            "application/json",
+                            body.unwrap_or_default().as_bytes(),
+                        )
+                    } else {
+                        s.get(&url)
+                    };
+                    r.map_err(|e| e.to_string())
+                }
+            };
+            if let Ok(mut j) = JOBS.lock() {
+                j.done.insert(id, Some(r));
             }
-        };
-        if let Ok(mut j) = JOBS.lock() {
-            j.done.insert(id, Some(r));
-        }
-    });
-    id
+        });
+        id
     }
 }
 
@@ -157,51 +165,56 @@ pub fn start_asset(id: u64, format: Option<String>) -> u64 {
     };
     #[cfg(not(target_arch = "wasm32"))]
     {
-    crate::runtime::domains::spawn_io(move || {
-        let cache = rustudio_core::assets::cache_dir().join(format!(
-            "assets/{id}_{}.bin",
-            format.as_deref().unwrap_or("vlatest")
-        ));
-        let r: Bytes = match std::fs::read(&cache) {
-            Ok(b) if !b.is_empty() => Ok(b),
-            _ => (|| {
-                if format.is_none() {
-                    return rustudio_core::assets::remote_cached(id).map(|b| (*b).clone());
-                }
-                let s = session().ok_or_else(|| http_error(401))?;
-                let body = serde_json::json!([{ "assetId": id, "requestId": "0", "assetFormat": format }]).to_string();
-                let (status, text) = s
-                    .post_csrf("https://assetdelivery.roblox.com/v1/assets/batch", "application/json", body.as_bytes())
-                    .map_err(|e| e.to_string())?;
-                if status != 200 {
-                    return Err(http_error(status));
-                }
-                let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-                let loc = v
-                    .pointer("/0/location")
-                    .and_then(|l| l.as_str())
-                    .ok_or_else(|| {
-                        v.pointer("/0/errors/0/message")
-                            .and_then(|m| m.as_str())
-                            .unwrap_or("asset not available")
-                            .to_string()
-                    })?;
-                let (status, bytes) = s.fetch_bytes(loc, false).map_err(|e| e.to_string())?;
-                if status != 200 {
-                    return Err(http_error(status));
-                }
-                if let Some(dir) = cache.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::write(&cache, &bytes);
-                Ok(bytes)
-            })(),
-        };
-        if let Ok(mut g) = ASSETS.lock() {
-            g.1.insert(job, Some(r));
-        }
-    });
-    job
+        crate::runtime::domains::spawn_io(move || {
+            let cache = rustudio_core::assets::cache_dir().join(format!(
+                "assets/{id}_{}.bin",
+                format.as_deref().unwrap_or("vlatest")
+            ));
+            let r: Bytes = match std::fs::read(&cache) {
+                Ok(b) if !b.is_empty() => Ok(b),
+                _ => (|| {
+                    if format.is_none() {
+                        return rustudio_core::assets::remote_cached(id).map(|b| (*b).clone());
+                    }
+                    let s = session().ok_or_else(|| http_error(401))?;
+                    let body = serde_json::json!([{ "assetId": id, "requestId": "0", "assetFormat": format }]).to_string();
+                    let (status, text) = s
+                        .post_csrf(
+                            "https://assetdelivery.roblox.com/v1/assets/batch",
+                            "application/json",
+                            body.as_bytes(),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    if status != 200 {
+                        return Err(http_error(status));
+                    }
+                    let v: serde_json::Value =
+                        serde_json::from_str(&text).map_err(|e| e.to_string())?;
+                    let loc = v
+                        .pointer("/0/location")
+                        .and_then(|l| l.as_str())
+                        .ok_or_else(|| {
+                            v.pointer("/0/errors/0/message")
+                                .and_then(|m| m.as_str())
+                                .unwrap_or("asset not available")
+                                .to_string()
+                        })?;
+                    let (status, bytes) = s.fetch_bytes(loc, false).map_err(|e| e.to_string())?;
+                    if status != 200 {
+                        return Err(http_error(status));
+                    }
+                    if let Some(dir) = cache.parent() {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    let _ = std::fs::write(&cache, &bytes);
+                    Ok(bytes)
+                })(),
+            };
+            if let Ok(mut g) = ASSETS.lock() {
+                g.1.insert(job, Some(r));
+            }
+        });
+        job
     }
 }
 
@@ -218,10 +231,10 @@ pub fn poll_asset(job: u64) -> Option<Bytes> {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod prefetch {
+    use rustudio_core::time::{Duration, Instant};
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, LazyLock, Mutex};
-    use rustudio_core::time::{Duration, Instant};
 
     const HIT_TTL: Duration = Duration::from_secs(60);
     const MISS_TTL: Duration = Duration::from_secs(5);
@@ -311,12 +324,18 @@ mod prefetch {
                 // Local-only / ledger / disk cache / network fetch (same order as load_asset).
                 rustudio_core::assets::local_only_asset_path(id)
                     .and_then(|p| std::fs::read(p).ok())
-                    .or_else(|| rustudio_core::assets::upload_ledger_path(id).and_then(|p| std::fs::read(p).ok()))
                     .or_else(|| {
-                        let p = rustudio_core::assets::cache_dir().join(format!("assets/{id}_vlatest.bin"));
+                        rustudio_core::assets::upload_ledger_path(id)
+                            .and_then(|p| std::fs::read(p).ok())
+                    })
+                    .or_else(|| {
+                        let p = rustudio_core::assets::cache_dir()
+                            .join(format!("assets/{id}_vlatest.bin"));
                         std::fs::read(p).ok().filter(|b| !b.is_empty())
                     })
-                    .or_else(|| crate::runtime::domains::assets_cloud::web::load::asset_bytes(id).ok())
+                    .or_else(|| {
+                        crate::runtime::domains::assets_cloud::web::load::asset_bytes(id).ok()
+                    })
             }
         };
         let val = bytes.map(Arc::new);

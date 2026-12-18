@@ -23,10 +23,17 @@ fn main() {
         }
         for op in dec.decode_frame(frame[0], &frame[1..]) {
             match op {
-                RepOp::NewInstance { id, class, parent, props } if wanted.contains(class.as_str()) => {
+                RepOp::NewInstance {
+                    id,
+                    class,
+                    parent,
+                    props,
+                } if wanted.contains(class.as_str()) => {
                     found.push((id, class, parent, props));
                 }
-                RepOp::ChangeProperty { id, name, value } if found.iter().any(|(i, ..)| *i == id) => {
+                RepOp::ChangeProperty { id, name, value }
+                    if found.iter().any(|(i, ..)| *i == id) =>
+                {
                     println!("change #{id:x}.{name} = {value:?}");
                 }
                 _ => {}
@@ -46,8 +53,16 @@ fn main() {
         }
         if let Some(c) = schema.classes.iter().find(|c| &c.name == class) {
             let sent: HashSet<&str> = props.iter().map(|(n, _)| n.as_str()).collect();
-            let omitted: Vec<&str> = c.props.iter().map(|p| p.name.as_str()).filter(|n| !sent.contains(n)).collect();
-            println!("   omitted (schema props not in the record): {}", omitted.join(" "));
+            let omitted: Vec<&str> = c
+                .props
+                .iter()
+                .map(|p| p.name.as_str())
+                .filter(|n| !sent.contains(n))
+                .collect();
+            println!(
+                "   omitted (schema props not in the record): {}",
+                omitted.join(" ")
+            );
         }
     }
 }

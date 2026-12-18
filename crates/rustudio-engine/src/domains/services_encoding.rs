@@ -15,8 +15,16 @@ pub fn base64_encode(input: &[u8]) -> Vec<u8> {
         let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
         out.push(T[(n >> 18) as usize & 63]);
         out.push(T[(n >> 12) as usize & 63]);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] } else { b'=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] } else { b'=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63]
+        } else {
+            b'='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63]
+        } else {
+            b'='
+        });
     }
     out
 }
@@ -112,11 +120,26 @@ mod tests {
     fn hashes_match_studio() {
         // Studio 0.744 ComputeBufferHash(buffer.fromstring("hello world"), …).
         let d = b"hello world";
-        assert_eq!(hex(&hash(2, d).unwrap()), "5eb63bbbe01eeed093cb22bb8f5acdc3");
-        assert_eq!(hex(&hash(3, d).unwrap()), "2aae6c35c94fcfb415dbe95f408b9ce91ee846ed");
-        assert_eq!(hex(&hash(4, d).unwrap()), "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
-        assert_eq!(hex(&hash(0, d).unwrap()), "256c83b297114d201b30179f3f0ef0cace9783622da5974326b436178aeef610");
-        assert_eq!(hex(&hash(1, d).unwrap()), "d74981efa70a0c880b8d8c1985d075dbcbf679b99a5f9914e5aaf96b831a9e24");
+        assert_eq!(
+            hex(&hash(2, d).unwrap()),
+            "5eb63bbbe01eeed093cb22bb8f5acdc3"
+        );
+        assert_eq!(
+            hex(&hash(3, d).unwrap()),
+            "2aae6c35c94fcfb415dbe95f408b9ce91ee846ed"
+        );
+        assert_eq!(
+            hex(&hash(4, d).unwrap()),
+            "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+        );
+        assert_eq!(
+            hex(&hash(0, d).unwrap()),
+            "256c83b297114d201b30179f3f0ef0cace9783622da5974326b436178aeef610"
+        );
+        assert_eq!(
+            hex(&hash(1, d).unwrap()),
+            "d74981efa70a0c880b8d8c1985d075dbcbf679b99a5f9914e5aaf96b831a9e24"
+        );
     }
     #[test]
     fn zstd_frame_matches_studio() {

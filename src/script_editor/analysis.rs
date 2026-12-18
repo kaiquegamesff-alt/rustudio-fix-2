@@ -122,72 +122,261 @@ struct LocalBinding {
 
 const LUAU_ROBLOX_GLOBALS: &[&str] = &[
     // Luau standard functions & libraries
-    "assert", "collectgarbage", "coroutine", "debug", "error", "gcinfo",
-    "getfenv", "getmetatable", "ipairs", "loadstring", "math", "newproxy",
-    "next", "os", "pairs", "pcall", "print", "rawequal", "rawget", "rawlen",
-    "rawset", "require", "select", "setfenv", "setmetatable", "string",
-    "table", "tonumber", "tostring", "type", "typeof", "unpack", "utf8",
-    "xpcall", "bit32", "buffer", "vector", "_G", "_VERSION",
+    "assert",
+    "collectgarbage",
+    "coroutine",
+    "debug",
+    "error",
+    "gcinfo",
+    "getfenv",
+    "getmetatable",
+    "ipairs",
+    "loadstring",
+    "math",
+    "newproxy",
+    "next",
+    "os",
+    "pairs",
+    "pcall",
+    "print",
+    "rawequal",
+    "rawget",
+    "rawlen",
+    "rawset",
+    "require",
+    "select",
+    "setfenv",
+    "setmetatable",
+    "string",
+    "table",
+    "tonumber",
+    "tostring",
+    "type",
+    "typeof",
+    "unpack",
+    "utf8",
+    "xpcall",
+    "bit32",
+    "buffer",
+    "vector",
+    "_G",
+    "_VERSION",
     // Roblox globals & environment
-    "game", "Game", "workspace", "Workspace", "script", "shared", "plugin",
-    "Enum", "warn", "task", "tick", "time", "elapsedTime", "wait", "spawn",
-    "delay", "ypcall", "settings", "UserSettings", "version", "Version",
-    "stats", "Stats", "DebuggerManager", "LoadLibrary", "printidentity",
-    "typeof", "utf8",
+    "game",
+    "Game",
+    "workspace",
+    "Workspace",
+    "script",
+    "shared",
+    "plugin",
+    "Enum",
+    "warn",
+    "task",
+    "tick",
+    "time",
+    "elapsedTime",
+    "wait",
+    "spawn",
+    "delay",
+    "ypcall",
+    "settings",
+    "UserSettings",
+    "version",
+    "Version",
+    "stats",
+    "Stats",
+    "DebuggerManager",
+    "LoadLibrary",
+    "printidentity",
+    "typeof",
+    "utf8",
     // Roblox datatypes
-    "Axes", "BrickColor", "CatalogSearchParams", "CFrame", "Color3",
-    "ColorSequence", "ColorSequenceKeypoint", "Content", "DateTime",
-    "DockWidgetPluginGuiInfo", "Faces", "FloatCurveKey", "Font", "Instance",
-    "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "OverlapParams",
-    "Path2DControlPoint", "PathWaypoint", "PhysicalProperties", "Random",
-    "Ray", "RaycastParams", "Rect", "Region3", "Region3int16",
-    "RotationCurveKey", "Secret", "SecurityCapabilities", "SharedTable",
-    "TweenInfo", "UDim", "UDim2", "Vector2", "Vector2int16", "Vector3",
+    "Axes",
+    "BrickColor",
+    "CatalogSearchParams",
+    "CFrame",
+    "Color3",
+    "ColorSequence",
+    "ColorSequenceKeypoint",
+    "Content",
+    "DateTime",
+    "DockWidgetPluginGuiInfo",
+    "Faces",
+    "FloatCurveKey",
+    "Font",
+    "Instance",
+    "NumberRange",
+    "NumberSequence",
+    "NumberSequenceKeypoint",
+    "OverlapParams",
+    "Path2DControlPoint",
+    "PathWaypoint",
+    "PhysicalProperties",
+    "Random",
+    "Ray",
+    "RaycastParams",
+    "Rect",
+    "Region3",
+    "Region3int16",
+    "RotationCurveKey",
+    "Secret",
+    "SecurityCapabilities",
+    "SharedTable",
+    "TweenInfo",
+    "UDim",
+    "UDim2",
+    "Vector2",
+    "Vector2int16",
+    "Vector3",
     "Vector3int16",
 ];
 
 fn library_members(lib: &str) -> Option<&'static [&'static str]> {
     Some(match lib {
         "math" => &[
-            "abs", "acos", "asin", "atan", "atan2", "ceil", "clamp", "cos",
-            "cosh", "deg", "exp", "floor", "fmod", "frexp", "huge", "isfinite",
-            "isinf", "isnan", "ldexp", "lerp", "log", "log10", "map", "max",
-            "min", "modf", "noise", "pi", "pow", "rad", "random", "randomseed",
-            "round", "sign", "sin", "sinh", "sqrt", "tan", "tanh",
+            "abs",
+            "acos",
+            "asin",
+            "atan",
+            "atan2",
+            "ceil",
+            "clamp",
+            "cos",
+            "cosh",
+            "deg",
+            "exp",
+            "floor",
+            "fmod",
+            "frexp",
+            "huge",
+            "isfinite",
+            "isinf",
+            "isnan",
+            "ldexp",
+            "lerp",
+            "log",
+            "log10",
+            "map",
+            "max",
+            "min",
+            "modf",
+            "noise",
+            "pi",
+            "pow",
+            "rad",
+            "random",
+            "randomseed",
+            "round",
+            "sign",
+            "sin",
+            "sinh",
+            "sqrt",
+            "tan",
+            "tanh",
         ],
         "string" => &[
-            "byte", "char", "find", "format", "gmatch", "gsub", "len",
-            "lower", "match", "pack", "packsize", "rep", "reverse", "split",
-            "sub", "unpack", "upper",
+            "byte", "char", "find", "format", "gmatch", "gsub", "len", "lower", "match", "pack",
+            "packsize", "rep", "reverse", "split", "sub", "unpack", "upper",
         ],
         "table" => &[
-            "clear", "clone", "concat", "create", "find", "foreach",
-            "foreachi", "freeze", "getn", "insert", "isfrozen", "maxn",
-            "move", "pack", "remove", "sort", "unpack",
+            "clear", "clone", "concat", "create", "find", "foreach", "foreachi", "freeze", "getn",
+            "insert", "isfrozen", "maxn", "move", "pack", "remove", "sort", "unpack",
         ],
-        "task" => &["cancel", "defer", "delay", "desynchronize", "spawn", "synchronize", "wait"],
-        "coroutine" => &["close", "create", "finally", "isyieldable", "resume", "running", "status", "wrap", "yield"],
+        "task" => &[
+            "cancel",
+            "defer",
+            "delay",
+            "desynchronize",
+            "spawn",
+            "synchronize",
+            "wait",
+        ],
+        "coroutine" => &[
+            "close",
+            "create",
+            "finally",
+            "isyieldable",
+            "resume",
+            "running",
+            "status",
+            "wrap",
+            "yield",
+        ],
         "bit32" => &[
-            "arshift", "band", "bnot", "bor", "btest", "byteswap", "bxor",
-            "countlz", "countrz", "extract", "lrotate", "lshift", "replace",
-            "rrotate", "rshift",
+            "arshift", "band", "bnot", "bor", "btest", "byteswap", "bxor", "countlz", "countrz",
+            "extract", "lrotate", "lshift", "replace", "rrotate", "rshift",
         ],
         "buffer" => &[
-            "copy", "create", "fill", "fromstring", "len", "readbits",
-            "readf32", "readf64", "readi8", "readi16", "readi32",
-            "readinteger", "readstring", "readu8", "readu16", "readu32",
-            "tostring", "writebits", "writef32", "writef64", "writei8",
-            "writei16", "writei32", "writeinteger", "writestring", "writeu8",
-            "writeu16", "writeu32",
+            "copy",
+            "create",
+            "fill",
+            "fromstring",
+            "len",
+            "readbits",
+            "readf32",
+            "readf64",
+            "readi8",
+            "readi16",
+            "readi32",
+            "readinteger",
+            "readstring",
+            "readu8",
+            "readu16",
+            "readu32",
+            "tostring",
+            "writebits",
+            "writef32",
+            "writef64",
+            "writei8",
+            "writei16",
+            "writei32",
+            "writeinteger",
+            "writestring",
+            "writeu8",
+            "writeu16",
+            "writeu32",
         ],
         "vector" => &[
-            "abs", "angle", "ceil", "clamp", "create", "cross", "dot", "floor",
-            "lerp", "magnitude", "max", "min", "normalize", "one", "sign",
+            "abs",
+            "angle",
+            "ceil",
+            "clamp",
+            "create",
+            "cross",
+            "dot",
+            "floor",
+            "lerp",
+            "magnitude",
+            "max",
+            "min",
+            "normalize",
+            "one",
+            "sign",
             "zero",
         ],
         "os" => &["clock", "date", "difftime", "time"],
-        "utf8" => &["char", "charpattern", "codepoint", "codes", "graphemes", "len", "nfcnormalize", "nfdnormalize", "offset"],
-        "debug" => &["dumpheap", "getmemorycategory", "info", "loadmodule", "profilebegin", "profileend", "resetmemorycategory", "setmemorycategory", "traceback"],
+        "utf8" => &[
+            "char",
+            "charpattern",
+            "codepoint",
+            "codes",
+            "graphemes",
+            "len",
+            "nfcnormalize",
+            "nfdnormalize",
+            "offset",
+        ],
+        "debug" => &[
+            "dumpheap",
+            "getmemorycategory",
+            "info",
+            "loadmodule",
+            "profilebegin",
+            "profileend",
+            "resetmemorycategory",
+            "setmemorycategory",
+            "traceback",
+        ],
         _ => return None,
     })
 }
@@ -195,21 +384,45 @@ fn library_members(lib: &str) -> Option<&'static [&'static str]> {
 fn datatype_members(dt: &str) -> Option<&'static [&'static str]> {
     Some(match dt {
         "Instance" => &["new", "fromExisting"],
-        "Vector3" => &["new", "zero", "one", "xAxis", "yAxis", "zAxis", "FromAxis", "FromNormalId", "fromAxis", "fromNormalId"],
+        "Vector3" => &[
+            "new",
+            "zero",
+            "one",
+            "xAxis",
+            "yAxis",
+            "zAxis",
+            "FromAxis",
+            "FromNormalId",
+            "fromAxis",
+            "fromNormalId",
+        ],
         "Vector2" => &["new", "zero", "one", "xAxis", "yAxis"],
         "CFrame" => &[
-            "new", "identity", "Angles", "fromEulerAngles", "fromEulerAnglesXYZ",
-            "fromEulerAnglesYXZ", "fromOrientation", "fromAxisAngle", "fromMatrix",
-            "fromRotationBetweenVectors", "FromAxisAngle", "FromEulerAngles",
-            "FromEulerAnglesXYZ", "FromEulerAnglesYXZ", "FromMatrix",
-            "FromOrientation", "lookAt", "lookAlong",
+            "new",
+            "identity",
+            "Angles",
+            "fromEulerAngles",
+            "fromEulerAnglesXYZ",
+            "fromEulerAnglesYXZ",
+            "fromOrientation",
+            "fromAxisAngle",
+            "fromMatrix",
+            "fromRotationBetweenVectors",
+            "FromAxisAngle",
+            "FromEulerAngles",
+            "FromEulerAnglesXYZ",
+            "FromEulerAnglesYXZ",
+            "FromMatrix",
+            "FromOrientation",
+            "lookAt",
+            "lookAlong",
         ],
         "UDim2" => &["new", "fromScale", "fromOffset"],
         "UDim" => &["new"],
         "Color3" => &["new", "fromRGB", "fromHSV", "fromHex", "toHSV"],
         "BrickColor" => &[
-            "new", "palette", "random", "Random", "White", "Gray", "DarkGray",
-            "Black", "Red", "Yellow", "Green", "Blue",
+            "new", "palette", "random", "Random", "White", "Gray", "DarkGray", "Black", "Red",
+            "Yellow", "Green", "Blue",
         ],
         "TweenInfo" => &["new"],
         "NumberRange" => &["new"],
@@ -226,7 +439,14 @@ fn datatype_members(dt: &str) -> Option<&'static [&'static str]> {
         "Vector2int16" => &["new"],
         "Vector3int16" => &["new"],
         "PhysicalProperties" => &["new"],
-        "DateTime" => &["now", "fromUnixTimestamp", "fromUnixTimestampMillis", "fromIsoDate", "fromUniversalTime", "fromLocalTime"],
+        "DateTime" => &[
+            "now",
+            "fromUnixTimestamp",
+            "fromUnixTimestampMillis",
+            "fromIsoDate",
+            "fromUniversalTime",
+            "fromLocalTime",
+        ],
         "Font" => &["new", "fromEnum", "fromId", "fromName"],
         "Random" => &["new"],
         "Axes" => &["new"],
@@ -239,7 +459,16 @@ fn datatype_members(dt: &str) -> Option<&'static [&'static str]> {
         "RotationCurveKey" => &["new"],
         "Content" => &["none", "fromUri", "fromAssetId", "fromObject"],
         "SecurityCapabilities" => &["new", "fromCurrent"],
-        "SharedTable" => &["new", "clone", "cloneAndFreeze", "clear", "increment", "isFrozen", "size", "update"],
+        "SharedTable" => &[
+            "new",
+            "clone",
+            "cloneAndFreeze",
+            "clear",
+            "increment",
+            "isFrozen",
+            "size",
+            "update",
+        ],
         _ => return None,
     })
 }
@@ -249,7 +478,15 @@ fn builtin_signature(name: &str) -> Option<(&'static [&'static str], &'static st
     Some(match name {
         "Instance.new" => (&["className: string", "parent: Instance?"], "Instance"),
         "Instance.fromExisting" => (&["instance: Instance"], "Instance"),
-        "UDim2.new" => (&["xScale: number", "xOffset: number", "yScale: number", "yOffset: number"], "UDim2"),
+        "UDim2.new" => (
+            &[
+                "xScale: number",
+                "xOffset: number",
+                "yScale: number",
+                "yOffset: number",
+            ],
+            "UDim2",
+        ),
         "UDim2.fromScale" => (&["xScale: number", "yScale: number"], "UDim2"),
         "UDim2.fromOffset" => (&["xOffset: number", "yOffset: number"], "UDim2"),
         "UDim.new" => (&["scale: number", "offset: number"], "UDim"),
@@ -257,7 +494,10 @@ fn builtin_signature(name: &str) -> Option<(&'static [&'static str], &'static st
         "Vector2.new" => (&["x: number?", "y: number?"], "Vector2"),
         "CFrame.new" => (&["x: number", "y: number", "z: number"], "CFrame"),
         "CFrame.Angles" => (&["rx: number", "ry: number", "rz: number"], "CFrame"),
-        "CFrame.lookAt" => (&["at: Vector3", "lookAt: Vector3", "up: Vector3?"], "CFrame"),
+        "CFrame.lookAt" => (
+            &["at: Vector3", "lookAt: Vector3", "up: Vector3?"],
+            "CFrame",
+        ),
         "Color3.new" => (&["r: number?", "g: number?", "b: number?"], "Color3"),
         "Color3.fromRGB" => (&["r: number", "g: number", "b: number"], "Color3"),
         "Color3.fromHSV" => (&["h: number", "s: number", "v: number"], "Color3"),
@@ -276,19 +516,41 @@ fn builtin_signature(name: &str) -> Option<(&'static [&'static str], &'static st
         "task.wait" => (&["duration: number?"], "number"),
         "task.spawn" => (&["f: (...any) -> ...any", "...: any"], "thread"),
         "task.defer" => (&["f: (...any) -> ...any", "...: any"], "thread"),
-        "task.delay" => (&["duration: number", "f: (...any) -> ...any", "...: any"], "thread"),
+        "task.delay" => (
+            &["duration: number", "f: (...any) -> ...any", "...: any"],
+            "thread",
+        ),
         "task.cancel" => (&["thread: thread"], "()"),
         "string.format" => (&["formatString: string", "...: any"], "string"),
         "string.sub" => (&["s: string", "i: number", "j: number?"], "string"),
-        "string.find" => (&["s: string", "pattern: string", "init: number?", "plain: boolean?"], "(number?, number?)"),
-        "string.gsub" => (&["s: string", "pattern: string", "repl: string | table | function", "n: number?"], "(string, number)"),
+        "string.find" => (
+            &[
+                "s: string",
+                "pattern: string",
+                "init: number?",
+                "plain: boolean?",
+            ],
+            "(number?, number?)",
+        ),
+        "string.gsub" => (
+            &[
+                "s: string",
+                "pattern: string",
+                "repl: string | table | function",
+                "n: number?",
+            ],
+            "(string, number)",
+        ),
         "string.rep" => (&["s: string", "n: number"], "string"),
         "string.split" => (&["s: string", "separator: string?"], "{string}"),
         "table.insert" => (&["t: {T}", "pos_or_value: number | T", "value: T?"], "()"),
         "table.remove" => (&["t: {T}", "pos: number?"], "T?"),
         "table.find" => (&["t: {T}", "value: T", "init: number?"], "number?"),
         "table.clone" => (&["t: T"], "T"),
-        "table.concat" => (&["t: {string}", "sep: string?", "i: number?", "j: number?"], "string"),
+        "table.concat" => (
+            &["t: {string}", "sep: string?", "i: number?", "j: number?"],
+            "string",
+        ),
         "table.pack" => (&["...: any"], "{ [number]: any, n: number }"),
         "table.unpack" => (&["t: {T}", "i: number?", "j: number?"], "...T"),
         "table.sort" => (&["t: {T}", "comp: ((T, T) -> boolean)?"], "()"),
@@ -304,10 +566,16 @@ fn builtin_signature(name: &str) -> Option<(&'static [&'static str], &'static st
         "vector.dot" => (&["a: vector", "b: vector"], "number"),
         "vector.cross" => (&["a: vector", "b: vector"], "vector"),
         "vector.lerp" => (&["a: vector", "b: vector", "t: number"], "vector"),
-        "debug.info" => (&["levelOrFn: number | function", "options: string"], "...any"),
+        "debug.info" => (
+            &["levelOrFn: number | function", "options: string"],
+            "...any",
+        ),
         "debug.traceback" => (&["message: string?", "level: number?"], "string"),
         "pcall" => (&["f: (...any) -> ...any", "...: any"], "(boolean, ...any)"),
-        "xpcall" => (&["f: (...any) -> ...any", "err: (any) -> any", "...: any"], "(boolean, ...any)"),
+        "xpcall" => (
+            &["f: (...any) -> ...any", "err: (any) -> any", "...: any"],
+            "(boolean, ...any)",
+        ),
         "require" => (&["module: ModuleScript | number"], "any"),
         "print" => (&["...: any"], "()"),
         "warn" => (&["...: any"], "()"),
@@ -333,7 +601,14 @@ fn builtin_signature(name: &str) -> Option<(&'static [&'static str], &'static st
         "Connect" => (&["func: (...any) -> ()"], "RBXScriptConnection"),
         "Once" => (&["func: (...any) -> ()"], "RBXScriptConnection"),
         "Wait" => (&[], "...any"),
-        "Create" => (&["instance: Instance", "tweenInfo: TweenInfo", "propertyTable: {[string]: any}"], "Tween"),
+        "Create" => (
+            &[
+                "instance: Instance",
+                "tweenInfo: TweenInfo",
+                "propertyTable: {[string]: any}",
+            ],
+            "Tween",
+        ),
         "SendMessage" => (&["topic: string", "...: any"], "()"),
         _ => return None,
     })
@@ -341,7 +616,11 @@ fn builtin_signature(name: &str) -> Option<(&'static [&'static str], &'static st
 
 // ------------------------------------------------------------------ reflection helpers
 
-fn api_find_member<'a>(api: &'a Api, class: &'a str, member: &str) -> Option<(&'a str, &'a api::Member)> {
+fn api_find_member<'a>(
+    api: &'a Api,
+    class: &'a str,
+    member: &str,
+) -> Option<(&'a str, &'a api::Member)> {
     let mut cur = Some(class);
     while let Some(cname) = cur {
         let c = api.classes.get(cname)?;
@@ -410,7 +689,12 @@ fn sig_tokens(src: &str) -> Vec<STok> {
             continue;
         }
         let (line, col) = pos_of(r.start);
-        out.push(STok { range: r, kind: k, line, col });
+        out.push(STok {
+            range: r,
+            kind: k,
+            line,
+            col,
+        });
     }
     out
 }
@@ -439,7 +723,17 @@ fn unquote_string(s: &str) -> Option<&str> {
 fn is_type_keyword(word: &str) -> bool {
     matches!(
         word,
-        "any" | "boolean" | "number" | "string" | "nil" | "never" | "unknown" | "thread" | "buffer" | "vector" | "typeof"
+        "any"
+            | "boolean"
+            | "number"
+            | "string"
+            | "nil"
+            | "never"
+            | "unknown"
+            | "thread"
+            | "buffer"
+            | "vector"
+            | "typeof"
     )
 }
 
@@ -465,7 +759,10 @@ fn is_single_eq(toks: &[STok], src: &str, idx: usize) -> bool {
     }
     let prev_adj = idx > 0
         && toks[idx - 1].range.end == t.range.start
-        && matches!(&src[toks[idx - 1].range.clone()], "=" | "~" | "<" | ">" | "+" | "-" | "*" | "/" | "%" | "^" | ".");
+        && matches!(
+            &src[toks[idx - 1].range.clone()],
+            "=" | "~" | "<" | ">" | "+" | "-" | "*" | "/" | "%" | "^" | "."
+        );
     let next_adj = toks
         .get(idx + 1)
         .is_some_and(|nt| nt.range.start == t.range.end && &src[nt.range.clone()] == "=");
@@ -497,7 +794,12 @@ fn skip_generic_params(toks: &[STok], src: &str, mut k: usize) -> usize {
 
 /// Skips a Luau type annotation starting right after `:` until one of `stop_words`
 /// at bracket depth 0 (or a non-continuing newline).
-fn skip_type_annotation_until(toks: &[STok], src: &str, mut k: usize, stop_words: &[&str]) -> usize {
+fn skip_type_annotation_until(
+    toks: &[STok],
+    src: &str,
+    mut k: usize,
+    stop_words: &[&str],
+) -> usize {
     let mut td = 0i32;
     while let Some(tt) = toks.get(k) {
         let ts = &src[tt.range.clone()];
@@ -605,9 +907,9 @@ pub fn analyze_script(
     let mut pending_block_vars: Vec<LocalBinding> = Vec::new();
 
     let pop_scope = |scopes: &mut Vec<Vec<LocalBinding>>,
-                         all_symbols: &mut Vec<DeclSymbol>,
-                         diags: &mut Vec<ScriptDiag>,
-                         scope_end: usize| {
+                     all_symbols: &mut Vec<DeclSymbol>,
+                     diags: &mut Vec<ScriptDiag>,
+                     scope_end: usize| {
         if let Some(frame) = scopes.pop() {
             for b in frame {
                 if !b.used && !b.name.starts_with('_') && !b.is_param {
@@ -648,79 +950,92 @@ pub fn analyze_script(
         None
     };
 
-    let resolve_root_type = |word: &str, scopes: &[Vec<LocalBinding>]| -> (VarType, Option<GotoTarget>) {
-        if let Some((si, bi)) = lookup_local(scopes, word) {
-            let b = &scopes[si][bi];
-            return (
-                b.ty.clone(),
-                Some(GotoTarget::Local { line: b.line, col: b.col }),
-            );
-        }
-        match word {
-            "game" | "Game" => (
-                VarType::Instance {
-                    class: "DataModel".into(),
-                    dom_ref: dom.map(|d| d.root_ref()),
-                },
-                None,
-            ),
-            "workspace" | "Workspace" => (
-                VarType::Instance {
-                    class: "Workspace".into(),
-                    dom_ref: dom.and_then(|d| dom_find_service(d, "Workspace")),
-                },
-                dom.and_then(|d| dom_find_service(d, "Workspace")).map(GotoTarget::Instance),
-            ),
-            "script" => {
-                let cls = dom
-                    .and_then(|d| script_ref.and_then(|r| d.get_by_ref(r)))
-                    .map(|i| i.class.to_string())
-                    .unwrap_or_else(|| "Script".into());
-                (
-                    VarType::Instance { class: cls, dom_ref: script_ref },
-                    script_ref.map(GotoTarget::Instance),
-                )
+    let resolve_root_type =
+        |word: &str, scopes: &[Vec<LocalBinding>]| -> (VarType, Option<GotoTarget>) {
+            if let Some((si, bi)) = lookup_local(scopes, word) {
+                let b = &scopes[si][bi];
+                return (
+                    b.ty.clone(),
+                    Some(GotoTarget::Local {
+                        line: b.line,
+                        col: b.col,
+                    }),
+                );
             }
-            "Enum" => (VarType::EnumRoot, None),
-            w if library_members(w).is_some() => {
-                // Map to static &'static str
-                let lib = match w {
-                    "math" => "math",
-                    "string" => "string",
-                    "table" => "table",
-                    "task" => "task",
-                    "coroutine" => "coroutine",
-                    "bit32" => "bit32",
-                    "buffer" => "buffer",
-                    "vector" => "vector",
-                    "os" => "os",
-                    "utf8" => "utf8",
-                    "debug" => "debug",
-                    _ => "",
-                };
-                (VarType::Library(lib), None)
+            match word {
+                "game" | "Game" => (
+                    VarType::Instance {
+                        class: "DataModel".into(),
+                        dom_ref: dom.map(|d| d.root_ref()),
+                    },
+                    None,
+                ),
+                "workspace" | "Workspace" => (
+                    VarType::Instance {
+                        class: "Workspace".into(),
+                        dom_ref: dom.and_then(|d| dom_find_service(d, "Workspace")),
+                    },
+                    dom.and_then(|d| dom_find_service(d, "Workspace"))
+                        .map(GotoTarget::Instance),
+                ),
+                "script" => {
+                    let cls = dom
+                        .and_then(|d| script_ref.and_then(|r| d.get_by_ref(r)))
+                        .map(|i| i.class.to_string())
+                        .unwrap_or_else(|| "Script".into());
+                    (
+                        VarType::Instance {
+                            class: cls,
+                            dom_ref: script_ref,
+                        },
+                        script_ref.map(GotoTarget::Instance),
+                    )
+                }
+                "Enum" => (VarType::EnumRoot, None),
+                w if library_members(w).is_some() => {
+                    // Map to static &'static str
+                    let lib = match w {
+                        "math" => "math",
+                        "string" => "string",
+                        "table" => "table",
+                        "task" => "task",
+                        "coroutine" => "coroutine",
+                        "bit32" => "bit32",
+                        "buffer" => "buffer",
+                        "vector" => "vector",
+                        "os" => "os",
+                        "utf8" => "utf8",
+                        "debug" => "debug",
+                        _ => "",
+                    };
+                    (VarType::Library(lib), None)
+                }
+                w if datatype_members(w).is_some() => {
+                    let dt = LUAU_ROBLOX_GLOBALS
+                        .iter()
+                        .copied()
+                        .find(|&g| g == w)
+                        .unwrap_or("Instance");
+                    (VarType::Datatype(dt), None)
+                }
+                _ => (VarType::Unknown, None),
             }
-            w if datatype_members(w).is_some() => {
-                let dt = LUAU_ROBLOX_GLOBALS
-                    .iter()
-                    .copied()
-                    .find(|&g| g == w)
-                    .unwrap_or("Instance");
-                (VarType::Datatype(dt), None)
-            }
-            _ => (VarType::Unknown, None),
-        }
-    };
+        };
 
     // Infer the type of a simple RHS expression starting at `idx` (handles
     // `game:GetService("X")`, `Instance.new("X")`, `script.Parent`, `x.Y`,
     // `x:FindFirstChildOfClass("X")`, `x:WaitForChild("Y")`, `x:Clone()`, etc.).
     let infer_expr = |start: usize, scopes: &[Vec<LocalBinding>]| -> VarType {
-        let Some(first) = toks.get(start) else { return VarType::Unknown };
+        let Some(first) = toks.get(start) else {
+            return VarType::Unknown;
+        };
         let w = &src[first.range.clone()];
         if w == "function" {
             let mut params = Vec::new();
-            if toks.get(start + 1).is_some_and(|t| &src[t.range.clone()] == "(") {
+            if toks
+                .get(start + 1)
+                .is_some_and(|t| &src[t.range.clone()] == "(")
+            {
                 let mut k = start + 2;
                 while let Some(pt) = toks.get(k) {
                     let ps = &src[pt.range.clone()];
@@ -782,9 +1097,15 @@ pub fn analyze_script(
             cur = match cur {
                 VarType::Datatype("Instance") if ops == "." && mname == "new" => {
                     if let Some(Some(cls)) = arg_str {
-                        VarType::Instance { class: cls.to_string(), dom_ref: None }
+                        VarType::Instance {
+                            class: cls.to_string(),
+                            dom_ref: None,
+                        }
                     } else {
-                        VarType::Instance { class: "Instance".into(), dom_ref: None }
+                        VarType::Instance {
+                            class: "Instance".into(),
+                            dom_ref: None,
+                        }
                     }
                 }
                 VarType::Instance { class, dom_ref } => {
@@ -804,25 +1125,42 @@ pub fn analyze_script(
                                 if let Some(Some(cls)) = arg_str {
                                     let child_ref = dom.and_then(|d| {
                                         dom_ref.and_then(|pr| {
-                                            d.get_by_ref(pr)?.children().iter().copied().find(|&c| {
-                                                d.get_by_ref(c).is_some_and(|ci| ci.class.as_str() == cls)
-                                            })
+                                            d.get_by_ref(pr)?.children().iter().copied().find(
+                                                |&c| {
+                                                    d.get_by_ref(c)
+                                                        .is_some_and(|ci| ci.class.as_str() == cls)
+                                                },
+                                            )
                                         })
                                     });
-                                    VarType::Instance { class: cls.to_string(), dom_ref: child_ref }
+                                    VarType::Instance {
+                                        class: cls.to_string(),
+                                        dom_ref: child_ref,
+                                    }
                                 } else {
                                     VarType::Unknown
                                 }
                             }
                             "WaitForChild" | "FindFirstChild" => {
-                                if let (Some(Some(cname)), Some(d), Some(pr)) = (arg_str, dom, dom_ref) {
+                                if let (Some(Some(cname)), Some(d), Some(pr)) =
+                                    (arg_str, dom, dom_ref)
+                                {
                                     if let Some((cr, ccls)) = dom_find_child(d, pr, cname) {
-                                        VarType::Instance { class: ccls, dom_ref: Some(cr) }
+                                        VarType::Instance {
+                                            class: ccls,
+                                            dom_ref: Some(cr),
+                                        }
                                     } else {
-                                        VarType::Instance { class: "Instance".into(), dom_ref: None }
+                                        VarType::Instance {
+                                            class: "Instance".into(),
+                                            dom_ref: None,
+                                        }
                                     }
                                 } else {
-                                    VarType::Instance { class: "Instance".into(), dom_ref: None }
+                                    VarType::Instance {
+                                        class: "Instance".into(),
+                                        dom_ref: None,
+                                    }
                                 }
                             }
                             "Clone" => VarType::Instance { class, dom_ref },
@@ -838,13 +1176,19 @@ pub fn analyze_script(
                                         dom_ref: Some(parent_ref),
                                     }
                                 } else {
-                                    VarType::Instance { class: "Instance".into(), dom_ref: None }
+                                    VarType::Instance {
+                                        class: "Instance".into(),
+                                        dom_ref: None,
+                                    }
                                 }
                             } else {
                                 VarType::Unknown
                             }
                         } else {
-                            VarType::Instance { class: "Instance".into(), dom_ref: None }
+                            VarType::Instance {
+                                class: "Instance".into(),
+                                dom_ref: None,
+                            }
                         }
                     } else if let Some(vc) = api.and_then(|a| a.prop_value_class(&class, mname)) {
                         let child_ref = if let (Some(d), Some(pr)) = (dom, dom_ref) {
@@ -852,10 +1196,16 @@ pub fn analyze_script(
                         } else {
                             None
                         };
-                        VarType::Instance { class: vc.to_string(), dom_ref: child_ref }
+                        VarType::Instance {
+                            class: vc.to_string(),
+                            dom_ref: child_ref,
+                        }
                     } else if let (Some(d), Some(pr)) = (dom, dom_ref) {
                         if let Some((cr, ccls)) = dom_find_child(d, pr, mname) {
-                            VarType::Instance { class: ccls, dom_ref: Some(cr) }
+                            VarType::Instance {
+                                class: ccls,
+                                dom_ref: Some(cr),
+                            }
                         } else {
                             VarType::Unknown
                         }
@@ -921,8 +1271,8 @@ pub fn analyze_script(
                 }
                 "=" | "," | ";" | "do" | "then" | "in" | "end" | "else" | "elseif" | "until"
                 | "local" | "const" | "return" | "if" | "for" | "while" | "repeat" | "function"
-                | "break" | "continue" | "export" | "and" | "or" | "not"
-                | "+" | "*" | "/" | "%" | "^" | "~" => {
+                | "break" | "continue" | "export" | "and" | "or" | "not" | "+" | "*" | "/"
+                | "%" | "^" | "~" => {
                     if type_brace_depth == 0 {
                         in_type_annotation = false;
                     }
@@ -964,8 +1314,13 @@ pub fn analyze_script(
         let was_expr_else = std::mem::take(&mut prev_was_expr_else);
 
         // Check unreachable code after `break`/`continue` in the same block.
-        if let Some((BlockKind::Block | BlockKind::If | BlockKind::Chunk, true)) = block_stack.last() {
-            if !matches!(w, "end" | "else" | "elseif" | "until" | ";" | ")" | "}" | "]") {
+        if let Some((BlockKind::Block | BlockKind::If | BlockKind::Chunk, true)) =
+            block_stack.last()
+        {
+            if !matches!(
+                w,
+                "end" | "else" | "elseif" | "until" | ";" | ")" | "}" | "]"
+            ) {
                 // Report once per unreachable block.
                 if let Some(top) = block_stack.last_mut() {
                     top.1 = false;
@@ -983,7 +1338,10 @@ pub fn analyze_script(
 
         // Luau attributes: `@native`, `@checked`, `@deprecated`, `@[native, ...]`
         if w == "@" {
-            if toks.get(i + 1).is_some_and(|t| &src[t.range.clone()] == "[") {
+            if toks
+                .get(i + 1)
+                .is_some_and(|t| &src[t.range.clone()] == "[")
+            {
                 let mut k = i + 2;
                 let mut bd = 1i32;
                 while let Some(at) = toks.get(k) {
@@ -1012,9 +1370,9 @@ pub fn analyze_script(
         // Type cast `:: ...` (note: tokenizer emits adjacent `:` `:` tokens)
         let is_double_colon = w == "::"
             || (w == ":"
-                && toks
-                    .get(i + 1)
-                    .is_some_and(|nt| &src[nt.range.clone()] == ":" && nt.range.start == tok.range.end));
+                && toks.get(i + 1).is_some_and(|nt| {
+                    &src[nt.range.clone()] == ":" && nt.range.start == tok.range.end
+                }));
         if is_double_colon {
             in_type_annotation = true;
             type_brace_depth = 0;
@@ -1024,8 +1382,7 @@ pub fn analyze_script(
 
         // Skip member names after `.` or `:` even if they happen to be contextual
         // keywords (`t.continue`, `t.type`, `t.const`, `t.export`).
-        let after_member = i > 0
-            && matches!(&src[toks[i - 1].range.clone()], "." | ":");
+        let after_member = i > 0 && matches!(&src[toks[i - 1].range.clone()], "." | ":");
         if after_member {
             i += 1;
             continue;
@@ -1033,10 +1390,15 @@ pub fn analyze_script(
 
         // `type Foo = ...` / `export type Foo = ...` / `[export] type function Foo(...)`
         let is_export_type = w == "export"
-            && toks.get(i + 1).is_some_and(|t| &src[t.range.clone()] == "type");
+            && toks
+                .get(i + 1)
+                .is_some_and(|t| &src[t.range.clone()] == "type");
         if w == "type" || is_export_type {
             let type_idx = if is_export_type { i + 1 } else { i };
-            if toks.get(type_idx + 1).is_some_and(|t| &src[t.range.clone()] == "function") {
+            if toks
+                .get(type_idx + 1)
+                .is_some_and(|t| &src[t.range.clone()] == "function")
+            {
                 // `type function Name(a, b) ... end` — advance to `function` so the
                 // function handler opens its block/scope cleanly.
                 if let Some(fn_tok) = toks.get(type_idx + 2).filter(|t| is_ident(t, src)) {
@@ -1126,9 +1488,26 @@ pub fn analyze_script(
                     || matches!(
                         prev_w,
                         Some(
-                            "=" | "return" | "and" | "or" | "not" | "(" | "[" | "," | "{"
-                                | "+" | "-" | "*" | "/" | "%" | "^" | "#" | "<" | ">" | "~"
-                                | "." | ".."
+                            "=" | "return"
+                                | "and"
+                                | "or"
+                                | "not"
+                                | "("
+                                | "["
+                                | ","
+                                | "{"
+                                | "+"
+                                | "-"
+                                | "*"
+                                | "/"
+                                | "%"
+                                | "^"
+                                | "#"
+                                | "<"
+                                | ">"
+                                | "~"
+                                | "."
+                                | ".."
                         )
                     )
                     || (prev_w == Some("then") && if_stack.last() == Some(&true));
@@ -1195,7 +1574,10 @@ pub fn analyze_script(
                 if scopes.len() > 1 {
                     pop_scope(&mut scopes, &mut all_symbols, &mut diags, tok.range.start);
                 }
-                if matches!(block_stack.last(), Some((BlockKind::If | BlockKind::Block, _))) {
+                if matches!(
+                    block_stack.last(),
+                    Some((BlockKind::If | BlockKind::Block, _))
+                ) {
                     block_stack.pop();
                 }
                 i += 1;
@@ -1232,18 +1614,29 @@ pub fn analyze_script(
                 let is_const = w == "const";
                 let decl_kw = if is_const { "const" } else { "local" };
                 // `local function foo(a, b)` / `const function foo<T>(a: T, b)`
-                if toks.get(i + 1).is_some_and(|t| &src[t.range.clone()] == "function") {
+                if toks
+                    .get(i + 1)
+                    .is_some_and(|t| &src[t.range.clone()] == "function")
+                {
                     if let Some(fn_tok) = toks.get(i + 2).filter(|t| is_ident(t, src)) {
                         let fn_name = src[fn_tok.range.clone()].to_string();
                         let (params, param_toks, k) = parse_fn_params(&toks, src, i + 3);
-                        let ty = VarType::Function { params: params.clone() };
+                        let ty = VarType::Function {
+                            params: params.clone(),
+                        };
                         let depth = scopes.len();
                         hovers.push((
                             fn_tok.range.clone(),
                             HoverInfo {
-                                title: format!("{decl_kw} function {fn_name}({})", params.join(", ")),
+                                title: format!(
+                                    "{decl_kw} function {fn_name}({})",
+                                    params.join(", ")
+                                ),
                                 detail: None,
-                                goto: Some(GotoTarget::Local { line: fn_tok.line, col: fn_tok.col }),
+                                goto: Some(GotoTarget::Local {
+                                    line: fn_tok.line,
+                                    col: fn_tok.col,
+                                }),
                             },
                         ));
                         if let Some(frame) = scopes.last_mut() {
@@ -1268,7 +1661,10 @@ pub fn analyze_script(
                                 HoverInfo {
                                     title: format!("parameter {pn}: any"),
                                     detail: None,
-                                    goto: Some(GotoTarget::Local { line: pt.line, col: pt.col }),
+                                    goto: Some(GotoTarget::Local {
+                                        line: pt.line,
+                                        col: pt.col,
+                                    }),
                                 },
                             ));
                             fn_scope.push(LocalBinding {
@@ -1296,8 +1692,8 @@ pub fn analyze_script(
                 }
 
                 // `local a, b = expr` / `const a, b = expr` / `if const x = expr then`
-                let is_cond_binding = i > 0
-                    && matches!(&src[toks[i - 1].range.clone()], "if" | "elseif" | "while");
+                let is_cond_binding =
+                    i > 0 && matches!(&src[toks[i - 1].range.clone()], "if" | "elseif" | "while");
                 let mut decls: Vec<STok> = Vec::new();
                 let mut k = i + 1;
                 while let Some(dt) = toks.get(k) {
@@ -1308,7 +1704,12 @@ pub fn analyze_script(
                     k += 1;
                     // Optional `: Type`
                     if toks.get(k).is_some_and(|t| &src[t.range.clone()] == ":") {
-                        k = skip_type_annotation_until(&toks, src, k + 1, &[",", "=", ";", "then", "do"]);
+                        k = skip_type_annotation_until(
+                            &toks,
+                            src,
+                            k + 1,
+                            &[",", "=", ";", "then", "do"],
+                        );
                     }
                     if toks.get(k).is_some_and(|t| &src[t.range.clone()] == ",") {
                         k += 1;
@@ -1325,13 +1726,20 @@ pub fn analyze_script(
                 let depth = scopes.len();
                 for (di, dt) in decls.into_iter().enumerate() {
                     let dname = src[dt.range.clone()].to_string();
-                    let ty = if di == 0 { first_ty.clone() } else { VarType::Unknown };
+                    let ty = if di == 0 {
+                        first_ty.clone()
+                    } else {
+                        VarType::Unknown
+                    };
                     hovers.push((
                         dt.range.clone(),
                         HoverInfo {
                             title: format!("{decl_kw} {dname}: {}", ty.label()),
                             detail: None,
-                            goto: Some(GotoTarget::Local { line: dt.line, col: dt.col }),
+                            goto: Some(GotoTarget::Local {
+                                line: dt.line,
+                                col: dt.col,
+                            }),
                         },
                     ));
                     let binding = LocalBinding {
@@ -1377,7 +1785,10 @@ pub fn analyze_script(
                             HoverInfo {
                                 title: format!("function {fn_name}({})", params.join(", ")),
                                 detail: None,
-                                goto: Some(GotoTarget::Local { line: fn_tok.line, col: fn_tok.col }),
+                                goto: Some(GotoTarget::Local {
+                                    line: fn_tok.line,
+                                    col: fn_tok.col,
+                                }),
                             },
                         ));
                         all_symbols.push(DeclSymbol {
@@ -1396,7 +1807,10 @@ pub fn analyze_script(
                 let depth = scopes.len() + 1;
                 let mut fn_scope = Vec::new();
                 // Method syntax `function T:m(...)` implicitly binds `self`.
-                if toks.get(i + 1..name_end).is_some_and(|sl| sl.iter().any(|t| &src[t.range.clone()] == ":")) {
+                if toks
+                    .get(i + 1..name_end)
+                    .is_some_and(|sl| sl.iter().any(|t| &src[t.range.clone()] == ":"))
+                {
                     fn_scope.push(LocalBinding {
                         name: "self".into(),
                         line: tok.line,
@@ -1493,7 +1907,10 @@ pub fn analyze_script(
                     HoverInfo {
                         title: format!("{kw} {}: {}", b.name, b.ty.label()),
                         detail: Some(format!("Defined at line {}", b.line)),
-                        goto: Some(GotoTarget::Local { line: b.line, col: b.col }),
+                        goto: Some(GotoTarget::Local {
+                            line: b.line,
+                            col: b.col,
+                        }),
                     },
                 ));
             } else if !globals_set.contains(w)
@@ -1504,7 +1921,10 @@ pub fn analyze_script(
                 // Only flag as undefined global if it isn't being assigned as a new global (`foo = 1` or `a, b = 1, 2`).
                 let is_assign = if is_single_eq(&toks, src, i + 1) {
                     true
-                } else if toks.get(i + 1).is_some_and(|t| &src[t.range.clone()] == ",") {
+                } else if toks
+                    .get(i + 1)
+                    .is_some_and(|t| &src[t.range.clone()] == ",")
+                {
                     let mut m = i + 2;
                     let mut found_eq = false;
                     while let Some(mt) = toks.get(m) {
@@ -1565,7 +1985,10 @@ pub fn analyze_script(
                 let next_is_call = toks.get(j + 2).is_some_and(|t| {
                     matches!(&src[t.range.clone()], "(" | "{") || t.kind == Tok::Str
                 });
-                let str_arg = if toks.get(j + 2).is_some_and(|t| &src[t.range.clone()] == "(") {
+                let str_arg = if toks
+                    .get(j + 2)
+                    .is_some_and(|t| &src[t.range.clone()] == "(")
+                {
                     toks.get(j + 3)
                         .filter(|t| t.kind == Tok::Str)
                         .and_then(|t| unquote_string(&src[t.range.clone()]))
@@ -1576,7 +1999,9 @@ pub fn analyze_script(
                 let next_cur = match &cur {
                     VarType::Instance { class, dom_ref } => {
                         if ops == ":" {
-                            if let Some((owner_cls, m)) = api.and_then(|a| api_find_member(a, class, mname)) {
+                            if let Some((owner_cls, m)) =
+                                api.and_then(|a| api_find_member(a, class, mname))
+                            {
                                 if m.deprecated {
                                     diags.push(ScriptDiag {
                                         severity: DiagSeverity::Warning,
@@ -1588,7 +2013,9 @@ pub fn analyze_script(
                                     });
                                 }
                                 let sig = builtin_signature(mname)
-                                    .map(|(ps, ret)| format!("{owner_cls}:{mname}({}) -> {ret}", ps.join(", ")))
+                                    .map(|(ps, ret)| {
+                                        format!("{owner_cls}:{mname}({}) -> {ret}", ps.join(", "))
+                                    })
                                     .unwrap_or_else(|| format!("{owner_cls}:{mname}()"));
                                 hovers.push((
                                     mem.range.clone(),
@@ -1616,18 +2043,32 @@ pub fn analyze_script(
                                     })
                                     .unwrap_or(VarType::Unknown),
                                 "WaitForChild" | "FindFirstChild" => {
-                                    if let (Some(cname), Some(d), Some(pr)) = (str_arg, dom, *dom_ref) {
+                                    if let (Some(cname), Some(d), Some(pr)) =
+                                        (str_arg, dom, *dom_ref)
+                                    {
                                         if let Some((cr, ccls)) = dom_find_child(d, pr, cname) {
-                                            VarType::Instance { class: ccls, dom_ref: Some(cr) }
+                                            VarType::Instance {
+                                                class: ccls,
+                                                dom_ref: Some(cr),
+                                            }
                                         } else {
-                                            VarType::Instance { class: "Instance".into(), dom_ref: None }
+                                            VarType::Instance {
+                                                class: "Instance".into(),
+                                                dom_ref: None,
+                                            }
                                         }
                                     } else {
-                                        VarType::Instance { class: "Instance".into(), dom_ref: None }
+                                        VarType::Instance {
+                                            class: "Instance".into(),
+                                            dom_ref: None,
+                                        }
                                     }
                                 }
                                 "FindFirstChildOfClass" | "FindFirstChildWhichIsA" => str_arg
-                                    .map(|cls| VarType::Instance { class: cls.to_string(), dom_ref: None })
+                                    .map(|cls| VarType::Instance {
+                                        class: cls.to_string(),
+                                        dom_ref: None,
+                                    })
                                     .unwrap_or(VarType::Unknown),
                                 "Clone" => cur.clone(),
                                 _ => VarType::Unknown,
@@ -1635,7 +2076,9 @@ pub fn analyze_script(
                         } else {
                             // Dot access `base.Member`
                             if mname == "Parent" {
-                                let parent_ref = dom.and_then(|d| dom_ref.and_then(|r| d.get_by_ref(r).map(|i| i.parent())));
+                                let parent_ref = dom.and_then(|d| {
+                                    dom_ref.and_then(|r| d.get_by_ref(r).map(|i| i.parent()))
+                                });
                                 let parent_cls = dom
                                     .and_then(|d| parent_ref.and_then(|p| d.get_by_ref(p)))
                                     .map(|i| i.class.to_string())
@@ -1648,8 +2091,13 @@ pub fn analyze_script(
                                         goto: parent_ref.map(GotoTarget::Instance),
                                     },
                                 ));
-                                VarType::Instance { class: parent_cls, dom_ref: parent_ref }
-                            } else if let Some((owner_cls, m)) = api.and_then(|a| api_find_member(a, class, mname)) {
+                                VarType::Instance {
+                                    class: parent_cls,
+                                    dom_ref: parent_ref,
+                                }
+                            } else if let Some((owner_cls, m)) =
+                                api.and_then(|a| api_find_member(a, class, mname))
+                            {
                                 if m.deprecated {
                                     diags.push(ScriptDiag {
                                         severity: DiagSeverity::Warning,
@@ -1661,7 +2109,10 @@ pub fn analyze_script(
                                     });
                                 }
                                 let vc_str = m.value_class.as_deref().unwrap_or(m.kind.label());
-                                let child_ref = dom.and_then(|d| dom_ref.and_then(|pr| dom_find_child(d, pr, mname).map(|(r, _)| r)));
+                                let child_ref = dom.and_then(|d| {
+                                    dom_ref
+                                        .and_then(|pr| dom_find_child(d, pr, mname).map(|(r, _)| r))
+                                });
                                 hovers.push((
                                     mem.range.clone(),
                                     HoverInfo {
@@ -1671,13 +2122,19 @@ pub fn analyze_script(
                                     },
                                 ));
                                 if let Some(vc) = &m.value_class {
-                                    VarType::Instance { class: vc.clone(), dom_ref: child_ref }
+                                    VarType::Instance {
+                                        class: vc.clone(),
+                                        dom_ref: child_ref,
+                                    }
                                 } else {
                                     VarType::Unknown
                                 }
                             } else if let (Some(d), Some(pr)) = (dom, *dom_ref) {
                                 if let Some((cr, ccls)) = dom_find_child(d, pr, mname) {
-                                    let is_script = matches!(ccls.as_str(), "Script" | "LocalScript" | "ModuleScript");
+                                    let is_script = matches!(
+                                        ccls.as_str(),
+                                        "Script" | "LocalScript" | "ModuleScript"
+                                    );
                                     hovers.push((
                                         mem.range.clone(),
                                         HoverInfo {
@@ -1690,16 +2147,22 @@ pub fn analyze_script(
                                             }),
                                         },
                                     ));
-                                    VarType::Instance { class: ccls, dom_ref: Some(cr) }
+                                    VarType::Instance {
+                                        class: ccls,
+                                        dom_ref: Some(cr),
+                                    }
                                 } else {
-                                    let parent_name = d.get_by_ref(pr).map(|p| p.name.as_str()).unwrap_or(class);
+                                    let parent_name =
+                                        d.get_by_ref(pr).map(|p| p.name.as_str()).unwrap_or(class);
                                     diags.push(ScriptDiag {
                                         severity: DiagSeverity::Warning,
                                         line: mem.line,
                                         col: mem.col,
                                         end_line: mem.line,
                                         end_col: mem.col + mname.len(),
-                                        message: format!("Key '{mname}' not found in '{parent_name}' ({class})"),
+                                        message: format!(
+                                            "Key '{mname}' not found in '{parent_name}' ({class})"
+                                        ),
                                     });
                                     VarType::Unknown
                                 }
@@ -1812,7 +2275,10 @@ pub fn analyze_script(
                         }
                         if *dt == "Instance" && mname == "new" {
                             if let Some(cls) = str_arg {
-                                VarType::Instance { class: cls.to_string(), dom_ref: None }
+                                VarType::Instance {
+                                    class: cls.to_string(),
+                                    dom_ref: None,
+                                }
                             } else {
                                 VarType::Unknown
                             }
@@ -1846,7 +2312,11 @@ pub fn analyze_script(
     diags.sort_by_key(|d| (d.line, d.col, matches!(d.severity, DiagSeverity::Warning)));
     diags.dedup_by(|a, b| a.line == b.line && a.col == b.col && a.message == b.message);
 
-    AnalysisResult { diags, symbols: all_symbols, hovers }
+    AnalysisResult {
+        diags,
+        symbols: all_symbols,
+        hovers,
+    }
 }
 
 // ------------------------------------------------------------------ signature help
@@ -2035,7 +2505,9 @@ pub fn signature_help_at(
                 }
             }
             ")" => {
-                pop_delim(&mut stack, |f| matches!(f, Frame::Call { .. } | Frame::Paren));
+                pop_delim(&mut stack, |f| {
+                    matches!(f, Frame::Call { .. } | Frame::Paren)
+                });
             }
             "{" => {
                 stack.push(Frame::Brace);
@@ -2113,7 +2585,11 @@ pub fn signature_help_at(
             ret: Some(ret.to_string()),
         });
     }
-    if let Some(method) = callee.rsplit_once(':').or_else(|| callee.rsplit_once('.')).map(|(_, m)| m) {
+    if let Some(method) = callee
+        .rsplit_once(':')
+        .or_else(|| callee.rsplit_once('.'))
+        .map(|(_, m)| m)
+    {
         if let Some((ps, ret)) = builtin_signature(method) {
             return Some(SignatureHelp {
                 callee: callee.to_string(),
@@ -2125,7 +2601,11 @@ pub fn signature_help_at(
     }
     // 2. Local function in current script
     let bare = callee.rsplit(['.', ':']).next().unwrap_or(callee);
-    if let Some(sym) = analysis.symbols.iter().find(|s| s.name == bare && s.params.is_some()) {
+    if let Some(sym) = analysis
+        .symbols
+        .iter()
+        .find(|s| s.name == bare && s.params.is_some())
+    {
         return Some(SignatureHelp {
             callee: sym.name.clone(),
             params: sym.params.clone().unwrap_or_default(),
@@ -2250,11 +2730,20 @@ mod tests {
     fn catches_missing_datamodel_children_unused_locals_and_unknown_globals() {
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
-        let ws = dom.insert(root, InstanceBuilder::new("Workspace").with_name("Workspace"));
+        let ws = dom.insert(
+            root,
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
         let _terrain = dom.insert(ws, InstanceBuilder::new("Terrain").with_name("Terrain"));
-        let rs = dom.insert(root, InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"));
+        let rs = dom.insert(
+            root,
+            InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"),
+        );
         let _ = rs;
-        let sg = dom.insert(root, InstanceBuilder::new("StarterGui").with_name("StarterGui"));
+        let sg = dom.insert(
+            root,
+            InstanceBuilder::new("StarterGui").with_name("StarterGui"),
+        );
         let scr = dom.insert(sg, InstanceBuilder::new("Script").with_name("Script"));
 
         let src = r#"
@@ -2272,12 +2761,27 @@ script.Main:Destroy()
 "#;
         let res = analyze_script(src, "StarterGui.Script", Some(&dom), Some(scr));
         let msgs: Vec<&str> = res.diags.iter().map(|d| d.message.as_str()).collect();
-        assert!(msgs.iter().any(|m| m.contains("Modules") && m.contains("ReplicatedStorage")), "{msgs:?}");
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Modules") && m.contains("ReplicatedStorage")),
+            "{msgs:?}"
+        );
         assert!(msgs.iter().any(|m| m.contains("Clouds")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains("DefaultAmbience")), "{msgs:?}");
+        assert!(
+            msgs.iter().any(|m| m.contains("DefaultAmbience")),
+            "{msgs:?}"
+        );
         assert!(msgs.iter().any(|m| m.contains("Main")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains("Unused local variable 'Player'")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains("Unknown global 'unknownGlobalCall'")), "{msgs:?}");
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Unused local variable 'Player'")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("Unknown global 'unknownGlobalCall'")),
+            "{msgs:?}"
+        );
 
         let typed = analyze_script(
             concat!(
@@ -2294,7 +2798,11 @@ script.Main:Destroy()
             Some(&dom),
             Some(scr),
         );
-        assert!(typed.diags.is_empty(), "expected no false warnings on type cast or arrow type: {:?}", typed.diags);
+        assert!(
+            typed.diags.is_empty(),
+            "expected no false warnings on type cast or arrow type: {:?}",
+            typed.diags
+        );
     }
 
     #[test]
@@ -2461,8 +2969,14 @@ print(globalHelper(1))
 
         // Hover on `TAG` inside backtick interpolation should resolve to the `const TAG` decl.
         let tag_use = src.find("{TAG}").unwrap() + 1;
-        let hover = res.hover_at(tag_use).expect("hover on TAG inside interpolation");
-        assert!(hover.title.starts_with("const TAG:"), "got {:?}", hover.title);
+        let hover = res
+            .hover_at(tag_use)
+            .expect("hover on TAG inside interpolation");
+        assert!(
+            hover.title.starts_with("const TAG:"),
+            "got {:?}",
+            hover.title
+        );
     }
 
     #[test]

@@ -130,7 +130,8 @@ pub fn gap(script: impl FnOnce() -> String, kind: &'static str, class: &str, mem
         return false;
     };
     let key = (kind, decl.to_string(), member.to_string());
-    let need_script = with(|s| s.gaps.get(&key).is_none_or(|e| e.count < SCRIPT_SAMPLES)).unwrap_or(false);
+    let need_script =
+        with(|s| s.gaps.get(&key).is_none_or(|e| e.count < SCRIPT_SAMPLES)).unwrap_or(false);
     let script = need_script.then(script);
     with(|s| {
         let e = s.gaps.entry(key).or_default();
@@ -153,7 +154,11 @@ pub fn default_read(script: impl FnOnce() -> String, class: &str, member: &str) 
         .is_some_and(|(_, m)| m.kind == Kind::Property && !m.can_load);
     // (A property the engine itself keeps up to date reads its default
     // honestly until something changes it.)
-    if computed && ENGINE_TABLES.get().is_some_and(|tables| !tables.reads.contains(&member)) {
+    if computed
+        && ENGINE_TABLES
+            .get()
+            .is_some_and(|tables| !tables.reads.contains(&member))
+    {
         gap(script, "default-only", class, member);
     }
 }
@@ -167,7 +172,11 @@ pub fn plain_write(script: impl FnOnce() -> String, class: &str, member: &str) {
     let computed = crate::api::get()
         .and_then(|a| a.lookup(class, member))
         .is_some_and(|(_, m)| m.kind == Kind::Property && !m.can_load && !m.read_only);
-    if computed && ENGINE_TABLES.get().is_some_and(|tables| !tables.reads.contains(&member)) {
+    if computed
+        && ENGINE_TABLES
+            .get()
+            .is_some_and(|tables| !tables.reads.contains(&member))
+    {
         gap(script, "write-ignored", class, member);
     }
 }
@@ -181,7 +190,12 @@ pub fn event_used(script: impl FnOnce() -> String, class: &str, name: &str) {
         return;
     };
     let key = (decl.to_string(), name.to_string());
-    let need = with(|s| s.events_used.get(&key).is_none_or(|e| e.count < SCRIPT_SAMPLES)).unwrap_or(false);
+    let need = with(|s| {
+        s.events_used
+            .get(&key)
+            .is_none_or(|e| e.count < SCRIPT_SAMPLES)
+    })
+    .unwrap_or(false);
     let script = need.then(script);
     with(|s| {
         let e = s.events_used.entry(key).or_default();

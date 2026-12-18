@@ -18,12 +18,16 @@
 
 use glam::{Mat3, Vec3};
 
-use rustudio_core::mech;
 use crate::render::MeshKind;
+use rustudio_core::mech;
 
 /// The grid's size in voxels: (X, Y, Z).
 pub fn dims() -> [usize; 3] {
-    [mech::LIGHTOCC_CELLS_XZ, mech::LIGHTOCC_CELLS_Y, mech::LIGHTOCC_CELLS_XZ]
+    [
+        mech::LIGHTOCC_CELLS_XZ,
+        mech::LIGHTOCC_CELLS_Y,
+        mech::LIGHTOCC_CELLS_XZ,
+    ]
 }
 
 /// Studs per voxel: Soft's are Studio's 4-stud lighting voxels; Realistic's
@@ -47,7 +51,12 @@ pub fn origin_for(cam: Vec3, forward: Vec3, voxel: f32) -> [i32; 3] {
 /// Like [`origin_for`], keeping `prev` while the target centre remains within
 /// a small hysteresis deadband around `prev`'s centre so turning left/right
 /// across a snap boundary does not thrash the occupancy grid every frame.
-pub fn origin_for_with_prev(prev: Option<[i32; 3]>, cam: Vec3, forward: Vec3, voxel: f32) -> [i32; 3] {
+pub fn origin_for_with_prev(
+    prev: Option<[i32; 3]>,
+    cam: Vec3,
+    forward: Vec3,
+    voxel: f32,
+) -> [i32; 3] {
     let d = dims();
     let half = d[0] as f32 * voxel * 0.5;
     let centre = cam + forward.normalize_or_zero() * half * mech::LIGHTOCC_AHEAD;
@@ -147,10 +156,20 @@ pub fn fill(g: Gathered) -> OccGrid {
         let ext = axes[0].abs() * s.half.x + axes[1].abs() * s.half.y + axes[2].abs() * s.half.z;
         let a = ((s.pos - ext - lo) / v).floor();
         let b = ((s.pos + ext - lo) / v).floor();
-        if b.x < 0.0 || b.y < 0.0 || b.z < 0.0 || a.x >= nx as f32 || a.y >= ny as f32 || a.z >= nz as f32 {
+        if b.x < 0.0
+            || b.y < 0.0
+            || b.z < 0.0
+            || a.x >= nx as f32
+            || a.y >= ny as f32
+            || a.z >= nz as f32
+        {
             continue;
         }
-        let (x0, y0, z0) = (a.x.max(0.0) as usize, a.y.max(0.0) as usize, a.z.max(0.0) as usize);
+        let (x0, y0, z0) = (
+            a.x.max(0.0) as usize,
+            a.y.max(0.0) as usize,
+            a.z.max(0.0) as usize,
+        );
         let (x1, y1, z1) = (
             (b.x as usize).min(nx - 1),
             (b.y as usize).min(ny - 1),
@@ -207,10 +226,20 @@ pub fn fill(g: Gathered) -> OccGrid {
             let thi = p0.max(p1).max(p2);
             let a = ((tlo - lo) / v).floor();
             let b = ((thi - lo) / v).floor();
-            if b.x < 0.0 || b.y < 0.0 || b.z < 0.0 || a.x >= nx as f32 || a.y >= ny as f32 || a.z >= nz as f32 {
+            if b.x < 0.0
+                || b.y < 0.0
+                || b.z < 0.0
+                || a.x >= nx as f32
+                || a.y >= ny as f32
+                || a.z >= nz as f32
+            {
                 continue;
             }
-            let (x0, y0, z0) = (a.x.max(0.0) as usize, a.y.max(0.0) as usize, a.z.max(0.0) as usize);
+            let (x0, y0, z0) = (
+                a.x.max(0.0) as usize,
+                a.y.max(0.0) as usize,
+                a.z.max(0.0) as usize,
+            );
             let (x1, y1, z1) = (
                 (b.x as usize).min(nx - 1),
                 (b.y as usize).min(ny - 1),
@@ -230,7 +259,8 @@ pub fn fill(g: Gathered) -> OccGrid {
                         if acc[k] >= 255 {
                             continue;
                         }
-                        let c = lo + (Vec3::new(x as f32, y as f32, z as f32) + Vec3::splat(0.5)) * v;
+                        let c =
+                            lo + (Vec3::new(x as f32, y as f32, z as f32) + Vec3::splat(0.5)) * v;
                         if tri_overlaps_aabb(p0 - c, p1 - c, p2 - c, e0, e1, e2, nrm, half_v) {
                             acc[k] = acc[k].max(224);
                         }
@@ -299,7 +329,12 @@ mod tests {
     use super::*;
 
     fn grid_with(solid: Solid, voxel: f32) -> OccGrid {
-        fill(Gathered { origin: [0, 0, 0], voxel, solids: vec![solid], meshes: Vec::new() })
+        fill(Gathered {
+            origin: [0, 0, 0],
+            voxel,
+            solids: vec![solid],
+            meshes: Vec::new(),
+        })
     }
 
     #[test]
@@ -307,10 +342,26 @@ mod tests {
         // Two vertical wall quads at x = 8 and x = 24 (voxel x = 2 and x = 6, voxel size = 4),
         // leaving the interior x = 12..20 (voxel x = 3, 4, 5) completely empty!
         let tris = std::sync::Arc::new(vec![
-            [Vec3::new(-0.5, -0.5, -0.5), Vec3::new(-0.5, 0.5, -0.5), Vec3::new(-0.5, 0.5, 0.5)],
-            [Vec3::new(-0.5, -0.5, -0.5), Vec3::new(-0.5, 0.5, 0.5), Vec3::new(-0.5, -0.5, 0.5)],
-            [Vec3::new(0.5, -0.5, -0.5), Vec3::new(0.5, 0.5, 0.5), Vec3::new(0.5, 0.5, -0.5)],
-            [Vec3::new(0.5, -0.5, -0.5), Vec3::new(0.5, -0.5, 0.5), Vec3::new(0.5, 0.5, 0.5)],
+            [
+                Vec3::new(-0.5, -0.5, -0.5),
+                Vec3::new(-0.5, 0.5, -0.5),
+                Vec3::new(-0.5, 0.5, 0.5),
+            ],
+            [
+                Vec3::new(-0.5, -0.5, -0.5),
+                Vec3::new(-0.5, 0.5, 0.5),
+                Vec3::new(-0.5, -0.5, 0.5),
+            ],
+            [
+                Vec3::new(0.5, -0.5, -0.5),
+                Vec3::new(0.5, 0.5, 0.5),
+                Vec3::new(0.5, 0.5, -0.5),
+            ],
+            [
+                Vec3::new(0.5, -0.5, -0.5),
+                Vec3::new(0.5, -0.5, 0.5),
+                Vec3::new(0.5, 0.5, 0.5),
+            ],
         ]);
         let g = fill(Gathered {
             origin: [0, 0, 0],
@@ -325,7 +376,11 @@ mod tests {
         });
         assert!(at(&g, 2, 5, 5) > 0, "left wall voxel should occlude");
         assert!(at(&g, 6, 5, 5) > 0, "right wall voxel should occlude");
-        assert_eq!(at(&g, 4, 5, 5), 0, "hollow interior voxel must stay unoccluded");
+        assert_eq!(
+            at(&g, 4, 5, 5),
+            0,
+            "hollow interior voxel must stay unoccluded"
+        );
     }
 
     fn at(g: &OccGrid, x: usize, y: usize, z: usize) -> u8 {
@@ -337,7 +392,12 @@ mod tests {
     fn square_box_fills_its_share() {
         // A 1-stud wall across voxel x 2 (studs 8..12), at studs 8.5..9.5.
         let g = grid_with(
-            Solid { pos: Vec3::new(9.0, 20.0, 20.0), rot: Mat3::IDENTITY, half: Vec3::new(0.5, 8.0, 8.0), fill: 1.0 },
+            Solid {
+                pos: Vec3::new(9.0, 20.0, 20.0),
+                rot: Mat3::IDENTITY,
+                half: Vec3::new(0.5, 8.0, 8.0),
+                fill: 1.0,
+            },
             4.0,
         );
         assert_eq!(at(&g, 2, 5, 5), 64); // a quarter of the voxel
@@ -350,7 +410,12 @@ mod tests {
         // A 0.5-stud wall turned 45° about Y through voxel centres.
         let rot = Mat3::from_rotation_y(std::f32::consts::FRAC_PI_4);
         let g = grid_with(
-            Solid { pos: Vec3::new(42.0, 42.0, 42.0), rot, half: Vec3::new(10.0, 10.0, 0.25), fill: 1.0 },
+            Solid {
+                pos: Vec3::new(42.0, 42.0, 42.0),
+                rot,
+                half: Vec3::new(10.0, 10.0, 0.25),
+                fill: 1.0,
+            },
             4.0,
         );
         let hit = (8..=12).filter(|&x| at(&g, x, 10, 20 - x) > 0).count();

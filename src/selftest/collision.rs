@@ -78,7 +78,8 @@ impl SelfTest {
             return false;
         }
         let y = |ed: &Editor, n: &str| {
-            ed.game.doc
+            ed.game
+                .doc
                 .workspace()
                 .and_then(|ws| ed.game.doc.find_named(ws, n))
                 .and_then(|r| rustudio_render::scene::xform_of(&ed.game.doc, r))

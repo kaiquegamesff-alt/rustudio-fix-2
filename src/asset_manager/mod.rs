@@ -11,14 +11,15 @@
 //!   insertion via `toolbox`, drag-and-drop, place opening, bulk import).
 
 pub mod api;
-mod permissions;
-mod local;
 pub mod glue;
+mod local;
+mod permissions;
 pub mod ui;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustudio_core::time::{Duration, Instant};
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::VecDeque;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -26,7 +27,6 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 #[cfg(target_arch = "wasm32")]
 use std::sync::{Arc, Mutex};
-use rustudio_core::time::{Duration, Instant};
 
 /// The longest the In-Experience list lags edits (`scan_document`).
 const EXPERIENCE_RESCAN: Duration = Duration::from_secs(1);
@@ -182,9 +182,14 @@ pub enum Scope {
     Experience,
     Local,
     /// Inventories > My Inventory (optionally inside a nested folder id).
-    MyInventory { folder: Option<String> },
+    MyInventory {
+        folder: Option<String>,
+    },
     /// Inventories > Group (optionally inside a nested folder id).
-    Group { group_id: u64, folder: Option<String> },
+    Group {
+        group_id: u64,
+        folder: Option<String>,
+    },
     /// Recent > Uploads (recently uploaded & imported assets).
     RecentUploads,
 }
@@ -215,7 +220,10 @@ impl Scope {
     pub fn with_folder(&self, folder: Option<String>) -> Scope {
         match self {
             Scope::MyInventory { .. } => Scope::MyInventory { folder },
-            Scope::Group { group_id, .. } => Scope::Group { group_id: *group_id, folder },
+            Scope::Group { group_id, .. } => Scope::Group {
+                group_id: *group_id,
+                folder,
+            },
             other => other.clone(),
         }
     }
@@ -262,8 +270,16 @@ impl AssetEntry {
     pub fn from_toolbox_asset(a: &Asset, kind: AssetKind, is_creation: bool) -> AssetEntry {
         AssetEntry {
             id: a.id,
-            name: if a.name.is_empty() { format!("Asset {}", a.id) } else { a.name.clone() },
-            kind: if a.type_id != 0 { AssetKind::from_type_id(a.type_id) } else { kind },
+            name: if a.name.is_empty() {
+                format!("Asset {}", a.id)
+            } else {
+                a.name.clone()
+            },
+            kind: if a.type_id != 0 {
+                AssetKind::from_type_id(a.type_id)
+            } else {
+                kind
+            },
             creator_name: a.creator.name.clone(),
             creator_id: a.creator.id,
             creator_verified: a.creator.verified,
@@ -649,7 +665,10 @@ impl Pool {
     }
 
     pub fn http(&self) -> Arc<WebHttp> {
-        self.http.lock().map(|g| g.clone()).unwrap_or_else(|_| Arc::new(WebHttp::anon()))
+        self.http
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| Arc::new(WebHttp::anon()))
     }
 
     pub fn set_ctx(&self, ctx: &egui::Context) {
@@ -685,8 +704,15 @@ impl Pool {
 /// Modal state for creating or renaming a folder.
 #[derive(Debug, Clone)]
 pub enum FolderDialog {
-    Create { root: String, parent: Option<String>, name: String },
-    Rename { folder_id: String, name: String },
+    Create {
+        root: String,
+        parent: Option<String>,
+        name: String,
+    },
+    Rename {
+        folder_id: String,
+        name: String,
+    },
 }
 
 /// Modal state for creating a new sub-place or renaming an existing place.
@@ -713,9 +739,15 @@ pub enum PlaceDialog {
 /// Actions queued by the UI and executed by `glue.rs` against `Editor`.
 #[derive(Debug, Clone)]
 pub enum Action {
-    Insert { entry: AssetEntry, into_selection: bool },
+    Insert {
+        entry: AssetEntry,
+        into_selection: bool,
+    },
     OpenPlace(u64),
-    PlaceRenamed { place_id: u64, name: String },
+    PlaceRenamed {
+        place_id: u64,
+        name: String,
+    },
     SelectInstances(Vec<Ref>),
     CopyText(String, String),
     ReviewPermissions,
@@ -725,7 +757,11 @@ pub enum Action {
     PreviewAudio(u64),
     StopAudio,
     OpenUrl(String),
-    ImportLocalModel { index: usize, path: PathBuf, bytes: Option<Vec<u8>> },
+    ImportLocalModel {
+        index: usize,
+        path: PathBuf,
+        bytes: Option<Vec<u8>>,
+    },
 }
 
 pub struct AssetManager {
@@ -810,7 +846,11 @@ impl ImportModal {
                 item.missing_companions.clear();
                 continue;
             }
-            let base_dir = if item.bytes.is_some() { None } else { item.path.parent() };
+            let base_dir = if item.bytes.is_some() {
+                None
+            } else {
+                item.path.parent()
+            };
             #[cfg(not(target_arch = "wasm32"))]
             let owned;
             #[cfg(not(target_arch = "wasm32"))]
@@ -913,7 +953,11 @@ impl AssetManager {
             id,
             name,
             kind,
-            creator_name: if group_id.is_some() { String::new() } else { self.user_name.clone() },
+            creator_name: if group_id.is_some() {
+                String::new()
+            } else {
+                self.user_name.clone()
+            },
             creator_id: group_id.unwrap_or(self.user_id),
             creator_verified: false,
             created: now_iso(),
@@ -1035,10 +1079,13 @@ impl AssetManager {
         }
         self.groups_loading = true;
         #[cfg(not(target_arch = "wasm32"))]
-        self.pool.spawn(|h| Some(Msg::Groups(crate::toolbox::api::fetch_groups(h))));
+        self.pool
+            .spawn(|h| Some(Msg::Groups(crate::toolbox::api::fetch_groups(h))));
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(|h| async move {
-            Some(Msg::Groups(crate::toolbox::api::fetch_groups_async(&h).await))
+            Some(Msg::Groups(
+                crate::toolbox::api::fetch_groups_async(&h).await,
+            ))
         });
     }
 
@@ -1046,7 +1093,10 @@ impl AssetManager {
         if universe_id == 0 || !self.signed_in {
             return;
         }
-        if !force && self.places.universe_id == universe_id && (self.places.loaded || self.places.loading) {
+        if !force
+            && self.places.universe_id == universe_id
+            && (self.places.loaded || self.places.loading)
+        {
             return;
         }
         self.places.universe_id = universe_id;
@@ -1060,12 +1110,18 @@ impl AssetManager {
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.spawn(move |_| {
             let res = api::fetch_places(&sess, universe_id, known_root);
-            Some(Msg::Places { universe_id, result: res })
+            Some(Msg::Places {
+                universe_id,
+                result: res,
+            })
         });
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |_| async move {
             let res = api::fetch_places_async(&sess, universe_id, known_root).await;
-            Some(Msg::Places { universe_id, result: res })
+            Some(Msg::Places {
+                universe_id,
+                result: res,
+            })
         });
     }
 
@@ -1083,7 +1139,12 @@ impl AssetManager {
         });
     }
 
-    pub fn open_rename_place_dialog(&mut self, universe_id: u64, place_id: u64, current_name: String) {
+    pub fn open_rename_place_dialog(
+        &mut self,
+        universe_id: u64,
+        place_id: u64,
+        current_name: String,
+    ) {
         if universe_id == 0 || place_id == 0 || !self.signed_in {
             return;
         }
@@ -1100,14 +1161,20 @@ impl AssetManager {
     pub fn submit_create_place(&mut self, universe_id: u64, name: String, open_after: bool) {
         let name = name.trim().to_string();
         if name.is_empty() {
-            if let Some(PlaceDialog::Create { error, submitting, .. }) = &mut self.place_dialog {
+            if let Some(PlaceDialog::Create {
+                error, submitting, ..
+            }) = &mut self.place_dialog
+            {
                 *submitting = false;
                 *error = Some("Enter a name for the place.".into());
             }
             return;
         }
         let Some(sess) = self.session.as_ref().map(|s| s.downloader()) else {
-            if let Some(PlaceDialog::Create { error, submitting, .. }) = &mut self.place_dialog {
+            if let Some(PlaceDialog::Create {
+                error, submitting, ..
+            }) = &mut self.place_dialog
+            {
                 *submitting = false;
                 *error = Some("Sign in to your Roblox account to create a sub-place.".into());
             }
@@ -1117,26 +1184,42 @@ impl AssetManager {
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.spawn(move |_| {
             let result = api::create_place(&sess, universe_id, &req_name);
-            Some(Msg::PlaceCreated { universe_id, name, open_after, result })
+            Some(Msg::PlaceCreated {
+                universe_id,
+                name,
+                open_after,
+                result,
+            })
         });
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |_| async move {
             let result = api::create_place_async(&sess, universe_id, &req_name).await;
-            Some(Msg::PlaceCreated { universe_id, name, open_after, result })
+            Some(Msg::PlaceCreated {
+                universe_id,
+                name,
+                open_after,
+                result,
+            })
         });
     }
 
     pub fn submit_rename_place(&mut self, universe_id: u64, place_id: u64, name: String) {
         let name = name.trim().to_string();
         if name.is_empty() {
-            if let Some(PlaceDialog::Rename { error, submitting, .. }) = &mut self.place_dialog {
+            if let Some(PlaceDialog::Rename {
+                error, submitting, ..
+            }) = &mut self.place_dialog
+            {
                 *submitting = false;
                 *error = Some("Enter a name for the place.".into());
             }
             return;
         }
         let Some(sess) = self.session.as_ref().map(|s| s.downloader()) else {
-            if let Some(PlaceDialog::Rename { error, submitting, .. }) = &mut self.place_dialog {
+            if let Some(PlaceDialog::Rename {
+                error, submitting, ..
+            }) = &mut self.place_dialog
+            {
                 *submitting = false;
                 *error = Some("Sign in to your Roblox account to rename a place.".into());
             }
@@ -1146,12 +1229,22 @@ impl AssetManager {
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.spawn(move |_| {
             let result = api::rename_place(&sess, place_id, &req_name);
-            Some(Msg::PlaceRenamed { universe_id, place_id, name, result })
+            Some(Msg::PlaceRenamed {
+                universe_id,
+                place_id,
+                name,
+                result,
+            })
         });
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |_| async move {
             let result = api::rename_place_async(&sess, place_id, &req_name).await;
-            Some(Msg::PlaceRenamed { universe_id, place_id, name, result })
+            Some(Msg::PlaceRenamed {
+                universe_id,
+                place_id,
+                name,
+                result,
+            })
         });
     }
 
@@ -1174,7 +1267,8 @@ impl AssetManager {
         let cancel = self.cancel.clone();
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.spawn(move |h| {
-            let (items, cursors, err) = api::fetch_inventory_first_page(h, group_id, &|| cancel.load(Ordering::Relaxed));
+            let (items, cursors, err) =
+                api::fetch_inventory_first_page(h, group_id, &|| cancel.load(Ordering::Relaxed));
             Some(Msg::InventoryBatch {
                 root: root_owned,
                 append: false,
@@ -1185,7 +1279,8 @@ impl AssetManager {
         });
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |h| async move {
-            let (items, cursors, err) = api::fetch_inventory_first_page_async(&h, group_id, &cancel).await;
+            let (items, cursors, err) =
+                api::fetch_inventory_first_page_async(&h, group_id, &cancel).await;
             Some(Msg::InventoryBatch {
                 root: root_owned,
                 append: false,
@@ -1200,7 +1295,9 @@ impl AssetManager {
         if !self.signed_in {
             return;
         }
-        let Some(cache) = self.inventories.get_mut(root) else { return };
+        let Some(cache) = self.inventories.get_mut(root) else {
+            return;
+        };
         if cache.loading || !cache.has_more {
             return;
         }
@@ -1211,7 +1308,9 @@ impl AssetManager {
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.spawn(move |h| {
             let (items, next_cursors, err) =
-                api::fetch_inventory_next_page(h, group_id, &cursors, &|| cancel.load(Ordering::Relaxed));
+                api::fetch_inventory_next_page(h, group_id, &cursors, &|| {
+                    cancel.load(Ordering::Relaxed)
+                });
             Some(Msg::InventoryBatch {
                 root: root_owned,
                 append: true,
@@ -1235,7 +1334,11 @@ impl AssetManager {
     }
 
     pub fn lookup_asset_id(&mut self, id: u64) {
-        if id == 0 || !self.signed_in || self.lookup_cache.contains_key(&id) || !self.lookup_inflight.insert(id) {
+        if id == 0
+            || !self.signed_in
+            || self.lookup_cache.contains_key(&id)
+            || !self.lookup_inflight.insert(id)
+        {
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -1259,7 +1362,10 @@ impl AssetManager {
                     self.groups_loading = false;
                     self.groups = Some(res);
                 }
-                Msg::Places { universe_id, result } => {
+                Msg::Places {
+                    universe_id,
+                    result,
+                } => {
                     if self.places.universe_id == universe_id {
                         self.places.loading = false;
                         self.places.loaded = true;
@@ -1277,7 +1383,8 @@ impl AssetManager {
                                 self.places.places = list
                                     .iter()
                                     .map(|p| {
-                                        let is_start = root_id.map_or(list.len() == 1, |root| p.id == root);
+                                        let is_start =
+                                            root_id.map_or(list.len() == 1, |root| p.id == root);
                                         AssetEntry::from_place(p, is_start)
                                     })
                                     .collect();
@@ -1288,62 +1395,96 @@ impl AssetManager {
                         }
                     }
                 }
-                Msg::PlaceCreated { universe_id, name, open_after, result } => {
-                    match result {
-                        Ok(place_id) => {
-                            self.place_dialog = None;
-                            if self.places.universe_id == universe_id {
-                                let is_start = self.places.root_place_id == Some(place_id)
-                                    || (self.places.root_place_id.is_none() && self.places.places.is_empty());
-                                if !self.places.places.iter().any(|p| p.id == place_id) {
-                                    self.places.places.push(AssetEntry::from_place(
-                                        &CloudPlace { id: place_id, universe_id, name: name.clone() },
-                                        is_start,
-                                    ));
-                                }
-                                self.selected = vec![place_id];
-                                self.anchor = Some(place_id);
+                Msg::PlaceCreated {
+                    universe_id,
+                    name,
+                    open_after,
+                    result,
+                } => match result {
+                    Ok(place_id) => {
+                        self.place_dialog = None;
+                        if self.places.universe_id == universe_id {
+                            let is_start = self.places.root_place_id == Some(place_id)
+                                || (self.places.root_place_id.is_none()
+                                    && self.places.places.is_empty());
+                            if !self.places.places.iter().any(|p| p.id == place_id) {
+                                self.places.places.push(AssetEntry::from_place(
+                                    &CloudPlace {
+                                        id: place_id,
+                                        universe_id,
+                                        name: name.clone(),
+                                    },
+                                    is_start,
+                                ));
                             }
+                            self.selected = vec![place_id];
+                            self.anchor = Some(place_id);
+                        }
+                        self.ensure_places(universe_id, true);
+                        self.log.push((
+                            false,
+                            format!("Created sub-place \"{name}\" (Place ID {place_id})"),
+                        ));
+                        if open_after {
+                            self.actions.push(Action::OpenPlace(place_id));
+                        }
+                    }
+                    Err(err) => {
+                        if let Some(PlaceDialog::Create {
+                            submitting, error, ..
+                        }) = &mut self.place_dialog
+                        {
+                            *submitting = false;
+                            *error = Some(err.clone());
+                        }
+                        if err.contains("was created in experience") {
                             self.ensure_places(universe_id, true);
-                            self.log.push((false, format!("Created sub-place \"{name}\" (Place ID {place_id})")));
-                            if open_after {
-                                self.actions.push(Action::OpenPlace(place_id));
-                            }
                         }
-                        Err(err) => {
-                            if let Some(PlaceDialog::Create { submitting, error, .. }) = &mut self.place_dialog {
-                                *submitting = false;
-                                *error = Some(err.clone());
-                            }
-                            if err.contains("was created in experience") {
-                                self.ensure_places(universe_id, true);
-                            }
-                            self.log.push((true, format!("Failed to create place \"{name}\": {err}")));
-                        }
+                        self.log
+                            .push((true, format!("Failed to create place \"{name}\": {err}")));
                     }
-                }
-                Msg::PlaceRenamed { universe_id, place_id, name, result } => {
-                    match result {
-                        Ok(()) => {
-                            self.place_dialog = None;
-                            if self.places.universe_id == universe_id {
-                                if let Some(entry) = self.places.places.iter_mut().find(|p| p.id == place_id) {
-                                    entry.name = name.clone();
-                                }
+                },
+                Msg::PlaceRenamed {
+                    universe_id,
+                    place_id,
+                    name,
+                    result,
+                } => match result {
+                    Ok(()) => {
+                        self.place_dialog = None;
+                        if self.places.universe_id == universe_id {
+                            if let Some(entry) =
+                                self.places.places.iter_mut().find(|p| p.id == place_id)
+                            {
+                                entry.name = name.clone();
                             }
-                            self.actions.push(Action::PlaceRenamed { place_id, name: name.clone() });
-                            self.log.push((false, format!("Renamed place {place_id} to \"{name}\"")));
                         }
-                        Err(err) => {
-                            if let Some(PlaceDialog::Rename { submitting, error, .. }) = &mut self.place_dialog {
-                                *submitting = false;
-                                *error = Some(err.clone());
-                            }
-                            self.log.push((true, format!("Failed to rename place {place_id}: {err}")));
-                        }
+                        self.actions.push(Action::PlaceRenamed {
+                            place_id,
+                            name: name.clone(),
+                        });
+                        self.log
+                            .push((false, format!("Renamed place {place_id} to \"{name}\"")));
                     }
-                }
-                Msg::InventoryBatch { root, append, items, cursors, error } => {
+                    Err(err) => {
+                        if let Some(PlaceDialog::Rename {
+                            submitting, error, ..
+                        }) = &mut self.place_dialog
+                        {
+                            *submitting = false;
+                            *error = Some(err.clone());
+                        }
+                        self.log
+                            .push((true, format!("Failed to rename place {place_id}: {err}")));
+                    }
+                },
+                Msg::InventoryBatch {
+                    root,
+                    append,
+                    items,
+                    cursors,
+                    error,
+                } => {
                     let cache = self.inventories.entry(root).or_default();
                     cache.loading = false;
                     cache.loaded = true;
@@ -1367,7 +1508,9 @@ impl AssetManager {
                     }
                 }
                 Msg::LocalThumbnail(key, texture) => {
-                    if let Some(slot) = self.local.thumbnails.get_mut(&key) { *slot = texture; }
+                    if let Some(slot) = self.local.thumbnails.get_mut(&key) {
+                        *slot = texture;
+                    }
                 }
                 Msg::UploadFinished { index, result } => {
                     let mut finished_entry: Option<(AssetEntry, Option<String>)> = None;
@@ -1392,18 +1535,26 @@ impl AssetManager {
                                         raw: None,
                                     };
                                     finished_entry = Some((entry, modal.target_folder.clone()));
-                                    self.log.push((false, format!("Uploaded \"{}\" (rbxassetid://{new_id})", item.display_name)));
+                                    self.log.push((
+                                        false,
+                                        format!(
+                                            "Uploaded \"{}\" (rbxassetid://{new_id})",
+                                            item.display_name
+                                        ),
+                                    ));
                                 }
                                 Err(e) => {
                                     item.status = ImportStatus::Failed(e.clone());
-                                    self.log.push((true, format!("Upload failed for \"{}\": {e}", item.display_name)));
+                                    self.log.push((
+                                        true,
+                                        format!("Upload failed for \"{}\": {e}", item.display_name),
+                                    ));
                                 }
                             }
                         }
-                        let any_pending = modal
-                            .items
-                            .iter()
-                            .any(|i| matches!(i.status, ImportStatus::Pending | ImportStatus::Uploading));
+                        let any_pending = modal.items.iter().any(|i| {
+                            matches!(i.status, ImportStatus::Pending | ImportStatus::Uploading)
+                        });
                         if !any_pending {
                             modal.uploading = false;
                         }
@@ -1435,7 +1586,11 @@ impl AssetManager {
 
     pub fn create_folder(&mut self, root: String, parent: Option<String>, name: String) -> String {
         let name = name.trim().to_string();
-        let name = if name.is_empty() { "New Folder".into() } else { name };
+        let name = if name.is_empty() {
+            "New Folder".into()
+        } else {
+            name
+        };
         let id = format!("f_{}", self.persist.next_folder_seq);
         self.persist.next_folder_seq += 1;
         self.persist.folders.push(Folder {
@@ -1484,7 +1639,12 @@ impl AssetManager {
             .find(|f| f.id == folder_id)
             .and_then(|f| f.parent.clone());
         self.persist.folders.retain(|f| !to_remove.contains(&f.id));
-        if self.persist.scope.folder_id().is_some_and(|cur| to_remove.contains(cur)) {
+        if self
+            .persist
+            .scope
+            .folder_id()
+            .is_some_and(|cur| to_remove.contains(cur))
+        {
             self.persist.scope = self.persist.scope.with_folder(parent_of_target);
         }
         self.mark_dirty();
@@ -1550,7 +1710,11 @@ impl AssetManager {
         }
         // (a walk of every instance: a big place in Play would pay it each frame)
         let forced = self.experience_rev == u64::MAX || self.experience_root != root;
-        if !forced && self.experience_scanned.is_some_and(|t| t.elapsed() < EXPERIENCE_RESCAN) {
+        if !forced
+            && self
+                .experience_scanned
+                .is_some_and(|t| t.elapsed() < EXPERIENCE_RESCAN)
+        {
             return;
         }
         self.experience_rev = rev;
@@ -1567,18 +1731,29 @@ impl AssetManager {
             Scope::Local => return Vec::new(),
             Scope::RecentUploads => self.persist.recent_uploads.clone(),
             Scope::MyInventory { folder } => {
-                let items = self.inventories.get("user").map(|c| c.items.as_slice()).unwrap_or(&[]);
+                let items = self
+                    .inventories
+                    .get("user")
+                    .map(|c| c.items.as_slice())
+                    .unwrap_or(&[]);
                 filter_by_folder(items, folder.as_deref(), &self.persist.folders)
             }
             Scope::Group { group_id, folder } => {
                 let key = format!("group:{group_id}");
-                let items = self.inventories.get(&key).map(|c| c.items.as_slice()).unwrap_or(&[]);
+                let items = self
+                    .inventories
+                    .get(&key)
+                    .map(|c| c.items.as_slice())
+                    .unwrap_or(&[]);
                 filter_by_folder(items, folder.as_deref(), &self.persist.folders)
             }
         };
 
         // Ownership filter (applicable to Inventory scopes).
-        if matches!(self.persist.scope, Scope::MyInventory { .. } | Scope::Group { .. }) {
+        if matches!(
+            self.persist.scope,
+            Scope::MyInventory { .. } | Scope::Group { .. }
+        ) {
             match self.persist.ownership {
                 OwnershipFilter::All => {}
                 OwnershipFilter::Creations => list.retain(|a| a.is_creation),
@@ -1613,10 +1788,21 @@ impl AssetManager {
         list.sort_by(|a, b| {
             let ord = match by {
                 SortBy::Name => natural_cmp(&a.name, &b.name),
-                SortBy::Modified => a.updated.cmp(&b.updated).then_with(|| natural_cmp(&a.name, &b.name)),
-                SortBy::Created => a.created.cmp(&b.created).then_with(|| natural_cmp(&a.name, &b.name)),
-                SortBy::AssetType => a.kind.label().cmp(b.kind.label()).then_with(|| natural_cmp(&a.name, &b.name)),
-                SortBy::Creator => natural_cmp(&a.creator_name, &b.creator_name).then_with(|| natural_cmp(&a.name, &b.name)),
+                SortBy::Modified => a
+                    .updated
+                    .cmp(&b.updated)
+                    .then_with(|| natural_cmp(&a.name, &b.name)),
+                SortBy::Created => a
+                    .created
+                    .cmp(&b.created)
+                    .then_with(|| natural_cmp(&a.name, &b.name)),
+                SortBy::AssetType => a
+                    .kind
+                    .label()
+                    .cmp(b.kind.label())
+                    .then_with(|| natural_cmp(&a.name, &b.name)),
+                SortBy::Creator => natural_cmp(&a.creator_name, &b.creator_name)
+                    .then_with(|| natural_cmp(&a.name, &b.name)),
                 SortBy::Id => a.id.cmp(&b.id),
                 SortBy::Uses => a.usages.len().cmp(&b.usages.len()),
             };
@@ -1661,7 +1847,11 @@ impl AssetManager {
     }
 }
 
-fn filter_by_folder(items: &[AssetEntry], folder_id: Option<&str>, folders: &[Folder]) -> Vec<AssetEntry> {
+fn filter_by_folder(
+    items: &[AssetEntry],
+    folder_id: Option<&str>,
+    folders: &[Folder],
+) -> Vec<AssetEntry> {
     let Some(fid) = folder_id else {
         return items.to_vec();
     };
@@ -1669,7 +1859,11 @@ fn filter_by_folder(items: &[AssetEntry], folder_id: Option<&str>, folders: &[Fo
         return Vec::new();
     };
     let set: HashSet<u64> = folder.asset_ids.iter().copied().collect();
-    items.iter().filter(|a| set.contains(&a.id)).cloned().collect()
+    items
+        .iter()
+        .filter(|a| set.contains(&a.id))
+        .cloned()
+        .collect()
 }
 
 /// Parses a bare numeric asset ID or `rbxassetid://<id>` or Roblox asset URL.
@@ -1710,7 +1904,9 @@ fn matches_query(a: &AssetEntry, raw_query: &str, parsed_id: Option<u64>) -> boo
     let q = raw_query.to_ascii_lowercase();
     for token in q.split_whitespace() {
         if let Some(t) = token.strip_prefix("type:") {
-            if !a.kind.label().to_ascii_lowercase().contains(t) && !a.kind.plural().to_ascii_lowercase().contains(t) {
+            if !a.kind.label().to_ascii_lowercase().contains(t)
+                && !a.kind.plural().to_ascii_lowercase().contains(t)
+            {
                 return false;
             }
         } else if let Some(c) = token.strip_prefix("creator:") {
@@ -1743,14 +1939,18 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
                 let mut na: u128 = 0;
                 let mut la = 0usize;
                 while let Some(c) = ia.peek().copied().filter(|c| c.is_ascii_digit()) {
-                    na = na.saturating_mul(10).saturating_add((c as u8 - b'0') as u128);
+                    na = na
+                        .saturating_mul(10)
+                        .saturating_add((c as u8 - b'0') as u128);
                     la += 1;
                     ia.next();
                 }
                 let mut nb: u128 = 0;
                 let mut lb = 0usize;
                 while let Some(c) = ib.peek().copied().filter(|c| c.is_ascii_digit()) {
-                    nb = nb.saturating_mul(10).saturating_add((c as u8 - b'0') as u128);
+                    nb = nb
+                        .saturating_mul(10)
+                        .saturating_add((c as u8 - b'0') as u128);
                     lb += 1;
                     ib.next();
                 }
@@ -1781,20 +1981,26 @@ pub fn scan_dom_assets(doc: &Document) -> Vec<AssetEntry> {
     let mut map: BTreeMap<u64, Acc> = BTreeMap::new();
     let mut stack = vec![doc.dom.root_ref()];
     while let Some(r) = stack.pop() {
-        let Some(inst) = doc.dom.get_by_ref(r) else { continue };
+        let Some(inst) = doc.dom.get_by_ref(r) else {
+            continue;
+        };
         let class = inst.class.as_str();
         for (prop, val) in &inst.properties {
             let pname = prop.as_str();
             let raw_str: Option<&str> = match val {
                 Variant::Content(c) => c.as_uri(),
                 Variant::ContentId(c) => Some(c.as_str()),
-                Variant::String(s) if pname.ends_with("Id") || pname.contains("Texture") || pname == "Image" => {
+                Variant::String(s)
+                    if pname.ends_with("Id") || pname.contains("Texture") || pname == "Image" =>
+                {
                     Some(s.as_str())
                 }
                 _ => None,
             };
             let Some(s) = raw_str else { continue };
-            let Some(id) = parse_asset_id(s) else { continue };
+            let Some(id) = parse_asset_id(s) else {
+                continue;
+            };
             let kind = infer_dom_asset_kind(class, pname);
             let entry = map.entry(id).or_insert_with(|| Acc {
                 kind,
@@ -1819,7 +2025,10 @@ pub fn scan_dom_assets(doc: &Document) -> Vec<AssetEntry> {
             creator_verified: false,
             created: String::new(),
             updated: String::new(),
-            description: format!("Referenced by {} instance(s) in this place.", acc.usages.len()),
+            description: format!(
+                "Referenced by {} instance(s) in this place.",
+                acc.usages.len()
+            ),
             is_start_place: false,
             usages: acc.usages,
             is_creation: false,
@@ -1835,9 +2044,15 @@ fn infer_dom_asset_kind(class: &str, prop: &str) -> AssetKind {
         ("VideoFrame", _) | (_, "Video") => AssetKind::Video,
         ("PackageLink", _) | (_, "PackageId") => AssetKind::Package,
         (_, "MeshId") => AssetKind::MeshPart,
-        ("Decal" | "Texture" | "ImageLabel" | "ImageButton" | "Sky" | "ParticleEmitter" | "Beam" | "Trail"
-        | "SurfaceAppearance" | "Shirt" | "Pants" | "ShirtGraphic" | "MaterialVariant", _) => AssetKind::Image,
-        (_, p) if p.contains("Texture") || p.contains("Image") || p.ends_with("Map") => AssetKind::Image,
+        (
+            "Decal" | "Texture" | "ImageLabel" | "ImageButton" | "Sky" | "ParticleEmitter" | "Beam"
+            | "Trail" | "SurfaceAppearance" | "Shirt" | "Pants" | "ShirtGraphic"
+            | "MaterialVariant",
+            _,
+        ) => AssetKind::Image,
+        (_, p) if p.contains("Texture") || p.contains("Image") || p.ends_with("Map") => {
+            AssetKind::Image
+        }
         _ => AssetKind::Model,
     }
 }
@@ -1848,12 +2063,18 @@ fn now_iso() -> String {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn persist_path() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("rustudio").join("asset_manager.json"))
+    Some(
+        dirs::config_dir()?
+            .join("rustudio")
+            .join("asset_manager.json"),
+    )
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn load_persist() -> Persist {
-    let Some(p) = persist_path() else { return Persist::default() };
+    let Some(p) = persist_path() else {
+        return Persist::default();
+    };
     std::fs::read_to_string(p)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -1893,15 +2114,24 @@ mod tests {
     fn natural_sorting_orders_numbers_properly() {
         let mut names = vec!["Part 11", "Part 2", "Part 1", "part 10", "Asset"];
         names.sort_by(|a, b| natural_cmp(a, b));
-        assert_eq!(names, vec!["Asset", "Part 1", "Part 2", "part 10", "Part 11"]);
+        assert_eq!(
+            names,
+            vec!["Asset", "Part 1", "Part 2", "part 10", "Part 11"]
+        );
     }
 
     #[test]
     fn parse_asset_ids_handles_uris_and_numbers() {
         assert_eq!(parse_asset_id("123456"), Some(123456));
         assert_eq!(parse_asset_id("rbxassetid://987654321"), Some(987654321));
-        assert_eq!(parse_asset_id("http://www.roblox.com/asset/?id=42"), Some(42));
-        assert_eq!(parse_asset_id("https://create.roblox.com/store/asset/555123/My-Model"), Some(555123));
+        assert_eq!(
+            parse_asset_id("http://www.roblox.com/asset/?id=42"),
+            Some(42)
+        );
+        assert_eq!(
+            parse_asset_id("https://create.roblox.com/store/asset/555123/My-Model"),
+            Some(555123)
+        );
         assert_eq!(parse_asset_id("not-an-id"), None);
         assert_eq!(parse_asset_id("0"), None);
     }
@@ -1914,12 +2144,41 @@ mod tests {
         let child_id = am.create_folder("user".into(), Some(root_id.clone()), "Trees".into());
         am.add_asset_to_folder(100, &child_id);
         am.add_asset_to_folder(100, &child_id);
-        assert_eq!(am.persist.folders.iter().find(|f| f.id == child_id).unwrap().asset_ids, vec![100]);
-        assert_eq!(am.folder_breadcrumbs(&child_id), vec![(root_id.clone(), "Props".into()), (child_id.clone(), "Trees".into())]);
+        assert_eq!(
+            am.persist
+                .folders
+                .iter()
+                .find(|f| f.id == child_id)
+                .unwrap()
+                .asset_ids,
+            vec![100]
+        );
+        assert_eq!(
+            am.folder_breadcrumbs(&child_id),
+            vec![
+                (root_id.clone(), "Props".into()),
+                (child_id.clone(), "Trees".into())
+            ]
+        );
         am.rename_folder(&child_id, "Pine Trees".into());
-        assert_eq!(am.persist.folders.iter().find(|f| f.id == child_id).unwrap().name, "Pine Trees");
+        assert_eq!(
+            am.persist
+                .folders
+                .iter()
+                .find(|f| f.id == child_id)
+                .unwrap()
+                .name,
+            "Pine Trees"
+        );
         am.remove_asset_from_folder(100, &child_id);
-        assert!(am.persist.folders.iter().find(|f| f.id == child_id).unwrap().asset_ids.is_empty());
+        assert!(am
+            .persist
+            .folders
+            .iter()
+            .find(|f| f.id == child_id)
+            .unwrap()
+            .asset_ids
+            .is_empty());
         am.delete_folder(&root_id);
         assert!(am.persist.folders.is_empty());
     }
@@ -1951,7 +2210,8 @@ mod tests {
 
         assert!(api::classify_import_bytes("notes.txt", vec![1, 2]).is_none());
 
-        let gltf_json = br#"{"asset":{"version":"2.0"},"buffers":[{"uri":"scene.bin","byteLength":4}]}"#;
+        let gltf_json =
+            br#"{"asset":{"version":"2.0"},"buffers":[{"uri":"scene.bin","byteLength":4}]}"#;
         let gltf_item = api::classify_import_bytes("scene.gltf", gltf_json.to_vec()).unwrap();
         let mut modal = ImportModal {
             items: vec![gltf_item],
@@ -1961,8 +2221,13 @@ mod tests {
             uploading: false,
         };
         modal.refresh_missing_companions();
-        assert_eq!(modal.items[0].missing_companions, vec!["scene.bin".to_string()]);
-        modal.companions.insert("scene.bin".into(), vec![1, 2, 3, 4]);
+        assert_eq!(
+            modal.items[0].missing_companions,
+            vec!["scene.bin".to_string()]
+        );
+        modal
+            .companions
+            .insert("scene.bin".into(), vec![1, 2, 3, 4]);
         modal.refresh_missing_companions();
         assert!(modal.items[0].missing_companions.is_empty());
     }
@@ -1973,7 +2238,11 @@ mod tests {
         am.places.universe_id = 42;
         am.places.root_place_id = Some(100);
         am.places.places = vec![AssetEntry::from_place(
-            &CloudPlace { id: 100, universe_id: 42, name: "Start".into() },
+            &CloudPlace {
+                id: 100,
+                universe_id: 42,
+                name: "Start".into(),
+            },
             true,
         )];
         am.place_dialog = Some(PlaceDialog::Create {
@@ -1994,7 +2263,9 @@ mod tests {
         });
         assert!(am.poll());
         match &am.place_dialog {
-            Some(PlaceDialog::Create { submitting, error, .. }) => {
+            Some(PlaceDialog::Create {
+                submitting, error, ..
+            }) => {
                 assert!(!submitting);
                 assert_eq!(error.as_deref(), Some("HTTP 403"));
             }
@@ -2014,7 +2285,10 @@ mod tests {
         let sub = am.places.places.iter().find(|p| p.id == 200).unwrap();
         assert_eq!(sub.name, "Dungeon");
         assert!(!sub.is_start_place);
-        assert!(am.actions.iter().any(|a| matches!(a, Action::OpenPlace(200))));
+        assert!(am
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::OpenPlace(200))));
 
         // Successful rename updates cached entry and emits PlaceRenamed.
         am.place_dialog = Some(PlaceDialog::Rename {
@@ -2033,8 +2307,13 @@ mod tests {
         });
         assert!(am.poll());
         assert!(am.place_dialog.is_none());
-        assert_eq!(am.places.places.iter().find(|p| p.id == 200).unwrap().name, "Boss Arena");
-        assert!(am.actions.iter().any(|a| matches!(a, Action::PlaceRenamed { place_id: 200, name } if name == "Boss Arena")));
+        assert_eq!(
+            am.places.places.iter().find(|p| p.id == 200).unwrap().name,
+            "Boss Arena"
+        );
+        assert!(am.actions.iter().any(
+            |a| matches!(a, Action::PlaceRenamed { place_id: 200, name } if name == "Boss Arena")
+        ));
     }
 
     #[test]
@@ -2043,9 +2322,21 @@ mod tests {
         am.places.universe_id = 42;
         am.places.root_place_id = None;
         let places = vec![
-            CloudPlace { id: 100, universe_id: 42, name: "Test Level".into() },
-            CloudPlace { id: 200, universe_id: 42, name: "Assets".into() },
-            CloudPlace { id: 300, universe_id: 42, name: "Lobby".into() },
+            CloudPlace {
+                id: 100,
+                universe_id: 42,
+                name: "Test Level".into(),
+            },
+            CloudPlace {
+                id: 200,
+                universe_id: 42,
+                name: "Assets".into(),
+            },
+            CloudPlace {
+                id: 300,
+                universe_id: 42,
+                name: "Lobby".into(),
+            },
         ];
 
         // Unknown root with multiple places: never guess index 0 ("Test Level").
@@ -2063,7 +2354,21 @@ mod tests {
         });
         assert!(am.poll());
         assert_eq!(am.places.root_place_id, Some(300));
-        assert!(!am.places.places.iter().find(|p| p.id == 100).unwrap().is_start_place);
-        assert!(am.places.places.iter().find(|p| p.id == 300).unwrap().is_start_place);
+        assert!(
+            !am.places
+                .places
+                .iter()
+                .find(|p| p.id == 100)
+                .unwrap()
+                .is_start_place
+        );
+        assert!(
+            am.places
+                .places
+                .iter()
+                .find(|p| p.id == 300)
+                .unwrap()
+                .is_start_place
+        );
     }
 }

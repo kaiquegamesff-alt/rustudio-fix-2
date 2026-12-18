@@ -308,7 +308,11 @@ fn euler(deg: DVec3) -> DMat4 {
 /// 3 YXZ, 4 ZXY, 5 ZYX): the order's first axis is applied first.
 pub(crate) fn euler_ordered(deg: DVec3, order: i64) -> DMat4 {
     let r = deg * (std::f64::consts::PI / 180.0);
-    let (x, y, z) = (DMat4::from_rotation_x(r.x), DMat4::from_rotation_y(r.y), DMat4::from_rotation_z(r.z));
+    let (x, y, z) = (
+        DMat4::from_rotation_x(r.x),
+        DMat4::from_rotation_y(r.y),
+        DMat4::from_rotation_z(r.z),
+    );
     match order {
         1 => y * z * x,
         2 => x * z * y,
@@ -325,8 +329,18 @@ pub(crate) fn euler_ordered(deg: DVec3, order: i64) -> DMat4 {
 /// (Studio's animation import, measured: a ZYX order without
 /// RotationActive is read as XYZ; crates/rustudio-core/src/fbx_anim.rs).
 pub(crate) fn local_matrix(p: &HashMap<String, Vec<Prop>>) -> DMat4 {
-    let active = p.get("RotationActive").and_then(|v| v.first()?.as_i64()).unwrap_or(0) != 0;
-    let order = if active { p.get("RotationOrder").and_then(|v| v.first()?.as_i64()).unwrap_or(0) } else { 0 };
+    let active = p
+        .get("RotationActive")
+        .and_then(|v| v.first()?.as_i64())
+        .unwrap_or(0)
+        != 0;
+    let order = if active {
+        p.get("RotationOrder")
+            .and_then(|v| v.first()?.as_i64())
+            .unwrap_or(0)
+    } else {
+        0
+    };
     let t = vec3_prop(p, "Lcl Translation", DVec3::ZERO);
     let r = vec3_prop(p, "Lcl Rotation", DVec3::ZERO);
     let s = vec3_prop(p, "Lcl Scaling", DVec3::ONE);
@@ -835,7 +849,11 @@ mod tests {
         let mut nodes: Option<Vec<ImportNode>> = None;
         for line in spec.lines() {
             let t = line.trim();
-            if let Some(name) = t.strip_suffix("{").and_then(|x| x.split_once(" = { pack")).map(|x| x.0) {
+            if let Some(name) = t
+                .strip_suffix("{")
+                .and_then(|x| x.split_once(" = { pack"))
+                .map(|x| x.0)
+            {
                 model = name.trim().to_string();
                 let p = root.join(format!("tools/guns/out/gun_mesh/fbx/pack_{model}.fbx"));
                 nodes = std::fs::read(&p).ok().map(|b| import(&b).unwrap());
@@ -848,7 +866,11 @@ mod tests {
             if t.split('"').nth(3) == Some("mag") {
                 continue;
             }
-            let vecs: Vec<&str> = t.split("Vector3.new(").skip(1).map(|s| s.split(')').next().unwrap()).collect();
+            let vecs: Vec<&str> = t
+                .split("Vector3.new(")
+                .skip(1)
+                .map(|s| s.split(')').next().unwrap())
+                .collect();
             let (centre, size) = (v3(vecs[0]), v3(vecs[1]));
             let Some(n) = nodes.iter().find(|n| n.name == piece) else {
                 bad.push(format!("{model}/{piece}: missing"));
@@ -863,7 +885,9 @@ mod tests {
             let want_c = Vec3::new(-centre.x, centre.y, -centre.z);
             let (gs, gc) = (hi - lo, (hi + lo) * 0.5);
             if (gs - size).abs().max_element() > 2e-3 || (gc - want_c).abs().max_element() > 2e-3 {
-                bad.push(format!("{model}/{piece}: size {gs} want {size}, centre {gc} want {want_c}"));
+                bad.push(format!(
+                    "{model}/{piece}: size {gs} want {size}, centre {gc} want {want_c}"
+                ));
             }
             checked += 1;
         }

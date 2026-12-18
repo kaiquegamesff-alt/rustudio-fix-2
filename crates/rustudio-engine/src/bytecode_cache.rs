@@ -18,9 +18,21 @@ const MIN_MEMORY: usize = 1024;
 /// (a fighting game's 685 scripts, 7 MB of Luau, compiled again each
 /// launch otherwise): nearly everything the memory cache keeps goes to
 /// disk too (a few MB, one file a script, in the app's cache directory).
-const MIN_DISK: usize = if cfg!(any(target_os = "android", target_os = "ios")) { 4 * 1024 } else { 256 * 1024 };
+const MIN_DISK: usize = if cfg!(any(target_os = "android", target_os = "ios")) {
+    4 * 1024
+} else {
+    256 * 1024
+};
 /// Bytecode held in memory at most (later sources compile as before).
-const MEMORY_CAP: usize = if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) { 128 * 1024 * 1024 } else { 768 * 1024 * 1024 };
+const MEMORY_CAP: usize = if cfg!(any(
+    target_os = "android",
+    target_os = "ios",
+    target_arch = "wasm32"
+)) {
+    128 * 1024 * 1024
+} else {
+    768 * 1024 * 1024
+};
 
 fn memory_cap() -> usize {
     if cfg!(target_os = "ios") && rustudio_core::platform::ios_is_low_ram() {
@@ -33,7 +45,11 @@ fn memory_cap() -> usize {
 /// Luau optimization level: Studio on desktop compiles at `-O1` (no inlining)
 /// so Output stack traces and the Script Profiler preserve every frame; mobile
 /// builds use `-O2` for higher script throughput on ARM CPUs.
-const OPT_LEVEL: u8 = if cfg!(any(target_os = "android", target_os = "ios")) { 2 } else { 1 };
+const OPT_LEVEL: u8 = if cfg!(any(target_os = "android", target_os = "ios")) {
+    2
+} else {
+    1
+};
 
 /// The compiler every script runs through: Studio's options (runtime.rs
 /// Runtime::new explains each).
@@ -47,7 +63,16 @@ pub fn compiler() -> mlua::chunk::Compiler {
         // lvmload.cpp resolveImportSafe), so chains through these, which
         // scripts change, must stay run-time lookups: `_G.Config` set by
         // another script after this one loaded.)
-        .set_mutable_globals(["Game", "Workspace", "_G", "game", "plugin", "script", "shared", "workspace"])
+        .set_mutable_globals([
+            "Game",
+            "Workspace",
+            "_G",
+            "game",
+            "plugin",
+            "script",
+            "shared",
+            "workspace",
+        ])
 }
 
 fn enabled() -> bool {
@@ -84,7 +109,12 @@ struct Memory {
 
 fn memory() -> &'static Mutex<Memory> {
     static M: OnceLock<Mutex<Memory>> = OnceLock::new();
-    M.get_or_init(|| Mutex::new(Memory { map: HashMap::new(), bytes: 0 }))
+    M.get_or_init(|| {
+        Mutex::new(Memory {
+            map: HashMap::new(),
+            bytes: 0,
+        })
+    })
 }
 
 fn dir() -> PathBuf {
@@ -120,7 +150,10 @@ pub fn get(source: &str) -> Option<Arc<Vec<u8>>> {
         None => {
             // A failed compile (or Luau's error bytecode, first byte 0) goes
             // the usual way, for the usual message.
-            let b = compiler().compile(source).ok().filter(|b| b.first().is_some_and(|v| *v != 0))?;
+            let b = compiler()
+                .compile(source)
+                .ok()
+                .filter(|b| b.first().is_some_and(|v| *v != 0))?;
             if let Some(file) = file {
                 let _ = std::fs::create_dir_all(dir());
                 #[cfg(not(target_arch = "wasm32"))]
@@ -162,10 +195,14 @@ pub fn prewarm_doc(doc: &rustudio_core::doc::Document) {
     }
     let mut sources: Vec<String> = Vec::new();
     for inst in doc.dom.descendants() {
-        if !matches!(inst.class.as_str(), "Script" | "LocalScript" | "ModuleScript") {
+        if !matches!(
+            inst.class.as_str(),
+            "Script" | "LocalScript" | "ModuleScript"
+        ) {
             continue;
         }
-        if let Some(rbx_dom_weak::types::Variant::String(src)) = doc.prop(inst.referent(), "Source") {
+        if let Some(rbx_dom_weak::types::Variant::String(src)) = doc.prop(inst.referent(), "Source")
+        {
             if src.len() >= MIN_MEMORY && src.as_bytes()[0] >= 0x09 {
                 sources.push(src.clone());
             }

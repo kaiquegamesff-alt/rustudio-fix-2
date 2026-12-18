@@ -24,9 +24,17 @@ pub(crate) enum ToolExec {
     /// Finished immediately with a tool result (array of content blocks + `is_error`).
     Done { content: Vec<J>, is_error: bool },
     /// Delegates to an async MCP editor operation (`run_luau`, `play`, `stop`, `screenshot`).
-    McpOp { op: Op, timeout_secs: u64, is_screenshot: bool },
+    McpOp {
+        op: Op,
+        timeout_secs: u64,
+        is_screenshot: bool,
+    },
     /// Runs a Roblox web search on the Assistant background worker.
-    BgSearchAsset { query: String, asset_type: String, limit: u32 },
+    BgSearchAsset {
+        query: String,
+        asset_type: String,
+        limit: u32,
+    },
     /// Downloads a Roblox asset on the Assistant background worker, then inserts it on UI thread.
     BgInsertAsset {
         asset_id: u64,
@@ -104,7 +112,11 @@ pub fn byok_tool_definitions(plan_mode: bool, has_roblox_session: bool) -> Vec<T
     // Add Assistant-native helpers that aren't in MCP (multi_edit, planning, ask_questions, Creator Store).
     for extra in tool_definitions(plan_mode) {
         let include = match extra.name.as_str() {
-            "multi_edit" | "update_plan" | "complete_todo_items" | "finalize_plan" | "ask_questions" => true,
+            "multi_edit"
+            | "update_plan"
+            | "complete_todo_items"
+            | "finalize_plan"
+            | "ask_questions" => true,
             "search_asset" | "insert_asset" => has_roblox_session,
             _ => false,
         };
@@ -293,7 +305,8 @@ pub fn tool_definitions(plan_mode: bool) -> Vec<ToolDefinition> {
     if plan_mode {
         tools.push(ToolDefinition {
             name: "finalize_plan".into(),
-            description: "Finalize and present the implementation plan for user review in Plan mode.".into(),
+            description:
+                "Finalize and present the implementation plan for user review in Plan mode.".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -448,10 +461,17 @@ pub fn build_studio_context_reminder(ed: &Editor) -> String {
             })
             .collect();
         let more = ed.game.doc.selection.len().saturating_sub(sel.len());
-        let suffix = if more > 0 { format!(" (+{more} more)") } else { String::new() };
+        let suffix = if more > 0 {
+            format!(" (+{more} more)")
+        } else {
+            String::new()
+        };
         lines.push(format!("- Current Selection: {}{suffix}", sel.join(", ")));
     }
-    format!("<system-reminder>\n{}\n</system-reminder>", lines.join("\n"))
+    format!(
+        "<system-reminder>\n{}\n</system-reminder>",
+        lines.join("\n")
+    )
 }
 
 /// Executes one Assistant tool call against `Editor`.
@@ -567,7 +587,11 @@ fn exec_search_game_tree(doc: &Document, args: &J) -> ToolExec {
     let start_path = str_arg(args, &["path"]).unwrap_or("game");
     let start = match resolve_path(doc, start_path) {
         Ok(r) => r,
-        Err(e) => return ToolExec::err(format!("Could not find instance at path '{start_path}': {e}")),
+        Err(e) => {
+            return ToolExec::err(format!(
+                "Could not find instance at path '{start_path}': {e}"
+            ))
+        }
     };
     let max_depth = args
         .get("max_depth")
@@ -648,7 +672,11 @@ fn exec_search_game_tree(doc: &Document, args: &J) -> ToolExec {
                     .take(6)
                     .map(|(cls, n)| format!("{n} {cls}"))
                     .collect();
-                obj["childSummary"] = json!(format!("{} children ({})", children.len(), summary.join(", ")));
+                obj["childSummary"] = json!(format!(
+                    "{} children ({})",
+                    children.len(),
+                    summary.join(", ")
+                ));
                 obj["unexploredChildCount"] = json!(children.len());
             }
             nodes.push(obj);
@@ -668,7 +696,9 @@ fn exec_search_game_tree(doc: &Document, args: &J) -> ToolExec {
     }
     let mut text = serde_json::to_string_pretty(&nodes).unwrap_or_default();
     if truncated {
-        text.push_str(&format!("\n\nNote: Output limited to {MAX_NODES} nodes (results truncated)."));
+        text.push_str(&format!(
+            "\n\nNote: Output limited to {MAX_NODES} nodes (results truncated)."
+        ));
     }
     ToolExec::ok_text(text)
 }
@@ -700,7 +730,12 @@ fn exec_inspect_instance(ed: &mut Editor, args: &J) -> ToolExec {
                                 }))
                             })
                             .collect();
-                        if let Some(first_text) = r.content.first().and_then(|v| v.get("text")).and_then(|v| v.as_str()) {
+                        if let Some(first_text) = r
+                            .content
+                            .first()
+                            .and_then(|v| v.get("text"))
+                            .and_then(|v| v.as_str())
+                        {
                             if let Ok(mut parsed) = serde_json::from_str::<J>(first_text) {
                                 parsed["children"] = json!({
                                     "childrenCount": inst.children().len(),
@@ -739,10 +774,16 @@ fn exec_script_read(ed: &mut Editor, args: &J) -> ToolExec {
         .unwrap_or(true);
     let mut mcp_args = json!({ "path": clean });
     if !entire {
-        if let Some(s) = args.get("start_line_one_indexed").or_else(|| args.get("start_line")) {
+        if let Some(s) = args
+            .get("start_line_one_indexed")
+            .or_else(|| args.get("start_line"))
+        {
             mcp_args["start_line"] = s.clone();
         }
-        if let Some(e) = args.get("end_line_one_indexed_inclusive").or_else(|| args.get("end_line")) {
+        if let Some(e) = args
+            .get("end_line_one_indexed_inclusive")
+            .or_else(|| args.get("end_line"))
+        {
             mcp_args["end_line"] = e.clone();
         }
     }
@@ -819,7 +860,9 @@ fn exec_script_grep(ed: &mut Editor, args: &J) -> ToolExec {
 
 fn exec_multi_edit(ed: &mut Editor, args: &J) -> ToolExec {
     if ed.game.is_playing() {
-        return ToolExec::err("Cannot edit scripts while Play mode is running. Stop Play mode first.");
+        return ToolExec::err(
+            "Cannot edit scripts while Play mode is running. Stop Play mode first.",
+        );
     }
     let Some(raw_path) = str_arg(args, &["file_path", "path", "target_file"]) else {
         return ToolExec::err("Error: missing required 'file_path' argument.");
@@ -868,21 +911,21 @@ fn exec_multi_edit(ed: &mut Editor, args: &J) -> ToolExec {
             // Walk / create intermediate Folders if needed under an existing service
             let mut cur = ed.game.doc.dom.root_ref();
             for (idx, seg) in parts[..parts.len() - 1].iter().enumerate() {
-                let next = ed
-                    .game
-                    .doc
-                    .dom
-                    .get_by_ref(cur)
-                    .and_then(|i| {
-                        i.children()
-                            .iter()
-                            .copied()
-                            .find(|&c| ed.game.doc.dom.get_by_ref(c).is_some_and(|ci| ci.name == *seg))
-                    });
+                let next = ed.game.doc.dom.get_by_ref(cur).and_then(|i| {
+                    i.children().iter().copied().find(|&c| {
+                        ed.game
+                            .doc
+                            .dom
+                            .get_by_ref(c)
+                            .is_some_and(|ci| ci.name == *seg)
+                    })
+                });
                 if let Some(found) = next {
                     cur = found;
                 } else if idx == 0 {
-                    return ToolExec::err(format!("Top-level service '{seg}' not found in DataModel."));
+                    return ToolExec::err(format!(
+                        "Top-level service '{seg}' not found in DataModel."
+                    ));
                 } else {
                     let b = InstanceBuilder::new("Folder").with_name(seg.clone());
                     cur = ed.game.doc.insert(cur, b);
@@ -979,7 +1022,10 @@ fn exec_luau(ed: &mut Editor, args: &J) -> ToolExec {
         _ => "edit",
     };
     let timeout = args.get("timeout").and_then(|v| v.as_f64()).unwrap_or(15.0);
-    match ed.mcp_call("run_luau", &json!({ "code": code, "target": target, "timeout": timeout })) {
+    match ed.mcp_call(
+        "run_luau",
+        &json!({ "code": code, "target": target, "timeout": timeout }),
+    ) {
         Step::Done(r) => ToolExec::Done {
             content: r.content,
             is_error: r.is_error,
@@ -1072,9 +1118,10 @@ fn exec_search_asset(args: &J) -> ToolExec {
 }
 
 fn exec_insert_asset(args: &J) -> ToolExec {
-    let asset_id = args
-        .get("assetId")
-        .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+    let asset_id = args.get("assetId").and_then(|v| {
+        v.as_u64()
+            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    });
     let Some(asset_id) = asset_id.filter(|&id| id > 0) else {
         return ToolExec::err("Error: missing valid numeric 'assetId'.");
     };
@@ -1148,7 +1195,10 @@ pub fn insert_downloaded_asset(
         }
     };
     let r = doc.insert(parent, builder);
-    Ok(format!("Inserted asset {asset_id} at {}.", tree::path(doc, r)))
+    Ok(format!(
+        "Inserted asset {asset_id} at {}.",
+        tree::path(doc, r)
+    ))
 }
 
 fn exec_update_plan(ed: &mut Editor, args: &J) -> ToolExec {
@@ -1157,7 +1207,12 @@ fn exec_update_plan(ed: &mut Editor, args: &J) -> ToolExec {
     let summary = str_arg(args, &["summary"]).map(str::to_string);
     let todo = args.get("todo").and_then(|v| v.as_array()).map(|arr| {
         arr.iter()
-            .filter_map(|v| v.as_str().map(|s| PlanItem { text: s.to_string(), done: false }))
+            .filter_map(|v| {
+                v.as_str().map(|s| PlanItem {
+                    text: s.to_string(),
+                    done: false,
+                })
+            })
             .collect::<Vec<_>>()
     });
     if let Some(thread) = ed.assistant.active_thread_mut() {
@@ -1186,9 +1241,17 @@ fn exec_complete_todo_items(ed: &mut Editor, args: &J) -> ToolExec {
     let indices: Vec<usize> = args
         .get("indices")
         .and_then(|v| v.as_array())
-        .map(|arr| arr.iter().filter_map(|v| v.as_u64().map(|n| n as usize)).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_u64().map(|n| n as usize))
+                .collect()
+        })
         .unwrap_or_default();
-    if let Some(plan) = ed.assistant.active_thread_mut().and_then(|t| t.plan.as_mut()) {
+    if let Some(plan) = ed
+        .assistant
+        .active_thread_mut()
+        .and_then(|t| t.plan.as_mut())
+    {
         for idx in &indices {
             // Accept 1-based indices (Roblox standard), falling back to 0-based if 0 is passed.
             let zero = if *idx == 0 { 0 } else { idx - 1 };
@@ -1218,7 +1281,12 @@ fn exec_finalize_plan(ed: &mut Editor, args: &J) -> ToolExec {
         .and_then(|v| v.as_array())
         .map(|arr| {
             arr.iter()
-                .filter_map(|v| v.as_str().map(|s| PlanItem { text: s.to_string(), done: false }))
+                .filter_map(|v| {
+                    v.as_str().map(|s| PlanItem {
+                        text: s.to_string(),
+                        done: false,
+                    })
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -1286,7 +1354,10 @@ pub fn run_bg_asset_search(
 ) -> Result<String, String> {
     let (cat, url) = build_asset_search_url(query, asset_type, limit);
     let (status, body) = session
-        .get_with_headers(&url, &[("User-Agent", rustudio_account::assistant::STUDIO_USER_AGENT)])
+        .get_with_headers(
+            &url,
+            &[("User-Agent", rustudio_account::assistant::STUDIO_USER_AGENT)],
+        )
         .map_err(|e| format!("Asset search failed: {e}"))?;
     parse_asset_search_response(status, &body, query, cat, limit)
 }
@@ -1339,7 +1410,8 @@ fn parse_asset_search_response(
     if status != 200 {
         return Err(format!("Asset search returned HTTP {status}"));
     }
-    let parsed: J = serde_json::from_str(body).map_err(|e| format!("Invalid search response: {e}"))?;
+    let parsed: J =
+        serde_json::from_str(body).map_err(|e| format!("Invalid search response: {e}"))?;
     let mut items = Vec::new();
     if let Some(arr) = parsed.get("creatorStoreAssets").and_then(|v| v.as_array()) {
         for entry in arr.iter().take(limit as usize) {
@@ -1348,7 +1420,10 @@ fn parse_asset_search_response(
             if id == 0 {
                 continue;
             }
-            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("Asset");
+            let name = asset
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Asset");
             let creator = entry
                 .pointer("/creator/name")
                 .and_then(|v| v.as_str())
@@ -1368,7 +1443,9 @@ fn parse_asset_search_response(
         }
     }
     if items.is_empty() {
-        Ok(format!("No Creator Store {cat} assets found for '{query}'."))
+        Ok(format!(
+            "No Creator Store {cat} assets found for '{query}'."
+        ))
     } else {
         Ok(serde_json::to_string_pretty(&items).unwrap_or_default())
     }

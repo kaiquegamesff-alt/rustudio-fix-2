@@ -25,11 +25,11 @@ enum Kind {
 fn kind_of(prop: &str) -> Option<Kind> {
     Some(match prop {
         "MeshId" | "MeshID" => Kind::Mesh,
-        "TextureID" | "TextureId" | "Texture" | "Image" | "ColorMap" | "NormalMap" | "MetalnessMap"
-        | "RoughnessMap" | "ShirtTemplate" | "PantsTemplate" | "Graphic" | "Face" | "SkyboxBk" | "SkyboxDn"
-        | "SkyboxFt" | "SkyboxLf" | "SkyboxRt" | "SkyboxUp" | "SunTextureId" | "MoonTextureId"
-        | "HoverImage" | "PressedImage" | "ColorMapContent" | "TextureContent" | "ImageContent"
-        | "MeshContent" => {
+        "TextureID" | "TextureId" | "Texture" | "Image" | "ColorMap" | "NormalMap"
+        | "MetalnessMap" | "RoughnessMap" | "ShirtTemplate" | "PantsTemplate" | "Graphic"
+        | "Face" | "SkyboxBk" | "SkyboxDn" | "SkyboxFt" | "SkyboxLf" | "SkyboxRt" | "SkyboxUp"
+        | "SunTextureId" | "MoonTextureId" | "HoverImage" | "PressedImage" | "ColorMapContent"
+        | "TextureContent" | "ImageContent" | "MeshContent" => {
             if prop == "MeshContent" {
                 Kind::Mesh
             } else {
@@ -46,7 +46,9 @@ fn full_name(doc: &rustudio_core::doc::Document, r: rbx_dom_weak::types::Ref) ->
     let mut names = Vec::new();
     let mut at = r;
     while at != root {
-        let Some(i) = doc.dom.get_by_ref(at) else { break };
+        let Some(i) = doc.dom.get_by_ref(at) else {
+            break;
+        };
         names.push(i.name.clone());
         at = i.parent();
     }
@@ -73,9 +75,13 @@ impl Game {
         let mut ids: BTreeMap<String, (Kind, BTreeMap<String, u32>, String)> = BTreeMap::new();
         for inst in self.doc.dom.descendants() {
             for (name, v) in &inst.properties {
-                let Some(kind) = kind_of(name.as_str()) else { continue };
+                let Some(kind) = kind_of(name.as_str()) else {
+                    continue;
+                };
                 let Some(id) = content_str(v) else { continue };
-                let e = ids.entry(id).or_insert_with(|| (kind, BTreeMap::new(), full_name(&self.doc, inst.referent())));
+                let e = ids.entry(id).or_insert_with(|| {
+                    (kind, BTreeMap::new(), full_name(&self.doc, inst.referent()))
+                });
                 *e.1.entry(format!("{}.{}", inst.class, name)).or_default() += 1;
             }
         }
@@ -94,7 +100,11 @@ impl Game {
                 rustudio_core::assets::content_fetch_status(id),
             );
             let k = if *kind == Kind::Mesh { "mesh" } else { "image" };
-            *summary.entry(k).or_default().entry(status.to_string()).or_default() += 1;
+            *summary
+                .entry(k)
+                .or_default()
+                .entry(status.to_string())
+                .or_default() += 1;
             rows.push(json!({
                 "id": id,
                 "kind": k,
@@ -109,7 +119,9 @@ impl Game {
 
     /// RUSTUDIO_ASSET_REPORT: write the report (called at each harness shot).
     pub fn write_asset_report(&self) {
-        let Some(path) = std::env::var_os("RUSTUDIO_ASSET_REPORT") else { return };
+        let Some(path) = std::env::var_os("RUSTUDIO_ASSET_REPORT") else {
+            return;
+        };
         let r = self.asset_report();
         let _ = std::fs::write(path, serde_json::to_string_pretty(&r).unwrap_or_default());
     }
@@ -153,6 +165,9 @@ mod tests {
         assert_eq!(status_of(None, None, 3).0, "failed");
         assert_eq!(status_of(None, None, 0).0, "not requested");
         // The view's own state wins.
-        assert_eq!(status_of(Some(Err("bad".into())), None, 2), ("failed", Some("bad".into())));
+        assert_eq!(
+            status_of(Some(Err("bad".into())), None, 2),
+            ("failed", Some("bad".into()))
+        );
     }
 }

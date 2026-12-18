@@ -2,8 +2,8 @@
 //! complete DataModel. Only the active client pairs take part in replication.
 
 use std::sync::{
-    Arc,
     atomic::{AtomicBool, Ordering},
+    Arc,
 };
 
 use glam::Vec3;
@@ -16,7 +16,7 @@ use rustudio_core::{
 };
 
 use crate::runtime::RepOp;
-use rustudio_physics::physics::{Physics, streaming_part_extent};
+use rustudio_physics::physics::{streaming_part_extent, Physics};
 
 const CELL: f32 = 64.0;
 #[cfg(not(target_arch = "wasm32"))]
@@ -142,13 +142,25 @@ struct FocusGeometry {
 impl FocusGeometry {
     fn build(d: &Document, focus: Ref, joints: bool) -> Option<Self> {
         let (root, parts) = if joints {
-            crate::runtime::domains::world::part::with_graph(d, |g| (g.root(d, focus), g.assembly(focus)))
+            crate::runtime::domains::world::part::with_graph(d, |g| {
+                (g.root(d, focus), g.assembly(focus))
+            })
         } else {
             (focus, Vec::new())
         };
         let (local_center, radius) = Self::local_cube(d, root, &parts)?;
-        let members = if parts.len() > 1 { parts.into_iter().collect() } else { FxHashSet::default() };
-        Some(Self { focus, root, members, local_center, radius })
+        let members = if parts.len() > 1 {
+            parts.into_iter().collect()
+        } else {
+            FxHashSet::default()
+        };
+        Some(Self {
+            focus,
+            root,
+            members,
+            local_center,
+            radius,
+        })
     }
 
     fn local_cube(d: &Document, root: Ref, parts: &[Ref]) -> Option<(Vec3, f32)> {
@@ -186,13 +198,19 @@ struct Bounds {
 impl Bounds {
     fn region_distance(self, focus: CellKey) -> f32 {
         let (lo, hi) = self.cells();
-        cell_distance(focus, std::array::from_fn(|axis| focus[axis].clamp(lo[axis], hi[axis])))
+        cell_distance(
+            focus,
+            std::array::from_fn(|axis| focus[axis].clamp(lo[axis], hi[axis])),
+        )
     }
 
     fn cells(self) -> (CellKey, CellKey) {
         // A part touching a shared region face is eligible from either side.
         let lo = ((self.center - self.half) / CELL).ceil().as_ivec3();
-        (lo.to_array().map(|v| v.saturating_sub(1)), cell(self.center + self.half))
+        (
+            lo.to_array().map(|v| v.saturating_sub(1)),
+            cell(self.center + self.half),
+        )
     }
 }
 
@@ -201,7 +219,10 @@ fn cell(p: Vec3) -> CellKey {
 }
 
 fn cell_distance(a: CellKey, b: CellKey) -> f32 {
-    a[0].abs_diff(b[0]).max(a[1].abs_diff(b[1])).max(a[2].abs_diff(b[2])) as f32 * CELL
+    a[0].abs_diff(b[0])
+        .max(a[1].abs_diff(b[1]))
+        .max(a[2].abs_diff(b[2])) as f32
+        * CELL
 }
 
 fn insert_nearer(out: &mut FxHashMap<Ref, f32>, r: Ref, squared: f32) {
@@ -238,7 +259,11 @@ pub fn enabled(d: &Document) -> bool {
 /// that one is higher (both: Default 0, Disabled 1, MinimumRadiusPause 2,
 /// PauseOutsideLoadedArea 3).
 fn integrity_mode(d: &Document, workspace: Ref) -> u32 {
-    enum_property(d, workspace, "StreamingIntegrityMode").max(enum_property(d, workspace, "StreamingPauseMode"))
+    enum_property(d, workspace, "StreamingIntegrityMode").max(enum_property(
+        d,
+        workspace,
+        "StreamingPauseMode",
+    ))
 }
 
 /// Whether a joining player starts with Player.GameplayPaused set: a
@@ -248,7 +273,9 @@ fn integrity_mode(d: &Document, workspace: Ref) -> u32 {
 /// [verified: matches Roblox; the client's change replicates to the
 /// server].
 pub fn pauses_at_join(d: &Document) -> bool {
-    enabled(d) && d.workspace().is_some_and(|w| matches!(integrity_mode(d, w), 2 | 3))
+    enabled(d)
+        && d.workspace()
+            .is_some_and(|w| matches!(integrity_mode(d, w), 2 | 3))
 }
 
 fn enum_property(d: &Document, r: Ref, name: &str) -> u32 {
@@ -280,9 +307,12 @@ fn assembly_joint(class: &str) -> bool {
 }
 
 fn bounds(d: &Document, r: Ref) -> Option<Bounds> {
-    static CFRAME: std::sync::LazyLock<rbx_dom_weak::Ustr> = std::sync::LazyLock::new(|| rbx_dom_weak::ustr("CFrame"));
-    static SIZE_LOWER: std::sync::LazyLock<rbx_dom_weak::Ustr> = std::sync::LazyLock::new(|| rbx_dom_weak::ustr("size"));
-    static SIZE_UPPER: std::sync::LazyLock<rbx_dom_weak::Ustr> = std::sync::LazyLock::new(|| rbx_dom_weak::ustr("Size"));
+    static CFRAME: std::sync::LazyLock<rbx_dom_weak::Ustr> =
+        std::sync::LazyLock::new(|| rbx_dom_weak::ustr("CFrame"));
+    static SIZE_LOWER: std::sync::LazyLock<rbx_dom_weak::Ustr> =
+        std::sync::LazyLock::new(|| rbx_dom_weak::ustr("size"));
+    static SIZE_UPPER: std::sync::LazyLock<rbx_dom_weak::Ustr> =
+        std::sync::LazyLock::new(|| rbx_dom_weak::ustr("Size"));
     let inst = d.dom.get_by_ref(r)?;
     let cf = match inst.properties.get(&*CFRAME) {
         Some(Variant::CFrame(cf)) => *cf,
@@ -292,7 +322,11 @@ fn bounds(d: &Document, r: Ref) -> Option<Bounds> {
         },
     };
     let center = Vec3::new(cf.position.x, cf.position.y, cf.position.z);
-    let size = match inst.properties.get(&*SIZE_LOWER).or_else(|| inst.properties.get(&*SIZE_UPPER)) {
+    let size = match inst
+        .properties
+        .get(&*SIZE_LOWER)
+        .or_else(|| inst.properties.get(&*SIZE_UPPER))
+    {
         Some(Variant::Vector3(v)) => Some(*v),
         _ => match d.prop_key(r, *SIZE_UPPER) {
             Some(Variant::Vector3(v)) => Some(v),
@@ -379,7 +413,10 @@ impl Streaming {
 
     fn index(&mut self, d: &Document) -> Vec<Ref> {
         let _scope = rustudio_core::bench::scope("rep_stream_index");
-        let previous = self.nodes.iter().zip(self.visible.drain(..))
+        let previous = self
+            .nodes
+            .iter()
+            .zip(self.visible.drain(..))
             .filter_map(|(node, visible)| (visible && node.id.is_some()).then_some(node.id))
             .collect();
         self.collider_revision += 1;
@@ -412,7 +449,8 @@ impl Streaming {
             self.has_mechanical_joints |= mechanical;
             let index = self.nodes.len();
             self.indices.insert(id, index);
-            let mode = (id != self.workspace && model).then(|| enum_property(d, id, "ModelStreamingMode"));
+            let mode =
+                (id != self.workspace && model).then(|| enum_property(d, id, "ModelStreamingMode"));
             self.nodes.push(Node {
                 id,
                 parent,
@@ -420,7 +458,12 @@ impl Streaming {
                 part,
                 mode,
             });
-            stack.extend(i.children().iter().rev().map(|&child| (child, Some(index), depth + 1)));
+            stack.extend(
+                i.children()
+                    .iter()
+                    .rev()
+                    .map(|&child| (child, Some(index), depth + 1)),
+            );
             if part {
                 self.update_part(d, id);
             }
@@ -436,13 +479,16 @@ impl Streaming {
         self.assemblies.clear();
         if self.has_assembly_joints {
             crate::runtime::domains::world::part::with_graph(d, |graph| {
-                self.assemblies.extend(graph.ungrounded_assemblies().map(<[Ref]>::to_vec));
+                self.assemblies
+                    .extend(graph.ungrounded_assemblies().map(<[Ref]>::to_vec));
             });
         }
     }
 
     fn remove_tree(&mut self, r: Ref) {
-        let Some(&start) = self.indices.get(&r) else { return };
+        let Some(&start) = self.indices.get(&r) else {
+            return;
+        };
         let depth = self.nodes[start].depth;
         let mut end = start + 1;
         while end < self.nodes.len() && self.nodes[end].depth > depth {
@@ -523,29 +569,45 @@ impl Streaming {
     }
 
     pub fn allowed(&self, r: Ref) -> bool {
-        self.indices.get(&r).is_none_or(|&index| self.visible[index])
+        self.indices
+            .get(&r)
+            .is_none_or(|&index| self.visible[index])
     }
 
-    fn occupied_bounds(&mut self, d: &Document, part: Ref, physics: Option<&Physics>) -> Option<Bounds> {
-        let (root, local, radius) = if let Some(geometry) = physics.and_then(|p| p.ownership_geometry(part)) {
-            self.focus_geometry = None;
-            geometry
-        } else {
-            if self.focus_geometry.as_ref().is_none_or(|g| g.focus != part) {
-                self.focus_geometry = FocusGeometry::build(d, part, self.has_assembly_joints);
-            }
-            let g = self.focus_geometry.as_ref()?;
-            (g.root, g.local_center, g.radius)
-        };
+    fn occupied_bounds(
+        &mut self,
+        d: &Document,
+        part: Ref,
+        physics: Option<&Physics>,
+    ) -> Option<Bounds> {
+        let (root, local, radius) =
+            if let Some(geometry) = physics.and_then(|p| p.ownership_geometry(part)) {
+                self.focus_geometry = None;
+                geometry
+            } else {
+                if self.focus_geometry.as_ref().is_none_or(|g| g.focus != part) {
+                    self.focus_geometry = FocusGeometry::build(d, part, self.has_assembly_joints);
+                }
+                let g = self.focus_geometry.as_ref()?;
+                (g.root, g.local_center, g.radius)
+            };
         let center = doc::xform_of(d, root)?.apply(local);
-        (center.is_finite() && radius.is_finite()).then_some(Bounds { center, half: Vec3::splat(radius) })
+        (center.is_finite() && radius.is_finite()).then_some(Bounds {
+            center,
+            half: Vec3::splat(radius),
+        })
     }
 
     // Studio unions the cubes of connected assemblies on
     // the same side of ground. Use the receiving graph: server-only links
     // and attachments still in transit cannot expand a client's pause.
     fn mechanism_bounds(
-        &self, server: &Document, client: &Document, c2s: &rustudio_core::RefMap, focus: Ref, occupied: Bounds,
+        &self,
+        server: &Document,
+        client: &Document,
+        c2s: &rustudio_core::RefMap,
+        focus: Ref,
+        occupied: Bounds,
     ) -> Bounds {
         if !self.has_mechanical_joints {
             return occupied;
@@ -555,10 +617,14 @@ impl Streaming {
         let mut expanded = false;
         crate::runtime::domains::world::part::with_graph(client, |g| {
             g.other_assemblies(client, focus, |root, members| {
-                let Some((local, radius)) = FocusGeometry::local_cube(client, root, members) else { return };
+                let Some((local, radius)) = FocusGeometry::local_cube(client, root, members) else {
+                    return;
+                };
                 // Evaluate all mapped bodies at the same instant as the focus.
                 // Its old replica position may be a whole teleport behind.
-                let frame = c2s.get(&root).and_then(|&r| doc::xform_of(server, r))
+                let frame = c2s
+                    .get(&root)
+                    .and_then(|&r| doc::xform_of(server, r))
                     .or_else(|| doc::xform_of(client, root));
                 let Some(frame) = frame else { return };
                 let center = frame.apply(local);
@@ -570,7 +636,10 @@ impl Streaming {
             });
         });
         if expanded {
-            Bounds { center: (lo + hi) * 0.5, half: (hi - lo) * 0.5 }
+            Bounds {
+                center: (lo + hi) * 0.5,
+                half: (hi - lo) * 0.5,
+            }
         } else {
             occupied
         }
@@ -589,7 +658,10 @@ impl Streaming {
             let bounds = occupied.unwrap_or(focus);
             let limit = Vec3::splat(rustudio_core::mech::STREAM_FOCUS_LIMIT);
             let lo = cell((bounds.center - bounds.half).clamp(-limit, limit));
-            let end = ((bounds.center + bounds.half).clamp(-limit, limit) / CELL).ceil().as_ivec3().to_array();
+            let end = ((bounds.center + bounds.half).clamp(-limit, limit) / CELL)
+                .ceil()
+                .as_ivec3()
+                .to_array();
             let hi = std::array::from_fn(|i| end[i].saturating_sub(1).max(lo[i]));
             if (0..3).all(|i| min[i] <= lo[i] && hi[i] <= max[i]) {
                 return Some((lo, hi));
@@ -607,7 +679,11 @@ impl Streaming {
     /// mappings exist, a delayed or partially drained region isn't ready.
     /// Check when entering a region and while waiting, not on idle frames.
     fn update_pause(
-        &mut self, d: &Document, mapped: &rustudio_core::RefMap, focus: Option<Bounds>, occupied: Option<Bounds>,
+        &mut self,
+        d: &Document,
+        mapped: &rustudio_core::RefMap,
+        focus: Option<Bounds>,
+        occupied: Option<Bounds>,
     ) {
         if !self.initial_stream_delivered() {
             self.paused = matches!(self.integrity, 2 | 3);
@@ -628,28 +704,43 @@ impl Streaming {
         };
         // Bound work by occupied buckets even for an extreme saved radius.
         let missing_parts = if cell_count(lo, hi) > self.cells.len() as i64 {
-            self.cells.iter().any(|(&key, parts)| inside(key) && parts.iter().any(missing))
+            self.cells
+                .iter()
+                .any(|(&key, parts)| inside(key) && parts.iter().any(missing))
         } else {
-            cells(lo, hi).any(|key| self.cells.get(&key).is_some_and(|parts| parts.iter().any(missing)))
+            cells(lo, hi).any(|key| {
+                self.cells
+                    .get(&key)
+                    .is_some_and(|parts| parts.iter().any(missing))
+            })
         };
-        self.paused = missing_parts || self.large.iter().any(|r| {
-            let (a, b) = self.parts[r].cells();
-            (0..3).all(|i| a[i] <= hi[i] && lo[i] <= b[i]) && missing(r)
-        }) || self.terrain.as_ref().is_some_and(|terrain| {
-            // A 128-stud SmoothGrid chunk spans two regions per axis.
-            let a = lo.map(|c| c.div_euclid(2));
-            let b = hi.map(|c| c.div_euclid(2));
-            let pending = |key| self.terrain_stand_in.is_some() || !self.terrain_loaded.contains(&key);
-            if cell_count(a, b) > terrain.chunk_count() as i64 {
-                terrain.chunk_keys().any(|k| (0..3).all(|i| a[i] <= k[i] && k[i] <= b[i]) && pending(k))
-            } else {
-                cells(a, b).any(|k| terrain.contains_chunk(k) && pending(k))
-            }
-        });
+        self.paused = missing_parts
+            || self.large.iter().any(|r| {
+                let (a, b) = self.parts[r].cells();
+                (0..3).all(|i| a[i] <= hi[i] && lo[i] <= b[i]) && missing(r)
+            })
+            || self.terrain.as_ref().is_some_and(|terrain| {
+                // A 128-stud SmoothGrid chunk spans two regions per axis.
+                let a = lo.map(|c| c.div_euclid(2));
+                let b = hi.map(|c| c.div_euclid(2));
+                let pending =
+                    |key| self.terrain_stand_in.is_some() || !self.terrain_loaded.contains(&key);
+                if cell_count(a, b) > terrain.chunk_count() as i64 {
+                    terrain
+                        .chunk_keys()
+                        .any(|k| (0..3).all(|i| a[i] <= k[i] && k[i] <= b[i]) && pending(k))
+                } else {
+                    cells(a, b).any(|k| terrain.contains_chunk(k) && pending(k))
+                }
+            });
     }
 
     fn invalidate_focus_member(&mut self, part: Ref) {
-        if self.focus_geometry.as_ref().is_some_and(|g| g.focus == part || g.members.contains(&part)) {
+        if self
+            .focus_geometry
+            .as_ref()
+            .is_some_and(|g| g.focus == part || g.members.contains(&part))
+        {
             self.focus_geometry = None;
         }
     }
@@ -660,7 +751,8 @@ impl Streaming {
                 RepOp::Parent(r) | RepOp::ParentTo(r, ..) => {
                     if let Some(&index) = self.indices.get(r) {
                         if let Some(parent) = self.nodes[index].parent {
-                            let new_parent = d.dom.get_by_ref(*r).map_or(Ref::none(), |i| i.parent());
+                            let new_parent =
+                                d.dom.get_by_ref(*r).map_or(Ref::none(), |i| i.parent());
                             if self.nodes[parent].id != new_parent {
                                 if self.in_workspace(d, *r) {
                                     self.topology_dirty = true;
@@ -687,7 +779,8 @@ impl Streaming {
                         ) =>
                 {
                     self.integrity = integrity_mode(d, self.workspace);
-                    self.min_rings = (radius(d, self.workspace, "StreamingMinRadius", 64.0) / CELL) as i32;
+                    self.min_rings =
+                        (radius(d, self.workspace, "StreamingMinRadius", 64.0) / CELL) as i32;
                     self.selection_dirty = true;
                 }
                 RepOp::Prop(r, name) if name == "ModelStreamingMode" => {
@@ -701,13 +794,23 @@ impl Streaming {
                 }
                 RepOp::Prop(r, name)
                     if self.has_assembly_joints
-                        && matches!(name.as_str(), "Anchored" | "Part0" | "Part1" | "Enabled" | "Attachment0" | "Attachment1") =>
+                        && matches!(
+                            name.as_str(),
+                            "Anchored"
+                                | "Part0"
+                                | "Part1"
+                                | "Enabled"
+                                | "Attachment0"
+                                | "Attachment1"
+                        ) =>
                 {
                     self.assemblies_dirty |= self.indices.get(r).is_some_and(|&index| {
                         if name == "Anchored" {
                             self.nodes[index].part
                         } else {
-                            d.dom.get_by_ref(*r).is_some_and(|i| assembly_joint(i.class.as_str()))
+                            d.dom
+                                .get_by_ref(*r)
+                                .is_some_and(|i| assembly_joint(i.class.as_str()))
                         }
                     });
                 }
@@ -721,7 +824,9 @@ impl Streaming {
                     }
                     self.update_part(d, *r)
                 }
-                RepOp::Prop(r, name) if name == "Shape" || name == "shape" => self.invalidate_focus_member(*r),
+                RepOp::Prop(r, name) if name == "Shape" || name == "shape" => {
+                    self.invalidate_focus_member(*r)
+                }
                 RepOp::Moved(r) if self.parts.contains_key(r) => self.update_part(d, *r),
                 RepOp::ReplicationFocus(player, part, add) if *player == self.player => {
                     if *add {
@@ -837,7 +942,9 @@ impl Streaming {
         self.priority = distance;
         self.visible = included;
         self.departures.extend(previous.into_iter().filter(|r| {
-            self.indices.get(r).is_some_and(|&index| !self.visible[index])
+            self.indices
+                .get(r)
+                .is_some_and(|&index| !self.visible[index])
         }));
     }
 
@@ -905,14 +1012,20 @@ impl Streaming {
         });
         let count = self.request_holds.len();
         if count != 0 {
-            self.request_holds.retain(|_, hold| hold.waiting > 0 || hold.until > time);
+            self.request_holds
+                .retain(|_, hold| hold.waiting > 0 || hold.until > time);
         }
         changed || count != self.request_holds.len()
     }
 
     pub fn step(
-        &mut self, d: &Document, time: f64, requests: Vec<StreamRequest>, mapped: &rustudio_core::RefMap,
-        physics: Option<&Physics>, client: Option<(&Document, &rustudio_core::RefMap)>,
+        &mut self,
+        d: &Document,
+        time: f64,
+        requests: Vec<StreamRequest>,
+        mapped: &rustudio_core::RefMap,
+        physics: Option<&Physics>,
+        client: Option<(&Document, &rustudio_core::RefMap)>,
     ) -> bool {
         let rebuilt = self.topology_dirty;
         let assemblies_changed = self.assemblies_dirty;
@@ -934,12 +1047,21 @@ impl Streaming {
         let part_bounds = |r| bounds(d, r).map(|b| (r, b));
         let character_bounds = || part_bounds(primary).or_else(|| part_bounds(root));
         let focus_bounds = part_bounds(focus).or_else(character_bounds);
-        let position = focus_bounds.map(|(_, b)| b.center)
+        let position = focus_bounds
+            .map(|(_, b)| b.center)
             .or_else(|| (time > 0.0).then_some(self.spawn_focus).flatten());
         let mut extra_moved = false;
         for (part, previous) in &mut self.extra_foci {
-            let current = self.parts.get(part).copied()
-                .or_else(|| self.indices.contains_key(part).then(|| bounds(d, *part)).flatten())
+            let current = self
+                .parts
+                .get(part)
+                .copied()
+                .or_else(|| {
+                    self.indices
+                        .contains_key(part)
+                        .then(|| bounds(d, *part))
+                        .flatten()
+                })
                 .map(|b| cell(b.center));
             extra_moved |= *previous != current;
             *previous = current;
@@ -973,7 +1095,9 @@ impl Streaming {
             client_focus.and_then(|(part, _)| {
                 let occupied = self.occupied_bounds(d, part, physics)?;
                 Some(match (client, mapped.get(&part)) {
-                    (Some((client, c2s)), Some(&local)) => self.mechanism_bounds(d, client, c2s, local, occupied),
+                    (Some((client, c2s)), Some(&local)) => {
+                        self.mechanism_bounds(d, client, c2s, local, occupied)
+                    }
                     _ => occupied,
                 })
             })
@@ -1105,7 +1229,9 @@ impl Streaming {
         }
         let Some(terrain) = &self.terrain else {
             if dirty {
-                let shared = self.terrain_shared.get_or_insert_with(terrain_store::Shared::new);
+                let shared = self
+                    .terrain_shared
+                    .get_or_insert_with(terrain_store::Shared::new);
                 shared.mirror(&Voxels::empty(), self.terrain_loaded.drain(), |_| false);
                 self.terrain_stand_in = Some(shared.stand_in());
             }
@@ -1123,7 +1249,11 @@ impl Streaming {
                 };
                 self.focus
                     .is_some_and(|p| bounds.region_distance(cell(p)) <= target)
-                    || self.extra_foci.values().flatten().any(|&key| bounds.region_distance(key) <= target)
+                    || self
+                        .extra_foci
+                        .values()
+                        .flatten()
+                        .any(|&key| bounds.region_distance(key) <= target)
                     || self
                         .request_holds
                         .keys()
@@ -1150,7 +1280,10 @@ impl Streaming {
             } else {
                 STREAM_OUT_GRACE
             };
-            let until = *self.terrain_outside_until.entry(key).or_insert(time + grace);
+            let until = *self
+                .terrain_outside_until
+                .entry(key)
+                .or_insert(time + grace);
             if retain || (!self.low_memory && time < until) {
                 next.insert(key);
             } else {
@@ -1167,7 +1300,9 @@ impl Streaming {
                 old.symmetric_difference(&next).copied().collect()
             };
             let fresh = self.terrain_shared.is_none();
-            let shared = self.terrain_shared.get_or_insert_with(terrain_store::Shared::new);
+            let shared = self
+                .terrain_shared
+                .get_or_insert_with(terrain_store::Shared::new);
             if shared.mirror(terrain, keys, |key| next.contains(&key)) || fresh {
                 self.terrain_stand_in = Some(shared.stand_in());
             }
@@ -1189,7 +1324,12 @@ impl Streaming {
     /// Attach continuations keep their parent's sequence. Later writes and
     /// requests cannot postpone an earlier batch. Returns true exactly once
     /// for Workspace.PersistentLoaded.
-    pub fn finish_delivery(&mut self, last: u64, first_waiting: Option<u64>, mapped: &rustudio_core::RefMap) -> bool {
+    pub fn finish_delivery(
+        &mut self,
+        last: u64,
+        first_waiting: Option<u64>,
+        mapped: &rustudio_core::RefMap,
+    ) -> bool {
         let delivered = |through: &mut Option<u64>| {
             let end = *through.get_or_insert(last);
             first_waiting.is_none_or(|seq| seq > end)
@@ -1230,7 +1370,11 @@ impl Streaming {
         self.arrivals_unseen(mapped, &FxHashSet::default())
     }
 
-    pub fn arrivals_unseen(&self, mapped: &rustudio_core::RefMap, queued: &FxHashSet<Ref>) -> Vec<Ref> {
+    pub fn arrivals_unseen(
+        &self,
+        mapped: &rustudio_core::RefMap,
+        queued: &FxHashSet<Ref>,
+    ) -> Vec<Ref> {
         let mut order = Vec::new();
         for (index, node) in self.nodes.iter().enumerate() {
             if !self.visible[index] || mapped.contains_key(&node.id) || queued.contains(&node.id) {
@@ -1250,15 +1394,21 @@ impl Streaming {
 mod tests {
     use super::*;
     use rbx_dom_weak::types::{CFrame, Enum, Vector3};
-    use rbx_dom_weak::{InstanceBuilder, ustr};
+    use rbx_dom_weak::{ustr, InstanceBuilder};
 
     #[test]
     fn bounds_touching_a_region_face_are_eligible_on_either_side() {
         let region = cell(Vec3::ZERO);
         for x in [-129.0, 193.0] {
-            let bounds = Bounds { center: Vec3::new(x, 0.0, 0.0), half: Vec3::ONE };
+            let bounds = Bounds {
+                center: Vec3::new(x, 0.0, 0.0),
+                half: Vec3::ONE,
+            };
             assert_eq!(bounds.region_distance(region), 128.0);
-            let separated = Bounds { center: bounds.center + Vec3::X * x.signum() * 0.01, ..bounds };
+            let separated = Bounds {
+                center: bounds.center + Vec3::X * x.signum() * 0.01,
+                ..bounds
+            };
             assert_eq!(separated.region_distance(region), 192.0);
         }
     }
@@ -1349,17 +1499,32 @@ mod tests {
     fn integrity_checks_the_occupied_cells_and_loaded_terrain() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let part = doc.dom.insert(ws, InstanceBuilder::new("Part").with_property("CFrame", CFrame::new(
-            Vector3::new(96.0, 32.0, 32.0), CFrame::identity().orientation,
-        )));
+        let part = doc.dom.insert(
+            ws,
+            InstanceBuilder::new("Part").with_property(
+                "CFrame",
+                CFrame::new(
+                    Vector3::new(96.0, 32.0, 32.0),
+                    CFrame::identity().orientation,
+                ),
+            ),
+        );
         let mut state = Streaming::new(&doc);
         state.joined = true;
         state.target_started = true;
         state.integrity = 3;
         state.min_rings = 1;
-        let mut mapped: rustudio_core::RefMap = state.part_refs()
-            .filter(|&r| r != part).map(|r| (r, Ref::new())).collect();
-        let focus = |x| Some(Bounds { center: Vec3::new(x, 32.0, 32.0), half: Vec3::ONE });
+        let mut mapped: rustudio_core::RefMap = state
+            .part_refs()
+            .filter(|&r| r != part)
+            .map(|r| (r, Ref::new()))
+            .collect();
+        let focus = |x| {
+            Some(Bounds {
+                center: Vec3::new(x, 32.0, 32.0),
+                half: Vec3::ONE,
+            })
+        };
         // At x=63 the focus ends on the face. Then its leading edge
         // crosses into the unreplicated cell while its center stays put.
         state.update_pause(&doc, &mapped, focus(63.0), None);
@@ -1376,7 +1541,11 @@ mod tests {
         assert!(!state.paused);
 
         let mut terrain = Voxels::empty();
-        terrain.fill_box([-4, 0, 0], [-1, 1, 1], rustudio_core::terrain::material_index("Rock").unwrap());
+        terrain.fill_box(
+            [-4, 0, 0],
+            [-1, 1, 1],
+            rustudio_core::terrain::material_index("Rock").unwrap(),
+        );
         state.integrity = 3;
         state.terrain = Some(terrain);
         state.update_pause(&doc, &mapped, focus(-10.0), None);
@@ -1390,10 +1559,15 @@ mod tests {
     fn streaming_pause_only_spans_delivered_free_mechanisms() {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        let part = |x, anchored| InstanceBuilder::new("Part")
-            .with_property("Anchored", anchored)
-            .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
-            .with_property("CFrame", CFrame::new(Vector3::new(x, 32.0, 32.0), CFrame::identity().orientation));
+        let part = |x, anchored| {
+            InstanceBuilder::new("Part")
+                .with_property("Anchored", anchored)
+                .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
+                .with_property(
+                    "CFrame",
+                    CFrame::new(Vector3::new(x, 32.0, 32.0), CFrame::identity().orientation),
+                )
+        };
         let focus = d.dom.insert(ws, part(24.0, false));
         let child = d.dom.insert(ws, part(72.0, false));
         let support = d.dom.insert(ws, part(-24.0, true));
@@ -1401,8 +1575,12 @@ mod tests {
         let mut link = |a, b| {
             let a0 = d.dom.insert(a, InstanceBuilder::new("Attachment"));
             let a1 = d.dom.insert(b, InstanceBuilder::new("Attachment"));
-            d.dom.insert(a, InstanceBuilder::new("RopeConstraint")
-                .with_property("Attachment0", a0).with_property("Attachment1", a1))
+            d.dom.insert(
+                a,
+                InstanceBuilder::new("RopeConstraint")
+                    .with_property("Attachment0", a0)
+                    .with_property("Attachment1", a1),
+            )
         };
         let rope = link(focus, child);
         link(child, support);
@@ -1411,7 +1589,11 @@ mod tests {
         stream.min_rings = 1;
         stream.joined = true;
         stream.target_started = true;
-        let mapped: rustudio_core::RefMap = stream.part_refs().filter(|&r| r != missing).map(|r| (r, r)).collect();
+        let mapped: rustudio_core::RefMap = stream
+            .part_refs()
+            .filter(|&r| r != missing)
+            .map(|r| (r, r))
+            .collect();
         let initial = stream.occupied_bounds(&d, focus, None).unwrap();
         let extent = stream.mechanism_bounds(&d, &d, &mapped, focus, initial);
         stream.update_pause(&d, &mapped, bounds(&d, focus), Some(extent));
@@ -1419,20 +1601,31 @@ mod tests {
         let reverse = stream.occupied_bounds(&d, child, None).unwrap();
         let reverse = stream.mechanism_bounds(&d, &d, &mapped, child, reverse);
         assert_eq!(extent.cells(), reverse.cells());
-        assert_eq!(extent.cells(), ([0, 0, 0], [1, 0, 0]), "exclude fixed support");
+        assert_eq!(
+            extent.cells(),
+            ([0, 0, 0], [1, 0, 0]),
+            "exclude fixed support"
+        );
         // Real replica ids differ. After a teleport the delivered link is
         // valid, but the old child position must not expand a small mechanism.
         let mut server = Document::new_place();
         let ws = server.workspace().unwrap();
         let server_focus = server.dom.insert(ws, part(2080.0, false));
         let server_child = server.dom.insert(ws, part(2088.0, false));
-        let c2s = [(focus, server_focus), (child, server_child)].into_iter().collect();
+        let c2s = [(focus, server_focus), (child, server_child)]
+            .into_iter()
+            .collect();
         let moved = stream.occupied_bounds(&server, server_focus, None).unwrap();
         let extent = stream.mechanism_bounds(&server, &d, &c2s, focus, moved);
         assert_eq!(extent.cells(), ([32, 0, 0], [32, 0, 0]));
-        server.set_prop_live(server_child, ustr("CFrame"), Variant::CFrame(CFrame::new(
-            Vector3::new(2128.0, 32.0, 32.0), CFrame::identity().orientation,
-        )));
+        server.set_prop_live(
+            server_child,
+            ustr("CFrame"),
+            Variant::CFrame(CFrame::new(
+                Vector3::new(2128.0, 32.0, 32.0),
+                CFrame::identity().orientation,
+            )),
+        );
         let extent = stream.mechanism_bounds(&server, &d, &c2s, focus, moved);
         assert_eq!(extent.cells(), ([32, 0, 0], [33, 0, 0]));
 
@@ -1441,9 +1634,21 @@ mod tests {
         stream.update_pause(&d, &mapped, bounds(&d, focus), Some(extent));
         assert!(!stream.paused, "disabling the link releases the pause");
         d.set_prop_live(rope, ustr("Enabled"), Variant::Bool(true));
-        assert_eq!(stream.mechanism_bounds(&d, &d, &mapped, focus, initial).cells().1[0], 1);
+        assert_eq!(
+            stream
+                .mechanism_bounds(&d, &d, &mapped, focus, initial)
+                .cells()
+                .1[0],
+            1
+        );
         d.set_prop_live(child, ustr("Anchored"), Variant::Bool(true));
-        assert_eq!(stream.mechanism_bounds(&d, &d, &mapped, focus, initial).cells().1[0], 0);
+        assert_eq!(
+            stream
+                .mechanism_bounds(&d, &d, &mapped, focus, initial)
+                .cells()
+                .1[0],
+            0
+        );
     }
 
     #[test]
@@ -1451,15 +1656,28 @@ mod tests {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
         let frame = |x, y| CFrame::new(Vector3::new(x, y, 32.0), CFrame::identity().orientation);
-        let part = |x, y| InstanceBuilder::new("Part")
-            .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
-            .with_property("CFrame", frame(x, y));
-        let root = d.dom.insert(ws, part(60.0, 28.0).with_property("RootPriority", 100i32));
+        let part = |x, y| {
+            InstanceBuilder::new("Part")
+                .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
+                .with_property("CFrame", frame(x, y))
+        };
+        let root = d
+            .dom
+            .insert(ws, part(60.0, 28.0).with_property("RootPriority", 100i32));
         let focus = d.dom.insert(ws, part(60.0, 36.0));
-        d.dom.insert(root, InstanceBuilder::new("Weld")
-            .with_property("Part0", root).with_property("Part1", focus)
-            .with_property("C0", CFrame::new(Vector3::new(0.0, 8.0, 0.0), CFrame::identity().orientation)));
-        let missing = d.dom.insert(ws, part(96.0, 32.0).with_property("Anchored", true));
+        d.dom.insert(
+            root,
+            InstanceBuilder::new("Weld")
+                .with_property("Part0", root)
+                .with_property("Part1", focus)
+                .with_property(
+                    "C0",
+                    CFrame::new(Vector3::new(0.0, 8.0, 0.0), CFrame::identity().orientation),
+                ),
+        );
+        let missing = d
+            .dom
+            .insert(ws, part(96.0, 32.0).with_property("Anchored", true));
         let mut p = Physics::new(&mut d);
         p.sync(&mut d);
         assert_eq!(p.ownership_geometry(focus).unwrap().0, root);
@@ -1468,8 +1686,11 @@ mod tests {
         stream.min_rings = 1;
         stream.joined = true;
         stream.target_started = true;
-        let mut mapped: rustudio_core::RefMap = stream.part_refs()
-            .filter(|&r| r != missing).map(|r| (r, Ref::new())).collect();
+        let mut mapped: rustudio_core::RefMap = stream
+            .part_refs()
+            .filter(|&r| r != missing)
+            .map(|r| (r, Ref::new()))
+            .collect();
         let focus_bounds = bounds(&d, focus);
         // Neither part touches the next X cell. The half diagonal of the
         // 2 x 10 x 2 union reaches it from the assembly center.
@@ -1492,7 +1713,11 @@ mod tests {
         assert!(stream.focus_geometry.is_some());
         let occupied = stream.occupied_bounds(&d, focus, None).unwrap();
         assert!((occupied.center.x - 32.0).abs() < 0.001);
-        d.set_prop_live(root, ustr("Size"), Variant::Vector3(Vector3::new(16.0, 2.0, 2.0)));
+        d.set_prop_live(
+            root,
+            ustr("Size"),
+            Variant::Vector3(Vector3::new(16.0, 2.0, 2.0)),
+        );
         stream.changed(&d, &[RepOp::Prop(root, "Size".into())]);
         assert!(stream.focus_geometry.is_none());
         assert!(stream.occupied_bounds(&d, focus, None).unwrap().half.x > 8.0);
@@ -1502,10 +1727,19 @@ mod tests {
     fn streaming_pause_uses_part_for_radius_and_shape_for_singleton() {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        let part = d.dom.insert(ws, InstanceBuilder::new("Part")
-            .with_property("Shape", Enum::from_u32(0))
-            .with_property("Size", Vector3::new(2.0, 20.0, 10.0))
-            .with_property("CFrame", CFrame::new(Vector3::new(32.0, 32.0, 32.0), CFrame::identity().orientation)));
+        let part = d.dom.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_property("Shape", Enum::from_u32(0))
+                .with_property("Size", Vector3::new(2.0, 20.0, 10.0))
+                .with_property(
+                    "CFrame",
+                    CFrame::new(
+                        Vector3::new(32.0, 32.0, 32.0),
+                        CFrame::identity().orientation,
+                    ),
+                ),
+        );
         let mut stream = Streaming::new(&d);
         stream.integrity = 3;
         stream.min_rings = 1;
@@ -1514,10 +1748,22 @@ mod tests {
         assert_eq!(sphere.half, Vec3::splat(3.0_f32.sqrt()));
         // The union of an off-center assembly can exceed the minimum
         // cube of the focus part even when it fits around its own center.
-        let oversized = Bounds { center: Vec3::new(96.0, 32.0, 32.0), half: Vec3::splat(65.0) };
-        assert_eq!(stream.required_area(focus, Some(oversized)), Some(([-1; 3], [1; 3])));
-        let edge = Bounds { center: Vec3::splat(1_000_000.0), half: Vec3::splat(32.0) };
-        assert_eq!(stream.required_area(edge, Some(edge)), Some(([15624; 3], [15624; 3])));
+        let oversized = Bounds {
+            center: Vec3::new(96.0, 32.0, 32.0),
+            half: Vec3::splat(65.0),
+        };
+        assert_eq!(
+            stream.required_area(focus, Some(oversized)),
+            Some(([-1; 3], [1; 3]))
+        );
+        let edge = Bounds {
+            center: Vec3::splat(1_000_000.0),
+            half: Vec3::splat(32.0),
+        };
+        assert_eq!(
+            stream.required_area(edge, Some(edge)),
+            Some(([15624; 3], [15624; 3]))
+        );
     }
 
     #[test]
@@ -1643,11 +1889,17 @@ mod tests {
         let ws = doc.workspace().unwrap();
         let t = match doc.find_child(ws, "Terrain") {
             Some(t) => t,
-            None => doc.dom.insert(ws, InstanceBuilder::new("Terrain").with_name("Terrain")),
+            None => doc
+                .dom
+                .insert(ws, InstanceBuilder::new("Terrain").with_name("Terrain")),
         };
         let set_grid = |doc: &mut Document, v: &Voxels| {
             let blob = rbx_dom_weak::types::BinaryString::from(v.encode());
-            doc.dom.get_by_ref_mut(t).unwrap().properties.insert(ustr("SmoothGrid"), Variant::BinaryString(blob));
+            doc.dom
+                .get_by_ref_mut(t)
+                .unwrap()
+                .properties
+                .insert(ustr("SmoothGrid"), Variant::BinaryString(blob));
         };
         // a road of rock 32 chunks long, with pools of water along it
         let mut server = Voxels::empty();
@@ -1681,9 +1933,14 @@ mod tests {
                 state.changed(&doc, &[RepOp::Prop(t, "SmoothGrid".into())]);
             }
             state.step(&doc, time, Vec::new(), &Default::default(), None, None);
-            let full = Voxels::decode(&server.encode_where(|k| state.terrain_loaded.contains(&k))).unwrap();
+            let full = Voxels::decode(&server.encode_where(|k| state.terrain_loaded.contains(&k)))
+                .unwrap();
             let client = state.client_terrain().unwrap();
-            assert_eq!(client.encode(), full.encode(), "step {i}: the client's grid is the loaded chunks");
+            assert_eq!(
+                client.encode(),
+                full.encode(),
+                "step {i}: the client's grid is the loaded chunks"
+            );
             assert_eq!(client.count(), full.count());
             if let Some(stand_in) = state.terrain_stand_in.take() {
                 writes += 1;
@@ -1692,8 +1949,16 @@ mod tests {
                     None => reader = Some(shared.snapshot()),
                     Some((copy, synced)) => match shared.update(copy, synced) {
                         Update::Chunks(changes) => {
-                            assert_eq!(changes.solid, dirty_solid_chunks(&prev_full, &full), "step {i}");
-                            assert_eq!(changes.water, dirty_water_chunks(&prev_full, &full), "step {i}");
+                            assert_eq!(
+                                changes.solid,
+                                dirty_solid_chunks(&prev_full, &full),
+                                "step {i}"
+                            );
+                            assert_eq!(
+                                changes.water,
+                                dirty_water_chunks(&prev_full, &full),
+                                "step {i}"
+                            );
                         }
                         other => panic!("step {i}: {other:?}"),
                     },
@@ -1702,33 +1967,51 @@ mod tests {
                 prev_full = full;
             }
         }
-        assert!(writes > 10, "the road streamed in and out chunk by chunk ({writes} writes)");
-        assert!(prev_full.chunk_count() < server.chunk_count(), "chunks left behind streamed out");
+        assert!(
+            writes > 10,
+            "the road streamed in and out chunk by chunk ({writes} writes)"
+        );
+        assert!(
+            prev_full.chunk_count() < server.chunk_count(),
+            "chunks left behind streamed out"
+        );
     }
 
     #[test]
     fn streaming_radii_clamp_before_selection_and_minimum_pause() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let part = |x| InstanceBuilder::new("Part").with_property("CFrame", CFrame::new(
-            Vector3::new(x, 32.0, 32.0), CFrame::identity().orientation,
-        ));
+        let part = |x| {
+            InstanceBuilder::new("Part").with_property(
+                "CFrame",
+                CFrame::new(Vector3::new(x, 32.0, 32.0), CFrame::identity().orientation),
+            )
+        };
         let first = doc.dom.insert(ws, part(96.0));
         let second = doc.dom.insert(ws, part(160.0));
         let props = &mut doc.dom.get_by_ref_mut(ws).unwrap().properties;
-        props.insert(ustr("StreamingIntegrityMode"), Variant::Enum(Enum::from_u32(2)));
+        props.insert(
+            ustr("StreamingIntegrityMode"),
+            Variant::Enum(Enum::from_u32(2)),
+        );
         props.insert(ustr("StreamingMinRadius"), Variant::Int32(32));
         props.insert(ustr("StreamingTargetRadius"), Variant::Int32(32));
         let mut state = Streaming::new(&doc);
         state.spawn_focus = Some(Vec3::splat(32.0));
         state.memory_check_at = f64::INFINITY;
         state.joined = true;
-        let mut mapped: rustudio_core::RefMap = state.part_refs()
-            .filter(|&r| r != first && r != second).map(|r| (r, Ref::new())).collect();
+        let mut mapped: rustudio_core::RefMap = state
+            .part_refs()
+            .filter(|&r| r != first && r != second)
+            .map(|r| (r, Ref::new()))
+            .collect();
         state.step(&doc, 1.0, Vec::new(), &mapped, None, None);
         state.step(&doc, 1.25, Vec::new(), &mapped, None, None);
         assert!(state.allowed(first) && !state.allowed(second));
-        let focus = Some(Bounds { center: Vec3::splat(32.0), half: Vec3::ONE });
+        let focus = Some(Bounds {
+            center: Vec3::splat(32.0),
+            half: Vec3::ONE,
+        });
         state.update_pause(&doc, &mapped, focus, None);
         assert!(state.paused);
         mapped.insert(first, Ref::new());
@@ -1737,7 +2020,11 @@ mod tests {
 
         // Increasing the minimum beyond an already smaller target must
         // expand both the eligible set and the required coverage.
-        doc.dom.get_by_ref_mut(ws).unwrap().properties.insert(ustr("StreamingMinRadius"), Variant::Int32(128));
+        doc.dom
+            .get_by_ref_mut(ws)
+            .unwrap()
+            .properties
+            .insert(ustr("StreamingMinRadius"), Variant::Int32(128));
         state.changed(&doc, &[RepOp::Prop(ws, "StreamingMinRadius".into())]);
         state.step(&doc, 1.5, Vec::new(), &mapped, None, None);
         assert!(state.allowed(second));
@@ -1754,29 +2041,55 @@ mod tests {
         // boundary before moving a fraction of a stud into the next region.
         let mut missing = Vec::new();
         for x in [-96.0, 160.0] {
-            missing.push(doc.dom.insert(ws, InstanceBuilder::new("Part").with_property("CFrame", CFrame::new(
-                Vector3::new(x, 32.0, 32.0), CFrame::identity().orientation,
-            ))));
+            missing.push(doc.dom.insert(
+                ws,
+                InstanceBuilder::new("Part").with_property(
+                    "CFrame",
+                    CFrame::new(Vector3::new(x, 32.0, 32.0), CFrame::identity().orientation),
+                ),
+            ));
         }
         let mut state = Streaming::new(&doc);
         state.joined = true;
         state.target_started = true;
         state.min_rings = 1;
-        let mapped = state.part_refs().filter(|r| !missing.contains(r)).map(|r| (r, Ref::new())).collect();
+        let mapped = state
+            .part_refs()
+            .filter(|r| !missing.contains(r))
+            .map(|r| (r, Ref::new()))
+            .collect();
         for mode in [2, 3] {
             state.integrity = mode;
-            for (x, paused) in [(0.0, false), (-0.125, true), (64.0, false), (64.125, true), (64.0, false)] {
-                let focus = Bounds { center: Vec3::new(x, 32.0, 32.0), half: Vec3::ONE };
+            for (x, paused) in [
+                (0.0, false),
+                (-0.125, true),
+                (64.0, false),
+                (64.125, true),
+                (64.0, false),
+            ] {
+                let focus = Bounds {
+                    center: Vec3::new(x, 32.0, 32.0),
+                    half: Vec3::ONE,
+                };
                 // A tall assembly makes mode 3 fall back to the radius test.
-                let tall = Bounds { half: Vec3::new(1.0, 145.0, 1.0), ..focus };
+                let tall = Bounds {
+                    half: Vec3::new(1.0, 145.0, 1.0),
+                    ..focus
+                };
                 state.update_pause(&doc, &mapped, Some(focus), Some(tall));
                 assert_eq!(state.paused, paused, "mode {mode}, X = {x}");
             }
         }
         // A normal-sized mode 3 assembly can occupy the next region
         // exactly at the minimum radius. Check its whole extent as before.
-        let focus = Bounds { center: Vec3::new(64.0, 32.0, 32.0), half: Vec3::ONE };
-        let occupied = Bounds { center: Vec3::new(97.0, 32.0, 32.0), half: Vec3::splat(34.0) };
+        let focus = Bounds {
+            center: Vec3::new(64.0, 32.0, 32.0),
+            half: Vec3::ONE,
+        };
+        let occupied = Bounds {
+            center: Vec3::new(97.0, 32.0, 32.0),
+            half: Vec3::splat(34.0),
+        };
         state.update_pause(&doc, &mapped, Some(focus), Some(occupied));
         assert!(state.paused);
     }
@@ -1787,7 +2100,11 @@ mod tests {
         let ws = doc.workspace().unwrap();
         for name in ["StreamingMinRadius", "StreamingTargetRadius"] {
             for (value, expected) in [(i32::MIN, 64), (64, 64), (96, 96), (i32::MAX, 2_097_088)] {
-                doc.dom.get_by_ref_mut(ws).unwrap().properties.insert(ustr(name), Variant::Int32(value));
+                doc.dom
+                    .get_by_ref_mut(ws)
+                    .unwrap()
+                    .properties
+                    .insert(ustr(name), Variant::Int32(value));
                 assert_eq!(radius(&doc, ws, name, 0.0), expected as f32);
             }
         }

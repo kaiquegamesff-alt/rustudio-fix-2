@@ -1,9 +1,9 @@
 //! Timing, input and capture shared by Studio and the standalone player.
 
-use std::{path::PathBuf, time::Instant};
+use crate::game::Game;
 use rustudio_core::{log::Level, mech};
 use rustudio_engine::runtime::STACK_MARK;
-use crate::game::Game;
+use std::{path::PathBuf, time::Instant};
 
 pub struct RunHarness {
     pub input: HarnessInput,
@@ -120,7 +120,8 @@ impl RunHarness {
             if self.play_started.is_some() && self.play_game_time.is_some() {
                 return self.play_game_time;
             }
-            self.play_started.map(|t| rustudio_core::sim_clock::since(t).as_secs_f32())
+            self.play_started
+                .map(|t| rustudio_core::sim_clock::since(t).as_secs_f32())
         } else {
             Some(self.unheld_now() - self.held)
         }
@@ -137,7 +138,9 @@ impl RunHarness {
     /// reached, EndTest): writes --log and --result, sets the exit code
     /// (--fail-on-error) and closes. Without --result / --fail-on-error /
     /// --no-ui it only closes, as runs always did.
-    pub fn finish_run(&mut self, game: &Game,
+    pub fn finish_run(
+        &mut self,
+        game: &Game,
         ctx: &egui::Context,
         reason: &str,
         extras: impl IntoIterator<Item = (&'static str, serde_json::Value)>,
@@ -168,14 +171,25 @@ impl RunHarness {
         }
         if let Some(out) = self.result.clone() {
             let mut body = self.result_json(game, reason, errors, warnings, code);
-            let process = body.as_object_mut().unwrap().shift_remove("process").unwrap();
-            let output = body.as_object_mut().unwrap().shift_remove("output").unwrap();
+            let process = body
+                .as_object_mut()
+                .unwrap()
+                .shift_remove("process")
+                .unwrap();
+            let output = body
+                .as_object_mut()
+                .unwrap()
+                .shift_remove("output")
+                .unwrap();
             for (key, value) in extras {
                 body[key] = value;
             }
             body["process"] = process;
             body["output"] = output;
-            if let Err(e) = std::fs::write(&out, serde_json::to_string_pretty(&body).unwrap_or_default()) {
+            if let Err(e) = std::fs::write(
+                &out,
+                serde_json::to_string_pretty(&body).unwrap_or_default(),
+            ) {
                 eprintln!("--result: can't write {}: {e}", out.display());
             }
         }
@@ -183,7 +197,14 @@ impl RunHarness {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
-    fn result_json(&self, game: &Game, reason: &str, errors: usize, warnings: usize, code: i32) -> serde_json::Value {
+    fn result_json(
+        &self,
+        game: &Game,
+        reason: &str,
+        errors: usize,
+        warnings: usize,
+        code: i32,
+    ) -> serde_json::Value {
         let output: Vec<serde_json::Value> = game
             .log
             .iter()
@@ -198,9 +219,14 @@ impl RunHarness {
             })
             .collect();
         let mut ms: Vec<f32> = self.run_frames.iter().map(|f| f.0).collect();
-        let work: f32 = self.run_frames.iter().map(|f| f.1).sum::<f32>() / self.run_frames.len().max(1) as f32;
+        let work: f32 =
+            self.run_frames.iter().map(|f| f.1).sum::<f32>() / self.run_frames.len().max(1) as f32;
         ms.sort_by(|a, b| a.total_cmp(b));
-        let pct = |p: f32| ms.get(((ms.len() as f32 * p) as usize).min(ms.len().saturating_sub(1))).copied().unwrap_or(0.0);
+        let pct = |p: f32| {
+            ms.get(((ms.len() as f32 * p) as usize).min(ms.len().saturating_sub(1)))
+                .copied()
+                .unwrap_or(0.0)
+        };
         let mean = ms.iter().sum::<f32>() / ms.len().max(1) as f32;
         let shots: Vec<String> = self
             .shot_lines
@@ -250,7 +276,9 @@ fn current_rss_mb() -> f64 {
     }
     #[cfg(windows)]
     {
-        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+        use windows_sys::Win32::System::ProcessStatus::{
+            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
         use windows_sys::Win32::System::Threading::GetCurrentProcess;
         // SAFETY: a zeroed counters struct with its size set, as the API asks.
         let mut m: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
@@ -274,21 +302,39 @@ fn process_usage() -> (f64, f64) {
         // SAFETY: getrusage fills the struct we pass.
         let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
         unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut ru) };
-        let cpu = ru.ru_utime.tv_sec as f64 + ru.ru_utime.tv_usec as f64 * 1e-6
-            + ru.ru_stime.tv_sec as f64 + ru.ru_stime.tv_usec as f64 * 1e-6;
+        let cpu = ru.ru_utime.tv_sec as f64
+            + ru.ru_utime.tv_usec as f64 * 1e-6
+            + ru.ru_stime.tv_sec as f64
+            + ru.ru_stime.tv_usec as f64 * 1e-6;
         // (Linux reports kilobytes)
         (cpu, ru.ru_maxrss as f64 / 1024.0)
     }
     #[cfg(windows)]
     {
         use windows_sys::Win32::Foundation::FILETIME;
-        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+        use windows_sys::Win32::System::ProcessStatus::{
+            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
         use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
-        let z = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let z = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
         let (mut created, mut exited, mut kernel, mut user) = (z, z, z, z);
-        let secs = |f: FILETIME| (((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64) as f64 * 1e-7;
+        let secs = |f: FILETIME| {
+            (((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64) as f64 * 1e-7
+        };
         // SAFETY: the current process's pseudo-handle and four FILETIME out-pointers.
-        let cpu = if unsafe { GetProcessTimes(GetCurrentProcess(), &mut created, &mut exited, &mut kernel, &mut user) } != 0 {
+        let cpu = if unsafe {
+            GetProcessTimes(
+                GetCurrentProcess(),
+                &mut created,
+                &mut exited,
+                &mut kernel,
+                &mut user,
+            )
+        } != 0
+        {
             secs(kernel) + secs(user)
         } else {
             f64::NAN
@@ -329,7 +375,8 @@ impl RunHarness {
                 self.run_last = None;
             }
             if let Some(last) = self.run_last.replace(now) {
-                self.run_frames.push(((now - last).as_secs_f32() * 1000.0, last_work_ms));
+                self.run_frames
+                    .push(((now - last).as_secs_f32() * 1000.0, last_work_ms));
             }
         }
         if self.finished {
@@ -347,19 +394,23 @@ impl RunHarness {
         // Timed Luau (`--luau`), once Play runs.
         let t = self.now()?;
         if game.is_playing() {
-            let due: Vec<(Option<usize>, String)> = self.input
+            let due: Vec<(Option<usize>, String)> = self
+                .input
                 .actions
                 .iter()
                 .filter_map(|(at, a)| match a {
                     HarnessAction::Luau(true, code) if *at <= t => Some((None, code.clone())),
                     HarnessAction::Luau(false, code) if *at <= t => Some((Some(1), code.clone())),
-                    HarnessAction::LuauClient(idx, code) if *at <= t => Some((Some(*idx), code.clone())),
+                    HarnessAction::LuauClient(idx, code) if *at <= t => {
+                        Some((Some(*idx), code.clone()))
+                    }
                     _ => None,
                 })
                 .collect();
             if !due.is_empty() {
                 self.input.actions.retain(|(at, a)| {
-                    !(matches!(a, HarnessAction::Luau(..) | HarnessAction::LuauClient(..)) && *at <= t)
+                    !(matches!(a, HarnessAction::Luau(..) | HarnessAction::LuauClient(..))
+                        && *at <= t)
                 });
                 for (client_idx, code) in due {
                     let res = match client_idx {
@@ -399,7 +450,10 @@ impl RunHarness {
         };
         let path = if multi {
             let t = self.shots[self.shot_next];
-            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             path.with_file_name(format!("{stem}-{t}s.png"))
         } else {
             path
@@ -411,7 +465,9 @@ impl RunHarness {
         }
         let shot = ctx.input(|i| {
             i.raw.events.iter().find_map(|e| match e {
-                egui::Event::Screenshot { image, .. } if self.screenshot_requested => Some(image.clone()),
+                egui::Event::Screenshot { image, .. } if self.screenshot_requested => {
+                    Some(image.clone())
+                }
                 _ => None,
             })
         });
@@ -429,24 +485,42 @@ impl RunHarness {
                         .children()
                         .iter()
                         .copied()
-                        .filter(|c| doc.class_of(*c).is_some_and(|k| k == "Workspace" || k == "Lighting"))
+                        .filter(|c| {
+                            doc.class_of(*c)
+                                .is_some_and(|k| k == "Workspace" || k == "Lighting")
+                        })
                         .collect();
-                    let mut dom = rbx_dom_weak::WeakDom::new(rbx_dom_weak::InstanceBuilder::new("DataModel"));
+                    let mut dom =
+                        rbx_dom_weak::WeakDom::new(rbx_dom_weak::InstanceBuilder::new("DataModel"));
                     doc.dom.clone_multiple_into_external(&roots, &mut dom);
-                    let links: Vec<_> = dom.descendants().filter(|i| i.class == "PackageLink").map(|i| i.referent()).collect();
+                    let links: Vec<_> = dom
+                        .descendants()
+                        .filter(|i| i.class == "PackageLink")
+                        .map(|i| i.referent())
+                        .collect();
                     for r in links {
                         dom.destroy(r);
                     }
                     let copy = rustudio_core::doc::Document::from_play_dom(dom, String::new());
-                    match copy.encode_all(false).and_then(|b| std::fs::write(&place, b).map_err(|e| e.to_string())) {
+                    match copy
+                        .encode_all(false)
+                        .and_then(|b| std::fs::write(&place, b).map_err(|e| e.to_string()))
+                    {
                         Ok(()) => eprintln!("[place] {place}"),
                         Err(e) => eprintln!("save place failed: {e}"),
                     }
                 }
             }
             if let Ok(hdr_path) = std::env::var("RUSTUDIO_DUMP_HDR") {
-                if let Some((w,h,data)) = game.renderer.as_ref().zip(game.render_state.as_ref()).and_then(|(r,rs)| r.read_hdr(rs)) {
-                    if std::fs::write(&hdr_path, data).is_ok() { eprintln!("HDR {w} {h} RGBA16Float {hdr_path}"); }
+                if let Some((w, h, data)) = game
+                    .renderer
+                    .as_ref()
+                    .zip(game.render_state.as_ref())
+                    .and_then(|(r, rs)| r.read_hdr(rs))
+                {
+                    if std::fs::write(&hdr_path, data).is_ok() {
+                        eprintln!("HDR {w} {h} RGBA16Float {hdr_path}");
+                    }
                 }
             }
             let mut written = Vec::new();
@@ -459,7 +533,10 @@ impl RunHarness {
             }
             // Just the 3D view too (FILE.view.png), to compare with Studio's viewport.
             // (--no-ui: the window is the view, one picture is enough.)
-            if (self.shot_after.is_some() || multi) && game.viewport_rect.is_positive() && !self.no_ui {
+            if (self.shot_after.is_some() || multi)
+                && game.viewport_rect.is_positive()
+                && !self.no_ui
+            {
                 let ppp = ctx.pixels_per_point();
                 let r = game.viewport_rect;
                 let (x0, y0) = ((r.min.x * ppp) as usize, (r.min.y * ppp) as usize);
@@ -514,10 +591,17 @@ impl RunHarness {
         {
             eprintln!("screenshot timed out");
             std::process::exit(2);
-        }        None
+        }
+        None
     }
 
-    pub fn bench_frame(&mut self, game: &mut Game, ctx: &egui::Context, work_ms: f32, dt: f32) -> bool {
+    pub fn bench_frame(
+        &mut self,
+        game: &mut Game,
+        ctx: &egui::Context,
+        work_ms: f32,
+        dt: f32,
+    ) -> bool {
         let mut bench_done = self.bench_frame_inner(game, ctx, work_ms, dt);
         // --profile-capture: the run ends once it and any --bench are both done.
         if let Some(p) = self.profile.as_mut() {
@@ -530,14 +614,21 @@ impl RunHarness {
         bench_done
     }
 
-    fn bench_frame_inner(&mut self, game: &mut Game, ctx: &egui::Context, work_ms: f32, dt: f32) -> bool {
+    fn bench_frame_inner(
+        &mut self,
+        game: &mut Game,
+        ctx: &egui::Context,
+        work_ms: f32,
+        dt: f32,
+    ) -> bool {
         let mut bench_done = false;
         if let Some(b) = self.bench.as_mut() {
             // Edit-mode benchmark: turn the camera slowly so several views count.
             // (RUSTUDIO_BENCH_STILL=1: the camera stays put, an idle editor)
             if !b.play && std::env::var_os("RUSTUDIO_BENCH_STILL").is_none() {
                 game.cam.yaw += rustudio_core::mech::BENCH_TURN_DEG_PER_S.to_radians() * dt;
-                game.cam.focus = game.cam.pos + game.cam.forward() * (game.cam.focus - game.cam.pos).length();
+                game.cam.focus =
+                    game.cam.pos + game.cam.forward() * (game.cam.focus - game.cam.pos).length();
             }
             // Play benches count from Play's start (a live join can take a
             // minute before Play), not from the window opening.
@@ -558,7 +649,10 @@ impl RunHarness {
                 if let Some(r) = game.renderer.as_ref() {
                     report["render"] = serde_json::json!(format!("{:?}", r.stats));
                 }
-                if let Some((physics, awake)) = game.worker_physics_report().or_else(|| game.physics_report()) {
+                if let Some((physics, awake)) = game
+                    .worker_physics_report()
+                    .or_else(|| game.physics_report())
+                {
                     report["physics"] = physics;
                     report["awake_sample"] = awake;
                 }
@@ -575,7 +669,10 @@ impl RunHarness {
                     if let Err(e) = std::fs::write(out, &text) {
                         eprintln!("bench: can't write {}: {e}", out.display());
                     }
-                    let _ = std::fs::write(out.with_extension("frames.json"), b.frames_json().to_string());
+                    let _ = std::fs::write(
+                        out.with_extension("frames.json"),
+                        b.frames_json().to_string(),
+                    );
                 }
                 println!("{text}");
                 bench_done = true;
@@ -605,7 +702,6 @@ impl RunHarness {
         let _ = std::fs::write(shot.with_extension("frames.json"), body.to_string());
     }
 }
-
 
 #[derive(Debug, Clone)]
 pub enum HarnessAction {
@@ -651,7 +747,11 @@ pub fn parse_harness_key(spec: &str) -> Option<(egui::Key, egui::Modifiers)> {
     let mut mods = egui::Modifiers::NONE;
     let mut key_name = spec.trim();
     if spec.contains('+') {
-        let parts: Vec<&str> = spec.split('+').map(str::trim).filter(|s| !s.is_empty()).collect();
+        let parts: Vec<&str> = spec
+            .split('+')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
         if parts.is_empty() {
             return None;
         }
@@ -727,7 +827,10 @@ impl HarnessAction {
                     (at + hold, HarnessAction::KeyState(key, mods, false)),
                 ])
             }
-            None => Some(vec![(at.trim().parse().ok()?, HarnessAction::Key(key, mods))]),
+            None => Some(vec![(
+                at.trim().parse().ok()?,
+                HarnessAction::Key(key, mods),
+            )]),
         }
     }
 
@@ -746,7 +849,10 @@ impl HarnessAction {
     /// `--paste TEXT@S`: paste text at S seconds.
     pub fn parse_paste(s: &str) -> Option<(f32, HarnessAction)> {
         let (text, at) = s.rsplit_once('@')?;
-        Some((at.trim().parse().ok()?, HarnessAction::Paste(text.to_string())))
+        Some((
+            at.trim().parse().ok()?,
+            HarnessAction::Paste(text.to_string()),
+        ))
     }
 
     /// `--ui-click X,Y@S` (window coordinates): move there at S, press at
@@ -780,7 +886,10 @@ impl HarnessAction {
     /// `--type TEXT@S` (the last '@' splits, so the text may hold one).
     pub fn parse_type(s: &str) -> Option<(f32, HarnessAction)> {
         let (text, at) = s.rsplit_once('@')?;
-        Some((at.trim().parse().ok()?, HarnessAction::Text(text.to_string())))
+        Some((
+            at.trim().parse().ok()?,
+            HarnessAction::Text(text.to_string()),
+        ))
     }
 
     /// `--ldrag X1,Y1>X2,Y2@S`: left-drag in the 3D view (view coordinates):
@@ -803,9 +912,22 @@ impl HarnessAction {
     pub fn parse_ldrag(s: &str) -> Option<Vec<(f32, HarnessAction)>> {
         // (alt+ / alt+shift+: the modifiers held through the drag)
         let (mods, s) = if let Some(rest) = s.strip_prefix("alt+shift+") {
-            (egui::Modifiers { alt: true, shift: true, ..Default::default() }, rest)
+            (
+                egui::Modifiers {
+                    alt: true,
+                    shift: true,
+                    ..Default::default()
+                },
+                rest,
+            )
         } else if let Some(rest) = s.strip_prefix("alt+") {
-            (egui::Modifiers { alt: true, ..Default::default() }, rest)
+            (
+                egui::Modifiers {
+                    alt: true,
+                    ..Default::default()
+                },
+                rest,
+            )
         } else {
             (egui::Modifiers::NONE, s)
         };
@@ -817,10 +939,16 @@ impl HarnessAction {
             Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
         };
         let ((x1, y1), (x2, y2)) = (xy(a)?, xy(b)?);
-        let mut v = vec![(at - 0.2, HarnessAction::PointerAt(x1, y1)), (at, HarnessAction::LeftButton(x1, y1, true))];
+        let mut v = vec![
+            (at - 0.2, HarnessAction::PointerAt(x1, y1)),
+            (at, HarnessAction::LeftButton(x1, y1, true)),
+        ];
         for k in 1..=10 {
             let f = k as f32 / 10.0;
-            v.push((at + 0.05 * k as f32, HarnessAction::PointerAt(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f)));
+            v.push((
+                at + 0.05 * k as f32,
+                HarnessAction::PointerAt(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f),
+            ));
         }
         v.push((at + 0.6, HarnessAction::LeftButton(x2, y2, false)));
         if mods != egui::Modifiers::NONE {
@@ -864,7 +992,15 @@ impl HarnessInput {
     /// Timed harness input, injected like real events.
     /// `view_scale`: window points per view unit (a simulated device's
     /// scale: --click X,Y are then the device screen's points).
-    pub fn inject(&mut self, view: egui::Rect, view_scale: f32, locked: bool, now: Option<f32>, raw: &mut egui::RawInput, mut ui_action: impl FnMut(String, &mut egui::RawInput)) {
+    pub fn inject(
+        &mut self,
+        view: egui::Rect,
+        view_scale: f32,
+        locked: bool,
+        now: Option<f32>,
+        raw: &mut egui::RawInput,
+        mut ui_action: impl FnMut(String, &mut egui::RawInput),
+    ) {
         let Some(t) = now else { return };
         // No 3D view yet (the start page): clicks are window coordinates.
         let vp = if view.is_finite() {
@@ -890,7 +1026,10 @@ impl HarnessInput {
                 i += 1;
                 continue;
             }
-            if matches!(self.actions[i].1, HarnessAction::Luau(..) | HarnessAction::LuauClient(..)) {
+            if matches!(
+                self.actions[i].1,
+                HarnessAction::Luau(..) | HarnessAction::LuauClient(..)
+            ) {
                 i += 1;
                 continue;
             }
@@ -898,7 +1037,11 @@ impl HarnessInput {
             match a {
                 HarnessAction::Luau(..) | HarnessAction::LuauClient(..) => {}
                 HarnessAction::Click(x, y) => {
-                    let p = if locked { held_at } else { vp.min + egui::vec2(x, y) * view_scale };
+                    let p = if locked {
+                        held_at
+                    } else {
+                        vp.min + egui::vec2(x, y) * view_scale
+                    };
                     if !locked {
                         raw.events.push(egui::Event::PointerMoved(p));
                     }
@@ -980,11 +1123,17 @@ impl HarnessInput {
                 }
                 HarnessAction::PointerAt(x, y) => {
                     if !locked {
-                        raw.events.push(egui::Event::PointerMoved(vp.min + egui::vec2(x, y) * view_scale));
+                        raw.events.push(egui::Event::PointerMoved(
+                            vp.min + egui::vec2(x, y) * view_scale,
+                        ));
                     }
                 }
                 HarnessAction::LeftButton(x, y, pressed) => {
-                    let p = if locked { held_at } else { vp.min + egui::vec2(x, y) * view_scale };
+                    let p = if locked {
+                        held_at
+                    } else {
+                        vp.min + egui::vec2(x, y) * view_scale
+                    };
                     if !locked {
                         raw.events.push(egui::Event::PointerMoved(p));
                     }
@@ -1101,8 +1250,12 @@ pub fn frame_grid(dt: f32) -> f32 {
     use std::sync::{Mutex, OnceLock};
     static HZ: OnceLock<Option<f32>> = OnceLock::new();
     static OWED: Mutex<f32> = Mutex::new(0.0);
-    let Some(hz) = *HZ.get_or_init(|| std::env::var("RUSTUDIO_FRAME_GRID").ok().and_then(|v| v.parse::<f32>().ok()).filter(|h| *h > 0.0))
-    else {
+    let Some(hz) = *HZ.get_or_init(|| {
+        std::env::var("RUSTUDIO_FRAME_GRID")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|h| *h > 0.0)
+    }) else {
         return dt;
     };
     let mut owed = OWED.lock().unwrap();
@@ -1124,10 +1277,19 @@ mod tests {
         assert_eq!(resolve_show_core_gui(None, None, false), (true, false));
         assert_eq!(resolve_show_core_gui(None, None, true), (false, false));
         assert_eq!(resolve_show_core_gui(Some(true), None, true), (true, true));
-        assert_eq!(resolve_show_core_gui(Some(false), None, false), (false, true));
+        assert_eq!(
+            resolve_show_core_gui(Some(false), None, false),
+            (false, true)
+        );
         assert_eq!(resolve_show_core_gui(None, Some("1"), true), (true, true));
         assert_eq!(resolve_show_core_gui(None, Some("0"), false), (false, true));
-        assert_eq!(resolve_show_core_gui(None, Some("false"), false), (false, true));
-        assert_eq!(resolve_show_core_gui(Some(false), Some("1"), false), (false, true));
+        assert_eq!(
+            resolve_show_core_gui(None, Some("false"), false),
+            (false, true)
+        );
+        assert_eq!(
+            resolve_show_core_gui(Some(false), Some("1"), false),
+            (false, true)
+        );
     }
 }

@@ -68,7 +68,10 @@ impl TouchScroll {
 
     pub fn process(&mut self, raw: &mut egui::RawInput, eligible: impl Fn(Pos2) -> bool) -> bool {
         let now = Instant::now();
-        let dt = now.duration_since(self.tick).as_secs_f32().clamp(0.008, 0.1);
+        let dt = now
+            .duration_since(self.tick)
+            .as_secs_f32()
+            .clamp(0.008, 0.1);
         self.tick = now;
         self.process_with_dt(raw, dt, eligible)
     }
@@ -98,7 +101,11 @@ impl TouchScroll {
                             self.held.clear();
                             self.velocity = Vec2::ZERO;
                             self.fling = false;
-                            self.mode = if eligible(*pos) { Mode::Pending } else { Mode::Passing };
+                            self.mode = if eligible(*pos) {
+                                Mode::Pending
+                            } else {
+                                Mode::Passing
+                            };
                         }
                         TouchPhase::Start if self.id != Some(*id) => {
                             // Second finger touched down (pinch/multi-touch): bail out cleanly.
@@ -253,14 +260,23 @@ mod tests {
     fn short_tap_passes_press_and_release() {
         let mut ts = TouchScroll::default();
         let mut raw = egui::RawInput {
-            events: vec![touch(1, TouchPhase::Start, 50.0, 50.0), ptr_btn(true, 50.0, 50.0)],
+            events: vec![
+                touch(1, TouchPhase::Start, 50.0, 50.0),
+                ptr_btn(true, 50.0, 50.0),
+            ],
             ..Default::default()
         };
         assert!(!ts.process_with_dt(&mut raw, 0.016, |_| true));
-        assert!(!raw.events.iter().any(|e| matches!(e, Event::PointerButton { .. })));
+        assert!(!raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerButton { .. })));
 
         let mut raw = egui::RawInput {
-            events: vec![touch(1, TouchPhase::End, 52.0, 52.0), ptr_btn(false, 52.0, 52.0)],
+            events: vec![
+                touch(1, TouchPhase::End, 52.0, 52.0),
+                ptr_btn(false, 52.0, 52.0),
+            ],
             ..Default::default()
         };
         assert!(!ts.process_with_dt(&mut raw, 0.016, |_| true));
@@ -279,7 +295,10 @@ mod tests {
     fn vertical_drag_emits_wheel_and_fling_without_click() {
         let mut ts = TouchScroll::default();
         let mut raw = egui::RawInput {
-            events: vec![touch(1, TouchPhase::Start, 50.0, 200.0), ptr_btn(true, 50.0, 200.0)],
+            events: vec![
+                touch(1, TouchPhase::Start, 50.0, 200.0),
+                ptr_btn(true, 50.0, 200.0),
+            ],
             ..Default::default()
         };
         ts.process_with_dt(&mut raw, 0.016, |_| true);
@@ -295,19 +314,31 @@ mod tests {
         )));
 
         let mut raw = egui::RawInput {
-            events: vec![touch(1, TouchPhase::End, 50.0, 160.0), ptr_btn(false, 50.0, 160.0)],
+            events: vec![
+                touch(1, TouchPhase::End, 50.0, 160.0),
+                ptr_btn(false, 50.0, 160.0),
+            ],
             ..Default::default()
         };
         assert!(ts.process_with_dt(&mut raw, 0.016, |_| true));
-        assert!(!raw.events.iter().any(|e| matches!(e, Event::PointerButton { .. })));
-        assert!(raw.events.iter().any(|e| matches!(e, Event::MouseWheel { .. })));
+        assert!(!raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerButton { .. })));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::MouseWheel { .. })));
     }
 
     #[test]
     fn horizontal_drag_passes_through_without_scrolling() {
         let mut ts = TouchScroll::default();
         let mut raw = egui::RawInput {
-            events: vec![touch(1, TouchPhase::Start, 50.0, 200.0), ptr_btn(true, 50.0, 200.0)],
+            events: vec![
+                touch(1, TouchPhase::Start, 50.0, 200.0),
+                ptr_btn(true, 50.0, 200.0),
+            ],
             ..Default::default()
         };
         ts.process_with_dt(&mut raw, 0.016, |_| true);
@@ -317,31 +348,49 @@ mod tests {
             ..Default::default()
         };
         assert!(!ts.process_with_dt(&mut raw, 0.016, |_| true));
-        assert!(raw.events.iter().any(|e| matches!(e, Event::PointerButton { pressed: true, .. })));
-        assert!(!raw.events.iter().any(|e| matches!(e, Event::MouseWheel { .. })));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerButton { pressed: true, .. })));
+        assert!(!raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::MouseWheel { .. })));
     }
 
     #[test]
     fn ineligible_region_passes_immediately() {
         let mut ts = TouchScroll::default();
         let mut raw = egui::RawInput {
-            events: vec![touch(1, TouchPhase::Start, 10.0, 10.0), ptr_btn(true, 10.0, 10.0)],
+            events: vec![
+                touch(1, TouchPhase::Start, 10.0, 10.0),
+                ptr_btn(true, 10.0, 10.0),
+            ],
             ..Default::default()
         };
         assert!(!ts.process_with_dt(&mut raw, 0.016, |_| false));
-        assert!(raw.events.iter().any(|e| matches!(e, Event::PointerButton { pressed: true, .. })));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerButton { pressed: true, .. })));
     }
 
     #[test]
     fn stationary_hold_flushes_pointer_down_for_long_press() {
         let mut ts = TouchScroll::default();
         let mut raw = egui::RawInput {
-            events: vec![touch(1, TouchPhase::Start, 50.0, 50.0), ptr_btn(true, 50.0, 50.0)],
+            events: vec![
+                touch(1, TouchPhase::Start, 50.0, 50.0),
+                ptr_btn(true, 50.0, 50.0),
+            ],
             ..Default::default()
         };
         assert!(!ts.process_with_dt(&mut raw, 0.016, |_| true));
         assert!(ts.pending_hold());
-        assert!(!raw.events.iter().any(|e| matches!(e, Event::PointerButton { .. })));
+        assert!(!raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerButton { .. })));
 
         // Advance time while finger stays stationary until HOLD_PASS_S (0.36s) is reached.
         let mut raw = egui::RawInput::default();
@@ -351,7 +400,10 @@ mod tests {
         let mut raw = egui::RawInput::default();
         assert!(ts.process_with_dt(&mut raw, 0.17, |_| true));
         assert!(!ts.pending_hold());
-        assert!(raw.events.iter().any(|e| matches!(e, Event::PointerButton { pressed: true, .. })));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerButton { pressed: true, .. })));
     }
 
     #[test]
@@ -377,7 +429,10 @@ mod tests {
             ..Default::default()
         };
         assert!(ts.process_with_dt(&mut raw, 0.016, |p| p.y >= 250.0));
-        assert!(raw.events.iter().any(|e| matches!(e, Event::MouseWheel { .. })));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::MouseWheel { .. })));
         let ptr_positions: Vec<Pos2> = raw
             .events
             .iter()
@@ -394,14 +449,23 @@ mod tests {
 
         // Lift finger over the viewport -> fling inertia also keeps pointer at start.
         let mut raw = egui::RawInput {
-            events: vec![touch(1, TouchPhase::End, 50.0, 100.0), ptr_btn(false, 50.0, 100.0)],
+            events: vec![
+                touch(1, TouchPhase::End, 50.0, 100.0),
+                ptr_btn(false, 50.0, 100.0),
+            ],
             ..Default::default()
         };
         ts.process_with_dt(&mut raw, 0.016, |p| p.y >= 250.0);
         let mut raw = egui::RawInput::default();
         assert!(ts.process_with_dt(&mut raw, 0.016, |p| p.y >= 250.0));
-        assert!(raw.events.iter().any(|e| matches!(e, Event::PointerMoved(p) if *p == start)));
-        assert!(raw.events.iter().any(|e| matches!(e, Event::MouseWheel { .. })));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerMoved(p) if *p == start)));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::MouseWheel { .. })));
     }
 
     #[test]
@@ -430,7 +494,11 @@ mod tests {
                 ..Default::default()
             };
             ts.process_with_dt(&mut raw, 0.016, |_| true);
-            if raw.events.iter().any(|e| matches!(e, Event::MouseWheel { .. })) {
+            if raw
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::MouseWheel { .. }))
+            {
                 emitted_wheel = true;
             }
         }
@@ -469,20 +537,41 @@ mod tests {
                 ..Default::default()
             };
             ts.process_with_dt(&mut raw, 0.016, |_| true);
-            if raw.events.iter().any(|e| matches!(e, Event::MouseWheel { .. })) {
+            if raw
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::MouseWheel { .. }))
+            {
                 emitted_wheel = true;
             }
-            if raw.events.iter().any(|e| matches!(e, Event::PointerButton { .. })) {
+            if raw
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::PointerButton { .. }))
+            {
                 emitted_press = true;
             }
             if frame == 31 {
                 // At ~0.51 s (~5.12 dp travel), still Pending — never Passing.
-                assert_eq!(ts.mode == Mode::Passing, false, "10 dp/s drag must not fall into Passing at 0.5s");
-                assert!(!emitted_press, "10 dp/s drag must not leak PointerButton press");
+                assert_eq!(
+                    ts.mode == Mode::Passing,
+                    false,
+                    "10 dp/s drag must not fall into Passing at 0.5s"
+                );
+                assert!(
+                    !emitted_press,
+                    "10 dp/s drag must not leak PointerButton press"
+                );
             }
         }
-        assert!(emitted_wheel, "10 dp/s vertical drag must engage Mode::Scrolling");
-        assert!(!emitted_press, "10 dp/s vertical drag must never emit PointerButton");
+        assert!(
+            emitted_wheel,
+            "10 dp/s vertical drag must engage Mode::Scrolling"
+        );
+        assert!(
+            !emitted_press,
+            "10 dp/s vertical drag must never emit PointerButton"
+        );
         assert!(ts.mode == Mode::Scrolling);
     }
 
@@ -505,7 +594,10 @@ mod tests {
         };
         assert!(ts.process_with_dt(&mut raw, 0.016, |_| true));
         assert!(ts.mode == Mode::Scrolling);
-        assert!(raw.events.iter().any(|e| matches!(e, Event::MouseWheel { .. })));
+        assert!(raw
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::MouseWheel { .. })));
 
         // Diagonal 7.5 dp drag (dx=4.5, dy=6.0 -> |dy| <= 1.5*|dx|) keeps 10.0 dp threshold.
         let mut ts_diag = TouchScroll::default();
@@ -522,6 +614,9 @@ mod tests {
             ..Default::default()
         };
         ts_diag.process_with_dt(&mut raw, 0.016, |_| true);
-        assert!(ts_diag.pending_hold(), "diagonal 7.5 dp drag must wait for 10.0 dp threshold");
+        assert!(
+            ts_diag.pending_hold(),
+            "diagonal 7.5 dp drag must wait for 10.0 dp threshold"
+        );
     }
 }

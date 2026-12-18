@@ -36,11 +36,18 @@ pub mod m3 {
     pub type M3 = [f32; 9];
     #[inline]
     pub fn from_glam(m: &Mat3) -> M3 {
-        [m.x_axis.x, m.y_axis.x, m.z_axis.x, m.x_axis.y, m.y_axis.y, m.z_axis.y, m.x_axis.z, m.y_axis.z, m.z_axis.z]
+        [
+            m.x_axis.x, m.y_axis.x, m.z_axis.x, m.x_axis.y, m.y_axis.y, m.z_axis.y, m.x_axis.z,
+            m.y_axis.z, m.z_axis.z,
+        ]
     }
     #[inline]
     pub fn to_glam(a: &M3) -> Mat3 {
-        Mat3::from_cols(Vec3::new(a[0], a[3], a[6]), Vec3::new(a[1], a[4], a[7]), Vec3::new(a[2], a[5], a[8]))
+        Mat3::from_cols(
+            Vec3::new(a[0], a[3], a[6]),
+            Vec3::new(a[1], a[4], a[7]),
+            Vec3::new(a[2], a[5], a[8]),
+        )
     }
     /// Studio (A·B): each row of the result = (a_i1·B_1 + a_i0·B_0) + a_i2·B_2 (packed).
     #[inline]
@@ -48,7 +55,8 @@ pub mod m3 {
         let mut o = [0.0f32; 9];
         for i in 0..3 {
             for j in 0..3 {
-                o[3 * i + j] = (a[3 * i + 1] * b[3 + j] + a[3 * i] * b[j]) + a[3 * i + 2] * b[6 + j];
+                o[3 * i + j] =
+                    (a[3 * i + 1] * b[3 + j] + a[3 * i] * b[j]) + a[3 * i + 2] * b[6 + j];
             }
         }
         o
@@ -308,22 +316,28 @@ impl BodySet {
     /// Slot of a rapier body this tick.
     #[inline]
     pub fn slot(&self, h: rp::RigidBodyHandle) -> u32 {
-        self.slot_of.get(h.into_raw_parts().0 as usize).copied().unwrap_or(NONE)
+        self.slot_of
+            .get(h.into_raw_parts().0 as usize)
+            .copied()
+            .unwrap_or(NONE)
     }
 
     /// Refresh the dense entries without reallocating or revisiting fixed bodies
     /// unless a body is added, removed, enabled, disabled, or changes type.
     pub fn gather(&mut self, bodies: &rp::RigidBodySet, modified: Option<&[rp::RigidBodyHandle]>) {
         let eligible = |b: &rp::RigidBody| b.is_enabled() && b.is_dynamic_or_kinematic();
-        let membership_changed = !self.initialized || self.body_count != bodies.len()
-            || modified.is_none_or(|handles| handles.iter().any(|&h| {
-                let slot = self.slot(h);
-                let in_solver = self.handle.get(slot as usize) == Some(&h);
-                if in_solver {
-                    self.refresh_slots[slot as usize] = true;
-                }
-                bodies.get(h).is_some_and(eligible) != in_solver
-            }));
+        let membership_changed = !self.initialized
+            || self.body_count != bodies.len()
+            || modified.is_none_or(|handles| {
+                handles.iter().any(|&h| {
+                    let slot = self.slot(h);
+                    let in_solver = self.handle.get(slot as usize) == Some(&h);
+                    if in_solver {
+                        self.refresh_slots[slot as usize] = true;
+                    }
+                    bodies.get(h).is_some_and(eligible) != in_solver
+                })
+            });
 
         if membership_changed {
             self.clear();
@@ -338,7 +352,11 @@ impl BodySet {
                 }
                 let p = &mut self.persist[idx];
                 if !p.live || p.generation != gen {
-                    *p = Persist { generation: gen, live: true, ..Default::default() };
+                    *p = Persist {
+                        generation: gen,
+                        live: true,
+                        ..Default::default()
+                    };
                 }
                 self.slot_of[idx] = self.handle.len() as u32;
                 self.handle.push(h);
@@ -415,11 +433,17 @@ impl BodySet {
         let angvel = v(b.angvel());
         let dynamic = b.is_dynamic();
         p.asleep = dynamic && p.sleep.gather(b.is_sleeping(), linvel, angvel, pos, rot);
-        let mut flags = if dynamic { flag::DYNAMIC } else { flag::KINEMATIC };
+        let mut flags = if dynamic {
+            flag::DYNAMIC
+        } else {
+            flag::KINEMATIC
+        };
         if !p.asleep {
             flags |= flag::AWAKE;
         }
-        let studio = p.pose.filter(|sp| sp.written_pos == pos && sp.written_rot == rot);
+        let studio = p
+            .pose
+            .filter(|sp| sp.written_pos == pos && sp.written_rot == rot);
         p.pose = studio;
         if studio.is_some() {
             flags |= flag::STUDIO_POSE;
@@ -432,19 +456,32 @@ impl BodySet {
         } else {
             None
         };
-        let input = MassInput { local: mp, studio: studio_mass, dynamic, rotation_locked };
+        let input = MassInput {
+            local: mp,
+            studio: studio_mass,
+            dynamic,
+            rotation_locked,
+        };
         let mass_changed = self.mass_inputs[s] != Some(input);
         if mass_changed {
             self.mass_inputs[s] = Some(input);
             self.local_com[s] = v(mp.local_com);
             self.inv_mass[s] = if dynamic { mp.inv_mass } else { 0.0 };
             self.inertia_frame[s] = q(mp.principal_inertia_local_frame);
-            self.inv_inertia[s] = if dynamic && !rotation_locked { v(mp.inv_principal_inertia) } else { Vec3::ZERO };
+            self.inv_inertia[s] = if dynamic && !rotation_locked {
+                v(mp.inv_principal_inertia)
+            } else {
+                Vec3::ZERO
+            };
             self.inertia_body[s] = studio_mass.map(|m| {
                 self.inv_mass[s] = 1.0 / m.mass;
                 let inertia = m.inertia();
                 let det = inertia.determinant();
-                self.local_inertia[s] = if det.is_finite() && det != 0.0 { inertia.inverse() } else { Mat3::ZERO };
+                self.local_inertia[s] = if det.is_finite() && det != 0.0 {
+                    inertia.inverse()
+                } else {
+                    Mat3::ZERO
+                };
                 inertia
             });
             self.inv_mass_position[s] = self.inv_mass[s].powf(super::dual::POSITION_MASS_EXPONENT);
@@ -464,7 +501,10 @@ impl BodySet {
             self.inv_inertia_world[s] = if self.inertia_body[s].is_some() {
                 mat * self.local_inertia[s] * mat.transpose()
             } else {
-                world_inv_inertia_m(mat * Mat3::from_quat(self.inertia_frame[s]), self.inv_inertia[s])
+                world_inv_inertia_m(
+                    mat * Mat3::from_quat(self.inertia_frame[s]),
+                    self.inv_inertia[s],
+                )
             };
         }
         self.flags[s] = flags;
@@ -489,7 +529,9 @@ impl BodySet {
             if self.flags[s] & flag::DIRTY == 0 {
                 continue;
             }
-            let Some(b) = bodies.get_mut(self.handle[s]) else { continue };
+            let Some(b) = bodies.get_mut(self.handle[s]) else {
+                continue;
+            };
             if b.is_dynamic() {
                 b.set_linvel(rv(self.linvel[s]), false);
                 b.set_angvel(rv(self.angvel[s]), false);
@@ -500,16 +542,29 @@ impl BodySet {
             // every recording (`codec_on`). The body keeps its exact state (GEOM2 §B).
             if codec_on() {
                 let m = m3::from_glam(&self.mat[s]);
-                let d = super::codec::roundtrip(&super::codec::Pv { r: m, p: [pp.x, pp.y, pp.z], v: [0.0; 3], w: [0.0; 3] });
+                let d = super::codec::roundtrip(&super::codec::Pv {
+                    r: m,
+                    p: [pp.x, pp.y, pp.z],
+                    v: [0.0; 3],
+                    w: [0.0; 3],
+                });
                 pp = Vec3::new(d.p[0], d.p[1], d.p[2]);
                 r = Quat::from_mat3(&m3::to_glam(&d.r)).normalize();
             }
-            b.set_position(rp::Pose::from_parts(rv(pp), rp::Rotation::from_xyzw(r.x, r.y, r.z, r.w)), false);
+            b.set_position(
+                rp::Pose::from_parts(rv(pp), rp::Rotation::from_xyzw(r.x, r.y, r.z, r.w)),
+                false,
+            );
             // Studio's pose stays the solver's (STEP §4.2 [L2]); rapier keeps its copy.
             let idx = self.handle[s].into_raw_parts().0 as usize;
             let pose = b.position();
             self.persist[idx].pose = if self.flags[s] & flag::STUDIO_POSE != 0 {
-                Some(StudioPose { r: m3::from_glam(&self.mat[s]), x: self.com[s], written_pos: v(pose.translation), written_rot: q(pose.rotation) })
+                Some(StudioPose {
+                    r: m3::from_glam(&self.mat[s]),
+                    x: self.com[s],
+                    written_pos: v(pose.translation),
+                    written_rot: q(pose.rotation),
+                })
             } else {
                 None
             };

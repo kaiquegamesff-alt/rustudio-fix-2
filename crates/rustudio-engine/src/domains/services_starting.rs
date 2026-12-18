@@ -386,15 +386,21 @@ fn stats_item_class(tag: char) -> &'static str {
 }
 
 fn find_child_by_class(doc: &Document, parent: Ref, class: &str) -> Option<Ref> {
-    doc.dom.get_by_ref(parent)?.children().iter().copied().find(|&c| {
-        doc.dom.get_by_ref(c).is_some_and(|i| i.class == class)
-    })
+    doc.dom
+        .get_by_ref(parent)?
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| doc.dom.get_by_ref(c).is_some_and(|i| i.class == class))
 }
 
 fn find_child_by_name(doc: &Document, parent: Ref, name: &str) -> Option<Ref> {
-    doc.dom.get_by_ref(parent)?.children().iter().copied().find(|&c| {
-        doc.dom.get_by_ref(c).is_some_and(|i| i.name == name)
-    })
+    doc.dom
+        .get_by_ref(parent)?
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| doc.dom.get_by_ref(c).is_some_and(|i| i.name == name))
 }
 
 fn populate_stats_section(doc: &mut Document, parent: Ref, section: &str) {
@@ -425,10 +431,9 @@ fn populate_stats_section(doc: &mut Document, parent: Ref, section: &str) {
                 if let Some(existing) = find_child_by_name(doc, owner, &item_name) {
                     last_ref = existing;
                 } else {
-                    last_ref = doc.dom.insert(
-                        owner,
-                        InstanceBuilder::new(class).with_name(item_name),
-                    );
+                    last_ref = doc
+                        .dom
+                        .insert(owner, InstanceBuilder::new(class).with_name(item_name));
                 }
             }
             stack.push(last_ref);
@@ -436,7 +441,8 @@ fn populate_stats_section(doc: &mut Document, parent: Ref, section: &str) {
             let child = if let Some(existing) = find_child_by_name(doc, owner, name) {
                 existing
             } else {
-                doc.dom.insert(owner, InstanceBuilder::new(class).with_name(name))
+                doc.dom
+                    .insert(owner, InstanceBuilder::new(class).with_name(name))
             };
             stack.push(child);
         }
@@ -554,6 +560,14 @@ pub fn connection_stats_item(doc: &mut Document, network: Ref, side: Side) -> Re
         InstanceBuilder::new("StatsItem").with_name("ServerStatsItem"),
     );
     populate_stats_section(doc, holder, "[connection]");
-    populate_stats_section(doc, holder, if side == Side::Client { "[client]" } else { "[server]" });
+    populate_stats_section(
+        doc,
+        holder,
+        if side == Side::Client {
+            "[client]"
+        } else {
+            "[server]"
+        },
+    );
     holder
 }

@@ -659,7 +659,10 @@ fn selected_inactive_keyframe_ghosts_respect_multi_tick_play_state_and_cap() {
     state.rig_cache.root_cframe = Some(root_cf);
     state.rig_cache.rig_scale = 1.0;
     state.rig_cache.hierarchy_order = vec!["UpperTorso".into(), "Head".into()];
-    state.rig_cache.part_refs.insert("HumanoidRootPart".into(), hrp);
+    state
+        .rig_cache
+        .part_refs
+        .insert("HumanoidRootPart".into(), hrp);
     state.rig_cache.part_refs.insert("UpperTorso".into(), torso);
     state.rig_cache.part_refs.insert("Head".into(), head);
     state.rig_cache.joints_by_part.insert(
@@ -739,7 +742,13 @@ fn selected_inactive_keyframe_ghosts_respect_multi_tick_play_state_and_cap() {
     onion.enabled = false;
     onion.solid = false;
     let mut lines = Vec::new();
-    append_onion_and_path_lines(&state, &onion, &MotionPathConfig::default(), &doc, &mut lines);
+    append_onion_and_path_lines(
+        &state,
+        &onion,
+        &MotionPathConfig::default(),
+        &doc,
+        &mut lines,
+    );
     assert!(
         !lines.is_empty(),
         "expected skeleton ghost lines for inactive selected keyframes even with onion skin off"

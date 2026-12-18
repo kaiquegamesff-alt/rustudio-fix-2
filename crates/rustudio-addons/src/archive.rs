@@ -52,7 +52,8 @@ pub fn extract_rsaddon_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, St
             }
         }
     }
-    let eocd_off = eocd_off.ok_or_else(|| "invalid ZIP archive: missing EOCD record".to_string())?;
+    let eocd_off =
+        eocd_off.ok_or_else(|| "invalid ZIP archive: missing EOCD record".to_string())?;
 
     let entry_count = read_u16(bytes, eocd_off + 10)? as usize;
     let cd_size = read_u32(bytes, eocd_off + 12)? as usize;
@@ -106,7 +107,10 @@ pub fn extract_rsaddon_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, St
             continue; // directory entry
         }
         // Ignore macOS AppleDouble / metadata noise if present.
-        if norm_name.starts_with("__MACOSX/") || norm_name.ends_with("/.DS_Store") || norm_name == ".DS_Store" {
+        if norm_name.starts_with("__MACOSX/")
+            || norm_name.ends_with("/.DS_Store")
+            || norm_name == ".DS_Store"
+        {
             continue;
         }
         validate_relative_path("archive", &norm_name)?;
@@ -147,15 +151,14 @@ pub fn extract_rsaddon_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, St
         let data = match method {
             0 => payload.to_vec(),
             8 => {
-                let mut decoder = DeflateDecoder::new(payload).take((MAX_SINGLE_FILE_BYTES + 1) as u64);
+                let mut decoder =
+                    DeflateDecoder::new(payload).take((MAX_SINGLE_FILE_BYTES + 1) as u64);
                 let mut out = Vec::with_capacity(uncomp_size.min(1024 * 1024));
                 decoder
                     .read_to_end(&mut out)
                     .map_err(|e| format!("failed to inflate {norm_name:?}: {e}"))?;
                 if out.len() > MAX_SINGLE_FILE_BYTES {
-                    return Err(format!(
-                        "inflated entry {norm_name:?} exceeds size limit"
-                    ));
+                    return Err(format!("inflated entry {norm_name:?} exceeds size limit"));
                 }
                 out
             }

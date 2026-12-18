@@ -44,15 +44,29 @@ pub struct SettingsDialog {
 fn safe_name(s: &str) -> String {
     let s: String = s
         .chars()
-        .map(|c| if c.is_alphanumeric() || "-_ ".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || "-_ ".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let s = s.trim().replace(' ', "-");
-    if s.is_empty() { "game".into() } else { s }
+    if s.is_empty() {
+        "game".into()
+    } else {
+        s
+    }
 }
 
 fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     let dark = theme::is_dark();
-    let fill = if dark { theme::panel_dark() } else { theme::faint_bg() };
+    let fill = if dark {
+        theme::panel_dark()
+    } else {
+        theme::faint_bg()
+    };
     let border = theme::divider().gamma_multiply(if dark { 0.85 } else { 0.95 });
     egui::Frame::new()
         .fill(fill)
@@ -76,7 +90,11 @@ fn pill_toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     let r = rect.height() * 0.5;
     let accent = theme::accent();
     let bg = if *on {
-        if resp.hovered() { accent.gamma_multiply(1.1) } else { accent }
+        if resp.hovered() {
+            accent.gamma_multiply(1.1)
+        } else {
+            accent
+        }
     } else if resp.hovered() {
         theme::hover_bg().gamma_multiply(1.3)
     } else {
@@ -107,7 +125,9 @@ fn toggle_setting(
                 ui.set_min_width(text_w);
                 ui.set_max_width(text_w);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                ui.add(egui::Label::new(RichText::new(title).size(12.5).color(theme::text())).wrap());
+                ui.add(
+                    egui::Label::new(RichText::new(title).size(12.5).color(theme::text())).wrap(),
+                );
                 if let Some(sub) = subtitle {
                     ui.add(
                         egui::Label::new(RichText::new(sub).size(11.0).color(theme::text_dim()))
@@ -127,7 +147,11 @@ fn secondary_btn(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let dark = theme::is_dark();
     ui.add(
         egui::Button::new(RichText::new(label).size(12.0).color(theme::text()))
-            .fill(if dark { theme::panel_alt() } else { theme::panel() })
+            .fill(if dark {
+                theme::panel_alt()
+            } else {
+                theme::panel()
+            })
             .stroke(Stroke::new(1.0, theme::divider()))
             .corner_radius(CornerRadius::same(6))
             .min_size(Vec2::new(0.0, 26.0)),
@@ -137,10 +161,15 @@ fn secondary_btn(ui: &mut egui::Ui, label: &str) -> egui::Response {
 fn primary_btn(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let accent = theme::accent();
     ui.add(
-        egui::Button::new(RichText::new(label).size(12.5).strong().color(theme::text_on(accent)))
-            .fill(accent)
-            .corner_radius(CornerRadius::same(6))
-            .min_size(Vec2::new(0.0, 28.0)),
+        egui::Button::new(
+            RichText::new(label)
+                .size(12.5)
+                .strong()
+                .color(theme::text_on(accent)),
+        )
+        .fill(accent)
+        .corner_radius(CornerRadius::same(6))
+        .min_size(Vec2::new(0.0, 28.0)),
     )
 }
 
@@ -169,7 +198,13 @@ impl Editor {
             .doc
             .cloud
             .as_ref()
-            .map(|c| if c.experience.is_empty() { c.name.clone() } else { c.experience.clone() })
+            .map(|c| {
+                if c.experience.is_empty() {
+                    c.name.clone()
+                } else {
+                    c.experience.clone()
+                }
+            })
             .or_else(|| {
                 self.game
                     .doc
@@ -188,7 +223,10 @@ impl Editor {
             .map(PathBuf::from)
             .unwrap_or_else(rustudio_core::paths::home);
         ExportDialog {
-            opts: ExportOptions { name: safe_name(&name), ..Default::default() },
+            opts: ExportOptions {
+                name: safe_name(&name),
+                ..Default::default()
+            },
             parent: parent.display().to_string(),
             open_after: !attach_after,
             attach_after,
@@ -259,7 +297,9 @@ impl Editor {
     /// Inline "Save as Project Folder" view embedded directly inside the
     /// unified File Sync panel.
     pub(crate) fn file_sync_export_inline_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(mut d) = self.project_export.take() else { return };
+        let Some(mut d) = self.project_export.take() else {
+            return;
+        };
         let mut keep = true;
         let mut go = false;
         let mut browse: Option<String> = None;
@@ -272,10 +312,13 @@ impl Editor {
                 let mut r = root;
                 c.split('/').all(|seg| {
                     let next = self.game.doc.dom.get_by_ref(r).and_then(|i| {
-                        i.children()
-                            .iter()
-                            .copied()
-                            .find(|k| self.game.doc.dom.get_by_ref(*k).is_some_and(|x| x.name == seg))
+                        i.children().iter().copied().find(|k| {
+                            self.game
+                                .doc
+                                .dom
+                                .get_by_ref(*k)
+                                .is_some_and(|x| x.name == seg)
+                        })
                     });
                     next.map(|n| r = n).is_some()
                 })
@@ -288,12 +331,10 @@ impl Editor {
         // Top back-navigation bar
         ui.horizontal(|ui| {
             let back = ui.add(
-                egui::Button::new(
-                    RichText::new("← Back").size(12.0).color(theme::text_dim()),
-                )
-                .fill(Color32::TRANSPARENT)
-                .stroke(Stroke::NONE)
-                .min_size(Vec2::new(0.0, 22.0)),
+                egui::Button::new(RichText::new("← Back").size(12.0).color(theme::text_dim()))
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::NONE)
+                    .min_size(Vec2::new(0.0, 22.0)),
             );
             if back.clicked() {
                 keep = false;
@@ -346,7 +387,12 @@ impl Editor {
         // Name & Location card
         card(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            ui.label(RichText::new("Project Name").size(11.5).strong().color(theme::text_dim()));
+            ui.label(
+                RichText::new("Project Name")
+                    .size(11.5)
+                    .strong()
+                    .color(theme::text_dim()),
+            );
             ui.add(
                 egui::TextEdit::singleline(&mut d.opts.name)
                     .desired_width(f32::INFINITY)
@@ -354,17 +400,24 @@ impl Editor {
             );
 
             ui.add_space(2.0);
-            ui.label(RichText::new("Location").size(11.5).strong().color(theme::text_dim()));
+            ui.label(
+                RichText::new("Location")
+                    .size(11.5)
+                    .strong()
+                    .color(theme::text_dim()),
+            );
             ui.horizontal(|ui| {
                 let browse_w = 74.0;
                 let field_w = (ui.available_width() - browse_w - 6.0).max(80.0);
-                ui.add(
-                    egui::TextEdit::singleline(&mut d.parent).desired_width(field_w),
-                );
+                ui.add(egui::TextEdit::singleline(&mut d.parent).desired_width(field_w));
                 if ui
                     .add(
                         egui::Button::new(RichText::new("Browse…").size(12.0).color(theme::text()))
-                            .fill(if dark { theme::panel_alt() } else { theme::panel() })
+                            .fill(if dark {
+                                theme::panel_alt()
+                            } else {
+                                theme::panel()
+                            })
                             .stroke(Stroke::new(1.0, theme::divider()))
                             .corner_radius(CornerRadius::same(5))
                             .min_size(Vec2::new(browse_w, 24.0)),
@@ -475,7 +528,12 @@ impl Editor {
 
         // Options card
         card(ui, |ui| {
-            ui.label(RichText::new("Options").size(12.5).strong().color(theme::text()));
+            ui.label(
+                RichText::new("Options")
+                    .size(12.5)
+                    .strong()
+                    .color(theme::text()),
+            );
             ui.add_space(8.0);
             ui.spacing_mut().item_spacing.y = 8.0;
             toggle_setting(
@@ -531,7 +589,8 @@ impl Editor {
         if let Some(start) = browse {
             use crate::file_dialog::{Kind, Purpose};
             let fd = rfd::AsyncFileDialog::new().set_directory(&start);
-            self.dialogs.start(Purpose::ProjectParent, fd, Kind::PickFolder);
+            self.dialogs
+                .start(Purpose::ProjectParent, fd, Kind::PickFolder);
         }
         if go {
             let dir = PathBuf::from(&d.parent).join(safe_name(&d.opts.name));
@@ -647,7 +706,12 @@ impl Editor {
 
         // Files card
         card(ui, |ui| {
-            ui.label(RichText::new("Files").size(12.5).strong().color(theme::text()));
+            ui.label(
+                RichText::new("Files")
+                    .size(12.5)
+                    .strong()
+                    .color(theme::text()),
+            );
             ui.add_space(8.0);
             ui.spacing_mut().item_spacing.y = 8.0;
 
@@ -670,7 +734,11 @@ impl Editor {
             });
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Line endings").size(12.5).color(theme::text()));
+                ui.label(
+                    RichText::new("Line endings")
+                        .size(12.5)
+                        .color(theme::text()),
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     egui::ComboBox::from_id_salt("ps_le")
                         .width(136.0)
@@ -680,7 +748,11 @@ impl Editor {
                             LineEndings::Crlf => "CRLF",
                         })
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut c.line_endings, LineEndings::Keep, "Keep file's");
+                            ui.selectable_value(
+                                &mut c.line_endings,
+                                LineEndings::Keep,
+                                "Keep file's",
+                            );
                             ui.selectable_value(&mut c.line_endings, LineEndings::Lf, "LF");
                             ui.selectable_value(&mut c.line_endings, LineEndings::Crlf, "CRLF");
                         });
@@ -688,11 +760,19 @@ impl Editor {
             });
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Deleted instances").size(12.5).color(theme::text()));
+                ui.label(
+                    RichText::new("Deleted instances")
+                        .size(12.5)
+                        .color(theme::text()),
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     egui::ComboBox::from_id_salt("ps_trash")
                         .width(136.0)
-                        .selected_text(if c.trash { "Move to trash" } else { "Delete permanently" })
+                        .selected_text(if c.trash {
+                            "Move to trash"
+                        } else {
+                            "Delete permanently"
+                        })
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut c.trash, true, "Move to trash");
                             ui.selectable_value(&mut c.trash, false, "Delete permanently");
@@ -712,7 +792,12 @@ impl Editor {
 
         // Sourcemap card
         card(ui, |ui| {
-            ui.label(RichText::new("Sourcemap").size(12.5).strong().color(theme::text()));
+            ui.label(
+                RichText::new("Sourcemap")
+                    .size(12.5)
+                    .strong()
+                    .color(theme::text()),
+            );
             ui.add_space(8.0);
             ui.spacing_mut().item_spacing.y = 8.0;
             toggle_setting(
@@ -731,11 +816,17 @@ impl Editor {
                 );
                 if ui
                     .add(
-                        egui::Button::new(RichText::new("Write now").size(11.5).color(theme::text()))
-                            .fill(if dark { theme::panel_alt() } else { theme::panel() })
-                            .stroke(Stroke::new(1.0, theme::divider()))
-                            .corner_radius(CornerRadius::same(5))
-                            .min_size(Vec2::new(btn_w, 24.0)),
+                        egui::Button::new(
+                            RichText::new("Write now").size(11.5).color(theme::text()),
+                        )
+                        .fill(if dark {
+                            theme::panel_alt()
+                        } else {
+                            theme::panel()
+                        })
+                        .stroke(Stroke::new(1.0, theme::divider()))
+                        .corner_radius(CornerRadius::same(5))
+                        .min_size(Vec2::new(btn_w, 24.0)),
                     )
                     .clicked()
                 {
@@ -754,7 +845,12 @@ impl Editor {
 
         // Ignored files card
         card(ui, |ui| {
-            ui.label(RichText::new("Ignored Files").size(12.5).strong().color(theme::text()));
+            ui.label(
+                RichText::new("Ignored Files")
+                    .size(12.5)
+                    .strong()
+                    .color(theme::text()),
+            );
             ui.add_space(2.0);
             ui.add(
                 egui::Label::new(
@@ -779,7 +875,12 @@ impl Editor {
         // Sync rules card (responsive card-per-rule layout — works cleanly in narrow panels!)
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Sync Rules").size(12.5).strong().color(theme::text()));
+                ui.label(
+                    RichText::new("Sync Rules")
+                        .size(12.5)
+                        .strong()
+                        .color(theme::text()),
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if secondary_btn(ui, "+ Add rule").clicked() {
                         c.rules.push(SyncRule {
@@ -835,10 +936,7 @@ impl Editor {
                                     });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if ui
-                                        .add(
-                                            egui::Button::new(ti::text("x", 12.0))
-                                                .frame(false),
-                                        )
+                                        .add(egui::Button::new(ti::text("x", 12.0)).frame(false))
                                         .on_hover_text("Remove rule")
                                         .clicked()
                                     {
@@ -1016,10 +1114,8 @@ impl Editor {
             } else if let Some(file) = self.file_sync.att.as_ref().map(|a| a.st.file.clone()) {
                 match d.cfg.save(&file) {
                     Ok(()) => {
-                        let _ = self.file_sync_attach(
-                            &file,
-                            crate::file_sync::settings::Initial::Place,
-                        );
+                        let _ = self
+                            .file_sync_attach(&file, crate::file_sync::settings::Initial::Place);
                         self.info("Project settings saved");
                         d.error = None;
                         d.saved_flash = Some(std::time::Instant::now());

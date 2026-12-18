@@ -24,7 +24,9 @@ fn run(face: Font, src: &str) -> Vec<String> {
     let sps = d.find_child(sp, "StarterPlayerScripts").unwrap();
     let s = d.dom.insert(
         sps,
-        InstanceBuilder::new("LocalScript").with_name("T").with_property("Source", src.to_string()),
+        InstanceBuilder::new("LocalScript")
+            .with_name("T")
+            .with_property("Source", src.to_string()),
     );
     d.dom.insert(
         s,
@@ -54,7 +56,11 @@ fn expect(text: &[String], wants: &[&str]) {
 }
 
 fn source_sans() -> Font {
-    Font::new("rbxasset://fonts/families/SourceSansPro.json", FontWeight::Regular, FontStyle::Normal)
+    Font::new(
+        "rbxasset://fonts/families/SourceSansPro.json",
+        FontWeight::Regular,
+        FontStyle::Normal,
+    )
 }
 
 /// TECHDEV's Action:Update, condensed: GetTextSize with the label's own
@@ -65,8 +71,9 @@ fn source_sans() -> Font {
 /// what rustudio measured for Legacy in Play).
 #[test]
 fn font_reads_from_stored_font_face() {
-    let has_fonts = rustudio_core::assets::resolve("rbxasset://fonts/families/SourceSansPro.json", None)
-        .is_some_and(|p| p.is_file());
+    let has_fonts =
+        rustudio_core::assets::resolve("rbxasset://fonts/families/SourceSansPro.json", None)
+            .is_some_and(|p| p.is_file());
     let out = run(
         source_sans(),
         "local TS = game:GetService('TextService')\n\

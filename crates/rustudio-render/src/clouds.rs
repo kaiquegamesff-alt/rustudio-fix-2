@@ -29,12 +29,12 @@
 //!     (DefaultUnified*, SmoothCluster, SmoothWater, Grass). rustudio keeps
 //!     it in Globals.outdoor.w (shader.wgsl `sun_shadow`, `sun_cover`).
 
-use rustudio_core::doc::Document;
+use egui_wgpu::wgpu;
 use glam::Vec3;
 use rbx_dom_weak::types::Variant;
-use std::sync::atomic::{AtomicU32, Ordering};
+use rustudio_core::doc::Document;
 use rustudio_core::time::Instant;
-use egui_wgpu::wgpu;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// What the place asks for: the active Clouds (the first under Terrain).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,12 +71,31 @@ const COVER_FLOOR: f32 = 0.5;
 const COVER_SMOOTH: f32 = 0.15;
 const BSM_SIZE: u32 = 512;
 
-fn child_of_class(d: &Document, parent: rbx_dom_weak::types::Ref, class: &str) -> Option<rbx_dom_weak::types::Ref> {
-    d.dom.get_by_ref(parent)?.children().iter().copied().find(|r| d.class_of(*r).is_some_and(|c| c == class))
+fn child_of_class(
+    d: &Document,
+    parent: rbx_dom_weak::types::Ref,
+    class: &str,
+) -> Option<rbx_dom_weak::types::Ref> {
+    d.dom
+        .get_by_ref(parent)?
+        .children()
+        .iter()
+        .copied()
+        .find(|r| d.class_of(*r).is_some_and(|c| c == class))
 }
 
-fn last_child_of_class(d: &Document, parent: rbx_dom_weak::types::Ref, class: &str) -> Option<rbx_dom_weak::types::Ref> {
-    d.dom.get_by_ref(parent)?.children().iter().rev().copied().find(|r| d.class_of(*r).is_some_and(|c| c == class))
+fn last_child_of_class(
+    d: &Document,
+    parent: rbx_dom_weak::types::Ref,
+    class: &str,
+) -> Option<rbx_dom_weak::types::Ref> {
+    d.dom
+        .get_by_ref(parent)?
+        .children()
+        .iter()
+        .rev()
+        .copied()
+        .find(|r| d.class_of(*r).is_some_and(|c| c == class))
 }
 
 /// The place's active clouds (Workspace.Terrain's newest Clouds, Enabled).
@@ -90,7 +109,9 @@ pub fn look(d: &Document) -> Option<CloudsLook> {
     let f = |n: &str, dflt: f32| crate::scene::f32_of(d.prop(c, n)).unwrap_or(dflt);
     let color = match d.prop(c, "Color") {
         Some(Variant::Color3(c)) => [c.r, c.g, c.b],
-        Some(Variant::Color3uint8(c)) => [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0],
+        Some(Variant::Color3uint8(c)) => {
+            [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0]
+        }
         _ => [1.0; 3],
     };
     let wind = crate::scene::vec3_of(d.prop(ws, "GlobalWind")).unwrap_or(Vec3::ZERO);
@@ -190,7 +211,9 @@ fn read_dds(bytes: &[u8]) -> Option<(Dds, bool)> {
         let data = if bc1 {
             decode_bc1(src, mw, mh)
         } else if swap {
-            src.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect()
+            src.chunks_exact(4)
+                .flat_map(|p| [p[2], p[1], p[0], p[3]])
+                .collect()
         } else {
             src.to_vec()
         };
@@ -206,19 +229,42 @@ fn decode_bc1(src: &[u8], w: u32, h: u32) -> Vec<u8> {
     let mut out = vec![0u8; (w * h * 4) as usize];
     let c565 = |c: u16| {
         let (r, g, b) = ((c >> 11) & 31, (c >> 5) & 63, c & 31);
-        [((r << 3) | (r >> 2)) as f32, ((g << 2) | (g >> 4)) as f32, ((b << 3) | (b >> 2)) as f32]
+        [
+            ((r << 3) | (r >> 2)) as f32,
+            ((g << 2) | (g >> 4)) as f32,
+            ((b << 3) | (b >> 2)) as f32,
+        ]
     };
     for by in 0..h.div_ceil(4) {
         for bx in 0..w.div_ceil(4) {
             let i = ((by * w.div_ceil(4) + bx) * 8) as usize;
             let b = &src[i..i + 8];
-            let (c0, c1) = (u16::from_le_bytes([b[0], b[1]]), u16::from_le_bytes([b[2], b[3]]));
+            let (c0, c1) = (
+                u16::from_le_bytes([b[0], b[1]]),
+                u16::from_le_bytes([b[2], b[3]]),
+            );
             let (a, z) = (c565(c0), c565(c1));
-            let mix = |t: f32, al: u8| [0, 1, 2].map(|k| (a[k] + (z[k] - a[k]) * t).round() as u8).into_iter().chain([al]).collect::<Vec<u8>>();
+            let mix = |t: f32, al: u8| {
+                [0, 1, 2]
+                    .map(|k| (a[k] + (z[k] - a[k]) * t).round() as u8)
+                    .into_iter()
+                    .chain([al])
+                    .collect::<Vec<u8>>()
+            };
             let pal: [Vec<u8>; 4] = if c0 > c1 {
-                [mix(0.0, 255), mix(1.0, 255), mix(1.0 / 3.0, 255), mix(2.0 / 3.0, 255)]
+                [
+                    mix(0.0, 255),
+                    mix(1.0, 255),
+                    mix(1.0 / 3.0, 255),
+                    mix(2.0 / 3.0, 255),
+                ]
             } else {
-                [mix(0.0, 255), mix(1.0, 255), mix(0.5, 255), vec![0, 0, 0, 0]]
+                [
+                    mix(0.0, 255),
+                    mix(1.0, 255),
+                    mix(0.5, 255),
+                    vec![0, 0, 0, 0],
+                ]
             };
             let bits = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
             for py in 0..4 {
@@ -246,13 +292,25 @@ fn upload_dds_texture(
     rgba: bool,
 ) -> wgpu::TextureView {
     let (w, h, d, _) = dds.mips[0];
-    let format = if rgba { wgpu::TextureFormat::Rgba8Unorm } else { wgpu::TextureFormat::R8Unorm };
+    let format = if rgba {
+        wgpu::TextureFormat::Rgba8Unorm
+    } else {
+        wgpu::TextureFormat::R8Unorm
+    };
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(id),
-        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: d },
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: d,
+        },
         mip_level_count: dds.mips.len() as u32,
         sample_count: 1,
-        dimension: if three_d { wgpu::TextureDimension::D3 } else { wgpu::TextureDimension::D2 },
+        dimension: if three_d {
+            wgpu::TextureDimension::D3
+        } else {
+            wgpu::TextureDimension::D2
+        },
         format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
@@ -260,14 +318,31 @@ fn upload_dds_texture(
     let bpp = if rgba { 4 } else { 1 };
     for (level, (mw, mh, md, data)) in dds.mips.iter().enumerate() {
         queue.write_texture(
-            wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: level as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo {
+                texture: &tex,
+                mip_level: level as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
             data,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(mw * bpp), rows_per_image: Some(*mh) },
-            wgpu::Extent3d { width: *mw, height: *mh, depth_or_array_layers: *md },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(mw * bpp),
+                rows_per_image: Some(*mh),
+            },
+            wgpu::Extent3d {
+                width: *mw,
+                height: *mh,
+                depth_or_array_layers: *md,
+            },
         );
     }
     tex.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(if three_d { wgpu::TextureViewDimension::D3 } else { wgpu::TextureViewDimension::D2 }),
+        dimension: Some(if three_d {
+            wgpu::TextureViewDimension::D3
+        } else {
+            wgpu::TextureViewDimension::D2
+        }),
         ..Default::default()
     })
 }
@@ -280,8 +355,8 @@ fn try_content_texture(
     id: &str,
     three_d: bool,
 ) -> Option<wgpu::TextureView> {
-    let (dds, rgba) = rustudio_core::assets::read_local_bytes(id, None)
-        .and_then(|b| read_dds(&b))?;
+    let (dds, rgba) =
+        rustudio_core::assets::read_local_bytes(id, None).and_then(|b| read_dds(&b))?;
     Some(upload_dds_texture(device, queue, id, three_d, dds, rgba))
 }
 
@@ -297,8 +372,13 @@ fn content_texture(
         return (view, true);
     }
     log::info!(target: "rustudio::gpu", "[clouds] {id} not yet available; will retry once Studio content finishes loading");
-    let standin = Dds { mips: vec![(1, 1, 1, vec![255; 4])] };
-    (upload_dds_texture(device, queue, id, three_d, standin, true), false)
+    let standin = Dds {
+        mips: vec![(1, 1, 1, vec![255; 4])],
+    };
+    (
+        upload_dds_texture(device, queue, id, three_d, standin, true),
+        false,
+    )
 }
 
 struct Sized {
@@ -352,18 +432,41 @@ pub struct CloudsGpu {
 }
 
 pub(crate) fn shader(base: &str) -> String {
-    format!("{base}\nconst CLOUD_COMPOSITE_DEPTH: f32 = {:?};\n{}",
-        rustudio_core::mech::CLOUD_COMPOSITE_DEPTH, include_str!("clouds.wgsl"))
+    format!(
+        "{base}\nconst CLOUD_COMPOSITE_DEPTH: f32 = {:?};\n{}",
+        rustudio_core::mech::CLOUD_COMPOSITE_DEPTH,
+        include_str!("clouds.wgsl")
+    )
 }
 
 impl CloudsGpu {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, globals: &wgpu::BindGroupLayout, shader_source: &str, hdr: wgpu::TextureFormat, samples: u32) -> Self {
-        crate::with_shader_stack(|| Self::new_inner(device, queue, globals, shader_source, hdr, samples))
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        globals: &wgpu::BindGroupLayout,
+        shader_source: &str,
+        hdr: wgpu::TextureFormat,
+        samples: u32,
+    ) -> Self {
+        crate::with_shader_stack(|| {
+            Self::new_inner(device, queue, globals, shader_source, hdr, samples)
+        })
     }
 
-    fn new_inner(device: &wgpu::Device, queue: &wgpu::Queue, globals: &wgpu::BindGroupLayout, shader_source: &str, hdr: wgpu::TextureFormat, samples: u32) -> Self {
+    fn new_inner(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        globals: &wgpu::BindGroupLayout,
+        shader_source: &str,
+        hdr: wgpu::TextureFormat,
+        samples: u32,
+    ) -> Self {
         let src = shader(shader_source);
-        let src = if samples == 1 { crate::render::single_sample_shader(src) } else { src };
+        let src = if samples == 1 {
+            crate::render::single_sample_shader(src)
+        } else {
+            src
+        };
         let src = crate::gpu_caps::shader_for(device, &src);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("clouds"),
@@ -373,16 +476,34 @@ impl CloudsGpu {
         let tex = |binding: u32, dim: wgpu::TextureViewDimension| E {
             binding,
             visibility: S::FRAGMENT,
-            ty: T::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: dim, multisampled: false },
+            ty: T::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: dim,
+                multisampled: false,
+            },
             count: None,
         };
-        let samp = |binding: u32| E { binding, visibility: S::FRAGMENT, ty: T::Sampler(wgpu::SamplerBindingType::Filtering), count: None };
+        let samp = |binding: u32| E {
+            binding,
+            visibility: S::FRAGMENT,
+            ty: T::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        };
         let d2 = wgpu::TextureViewDimension::D2;
         let d3 = wgpu::TextureViewDimension::D3;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("clouds"),
             entries: &[
-                E { binding: 0, visibility: S::FRAGMENT, ty: T::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+                E {
+                    binding: 0,
+                    visibility: S::FRAGMENT,
+                    ty: T::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
                 tex(1, d3),
                 tex(2, d2),
                 tex(3, d3),
@@ -403,7 +524,12 @@ impl CloudsGpu {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&pl),
-                vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_clouds"), compilation_options: Default::default(), buffers: &[] },
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs_clouds"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
@@ -411,7 +537,11 @@ impl CloudsGpu {
                     module: &module,
                     entry_point: Some(entry),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
                 }),
                 multiview_mask: None,
                 cache: crate::pipeline_cache::current(),
@@ -427,13 +557,22 @@ impl CloudsGpu {
             wgpu::TextureFormat::Rgba8Unorm
         };
         let bsm_pipe = pipe("clouds bsm", "fs_clouds_bsm", work_format);
-        let cover_pipe = pipe("clouds sun cover", "fs_clouds_cover", wgpu::TextureFormat::R8Unorm);
+        let cover_pipe = pipe(
+            "clouds sun cover",
+            "fs_clouds_cover",
+            wgpu::TextureFormat::R8Unorm,
+        );
         let wind_pipe = pipe("clouds wind", "fs_clouds_wind", work_format);
         let up_pipe = pipe("clouds upsample", "fs_clouds_up", work_format);
         let comp_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("clouds sky"),
             layout: Some(&pl),
-            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_clouds"), compilation_options: Default::default(), buffers: &[] },
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_clouds"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: crate::render::DEPTH_FORMAT,
@@ -442,7 +581,11 @@ impl CloudsGpu {
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
-            multisample: wgpu::MultisampleState { count: samples, mask: !0, alpha_to_coverage_enabled: false },
+            multisample: wgpu::MultisampleState {
+                count: samples,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
                 entry_point: Some("fs_clouds_sky"),
@@ -456,10 +599,19 @@ impl CloudsGpu {
             multiview_mask: None,
             cache: None,
         });
-        let target = |label: &str, w: u32, h: u32, format: wgpu::TextureFormat, samples: u32, usage: wgpu::TextureUsages| {
+        let target = |label: &str,
+                      w: u32,
+                      h: u32,
+                      format: wgpu::TextureFormat,
+                      samples: u32,
+                      usage: wgpu::TextureUsages| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
-                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                size: wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
                 mip_level_count: 1,
                 sample_count: samples,
                 dimension: wgpu::TextureDimension::D2,
@@ -469,10 +621,19 @@ impl CloudsGpu {
             })
         };
         let rt = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let bsm = target("clouds bsm", BSM_SIZE, BSM_SIZE, work_format, 1, rt).create_view(&Default::default());
-        let cover_tex = target("clouds sun cover", 1, 1, wgpu::TextureFormat::R8Unorm, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC);
+        let bsm = target("clouds bsm", BSM_SIZE, BSM_SIZE, work_format, 1, rt)
+            .create_view(&Default::default());
+        let cover_tex = target(
+            "clouds sun cover",
+            1,
+            1,
+            wgpu::TextureFormat::R8Unorm,
+            1,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        );
         let cover_view = cover_tex.create_view(&Default::default());
-        let dummy2d = target("clouds none", 1, 1, work_format, 1, rt).create_view(&Default::default());
+        let dummy2d =
+            target("clouds none", 1, 1, work_format, 1, rt).create_view(&Default::default());
         let sampler = |label: &str, w: wgpu::AddressMode, uv: wgpu::AddressMode| {
             device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some(label),
@@ -485,9 +646,21 @@ impl CloudsGpu {
                 ..Default::default()
             })
         };
-        let rep = sampler("clouds repeat", wgpu::AddressMode::Repeat, wgpu::AddressMode::Repeat);
-        let dist_s = sampler("clouds field", wgpu::AddressMode::ClampToEdge, wgpu::AddressMode::Repeat);
-        let clamp = sampler("clouds clamp", wgpu::AddressMode::ClampToEdge, wgpu::AddressMode::ClampToEdge);
+        let rep = sampler(
+            "clouds repeat",
+            wgpu::AddressMode::Repeat,
+            wgpu::AddressMode::Repeat,
+        );
+        let dist_s = sampler(
+            "clouds field",
+            wgpu::AddressMode::ClampToEdge,
+            wgpu::AddressMode::Repeat,
+        );
+        let clamp = sampler(
+            "clouds clamp",
+            wgpu::AddressMode::ClampToEdge,
+            wgpu::AddressMode::ClampToEdge,
+        );
         let buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("clouds"),
             size: std::mem::size_of::<CloudsRaw>() as u64,
@@ -501,8 +674,10 @@ impl CloudsGpu {
             mapped_at_creation: false,
         });
         let (dist, dist_ok) = content_texture(device, queue, "rbxasset://sky/clouds.dds", true);
-        let (adv, adv_ok) = content_texture(device, queue, "rbxasset://sky/cloudAdvection.dds", false);
-        let (detail, detail_ok) = content_texture(device, queue, "rbxasset://sky/cloudDetail3D.dds", true);
+        let (adv, adv_ok) =
+            content_texture(device, queue, "rbxasset://sky/cloudAdvection.dds", false);
+        let (detail, detail_ok) =
+            content_texture(device, queue, "rbxasset://sky/cloudDetail3D.dds", true);
         let (noise, noise_ok) = content_texture(device, queue, "rbxasset://sky/bn.dds", false);
         let all_ok = dist_ok && adv_ok && detail_ok && noise_ok;
         Self {
@@ -545,7 +720,12 @@ impl CloudsGpu {
         }
     }
 
-    fn group(&self, device: &wgpu::Device, bsm: &wgpu::TextureView, input: &wgpu::TextureView) -> wgpu::BindGroup {
+    fn group(
+        &self,
+        device: &wgpu::Device,
+        bsm: &wgpu::TextureView,
+        input: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
         use wgpu::BindingResource as R;
         fn e(binding: u32, resource: R<'_>) -> wgpu::BindGroupEntry<'_> {
             wgpu::BindGroupEntry { binding, resource }
@@ -579,17 +759,28 @@ impl CloudsGpu {
             device
                 .create_texture(&wgpu::TextureDescriptor {
                     label: Some(label),
-                    size: wgpu::Extent3d { width: s[0], height: s[1], depth_or_array_layers: 1 },
+                    size: wgpu::Extent3d {
+                        width: s[0],
+                        height: s[1],
+                        depth_or_array_layers: 1,
+                    },
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
                     format: self.work_format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 })
                 .create_view(&Default::default())
         };
-        self.sized = Some(Sized { full, quarter, half, quarter_view: make("clouds quarter", quarter), half_view: make("clouds half", half) });
+        self.sized = Some(Sized {
+            full,
+            quarter,
+            half,
+            quarter_view: make("clouds quarter", quarter),
+            half_view: make("clouds half", half),
+        });
     }
 
     /// The sun cover read back (if it has arrived), smoothed by dt.
@@ -598,7 +789,12 @@ impl CloudsGpu {
             let _ = device.poll(wgpu::PollType::Poll);
             match self.mapped.load(Ordering::Acquire) {
                 1 => {
-                    let byte = self.cover_buf.slice(..).get_mapped_range().ok().map(|d| d[0]);
+                    let byte = self
+                        .cover_buf
+                        .slice(..)
+                        .get_mapped_range()
+                        .ok()
+                        .map(|d| d[0]);
                     self.cover_buf.unmap();
                     if let Some(b) = byte {
                         self.target = (b as f32 / 255.0).max(COVER_FLOOR);
@@ -607,7 +803,10 @@ impl CloudsGpu {
                             self.have_cover = true;
                         }
                         if std::env::var_os("RUSTUDIO_CLOUDS_DEBUG").is_some() {
-                            eprintln!("[clouds] sun cover texel {b} target {:.4} smoothed {:.4}", self.target, self.cover);
+                            eprintln!(
+                                "[clouds] sun cover texel {b} target {:.4} smoothed {:.4}",
+                                self.target, self.cover
+                            );
                         }
                     }
                     self.readback = 0;
@@ -632,7 +831,10 @@ impl CloudsGpu {
         if self.dist_ok && self.adv_ok && self.detail_ok && self.noise_ok {
             return;
         }
-        if self.last_tex_retry.is_some_and(|t| now.duration_since(t).as_secs_f32() < 1.0) {
+        if self
+            .last_tex_retry
+            .is_some_and(|t| now.duration_since(t).as_secs_f32() < 1.0)
+        {
             return;
         }
         self.last_tex_retry = Some(now);
@@ -645,14 +847,18 @@ impl CloudsGpu {
             }
         }
         if !self.adv_ok {
-            if let Some(v) = try_content_texture(device, queue, "rbxasset://sky/cloudAdvection.dds", false) {
+            if let Some(v) =
+                try_content_texture(device, queue, "rbxasset://sky/cloudAdvection.dds", false)
+            {
                 self.adv = v;
                 self.adv_ok = true;
                 loaded_any = true;
             }
         }
         if !self.detail_ok {
-            if let Some(v) = try_content_texture(device, queue, "rbxasset://sky/cloudDetail3D.dds", true) {
+            if let Some(v) =
+                try_content_texture(device, queue, "rbxasset://sky/cloudDetail3D.dds", true)
+            {
                 self.detail = v;
                 self.detail_ok = true;
                 loaded_any = true;
@@ -697,14 +903,30 @@ impl CloudsGpu {
             .ok()
             .and_then(|s| s.parse::<f32>().ok())
             .unwrap_or_else(|| rustudio_core::sim_clock::since(self.started).as_secs_f32());
-        let wind = if look.wind.length() > WIND_MAX { look.wind.normalize() * WIND_MAX } else { look.wind };
+        let wind = if look.wind.length() > WIND_MAX {
+            look.wind.normalize() * WIND_MAX
+        } else {
+            look.wind
+        };
         // fmodf: the sign follows the dividend.
         self.offset.x = (self.offset.x - WIND_KM * wind.x * dt) % WIND_WRAP;
         self.offset.z = (self.offset.z - WIND_KM * wind.z * dt) % WIND_WRAP;
         self.ensure_size(device, full);
         let s = self.sized.as_ref().unwrap();
-        let v = |a: [u32; 2]| [a[0] as f32, a[1] as f32, 1.0 / a[0] as f32, 1.0 / a[1] as f32];
-        let cdq = [look.cover * look.cover, look.density, QUALITY_STEPS, QUALITY_W];
+        let v = |a: [u32; 2]| {
+            [
+                a[0] as f32,
+                a[1] as f32,
+                1.0 / a[0] as f32,
+                1.0 / a[1] as f32,
+            ]
+        };
+        let cdq = [
+            look.cover * look.cover,
+            look.density,
+            QUALITY_STEPS,
+            QUALITY_W,
+        ];
         let raw = CloudsRaw {
             dir_dist: [self.offset.x, 0.0, self.offset.z, time / 1000.0],
             cdq,
@@ -717,14 +939,21 @@ impl CloudsGpu {
             cover: [COVER_K, COVER_DISK_TEXELS, 1.0 / BSM_SIZE as f32, 0.0],
         };
         queue.write_buffer(&self.buf, 0, bytemuck::bytes_of(&raw));
-        let pass = |encoder: &mut wgpu::CommandEncoder, label: &str, view: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, bg: &wgpu::BindGroup| {
+        let pass = |encoder: &mut wgpu::CommandEncoder,
+                    label: &str,
+                    view: &wgpu::TextureView,
+                    pipe: &wgpu::RenderPipeline,
+                    bg: &wgpu::BindGroup| {
             let mut p = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(label),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
@@ -746,20 +975,46 @@ impl CloudsGpu {
         }
         let quarter_bg = self.group(device, &self.bsm, &self.dummy2d);
         if self.readback == 0 {
-            pass(encoder, "clouds sun cover", &self.cover_view, &self.cover_pipe, &quarter_bg);
+            pass(
+                encoder,
+                "clouds sun cover",
+                &self.cover_view,
+                &self.cover_pipe,
+                &quarter_bg,
+            );
             encoder.copy_texture_to_buffer(
                 self.cover_tex.as_image_copy(),
                 wgpu::TexelCopyBufferInfo {
                     buffer: &self.cover_buf,
-                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(1) },
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(256),
+                        rows_per_image: Some(1),
+                    },
                 },
-                wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
             );
             self.readback = 1;
         }
-        pass(encoder, "clouds wind", &s.quarter_view, &self.wind_pipe, &quarter_bg);
+        pass(
+            encoder,
+            "clouds wind",
+            &s.quarter_view,
+            &self.wind_pipe,
+            &quarter_bg,
+        );
         let half_bg = self.group(device, &self.bsm, &s.quarter_view);
-        pass(encoder, "clouds upsample", &s.half_view, &self.up_pipe, &half_bg);
+        pass(
+            encoder,
+            "clouds upsample",
+            &s.half_view,
+            &self.up_pipe,
+            &half_bg,
+        );
     }
 
     /// Blend clouds at Studio’s fixed depth inside the main MSAA scene pass.
@@ -816,18 +1071,35 @@ mod tests {
         let sample = |start: f32, end: f32| {
             let dom = WeakDom::new(
                 InstanceBuilder::new("DataModel")
-                    .with_child(InstanceBuilder::new("Workspace").with_name("Workspace")
-                        .with_child(InstanceBuilder::new("Terrain").with_child(InstanceBuilder::new("Clouds"))))
-                    .with_child(InstanceBuilder::new("Lighting").with_name("Lighting")
-                        .with_property("FogStart", start)
-                        .with_property("FogEnd", end)
-                        // Without a Sky the Atmosphere must not replace legacy fog.
-                        .with_child(InstanceBuilder::new("Atmosphere"))),
+                    .with_child(
+                        InstanceBuilder::new("Workspace")
+                            .with_name("Workspace")
+                            .with_child(
+                                InstanceBuilder::new("Terrain")
+                                    .with_child(InstanceBuilder::new("Clouds")),
+                            ),
+                    )
+                    .with_child(
+                        InstanceBuilder::new("Lighting")
+                            .with_name("Lighting")
+                            .with_property("FogStart", start)
+                            .with_property("FogEnd", end)
+                            // Without a Sky the Atmosphere must not replace legacy fog.
+                            .with_child(InstanceBuilder::new("Atmosphere")),
+                    ),
             );
             let doc = Document::from_play_dom(dom, "cloud fog".into());
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(320.0, 180.0));
             let irr = [Vec3::ZERO; 6];
-            let frame = crate::lighting::globals(&doc, &crate::camera::Camera::default(), rect, 0, false, &irr, &irr);
+            let frame = crate::lighting::globals(
+                &doc,
+                &crate::camera::Camera::default(),
+                rect,
+                0,
+                false,
+                &irr,
+                &irr,
+            );
             let [s, e, enabled, _] = frame.globals.fog;
             assert_eq!(enabled, 1.0);
             let fog = look(&doc).unwrap().fog;
@@ -856,7 +1128,9 @@ mod tests {
             ("rbxasset://sky/cloudAdvection.dds", (256, 256, 1)),
             ("rbxasset://sky/bn.dds", (128, 128, 1)),
         ] {
-            let Some(b) = rustudio_core::assets::resolve(id, None).and_then(|p| std::fs::read(p).ok()) else {
+            let Some(b) =
+                rustudio_core::assets::resolve(id, None).and_then(|p| std::fs::read(p).ok())
+            else {
                 eprintln!("{id}: no Studio content here, skipped");
                 continue;
             };

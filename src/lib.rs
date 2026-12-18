@@ -17,92 +17,94 @@
 //!
 //! `src/main.rs` is the GUI entry point and calls [`run`].
 
+pub mod account_ui;
 pub mod addons;
 pub mod android_bridge;
 pub mod anim_editor;
-pub mod bee_animate;
-pub mod mobile_ui;
-pub mod virtual_keyboard;
-pub mod virtual_mouse;
-pub mod setup_screen;
-pub mod command_bar;
+pub mod app;
 pub mod asset_manager;
-pub mod plugin_store;
-pub mod toolbox;
-pub mod ui_pointer;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod update;
-pub mod account_ui;
+pub mod bee_animate;
 pub mod char_builder;
-pub mod ribbon_quick;
-#[cfg(target_os = "macos")]
-pub mod macos;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cloud_ui;
 pub mod collaborate_ui;
+pub mod command_bar;
 pub mod game_settings_ui;
 pub mod join_ui;
-pub mod app;
-mod viewport_fullscreen;
+#[cfg(target_os = "macos")]
+pub mod macos;
+pub mod mobile_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod native_loop;
+pub mod plugin_store;
 #[cfg(not(target_arch = "wasm32"))]
 mod present_pacing;
 #[cfg(not(target_arch = "wasm32"))]
 mod present_trace;
+pub mod ribbon_quick;
+pub mod setup_screen;
+pub mod toolbox;
+pub mod ui_pointer;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod update;
+mod viewport_fullscreen;
+pub mod virtual_keyboard;
+pub mod virtual_mouse;
 #[cfg(target_arch = "wasm32")]
 mod present_trace {
     /// (the web build has no native frame timeline)
     pub fn mark(_: &'static str) {}
 }
-pub use rustudio_player::{account, asset_report, emote_wheel, game, game_view, keys, offscreen, run_harness, player_app, play};
-#[cfg(not(target_arch = "wasm32"))]
-pub mod frame_watchdog;
-pub mod class_icons;
-pub mod christmas;
+pub use rustudio_player::{
+    account, asset_report, emote_wheel, game, game_view, keys, offscreen, play, player_app,
+    run_harness,
+};
+mod asset_bundle;
+pub mod assistant;
+pub mod autosave;
+mod beta_features;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod bin_dump;
+pub mod bytecode_panel;
+pub mod camera_store;
+pub mod christmas;
+pub mod class_icons;
+pub mod color_editors;
+pub mod color_sequence_editor;
 #[cfg(unix)]
 pub mod control;
-pub mod debug_report;
-pub mod device_sim;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod coverage;
-pub mod explorer;
-pub mod file_dialog;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod hypr;
-mod beta_features;
-pub mod studio_settings;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod fidelity;
+pub mod debug_report;
+pub mod device_sim;
+pub mod drafts_panel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod engine_tables;
+pub mod explorer;
+#[cfg(not(target_arch = "wasm32"))]
+mod export_progress;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fidelity;
+pub mod file_dialog;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod file_sync;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod frame_watchdog;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod hypr;
 pub mod icons;
-mod window_chrome;
-pub mod bytecode_panel;
-pub mod drafts_panel;
+pub mod layout_store;
 pub mod live_drafts;
 pub mod live_sync;
 pub mod mcp;
-pub mod assistant;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod file_sync;
-pub mod layout_store;
-pub mod camera_store;
-pub mod autosave;
+mod mesh_export;
+pub mod number_sequence_editor;
+pub mod os_clipboard;
+pub mod output_panel;
 mod panel_cache;
 pub mod panels;
-pub mod part_drag;
 pub mod part_comments;
-pub mod output_panel;
-pub mod os_clipboard;
-pub mod wayland_dnd;
-pub mod props_layout;
-pub mod prop_slider;
-pub mod color_editors;
-pub mod number_sequence_editor;
-pub mod color_sequence_editor;
+pub mod part_drag;
 pub mod plugin_host;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod project;
@@ -110,51 +112,50 @@ pub mod project;
 pub mod project_config;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod project_export;
-mod asset_bundle;
-mod mesh_export;
-#[cfg(not(target_arch = "wasm32"))]
-mod export_progress;
+pub mod prop_slider;
+pub mod props_layout;
+pub mod studio_settings;
+pub mod wayland_dnd;
+mod window_chrome;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod project_ui;
+mod compact_layout;
+pub mod group_icons;
+pub mod gui_gizmo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod project_sync;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod project_ui;
 pub mod properties;
 pub mod publish_toast;
 pub mod save_to_roblox;
 pub mod script_editor;
-pub mod shortcuts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod selftest;
-pub mod terrain_editor;
-pub mod terrain_ui;
-pub mod terrain_brush;
-pub mod terrain_gen;
-pub mod studio_ui;
+pub mod service_visibility;
+pub mod shortcuts;
+pub mod start_page;
 pub mod studio_actions;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod studio_hooks;
-mod compact_layout;
-pub mod studio_ribbon;
-pub mod service_visibility;
 pub mod studio_panels;
-pub mod start_page;
-pub mod group_icons;
+pub mod studio_ribbon;
+pub mod studio_ui;
+pub mod terrain_brush;
+pub mod terrain_editor;
+pub mod terrain_gen;
+pub mod terrain_ui;
 pub mod touch_scroll;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ui_shots;
 pub mod viewport;
-pub mod gui_gizmo;
 pub mod viewport_menu;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm_stubs;
 #[cfg(target_arch = "wasm32")]
 pub use wasm_stubs::{
-    cloud_ui, file_sync, frame_watchdog,
-    hypr, native_loop, project,
-    project_config, project_export, project_sync, project_ui, selftest, studio_hooks,
-    ui_shots, update,
+    cloud_ui, file_sync, frame_watchdog, hypr, native_loop, project, project_config,
+    project_export, project_sync, project_ui, selftest, studio_hooks, ui_shots, update,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -408,7 +409,8 @@ fn rerun_headless() -> Option<i32> {
                         let mut wsi = false;
                         while r.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
                             // (its blocks continue on indented lines)
-                            wsi = line.starts_with(b"[Gamescope WSI]") || (wsi && line.starts_with(b"  "));
+                            wsi = line.starts_with(b"[Gamescope WSI]")
+                                || (wsi && line.starts_with(b"  "));
                             if !wsi {
                                 let _ = if i == 0 {
                                     let mut o = std::io::stdout().lock();
@@ -453,7 +455,9 @@ fn rerun_headless() -> Option<i32> {
         .env("RUSTUDIO_HEADLESS_STATUS", &status_file)
         .status()
         .ok(); // no gamescope: fall back to a normal window
-    let inner: Option<i32> = std::fs::read_to_string(&status_file).ok().and_then(|s| s.trim().parse().ok());
+    let inner: Option<i32> = std::fs::read_to_string(&status_file)
+        .ok()
+        .and_then(|s| s.trim().parse().ok());
     for (fifo, done) in pumps {
         // (A FIFO rustudio never opened: open its write end so the copier's
         // open returns, then let it see the end.)
@@ -471,7 +475,10 @@ fn rerun_headless() -> Option<i32> {
     let code = match (inner, status.code()) {
         (Some(0), _) => 0,
         (Some(c), _) if c > 128 => {
-            eprintln!("rustudio: the test run was killed by signal {} (inside the headless gamescope)", c - 128);
+            eprintln!(
+                "rustudio: the test run was killed by signal {} (inside the headless gamescope)",
+                c - 128
+            );
             c
         }
         (Some(c), _) => c,
@@ -505,7 +512,9 @@ fn rerun_headless() -> Option<i32> {
 #[cfg(target_os = "linux")]
 fn restore_parent_fds() {
     for (var, to) in [("RUSTUDIO_PARENT_OUT", 1), ("RUSTUDIO_PARENT_ERR", 2)] {
-        let Some(p) = std::env::var_os(var) else { continue };
+        let Some(p) = std::env::var_os(var) else {
+            continue;
+        };
         // (Our own children, e.g. a nested test run, don't inherit it.)
         std::env::remove_var(var);
         if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&p) {
@@ -528,7 +537,17 @@ fn restore_parent_fds() {}
 #[cfg(not(target_arch = "wasm32"))]
 fn is_test_run(argv: &[String]) -> bool {
     let has = |f: &str| argv.iter().any(|a| a == f);
-    ["--screenshot", "--self-test", "--bench", "--profile-capture", "--ui-shots", "--result", "--fail-on-error"].iter().any(|f| has(f))
+    [
+        "--screenshot",
+        "--self-test",
+        "--bench",
+        "--profile-capture",
+        "--ui-shots",
+        "--result",
+        "--fail-on-error",
+    ]
+    .iter()
+    .any(|f| has(f))
         || ((has("--no-ui") || has("--play-only")) && has("--seconds"))
 }
 
@@ -586,7 +605,10 @@ pub fn run() -> eframe::Result<()> {
     {
         let argv: Vec<String> = std::env::args().collect();
         let headless = argv.iter().any(|a| a == "--headless" || a == "--no-render");
-        if headless && !argv.iter().any(|a| a == "--audio") && std::env::var_os("RUSTUDIO_NO_AUDIO").is_none() {
+        if headless
+            && !argv.iter().any(|a| a == "--audio")
+            && std::env::var_os("RUSTUDIO_NO_AUDIO").is_none()
+        {
             std::env::set_var("RUSTUDIO_NO_AUDIO", "1");
         }
         // (lsfg-vk's frame generation layer, when installed, only adds
@@ -597,7 +619,9 @@ pub fn run() -> eframe::Result<()> {
         // No update check (and so no "Update available" notice in the
         // corner) in headless and harness runs: their captures are compared
         // picture by picture.
-        if (headless || is_test_run(&argv)) && std::env::var_os("RUSTUDIO_NO_UPDATE_CHECK").is_none() {
+        if (headless || is_test_run(&argv))
+            && std::env::var_os("RUSTUDIO_NO_UPDATE_CHECK").is_none()
+        {
             std::env::set_var("RUSTUDIO_NO_UPDATE_CHECK", "1");
         }
     }
@@ -639,7 +663,9 @@ pub fn run() -> eframe::Result<()> {
                 .map(|h| h.join());
         }
         // SAFETY: deliberately faults, to test the signal report.
-        Ok("segv") => unsafe { libc::raise(libc::SIGSEGV); },
+        Ok("segv") => unsafe {
+            libc::raise(libc::SIGSEGV);
+        },
         _ => {}
     }
     // os.clock counts from here, as Studio's does from its process start.
@@ -649,7 +675,10 @@ pub fn run() -> eframe::Result<()> {
     rustudio_render::matpack::init_from_env();
     // RUSTUDIO_PLACE_CONTEXT=ID: ask asset delivery in that Roblox place's
     // context for a local file (a copy of a Roblox place).
-    if let Some(p) = std::env::var("RUSTUDIO_PLACE_CONTEXT").ok().and_then(|v| v.parse().ok()) {
+    if let Some(p) = std::env::var("RUSTUDIO_PLACE_CONTEXT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
         rustudio_account::session::set_place_context(p);
     }
     // Plugin store commands (src/plugin_store/cli.rs), no window.
@@ -687,7 +716,10 @@ pub fn run() -> eframe::Result<()> {
         argv.push(out.to_string_lossy().into_owned());
     }
     if let Some(i) = argv.iter().position(|a| a == "--write-corpus") {
-        let dir = argv.get(i + 1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        let dir = argv
+            .get(i + 1)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
         match fidelity::write_corpus(&dir) {
             Ok(()) => std::process::exit(0),
             Err(e) => {
@@ -700,7 +732,11 @@ pub fn run() -> eframe::Result<()> {
     // stepped tick by tick, every body's state printed (crates/rustudio-physics/src/solver_ticks.rs).
     if let Some(i) = argv.iter().position(|a| a == "--solver-ticks") {
         let scene = argv.get(i + 1).cloned().unwrap_or_default();
-        let out = argv.iter().position(|a| a == "--out").and_then(|j| argv.get(j + 1)).map(|s| s.as_str());
+        let out = argv
+            .iter()
+            .position(|a| a == "--out")
+            .and_then(|j| argv.get(j + 1))
+            .map(|s| s.as_str());
         match rustudio_physics::solver_ticks::run(&scene, out) {
             Ok(()) => std::process::exit(0),
             Err(e) => {
@@ -718,15 +754,22 @@ pub fn run() -> eframe::Result<()> {
         };
         let out = PathBuf::from(out);
         let mut o = project_export::ExportOptions {
-            name: out.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "game".into()),
+            name: out
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "game".into()),
             lua: argv.iter().any(|a| a == "--lua"),
             sourcemap: !argv.iter().any(|a| a == "--no-sourcemap"),
             ..Default::default()
         };
         if let Some(j) = argv.iter().position(|a| a == "--containers") {
-            o.containers = argv.get(j + 1).map(|s| s.split(',').map(String::from).collect()).unwrap_or_default();
+            o.containers = argv
+                .get(j + 1)
+                .map(|s| s.split(',').map(String::from).collect())
+                .unwrap_or_default();
         }
-        let res = rustudio_core::doc::Document::open(std::path::Path::new(src)).and_then(|d| project_export::export(&d, &out, &o));
+        let res = rustudio_core::doc::Document::open(std::path::Path::new(src))
+            .and_then(|d| project_export::export(&d, &out, &o));
         match res {
             Ok(r) => {
                 for w in &r.warnings {
@@ -734,7 +777,10 @@ pub fn run() -> eframe::Result<()> {
                 }
                 println!(
                     "{}: {} scripts, {} folders, {} models",
-                    r.project_file.display(), r.scripts, r.folders, r.models
+                    r.project_file.display(),
+                    r.scripts,
+                    r.folders,
+                    r.models
                 );
                 std::process::exit(0);
             }
@@ -751,7 +797,11 @@ pub fn run() -> eframe::Result<()> {
             std::process::exit(2);
         };
         let src = PathBuf::from(src);
-        let file = if src.is_dir() { project::project_files(&src).into_iter().next() } else { Some(src.clone()) };
+        let file = if src.is_dir() {
+            project::project_files(&src).into_iter().next()
+        } else {
+            Some(src.clone())
+        };
         let all = argv.iter().any(|a| a == "--include-non-scripts");
         let res = file
             .ok_or_else(|| format!("no *.project.json in {}", src.display()))
@@ -918,7 +968,10 @@ pub fn run() -> eframe::Result<()> {
                     let (x, y) = xy.split_once(',')?;
                     Some((
                         at.trim().parse::<f32>().ok()?,
-                        app::HarnessAction::PointerAt(x.trim().parse().ok()?, y.trim().parse().ok()?),
+                        app::HarnessAction::PointerAt(
+                            x.trim().parse().ok()?,
+                            y.trim().parse().ok()?,
+                        ),
                     ))
                 }) {
                     Some(x) => actions.push(x),
@@ -929,7 +982,9 @@ pub fn run() -> eframe::Result<()> {
                 let v = args.next().unwrap_or_default();
                 match app::HarnessAction::parse_wheel(&v) {
                     Some(x) => actions.push(x),
-                    None => eprintln!("--wheel: can't read {v:?} (NOTCHES@SECONDS or NOTCHES@SECONDS:X,Y)"),
+                    None => eprintln!(
+                        "--wheel: can't read {v:?} (NOTCHES@SECONDS or NOTCHES@SECONDS:X,Y)"
+                    ),
                 }
             }
             "--type" => {
@@ -953,7 +1008,9 @@ pub fn run() -> eframe::Result<()> {
             }
             "--action" => {
                 let v = args.next().unwrap_or_default();
-                match v.rsplit_once('@').and_then(|(n, at)| Some((at.trim().parse::<f32>().ok()?, n.trim().to_string()))) {
+                match v.rsplit_once('@').and_then(|(n, at)| {
+                    Some((at.trim().parse::<f32>().ok()?, n.trim().to_string()))
+                }) {
                     Some((at, name)) => actions.push((at, app::HarnessAction::UiAction(name))),
                     None => eprintln!("--action: can't read {v:?} (NAME@SECONDS)"),
                 }
@@ -1020,7 +1077,10 @@ pub fn run() -> eframe::Result<()> {
             "--device" => {
                 let id = args.next().unwrap_or_default();
                 if rustudio_core::devices::preset(&id).is_none() {
-                    let ids: Vec<&str> = rustudio_core::devices::presets().iter().map(|d| d.id.as_str()).collect();
+                    let ids: Vec<&str> = rustudio_core::devices::presets()
+                        .iter()
+                        .map(|d| d.id.as_str())
+                        .collect();
                     eprintln!("--device: no device {id:?}; one of: {}", ids.join(", "));
                     std::process::exit(2);
                 }
@@ -1032,7 +1092,9 @@ pub fn run() -> eframe::Result<()> {
                 match offscreen::parse_device_scale(&v) {
                     Some(s) => device_scale = Some(s),
                     None => {
-                        eprintln!("--device-scale: can't read {v:?} (a scale above 0, at most 8: 1.5, 2)");
+                        eprintln!(
+                            "--device-scale: can't read {v:?} (a scale above 0, at most 8: 1.5, 2)"
+                        );
                         std::process::exit(2);
                     }
                 }
@@ -1098,13 +1160,24 @@ pub fn run() -> eframe::Result<()> {
                 while let Some(a) = args.next() {
                     match a.as_str() {
                         "--json" => json = true,
-                        "--spikes" => spikes = args.next().and_then(|n| n.parse().ok()).unwrap_or(spikes),
+                        "--spikes" => {
+                            spikes = args.next().and_then(|n| n.parse().ok()).unwrap_or(spikes)
+                        }
                         n => top = n.parse().unwrap_or(top),
                     }
                 }
                 match rustudio_core::profiler::export::open(&path) {
-                    Ok(cap) if json => println!("{}", serde_json::to_string_pretty(&rustudio_core::profiler::report::report_json(&cap, top, spikes)).unwrap_or_default()),
-                    Ok(cap) => print!("{}", rustudio_core::profiler::report::report_text(&cap, top, spikes)),
+                    Ok(cap) if json => println!(
+                        "{}",
+                        serde_json::to_string_pretty(
+                            &rustudio_core::profiler::report::report_json(&cap, top, spikes)
+                        )
+                        .unwrap_or_default()
+                    ),
+                    Ok(cap) => print!(
+                        "{}",
+                        rustudio_core::profiler::report::report_text(&cap, top, spikes)
+                    ),
                     Err(e) => {
                         eprintln!("{e}");
                         std::process::exit(1);
@@ -1125,8 +1198,17 @@ pub fn run() -> eframe::Result<()> {
                 }
                 let open = |p: &PathBuf| rustudio_core::profiler::export::open(p);
                 match (open(&a), open(&b)) {
-                    (Ok(ca), Ok(cb)) if json => println!("{}", serde_json::to_string_pretty(&rustudio_core::profiler::report::diff_json(&ca, &cb, top)).unwrap_or_default()),
-                    (Ok(ca), Ok(cb)) => print!("{}", rustudio_core::profiler::report::diff_text(&ca, &cb, top)),
+                    (Ok(ca), Ok(cb)) if json => println!(
+                        "{}",
+                        serde_json::to_string_pretty(&rustudio_core::profiler::report::diff_json(
+                            &ca, &cb, top
+                        ))
+                        .unwrap_or_default()
+                    ),
+                    (Ok(ca), Ok(cb)) => print!(
+                        "{}",
+                        rustudio_core::profiler::report::diff_text(&ca, &cb, top)
+                    ),
                     (Err(e), _) | (_, Err(e)) => {
                         eprintln!("{e}");
                         std::process::exit(1);
@@ -1139,9 +1221,9 @@ pub fn run() -> eframe::Result<()> {
                 // OUT.rsprof native, anything else Chrome trace JSON.
                 let input = args.next().map(PathBuf::from).unwrap_or_default();
                 let out = args.next().map(PathBuf::from).unwrap_or_default();
-                match rustudio_core::profiler::export::open(&input)
-                    .and_then(|cap| rustudio_core::profiler::export::save(&cap, &out).map_err(|e| e.to_string()))
-                {
+                match rustudio_core::profiler::export::open(&input).and_then(|cap| {
+                    rustudio_core::profiler::export::save(&cap, &out).map_err(|e| e.to_string())
+                }) {
                     Ok(()) => println!("{} -> {}", input.display(), out.display()),
                     Err(e) => eprintln!("{e}"),
                 }
@@ -1150,7 +1232,10 @@ pub fn run() -> eframe::Result<()> {
             "--api-coverage" => {
                 // Measures API coverage against app/api-dump.json (no window):
                 // --api-coverage OUT [GAPS.json …] (real-run gap files).
-                let out = args.next().map(PathBuf::from).unwrap_or_else(|| "coverage.json".into());
+                let out = args
+                    .next()
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| "coverage.json".into());
                 let gaps: Vec<PathBuf> = args.by_ref().map(PathBuf::from).collect();
                 match coverage::run(&out, &gaps) {
                     Ok(r) => {
@@ -1210,8 +1295,14 @@ pub fn run() -> eframe::Result<()> {
                             } else {
                                 "bin"
                             };
-                            if let Some(p) = text.and_then(|t| rustudio_core::texture_pack::parse_pack(t).ok()) {
-                                queue.extend([p.color, p.normal, p.roughness, p.metalness, p.height].into_iter().flatten());
+                            if let Some(p) =
+                                text.and_then(|t| rustudio_core::texture_pack::parse_pack(t).ok())
+                            {
+                                queue.extend(
+                                    [p.color, p.normal, p.roughness, p.metalness, p.height]
+                                        .into_iter()
+                                        .flatten(),
+                                );
                             }
                             let out = dir.join(format!("{id}.{ext}"));
                             match std::fs::write(&out, &b[..]) {
@@ -1235,11 +1326,20 @@ pub fn run() -> eframe::Result<()> {
                 return Ok(());
             }
             "--team-create" => {
-                let universe = args.next().and_then(|v| v.parse::<u64>().ok()).filter(|v| *v != 0);
-                let place = args.next().and_then(|v| v.parse::<u64>().ok()).filter(|v| *v != 0);
+                let universe = args
+                    .next()
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .filter(|v| *v != 0);
+                let place = args
+                    .next()
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .filter(|v| *v != 0);
                 match (universe, place) {
                     (Some(u), Some(p)) => team_create = Some((u, p)),
-                    _ => { eprintln!("--team-create requires UNIVERSE_ID PLACE_ID"); std::process::exit(2); }
+                    _ => {
+                        eprintln!("--team-create requires UNIVERSE_ID PLACE_ID");
+                        std::process::exit(2);
+                    }
                 }
             }
             "--open-roblox" => {
@@ -1260,7 +1360,9 @@ pub fn run() -> eframe::Result<()> {
                     // File > Experience Settings instead of the picker.
                     None if v == "settings" => roblox_settings = true,
                     None => {
-                        eprintln!("--roblox-picker: {v:?} (recent, mine, groups, shared or settings)");
+                        eprintln!(
+                            "--roblox-picker: {v:?} (recent, mine, groups, shared or settings)"
+                        );
                         std::process::exit(2);
                     }
                 }
@@ -1268,13 +1370,10 @@ pub fn run() -> eframe::Result<()> {
             "--demo" => demo = true,
             "--play" => start_play = true,
             "--play-multi" => {
-                let n: usize = args
-                    .next()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or_else(|| {
-                        eprintln!("--play-multi requires a client count (0..=8)");
-                        std::process::exit(2);
-                    });
+                let n: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or_else(|| {
+                    eprintln!("--play-multi requires a client count (0..=8)");
+                    std::process::exit(2);
+                });
                 start_play = true;
                 start_play_multi = Some(n.min(8));
             }
@@ -1313,7 +1412,9 @@ pub fn run() -> eframe::Result<()> {
         std::process::exit(2);
     }
     if no_ui && (selftest.is_some() || ui_shots.is_some()) {
-        eprintln!("--no-ui: --self-test and --ui-shots drive the editor's UI; run them without --no-ui");
+        eprintln!(
+            "--no-ui: --self-test and --ui-shots drive the editor's UI; run them without --no-ui"
+        );
         std::process::exit(2);
     }
     // The screenshot shows the editor with something in it to look at.
@@ -1334,7 +1435,12 @@ pub fn run() -> eframe::Result<()> {
         run: run_harness::RunHarness {
             shot_after,
             log_out,
-            input: run_harness::HarnessInput { actions, pointer: None, shift: false, mods: egui::Modifiers::NONE },
+            input: run_harness::HarnessInput {
+                actions,
+                pointer: None,
+                shift: false,
+                mods: egui::Modifiers::NONE,
+            },
             started: rustudio_core::sim_clock::now(),
             held: 0.0,
             screenshot,
@@ -1353,7 +1459,8 @@ pub fn run() -> eframe::Result<()> {
             no_render,
             show_core_gui,
             show_core_gui_explicit,
-            end_after: (no_ui && seconds_given && bench.is_none() && profile_capture.is_none()).then_some(seconds),
+            end_after: (no_ui && seconds_given && bench.is_none() && profile_capture.is_none())
+                .then_some(seconds),
             fail_on_error,
             result,
             end_value: None,
@@ -1368,7 +1475,14 @@ pub fn run() -> eframe::Result<()> {
                     .unwrap_or_else(|| "new place".into());
                 rustudio_core::bench::Bench::new(Some(out), &label, start_play, seconds)
             }),
-            profile: profile_capture.map(|out| rustudio_core::profiler::cli::CliCapture::new(out, seconds, start_play, profile_instr)),
+            profile: profile_capture.map(|out| {
+                rustudio_core::profiler::cli::CliCapture::new(
+                    out,
+                    seconds,
+                    start_play,
+                    profile_instr,
+                )
+            }),
         },
         selftest: selftest.map(selftest::SelfTest::new),
         ui_shots: ui_shots.map(ui_shots::UiShots::new),
@@ -1391,7 +1505,8 @@ pub fn run() -> eframe::Result<()> {
     };
     // No vsync when measuring, so frame times show the real cost.
     // (--fixed-dt: as fast as the machine allows)
-    let bench_mode = harness.run.bench.is_some() || harness.selftest.is_some() || rustudio_core::sim_clock::on();
+    let bench_mode =
+        harness.run.bench.is_some() || harness.selftest.is_some() || rustudio_core::sim_clock::on();
     let argv: Vec<String> = std::env::args().collect();
     let size = match window_arg(&argv) {
         Some((w, h)) => [w as f32, h as f32],
@@ -1411,13 +1526,18 @@ pub fn run() -> eframe::Result<()> {
     }
     // RusTudio Addons: built-in themes always load; Desktop user addons auto-load
     // only for interactive, non-deterministic runs unless opted in via --addon / --with-addons.
-    addons::init(addons::discovery_config_for_harness(&harness, layout_store::enabled(&harness)));
+    addons::init(addons::discovery_config_for_harness(
+        &harness,
+        layout_store::enabled(&harness),
+    ));
     // (a --profile-capture run keeps the settings it chose)
     if harness.run.profile.is_none() {
         rustudio_core::profiler::load_saved_config();
     }
     // The saved window (src/layout_store.rs), for plain interactive runs.
-    let saved_layout = (!harness.run.no_ui && layout_store::enabled(&harness)).then(layout_store::load).flatten();
+    let saved_layout = (!harness.run.no_ui && layout_store::enabled(&harness))
+        .then(layout_store::load)
+        .flatten();
     let icon = egui::IconData {
         rgba: icons::logo_rgba(64),
         width: 64,
@@ -1455,9 +1575,12 @@ pub fn run() -> eframe::Result<()> {
     // focus and stay below other windows, so it never covers the person's
     // work (X11 keeps drawing covered windows, and shots read the frame back).
     if std::env::var_os("RUSTUDIO_CONTROL").is_some() {
-        viewport = viewport.with_active(false).with_window_level(egui::WindowLevel::AlwaysOnBottom);
+        viewport = viewport
+            .with_active(false)
+            .with_window_level(egui::WindowLevel::AlwaysOnBottom);
     }
-    let wgpu_options = offscreen::wgpu_options(bench_mode && !(bench_vsync && harness.run.bench.is_some()));
+    let wgpu_options =
+        offscreen::wgpu_options(bench_mode && !(bench_vsync && harness.run.bench.is_some()));
     // --headless / --no-render: no window at all (src/offscreen.rs).
     if headless {
         let px = [size[0].round() as u32, size[1].round() as u32];

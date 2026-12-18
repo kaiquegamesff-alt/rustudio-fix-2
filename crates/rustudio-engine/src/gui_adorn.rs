@@ -91,7 +91,9 @@ pub(super) fn is_adornment(class: &str) -> bool {
 fn adorn_rgb(d: &Document, a: Ref, key_c3: &str, key_bc: &str, default: [f32; 3]) -> [f32; 3] {
     match d.prop(a, key_c3) {
         Some(Variant::Color3(c)) => [c.r, c.g, c.b],
-        Some(Variant::Color3uint8(c)) => [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0],
+        Some(Variant::Color3uint8(c)) => {
+            [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0]
+        }
         _ => match d.prop(a, key_bc) {
             Some(Variant::BrickColor(b)) => {
                 let u = b.to_color3uint8();
@@ -142,7 +144,12 @@ fn draw_shaded_sphere(painter: &egui::Painter, center: Pos2, px: f32, rgb: [f32;
         ((rgb[2] * 0.55 + 0.45) * 255.0).clamp(0.0, 255.0) as u8,
         ((alpha * 0.85).clamp(0.0, 1.0) * 255.0).round() as u8,
     );
-    let spec = Color32::from_rgba_unmultiplied(255, 255, 255, ((alpha * 0.55).clamp(0.0, 1.0) * 255.0).round() as u8);
+    let spec = Color32::from_rgba_unmultiplied(
+        255,
+        255,
+        255,
+        ((alpha * 0.55).clamp(0.0, 1.0) * 255.0).round() as u8,
+    );
     painter.circle_filled(center, px, dark);
     painter.circle_filled(center - egui::vec2(px * 0.08, px * 0.08), px * 0.88, mid);
     if px >= 4.0 {
@@ -192,11 +199,17 @@ fn adornee(d: &Document, a: Ref) -> Option<(Xform, Vec3)> {
     };
     let class = d.class_of(ad)?;
     if class == "Terrain" {
-        let xf = xform_of(d, ad).unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+        let xf = xform_of(d, ad).unwrap_or(Xform {
+            pos: Vec3::ZERO,
+            rot: Mat3::IDENTITY,
+        });
         return Some((xf, Vec3::ZERO));
     }
     if doc::is_a(&class, "BasePart") {
-        return Some((xform_of(d, ad)?, vec3_of(d.prop(ad, "Size")).unwrap_or(Vec3::ONE)));
+        return Some((
+            xform_of(d, ad)?,
+            vec3_of(d.prop(ad, "Size")).unwrap_or(Vec3::ONE),
+        ));
     }
     if doc::is_a(&class, "Attachment") {
         let xf = rustudio_core::attachment::world(d, ad, true).unwrap_or(Xform {
@@ -211,21 +224,32 @@ fn adornee(d: &Document, a: Ref) -> Option<(Xform, Vec3)> {
         for r in d.subtree(ad) {
             if d.class_of(r).is_some_and(|c| doc::is_a(&c, "BasePart")) {
                 if let (Some(x), Some(s)) = (xform_of(d, r), vec3_of(d.prop(r, "Size"))) {
-                    let e = x.rot.x_axis.abs() * s.x * 0.5 + x.rot.y_axis.abs() * s.y * 0.5 + x.rot.z_axis.abs() * s.z * 0.5;
+                    let e = x.rot.x_axis.abs() * s.x * 0.5
+                        + x.rot.y_axis.abs() * s.y * 0.5
+                        + x.rot.z_axis.abs() * s.z * 0.5;
                     lo = lo.min(x.pos - e);
                     hi = hi.max(x.pos + e);
                 }
             }
         }
         if lo.x <= hi.x {
-            return Some((Xform { pos: (lo + hi) * 0.5, rot: Mat3::IDENTITY }, hi - lo));
+            return Some((
+                Xform {
+                    pos: (lo + hi) * 0.5,
+                    rot: Mat3::IDENTITY,
+                },
+                hi - lo,
+            ));
         }
     }
     None
 }
 
 fn then(a: &Xform, b: &Xform) -> Xform {
-    Xform { pos: a.apply(b.pos), rot: a.rot * b.rot }
+    Xform {
+        pos: a.apply(b.pos),
+        rot: a.rot * b.rot,
+    }
 }
 
 const ADORN_NEAR_W: f32 = 0.05;
@@ -298,7 +322,12 @@ fn clip_project_poly(vp: glam::Mat4, rect: Rect, pts: &[Vec3]) -> Option<Vec<Pos
 
 /// Clips a 3D polyline (or closed loop) against the camera near plane and
 /// projects each visible run to 2D screen space. Returns `(runs, closed_loop)`.
-fn clip_project_polyline(vp: glam::Mat4, rect: Rect, pts: &[Vec3], closed: bool) -> (Vec<Vec<Pos2>>, bool) {
+fn clip_project_polyline(
+    vp: glam::Mat4,
+    rect: Rect,
+    pts: &[Vec3],
+    closed: bool,
+) -> (Vec<Vec<Pos2>>, bool) {
     if pts.len() < 2 {
         return (Vec::new(), false);
     }
@@ -464,19 +493,37 @@ impl Gui {
 
     /// Collects depth-tested (`AlwaysOnTop == false`) 3D adornments for GPU `AdornPass`,
     /// so walls and parts occlude them against the scene depth buffer.
-    pub fn collect_depth_tested_adornments(&mut self, d: &Document) -> Vec<rustudio_render::adorn::AdornDraw> {
+    pub fn collect_depth_tested_adornments(
+        &mut self,
+        d: &Document,
+    ) -> Vec<rustudio_render::adorn::AdornDraw> {
         use rustudio_render::adorn::{AdornDraw, AdornShape};
         self.depth_tested_adorn_gpu = true;
         let mut out = Vec::new();
-        let mut list: Vec<Ref> = self.adorn_roots.iter().copied().filter(|r| d.exists(*r)).collect();
+        let mut list: Vec<Ref> = self
+            .adorn_roots
+            .iter()
+            .copied()
+            .filter(|r| d.exists(*r))
+            .collect();
         if !self.adorn_pg.is_empty() {
             if self.adorn_pg_order.is_none() {
                 self.adorn_pg_order = Some(match self.adorn_pg_of {
-                    Some(pg) => d.subtree(pg).into_iter().filter(|r| self.adorn_pg.contains(r)).collect(),
+                    Some(pg) => d
+                        .subtree(pg)
+                        .into_iter()
+                        .filter(|r| self.adorn_pg.contains(r))
+                        .collect(),
                     None => Vec::new(),
                 });
             }
-            list.extend(self.adorn_pg_order.iter().flatten().copied().filter(|r| d.exists(*r)));
+            list.extend(
+                self.adorn_pg_order
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .filter(|r| d.exists(*r)),
+            );
         }
         // AdornPass cylinder/cone align along local +X; Roblox Cylinder/Cone align along local Z/-Z.
         let z_to_x = Mat3::from_cols(Vec3::Z, Vec3::Y, -Vec3::X);
@@ -490,8 +537,16 @@ impl Gui {
             if alpha <= 0.001 {
                 continue;
             }
-            let Some((cf, size)) = adornee(d, a) else { continue };
-            let rgb = adorn_rgb(d, a, "Color3", "Color", [13.0 / 255.0, 105.0 / 255.0, 172.0 / 255.0]);
+            let Some((cf, size)) = adornee(d, a) else {
+                continue;
+            };
+            let rgb = adorn_rgb(
+                d,
+                a,
+                "Color3",
+                "Color",
+                [13.0 / 255.0, 105.0 / 255.0, 172.0 / 255.0],
+            );
             let color = [rgb[0], rgb[1], rgb[2], alpha];
             match class.as_str() {
                 "SelectionBox" => {
@@ -522,7 +577,10 @@ impl Gui {
                                     _ => (Vec3::new(su * u, sv * v, 0.0), Vec3::new(lt, lt, len)),
                                 };
                                 out.push(AdornDraw {
-                                    xf: Xform { pos: cf.apply(off), rot: cf.rot },
+                                    xf: Xform {
+                                        pos: cf.apply(off),
+                                        rot: cf.rot,
+                                    },
                                     scale: sc,
                                     shape: AdornShape::Box,
                                     color,
@@ -557,21 +615,42 @@ impl Gui {
                     }
                     let local = match d.prop(a, "CFrame") {
                         Some(Variant::CFrame(c)) => Xform::from_cframe(&c),
-                        _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+                        _ => Xform {
+                            pos: Vec3::ZERO,
+                            rot: Mat3::IDENTITY,
+                        },
                     };
                     let rel = vec3_of(d.prop(a, "SizeRelativeOffset")).unwrap_or(Vec3::ZERO);
-                    let base = then(&Xform { pos: cf.apply(size * rel * 0.5), rot: cf.rot }, &local);
+                    let base = then(
+                        &Xform {
+                            pos: cf.apply(size * rel * 0.5),
+                            rot: cf.rot,
+                        },
+                        &local,
+                    );
                     match class.as_str() {
                         "BoxHandleAdornment" => {
                             let s = vec3_of(d.prop(a, "Size")).unwrap_or(Vec3::ONE);
                             if s.x > 1e-5 && s.y > 1e-5 && s.z > 1e-5 {
-                                out.push(AdornDraw { xf: base, scale: s, shape: AdornShape::Box, color, always_on_top: false });
+                                out.push(AdornDraw {
+                                    xf: base,
+                                    scale: s,
+                                    shape: AdornShape::Box,
+                                    color,
+                                    always_on_top: false,
+                                });
                             }
                         }
                         "SphereHandleAdornment" => {
                             let r = num(d, a, "Radius", 1.0).max(0.0);
                             if r > 1e-5 {
-                                out.push(AdornDraw { xf: base, scale: Vec3::splat(r), shape: AdornShape::Sphere, color, always_on_top: false });
+                                out.push(AdornDraw {
+                                    xf: base,
+                                    scale: Vec3::splat(r),
+                                    shape: AdornShape::Sphere,
+                                    color,
+                                    always_on_top: false,
+                                });
                             }
                         }
                         "CylinderHandleAdornment" => {
@@ -581,7 +660,10 @@ impl Gui {
                             let angle_deg = num(d, a, "Angle", 360.0).clamp(0.0, 360.0);
                             if r > 1e-5 && h > 1e-5 && inner <= 1e-4 && angle_deg >= 359.9 {
                                 out.push(AdornDraw {
-                                    xf: Xform { pos: base.pos, rot: base.rot * z_to_x },
+                                    xf: Xform {
+                                        pos: base.pos,
+                                        rot: base.rot * z_to_x,
+                                    },
                                     scale: Vec3::new(h * 0.5, r, r),
                                     shape: AdornShape::Cylinder,
                                     color,
@@ -594,7 +676,10 @@ impl Gui {
                             let h = num(d, a, "Height", 1.0).max(0.0);
                             if r > 1e-5 && h > 1e-5 {
                                 out.push(AdornDraw {
-                                    xf: Xform { pos: base.pos, rot: base.rot * neg_z_to_x },
+                                    xf: Xform {
+                                        pos: base.pos,
+                                        rot: base.rot * neg_z_to_x,
+                                    },
                                     scale: Vec3::new(h, r, r),
                                     shape: AdornShape::Cone,
                                     color,
@@ -618,7 +703,8 @@ impl Gui {
                         }
                         "LineHandleAdornment" => {
                             let l = num(d, a, "Length", 5.0).max(0.0);
-                            let r = (num(d, a, "Thickness", 1.0).max(1.0) * 0.015).clamp(0.015, 0.25);
+                            let r =
+                                (num(d, a, "Thickness", 1.0).max(1.0) * 0.015).clamp(0.015, 0.25);
                             if l > 1e-5 {
                                 out.push(AdornDraw {
                                     xf: Xform {
@@ -653,17 +739,32 @@ impl Gui {
     ) {
         self.adorn_screen_rects.clear();
         let mut handle_hits = HandleAdornHits::default();
-        let mut list: Vec<Ref> = self.adorn_roots.iter().copied().filter(|r| d.exists(*r)).collect();
+        let mut list: Vec<Ref> = self
+            .adorn_roots
+            .iter()
+            .copied()
+            .filter(|r| d.exists(*r))
+            .collect();
         // The LocalPlayer's PlayerGui's, in tree order (`sync_roots` keeps
         // the set from the journal; the order is found again when it changes).
         if !self.adorn_pg.is_empty() {
             if self.adorn_pg_order.is_none() {
                 self.adorn_pg_order = Some(match self.adorn_pg_of {
-                    Some(pg) => d.subtree(pg).into_iter().filter(|r| self.adorn_pg.contains(r)).collect(),
+                    Some(pg) => d
+                        .subtree(pg)
+                        .into_iter()
+                        .filter(|r| self.adorn_pg.contains(r))
+                        .collect(),
                     None => Vec::new(),
                 });
             }
-            list.extend(self.adorn_pg_order.iter().flatten().copied().filter(|r| d.exists(*r)));
+            list.extend(
+                self.adorn_pg_order
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .filter(|r| d.exists(*r)),
+            );
         }
         let vp = cam.view_proj(rect);
         let proj = |p: Vec3| cam.project(rect, p);
@@ -676,23 +777,35 @@ impl Gui {
             if alpha <= 0.001 {
                 continue;
             }
-            let rgb = adorn_rgb(d, a, "Color3", "Color", [13.0 / 255.0, 105.0 / 255.0, 172.0 / 255.0]);
+            let rgb = adorn_rgb(
+                d,
+                a,
+                "Color3",
+                "Color",
+                [13.0 / 255.0, 105.0 / 255.0, 172.0 / 255.0],
+            );
             let col = rgba(rgb, alpha);
 
             // Non-Adornee 3D adornments: SelectionPartLasso, SelectionPointLasso, FloorWire.
             match class.as_str() {
                 "SelectionPartLasso" => {
-                    if let (Some(from), Some(Variant::Ref(part))) = (humanoid_origin(d, a), d.prop(a, "Part")) {
+                    if let (Some(from), Some(Variant::Ref(part))) =
+                        (humanoid_origin(d, a), d.prop(a, "Part"))
+                    {
                         if d.exists(part) {
                             if let Some(xf) = xform_of(d, part) {
-                                draw_lasso_beam(vp, cam, rect, from, xf.pos, 0.14, rgb, alpha, painter);
+                                draw_lasso_beam(
+                                    vp, cam, rect, from, xf.pos, 0.14, rgb, alpha, painter,
+                                );
                             }
                         }
                     }
                     continue;
                 }
                 "SelectionPointLasso" => {
-                    if let (Some(from), Some(to)) = (humanoid_origin(d, a), vec3_of(d.prop(a, "Point"))) {
+                    if let (Some(from), Some(to)) =
+                        (humanoid_origin(d, a), vec3_of(d.prop(a, "Point")))
+                    {
                         draw_lasso_beam(vp, cam, rect, from, to, 0.14, rgb, alpha, painter);
                     }
                     continue;
@@ -711,13 +824,18 @@ impl Gui {
                 _ => {}
             }
 
-            let Some((cf, size)) = adornee(d, a) else { continue };
+            let Some((cf, size)) = adornee(d, a) else {
+                continue;
+            };
             let mut hit_bounds: Option<Rect> = None;
             let sphere = |c: Vec3, r: f32, colour: Color32, hit: &mut Option<Rect>| {
                 if let Some(p) = proj(c) {
                     let px = r / cam.world_per_px(rect, c);
                     painter.circle_filled(p, px, colour);
-                    extend_rect_with(hit, Rect::from_center_size(p, egui::Vec2::splat((px * 2.0).max(4.0))));
+                    extend_rect_with(
+                        hit,
+                        Rect::from_center_size(p, egui::Vec2::splat((px * 2.0).max(4.0))),
+                    );
                 }
             };
             match class.as_str() {
@@ -726,18 +844,49 @@ impl Gui {
                         continue;
                     }
                     let h = size * 0.5 + Vec3::splat(0.02);
-                    let pt = |x: f32, y: f32, z: f32| cf.apply(Vec3::new(x * h.x, y * h.y, z * h.z));
+                    let pt =
+                        |x: f32, y: f32, z: f32| cf.apply(Vec3::new(x * h.x, y * h.y, z * h.z));
                     let surf_t = num(d, a, "SurfaceTransparency", 1.0).clamp(0.0, 1.0);
                     if surf_t < 0.999 {
                         let srgb = adorn_rgb(d, a, "SurfaceColor3", "SurfaceColor", rgb);
                         let scol = rgba(srgb, (1.0 - surf_t) * alpha);
                         let faces = vec![
-                            vec![pt(1., -1., -1.), pt(1., 1., -1.), pt(1., 1., 1.), pt(1., -1., 1.)],
-                            vec![pt(-1., -1., -1.), pt(-1., -1., 1.), pt(-1., 1., 1.), pt(-1., 1., -1.)],
-                            vec![pt(-1., 1., -1.), pt(-1., 1., 1.), pt(1., 1., 1.), pt(1., 1., -1.)],
-                            vec![pt(-1., -1., -1.), pt(1., -1., -1.), pt(1., -1., 1.), pt(-1., -1., 1.)],
-                            vec![pt(-1., -1., 1.), pt(1., -1., 1.), pt(1., 1., 1.), pt(-1., 1., 1.)],
-                            vec![pt(-1., -1., -1.), pt(-1., 1., -1.), pt(1., 1., -1.), pt(1., -1., -1.)],
+                            vec![
+                                pt(1., -1., -1.),
+                                pt(1., 1., -1.),
+                                pt(1., 1., 1.),
+                                pt(1., -1., 1.),
+                            ],
+                            vec![
+                                pt(-1., -1., -1.),
+                                pt(-1., -1., 1.),
+                                pt(-1., 1., 1.),
+                                pt(-1., 1., -1.),
+                            ],
+                            vec![
+                                pt(-1., 1., -1.),
+                                pt(-1., 1., 1.),
+                                pt(1., 1., 1.),
+                                pt(1., 1., -1.),
+                            ],
+                            vec![
+                                pt(-1., -1., -1.),
+                                pt(1., -1., -1.),
+                                pt(1., -1., 1.),
+                                pt(-1., -1., 1.),
+                            ],
+                            vec![
+                                pt(-1., -1., 1.),
+                                pt(1., -1., 1.),
+                                pt(1., 1., 1.),
+                                pt(-1., 1., 1.),
+                            ],
+                            vec![
+                                pt(-1., -1., -1.),
+                                pt(-1., 1., -1.),
+                                pt(1., 1., -1.),
+                                pt(1., -1., -1.),
+                            ],
                         ];
                         draw_culled_faces(vp, cam.pos, rect, faces, scol, painter, &mut None);
                     }
@@ -745,13 +894,28 @@ impl Gui {
                     let wpp = cam.world_per_px(rect, cf.pos).max(1e-4);
                     let stroke = Stroke::new((lt / wpp).clamp(1.75, 8.0), col);
                     let corners = [
-                        pt(-1., -1., -1.), pt(1., -1., -1.), pt(1., 1., -1.), pt(-1., 1., -1.),
-                        pt(-1., -1., 1.), pt(1., -1., 1.), pt(1., 1., 1.), pt(-1., 1., 1.),
+                        pt(-1., -1., -1.),
+                        pt(1., -1., -1.),
+                        pt(1., 1., -1.),
+                        pt(-1., 1., -1.),
+                        pt(-1., -1., 1.),
+                        pt(1., -1., 1.),
+                        pt(1., 1., 1.),
+                        pt(-1., 1., 1.),
                     ];
                     const EDGES: [(usize, usize); 12] = [
-                        (0, 1), (1, 2), (2, 3), (3, 0),
-                        (4, 5), (5, 6), (6, 7), (7, 4),
-                        (0, 4), (1, 5), (2, 6), (3, 7),
+                        (0, 1),
+                        (1, 2),
+                        (2, 3),
+                        (3, 0),
+                        (4, 5),
+                        (5, 6),
+                        (6, 7),
+                        (7, 4),
+                        (0, 4),
+                        (1, 5),
+                        (2, 6),
+                        (3, 7),
                     ];
                     for (i, j) in EDGES {
                         if let Some(seg) = clip_project_segment(vp, rect, corners[i], corners[j]) {
@@ -781,19 +945,55 @@ impl Gui {
                     }
                 }
                 "SurfaceSelection" => {
-                    let face = rustudio_render::scene::enum_u32(d.prop(a, "TargetSurface")).unwrap_or(0);
+                    let face =
+                        rustudio_render::scene::enum_u32(d.prop(a, "TargetSurface")).unwrap_or(0);
                     let h = size * 0.5 + Vec3::splat(0.02);
-                    let pt = |x: f32, y: f32, z: f32| cf.apply(Vec3::new(x * h.x, y * h.y, z * h.z));
+                    let pt =
+                        |x: f32, y: f32, z: f32| cf.apply(Vec3::new(x * h.x, y * h.y, z * h.z));
                     let quad = match face {
-                        0 => vec![pt(1., -1., -1.), pt(1., 1., -1.), pt(1., 1., 1.), pt(1., -1., 1.)],   // Right
-                        1 => vec![pt(-1., 1., -1.), pt(-1., 1., 1.), pt(1., 1., 1.), pt(1., 1., -1.)],   // Top
-                        2 => vec![pt(-1., -1., 1.), pt(1., -1., 1.), pt(1., 1., 1.), pt(-1., 1., 1.)],   // Back
-                        3 => vec![pt(-1., -1., -1.), pt(-1., -1., 1.), pt(-1., 1., 1.), pt(-1., 1., -1.)], // Left
-                        4 => vec![pt(-1., -1., -1.), pt(1., -1., -1.), pt(1., -1., 1.), pt(-1., -1., 1.)], // Bottom
-                        _ => vec![pt(-1., -1., -1.), pt(-1., 1., -1.), pt(1., 1., -1.), pt(1., -1., -1.)], // Front
+                        0 => vec![
+                            pt(1., -1., -1.),
+                            pt(1., 1., -1.),
+                            pt(1., 1., 1.),
+                            pt(1., -1., 1.),
+                        ], // Right
+                        1 => vec![
+                            pt(-1., 1., -1.),
+                            pt(-1., 1., 1.),
+                            pt(1., 1., 1.),
+                            pt(1., 1., -1.),
+                        ], // Top
+                        2 => vec![
+                            pt(-1., -1., 1.),
+                            pt(1., -1., 1.),
+                            pt(1., 1., 1.),
+                            pt(-1., 1., 1.),
+                        ], // Back
+                        3 => vec![
+                            pt(-1., -1., -1.),
+                            pt(-1., -1., 1.),
+                            pt(-1., 1., 1.),
+                            pt(-1., 1., -1.),
+                        ], // Left
+                        4 => vec![
+                            pt(-1., -1., -1.),
+                            pt(1., -1., -1.),
+                            pt(1., -1., 1.),
+                            pt(-1., -1., 1.),
+                        ], // Bottom
+                        _ => vec![
+                            pt(-1., -1., -1.),
+                            pt(-1., 1., -1.),
+                            pt(1., 1., -1.),
+                            pt(1., -1., -1.),
+                        ], // Front
                     };
                     if let Some(screen) = clip_project_poly(vp, rect, &quad) {
-                        painter.add(Shape::convex_polygon(screen, rgba(rgb, alpha * 0.25), Stroke::NONE));
+                        painter.add(Shape::convex_polygon(
+                            screen,
+                            rgba(rgb, alpha * 0.25),
+                            Stroke::NONE,
+                        ));
                     }
                     draw_clipped_polyline(vp, rect, &quad, true, Stroke::new(2.5, col), painter);
                 }
@@ -819,7 +1019,12 @@ impl Gui {
                             let world_base = cf.apply(n * half);
                             let world_pos = cf.apply(n * (half + 2.0));
                             let world_dir = (cf.rot * n).normalize_or_zero();
-                            items.push(((world_pos - cam.pos).length_squared(), world_base, world_pos, world_dir));
+                            items.push((
+                                (world_pos - cam.pos).length_squared(),
+                                world_base,
+                                world_pos,
+                                world_dir,
+                            ));
                         }
                     }
                     items.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -830,27 +1035,40 @@ impl Gui {
                             let base_cone = world_pos - world_dir * 0.35;
                             let wpp = cam.world_per_px(rect, world_pos).max(1e-4);
                             let shaft_px = (0.18 / wpp).clamp(2.0, 6.0);
-                            if let Some(seg) = clip_project_segment(vp, rect, world_base, base_cone) {
+                            if let Some(seg) = clip_project_segment(vp, rect, world_base, base_cone)
+                            {
                                 painter.line_segment(seg, Stroke::new(shaft_px, col));
                                 if alpha > 0.01 && seg_intersects_rect(seg[0], seg[1], rect) {
                                     handle_hits.segments.push((seg[0], seg[1], shaft_px * 0.5));
                                 }
                             }
                             if alpha > 0.01 {
-                                if let Some(cone_seg) = clip_project_segment(vp, rect, base_cone, tip) {
+                                if let Some(cone_seg) =
+                                    clip_project_segment(vp, rect, base_cone, tip)
+                                {
                                     if seg_intersects_rect(cone_seg[0], cone_seg[1], rect) {
                                         let cone_half = (0.45 / wpp).clamp(2.0, 14.0);
-                                        handle_hits.segments.push((cone_seg[0], cone_seg[1], cone_half));
+                                        handle_hits.segments.push((
+                                            cone_seg[0],
+                                            cone_seg[1],
+                                            cone_half,
+                                        ));
                                     }
                                 }
                                 if let Some(tp) = proj(tip) {
                                     let tip_r = (0.35 / wpp).clamp(2.0, 10.0);
-                                    if Rect::from_center_size(tp, egui::Vec2::splat(tip_r * 2.0)).intersects(rect) {
+                                    if Rect::from_center_size(tp, egui::Vec2::splat(tip_r * 2.0))
+                                        .intersects(rect)
+                                    {
                                         handle_hits.discs.push((tp, tip_r));
                                     }
                                 }
                             }
-                            let up = if world_dir.y.abs() < 0.7 { Vec3::Y } else { Vec3::X };
+                            let up = if world_dir.y.abs() < 0.7 {
+                                Vec3::Y
+                            } else {
+                                Vec3::X
+                            };
                             let u = world_dir.cross(up).normalize_or_zero();
                             let v = world_dir.cross(u).normalize_or_zero();
                             let segs = 12usize;
@@ -859,7 +1077,8 @@ impl Gui {
                             let mut cap = Vec::with_capacity(segs);
                             for i in 0..segs {
                                 let t0 = i as f32 / segs as f32 * std::f32::consts::TAU;
-                                let t1 = ((i + 1) % segs) as f32 / segs as f32 * std::f32::consts::TAU;
+                                let t1 =
+                                    ((i + 1) % segs) as f32 / segs as f32 * std::f32::consts::TAU;
                                 let p0 = base_cone + (u * t0.cos() + v * t0.sin()) * cr;
                                 let p1 = base_cone + (u * t1.cos() + v * t1.sin()) * cr;
                                 cfaces.push(vec![p0, p1, tip]);
@@ -868,7 +1087,15 @@ impl Gui {
                             cap.reverse();
                             cfaces.push(cap);
                             let mut cone_bounds: Option<Rect> = None;
-                            draw_culled_faces(vp, cam.pos, rect, cfaces, col, painter, &mut cone_bounds);
+                            draw_culled_faces(
+                                vp,
+                                cam.pos,
+                                rect,
+                                cfaces,
+                                col,
+                                painter,
+                                &mut cone_bounds,
+                            );
                             if alpha > 0.01 {
                                 if let Some(cb) = cone_bounds {
                                     if cb.intersects(rect) {
@@ -881,7 +1108,9 @@ impl Gui {
                             draw_shaded_sphere(painter, p, px, rgb, alpha);
                             if alpha > 0.01 {
                                 let hit_r = px.max(2.0);
-                                if Rect::from_center_size(p, egui::Vec2::splat(hit_r * 2.0)).intersects(rect) {
+                                if Rect::from_center_size(p, egui::Vec2::splat(hit_r * 2.0))
+                                    .intersects(rect)
+                                {
                                     handle_hits.discs.push((p, hit_r));
                                 }
                             }
@@ -896,9 +1125,24 @@ impl Gui {
                     };
                     use rbx_dom_weak::types::Axes as A;
                     for (flag, u, v, arc_rgb) in [
-                        (A::X, Vec3::Y, Vec3::Z, [220.0 / 255.0, 30.0 / 255.0, 30.0 / 255.0]),
-                        (A::Y, Vec3::X, Vec3::Z, [40.0 / 255.0, 200.0 / 255.0, 40.0 / 255.0]),
-                        (A::Z, Vec3::X, Vec3::Y, [40.0 / 255.0, 40.0 / 255.0, 230.0 / 255.0]),
+                        (
+                            A::X,
+                            Vec3::Y,
+                            Vec3::Z,
+                            [220.0 / 255.0, 30.0 / 255.0, 30.0 / 255.0],
+                        ),
+                        (
+                            A::Y,
+                            Vec3::X,
+                            Vec3::Z,
+                            [40.0 / 255.0, 200.0 / 255.0, 40.0 / 255.0],
+                        ),
+                        (
+                            A::Z,
+                            Vec3::X,
+                            Vec3::Y,
+                            [40.0 / 255.0, 40.0 / 255.0, 230.0 / 255.0],
+                        ),
                     ] {
                         if !axes.contains(flag) {
                             continue;
@@ -934,7 +1178,13 @@ impl Gui {
                                 painter.add(Shape::line(run, stroke));
                             }
                         }
-                        let spot = if flag == A::X { Vec3::Z } else if flag == A::Y { Vec3::X } else { Vec3::Y };
+                        let spot = if flag == A::X {
+                            Vec3::Z
+                        } else if flag == A::Y {
+                            Vec3::X
+                        } else {
+                            Vec3::Y
+                        };
                         for sign in [1.0_f32, -1.0] {
                             let wp = cf.apply(spot * (radius * sign));
                             if let Some(p) = proj(wp) {
@@ -942,7 +1192,9 @@ impl Gui {
                                 draw_shaded_sphere(painter, p, px, arc_rgb, alpha);
                                 if alpha > 0.01 {
                                     let hit_r = px.max(2.0);
-                                    if Rect::from_center_size(p, egui::Vec2::splat(hit_r * 2.0)).intersects(rect) {
+                                    if Rect::from_center_size(p, egui::Vec2::splat(hit_r * 2.0))
+                                        .intersects(rect)
+                                    {
                                         handle_hits.discs.push((p, hit_r));
                                     }
                                 }
@@ -953,20 +1205,61 @@ impl Gui {
                 _ => {
                     let local = match d.prop(a, "CFrame") {
                         Some(Variant::CFrame(c)) => Xform::from_cframe(&c),
-                        _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+                        _ => Xform {
+                            pos: Vec3::ZERO,
+                            rot: Mat3::IDENTITY,
+                        },
                     };
                     let rel = vec3_of(d.prop(a, "SizeRelativeOffset")).unwrap_or(Vec3::ZERO);
-                    let base = then(&Xform { pos: cf.apply(size * rel * 0.5), rot: cf.rot }, &local);
+                    let base = then(
+                        &Xform {
+                            pos: cf.apply(size * rel * 0.5),
+                            rot: cf.rot,
+                        },
+                        &local,
+                    );
                     let boxed = |s: Vec3, off: Vec3, hit: &mut Option<Rect>| {
                         let h = s * 0.5;
-                        let c = |x: f32, y: f32, z: f32| base.apply(off + Vec3::new(x * h.x, y * h.y, z * h.z));
+                        let c = |x: f32, y: f32, z: f32| {
+                            base.apply(off + Vec3::new(x * h.x, y * h.y, z * h.z))
+                        };
                         let faces = vec![
-                            vec![c(1., -1., -1.), c(1., 1., -1.), c(1., 1., 1.), c(1., -1., 1.)],
-                            vec![c(-1., -1., -1.), c(-1., -1., 1.), c(-1., 1., 1.), c(-1., 1., -1.)],
-                            vec![c(-1., 1., -1.), c(-1., 1., 1.), c(1., 1., 1.), c(1., 1., -1.)],
-                            vec![c(-1., -1., -1.), c(1., -1., -1.), c(1., -1., 1.), c(-1., -1., 1.)],
-                            vec![c(-1., -1., 1.), c(1., -1., 1.), c(1., 1., 1.), c(-1., 1., 1.)],
-                            vec![c(-1., -1., -1.), c(-1., 1., -1.), c(1., 1., -1.), c(1., -1., -1.)],
+                            vec![
+                                c(1., -1., -1.),
+                                c(1., 1., -1.),
+                                c(1., 1., 1.),
+                                c(1., -1., 1.),
+                            ],
+                            vec![
+                                c(-1., -1., -1.),
+                                c(-1., -1., 1.),
+                                c(-1., 1., 1.),
+                                c(-1., 1., -1.),
+                            ],
+                            vec![
+                                c(-1., 1., -1.),
+                                c(-1., 1., 1.),
+                                c(1., 1., 1.),
+                                c(1., 1., -1.),
+                            ],
+                            vec![
+                                c(-1., -1., -1.),
+                                c(1., -1., -1.),
+                                c(1., -1., 1.),
+                                c(-1., -1., 1.),
+                            ],
+                            vec![
+                                c(-1., -1., 1.),
+                                c(1., -1., 1.),
+                                c(1., 1., 1.),
+                                c(-1., 1., 1.),
+                            ],
+                            vec![
+                                c(-1., -1., -1.),
+                                c(-1., 1., -1.),
+                                c(1., 1., -1.),
+                                c(1., -1., -1.),
+                            ],
                         ];
                         draw_culled_faces(vp, cam.pos, rect, faces, col, painter, hit);
                     };
@@ -978,7 +1271,13 @@ impl Gui {
                             if skip_2d {
                                 if let Some(p) = proj(base.pos) {
                                     let px = rad / cam.world_per_px(rect, base.pos).max(1e-4);
-                                    extend_rect_with(&mut hit_bounds, Rect::from_center_size(p, egui::Vec2::splat((px * 2.0).max(4.0))));
+                                    extend_rect_with(
+                                        &mut hit_bounds,
+                                        Rect::from_center_size(
+                                            p,
+                                            egui::Vec2::splat((px * 2.0).max(4.0)),
+                                        ),
+                                    );
                                 }
                             } else {
                                 sphere(base.pos, rad, col, &mut hit_bounds);
@@ -991,7 +1290,11 @@ impl Gui {
                                 for sx in [-1.0_f32, 1.0] {
                                     for sy in [-1.0_f32, 1.0] {
                                         for sz in [-1.0_f32, 1.0] {
-                                            if let Some(p) = proj(base.apply(Vec3::new(sx * h.x, sy * h.y, sz * h.z))) {
+                                            if let Some(p) = proj(base.apply(Vec3::new(
+                                                sx * h.x,
+                                                sy * h.y,
+                                                sz * h.z,
+                                            ))) {
                                                 extend_rect(&mut hit_bounds, p);
                                             }
                                         }
@@ -1015,7 +1318,13 @@ impl Gui {
                             .filter(|s| !s.is_empty());
                             let tid = img_id.as_deref().and_then(|id| {
                                 let (ctx, store) = tex_ctx.as_mut()?;
-                                self.texture(ctx, store, d.path.as_deref().and_then(|p| p.parent()), id).map(|(tid, _)| tid)
+                                self.texture(
+                                    ctx,
+                                    store,
+                                    d.path.as_deref().and_then(|p| p.parent()),
+                                    id,
+                                )
+                                .map(|(tid, _)| tid)
                             });
                             let hw = w * 0.5;
                             let hh = h * 0.5;
@@ -1041,7 +1350,11 @@ impl Gui {
                                         egui::pos2(0.0, 1.0),
                                     ];
                                     for (pos, uv) in [p0, p1, p2, p3].into_iter().zip(uv_corners) {
-                                        mesh.vertices.push(egui::epaint::Vertex { pos, uv, color: col });
+                                        mesh.vertices.push(egui::epaint::Vertex {
+                                            pos,
+                                            uv,
+                                            color: col,
+                                        });
                                         extend_rect(&mut hit_bounds, pos);
                                     }
                                     mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
@@ -1075,13 +1388,18 @@ impl Gui {
                                     let dr = r - inner;
                                     let mid_r = 0.5 * (r + inner);
                                     let px_thick = dr.max(h) / wpp;
-                                    let segs = ((angle_deg / 360.0) * 64.0).ceil().clamp(8.0, 64.0) as usize;
+                                    let segs = ((angle_deg / 360.0) * 64.0).ceil().clamp(8.0, 64.0)
+                                        as usize;
                                     if inner >= r * 0.75 && h <= dr * 4.0 && px_thick <= 4.0 {
                                         let count = if full { segs } else { segs + 1 };
                                         let pts: Vec<Vec3> = (0..count)
                                             .map(|i| {
                                                 let t = (i as f32 / segs as f32) * sweep;
-                                                base.apply(Vec3::new(t.cos() * mid_r, t.sin() * mid_r, 0.0))
+                                                base.apply(Vec3::new(
+                                                    t.cos() * mid_r,
+                                                    t.sin() * mid_r,
+                                                    0.0,
+                                                ))
                                             })
                                             .collect();
                                         draw_clipped_polyline(
@@ -1123,10 +1441,28 @@ impl Gui {
                                             faces.push(vec![o00, i00, i10, o10]);
                                         }
                                         if !full && h > 1e-5 {
-                                            faces.push(vec![ring_pt(inner, 0, z0), ring_pt(r, 0, z0), ring_pt(r, 0, z1), ring_pt(inner, 0, z1)]);
-                                            faces.push(vec![ring_pt(r, segs, z0), ring_pt(inner, segs, z0), ring_pt(inner, segs, z1), ring_pt(r, segs, z1)]);
+                                            faces.push(vec![
+                                                ring_pt(inner, 0, z0),
+                                                ring_pt(r, 0, z0),
+                                                ring_pt(r, 0, z1),
+                                                ring_pt(inner, 0, z1),
+                                            ]);
+                                            faces.push(vec![
+                                                ring_pt(r, segs, z0),
+                                                ring_pt(inner, segs, z0),
+                                                ring_pt(inner, segs, z1),
+                                                ring_pt(r, segs, z1),
+                                            ]);
                                         }
-                                        draw_culled_faces(vp, cam.pos, rect, faces, col, painter, &mut hit_bounds);
+                                        draw_culled_faces(
+                                            vp,
+                                            cam.pos,
+                                            rect,
+                                            faces,
+                                            col,
+                                            painter,
+                                            &mut hit_bounds,
+                                        );
                                     }
                                 } else {
                                     // Solid cylinder (e.g. SpotLight / SurfaceLight rays, dragger shafts).
@@ -1140,12 +1476,17 @@ impl Gui {
                                             base.apply(Vec3::new(0.0, 0.0, z0)),
                                             base.apply(Vec3::new(0.0, 0.0, z1)),
                                         ) {
-                                            painter.line_segment(seg, Stroke::new(px_diam.clamp(1.25, 3.0), col));
+                                            painter.line_segment(
+                                                seg,
+                                                Stroke::new(px_diam.clamp(1.25, 3.0), col),
+                                            );
                                             extend_rect(&mut hit_bounds, seg[0]);
                                             extend_rect(&mut hit_bounds, seg[1]);
                                         }
                                     } else {
-                                        let segs = ((angle_deg / 360.0) * 32.0).ceil().clamp(6.0, 32.0) as usize;
+                                        let segs =
+                                            ((angle_deg / 360.0) * 32.0).ceil().clamp(6.0, 32.0)
+                                                as usize;
                                         let ring_pt = |i: usize, z: f32| {
                                             let t = (i as f32 / segs as f32) * sweep;
                                             base.apply(Vec3::new(t.cos() * r, t.sin() * r, z))
@@ -1154,27 +1495,60 @@ impl Gui {
                                         for i in 0..segs {
                                             let j = if full && i + 1 == segs { 0 } else { i + 1 };
                                             if h > 1e-5 {
-                                                faces.push(vec![ring_pt(i, z0), ring_pt(j, z0), ring_pt(j, z1), ring_pt(i, z1)]);
+                                                faces.push(vec![
+                                                    ring_pt(i, z0),
+                                                    ring_pt(j, z0),
+                                                    ring_pt(j, z1),
+                                                    ring_pt(i, z1),
+                                                ]);
                                             }
                                         }
                                         if full {
-                                            let top: Vec<Vec3> = (0..segs).map(|i| ring_pt(i, z1)).collect();
-                                            let bot: Vec<Vec3> = (0..segs).rev().map(|i| ring_pt(i, z0)).collect();
+                                            let top: Vec<Vec3> =
+                                                (0..segs).map(|i| ring_pt(i, z1)).collect();
+                                            let bot: Vec<Vec3> =
+                                                (0..segs).rev().map(|i| ring_pt(i, z0)).collect();
                                             faces.push(top);
                                             faces.push(bot);
                                         } else {
                                             let c0 = base.apply(Vec3::new(0.0, 0.0, z0));
                                             let c1 = base.apply(Vec3::new(0.0, 0.0, z1));
                                             for i in 0..segs {
-                                                faces.push(vec![c1, ring_pt(i, z1), ring_pt(i + 1, z1)]);
-                                                faces.push(vec![c0, ring_pt(i + 1, z0), ring_pt(i, z0)]);
+                                                faces.push(vec![
+                                                    c1,
+                                                    ring_pt(i, z1),
+                                                    ring_pt(i + 1, z1),
+                                                ]);
+                                                faces.push(vec![
+                                                    c0,
+                                                    ring_pt(i + 1, z0),
+                                                    ring_pt(i, z0),
+                                                ]);
                                             }
                                             if h > 1e-5 {
-                                                faces.push(vec![c0, ring_pt(0, z0), ring_pt(0, z1), c1]);
-                                                faces.push(vec![ring_pt(segs, z0), c0, c1, ring_pt(segs, z1)]);
+                                                faces.push(vec![
+                                                    c0,
+                                                    ring_pt(0, z0),
+                                                    ring_pt(0, z1),
+                                                    c1,
+                                                ]);
+                                                faces.push(vec![
+                                                    ring_pt(segs, z0),
+                                                    c0,
+                                                    c1,
+                                                    ring_pt(segs, z1),
+                                                ]);
                                             }
                                         }
-                                        draw_culled_faces(vp, cam.pos, rect, faces, col, painter, &mut hit_bounds);
+                                        draw_culled_faces(
+                                            vp,
+                                            cam.pos,
+                                            rect,
+                                            faces,
+                                            col,
+                                            painter,
+                                            &mut hit_bounds,
+                                        );
                                     }
                                 }
                             }
@@ -1211,14 +1585,23 @@ impl Gui {
                                         base_cap.push(p0);
                                     }
                                     faces.push(base_cap);
-                                    draw_culled_faces(vp, cam.pos, rect, faces, col, painter, &mut hit_bounds);
+                                    draw_culled_faces(
+                                        vp,
+                                        cam.pos,
+                                        rect,
+                                        faces,
+                                        col,
+                                        painter,
+                                        &mut hit_bounds,
+                                    );
                                 }
                             }
                         }
                         "PyramidHandleAdornment" => {
                             let h = num(d, a, "Height", 1.0).max(0.0);
                             let s = num(d, a, "Size", 1.0).max(0.0);
-                            let sides = (num(d, a, "Sides", 4.0).round() as i32).clamp(3, 32) as usize;
+                            let sides =
+                                (num(d, a, "Sides", 4.0).round() as i32).clamp(3, 32) as usize;
                             if s > 1e-5 && h > 1e-5 {
                                 let n = sides as f32;
                                 let c = (std::f32::consts::PI / n).cos();
@@ -1247,15 +1630,31 @@ impl Gui {
                                         faces.push(vec![b0, apex, b1]);
                                     }
                                     faces.push(ring);
-                                    draw_culled_faces(vp, cam.pos, rect, faces, col, painter, &mut hit_bounds);
+                                    draw_culled_faces(
+                                        vp,
+                                        cam.pos,
+                                        rect,
+                                        faces,
+                                        col,
+                                        painter,
+                                        &mut hit_bounds,
+                                    );
                                 }
                             }
                         }
                         "LineHandleAdornment" => {
                             let l = num(d, a, "Length", 5.0);
-                            if let Some(seg) = clip_project_segment(vp, rect, base.pos, base.apply(Vec3::new(0.0, 0.0, -l))) {
+                            if let Some(seg) = clip_project_segment(
+                                vp,
+                                rect,
+                                base.pos,
+                                base.apply(Vec3::new(0.0, 0.0, -l)),
+                            ) {
                                 if !skip_2d {
-                                    painter.line_segment(seg, Stroke::new(num(d, a, "Thickness", 1.0).max(1.0), col));
+                                    painter.line_segment(
+                                        seg,
+                                        Stroke::new(num(d, a, "Thickness", 1.0).max(1.0), col),
+                                    );
                                 }
                                 extend_rect(&mut hit_bounds, seg[0]);
                                 extend_rect(&mut hit_bounds, seg[1]);
@@ -1278,7 +1677,7 @@ impl Gui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rbx_dom_weak::{InstanceBuilder, types::Vector3 as RVec3};
+    use rbx_dom_weak::{types::Vector3 as RVec3, InstanceBuilder};
 
     fn make_part_and_adorn(
         class: &str,
@@ -1335,10 +1734,16 @@ mod tests {
         let ctx = egui::Context::default();
         let mut gui = Gui::default();
         gui.adorn_roots.insert(adorn);
-        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
-            let painter = ui.painter();
-            gui.draw_adornments(&d, &cam, rect, painter, None);
-        });
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            },
+            |ui| {
+                let painter = ui.painter();
+                gui.draw_adornments(&d, &cam, rect, painter, None);
+            },
+        );
         out.textures_delta.clear();
 
         // No giant bounding-box rect pushed for ArcHandles.
@@ -1377,7 +1782,10 @@ mod tests {
             "Handles",
             Vec3::splat(2.0),
             vec![
-                ("Style", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1))),
+                (
+                    "Style",
+                    Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
+                ),
                 ("Faces", Variant::Faces(faces)),
             ],
         );
@@ -1389,17 +1797,25 @@ mod tests {
         let ctx = egui::Context::default();
         let mut gui = Gui::default();
         gui.adorn_roots.insert(adorn);
-        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
-            let painter = ui.painter();
-            gui.draw_adornments(&d, &cam, rect, painter, None);
-        });
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            },
+            |ui| {
+                let painter = ui.painter();
+                gui.draw_adornments(&d, &cam, rect, painter, None);
+            },
+        );
         out.textures_delta.clear();
 
         assert!(gui.adorn_screen_rects.is_empty());
 
         // +X shaft midpoint (x=1.8), cone base (x=2.65), and tip (x=3.85).
         for x in [1.8_f32, 2.65, 3.85] {
-            let px = cam.project(rect, Vec3::new(x, 0.0, 0.0)).expect("arrow point projects");
+            let px = cam
+                .project(rect, Vec3::new(x, 0.0, 0.0))
+                .expect("arrow point projects");
             assert!(
                 gui.hit_test_handle_adorn(px, false),
                 "expected mouse hit on +X movement handle at x={x}"
@@ -1411,7 +1827,9 @@ mod tests {
         }
 
         // Empty diagonal space between +X and +Y arrows (x=3.0, y=3.0) must miss!
-        let diag_px = cam.project(rect, Vec3::new(3.0, 3.0, 0.0)).expect("diag projects");
+        let diag_px = cam
+            .project(rect, Vec3::new(3.0, 3.0, 0.0))
+            .expect("diag projects");
         assert!(
             !gui.hit_test_handle_adorn(diag_px, true),
             "empty space between +X and +Y movement arrows must not falsely hit"
@@ -1436,9 +1854,15 @@ mod tests {
 
         let mut slot = Gui::default();
         slot.adorn_roots.insert(adorn);
-        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
-            slot.draw_adornments(&d, &cam, rect, ui.painter(), None);
-        });
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            },
+            |ui| {
+                slot.draw_adornments(&d, &cam, rect, ui.painter(), None);
+            },
+        );
         out.textures_delta.clear();
         assert!(slot.hit_test_handle_adorn(ring_px, true));
 

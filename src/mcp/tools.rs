@@ -266,7 +266,9 @@ pub fn available_on_target(name: &str) -> bool {
 }
 
 pub fn find(name: &str) -> Option<&'static ToolDef> {
-    TOOLS.iter().find(|t| t.name == name && available_on_target(t.name))
+    TOOLS
+        .iter()
+        .find(|t| t.name == name && available_on_target(t.name))
 }
 
 /// The `tools/list` entries.
@@ -275,7 +277,11 @@ pub fn list() -> Vec<J> {
         .iter()
         .filter(|t| available_on_target(t.name))
         .map(|t| {
-            let props: J = serde_json::from_str(&t.props.replace("PATH", PATH).replace("VEC3", r#"{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}"#)).expect("tool schema JSON");
+            let props: J = serde_json::from_str(&t.props.replace("PATH", PATH).replace(
+                "VEC3",
+                r#"{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}"#,
+            ))
+            .expect("tool schema JSON");
             let mut schema = json!({ "type": "object", "properties": props });
             if !t.required.is_empty() {
                 schema["required"] = json!(t.required);
@@ -308,12 +314,23 @@ mod tests {
         assert_eq!(names.len(), TOOLS.len());
         for t in &list {
             let props = t["inputSchema"]["properties"].as_object().unwrap();
-            for r in t["inputSchema"]["required"].as_array().into_iter().flatten() {
-                assert!(props.contains_key(r.as_str().unwrap()), "{}: required {r} isn't a property", t["name"]);
+            for r in t["inputSchema"]["required"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                assert!(
+                    props.contains_key(r.as_str().unwrap()),
+                    "{}: required {r} isn't a property",
+                    t["name"]
+                );
             }
         }
         // Read tools never write; live tools are the live group's.
-        assert!(TOOLS.iter().filter(|t| t.group == Group::Read).all(|t| !t.write && !t.doc_write));
+        assert!(TOOLS
+            .iter()
+            .filter(|t| t.group == Group::Read)
+            .all(|t| !t.write && !t.doc_write));
         assert!(find("team_create_commit_drafts").is_some_and(|t| t.group == Group::Live));
     }
 }

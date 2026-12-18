@@ -16,7 +16,10 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::capture::{Capture, CounterTrack, FrameKindKey, FrameRec, MarkRec, SpanRec, Track, TrackKind, Unit, CAPTURE_VERSION};
+use super::capture::{
+    Capture, CounterTrack, FrameKindKey, FrameRec, MarkRec, SpanRec, Track, TrackKind, Unit,
+    CAPTURE_VERSION,
+};
 use super::Cat;
 
 /// Which file format.
@@ -29,7 +32,10 @@ pub enum Format {
 impl Format {
     /// From a file name: `.rsprof` is native, anything else Chrome trace.
     pub fn from_path(p: &Path) -> Format {
-        let name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
         if name.ends_with(".rsprof") {
             Format::Native
         } else {
@@ -83,16 +89,22 @@ pub fn to_native(cap: &Capture) -> std::io::Result<Vec<u8>> {
 pub fn from_bytes(bytes: &[u8]) -> Result<Capture, String> {
     let raw: Vec<u8> = if bytes.starts_with(&[0x1f, 0x8b]) {
         let mut out = Vec::new();
-        flate2::read::GzDecoder::new(bytes).read_to_end(&mut out).map_err(|e| format!("not a valid gzip file: {e}"))?;
+        flate2::read::GzDecoder::new(bytes)
+            .read_to_end(&mut out)
+            .map_err(|e| format!("not a valid gzip file: {e}"))?;
         out
     } else {
         bytes.to_vec()
     };
     let v: Value = serde_json::from_slice(&raw).map_err(|e| format!("not JSON: {e}"))?;
     if v.get("tracks").is_some() && v.get("names").is_some() {
-        let mut cap: Capture = serde_json::from_value(v).map_err(|e| format!("not a rustudio capture: {e}"))?;
+        let mut cap: Capture =
+            serde_json::from_value(v).map_err(|e| format!("not a rustudio capture: {e}"))?;
         if cap.version > CAPTURE_VERSION {
-            return Err(format!("capture version {} is newer than this rustudio reads ({CAPTURE_VERSION})", cap.version));
+            return Err(format!(
+                "capture version {} is newer than this rustudio reads ({CAPTURE_VERSION})",
+                cap.version
+            ));
         }
         for t in &mut cap.tracks {
             t.max_dur = t.spans.iter().map(|s| s.dur()).max().unwrap_or(0);
@@ -101,7 +113,11 @@ pub fn from_bytes(bytes: &[u8]) -> Result<Capture, String> {
     }
     let events = match &v {
         Value::Array(a) => a.as_slice(),
-        Value::Object(o) => o.get("traceEvents").and_then(Value::as_array).map(Vec::as_slice).ok_or("no traceEvents")?,
+        Value::Object(o) => o
+            .get("traceEvents")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .ok_or("no traceEvents")?,
         _ => return Err("not a trace".into()),
     };
     from_chrome(events, v.get("otherData"))
@@ -143,7 +159,11 @@ fn cat_slug(c: Cat) -> &'static str {
 }
 
 fn cat_from_slug(s: &str) -> Cat {
-    Cat::ALL.iter().copied().find(|c| cat_slug(*c) == s).unwrap_or_else(|| Cat::from_name(s))
+    Cat::ALL
+        .iter()
+        .copied()
+        .find(|c| cat_slug(*c) == s)
+        .unwrap_or_else(|| Cat::from_name(s))
 }
 
 fn unit_slug(u: Unit) -> &'static str {
@@ -159,10 +179,18 @@ fn unit_slug(u: Unit) -> &'static str {
 }
 
 fn unit_from_slug(s: &str) -> Unit {
-    [Unit::Count, Unit::Ms, Unit::Bytes, Unit::BytesPerSec, Unit::Percent, Unit::Hz, Unit::Ratio]
-        .into_iter()
-        .find(|u| unit_slug(*u) == s)
-        .unwrap_or(Unit::Count)
+    [
+        Unit::Count,
+        Unit::Ms,
+        Unit::Bytes,
+        Unit::BytesPerSec,
+        Unit::Percent,
+        Unit::Hz,
+        Unit::Ratio,
+    ]
+    .into_iter()
+    .find(|u| unit_slug(*u) == s)
+    .unwrap_or(Unit::Count)
 }
 
 fn us(ns: u64) -> f64 {
@@ -187,7 +215,11 @@ pub fn to_chrome(cap: &Capture) -> Value {
     for (order, t) in cap.tracks.iter().enumerate() {
         let tid = t.id;
         ev.push(json!({"ph": "M", "name": "thread_name", "pid": PID, "tid": tid, "args": {"name": t.name}}));
-        let sort = if Some(t.id) == cap.render_track { 0 } else { order as i64 + 1 };
+        let sort = if Some(t.id) == cap.render_track {
+            0
+        } else {
+            order as i64 + 1
+        };
         ev.push(json!({"ph": "M", "name": "thread_sort_index", "pid": PID, "tid": tid, "args": {"sort_index": sort}}));
         // (written in start order so viewers nest them without sorting)
         let mut spans: Vec<&SpanRec> = t.spans.iter().collect();
@@ -221,7 +253,11 @@ pub fn to_chrome(cap: &Capture) -> Value {
             ev.push(json!({"ph": "C", "pid": PID, "tid": 0, "name": c.name, "cat": cat_slug(c.cat), "ts": us(t), "args": {"value": v}}));
         }
     }
-    let units: BTreeMap<&str, &str> = cap.counters.iter().map(|c| (c.name.as_str(), unit_slug(c.unit))).collect();
+    let units: BTreeMap<&str, &str> = cap
+        .counters
+        .iter()
+        .map(|c| (c.name.as_str(), unit_slug(c.unit)))
+        .collect();
     json!({
         "traceEvents": ev,
         "displayTimeUnit": "ms",
@@ -276,7 +312,11 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
     let units: HashMap<String, Unit> = other
         .and_then(|o| o.get("counter_units"))
         .and_then(Value::as_object)
-        .map(|m| m.iter().map(|(k, v)| (k.clone(), unit_from_slug(v.as_str().unwrap_or("")))).collect())
+        .map(|m| {
+            m.iter()
+                .map(|(k, v)| (k.clone(), unit_from_slug(v.as_str().unwrap_or(""))))
+                .collect()
+        })
         .unwrap_or_default();
     let mut min_ts = u64::MAX;
 
@@ -298,7 +338,9 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
                 }
             }
             "X" => {
-                let (Some(t), d) = (ts, num(e, "dur").map(ns).unwrap_or(0)) else { continue };
+                let (Some(t), d) = (ts, num(e, "dur").map(ns).unwrap_or(0)) else {
+                    continue;
+                };
                 if let Some(k) = cat_s.strip_prefix("frame.") {
                     let k = match k {
                         "physics" => FrameKindKey::Physics,
@@ -306,12 +348,21 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
                         "gpu" => FrameKindKey::Gpu,
                         _ => FrameKindKey::Render,
                     };
-                    frames.entry(k).or_default().push(FrameRec { start: t, end: t + d });
+                    frames.entry(k).or_default().push(FrameRec {
+                        start: t,
+                        end: t + d,
+                    });
                     continue;
                 }
                 let n = name_of(&mut cap, name);
-                let instr = e.pointer("/args/instructions").and_then(Value::as_u64).unwrap_or(0);
-                let alloc = e.pointer("/args/allocated_bytes").and_then(Value::as_u64).unwrap_or(0);
+                let instr = e
+                    .pointer("/args/instructions")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let alloc = e
+                    .pointer("/args/allocated_bytes")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
                 let loc = match e.pointer("/args/source").and_then(Value::as_str) {
                     Some(l) => *loc_ix.entry(l.to_string()).or_insert_with(|| {
                         cap.locations.push(l.to_string());
@@ -327,11 +378,16 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
             }
             "B" => {
                 if let Some(t) = ts {
-                    open.entry(key).or_default().push((t, name.to_string(), cat_from_slug(cat_s)));
+                    open.entry(key)
+                        .or_default()
+                        .push((t, name.to_string(), cat_from_slug(cat_s)));
                 }
             }
             "E" => {
-                let (Some(t), Some((t0, n, c))) = (ts, open.get_mut(&key).and_then(Vec::pop)) else { continue };
+                let (Some(t), Some((t0, n, c))) = (ts, open.get_mut(&key).and_then(Vec::pop))
+                else {
+                    continue;
+                };
                 let n = name_of(&mut cap, &n);
                 let ti = *track_of.entry(key).or_insert_with(|| {
                     raw.push(Vec::new());
@@ -342,19 +398,34 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
             "i" | "I" | "R" => {
                 if let Some(t) = ts {
                     let n = name_of(&mut cap, name);
-                    marks.entry(key).or_default().push(MarkRec { t, name: n, cat: cat_from_slug(cat_s) });
+                    marks.entry(key).or_default().push(MarkRec {
+                        t,
+                        name: n,
+                        cat: cat_from_slug(cat_s),
+                    });
                 }
             }
             "C" => {
                 let Some(t) = ts else { continue };
-                let Some(args) = e.get("args").and_then(Value::as_object) else { continue };
+                let Some(args) = e.get("args").and_then(Value::as_object) else {
+                    continue;
+                };
                 for (k, v) in args {
                     let Some(v) = v.as_f64() else { continue };
-                    let cname = if args.len() == 1 && k == "value" { name.to_string() } else { format!("{name}.{k}") };
+                    let cname = if args.len() == 1 && k == "value" {
+                        name.to_string()
+                    } else {
+                        format!("{name}.{k}")
+                    };
                     let unit = units.get(&cname).copied().unwrap_or_default();
                     counters
                         .entry(cname.clone())
-                        .or_insert_with(|| CounterTrack { name: cname, cat: cat_from_slug(cat_s), unit, samples: VecDeque::new() })
+                        .or_insert_with(|| CounterTrack {
+                            name: cname,
+                            cat: cat_from_slug(cat_s),
+                            unit,
+                            samples: VecDeque::new(),
+                        })
                         .samples
                         .push_back((t, v));
                 }
@@ -367,7 +438,11 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
     }
     // Foreign traces start at arbitrary clocks; ours start near 0. Keep ours
     // as they are so times match the original session's.
-    let base = if other.is_some_and(|o| o.get("app").is_some()) { 0 } else { min_ts };
+    let base = if other.is_some_and(|o| o.get("app").is_some()) {
+        0
+    } else {
+        min_ts
+    };
 
     let mut keys: Vec<((i64, i64), usize)> = track_of.into_iter().collect();
     keys.sort();
@@ -381,7 +456,16 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
             while stack.last().is_some_and(|&end| end <= s) {
                 stack.pop();
             }
-            recs.push(SpanRec { start: s - base, end: e - base, name: n, cat: c, depth: stack.len().min(255) as u8, instr: i, alloc: a, loc: l });
+            recs.push(SpanRec {
+                start: s - base,
+                end: e - base,
+                name: n,
+                cat: c,
+                depth: stack.len().min(255) as u8,
+                instr: i,
+                alloc: a,
+                loc: l,
+            });
             stack.push(e);
         }
         recs.sort_by_key(|r| r.end);
@@ -391,13 +475,36 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
         for x in &mut m {
             x.t -= base;
         }
-        let name = thread_names.get(&key).cloned().unwrap_or_else(|| format!("thread {}", key.1));
-        let kind = if name.starts_with("GPU") { TrackKind::Gpu } else { TrackKind::Thread };
-        cap.tracks.push(Track { id: key.1.max(0) as u32, name, kind, spans: recs.into(), marks: m.into(), max_dur, dropped: 0 });
+        let name = thread_names
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| format!("thread {}", key.1));
+        let kind = if name.starts_with("GPU") {
+            TrackKind::Gpu
+        } else {
+            TrackKind::Thread
+        };
+        cap.tracks.push(Track {
+            id: key.1.max(0) as u32,
+            name,
+            kind,
+            spans: recs.into(),
+            marks: m.into(),
+            max_dur,
+            dropped: 0,
+        });
     }
     for (k, mut f) in frames {
         f.sort_by_key(|f| f.start);
-        cap.frames.insert(k, f.into_iter().map(|f| FrameRec { start: f.start - base, end: f.end - base }).collect());
+        cap.frames.insert(
+            k,
+            f.into_iter()
+                .map(|f| FrameRec {
+                    start: f.start - base,
+                    end: f.end - base,
+                })
+                .collect(),
+        );
     }
     cap.counters = counters
         .into_values()
@@ -417,10 +524,19 @@ fn from_chrome(events: &[Value], other: Option<&Value>) -> Result<Capture, Strin
         cap.meta.host = s("host").unwrap_or_default();
         cap.meta.context = s("context").unwrap_or_default();
         cap.meta.epoch_unix_ms = num(o, "epoch_unix_ms").unwrap_or(0.0);
-        cap.meta.instr_mode = o.get("instr_mode").and_then(Value::as_bool).unwrap_or(false);
-        cap.meta.alloc_tracked = o.get("alloc_tracked").and_then(Value::as_bool).unwrap_or(false);
+        cap.meta.instr_mode = o
+            .get("instr_mode")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        cap.meta.alloc_tracked = o
+            .get("alloc_tracked")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         cap.meta.gpu = s("gpu").unwrap_or_default();
-        cap.render_track = o.get("render_track").and_then(Value::as_u64).map(|v| v as u32);
+        cap.render_track = o
+            .get("render_track")
+            .and_then(Value::as_u64)
+            .map(|v| v as u32);
         if let Some(ext) = o.get("rustudio_extensions").and_then(Value::as_object) {
             cap.extensions = ext.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         }

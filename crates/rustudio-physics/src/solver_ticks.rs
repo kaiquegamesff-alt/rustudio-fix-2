@@ -13,12 +13,15 @@ use std::collections::HashMap;
 use std::io::Write;
 
 use glam::Vec3;
-use rbx_dom_weak::types::{CFrame, CustomPhysicalProperties, Enum, Matrix3, PhysicalProperties, Ref, Variant, Vector2, Vector3};
+use rbx_dom_weak::types::{
+    CFrame, CustomPhysicalProperties, Enum, Matrix3, PhysicalProperties, Ref, Variant, Vector2,
+    Vector3,
+};
 use rbx_dom_weak::{ustr, InstanceBuilder};
 use serde_json::Value;
 
-use rustudio_core::doc::{self, Document};
 use crate::physics::Physics;
+use rustudio_core::doc::{self, Document};
 
 fn f(v: &Value) -> f32 {
     v.as_f64().unwrap_or(0.0) as f32
@@ -35,7 +38,11 @@ fn cframe(v: &Value, origin: [f64; 3]) -> CFrame {
     let pos = |i: usize| (v[i].as_f64().unwrap_or(0.0) + origin[i]) as f32;
     CFrame::new(
         Vector3::new(pos(0), pos(1), pos(2)),
-        Matrix3::new(Vector3::new(g(3), g(4), g(5)), Vector3::new(g(6), g(7), g(8)), Vector3::new(g(9), g(10), g(11))),
+        Matrix3::new(
+            Vector3::new(g(3), g(4), g(5)),
+            Vector3::new(g(6), g(7), g(8)),
+            Vector3::new(g(9), g(10), g(11)),
+        ),
     )
 }
 
@@ -53,7 +60,16 @@ fn variant(v: &Value, refs: &HashMap<String, Ref>) -> Option<Variant> {
             } else if let Some(x) = o.get("enum") {
                 Variant::Enum(Enum::from_u32(x[2].as_u64()? as u32))
             } else if let Some(x) = o.get("phys") {
-                Variant::PhysicalProperties(PhysicalProperties::Custom(CustomPhysicalProperties::new(f(&x[0]), f(&x[1]), f(&x[2]), f(&x[3]), f(&x[4]), 1.0)))
+                Variant::PhysicalProperties(PhysicalProperties::Custom(
+                    CustomPhysicalProperties::new(
+                        f(&x[0]),
+                        f(&x[1]),
+                        f(&x[2]),
+                        f(&x[3]),
+                        f(&x[4]),
+                        1.0,
+                    ),
+                ))
             } else if let Some(x) = o.get("ref") {
                 Variant::Ref(*refs.get(x.as_str()?)?)
             } else if let Some(x) = o.get("cf") {
@@ -71,14 +87,20 @@ fn variant(v: &Value, refs: &HashMap<String, Ref>) -> Option<Variant> {
 }
 
 pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
-    let scene: Value = serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?).map_err(|e| format!("{path}: {e}"))?;
+    let scene: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)
+            .map_err(|e| format!("{path}: {e}"))?;
     if scene.get("humanoid").is_some_and(|h| !h.is_null()) {
         return Err("humanoid scenes run in Play: ticks/solver/run_rustudio.py --play".into());
     }
     let name = scene["name"].as_str().unwrap_or("scene").to_string();
     let ticks = scene["ticks"].as_u64().unwrap_or(240) as usize;
     let o = &scene["origin"];
-    let origin = [o[0].as_f64().unwrap_or(0.0), o[1].as_f64().unwrap_or(0.0), o[2].as_f64().unwrap_or(0.0)];
+    let origin = [
+        o[0].as_f64().unwrap_or(0.0),
+        o[1].as_f64().unwrap_or(0.0),
+        o[2].as_f64().unwrap_or(0.0),
+    ];
 
     let mut d = Document::new_place();
     let ws = d.workspace().ok_or("no workspace")?;
@@ -90,29 +112,47 @@ pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
     if let Some(g) = scene.get("gravity").and_then(|g| g.as_f64()) {
         d.set_prop_live(ws, ustr("Gravity"), Variant::Float32(g as f32));
     }
-    let lab = d.dom.insert(ws, InstanceBuilder::new("Folder").with_name("StepLab"));
+    let lab = d
+        .dom
+        .insert(ws, InstanceBuilder::new("Folder").with_name("StepLab"));
     let mut refs: HashMap<String, Ref> = HashMap::new();
     let insts = scene["instances"].as_array().cloned().unwrap_or_default();
     // Instances in order (a parent before its children), then the props.
     for i in &insts {
         let class = i["class"].as_str().ok_or("instance without class")?;
         let iname = i["name"].as_str().unwrap_or(class);
-        let parent = i["parent"].as_str().and_then(|p| refs.get(p).copied()).unwrap_or(lab);
-        let r = d.dom.insert(parent, InstanceBuilder::new(class).with_name(iname));
+        let parent = i["parent"]
+            .as_str()
+            .and_then(|p| refs.get(p).copied())
+            .unwrap_or(lab);
+        let r = d
+            .dom
+            .insert(parent, InstanceBuilder::new(class).with_name(iname));
         refs.insert(iname.to_string(), r);
     }
     for i in &insts {
-        let r = refs[i["name"].as_str().unwrap_or(i["class"].as_str().unwrap_or(""))];
+        let r = refs[i["name"]
+            .as_str()
+            .unwrap_or(i["class"].as_str().unwrap_or(""))];
         let class = i["class"].as_str().unwrap_or("");
         if let Some(cf) = i.get("cf") {
             let base = doc::is_a(class, "BasePart");
             let c = cframe(cf, if base { origin } else { [0.0; 3] });
-            d.dom.get_by_ref_mut(r).unwrap().properties.insert(ustr("CFrame"), Variant::CFrame(c));
+            d.dom
+                .get_by_ref_mut(r)
+                .unwrap()
+                .properties
+                .insert(ustr("CFrame"), Variant::CFrame(c));
         }
         if let Some(props) = i["props"].as_object() {
             for (k, v) in props {
-                let var = variant(v, &refs).ok_or_else(|| format!("{}.{k}: can't read {v}", i["name"]))?;
-                d.dom.get_by_ref_mut(r).unwrap().properties.insert(ustr(k), var);
+                let var = variant(v, &refs)
+                    .ok_or_else(|| format!("{}.{k}: can't read {v}", i["name"]))?;
+                d.dom
+                    .get_by_ref_mut(r)
+                    .unwrap()
+                    .properties
+                    .insert(ustr(k), var);
             }
         }
     }
@@ -120,10 +160,16 @@ pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
     p.sync(&mut d);
     let mut track: Vec<(String, Ref)> = Vec::new();
     let names: Vec<String> = match scene["track"].as_array() {
-        Some(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+        Some(a) => a
+            .iter()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect(),
         None => insts
             .iter()
-            .filter(|i| doc::is_a(i["class"].as_str().unwrap_or(""), "BasePart") && !i["props"]["Anchored"].as_bool().unwrap_or(false))
+            .filter(|i| {
+                doc::is_a(i["class"].as_str().unwrap_or(""), "BasePart")
+                    && !i["props"]["Anchored"].as_bool().unwrap_or(false)
+            })
             .filter_map(|i| i["name"].as_str().map(String::from))
             .collect(),
     };
@@ -145,11 +191,17 @@ pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
         }
     }
     let mut w: Box<dyn Write> = match out {
-        Some(o) => Box::new(std::io::BufWriter::new(std::fs::File::create(o).map_err(|e| format!("{o}: {e}"))?)),
+        Some(o) => Box::new(std::io::BufWriter::new(
+            std::fs::File::create(o).map_err(|e| format!("{o}: {e}"))?,
+        )),
         None => Box::new(std::io::BufWriter::new(std::io::stdout())),
     };
     let solver = crate::solver::kind().name();
-    writeln!(w, "# scene {name} engine rustudio solver {solver} ticks {ticks}").ok();
+    writeln!(
+        w,
+        "# scene {name} engine rustudio solver {solver} ticks {ticks}"
+    )
+    .ok();
     let print = |w: &mut Box<dyn Write>, t: usize, d: &Document, p: &Physics| {
         for (n, r) in &track {
             let Some(cf) = (match d.prop(*r, "CFrame") {
@@ -183,7 +235,9 @@ pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
     let mut at: Vec<(usize, Ref, bool, Vec3)> = Vec::new();
     if let Some(o) = scene["at"].as_object() {
         for (k, code) in o {
-            let (Ok(t), Some(code)) = (k.parse::<usize>(), code.as_str()) else { continue };
+            let (Ok(t), Some(code)) = (k.parse::<usize>(), code.as_str()) else {
+                continue;
+            };
             // Statements are separated by ';' or only by whitespace (lab_arb_rise).
             for stmt in code.split(';').flat_map(|s| s.split("I[\"").skip(1)) {
                 let parse = || -> Option<(Ref, bool, Vec3)> {
@@ -195,8 +249,14 @@ pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
                         "AssemblyAngularVelocity" => true,
                         _ => return None,
                     };
-                    let args = rest.trim().strip_prefix("Vector3.new(")?.strip_suffix(')')?;
-                    let x: Vec<f32> = args.split(',').filter_map(|a| a.trim().parse().ok()).collect();
+                    let args = rest
+                        .trim()
+                        .strip_prefix("Vector3.new(")?
+                        .strip_suffix(')')?;
+                    let x: Vec<f32> = args
+                        .split(',')
+                        .filter_map(|a| a.trim().parse().ok())
+                        .collect();
                     if x.len() != 3 {
                         return None;
                     }
@@ -211,31 +271,39 @@ pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
     }
     // Harness: RUSTUDIO_SOLVER_REPLAY=FILE:T[,T2..] puts every tracked body at the
     // recorded state of tick T (a Studio run's columns) before the step to T+1.
-    let replay: Option<(HashMap<(usize, String), Vec<f64>>, Vec<usize>)> = std::env::var("RUSTUDIO_SOLVER_REPLAY").ok().and_then(|v| {
-        let (file, ts) = v.rsplit_once(':')?;
-        let ts: Vec<usize> = ts.split(',').filter_map(|x| x.parse().ok()).collect();
-        let raw = std::fs::read(file).ok()?;
-        let text = if file.ends_with(".gz") {
-            use std::io::Read;
-            let mut s = String::new();
-            flate2::read::GzDecoder::new(&raw[..]).read_to_string(&mut s).ok()?;
-            s
-        } else {
-            String::from_utf8(raw).ok()?
-        };
-        let mut m = HashMap::new();
-        for l in text.lines().filter(|l| !l.starts_with('#')) {
-            let f: Vec<&str> = l.split_whitespace().collect();
-            if f.len() < 20 {
-                continue;
+    let replay: Option<(HashMap<(usize, String), Vec<f64>>, Vec<usize>)> =
+        std::env::var("RUSTUDIO_SOLVER_REPLAY").ok().and_then(|v| {
+            let (file, ts) = v.rsplit_once(':')?;
+            let ts: Vec<usize> = ts.split(',').filter_map(|x| x.parse().ok()).collect();
+            let raw = std::fs::read(file).ok()?;
+            let text = if file.ends_with(".gz") {
+                use std::io::Read;
+                let mut s = String::new();
+                flate2::read::GzDecoder::new(&raw[..])
+                    .read_to_string(&mut s)
+                    .ok()?;
+                s
+            } else {
+                String::from_utf8(raw).ok()?
+            };
+            let mut m = HashMap::new();
+            for l in text.lines().filter(|l| !l.starts_with('#')) {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                if f.len() < 20 {
+                    continue;
+                }
+                let Ok(t) = f[0].parse::<usize>() else {
+                    continue;
+                };
+                if ts.contains(&t) {
+                    m.insert(
+                        (t, f[1].to_string()),
+                        f[2..20].iter().filter_map(|x| x.parse().ok()).collect(),
+                    );
+                }
             }
-            let Ok(t) = f[0].parse::<usize>() else { continue };
-            if ts.contains(&t) {
-                m.insert((t, f[1].to_string()), f[2..20].iter().filter_map(|x| x.parse().ok()).collect());
-            }
-        }
-        Some((m, ts))
-    });
+            Some((m, ts))
+        });
     for t in 1..=ticks {
         for &(_, r, ang, v) in at.iter().filter(|a| a.0 == t) {
             if ang {
@@ -247,12 +315,27 @@ pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
         if let Some((m, ts)) = &replay {
             if ts.contains(&(t - 1)) {
                 for (n, r) in &track {
-                    let Some(c) = m.get(&(t - 1, n.clone())) else { continue };
-                    let pos = Vec3::new((c[0] + origin[0]) as f32, (c[1] + origin[1]) as f32, (c[2] + origin[2]) as f32);
+                    let Some(c) = m.get(&(t - 1, n.clone())) else {
+                        continue;
+                    };
+                    let pos = Vec3::new(
+                        (c[0] + origin[0]) as f32,
+                        (c[1] + origin[1]) as f32,
+                        (c[2] + origin[2]) as f32,
+                    );
                     let g = |i: usize| c[3 + i] as f32;
-                    let rot = glam::Mat3::from_cols(Vec3::new(g(0), g(3), g(6)), Vec3::new(g(1), g(4), g(7)), Vec3::new(g(2), g(5), g(8)));
+                    let rot = glam::Mat3::from_cols(
+                        Vec3::new(g(0), g(3), g(6)),
+                        Vec3::new(g(1), g(4), g(7)),
+                        Vec3::new(g(2), g(5), g(8)),
+                    );
                     let xf = rustudio_core::math::Xform { pos, rot };
-                    p.harness_set_state(*r, &xf, Vec3::new(c[12] as f32, c[13] as f32, c[14] as f32), Vec3::new(c[15] as f32, c[16] as f32, c[17] as f32));
+                    p.harness_set_state(
+                        *r,
+                        &xf,
+                        Vec3::new(c[12] as f32, c[13] as f32, c[14] as f32),
+                        Vec3::new(c[15] as f32, c[16] as f32, c[17] as f32),
+                    );
                 }
             }
         }
@@ -277,7 +360,14 @@ pub fn run(path: &str, out: Option<&str>) -> Result<(), String> {
     // cost, and the Studio path's stages.
     if std::env::var_os("RUSTUDIO_BENCH_INSTR").is_some() {
         let mut line = String::from("# cost (M instr per tick)");
-        for k in ["ph_step_thread", "sv_collide", "sv_gather", "sv_islands", "sv_solve", "sv_integrate"] {
+        for k in [
+            "ph_step_thread",
+            "sv_collide",
+            "sv_gather",
+            "sv_islands",
+            "sv_solve",
+            "sv_integrate",
+        ] {
             let (v, n) = rustudio_core::bench::section_total(k);
             if n > 0 {
                 line += &format!(" {k} {:.4}", v / n as f64);

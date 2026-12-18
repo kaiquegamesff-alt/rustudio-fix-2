@@ -91,8 +91,10 @@ pub fn run(out: &Path, gap_files: &[std::path::PathBuf]) -> Result<serde_json::V
         let c = &api.classes[name];
         if c.service {
             if doc.find_child(root, name).is_none() {
-                doc.dom
-                    .insert(root, InstanceBuilder::new(name.as_str()).with_name(name.as_str()));
+                doc.dom.insert(
+                    root,
+                    InstanceBuilder::new(name.as_str()).with_name(name.as_str()),
+                );
             }
         } else if name != "DataModel" {
             doc.dom.insert(
@@ -149,7 +151,9 @@ pub fn run(out: &Path, gap_files: &[std::path::PathBuf]) -> Result<serde_json::V
             .map_err(|e| e.to_string())?;
         list.set(i + 1, row).map_err(|e| e.to_string())?;
     }
-    lua.globals().set("__cov", list).map_err(|e| e.to_string())?;
+    lua.globals()
+        .set("__cov", list)
+        .map_err(|e| e.to_string())?;
     let f = lua
         .load(PROBE)
         .set_name("CoverageProbe")
@@ -180,7 +184,10 @@ pub fn run(out: &Path, gap_files: &[std::path::PathBuf]) -> Result<serde_json::V
             }
         }
     };
-    take(&rustudio_core::telemetry::snapshot(), &["missing", "default-only", "stub"]);
+    take(
+        &rustudio_core::telemetry::snapshot(),
+        &["missing", "default-only", "stub"],
+    );
     for path in gap_files {
         if let Ok(text) = std::fs::read_to_string(path) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
@@ -208,7 +215,8 @@ pub fn run(out: &Path, gap_files: &[std::path::PathBuf]) -> Result<serde_json::V
         // runtime calls it (rustudio_engine::runtime::stubs::REAL_CALLBACKS).
         let ok = exists
             && !flagged.contains(&(c.to_string(), m.to_string()))
-            && (*kind != Kind::Callback || rustudio_engine::runtime::stubs::REAL_CALLBACKS.contains(m));
+            && (*kind != Kind::Callback
+                || rustudio_engine::runtime::stubs::REAL_CALLBACKS.contains(m));
         if !ok && api.classes[*c].members[*m].deprecated {
             missing_deprecated += 1;
         }
@@ -229,7 +237,10 @@ pub fn run(out: &Path, gap_files: &[std::path::PathBuf]) -> Result<serde_json::V
                 .push(format!("{} {m}", kind.label()));
         }
         if !ok && game && *kind == Kind::Event {
-            missing_events.entry(c.to_string()).or_default().push(m.to_string());
+            missing_events
+                .entry(c.to_string())
+                .or_default()
+                .push(m.to_string());
         }
     }
     let mut row = |k: Kind| {

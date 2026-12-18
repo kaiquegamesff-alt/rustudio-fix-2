@@ -26,16 +26,20 @@ pub fn record_rgba16f_format_flags(flags: wgpu::TextureFormatFeatureFlags) {
 
 pub fn record_rgba16f_format_features(features: wgpu::TextureFormatFeatures) {
     RGBA16F_RENDERABLE.store(
-        features.allowed_usages.contains(wgpu::TextureUsages::RENDER_ATTACHMENT),
+        features
+            .allowed_usages
+            .contains(wgpu::TextureUsages::RENDER_ATTACHMENT),
         Ordering::Relaxed,
     );
     record_rgba16f_format_flags(features.flags);
 }
 
 pub fn rgba16f_format_flags() -> Option<wgpu::TextureFormatFeatureFlags> {
-    RGBA16F_FORMAT_FLAGS_SET
-        .load(Ordering::Relaxed)
-        .then(|| wgpu::TextureFormatFeatureFlags::from_bits_truncate(RGBA16F_FORMAT_FLAGS.load(Ordering::Relaxed)))
+    RGBA16F_FORMAT_FLAGS_SET.load(Ordering::Relaxed).then(|| {
+        wgpu::TextureFormatFeatureFlags::from_bits_truncate(
+            RGBA16F_FORMAT_FLAGS.load(Ordering::Relaxed),
+        )
+    })
 }
 
 /// True when the active adapter supports both rendering to and linearly
@@ -45,7 +49,9 @@ pub fn rgba16f_renderable_and_filterable() -> bool {
     if !RGBA16F_FORMAT_FLAGS_SET.load(Ordering::Relaxed) {
         return true;
     }
-    let flags = wgpu::TextureFormatFeatureFlags::from_bits_truncate(RGBA16F_FORMAT_FLAGS.load(Ordering::Relaxed));
+    let flags = wgpu::TextureFormatFeatureFlags::from_bits_truncate(
+        RGBA16F_FORMAT_FLAGS.load(Ordering::Relaxed),
+    );
     RGBA16F_RENDERABLE.load(Ordering::Relaxed)
         && flags.contains(wgpu::TextureFormatFeatureFlags::FILTERABLE)
 }
@@ -78,11 +84,18 @@ pub fn adreno_model_number(name: &str) -> Option<u32> {
     let lower = name.to_ascii_lowercase();
     let idx = lower.find("adreno")?;
     let after = &lower[idx + "adreno".len()..];
-    for tok in after.split(|c: char| !c.is_ascii_alphanumeric()).filter(|t| !t.is_empty()) {
+    for tok in after
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+    {
         if matches!(tok, "tm" | "r" | "qualcomm" | "gpu") {
             continue;
         }
-        let digits: String = tok.bytes().take_while(u8::is_ascii_digit).map(char::from).collect();
+        let digits: String = tok
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .map(char::from)
+            .collect();
         if !digits.is_empty() {
             return digits.parse::<u32>().ok();
         }
@@ -106,7 +119,11 @@ pub fn mali_driver_release(driver_info: &str) -> Option<u32> {
         while j < bytes.len() && bytes[j].is_ascii_digit() {
             j += 1;
         }
-        if j > i + 1 && j + 1 < bytes.len() && matches!(bytes[j], b'p' | b'P') && bytes[j + 1].is_ascii_digit() {
+        if j > i + 1
+            && j + 1 < bytes.len()
+            && matches!(bytes[j], b'p' | b'P')
+            && bytes[j + 1].is_ascii_digit()
+        {
             if let Ok(num) = std::str::from_utf8(&bytes[i + 1..j]).ok()?.parse::<u32>() {
                 return Some(num);
             }
@@ -146,12 +163,16 @@ pub fn android_vulkan_blocklist_reason(info: &wgpu::AdapterInfo) -> Option<&'sta
         return None;
     }
     if adreno_model_number(&info.name).is_some_and(|n| (300..600).contains(&n)) {
-        return Some("legacy Adreno 5xx/4xx/3xx Vulkan driver has broken presentation and vkCmdDraw crashes");
+        return Some(
+            "legacy Adreno 5xx/4xx/3xx Vulkan driver has broken presentation and vkCmdDraw crashes",
+        );
     }
     if name_l.contains("mali") {
         let rel = mali_driver_release(&driver_info_l).or_else(|| mali_driver_release(&driver_l));
         if rel.is_some_and(|r| r <= 20) {
-            return Some("legacy Mali r20p0 and earlier Vulkan drivers return VK_ERROR_FRAGMENTED_POOL");
+            return Some(
+                "legacy Mali r20p0 and earlier Vulkan drivers return VK_ERROR_FRAGMENTED_POOL",
+            );
         }
     }
     None
@@ -171,7 +192,10 @@ pub fn skip_pipeline_cache(info: &wgpu::AdapterInfo, limits: &wgpu::Limits) -> b
     }
     is_powervr_gpu(&info.name)
         || (cfg!(target_os = "android")
-            && android_skip_pipeline_cache(usize::BITS, limits.max_sampled_textures_per_shader_stage))
+            && android_skip_pipeline_cache(
+                usize::BITS,
+                limits.max_sampled_textures_per_shader_stage,
+            ))
         || crate::pipeline_cache::is_disabled_for(info)
 }
 
@@ -181,7 +205,9 @@ const ANDROID_MID_RAM_BYTES: u64 = 6 * 1024 * 1024 * 1024;
 /// Parse `MemTotal:` from Linux/Android `/proc/meminfo` text into bytes.
 pub fn parse_meminfo_total_bytes(meminfo: &str) -> Option<u64> {
     for line in meminfo.lines() {
-        let Some(rest) = line.strip_prefix("MemTotal:") else { continue };
+        let Some(rest) = line.strip_prefix("MemTotal:") else {
+            continue;
+        };
         let mut parts = rest.split_whitespace();
         let val: u64 = parts.next()?.parse().ok()?;
         if val == 0 {
@@ -240,14 +266,17 @@ pub fn android_is_low_ram() -> bool {
     #[cfg(target_os = "android")]
     {
         ANDROID_FORCE_LOW_RAM.load(Ordering::Relaxed)
-            || android_low_ram_for(usize::BITS, android_total_ram_bytes(), rustudio_core::android_ffi::low_memory())
+            || android_low_ram_for(
+                usize::BITS,
+                android_total_ram_bytes(),
+                rustudio_core::android_ffi::low_memory(),
+            )
     }
     #[cfg(not(target_os = "android"))]
     {
         ANDROID_FORCE_LOW_RAM.load(Ordering::Relaxed)
     }
 }
-
 
 /// Returns `(part_texture_vram_budget, gui_vram_budget)` in bytes for an
 /// Android device given its total RAM and OS low-memory flag:
@@ -373,7 +402,12 @@ pub fn adapter_vram_bytes(adapter: &wgpu::Adapter) -> Option<u64> {
         }
     }
     let info = adapter.get_info();
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "android", target_os = "freebsd"))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "android",
+        target_os = "freebsd"
+    ))]
     if info.backend == wgpu::Backend::Vulkan {
         // SAFETY: we only read the physical device's immutable memory heap
         // properties through the live wgpu-hal Vulkan adapter.
@@ -412,7 +446,10 @@ pub fn adapter_vram_bytes(adapter: &wgpu::Adapter) -> Option<u64> {
     }
     #[cfg(target_os = "linux")]
     if !info.device_pci_bus_id.is_empty() {
-        let path = format!("/sys/bus/pci/devices/{}/mem_info_vram_total", info.device_pci_bus_id);
+        let path = format!(
+            "/sys/bus/pci/devices/{}/mem_info_vram_total",
+            info.device_pci_bus_id
+        );
         if let Ok(text) = std::fs::read_to_string(path) {
             if let Ok(bytes) = text.trim().parse::<u64>() {
                 if bytes > 0 {
@@ -429,7 +466,9 @@ impl GpuCaps {
     pub fn of_adapter(adapter: &wgpu::Adapter, device: &wgpu::Device) -> Self {
         let mut caps = Self::of_device(device);
         caps.downlevel = adapter.get_downlevel_capabilities().flags;
-        caps.r8_storage = device.features().contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
+        caps.r8_storage = device
+            .features()
+            .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
             && adapter
                 .get_texture_format_features(wgpu::TextureFormat::R8Unorm)
                 .allowed_usages
@@ -448,14 +487,19 @@ impl GpuCaps {
         let info = device.adapter_info();
         let limits = device.limits();
         let mut downlevel = wgpu::DownlevelFlags::compliant();
-        downlevel.set(wgpu::DownlevelFlags::COMPUTE_SHADERS, limits.max_compute_workgroups_per_dimension > 0);
+        downlevel.set(
+            wgpu::DownlevelFlags::COMPUTE_SHADERS,
+            limits.max_compute_workgroups_per_dimension > 0,
+        );
         Self {
             name: info.name,
             vendor: info.vendor,
             backend: info.backend,
             device_type: info.device_type,
             r8_storage: info.backend != wgpu::Backend::Gl
-                && device.features().contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES),
+                && device
+                    .features()
+                    .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES),
             limits,
             features: device.features(),
             downlevel,
@@ -499,7 +543,10 @@ impl GpuCaps {
     /// decal_bias). OpenGL ES has none, and `of_device` assumes a compliant
     /// adapter, so OpenGL never takes it.
     pub fn depth_bias_clamp(&self) -> bool {
-        self.backend != wgpu::Backend::Gl && self.downlevel.contains(wgpu::DownlevelFlags::DEPTH_BIAS_CLAMP)
+        self.backend != wgpu::Backend::Gl
+            && self
+                .downlevel
+                .contains(wgpu::DownlevelFlags::DEPTH_BIAS_CLAMP)
     }
 
     /// Whether the opaque pass should run a biased `Depth32Float` depth prepass
@@ -548,12 +595,12 @@ impl GpuCaps {
 
     /// Compute shaders (skinning, HBAO, light grid builds).
     pub fn compute(&self) -> bool {
-        self.downlevel.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS)
+        self.downlevel
+            .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS)
             && self.limits.max_compute_workgroups_per_dimension > 0
             && self.limits.max_compute_invocations_per_workgroup >= 64
             && self.storage_buffers()
     }
-
 
     /// True for discrete GPUs with tight dedicated VRAM (<= 3 GiB), or iOS/Android
     /// where CPU + GPU share a tight mobile unified memory budget.
@@ -575,7 +622,11 @@ impl GpuCaps {
     pub fn texture_vram_budget(&self) -> usize {
         if let Ok(v) = std::env::var("RUSTUDIO_TEXTURE_VRAM_MB") {
             if let Ok(mb) = v.trim().parse::<u64>() {
-                return if mb == 0 { usize::MAX } else { (mb as usize).saturating_mul(1024 * 1024) };
+                return if mb == 0 {
+                    usize::MAX
+                } else {
+                    (mb as usize).saturating_mul(1024 * 1024)
+                };
             }
         }
         #[cfg(target_os = "android")]
@@ -595,7 +646,11 @@ impl GpuCaps {
             return 32 * 1024 * 1024;
         }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
-        texture_vram_budget_for(self.device_type, self.vram_bytes, self.weak_reason().is_some())
+        texture_vram_budget_for(
+            self.device_type,
+            self.vram_bytes,
+            self.weak_reason().is_some(),
+        )
     }
 
     /// Starting maximum dimension for uploaded part textures before budget
@@ -664,14 +719,18 @@ impl GpuCaps {
                 return Some(format!("integrated GPU ({})", self.name));
             }
             if self.is_low_vram() {
-                return Some(format!("low VRAM ({} MiB)", self.vram_bytes.unwrap_or(0) >> 20));
+                return Some(format!(
+                    "low VRAM ({} MiB)",
+                    self.vram_bytes.unwrap_or(0) >> 20
+                ));
             }
             if self.limits.max_sampled_textures_per_shader_stage < FULL_SAMPLED_TEXTURES
                 || self.limits.max_texture_dimension_2d < 8192
             {
                 return Some(format!(
                     "downlevel limits ({} sampled textures per stage, {} px textures)",
-                    self.limits.max_sampled_textures_per_shader_stage, self.limits.max_texture_dimension_2d
+                    self.limits.max_sampled_textures_per_shader_stage,
+                    self.limits.max_texture_dimension_2d
                 ));
             }
             None
@@ -681,8 +740,7 @@ impl GpuCaps {
 
 fn is_apple_silicon(vendor: u32, backend: wgpu::Backend, name: &str) -> bool {
     vendor == 0x106b
-        || (backend == wgpu::Backend::Metal
-            && name.to_ascii_lowercase().starts_with("apple"))
+        || (backend == wgpu::Backend::Metal && name.to_ascii_lowercase().starts_with("apple"))
 }
 
 pub(crate) fn texture_vram_budget_for(
@@ -708,11 +766,19 @@ pub(crate) fn texture_vram_budget_for(
         None => {
             #[cfg(target_arch = "wasm32")]
             {
-                if weak { 96 * MIB } else { 512 * MIB }
+                if weak {
+                    96 * MIB
+                } else {
+                    512 * MIB
+                }
             }
             #[cfg(not(target_arch = "wasm32"))]
             {
-                if weak { 384 * MIB } else { 2048 * MIB }
+                if weak {
+                    384 * MIB
+                } else {
+                    2048 * MIB
+                }
             }
         }
     };
@@ -736,11 +802,19 @@ pub(crate) fn gui_vram_budget_for(
         None => {
             #[cfg(target_arch = "wasm32")]
             {
-                if weak { 64 * MIB } else { 256 * MIB }
+                if weak {
+                    64 * MIB
+                } else {
+                    256 * MIB
+                }
             }
             #[cfg(not(target_arch = "wasm32"))]
             {
-                if weak { 256 * MIB } else { 1024 * MIB }
+                if weak {
+                    256 * MIB
+                } else {
+                    1024 * MIB
+                }
             }
         }
     };
@@ -756,7 +830,11 @@ pub fn is_low_vram_global() -> bool {
 pub fn gui_vram_budget() -> usize {
     if let Ok(v) = std::env::var("RUSTUDIO_GUI_VRAM_MB") {
         if let Ok(mb) = v.trim().parse::<u64>() {
-            return if mb == 0 { usize::MAX } else { (mb as usize).saturating_mul(1024 * 1024) };
+            return if mb == 0 {
+                usize::MAX
+            } else {
+                (mb as usize).saturating_mul(1024 * 1024)
+            };
         }
     }
     #[cfg(target_os = "android")]
@@ -806,7 +884,11 @@ pub fn world_gui_mips_budget() -> usize {
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
         let b = gui_vram_budget();
-        if b == usize::MAX { usize::MAX } else { (b / 4).clamp(64 * 1024 * 1024, 256 * 1024 * 1024) }
+        if b == usize::MAX {
+            usize::MAX
+        } else {
+            (b / 4).clamp(64 * 1024 * 1024, 256 * 1024 * 1024)
+        }
     }
 }
 
@@ -824,7 +906,9 @@ pub fn old_intel(vendor: u32, name: &str) -> bool {
     }
     // Linux names the chip: "Intel(R) HD Graphics 4600 (HSW GT2)", "Mesa
     // Intel(R) HD Graphics 4600 (HSW GT2)", "... (BDW GT2)", "(IVB GT2)".
-    for gen in ["(hsw", "(ivb", "(bdw", "(byt", "(chv", "(snb", "(ilk", "hsw gt", "ivb gt", "bdw gt"] {
+    for gen in [
+        "(hsw", "(ivb", "(bdw", "(byt", "(chv", "(snb", "(ilk", "hsw gt", "ivb gt", "bdw gt",
+    ] {
         if lower.contains(gen) {
             return true;
         }
@@ -860,7 +944,12 @@ pub fn old_amd_apu(vendor: u32, name: &str) -> bool {
         .filter(|s| !s.is_empty())
         .collect();
     // Exclude workstation/discrete product families.
-    if tokens.iter().any(|&t| matches!(t, "pro" | "fury" | "nano" | "vii" | "instinct" | "firepro" | "frontier")) {
+    if tokens.iter().any(|&t| {
+        matches!(
+            t,
+            "pro" | "fury" | "nano" | "vii" | "instinct" | "firepro" | "frontier"
+        )
+    }) {
         return false;
     }
     // Vega APUs: "Vega 3", "Vega 6", "Vega 8", "RX Vega 10", "RX Vega 11"
@@ -880,7 +969,9 @@ pub fn old_amd_apu(vendor: u32, name: &str) -> bool {
         return false;
     }
     for w in tokens.windows(2) {
-        if matches!(w[0], "r2" | "r3" | "r4" | "r5" | "r6" | "r7" | "r8" | "r9") && w[1] == "graphics" {
+        if matches!(w[0], "r2" | "r3" | "r4" | "r5" | "r6" | "r7" | "r8" | "r9")
+            && w[1] == "graphics"
+        {
             return true;
         }
     }
@@ -919,7 +1010,10 @@ pub fn lowend_override() -> Option<bool> {
 pub fn decide_lowend(caps: &GpuCaps) -> bool {
     GLOBAL_VRAM_BYTES.store(caps.vram_bytes.unwrap_or(0), Ordering::Relaxed);
     GLOBAL_LOW_VRAM.store(caps.is_low_vram(), Ordering::Relaxed);
-    GLOBAL_DISCRETE.store(caps.device_type == wgpu::DeviceType::DiscreteGpu, Ordering::Relaxed);
+    GLOBAL_DISCRETE.store(
+        caps.device_type == wgpu::DeviceType::DiscreteGpu,
+        Ordering::Relaxed,
+    );
     let reason = caps.weak_reason();
     let forced = lowend_override();
     let on = forced.unwrap_or(reason.is_some());
@@ -987,22 +1081,36 @@ pub fn adapter_rank(info: &wgpu::AdapterInfo, force_fallback: bool, wanted: Opti
         wgpu::DeviceType::Other => 3,
         wgpu::DeviceType::Cpu => 4,
     };
-    let api = if info.backend == wgpu::Backend::Gl { 1 } else { 0 };
+    let api = if info.backend == wgpu::Backend::Gl {
+        1
+    } else {
+        0
+    };
     let soft = if cpu != force_fallback { 1 } else { 0 };
-    let other = if wanted.is_some_and(|w| !named(info, w)) { 1 } else { 0 };
+    let other = if wanted.is_some_and(|w| !named(info, w)) {
+        1
+    } else {
+        0
+    };
     soft * 1000 + other * 100 + api * 10 + device
 }
 
 /// WGPU_FORCE_FALLBACK_ADAPTER=1: pick the software adapter (WARP on
 /// Windows DX12, llvmpipe on Linux) to test it.
 pub fn force_fallback() -> bool {
-    matches!(std::env::var("WGPU_FORCE_FALLBACK_ADAPTER").ok().as_deref(), Some("1" | "true"))
+    matches!(
+        std::env::var("WGPU_FORCE_FALLBACK_ADAPTER").ok().as_deref(),
+        Some("1" | "true")
+    )
 }
 
 /// WGPU_ADAPTER_NAME (wgpu's own variable), lowercase: run on the adapter
 /// whose name contains it ("7700S" or "780M" on a hybrid laptop).
 pub fn wanted_adapter_name() -> Option<String> {
-    std::env::var("WGPU_ADAPTER_NAME").ok().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty())
+    std::env::var("WGPU_ADAPTER_NAME")
+        .ok()
+        .map(|n| n.trim().to_lowercase())
+        .filter(|n| !n.is_empty())
 }
 
 /// Whether the adapter's name contains `wanted` (lowercase).
@@ -1013,7 +1121,10 @@ fn named(info: &wgpu::AdapterInfo, wanted: &str) -> bool {
 /// The adapters in the order to try them: surface-compatible ones ranked
 /// by [`adapter_rank`] (so on Windows a real GPU through OpenGL beats WARP,
 /// the only DX12 adapter of an HD 4600 without a DX12 driver).
-pub fn rank_adapters(adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>) -> Vec<wgpu::Adapter> {
+pub fn rank_adapters(
+    adapters: &[wgpu::Adapter],
+    surface: Option<&wgpu::Surface<'_>>,
+) -> Vec<wgpu::Adapter> {
     let fallback = force_fallback();
     let wanted = wanted_adapter_name();
     let wanted = wanted.as_deref();
@@ -1083,7 +1194,11 @@ pub fn compact_mat_params(device: &wgpu::Device) -> bool {
 /// in one entry point): the materials' low-quality sampler (anisotropy 2)
 /// becomes the studs sampler.
 pub fn shader_for(device: &wgpu::Device, src: &str) -> String {
-    let mut out = if depth_loads_as_float(device) { gl_shader(src) } else { src.to_owned() };
+    let mut out = if depth_loads_as_float(device) {
+        gl_shader(src)
+    } else {
+        src.to_owned()
+    };
     if device.limits().max_storage_buffers_per_shader_stage == 0 {
         out = rewrite_texture_num_levels(out);
     }
@@ -1122,8 +1237,14 @@ pub fn gl_shader(src: &str) -> String {
             .replace("texture_multisampled_2d<f32>", "texture_2d<f32>")
             .replace(", @builtin(sample_index) s: u32", "")
             .replace("vec2<i32>(p.xy), i32(s)", "vec2<i32>(p.xy), 0")
-            .replace("textureLoad(ssao_depth_ms, pixel, i)", "textureLoad(ssao_depth_ms, pixel, 0)")
-            .replace("textureLoad(ssao_depth_ms, p, sample)", "textureLoad(ssao_depth_ms, p, 0)"),
+            .replace(
+                "textureLoad(ssao_depth_ms, pixel, i)",
+                "textureLoad(ssao_depth_ms, pixel, 0)",
+            )
+            .replace(
+                "textureLoad(ssao_depth_ms, p, sample)",
+                "textureLoad(ssao_depth_ms, p, 0)",
+            ),
     )
 }
 
@@ -1136,29 +1257,42 @@ pub fn depth_as_float(src: &str) -> String {
     let mut names: Vec<String> = Vec::new();
     for line in src.lines() {
         let line = line.trim_start();
-        if !(line.contains(": texture_depth_2d") || line.contains(": texture_depth_multisampled_2d")) {
+        if !(line.contains(": texture_depth_2d")
+            || line.contains(": texture_depth_multisampled_2d"))
+        {
             continue;
         }
-        let Some(var) = line.find("var") else { continue };
+        let Some(var) = line.find("var") else {
+            continue;
+        };
         let rest = &line[var + 3..];
         let rest = match rest.strip_prefix('<') {
             Some(r) => &r[r.find('>').map_or(0, |i| i + 1)..],
             None => rest,
         };
-        let name = rest.trim_start().split(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or("");
+        let name = rest
+            .trim_start()
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .next()
+            .unwrap_or("");
         if !name.is_empty() {
             names.push(name.to_owned());
         }
     }
     let mut out = src
-        .replace("texture_depth_multisampled_2d", "texture_multisampled_2d<f32>")
+        .replace(
+            "texture_depth_multisampled_2d",
+            "texture_multisampled_2d<f32>",
+        )
         .replace("texture_depth_2d", "texture_2d<f32>");
     for name in &names {
         let mut at = 0;
         while let Some(i) = out[at..].find("textureLoad(") {
             let open = at + i + "textureLoad(".len();
             let arg = out[open..].trim_start();
-            let ident_end = arg.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(arg.len());
+            let ident_end = arg
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(arg.len());
             if &arg[..ident_end] != name.as_str() {
                 at = open;
                 continue;
@@ -1232,7 +1366,11 @@ pub fn pop_error_scope(scope: wgpu::ErrorScopeGuard) -> Option<wgpu::Error> {
 mod tests {
     use super::*;
 
-    fn info(name: &str, backend: wgpu::Backend, device_type: wgpu::DeviceType) -> wgpu::AdapterInfo {
+    fn info(
+        name: &str,
+        backend: wgpu::Backend,
+        device_type: wgpu::DeviceType,
+    ) -> wgpu::AdapterInfo {
         wgpu::AdapterInfo {
             name: name.into(),
             vendor: 0,
@@ -1261,15 +1399,27 @@ mod tests {
     #[test]
     fn gl_shader_strips_multisampled_shading() {
         let out = gl_shader(include_str!("shader.wgsl"));
-        assert!(!out.contains("sample_index"), "gl_shader left @builtin(sample_index) in WGSL");
-        assert!(!out.contains("texture_multisampled_2d"), "gl_shader left texture_multisampled_2d in WGSL");
-        assert!(!out.contains("texture_depth_multisampled_2d"), "gl_shader left texture_depth_multisampled_2d in WGSL");
+        assert!(
+            !out.contains("sample_index"),
+            "gl_shader left @builtin(sample_index) in WGSL"
+        );
+        assert!(
+            !out.contains("texture_multisampled_2d"),
+            "gl_shader left texture_multisampled_2d in WGSL"
+        );
+        assert!(
+            !out.contains("texture_depth_multisampled_2d"),
+            "gl_shader left texture_depth_multisampled_2d in WGSL"
+        );
     }
 
     #[test]
     fn old_intel_names() {
         assert!(old_intel(0x8086, "Intel(R) HD Graphics 4600"));
-        assert!(old_intel(0x8086, "Mesa Intel(R) HD Graphics 4600 (HSW GT2)"));
+        assert!(old_intel(
+            0x8086,
+            "Mesa Intel(R) HD Graphics 4600 (HSW GT2)"
+        ));
         assert!(old_intel(0x8086, "Intel(R) HD Graphics 5500"));
         assert!(old_intel(0x8086, "Intel(R) Iris(TM) Pro Graphics 5200"));
         assert!(old_intel(0x8086, "Intel(R) HD Graphics"));
@@ -1348,16 +1498,41 @@ mod tests {
     #[test]
     fn a_named_adapter_ranks_first_among_real_gpus() {
         use wgpu::{Backend as B, DeviceType as D};
-        let igpu = info("AMD Radeon 780M Graphics (RADV PHOENIX)", B::Vulkan, D::IntegratedGpu);
-        let dgpu = info("AMD Radeon RX 7700S (RADV NAVI33)", B::Vulkan, D::DiscreteGpu);
-        let dgpu_gl = info("AMD Radeon RX 7700S (radeonsi, navi33, LLVM 21.1.8, DRM 3.64)", B::Gl, D::DiscreteGpu);
+        let igpu = info(
+            "AMD Radeon 780M Graphics (RADV PHOENIX)",
+            B::Vulkan,
+            D::IntegratedGpu,
+        );
+        let dgpu = info(
+            "AMD Radeon RX 7700S (RADV NAVI33)",
+            B::Vulkan,
+            D::DiscreteGpu,
+        );
+        let dgpu_gl = info(
+            "AMD Radeon RX 7700S (radeonsi, navi33, LLVM 21.1.8, DRM 3.64)",
+            B::Gl,
+            D::DiscreteGpu,
+        );
         let sw = info("llvmpipe (LLVM 21.1.8, 256 bits)", B::Vulkan, D::Cpu);
         assert!(adapter_rank(&dgpu, false, None) < adapter_rank(&igpu, false, None));
-        assert!(adapter_rank(&igpu, false, Some("780m")) < adapter_rank(&dgpu, false, Some("780m")));
-        assert!(adapter_rank(&dgpu, false, Some("7700s")) < adapter_rank(&dgpu_gl, false, Some("7700s")));
-        assert!(adapter_rank(&dgpu_gl, false, Some("7700s")) < adapter_rank(&igpu, false, Some("7700s")));
-        assert!(adapter_rank(&igpu, false, Some("llvmpipe")) < adapter_rank(&sw, false, Some("llvmpipe")));
-        assert!(adapter_rank(&sw, true, Some("llvmpipe")) < adapter_rank(&dgpu, true, Some("llvmpipe")));
+        assert!(
+            adapter_rank(&igpu, false, Some("780m")) < adapter_rank(&dgpu, false, Some("780m"))
+        );
+        assert!(
+            adapter_rank(&dgpu, false, Some("7700s"))
+                < adapter_rank(&dgpu_gl, false, Some("7700s"))
+        );
+        assert!(
+            adapter_rank(&dgpu_gl, false, Some("7700s"))
+                < adapter_rank(&igpu, false, Some("7700s"))
+        );
+        assert!(
+            adapter_rank(&igpu, false, Some("llvmpipe"))
+                < adapter_rank(&sw, false, Some("llvmpipe"))
+        );
+        assert!(
+            adapter_rank(&sw, true, Some("llvmpipe")) < adapter_rank(&dgpu, true, Some("llvmpipe"))
+        );
     }
 
     #[test]
@@ -1368,8 +1543,12 @@ mod tests {
         assert!(asked.check_limits(&gl));
         assert_eq!(asked.max_sampled_textures_per_shader_stage, 16);
         // A capable adapter gets exactly what it always got.
-        let big = wgpu::Limits { max_sampled_textures_per_shader_stage: 1_000_000, max_texture_dimension_2d: 32768, ..wgpu::Limits::default() }
-            .or_better_values_from(&wgpu::Limits::default());
+        let big = wgpu::Limits {
+            max_sampled_textures_per_shader_stage: 1_000_000,
+            max_texture_dimension_2d: 32768,
+            ..wgpu::Limits::default()
+        }
+        .or_better_values_from(&wgpu::Limits::default());
         let asked = required_limits(&big);
         assert_eq!(asked.max_sampled_textures_per_shader_stage, 24);
         assert_eq!(asked.max_texture_dimension_2d, 8192);
@@ -1398,11 +1577,17 @@ mod tests {
         assert!(mx150.weak_reason().unwrap().contains("low VRAM"));
         assert_eq!(mx150.initial_texture_max_dim(), 512);
         let b2 = texture_vram_budget_for(mx150.device_type, mx150.vram_bytes, true);
-        assert!(b2 >= 384 * MIB && b2 <= 600 * MIB, "unexpected 2 GiB part budget: {b2}");
+        assert!(
+            b2 >= 384 * MIB && b2 <= 600 * MIB,
+            "unexpected 2 GiB part budget: {b2}"
+        );
         let g2 = gui_vram_budget_for(mx150.device_type, mx150.vram_bytes, true);
         assert_eq!(g2, 256 * MIB);
 
-        let rx9070 = GpuCaps { vram_bytes: Some(16 * GIB), ..mx150.clone() };
+        let rx9070 = GpuCaps {
+            vram_bytes: Some(16 * GIB),
+            ..mx150.clone()
+        };
         assert!(!rx9070.is_low_vram());
         assert!(rx9070.weak_reason().is_none());
         assert_eq!(rx9070.initial_texture_max_dim(), u32::MAX);
@@ -1428,7 +1613,9 @@ mod tests {
             vram_bytes: Some(5619 * MIB),
         };
         assert!(!renoir.is_low_vram());
-        let reason = renoir.weak_reason().expect("integrated GPU should trigger weak-GPU mode");
+        let reason = renoir
+            .weak_reason()
+            .expect("integrated GPU should trigger weak-GPU mode");
         assert!(reason.contains("integrated GPU"), "{reason}");
         assert_eq!(renoir.initial_texture_max_dim(), u32::MAX);
 
@@ -1454,21 +1641,40 @@ mod tests {
 
     #[test]
     fn mobile_gpu_renderer_detection() {
-        let linux_desktop_ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/158.0.0.0 Safari/537.36";
+        let linux_desktop_ua =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/158.0.0.0 Safari/537.36";
         let win_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/158.0.0.0 Safari/537.36";
 
-        assert!(is_mobile_gpu_renderer("ANGLE (Qualcomm, Adreno (TM) 610, OpenGL ES 3.2)", linux_desktop_ua));
+        assert!(is_mobile_gpu_renderer(
+            "ANGLE (Qualcomm, Adreno (TM) 610, OpenGL ES 3.2)",
+            linux_desktop_ua
+        ));
         assert!(is_mobile_gpu_renderer("Adreno (TM) 740", linux_desktop_ua));
-        assert!(is_mobile_gpu_renderer("ANGLE (ARM, Mali-G710, OpenGL ES 3.2)", linux_desktop_ua));
-        assert!(is_mobile_gpu_renderer("ANGLE (ARM, Immortalis-G720, OpenGL ES 3.2)", linux_desktop_ua));
-        assert!(is_mobile_gpu_renderer("PowerVR Rogue GE8320", linux_desktop_ua));
-        assert!(is_mobile_gpu_renderer("ANGLE (Samsung, Samsung Xclipse 920, OpenGL ES 3.2)", linux_desktop_ua));
+        assert!(is_mobile_gpu_renderer(
+            "ANGLE (ARM, Mali-G710, OpenGL ES 3.2)",
+            linux_desktop_ua
+        ));
+        assert!(is_mobile_gpu_renderer(
+            "ANGLE (ARM, Immortalis-G720, OpenGL ES 3.2)",
+            linux_desktop_ua
+        ));
+        assert!(is_mobile_gpu_renderer(
+            "PowerVR Rogue GE8320",
+            linux_desktop_ua
+        ));
+        assert!(is_mobile_gpu_renderer(
+            "ANGLE (Samsung, Samsung Xclipse 920, OpenGL ES 3.2)",
+            linux_desktop_ua
+        ));
 
         assert!(!is_mobile_gpu_renderer(
             "ANGLE (Qualcomm, Qualcomm(R) Adreno(TM) X1-85 GPU (0x00000000) Direct3D11 vs_5_0 ps_5_0, D3D11)",
             win_ua,
         ));
-        assert!(!is_mobile_gpu_renderer("ANGLE (AMD, AMD Radeon RX 9070, OpenGL 4.6)", linux_desktop_ua));
+        assert!(!is_mobile_gpu_renderer(
+            "ANGLE (AMD, AMD Radeon RX 9070, OpenGL 4.6)",
+            linux_desktop_ua
+        ));
         assert!(!is_mobile_gpu_renderer("none", linux_desktop_ua));
         assert!(!is_mobile_gpu_renderer("webgl2", linux_desktop_ua));
     }
@@ -1559,15 +1765,30 @@ mod tests {
         assert!(android_low_ram_for(64, Some(ram_3gb), false));
 
         // 3 GB budget Android (e.g. Poco C71) -> (64 MiB, 32 MiB)
-        assert_eq!(android_vram_budgets_for(Some(ram_3gb), false), (64 * MIB, 32 * MIB));
+        assert_eq!(
+            android_vram_budgets_for(Some(ram_3gb), false),
+            (64 * MIB, 32 * MIB)
+        );
         // 4 GiB boundary -> (64 MiB, 32 MiB)
-        assert_eq!(android_vram_budgets_for(Some(4 * GIB), false), (64 * MIB, 32 * MIB));
+        assert_eq!(
+            android_vram_budgets_for(Some(4 * GIB), false),
+            (64 * MIB, 32 * MIB)
+        );
         // 6 GiB mid-range -> (128 MiB, 64 MiB)
-        assert_eq!(android_vram_budgets_for(Some(6 * GIB), false), (128 * MIB, 64 * MIB));
+        assert_eq!(
+            android_vram_budgets_for(Some(6 * GIB), false),
+            (128 * MIB, 64 * MIB)
+        );
         // 12 GB flagship -> (160 MiB, 96 MiB)
-        assert_eq!(android_vram_budgets_for(Some(ram_12gb), false), (160 * MIB, 96 * MIB));
+        assert_eq!(
+            android_vram_budgets_for(Some(ram_12gb), false),
+            (160 * MIB, 96 * MIB)
+        );
         // OS low_memory override forces budget tier even on 12 GB device
-        assert_eq!(android_vram_budgets_for(Some(ram_12gb), true), (64 * MIB, 32 * MIB));
+        assert_eq!(
+            android_vram_budgets_for(Some(ram_12gb), true),
+            (64 * MIB, 32 * MIB)
+        );
         // Unknown total RAM -> conservative middle ground (96 MiB, 48 MiB)
         assert_eq!(android_vram_budgets_for(None, false), (96 * MIB, 48 * MIB));
     }
@@ -1578,16 +1799,37 @@ mod tests {
         const MIB64: u64 = 1024 * 1024;
 
         // 2 GB iPhone 8 / iPad 6 (~1.95–2.0 GiB) -> (64 MiB, 32 MiB)
-        assert_eq!(ios_vram_budgets_for(Some(1950 * MIB64), false), (64 * MIB, 32 * MIB));
-        assert_eq!(ios_vram_budgets_for(Some(2048 * MIB64), false), (64 * MIB, 32 * MIB));
+        assert_eq!(
+            ios_vram_budgets_for(Some(1950 * MIB64), false),
+            (64 * MIB, 32 * MIB)
+        );
+        assert_eq!(
+            ios_vram_budgets_for(Some(2048 * MIB64), false),
+            (64 * MIB, 32 * MIB)
+        );
         // 3 GB iPhone 8 Plus / X / XR (~2.9–3.0 GiB) -> (96 MiB, 48 MiB)
-        assert_eq!(ios_vram_budgets_for(Some(2900 * MIB64), false), (96 * MIB, 48 * MIB));
-        assert_eq!(ios_vram_budgets_for(Some(3072 * MIB64), false), (96 * MIB, 48 * MIB));
+        assert_eq!(
+            ios_vram_budgets_for(Some(2900 * MIB64), false),
+            (96 * MIB, 48 * MIB)
+        );
+        assert_eq!(
+            ios_vram_budgets_for(Some(3072 * MIB64), false),
+            (96 * MIB, 48 * MIB)
+        );
         // 4 GB+ iPhone 11–17 (~3.8–8.0 GiB) -> unchanged (160 MiB, 96 MiB)
-        assert_eq!(ios_vram_budgets_for(Some(3800 * MIB64), false), (160 * MIB, 96 * MIB));
-        assert_eq!(ios_vram_budgets_for(Some(6144 * MIB64), false), (160 * MIB, 96 * MIB));
+        assert_eq!(
+            ios_vram_budgets_for(Some(3800 * MIB64), false),
+            (160 * MIB, 96 * MIB)
+        );
+        assert_eq!(
+            ios_vram_budgets_for(Some(6144 * MIB64), false),
+            (160 * MIB, 96 * MIB)
+        );
         // OS low_memory override forces budget tier even on 6 GB iPhone
-        assert_eq!(ios_vram_budgets_for(Some(6144 * MIB64), true), (64 * MIB, 32 * MIB));
+        assert_eq!(
+            ios_vram_budgets_for(Some(6144 * MIB64), true),
+            (64 * MIB, 32 * MIB)
+        );
         // Unknown RAM -> unchanged standard iOS tier
         assert_eq!(ios_vram_budgets_for(None, false), (160 * MIB, 96 * MIB));
     }
@@ -1666,10 +1908,20 @@ mod tests {
         assert_eq!(adreno_model_number("Adreno (TM) 642L"), Some(642));
         assert_eq!(adreno_model_number("Adreno (TM) 740"), Some(740));
         assert_eq!(adreno_model_number("Adreno (TM) 830"), Some(830));
-        assert_eq!(adreno_model_number("Qualcomm(R) Adreno(TM) X1-85 GPU"), None);
+        assert_eq!(
+            adreno_model_number("Qualcomm(R) Adreno(TM) X1-85 GPU"),
+            None
+        );
         assert_eq!(adreno_model_number("Mali-G52 MC2"), None);
 
-        for name in ["Adreno (TM) 504", "Adreno (TM) 505", "Adreno (TM) 506", "Adreno (TM) 509", "Adreno (TM) 540", "Adreno (TM) 430"] {
+        for name in [
+            "Adreno (TM) 504",
+            "Adreno (TM) 505",
+            "Adreno (TM) 506",
+            "Adreno (TM) 509",
+            "Adreno (TM) 540",
+            "Adreno (TM) 430",
+        ] {
             let mut vk = info(name, B::Vulkan, D::IntegratedGpu);
             vk.driver = "Qualcomm Technologies Inc. Adreno Vulkan Driver".into();
             assert!(

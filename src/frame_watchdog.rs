@@ -22,8 +22,10 @@ impl Progress {
     /// - Continuous frames are expected (Play / screenshot) and > 5 s passed
     ///   since the last completed frame.
     fn stalled(&self, now: Instant) -> bool {
-        (self.in_frame && now.saturating_duration_since(self.frame_started) > Duration::from_secs(3))
-            || (self.active && now.saturating_duration_since(self.completed) > Duration::from_secs(5))
+        (self.in_frame
+            && now.saturating_duration_since(self.frame_started) > Duration::from_secs(3))
+            || (self.active
+                && now.saturating_duration_since(self.completed) > Duration::from_secs(5))
     }
 
     fn stall_elapsed(&self, now: Instant) -> Duration {
@@ -372,7 +374,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn parses_proc_stat_cpu_ticks() {
-        let sample = "1675174 (rustudio) R 1 1675174 1675174 0 -1 4194304 123 0 0 0 3579 42 0 0 20 0";
+        let sample =
+            "1675174 (rustudio) R 1 1675174 1675174 0 -1 4194304 123 0 0 0 3579 42 0 0 20 0";
         assert_eq!(linux_cpu::parse_stat_cpu_ticks(sample), Some(3621));
     }
 }

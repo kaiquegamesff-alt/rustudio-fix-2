@@ -11,9 +11,9 @@
 //! `RUSTUDIO_NO_LAYOUT=1` ignores it too; `RUSTUDIO_LAYOUT=1` forces it on. Script tabs aren't kept (they
 //! name instances of the place that was open).
 
+use rustudio_core::time::{Duration, Instant};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use rustudio_core::time::{Duration, Instant};
 
 use egui_dock::DockState;
 use serde::{Deserialize, Serialize};
@@ -69,7 +69,9 @@ impl SavedTab {
             Tab::Addon(id) => SavedTab::Addon((*id).to_string()),
             // (the Controller Emulator starts closed: the controller is off;
             // PlayClient tabs are ephemeral to an active Server & Clients session)
-            Tab::Script(_) | Tab::PlayClient(_) | Tab::Plugin(_) | Tab::ControllerEmulator => return None,
+            Tab::Script(_) | Tab::PlayClient(_) | Tab::Plugin(_) | Tab::ControllerEmulator => {
+                return None
+            }
         })
     }
     /// Converts a saved tab back to a live `Tab`, dropping legacy variants
@@ -268,10 +270,15 @@ impl Layout {
     /// The saved panel windows and homes. Tabs also in `main` (or in an
     /// earlier window) are dropped, and windows left empty.
     pub fn panels(&self, main: &DockState<Tab>) -> Panels {
-        let mut out = Panels { popped: Vec::new(), homes: self.homes.clone() };
+        let mut out = Panels {
+            popped: Vec::new(),
+            homes: self.homes.clone(),
+        };
         for w in &self.popped {
             let mut dock = w.dock.filter_map_tabs(|t| t.to_tab());
-            dock.retain_tabs(|t| *t != Tab::Viewport && main.find_tab(t).is_none() && out.locate(main, t).is_none());
+            dock.retain_tabs(|t| {
+                *t != Tab::Viewport && main.find_tab(t).is_none() && out.locate(main, t).is_none()
+            });
             if dock.iter_all_tabs().next().is_none() || w.key.is_empty() {
                 continue;
             }
@@ -321,31 +328,71 @@ impl Layout {
         if let Some(hq) = self.play_clients_default_hq {
             ed.ui.play_clients_default_hq = hq;
         }
-        if let Some(v) = self.show_grid { ed.show_grid = v; }
-        if let Some(v) = self.grid_size.and_then(finite).filter(|v| *v > 0.0) { ed.ui.grid_size = v; }
-        if let Some(v) = self.show_gui { ed.ui.show_gui = v; }
-        if let Some(v) = self.show_core_gui { ed.ui.show_core_gui = v; }
-        if let Some(v) = self.show_view_selector { ed.ui.show_view_selector = v; }
-        if let Some(v) = self.show_status_bar { ed.ui.show_status_bar = v; }
-        if let Some(v) = self.show_fly_pad { ed.mobile_ui.show_fly_pad = v; }
+        if let Some(v) = self.show_grid {
+            ed.show_grid = v;
+        }
+        if let Some(v) = self.grid_size.and_then(finite).filter(|v| *v > 0.0) {
+            ed.ui.grid_size = v;
+        }
+        if let Some(v) = self.show_gui {
+            ed.ui.show_gui = v;
+        }
+        if let Some(v) = self.show_core_gui {
+            ed.ui.show_core_gui = v;
+        }
+        if let Some(v) = self.show_view_selector {
+            ed.ui.show_view_selector = v;
+        }
+        if let Some(v) = self.show_status_bar {
+            ed.ui.show_status_bar = v;
+        }
+        if let Some(v) = self.show_fly_pad {
+            ed.mobile_ui.show_fly_pad = v;
+        }
         if rustudio_core::rustudio_settings::has_saved_rotation_lock() {
-            crate::android_bridge::set_orientation(rustudio_core::rustudio_settings::rotation_lock_mode());
+            crate::android_bridge::set_orientation(
+                rustudio_core::rustudio_settings::rotation_lock_mode(),
+            );
         } else if let Some(v) = self.orientation_mode {
             rustudio_core::rustudio_settings::set_rotation_lock_mode(v);
             crate::android_bridge::set_orientation(v);
         }
-        if let Some(v) = self.show_welds { ed.show_welds = v; }
-        if let Some(v) = self.show_constraint_details { ed.show_constraint_details = v; }
-        if let Some(v) = self.draw_constraints_on_top { ed.draw_constraints_on_top = v; }
-        if let Some(v) = self.snap_move { ed.game.snap_move = v; }
-        if let Some(v) = self.move_inc.and_then(finite).filter(|v| *v > 0.0) { ed.game.move_inc = v; }
-        if let Some(v) = self.snap_rotate { ed.game.snap_rotate = v; }
-        if let Some(v) = self.rotate_inc.and_then(finite).filter(|v| *v > 0.0) { ed.game.rotate_inc = v; }
-        if let Some(v) = self.local_space { ed.game.local_space = v; }
-        if let Some(v) = self.show_timestamp { ed.output_view.show_timestamp = v; }
-        if let Some(v) = self.show_context { ed.output_view.show_context = v; }
-        if let Some(v) = self.show_source { ed.output_view.show_source = v; }
-        if let Some(v) = self.wrap_text { ed.output_view.wrap_text = v; }
+        if let Some(v) = self.show_welds {
+            ed.show_welds = v;
+        }
+        if let Some(v) = self.show_constraint_details {
+            ed.show_constraint_details = v;
+        }
+        if let Some(v) = self.draw_constraints_on_top {
+            ed.draw_constraints_on_top = v;
+        }
+        if let Some(v) = self.snap_move {
+            ed.game.snap_move = v;
+        }
+        if let Some(v) = self.move_inc.and_then(finite).filter(|v| *v > 0.0) {
+            ed.game.move_inc = v;
+        }
+        if let Some(v) = self.snap_rotate {
+            ed.game.snap_rotate = v;
+        }
+        if let Some(v) = self.rotate_inc.and_then(finite).filter(|v| *v > 0.0) {
+            ed.game.rotate_inc = v;
+        }
+        if let Some(v) = self.local_space {
+            ed.game.local_space = v;
+        }
+        if let Some(v) = self.show_timestamp {
+            ed.output_view.show_timestamp = v;
+        }
+        if let Some(v) = self.show_context {
+            ed.output_view.show_context = v;
+        }
+        if let Some(v) = self.show_source {
+            ed.output_view.show_source = v;
+        }
+        if let Some(v) = self.wrap_text {
+            ed.output_view.wrap_text = v;
+        }
         if let Some(d) = self.dragger {
             ed.physical_drag = d.physical;
             ed.collisions = d.collisions;
@@ -413,7 +460,13 @@ pub fn saved_popped(panels: &Panels) -> Vec<SavedPopped> {
         .filter_map(|w| {
             let dock = saved_dock(&w.dock);
             dock.iter_all_tabs().next()?;
-            Some(SavedPopped { key: w.key.clone(), dock, size: w.size, pos: w.pos, wm: w.wm.clone() })
+            Some(SavedPopped {
+                key: w.key.clone(),
+                dock,
+                size: w.size,
+                pos: w.pos,
+                wm: w.wm.clone(),
+            })
         })
         .collect()
 }
@@ -432,14 +485,22 @@ impl Saver {
     pub fn new(loaded: Option<&Layout>) -> Self {
         Saver {
             last: loaded.and_then(|l| serde_json::to_string_pretty(l).ok()),
-            written: Instant::now().checked_sub(SAVE_EVERY).unwrap_or_else(Instant::now),
+            written: Instant::now()
+                .checked_sub(SAVE_EVERY)
+                .unwrap_or_else(Instant::now),
             normal: loaded.and_then(|l| l.window),
         }
     }
 
     /// Call every frame. A change is written at most every SAVE_EVERY; one
     /// that has to wait asks for a frame then (egui only redraws on input).
-    pub fn tick(&mut self, ctx: &egui::Context, dock: &DockState<Tab>, panels: &Panels, ed: &Editor) {
+    pub fn tick(
+        &mut self,
+        ctx: &egui::Context,
+        dock: &DockState<Tab>,
+        panels: &Panels,
+        ed: &Editor,
+    ) {
         self.track_window(ctx);
         let since = self.written.elapsed();
         if since < SAVE_EVERY {
@@ -472,14 +533,22 @@ impl Saver {
         let prev = self.normal;
         if maximized {
             // Keep the size to come back to; just note it's maximized.
-            let mut g = prev.unwrap_or(WindowGeom { size: [1600.0, 900.0], pos: None, maximized: true });
+            let mut g = prev.unwrap_or(WindowGeom {
+                size: [1600.0, 900.0],
+                pos: None,
+                maximized: true,
+            });
             g.maximized = true;
             self.normal = Some(g);
             return;
         }
         let size = inner.size() * zoom;
         let pos = outer.map(|o| [o.min.x * zoom, o.min.y * zoom]);
-        self.normal = Some(WindowGeom { size: [size.x.round(), size.y.round()], pos, maximized: false });
+        self.normal = Some(WindowGeom {
+            size: [size.x.round(), size.y.round()],
+            pos,
+            maximized: false,
+        });
     }
 
     /// Writes now if anything changed (on exit).
@@ -540,7 +609,8 @@ impl Saver {
         self.written = Instant::now();
         #[cfg(target_arch = "wasm32")]
         {
-            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+            {
                 if storage.set_item("rustudio_layout_v1", &text).is_ok() {
                     self.last = Some(text);
                 }
@@ -575,10 +645,17 @@ mod tests {
         let at = dock.find_tab(&Tab::Explorer).unwrap();
         let t = dock.remove_tab(at).unwrap();
         let surface = dock.add_window(vec![t]);
-        dock.get_window_state_mut(surface).unwrap().set_position(egui::pos2(300.0, 200.0)).set_size(egui::vec2(260.0, 400.0));
+        dock.get_window_state_mut(surface)
+            .unwrap()
+            .set_position(egui::pos2(300.0, 200.0))
+            .set_size(egui::vec2(260.0, 400.0));
         let text = serde_json::to_string(&saved_dock(&dock)).unwrap();
         let back: DockState<SavedTab> = serde_json::from_str(&text).unwrap();
-        let layout = Layout { version: VERSION, dock: Some(back), ..serde_json::from_str("{\"version\":1}").unwrap() };
+        let layout = Layout {
+            version: VERSION,
+            dock: Some(back),
+            ..serde_json::from_str("{\"version\":1}").unwrap()
+        };
         let restored = layout.dock().unwrap();
         let floating: Vec<Tab> = restored
             .iter_surfaces_indexed()
@@ -593,11 +670,27 @@ mod tests {
         let mut dock = default_dock();
         let mut panels = Panels::default();
         crate::panels::record_homes(&dock, &mut panels.homes);
-        panels.apply(&mut dock, DockMove::PopOut(Tab::Output), [640.0, 360.0], Some([2000.0, 100.0]));
-        panels.apply(&mut dock, DockMove::PopOut(Tab::Properties), [300.0, 700.0], None);
+        panels.apply(
+            &mut dock,
+            DockMove::PopOut(Tab::Output),
+            [640.0, 360.0],
+            Some([2000.0, 100.0]),
+        );
+        panels.apply(
+            &mut dock,
+            DockMove::PopOut(Tab::Properties),
+            [300.0, 700.0],
+            None,
+        );
         panels.popped[0].dock.push_to_first_leaf(Tab::TerrainEditor);
-        panels.popped[0].dock.push_to_first_leaf(Tab::Script(rbx_dom_weak::types::Ref::new()));
-        panels.pop_out(Tab::Script(rbx_dom_weak::types::Ref::new()), [400.0, 400.0], None);
+        panels.popped[0]
+            .dock
+            .push_to_first_leaf(Tab::Script(rbx_dom_weak::types::Ref::new()));
+        panels.pop_out(
+            Tab::Script(rbx_dom_weak::types::Ref::new()),
+            [400.0, 400.0],
+            None,
+        );
 
         let layout = Layout {
             version: VERSION,
@@ -612,7 +705,11 @@ mod tests {
         assert!(main.find_tab(&Tab::Output).is_none());
         assert!(main.find_tab(&Tab::Explorer).is_some());
         let restored = back.panels(&main);
-        assert_eq!(restored.popped.len(), 2, "the scripts-only window isn't kept");
+        assert_eq!(
+            restored.popped.len(),
+            2,
+            "the scripts-only window isn't kept"
+        );
         let out = &restored.popped[0];
         assert_eq!(out.key, "output");
         assert_eq!(out.app_id(), "rustudio-panel-output");
@@ -624,14 +721,25 @@ mod tests {
         assert_eq!(b.position, Some(egui::pos2(2000.0, 100.0)));
         assert_eq!(b.inner_size, Some(egui::vec2(640.0, 360.0)));
         let props = &restored.popped[1];
-        assert_eq!((props.key.as_str(), props.tabs(), props.size, props.pos), ("properties", vec![Tab::Properties], [300.0, 700.0], None));
+        assert_eq!(
+            (props.key.as_str(), props.tabs(), props.size, props.pos),
+            ("properties", vec![Tab::Properties], [300.0, 700.0], None)
+        );
         assert_eq!(restored.homes, panels.homes);
         // Docking back after the restart: Properties under the Explorer again.
         let mut main = main;
         let mut restored = restored;
-        restored.apply(&mut main, DockMove::DockBack(Tab::Properties), [1.0, 1.0], None);
+        restored.apply(
+            &mut main,
+            DockMove::DockBack(Tab::Properties),
+            [1.0, 1.0],
+            None,
+        );
         let t = main.main_surface();
-        assert_eq!(t.find_tab(&Tab::Explorer).unwrap().0.parent(), t.find_tab(&Tab::Properties).unwrap().0.parent());
+        assert_eq!(
+            t.find_tab(&Tab::Explorer).unwrap().0.parent(),
+            t.find_tab(&Tab::Properties).unwrap().0.parent()
+        );
     }
 
     /// A tab saved both docked and popped stays docked; old layouts
@@ -652,7 +760,16 @@ mod tests {
         };
         assert!(layout.panels(&main).popped.is_empty());
         let old: Layout = serde_json::from_str(r#"{"version":1,"zoom":1.25}"#).unwrap();
-        assert!(old.popped.is_empty() && old.homes.is_empty() && old.wrap_text.is_none() && old.show_core_gui.is_none() && old.show_view_selector.is_none() && old.show_status_bar.is_none() && old.show_fly_pad.is_none() && old.orientation_mode.is_none());
+        assert!(
+            old.popped.is_empty()
+                && old.homes.is_empty()
+                && old.wrap_text.is_none()
+                && old.show_core_gui.is_none()
+                && old.show_view_selector.is_none()
+                && old.show_status_bar.is_none()
+                && old.show_fly_pad.is_none()
+                && old.orientation_mode.is_none()
+        );
         let saved: Layout = serde_json::from_str(r#"{"version":1,"wrap_text":false,"show_core_gui":false,"show_view_selector":false,"show_status_bar":false,"show_fly_pad":false,"orientation_mode":1}"#).unwrap();
         assert_eq!(saved.wrap_text, Some(false));
         assert_eq!(saved.show_core_gui, Some(false));
@@ -759,7 +876,10 @@ mod tests {
         let mut h = Harness::test_empty();
         h.run.no_ui = false;
         h.open_roblox = Some((7090309283, false));
-        assert!(h.plain(), "opening a place via --open-roblox must keep saved layout");
+        assert!(
+            h.plain(),
+            "opening a place via --open-roblox must keep saved layout"
+        );
         h.run.no_ui = true;
         assert!(!h.plain(), "--no-ui must disable saved layout");
     }

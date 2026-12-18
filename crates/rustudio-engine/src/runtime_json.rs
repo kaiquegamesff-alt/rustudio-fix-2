@@ -66,7 +66,10 @@ struct DiyFp {
 impl DiyFp {
     fn normalize(self) -> Self {
         let shift = self.f.leading_zeros();
-        DiyFp { f: self.f << shift, e: self.e - shift as i32 }
+        DiyFp {
+            f: self.f << shift,
+            e: self.e - shift as i32,
+        }
     }
 
     fn multiply(self, other: Self) -> Self {
@@ -85,12 +88,26 @@ fn grisu2(value: f64, buffer: &mut [u8; 20]) -> (usize, i32) {
     let bits = value.to_bits();
     let biased = ((bits >> 52) & 0x7FF) as i32;
     let mantissa = bits & ((1 << 52) - 1);
-    let (f, e) = if biased != 0 { (mantissa | (1 << 52), biased - 1075) } else { (mantissa, -1074) };
-    let plus = DiyFp { f: (f << 1) + 1, e: e - 1 }.normalize();
-    let mut minus = if f == 1 << 52 && biased > 1 {
-        DiyFp { f: (f << 2) - 1, e: e - 2 }
+    let (f, e) = if biased != 0 {
+        (mantissa | (1 << 52), biased - 1075)
     } else {
-        DiyFp { f: (f << 1) - 1, e: e - 1 }
+        (mantissa, -1074)
+    };
+    let plus = DiyFp {
+        f: (f << 1) + 1,
+        e: e - 1,
+    }
+    .normalize();
+    let mut minus = if f == 1 << 52 && biased > 1 {
+        DiyFp {
+            f: (f << 2) - 1,
+            e: e - 2,
+        }
+    } else {
+        DiyFp {
+            f: (f << 1) - 1,
+            e: e - 1,
+        }
     };
     minus.f <<= minus.e - plus.e;
     minus.e = plus.e;
@@ -102,7 +119,10 @@ fn grisu2(value: f64, buffer: &mut [u8; 20]) -> (usize, i32) {
     let index = ((k >> 3) + 1) as usize;
     let exponent = 348 - (index as i32) * 8;
     let (cf, ce) = CACHED_POWERS[index];
-    let power = DiyFp { f: cf, e: i32::from(ce) };
+    let power = DiyFp {
+        f: cf,
+        e: i32::from(ce),
+    };
     let w = DiyFp { f, e }.normalize().multiply(power);
     let mut upper = plus.multiply(power);
     let mut lower = minus.multiply(power);
@@ -134,7 +154,13 @@ const POW10: [u64; 20] = [
     10_000_000_000_000_000_000,
 ];
 
-fn digit_gen(w: DiyFp, upper: DiyFp, mut delta: u64, buffer: &mut [u8; 20], mut exponent: i32) -> (usize, i32) {
+fn digit_gen(
+    w: DiyFp,
+    upper: DiyFp,
+    mut delta: u64,
+    buffer: &mut [u8; 20],
+    mut exponent: i32,
+) -> (usize, i32) {
     let shift = (-upper.e) as u32;
     let one = 1u64 << shift;
     let wp_w = upper.f.wrapping_sub(w.f);
@@ -153,7 +179,14 @@ fn digit_gen(w: DiyFp, upper: DiyFp, mut delta: u64, buffer: &mut [u8; 20], mut 
         kappa -= 1;
         let rest = (u64::from(p1) << shift) + p2;
         if rest <= delta {
-            grisu_round(buffer, length, delta, rest, POW10[kappa as usize] << shift, wp_w);
+            grisu_round(
+                buffer,
+                length,
+                delta,
+                rest,
+                POW10[kappa as usize] << shift,
+                wp_w,
+            );
             return (length, exponent + kappa);
         }
     }
@@ -177,10 +210,18 @@ fn digit_gen(w: DiyFp, upper: DiyFp, mut delta: u64, buffer: &mut [u8; 20], mut 
     }
 }
 
-fn grisu_round(buffer: &mut [u8; 20], length: usize, delta: u64, mut rest: u64, ten_kappa: u64, wp_w: u64) {
+fn grisu_round(
+    buffer: &mut [u8; 20],
+    length: usize,
+    delta: u64,
+    mut rest: u64,
+    ten_kappa: u64,
+    wp_w: u64,
+) {
     while rest < wp_w
         && delta.wrapping_sub(rest) >= ten_kappa
-        && (rest.wrapping_add(ten_kappa) < wp_w || wp_w.wrapping_sub(rest) > rest.wrapping_add(ten_kappa).wrapping_sub(wp_w))
+        && (rest.wrapping_add(ten_kappa) < wp_w
+            || wp_w.wrapping_sub(rest) > rest.wrapping_add(ten_kappa).wrapping_sub(wp_w))
     {
         buffer[length - 1] -= 1;
         rest = rest.wrapping_add(ten_kappa);
@@ -188,28 +229,92 @@ fn grisu_round(buffer: &mut [u8; 20], length: usize, delta: u64, mut rest: u64, 
 }
 
 const CACHED_POWERS: [(u64, i16); 87] = [
-    (0xFA8FD5A0081C0288, -1220), (0xBAAEE17FA23EBF76, -1193), (0x8B16FB203055AC76, -1166),
-    (0xCF42894A5DCE35EA, -1140), (0x9A6BB0AA55653B2D, -1113), (0xE61ACF033D1A45DF, -1087),
-    (0xAB70FE17C79AC6CA, -1060), (0xFF77B1FCBEBCDC4F, -1034), (0xBE5691EF416BD60C, -1007), (0x8DD01FAD907FFC3C, -980),
-    (0xD3515C2831559A83, -954), (0x9D71AC8FADA6C9B5, -927), (0xEA9C227723EE8BCB, -901), (0xAECC49914078536D, -874),
-    (0x823C12795DB6CE57, -847), (0xC21094364DFB5637, -821), (0x9096EA6F3848984F, -794), (0xD77485CB25823AC7, -768),
-    (0xA086CFCD97BF97F4, -741), (0xEF340A98172AACE5, -715), (0xB23867FB2A35B28E, -688), (0x84C8D4DFD2C63F3B, -661),
-    (0xC5DD44271AD3CDBA, -635), (0x936B9FCEBB25C996, -608), (0xDBAC6C247D62A584, -582), (0xA3AB66580D5FDAF6, -555),
-    (0xF3E2F893DEC3F126, -529), (0xB5B5ADA8AAFF80B8, -502), (0x87625F056C7C4A8B, -475), (0xC9BCFF6034C13053, -449),
-    (0x964E858C91BA2655, -422), (0xDFF9772470297EBD, -396), (0xA6DFBD9FB8E5B88F, -369), (0xF8A95FCF88747D94, -343),
-    (0xB94470938FA89BCF, -316), (0x8A08F0F8BF0F156B, -289), (0xCDB02555653131B6, -263), (0x993FE2C6D07B7FAC, -236),
-    (0xE45C10C42A2B3B06, -210), (0xAA242499697392D3, -183), (0xFD87B5F28300CA0E, -157), (0xBCE5086492111AEB, -130),
-    (0x8CBCCC096F5088CC, -103), (0xD1B71758E219652C, -77), (0x9C40000000000000, -50), (0xE8D4A51000000000, -24),
-    (0xAD78EBC5AC620000, 3), (0x813F3978F8940984, 30), (0xC097CE7BC90715B3, 56), (0x8F7E32CE7BEA5C70, 83),
-    (0xD5D238A4ABE98068, 109), (0x9F4F2726179A2245, 136), (0xED63A231D4C4FB27, 162), (0xB0DE65388CC8ADA8, 189),
-    (0x83C7088E1AAB65DB, 216), (0xC45D1DF942711D9A, 242), (0x924D692CA61BE758, 269), (0xDA01EE641A708DEA, 295),
-    (0xA26DA3999AEF774A, 322), (0xF209787BB47D6B85, 348), (0xB454E4A179DD1877, 375), (0x865B86925B9BC5C2, 402),
-    (0xC83553C5C8965D3D, 428), (0x952AB45CFA97A0B3, 455), (0xDE469FBD99A05FE3, 481), (0xA59BC234DB398C25, 508),
-    (0xF6C69A72A3989F5C, 534), (0xB7DCBF5354E9BECE, 561), (0x88FCF317F22241E2, 588), (0xCC20CE9BD35C78A5, 614),
-    (0x98165AF37B2153DF, 641), (0xE2A0B5DC971F303A, 667), (0xA8D9D1535CE3B396, 694), (0xFB9B7CD9A4A7443C, 720),
-    (0xBB764C4CA7A44410, 747), (0x8BAB8EEFB6409C1A, 774), (0xD01FEF10A657842C, 800), (0x9B10A4E5E9913129, 827),
-    (0xE7109BFBA19C0C9D, 853), (0xAC2820D9623BF429, 880), (0x80444B5E7AA7CF85, 907), (0xBF21E44003ACDD2D, 933),
-    (0x8E679C2F5E44FF8F, 960), (0xD433179D9C8CB841, 986), (0x9E19DB92B4E31BA9, 1013), (0xEB96BF6EBADF77D9, 1039),
+    (0xFA8FD5A0081C0288, -1220),
+    (0xBAAEE17FA23EBF76, -1193),
+    (0x8B16FB203055AC76, -1166),
+    (0xCF42894A5DCE35EA, -1140),
+    (0x9A6BB0AA55653B2D, -1113),
+    (0xE61ACF033D1A45DF, -1087),
+    (0xAB70FE17C79AC6CA, -1060),
+    (0xFF77B1FCBEBCDC4F, -1034),
+    (0xBE5691EF416BD60C, -1007),
+    (0x8DD01FAD907FFC3C, -980),
+    (0xD3515C2831559A83, -954),
+    (0x9D71AC8FADA6C9B5, -927),
+    (0xEA9C227723EE8BCB, -901),
+    (0xAECC49914078536D, -874),
+    (0x823C12795DB6CE57, -847),
+    (0xC21094364DFB5637, -821),
+    (0x9096EA6F3848984F, -794),
+    (0xD77485CB25823AC7, -768),
+    (0xA086CFCD97BF97F4, -741),
+    (0xEF340A98172AACE5, -715),
+    (0xB23867FB2A35B28E, -688),
+    (0x84C8D4DFD2C63F3B, -661),
+    (0xC5DD44271AD3CDBA, -635),
+    (0x936B9FCEBB25C996, -608),
+    (0xDBAC6C247D62A584, -582),
+    (0xA3AB66580D5FDAF6, -555),
+    (0xF3E2F893DEC3F126, -529),
+    (0xB5B5ADA8AAFF80B8, -502),
+    (0x87625F056C7C4A8B, -475),
+    (0xC9BCFF6034C13053, -449),
+    (0x964E858C91BA2655, -422),
+    (0xDFF9772470297EBD, -396),
+    (0xA6DFBD9FB8E5B88F, -369),
+    (0xF8A95FCF88747D94, -343),
+    (0xB94470938FA89BCF, -316),
+    (0x8A08F0F8BF0F156B, -289),
+    (0xCDB02555653131B6, -263),
+    (0x993FE2C6D07B7FAC, -236),
+    (0xE45C10C42A2B3B06, -210),
+    (0xAA242499697392D3, -183),
+    (0xFD87B5F28300CA0E, -157),
+    (0xBCE5086492111AEB, -130),
+    (0x8CBCCC096F5088CC, -103),
+    (0xD1B71758E219652C, -77),
+    (0x9C40000000000000, -50),
+    (0xE8D4A51000000000, -24),
+    (0xAD78EBC5AC620000, 3),
+    (0x813F3978F8940984, 30),
+    (0xC097CE7BC90715B3, 56),
+    (0x8F7E32CE7BEA5C70, 83),
+    (0xD5D238A4ABE98068, 109),
+    (0x9F4F2726179A2245, 136),
+    (0xED63A231D4C4FB27, 162),
+    (0xB0DE65388CC8ADA8, 189),
+    (0x83C7088E1AAB65DB, 216),
+    (0xC45D1DF942711D9A, 242),
+    (0x924D692CA61BE758, 269),
+    (0xDA01EE641A708DEA, 295),
+    (0xA26DA3999AEF774A, 322),
+    (0xF209787BB47D6B85, 348),
+    (0xB454E4A179DD1877, 375),
+    (0x865B86925B9BC5C2, 402),
+    (0xC83553C5C8965D3D, 428),
+    (0x952AB45CFA97A0B3, 455),
+    (0xDE469FBD99A05FE3, 481),
+    (0xA59BC234DB398C25, 508),
+    (0xF6C69A72A3989F5C, 534),
+    (0xB7DCBF5354E9BECE, 561),
+    (0x88FCF317F22241E2, 588),
+    (0xCC20CE9BD35C78A5, 614),
+    (0x98165AF37B2153DF, 641),
+    (0xE2A0B5DC971F303A, 667),
+    (0xA8D9D1535CE3B396, 694),
+    (0xFB9B7CD9A4A7443C, 720),
+    (0xBB764C4CA7A44410, 747),
+    (0x8BAB8EEFB6409C1A, 774),
+    (0xD01FEF10A657842C, 800),
+    (0x9B10A4E5E9913129, 827),
+    (0xE7109BFBA19C0C9D, 853),
+    (0xAC2820D9623BF429, 880),
+    (0x80444B5E7AA7CF85, 907),
+    (0xBF21E44003ACDD2D, 933),
+    (0x8E679C2F5E44FF8F, 960),
+    (0xD433179D9C8CB841, 986),
+    (0x9E19DB92B4E31BA9, 1013),
+    (0xEB96BF6EBADF77D9, 1039),
     (0xAF87023B9BF0EE6B, 1066),
 ];
 
@@ -228,7 +333,11 @@ enum Typed {
 }
 
 pub(crate) fn json_decode(lua: &Lua, text: &[u8]) -> mlua::Result<Value> {
-    let mut parser = Parser { bytes: text, index: 0, deepest: 0 };
+    let mut parser = Parser {
+        bytes: text,
+        index: 0,
+        deepest: 0,
+    };
     parser.skip_whitespace();
     let value = parser.value().ok_or_else(|| rt_err("Can't parse JSON"))?;
     parser.skip_whitespace();
@@ -242,7 +351,10 @@ pub(crate) fn json_decode(lua: &Lua, text: &[u8]) -> mlua::Result<Value> {
 }
 
 fn base64_strict(data: &[u8]) -> Option<Vec<u8>> {
-    let body = data.strip_suffix(b"==").or_else(|| data.strip_suffix(b"=")).unwrap_or(data);
+    let body = data
+        .strip_suffix(b"==")
+        .or_else(|| data.strip_suffix(b"="))
+        .unwrap_or(data);
     let alphabet = |byte: &u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/');
     if data.len() % 4 != 0 || !body.iter().all(alphabet) {
         return None;
@@ -251,7 +363,12 @@ fn base64_strict(data: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn typed(entries: &[(Vec<u8>, Json)]) -> Option<Result<Typed, &'static str>> {
-    let first = |name: &[u8]| entries.iter().find(|(key, _)| key == name).map(|(_, value)| value);
+    let first = |name: &[u8]| {
+        entries
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
     if !matches!(first(b"m"), Some(Json::Null)) {
         return None;
     }
@@ -268,7 +385,9 @@ fn typed(entries: &[(Vec<u8>, Json)]) -> Option<Result<Typed, &'static str>> {
         },
         Some(b"buffer") => {
             if let Some(data) = text(b"base64") {
-                base64_strict(data).map(Typed::Buffer).ok_or("invalid base64 data")
+                base64_strict(data)
+                    .map(Typed::Buffer)
+                    .ok_or("invalid base64 data")
             } else if let Some(data) = text(b"zbase64") {
                 base64_strict(data)
                     .and_then(|z| super::zstd_unbounded_frame(&z))
@@ -360,7 +479,11 @@ impl Parser<'_> {
                     let close = if open == b'[' { b']' } else { b'}' };
                     if self.peek() == Some(close) {
                         self.index += 1;
-                        if open == b'[' { Json::Array(Vec::new()) } else { Json::Object(Vec::new()) }
+                        if open == b'[' {
+                            Json::Array(Vec::new())
+                        } else {
+                            Json::Object(Vec::new())
+                        }
                     } else if open == b'[' {
                         stack.push(Open::Array(Vec::new()));
                         continue;
@@ -378,7 +501,9 @@ impl Parser<'_> {
                 _ => return None,
             };
             loop {
-                let Some(open) = stack.last_mut() else { return Some(done) };
+                let Some(open) = stack.last_mut() else {
+                    return Some(done);
+                };
                 self.skip_whitespace();
                 let more = match open {
                     Open::Array(items) => {
@@ -476,7 +601,9 @@ impl Parser<'_> {
                                 code => code,
                             };
                             let mut encoded = [0u8; 4];
-                            out.extend_from_slice(char::from_u32(code)?.encode_utf8(&mut encoded).as_bytes());
+                            out.extend_from_slice(
+                                char::from_u32(code)?.encode_utf8(&mut encoded).as_bytes(),
+                            );
                         }
                         _ => return None,
                     }
@@ -521,7 +648,11 @@ impl Parser<'_> {
         if value.is_infinite() {
             return None;
         }
-        Some(Json::Number(if integer && value == 0.0 { 0.0 } else { value }))
+        Some(Json::Number(if integer && value == 0.0 {
+            0.0
+        } else {
+            value
+        }))
     }
 
     fn digits(&mut self) {

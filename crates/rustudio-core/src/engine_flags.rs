@@ -9,10 +9,15 @@ fn engine_defaults() -> &'static HashMap<String, String> {
     static DEFAULTS: std::sync::OnceLock<HashMap<String, String>> = std::sync::OnceLock::new();
     DEFAULTS.get_or_init(|| {
         let v: serde_json::Value =
-            serde_json::from_str(include_str!("../../../assets/engine-flag-defaults.json")).unwrap_or_default();
+            serde_json::from_str(include_str!("../../../assets/engine-flag-defaults.json"))
+                .unwrap_or_default();
         v.get("flags")
             .and_then(|f| f.as_object())
-            .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
+            .map(|o| {
+                o.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                    .collect()
+            })
             .unwrap_or_default()
     })
 }
@@ -24,7 +29,9 @@ pub fn engine_variable(name: &str) -> Option<&'static str> {
     let d = engine_defaults();
     ["F", "DF", "SF"]
         .iter()
-        .flat_map(|scope| ["Flag", "Int", "String", "Log"].map(|kind| format!("{scope}{kind}{name}")))
+        .flat_map(|scope| {
+            ["Flag", "Int", "String", "Log"].map(|kind| format!("{scope}{kind}{name}"))
+        })
         .find_map(|full| d.get(&full).map(String::as_str))
 }
 
@@ -37,8 +44,14 @@ mod tests {
     /// matches `mech::MAX_PHYSICS_STEPS`).
     #[test]
     fn engine_defaults_come_from_the_players_flag_table() {
-        assert_eq!(engine_variable("LuaAppErrorReporterRateLimitThreshold"), Some("10"));
-        assert_eq!(engine_variable("LuaAppErrorReporterRateLimitIntervalInSec"), Some("5"));
+        assert_eq!(
+            engine_variable("LuaAppErrorReporterRateLimitThreshold"),
+            Some("10")
+        );
+        assert_eq!(
+            engine_variable("LuaAppErrorReporterRateLimitIntervalInSec"),
+            Some("5")
+        );
         assert_eq!(engine_variable("MaxMissedWorldStepsRemembered"), Some("12"));
         assert_eq!(engine_variable("LuaGcMaxKb"), Some("200"));
         assert_eq!(engine_variable("NoSuchVariableAnywhere"), None);

@@ -15,7 +15,9 @@ pub fn install() {
             crate::engine_tables::ENGINE_READS,
             crate::engine_tables::ENGINE_FIRES,
         );
-        crate::game::install_output_limit(|| crate::studio_settings::studio("Maximum Output Lines", 5000.0));
+        crate::game::install_output_limit(|| {
+            crate::studio_settings::studio("Maximum Output Lines", 5000.0)
+        });
     });
 }
 
@@ -29,7 +31,10 @@ use std::collections::{HashMap, HashSet};
 
 use rbx_dom_weak::types::Ref;
 use rustudio_core::{doc::Document, log::LogLine};
-use rustudio_engine::{gui::GuiBox, runtime::{RunMode, Runtime, Side}};
+use rustudio_engine::{
+    gui::GuiBox,
+    runtime::{RunMode, Runtime, Side},
+};
 
 use crate::{
     app::{Editor, Harness},
@@ -59,9 +64,13 @@ impl GameHost for StudioGameHost<'_> {
 
     fn load_plugins(&mut self, runtime: &Runtime) {
         if let Some((args, _)) = &self.plugins.playtest {
-            if let Err(err) = rustudio_engine::runtime::domains::testing::set_test_args(&runtime.lua, args) {
+            if let Err(err) =
+                rustudio_engine::runtime::domains::testing::set_test_args(&runtime.lua, args)
+            {
                 if let Some(mut world) = runtime.world_mut() {
-                    world.output.push((rustudio_core::log::Level::Error, err.to_string()));
+                    world
+                        .output
+                        .push((rustudio_core::log::Level::Error, err.to_string()));
                 }
             }
         }
@@ -129,7 +138,11 @@ impl Editor {
         let teleport = self.game.teleport_to.as_ref().map(|t| t.place_id);
         let clear_output = teleport.is_none()
             && self.harness.plain()
-            && rustudio_core::rustudio_settings::studio_flag("Studio", "Clear Output On Start", true);
+            && rustudio_core::rustudio_settings::studio_flag(
+                "Studio",
+                "Clear Output On Start",
+                true,
+            );
         if let Some(place) = teleport {
             // Asset delivery answers for the place being played.
             rustudio_account::session::set_place_context(place);
@@ -176,7 +189,11 @@ impl Editor {
             return;
         }
         let clear_output = self.harness.plain()
-            && rustudio_core::rustudio_settings::studio_flag("Studio", "Clear Output On Start", true);
+            && rustudio_core::rustudio_settings::studio_flag(
+                "Studio",
+                "Clear Output On Start",
+                true,
+            );
         let live_ids = self.live_team_create_ids();
         self.game.keep_game_settings = self.harness.keeps_game_settings();
         self.game.allow_multi_window = !self.harness.run.no_ui;
@@ -200,7 +217,13 @@ impl Editor {
         let default_hq = self.ui.play_clients_default_hq;
         self.with_game_host(|game, host| {
             if async_start {
-                game.start_play_multi_threaded_async(count, host, clear_output, live_ids, default_hq);
+                game.start_play_multi_threaded_async(
+                    count,
+                    host,
+                    clear_output,
+                    live_ids,
+                    default_hq,
+                );
                 return;
             } else if threaded {
                 game.start_play_multi_threaded(count, host, clear_output, live_ids);
@@ -244,7 +267,12 @@ impl Editor {
         removed
     }
 
-    pub(crate) fn start_plugin_playtest(&mut self, mode: RunMode, args: String, completion: PlaytestCompletion) {
+    pub(crate) fn start_plugin_playtest(
+        &mut self,
+        mode: RunMode,
+        args: String,
+        completion: PlaytestCompletion,
+    ) {
         if self.game.is_playing() || self.plugins.playtest.is_some() {
             let _ = completion.set(Err("A playtest is already running".into()));
             return;
@@ -306,7 +334,9 @@ impl Editor {
         if !self.game.poll_teleport() {
             return;
         }
-        let Some(mode) = self.game.play.as_ref().map(|p| p.mode) else { return };
+        let Some(mode) = self.game.play.as_ref().map(|p| p.mode) else {
+            return;
+        };
         self.with_game_host(|game, host| game.stop_play(host));
         self.start_play(mode);
     }

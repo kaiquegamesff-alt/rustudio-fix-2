@@ -604,7 +604,10 @@ fn plugin_policy(lua: &Lua, plugin_name: &str) -> mlua::Result<Value> {
             t.set("HideVerifiedCreatorBadges", false)?;
             t.set("DisableAutocomplete", false)?;
             t.set("MaxAudioLength", 420)?;
-            t.set("HomeViewEnabledAssetTypes", "Model;Audio;MeshPart;Decal;Plugin")?;
+            t.set(
+                "HomeViewEnabledAssetTypes",
+                "Model;Audio;MeshPart;Decal;Plugin",
+            )?;
             t.set("MarketplaceDisabledCategories", "")?;
             t.set("MarketplaceShouldUsePluginCreatorWhitelist", false)?;
             t.set("Enabled", true)?;
@@ -623,7 +626,13 @@ fn plugin_policy(lua: &Lua, plugin_name: &str) -> mlua::Result<Value> {
     Ok(Value::Table(t))
 }
 
-pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    class: &str,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     if class == "PluginPolicyService" && name == "GetPluginPolicy" {
         let plugin_name = match arg_string(args, 1) {
             Ok(s) => s,
@@ -683,7 +692,10 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
     }
     if class == "AssetImportService" {
         let r = match name {
-            "GetAllPresets" | "GetPreset" | "GetFilesInDirAsync" | "PickMultipleFilesWithPrompt" => {
+            "GetAllPresets"
+            | "GetPreset"
+            | "GetFilesInDirAsync"
+            | "PickMultipleFilesWithPrompt" => {
                 lua.create_table().and_then(|t| ret1(Value::Table(t)))
             }
             "SavePreset" => ret1(Value::Boolean(true)),
@@ -734,17 +746,27 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
                 list_value(lua, &kids).and_then(ret1)
             })(),
             "GetSelectionHighlightsEnabled" => {
-                let on = lua.app_data_ref::<CollabHighlights>().map(|c| c.0).unwrap_or(true);
+                let on = lua
+                    .app_data_ref::<CollabHighlights>()
+                    .map(|c| c.0)
+                    .unwrap_or(true);
                 ret1(Value::Boolean(on))
             }
             "ToggleSelectionHighlights" => (|| {
-                let cur = lua.app_data_ref::<CollabHighlights>().map(|c| c.0).unwrap_or(true);
+                let cur = lua
+                    .app_data_ref::<CollabHighlights>()
+                    .map(|c| c.0)
+                    .unwrap_or(true);
                 let on = match argv(args, 1) {
                     Value::Boolean(b) => b,
                     _ => !cur,
                 };
                 lua.set_app_data(CollabHighlights(on));
-                world(lua)?.fire(this, "ToggleSelectionHighlightsSignal", vec![Value::Boolean(on)]);
+                world(lua)?.fire(
+                    this,
+                    "ToggleSelectionHighlightsSignal",
+                    vec![Value::Boolean(on)],
+                );
                 ret0()
             })(),
             "MultiGetCanCollaborate" | "RequestFlyToCollaborator" | "ToggleTeamCreate" => ret0(),
@@ -754,9 +776,11 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
     }
     if class == "StudioService" {
         let r = match name {
-            "GetStartupAssetId" | "GetStartupPluginId" | "GetBadgeConfigureUrl" | "GetBadgeUploadUrl" | "GetTermsOfUseUrl" => {
-                lstr(lua, "").and_then(ret1)
-            }
+            "GetStartupAssetId"
+            | "GetStartupPluginId"
+            | "GetBadgeConfigureUrl"
+            | "GetBadgeUploadUrl"
+            | "GetTermsOfUseUrl" => lstr(lua, "").and_then(ret1),
             "GetResourceByCategory" => lua.create_table().and_then(|t| ret1(Value::Table(t))),
             "IsPluginInstalled" => (|| {
                 let raw = match argv(args, 1) {
@@ -796,12 +820,10 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
                             if p.is_dir() {
                                 p.join("Plugin.rbxm").is_file() || p.join("Plugin.rbxmx").is_file()
                             } else {
-                                p.extension()
-                                    .and_then(|x| x.to_str())
-                                    .is_some_and(|x| {
-                                        x.eq_ignore_ascii_case("rbxm")
-                                            || x.eq_ignore_ascii_case("rbxmx")
-                                    })
+                                p.extension().and_then(|x| x.to_str()).is_some_and(|x| {
+                                    x.eq_ignore_ascii_case("rbxm")
+                                        || x.eq_ignore_ascii_case("rbxmx")
+                                })
                             }
                         })
                     };
@@ -1004,11 +1026,16 @@ pub(super) fn heightmap_call(
         "GetHeightmapPreviewAsync" => (|| {
             let id = arg_string(args, 1).unwrap_or_default();
             let _ = load_heightmap_image(&id).map_err(rt_err)?;
-            Ok(MultiValue::from_iter([lstr(lua, &id)?, Value::Boolean(false)]))
+            Ok(MultiValue::from_iter([
+                lstr(lua, &id)?,
+                Value::Boolean(false),
+            ]))
         })(),
         "ImportHeightmap" | "ImportHeightmapWithMaterialSlotsAsync" => (|| {
-            let rg = opt_ud::<rustudio_engine::ltypes::LRegion3>(&argv(args, 1))
-                .ok_or_else(|| rt_err(format!("HeightmapImporterService:{name}: Region3 expected")))?;
+            let rg =
+                opt_ud::<rustudio_engine::ltypes::LRegion3>(&argv(args, 1)).ok_or_else(|| {
+                    rt_err(format!("HeightmapImporterService:{name}: Region3 expected"))
+                })?;
             let hm_id = arg_string(args, 2).unwrap_or_default();
             let cm_id = arg_string(args, 3).unwrap_or_default();
             let grass = rustudio_core::terrain::material_index("Grass").unwrap_or(2);
@@ -1024,9 +1051,19 @@ pub(super) fn heightmap_call(
                 }
             };
             let hm_img = load_heightmap_image(&hm_id).map_err(rt_err)?;
-            let cm_img = if cm_id.is_empty() { None } else { load_heightmap_image(&cm_id).ok() };
-            let lo = (rg.min / rustudio_core::terrain::VOXEL).round().as_ivec3().to_array();
-            let hi = (rg.max / rustudio_core::terrain::VOXEL).round().as_ivec3().to_array();
+            let cm_img = if cm_id.is_empty() {
+                None
+            } else {
+                load_heightmap_image(&cm_id).ok()
+            };
+            let lo = (rg.min / rustudio_core::terrain::VOXEL)
+                .round()
+                .as_ivec3()
+                .to_array();
+            let hi = (rg.max / rustudio_core::terrain::VOXEL)
+                .round()
+                .as_ivec3()
+                .to_array();
             let size = [0, 1, 2].map(|k| (hi[k] - lo[k]).max(1));
 
             let terrain_ref = {
@@ -1068,8 +1105,16 @@ pub(super) fn heightmap_call(
                     }
                 }
             };
-            let hm = crate::terrain_gen::Image { w: hm_img.width, h: hm_img.height, rgba: &hm_img.pixels };
-            let cm = cm_img.as_ref().map(|c| crate::terrain_gen::Image { w: c.width, h: c.height, rgba: &c.pixels });
+            let hm = crate::terrain_gen::Image {
+                w: hm_img.width,
+                h: hm_img.height,
+                rgba: &hm_img.pixels,
+            };
+            let cm = cm_img.as_ref().map(|c| crate::terrain_gen::Image {
+                w: c.width,
+                h: c.height,
+                rgba: &c.pixels,
+            });
             crate::terrain_gen::import(&mut voxels, lo, size, &hm, cm.as_ref(), default_mat);
             let blob = voxels.encode();
             {
@@ -1080,8 +1125,13 @@ pub(super) fn heightmap_call(
                         rbx_dom_weak::types::Variant::BinaryString(blob.into()),
                     );
                 }
-                w.dm().mark_prop(terrain_ref, rbx_dom_weak::ustr("SmoothGrid"));
-                w.fire(this, "ProgressUpdate", vec![Value::Number(1.0), lstr(lua, "Import")?]);
+                w.dm()
+                    .mark_prop(terrain_ref, rbx_dom_weak::ustr("SmoothGrid"));
+                w.fire(
+                    this,
+                    "ProgressUpdate",
+                    vec![Value::Number(1.0), lstr(lua, "Import")?],
+                );
             }
             ret0()
         })(),

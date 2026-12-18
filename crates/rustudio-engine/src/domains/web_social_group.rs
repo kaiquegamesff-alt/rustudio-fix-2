@@ -8,7 +8,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "begin",
         lua.create_function(|lua, (kind, group): (String, u64)| {
             http::background(lua, move |session, scope| {
-                use rustudio_account::web_social::{Read, join_community};
+                use rustudio_account::web_social::{join_community, Read};
                 match kind.as_str() {
                     "details" => Read::GroupProfile {
                         group,

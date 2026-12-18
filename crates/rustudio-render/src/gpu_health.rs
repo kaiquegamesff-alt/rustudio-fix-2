@@ -238,10 +238,16 @@ mod tests {
 
         note_memory_pressure("iOS memory warning", "tight headroom", true);
         assert_eq!(oom_epoch(), e0 + 2);
-        assert!(oom_seen(), "tight OS warning should step down optional GPU caches");
+        assert!(
+            oom_seen(),
+            "tight OS warning should step down optional GPU caches"
+        );
 
         clear_memory_pressure();
-        assert!(!oom_seen(), "clear_memory_pressure should recover from transient OS warning");
+        assert!(
+            !oom_seen(),
+            "clear_memory_pressure should recover from transient OS warning"
+        );
 
         // Hardware OOM remains latched even after clear_memory_pressure.
         OOM_SEEN.store(true, Ordering::SeqCst);

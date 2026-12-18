@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use rbx_dom_weak::types::{Attributes, Color3, Enum, Ref, Tags, Variant, Vector3};
-use rbx_dom_weak::{InstanceBuilder, ustr};
+use rbx_dom_weak::{ustr, InstanceBuilder};
 use rustudio_core::doc::Document;
 
 /// Stable opaque string key for an instance [`Ref`] inside Luau addons.
@@ -40,7 +40,9 @@ impl DocValue {
             Variant::String(s) => Some(Self::String(s.clone())),
             Variant::ContentId(c) => Some(Self::String(c.as_str().to_string())),
             Variant::Vector3(v3) => Some(Self::Vector3([v3.x, v3.y, v3.z])),
-            Variant::CFrame(cf) => Some(Self::Vector3([cf.position.x, cf.position.y, cf.position.z])),
+            Variant::CFrame(cf) => {
+                Some(Self::Vector3([cf.position.x, cf.position.y, cf.position.z]))
+            }
             Variant::Color3(c) => Some(Self::Color3([c.r, c.g, c.b])),
             Variant::Enum(e) => Some(Self::Int(e.to_u32() as i64)),
             Variant::Ref(r) => ref_to_id.get(r).cloned().map(Self::Ref),
@@ -48,13 +50,19 @@ impl DocValue {
         }
     }
 
-    pub fn to_variant_matching(&self, existing: Option<&Variant>, id_to_ref: &HashMap<String, Ref>) -> Option<Variant> {
+    pub fn to_variant_matching(
+        &self,
+        existing: Option<&Variant>,
+        id_to_ref: &HashMap<String, Ref>,
+    ) -> Option<Variant> {
         match (self, existing) {
             (Self::Bool(b), _) => Some(Variant::Bool(*b)),
             (Self::Int(n), Some(Variant::Int64(_))) => Some(Variant::Int64(*n)),
             (Self::Int(n), Some(Variant::Float32(_))) => Some(Variant::Float32(*n as f32)),
             (Self::Int(n), Some(Variant::Float64(_))) => Some(Variant::Float64(*n as f64)),
-            (Self::Int(n), Some(Variant::Enum(_))) => Some(Variant::Enum(Enum::from_u32((*n).max(0) as u32))),
+            (Self::Int(n), Some(Variant::Enum(_))) => {
+                Some(Variant::Enum(Enum::from_u32((*n).max(0) as u32)))
+            }
             (Self::Int(n), _) => Some(Variant::Int32(*n as i32)),
             (Self::Float(f), Some(Variant::Float64(_))) => Some(Variant::Float64(*f)),
             (Self::Float(f), Some(Variant::Int32(_))) => Some(Variant::Int32(*f as i32)),

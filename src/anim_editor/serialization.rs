@@ -361,8 +361,14 @@ pub(crate) fn linked_clip_id(attrs: &Attributes) -> Option<&str> {
 // Sparse keys alone cannot distinguish e.g. 24 and 48 fps.
 fn saved_clip_attributes(data: &AnimationData) -> Variant {
     let mut attrs = Attributes::new();
-    attrs.insert(CLIP_ID.to_owned(), Variant::String(data.metadata.guid.clone()));
-    attrs.insert("BeeAnimateFPS".to_owned(), Variant::Float64(data.metadata.frame_rate as f64));
+    attrs.insert(
+        CLIP_ID.to_owned(),
+        Variant::String(data.metadata.guid.clone()),
+    );
+    attrs.insert(
+        "BeeAnimateFPS".to_owned(),
+        Variant::Float64(data.metadata.frame_rate as f64),
+    );
     Variant::Attributes(attrs)
 }
 
@@ -1093,10 +1099,9 @@ fn build_float_curve_builder(name: &str, track: &Track) -> InstanceBuilder {
         // Stored left_stored holds the effective (auto or explicit) tangent for runtime evaluation.
         let (left_tangent, left_stored) = if prev_mode == Some(KeyInterpolationMode::Cubic) {
             let explicit = kf.left_slope.map(|s| s * freq);
-            let eff = kf
-                .left_slope
-                .unwrap_or_else(|| curves::get_slope(track, tick, TangentSide::Left).unwrap_or(0.0))
-                * freq;
+            let eff = kf.left_slope.unwrap_or_else(|| {
+                curves::get_slope(track, tick, TangentSide::Left).unwrap_or(0.0)
+            }) * freq;
             (explicit, eff)
         } else {
             (None, 0.0)
@@ -1105,10 +1110,9 @@ fn build_float_curve_builder(name: &str, track: &Track) -> InstanceBuilder {
         // Stored right_stored holds the effective (auto or explicit) tangent for runtime evaluation.
         let (right_tangent, right_stored) = if mode == KeyInterpolationMode::Cubic {
             let explicit = kf.right_slope.map(|s| s * freq);
-            let eff = kf
-                .right_slope
-                .unwrap_or_else(|| curves::get_slope(track, tick, TangentSide::Right).unwrap_or(0.0))
-                * freq;
+            let eff = kf.right_slope.unwrap_or_else(|| {
+                curves::get_slope(track, tick, TangentSide::Right).unwrap_or(0.0)
+            }) * freq;
             (explicit, eff)
         } else {
             (None, 0.0)
@@ -1146,20 +1150,18 @@ fn build_rotation_curve_builder(name: &str, track: &Track) -> InstanceBuilder {
         let mode = kf.interpolation_mode.unwrap_or(KeyInterpolationMode::Cubic);
         let (left_tangent, left_stored) = if prev_mode == Some(KeyInterpolationMode::Cubic) {
             let explicit = kf.left_slope.map(|s| s * freq);
-            let eff = kf
-                .left_slope
-                .unwrap_or_else(|| curves::get_slope(track, tick, TangentSide::Left).unwrap_or(0.0))
-                * freq;
+            let eff = kf.left_slope.unwrap_or_else(|| {
+                curves::get_slope(track, tick, TangentSide::Left).unwrap_or(0.0)
+            }) * freq;
             (explicit, eff)
         } else {
             (None, 0.0)
         };
         let (right_tangent, right_stored) = if mode == KeyInterpolationMode::Cubic {
             let explicit = kf.right_slope.map(|s| s * freq);
-            let eff = kf
-                .right_slope
-                .unwrap_or_else(|| curves::get_slope(track, tick, TangentSide::Right).unwrap_or(0.0))
-                * freq;
+            let eff = kf.right_slope.unwrap_or_else(|| {
+                curves::get_slope(track, tick, TangentSide::Right).unwrap_or(0.0)
+            }) * freq;
             (explicit, eff)
         } else {
             (None, 0.0)
@@ -1378,20 +1380,31 @@ pub fn to_curve_animation(
 // ============================================================================
 
 fn resolve_fbx_track(rig: &RigCache, name: &str) -> Result<Option<String>, String> {
-    let has = |key: &str| rig.joints_by_part.contains_key(key)
-        || rig.root_part_name.as_deref() == Some(key);
-    if has(name) { return Ok(Some(name.to_owned())); }
+    let has = |key: &str| {
+        rig.joints_by_part.contains_key(key) || rig.root_part_name.as_deref() == Some(key)
+    };
+    if has(name) {
+        return Ok(Some(name.to_owned()));
+    }
     let short = name.rsplit(':').next().unwrap_or(name);
-    if short != name && has(short) { return Ok(Some(short.to_owned())); }
-    let mut matches: Vec<&str> = rig.joints_by_part.iter()
+    if short != name && has(short) {
+        return Ok(Some(short.to_owned()));
+    }
+    let mut matches: Vec<&str> = rig
+        .joints_by_part
+        .iter()
         .filter(|(_, joint)| joint.name == name || joint.name == short)
-        .map(|(key, _)| key.as_str()).collect();
+        .map(|(key, _)| key.as_str())
+        .collect();
     matches.sort_unstable();
     matches.dedup();
     match matches.as_slice() {
         [] => Ok(None),
         [key] => Ok(Some((*key).to_owned())),
-        _ => Err(format!("Ambiguous FBX joint {name}: {}", matches.join(", "))),
+        _ => Err(format!(
+            "Ambiguous FBX joint {name}: {}",
+            matches.join(", ")
+        )),
     }
 }
 
@@ -1440,9 +1453,13 @@ pub fn import_fbx_bytes(
                 continue;
             };
             key
-        } else { bone.name.clone() };
+        } else {
+            bone.name.clone()
+        };
         if !bound.insert(key.clone()) {
-            return Err(format!("Multiple FBX tracks target {key}; use unique bone/joint names"));
+            return Err(format!(
+                "Multiple FBX tracks target {key}; use unique bone/joint names"
+            ));
         }
         let mut track = Track::new(TrackType::CFrame);
         for (i, &t) in clip.times.iter().enumerate() {
@@ -1452,17 +1469,17 @@ pub fn import_fbx_bytes(
             let pos = xf.pos.as_vec3();
             let rot = xf.rot.as_mat3();
             let safe_pos = pos * scale;
-            if !safe_pos.is_finite() || !rot.is_finite() || rot.determinant() <= 1e-6
-                || !(t as f32).is_finite() {
+            if !safe_pos.is_finite()
+                || !rot.is_finite()
+                || rot.determinant() <= 1e-6
+                || !(t as f32).is_finite()
+            {
                 return Err(format!("Invalid FBX pose for {} at {t}s", bone.name));
             }
             let tick = seconds_to_tick(t as f32).max(0);
             track.add_keyframe(
                 tick,
-                Keyframe::new_pose(KeyframeValue::CFrame(Xform {
-                    pos: safe_pos,
-                    rot,
-                })),
+                Keyframe::new_pose(KeyframeValue::CFrame(Xform { pos: safe_pos, rot })),
             );
         }
         if !track.is_empty() {
@@ -1557,8 +1574,8 @@ pub fn import_clip_from_rbxm_bytes(
 ) -> Result<AnimationData, String> {
     // Use Document::decode so binary .rbxm files with SIGN chunks and XML
     // .rbxmx files with UTF-8 BOMs or leading whitespace both decode cleanly.
-    let mut parsed_dom: WeakDom = Document::decode(bytes)
-        .map_err(|e| format!("Failed to decode animation model: {e}"))?;
+    let mut parsed_dom: WeakDom =
+        Document::decode(bytes).map_err(|e| format!("Failed to decode animation model: {e}"))?;
 
     // Transfer decoded top-level instances into a scratch Document so we can
     // reuse `from_keyframe_sequence` / `from_curve_animation`.
@@ -1611,7 +1628,12 @@ mod tests {
     fn fbx_track_resolves_root_and_namespace() {
         let mut rig = RigCache::default();
         rig.root_part_name = Some("HumanoidRootPart".into());
-        assert_eq!(resolve_fbx_track(&rig, "Armature:HumanoidRootPart").unwrap().as_deref(), Some("HumanoidRootPart"));
+        assert_eq!(
+            resolve_fbx_track(&rig, "Armature:HumanoidRootPart")
+                .unwrap()
+                .as_deref(),
+            Some("HumanoidRootPart")
+        );
         assert_eq!(resolve_fbx_track(&rig, "UnknownBone").unwrap(), None);
     }
 

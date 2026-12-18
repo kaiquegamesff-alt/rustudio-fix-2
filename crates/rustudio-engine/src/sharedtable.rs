@@ -97,7 +97,11 @@ fn str_slot(bits: u64, level: u32) -> Option<u32> {
 impl StrNode {
     fn get(&self, key: &[u8], bits: u64, level: u32) -> Option<&Elem> {
         let Some(slot) = str_slot(bits, level) else {
-            return self.entries.iter().find(|(k, _)| k.as_ref() == key).map(|(_, v)| v);
+            return self
+                .entries
+                .iter()
+                .find(|(k, _)| k.as_ref() == key)
+                .map(|(_, v)| v);
         };
         let bit = 1u32 << slot;
         if self.entry_slots & bit != 0 {
@@ -133,7 +137,10 @@ impl StrNode {
     }
 
     fn has_child(&self) -> bool {
-        self.entries.iter().any(|(_, v)| matches!(v, Elem::Child(_))) || self.nodes.iter().any(|c| c.has_child())
+        self.entries
+            .iter()
+            .any(|(_, v)| matches!(v, Elem::Child(_)))
+            || self.nodes.iter().any(|c| c.has_child())
     }
 }
 
@@ -161,7 +168,14 @@ fn str_split(a: (Arc<[u8]>, u64, Elem), b: (Arc<[u8]>, u64, Elem), level: u32) -
     Arc::new(node)
 }
 
-fn str_insert(node_rc: &mut Arc<StrNode>, key: &[u8], bits: u64, value: Elem, level: u32, force_move_front: bool) {
+fn str_insert(
+    node_rc: &mut Arc<StrNode>,
+    key: &[u8],
+    bits: u64,
+    value: Elem,
+    level: u32,
+    force_move_front: bool,
+) {
     let shared = Arc::strong_count(node_rc) > 1 || force_move_front;
     let node = Arc::make_mut(node_rc);
     let Some(slot) = str_slot(bits, level) else {
@@ -188,14 +202,25 @@ fn str_insert(node_rc: &mut Arc<StrNode>, key: &[u8], bits: u64, value: Elem, le
         let (kept_k, kept_v) = node.entries.remove(at);
         node.entry_slots &= !bit;
         let kept_bits = fnv1a(&kept_k);
-        let child = str_split((kept_k, kept_bits, kept_v), (Arc::from(key), bits, value), level + 1);
+        let child = str_split(
+            (kept_k, kept_bits, kept_v),
+            (Arc::from(key), bits, value),
+            level + 1,
+        );
         node.nodes.insert(below(node.node_slots, bit), child);
         node.node_slots |= bit;
         return;
     }
     if node.node_slots & bit != 0 {
         let at = below(node.node_slots, bit);
-        return str_insert(&mut node.nodes[at], key, bits, value, level + 1, force_move_front);
+        return str_insert(
+            &mut node.nodes[at],
+            key,
+            bits,
+            value,
+            level + 1,
+            force_move_front,
+        );
     }
     let at = below(node.entry_slots, bit);
     node.entries.insert(at, (Arc::from(key), value));
@@ -239,15 +264,27 @@ fn str_remove(node_rc: &mut Arc<StrNode>, key: &[u8], bits: u64, level: u32) -> 
 
 /// Deep copies of the nested SharedTables in `node` (by source id, so an
 /// alias or a cycle copies once).
-fn str_deep_clone(node_rc: &Arc<StrNode>, freeze: bool, copies: &mut HashMap<u64, Arc<Shared>>) -> Arc<StrNode> {
+fn str_deep_clone(
+    node_rc: &Arc<StrNode>,
+    freeze: bool,
+    copies: &mut HashMap<u64, Arc<Shared>>,
+) -> Arc<StrNode> {
     if !node_rc.has_child() {
         return Arc::clone(node_rc);
     }
     Arc::new(StrNode {
         entry_slots: node_rc.entry_slots,
         node_slots: node_rc.node_slots,
-        entries: node_rc.entries.iter().map(|(k, v)| (k.clone(), deep_clone_elem(v, freeze, copies))).collect(),
-        nodes: node_rc.nodes.iter().map(|c| str_deep_clone(c, freeze, copies)).collect(),
+        entries: node_rc
+            .entries
+            .iter()
+            .map(|(k, v)| (k.clone(), deep_clone_elem(v, freeze, copies)))
+            .collect(),
+        nodes: node_rc
+            .nodes
+            .iter()
+            .map(|c| str_deep_clone(c, freeze, copies))
+            .collect(),
     })
 }
 
@@ -274,7 +311,9 @@ impl Entries {
                 self.ints.remove(&i);
             }
             (Key::Str(s), Some(v)) => {
-                let root = self.strs.get_or_insert_with(|| Arc::new(StrNode::default()));
+                let root = self
+                    .strs
+                    .get_or_insert_with(|| Arc::new(StrNode::default()));
                 str_insert(root, &s, fnv1a(&s), v, 0, move_front);
             }
             (Key::Str(s), None) => {
@@ -330,7 +369,13 @@ impl Shared {
     }
 
     /// Writes `key` (a removal for None) under the lock.
-    fn write(&self, entries: &mut Entries, key: Key, v: Option<Elem>, force_move_front: bool) -> mlua::Result<()> {
+    fn write(
+        &self,
+        entries: &mut Entries,
+        key: Key,
+        v: Option<Elem>,
+        force_move_front: bool,
+    ) -> mlua::Result<()> {
         if self.frozen() {
             return Err(readonly());
         }
@@ -357,7 +402,9 @@ impl Realm {
 }
 
 fn realm(lua: &Lua) -> Realm {
-    lua.app_data_ref::<Realm>().map(|r| r.clone()).unwrap_or_default()
+    lua.app_data_ref::<Realm>()
+        .map(|r| r.clone())
+        .unwrap_or_default()
 }
 
 /// Marks a SharedTable (if `v` is one) so subsequent overwrites/increments
@@ -370,13 +417,21 @@ pub fn mark(v: &Value) {
 
 /// The table behind a SharedTable value.
 pub(crate) fn handle(v: &Value) -> Option<Arc<Shared>> {
-    v.as_userdata()?.borrow::<LSharedTable>().ok().map(|s| s.inner.clone())
+    v.as_userdata()?
+        .borrow::<LSharedTable>()
+        .ok()
+        .map(|s| s.inner.clone())
 }
 
 /// This VM's userdata for `inner` (one per table, so identity holds).
 pub(crate) fn wrap(lua: &Lua, inner: Arc<Shared>) -> mlua::Result<AnyUserData> {
     let cache: Option<Table> = lua.named_registry_value("rs_shared_proxies")?;
-    if let Some(ud) = cache.as_ref().map(|c| c.raw_get::<Option<AnyUserData>>(inner.id)).transpose()?.flatten() {
+    if let Some(ud) = cache
+        .as_ref()
+        .map(|c| c.raw_get::<Option<AnyUserData>>(inner.id))
+        .transpose()?
+        .flatten()
+    {
         return Ok(ud);
     }
     let id = inner.id;
@@ -392,15 +447,23 @@ fn arg_shared(v: &Value, n: usize) -> mlua::Result<Arc<Shared>> {
         return Ok(s);
     }
     let what = if v.is_nil() { "missing" } else { "invalid" };
-    let got = if v.is_nil() { String::new() } else { format!(", got {}", type_name(v)) };
-    Err(err(format!("{LOCATED}{what} argument #{n} (SharedTable expected{got})")))
+    let got = if v.is_nil() {
+        String::new()
+    } else {
+        format!(", got {}", type_name(v))
+    };
+    Err(err(format!(
+        "{LOCATED}{what} argument #{n} (SharedTable expected{got})"
+    )))
 }
 
 fn parse_key(k: &Value) -> mlua::Result<Key> {
     match k {
         Value::String(s) => Ok(Key::Str(Arc::from(&*s.as_bytes()))),
         Value::Integer(i) if *i >= 0 && (*i as u64) <= u32::MAX as u64 => Ok(Key::Int(*i as u32)),
-        Value::Number(n) if n.is_finite() && *n >= 0.0 && *n <= u32::MAX as f64 && n.fract() == 0.0 => {
+        Value::Number(n)
+            if n.is_finite() && *n >= 0.0 && *n <= u32::MAX as f64 && n.fract() == 0.0 =>
+        {
             Ok(Key::Int(*n as u32))
         }
         Value::Integer(i) => Ok(Key::Str(Arc::from(i.to_string().as_bytes()))),
@@ -423,14 +486,20 @@ fn store_value(lua: &Lua, v: Value) -> mlua::Result<Option<Elem>> {
             Elem::Child(inner)
         }
         Value::Function(_) | Value::Thread(_) => {
-            return Err(err(format!("{LOCATED}SharedTable cannot hold a {} value", v.type_name())))
+            return Err(err(format!(
+                "{LOCATED}SharedTable cannot hold a {} value",
+                v.type_name()
+            )))
         }
         Value::UserData(u) => {
             if let Ok(s) = u.borrow::<LSharedTable>() {
                 s.inner.mark();
                 Elem::Child(s.inner.clone())
             } else if u.is::<crate::runtime::instance_handle::LInstanceHandle>() {
-                Elem::Origin(origin::Origin::store(lua, crate::runtime::instance_handle::copy_handle(lua, &u)?))
+                Elem::Origin(origin::Origin::store(
+                    lua,
+                    crate::runtime::instance_handle::copy_handle(lua, &u)?,
+                ))
             } else {
                 Elem::Origin(origin::Origin::store(lua, Value::UserData(u)))
             }
@@ -466,7 +535,13 @@ fn deep_clone_elem(v: &Elem, freeze: bool, copies: &mut HashMap<u64, Arc<Shared>
     }
 }
 
-fn set_entry(lua: &Lua, inner: &Shared, k: Value, v: Value, force_move_front: bool) -> mlua::Result<()> {
+fn set_entry(
+    lua: &Lua,
+    inner: &Shared,
+    k: Value,
+    v: Value,
+    force_move_front: bool,
+) -> mlua::Result<()> {
     let key = parse_key(&k)?;
     if inner.frozen() {
         return Err(readonly());
@@ -494,7 +569,12 @@ fn from_table(lua: &Lua, src: &Table) -> mlua::Result<Arc<Shared>> {
     Ok(inner)
 }
 
-fn copy_inner(src: &Arc<Shared>, deep: bool, freeze: bool, copies: &mut HashMap<u64, Arc<Shared>>) -> Arc<Shared> {
+fn copy_inner(
+    src: &Arc<Shared>,
+    deep: bool,
+    freeze: bool,
+    copies: &mut HashMap<u64, Arc<Shared>>,
+) -> Arc<Shared> {
     if let Some(done) = copies.get(&src.id) {
         return done.clone();
     }
@@ -511,8 +591,15 @@ fn copy_inner(src: &Arc<Shared>, deep: bool, freeze: bool, copies: &mut HashMap<
     let copy = Shared::new(Entries::default(), freeze);
     copies.insert(src.id, copy.clone());
     let entries = Entries {
-        ints: snapshot.ints.iter().map(|(&k, v)| (k, deep_clone_elem(v, freeze, copies))).collect(),
-        strs: snapshot.strs.as_ref().map(|root| str_deep_clone(root, freeze, copies)),
+        ints: snapshot
+            .ints
+            .iter()
+            .map(|(&k, v)| (k, deep_clone_elem(v, freeze, copies)))
+            .collect(),
+        strs: snapshot
+            .strs
+            .as_ref()
+            .map(|root| str_deep_clone(root, freeze, copies)),
     };
     *copy.lock() = entries;
     // Nested copies are marked (they are held by another SharedTable).
@@ -540,7 +627,8 @@ impl UserData for LSharedTable {
         m.add_meta_method(MetaMethod::Iter, |lua, s, ()| {
             let (ints, strs) = {
                 let entries = s.inner.lock();
-                let ints: Vec<(u32, Elem)> = entries.ints.iter().map(|(&k, v)| (k, v.clone())).collect();
+                let ints: Vec<(u32, Elem)> =
+                    entries.ints.iter().map(|(&k, v)| (k, v.clone())).collect();
                 let mut strs = Vec::new();
                 if let Some(root) = &entries.strs {
                     root.collect_iter(&mut strs);
@@ -630,8 +718,14 @@ pub fn install(lua: &Lua, g: &Table) -> mlua::Result<()> {
             wrap(lua, deep_copy(&inner, deep.unwrap_or(false), true))
         })?,
     )?;
-    st.set("isFrozen", lua.create_function(|_, s: Value| Ok(arg_shared(&s, 1)?.frozen()))?)?;
-    st.set("size", lua.create_function(|_, s: Value| Ok(arg_shared(&s, 1)?.lock().len() as i64))?)?;
+    st.set(
+        "isFrozen",
+        lua.create_function(|_, s: Value| Ok(arg_shared(&s, 1)?.frozen()))?,
+    )?;
+    st.set(
+        "size",
+        lua.create_function(|_, s: Value| Ok(arg_shared(&s, 1)?.lock().len() as i64))?,
+    )?;
     st.set(
         "clear",
         lua.create_function(|_, s: Value| {
@@ -673,7 +767,12 @@ pub fn install(lua: &Lua, g: &Table) -> mlua::Result<()> {
                     )));
                 }
             };
-            inner.write(&mut entries, key, Some(Elem::Plain(Xfer::Num(old + delta))), false)?;
+            inner.write(
+                &mut entries,
+                key,
+                Some(Elem::Plain(Xfer::Num(old + delta))),
+                false,
+            )?;
             Ok(old)
         })?,
     )?;
@@ -689,7 +788,10 @@ pub fn install(lua: &Lua, g: &Table) -> mlua::Result<()> {
             loop {
                 let (revision, old) = {
                     let entries = inner.lock();
-                    (inner.revision.load(Ordering::Acquire), entries.get(&key).cloned())
+                    (
+                        inner.revision.load(Ordering::Acquire),
+                        entries.get(&key).cloned(),
+                    )
                 };
                 let old = match old {
                     Some(v) => load(lua, &v)?,
@@ -719,7 +821,10 @@ pub fn seal(lua: &Lua) -> mlua::Result<()> {
             Ok(v) => mlua::MultiValue::from_vec(vec![Value::Boolean(true), v]),
             Err(e) => {
                 let msg = crate::dtmeta::studio_text(&e);
-                mlua::MultiValue::from_vec(vec![Value::Boolean(false), Value::String(lua.create_string(msg)?)])
+                mlua::MultiValue::from_vec(vec![
+                    Value::Boolean(false),
+                    Value::String(lua.create_string(msg)?),
+                ])
             }
         })
     }
@@ -735,7 +840,9 @@ pub fn seal(lua: &Lua) -> mlua::Result<()> {
     })?;
     let index = crate::cmeta::wrap(lua, index, true)?;
     let newindex = crate::cmeta::wrap(lua, newindex, true)?;
-    let ud = lua.create_userdata(LSharedTable { inner: Shared::new(Entries::default(), false) })?;
+    let ud = lua.create_userdata(LSharedTable {
+        inner: Shared::new(Entries::default(), false),
+    })?;
     unsafe {
         lua.exec_raw::<()>((ud, index, newindex), |l| {
             use mlua::ffi;

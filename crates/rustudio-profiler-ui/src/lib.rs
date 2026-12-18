@@ -20,8 +20,8 @@ mod strip;
 mod table;
 mod timeline;
 
-use std::collections::HashMap;
 use rustudio_core::time::Instant;
+use std::collections::HashMap;
 
 use egui::{Align, Align2, Layout, Pos2, Rect, Sense, Ui, UiBuilder, Vec2};
 use rustudio_core::profiler::{self, analysis, Capture, Cat, FrameKind, FrameRec};
@@ -57,7 +57,10 @@ pub struct Style {
 impl Default for Style {
     fn default() -> Self {
         Style {
-            cat_rgb: rustudio_core::profiler::Cat::ALL.iter().map(|c| c.default_rgb()).collect(),
+            cat_rgb: rustudio_core::profiler::Cat::ALL
+                .iter()
+                .map(|c| c.default_rgb())
+                .collect(),
             compact: false,
             instr_mode: false,
         }
@@ -66,13 +69,21 @@ impl Default for Style {
 
 impl Style {
     pub fn cat_color(&self, cat: rustudio_core::profiler::Cat) -> egui::Color32 {
-        let rgb = self.cat_rgb.get(cat as usize).copied().unwrap_or_else(|| cat.default_rgb());
+        let rgb = self
+            .cat_rgb
+            .get(cat as usize)
+            .copied()
+            .unwrap_or_else(|| cat.default_rgb());
         egui::Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
     }
 
     /// Table row height for the chosen density.
     pub fn row_height(&self) -> f32 {
-        if self.compact { 22.0 } else { 29.0 }
+        if self.compact {
+            22.0
+        } else {
+            29.0
+        }
     }
 }
 
@@ -138,7 +149,14 @@ pub struct ProfilerWindow {
     pub(crate) file_name: Option<String>,
     export_anchor: Pos2,
     #[allow(clippy::type_complexity)]
-    stats_cache: Option<(Instant, Sel, usize, analysis::FrameStats, f64, Option<(f64, f64)>)>,
+    stats_cache: Option<(
+        Instant,
+        Sel,
+        usize,
+        analysis::FrameStats,
+        f64,
+        Option<(f64, f64)>,
+    )>,
 }
 
 impl Default for ProfilerWindow {
@@ -203,9 +221,15 @@ impl ProfilerWindow {
     pub fn open_file(&mut self, path: &std::path::Path) {
         match profiler::export::open(path) {
             Ok(cap) => {
-                let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
                 self.toast(format!("Opened {name}"));
-                self.source = Source::File { cap: Box::new(cap), name };
+                self.source = Source::File {
+                    cap: Box::new(cap),
+                    name,
+                };
                 self.sel = Sel::Latest;
                 self.breakdown.clear();
                 self.tl = Default::default();
@@ -218,7 +242,9 @@ impl ProfilerWindow {
     /// For previews and checks: select frame N (or "A-B" frames) of the open
     /// capture, pin that frame's longest deep scope, open Customize.
     pub fn preview_setup(&mut self, sel: Option<&str>, pin: bool, customize: bool) {
-        let Source::File { cap, .. } = &self.source else { return };
+        let Source::File { cap, .. } = &self.source else {
+            return;
+        };
         let f = cap.render_frames();
         if let Some(sel) = sel {
             if let Some((a, b)) = sel.split_once('-') {
@@ -238,10 +264,20 @@ impl ProfilerWindow {
             let best = cap
                 .tracks
                 .iter()
-                .flat_map(|t| t.spans_in(t0, t1).filter(|s| s.depth >= 2).map(move |s| (t, *s)))
+                .flat_map(|t| {
+                    t.spans_in(t0, t1)
+                        .filter(|s| s.depth >= 2)
+                        .map(move |s| (t, *s))
+                })
                 .max_by_key(|(_, s)| s.dur());
             if let Some((t, s)) = best {
-                self.tl.pinned = Some(timeline::SpanKey { track: t.id, start: s.start, end: s.end, name: s.name, depth: s.depth });
+                self.tl.pinned = Some(timeline::SpanKey {
+                    track: t.id,
+                    start: s.start,
+                    end: s.end,
+                    name: s.name,
+                    depth: s.depth,
+                });
             }
         }
         self.customize_open = customize;
@@ -266,7 +302,9 @@ impl ProfilerWindow {
         let mut acts = Vec::new();
         let source = std::mem::replace(&mut self.source, Source::Live);
         match &source {
-            Source::Live => profiler::with_capture(|cap| self.frame_ui(ui, cap, true, &status, &mut acts)),
+            Source::Live => {
+                profiler::with_capture(|cap| self.frame_ui(ui, cap, true, &status, &mut acts))
+            }
             Source::File { cap, name } => {
                 let name = name.clone();
                 self.frame_ui_file(ui, cap, &name, &status, &mut acts)
@@ -289,7 +327,14 @@ impl ProfilerWindow {
         }
     }
 
-    fn frame_ui_file(&mut self, ui: &mut Ui, cap: &Capture, name: &str, status: &profiler::Status, acts: &mut Vec<Act>) {
+    fn frame_ui_file(
+        &mut self,
+        ui: &mut Ui,
+        cap: &Capture,
+        name: &str,
+        status: &profiler::Status,
+        acts: &mut Vec<Act>,
+    ) {
         self.file_name = Some(name.to_string());
         self.frame_ui(ui, cap, false, status, acts);
         self.file_name = None;
@@ -417,7 +462,14 @@ impl ProfilerWindow {
 
     // ------------------------------------------------------------ the frame
 
-    fn frame_ui(&mut self, ui: &mut Ui, cap: &Capture, live: bool, status: &profiler::Status, acts: &mut Vec<Act>) {
+    fn frame_ui(
+        &mut self,
+        ui: &mut Ui,
+        cap: &Capture,
+        live: bool,
+        status: &profiler::Status,
+        acts: &mut Vec<Act>,
+    ) {
         let full = ui.available_rect_before_wrap();
         ui.painter().rect_filled(full, 0.0, crate::theme::bg());
         ui.allocate_rect(full, Sense::hover());
@@ -425,22 +477,35 @@ impl ProfilerWindow {
             self.prefs.tab = TabId::Timeline;
         }
         let mut y = full.top();
-        let title = Rect::from_min_size(Pos2::new(full.left(), y), Vec2::new(full.width(), TITLEBAR_H));
+        let title = Rect::from_min_size(
+            Pos2::new(full.left(), y),
+            Vec2::new(full.width(), TITLEBAR_H),
+        );
         y += TITLEBAR_H;
-        let toolbar = Rect::from_min_size(Pos2::new(full.left(), y), Vec2::new(full.width(), TOOLBAR_H));
+        let toolbar = Rect::from_min_size(
+            Pos2::new(full.left(), y),
+            Vec2::new(full.width(), TOOLBAR_H),
+        );
         y += TOOLBAR_H;
-        let legend = Rect::from_min_max(Pos2::new(full.left(), full.bottom() - LEGEND_H), full.right_bottom());
+        let legend = Rect::from_min_max(
+            Pos2::new(full.left(), full.bottom() - LEGEND_H),
+            full.right_bottom(),
+        );
         let has_strip = matches!(self.prefs.tab, TabId::Timeline | TabId::Table | TabId::Gpu);
         // (a short window gets a shorter strip so the tab keeps room)
         let strip_h = if full.height() < 620.0 { 74.0 } else { STRIP_H };
         // (very short: no strip at all, the tab needs the room; the stats
         // bar still shows the frame numbers)
         let has_strip = has_strip && full.height() >= 380.0;
-        let strip = Rect::from_min_size(Pos2::new(full.left(), y), Vec2::new(full.width(), strip_h));
+        let strip =
+            Rect::from_min_size(Pos2::new(full.left(), y), Vec2::new(full.width(), strip_h));
         if has_strip {
             y += strip_h;
         }
-        let body = Rect::from_min_max(Pos2::new(full.left(), y), Pos2::new(full.right(), legend.top()));
+        let body = Rect::from_min_max(
+            Pos2::new(full.left(), y),
+            Pos2::new(full.right(), legend.top()),
+        );
 
         self.title_bar(ui, title, live, status, acts);
         {
@@ -484,8 +549,14 @@ impl ProfilerWindow {
             TabId::Counters => counters::show(self, &mut b, cap),
             TabId::Gpu => gpu::show(self, &mut b, cap),
             TabId::Scripts => {
-                let range = matches!(self.sel, Sel::Frame(_) | Sel::Range(..)).then(|| self.sel_range(cap));
-                let ctx = TabCtx { capture: cap, range_ns: range, live: live && !status.paused && status.frozen.is_none(), style: &self.prefs.style };
+                let range =
+                    matches!(self.sel, Sel::Frame(_) | Sel::Range(..)).then(|| self.sel_range(cap));
+                let ctx = TabCtx {
+                    capture: cap,
+                    range_ns: range,
+                    live: live && !status.paused && status.frozen.is_none(),
+                    style: &self.prefs.style,
+                };
                 scripts::show(&mut b, &mut self.scripts, &ctx);
             }
         }
@@ -499,10 +570,28 @@ impl ProfilerWindow {
         if let Some((text, at)) = &self.toast {
             if at.elapsed().as_secs_f32() < 4.0 {
                 let w = text_width(ui, text, &small()) + 24.0;
-                let r = Rect::from_center_size(Pos2::new(full.center().x, legend.top() - 24.0), Vec2::new(w, 26.0));
-                let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, ui.id().with("toast")));
-                p.rect(r, 3.0, crate::theme::pop_bg(), egui::Stroke::new(1.0, crate::theme::pop_line()), egui::StrokeKind::Inside);
-                p.text(r.center(), Align2::CENTER_CENTER, text, small(), crate::theme::text());
+                let r = Rect::from_center_size(
+                    Pos2::new(full.center().x, legend.top() - 24.0),
+                    Vec2::new(w, 26.0),
+                );
+                let p = ui.ctx().layer_painter(egui::LayerId::new(
+                    egui::Order::Tooltip,
+                    ui.id().with("toast"),
+                ));
+                p.rect(
+                    r,
+                    3.0,
+                    crate::theme::pop_bg(),
+                    egui::Stroke::new(1.0, crate::theme::pop_line()),
+                    egui::StrokeKind::Inside,
+                );
+                p.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    text,
+                    small(),
+                    crate::theme::text(),
+                );
                 ui.ctx().request_repaint();
             } else {
                 self.toast = None;
@@ -510,9 +599,22 @@ impl ProfilerWindow {
         }
     }
 
-    fn title_bar(&mut self, ui: &mut Ui, r: Rect, live: bool, status: &profiler::Status, acts: &mut Vec<Act>) {
+    fn title_bar(
+        &mut self,
+        ui: &mut Ui,
+        r: Rect,
+        live: bool,
+        status: &profiler::Status,
+        acts: &mut Vec<Act>,
+    ) {
         fill(ui, r, crate::theme::deep());
-        hline(ui, r.left(), r.right(), r.bottom() - 1.0, crate::theme::line());
+        hline(
+            ui,
+            r.left(),
+            r.right(),
+            r.bottom() - 1.0,
+            crate::theme::line(),
+        );
         let paused = !live || status.paused || status.frozen.is_some();
         let (live_label, dot) = if !live {
             ("File", crate::theme::faint())
@@ -530,70 +632,154 @@ impl ProfilerWindow {
             _ if level >= 1 => format!("Capture {}", self.prefs.capture_frames),
             _ => format!("Capture {} frames", self.prefs.capture_frames),
         };
-        let spike_text = |level: u8| if level >= 1 { "Spike".to_string() } else { format!("Spike ≥ {:.0} ms", self.cfg.spike_ms) };
-        let tabs: Vec<TabId> = TabId::ALL.into_iter().filter(|t| !self.prefs.hidden_tabs.contains(t)).collect();
+        let spike_text = |level: u8| {
+            if level >= 1 {
+                "Spike".to_string()
+            } else {
+                format!("Spike ≥ {:.0} ms", self.cfg.spike_ms)
+            }
+        };
+        let tabs: Vec<TabId> = TabId::ALL
+            .into_iter()
+            .filter(|t| !self.prefs.hidden_tabs.contains(t))
+            .collect();
 
         // Measure each layout, widest first, and use the first that fits:
         // 0 full labels; 1 short labels; 2 icons, no title; 3 the less used
         // buttons in a "⋯" menu; 4 the tabs in a dropdown too.
-        let bw = |ui: &Ui, text: &str, lead: f32| if text.is_empty() { lead + 20.0 } else { text_width(ui, text, &small()) + lead + 20.0 };
-        let segw = |ui: &Ui, opts: &[&str]| opts.iter().map(|o| text_width(ui, o, &small()) + 18.0).sum::<f32>() + 2.0;
+        let bw = |ui: &Ui, text: &str, lead: f32| {
+            if text.is_empty() {
+                lead + 20.0
+            } else {
+                text_width(ui, text, &small()) + lead + 20.0
+            }
+        };
+        let segw = |ui: &Ui, opts: &[&str]| {
+            opts.iter()
+                .map(|o| text_width(ui, o, &small()) + 18.0)
+                .sum::<f32>()
+                + 2.0
+        };
         let right_w = |ui: &Ui, level: u8| -> f32 {
             let gap = if level >= 1 { 5.0 } else { 7.0 };
             let live_w = bw(ui, if level >= 2 { "" } else { live_label }, 14.0);
-            let pause_w = bw(ui, if level >= 1 { "" } else if paused { "Resume" } else { "Pause" }, 18.0);
+            let pause_w = bw(
+                ui,
+                if level >= 1 {
+                    ""
+                } else if paused {
+                    "Resume"
+                } else {
+                    "Pause"
+                },
+                18.0,
+            );
             if level >= 3 {
                 return live_w + pause_w + bw(ui, "⋯", 0.0) + gap * 2.0;
             }
             let items = [
                 bw(ui, &cap_text(level), 0.0),
-                bw(ui, &spike_text(level), if self.cfg.spike_capture { 14.0 } else { 0.0 }),
+                bw(
+                    ui,
+                    &spike_text(level),
+                    if self.cfg.spike_capture { 14.0 } else { 0.0 },
+                ),
                 segw(ui, &["ms", "instr"]),
                 bw(ui, if level >= 2 { "Open" } else { "Open…" }, 0.0),
-                bw(ui, if level >= 2 { "" } else { "Export ▾" }, if level >= 2 { 18.0 } else { 0.0 }),
+                bw(
+                    ui,
+                    if level >= 2 { "" } else { "Export ▾" },
+                    if level >= 2 { 18.0 } else { 0.0 },
+                ),
                 bw(ui, if level >= 1 { "" } else { "Customize" }, 18.0),
             ];
             live_w + pause_w + items.iter().sum::<f32>() + gap * 7.0
         };
         let tabs_w = |ui: &Ui, level: u8| -> f32 {
-            let title = if level >= 2 { 0.0 } else { text_width(ui, "Profiler", &strong(13.0, ui)) + 18.0 };
+            let title = if level >= 2 {
+                0.0
+            } else {
+                text_width(ui, "Profiler", &strong(13.0, ui)) + 18.0
+            };
             if level >= 4 {
-                return title + text_width(ui, &format!("{} ▾", self.prefs.tab.title()), &body()) + 24.0;
+                return title
+                    + text_width(ui, &format!("{} ▾", self.prefs.tab.title()), &body())
+                    + 24.0;
             }
             let pad = if level >= 2 { 16.0 } else { 28.0 };
-            title + tabs.iter().map(|t| text_width(ui, t.title(), &body()) + pad).sum::<f32>()
+            title
+                + tabs
+                    .iter()
+                    .map(|t| text_width(ui, t.title(), &body()) + pad)
+                    .sum::<f32>()
         };
         // (under 800 px the Timeline's sidebar can be hidden: its toggle)
         let side_toggle = self.prefs.tab == TabId::Timeline && r.width() < 800.0;
         let avail = r.width() - 20.0 - 12.0 - if side_toggle { 38.0 + 5.0 } else { 0.0 };
-        let level = (0..=4u8).find(|&l| tabs_w(ui, l) + right_w(ui, l) <= avail).unwrap_or(4);
+        let level = (0..=4u8)
+            .find(|&l| tabs_w(ui, l) + right_w(ui, l) <= avail)
+            .unwrap_or(4);
 
         let mut c = region(ui, r.shrink2(Vec2::new(10.0, 0.0)), "title");
         c.spacing_mut().item_spacing.x = 0.0;
         c.with_layout(Layout::left_to_right(Align::Center), |ui| {
             if level < 2 {
-                ui.label(egui::RichText::new("Profiler").font(strong(13.0, ui)).color(crate::theme::white()));
+                ui.label(
+                    egui::RichText::new("Profiler")
+                        .font(strong(13.0, ui))
+                        .color(crate::theme::white()),
+                );
                 ui.add_space(18.0);
             }
             if level >= 4 {
                 let label = format!("{} ▾", self.prefs.tab.title());
                 let w = text_width(ui, &label, &body()) + 24.0;
                 let (tr, resp) = ui.allocate_exact_size(Vec2::new(w, TITLEBAR_H), Sense::click());
-                ui.painter().text(tr.center(), Align2::CENTER_CENTER, &label, body(), crate::theme::white());
-                ui.painter().rect_filled(Rect::from_min_max(Pos2::new(tr.left(), tr.bottom() - 2.0), tr.right_bottom()), 0.0, crate::theme::accent());
+                ui.painter().text(
+                    tr.center(),
+                    Align2::CENTER_CENTER,
+                    &label,
+                    body(),
+                    crate::theme::white(),
+                );
+                ui.painter().rect_filled(
+                    Rect::from_min_max(Pos2::new(tr.left(), tr.bottom() - 2.0), tr.right_bottom()),
+                    0.0,
+                    crate::theme::accent(),
+                );
                 if resp.clicked() {
-                    self.menu = if self.menu == Menu::Tabs { Menu::None } else { Menu::Tabs };
+                    self.menu = if self.menu == Menu::Tabs {
+                        Menu::None
+                    } else {
+                        Menu::Tabs
+                    };
                 }
                 self.menu_anchor = tr.left_bottom();
             } else {
                 for t in &tabs {
                     let on = self.prefs.tab == *t;
-                    let w = text_width(ui, t.title(), &body()) + if level >= 2 { 16.0 } else { 28.0 };
-                    let (tr, resp) = ui.allocate_exact_size(Vec2::new(w, TITLEBAR_H), Sense::click());
-                    let color = if on { crate::theme::white() } else if resp.hovered() { crate::theme::text() } else { crate::theme::muted() };
-                    ui.painter().text(tr.center(), Align2::CENTER_CENTER, t.title(), body(), color);
+                    let w =
+                        text_width(ui, t.title(), &body()) + if level >= 2 { 16.0 } else { 28.0 };
+                    let (tr, resp) =
+                        ui.allocate_exact_size(Vec2::new(w, TITLEBAR_H), Sense::click());
+                    let color = if on {
+                        crate::theme::white()
+                    } else if resp.hovered() {
+                        crate::theme::text()
+                    } else {
+                        crate::theme::muted()
+                    };
+                    ui.painter()
+                        .text(tr.center(), Align2::CENTER_CENTER, t.title(), body(), color);
                     if on {
-                        ui.painter().rect_filled(Rect::from_min_max(Pos2::new(tr.left(), tr.bottom() - 2.0), tr.right_bottom()), 0.0, crate::theme::accent());
+                        ui.painter().rect_filled(
+                            Rect::from_min_max(
+                                Pos2::new(tr.left(), tr.bottom() - 2.0),
+                                tr.right_bottom(),
+                            ),
+                            0.0,
+                            crate::theme::accent(),
+                        );
                     }
                     if resp.clicked() {
                         self.prefs.tab = *t;
@@ -604,32 +790,85 @@ impl ProfilerWindow {
                 ui.spacing_mut().item_spacing.x = if level >= 1 { 5.0 } else { 7.0 };
                 if side_toggle {
                     let open = self.tl.side_open.unwrap_or(r.width() >= 600.0);
-                    let icon = if open { "layout-sidebar-right-collapse" } else { "layout-sidebar-right-expand" };
-                    if button_ex(ui, "", if open { BtnKind::On } else { BtnKind::Normal }, None, Some(icon))
-                        .on_hover_text(if open { "Hide the sidebar" } else { "Show the sidebar" })
-                        .clicked()
+                    let icon = if open {
+                        "layout-sidebar-right-collapse"
+                    } else {
+                        "layout-sidebar-right-expand"
+                    };
+                    if button_ex(
+                        ui,
+                        "",
+                        if open { BtnKind::On } else { BtnKind::Normal },
+                        None,
+                        Some(icon),
+                    )
+                    .on_hover_text(if open {
+                        "Hide the sidebar"
+                    } else {
+                        "Show the sidebar"
+                    })
+                    .clicked()
                     {
                         self.tl.side_open = Some(!open);
                     }
                 }
                 if level >= 3 {
-                    let mr = button_ex(ui, "⋯", if self.menu == Menu::More { BtnKind::On } else { BtnKind::Normal }, None, None).on_hover_text("Capture, units, open, export, customize");
+                    let mr = button_ex(
+                        ui,
+                        "⋯",
+                        if self.menu == Menu::More {
+                            BtnKind::On
+                        } else {
+                            BtnKind::Normal
+                        },
+                        None,
+                        None,
+                    )
+                    .on_hover_text("Capture, units, open, export, customize");
                     if mr.clicked() {
-                        self.menu = if self.menu == Menu::More { Menu::None } else { Menu::More };
+                        self.menu = if self.menu == Menu::More {
+                            Menu::None
+                        } else {
+                            Menu::More
+                        };
                     }
                     self.more_anchor = mr.rect.right_bottom();
                 } else {
-                    if button_ex(ui, if level >= 1 { "" } else { "Customize" }, if self.customize_open { BtnKind::On } else { BtnKind::Normal }, None, Some("settings"))
-                        .on_hover_text("Customize")
-                        .clicked()
+                    if button_ex(
+                        ui,
+                        if level >= 1 { "" } else { "Customize" },
+                        if self.customize_open {
+                            BtnKind::On
+                        } else {
+                            BtnKind::Normal
+                        },
+                        None,
+                        Some("settings"),
+                    )
+                    .on_hover_text("Customize")
+                    .clicked()
                     {
                         self.customize_open = !self.customize_open;
                         self.menu = Menu::None;
                     }
-                    let er = button_ex(ui, if level >= 2 { "" } else { "Export ▾" }, if self.menu == Menu::Export { BtnKind::On } else { BtnKind::Normal }, None, (level >= 2).then_some("download"))
-                        .on_hover_text("Export");
+                    let er = button_ex(
+                        ui,
+                        if level >= 2 { "" } else { "Export ▾" },
+                        if self.menu == Menu::Export {
+                            BtnKind::On
+                        } else {
+                            BtnKind::Normal
+                        },
+                        None,
+                        (level >= 2).then_some("download"),
+                    )
+                    .on_hover_text("Export");
                     if er.clicked() {
-                        self.menu = if self.menu == Menu::Export { Menu::None } else { Menu::Export };
+                        self.menu = if self.menu == Menu::Export {
+                            Menu::None
+                        } else {
+                            Menu::Export
+                        };
                         self.customize_open = false;
                     }
                     self.export_anchor = er.rect.left_bottom();
@@ -640,27 +879,57 @@ impl ProfilerWindow {
                         acts.push(Act::SetInstr(i == 1));
                     }
                     let armed = self.cfg.spike_capture;
-                    if button_ex(ui, &spike_text(level), if armed { BtnKind::On } else { BtnKind::Normal }, armed.then_some(crate::theme::bad()), None)
-                        .on_hover_text(format!("Freeze the capture just after the next frame slower than {:.1} ms", self.cfg.spike_ms))
-                        .clicked()
+                    if button_ex(
+                        ui,
+                        &spike_text(level),
+                        if armed { BtnKind::On } else { BtnKind::Normal },
+                        armed.then_some(crate::theme::bad()),
+                        None,
+                    )
+                    .on_hover_text(format!(
+                        "Freeze the capture just after the next frame slower than {:.1} ms",
+                        self.cfg.spike_ms
+                    ))
+                    .clicked()
                     {
                         acts.push(Act::ToggleSpike);
                     }
-                    if button(ui, &cap_text(level)).on_hover_text("Clear and record exactly this many frames, then freeze").clicked() {
+                    if button(ui, &cap_text(level))
+                        .on_hover_text("Clear and record exactly this many frames, then freeze")
+                        .clicked()
+                    {
                         acts.push(Act::CaptureNext(self.prefs.capture_frames));
                     }
                 }
-                let pause_label = if level >= 1 { "" } else if paused { "Resume" } else { "Pause" };
+                let pause_label = if level >= 1 {
+                    ""
+                } else if paused {
+                    "Resume"
+                } else {
+                    "Pause"
+                };
                 if paused {
-                    if button_ex(ui, pause_label, BtnKind::Normal, None, Some("player-play")).on_hover_text("Resume").clicked() {
+                    if button_ex(ui, pause_label, BtnKind::Normal, None, Some("player-play"))
+                        .on_hover_text("Resume")
+                        .clicked()
+                    {
                         acts.push(if live { Act::Resume } else { Act::Live });
                     }
-                } else if button_ex(ui, pause_label, BtnKind::Normal, None, Some("player-pause")).on_hover_text("Pause").clicked() {
+                } else if button_ex(ui, pause_label, BtnKind::Normal, None, Some("player-pause"))
+                    .on_hover_text("Pause")
+                    .clicked()
+                {
                     acts.push(Act::Pause);
                 }
-                if button_ex(ui, if level >= 2 { "" } else { live_label }, BtnKind::Normal, Some(dot), None)
-                    .on_hover_text(format!("{live_label} · back to the live recording"))
-                    .clicked()
+                if button_ex(
+                    ui,
+                    if level >= 2 { "" } else { live_label },
+                    BtnKind::Normal,
+                    Some(dot),
+                    None,
+                )
+                .on_hover_text(format!("{live_label} · back to the live recording"))
+                .clicked()
                 {
                     acts.push(Act::Live);
                 }
@@ -692,23 +961,55 @@ impl ProfilerWindow {
                 let instr = self.cfg.instr_mode;
                 let armed = self.cfg.spike_capture;
                 let outside = menu_popup(ui, "more-menu", at, 260.0, |ui| {
-                    if menu_item(ui, &cap_text(0), Some("Clear and record exactly this many frames"), false) {
+                    if menu_item(
+                        ui,
+                        &cap_text(0),
+                        Some("Clear and record exactly this many frames"),
+                        false,
+                    ) {
                         acts.push(Act::CaptureNext(self.prefs.capture_frames));
                         close = true;
                     }
-                    if menu_item(ui, &format!("Spike capture ≥ {:.0} ms", self.cfg.spike_ms), Some(if armed { "Armed: freezes after the next spike" } else { "Freeze after the next slow frame" }), armed) {
+                    if menu_item(
+                        ui,
+                        &format!("Spike capture ≥ {:.0} ms", self.cfg.spike_ms),
+                        Some(if armed {
+                            "Armed: freezes after the next spike"
+                        } else {
+                            "Freeze after the next slow frame"
+                        }),
+                        armed,
+                    ) {
                         acts.push(Act::ToggleSpike);
                         close = true;
                     }
-                    if menu_item(ui, if instr { "Units: instructions" } else { "Units: milliseconds" }, Some("Switch between ms and instruction counts"), false) {
+                    if menu_item(
+                        ui,
+                        if instr {
+                            "Units: instructions"
+                        } else {
+                            "Units: milliseconds"
+                        },
+                        Some("Switch between ms and instruction counts"),
+                        false,
+                    ) {
                         acts.push(Act::SetInstr(!instr));
                         close = true;
                     }
-                    if menu_item(ui, "Open…", Some("A .rsprof capture or a Chrome trace"), false) {
+                    if menu_item(
+                        ui,
+                        "Open…",
+                        Some("A .rsprof capture or a Chrome trace"),
+                        false,
+                    ) {
                         acts.push(Act::Open);
                         close = true;
                     }
-                    for (label, chrome, selection) in [("Export capture (.rsprof)", false, false), ("Export Chrome trace (.json)", true, false), ("Export selection (.rsprof)", false, true)] {
+                    for (label, chrome, selection) in [
+                        ("Export capture (.rsprof)", false, false),
+                        ("Export Chrome trace (.json)", true, false),
+                        ("Export selection (.rsprof)", false, true),
+                    ] {
                         if menu_item(ui, label, None, false) {
                             acts.push(Act::Export { chrome, selection });
                             close = true;
@@ -729,7 +1030,13 @@ impl ProfilerWindow {
 
     fn stats_bar(&mut self, ui: &mut Ui, r: Rect, cap: &Capture, live: bool) {
         fill(ui, r, crate::theme::panel());
-        hline(ui, r.left(), r.right(), r.bottom() - 1.0, crate::theme::line2());
+        hline(
+            ui,
+            r.left(),
+            r.right(),
+            r.bottom() - 1.0,
+            crate::theme::line2(),
+        );
         let frames = cap.render_frames();
         // FPS over the last second; the rest over the selection range or the ring
         let (t0, t1) = match self.sel {
@@ -737,7 +1044,9 @@ impl ProfilerWindow {
             _ => cap.time_range().unwrap_or((0, 1)),
         };
         // (sorting the ring and the CPU/GPU split cost real time: 4 times a second)
-        let stale = self.stats_cache.as_ref().is_none_or(|c| c.0.elapsed().as_millis() > 250 || c.1 != self.sel || (!live && c.2 != frames.len()));
+        let stale = self.stats_cache.as_ref().is_none_or(|c| {
+            c.0.elapsed().as_millis() > 250 || c.1 != self.sel || (!live && c.2 != frames.len())
+        });
         if stale {
             let st = analysis::frame_stats(analysis::frames_in(cap, FrameKind::Render, t0, t1));
             let fps = match frames.back() {
@@ -745,7 +1054,11 @@ impl ProfilerWindow {
                     let since = last.end.saturating_sub(1_000_000_000);
                     let n = frames.iter().rev().take_while(|f| f.start >= since).count();
                     let span = frames.iter().rev().take(n).map(|f| f.dur()).sum::<u64>();
-                    if span > 0 { n as f64 / (span as f64 / 1e9) } else { 0.0 }
+                    if span > 0 {
+                        n as f64 / (span as f64 / 1e9)
+                    } else {
+                        0.0
+                    }
                 }
                 None => 0.0,
             };
@@ -758,50 +1071,140 @@ impl ProfilerWindow {
         c.spacing_mut().item_spacing.x = 0.0;
         let instr = self.cfg.instr_mode;
         c.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            stat(ui, &format!("{fps:.1}"), "FPS", crate::theme::white(), true, true);
-            stat(ui, &format!("{:.1} ms", st.avg_ms), "FRAME AVG", crate::theme::white(), true, false);
-            stat(ui, &format!("{:.1} ms", st.p95_ms), "P95", crate::theme::white(), true, false);
+            stat(
+                ui,
+                &format!("{fps:.1}"),
+                "FPS",
+                crate::theme::white(),
+                true,
+                true,
+            );
+            stat(
+                ui,
+                &format!("{:.1} ms", st.avg_ms),
+                "FRAME AVG",
+                crate::theme::white(),
+                true,
+                false,
+            );
+            stat(
+                ui,
+                &format!("{:.1} ms", st.p95_ms),
+                "P95",
+                crate::theme::white(),
+                true,
+                false,
+            );
             let bad = st.max_ms > self.cfg.spike_ms as f64;
-            stat(ui, &format!("{:.1} ms", st.max_ms), "MAX", if bad { crate::theme::bad() } else { crate::theme::white() }, true, false);
+            stat(
+                ui,
+                &format!("{:.1} ms", st.max_ms),
+                "MAX",
+                if bad {
+                    crate::theme::bad()
+                } else {
+                    crate::theme::white()
+                },
+                true,
+                false,
+            );
             // which side holds the frames back
             match balance {
                 Some((cpu, gpu)) if gpu > 0.0 => {
-                    let (label, sub) = if gpu > cpu * 1.1 { ("GPU-bound", format!("CPU {cpu:.1} MS")) } else { ("CPU-bound", format!("GPU {gpu:.1} MS")) };
+                    let (label, sub) = if gpu > cpu * 1.1 {
+                        ("GPU-bound", format!("CPU {cpu:.1} MS"))
+                    } else {
+                        ("CPU-bound", format!("GPU {gpu:.1} MS"))
+                    };
                     stat(ui, label, &sub, crate::theme::warn(), false, false);
                 }
-                Some((cpu, _)) => stat(ui, "CPU", &format!("{cpu:.1} MS · GPU TIMING OFF"), crate::theme::warn(), false, false),
-                None => stat(ui, "—", "NO FRAMES YET", crate::theme::muted(), false, false),
+                Some((cpu, _)) => stat(
+                    ui,
+                    "CPU",
+                    &format!("{cpu:.1} MS · GPU TIMING OFF"),
+                    crate::theme::warn(),
+                    false,
+                    false,
+                ),
+                None => stat(
+                    ui,
+                    "—",
+                    "NO FRAMES YET",
+                    crate::theme::muted(),
+                    false,
+                    false,
+                ),
             }
             let (head, rest) = match &self.file_name {
-                Some(name) => (format!("File · {name}"), format!("{} · {}", cap.meta.app, cap.meta.host)),
+                Some(name) => (
+                    format!("File · {name}"),
+                    format!("{} · {}", cap.meta.app, cap.meta.host),
+                ),
                 None => {
-                    let ctxs = if cap.meta.context.is_empty() { "Edit".to_string() } else { cap.meta.context.clone() };
+                    let ctxs = if cap.meta.context.is_empty() {
+                        "Edit".to_string()
+                    } else {
+                        cap.meta.context.clone()
+                    };
                     let mut parts = ctxs.splitn(2, " · ");
-                    (parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string())
+                    (
+                        parts.next().unwrap_or("").to_string(),
+                        parts.next().unwrap_or("").to_string(),
+                    )
                 }
             };
             let cap_frames = (self.cfg.history_secs as f64 * fps.max(1.0)).round() as usize;
             let sub = if live {
-                format!("{rest} · {} / {} frames", frames.len(), cap_frames.max(frames.len()))
+                format!(
+                    "{rest} · {} / {} frames",
+                    frames.len(),
+                    cap_frames.max(frames.len())
+                )
             } else {
                 format!("{rest} · {} frames", frames.len())
             };
-            let sub = if instr { format!("{sub} · instruction counts") } else { sub };
+            let sub = if instr {
+                format!("{sub} · instruction counts")
+            } else {
+                sub
+            };
             ui.add_space(10.0);
             let sub = sub.trim_start_matches(" · ").to_uppercase();
-            let want = text_width(ui, &head, &strong(13.0, ui)).max(text_width(ui, &sub, &tiny()) * 1.06) + 12.0;
+            let want = text_width(ui, &head, &strong(13.0, ui))
+                .max(text_width(ui, &sub, &tiny()) * 1.06)
+                + 12.0;
             // (the pinned counters keep at least half the room left)
             let ctx_w = want.min((ui.available_width() * 0.5).max(140.0));
-            ui.allocate_ui_with_layout(Vec2::new(ctx_w, TOOLBAR_H), Layout::top_down(Align::Min), |ui| {
-                ui.set_width(ctx_w);
-                ui.add_space(5.0);
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.add(egui::Label::new(egui::RichText::new(head).font(strong(13.0, ui)).color(crate::theme::text())).truncate());
-                ui.add(egui::Label::new(egui::RichText::new(sub).font(tiny()).color(crate::theme::muted()).extra_letter_spacing(0.5)).truncate());
-            });
+            ui.allocate_ui_with_layout(
+                Vec2::new(ctx_w, TOOLBAR_H),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.set_width(ctx_w);
+                    ui.add_space(5.0);
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(head)
+                                .font(strong(13.0, ui))
+                                .color(crate::theme::text()),
+                        )
+                        .truncate(),
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(sub)
+                                .font(tiny())
+                                .color(crate::theme::muted())
+                                .extra_letter_spacing(0.5),
+                        )
+                        .truncate(),
+                    );
+                },
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let pinned: Vec<String> = self.prefs.pinned_counters.iter().rev().cloned().collect();
+                let pinned: Vec<String> =
+                    self.prefs.pinned_counters.iter().rev().cloned().collect();
                 for key in pinned {
                     // (only as many as fit beside the stats)
                     if ui.available_width() < 150.0 {
@@ -830,8 +1233,21 @@ impl ProfilerWindow {
                 let rest = cats.len() - i;
                 if ui.available_width() < w + if rest > 1 { 40.0 } else { 0.0 } {
                     let more = format!("+{rest}");
-                    let (mr, mresp) = ui.allocate_exact_size(Vec2::new(text_width(ui, &more, &small()) + 4.0, 20.0), Sense::click());
-                    ui.painter().text(mr.left_center(), Align2::LEFT_CENTER, more, small(), if mresp.hovered() { crate::theme::text() } else { crate::theme::muted() });
+                    let (mr, mresp) = ui.allocate_exact_size(
+                        Vec2::new(text_width(ui, &more, &small()) + 4.0, 20.0),
+                        Sense::click(),
+                    );
+                    ui.painter().text(
+                        mr.left_center(),
+                        Align2::LEFT_CENTER,
+                        more,
+                        small(),
+                        if mresp.hovered() {
+                            crate::theme::text()
+                        } else {
+                            crate::theme::muted()
+                        },
+                    );
                     if mresp.on_hover_text("More categories: Customize").clicked() {
                         self.customize_open = true;
                     }
@@ -839,13 +1255,28 @@ impl ProfilerWindow {
                 }
                 let (lr, resp) = ui.allocate_exact_size(Vec2::new(w, 20.0), Sense::click());
                 let a = if on { 1.0 } else { 0.38 };
-                ui.painter().rect_filled(Rect::from_min_size(Pos2::new(lr.left(), lr.center().y - 5.0), Vec2::splat(10.0)), 2.0, self.prefs.style.cat_color(cat).gamma_multiply(a));
-                ui.painter().text(Pos2::new(lr.left() + 15.0, lr.center().y), Align2::LEFT_CENTER, name, small(), crate::theme::muted().gamma_multiply(a));
+                ui.painter().rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(lr.left(), lr.center().y - 5.0),
+                        Vec2::splat(10.0),
+                    ),
+                    2.0,
+                    self.prefs.style.cat_color(cat).gamma_multiply(a),
+                );
+                ui.painter().text(
+                    Pos2::new(lr.left() + 15.0, lr.center().y),
+                    Align2::LEFT_CENTER,
+                    name,
+                    small(),
+                    crate::theme::muted().gamma_multiply(a),
+                );
                 if resp.clicked() {
                     let shift = ui.input(|i| i.modifiers.shift);
                     let h = &mut self.prefs.hidden_cats;
                     if shift {
-                        let solo = legend_cats().into_iter().all(|c| (c == cat) != h.contains(&c));
+                        let solo = legend_cats()
+                            .into_iter()
+                            .all(|c| (c == cat) != h.contains(&c));
                         h.clear();
                         if !solo {
                             h.extend(legend_cats().into_iter().filter(|c| *c != cat));
@@ -861,7 +1292,11 @@ impl ProfilerWindow {
             let hint = "Click a category to hide it · Shift-click to solo";
             if ui.available_width() > text_width(ui, hint, &small()) + 20.0 {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(egui::RichText::new(hint).font(small()).color(crate::theme::muted()));
+                    ui.label(
+                        egui::RichText::new(hint)
+                            .font(small())
+                            .color(crate::theme::muted()),
+                    );
                 });
             }
         });
@@ -869,33 +1304,78 @@ impl ProfilerWindow {
 
     fn export_popup(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let at = self.export_anchor + Vec2::new(0.0, 4.0);
-        let area = egui::Area::new(ui.id().with("export_menu")).fade_in(false).order(egui::Order::Foreground).fixed_pos(at);
+        let area = egui::Area::new(ui.id().with("export_menu"))
+            .fade_in(false)
+            .order(egui::Order::Foreground)
+            .fixed_pos(at);
         let resp = area.show(ui.ctx(), |ui| {
-            egui::Frame::new().fill(crate::theme::pop_bg()).stroke(egui::Stroke::new(1.0, crate::theme::pop_line())).corner_radius(5).inner_margin(8).show(ui, |ui| {
-                ui.set_width(250.0);
-                let items = [
-                    ("Capture (.rsprof)", false, false, "Everything, re-opens in this window"),
-                    ("Chrome trace (.json)", true, false, "Opens in Perfetto and chrome://tracing"),
-                    ("Selection (.rsprof)", false, true, "Only the selected frames"),
-                    ("Selection as Chrome trace", true, true, "Only the selected frames"),
-                ];
-                for (label, chrome, sel, hint) in items {
-                    let r = ui.allocate_exact_size(Vec2::new(250.0, 40.0), Sense::click());
-                    if r.1.hovered() {
-                        ui.painter().rect_filled(r.0, 3.0, crate::theme::seg_on());
+            egui::Frame::new()
+                .fill(crate::theme::pop_bg())
+                .stroke(egui::Stroke::new(1.0, crate::theme::pop_line()))
+                .corner_radius(5)
+                .inner_margin(8)
+                .show(ui, |ui| {
+                    ui.set_width(250.0);
+                    let items = [
+                        (
+                            "Capture (.rsprof)",
+                            false,
+                            false,
+                            "Everything, re-opens in this window",
+                        ),
+                        (
+                            "Chrome trace (.json)",
+                            true,
+                            false,
+                            "Opens in Perfetto and chrome://tracing",
+                        ),
+                        (
+                            "Selection (.rsprof)",
+                            false,
+                            true,
+                            "Only the selected frames",
+                        ),
+                        (
+                            "Selection as Chrome trace",
+                            true,
+                            true,
+                            "Only the selected frames",
+                        ),
+                    ];
+                    for (label, chrome, sel, hint) in items {
+                        let r = ui.allocate_exact_size(Vec2::new(250.0, 40.0), Sense::click());
+                        if r.1.hovered() {
+                            ui.painter().rect_filled(r.0, 3.0, crate::theme::seg_on());
+                        }
+                        ui.painter().text(
+                            r.0.left_top() + Vec2::new(8.0, 6.0),
+                            Align2::LEFT_TOP,
+                            label,
+                            body(),
+                            crate::theme::text(),
+                        );
+                        ui.painter().text(
+                            r.0.left_top() + Vec2::new(8.0, 23.0),
+                            Align2::LEFT_TOP,
+                            hint,
+                            tiny(),
+                            crate::theme::muted(),
+                        );
+                        if r.1.clicked() {
+                            acts.push(Act::Export {
+                                chrome,
+                                selection: sel,
+                            });
+                            self.menu = Menu::None;
+                        }
                     }
-                    ui.painter().text(r.0.left_top() + Vec2::new(8.0, 6.0), Align2::LEFT_TOP, label, body(), crate::theme::text());
-                    ui.painter().text(r.0.left_top() + Vec2::new(8.0, 23.0), Align2::LEFT_TOP, hint, tiny(), crate::theme::muted());
-                    if r.1.clicked() {
-                        acts.push(Act::Export { chrome, selection: sel });
-                        self.menu = Menu::None;
-                    }
-                }
-            });
+                });
         });
         if resp.response.clicked_elsewhere() && !ui.input(|i| i.pointer.any_pressed() && false) {
             // (the Export button toggles it itself)
-            let over_button = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| (p - self.export_anchor).length() < 40.0 && p.y < self.export_anchor.y);
+            let over_button = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| {
+                (p - self.export_anchor).length() < 40.0 && p.y < self.export_anchor.y
+            });
             if !over_button {
                 self.menu = Menu::None;
             }
@@ -915,15 +1395,26 @@ enum Menu {
 /// title bar, so the button that opened it can close it itself).
 fn menu_popup(ui: &mut Ui, id: &str, at: Pos2, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
     let at = Pos2::new(at.x.max(ui.ctx().content_rect().left() + 4.0), at.y + 4.0);
-    let r = egui::Area::new(ui.id().with(("menu", id))).fade_in(false).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
-        egui::Frame::new().fill(crate::theme::pop_bg()).stroke(egui::Stroke::new(1.0, crate::theme::pop_line())).corner_radius(5).inner_margin(6).show(ui, |ui| {
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing.y = 2.0;
-            add(ui);
+    let r = egui::Area::new(ui.id().with(("menu", id)))
+        .fade_in(false)
+        .order(egui::Order::Foreground)
+        .fixed_pos(at)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(crate::theme::pop_bg())
+                .stroke(egui::Stroke::new(1.0, crate::theme::pop_line()))
+                .corner_radius(5)
+                .inner_margin(6)
+                .show(ui, |ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    add(ui);
+                });
         });
-    });
     ui.input(|i| i.pointer.any_pressed())
-        && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| !r.response.rect.contains(p) && p.y > at.y)
+        && ui
+            .input(|i| i.pointer.interact_pos())
+            .is_some_and(|p| !r.response.rect.contains(p) && p.y > at.y)
 }
 
 /// One row of a dropdown: label, optional hint under it; true when clicked.
@@ -932,11 +1423,31 @@ fn menu_item(ui: &mut Ui, label: &str, hint: Option<&str>, on: bool) -> bool {
     let w = ui.available_width();
     let (r, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
     if resp.hovered() || on {
-        ui.painter().rect_filled(r, 3.0, if on { crate::theme::seg_on() } else { crate::theme::panel2() });
+        ui.painter().rect_filled(
+            r,
+            3.0,
+            if on {
+                crate::theme::seg_on()
+            } else {
+                crate::theme::panel2()
+            },
+        );
     }
-    ui.painter().text(r.left_top() + Vec2::new(8.0, if hint.is_some() { 6.0 } else { 5.0 }), Align2::LEFT_TOP, label, body(), crate::theme::text());
+    ui.painter().text(
+        r.left_top() + Vec2::new(8.0, if hint.is_some() { 6.0 } else { 5.0 }),
+        Align2::LEFT_TOP,
+        label,
+        body(),
+        crate::theme::text(),
+    );
     if let Some(hint) = hint {
-        ui.painter().text(r.left_top() + Vec2::new(8.0, 23.0), Align2::LEFT_TOP, hint, tiny(), crate::theme::muted());
+        ui.painter().text(
+            r.left_top() + Vec2::new(8.0, 23.0),
+            Align2::LEFT_TOP,
+            hint,
+            tiny(),
+            crate::theme::muted(),
+        );
     }
     resp.clicked()
 }
@@ -944,23 +1455,73 @@ fn menu_item(ui: &mut Ui, label: &str, hint: Option<&str>, on: bool) -> bool {
 /// The categories in the legend (and the customise list), in display order.
 pub(crate) fn legend_cats() -> Vec<Cat> {
     use Cat::*;
-    vec![Render, Gpu, Physics, Script, Ui, Gui, Animation, Network, Assets, Audio, Input, Pathfinding, Wait, Other]
+    vec![
+        Render,
+        Gpu,
+        Physics,
+        Script,
+        Ui,
+        Gui,
+        Animation,
+        Network,
+        Assets,
+        Audio,
+        Input,
+        Pathfinding,
+        Wait,
+        Other,
+    ]
 }
 
 /// One "value over LABEL" block of the stats bar.
-fn stat(ui: &mut Ui, value: &str, label: &str, color: egui::Color32, mono_value: bool, first: bool) {
-    let vf = if mono_value { mono_big() } else { strong(13.0, ui) };
-    let w = text_width(ui, value, &vf).max(text_width(ui, label, &tiny()) + 4.0) + if first { 12.0 } else { 20.0 };
+fn stat(
+    ui: &mut Ui,
+    value: &str,
+    label: &str,
+    color: egui::Color32,
+    mono_value: bool,
+    first: bool,
+) {
+    let vf = if mono_value {
+        mono_big()
+    } else {
+        strong(13.0, ui)
+    };
+    let w = text_width(ui, value, &vf).max(text_width(ui, label, &tiny()) + 4.0)
+        + if first { 12.0 } else { 20.0 };
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, TOOLBAR_H), Sense::hover());
     let x = r.left() + if first { 2.0 } else { 10.0 };
-    ui.painter().text(Pos2::new(x, r.top() + 5.0), Align2::LEFT_TOP, value, vf, color);
-    ui.painter().text(Pos2::new(x, r.top() + 23.0), Align2::LEFT_TOP, label, tiny(), crate::theme::muted());
-    vline(ui, r.right() - 1.0, r.top() + 6.0, r.bottom() - 6.0, crate::theme::line2());
+    ui.painter().text(
+        Pos2::new(x, r.top() + 5.0),
+        Align2::LEFT_TOP,
+        value,
+        vf,
+        color,
+    );
+    ui.painter().text(
+        Pos2::new(x, r.top() + 23.0),
+        Align2::LEFT_TOP,
+        label,
+        tiny(),
+        crate::theme::muted(),
+    );
+    vline(
+        ui,
+        r.right() - 1.0,
+        r.top() + 6.0,
+        r.bottom() - 6.0,
+        crate::theme::line2(),
+    );
 }
 
 /// A child Ui over `rect`.
 pub(crate) fn region(ui: &mut Ui, rect: Rect, salt: impl std::hash::Hash + std::fmt::Debug) -> Ui {
-    ui.new_child(UiBuilder::new().max_rect(rect).id_salt(salt).layout(Layout::top_down(Align::Min)))
+    ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .id_salt(salt)
+            .layout(Layout::top_down(Align::Min)),
+    )
 }
 
 /// A scope name for display ("gpu: ssao" → "SSAO"-ish: the GPU prefix off).
@@ -977,7 +1538,9 @@ pub(crate) fn script_location(name: &str) -> Option<(String, Option<u32>)> {
         Some((p, l)) if l.trim().parse::<u32>().is_ok() => (p.trim(), l.trim().parse::<u32>().ok()),
         _ => (name, None),
     };
-    let looks_like_path = path.contains('.') && path.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && !path.contains(' ');
+    let looks_like_path = path.contains('.')
+        && path.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+        && !path.contains(' ');
     looks_like_path.then(|| (path.to_string(), line))
 }
 

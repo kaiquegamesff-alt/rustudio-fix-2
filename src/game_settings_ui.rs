@@ -223,7 +223,11 @@ impl CloudDraft {
         Self {
             name: s.config.name.clone(),
             description: s.config.description.clone(),
-            genre: if s.config.genre.is_empty() { "All".into() } else { s.config.genre.clone() },
+            genre: if s.config.genre.is_empty() {
+                "All".into()
+            } else {
+                s.config.genre.clone()
+            },
             playable_devices: s.config.playable_devices.clone(),
             playability: s.config.playability(),
             audio_enabled: s.communication.audio_enabled,
@@ -234,9 +238,17 @@ impl CloudDraft {
             allow_third_party_teleports: s.config.allow_third_party_teleports,
             allow_mesh_texture_apis: s.config.allow_mesh_texture_apis,
             is_for_sale: s.config.is_for_sale,
-            price_text: s.config.price.map(|p| p.to_string()).unwrap_or_else(|| "25".into()),
+            price_text: s
+                .config
+                .price
+                .map(|p| p.to_string())
+                .unwrap_or_else(|| "25".into()),
             allow_private_servers: s.config.allow_private_servers,
-            private_server_price_text: s.config.private_server_price.map(|p| p.to_string()).unwrap_or_else(|| "0".into()),
+            private_server_price_text: s
+                .config
+                .private_server_price
+                .map(|p| p.to_string())
+                .unwrap_or_else(|| "0".into()),
             allow_rewarded_ads: s.config.allow_rewarded_ads,
             thumbnails: s.thumbnails.clone(),
             deleted_thumbnails: Vec::new(),
@@ -380,25 +392,45 @@ pub fn parse_secrets_json(text: &str) -> Vec<SecretRow> {
         .into_iter()
         .filter_map(|(name, val)| {
             let arr = val.as_array()?;
-            let encoded = arr.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let encoded = arr
+                .first()
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let domain = arr
                 .get(1)
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
                 .unwrap_or("*")
                 .to_string();
-            Some(SecretRow { name, encoded_value: encoded, domain, updated: false })
+            Some(SecretRow {
+                name,
+                encoded_value: encoded,
+                domain,
+                updated: false,
+            })
         })
         .collect();
-    rows.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+    rows.sort_by(|a, b| {
+        a.name
+            .to_ascii_lowercase()
+            .cmp(&b.name.to_ascii_lowercase())
+    });
     rows
 }
 
 pub fn encode_secrets_json(rows: &[SecretRow]) -> String {
     let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for r in rows {
-        let dom = if r.domain.trim().is_empty() { "*" } else { r.domain.trim() };
-        map.insert(r.name.clone(), vec![r.encoded_value.clone(), dom.to_string()]);
+        let dom = if r.domain.trim().is_empty() {
+            "*"
+        } else {
+            r.domain.trim()
+        };
+        map.insert(
+            r.name.clone(),
+            vec![r.encoded_value.clone(), dom.to_string()],
+        );
     }
     serde_json::to_string_pretty(&map).unwrap_or_else(|_| "{}".into())
 }
@@ -413,8 +445,16 @@ fn base64_encode(bytes: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 63) as usize] as char);
         out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -504,7 +544,8 @@ impl GameSettingsState {
             }
             SettingsPage::Security => {
                 let local = self.local_draft.http_enabled != self.local_base.http_enabled
-                    || self.local_draft.allow_insert_free_assets != self.local_base.allow_insert_free_assets
+                    || self.local_draft.allow_insert_free_assets
+                        != self.local_base.allow_insert_free_assets
                     || self.secrets_dirty();
                 let cloud = if let (Some(snap), Some(d)) = (&self.snapshot, &self.cloud_draft) {
                     d.studio_access_to_apis_allowed != snap.config.studio_access_to_apis_allowed
@@ -558,7 +599,9 @@ impl GameSettingsState {
                     return Some("Name was moderated by Roblox.".into());
                 }
                 if d.description.chars().count() > DESC_LIMIT {
-                    return Some(format!("Description cannot exceed {DESC_LIMIT} characters."));
+                    return Some(format!(
+                        "Description cannot exceed {DESC_LIMIT} characters."
+                    ));
                 }
                 if self.desc_moderated_err {
                     return Some("Description was moderated by Roblox.".into());
@@ -572,14 +615,23 @@ impl GameSettingsState {
                 if d.is_for_sale {
                     match d.parsed_price() {
                         Some(p) if (25..=1000).contains(&p) => {}
-                        _ => return Some("Paid Access price must be between 25 and 1,000 Robux.".into()),
+                        _ => {
+                            return Some(
+                                "Paid Access price must be between 25 and 1,000 Robux.".into(),
+                            )
+                        }
                     }
                 }
                 if d.allow_private_servers {
                     match d.parsed_private_server_price() {
                         Some(0) => {}
                         Some(p) if p >= 10 => {}
-                        _ => return Some("Private server price must be 0 (Free) or at least 10 Robux.".into()),
+                        _ => {
+                            return Some(
+                                "Private server price must be 0 (Free) or at least 10 Robux."
+                                    .into(),
+                            )
+                        }
                     }
                 }
                 None
@@ -589,7 +641,9 @@ impl GameSettingsState {
     }
 
     fn has_any_error(&self) -> bool {
-        SettingsPage::ALL.iter().any(|&p| self.page_error(p).is_some())
+        SettingsPage::ALL
+            .iter()
+            .any(|&p| self.page_error(p).is_some())
     }
 
     fn build_config_patch(&self) -> ConfigurationPatch {
@@ -610,7 +664,9 @@ impl GameSettingsState {
         if d.playable_devices != b.playable_devices {
             patch.playable_devices = Some(d.playable_devices.clone());
         }
-        if d.playability.is_friends_only() != b.playability.is_friends_only() && d.playability.is_active() {
+        if d.playability.is_friends_only() != b.playability.is_friends_only()
+            && d.playability.is_active()
+        {
             patch.is_friends_only = Some(d.playability.is_friends_only());
         }
         if d.is_for_sale != b.is_for_sale {
@@ -752,11 +808,16 @@ impl Editor {
                 let ib = rbx_dom_weak::InstanceBuilder::new("HttpService").with_name("HttpService");
                 self.game.doc.dom.insert(root, ib)
             });
-            edits.push((hs, rbx_dom_weak::ustr("HttpEnabled"), Variant::Bool(d.http_enabled)));
+            edits.push((
+                hs,
+                rbx_dom_weak::ustr("HttpEnabled"),
+                Variant::Bool(d.http_enabled),
+            ));
         }
         if d.allow_insert_free_assets != b.allow_insert_free_assets {
             let asvc = self.find_service_ref("AssetService").unwrap_or_else(|| {
-                let ib = rbx_dom_weak::InstanceBuilder::new("AssetService").with_name("AssetService");
+                let ib =
+                    rbx_dom_weak::InstanceBuilder::new("AssetService").with_name("AssetService");
                 self.game.doc.dom.insert(root, ib)
             });
             edits.push((
@@ -767,21 +828,41 @@ impl Editor {
         }
         if (d.gravity - b.gravity).abs() > 1e-3 {
             if let Some(ws) = self.find_service_ref("Workspace") {
-                edits.push((ws, rbx_dom_weak::ustr("Gravity"), Variant::Float32(d.gravity)));
+                edits.push((
+                    ws,
+                    rbx_dom_weak::ustr("Gravity"),
+                    Variant::Float32(d.gravity),
+                ));
             }
         }
         if let Some(sp) = self.find_service_ref("StarterPlayer") {
             if (d.walk_speed - b.walk_speed).abs() > 1e-3 {
-                edits.push((sp, rbx_dom_weak::ustr("CharacterWalkSpeed"), Variant::Float32(d.walk_speed)));
+                edits.push((
+                    sp,
+                    rbx_dom_weak::ustr("CharacterWalkSpeed"),
+                    Variant::Float32(d.walk_speed),
+                ));
             }
             if d.use_jump_power != b.use_jump_power {
-                edits.push((sp, rbx_dom_weak::ustr("CharacterUseJumpPower"), Variant::Bool(d.use_jump_power)));
+                edits.push((
+                    sp,
+                    rbx_dom_weak::ustr("CharacterUseJumpPower"),
+                    Variant::Bool(d.use_jump_power),
+                ));
             }
             if (d.jump_power - b.jump_power).abs() > 1e-3 {
-                edits.push((sp, rbx_dom_weak::ustr("CharacterJumpPower"), Variant::Float32(d.jump_power)));
+                edits.push((
+                    sp,
+                    rbx_dom_weak::ustr("CharacterJumpPower"),
+                    Variant::Float32(d.jump_power),
+                ));
             }
             if (d.jump_height - b.jump_height).abs() > 1e-3 {
-                edits.push((sp, rbx_dom_weak::ustr("CharacterJumpHeight"), Variant::Float32(d.jump_height)));
+                edits.push((
+                    sp,
+                    rbx_dom_weak::ustr("CharacterJumpHeight"),
+                    Variant::Float32(d.jump_height),
+                ));
             }
             if (d.max_slope_angle - b.max_slope_angle).abs() > 1e-3 {
                 edits.push((
@@ -791,7 +872,11 @@ impl Editor {
                 ));
             }
             if d.auto_jump != b.auto_jump {
-                edits.push((sp, rbx_dom_weak::ustr("AutoJumpEnabled"), Variant::Bool(d.auto_jump)));
+                edits.push((
+                    sp,
+                    rbx_dom_weak::ustr("AutoJumpEnabled"),
+                    Variant::Bool(d.auto_jump),
+                ));
             }
         }
         if !edits.is_empty() {
@@ -817,7 +902,9 @@ impl Editor {
         self.game_settings.confirm_discard = false;
 
         if let Some(o) = self.game.doc.cloud.clone() {
-            if self.game_settings.loaded_universe != Some(o.universe_id) || self.game_settings.snapshot.is_none() {
+            if self.game_settings.loaded_universe != Some(o.universe_id)
+                || self.game_settings.snapshot.is_none()
+            {
                 self.fetch_game_settings_async(o.universe_id, o.root_place_id);
             }
         }
@@ -843,7 +930,10 @@ impl Editor {
                             .into(),
                     ),
                 };
-                let _ = tx.send(WorkerMsg::Loaded { universe_id, result });
+                let _ = tx.send(WorkerMsg::Loaded {
+                    universe_id,
+                    result,
+                });
                 if let Some(c) = &ctx {
                     c.request_repaint();
                 }
@@ -852,10 +942,18 @@ impl Editor {
         #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             let result = match api() {
-                Some(a) => a.fetch_game_settings(universe_id, root_place_id).map_err(|e| e.0),
-                None => Err("Sign in to your Roblox account to load and edit cloud experience settings.".into()),
+                Some(a) => a
+                    .fetch_game_settings(universe_id, root_place_id)
+                    .map_err(|e| e.0),
+                None => Err(
+                    "Sign in to your Roblox account to load and edit cloud experience settings."
+                        .into(),
+                ),
             };
-            let _ = tx.send(WorkerMsg::Loaded { universe_id, result });
+            let _ = tx.send(WorkerMsg::Loaded {
+                universe_id,
+                result,
+            });
         });
     }
 
@@ -898,7 +996,8 @@ impl Editor {
     /// Handles a picked local image file for Experience Icon or Screenshot.
     pub fn game_settings_picked_image(&mut self, is_icon: bool, path: PathBuf) {
         let Ok(bytes) = std::fs::read(&path) else {
-            self.game_settings.save_status = Some(Err(format!("Could not read {}", path.display())));
+            self.game_settings.save_status =
+                Some(Err(format!("Could not read {}", path.display())));
             return;
         };
         let filename = path
@@ -910,14 +1009,28 @@ impl Editor {
     }
 
     /// Handles picked image bytes (used directly by the browser file picker on `wasm32`).
-    pub fn game_settings_picked_image_bytes(&mut self, is_icon: bool, filename: String, bytes: Vec<u8>) {
+    pub fn game_settings_picked_image_bytes(
+        &mut self,
+        is_icon: bool,
+        filename: String,
+        bytes: Vec<u8>,
+    ) {
         if bytes.len() > MAX_IMAGE_BYTES {
-            self.game_settings.save_status = Some(Err("Image exceeds Roblox's 20 MB upload limit.".into()));
+            self.game_settings.save_status =
+                Some(Err("Image exceeds Roblox's 20 MB upload limit.".into()));
             return;
         }
-        let filename = if filename.is_empty() { "image.png".into() } else { filename };
+        let filename = if filename.is_empty() {
+            "image.png".into()
+        } else {
+            filename
+        };
         let preview = decode_color_image(&bytes);
-        let pending = PendingImage { filename, bytes, preview };
+        let pending = PendingImage {
+            filename,
+            bytes,
+            preview,
+        };
         if is_icon {
             self.game_settings.pending_icon = Some(pending);
             self.game_settings.pending_icon_tex = None;
@@ -930,7 +1043,10 @@ impl Editor {
     fn poll_game_settings(&mut self, ctx: &egui::Context) {
         while let Ok(msg) = self.game_settings.rx.try_recv() {
             match msg {
-                WorkerMsg::Loaded { universe_id, result } => {
+                WorkerMsg::Loaded {
+                    universe_id,
+                    result,
+                } => {
                     if self.game_settings.loaded_universe != Some(universe_id) {
                         continue;
                     }
@@ -966,7 +1082,10 @@ impl Editor {
                     );
                     self.game_settings.remote_textures.insert(asset_id, tex);
                 }
-                WorkerMsg::Saved { universe_id, result } => {
+                WorkerMsg::Saved {
+                    universe_id,
+                    result,
+                } => {
                     self.game_settings.saving = false;
                     match result {
                         Ok(new_snap) => {
@@ -980,14 +1099,17 @@ impl Editor {
                             if let Some(snap) = new_snap {
                                 Self::sync_runtime_experience_security(&snap);
                                 if let Some(origin) = self.game.doc.cloud.as_mut() {
-                                    if origin.universe_id == universe_id && !snap.config.name.is_empty() {
+                                    if origin.universe_id == universe_id
+                                        && !snap.config.name.is_empty()
+                                    {
                                         origin.experience = snap.config.name.clone();
                                     }
                                 }
                                 let icon_id = snap.icon.image_id;
                                 let thumb_ids: Vec<u64> =
                                     snap.thumbnails.iter().filter_map(|t| t.image_id).collect();
-                                self.game_settings.cloud_draft = Some(CloudDraft::from_snapshot(&snap));
+                                self.game_settings.cloud_draft =
+                                    Some(CloudDraft::from_snapshot(&snap));
                                 self.game_settings.snapshot = Some(snap);
                                 if let Some(id) = icon_id {
                                     self.game_settings.remote_textures.remove(&id);
@@ -998,9 +1120,13 @@ impl Editor {
                                     self.request_remote_asset_image(id, "420x420");
                                 }
                             } else if let Some(draft) = self.game_settings.cloud_draft.as_ref() {
-                                Self::sync_runtime_experience_security_from_draft(universe_id, draft);
+                                Self::sync_runtime_experience_security_from_draft(
+                                    universe_id,
+                                    draft,
+                                );
                             }
-                            self.game_settings.save_status = Some(Ok("Experience settings saved.".into()));
+                            self.game_settings.save_status =
+                                Some(Ok("Experience settings saved.".into()));
                             self.info("Saved Experience Settings.");
                         }
                         Err(fail) => {
@@ -1012,7 +1138,10 @@ impl Editor {
                         }
                     }
                 }
-                WorkerMsg::DevProductSaved { universe_id, result } => {
+                WorkerMsg::DevProductSaved {
+                    universe_id,
+                    result,
+                } => {
                     if let Some(dp) = self.game_settings.dev_product_draft.as_mut() {
                         dp.busy = false;
                     }
@@ -1024,7 +1153,8 @@ impl Editor {
                                 }
                             }
                             self.game_settings.dev_product_draft = None;
-                            self.game_settings.save_status = Some(Ok("Developer product saved.".into()));
+                            self.game_settings.save_status =
+                                Some(Ok("Developer product saved.".into()));
                         }
                         Err(e) => {
                             if let Some(dp) = self.game_settings.dev_product_draft.as_mut() {
@@ -1055,7 +1185,8 @@ impl Editor {
                 r.updated = false;
             }
             if let Err(e) = save_local_secrets(&self.game_settings.secrets_draft) {
-                self.game_settings.save_status = Some(Err(format!("Failed to save local secrets: {e}")));
+                self.game_settings.save_status =
+                    Some(Err(format!("Failed to save local secrets: {e}")));
                 return;
             }
             self.game_settings.secrets_base = self.game_settings.secrets_draft.clone();
@@ -1070,8 +1201,10 @@ impl Editor {
             self.game_settings.save_status = Some(Ok("Local settings saved.".into()));
             return;
         };
-        let (Some(snap), Some(draft)) = (self.game_settings.snapshot.clone(), self.game_settings.cloud_draft.clone())
-        else {
+        let (Some(snap), Some(draft)) = (
+            self.game_settings.snapshot.clone(),
+            self.game_settings.cloud_draft.clone(),
+        ) else {
             return;
         };
 
@@ -1081,8 +1214,10 @@ impl Editor {
         } else {
             None
         };
-        let comm_audio = (draft.audio_enabled != snap.communication.audio_enabled).then_some(draft.audio_enabled);
-        let comm_video = (draft.video_enabled != snap.communication.video_enabled).then_some(draft.video_enabled);
+        let comm_audio = (draft.audio_enabled != snap.communication.audio_enabled)
+            .then_some(draft.audio_enabled);
+        let comm_video = (draft.video_enabled != snap.communication.video_enabled)
+            .then_some(draft.video_enabled);
         let comm_chat = (draft.chat_group_api_enabled != snap.communication.chat_group_api_enabled)
             .then_some(draft.chat_group_api_enabled);
         let pending_icon = self
@@ -1145,14 +1280,20 @@ impl Editor {
 
                 if let Some(active) = active_change {
                     if let Err(e) = a.set_universe_active_async(universe_id, active).await {
-                        let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                        let _ = tx.send(WorkerMsg::Saved {
+                            universe_id,
+                            result: Err(fail(e.0)),
+                        });
                         notify(&ctx);
                         return;
                     }
                 }
                 let mut patched_cfg: Option<serde_json::Value> = None;
                 if !patch.is_empty() {
-                    match a.patch_universe_configuration_async(universe_id, &patch).await {
+                    match a
+                        .patch_universe_configuration_async(universe_id, &patch)
+                        .await
+                    {
                         Ok(resp) => patched_cfg = resp,
                         Err(e) => {
                             let _ = tx.send(WorkerMsg::Saved {
@@ -1179,32 +1320,50 @@ impl Editor {
                         )
                         .await
                     {
-                        let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                        let _ = tx.send(WorkerMsg::Saved {
+                            universe_id,
+                            result: Err(fail(e.0)),
+                        });
                         notify(&ctx);
                         return;
                     }
                 }
                 if let Some((fname, bytes)) = pending_icon {
-                    if let Err(e) = a.upload_universe_icon_async(universe_id, &fname, &bytes).await {
-                        let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                    if let Err(e) = a
+                        .upload_universe_icon_async(universe_id, &fname, &bytes)
+                        .await
+                    {
+                        let _ = tx.send(WorkerMsg::Saved {
+                            universe_id,
+                            result: Err(fail(e.0)),
+                        });
                         notify(&ctx);
                         return;
                     }
                 }
                 for tid in deleted_thumbs {
                     if let Err(e) = a.delete_universe_thumbnail_async(universe_id, tid).await {
-                        let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                        let _ = tx.send(WorkerMsg::Saved {
+                            universe_id,
+                            result: Err(fail(e.0)),
+                        });
                         notify(&ctx);
                         return;
                     }
                 }
                 let mut final_order = new_order.clone();
                 for (fname, bytes) in pending_thumbs {
-                    match a.upload_universe_thumbnail_async(universe_id, &fname, &bytes).await {
+                    match a
+                        .upload_universe_thumbnail_async(universe_id, &fname, &bytes)
+                        .await
+                    {
                         Ok(new_id) if new_id != 0 => final_order.push(new_id),
                         Ok(_) => {}
                         Err(e) => {
-                            let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                            let _ = tx.send(WorkerMsg::Saved {
+                                universe_id,
+                                result: Err(fail(e.0)),
+                            });
                             notify(&ctx);
                             return;
                         }
@@ -1212,23 +1371,35 @@ impl Editor {
                 }
                 if final_order != orig_order && !final_order.is_empty() {
                     if let Err(e) = a.set_thumbnail_order_async(universe_id, &final_order).await {
-                        let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                        let _ = tx.send(WorkerMsg::Saved {
+                            universe_id,
+                            result: Err(fail(e.0)),
+                        });
                         notify(&ctx);
                         return;
                     }
                 }
                 for (tid, alt) in alt_changes {
                     if let Err(e) = a.set_thumbnail_alt_text_async(universe_id, tid, &alt).await {
-                        let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                        let _ = tx.send(WorkerMsg::Saved {
+                            universe_id,
+                            result: Err(fail(e.0)),
+                        });
                         notify(&ctx);
                         return;
                     }
                 }
-                let mut refreshed = a.fetch_game_settings_async(universe_id, root_place_id).await.ok();
+                let mut refreshed = a
+                    .fetch_game_settings_async(universe_id, root_place_id)
+                    .await
+                    .ok();
                 if let (Some(snap), Some(resp)) = (refreshed.as_mut(), patched_cfg.as_ref()) {
                     snap.config.apply_patch_response(resp);
                 }
-                let _ = tx.send(WorkerMsg::Saved { universe_id, result: Ok(refreshed) });
+                let _ = tx.send(WorkerMsg::Saved {
+                    universe_id,
+                    result: Ok(refreshed),
+                });
                 notify(&ctx);
             });
         }
@@ -1255,7 +1426,10 @@ impl Editor {
 
             if let Some(active) = active_change {
                 if let Err(e) = a.set_universe_active(universe_id, active) {
-                    let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                    let _ = tx.send(WorkerMsg::Saved {
+                        universe_id,
+                        result: Err(fail(e.0)),
+                    });
                     return;
                 }
             }
@@ -1278,20 +1452,31 @@ impl Editor {
                 }
             }
             if comm_audio.is_some() || comm_video.is_some() || comm_chat.is_some() {
-                if let Err(e) = a.set_communication_settings(universe_id, comm_audio, comm_video, comm_chat) {
-                    let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                if let Err(e) =
+                    a.set_communication_settings(universe_id, comm_audio, comm_video, comm_chat)
+                {
+                    let _ = tx.send(WorkerMsg::Saved {
+                        universe_id,
+                        result: Err(fail(e.0)),
+                    });
                     return;
                 }
             }
             if let Some((fname, bytes)) = pending_icon {
                 if let Err(e) = a.upload_universe_icon(universe_id, &fname, &bytes) {
-                    let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                    let _ = tx.send(WorkerMsg::Saved {
+                        universe_id,
+                        result: Err(fail(e.0)),
+                    });
                     return;
                 }
             }
             for tid in deleted_thumbs {
                 if let Err(e) = a.delete_universe_thumbnail(universe_id, tid) {
-                    let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                    let _ = tx.send(WorkerMsg::Saved {
+                        universe_id,
+                        result: Err(fail(e.0)),
+                    });
                     return;
                 }
             }
@@ -1301,20 +1486,29 @@ impl Editor {
                     Ok(new_id) if new_id != 0 => final_order.push(new_id),
                     Ok(_) => {}
                     Err(e) => {
-                        let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                        let _ = tx.send(WorkerMsg::Saved {
+                            universe_id,
+                            result: Err(fail(e.0)),
+                        });
                         return;
                     }
                 }
             }
             if final_order != orig_order && !final_order.is_empty() {
                 if let Err(e) = a.set_thumbnail_order(universe_id, &final_order) {
-                    let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                    let _ = tx.send(WorkerMsg::Saved {
+                        universe_id,
+                        result: Err(fail(e.0)),
+                    });
                     return;
                 }
             }
             for (tid, alt) in alt_changes {
                 if let Err(e) = a.set_thumbnail_alt_text(universe_id, tid, &alt) {
-                    let _ = tx.send(WorkerMsg::Saved { universe_id, result: Err(fail(e.0)) });
+                    let _ = tx.send(WorkerMsg::Saved {
+                        universe_id,
+                        result: Err(fail(e.0)),
+                    });
                     return;
                 }
             }
@@ -1322,7 +1516,10 @@ impl Editor {
             if let (Some(snap), Some(resp)) = (refreshed.as_mut(), patched_cfg.as_ref()) {
                 snap.config.apply_patch_response(resp);
             }
-            let _ = tx.send(WorkerMsg::Saved { universe_id, result: Ok(refreshed) });
+            let _ = tx.send(WorkerMsg::Saved {
+                universe_id,
+                result: Ok(refreshed),
+            });
         });
     }
 
@@ -1348,7 +1545,9 @@ impl Editor {
             self.game_settings.local_draft = local;
         }
         if let Some(o) = self.game.doc.cloud.clone() {
-            if self.game_settings.loaded_universe != Some(o.universe_id) && !self.game_settings.loading {
+            if self.game_settings.loaded_universe != Some(o.universe_id)
+                && !self.game_settings.loading
+            {
                 self.fetch_game_settings_async(o.universe_id, o.root_place_id);
             }
         }
@@ -1357,13 +1556,21 @@ impl Editor {
         if let Some(p) = &self.game_settings.pending_icon {
             if self.game_settings.pending_icon_tex.is_none() {
                 if let Some(img) = p.preview.clone() {
-                    self.game_settings.pending_icon_tex =
-                        Some(ctx.load_texture("gs_pending_icon", img, egui::TextureOptions::LINEAR));
+                    self.game_settings.pending_icon_tex = Some(ctx.load_texture(
+                        "gs_pending_icon",
+                        img,
+                        egui::TextureOptions::LINEAR,
+                    ));
                 }
             }
         }
         for i in 0..self.game_settings.pending_thumbs.len() {
-            if self.game_settings.pending_thumb_tex.get(i).is_some_and(Option::is_none) {
+            if self
+                .game_settings
+                .pending_thumb_tex
+                .get(i)
+                .is_some_and(Option::is_none)
+            {
                 if let Some(img) = self.game_settings.pending_thumbs[i].preview.clone() {
                     self.game_settings.pending_thumb_tex[i] = Some(ctx.load_texture(
                         format!("gs_pending_thumb_{i}"),
@@ -1392,7 +1599,11 @@ impl Editor {
             ),
         );
         let narrow_screen = safe.width() < 720.0;
-        let pad = if narrow_screen { Vec2::splat(12.0) } else { Vec2::splat(40.0) };
+        let pad = if narrow_screen {
+            Vec2::splat(12.0)
+        } else {
+            Vec2::splat(40.0)
+        };
         let max_size = (safe.size() - pad).max(Vec2::new(260.0, 260.0));
         let def_size = Vec2::new(940.0, 630.0).min(max_size);
         let min_size = Vec2::new(720.0, 460.0).min(max_size);
@@ -1429,10 +1640,8 @@ impl Editor {
                     Pos2::new(full.min.x, full.min.y + body_h),
                     Vec2::new(full.width(), 1.0),
                 );
-                let footer_rect = Rect::from_min_max(
-                    Pos2::new(full.min.x, hsep_rect.max.y),
-                    full.max,
-                );
+                let footer_rect =
+                    Rect::from_min_max(Pos2::new(full.min.x, hsep_rect.max.y), full.max);
 
                 let content_outer = if compact {
                     let tab_h = 74.0_f32.min((body_h * 0.35).max(58.0));
@@ -1464,7 +1673,8 @@ impl Editor {
                     );
                     content
                 } else {
-                    let sidebar_rect = Rect::from_min_size(full.min, Vec2::new(SIDEBAR_WIDTH, body_h));
+                    let sidebar_rect =
+                        Rect::from_min_size(full.min, Vec2::new(SIDEBAR_WIDTH, body_h));
                     let vsep_rect = Rect::from_min_size(
                         Pos2::new(sidebar_rect.max.x, full.min.y),
                         Vec2::new(1.0, body_h),
@@ -1525,15 +1735,32 @@ impl Editor {
                                 .corner_radius(CornerRadius::same(6))
                                 .inner_margin(egui::Margin::symmetric(10, 8))
                                 .show(ui, |ui| {
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                                        dismiss = ui
-                                            .add(egui::Button::new(RichText::new("×").size(14.0).color(theme::error())).frame(false))
-                                            .on_hover_text("Dismiss")
-                                            .clicked();
-                                        ui.vertical(|ui| {
-                                            ui.add(egui::Label::new(RichText::new(err).size(12.0).color(theme::error())).wrap());
-                                        });
-                                    });
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Min),
+                                        |ui| {
+                                            dismiss = ui
+                                                .add(
+                                                    egui::Button::new(
+                                                        RichText::new("×")
+                                                            .size(14.0)
+                                                            .color(theme::error()),
+                                                    )
+                                                    .frame(false),
+                                                )
+                                                .on_hover_text("Dismiss")
+                                                .clicked();
+                                            ui.vertical(|ui| {
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        RichText::new(err)
+                                                            .size(12.0)
+                                                            .color(theme::error()),
+                                                    )
+                                                    .wrap(),
+                                                );
+                                            });
+                                        },
+                                    );
                                 });
                             ui.add_space(8.0);
                             if dismiss {
@@ -1558,7 +1785,8 @@ impl Editor {
                 );
 
                 // ---- Sticky Footer (52px) ----
-                let footer_inner = footer_rect.shrink2(Vec2::new(if compact { 10.0 } else { 18.0 }, 10.0));
+                let footer_inner =
+                    footer_rect.shrink2(Vec2::new(if compact { 10.0 } else { 18.0 }, 10.0));
                 ui.scope_builder(
                     egui::UiBuilder::new()
                         .max_rect(footer_inner)
@@ -1592,12 +1820,16 @@ impl Editor {
             self.open_roblox_destination(VersionType::Saved);
         }
         if pick_icon {
-            let d = rfd::AsyncFileDialog::new().add_filter("Image (PNG/JPG)", &["png", "jpg", "jpeg"]);
-            self.dialogs.start(Purpose::GameSettingsIcon, d, Kind::PickFile);
+            let d =
+                rfd::AsyncFileDialog::new().add_filter("Image (PNG/JPG)", &["png", "jpg", "jpeg"]);
+            self.dialogs
+                .start(Purpose::GameSettingsIcon, d, Kind::PickFile);
         }
         if pick_thumb {
-            let d = rfd::AsyncFileDialog::new().add_filter("Image (PNG/JPG)", &["png", "jpg", "jpeg"]);
-            self.dialogs.start(Purpose::GameSettingsThumbnail, d, Kind::PickFile);
+            let d =
+                rfd::AsyncFileDialog::new().add_filter("Image (PNG/JPG)", &["png", "jpg", "jpeg"]);
+            self.dialogs
+                .start(Purpose::GameSettingsThumbnail, d, Kind::PickFile);
         }
         if let Some(dp) = save_dev_product {
             self.submit_dev_product(dp);
@@ -1608,8 +1840,12 @@ impl Editor {
     }
 
     fn submit_dev_product(&mut self, dp: DevProductDraft) {
-        let Some(o) = self.game.doc.cloud.clone() else { return };
-        let Ok(price) = dp.price_text.trim().parse::<u64>() else { return };
+        let Some(o) = self.game.doc.cloud.clone() else {
+            return;
+        };
+        let Ok(price) = dp.price_text.trim().parse::<u64>() else {
+            return;
+        };
         if let Some(cur) = self.game_settings.dev_product_draft.as_mut() {
             cur.busy = true;
             cur.error = None;
@@ -1653,10 +1889,16 @@ impl Editor {
                         .map(|_| ()),
                 };
                 let out = match res {
-                    Ok(()) => Ok(a.fetch_monetization_summary_async(universe_id).await.dev_products),
+                    Ok(()) => Ok(a
+                        .fetch_monetization_summary_async(universe_id)
+                        .await
+                        .dev_products),
                     Err(e) => Err(e.0),
                 };
-                let _ = tx.send(WorkerMsg::DevProductSaved { universe_id, result: out });
+                let _ = tx.send(WorkerMsg::DevProductSaved {
+                    universe_id,
+                    result: out,
+                });
                 if let Some(c) = &ctx {
                     c.request_repaint();
                 }
@@ -1673,17 +1915,31 @@ impl Editor {
             };
             let res = match dp.product_id {
                 Some(pid) => a
-                    .update_developer_product(universe_id, pid, dp.name.trim(), price, dp.description.trim())
+                    .update_developer_product(
+                        universe_id,
+                        pid,
+                        dp.name.trim(),
+                        price,
+                        dp.description.trim(),
+                    )
                     .map(|_| ()),
                 None => a
-                    .create_developer_product(universe_id, dp.name.trim(), price, dp.description.trim())
+                    .create_developer_product(
+                        universe_id,
+                        dp.name.trim(),
+                        price,
+                        dp.description.trim(),
+                    )
                     .map(|_| ()),
             };
             let out = match res {
                 Ok(()) => Ok(a.fetch_monetization_summary(universe_id).dev_products),
                 Err(e) => Err(e.0),
             };
-            let _ = tx.send(WorkerMsg::DevProductSaved { universe_id, result: out });
+            let _ = tx.send(WorkerMsg::DevProductSaved {
+                universe_id,
+                result: out,
+            });
         });
     }
 
@@ -1716,10 +1972,21 @@ impl Editor {
 
         ui.add_space(4.0);
         egui::Frame::NONE
-            .inner_margin(egui::Margin { left: 14, right: 12, top: 4, bottom: 10 })
+            .inner_margin(egui::Margin {
+                left: 14,
+                right: 12,
+                top: 4,
+                bottom: 10,
+            })
             .show(ui, |ui| {
                 ui.add(
-                    egui::Label::new(RichText::new(title).strong().size(13.0).color(theme::text())).truncate(),
+                    egui::Label::new(
+                        RichText::new(title)
+                            .strong()
+                            .size(13.0)
+                            .color(theme::text()),
+                    )
+                    .truncate(),
                 );
                 ui.add_space(3.0);
                 let pill_bg = if is_cloud {
@@ -1747,7 +2014,8 @@ impl Editor {
             let has_err = self.game_settings.page_error(page).is_some();
             let dirty = self.game_settings.page_dirty(page);
 
-            let (r, resp) = ui.allocate_exact_size(Vec2::new(SIDEBAR_WIDTH, ENTRY_HEIGHT), Sense::click());
+            let (r, resp) =
+                ui.allocate_exact_size(Vec2::new(SIDEBAR_WIDTH, ENTRY_HEIGHT), Sense::click());
             let p = ui.painter();
 
             if selected {
@@ -1765,10 +2033,15 @@ impl Editor {
             } else {
                 theme::text_dim()
             };
-            let icon_r = Rect::from_center_size(Pos2::new(r.min.x + 22.0, r.center().y), Vec2::splat(16.0));
+            let icon_r =
+                Rect::from_center_size(Pos2::new(r.min.x + 22.0, r.center().y), Vec2::splat(16.0));
             rustudio_engine::ti::paint(p, icon_r, page.icon(), icon_col);
 
-            let text_col = if selected { Color32::WHITE } else { theme::text() };
+            let text_col = if selected {
+                Color32::WHITE
+            } else {
+                theme::text()
+            };
             p.text(
                 Pos2::new(r.min.x + 38.0, r.center().y),
                 egui::Align2::LEFT_CENTER,
@@ -1829,7 +2102,15 @@ impl Editor {
                 .show(ui, |ui| {
                     ui.label(RichText::new(badge).size(10.5).color(pill_fg));
                 });
-            ui.add(egui::Label::new(RichText::new(title).strong().size(12.5).color(theme::text())).truncate());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(title)
+                        .strong()
+                        .size(12.5)
+                        .color(theme::text()),
+                )
+                .truncate(),
+            );
         });
         ui.add_space(4.0);
 
@@ -1844,7 +2125,11 @@ impl Editor {
                         let has_err = self.game_settings.page_error(page).is_some();
                         let dirty = self.game_settings.page_dirty(page);
 
-                        let fill = if selected { theme::active_tab() } else { theme::panel_alt() };
+                        let fill = if selected {
+                            theme::active_tab()
+                        } else {
+                            theme::panel_alt()
+                        };
                         let stroke = if selected {
                             Stroke::new(1.0, STUDIO_BLUE)
                         } else {
@@ -1862,22 +2147,30 @@ impl Editor {
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 5.0;
-                                    let (ir, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+                                    let (ir, _) =
+                                        ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
                                     rustudio_engine::ti::paint(
                                         ui.painter(),
                                         ir,
                                         page.icon(),
-                                        if selected { STUDIO_BLUE } else { theme::text_dim() },
+                                        if selected {
+                                            STUDIO_BLUE
+                                        } else {
+                                            theme::text_dim()
+                                        },
                                     );
-                                    ui.label(
-                                        RichText::new(label_txt)
-                                            .size(12.0)
-                                            .strong()
-                                            .color(if selected { Color32::WHITE } else { theme::text() }),
-                                    );
+                                    ui.label(RichText::new(label_txt).size(12.0).strong().color(
+                                        if selected {
+                                            Color32::WHITE
+                                        } else {
+                                            theme::text()
+                                        },
+                                    ));
                                     if has_err || dirty {
-                                        let (dr, _) = ui.allocate_exact_size(Vec2::splat(7.0), Sense::hover());
-                                        let col = if has_err { theme::error() } else { STUDIO_BLUE };
+                                        let (dr, _) = ui
+                                            .allocate_exact_size(Vec2::splat(7.0), Sense::hover());
+                                        let col =
+                                            if has_err { theme::error() } else { STUDIO_BLUE };
                                         ui.painter().circle_filled(dr.center(), 3.2, col);
                                     }
                                 });
@@ -1905,11 +2198,16 @@ impl Editor {
         } else {
             Color32::from_rgb(48, 66, 86)
         };
-        let save_text = if can_save { Color32::WHITE } else { theme::text_dim() };
-        let save_btn = egui::Button::new(RichText::new("Save").strong().size(13.0).color(save_text))
-            .fill(save_fill)
-            .corner_radius(CornerRadius::same(4))
-            .min_size(Vec2::new(btn_w, 30.0));
+        let save_text = if can_save {
+            Color32::WHITE
+        } else {
+            theme::text_dim()
+        };
+        let save_btn =
+            egui::Button::new(RichText::new("Save").strong().size(13.0).color(save_text))
+                .fill(save_fill)
+                .corner_radius(CornerRadius::same(4))
+                .min_size(Vec2::new(btn_w, 30.0));
         if ui.add_enabled(can_save, save_btn).clicked() {
             *trigger_save = true;
         }
@@ -1920,39 +2218,71 @@ impl Editor {
             .stroke(Stroke::new(1.0, theme::divider()))
             .corner_radius(CornerRadius::same(4))
             .min_size(Vec2::new(btn_w, 30.0));
-        if ui.add_enabled(!self.game_settings.saving, cancel_btn).clicked() {
+        if ui
+            .add_enabled(!self.game_settings.saving, cancel_btn)
+            .clicked()
+        {
             *want_close = true;
         }
 
         ui.add_space(8.0);
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             if let Some(o) = &self.game.doc.cloud {
-                let txt = if narrow { "Creator Hub ↗" } else { "Manage on Creator Hub ↗" };
+                let txt = if narrow {
+                    "Creator Hub ↗"
+                } else {
+                    "Manage on Creator Hub ↗"
+                };
                 let link = ui
-                    .add(egui::Button::new(RichText::new(txt).size(12.0).color(STUDIO_BLUE)).frame(false))
+                    .add(
+                        egui::Button::new(RichText::new(txt).size(12.0).color(STUDIO_BLUE))
+                            .frame(false),
+                    )
                     .on_hover_text(creator_hub::configure(o.universe_id));
                 if link.clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(creator_hub::configure(o.universe_id)));
+                    ui.ctx()
+                        .open_url(egui::OpenUrl::new_tab(creator_hub::configure(
+                            o.universe_id,
+                        )));
                 }
                 ui.add_space(6.0);
             }
 
             if self.game_settings.saving {
                 ui.spinner();
-                ui.add(egui::Label::new(RichText::new("Saving…").size(12.0).color(theme::text_dim())).truncate());
+                ui.add(
+                    egui::Label::new(RichText::new("Saving…").size(12.0).color(theme::text_dim()))
+                        .truncate(),
+                );
             } else if let Some(status) = &self.game_settings.save_status {
                 match status {
                     Ok(msg) => {
-                        ui.add(egui::Label::new(RichText::new(msg).size(12.0).color(STUDIO_GREEN)).truncate());
+                        ui.add(
+                            egui::Label::new(RichText::new(msg).size(12.0).color(STUDIO_GREEN))
+                                .truncate(),
+                        );
                     }
                     Err(err) => {
-                        ui.add(egui::Label::new(RichText::new("Save failed").size(12.0).color(theme::error())).truncate())
-                            .on_hover_text(err);
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new("Save failed")
+                                    .size(12.0)
+                                    .color(theme::error()),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(err);
                     }
                 }
             } else if self.game_settings.is_dirty() {
-                let txt = if narrow { "● Unsaved" } else { "● Unsaved changes" };
-                ui.add(egui::Label::new(RichText::new(txt).size(12.0).color(theme::warn())).truncate());
+                let txt = if narrow {
+                    "● Unsaved"
+                } else {
+                    "● Unsaved changes"
+                };
+                ui.add(
+                    egui::Label::new(RichText::new(txt).size(12.0).color(theme::warn())).truncate(),
+                );
             }
         });
     }
@@ -1976,7 +2306,12 @@ impl Editor {
 
         // Page header
         ui.horizontal(|ui| {
-            ui.label(RichText::new(page.label()).size(20.0).strong().color(Color32::WHITE));
+            ui.label(
+                RichText::new(page.label())
+                    .size(20.0)
+                    .strong()
+                    .color(Color32::WHITE),
+            );
             if self.game.doc.cloud.is_some()
                 && !matches!(page, SettingsPage::World | SettingsPage::AdditionalSettings)
             {
@@ -2001,7 +2336,13 @@ impl Editor {
 
         match page {
             SettingsPage::BasicInfo => {
-                self.draw_basic_info_page(ui, trigger_retry, trigger_publish_save, pick_icon, pick_thumb);
+                self.draw_basic_info_page(
+                    ui,
+                    trigger_retry,
+                    trigger_publish_save,
+                    pick_icon,
+                    pick_thumb,
+                );
             }
             SettingsPage::Permissions => {
                 self.draw_permissions_page(ui, trigger_retry, trigger_publish_save);
@@ -2013,7 +2354,12 @@ impl Editor {
                 self.draw_security_page(ui, trigger_retry, trigger_publish_save);
             }
             SettingsPage::Monetization => {
-                self.draw_monetization_page(ui, trigger_retry, trigger_publish_save, save_dev_product);
+                self.draw_monetization_page(
+                    ui,
+                    trigger_retry,
+                    trigger_publish_save,
+                    save_dev_product,
+                );
             }
             SettingsPage::World => {
                 self.draw_world_page(ui);
@@ -2026,7 +2372,12 @@ impl Editor {
 
     // ------------------------------------------------------------------ Shared UI helpers
 
-    fn draw_unpublished_banner(&self, ui: &mut egui::Ui, trigger_publish_save: &mut bool, local_note: Option<&str>) {
+    fn draw_unpublished_banner(
+        &self,
+        ui: &mut egui::Ui,
+        trigger_publish_save: &mut bool,
+        local_note: Option<&str>,
+    ) {
         egui::Frame::NONE
             .fill(theme::panel_dark())
             .stroke(Stroke::new(1.0, Color32::from_rgb(56, 86, 128)))
@@ -2055,7 +2406,12 @@ impl Editor {
             });
     }
 
-    fn draw_cloud_gate(&self, ui: &mut egui::Ui, trigger_retry: &mut bool, trigger_publish_save: &mut bool) -> bool {
+    fn draw_cloud_gate(
+        &self,
+        ui: &mut egui::Ui,
+        trigger_retry: &mut bool,
+        trigger_publish_save: &mut bool,
+    ) -> bool {
         if self.game.doc.cloud.is_none() {
             self.draw_unpublished_banner(
                 ui,
@@ -2069,7 +2425,10 @@ impl Editor {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.add_space(6.0);
-                ui.label(RichText::new("Loading experience settings from Roblox…").color(theme::text_dim()));
+                ui.label(
+                    RichText::new("Loading experience settings from Roblox…")
+                        .color(theme::text_dim()),
+                );
             });
             return false;
         }
@@ -2081,7 +2440,11 @@ impl Editor {
                     .corner_radius(CornerRadius::same(5))
                     .inner_margin(egui::Margin::same(14))
                     .show(ui, |ui| {
-                        ui.label(RichText::new("Failed to load experience settings").strong().color(theme::error()));
+                        ui.label(
+                            RichText::new("Failed to load experience settings")
+                                .strong()
+                                .color(theme::error()),
+                        );
                         ui.add_space(4.0);
                         ui.label(RichText::new(err).size(12.0).color(theme::text()));
                         ui.add_space(8.0);
@@ -2176,14 +2539,34 @@ impl Editor {
                     self.game_settings.name_moderated_err = false;
                 }
                 ui.horizontal(|ui| {
-                    let count_col = if len == 0 || len > NAME_LIMIT { theme::error() } else { theme::text_dim() };
-                    ui.label(RichText::new(format!("{len}/{NAME_LIMIT}")).size(11.0).color(count_col));
+                    let count_col = if len == 0 || len > NAME_LIMIT {
+                        theme::error()
+                    } else {
+                        theme::text_dim()
+                    };
+                    ui.label(
+                        RichText::new(format!("{len}/{NAME_LIMIT}"))
+                            .size(11.0)
+                            .color(count_col),
+                    );
                     if len == 0 {
-                        ui.label(RichText::new("Name cannot be empty.").size(11.0).color(theme::error()));
+                        ui.label(
+                            RichText::new("Name cannot be empty.")
+                                .size(11.0)
+                                .color(theme::error()),
+                        );
                     } else if len > NAME_LIMIT {
-                        ui.label(RichText::new("Name is too long.").size(11.0).color(theme::error()));
+                        ui.label(
+                            RichText::new("Name is too long.")
+                                .size(11.0)
+                                .color(theme::error()),
+                        );
                     } else if name_mod {
-                        ui.label(RichText::new("Name was moderated by Roblox.").size(11.0).color(theme::error()));
+                        ui.label(
+                            RichText::new("Name was moderated by Roblox.")
+                                .size(11.0)
+                                .color(theme::error()),
+                        );
                     }
                 });
             });
@@ -2203,10 +2586,22 @@ impl Editor {
                     self.game_settings.desc_moderated_err = false;
                 }
                 ui.horizontal(|ui| {
-                    let count_col = if len > DESC_LIMIT { theme::error() } else { theme::text_dim() };
-                    ui.label(RichText::new(format!("{len}/{DESC_LIMIT}")).size(11.0).color(count_col));
+                    let count_col = if len > DESC_LIMIT {
+                        theme::error()
+                    } else {
+                        theme::text_dim()
+                    };
+                    ui.label(
+                        RichText::new(format!("{len}/{DESC_LIMIT}"))
+                            .size(11.0)
+                            .color(count_col),
+                    );
                     if len > DESC_LIMIT {
-                        ui.label(RichText::new("Description is too long.").size(11.0).color(theme::error()));
+                        ui.label(
+                            RichText::new("Description is too long.")
+                                .size(11.0)
+                                .color(theme::error()),
+                        );
                     } else if desc_mod {
                         ui.label(
                             RichText::new("Description was moderated by Roblox.")
@@ -2231,8 +2626,14 @@ impl Editor {
                             if let Some(t) = tex {
                                 ui.image(egui::load::SizedTexture::new(t.id(), Vec2::splat(96.0)));
                             } else {
-                                let (r, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
-                                rustudio_engine::ti::paint(ui.painter(), r.shrink(30.0), "photo", theme::text_dim());
+                                let (r, _) =
+                                    ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
+                                rustudio_engine::ti::paint(
+                                    ui.painter(),
+                                    r.shrink(30.0),
+                                    "photo",
+                                    theme::text_dim(),
+                                );
                             }
                         });
                     ui.add_space(10.0);
@@ -2254,9 +2655,17 @@ impl Editor {
                             } else {
                                 ("Pending review", theme::warn())
                             };
-                            ui.label(RichText::new(format!("Asset {img_id} · {}", st.0)).size(11.5).color(st.1));
+                            ui.label(
+                                RichText::new(format!("Asset {img_id} · {}", st.0))
+                                    .size(11.5)
+                                    .color(st.1),
+                            );
                         } else {
-                            ui.label(RichText::new("Using default placeholder icon.").size(11.5).color(theme::text_dim()));
+                            ui.label(
+                                RichText::new("Using default placeholder icon.")
+                                    .size(11.5)
+                                    .color(theme::text_dim()),
+                            );
                         }
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
@@ -2282,109 +2691,170 @@ impl Editor {
 
             // Screenshots & Videos
             let total_thumbs = d.thumbnails.len() + pending_thumb_names.len();
-            setting_row(ui, &format!("Screenshots ({total_thumbs}/{MAX_THUMBNAILS})"), |ui| {
-                ui.label(
+            setting_row(
+                ui,
+                &format!("Screenshots ({total_thumbs}/{MAX_THUMBNAILS})"),
+                |ui| {
+                    ui.label(
                     RichText::new("1920×1080 PNG or JPEG (16:9). Reorder, edit alt text, or remove existing thumbnails.")
                         .size(11.5)
                         .color(theme::text_dim()),
                 );
-                ui.add_space(6.0);
+                    ui.add_space(6.0);
 
-                let mut move_swap: Option<(usize, usize)> = None;
-                let mut delete_idx: Option<usize> = None;
-                let n = d.thumbnails.len();
-                for (i, t) in d.thumbnails.iter_mut().enumerate() {
-                    egui::Frame::NONE
-                        .fill(theme::panel_dark())
-                        .stroke(Stroke::new(1.0, theme::divider()))
-                        .corner_radius(CornerRadius::same(5))
-                        .inner_margin(egui::Margin::same(8))
-                        .show(ui, |ui| {
-                            ui.set_width(420.0);
-                            ui.horizontal(|ui| {
-                                let preview_size = Vec2::new(112.0, 63.0);
-                                if let Some(tex) = t.image_id.and_then(|id| remote_textures.get(&id)) {
-                                    ui.image(egui::load::SizedTexture::new(tex.id(), preview_size));
-                                } else {
-                                    let (r, _) = ui.allocate_exact_size(preview_size, Sense::hover());
-                                    ui.painter().rect_filled(r, 3.0, theme::panel());
-                                    rustudio_engine::ti::paint(ui.painter(), r.shrink(18.0), "photo", theme::text_dim());
-                                }
-                                ui.add_space(6.0);
-                                ui.vertical(|ui| {
-                                    ui.horizontal(|ui| {
-                                        let kind = if t.asset_type.is_empty() { "Image" } else { &t.asset_type };
-                                        ui.label(RichText::new(format!("#{} · {kind} ({})", i + 1, t.id)).size(11.5).strong());
-                                        let badge = if t.approved { ("Approved", STUDIO_GREEN) } else { ("Pending", theme::warn()) };
-                                        ui.label(RichText::new(badge.0).size(10.5).color(badge.1));
-                                    });
-                                    ui.add(
-                                        egui::TextEdit::singleline(&mut t.alt_text)
-                                            .desired_width(275.0)
-                                            .hint_text("Alt text (accessibility description)"),
-                                    );
-                                    ui.horizontal(|ui| {
-                                        if ui.add_enabled(i > 0, egui::Button::new("↑ Up").small()).clicked() {
-                                            move_swap = Some((i, i - 1));
-                                        }
-                                        if ui.add_enabled(i + 1 < n, egui::Button::new("↓ Down").small()).clicked() {
-                                            move_swap = Some((i, i + 1));
-                                        }
-                                        if ui
-                                            .add(egui::Button::new(RichText::new("Remove").color(theme::error())).small())
-                                            .clicked()
-                                        {
-                                            delete_idx = Some(i);
-                                        }
-                                    });
-                                });
-                            });
-                        });
-                    ui.add_space(4.0);
-                }
-                if let Some((a, b)) = move_swap {
-                    d.thumbnails.swap(a, b);
-                }
-                if let Some(i) = delete_idx {
-                    let removed = d.thumbnails.remove(i);
-                    d.deleted_thumbnails.push(removed.id);
-                }
-
-                for (pi, fname) in pending_thumb_names.iter().enumerate() {
-                    egui::Frame::NONE
-                        .fill(Color32::from_rgba_unmultiplied(0, 162, 255, 18))
-                        .stroke(Stroke::new(1.0, STUDIO_BLUE))
-                        .corner_radius(CornerRadius::same(5))
-                        .inner_margin(egui::Margin::same(8))
-                        .show(ui, |ui| {
-                            ui.set_width(420.0);
-                            ui.horizontal(|ui| {
-                                if let Some(Some(tex)) = pending_thumb_tex.get(pi) {
-                                    ui.image(egui::load::SizedTexture::new(tex.id(), Vec2::new(80.0, 45.0)));
-                                }
-                                ui.label(RichText::new(format!("New upload: {fname}")).size(12.0).color(STUDIO_BLUE));
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button("Cancel").clicked() {
-                                        remove_pending_thumb = Some(pi);
+                    let mut move_swap: Option<(usize, usize)> = None;
+                    let mut delete_idx: Option<usize> = None;
+                    let n = d.thumbnails.len();
+                    for (i, t) in d.thumbnails.iter_mut().enumerate() {
+                        egui::Frame::NONE
+                            .fill(theme::panel_dark())
+                            .stroke(Stroke::new(1.0, theme::divider()))
+                            .corner_radius(CornerRadius::same(5))
+                            .inner_margin(egui::Margin::same(8))
+                            .show(ui, |ui| {
+                                ui.set_width(420.0);
+                                ui.horizontal(|ui| {
+                                    let preview_size = Vec2::new(112.0, 63.0);
+                                    if let Some(tex) =
+                                        t.image_id.and_then(|id| remote_textures.get(&id))
+                                    {
+                                        ui.image(egui::load::SizedTexture::new(
+                                            tex.id(),
+                                            preview_size,
+                                        ));
+                                    } else {
+                                        let (r, _) =
+                                            ui.allocate_exact_size(preview_size, Sense::hover());
+                                        ui.painter().rect_filled(r, 3.0, theme::panel());
+                                        rustudio_engine::ti::paint(
+                                            ui.painter(),
+                                            r.shrink(18.0),
+                                            "photo",
+                                            theme::text_dim(),
+                                        );
                                     }
+                                    ui.add_space(6.0);
+                                    ui.vertical(|ui| {
+                                        ui.horizontal(|ui| {
+                                            let kind = if t.asset_type.is_empty() {
+                                                "Image"
+                                            } else {
+                                                &t.asset_type
+                                            };
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "#{} · {kind} ({})",
+                                                    i + 1,
+                                                    t.id
+                                                ))
+                                                .size(11.5)
+                                                .strong(),
+                                            );
+                                            let badge = if t.approved {
+                                                ("Approved", STUDIO_GREEN)
+                                            } else {
+                                                ("Pending", theme::warn())
+                                            };
+                                            ui.label(
+                                                RichText::new(badge.0).size(10.5).color(badge.1),
+                                            );
+                                        });
+                                        ui.add(
+                                            egui::TextEdit::singleline(&mut t.alt_text)
+                                                .desired_width(275.0)
+                                                .hint_text("Alt text (accessibility description)"),
+                                        );
+                                        ui.horizontal(|ui| {
+                                            if ui
+                                                .add_enabled(
+                                                    i > 0,
+                                                    egui::Button::new("↑ Up").small(),
+                                                )
+                                                .clicked()
+                                            {
+                                                move_swap = Some((i, i - 1));
+                                            }
+                                            if ui
+                                                .add_enabled(
+                                                    i + 1 < n,
+                                                    egui::Button::new("↓ Down").small(),
+                                                )
+                                                .clicked()
+                                            {
+                                                move_swap = Some((i, i + 1));
+                                            }
+                                            if ui
+                                                .add(
+                                                    egui::Button::new(
+                                                        RichText::new("Remove")
+                                                            .color(theme::error()),
+                                                    )
+                                                    .small(),
+                                                )
+                                                .clicked()
+                                            {
+                                                delete_idx = Some(i);
+                                            }
+                                        });
+                                    });
                                 });
                             });
-                        });
-                    ui.add_space(4.0);
-                }
+                        ui.add_space(4.0);
+                    }
+                    if let Some((a, b)) = move_swap {
+                        d.thumbnails.swap(a, b);
+                    }
+                    if let Some(i) = delete_idx {
+                        let removed = d.thumbnails.remove(i);
+                        d.deleted_thumbnails.push(removed.id);
+                    }
 
-                if ui
-                    .add_enabled(
-                        total_thumbs < MAX_THUMBNAILS,
-                        egui::Button::new("+ Add Screenshot…")
-                            .fill(theme::panel_alt())
-                            .corner_radius(CornerRadius::same(4)),
-                    )
-                    .clicked()
-                {
-                    *pick_thumb = true;
-                }
-            });
+                    for (pi, fname) in pending_thumb_names.iter().enumerate() {
+                        egui::Frame::NONE
+                            .fill(Color32::from_rgba_unmultiplied(0, 162, 255, 18))
+                            .stroke(Stroke::new(1.0, STUDIO_BLUE))
+                            .corner_radius(CornerRadius::same(5))
+                            .inner_margin(egui::Margin::same(8))
+                            .show(ui, |ui| {
+                                ui.set_width(420.0);
+                                ui.horizontal(|ui| {
+                                    if let Some(Some(tex)) = pending_thumb_tex.get(pi) {
+                                        ui.image(egui::load::SizedTexture::new(
+                                            tex.id(),
+                                            Vec2::new(80.0, 45.0),
+                                        ));
+                                    }
+                                    ui.label(
+                                        RichText::new(format!("New upload: {fname}"))
+                                            .size(12.0)
+                                            .color(STUDIO_BLUE),
+                                    );
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui.button("Cancel").clicked() {
+                                                remove_pending_thumb = Some(pi);
+                                            }
+                                        },
+                                    );
+                                });
+                            });
+                        ui.add_space(4.0);
+                    }
+
+                    if ui
+                        .add_enabled(
+                            total_thumbs < MAX_THUMBNAILS,
+                            egui::Button::new("+ Add Screenshot…")
+                                .fill(theme::panel_alt())
+                                .corner_radius(CornerRadius::same(4)),
+                        )
+                        .clicked()
+                    {
+                        *pick_thumb = true;
+                    }
+                },
+            );
 
             ui.add_space(14.0);
 
@@ -2398,20 +2868,35 @@ impl Editor {
                     .show(ui, |ui| {
                         ui.set_width(420.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("Experience Genre:").size(12.0).color(theme::text_dim()));
+                            ui.label(
+                                RichText::new("Experience Genre:")
+                                    .size(12.0)
+                                    .color(theme::text_dim()),
+                            );
                             let raw_genre = snap
                                 .experience_genre
                                 .as_deref()
-                                .filter(|s| !matches!(s.trim().to_ascii_lowercase().as_str(), "" | "na" | "n/a" | "none" | "unknown"))
+                                .filter(|s| {
+                                    !matches!(
+                                        s.trim().to_ascii_lowercase().as_str(),
+                                        "" | "na" | "n/a" | "none" | "unknown"
+                                    )
+                                })
                                 .map(format_genre_slug);
                             match raw_genre.filter(|s| !s.is_empty()) {
                                 Some(label) => ui.label(RichText::new(label).size(12.0).strong()),
-                                None => ui.label(RichText::new("Not set").size(12.0).color(theme::text_dim())),
+                                None => ui.label(
+                                    RichText::new("Not set").size(12.0).color(theme::text_dim()),
+                                ),
                             };
                         });
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("Legacy Genre:").size(12.0).color(theme::text_dim()));
+                            ui.label(
+                                RichText::new("Legacy Genre:")
+                                    .size(12.0)
+                                    .color(theme::text_dim()),
+                            );
                             egui::ComboBox::from_id_salt("gs_legacy_genre")
                                 .selected_text(&d.genre)
                                 .width(160.0)
@@ -2423,7 +2908,11 @@ impl Editor {
                         });
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("Content Maturity:").size(12.0).color(theme::text_dim()));
+                            ui.label(
+                                RichText::new("Content Maturity:")
+                                    .size(12.0)
+                                    .color(theme::text_dim()),
+                            );
                             let maturity = snap
                                 .guidelines
                                 .as_ref()
@@ -2434,7 +2923,12 @@ impl Editor {
                                         g.content_maturity.clone()
                                     }
                                 })
-                                .filter(|s| !matches!(s.trim().to_ascii_lowercase().as_str(), "" | "unknown" | "unrated" | "na"))
+                                .filter(|s| {
+                                    !matches!(
+                                        s.trim().to_ascii_lowercase().as_str(),
+                                        "" | "unknown" | "unrated" | "na"
+                                    )
+                                })
                                 .unwrap_or_else(|| "Unrated".into());
                             let col = if maturity.eq_ignore_ascii_case("unrated") {
                                 theme::warn()
@@ -2460,9 +2954,11 @@ impl Editor {
             // Playable Devices
             setting_row(ui, "Playable Devices", |ui| {
                 ui.label(
-                    RichText::new("Select the devices that players can use to join this experience.")
-                        .size(11.5)
-                        .color(theme::text_dim()),
+                    RichText::new(
+                        "Select the devices that players can use to join this experience.",
+                    )
+                    .size(11.5)
+                    .color(theme::text_dim()),
                 );
                 ui.add_space(4.0);
                 for &dev in PLAYABLE_DEVICES.iter() {
@@ -2516,44 +3012,63 @@ impl Editor {
                     .inner_margin(egui::Margin::same(12))
                     .show(ui, |ui| {
                         ui.set_width(420.0);
-                        egui::Grid::new("gs_place_details").num_columns(2).spacing([16.0, 5.0]).show(ui, |ui| {
-                            let mut kv = |k: &str, v: String| {
-                                ui.label(RichText::new(k).size(12.0).color(theme::text_dim()));
-                                ui.label(RichText::new(v).size(12.0));
-                                ui.end_row();
-                            };
-                            kv("Place", format!("{} ({})", origin.name, origin.place_id));
-                            kv("Universe ID", origin.universe_id.to_string());
-                            kv(
-                                "Creator",
-                                format!("{} ({} {})", origin.creator_label(), origin.creator_type.as_str(), origin.creator_id),
-                            );
-                            kv(
-                                "Start Place",
-                                if origin.root_place_id == origin.place_id {
-                                    "This place".into()
-                                } else {
-                                    origin.root_place_id.to_string()
-                                },
-                            );
-                            kv(
-                                "Version",
-                                format!(
-                                    "{}{}",
-                                    origin.version,
-                                    if self.game.doc.dirty() { " (unsaved local edits)" } else { "" }
-                                ),
-                            );
-                            kv("Published", if snap.has_published_version { "Yes".into() } else { "Not yet".into() });
-                            kv(
-                                "Team Create",
-                                match snap.team_create.enabled {
-                                    Some(true) => "Enabled".into(),
-                                    Some(false) => "Disabled".into(),
-                                    None => "Unknown".into(),
-                                },
-                            );
-                        });
+                        egui::Grid::new("gs_place_details")
+                            .num_columns(2)
+                            .spacing([16.0, 5.0])
+                            .show(ui, |ui| {
+                                let mut kv = |k: &str, v: String| {
+                                    ui.label(RichText::new(k).size(12.0).color(theme::text_dim()));
+                                    ui.label(RichText::new(v).size(12.0));
+                                    ui.end_row();
+                                };
+                                kv("Place", format!("{} ({})", origin.name, origin.place_id));
+                                kv("Universe ID", origin.universe_id.to_string());
+                                kv(
+                                    "Creator",
+                                    format!(
+                                        "{} ({} {})",
+                                        origin.creator_label(),
+                                        origin.creator_type.as_str(),
+                                        origin.creator_id
+                                    ),
+                                );
+                                kv(
+                                    "Start Place",
+                                    if origin.root_place_id == origin.place_id {
+                                        "This place".into()
+                                    } else {
+                                        origin.root_place_id.to_string()
+                                    },
+                                );
+                                kv(
+                                    "Version",
+                                    format!(
+                                        "{}{}",
+                                        origin.version,
+                                        if self.game.doc.dirty() {
+                                            " (unsaved local edits)"
+                                        } else {
+                                            ""
+                                        }
+                                    ),
+                                );
+                                kv(
+                                    "Published",
+                                    if snap.has_published_version {
+                                        "Yes".into()
+                                    } else {
+                                        "Not yet".into()
+                                    },
+                                );
+                                kv(
+                                    "Team Create",
+                                    match snap.team_create.enabled {
+                                        Some(true) => "Enabled".into(),
+                                        Some(false) => "Disabled".into(),
+                                        None => "Unknown".into(),
+                                    },
+                                );
+                            });
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(snap.team_create.describe())
@@ -2598,13 +3113,29 @@ impl Editor {
         if let Some(d) = self.game_settings.cloud_draft.as_mut() {
             setting_row(ui, "Playability", |ui| {
                 let choices = [
-                    (Playability::Public, "Public", "Anyone on Roblox can discover and play this experience."),
-                    (Playability::Friends, "Friends", "Only your connections can join and play this experience."),
-                    (Playability::Private, "Private", "Only you and team members with edit access can play."),
+                    (
+                        Playability::Public,
+                        "Public",
+                        "Anyone on Roblox can discover and play this experience.",
+                    ),
+                    (
+                        Playability::Friends,
+                        "Friends",
+                        "Only your connections can join and play this experience.",
+                    ),
+                    (
+                        Playability::Private,
+                        "Private",
+                        "Only you and team members with edit access can play.",
+                    ),
                 ];
                 for (val, title, desc) in choices {
                     let active = d.playability == val;
-                    let stroke = if active { STUDIO_BLUE } else { theme::divider() };
+                    let stroke = if active {
+                        STUDIO_BLUE
+                    } else {
+                        theme::divider()
+                    };
                     let fill = if active {
                         Color32::from_rgba_unmultiplied(0, 162, 255, 20)
                     } else {
@@ -2624,7 +3155,9 @@ impl Editor {
                                 }
                                 ui.vertical(|ui| {
                                     ui.label(RichText::new(title).strong().size(13.0));
-                                    ui.label(RichText::new(desc).size(11.5).color(theme::text_dim()));
+                                    ui.label(
+                                        RichText::new(desc).size(11.5).color(theme::text_dim()),
+                                    );
                                 });
                             });
                         })
@@ -2758,7 +3291,8 @@ impl Editor {
                     "Allow eligible players to communicate with spatial voice inside this experience.",
                 );
                 if link_button(ui, "Learn more about Voice Chat ↗") {
-                    open_url = Some("https://developer.roblox.com/articles/chat-with-avatars-audio");
+                    open_url =
+                        Some("https://developer.roblox.com/articles/chat-with-avatars-audio");
                 }
             });
 
@@ -2771,7 +3305,8 @@ impl Editor {
                     "Allow eligible players to animate their avatar's face using their device camera.",
                 );
                 if link_button(ui, "Learn more about Avatar Video ↗") {
-                    open_url = Some("https://developer.roblox.com/articles/chat-with-avatars-video");
+                    open_url =
+                        Some("https://developer.roblox.com/articles/chat-with-avatars-video");
                 }
             });
 
@@ -2789,13 +3324,21 @@ impl Editor {
             ui.separator();
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Communication features must comply with:").size(11.5).color(theme::text_dim()));
+                ui.label(
+                    RichText::new("Communication features must comply with:")
+                        .size(11.5)
+                        .color(theme::text_dim()),
+                );
                 if link_button(ui, "Terms of Use ↗") {
-                    open_url = Some("https://help.roblox.com/hc/articles/115004647846-Roblox-Terms-of-Use");
+                    open_url = Some(
+                        "https://help.roblox.com/hc/articles/115004647846-Roblox-Terms-of-Use",
+                    );
                 }
                 ui.label(RichText::new("·").color(theme::text_dim()));
                 if link_button(ui, "Community Standards ↗") {
-                    open_url = Some("https://help.roblox.com/hc/articles/203313410-Roblox-Community-Standards");
+                    open_url = Some(
+                        "https://help.roblox.com/hc/articles/203313410-Roblox-Community-Standards",
+                    );
                 }
             });
         }
@@ -2830,7 +3373,11 @@ impl Editor {
         }
 
         // ---- Local DataModel Security Settings (always available, even offline) ----
-        section_heading(ui, "Place Settings", "Saved directly in this place file (.rbxl / .rbxlx)");
+        section_heading(
+            ui,
+            "Place Settings",
+            "Saved directly in this place file (.rbxl / .rbxlx)",
+        );
         ui.add_space(8.0);
 
         setting_row(ui, "Allow HTTP Requests", |ui| {
@@ -2864,7 +3411,11 @@ impl Editor {
         ui.add_space(12.0);
 
         // ---- Cloud Experience Security Settings ----
-        section_heading(ui, "Cloud Experience Permissions", "Synced to develop.roblox.com/v2/universes/{id}/configuration");
+        section_heading(
+            ui,
+            "Cloud Experience Permissions",
+            "Synced to develop.roblox.com/v2/universes/{id}/configuration",
+        );
         ui.add_space(8.0);
 
         if self.draw_cloud_gate(ui, trigger_retry, trigger_publish_save) {
@@ -2907,7 +3458,10 @@ impl Editor {
                 ui.add_space(12.0);
 
                 setting_row(ui, "Allow Mesh / Image APIs", |ui| {
-                    let can_edit = matches!(amp, MeshTextureAmpStatus::Granted | MeshTextureAmpStatus::Unknown);
+                    let can_edit = matches!(
+                        amp,
+                        MeshTextureAmpStatus::Granted | MeshTextureAmpStatus::Unknown
+                    );
                     ui.add_enabled_ui(can_edit, |ui| {
                         toggle_row(
                             ui,
@@ -2924,7 +3478,8 @@ impl Editor {
                                         .color(theme::warn()),
                                 );
                                 if link_button(ui, "Verify your age ↗") {
-                                    open_url = Some("https://www.roblox.com/my/account#!/info".into());
+                                    open_url =
+                                        Some("https://www.roblox.com/my/account#!/info".into());
                                 }
                             });
                         }
@@ -2977,9 +3532,11 @@ impl Editor {
                 ui.set_width(ui.available_width());
                 if self.game_settings.secrets_draft.is_empty() {
                     ui.label(
-                        RichText::new("No local secrets configured. Click \"+ Add Secret\" to create one.")
-                            .size(12.0)
-                            .color(theme::text_dim()),
+                        RichText::new(
+                            "No local secrets configured. Click \"+ Add Secret\" to create one.",
+                        )
+                        .size(12.0)
+                        .color(theme::text_dim()),
                     );
                 } else {
                     egui::Grid::new("gs_secrets_table")
@@ -2996,7 +3553,11 @@ impl Editor {
                             for (i, row) in self.game_settings.secrets_draft.iter().enumerate() {
                                 ui.label(RichText::new(&row.name).monospace().size(12.0));
                                 let masked = if row.updated { "<updated>" } else { "<hidden>" };
-                                let mask_col = if row.updated { STUDIO_BLUE } else { theme::text_dim() };
+                                let mask_col = if row.updated {
+                                    STUDIO_BLUE
+                                } else {
+                                    theme::text_dim()
+                                };
                                 ui.label(RichText::new(masked).size(12.0).color(mask_col));
                                 ui.label(RichText::new(&row.domain).monospace().size(12.0));
                                 ui.horizontal(|ui| {
@@ -3004,7 +3565,12 @@ impl Editor {
                                         edit_row = Some(i);
                                     }
                                     if ui
-                                        .add(egui::Button::new(RichText::new("Delete").color(theme::error())).small())
+                                        .add(
+                                            egui::Button::new(
+                                                RichText::new("Delete").color(theme::error()),
+                                            )
+                                            .small(),
+                                        )
                                         .clicked()
                                     {
                                         delete_row = Some(i);
@@ -3070,12 +3636,20 @@ impl Editor {
                 cancel = true;
             }
             ui.add_space(8.0);
-            let is_new = self.game_settings.secret_edit.as_ref().is_some_and(|e| e.index.is_none());
+            let is_new = self
+                .game_settings
+                .secret_edit
+                .as_ref()
+                .is_some_and(|e| e.index.is_none());
             ui.label(
-                RichText::new(if is_new { "Add Local Secret" } else { "Edit Secret" })
-                    .size(18.0)
-                    .strong()
-                    .color(Color32::WHITE),
+                RichText::new(if is_new {
+                    "Add Local Secret"
+                } else {
+                    "Edit Secret"
+                })
+                .size(18.0)
+                .strong()
+                .color(Color32::WHITE),
             );
         });
         ui.add_space(6.0);
@@ -3098,21 +3672,29 @@ impl Editor {
                 );
             });
             ui.add_space(10.0);
-            setting_row(ui, if ed.index.is_some() { "New Value" } else { "Value" }, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut ed.new_value)
-                        .password(true)
-                        .desired_width(360.0)
-                        .hint_text("Enter secret value"),
-                );
+            setting_row(
+                ui,
                 if ed.index.is_some() {
-                    ui.label(
+                    "New Value"
+                } else {
+                    "Value"
+                },
+                |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut ed.new_value)
+                            .password(true)
+                            .desired_width(360.0)
+                            .hint_text("Enter secret value"),
+                    );
+                    if ed.index.is_some() {
+                        ui.label(
                         RichText::new("Leave empty to keep the current value. Enter \"<blank>\" without quotes to save an empty value.")
                             .size(11.0)
                             .color(theme::text_dim()),
                     );
-                }
-            });
+                    }
+                },
+            );
             ui.add_space(10.0);
             setting_row(ui, "Domain", |ui| {
                 ui.add(
@@ -3176,7 +3758,8 @@ impl Editor {
                     match ed.index {
                         Some(idx) => {
                             let old = self.game_settings.secrets_draft[idx].encoded_value.clone();
-                            let (encoded_value, changed) = transform_secret_value(&ed.new_value, &old);
+                            let (encoded_value, changed) =
+                                transform_secret_value(&ed.new_value, &old);
                             self.game_settings.secrets_draft[idx] = SecretRow {
                                 name,
                                 encoded_value,
@@ -3194,9 +3777,11 @@ impl Editor {
                             });
                         }
                     }
-                    self.game_settings
-                        .secrets_draft
-                        .sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+                    self.game_settings.secrets_draft.sort_by(|a, b| {
+                        a.name
+                            .to_ascii_lowercase()
+                            .cmp(&b.name.to_ascii_lowercase())
+                    });
                 }
             }
         } else if cancel {
@@ -3236,7 +3821,11 @@ impl Editor {
                     ui.horizontal(|ui| {
                         ui.label("Price (Robux):");
                         ui.add(egui::TextEdit::singleline(&mut d.price_text).desired_width(90.0));
-                        ui.label(RichText::new("(25 – 1,000)").size(11.5).color(theme::text_dim()));
+                        ui.label(
+                            RichText::new("(25 – 1,000)")
+                                .size(11.5)
+                                .color(theme::text_dim()),
+                        );
                     });
                     if let Some(price) = d.parsed_price().filter(|&p| (25..=1000).contains(&p)) {
                         let fee = ((price as f64 * tax_rate).round() as u64).max(min_fee);
@@ -3272,12 +3861,23 @@ impl Editor {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         ui.label("Monthly Price (Robux):");
-                        ui.add(egui::TextEdit::singleline(&mut d.private_server_price_text).desired_width(90.0));
-                        ui.label(RichText::new("(0 = Free, or ≥ 10)").size(11.5).color(theme::text_dim()));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut d.private_server_price_text)
+                                .desired_width(90.0),
+                        );
+                        ui.label(
+                            RichText::new("(0 = Free, or ≥ 10)")
+                                .size(11.5)
+                                .color(theme::text_dim()),
+                        );
                     });
                     if let Some(price) = d.parsed_private_server_price() {
                         if price == 0 {
-                            ui.label(RichText::new("Free private servers.").size(11.5).color(STUDIO_GREEN));
+                            ui.label(
+                                RichText::new("Free private servers.")
+                                    .size(11.5)
+                                    .color(STUDIO_GREEN),
+                            );
                         } else if price >= 10 {
                             let fee = ((price as f64 * tax_rate).round() as u64).max(min_fee);
                             let earn = price.saturating_sub(fee);
@@ -3304,12 +3904,15 @@ impl Editor {
                         );
                     }
                 }
-                if snap.monetization.active_vip_servers > 0 || snap.monetization.active_vip_subscriptions > 0 {
+                if snap.monetization.active_vip_servers > 0
+                    || snap.monetization.active_vip_subscriptions > 0
+                {
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new(format!(
                             "Active private servers: {}  ·  Active subscriptions: {}",
-                            snap.monetization.active_vip_servers, snap.monetization.active_vip_subscriptions
+                            snap.monetization.active_vip_servers,
+                            snap.monetization.active_vip_subscriptions
                         ))
                         .size(11.5)
                         .color(theme::text_dim()),
@@ -3347,7 +3950,11 @@ impl Editor {
         ui.add_space(12.0);
 
         // Developer Products
-        section_heading(ui, "Developer Products", "Consumable in-experience purchases");
+        section_heading(
+            ui,
+            "Developer Products",
+            "Consumable in-experience purchases",
+        );
         ui.add_space(6.0);
         let mut edit_dp: Option<DeveloperProduct> = None;
         let mut new_dp = false;
@@ -3360,7 +3967,11 @@ impl Editor {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if snap.monetization.dev_products.is_empty() {
-                    ui.label(RichText::new("No developer products yet.").size(12.0).color(theme::text_dim()));
+                    ui.label(
+                        RichText::new("No developer products yet.")
+                            .size(12.0)
+                            .color(theme::text_dim()),
+                    );
                 } else {
                     egui::Grid::new("gs_dev_products")
                         .num_columns(4)
@@ -3373,9 +3984,15 @@ impl Editor {
                             ui.label(RichText::new("Action").strong().size(12.0));
                             ui.end_row();
                             for p in &snap.monetization.dev_products {
-                                ui.label(RichText::new(p.product_id.to_string()).monospace().size(12.0));
+                                ui.label(
+                                    RichText::new(p.product_id.to_string())
+                                        .monospace()
+                                        .size(12.0),
+                                );
                                 ui.label(RichText::new(&p.name).size(12.0));
-                                ui.label(RichText::new(format!("R$ {}", p.price_in_robux)).size(12.0));
+                                ui.label(
+                                    RichText::new(format!("R$ {}", p.price_in_robux)).size(12.0),
+                                );
                                 if ui.small_button("Edit").clicked() {
                                     edit_dp = Some(p.clone());
                                 }
@@ -3447,26 +4064,34 @@ impl Editor {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.label("Description:");
-                        ui.add(egui::TextEdit::singleline(&mut dp.description).desired_width(340.0));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut dp.description).desired_width(340.0),
+                        );
                     });
                     if let Some(e) = &dp.error {
                         ui.label(RichText::new(e).size(11.5).color(theme::error()));
                     }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let valid = !dp.name.trim().is_empty() && dp.price_text.trim().parse::<u64>().is_ok();
+                        let valid = !dp.name.trim().is_empty()
+                            && dp.price_text.trim().parse::<u64>().is_ok();
                         if ui
                             .add_enabled(
                                 valid && !dp.busy,
-                                egui::Button::new(RichText::new("Save Product").color(Color32::WHITE))
-                                    .fill(STUDIO_BLUE)
-                                    .corner_radius(CornerRadius::same(4)),
+                                egui::Button::new(
+                                    RichText::new("Save Product").color(Color32::WHITE),
+                                )
+                                .fill(STUDIO_BLUE)
+                                .corner_radius(CornerRadius::same(4)),
                             )
                             .clicked()
                         {
                             *save_dev_product = Some(dp.clone());
                         }
-                        if ui.add_enabled(!dp.busy, egui::Button::new("Cancel")).clicked() {
+                        if ui
+                            .add_enabled(!dp.busy, egui::Button::new("Cancel"))
+                            .clicked()
+                        {
                             close_dp = true;
                         }
                         if dp.busy {
@@ -3482,7 +4107,11 @@ impl Editor {
         ui.add_space(14.0);
 
         // Badges summary
-        section_heading(ui, "Badges", "Read-only overview — create & edit badges on Creator Hub");
+        section_heading(
+            ui,
+            "Badges",
+            "Read-only overview — create & edit badges on Creator Hub",
+        );
         ui.add_space(6.0);
         egui::Frame::NONE
             .fill(theme::panel_dark())
@@ -3492,7 +4121,11 @@ impl Editor {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if snap.monetization.badges.is_empty() {
-                    ui.label(RichText::new("No badges found for this experience.").size(12.0).color(theme::text_dim()));
+                    ui.label(
+                        RichText::new("No badges found for this experience.")
+                            .size(12.0)
+                            .color(theme::text_dim()),
+                    );
                 } else {
                     egui::Grid::new("gs_badges_table")
                         .num_columns(3)
@@ -3552,7 +4185,11 @@ impl Editor {
                 for (name, val) in [("Classic", 196.2f32), ("Action", 75.0), ("Realistic", 35.0)] {
                     let active = (d.gravity - val).abs() < 0.05;
                     let btn = egui::Button::new(RichText::new(name).size(11.5))
-                        .fill(if active { theme::select_bg() } else { theme::panel_alt() })
+                        .fill(if active {
+                            theme::select_bg()
+                        } else {
+                            theme::panel_alt()
+                        })
                         .corner_radius(CornerRadius::same(3));
                     if ui.add(btn).clicked() {
                         d.gravity = val;
@@ -3661,9 +4298,11 @@ impl Editor {
                 ui.radio_value(&mut d.avatar_type, 2, "Player Choice");
             });
             ui.label(
-                RichText::new("Updates `StarterPlayer.GameSettingsAvatar` and syncs to Roblox on Publish.")
-                    .size(11.5)
-                    .color(theme::text_dim()),
+                RichText::new(
+                    "Updates `StarterPlayer.GameSettingsAvatar` and syncs to Roblox on Publish.",
+                )
+                .size(11.5)
+                .color(theme::text_dim()),
             );
         });
     }
@@ -3696,13 +4335,41 @@ impl Editor {
 
         let u = o.universe_id;
         let links = [
-            ("Audience > Access", "Manage playable devices, paid access, and private servers.", creator_hub::access(u)),
-            ("Configure > Settings", "Set experience icon and manage content settings.", creator_hub::configure(u)),
-            ("Configure > Questionnaire", "Set your experience's content maturity label.", creator_hub::questionnaire(u)),
-            ("Configure > Places", "Access place settings and thumbnails.", creator_hub::places(u)),
-            ("Monetization > Developer Products", "Create and manage developer products.", creator_hub::developer_products(u)),
-            ("Engagement > Badges", "Create and manage badges.", creator_hub::badges(u)),
-            ("Audience > Localization", "Manage language support and translation settings.", creator_hub::localization(u)),
+            (
+                "Audience > Access",
+                "Manage playable devices, paid access, and private servers.",
+                creator_hub::access(u),
+            ),
+            (
+                "Configure > Settings",
+                "Set experience icon and manage content settings.",
+                creator_hub::configure(u),
+            ),
+            (
+                "Configure > Questionnaire",
+                "Set your experience's content maturity label.",
+                creator_hub::questionnaire(u),
+            ),
+            (
+                "Configure > Places",
+                "Access place settings and thumbnails.",
+                creator_hub::places(u),
+            ),
+            (
+                "Monetization > Developer Products",
+                "Create and manage developer products.",
+                creator_hub::developer_products(u),
+            ),
+            (
+                "Engagement > Badges",
+                "Create and manage badges.",
+                creator_hub::badges(u),
+            ),
+            (
+                "Audience > Localization",
+                "Manage language support and translation settings.",
+                creator_hub::localization(u),
+            ),
         ];
 
         for (title, desc, url) in links {
@@ -3720,7 +4387,12 @@ impl Editor {
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                            rustudio_engine::ti::paint(ui.painter(), ir, "external-link", theme::text_dim());
+                            rustudio_engine::ti::paint(
+                                ui.painter(),
+                                ir,
+                                "external-link",
+                                theme::text_dim(),
+                            );
                         });
                     });
                 })
@@ -3822,7 +4494,15 @@ impl Editor {
 // ------------------------------------------------------------------ Layout primitives
 
 fn section_heading(ui: &mut egui::Ui, title: &str, subtitle: &str) {
-    ui.add(egui::Label::new(RichText::new(title).size(14.5).strong().color(Color32::WHITE)).wrap());
+    ui.add(
+        egui::Label::new(
+            RichText::new(title)
+                .size(14.5)
+                .strong()
+                .color(Color32::WHITE),
+        )
+        .wrap(),
+    );
     ui.add(egui::Label::new(RichText::new(subtitle).size(11.5).color(theme::text_dim())).wrap());
 }
 
@@ -3830,7 +4510,13 @@ fn setting_row(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui))
     if ui.available_width() < 460.0 {
         ui.vertical(|ui| {
             ui.add(
-                egui::Label::new(RichText::new(label).size(13.0).strong().color(theme::text())).wrap(),
+                egui::Label::new(
+                    RichText::new(label)
+                        .size(13.0)
+                        .strong()
+                        .color(theme::text()),
+                )
+                .wrap(),
             );
             ui.add_space(4.0);
             body(ui);
@@ -3866,12 +4552,21 @@ fn toggle_row(ui: &mut egui::Ui, value: &mut bool, description: &str) {
             RichText::new(if *value { "On" } else { "Off" })
                 .size(12.0)
                 .strong()
-                .color(if *value { STUDIO_BLUE } else { theme::text_dim() }),
+                .color(if *value {
+                    STUDIO_BLUE
+                } else {
+                    theme::text_dim()
+                }),
         );
     });
     ui.add_space(3.0);
     ui.add(
-        egui::Label::new(RichText::new(description).size(11.5).color(theme::text_dim())).wrap(),
+        egui::Label::new(
+            RichText::new(description)
+                .size(11.5)
+                .color(theme::text_dim()),
+        )
+        .wrap(),
     );
 }
 
@@ -3886,24 +4581,33 @@ fn studio_toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     let p = ui.painter();
     let radius = rect.height() * 0.5;
     let bg = if *on {
-        if resp.hovered() { STUDIO_BLUE_HOVER } else { STUDIO_BLUE }
+        if resp.hovered() {
+            STUDIO_BLUE_HOVER
+        } else {
+            STUDIO_BLUE
+        }
     } else if resp.hovered() {
         Color32::from_rgb(76, 80, 92)
     } else {
         Color32::from_rgb(60, 63, 74)
     };
     p.rect_filled(rect, radius, bg);
-    let knob_x = if *on { rect.max.x - radius } else { rect.min.x + radius };
-    p.circle_filled(Pos2::new(knob_x, rect.center().y), radius - 3.0, Color32::WHITE);
+    let knob_x = if *on {
+        rect.max.x - radius
+    } else {
+        rect.min.x + radius
+    };
+    p.circle_filled(
+        Pos2::new(knob_x, rect.center().y),
+        radius - 3.0,
+        Color32::WHITE,
+    );
     resp
 }
 
 fn link_button(ui: &mut egui::Ui, text: &str) -> bool {
-    ui.add(
-        egui::Button::new(RichText::new(text).size(11.5).color(STUDIO_BLUE))
-            .frame(false),
-    )
-    .clicked()
+    ui.add(egui::Button::new(RichText::new(text).size(11.5).color(STUDIO_BLUE)).frame(false))
+        .clicked()
 }
 
 #[cfg(test)]
@@ -3940,9 +4644,18 @@ mod tests {
 
     #[test]
     fn transform_secret_value_handles_empty_blank_and_new_secret() {
-        assert_eq!(transform_secret_value("", "cHJldg=="), ("cHJldg==".into(), false));
-        assert_eq!(transform_secret_value("<blank>", "cHJldg=="), ("".into(), true));
-        assert_eq!(transform_secret_value("abc", "cHJldg=="), ("YWJj".into(), true));
+        assert_eq!(
+            transform_secret_value("", "cHJldg=="),
+            ("cHJldg==".into(), false)
+        );
+        assert_eq!(
+            transform_secret_value("<blank>", "cHJldg=="),
+            ("".into(), true)
+        );
+        assert_eq!(
+            transform_secret_value("abc", "cHJldg=="),
+            ("YWJj".into(), true)
+        );
     }
 
     #[test]
@@ -3954,7 +4667,10 @@ mod tests {
         harness.no_addons = true;
         let mut app = crate::app::RustudioApp::new_in(&ctx, None, None, None, harness, false);
         let ed = &mut app.ed;
-        ed.game.doc.cloud = Some(rustudio_account::CloudOrigin { universe_id: 55, ..Default::default() });
+        ed.game.doc.cloud = Some(rustudio_account::CloudOrigin {
+            universe_id: 55,
+            ..Default::default()
+        });
         ed.cloud.settings_open = true;
         let mut snap = GameSettingsSnapshot::default();
         snap.config.universe_id = 55;

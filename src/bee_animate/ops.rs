@@ -39,7 +39,8 @@ pub fn ticks_per_frame(fps: u32) -> Tick {
 /// Steps the playhead by `delta_frames` (`-1` or `+1`) cleanly clamped to editing length.
 pub fn step_frame(state: &mut EditorState, delta_frames: i32) {
     let fps = state.frame_rate.max(1) as f64;
-    let cur_frame = ((state.playback.playhead as f64) * fps / (TICK_FREQUENCY as f64)).round() as i32;
+    let cur_frame =
+        ((state.playback.playhead as f64) * fps / (TICK_FREQUENCY as f64)).round() as i32;
     let max_tick = state
         .animation_data
         .as_ref()
@@ -500,10 +501,7 @@ pub fn retime_scale(state: &mut EditorState, factor: f32) -> usize {
             }
         }
         data.set_end_tick();
-        state.playback.editing_length = state
-            .playback
-            .editing_length
-            .max(data.metadata.end_tick);
+        state.playback.editing_length = state.playback.editing_length.max(data.metadata.end_tick);
     }
     state.is_dirty = true;
     moved
@@ -525,10 +523,7 @@ pub fn retime_shift(state: &mut EditorState, delta_frames: i32) -> usize {
             }
         }
         data.set_end_tick();
-        state.playback.editing_length = state
-            .playback
-            .editing_length
-            .max(data.metadata.end_tick);
+        state.playback.editing_length = state.playback.editing_length.max(data.metadata.end_tick);
     }
     state.is_dirty = true;
     moved
@@ -797,7 +792,10 @@ fn pose(name: &str, entries: &[(&str, [f32; 3], [f32; 3])]) -> SavedPose {
     SavedPose {
         name: name.to_string(),
         builtin: true,
-        joints: entries.iter().map(|&(k, p, r)| (k.to_string(), (p, r))).collect(),
+        joints: entries
+            .iter()
+            .map(|&(k, p, r)| (k.to_string(), (p, r)))
+            .collect(),
     }
 }
 

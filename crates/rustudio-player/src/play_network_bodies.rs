@@ -384,11 +384,11 @@ impl Held {
     }
 
     fn extra_server_parts(&self) -> impl Iterator<Item = Ref> + '_ {
-        self.primary
-            .members
-            .iter()
-            .map(|(r, _)| *r)
-            .chain(self.extra_bodies.iter().flat_map(|b| b.all_parts().map(|(r, _)| r)))
+        self.primary.members.iter().map(|(r, _)| *r).chain(
+            self.extra_bodies
+                .iter()
+                .flat_map(|b| b.all_parts().map(|(r, _)| r)),
+        )
     }
 }
 
@@ -478,8 +478,7 @@ impl Host {
                     } else {
                         (Vec::new(), Vec::new(), None)
                     };
-                let Some((parts, meshes)) =
-                    s.physics.remote_group(part, doc, &s.map.s2c, &allowed)
+                let Some((parts, meshes)) = s.physics.remote_group(part, doc, &s.map.s2c, &allowed)
                 else {
                     continue;
                 };
@@ -551,9 +550,10 @@ impl Host {
                     let body_unchanged = |old_b: &HeldBody, new_b: &HeldBody, declined: bool| {
                         let motion_ok = if declined {
                             let root = s.physics.ownership_geometry(old_b.part).map(|g| g.0);
-                            old_b.members.iter().all(|(r, _)| {
-                                s.physics.ownership_geometry(*r).map(|g| g.0) == root
-                            })
+                            old_b
+                                .members
+                                .iter()
+                                .all(|(r, _)| s.physics.ownership_geometry(*r).map(|g| g.0) == root)
                         } else {
                             old_b.last.matches(new_b.last)
                                 && s.physics.remote_held(old_b.part, s.player)
@@ -806,10 +806,7 @@ impl ActiveBody {
     fn matches_live(&self, p: &Physics, doc: &Document) -> bool {
         doc.exists(self.root)
             && p.same_remote_group(self.root, &self.members)
-            && self
-                .meshes
-                .iter()
-                .all(|(r, m)| m.matches_guest(p, doc, *r))
+            && self.meshes.iter().all(|(r, m)| m.matches_guest(p, doc, *r))
     }
 }
 
@@ -836,7 +833,8 @@ impl Active {
         let Some(mech) = graph.delegated_mechanism(doc, self.primary.root) else {
             return false;
         };
-        if mech.bodies.len() != 1 + self.extra_bodies.len() || mech.joints.len() != self.joints.len()
+        if mech.bodies.len() != 1 + self.extra_bodies.len()
+            || mech.joints.len() != self.joints.len()
         {
             return false;
         }
@@ -1273,7 +1271,10 @@ mod tests {
                     actuator(mode),
                 );
                 let update = host.publish(s, &mut changes);
-                assert!(host.holds(part), "ActuatorType {mode} should stay delegated");
+                assert!(
+                    host.holds(part),
+                    "ActuatorType {mode} should stay delegated"
+                );
                 assert!(update
                     .iter()
                     .any(|g| g.id == id && g.motion.is_some_and(|m| m.0 > prev)));
@@ -1300,7 +1301,11 @@ mod tests {
             }
         }
         // Toggling LimitsEnabled (hinge) or WinchEnabled (rope) bumps the epoch while staying delegated.
-        let toggle_key = if hinge { "LimitsEnabled" } else { "WinchEnabled" };
+        let toggle_key = if hinge {
+            "LimitsEnabled"
+        } else {
+            "WinchEnabled"
+        };
         let prev = host.held[&part].epoch;
         s.other_doc
             .as_mut()
@@ -1311,10 +1316,11 @@ mod tests {
         assert!(update
             .iter()
             .any(|g| g.id == id && g.motion.is_some_and(|m| m.0 > prev)));
-        s.other_doc
-            .as_mut()
-            .unwrap()
-            .set_prop_live(r.joint, ustr(toggle_key), Variant::Bool(false));
+        s.other_doc.as_mut().unwrap().set_prop_live(
+            r.joint,
+            ustr(toggle_key),
+            Variant::Bool(false),
+        );
         host.publish(s, &mut changes);
         assert!(host.holds(part));
 
@@ -1396,7 +1402,10 @@ mod tests {
         let mut changes = Vec::new();
         let grants = host.publish(s, &mut changes);
         let decoded: Vec<Grant> = decode(&encode(&grants).unwrap()).unwrap();
-        let grant = decoded.iter().find(|g| g.id == arm_id).expect("multi-body grant");
+        let grant = decoded
+            .iter()
+            .find(|g| g.id == arm_id)
+            .expect("multi-body grant");
         assert_eq!(grant.extra_bodies.len(), 1);
         assert_eq!(grant.extra_bodies[0].id, tip_id);
         assert_eq!(grant.joints.len(), 2);
@@ -1467,7 +1476,9 @@ mod tests {
         )
         .unwrap();
         let regranted = host.publish(s, &mut changes);
-        assert!(regranted.iter().any(|g| g.id == arm_id && g.motion.is_some()));
+        assert!(regranted
+            .iter()
+            .any(|g| g.id == arm_id && g.motion.is_some()));
         assert!(host.holds(arm) && host.holds(tip));
     }
 

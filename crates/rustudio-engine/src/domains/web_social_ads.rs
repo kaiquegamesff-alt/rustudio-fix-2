@@ -2,22 +2,42 @@
 //! validation, local tracker.
 //! Registration does not request or display an ad. Metadata is login-session GET.
 use super::*;
-pub fn install(lua:&Lua)->mlua::Result<()> {
-    let ctx=lua.create_table()?;
-    ctx.set("client",lua.create_function(|lua,()|Ok(world(lua)?.side==Side::Client))?)?;
-    ctx.set("begin",lua.create_function(|lua,universe:u64| {
-        http::background(lua,move|session,scope|rustudio_account::web_social::Read::AdPlacements(universe).fetch_in(&session,&scope).map_err(|e|e.to_string()))
-    })?)?;
-    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    let module:Table=lua.load(SOURCE).set_name("=rustudio.web_social.ads").call(ctx)?;
-    lua.globals().set("__ws_campaign_record",module.get::<mlua::Function>("campaign_record")?)?;
-    let target:Table=lua.globals().get("__rs_lua_methods")?;
-    for pair in module.get::<Table>("methods")?.pairs::<String,mlua::Function>() {
-        let (name,method)=pair?;target.set(name,method)?;
+pub fn install(lua: &Lua) -> mlua::Result<()> {
+    let ctx = lua.create_table()?;
+    ctx.set(
+        "client",
+        lua.create_function(|lua, ()| Ok(world(lua)?.side == Side::Client))?,
+    )?;
+    ctx.set(
+        "begin",
+        lua.create_function(|lua, universe: u64| {
+            http::background(lua, move |session, scope| {
+                rustudio_account::web_social::Read::AdPlacements(universe)
+                    .fetch_in(&session, &scope)
+                    .map_err(|e| e.to_string())
+            })
+        })?,
+    )?;
+    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    let module: Table = lua
+        .load(SOURCE)
+        .set_name("=rustudio.web_social.ads")
+        .call(ctx)?;
+    lua.globals().set(
+        "__ws_campaign_record",
+        module.get::<mlua::Function>("campaign_record")?,
+    )?;
+    let target: Table = lua.globals().get("__rs_lua_methods")?;
+    for pair in module
+        .get::<Table>("methods")?
+        .pairs::<String, mlua::Function>()
+    {
+        let (name, method) = pair?;
+        target.set(name, method)?;
     }
-    lua.set_named_registry_value("web_social.ads",module)
+    lua.set_named_registry_value("web_social.ads", module)
 }
-pub const SOURCE:&str=r#"
+pub const SOURCE: &str = r#"
 local ctx=...
 local module={methods={}}
 local cache={}
@@ -161,8 +181,9 @@ return module
 mod tests {
     use super::*;
     #[test]
-    fn sdk_registry_cache_duplicate_validation_and_callback_payload()->mlua::Result<()> {
-        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
+    fn sdk_registry_cache_duplicate_validation_and_callback_payload() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.globals().set("source", SOURCE)?;
         lua.load(r#"
 local client=true;local clicked={}
 local ctx={client=function()return client end,block='Block',disclosure_limit=1,impression_limit=1,disclosure=function(service,data)table.insert(clicked,data)end}
@@ -198,7 +219,8 @@ assert(module.methods.RegisterDisclosureButton==nil and module.methods.RegisterI
     }
     #[test]
     fn placement_cache_validations_and_tracker_lifecycle_match_native() -> mlua::Result<()> {
-        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
+        let lua = Lua::new();
+        lua.globals().set("source", SOURCE)?;
         lua.load(r#"
 local client=true;local universe=1;local calls=0;local waits=0
 local response={placements={PLACEMENT_TYPE_REWARDED_VIDEO={defaultPlacementID=7,customPlacementIDs={8}}}}

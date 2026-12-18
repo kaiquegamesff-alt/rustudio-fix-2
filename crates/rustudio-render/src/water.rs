@@ -60,7 +60,8 @@ impl WaterClock {
 
 fn wave_params(size: f32, travel: f64) -> (f32, f32, f64) {
     use rustudio_core::mech;
-    let wavelength = (size.max(0.0).sqrt() * mech::WATER_WAVELENGTH_SCALE).max(mech::WATER_MIN_WAVELENGTH);
+    let wavelength =
+        (size.max(0.0).sqrt() * mech::WATER_WAVELENGTH_SCALE).max(mech::WATER_MIN_WAVELENGTH);
     let k = std::f32::consts::TAU / wavelength;
     let phase = (travel as f32 * k) % std::f32::consts::TAU;
     // normal_25 is the endpoint of the last blend. Loop back to normal_01.
@@ -71,7 +72,11 @@ fn wave_params(size: f32, travel: f64) -> (f32, f32, f64) {
 #[test]
 fn wave_speed_changes_preserve_phase_and_wrap_all_normal_intervals() {
     let mut clock = WaterClock::default();
-    let mut w = WaterLook { time: 1.0, wave_speed: 10.0, ..Default::default() };
+    let mut w = WaterLook {
+        time: 1.0,
+        wave_speed: 10.0,
+        ..Default::default()
+    };
     let travel = clock.advance(w);
     assert_eq!(wave_params(0.0, travel).2, 12.0);
     w.time = 3.0;
@@ -133,7 +138,10 @@ impl WaterPass {
                         multisampled: false,
                     },
                 ),
-                frag(2, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+                frag(
+                    2,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
                 frag(
                     3,
                     wgpu::BindingType::Texture {
@@ -248,7 +256,9 @@ impl WaterPass {
         if self.layers >= FRAMES {
             return false;
         }
-        if rustudio_core::assets::read_local_bytes("rbxasset://textures/water/normal_01.dds", None).is_none() {
+        if rustudio_core::assets::read_local_bytes("rbxasset://textures/water/normal_01.dds", None)
+            .is_none()
+        {
             return false;
         }
         let (normals, layers) = load_normals(device, queue);
@@ -272,11 +282,26 @@ impl WaterPass {
             label: Some("water"),
             layout: &self.bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: B::TextureView(&self.normals) },
-                wgpu::BindGroupEntry { binding: 2, resource: B::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 3, resource: B::TextureView(scene) },
-                wgpu::BindGroupEntry { binding: 4, resource: B::TextureView(depth) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: B::TextureView(&self.normals),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: B::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: B::TextureView(scene),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: B::TextureView(depth),
+                },
             ],
         })
     }
@@ -295,14 +320,23 @@ impl WaterPass {
         WaterRaw {
             wave: [k, phase, look.wave_size.max(0.0), t.fract() as f32],
             frames: [a as f32, b as f32, scale, 1.0 - clear],
-            view: [size[0] as f32, size[1] as f32, rustudio_core::mech::WATER_WAVE_FADE, rustudio_core::mech::NEAR],
+            view: [
+                size[0] as f32,
+                size[1] as f32,
+                rustudio_core::mech::WATER_WAVE_FADE,
+                rustudio_core::mech::NEAR,
+            ],
         }
     }
 }
 
 /// Preserve the authored roughness and normal channels at each distance.
 /// Generate only the tail when a content pack omits smaller mip levels.
-fn append_normal_frame(data: &mut Vec<u8>, mut size: u32, mut levels: impl Iterator<Item = Vec<u8>>) {
+fn append_normal_frame(
+    data: &mut Vec<u8>,
+    mut size: u32,
+    mut levels: impl Iterator<Item = Vec<u8>>,
+) {
     let mut level = levels.next().expect("water frame has a base level");
     loop {
         data.extend_from_slice(&level);
@@ -334,7 +368,11 @@ fn load_normals(device: &wgpu::Device, queue: &wgpu::Queue) -> (wgpu::TextureVie
         let id = format!("rbxasset://textures/water/normal_{i:02}.dds");
         let Some(levels) = rustudio_core::assets::read_local_bytes(&id, None)
             .and_then(|b| rustudio_core::texture::decode_dds_mips(&b).ok())
-            .filter(|levels| levels.first().is_some_and(|img| img.width == SIZE && img.height == SIZE))
+            .filter(|levels| {
+                levels
+                    .first()
+                    .is_some_and(|img| img.width == SIZE && img.height == SIZE)
+            })
         else {
             break;
         };
@@ -343,7 +381,11 @@ fn load_normals(device: &wgpu::Device, queue: &wgpu::Queue) -> (wgpu::TextureVie
     }
     if layers != FRAMES {
         // Flat: x, y at 0.5 (.wy), smooth.
-        layers = if crate::gpu_caps::single_layer_arrays_break(device) { 2 } else { 1 };
+        layers = if crate::gpu_caps::single_layer_arrays_break(device) {
+            2
+        } else {
+            1
+        };
         data.clear();
         for _ in 0..layers {
             let flat = [0, 128, 128, 128].repeat((SIZE * SIZE) as usize);
@@ -384,7 +426,10 @@ fn halve(src: &[u8], s: u32) -> Vec<u8> {
         for x in 0..h {
             for c in 0..4 {
                 let at = |xx: u32, yy: u32| src[((yy * s + xx) * 4 + c) as usize] as u32;
-                let v = at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1);
+                let v = at(2 * x, 2 * y)
+                    + at(2 * x + 1, 2 * y)
+                    + at(2 * x, 2 * y + 1)
+                    + at(2 * x + 1, 2 * y + 1);
                 out[((y * h + x) * 4 + c) as usize] = ((v + 2) / 4) as u8;
             }
         }

@@ -2,8 +2,8 @@
 //! warm-up as `--bench`, from Play's start with `--play`) and write them to
 //! OUT (`.rsprof` native, anything else Chrome trace JSON), then end the run.
 
-use std::path::PathBuf;
 use crate::time::Instant;
+use std::path::PathBuf;
 
 use super::analysis;
 
@@ -41,7 +41,16 @@ impl CliCapture {
         // (recording through the warm-up too: Play's first frames are worth having
         // if the run is short, and it shows the profiler's own cost in --bench runs)
         super::enable();
-        CliCapture { out, seconds, warmup, play, done: false, started: None, measuring: None, enabled: true }
+        CliCapture {
+            out,
+            seconds,
+            warmup,
+            play,
+            done: false,
+            started: None,
+            measuring: None,
+            enabled: true,
+        }
     }
 
     /// Once per display frame; `ready` once there is something to measure

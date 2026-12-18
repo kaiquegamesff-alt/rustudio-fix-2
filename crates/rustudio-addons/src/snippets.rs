@@ -53,7 +53,9 @@ impl SnippetPack {
                     .collect(),
             };
             if prefixes.is_empty() {
-                warnings.push(format!("snippet {name:?}: missing non-empty `prefix`; skipped"));
+                warnings.push(format!(
+                    "snippet {name:?}: missing non-empty `prefix`; skipped"
+                ));
                 continue;
             }
             let body = match entry.body {
@@ -161,7 +163,11 @@ mod tests {
         let (pack, warnings) = SnippetPack::parse_json(src, "test.snips", "Test").unwrap();
         assert!(warnings.is_empty());
         assert_eq!(pack.snippets.len(), 2);
-        let lfn = pack.snippets.iter().find(|s| s.name == "Local Function").unwrap();
+        let lfn = pack
+            .snippets
+            .iter()
+            .find(|s| s.name == "Local Function")
+            .unwrap();
         assert_eq!(lfn.prefixes, vec!["lfn", "localfn"]);
         assert_eq!(lfn.body, "local function ${1:name}(${2:args})\n\t$0\nend");
         assert_eq!(lfn.description, "Declare a local function");

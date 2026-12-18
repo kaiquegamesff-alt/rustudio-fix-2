@@ -20,13 +20,13 @@ use std::sync::mpsc;
 use rbx_dom_weak::types::Ref;
 use rbx_dom_weak::ustr;
 
-use rustudio_core::doc::{self, Document};
 use crate::project::{self, Origin, Reader, Snap};
+use rustudio_core::doc::{self, Document};
 
-#[path = "project_write.rs"]
-pub(crate) mod write;
 #[path = "project_sourcemap.rs"]
 pub mod sourcemap;
+#[path = "project_write.rs"]
+pub(crate) mod write;
 
 pub struct ProjectState {
     /// The project file and its folder.
@@ -72,7 +72,11 @@ pub fn open(file: &Path) -> Result<(Document, ProjectState), String> {
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let pj: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
-    let name = pj.get("name").and_then(|n| n.as_str()).unwrap_or("project").to_string();
+    let name = pj
+        .get("name")
+        .and_then(|n| n.as_str())
+        .unwrap_or("project")
+        .to_string();
     // Ignore globs: Rojo's globIgnorePaths, Argon's ignoreGlobs.
     let ignore: Vec<glob::Pattern> = ["globIgnorePaths", "ignoreGlobs"]
         .iter()
@@ -94,7 +98,9 @@ pub fn open(file: &Path) -> Result<(Document, ProjectState), String> {
     };
     doc.title = format!("{name} (project)");
     let mut reader = Reader::new(&root, &ignore);
-    let tree = reader.project_file(&file).ok_or("the project file has no tree")?;
+    let tree = reader
+        .project_file(&file)
+        .ok_or("the project file has no tree")?;
     let mut st = ProjectState {
         file: file.clone(),
         bound: reader.bound.clone(),
@@ -112,7 +118,10 @@ pub fn open(file: &Path) -> Result<(Document, ProjectState), String> {
         pending_since: None,
         place_dirty: false,
         reapply_after_play: false,
-        warnings: config_warnings.into_iter().chain(std::mem::take(&mut reader.warnings)).collect(),
+        warnings: config_warnings
+            .into_iter()
+            .chain(std::mem::take(&mut reader.warnings))
+            .collect(),
         config,
         sourcemap_dirty: true,
         log: Vec::new(),
@@ -125,7 +134,13 @@ pub fn open(file: &Path) -> Result<(Document, ProjectState), String> {
     for c in tree.children {
         st.apply(&mut doc, dm, c);
     }
-    st.map.insert(dm, tree.origin.unwrap_or(Origin::Node { project: file, json_path: Vec::new() }));
+    st.map.insert(
+        dm,
+        tree.origin.unwrap_or(Origin::Node {
+            project: file,
+            json_path: Vec::new(),
+        }),
+    );
     doc.mark_all();
     // The project reader starts from here: what loading did isn't an edit.
     let _ = doc.marks_for(doc::Reader::Project);
@@ -141,8 +156,13 @@ pub fn attach(file: &Path, doc: &Document) -> Result<(ProjectState, Snap), Strin
     let file = std::fs::canonicalize(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let root = file.parent().unwrap_or(Path::new("/")).to_path_buf();
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let pj: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
-    let name = pj.get("name").and_then(|n| n.as_str()).unwrap_or("project").to_string();
+    let pj: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    let name = pj
+        .get("name")
+        .and_then(|n| n.as_str())
+        .unwrap_or("project")
+        .to_string();
     let ignore: Vec<glob::Pattern> = ["globIgnorePaths", "ignoreGlobs"]
         .iter()
         .filter_map(|k| pj.get(*k).and_then(|v| v.as_array()))
@@ -172,7 +192,9 @@ pub fn attach(file: &Path, doc: &Document) -> Result<(ProjectState, Snap), Strin
         sourcemap_dirty: false,
         log: Vec::new(),
     };
-    let tree = st.read_tree().ok_or_else(|| format!("{}: the project file has no tree", file.display()))?;
+    let tree = st
+        .read_tree()
+        .ok_or_else(|| format!("{}: the project file has no tree", file.display()))?;
     st.watch();
     Ok((st, tree))
 }
@@ -189,10 +211,7 @@ fn find_place(root: &Path, name: &str) -> Option<PathBuf> {
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| {
-            p.is_file()
-                && p.extension().is_some_and(|x| x == "rbxl" || x == "rbxlx")
-        })
+        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "rbxl" || x == "rbxlx"))
         .collect();
     (places.len() == 1).then(|| places[0].clone())
 }
@@ -219,7 +238,8 @@ impl ProjectState {
     /// Whether a path is inside the project's mapped paths (or is one of its
     /// project files): the only places rustudio writes.
     pub fn writable(&self, p: &Path) -> bool {
-        self.bound.as_deref().is_none_or(|b| project::within(b, p)) && (p == self.file || self.mapped.iter().any(|m| p.starts_with(m)))
+        self.bound.as_deref().is_none_or(|b| project::within(b, p))
+            && (p == self.file || self.mapped.iter().any(|m| p.starts_with(m)))
     }
 
     /// Puts a snapshot under `parent`, replacing a same-named child the place
@@ -230,14 +250,18 @@ impl ProjectState {
         // UUID-suffixed folders and originalName).
         let existing = doc.dom.get_by_ref(parent).and_then(|p| {
             p.children().iter().copied().find(|c| {
-                !self.map.contains_key(c) && doc.dom.get_by_ref(*c).is_some_and(|i| i.name == s.name)
+                !self.map.contains_key(c)
+                    && doc.dom.get_by_ref(*c).is_some_and(|i| i.name == s.name)
             })
         });
         // A project node without $path over an instance of the same class
         // (a service, or a folder the place has): kept, with its unknown
         // children when the node says so.
         let keep_existing = existing.filter(|e| {
-            doc.dom.get_by_ref(*e).is_some_and(|i| i.class == s.class.as_str()) && s.dom.is_none()
+            doc.dom
+                .get_by_ref(*e)
+                .is_some_and(|i| i.class == s.class.as_str())
+                && s.dom.is_none()
         });
         let r = match keep_existing {
             Some(e) => {
@@ -247,7 +271,11 @@ impl ProjectState {
                     }
                 }
                 if !s.keep_unknowns {
-                    let kids: Vec<Ref> = doc.dom.get_by_ref(e).map(|i| i.children().to_vec()).unwrap_or_default();
+                    let kids: Vec<Ref> = doc
+                        .dom
+                        .get_by_ref(e)
+                        .map(|i| i.children().to_vec())
+                        .unwrap_or_default();
                     for k in kids {
                         doc.dom.destroy(k);
                     }
@@ -295,7 +323,10 @@ impl ProjectState {
                 }
                 c
             } else {
-                let f = doc.dom.insert(parent, rbx_dom_weak::InstanceBuilder::new("Folder").with_name(s.name.clone()));
+                let f = doc.dom.insert(
+                    parent,
+                    rbx_dom_weak::InstanceBuilder::new("Folder").with_name(s.name.clone()),
+                );
                 for k in inner {
                     dom_clone(&tmp, k, doc, f);
                 }
@@ -306,9 +337,18 @@ impl ProjectState {
                     i.properties.insert(ustr(k), v.clone());
                 }
             }
-            let file = s.origin.as_ref().and_then(|o| o.key()).map(Path::to_path_buf);
+            let file = s
+                .origin
+                .as_ref()
+                .and_then(|o| o.key())
+                .map(Path::to_path_buf);
             if let Some(file) = file {
-                let inside: Vec<Ref> = doc.dom.descendants_of(r).map(|i| i.referent()).filter(|x| *x != r).collect();
+                let inside: Vec<Ref> = doc
+                    .dom
+                    .descendants_of(r)
+                    .map(|i| i.referent())
+                    .filter(|x| *x != r)
+                    .collect();
                 for d in inside {
                     self.map.insert(d, Origin::InModel { file: file.clone() });
                 }
@@ -341,7 +381,8 @@ impl ProjectState {
         match notify::recommended_watcher(tx) {
             Ok(mut w) => {
                 if let Err(e) = w.watch(&self.root, notify::RecursiveMode::Recursive) {
-                    self.warnings.push(format!("can't watch {}: {e}", self.root.display()));
+                    self.warnings
+                        .push(format!("can't watch {}: {e}", self.root.display()));
                     return;
                 }
                 self.watcher = Some(w);
@@ -470,8 +511,15 @@ impl ProjectState {
         s: Snap,
         old_disk: &HashMap<PathBuf, Vec<u8>>,
     ) -> usize {
-        let parent = doc.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none);
-        let class_same = doc.dom.get_by_ref(r).is_some_and(|i| i.class == s.class.as_str());
+        let parent = doc
+            .dom
+            .get_by_ref(r)
+            .map(|i| i.parent())
+            .unwrap_or_else(Ref::none);
+        let class_same = doc
+            .dom
+            .get_by_ref(r)
+            .is_some_and(|i| i.class == s.class.as_str());
         // A model file that changed (or a class change): rebuilt whole.
         let is_model = matches!(s.origin, Some(Origin::Model { .. }));
         let model_changed = is_model
@@ -502,7 +550,11 @@ impl ProjectState {
             n += 1;
         }
         for (k, v) in &s.props {
-            let same = doc.dom.get_by_ref(r).and_then(|i| i.properties.get(&ustr(k))) == Some(v);
+            let same = doc
+                .dom
+                .get_by_ref(r)
+                .and_then(|i| i.properties.get(&ustr(k)))
+                == Some(v);
             if !same {
                 if let Some(i) = doc.dom.get_by_ref_mut(r) {
                     i.properties.insert(ustr(k), v.clone());
@@ -516,7 +568,11 @@ impl ProjectState {
             return n;
         }
         // Children: synced ones matched by their file (or project node path).
-        let kids: Vec<Ref> = doc.dom.get_by_ref(r).map(|i| i.children().to_vec()).unwrap_or_default();
+        let kids: Vec<Ref> = doc
+            .dom
+            .get_by_ref(r)
+            .map(|i| i.children().to_vec())
+            .unwrap_or_default();
         let mut used: HashSet<Ref> = HashSet::new();
         for c in s.children {
             let found = kids.iter().copied().find(|k| {
@@ -573,9 +629,12 @@ mod tests {
     use rbx_dom_weak::InstanceBuilder;
 
     fn named(doc: &Document, parent: Ref, name: &str) -> Option<Ref> {
-        doc.dom.get_by_ref(parent)?.children().iter().copied().find(|c| {
-            doc.dom.get_by_ref(*c).is_some_and(|i| i.name == name)
-        })
+        doc.dom
+            .get_by_ref(parent)?
+            .children()
+            .iter()
+            .copied()
+            .find(|c| doc.dom.get_by_ref(*c).is_some_and(|i| i.name == name))
     }
 
     /// RUSTUDIO_PROJECTS=dir1:dir2…: each opened, re-read from disk and
@@ -584,7 +643,9 @@ mod tests {
     #[test]
     #[ignore]
     fn untouched_round_trip_real_projects() {
-        let Ok(list) = std::env::var("RUSTUDIO_PROJECTS") else { return };
+        let Ok(list) = std::env::var("RUSTUDIO_PROJECTS") else {
+            return;
+        };
         fn hash_tree(d: &Path, out: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
             for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
                 let p = e.path();
@@ -606,7 +667,11 @@ mod tests {
             st.write_back(&mut doc);
             let mut after = Default::default();
             hash_tree(dir, &mut after);
-            let changed: Vec<_> = after.iter().filter(|(p, b)| before.get(*p) != Some(*b)).map(|(p, _)| p.clone()).collect();
+            let changed: Vec<_> = after
+                .iter()
+                .filter(|(p, b)| before.get(*p) != Some(*b))
+                .map(|(p, _)| p.clone())
+                .collect();
             println!(
                 "{}: {} files, {} synced instances, reconcile changed {n}, files changed {}, log {:?}",
                 dir.display(),
@@ -615,7 +680,10 @@ mod tests {
                 changed.len(),
                 st.log
             );
-            assert!(changed.is_empty() && after.len() == before.len() && n == 0, "{changed:?}");
+            assert!(
+                changed.is_empty() && after.len() == before.len() && n == 0,
+                "{changed:?}"
+            );
         }
     }
 
@@ -636,18 +704,34 @@ mod tests {
         std::env::set_var("RUSTUDIO_TRASH_DIR", dir.join("xdg/Trash"));
         let (mut doc, mut st) = open(&dir.join("default.project.json")).unwrap();
         let root = doc.dom.root_ref();
-        let server = named(&doc, named(&doc, root, "ServerScriptService").unwrap(), "Server").unwrap();
+        let server = named(
+            &doc,
+            named(&doc, root, "ServerScriptService").unwrap(),
+            "Server",
+        )
+        .unwrap();
         let a = named(&doc, server, "A").unwrap();
         let sub = named(&doc, server, "Sub").unwrap();
 
         // New script → new file.
-        let c = doc.insert(server, InstanceBuilder::new("LocalScript").with_name("C").with_property("Source", "-- c\n".to_string()));
+        let c = doc.insert(
+            server,
+            InstanceBuilder::new("LocalScript")
+                .with_name("C")
+                .with_property("Source", "-- c\n".to_string()),
+        );
         st.write_back(&mut doc);
-        assert_eq!(std::fs::read_to_string(dir.join("src/Server/C.client.luau")).unwrap(), "-- c\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/Server/C.client.luau")).unwrap(),
+            "-- c\n"
+        );
         // Rename → the file follows.
         doc.rename(a, "A2");
         st.write_back(&mut doc);
-        assert!(dir.join("src/Server/A2.server.luau").is_file() && !dir.join("src/Server/A.server.luau").exists());
+        assert!(
+            dir.join("src/Server/A2.server.luau").is_file()
+                && !dir.join("src/Server/A.server.luau").exists()
+        );
         // A rename that only changes case → the file follows too, also on a
         // case-insensitive disk (macOS, Windows), where the new name already
         // "exists" because it is the old file.
@@ -663,18 +747,42 @@ mod tests {
         doc.rename(a, "a2");
         st.write_back(&mut doc);
         let names = listed("src/Server");
-        assert!(names.contains(&"a2.server.luau".to_string()) && !names.contains(&"A2.server.luau".to_string()), "{names:?}");
+        assert!(
+            names.contains(&"a2.server.luau".to_string())
+                && !names.contains(&"A2.server.luau".to_string()),
+            "{names:?}"
+        );
         doc.rename(a, "A2");
         st.write_back(&mut doc);
         // A new script whose file name is taken (a same-named sibling) gets
         // C_2.client.luau, and keeps its own name on re-opening.
-        let c2 = doc.insert(server, InstanceBuilder::new("LocalScript").with_name("C").with_property("Source", "-- c2\n".to_string()));
+        let c2 = doc.insert(
+            server,
+            InstanceBuilder::new("LocalScript")
+                .with_name("C")
+                .with_property("Source", "-- c2\n".to_string()),
+        );
         st.write_back(&mut doc);
-        assert_eq!(std::fs::read_to_string(dir.join("src/Server/C_2.client.luau")).unwrap(), "-- c2\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/Server/C_2.client.luau")).unwrap(),
+            "-- c2\n"
+        );
         {
             let (doc2, _) = open(&dir.join("default.project.json")).unwrap();
-            let server2 = named(&doc2, named(&doc2, doc2.dom.root_ref(), "ServerScriptService").unwrap(), "Server").unwrap();
-            let names: Vec<String> = doc2.dom.get_by_ref(server2).unwrap().children().iter().map(|c| doc2.dom.get_by_ref(*c).unwrap().name.clone()).collect();
+            let server2 = named(
+                &doc2,
+                named(&doc2, doc2.dom.root_ref(), "ServerScriptService").unwrap(),
+                "Server",
+            )
+            .unwrap();
+            let names: Vec<String> = doc2
+                .dom
+                .get_by_ref(server2)
+                .unwrap()
+                .children()
+                .iter()
+                .map(|c| doc2.dom.get_by_ref(*c).unwrap().name.clone())
+                .collect();
             assert!(!names.iter().any(|n| n == "C_2"), "{names:?}");
         }
         doc.remove(&[c2]);
@@ -687,22 +795,42 @@ mod tests {
         // Reparent into Sub → moved.
         doc.reparent(&[c], sub);
         st.write_back(&mut doc);
-        assert!(dir.join("src/Server/Sub/C.client.luau").is_file() && !dir.join("src/Server/C.client.luau").exists());
+        assert!(
+            dir.join("src/Server/Sub/C.client.luau").is_file()
+                && !dir.join("src/Server/C.client.luau").exists()
+        );
         // Remove → to the trash, not gone.
         doc.remove(&[c]);
         st.write_back(&mut doc);
         assert!(!dir.join("src/Server/Sub/C.client.luau").exists());
         assert!(dir.join("xdg/Trash/files/C.client.luau").is_file());
         // A new Part → a .model.json.
-        let _p = doc.insert(sub, InstanceBuilder::new("Part").with_name("Box").with_property("Anchored", true));
+        let _p = doc.insert(
+            sub,
+            InstanceBuilder::new("Part")
+                .with_name("Box")
+                .with_property("Anchored", true),
+        );
         st.write_back(&mut doc);
         let m = std::fs::read_to_string(dir.join("src/Server/Sub/Box.model.json")).unwrap();
-        assert!(m.contains("\"ClassName\": \"Part\"") && m.contains("\"Anchored\": true"), "{m}");
+        assert!(
+            m.contains("\"ClassName\": \"Part\"") && m.contains("\"Anchored\": true"),
+            "{m}"
+        );
         // Nothing ever written outside the mapped paths.
-        assert!(st.log.iter().all(|l| !l.contains("outside")), "{:?}", st.log);
+        assert!(
+            st.log.iter().all(|l| !l.contains("outside")),
+            "{:?}",
+            st.log
+        );
         // Re-opening reads it all back.
         let (doc2, _) = open(&dir.join("default.project.json")).unwrap();
-        let server2 = named(&doc2, named(&doc2, doc2.dom.root_ref(), "ServerScriptService").unwrap(), "Server").unwrap();
+        let server2 = named(
+            &doc2,
+            named(&doc2, doc2.dom.root_ref(), "ServerScriptService").unwrap(),
+            "Server",
+        )
+        .unwrap();
         let a2 = named(&doc2, server2, "A2").unwrap();
         assert_eq!(doc2.prop(a2, "Disabled"), Some(Variant::Bool(true)));
         assert!(named(&doc2, named(&doc2, server2, "Sub").unwrap(), "Box").is_some());
@@ -712,7 +840,8 @@ mod tests {
     /// symlink) is neither read nor writable.
     #[test]
     fn path_outside_project_is_refused() {
-        let base = std::env::temp_dir().join(format!("rustudio-test-escape-{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("rustudio-test-escape-{}", std::process::id()));
         let dir = base.join("proj");
         let _ = std::fs::create_dir_all(dir.join("src"));
         let secret = base.join("outside.txt");
@@ -740,20 +869,34 @@ mod tests {
         let rs = named(&doc, doc.dom.root_ref(), "ReplicatedStorage").unwrap();
         for n in ["Dots", "Abs", "Link", "UpDir"] {
             let r = named(&doc, rs, n).unwrap();
-            assert_eq!(doc.dom.get_by_ref(r).unwrap().class.as_str(), "Folder", "{n}");
+            assert_eq!(
+                doc.dom.get_by_ref(r).unwrap().class.as_str(),
+                "Folder",
+                "{n}"
+            );
             assert!(doc.dom.get_by_ref(r).unwrap().children().is_empty(), "{n}");
         }
         let src = named(&doc, rs, "Src").unwrap();
         assert!(named(&doc, src, "inner").is_none());
-        assert!(!doc.dom.descendants().any(|i| i.properties.values().any(|v| matches!(v, Variant::String(s) if s == "secret"))));
-        assert!(st.mapped.iter().all(|m| project::within(&st.root, m)), "{:?}", st.mapped);
+        assert!(!doc.dom.descendants().any(|i| i
+            .properties
+            .values()
+            .any(|v| matches!(v, Variant::String(s) if s == "secret"))));
+        assert!(
+            st.mapped.iter().all(|m| project::within(&st.root, m)),
+            "{:?}",
+            st.mapped
+        );
         assert!(!st.writable(&secret) && !st.writable(&base.join("new.txt")));
-        assert!(!st.writable(&dir.join("src/inner.txt")) && !st.writable(&dir.join("up/outside.txt")));
+        assert!(
+            !st.writable(&dir.join("src/inner.txt")) && !st.writable(&dir.join("up/outside.txt"))
+        );
         assert!(st.writable(&st.root.join("src/New.luau")));
         assert!(!project::within(&dir, &dir.join("src/../../outside.txt")));
         #[cfg(unix)]
         {
-            let _ = std::os::unix::fs::symlink(base.join("gone.txt"), dir.join("src/Dangling.luau"));
+            let _ =
+                std::os::unix::fs::symlink(base.join("gone.txt"), dir.join("src/Dangling.luau"));
             assert!(!st.writable(&st.root.join("src/Dangling.luau")));
             // The filesystem follows deep/ before `..`: base/outside.txt.
             let _ = std::fs::create_dir_all(base.join("deep"));
@@ -797,15 +940,24 @@ mod tests {
         assert!(named(&doc, shared, "Util").is_some());
         let out = named(&doc, rs, "Out").unwrap();
         assert!(doc.dom.get_by_ref(out).unwrap().children().is_empty());
-        assert!(!doc.dom.descendants().any(|i| i.properties.values().any(|v| matches!(v, Variant::String(s) if s == "secret"))));
+        assert!(!doc.dom.descendants().any(|i| i
+            .properties
+            .values()
+            .any(|v| matches!(v, Variant::String(s) if s == "secret"))));
         assert!(st.writable(&repo.join("src/Shared/Util.luau")));
         assert!(!st.writable(&base.join("outside.txt")));
         // A repository at or above home doesn't widen the bound.
         let canon_repo = std::fs::canonicalize(&repo).unwrap();
-        assert_eq!(project::repo_root_below_for_test(&proj, Some(&canon_repo)), std::fs::canonicalize(&proj).unwrap());
+        assert_eq!(
+            project::repo_root_below_for_test(&proj, Some(&canon_repo)),
+            std::fs::canonicalize(&proj).unwrap()
+        );
         // A stray `.git` folder without HEAD (no repository) doesn't count.
         std::fs::remove_file(repo.join(".git/HEAD")).unwrap();
-        assert_eq!(project::repo_root_below_for_test(&proj, None), std::fs::canonicalize(&proj).unwrap());
+        assert_eq!(
+            project::repo_root_below_for_test(&proj, None),
+            std::fs::canonicalize(&proj).unwrap()
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }

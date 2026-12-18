@@ -162,7 +162,11 @@ impl ThemeColors {
         let d = Self::default();
         Self {
             menu_bg: color("Studio", "Menu Item Background Color", d.menu_bg),
-            selected_bg: color("Studio", "Selected Menu Item Background Color", d.selected_bg),
+            selected_bg: color(
+                "Studio",
+                "Selected Menu Item Background Color",
+                d.selected_bg,
+            ),
             primary_text: color("Studio", "Primary Text Color", d.primary_text),
             secondary_text: color("Studio", "Secondary Text Color", d.secondary_text),
             selected_text: color("Studio", "Selected Text Color", d.selected_text),
@@ -439,7 +443,8 @@ impl State {
             let bytes = src.as_bytes();
             let cur = cursor.min(bytes.len());
             let mut start = cur;
-            while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_')
+            while start > 0
+                && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_')
             {
                 start -= 1;
             }
@@ -563,7 +568,9 @@ struct ScanTok<'a> {
 fn scan_significant(src: &str) -> Vec<ScanTok<'_>> {
     tokenize(src)
         .into_iter()
-        .filter(|(r, t)| *t != Tok::Comment && !(*t == Tok::Plain && src[r.clone()].trim().is_empty()))
+        .filter(|(r, t)| {
+            *t != Tok::Comment && !(*t == Tok::Plain && src[r.clone()].trim().is_empty())
+        })
         .map(|(range, tok)| ScanTok {
             text: &src[range.clone()],
             range,
@@ -616,7 +623,11 @@ fn detect_string_call_ctx(src: &str, quote_pos: usize) -> Option<CompletionCtx> 
         });
     }
 
-    match (obj_tok.map(|t| t.text), sep_tok.map(|t| t.text), fn_tok.text) {
+    match (
+        obj_tok.map(|t| t.text),
+        sep_tok.map(|t| t.text),
+        fn_tok.text,
+    ) {
         (_, Some(":"), "GetService" | "FindService") => Some(CompletionCtx::ServiceString),
         (Some("Instance"), Some("."), "new") => Some(CompletionCtx::CreatableClassString),
         (Some("BrickColor"), Some("."), "new") => Some(CompletionCtx::BrickColorString),
@@ -635,11 +646,7 @@ fn detect_string_call_ctx(src: &str, quote_pos: usize) -> Option<CompletionCtx> 
                 receiver_end: recv_end,
             })
         }
-        (
-            _,
-            Some(":"),
-            "GetAttribute" | "SetAttribute" | "GetAttributeChangedSignal",
-        ) => {
+        (_, Some(":"), "GetAttribute" | "SetAttribute" | "GetAttributeChangedSignal") => {
             let recv_end = obj_tok?.range.end;
             Some(CompletionCtx::AttributeNameString {
                 receiver_end: recv_end,
@@ -886,7 +893,11 @@ fn is_type_annotation_colon(src: &str, colon_pos: usize) -> bool {
 }
 
 /// Analyzes the completion context and replacement span at byte offset `cursor`.
-fn analyze_context(src: &str, cursor: usize, manual: bool) -> Option<(CompletionSpan, CompletionCtx)> {
+fn analyze_context(
+    src: &str,
+    cursor: usize,
+    manual: bool,
+) -> Option<(CompletionSpan, CompletionCtx)> {
     let b = src.as_bytes();
     let cursor = cursor.min(b.len());
     if !src.is_char_boundary(cursor) {
@@ -1549,7 +1560,8 @@ fn parse_module_exports(
     depth: usize,
     visited: &mut HashSet<Ref>,
 ) -> ModuleExports {
-    let mut mod_idx = build_script_index_inner(source, source.len(), Some(dom), Some(module_ref), api_db);
+    let mut mod_idx =
+        build_script_index_inner(source, source.len(), Some(dom), Some(module_ref), api_db);
     let tokens = scan_significant(source);
 
     // Find the top-level `return <expr>` statement (depth 0 block nesting).
@@ -1677,9 +1689,14 @@ fn parse_module_exports(
         if let Some(ty) = mod_idx.var_types.get(ret_name).cloned() {
             match ty {
                 InferredType::Module(other_ref, sub) => {
-                    if let Some(other_exp) =
-                        get_or_extract_module_exports(other_ref, &mut mod_idx, Some(dom), api_db, depth, visited)
-                    {
+                    if let Some(other_exp) = get_or_extract_module_exports(
+                        other_ref,
+                        &mut mod_idx,
+                        Some(dom),
+                        api_db,
+                        depth,
+                        visited,
+                    ) {
                         if let Some(sub_key) = sub {
                             if let Some(sub_m) = other_exp.nested_tables.get(&sub_key) {
                                 exports.members = sub_m.clone();
@@ -1734,9 +1751,9 @@ fn parse_module_exports(
             let sub_members = collect_table_members_with_parents(&mod_idx, nk)
                 .into_iter()
                 .map(|mut m| {
-                    m.value_type = m
-                        .value_type
-                        .map(|t| rewrite_module_self_type(t, module_ref, Some(ret_name), &nested_keys));
+                    m.value_type = m.value_type.map(|t| {
+                        rewrite_module_self_type(t, module_ref, Some(ret_name), &nested_keys)
+                    });
                     m
                 })
                 .collect();
@@ -1746,11 +1763,24 @@ fn parse_module_exports(
     }
 
     // 4. General expression return (`return require(...)`, `return game:GetService(...)`, etc.).
-    if let Some(ret_ty) = eval_chain_inner(ret_expr, &mut mod_idx, Some(dom), Some(module_ref), api_db, depth, visited) {
+    if let Some(ret_ty) = eval_chain_inner(
+        ret_expr,
+        &mut mod_idx,
+        Some(dom),
+        Some(module_ref),
+        api_db,
+        depth,
+        visited,
+    ) {
         if let InferredType::Module(other_ref, None) = ret_ty {
-            if let Some(mut other_exp) =
-                get_or_extract_module_exports(other_ref, &mut mod_idx, Some(dom), api_db, depth, visited)
-            {
+            if let Some(mut other_exp) = get_or_extract_module_exports(
+                other_ref,
+                &mut mod_idx,
+                Some(dom),
+                api_db,
+                depth,
+                visited,
+            ) {
                 for et in mod_idx.exported_types {
                     if !other_exp.exported_types.contains(&et) {
                         other_exp.exported_types.push(et);
@@ -1766,7 +1796,9 @@ fn parse_module_exports(
 }
 
 /// Splits a token slice inside `(...)` at the first top-level comma into `(arg1, arg2)`.
-fn split_first_top_level_arg<'a>(tokens: &'a [ScanTok<'a>]) -> (&'a [ScanTok<'a>], &'a [ScanTok<'a>]) {
+fn split_first_top_level_arg<'a>(
+    tokens: &'a [ScanTok<'a>],
+) -> (&'a [ScanTok<'a>], &'a [ScanTok<'a>]) {
     let mut depth = 0usize;
     for (i, tk) in tokens.iter().enumerate() {
         match tk.text {
@@ -1824,9 +1856,20 @@ fn step_type(
 ) -> Option<InferredType> {
     // Unwrap a Module whose return value is a direct non-table type (e.g. a service or class).
     if let InferredType::Module(mref, None) = base {
-        if let Some(exp) = get_or_extract_module_exports(*mref, index, dom, api_db, depth, visited) {
+        if let Some(exp) = get_or_extract_module_exports(*mref, index, dom, api_db, depth, visited)
+        {
             if let Some(direct) = exp.direct_type {
-                return step_type(&direct, op, member, first_str_arg, index, dom, api_db, depth, visited);
+                return step_type(
+                    &direct,
+                    op,
+                    member,
+                    first_str_arg,
+                    index,
+                    dom,
+                    api_db,
+                    depth,
+                    visited,
+                );
             }
         }
     }
@@ -1854,15 +1897,15 @@ fn step_type(
                     | "FindFirstAncestorWhichIsA" => {
                         first_str_arg.map(|c| InferredType::Class(c.to_string()))
                     }
-                    "GetPlayers" if class == "Players" => {
-                        Some(InferredType::Array(Box::new(InferredType::Class("Player".to_string()))))
-                    }
-                    "GetChildren" | "GetDescendants" => {
-                        Some(InferredType::Array(Box::new(InferredType::Class("Instance".to_string()))))
-                    }
-                    "GetTagged" if class == "CollectionService" => {
-                        Some(InferredType::Array(Box::new(InferredType::Class("Instance".to_string()))))
-                    }
+                    "GetPlayers" if class == "Players" => Some(InferredType::Array(Box::new(
+                        InferredType::Class("Player".to_string()),
+                    ))),
+                    "GetChildren" | "GetDescendants" => Some(InferredType::Array(Box::new(
+                        InferredType::Class("Instance".to_string()),
+                    ))),
+                    "GetTagged" if class == "CollectionService" => Some(InferredType::Array(
+                        Box::new(InferredType::Class("Instance".to_string())),
+                    )),
                     "Create" if class == "TweenService" => {
                         Some(InferredType::Class("Tween".to_string()))
                     }
@@ -1891,15 +1934,15 @@ fn step_type(
                     | "FindFirstAncestorWhichIsA" => {
                         first_str_arg.map(|c| InferredType::Class(c.to_string()))
                     }
-                    "GetPlayers" if class == "Players" => {
-                        Some(InferredType::Array(Box::new(InferredType::Class("Player".to_string()))))
-                    }
-                    "GetChildren" | "GetDescendants" => {
-                        Some(InferredType::Array(Box::new(InferredType::Class("Instance".to_string()))))
-                    }
-                    "GetTagged" if class == "CollectionService" => {
-                        Some(InferredType::Array(Box::new(InferredType::Class("Instance".to_string()))))
-                    }
+                    "GetPlayers" if class == "Players" => Some(InferredType::Array(Box::new(
+                        InferredType::Class("Player".to_string()),
+                    ))),
+                    "GetChildren" | "GetDescendants" => Some(InferredType::Array(Box::new(
+                        InferredType::Class("Instance".to_string()),
+                    ))),
+                    "GetTagged" if class == "CollectionService" => Some(InferredType::Array(
+                        Box::new(InferredType::Class("Instance".to_string())),
+                    )),
                     "Create" if class == "TweenService" => {
                         Some(InferredType::Class("Tween".to_string()))
                     }
@@ -1921,21 +1964,29 @@ fn step_type(
                     _ => None,
                 },
                 InferredType::Datatype(dt) => match (dt.as_str(), member) {
-                    ("Vector3", "Cross" | "Lerp" | "Abs" | "Ceil" | "Floor" | "Sign" | "Max" | "Min") => {
-                        Some(InferredType::Datatype("Vector3".to_string()))
-                    }
+                    (
+                        "Vector3",
+                        "Cross" | "Lerp" | "Abs" | "Ceil" | "Floor" | "Sign" | "Max" | "Min",
+                    ) => Some(InferredType::Datatype("Vector3".to_string())),
                     ("Vector2", "Lerp" | "Abs" | "Ceil" | "Floor" | "Sign" | "Max" | "Min") => {
                         Some(InferredType::Datatype("Vector2".to_string()))
                     }
-                    ("CFrame", "Inverse" | "Lerp" | "Orthonormalize" | "ToWorldSpace" | "ToObjectSpace") => {
-                        Some(InferredType::Datatype("CFrame".to_string()))
-                    }
-                    ("CFrame", "PointToWorldSpace" | "PointToObjectSpace" | "VectorToWorldSpace" | "VectorToObjectSpace") => {
-                        Some(InferredType::Datatype("Vector3".to_string()))
-                    }
+                    (
+                        "CFrame",
+                        "Inverse" | "Lerp" | "Orthonormalize" | "ToWorldSpace" | "ToObjectSpace",
+                    ) => Some(InferredType::Datatype("CFrame".to_string())),
+                    (
+                        "CFrame",
+                        "PointToWorldSpace"
+                        | "PointToObjectSpace"
+                        | "VectorToWorldSpace"
+                        | "VectorToObjectSpace",
+                    ) => Some(InferredType::Datatype("Vector3".to_string())),
                     ("Color3", "Lerp") => Some(InferredType::Datatype("Color3".to_string())),
                     ("UDim2", "Lerp") => Some(InferredType::Datatype("UDim2".to_string())),
-                    ("Random", "NextUnitVector") => Some(InferredType::Datatype("Vector3".to_string())),
+                    ("Random", "NextUnitVector") => {
+                        Some(InferredType::Datatype("Vector3".to_string()))
+                    }
                     ("Random", "Clone") => Some(InferredType::Datatype("Random".to_string())),
                     _ => None,
                 },
@@ -1944,12 +1995,15 @@ fn step_type(
                     .find(|m| m.name == member)
                     .and_then(|m| m.value_type),
                 InferredType::Module(mref, sub) => {
-                    let exp = get_or_extract_module_exports(*mref, index, dom, api_db, depth, visited)?;
+                    let exp =
+                        get_or_extract_module_exports(*mref, index, dom, api_db, depth, visited)?;
                     let list = match sub {
                         Some(sk) => exp.nested_tables.get(sk)?,
                         None => &exp.members,
                     };
-                    list.iter().find(|m| m.name == member).and_then(|m| m.value_type.clone())
+                    list.iter()
+                        .find(|m| m.name == member)
+                        .and_then(|m| m.value_type.clone())
                 }
                 _ => None,
             }
@@ -1971,7 +2025,10 @@ fn step_type(
                         if let Some(inst) = dom.get_by_ref(*r) {
                             let p = inst.parent();
                             if let Some(parent) = dom.get_by_ref(p) {
-                                return Some(InferredType::DomInstance(p, parent.class.to_string()));
+                                return Some(InferredType::DomInstance(
+                                    p,
+                                    parent.class.to_string(),
+                                ));
                             }
                         }
                     }
@@ -2057,15 +2114,19 @@ fn step_type(
             InferredType::Datatype(dt) => match (dt.as_str(), member) {
                 ("Vector3", "Unit") => Some(InferredType::Datatype("Vector3".to_string())),
                 ("Vector2", "Unit") => Some(InferredType::Datatype("Vector2".to_string())),
-                ("CFrame", "Position" | "LookVector" | "RightVector" | "UpVector" | "XVector" | "YVector" | "ZVector") => {
-                    Some(InferredType::Datatype("Vector3".to_string()))
-                }
+                (
+                    "CFrame",
+                    "Position" | "LookVector" | "RightVector" | "UpVector" | "XVector" | "YVector"
+                    | "ZVector",
+                ) => Some(InferredType::Datatype("Vector3".to_string())),
                 ("CFrame", "Rotation") => Some(InferredType::Datatype("CFrame".to_string())),
                 ("BrickColor", "Color") => Some(InferredType::Datatype("Color3".to_string())),
                 ("UDim2", "X" | "Y" | "Width" | "Height") => {
                     Some(InferredType::Datatype("UDim".to_string()))
                 }
-                ("Ray", "Origin" | "Direction") => Some(InferredType::Datatype("Vector3".to_string())),
+                ("Ray", "Origin" | "Direction") => {
+                    Some(InferredType::Datatype("Vector3".to_string()))
+                }
                 ("Ray", "Unit") => Some(InferredType::Datatype("Ray".to_string())),
                 ("Rect", "Min" | "Max") => Some(InferredType::Datatype("Vector2".to_string())),
                 ("RaycastResult", "Instance") => Some(InferredType::Class("BasePart".to_string())),
@@ -2090,7 +2151,9 @@ fn step_type(
                     Some(sk) => exp.nested_tables.get(sk)?,
                     None => &exp.members,
                 };
-                list.iter().find(|m| m.name == member).and_then(|m| m.value_type.clone())
+                list.iter()
+                    .find(|m| m.name == member)
+                    .and_then(|m| m.value_type.clone())
             }
             _ => None,
         },
@@ -2271,8 +2334,17 @@ fn eval_chain_step(
         if let Some(key_tok) = tokens.get(i + 1) {
             if key_tok.tok == Tok::Str && tokens.get(i + 2).is_some_and(|t| t.text == "]") {
                 let member = unquote_string(key_tok.text)?;
-                let next_cur =
-                    step_type(cur, AccessOp::Dot, member, None, index, dom, api_db, depth, visited)?;
+                let next_cur = step_type(
+                    cur,
+                    AccessOp::Dot,
+                    member,
+                    None,
+                    index,
+                    dom,
+                    api_db,
+                    depth,
+                    visited,
+                )?;
                 return Some((next_cur, i + 3));
             }
         }
@@ -2303,7 +2375,17 @@ fn eval_chain_step(
         i += 1;
     }
 
-    let next_cur = step_type(cur, op, member, first_str_arg, index, dom, api_db, depth, visited)?;
+    let next_cur = step_type(
+        cur,
+        op,
+        member,
+        first_str_arg,
+        index,
+        dom,
+        api_db,
+        depth,
+        visited,
+    )?;
     Some((next_cur, i))
 }
 
@@ -2336,7 +2418,11 @@ fn extract_trailing_chain<'a>(tokens: &'a [ScanTok<'a>]) -> &'a [ScanTok<'a>] {
         }
         let prev = &tokens[idx - 1];
         if prev.text == ")" || prev.text == "]" {
-            let (open, close) = if prev.text == ")" { ("(", ")") } else { ("[", "]") };
+            let (open, close) = if prev.text == ")" {
+                ("(", ")")
+            } else {
+                ("[", "]")
+            };
             let mut depth = 0usize;
             let mut j = idx;
             let mut matched = false;
@@ -2404,7 +2490,9 @@ fn parse_fn_return_type(
             tokens,
             src,
             ty_start,
-            &["local", "const", "return", "if", "for", "while", "repeat", "end", "function", ";"],
+            &[
+                "local", "const", "return", "if", "for", "while", "repeat", "end", "function", ";",
+            ],
         );
         let inferred = resolve_type_tokens(tokens, ty_start, idx, api_db);
         let raw_str = if ty_start < ty_end {
@@ -2425,7 +2513,11 @@ fn parse_fn_return_type(
 
 /// Lightweight lookahead inside a function body starting at `body_start` to detect
 /// `return setmetatable(..., Class)` or `return self` (when `self = setmetatable(..., Class)`).
-fn infer_constructor_return_table(tokens: &[ScanTok<'_>], body_start: usize, owner_table: &str) -> Option<String> {
+fn infer_constructor_return_table(
+    tokens: &[ScanTok<'_>],
+    body_start: usize,
+    owner_table: &str,
+) -> Option<String> {
     let limit = (body_start + 80).min(tokens.len());
     let mut depth = 1i32;
     let mut self_class: Option<String> = None;
@@ -2448,7 +2540,8 @@ fn infer_constructor_return_table(tokens: &[ScanTok<'_>], body_start: usize, own
                         {
                             let close = skip_balanced(tokens, j + 2, "(", ")");
                             if close > j + 3 {
-                                let (_, arg2) = split_first_top_level_arg(&tokens[j + 3..close - 1]);
+                                let (_, arg2) =
+                                    split_first_top_level_arg(&tokens[j + 3..close - 1]);
                                 if let Some(target) = extract_metatable_index_target(arg2) {
                                     return Some(target);
                                 }
@@ -2497,7 +2590,9 @@ fn build_script_index_inner(
             let is_exported = i > 0 && tokens[i - 1].text == "export";
             if let Some(name_tok) = tokens.get(i + 1) {
                 if matches!(name_tok.tok, Tok::Plain | Tok::Global)
-                    && tokens.get(i + 2).is_some_and(|n| n.text == "=" || n.text == "<")
+                    && tokens
+                        .get(i + 2)
+                        .is_some_and(|n| n.text == "=" || n.text == "<")
                 {
                     let alias_name = name_tok.text.to_string();
                     idx.type_aliases.push(alias_name.clone());
@@ -2515,7 +2610,10 @@ fn build_script_index_inner(
                             &tokens,
                             src,
                             rhs_start,
-                            &["local", "const", "function", "type", "export", "return", "if", "for", "while", "end", ";"],
+                            &[
+                                "local", "const", "function", "type", "export", "return", "if",
+                                "for", "while", "end", ";",
+                            ],
                         );
                         let rhs = &tokens[rhs_start..rhs_end];
                         // Check for string literal union: `type Mode = "fast" | "slow"`.
@@ -2598,7 +2696,11 @@ fn build_script_index_inner(
                         parse_fn_return_type(&tokens, src, after_params, &idx, api_db);
                     let sig = format!(
                         "({})",
-                        params.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", ")
+                        params
+                            .iter()
+                            .map(|(p, _)| p.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     );
                     let base_detail = match &ret_str {
                         Some(r) => format!("{decl_kw} function{sig} -> {r}"),
@@ -2678,7 +2780,11 @@ fn build_script_index_inner(
                         }
                         let sig = format!(
                             "({})",
-                            params.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", ")
+                            params
+                                .iter()
+                                .map(|(p, _)| p.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
                         );
                         let mkind = if sep_str == ":" {
                             ItemKind::Method
@@ -2729,7 +2835,11 @@ fn build_script_index_inner(
                         parse_fn_return_type(&tokens, src, after_params, &idx, api_db);
                     let sig = format!(
                         "({})",
-                        params.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", ")
+                        params
+                            .iter()
+                            .map(|(p, _)| p.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     );
                     let base_detail = match &ret_str {
                         Some(r) => format!("function{sig} -> {r}"),
@@ -2845,7 +2955,10 @@ fn build_script_index_inner(
                                 api_db,
                                 &mut nested,
                             );
-                            idx.table_members.entry(tbl_name.clone()).or_default().extend(fields);
+                            idx.table_members
+                                .entry(tbl_name.clone())
+                                .or_default()
+                                .extend(fields);
                             for (nk, nv) in nested {
                                 idx.table_members.entry(nk).or_default().extend(nv);
                             }
@@ -2908,7 +3021,8 @@ fn build_script_index_inner(
 
                 let doc = leading_doc_comment(src, decl_pos);
                 for (bi, (vname, ann, vpos)) in bindings.into_iter().enumerate() {
-                    let inferred = ann.or_else(|| if bi == 0 { first_rhs_ty.clone() } else { None });
+                    let inferred =
+                        ann.or_else(|| if bi == 0 { first_rhs_ty.clone() } else { None });
                     let kind = if bi == 0 && first_is_fn {
                         ItemKind::Function
                     } else {
@@ -2963,7 +3077,10 @@ fn build_script_index_inner(
             }
             // Infer `for k, v in ipairs(expr)` / `for k, v in pairs(expr)` / `for k, v in expr`.
             let mut val_inferred: Option<InferredType> = None;
-            if tokens.get(j).is_some_and(|tk| tk.tok == Tok::Keyword && tk.text == "in") {
+            if tokens
+                .get(j)
+                .is_some_and(|tk| tk.tok == Tok::Keyword && tk.text == "in")
+            {
                 let iter_start = j + 1;
                 let mut iter_end = iter_start;
                 let mut pdepth = 0usize;
@@ -3079,7 +3196,11 @@ fn build_script_index_inner(
                         parse_fn_return_type(rhs, src, after_params, &idx, api_db);
                     let sig = format!(
                         "({})",
-                        params.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", ")
+                        params
+                            .iter()
+                            .map(|(p, _)| p.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     );
                     let base = match &ret_str {
                         Some(r) => format!("{tbl}.{field}{sig} -> {r}"),
@@ -3112,7 +3233,10 @@ fn build_script_index_inner(
                     }
                     (
                         ItemKind::Field,
-                        append_doc(format!("{tbl}.{field} : table"), leading_doc_comment(src, decl_pos)),
+                        append_doc(
+                            format!("{tbl}.{field} : table"),
+                            leading_doc_comment(src, decl_pos),
+                        ),
                         Some(InferredType::Table(nested_key)),
                     )
                 } else {
@@ -3178,7 +3302,10 @@ fn skip_scan_type(tokens: &[ScanTok<'_>], src: &str, mut j: usize, stop_words: &
                     && j > 0
                     && src[tokens[j - 1].range.end..tokens[j].range.start].contains('\n')
                     && !matches!(txt, "|" | "&" | "?" | ".")
-                    && !(txt == "-" && tokens.get(j + 1).is_some_and(|nt| nt.text == ">" && tokens[j].range.end == nt.range.start))
+                    && !(txt == "-"
+                        && tokens.get(j + 1).is_some_and(|nt| {
+                            nt.text == ">" && tokens[j].range.end == nt.range.start
+                        }))
                     && !matches!(tokens[j - 1].text, "|" | "&" | ":" | "::")
                     && !is_scan_arrow_gt(tokens, j - 1)
                 {
@@ -3299,8 +3426,22 @@ fn find_expr_end(tokens: &[ScanTok<'_>], start: usize) -> usize {
             _ if depth == 0 && matches!(tk.tok, Tok::Keyword | Tok::TypeKeyword) => {
                 if matches!(
                     tk.text,
-                    "local" | "const" | "function" | "if" | "for" | "while" | "repeat" | "return"
-                        | "end" | "else" | "elseif" | "until" | "do" | "then" | "type" | "export"
+                    "local"
+                        | "const"
+                        | "function"
+                        | "if"
+                        | "for"
+                        | "while"
+                        | "repeat"
+                        | "return"
+                        | "end"
+                        | "else"
+                        | "elseif"
+                        | "until"
+                        | "do"
+                        | "then"
+                        | "type"
+                        | "export"
                 ) {
                     break;
                 }
@@ -3310,8 +3451,10 @@ fn find_expr_end(tokens: &[ScanTok<'_>], start: usize) -> usize {
         // Stop if a new statement starts on the next line (no operator connecting).
         if depth == 0 && j > start {
             let prev = &tokens[j - 1];
-            let continues = matches!(prev.text, "." | ":" | "(" | "[" | "{" | "+" | "-" | "*" | "/" | "..")
-                || matches!(tk.text, "." | ":")
+            let continues = matches!(
+                prev.text,
+                "." | ":" | "(" | "[" | "{" | "+" | "-" | "*" | "/" | ".."
+            ) || matches!(tk.text, "." | ":")
                 || (tk.tok == Tok::Str && matches!(prev.tok, Tok::Plain | Tok::Global));
             if !continues {
                 break;
@@ -3348,22 +3491,21 @@ fn scan_table_literal_fields_rich(
         let tok_txt = tokens[i].text;
         if depth == 1 {
             // Check for `ident = rhs` or `["str"] = rhs`.
-            let key_match: Option<(String, usize, usize)> = if matches!(
-                tokens[i].tok,
-                Tok::Plain | Tok::Global
-            ) && tokens.get(i + 1).is_some_and(|tk| tk.text == "=")
-            {
-                Some((tokens[i].text.to_string(), tokens[i].range.start, i + 2))
-            } else if tok_txt == "["
-                && tokens.get(i + 1).is_some_and(|tk| tk.tok == Tok::Str)
-                && tokens.get(i + 2).is_some_and(|tk| tk.text == "]")
-                && tokens.get(i + 3).is_some_and(|tk| tk.text == "=")
-            {
-                unquote_string(tokens[i + 1].text)
-                    .map(|k| (k.to_string(), tokens[i].range.start, i + 4))
-            } else {
-                None
-            };
+            let key_match: Option<(String, usize, usize)> =
+                if matches!(tokens[i].tok, Tok::Plain | Tok::Global)
+                    && tokens.get(i + 1).is_some_and(|tk| tk.text == "=")
+                {
+                    Some((tokens[i].text.to_string(), tokens[i].range.start, i + 2))
+                } else if tok_txt == "["
+                    && tokens.get(i + 1).is_some_and(|tk| tk.tok == Tok::Str)
+                    && tokens.get(i + 2).is_some_and(|tk| tk.text == "]")
+                    && tokens.get(i + 3).is_some_and(|tk| tk.text == "=")
+                {
+                    unquote_string(tokens[i + 1].text)
+                        .map(|k| (k.to_string(), tokens[i].range.start, i + 4))
+                } else {
+                    None
+                };
 
             if let Some((field_name, field_pos, rhs_start)) = key_match {
                 let doc = leading_doc_comment(src, field_pos);
@@ -3376,7 +3518,11 @@ fn scan_table_literal_fields_rich(
                         parse_fn_return_type(tokens, src, after_params, idx, api_db);
                     let sig = format!(
                         "({})",
-                        params.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", ")
+                        params
+                            .iter()
+                            .map(|(p, _)| p.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     );
                     let base = match &ret_str {
                         Some(r) => format!("{field_name}{sig} -> {r}"),
@@ -3395,7 +3541,10 @@ fn scan_table_literal_fields_rich(
                         api_db,
                         nested_out,
                     );
-                    nested_out.entry(sub_key.clone()).or_default().extend(sub_fields);
+                    nested_out
+                        .entry(sub_key.clone())
+                        .or_default()
+                        .extend(sub_fields);
                     (
                         ItemKind::Field,
                         append_doc("table".to_string(), doc),
@@ -3553,7 +3702,8 @@ pub fn complete(
             if let Some(alias) = alias_name {
                 if let Some(opts) = index.string_union_types.get(&alias) {
                     for opt in opts {
-                        let mut item = Item::new(opt.clone(), ItemKind::EnumItem, format!("type {alias}"));
+                        let mut item =
+                            Item::new(opt.clone(), ItemKind::EnumItem, format!("type {alias}"));
                         item.sort_boost = 80;
                         raw.push(item);
                     }
@@ -3698,8 +3848,11 @@ fn gather_class_members(
             }
             match (op, m.kind) {
                 (AccessOp::Dot, ApiKind::Property) => {
-                    let mut item =
-                        Item::new(mname.clone(), ItemKind::Property, format!("Property · {cname}"));
+                    let mut item = Item::new(
+                        mname.clone(),
+                        ItemKind::Property,
+                        format!("Property · {cname}"),
+                    );
                     item.deprecated = m.deprecated;
                     item.sort_boost = class_boost;
                     out.push(item);
@@ -3712,8 +3865,11 @@ fn gather_class_members(
                     out.push(item);
                 }
                 (AccessOp::Dot, ApiKind::Callback) => {
-                    let mut item =
-                        Item::new(mname.clone(), ItemKind::Property, format!("Callback · {cname}"));
+                    let mut item = Item::new(
+                        mname.clone(),
+                        ItemKind::Property,
+                        format!("Callback · {cname}"),
+                    );
                     item.deprecated = m.deprecated;
                     item.sort_boost = class_boost;
                     out.push(item);
@@ -4035,8 +4191,11 @@ fn gather_class_property_strings(
             if m.kind != ApiKind::Property || m.hidden || !member_allowed(&m.security, cfg) {
                 continue;
             }
-            let mut item =
-                Item::new(mname.clone(), ItemKind::Property, format!("Property · {cname}"));
+            let mut item = Item::new(
+                mname.clone(),
+                ItemKind::Property,
+                format!("Property · {cname}"),
+            );
             item.deprecated = m.deprecated;
             item.sort_boost = class_boost;
             out.push(item);
@@ -4390,7 +4549,11 @@ fn filter_and_rank(raw: Vec<Item>, prefix: &str) -> Vec<Item> {
     let mut ranked: Vec<(i32, Item)> = best.into_values().collect();
     ranked.sort_by(|a, b| {
         b.0.cmp(&a.0)
-            .then_with(|| a.1.label.to_ascii_lowercase().cmp(&b.1.label.to_ascii_lowercase()))
+            .then_with(|| {
+                a.1.label
+                    .to_ascii_lowercase()
+                    .cmp(&b.1.label.to_ascii_lowercase())
+            })
             .then_with(|| a.1.label.cmp(&b.1.label))
     });
     ranked.truncate(MAX_ITEMS);
@@ -4459,9 +4622,7 @@ pub fn apply_completion_with_snippet(
     .max(replace_start);
 
     if item.kind == ItemKind::Snippet {
-        let line_start = text[..replace_start]
-            .rfind('\n')
-            .map_or(0, |p| p + 1);
+        let line_start = text[..replace_start].rfind('\n').map_or(0, |p| p + 1);
         let base_indent: String = text[line_start..replace_start]
             .chars()
             .take_while(|c| *c == ' ' || *c == '\t')
@@ -4506,7 +4667,9 @@ pub fn apply_completion(
     key: AcceptKey,
     behavior: AcceptBehavior,
 ) -> usize {
-    apply_completion_with_snippet(text, span, item, key, behavior, "\t").0 .1
+    apply_completion_with_snippet(text, span, item, key, behavior, "\t")
+        .0
+         .1
 }
 
 // ------------------------------------------------------------------ egui integration
@@ -4725,7 +4888,17 @@ pub fn handle_keys(
 
     if let Some(key) = accept_key {
         let idx = ac.selected;
-        if accept_index(ctx, editor_id, text, ac, idx, key, cfg, indent_unit, active_snippet) {
+        if accept_index(
+            ctx,
+            editor_id,
+            text,
+            ac,
+            idx,
+            key,
+            cfg,
+            indent_unit,
+            active_snippet,
+        ) {
             return KeyAction::Accepted;
         }
     }
@@ -4821,7 +4994,10 @@ pub fn show_popup(
             }
         }
     }
-    pos.x = pos.x.clamp(screen.left() + 4.0, (screen.right() - popup_w - 4.0).max(screen.left() + 4.0));
+    pos.x = pos.x.clamp(
+        screen.left() + 4.0,
+        (screen.right() - popup_w - 4.0).max(screen.left() + 4.0),
+    );
 
     let mut clicked: Option<usize> = None;
     let popup_id = editor_id.with("autocomplete_popup");
@@ -4869,7 +5045,11 @@ pub fn show_popup(
                             if is_sel {
                                 p.rect_filled(row_rect, 2.0, colors.selected_bg);
                             } else if resp.hovered() {
-                                p.rect_filled(row_rect, 2.0, colors.selected_bg.gamma_multiply(0.35));
+                                p.rect_filled(
+                                    row_rect,
+                                    2.0,
+                                    colors.selected_bg.gamma_multiply(0.35),
+                                );
                             }
 
                             // Kind badge pill.
@@ -4945,7 +5125,8 @@ const LUAU_KEYWORDS: &[&str] = &[
 ];
 
 const LUAU_PRIMITIVE_TYPES: &[&str] = &[
-    "number", "string", "boolean", "nil", "any", "unknown", "never", "thread", "buffer", "vector", "table",
+    "number", "string", "boolean", "nil", "any", "unknown", "never", "thread", "buffer", "vector",
+    "table",
 ];
 
 const LUAU_GLOBALS: &[(&str, ItemKind, &str)] = &[
@@ -5084,16 +5265,36 @@ fn is_library_name(name: &str) -> bool {
 
 fn known_property_datatype(class: &str, prop: &str) -> Option<&'static str> {
     match prop {
-        "Position" | "Orientation" | "Rotation" | "Velocity" | "RotVelocity"
-        | "AssemblyLinearVelocity" | "AssemblyAngularVelocity" | "AssemblyCenterOfMass"
-        | "WorldPosition" | "WorldAxis" | "WorldSecondaryAxis" | "LookVector"
-        | "RightVector" | "UpVector" | "LinearVelocity" | "AngularVelocity" | "Force"
+        "Position"
+        | "Orientation"
+        | "Rotation"
+        | "Velocity"
+        | "RotVelocity"
+        | "AssemblyLinearVelocity"
+        | "AssemblyAngularVelocity"
+        | "AssemblyCenterOfMass"
+        | "WorldPosition"
+        | "WorldAxis"
+        | "WorldSecondaryAxis"
+        | "LookVector"
+        | "RightVector"
+        | "UpVector"
+        | "LinearVelocity"
+        | "AngularVelocity"
+        | "Force"
         | "Gravity" => Some("Vector3"),
         "Size" => {
             if matches!(
                 class,
-                "GuiObject" | "Frame" | "TextLabel" | "TextButton" | "TextBox"
-                    | "ImageLabel" | "ImageButton" | "ScrollingFrame" | "ViewportFrame"
+                "GuiObject"
+                    | "Frame"
+                    | "TextLabel"
+                    | "TextButton"
+                    | "TextBox"
+                    | "ImageLabel"
+                    | "ImageButton"
+                    | "ScrollingFrame"
+                    | "ViewportFrame"
                     | "CanvasGroup"
             ) {
                 Some("UDim2")
@@ -5106,8 +5307,8 @@ fn known_property_datatype(class: &str, prop: &str) -> Option<&'static str> {
         }
         "Color" | "Color3" | "BackgroundColor3" | "BorderColor3" | "TextColor3"
         | "TextStrokeColor3" | "ImageColor3" | "PlaceholderColor3" | "Ambient"
-        | "OutdoorAmbient" | "ColorShift_Bottom" | "ColorShift_Top" | "FogColor"
-        | "FillColor" | "OutlineColor" => Some("Color3"),
+        | "OutdoorAmbient" | "ColorShift_Bottom" | "ColorShift_Top" | "FogColor" | "FillColor"
+        | "OutlineColor" => Some("Color3"),
         "BrickColor" | "TeamColor" => Some("BrickColor"),
         "AnchorPoint" | "AbsolutePosition" | "AbsoluteSize" | "CanvasPosition"
         | "AbsoluteCanvasSize" | "AbsoluteWindowSize" | "ViewportSize" => Some("Vector2"),
@@ -5149,7 +5350,11 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
             ("lerp", ItemKind::Function, "math.lerp(a, b, t)"),
             ("log", ItemKind::Function, "math.log(x, base?)"),
             ("log10", ItemKind::Function, "math.log10(x)"),
-            ("map", ItemKind::Function, "math.map(x, inMin, inMax, outMin, outMax)"),
+            (
+                "map",
+                ItemKind::Function,
+                "math.map(x, inMin, inMax, outMin, outMax)",
+            ),
             ("max", ItemKind::Function, "math.max(...)"),
             ("min", ItemKind::Function, "math.min(...)"),
             ("modf", ItemKind::Function, "math.modf(x)"),
@@ -5170,13 +5375,25 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
         "string" => &[
             ("byte", ItemKind::Function, "string.byte(s, i?, j?)"),
             ("char", ItemKind::Function, "string.char(...)"),
-            ("find", ItemKind::Function, "string.find(s, pattern, init?, plain?)"),
+            (
+                "find",
+                ItemKind::Function,
+                "string.find(s, pattern, init?, plain?)",
+            ),
             ("format", ItemKind::Function, "string.format(fmt, ...)"),
             ("gmatch", ItemKind::Function, "string.gmatch(s, pattern)"),
-            ("gsub", ItemKind::Function, "string.gsub(s, pattern, repl, n?)"),
+            (
+                "gsub",
+                ItemKind::Function,
+                "string.gsub(s, pattern, repl, n?)",
+            ),
             ("len", ItemKind::Function, "string.len(s)"),
             ("lower", ItemKind::Function, "string.lower(s)"),
-            ("match", ItemKind::Function, "string.match(s, pattern, init?)"),
+            (
+                "match",
+                ItemKind::Function,
+                "string.match(s, pattern, init?)",
+            ),
             ("pack", ItemKind::Function, "string.pack(fmt, ...)"),
             ("packsize", ItemKind::Function, "string.packsize(fmt)"),
             ("rep", ItemKind::Function, "string.rep(s, n)"),
@@ -5189,7 +5406,11 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
         "table" => &[
             ("clear", ItemKind::Function, "table.clear(t)"),
             ("clone", ItemKind::Function, "table.clone(t)"),
-            ("concat", ItemKind::Function, "table.concat(t, sep?, i?, j?)"),
+            (
+                "concat",
+                ItemKind::Function,
+                "table.concat(t, sep?, i?, j?)",
+            ),
             ("create", ItemKind::Function, "table.create(count, value?)"),
             ("find", ItemKind::Function, "table.find(t, value, init?)"),
             ("freeze", ItemKind::Function, "table.freeze(t)"),
@@ -5212,34 +5433,98 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
             ("wait", ItemKind::Function, "task.wait(duration?)"),
         ],
         "buffer" => &[
-            ("copy", ItemKind::Function, "buffer.copy(dst, dstOff, src, srcOff?, count?)"),
+            (
+                "copy",
+                ItemKind::Function,
+                "buffer.copy(dst, dstOff, src, srcOff?, count?)",
+            ),
             ("create", ItemKind::Function, "buffer.create(size)"),
-            ("fill", ItemKind::Function, "buffer.fill(b, offset, value, count?)"),
+            (
+                "fill",
+                ItemKind::Function,
+                "buffer.fill(b, offset, value, count?)",
+            ),
             ("fromstring", ItemKind::Function, "buffer.fromstring(s)"),
             ("len", ItemKind::Function, "buffer.len(b)"),
-            ("readbits", ItemKind::Function, "buffer.readbits(b, bitOffset, bitCount)"),
+            (
+                "readbits",
+                ItemKind::Function,
+                "buffer.readbits(b, bitOffset, bitCount)",
+            ),
             ("readf32", ItemKind::Function, "buffer.readf32(b, offset)"),
             ("readf64", ItemKind::Function, "buffer.readf64(b, offset)"),
             ("readi8", ItemKind::Function, "buffer.readi8(b, offset)"),
             ("readi16", ItemKind::Function, "buffer.readi16(b, offset)"),
             ("readi32", ItemKind::Function, "buffer.readi32(b, offset)"),
-            ("readinteger", ItemKind::Function, "buffer.readinteger(b, offset)"),
-            ("readstring", ItemKind::Function, "buffer.readstring(b, offset, count)"),
+            (
+                "readinteger",
+                ItemKind::Function,
+                "buffer.readinteger(b, offset)",
+            ),
+            (
+                "readstring",
+                ItemKind::Function,
+                "buffer.readstring(b, offset, count)",
+            ),
             ("readu8", ItemKind::Function, "buffer.readu8(b, offset)"),
             ("readu16", ItemKind::Function, "buffer.readu16(b, offset)"),
             ("readu32", ItemKind::Function, "buffer.readu32(b, offset)"),
             ("tostring", ItemKind::Function, "buffer.tostring(b)"),
-            ("writebits", ItemKind::Function, "buffer.writebits(b, bitOffset, bitCount, v)"),
-            ("writef32", ItemKind::Function, "buffer.writef32(b, offset, v)"),
-            ("writef64", ItemKind::Function, "buffer.writef64(b, offset, v)"),
-            ("writei8", ItemKind::Function, "buffer.writei8(b, offset, v)"),
-            ("writei16", ItemKind::Function, "buffer.writei16(b, offset, v)"),
-            ("writei32", ItemKind::Function, "buffer.writei32(b, offset, v)"),
-            ("writeinteger", ItemKind::Function, "buffer.writeinteger(b, offset, v)"),
-            ("writestring", ItemKind::Function, "buffer.writestring(b, offset, s, count?)"),
-            ("writeu8", ItemKind::Function, "buffer.writeu8(b, offset, v)"),
-            ("writeu16", ItemKind::Function, "buffer.writeu16(b, offset, v)"),
-            ("writeu32", ItemKind::Function, "buffer.writeu32(b, offset, v)"),
+            (
+                "writebits",
+                ItemKind::Function,
+                "buffer.writebits(b, bitOffset, bitCount, v)",
+            ),
+            (
+                "writef32",
+                ItemKind::Function,
+                "buffer.writef32(b, offset, v)",
+            ),
+            (
+                "writef64",
+                ItemKind::Function,
+                "buffer.writef64(b, offset, v)",
+            ),
+            (
+                "writei8",
+                ItemKind::Function,
+                "buffer.writei8(b, offset, v)",
+            ),
+            (
+                "writei16",
+                ItemKind::Function,
+                "buffer.writei16(b, offset, v)",
+            ),
+            (
+                "writei32",
+                ItemKind::Function,
+                "buffer.writei32(b, offset, v)",
+            ),
+            (
+                "writeinteger",
+                ItemKind::Function,
+                "buffer.writeinteger(b, offset, v)",
+            ),
+            (
+                "writestring",
+                ItemKind::Function,
+                "buffer.writestring(b, offset, s, count?)",
+            ),
+            (
+                "writeu8",
+                ItemKind::Function,
+                "buffer.writeu8(b, offset, v)",
+            ),
+            (
+                "writeu16",
+                ItemKind::Function,
+                "buffer.writeu16(b, offset, v)",
+            ),
+            (
+                "writeu32",
+                ItemKind::Function,
+                "buffer.writeu32(b, offset, v)",
+            ),
         ],
         "vector" => &[
             ("abs", ItemKind::Function, "vector.abs(v)"),
@@ -5269,10 +5554,18 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
             ("byteswap", ItemKind::Function, "bit32.byteswap(n)"),
             ("countlz", ItemKind::Function, "bit32.countlz(n)"),
             ("countrz", ItemKind::Function, "bit32.countrz(n)"),
-            ("extract", ItemKind::Function, "bit32.extract(n, field, width?)"),
+            (
+                "extract",
+                ItemKind::Function,
+                "bit32.extract(n, field, width?)",
+            ),
             ("lrotate", ItemKind::Function, "bit32.lrotate(x, disp)"),
             ("lshift", ItemKind::Function, "bit32.lshift(x, disp)"),
-            ("replace", ItemKind::Function, "bit32.replace(n, v, field, width?)"),
+            (
+                "replace",
+                ItemKind::Function,
+                "bit32.replace(n, v, field, width?)",
+            ),
             ("rrotate", ItemKind::Function, "bit32.rrotate(x, disp)"),
             ("rshift", ItemKind::Function, "bit32.rshift(x, disp)"),
         ],
@@ -5295,13 +5588,33 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
         ],
         "debug" => &[
             ("dumpheap", ItemKind::Function, "debug.dumpheap()"),
-            ("getmemorycategory", ItemKind::Function, "debug.getmemorycategory()"),
+            (
+                "getmemorycategory",
+                ItemKind::Function,
+                "debug.getmemorycategory()",
+            ),
             ("info", ItemKind::Function, "debug.info(levelOrFn, what)"),
-            ("profilebegin", ItemKind::Function, "debug.profilebegin(label)"),
+            (
+                "profilebegin",
+                ItemKind::Function,
+                "debug.profilebegin(label)",
+            ),
             ("profileend", ItemKind::Function, "debug.profileend()"),
-            ("resetmemorycategory", ItemKind::Function, "debug.resetmemorycategory()"),
-            ("setmemorycategory", ItemKind::Function, "debug.setmemorycategory(tag)"),
-            ("traceback", ItemKind::Function, "debug.traceback(message?, level?)"),
+            (
+                "resetmemorycategory",
+                ItemKind::Function,
+                "debug.resetmemorycategory()",
+            ),
+            (
+                "setmemorycategory",
+                ItemKind::Function,
+                "debug.setmemorycategory(tag)",
+            ),
+            (
+                "traceback",
+                ItemKind::Function,
+                "debug.traceback(message?, level?)",
+            ),
         ],
         "coroutine" => &[
             ("close", ItemKind::Function, "coroutine.close(co)"),
@@ -5315,12 +5628,24 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
             ("yield", ItemKind::Function, "coroutine.yield(...)"),
         ],
         "Instance" => &[
-            ("new", ItemKind::Function, "Instance.new(className, parent?)"),
-            ("fromExisting", ItemKind::Function, "Instance.fromExisting(instance)"),
+            (
+                "new",
+                ItemKind::Function,
+                "Instance.new(className, parent?)",
+            ),
+            (
+                "fromExisting",
+                ItemKind::Function,
+                "Instance.fromExisting(instance)",
+            ),
         ],
         "Vector3" => &[
             ("new", ItemKind::Function, "Vector3.new(x?, y?, z?)"),
-            ("FromNormalId", ItemKind::Function, "Vector3.FromNormalId(normalId)"),
+            (
+                "FromNormalId",
+                ItemKind::Function,
+                "Vector3.FromNormalId(normalId)",
+            ),
             ("FromAxis", ItemKind::Function, "Vector3.FromAxis(axis)"),
             ("zero", ItemKind::Property, "Vector3"),
             ("one", ItemKind::Property, "Vector3"),
@@ -5338,15 +5663,51 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
         "CFrame" => &[
             ("new", ItemKind::Function, "CFrame.new(...)"),
             ("Angles", ItemKind::Function, "CFrame.Angles(rx, ry, rz)"),
-            ("fromEulerAngles", ItemKind::Function, "CFrame.fromEulerAngles(rx, ry, rz, order?)"),
-            ("fromEulerAnglesXYZ", ItemKind::Function, "CFrame.fromEulerAnglesXYZ(rx, ry, rz)"),
-            ("fromEulerAnglesYXZ", ItemKind::Function, "CFrame.fromEulerAnglesYXZ(rx, ry, rz)"),
-            ("fromAxisAngle", ItemKind::Function, "CFrame.fromAxisAngle(v, r)"),
-            ("fromMatrix", ItemKind::Function, "CFrame.fromMatrix(pos, vx, vy, vz?)"),
-            ("fromOrientation", ItemKind::Function, "CFrame.fromOrientation(rx, ry, rz)"),
-            ("fromRotationBetweenVectors", ItemKind::Function, "CFrame.fromRotationBetweenVectors(from, to)"),
-            ("lookAt", ItemKind::Function, "CFrame.lookAt(at, lookAt, up?)"),
-            ("lookAlong", ItemKind::Function, "CFrame.lookAlong(at, direction, up?)"),
+            (
+                "fromEulerAngles",
+                ItemKind::Function,
+                "CFrame.fromEulerAngles(rx, ry, rz, order?)",
+            ),
+            (
+                "fromEulerAnglesXYZ",
+                ItemKind::Function,
+                "CFrame.fromEulerAnglesXYZ(rx, ry, rz)",
+            ),
+            (
+                "fromEulerAnglesYXZ",
+                ItemKind::Function,
+                "CFrame.fromEulerAnglesYXZ(rx, ry, rz)",
+            ),
+            (
+                "fromAxisAngle",
+                ItemKind::Function,
+                "CFrame.fromAxisAngle(v, r)",
+            ),
+            (
+                "fromMatrix",
+                ItemKind::Function,
+                "CFrame.fromMatrix(pos, vx, vy, vz?)",
+            ),
+            (
+                "fromOrientation",
+                ItemKind::Function,
+                "CFrame.fromOrientation(rx, ry, rz)",
+            ),
+            (
+                "fromRotationBetweenVectors",
+                ItemKind::Function,
+                "CFrame.fromRotationBetweenVectors(from, to)",
+            ),
+            (
+                "lookAt",
+                ItemKind::Function,
+                "CFrame.lookAt(at, lookAt, up?)",
+            ),
+            (
+                "lookAlong",
+                ItemKind::Function,
+                "CFrame.lookAlong(at, direction, up?)",
+            ),
             ("identity", ItemKind::Property, "CFrame"),
         ],
         "Color3" => &[
@@ -5390,29 +5751,69 @@ fn library_members(lib: &str) -> &'static [(&'static str, ItemKind, &'static str
         "Random" => &[("new", ItemKind::Function, "Random.new(seed?)")],
         "DateTime" => &[
             ("now", ItemKind::Function, "DateTime.now()"),
-            ("fromUnixTimestamp", ItemKind::Function, "DateTime.fromUnixTimestamp(sec)"),
-            ("fromUnixTimestampMillis", ItemKind::Function, "DateTime.fromUnixTimestampMillis(ms)"),
-            ("fromUniversalTime", ItemKind::Function, "DateTime.fromUniversalTime(...)"),
-            ("fromLocalTime", ItemKind::Function, "DateTime.fromLocalTime(...)"),
-            ("fromIsoDate", ItemKind::Function, "DateTime.fromIsoDate(iso)"),
+            (
+                "fromUnixTimestamp",
+                ItemKind::Function,
+                "DateTime.fromUnixTimestamp(sec)",
+            ),
+            (
+                "fromUnixTimestampMillis",
+                ItemKind::Function,
+                "DateTime.fromUnixTimestampMillis(ms)",
+            ),
+            (
+                "fromUniversalTime",
+                ItemKind::Function,
+                "DateTime.fromUniversalTime(...)",
+            ),
+            (
+                "fromLocalTime",
+                ItemKind::Function,
+                "DateTime.fromLocalTime(...)",
+            ),
+            (
+                "fromIsoDate",
+                ItemKind::Function,
+                "DateTime.fromIsoDate(iso)",
+            ),
         ],
         "Font" => &[
-            ("new", ItemKind::Function, "Font.new(family, weight?, style?)"),
-            ("fromName", ItemKind::Function, "Font.fromName(name, weight?, style?)"),
-            ("fromId", ItemKind::Function, "Font.fromId(id, weight?, style?)"),
+            (
+                "new",
+                ItemKind::Function,
+                "Font.new(family, weight?, style?)",
+            ),
+            (
+                "fromName",
+                ItemKind::Function,
+                "Font.fromName(name, weight?, style?)",
+            ),
+            (
+                "fromId",
+                ItemKind::Function,
+                "Font.fromId(id, weight?, style?)",
+            ),
             ("fromEnum", ItemKind::Function, "Font.fromEnum(fontEnum)"),
         ],
         "Region3" => &[("new", ItemKind::Function, "Region3.new(min, max)")],
         "PhysicalProperties" => &[("new", ItemKind::Function, "PhysicalProperties.new(...) ")],
         "Axes" => &[("new", ItemKind::Function, "Axes.new(...)")],
         "Faces" => &[("new", ItemKind::Function, "Faces.new(...)")],
-        "PathWaypoint" => &[("new", ItemKind::Function, "PathWaypoint.new(pos, action, label?)")],
-        "NumberSequenceKeypoint" => {
-            &[("new", ItemKind::Function, "NumberSequenceKeypoint.new(time, value, envelope?)")]
-        }
-        "ColorSequenceKeypoint" => {
-            &[("new", ItemKind::Function, "ColorSequenceKeypoint.new(time, color)")]
-        }
+        "PathWaypoint" => &[(
+            "new",
+            ItemKind::Function,
+            "PathWaypoint.new(pos, action, label?)",
+        )],
+        "NumberSequenceKeypoint" => &[(
+            "new",
+            ItemKind::Function,
+            "NumberSequenceKeypoint.new(time, value, envelope?)",
+        )],
+        "ColorSequenceKeypoint" => &[(
+            "new",
+            ItemKind::Function,
+            "ColorSequenceKeypoint.new(time, color)",
+        )],
         _ => &[],
     }
 }
@@ -5473,7 +5874,10 @@ fn datatype_properties(dt: &str) -> &'static [(&'static str, &'static str)] {
             ("Reverses", "Property · TweenInfo"),
             ("DelayTime", "Property · TweenInfo"),
         ],
-        "NumberRange" => &[("Min", "Property · NumberRange"), ("Max", "Property · NumberRange")],
+        "NumberRange" => &[
+            ("Min", "Property · NumberRange"),
+            ("Max", "Property · NumberRange"),
+        ],
         "NumberSequence" => &[("Keypoints", "Property · NumberSequence")],
         "ColorSequence" => &[("Keypoints", "Property · ColorSequence")],
         "Ray" => &[
@@ -5637,7 +6041,13 @@ fn gather_fallback_instance_members(op: AccessOp, op_pos: usize, out: &mut Vec<I
             for &p in &["Name", "Parent", "ClassName", "Archivable"] {
                 out.push(Item::new(p, ItemKind::Property, "Property · Instance"));
             }
-            for &e in &["Changed", "ChildAdded", "ChildRemoved", "Destroying", "AncestryChanged"] {
+            for &e in &[
+                "Changed",
+                "ChildAdded",
+                "ChildRemoved",
+                "Destroying",
+                "AncestryChanged",
+            ] {
                 out.push(Item::new(e, ItemKind::Event, "Event · Instance"));
             }
             for &m in FALLBACK_METHODS {
@@ -5828,7 +6238,13 @@ mod tests {
     #[test]
     fn dot_vs_colon_respects_properties_events_vs_methods() {
         // Instance.new("Part") inferred as Part.
-        let dot_res = complete_at("local p = Instance.new(\"Part\")\np.|", None, None, &CFG, false);
+        let dot_res = complete_at(
+            "local p = Instance.new(\"Part\")\np.|",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         let (dot_span, dot_items) = dot_res.as_ref().unwrap();
         let dot_names: Vec<&str> = dot_items.iter().map(|i| i.label.as_str()).collect();
         // Properties and events appear on `.`.
@@ -5839,7 +6255,13 @@ mod tests {
             assert!(dot_names.contains(&"Touched"));
         }
         // Typing a method after `.` suggests it with `.` -> `:` rewrite (Studio parity).
-        let dot_des = complete_at("local p = Instance.new(\"Part\")\np.Des|", None, None, &CFG, false);
+        let dot_des = complete_at(
+            "local p = Instance.new(\"Part\")\np.Des|",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         let (des_span, des_items) = dot_des.as_ref().unwrap();
         let destroy = des_items
             .iter()
@@ -5848,27 +6270,55 @@ mod tests {
         assert_eq!(destroy.insert_text, ":Destroy");
         assert!(destroy.replace_start.is_some());
         let mut src_des = "local p = Instance.new(\"Part\")\np.Des".to_string();
-        let caret = apply_completion(&mut src_des, des_span, destroy, AcceptKey::Tab, AcceptBehavior::Replace);
+        let caret = apply_completion(
+            &mut src_des,
+            des_span,
+            destroy,
+            AcceptKey::Tab,
+            AcceptBehavior::Replace,
+        );
         assert_eq!(src_des, "local p = Instance.new(\"Part\")\np:Destroy()");
         assert_eq!(caret, src_des.len());
         let _ = dot_span;
 
-        let colon_res = complete_at("local p = Instance.new(\"Part\")\np:|", None, None, &CFG, false);
+        let colon_res = complete_at(
+            "local p = Instance.new(\"Part\")\np:|",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         let colon_items = &colon_res.as_ref().unwrap().1;
         let colon_names: Vec<&str> = colon_items.iter().map(|i| i.label.as_str()).collect();
         // Methods appear on `:`, properties/events do NOT.
         assert!(colon_names.contains(&"Destroy"), "{colon_names:?}");
         assert!(colon_names.contains(&"FindFirstChild"), "{colon_names:?}");
-        assert!(!colon_names.contains(&"Anchored"), "Property should not appear after `:`");
-        assert!(!colon_names.contains(&"Touched"), "Event should not appear after `:`");
+        assert!(
+            !colon_names.contains(&"Anchored"),
+            "Property should not appear after `:`"
+        );
+        assert!(
+            !colon_names.contains(&"Touched"),
+            "Event should not appear after `:`"
+        );
     }
 
     #[test]
     fn get_service_inference_and_string_completion() {
         // Inside `game:GetService("Tw|")` -> suggests TweenService.
-        let svc_str = complete_at("local ts = game:GetService(\"Tw|\")", None, None, &CFG, false);
+        let svc_str = complete_at(
+            "local ts = game:GetService(\"Tw|\")",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         let svc_names = labels(&svc_str);
-        assert_eq!(svc_names.first().copied(), Some("TweenService"), "{svc_names:?}");
+        assert_eq!(
+            svc_names.first().copied(),
+            Some("TweenService"),
+            "{svc_names:?}"
+        );
 
         // After `local ts = game:GetService("TweenService")`, `ts:` suggests TweenService methods!
         let ts_colon = complete_at(
@@ -5884,7 +6334,13 @@ mod tests {
         }
 
         // Inline chain `game:GetService("TweenService"):Cre|`.
-        let inline = complete_at("game:GetService(\"TweenService\"):Cre|", None, None, &CFG, false);
+        let inline = complete_at(
+            "game:GetService(\"TweenService\"):Cre|",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         if api::get().is_some() {
             assert_eq!(labels(&inline).first().copied(), Some("Create"));
         }
@@ -5902,14 +6358,21 @@ mod tests {
 
         let isa_str = complete_at("if x:IsA(\"BaseP|\")", None, None, &CFG, false);
         let isa_names = labels(&isa_str);
-        assert_eq!(isa_names.first().copied(), Some("BasePart"), "{isa_names:?}");
+        assert_eq!(
+            isa_names.first().copied(),
+            Some("BasePart"),
+            "{isa_names:?}"
+        );
     }
 
     #[test]
     fn dom_children_and_script_parent_inference() {
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
-        let ws = dom.insert(root, InstanceBuilder::new("Workspace").with_name("Workspace"));
+        let ws = dom.insert(
+            root,
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
         let part = dom.insert(ws, InstanceBuilder::new("Part").with_name("HeroPart"));
         let script = dom.insert(part, InstanceBuilder::new("Script").with_name("Main"));
 
@@ -5921,10 +6384,17 @@ mod tests {
         let parent_dot = complete_at("script.Parent.Ma|", Some(&dom), Some(script), &CFG, false);
         assert!(labels(&parent_dot).contains(&"Main"));
         if api::get().is_some() {
-            let parent_anch = complete_at("script.Parent.Anch|", Some(&dom), Some(script), &CFG, false);
+            let parent_anch =
+                complete_at("script.Parent.Anch|", Some(&dom), Some(script), &CFG, false);
             assert_eq!(labels(&parent_anch).first().copied(), Some("Anchored"));
             // `script.Parent.Touched:` resolves Event -> RBXScriptSignal -> `:Connect`.
-            let sig = complete_at("script.Parent.Touched:Con|", Some(&dom), Some(script), &CFG, false);
+            let sig = complete_at(
+                "script.Parent.Touched:Con|",
+                Some(&dom),
+                Some(script),
+                &CFG,
+                false,
+            );
             assert_eq!(labels(&sig).first().copied(), Some("Connect"));
         }
     }
@@ -5932,21 +6402,69 @@ mod tests {
     #[test]
     fn stdlib_datatypes_and_enums() {
         // Stdlib `math.`, `task.`, `string.`, `table.`
-        assert_eq!(labels(&complete_at("math.cl|", None, None, &CFG, false)).first().copied(), Some("clamp"));
-        assert_eq!(labels(&complete_at("task.sp|", None, None, &CFG, false)).first().copied(), Some("spawn"));
-        assert_eq!(labels(&complete_at("string.fo|", None, None, &CFG, false)).first().copied(), Some("format"));
-        assert_eq!(labels(&complete_at("table.ins|", None, None, &CFG, false)).first().copied(), Some("insert"));
+        assert_eq!(
+            labels(&complete_at("math.cl|", None, None, &CFG, false))
+                .first()
+                .copied(),
+            Some("clamp")
+        );
+        assert_eq!(
+            labels(&complete_at("task.sp|", None, None, &CFG, false))
+                .first()
+                .copied(),
+            Some("spawn")
+        );
+        assert_eq!(
+            labels(&complete_at("string.fo|", None, None, &CFG, false))
+                .first()
+                .copied(),
+            Some("format")
+        );
+        assert_eq!(
+            labels(&complete_at("table.ins|", None, None, &CFG, false))
+                .first()
+                .copied(),
+            Some("insert")
+        );
 
         // Datatype static constructors & instance properties/methods.
-        assert_eq!(labels(&complete_at("Vector3.n|", None, None, &CFG, false)).first().copied(), Some("new"));
-        assert_eq!(labels(&complete_at("Color3.fromR|", None, None, &CFG, false)).first().copied(), Some("fromRGB"));
-        let v_dot = complete_at("local v = Vector3.new(1, 2, 3)\nv.Mag|", None, None, &CFG, false);
+        assert_eq!(
+            labels(&complete_at("Vector3.n|", None, None, &CFG, false))
+                .first()
+                .copied(),
+            Some("new")
+        );
+        assert_eq!(
+            labels(&complete_at("Color3.fromR|", None, None, &CFG, false))
+                .first()
+                .copied(),
+            Some("fromRGB")
+        );
+        let v_dot = complete_at(
+            "local v = Vector3.new(1, 2, 3)\nv.Mag|",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         assert_eq!(labels(&v_dot).first().copied(), Some("Magnitude"));
-        let v_colon = complete_at("local v = Vector3.new(1, 2, 3)\nv:Cr|", None, None, &CFG, false);
+        let v_colon = complete_at(
+            "local v = Vector3.new(1, 2, 3)\nv:Cr|",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         assert_eq!(labels(&v_colon).first().copied(), Some("Cross"));
 
         // Property -> datatype inference (`part.Position.`).
-        let pos_dot = complete_at("local p = Instance.new(\"Part\")\np.Position.Mag|", None, None, &CFG, false);
+        let pos_dot = complete_at(
+            "local p = Instance.new(\"Part\")\np.Position.Mag|",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         assert_eq!(labels(&pos_dot).first().copied(), Some("Magnitude"));
 
         // Luau type annotations (`local c: CFrame` and `local x: Vec|`).
@@ -5972,7 +6490,8 @@ mod tests {
         assert!(dot_names.contains(&"Health"), "{dot_names:?}");
         assert!(dot_names.contains(&"MaxHealth"), "{dot_names:?}");
 
-        let src_colon = "local Player = { Health = 100 }\nfunction Player:TakeDamage(amt)\nend\nPlayer:";
+        let src_colon =
+            "local Player = { Health = 100 }\nfunction Player:TakeDamage(amt)\nend\nPlayer:";
         let col = complete(src_colon, src_colon.len(), None, None, &[], &CFG, false);
         assert_eq!(labels(&col).first().copied(), Some("TakeDamage"));
     }
@@ -5990,7 +6509,13 @@ mod tests {
         assert!(s_prefix > s_ci);
         assert!(s_ci > s_fuzzy);
 
-        let res = complete_at("local p = Instance.new(\"Part\")\np:ffc|", None, None, &CFG, false);
+        let res = complete_at(
+            "local p = Instance.new(\"Part\")\np:ffc|",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         let names = labels(&res);
         assert!(names.contains(&"FindFirstChild"), "{names:?}");
     }
@@ -5999,22 +6524,24 @@ mod tests {
     fn plugin_security_setting_honored() {
         let Some(api_db) = api::get() else { return };
         // Find a known PluginSecurity method on an accessible class if present.
-        let plugin_method = api_db
-            .classes
-            .get("ChangeHistoryService")
-            .and_then(|c| {
-                c.members
-                    .iter()
-                    .find(|(_, m)| m.kind == ApiKind::Function && !m.hidden && m.security == "PluginSecurity")
-                    .map(|(n, _)| n.clone())
-            });
+        let plugin_method = api_db.classes.get("ChangeHistoryService").and_then(|c| {
+            c.members
+                .iter()
+                .find(|(_, m)| {
+                    m.kind == ApiKind::Function && !m.hidden && m.security == "PluginSecurity"
+                })
+                .map(|(n, _)| n.clone())
+        });
         let Some(mname) = plugin_method else { return };
 
         let src = format!("local chs = game:GetService(\"ChangeHistoryService\")\nchs:{mname}|");
         let hidden = complete_at(&src, None, None, &CFG, false);
         assert!(!labels(&hidden).contains(&mname.as_str()));
 
-        let shown_cfg = Cfg { show_plugin_methods: true, ..CFG };
+        let shown_cfg = Cfg {
+            show_plugin_methods: true,
+            ..CFG
+        };
         let shown = complete_at(&src, None, None, &shown_cfg, false);
         assert!(labels(&shown).contains(&mname.as_str()));
     }
@@ -6103,26 +6630,43 @@ mod tests {
 
         // Prime TextEditState with cursor at end.
         let run_frame = |ctx: &egui::Context, text: &mut String, events: Vec<Event>| {
-            let input = egui::RawInput { events, ..Default::default() };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
             let mut out = ctx.run_ui(input, |ui| {
-                ui.add(egui::TextEdit::multiline(text).id(id).code_editor().lock_focus(true));
+                ui.add(
+                    egui::TextEdit::multiline(text)
+                        .id(id)
+                        .code_editor()
+                        .lock_focus(true),
+                );
             });
             out.textures_delta.clear();
         };
         run_frame(&ctx, &mut text, vec![]);
         let mut st = egui::TextEdit::load_state(&ctx, id).unwrap();
-        st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(3))));
+        st.cursor
+            .set_char_range(Some(CCursorRange::one(CCursor::new(3))));
         st.store(&ctx, id);
 
         // Ctrl+Space triggers ManualTrigger and consumes space.
         let input = egui::RawInput {
-            events: vec![key(Key::Space, egui::Modifiers::CTRL), Event::Text(" ".into())],
+            events: vec![
+                key(Key::Space, egui::Modifiers::CTRL),
+                Event::Text(" ".into()),
+            ],
             ..Default::default()
         };
         let mut act = KeyAction::None;
         let mut out = ctx.run_ui(input, |ui| {
             act = handle_keys(ui.ctx(), id, &mut text, &mut ac, &CFG, "\t", &mut None);
-            ui.add(egui::TextEdit::multiline(&mut text).id(id).code_editor().lock_focus(true));
+            ui.add(
+                egui::TextEdit::multiline(&mut text)
+                    .id(id)
+                    .code_editor()
+                    .lock_focus(true),
+            );
         });
         out.textures_delta.clear();
         assert_eq!(act, KeyAction::ManualTrigger);
@@ -6164,7 +6708,12 @@ mod tests {
         };
         let mut out = ctx.run_ui(input, |ui| {
             act = handle_keys(ui.ctx(), id, &mut text, &mut ac, &CFG, "\t", &mut None);
-            ui.add(egui::TextEdit::multiline(&mut text).id(id).code_editor().lock_focus(true));
+            ui.add(
+                egui::TextEdit::multiline(&mut text)
+                    .id(id)
+                    .code_editor()
+                    .lock_focus(true),
+            );
         });
         out.textures_delta.clear();
         assert_eq!(act, KeyAction::Accepted);
@@ -6190,7 +6739,10 @@ mod tests {
     fn plugin_items_and_chained_calls_and_popup_render_and_undo() {
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
-        let ws = dom.insert(root, InstanceBuilder::new("Workspace").with_name("Workspace"));
+        let ws = dom.insert(
+            root,
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
         let hero = dom.insert(ws, InstanceBuilder::new("Part").with_name("HeroPart"));
         let _child = dom.insert(hero, InstanceBuilder::new("Decal").with_name("FaceDecal"));
 
@@ -6256,13 +6808,22 @@ mod tests {
         };
 
         let step = |events: Vec<Event>, ac: &mut State, text: &mut String| {
-            let input = egui::RawInput { events, ..Default::default() };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
             let mut out = ctx.run_ui(input, |ui| {
                 let _ = handle_keys(ui.ctx(), id, text, ac, &CFG, "\t", &mut None);
-                let te = egui::TextEdit::multiline(text).id(id).code_editor().lock_focus(true).show(ui);
-                let caret = te
-                    .cursor_range
-                    .map(|c| te.galley.pos_from_cursor(c.primary).translate(te.galley_pos.to_vec2()));
+                let te = egui::TextEdit::multiline(text)
+                    .id(id)
+                    .code_editor()
+                    .lock_focus(true)
+                    .show(ui);
+                let caret = te.cursor_range.map(|c| {
+                    te.galley
+                        .pos_from_cursor(c.primary)
+                        .translate(te.galley_pos.to_vec2())
+                });
                 if let Some(rect) = caret {
                     paint_inline_ghost(ui.painter(), text, rect, ac, &font, &colors);
                 }
@@ -6274,7 +6835,8 @@ mod tests {
         step(vec![], &mut ac, &mut text);
         ctx.memory_mut(|m| m.request_focus(id));
         let mut st = egui::TextEdit::load_state(&ctx, id).unwrap();
-        st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(3))));
+        st.cursor
+            .set_char_range(Some(CCursorRange::one(CCursor::new(3))));
         st.store(&ctx, id);
         step(vec![], &mut ac, &mut text);
 
@@ -6284,12 +6846,20 @@ mod tests {
         assert!(ac.popup_rect.is_some());
 
         // Accept with Enter -> `"local"`.
-        step(vec![key(Key::Enter, egui::Modifiers::NONE)], &mut ac, &mut text);
+        step(
+            vec![key(Key::Enter, egui::Modifiers::NONE)],
+            &mut ac,
+            &mut text,
+        );
         assert_eq!(text, "local");
         assert!(!ac.open);
 
         // Ctrl+Z restores `"loc"`.
-        step(vec![key(Key::Z, egui::Modifiers::COMMAND)], &mut ac, &mut text);
+        step(
+            vec![key(Key::Z, egui::Modifiers::COMMAND)],
+            &mut ac,
+            &mut text,
+        );
         assert_eq!(text, "loc");
     }
 
@@ -6312,7 +6882,13 @@ mod tests {
             word_end: 13,
             prefix: "get".into(),
         };
-        let caret = apply_completion(&mut src, &span, &ranked[0], AcceptKey::Click, AcceptBehavior::Insert);
+        let caret = apply_completion(
+            &mut src,
+            &span,
+            &ranked[0],
+            AcceptKey::Click,
+            AcceptBehavior::Insert,
+        );
         assert_eq!(src, "workspace:GetChildren()");
         assert_eq!(caret, src.len());
 
@@ -6325,13 +6901,25 @@ mod tests {
             word_end: 3,
             prefix: "pri".into(),
         };
-        let caret2 = apply_completion(&mut src2, &span2, &print_item, AcceptKey::Click, AcceptBehavior::Insert);
+        let caret2 = apply_completion(
+            &mut src2,
+            &span2,
+            &print_item,
+            AcceptKey::Click,
+            AcceptBehavior::Insert,
+        );
         assert_eq!(src2, "print()");
         assert_eq!(caret2, "print(".len());
 
         // Already followed by `(` does not duplicate parens.
         let mut src3 = "pri(\"hi\")".to_string();
-        let caret3 = apply_completion(&mut src3, &span2, &print_item, AcceptKey::Click, AcceptBehavior::Insert);
+        let caret3 = apply_completion(
+            &mut src3,
+            &span2,
+            &print_item,
+            AcceptKey::Click,
+            AcceptBehavior::Insert,
+        );
         assert_eq!(src3, "print(\"hi\")");
         assert_eq!(caret3, "print".len());
     }
@@ -6384,10 +6972,7 @@ mod tests {
             "expected const TAG_NAME inside backtick interpolation, got: {names:?}"
         );
 
-        let src_self2 = concat!(
-            "const self2: (...any) -> ...any = debug.info\n",
-            "sel|",
-        );
+        let src_self2 = concat!("const self2: (...any) -> ...any = debug.info\n", "sel|",);
         let items2 = complete_at(src_self2, None, None, &CFG, true);
         let names2 = labels(&items2);
         assert!(
@@ -6472,10 +7057,7 @@ mod tests {
                 .with_property("Source", Variant::String(inline_lit_src.to_string())),
         );
 
-        let caller_script = dom.insert(
-            modules,
-            InstanceBuilder::new("Script").with_name("server"),
-        );
+        let caller_script = dom.insert(modules, InstanceBuilder::new("Script").with_name("server"));
 
         // 1. Exact Discord user scenario:
         //    `local replicatedStorage = game:GetService("ReplicatedStorage")`
@@ -6513,7 +7095,11 @@ mod tests {
             "stateModule.Config.|",
         );
         let nested_res = complete_at(nested_src, Some(&dom), Some(caller_script), &CFG, false);
-        assert!(labels(&nested_res).contains(&"MaxStacks"), "{:?}", labels(&nested_res));
+        assert!(
+            labels(&nested_res).contains(&"MaxStacks"),
+            "{:?}",
+            labels(&nested_res)
+        );
 
         // 3. Inline chained require: `require(script.Parent.stateModule).|`
         let inline_req = complete_at(
@@ -6546,7 +7132,13 @@ mod tests {
         let lit_names = labels(&lit_res);
         assert!(lit_names.contains(&"ping"), "{lit_names:?}");
         assert!(lit_names.contains(&"special key"), "{lit_names:?}");
-        let special = lit_res.as_ref().unwrap().1.iter().find(|i| i.label == "special key").unwrap();
+        let special = lit_res
+            .as_ref()
+            .unwrap()
+            .1
+            .iter()
+            .find(|i| i.label == "special key")
+            .unwrap();
         assert_eq!(special.insert_text, "[\"special key\"]");
 
         // 6. OOP ModuleScript constructor + metatable `__index` inheritance!
@@ -6595,13 +7187,19 @@ mod tests {
             rs,
             InstanceBuilder::new("ModuleScript")
                 .with_name("ModA")
-                .with_property("Source", Variant::String("local B = require('./ModB')\nreturn B".into())),
+                .with_property(
+                    "Source",
+                    Variant::String("local B = require('./ModB')\nreturn B".into()),
+                ),
         );
         let _b = dom.insert(
             rs,
             InstanceBuilder::new("ModuleScript")
                 .with_name("ModB")
-                .with_property("Source", Variant::String("local A = require('./ModA')\nreturn A".into())),
+                .with_property(
+                    "Source",
+                    Variant::String("local A = require('./ModA')\nreturn A".into()),
+                ),
         );
         // Must terminate cleanly without stack overflow.
         let _ = complete_at(
@@ -6617,7 +7215,10 @@ mod tests {
     fn roblox_string_completions_and_bracket_rewrites() {
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
-        let ws = dom.insert(root, InstanceBuilder::new("Workspace").with_name("Workspace"));
+        let ws = dom.insert(
+            root,
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
         let mut attrs = rbx_dom_weak::types::Attributes::new();
         attrs.insert("MaxHealth".to_string(), Variant::Float64(100.0));
         attrs.insert("TeamTag".to_string(), Variant::String("Blue".to_string()));
@@ -6627,21 +7228,39 @@ mod tests {
                 .with_name("Hero Part")
                 .with_property("Attributes", Variant::Attributes(attrs)),
         );
-        let _child = dom.insert(part, InstanceBuilder::new("PointLight").with_name("GlowLight"));
+        let _child = dom.insert(
+            part,
+            InstanceBuilder::new("PointLight").with_name("GlowLight"),
+        );
         let script = dom.insert(ws, InstanceBuilder::new("Script").with_name("Main"));
         let _mod_s = dom.insert(ws, InstanceBuilder::new("ModuleScript").with_name("Util"));
 
         // 1. Non-identifier DOM child on `.` rewrites `.` -> `["Hero Part"]`.
         let ws_dot = complete_at("workspace.Hero|", Some(&dom), Some(script), &CFG, false);
         let (ws_span, ws_items) = ws_dot.as_ref().unwrap();
-        let hp = ws_items.iter().find(|i| i.label == "Hero Part").expect("Hero Part should complete");
+        let hp = ws_items
+            .iter()
+            .find(|i| i.label == "Hero Part")
+            .expect("Hero Part should complete");
         assert_eq!(hp.insert_text, "[\"Hero Part\"]");
         let mut txt = "workspace.Hero".to_string();
-        apply_completion(&mut txt, ws_span, hp, AcceptKey::Tab, AcceptBehavior::Replace);
+        apply_completion(
+            &mut txt,
+            ws_span,
+            hp,
+            AcceptKey::Tab,
+            AcceptBehavior::Replace,
+        );
         assert_eq!(txt, "workspace[\"Hero Part\"]");
 
         // 2. Bracket string key indexing `workspace["|"]`.
-        let brk = complete_at("workspace[\"Hero|\"]", Some(&dom), Some(script), &CFG, false);
+        let brk = complete_at(
+            "workspace[\"Hero|\"]",
+            Some(&dom),
+            Some(script),
+            &CFG,
+            false,
+        );
         assert_eq!(labels(&brk).first().copied(), Some("Hero Part"));
 
         // 3. `:FindFirstChild("|")` / `:WaitForChild("|")` child names.
@@ -6677,11 +7296,23 @@ mod tests {
         }
 
         // 6. `BrickColor.new("|")`.
-        let bc = complete_at("local c = BrickColor.new(\"Bright r|\")", None, None, &CFG, false);
+        let bc = complete_at(
+            "local c = BrickColor.new(\"Bright r|\")",
+            None,
+            None,
+            &CFG,
+            false,
+        );
         assert!(labels(&bc).contains(&"Bright red"), "{:?}", labels(&bc));
 
         // 7. String-path `require("./|")`.
-        let req_path = complete_at("local u = require(\"./Ut|\")", Some(&dom), Some(script), &CFG, false);
+        let req_path = complete_at(
+            "local u = require(\"./Ut|\")",
+            Some(&dom),
+            Some(script),
+            &CFG,
+            false,
+        );
         assert_eq!(labels(&req_path).first().copied(), Some("Util"));
     }
 
@@ -6742,7 +7373,15 @@ mod tests {
         assert_eq!(labels(&su).first().copied(), Some("fast"));
 
         let su_inline_src = "local m: \"fast\" | \"slow\" = \"sl\"";
-        let su_inline = complete(su_inline_src, su_inline_src.len() - 1, None, None, &[], &CFG, false);
+        let su_inline = complete(
+            su_inline_src,
+            su_inline_src.len() - 1,
+            None,
+            None,
+            &[],
+            &CFG,
+            false,
+        );
         assert_eq!(labels(&su_inline).first().copied(), Some("slow"));
 
         let tk = complete_at(

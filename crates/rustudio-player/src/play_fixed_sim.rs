@@ -22,8 +22,8 @@
 use super::*;
 use rustc_hash::FxHashMap;
 use rustudio_engine::prediction::{self, InstanceMisprediction, PartPhysicsState};
-use rustudio_engine::runtime::BindKind;
 use rustudio_engine::runtime::domains::anim::anim_tracks;
+use rustudio_engine::runtime::BindKind;
 use sa_physics::{ClientPhysics, ControllerState};
 
 /// The local latency harness must retain both the confirmed frame and the
@@ -31,7 +31,9 @@ use sa_physics::{ClientPhysics, ControllerState};
 /// correction. Otherwise truncating stale predictions leaves a hole in the
 /// history, or the oldest server frame is evicted before it can be read.
 pub(super) fn supported_latency(frames: u32) -> u32 {
-    frames.min(mech::SA_MAX_RESIM_FRAMES).min((mech::SA_HISTORY_FRAMES - 1) as u32)
+    frames
+        .min(mech::SA_MAX_RESIM_FRAMES)
+        .min((mech::SA_HISTORY_FRAMES - 1) as u32)
 }
 
 /// Authoritative server state of one predicted instance at a given sim frame
@@ -66,7 +68,11 @@ pub(super) struct SaReconcilePlan {
 
 fn restore_props(doc: &mut Document, r: Ref, props: &FxHashMap<rbx_dom_weak::Ustr, Variant>) {
     for (&key, value) in props {
-        if doc.dom.get_by_ref(r).is_some_and(|i| i.properties.get(&key) != Some(value)) {
+        if doc
+            .dom
+            .get_by_ref(r)
+            .is_some_and(|i| i.properties.get(&key) != Some(value))
+        {
             doc.set_prop_live(r, key, value.clone());
         }
     }
@@ -76,19 +82,37 @@ impl PlaySession {
     // A network slot on the host is a filtered replica. The guest owns
     // the prediction history and advances its own solver.
     fn network_proxy(&self) -> bool {
-        self.client.as_ref().and_then(|c| c.world.as_ref()).is_some_and(|w| w.play_peer.is_some())
+        self.client
+            .as_ref()
+            .and_then(|c| c.world.as_ref())
+            .is_some_and(|w| w.play_peer.is_some())
     }
 
     // These phases do not run Lua. Lend the client world its document just
     // as with_side does, keeping the per-client physics/input buffers in place.
     fn predict_client_frame(&mut self, frame: u64, before_binds: bool) {
-        let Some(client) = self.client.as_mut() else { return };
-        let Some(w) = client.world.as_mut() else { return };
-        let Some(doc) = self.other_doc.take() else { return };
+        let Some(client) = self.client.as_mut() else {
+            return;
+        };
+        let Some(w) = client.world.as_mut() else {
+            return;
+        };
+        let Some(doc) = self.other_doc.take() else {
+            return;
+        };
         w.doc = Some(doc);
         if before_binds {
-            let input = self.sa_client_inputs.back().filter(|(f, _)| *f == frame).map(|(_, i)| i);
-            ClientPhysics::begin(&mut self.sa_physics, w, input, Some((&self.physics, &self.map)));
+            let input = self
+                .sa_client_inputs
+                .back()
+                .filter(|(f, _)| *f == frame)
+                .map(|(_, i)| i);
+            ClientPhysics::begin(
+                &mut self.sa_physics,
+                w,
+                input,
+                Some((&self.physics, &self.map)),
+            );
         } else {
             ClientPhysics::finish(&mut self.sa_physics, &client.runtime, w, frame);
         }
@@ -104,7 +128,9 @@ impl Game {
     pub fn set_sa_latency_frames(&mut self, frames: u32) {
         let Some(s) = self.play.as_mut() else { return };
         let frames = supported_latency(frames);
-        if s.sa_latency_frames == frames { return; }
+        if s.sa_latency_frames == frames {
+            return;
+        }
         s.sa_latency_frames = frames;
         s.sa_physics = None;
         s.sa_input_queue.clear();
@@ -134,8 +160,13 @@ impl Game {
         if k == 0 {
             // Nothing simulated: Heartbeat, scripts and replication only.
             let input = PlayFrameInput {
-                mode, dt, realtime, humanoids: Vec::new(), local_input_edge: self.play_input_pose_due,
-                sim_frames: Some(0), earlier: StepResult::default(),
+                mode,
+                dt,
+                realtime,
+                humanoids: Vec::new(),
+                local_input_edge: self.play_input_pose_due,
+                sim_frames: Some(0),
+                earlier: StepResult::default(),
             };
             let keys = display_keys.get_or_insert_with(|| self.capture_play_keys(keyboard));
             self.finish_play_tick(host, input, StepResult::default(), keys);
@@ -160,8 +191,10 @@ impl Game {
         }
         let mut earlier = StepResult::default();
         let mut carried: HashMap<usize, hum_glue::HumFrameOut> = HashMap::default();
-        let server_authority = self.play.as_ref().is_some_and(|s| s.authority.server) && mode == RunMode::Play;
-        let delayed = server_authority && self.play.as_ref().is_some_and(|s| s.sa_latency_frames > 0);
+        let server_authority =
+            self.play.as_ref().is_some_and(|s| s.authority.server) && mode == RunMode::Play;
+        let delayed =
+            server_authority && self.play.as_ref().is_some_and(|s| s.sa_latency_frames > 0);
         for i in 0..k {
             let frame = first + u64::from(i);
             let last = i + 1 == k;
@@ -187,7 +220,9 @@ impl Game {
                 for idx in 0..client_count {
                     self.swap_client(idx);
                     let s = self.play.as_mut().unwrap();
-                    if !s.network_proxy() { s.predict_client_frame(frame, true); }
+                    if !s.network_proxy() {
+                        s.predict_client_frame(frame, true);
+                    }
                 }
             }
             let sc = rustudio_core::bench::scope("p2_character");
@@ -230,7 +265,12 @@ impl Game {
                 }
                 for &(idx, _) in &hum_outs {
                     self.swap_client(idx);
-                    if let Some(model) = self.play.as_ref().and_then(|s| s.character.as_ref()).map(|c| c.model) {
+                    if let Some(model) = self
+                        .play
+                        .as_ref()
+                        .and_then(|s| s.character.as_ref())
+                        .map(|c| c.model)
+                    {
                         self.hum_client_writes(model);
                     }
                 }
@@ -295,7 +335,8 @@ impl Game {
                 continue;
             }
             // Merge carried earlier-subframe transitions for each client.
-            let mut merged: Vec<(usize, hum_glue::HumFrameOut)> = Vec::with_capacity(hum_outs.len() + carried.len());
+            let mut merged: Vec<(usize, hum_glue::HumFrameOut)> =
+                Vec::with_capacity(hum_outs.len() + carried.len());
             for (idx, mut o) in hum_outs {
                 if let Some(c) = carried.remove(&idx) {
                     o.absorb_earlier(c);
@@ -307,22 +348,33 @@ impl Game {
             }
             let sc = rustudio_core::bench::scope("p3_physics_step");
             let input = PlayFrameInput {
-                mode, dt, realtime, humanoids: merged, local_input_edge: self.play_input_pose_due,
-                sim_frames: Some(k), earlier: std::mem::take(&mut earlier),
+                mode,
+                dt,
+                realtime,
+                humanoids: merged,
+                local_input_edge: self.play_input_pose_due,
+                sim_frames: Some(k),
+                earlier: std::mem::take(&mut earlier),
             };
             let s = self.play.as_mut().expect("playing");
             let mut physics = s.physics.0.take().expect("physics is ready");
             physics.set_realtime(realtime);
             let queued = if realtime {
                 let skip = physics.skip.clone();
-                physics.start_frame(&mut self.doc, step).map(|job| (job, skip))
+                physics
+                    .start_frame(&mut self.doc, step)
+                    .map(|job| (job, skip))
             } else {
                 Err(physics)
             };
             match queued {
                 Ok((job, skip)) => {
                     s.pending_frame = Some(PendingPlayFrame {
-                        input, job: Some(job), ready: None, deferred_dt: 0.0, skip,
+                        input,
+                        job: Some(job),
+                        ready: None,
+                        deferred_dt: 0.0,
+                        skip,
                     });
                     self.set_both_sim_frames(frame + 1);
                     self.shown_front();
@@ -349,7 +401,9 @@ impl Game {
         // Network clients run the player scripts in the guest process. An
         // empty queue holds the last state, including the player's camera.
         #[cfg(not(target_arch = "wasm32"))]
-        if network::input::consume(self) { return; }
+        if network::input::consume(self) {
+            return;
+        }
         // Replicate any server-declared ControlState fields (e.g. custom
         // AvatarAbilities fields like Interact/Carry) to the client's copy so
         // PlayerModule/InputSlots can write them without "unknown field".
@@ -358,21 +412,32 @@ impl Game {
         }) {
             if !schemas.is_empty() {
                 self.with_side(Side::Client, |rt, _, map| {
-                    rustudio_engine::runtime::domains::world::controls::import_schemas(&rt.lua, &schemas, &map.s2c);
+                    rustudio_engine::runtime::domains::world::controls::import_schemas(
+                        &rt.lua, &schemas, &map.s2c,
+                    );
                 });
             }
         }
         let input = self.with_side(Side::Client, |rt, _, _| {
             rustudio_engine::input_stream::collect_client(&rt.lua, frame).map_err(|e| {
                 if let Some(mut w) = rt.world_mut() {
-                    w.output.push((Level::Warn, format!("Server Authority input: {}", rustudio_engine::runtime::describe_error(&e))));
+                    w.output.push((
+                        Level::Warn,
+                        format!(
+                            "Server Authority input: {}",
+                            rustudio_engine::runtime::describe_error(&e)
+                        ),
+                    ));
                 }
             })
         });
         let Some(Ok(input)) = input else { return };
         let Some(s) = self.play.as_mut() else { return };
         let player = s.player;
-        let hrp = s.character.as_ref().and_then(|c| s.map.s2c.get(&c.rig.root).copied());
+        let hrp = s
+            .character
+            .as_ref()
+            .and_then(|c| s.map.s2c.get(&c.rig.root).copied());
         if let Some(w) = s.client.as_mut().and_then(|c| c.world.as_mut()) {
             if w.predicted.character.map(|c| c.0) != hrp {
                 let now = w.time;
@@ -406,9 +471,17 @@ impl Game {
         }
         self.with_side(Side::Server, |rt, _, map| {
             for inp in &to_apply {
-                if let Err(e) = rustudio_engine::input_stream::apply_server(&rt.lua, inp, &map.c2s, player) {
+                if let Err(e) =
+                    rustudio_engine::input_stream::apply_server(&rt.lua, inp, &map.c2s, player)
+                {
                     if let Some(mut w) = rt.world_mut() {
-                        w.output.push((Level::Warn, format!("Server Authority input: {}", rustudio_engine::runtime::describe_error(&e))));
+                        w.output.push((
+                            Level::Warn,
+                            format!(
+                                "Server Authority input: {}",
+                                rustudio_engine::runtime::describe_error(&e)
+                            ),
+                        ));
                     }
                 }
             }
@@ -419,7 +492,9 @@ impl Game {
     /// Capture a delayed client's post-physics state. In local loopback
     /// the shared step runs later, so also save the pre-step server CFrames.
     fn capture_client_prediction(&mut self, frame: u64) {
-        if self.play.as_ref().is_some_and(PlaySession::network_proxy) { return; }
+        if self.play.as_ref().is_some_and(PlaySession::network_proxy) {
+            return;
+        }
         if let Some(s) = self.play.as_mut().filter(|s| s.sa_latency_frames > 0) {
             s.predict_client_frame(frame, false);
             s.sa_client_frame = frame;
@@ -430,7 +505,11 @@ impl Game {
         let snap = self.with_side(Side::Client, |rt, _, map| {
             let mut w = rt.world_mut()?;
             let snap = prediction::capture_snapshot(&w, frame);
-            let refs: Vec<Ref> = snap.instances.keys().filter_map(|c| map.c2s.get(c).copied()).collect();
+            let refs: Vec<Ref> = snap
+                .instances
+                .keys()
+                .filter_map(|c| map.c2s.get(c).copied())
+                .collect();
             w.predicted.push_snapshot(snap);
             Some(refs)
         });
@@ -454,14 +533,23 @@ impl Game {
     pub(super) fn detect_sa_mispredictions(&mut self) -> Option<SaReconcilePlan> {
         let (client_frame, latency, stepped) = {
             let s = self.play.as_mut()?;
-            if s.network_proxy() { return None; }
-            (s.sa_client_frame, u64::from(s.sa_latency_frames), std::mem::take(&mut s.sa_stepped))
+            if s.network_proxy() {
+                return None;
+            }
+            (
+                s.sa_client_frame,
+                u64::from(s.sa_latency_frames),
+                std::mem::take(&mut s.sa_stepped),
+            )
         };
         if !stepped {
             let s = self.play.as_ref()?;
             return (latency > 0).then_some(SaReconcilePlan {
-                server_frame: s.sa_confirmed_frame, client_frame, reports: Vec::new(),
-                preserve_client_head: false, rewind: None,
+                server_frame: s.sa_confirmed_frame,
+                client_frame,
+                reports: Vec::new(),
+                preserve_client_head: false,
+                rewind: None,
             });
         }
         // When `latency > 0`, capture the server's authoritative state for
@@ -469,7 +557,15 @@ impl Game {
         // later the client compares its historical snapshot at `server_frame`
         // against the server's exact state at `server_frame` (not the future!).
         if latency > 0 {
-            let head = self.play.as_ref()?.client.as_ref()?.world.as_ref()?.predicted.snapshot_at(client_frame)?;
+            let head = self
+                .play
+                .as_ref()?
+                .client
+                .as_ref()?
+                .world
+                .as_ref()?
+                .predicted
+                .snapshot_at(client_frame)?;
             let auth_now = self.capture_server_auth_frame(client_frame, head);
             let s = self.play.as_mut()?;
             s.sa_server_snapshots.push_back(auth_now);
@@ -482,7 +578,11 @@ impl Game {
         let server_frame = client_frame.saturating_sub(latency);
         let buffered_server = if latency > 0 {
             let s = self.play.as_mut()?;
-            if client_frame < latency || s.sa_server_snapshots.front().is_none_or(|f| f.frame != server_frame) {
+            if client_frame < latency
+                || s.sa_server_snapshots
+                    .front()
+                    .is_none_or(|f| f.frame != server_frame)
+            {
                 return Some(SaReconcilePlan {
                     server_frame: s.sa_confirmed_frame,
                     client_frame,
@@ -496,14 +596,22 @@ impl Game {
             None
         };
         let s = self.play.as_ref()?;
-        let snap = s.client.as_ref()?.world.as_ref()?.predicted.snapshot_at(server_frame)?;
+        let snap = s
+            .client
+            .as_ref()?
+            .world
+            .as_ref()?
+            .predicted
+            .snapshot_at(server_frame)?;
         let attrs_key = ustr("Attributes");
         let lv_key = ustr("AssemblyLinearVelocity");
         let av_key = ustr("AssemblyAngularVelocity");
         let mut reports = Vec::new();
         for (&c_ref, pred_snap) in &snap.instances {
             if let Some(auth_frame) = &buffered_server {
-                let Some(auth) = auth_frame.instances.get(&c_ref) else { continue };
+                let Some(auth) = auth_frame.instances.get(&c_ref) else {
+                    continue;
+                };
                 if let Some(rep) = prediction::diff_instance(
                     c_ref,
                     pred_snap,
@@ -515,8 +623,12 @@ impl Game {
                 }
                 continue;
             }
-            let Some(&s_ref) = s.map.c2s.get(&c_ref) else { continue };
-            let Some(s_inst) = self.doc.dom.get_by_ref(s_ref) else { continue };
+            let Some(&s_ref) = s.map.c2s.get(&c_ref) else {
+                continue;
+            };
+            let Some(s_inst) = self.doc.dom.get_by_ref(s_ref) else {
+                continue;
+            };
             let auth_attrs = match s_inst.properties.get(&attrs_key) {
                 Some(Variant::Attributes(a)) => Some(a),
                 _ => None,
@@ -567,25 +679,47 @@ impl Game {
         }
         let preserve_client_head = latency > 0 && reports.is_empty();
         let rewind = buffered_server.filter(|_| !reports.is_empty());
-        Some(SaReconcilePlan { server_frame, client_frame, reports, preserve_client_head, rewind })
+        Some(SaReconcilePlan {
+            server_frame,
+            client_frame,
+            reports,
+            preserve_client_head,
+            rewind,
+        })
     }
 
     /// Captures the server's authoritative state for all predicted instances at `frame`.
-    pub(super) fn capture_server_auth_frame(&self, frame: u64, snap: &prediction::FrameSnapshot) -> ServerAuthFrame {
-        let mut instances = FxHashMap::with_capacity_and_hasher(snap.instances.len(), Default::default());
+    pub(super) fn capture_server_auth_frame(
+        &self,
+        frame: u64,
+        snap: &prediction::FrameSnapshot,
+    ) -> ServerAuthFrame {
+        let mut instances =
+            FxHashMap::with_capacity_and_hasher(snap.instances.len(), Default::default());
         let Some(s) = self.play.as_ref() else {
-            return ServerAuthFrame { frame, instances, controllers: Default::default() };
+            return ServerAuthFrame {
+                frame,
+                instances,
+                controllers: Default::default(),
+            };
         };
         let attrs_key = ustr("Attributes");
         let tags_key = ustr("Tags");
         let cf_key = ustr("CFrame");
         let mut controllers = FxHashMap::default();
         for (&c_ref, pred) in &snap.instances {
-            let Some(&s_ref) = s.map.c2s.get(&c_ref) else { continue };
-            let Some(s_inst) = self.doc.dom.get_by_ref(s_ref) else { continue };
+            let Some(&s_ref) = s.map.c2s.get(&c_ref) else {
+                continue;
+            };
+            let Some(s_inst) = self.doc.dom.get_by_ref(s_ref) else {
+                continue;
+            };
             let mut props = FxHashMap::default();
             for (k, v) in &s_inst.properties {
-                if *k == attrs_key || *k == tags_key || !prediction::is_predicted_prop(s_inst.class, *k) {
+                if *k == attrs_key
+                    || *k == tags_key
+                    || !prediction::is_predicted_prop(s_inst.class, *k)
+                {
                     continue;
                 }
                 let mapped = match v {
@@ -598,7 +732,9 @@ impl Game {
             }
             for (key, value) in prediction::implicit_properties(pred, &self.doc, s_inst) {
                 let mapped = match value {
-                    Variant::Ref(r) if r.is_some() => Variant::Ref(s.map.s2c.get(&r).copied().unwrap_or_else(Ref::none)),
+                    Variant::Ref(r) if r.is_some() => {
+                        Variant::Ref(s.map.s2c.get(&r).copied().unwrap_or_else(Ref::none))
+                    }
                     other => other,
                 };
                 props.insert(key, mapped);
@@ -615,15 +751,36 @@ impl Game {
                 PartPhysicsState::from_cframe_vel(&cf, lin, ang)
             });
             if s_inst.class == "Humanoid" {
-                if let Some(ctl) = s.physics.hums.by_model.get(&s_inst.parent()).and_then(|b| b.ctl.as_ref()) {
-                    controllers.insert(c_ref, ControllerState {
-                        hum: ctl.hum.clone(), had_floor: ctl.step.floor.is_some(),
-                    });
+                if let Some(ctl) = s
+                    .physics
+                    .hums
+                    .by_model
+                    .get(&s_inst.parent())
+                    .and_then(|b| b.ctl.as_ref())
+                {
+                    controllers.insert(
+                        c_ref,
+                        ControllerState {
+                            hum: ctl.hum.clone(),
+                            had_floor: ctl.step.floor.is_some(),
+                        },
+                    );
                 }
             }
-            instances.insert(c_ref, ServerInstAuth { props, attrs, physics });
+            instances.insert(
+                c_ref,
+                ServerInstAuth {
+                    props,
+                    attrs,
+                    physics,
+                },
+            );
         }
-        ServerAuthFrame { frame, instances, controllers }
+        ServerAuthFrame {
+            frame,
+            instances,
+            controllers,
+        }
     }
 
     /// Executes Studio's Aurora rollback & forward resimulation pipeline
@@ -646,7 +803,8 @@ impl Game {
                 if let Some(auth) = &plan.rewind {
                     if let Some(mut w) = rt.world_mut() {
                         if resim_frames > 0 {
-                            if let Some(snap) = w.predicted.snapshot_at(client_frame - resim_frames) {
+                            if let Some(snap) = w.predicted.snapshot_at(client_frame - resim_frames)
+                            {
                                 anim_tracks::rewind_clocks(&rt.lua, snap);
                             }
                         }
@@ -737,7 +895,8 @@ impl Game {
                     for rf in start..=client_frame {
                         let inp = frames.next_if(|(f, _)| *f == rf).map(|(_, i)| i);
                         let _input = inp.and_then(|i| {
-                            rustudio_engine::input_stream::apply_client_replay(&rt.lua, i, previous).ok()
+                            rustudio_engine::input_stream::apply_client_replay(&rt.lua, i, previous)
+                                .ok()
                         });
                         previous = inp;
                         if let Some(sim) = &mut sim {
@@ -814,7 +973,10 @@ impl Game {
             // Restore silently. Writing the same values through runtime setters
             // here would generate additional Changed / velocity requests.
             if let Some(s) = self.play.as_mut() {
-                let head = s.client.as_ref().and_then(|c| c.world.as_ref())
+                let head = s
+                    .client
+                    .as_ref()
+                    .and_then(|c| c.world.as_ref())
                     .and_then(|w| w.predicted.snapshot_at(client_frame));
                 if let (Some(head), Some(doc)) = (head, s.other_doc.as_mut()) {
                     for (&r, snap) in &head.instances {
@@ -842,10 +1004,18 @@ impl Game {
             if let Some(sim) = s.sa_physics.as_deref_mut() {
                 sim.prune_history(server_frame);
             }
-            while s.sa_client_inputs.front().is_some_and(|(f, _)| *f < server_frame) {
+            while s
+                .sa_client_inputs
+                .front()
+                .is_some_and(|(f, _)| *f < server_frame)
+            {
                 s.sa_client_inputs.pop_front();
             }
-            while s.sa_server_snapshots.front().is_some_and(|f| f.frame < server_frame) {
+            while s
+                .sa_server_snapshots
+                .front()
+                .is_some_and(|f| f.frame < server_frame)
+            {
                 s.sa_server_snapshots.pop_front();
             }
         }
@@ -863,7 +1033,9 @@ impl Game {
     pub(super) fn gather_stitch_keys(&mut self) {
         let Some(s) = self.play.as_mut() else { return };
         let take = |side: Option<&mut SideState>| {
-            side.and_then(|x| x.world.as_mut()).map(|w| std::mem::take(&mut w.stitch.made)).unwrap_or_default()
+            side.and_then(|x| x.world.as_mut())
+                .map(|w| std::mem::take(&mut w.stitch.made))
+                .unwrap_or_default()
         };
         let server = take(s.server.as_mut());
         let client = take(s.client.as_mut());
@@ -876,7 +1048,9 @@ impl Game {
     /// and fans them out to every client's RepMap along with that client's own
     /// speculative stitch keys.
     pub(super) fn gather_stitch_keys_all(&mut self) {
-        let Some(client_count) = self.play.as_ref().map(|s| s.client_count) else { return };
+        let Some(client_count) = self.play.as_ref().map(|s| s.client_count) else {
+            return;
+        };
         if client_count <= 1 {
             self.gather_stitch_keys();
             return;
@@ -890,7 +1064,9 @@ impl Game {
             .unwrap_or_default();
         for idx in 0..client_count {
             self.swap_client(idx);
-            let Some(s) = self.play.as_mut() else { continue };
+            let Some(s) = self.play.as_mut() else {
+                continue;
+            };
             let client_keys = s
                 .client
                 .as_mut()
@@ -918,7 +1094,8 @@ impl Game {
         };
         let expired_from_stitch = self
             .with_side(Side::Client, |rt, _, _| {
-                rt.world_mut().map(|mut w| w.stitch.expire_before(confirmed_frame))
+                rt.world_mut()
+                    .map(|mut w| w.stitch.expire_before(confirmed_frame))
             })
             .flatten()
             .unwrap_or_default();
@@ -955,8 +1132,12 @@ impl Game {
     /// rendered frame's (the rest of the requests wait for `game_requests`).
     fn take_server_jumps(&mut self) {
         let Some(s) = self.play.as_mut() else { return };
-        let Some(h) = s.character.as_ref().map(|c| c.humanoid) else { return };
-        let Some(w) = s.server.as_mut().and_then(|x| x.world.as_mut()) else { return };
+        let Some(h) = s.character.as_ref().map(|c| c.humanoid) else {
+            return;
+        };
+        let Some(w) = s.server.as_mut().and_then(|x| x.world.as_mut()) else {
+            return;
+        };
         let before = w.requests.jumps.len();
         w.requests.jumps.retain(|j| *j != h);
         if w.requests.jumps.len() != before {
@@ -994,10 +1175,14 @@ impl Game {
         let count = self.play.as_ref().map_or(0, |s| s.client_count);
         for idx in 0..count {
             self.swap_client(idx);
-            let crs = self.play.as_ref().and_then(|s| s.other_doc.as_ref()).and_then(|cd| {
-                let r = cd.dom.root_ref();
-                cd.find_child(r, "RunService")
-            });
+            let crs = self
+                .play
+                .as_ref()
+                .and_then(|s| s.other_doc.as_ref())
+                .and_then(|cd| {
+                    let r = cd.dom.root_ref();
+                    cd.find_child(r, "RunService")
+                });
             if let Some(rs) = crs {
                 self.with_side(Side::Client, |rt, _, _| {
                     rt.queue_frame_hook(rs, "PreAnimation", f64::from(step));
@@ -1010,12 +1195,22 @@ impl Game {
     /// `time()` after the frames run so far, on server and every client.
     fn set_both_sim_frames(&mut self, frame: u64) {
         let count = self.play.as_ref().map_or(0, |s| s.client_count);
-        if let Some(w) = self.play.as_mut().and_then(|s| s.server.as_mut()).and_then(|x| x.world.as_mut()) {
+        if let Some(w) = self
+            .play
+            .as_mut()
+            .and_then(|s| s.server.as_mut())
+            .and_then(|x| x.world.as_mut())
+        {
             w.sim.frame = frame;
         }
         for idx in 0..count {
             self.swap_client(idx);
-            if let Some(w) = self.play.as_mut().and_then(|s| s.client.as_mut()).and_then(|x| x.world.as_mut()) {
+            if let Some(w) = self
+                .play
+                .as_mut()
+                .and_then(|s| s.client.as_mut())
+                .and_then(|x| x.world.as_mut())
+            {
                 w.sim.frame = frame;
             }
         }
@@ -1028,7 +1223,12 @@ impl Game {
         let _s = rustudio_core::bench::scope("p2_stepped_sync");
         let client_count = self.play.as_ref().map_or(0, |s| s.client_count);
         if let Some(s) = self.play.as_mut() {
-            let vel = s.server.as_mut().and_then(|server| server.world.as_mut()).map(|w| std::mem::take(&mut w.velocity_requests)).unwrap_or_default();
+            let vel = s
+                .server
+                .as_mut()
+                .and_then(|server| server.world.as_mut())
+                .map(|w| std::mem::take(&mut w.velocity_requests))
+                .unwrap_or_default();
             s.physics.sync(&mut self.doc);
             s.follow_clients(&self.doc);
             for (r, v) in vel {
@@ -1037,7 +1237,11 @@ impl Game {
         }
         for idx in 0..client_count {
             self.swap_client(idx);
-            let model = self.play.as_ref().and_then(|s| s.character.as_ref()).map(|c| c.model);
+            let model = self
+                .play
+                .as_ref()
+                .and_then(|s| s.character.as_ref())
+                .map(|c| c.model);
             if let Some((model, hold)) = model.zip(self.character_hold()) {
                 if let Some(s) = self.play.as_mut() {
                     s.physics.seat_humanoid(model, Some(hold));

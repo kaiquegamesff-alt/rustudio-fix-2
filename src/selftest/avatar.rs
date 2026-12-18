@@ -172,9 +172,9 @@ impl SelfTest {
         let waited = self.r6.t0.map_or(0, |t| t.elapsed().as_secs());
         let installed = rustudio_core::default_scripts::studio_dir().is_some();
         let doc = &ed.game.doc;
-        let model = doc
-            .workspace()
-            .and_then(|ws| rustudio_core::default_scripts::child_named(doc, ws, &ed.game.player_name()));
+        let model = doc.workspace().and_then(|ws| {
+            rustudio_core::default_scripts::child_named(doc, ws, &ed.game.player_name())
+        });
         let fit = model.map(|m| rustudio_render::wrap::fitted(doc, m));
         // Waits for the character's own meshes (15 R15 parts, the R6 head)
         // and, on R15, the server Script's garments and their fitting.
@@ -185,7 +185,8 @@ impl SelfTest {
                 .unwrap_or_default()
                 .iter()
                 .filter(|r| {
-                    ed.game.renderer
+                    ed.game
+                        .renderer
                         .as_ref()
                         .and_then(|rd| rd.item_draws(**r))
                         .and_then(|d| d.first())
@@ -198,7 +199,10 @@ impl SelfTest {
             || (!r6
                 && matches!(
                     fit,
-                    Some(rustudio_render::wrap::Lookup::Pending | rustudio_render::wrap::Lookup::None)
+                    Some(
+                        rustudio_render::wrap::Lookup::Pending
+                            | rustudio_render::wrap::Lookup::None
+                    )
                 ));
         if (pending && waited < 60) || f.saturating_sub(self.r6.started) < 60 {
             return false;
@@ -227,7 +231,11 @@ impl SelfTest {
         let named = |n: &str| rustudio_core::default_scripts::child_named(doc, m, n);
         // R15 Play characters get Studio 0.746's joint upgrade
         // (AnimationConstraints); R6 keeps Motor6Ds.
-        let joint = if !r6 && rustudio_engine::rig::joint_upgrade(doc) { "AnimationConstraint" } else { "Motor6D" };
+        let joint = if !r6 && rustudio_engine::rig::joint_upgrade(doc) {
+            "AnimationConstraint"
+        } else {
+            "Motor6D"
+        };
         let motors = doc
             .dom
             .descendants_of(m)
@@ -236,7 +244,8 @@ impl SelfTest {
         let drawn_meshes = parts
             .iter()
             .filter(|r| {
-                ed.game.renderer
+                ed.game
+                    .renderer
                     .as_ref()
                     .and_then(|rd| rd.item_draws(**r))
                     .and_then(|d| d.first())
@@ -309,9 +318,10 @@ impl SelfTest {
                     let ratio = |name: &str| -> Option<f32> {
                         let h = doc.dom.descendants_of(m).find(|i| {
                             i.name == "Handle"
-                                && doc.dom.get_by_ref(i.parent()).is_some_and(|a| {
-                                    a.name == name
-                                })
+                                && doc
+                                    .dom
+                                    .get_by_ref(i.parent())
+                                    .is_some_and(|a| a.name == name)
                         })?;
                         let pts: Vec<Vec3> = fit
                             .pieces
@@ -327,12 +337,15 @@ impl SelfTest {
                     let expansion = 0.97 / 0.90;
                     let coat = surface * expansion;
                     let outer = coat * (1.0 + 0.5 * (expansion - 1.0));
-                    ok &= fit.matched.len() == 3 && fit.matched.iter().all(|(h, n)| *n > 0 && h == n);
+                    ok &=
+                        fit.matched.len() == 3 && fit.matched.iter().all(|(h, n)| *n > 0 && h == n);
                     notes.push(format!("inner cage points paired by UV {:?}", fit.matched));
                     for (name, expected) in [("Shirt", surface), ("Coat", coat), ("Outer", outer)] {
                         let actual = ratio(name).unwrap_or_default();
                         ok &= (actual - expected).abs() < 0.03;
-                        notes.push(format!("{name} radius {actual:.3} × body cage (want {expected:.3})"));
+                        notes.push(format!(
+                            "{name} radius {actual:.3} × body cage (want {expected:.3})"
+                        ));
                     }
                 }
                 Some(rustudio_render::wrap::Lookup::Failed(e)) => {
@@ -362,7 +375,8 @@ impl SelfTest {
             }
         }
         if let Ok(dir) = std::env::var("RUSTUDIO_SELFTEST_SHOTS") {
-            if let Some((w, h, px)) = ed.game
+            if let Some((w, h, px)) = ed
+                .game
                 .renderer
                 .as_ref()
                 .zip(ed.game.render_state.as_ref())

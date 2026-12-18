@@ -104,8 +104,8 @@ impl Editor {
         let mut drawn_selected = HashSet::new();
         if !selected_ticks.is_empty() && bee.inner.state.animation_data.is_some() {
             let state = &bee.inner.state;
-            let base_alpha = onion.opacity.clamp(0.18, 0.90)
-                / (selected_ticks.len().min(6) as f32).powf(0.22);
+            let base_alpha =
+                onion.opacity.clamp(0.18, 0.90) / (selected_ticks.len().min(6) as f32).powf(0.22);
             for &t in &selected_ticks {
                 let rgb = if t < state.playback.playhead {
                     onion.past

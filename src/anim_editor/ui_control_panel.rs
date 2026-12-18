@@ -53,7 +53,11 @@ pub fn show_control_panel(
         let menu_w = 18.0;
         let sel_rect = Rect::from_min_size(panel_rect.min, Vec2::new(sel_w, TIMELINE_HEIGHT));
         let sel_resp = ui
-            .interact(sel_rect, ui.id().with("clip_selector_btn_compact"), Sense::click())
+            .interact(
+                sel_rect,
+                ui.id().with("clip_selector_btn_compact"),
+                Sense::click(),
+            )
             .on_hover_text("Switch Animation");
         if sel_resp.hovered() || state.menus.show_clip_selector {
             ui.painter().rect_filled(
@@ -81,7 +85,11 @@ pub fn show_control_panel(
             Vec2::new(menu_w, TIMELINE_HEIGHT),
         );
         let menu_resp = ui
-            .interact(menu_rect, ui.id().with("clip_menu_btn_compact"), Sense::click())
+            .interact(
+                menu_rect,
+                ui.id().with("clip_menu_btn_compact"),
+                Sense::click(),
+            )
             .on_hover_text("Animation Clip Menu");
         if menu_resp.hovered() || state.menus.show_clip_menu {
             ui.painter().rect_filled(
@@ -93,7 +101,8 @@ pub fn show_control_panel(
         let cy = menu_rect.center().y;
         let cx = menu_rect.center().x;
         for dx in [-3.5, 0.0, 3.5] {
-            ui.painter().circle_filled(Pos2::new(cx + dx, cy), 1.2, theme.text);
+            ui.painter()
+                .circle_filled(Pos2::new(cx + dx, cy), 1.2, theme.text);
         }
         if menu_resp.clicked() {
             action = ControlPanelAction::OpenClipMenu(Pos2::new(menu_rect.min.x, menu_rect.max.y));
@@ -110,14 +119,20 @@ pub fn show_control_panel(
             (0, "skip_start_c", "Jump to Start", false),
             (1, "skip_prev_c", "Previous Keyframe", false),
             (2, "play_rev_c", "Play in Reverse", is_reverse),
-            (3, "play_pause_c", if is_playing { "Pause" } else { "Play" }, is_playing),
+            (
+                3,
+                "play_pause_c",
+                if is_playing { "Pause" } else { "Play" },
+                is_playing,
+            ),
             (4, "skip_next_c", "Next Keyframe", false),
             (5, "skip_end_c", "Jump to End", false),
             (6, "loop_c", "Toggle Looping", is_looping),
         ];
         let rem_w = (panel_rect.width() - sel_w - menu_w - 2.0).max(20.0);
         let btn_w = (rem_w / compact_btns.len() as f32).clamp(15.0, 24.0);
-        let start_x = menu_rect.max.x + ((rem_w - btn_w * compact_btns.len() as f32) * 0.5).max(0.0);
+        let start_x =
+            menu_rect.max.x + ((rem_w - btn_w * compact_btns.len() as f32) * 0.5).max(0.0);
         for (slot, &(icon_idx, id_key, tooltip, active)) in compact_btns.iter().enumerate() {
             let b_rect = Rect::from_min_size(
                 Pos2::new(start_x + slot as f32 * btn_w, panel_rect.min.y),
@@ -127,9 +142,14 @@ pub fn show_control_panel(
                 .interact(b_rect, ui.id().with(id_key), Sense::click())
                 .on_hover_text(tooltip);
             if active {
-                ui.painter().rect_filled(b_rect.shrink(2.0), CornerRadius::same(3), theme.accent);
+                ui.painter()
+                    .rect_filled(b_rect.shrink(2.0), CornerRadius::same(3), theme.accent);
             } else if resp.hovered() && has_anim {
-                ui.painter().rect_filled(b_rect.shrink(2.0), CornerRadius::same(3), theme.scrollbar_hover);
+                ui.painter().rect_filled(
+                    b_rect.shrink(2.0),
+                    CornerRadius::same(3),
+                    theme.scrollbar_hover,
+                );
             }
             let icon_color = if !has_anim {
                 theme.dimmed_text
@@ -138,7 +158,13 @@ pub fn show_control_panel(
             } else {
                 theme.text
             };
-            paint_media_icon(ui.painter(), b_rect.center(), icon_idx, is_playing, icon_color);
+            paint_media_icon(
+                ui.painter(),
+                b_rect.center(),
+                icon_idx,
+                is_playing,
+                icon_color,
+            );
             if resp.clicked() && has_anim {
                 match icon_idx {
                     0 => {
@@ -242,7 +268,10 @@ fn draw_clip_dropdown(
     );
     let selector_rect = Rect::from_min_max(
         Pos2::new(rect.min.x + 2.0, rect.min.y + 2.0),
-        Pos2::new((btn_rect.min.x - 2.0).max(rect.min.x + 18.0), rect.max.y - 2.0),
+        Pos2::new(
+            (btn_rect.min.x - 2.0).max(rect.min.x + 18.0),
+            rect.max.y - 2.0,
+        ),
     );
 
     let clip_name = state
@@ -706,7 +735,8 @@ fn draw_compact_time_edit(
     }
 
     let enter_submit = enter_key && (resp.has_focus() || resp.lost_focus() || is_focused);
-    let lost_or_blurred = resp.lost_focus() || (had_buf && !resp.has_focus() && !resp.gained_focus());
+    let lost_or_blurred =
+        resp.lost_focus() || (had_buf && !resp.has_focus() && !resp.gained_focus());
     if enter_submit || lost_or_blurred {
         ui.data_mut(|d| d.remove::<String>(buf_id));
         if resp.has_focus() {

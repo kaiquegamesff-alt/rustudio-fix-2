@@ -56,7 +56,12 @@ pub fn take_pending_paste_key() -> Option<bool> {
 /// lifetime of the process (as winit's root display does).
 #[allow(unused_variables)]
 pub unsafe fn init_wayland_display(display_ptr: *mut std::ffi::c_void) {
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android"), not(target_os = "ios")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "android"),
+        not(target_os = "ios")
+    ))]
     linux::init_wayland_display(display_ptr);
 }
 
@@ -91,7 +96,12 @@ pub fn invalidate_probe_cache() {
 // Linux (Wayland data-control / core wl_data_device + X11 via x11rb)
 // =============================================================================
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android"), not(target_os = "ios")))]
+#[cfg(all(
+    unix,
+    not(target_os = "macos"),
+    not(target_os = "android"),
+    not(target_os = "ios")
+))]
 mod linux {
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicPtr, Ordering};
@@ -119,9 +129,12 @@ mod linux {
     fn backend() -> Option<&'static LinuxBackend> {
         BACKEND
             .get_or_init(|| {
-                let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+                let has_wayland =
+                    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
                 if has_wayland {
-                    if let Some(wl) = wayland::WaylandClipboard::new(FOREIGN_WL_DISPLAY.load(Ordering::Acquire)) {
+                    if let Some(wl) =
+                        wayland::WaylandClipboard::new(FOREIGN_WL_DISPLAY.load(Ordering::Acquire))
+                    {
                         return Some(LinuxBackend::Wayland(wl));
                     }
                 }
@@ -230,12 +243,22 @@ mod linux {
                 std::thread::Builder::new()
                     .name("rustudio-wl-clip".into())
                     .spawn(move || {
-                        run_worker(foreign_addr as *mut c_void, wake_rx, cmd_rx, has_flag, init_tx);
+                        run_worker(
+                            foreign_addr as *mut c_void,
+                            wake_rx,
+                            cmd_rx,
+                            has_flag,
+                            init_tx,
+                        );
                     })
                     .ok()?;
 
                 if init_rx.recv_timeout(Duration::from_secs(2)).ok() == Some(true) {
-                    Some(Self { tx: cmd_tx, wake_tx, has_roblox })
+                    Some(Self {
+                        tx: cmd_tx,
+                        wake_tx,
+                        has_roblox,
+                    })
                 } else {
                     None
                 }
@@ -256,7 +279,9 @@ mod linux {
                     return false;
                 }
                 self.wake();
-                reply_rx.recv_timeout(Duration::from_millis(500)).unwrap_or(false)
+                reply_rx
+                    .recv_timeout(Duration::from_millis(500))
+                    .unwrap_or(false)
             }
 
             pub(super) fn get(&self) -> Option<Vec<u8>> {
@@ -317,10 +342,20 @@ mod linux {
                     .store(self.owned_data.is_some() || has_offer, Ordering::Release);
             }
 
-            fn handle_set(&mut self, data: Arc<[u8]>, qh: &QueueHandle<Self>, conn: &Connection) -> bool {
+            fn handle_set(
+                &mut self,
+                data: Arc<[u8]>,
+                qh: &QueueHandle<Self>,
+                conn: &Connection,
+            ) -> bool {
                 self.owned_data = Some(Arc::clone(&data));
                 match &mut self.proto {
-                    Protocol::Ext { manager, device, owned_source, .. } => {
+                    Protocol::Ext {
+                        manager,
+                        device,
+                        owned_source,
+                        ..
+                    } => {
                         let source = manager.create_data_source(qh, data);
                         source.offer(ROBLOX_STUDIO_MIME.to_string());
                         device.set_selection(Some(&source));
@@ -328,7 +363,12 @@ mod linux {
                             old.destroy();
                         }
                     }
-                    Protocol::Wlr { manager, device, owned_source, .. } => {
+                    Protocol::Wlr {
+                        manager,
+                        device,
+                        owned_source,
+                        ..
+                    } => {
                         let source = manager.create_data_source(qh, data);
                         source.offer(ROBLOX_STUDIO_MIME.to_string());
                         device.set_selection(Some(&source));
@@ -336,7 +376,13 @@ mod linux {
                             old.destroy();
                         }
                     }
-                    Protocol::Core { manager, device, owned_source, last_serial, .. } => {
+                    Protocol::Core {
+                        manager,
+                        device,
+                        owned_source,
+                        last_serial,
+                        ..
+                    } => {
                         let source = manager.create_data_source(qh, data);
                         source.offer(ROBLOX_STUDIO_MIME.to_string());
                         device.set_selection(Some(&source), *last_serial);
@@ -360,13 +406,22 @@ mod linux {
                     return;
                 };
                 match &self.proto {
-                    Protocol::Ext { current_offer: Some(offer), .. } => {
+                    Protocol::Ext {
+                        current_offer: Some(offer),
+                        ..
+                    } => {
                         offer.receive(ROBLOX_STUDIO_MIME.to_string(), write_fd.as_fd());
                     }
-                    Protocol::Wlr { current_offer: Some(offer), .. } => {
+                    Protocol::Wlr {
+                        current_offer: Some(offer),
+                        ..
+                    } => {
                         offer.receive(ROBLOX_STUDIO_MIME.to_string(), write_fd.as_fd());
                     }
-                    Protocol::Core { current_offer: Some(offer), .. } => {
+                    Protocol::Core {
+                        current_offer: Some(offer),
+                        ..
+                    } => {
                         offer.receive(ROBLOX_STUDIO_MIME.to_string(), write_fd.as_fd());
                     }
                     _ => {
@@ -395,7 +450,8 @@ mod linux {
             has_roblox: Arc<AtomicBool>,
             init_tx: mpsc::Sender<bool>,
         ) {
-            let Some((conn, mut queue, mut state)) = connect_wayland(foreign_display, has_roblox) else {
+            let Some((conn, mut queue, mut state)) = connect_wayland(foreign_display, has_roblox)
+            else {
                 let _ = init_tx.send(false);
                 return;
             };
@@ -427,8 +483,16 @@ mod linux {
                 if let Some(guard) = queue.prepare_read() {
                     let wl_fd = guard.connection_fd().as_raw_fd();
                     let mut fds = [
-                        libc::pollfd { fd: wl_fd, events: libc::POLLIN, revents: 0 },
-                        libc::pollfd { fd: wake_fd, events: libc::POLLIN, revents: 0 },
+                        libc::pollfd {
+                            fd: wl_fd,
+                            events: libc::POLLIN,
+                            revents: 0,
+                        },
+                        libc::pollfd {
+                            fd: wake_fd,
+                            events: libc::POLLIN,
+                            revents: 0,
+                        },
                     ];
                     // SAFETY: valid pollfd array of length 2.
                     let rc = unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) };
@@ -468,7 +532,9 @@ mod linux {
                 if let Ok((globals, queue)) = registry_queue_init::<State>(&conn) {
                     let qh = queue.handle();
                     if let Ok(seat) = globals.bind::<WlSeat, _, _>(&qh, 1..=9, ()) {
-                        if let Ok(manager) = globals.bind::<ExtDataControlManagerV1, _, _>(&qh, 1..=1, ()) {
+                        if let Ok(manager) =
+                            globals.bind::<ExtDataControlManagerV1, _, _>(&qh, 1..=1, ())
+                        {
                             let device = manager.get_data_device(&seat, &qh, ());
                             return Some((
                                 conn,
@@ -487,7 +553,9 @@ mod linux {
                                 },
                             ));
                         }
-                        if let Ok(manager) = globals.bind::<ZwlrDataControlManagerV1, _, _>(&qh, 1..=2, ()) {
+                        if let Ok(manager) =
+                            globals.bind::<ZwlrDataControlManagerV1, _, _>(&qh, 1..=2, ())
+                        {
                             let device = manager.get_data_device(&seat, &qh, ());
                             return Some((
                                 conn,
@@ -613,7 +681,11 @@ mod linux {
                             return None;
                         };
                         let ms = rem.as_millis().min(i32::MAX as u128) as libc::c_int;
-                        let mut pfd = libc::pollfd { fd: raw, events: libc::POLLIN, revents: 0 };
+                        let mut pfd = libc::pollfd {
+                            fd: raw,
+                            events: libc::POLLIN,
+                            revents: 0,
+                        };
                         // SAFETY: valid pollfd pointer of length 1.
                         let rc = unsafe { libc::poll(&mut pfd, 1, ms) };
                         if rc <= 0 {
@@ -648,8 +720,16 @@ mod linux {
                 _: &Connection,
                 qh: &QueueHandle<Self>,
             ) {
-                if let wl_seat::Event::Capabilities { capabilities: wayland_client::WEnum::Value(caps) } = event {
-                    if let Protocol::Core { _keyboard, _pointer, .. } = &mut state.proto {
+                if let wl_seat::Event::Capabilities {
+                    capabilities: wayland_client::WEnum::Value(caps),
+                } = event
+                {
+                    if let Protocol::Core {
+                        _keyboard,
+                        _pointer,
+                        ..
+                    } = &mut state.proto
+                    {
                         if caps.contains(wl_seat::Capability::Keyboard) && _keyboard.is_none() {
                             *_keyboard = Some(seat.get_keyboard(qh, ()));
                         }
@@ -704,7 +784,15 @@ mod linux {
 
         // ext_data_control_v1
         impl Dispatch<ExtDataControlManagerV1, ()> for State {
-            fn event(_: &mut Self, _: &ExtDataControlManagerV1, _: <ExtDataControlManagerV1 as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+            fn event(
+                _: &mut Self,
+                _: &ExtDataControlManagerV1,
+                _: <ExtDataControlManagerV1 as Proxy>::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+            }
         }
 
         impl Dispatch<ExtDataControlDeviceV1, ()> for State {
@@ -727,7 +815,8 @@ mod linux {
                                 old.destroy();
                             }
                             if let Some(offer) = id {
-                                let has = state.offer_has_roblox.remove(&offer.id()).unwrap_or(false);
+                                let has =
+                                    state.offer_has_roblox.remove(&offer.id()).unwrap_or(false);
                                 if has {
                                     *current_offer = Some(offer);
                                 } else {
@@ -804,7 +893,15 @@ mod linux {
 
         // zwlr_data_control_v1
         impl Dispatch<ZwlrDataControlManagerV1, ()> for State {
-            fn event(_: &mut Self, _: &ZwlrDataControlManagerV1, _: <ZwlrDataControlManagerV1 as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+            fn event(
+                _: &mut Self,
+                _: &ZwlrDataControlManagerV1,
+                _: <ZwlrDataControlManagerV1 as Proxy>::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+            }
         }
 
         impl Dispatch<ZwlrDataControlDeviceV1, ()> for State {
@@ -827,7 +924,8 @@ mod linux {
                                 old.destroy();
                             }
                             if let Some(offer) = id {
-                                let has = state.offer_has_roblox.remove(&offer.id()).unwrap_or(false);
+                                let has =
+                                    state.offer_has_roblox.remove(&offer.id()).unwrap_or(false);
                                 if has {
                                     *current_offer = Some(offer);
                                 } else {
@@ -904,7 +1002,15 @@ mod linux {
 
         // Core wl_data_device_manager fallback (GNOME/Mutter)
         impl Dispatch<WlDataDeviceManager, ()> for State {
-            fn event(_: &mut Self, _: &WlDataDeviceManager, _: <WlDataDeviceManager as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+            fn event(
+                _: &mut Self,
+                _: &WlDataDeviceManager,
+                _: <WlDataDeviceManager as Proxy>::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+            }
         }
 
         impl Dispatch<WlDataDevice, ()> for State {
@@ -927,7 +1033,8 @@ mod linux {
                                 old.destroy();
                             }
                             if let Some(offer) = id {
-                                let has = state.offer_has_roblox.remove(&offer.id()).unwrap_or(false);
+                                let has =
+                                    state.offer_has_roblox.remove(&offer.id()).unwrap_or(false);
                                 if has {
                                     *current_offer = Some(offer);
                                 } else {
@@ -1120,7 +1227,11 @@ mod linux {
                 }
                 let ok = self
                     .server_conn
-                    .set_selection_owner(self.server_win, self.server_atoms.CLIPBOARD, Time::CURRENT_TIME)
+                    .set_selection_owner(
+                        self.server_win,
+                        self.server_atoms.CLIPBOARD,
+                        Time::CURRENT_TIME,
+                    )
                     .and_then(|_| self.server_conn.flush())
                     .is_ok();
                 if ok {
@@ -1161,15 +1272,20 @@ mod linux {
                     .lock()
                     .ok()
                     .and_then(|r| {
-                        let owner = r.conn.get_selection_owner(r.atoms.CLIPBOARD).ok()?.reply().ok()?.owner;
+                        let owner = r
+                            .conn
+                            .get_selection_owner(r.atoms.CLIPBOARD)
+                            .ok()?
+                            .reply()
+                            .ok()?
+                            .owner;
                         if owner == NONE {
                             return Some(false);
                         }
                         let raw = read_selection(&r, r.atoms.TARGETS, PROBE_TIMEOUT)?;
-                        Some(
-                            raw.chunks_exact(4)
-                                .any(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]) == r.atoms.ROBLOX_STUDIO),
-                        )
+                        Some(raw.chunks_exact(4).any(|c| {
+                            u32::from_ne_bytes([c[0], c[1], c[2], c[3]]) == r.atoms.ROBLOX_STUDIO
+                        }))
                     })
                     .unwrap_or(false);
                 if let Ok(mut c) = self.shared.probe_cache.lock() {
@@ -1186,7 +1302,9 @@ mod linux {
         }
 
         fn read_selection(reader: &XWin, target: Atom, timeout: Duration) -> Option<Vec<u8>> {
-            let _ = reader.conn.delete_property(reader.win, reader.atoms.RUSTUDIO_CLIPBOARD);
+            let _ = reader
+                .conn
+                .delete_property(reader.win, reader.atoms.RUSTUDIO_CLIPBOARD);
             reader
                 .conn
                 .convert_selection(
@@ -1267,13 +1385,10 @@ mod linux {
             None
         }
 
-        fn serve_loop(
-            conn: Arc<RustConnection>,
-            win: Window,
-            atoms: Atoms,
-            shared: Arc<Shared>,
-        ) {
-            let max_direct = (conn.maximum_request_bytes() / 2).min(INCR_CHUNK_SIZE).max(4096);
+        fn serve_loop(conn: Arc<RustConnection>, win: Window, atoms: Atoms, shared: Arc<Shared>) {
+            let max_direct = (conn.maximum_request_bytes() / 2)
+                .min(INCR_CHUNK_SIZE)
+                .max(4096);
             let mut transfers: Vec<IncrTransfer> = Vec::new();
 
             while let Ok(event) = conn.wait_for_event() {
@@ -1289,7 +1404,15 @@ mod linux {
                         transfers.clear();
                     }
                     Event::SelectionRequest(req) if req.selection == atoms.CLIPBOARD => {
-                        handle_request(&conn, win, &atoms, &shared, max_direct, &mut transfers, req);
+                        handle_request(
+                            &conn,
+                            win,
+                            &atoms,
+                            &shared,
+                            max_direct,
+                            &mut transfers,
+                            req,
+                        );
                     }
                     Event::PropertyNotify(ev) if ev.state == Property::DELETE => {
                         transfers.retain(|t| t.last_activity.elapsed() < Duration::from_secs(10));
@@ -1332,7 +1455,11 @@ mod linux {
             transfers: &mut Vec<IncrTransfer>,
             req: SelectionRequestEvent,
         ) {
-            let prop = if req.property == NONE { req.target } else { req.property };
+            let prop = if req.property == NONE {
+                req.target
+            } else {
+                req.property
+            };
             let owned = shared.owned.lock().ok().and_then(|g| g.clone());
             let mut reply_prop = NONE;
 
@@ -1340,7 +1467,13 @@ mod linux {
                 if req.target == atoms.TARGETS {
                     let supported = [atoms.TARGETS, atoms.TIMESTAMP, atoms.ROBLOX_STUDIO];
                     if conn
-                        .change_property32(PropMode::REPLACE, req.requestor, prop, atoms.ATOM, &supported)
+                        .change_property32(
+                            PropMode::REPLACE,
+                            req.requestor,
+                            prop,
+                            atoms.ATOM,
+                            &supported,
+                        )
                         .is_ok()
                     {
                         reply_prop = prop;
@@ -1361,7 +1494,13 @@ mod linux {
                 } else if req.target == atoms.ROBLOX_STUDIO {
                     if data.len() <= max_direct {
                         if conn
-                            .change_property8(PropMode::REPLACE, req.requestor, prop, req.target, &data)
+                            .change_property8(
+                                PropMode::REPLACE,
+                                req.requestor,
+                                prop,
+                                req.target,
+                                &data,
+                            )
                             .is_ok()
                         {
                             reply_prop = prop;
@@ -1370,14 +1509,22 @@ mod linux {
                         // Large payload: ICCCM INCR protocol.
                         let _ = conn.change_window_attributes(
                             req.requestor,
-                            &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE),
+                            &ChangeWindowAttributesAux::new()
+                                .event_mask(EventMask::PROPERTY_CHANGE),
                         );
                         let total = data.len().min(u32::MAX as usize) as u32;
                         if conn
-                            .change_property32(PropMode::REPLACE, req.requestor, prop, atoms.INCR, &[total])
+                            .change_property32(
+                                PropMode::REPLACE,
+                                req.requestor,
+                                prop,
+                                atoms.INCR,
+                                &[total],
+                            )
                             .is_ok()
                         {
-                            transfers.retain(|t| !(t.requestor == req.requestor && t.property == prop));
+                            transfers
+                                .retain(|t| !(t.requestor == req.requestor && t.property == prop));
                             transfers.push(IncrTransfer {
                                 requestor: req.requestor,
                                 property: prop,
@@ -1407,7 +1554,12 @@ mod linux {
     }
 }
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android"), not(target_os = "ios")))]
+#[cfg(all(
+    unix,
+    not(target_os = "macos"),
+    not(target_os = "android"),
+    not(target_os = "ios")
+))]
 use linux as imp;
 
 // =============================================================================
@@ -1469,7 +1621,9 @@ mod win {
 
     pub(super) fn set_roblox_instances(bytes: &[u8]) -> bool {
         let Some(fmt) = format_id() else { return false };
-        let Some(_guard) = ClipboardGuard::open() else { return false };
+        let Some(_guard) = ClipboardGuard::open() else {
+            return false;
+        };
         // SAFETY: clipboard is open; we allocate a moveable global block,
         // copy `bytes` into it, unlock, and transfer ownership to SetClipboardData.
         unsafe {
@@ -1642,7 +1796,12 @@ use mac as imp;
 #[cfg(not(any(
     windows,
     target_os = "macos",
-    all(unix, not(target_os = "macos"), not(target_os = "android"), not(target_os = "ios"))
+    all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "android"),
+        not(target_os = "ios")
+    )
 )))]
 mod imp {
     pub(super) fn set_roblox_instances(_bytes: &[u8]) -> bool {
@@ -1685,7 +1844,12 @@ mod tests {
     /// never overwrites the developer's clipboard).
     #[test]
     #[ignore]
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android"), not(target_os = "ios")))]
+    #[cfg(all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "android"),
+        not(target_os = "ios")
+    ))]
     fn live_os_clipboard_roundtrip() {
         let mut doc = rustudio_core::doc::Document::new_place();
         let ws = doc.workspace().unwrap();
@@ -1733,8 +1897,12 @@ mod tests {
 
             // Give the Wayland compositor a moment to deliver the new offer.
             std::thread::sleep(std::time::Duration::from_millis(100));
-            assert!(has_roblox_instances(), "expected has_roblox_instances after external wl-copy");
-            let read_big = get_roblox_instances().expect("get_roblox_instances after external wl-copy");
+            assert!(
+                has_roblox_instances(),
+                "expected has_roblox_instances after external wl-copy"
+            );
+            let read_big =
+                get_roblox_instances().expect("get_roblox_instances after external wl-copy");
             assert_eq!(read_big.len(), big.len());
             assert_eq!(read_big, big);
         }

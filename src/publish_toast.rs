@@ -165,13 +165,15 @@ impl PublishToasts {
 
     /// Dismisses any active in-flight publishing or saving toast.
     pub fn clear_publishing(&mut self) {
-        self.toasts.retain(|t| t.kind != PublishToastKind::Publishing);
+        self.toasts
+            .retain(|t| t.kind != PublishToastKind::Publishing);
     }
 
     /// Shows the publish-success toast with an optional `"Manage experience"` Creator Hub link.
     pub fn show_published(&mut self, place_name: &str, universe_id: u64) {
         self.clear_publishing();
-        self.toasts.retain(|t| t.kind != PublishToastKind::Published);
+        self.toasts
+            .retain(|t| t.kind != PublishToastKind::Published);
         let action = (universe_id > 0).then(|| ToastAction {
             label: "Manage experience".into(),
             url: rustudio_account::game_settings::creator_hub::configure(universe_id),
@@ -186,7 +188,8 @@ impl PublishToasts {
     /// Shows the save-success toast.
     pub fn show_saved(&mut self, place_name: &str) {
         self.clear_publishing();
-        self.toasts.retain(|t| t.kind != PublishToastKind::Published);
+        self.toasts
+            .retain(|t| t.kind != PublishToastKind::Published);
         self.push(
             PublishToastKind::Published,
             format_saved_toast(place_name),
@@ -306,11 +309,7 @@ impl PublishToasts {
                                     ui.spacing_mut().item_spacing.x = 10.0;
                                     match toast.kind {
                                         PublishToastKind::Publishing => {
-                                            ui.add(
-                                                egui::Spinner::new()
-                                                    .size(13.0)
-                                                    .color(msg_col),
-                                            );
+                                            ui.add(egui::Spinner::new().size(13.0).color(msg_col));
                                         }
                                         PublishToastKind::Failed => {
                                             let (dot_rect, _) = ui.allocate_exact_size(
@@ -333,11 +332,13 @@ impl PublishToasts {
                                                 .strong()
                                                 .color(msg_col),
                                         )
-                                        .sense(if auto_dismiss {
-                                            Sense::click()
-                                        } else {
-                                            Sense::hover()
-                                        }),
+                                        .sense(
+                                            if auto_dismiss {
+                                                Sense::click()
+                                            } else {
+                                                Sense::hover()
+                                            },
+                                        ),
                                     );
                                     if auto_dismiss && msg_resp.clicked() {
                                         dismiss_ids.push(toast.id);
@@ -447,10 +448,7 @@ mod tests {
             format_published_toast("   "),
             "\"Experience\" was published to Roblox."
         );
-        assert_eq!(
-            format_publishing_toast("Lobby"),
-            "Publishing \"Lobby\"..."
-        );
+        assert_eq!(format_publishing_toast("Lobby"), "Publishing \"Lobby\"...");
         assert_eq!(
             format_publish_failed_toast("Lobby"),
             "Lobby publish failed."
@@ -547,7 +545,10 @@ corner_radius_window = 0
         );
     }
 
-    fn find_rect_with_fill(shapes: &[egui::epaint::ClippedShape], fill: Color32) -> Option<egui::Rect> {
+    fn find_rect_with_fill(
+        shapes: &[egui::epaint::ClippedShape],
+        fill: Color32,
+    ) -> Option<egui::Rect> {
         fn walk(shape: &egui::epaint::Shape, fill: Color32) -> Option<egui::Rect> {
             match shape {
                 egui::epaint::Shape::Rect(r) if r.fill == fill => Some(r.rect),
@@ -577,7 +578,10 @@ corner_radius_window = 0
         toasts.show_published("Lobby", 42);
         toasts.toasts[0].elapsed = AUTO_DISMISS - Duration::from_millis(500);
         let raw = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 720.0))),
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(1280.0, 720.0),
+            )),
             ..Default::default()
         };
         // Two frames so egui's Area sizing settles to the fitted content size.
@@ -617,10 +621,7 @@ corner_radius_window = 0
             toasts.ui(ui.ctx());
         });
         out.textures_delta.clear();
-        assert!(
-            toasts.is_empty(),
-            "published toast auto-dismisses after 5s"
-        );
+        assert!(toasts.is_empty(), "published toast auto-dismisses after 5s");
     }
 
     #[test]
@@ -634,12 +635,21 @@ corner_radius_window = 0
         toasts.show_saved("MyPlace");
         assert_eq!(toasts.active().len(), 1);
         assert_eq!(toasts.active()[0].kind, PublishToastKind::Published);
-        assert_eq!(toasts.active()[0].message, "\"MyPlace\" was saved to Roblox.");
+        assert_eq!(
+            toasts.active()[0].message,
+            "\"MyPlace\" was saved to Roblox."
+        );
         assert!(toasts.active()[0].action.is_none());
 
         toasts.show_saving("MyPlace");
         toasts.show_save_failed("MyPlace");
-        assert!(toasts.active().iter().all(|t| t.kind != PublishToastKind::Publishing));
-        assert!(toasts.active().iter().any(|t| t.kind == PublishToastKind::Failed && t.message == "MyPlace save failed."));
+        assert!(toasts
+            .active()
+            .iter()
+            .all(|t| t.kind != PublishToastKind::Publishing));
+        assert!(toasts
+            .active()
+            .iter()
+            .any(|t| t.kind == PublishToastKind::Failed && t.message == "MyPlace save failed."));
     }
 }

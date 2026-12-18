@@ -84,14 +84,15 @@ impl DragAmount {
         }
         self.last_raw = raw;
         let delta = raw - self.raw_origin;
-        self.applied = self.pose_origin + if precise {
-            delta * 0.1
-        } else if shift {
-            // Legacy Clip Editor only bypasses snapping.
-            delta
-        } else {
-            snap(delta, increment.unwrap_or_default())
-        };
+        self.applied = self.pose_origin
+            + if precise {
+                delta * 0.1
+            } else if shift {
+                // Legacy Clip Editor only bypasses snapping.
+                delta
+            } else {
+                snap(delta, increment.unwrap_or_default())
+            };
         self.applied
     }
 }
@@ -224,7 +225,11 @@ fn r6_control(doc: &Document, state: &EditorState, name: &str) -> Option<Xform> 
     let part = doc::xform_of(doc, *rig.part_refs.get(name)?)?;
     Some(Xform {
         pos: part.apply(offset),
-        rot: if state.viewport_dragger.world_space { Mat3::IDENTITY } else { part.rot },
+        rot: if state.viewport_dragger.world_space {
+            Mat3::IDENTITY
+        } else {
+            part.rot
+        },
     })
 }
 
@@ -240,13 +245,18 @@ fn selection_pivot(
             return Some(target);
         }
     }
-    let mut pivots = names.iter().rev().filter_map(|name|
-        compute_joint_pivot(doc, scene, &state.rig_cache, name, local)
-    );
+    let mut pivots = names
+        .iter()
+        .rev()
+        .filter_map(|name| compute_joint_pivot(doc, scene, &state.rig_cache, name, local));
     // Local axes always follow the active joint. IK targets only that effector.
     let mut pivot = pivots.next()?;
-    if !state.ik.enabled && matches!(state.viewport_dragger.pivot_mode,
-        Some(PivotMode::Median | PivotMode::Individual)) {
+    if !state.ik.enabled
+        && matches!(
+            state.viewport_dragger.pivot_mode,
+            Some(PivotMode::Median | PivotMode::Individual)
+        )
+    {
         let mut count = 1;
         for other in pivots {
             pivot.pos += other.pos;
@@ -260,15 +270,22 @@ fn selection_pivot(
 fn rotation_delta(pivot: Xform, axis: usize, degrees: f32) -> Xform {
     let dir = pivot.rot.col(axis).normalize_or(Vec3::X);
     let rot = Mat3::from_axis_angle(dir, degrees.to_radians());
-    Xform { pos: pivot.pos - rot * pivot.pos, rot }
+    Xform {
+        pos: pivot.pos - rot * pivot.pos,
+        rot,
+    }
 }
 
 // Descendants inherit a shared rotation from their selected ancestor via FK.
 fn inherits_rotation(rig: &RigCache, selected: &HashSet<String>, name: &str) -> bool {
     let mut current = name;
     for _ in 0..rig.parent_map.len() {
-        let Some(parent) = rig.parent_map.get(current) else { break };
-        if selected.contains(parent) && (rig.joints_by_part.contains_key(parent) || rig.bone_map.contains_key(parent)) {
+        let Some(parent) = rig.parent_map.get(current) else {
+            break;
+        };
+        if selected.contains(parent)
+            && (rig.joints_by_part.contains_key(parent) || rig.bone_map.contains_key(parent))
+        {
             return true;
         }
         current = parent;
@@ -699,8 +716,7 @@ fn build_keyframe_drag_targets(
                 }
             } else if let Some(&bone_ref) = state.rig_cache.bone_map.get(name) {
                 let orig_bone_cframe = rig_viz::read_cframe_prop(doc, bone_ref, "CFrame");
-                let orig_transformed_world =
-                    bone_world_at(doc, &state.rig_cache, &pose, bone_ref);
+                let orig_transformed_world = bone_world_at(doc, &state.rig_cache, &pose, bone_ref);
                 orig_bone_snapshots.insert(
                     name.clone(),
                     BoneDragSnapshot {
@@ -758,9 +774,12 @@ fn apply_keyframe_drag_targets(
     let mut changed = false;
     for target in targets {
         for j_name in &target.joints {
-            let delta = target.rotate_pivots.get(j_name).map_or(global_delta, |&piv| {
-                rotation_delta(piv, handle.axis, applied_amount)
-            });
+            let delta = target
+                .rotate_pivots
+                .get(j_name)
+                .map_or(global_delta, |&piv| {
+                    rotation_delta(piv, handle.axis, applied_amount)
+                });
             if let Some(joint) = state.rig_cache.joints_by_part.get(j_name).cloned() {
                 match joint.kind {
                     RigJointKind::Motor6D | RigJointKind::AnimationConstraint => {
@@ -1089,7 +1108,10 @@ pub(crate) fn build_gizmo_handles(
     out
 }
 
-pub(crate) fn hit_test_handles(handles: &[(GizmoHandle, Vec<Pos2>)], p: Pos2) -> Option<GizmoHandle> {
+pub(crate) fn hit_test_handles(
+    handles: &[(GizmoHandle, Vec<Pos2>)],
+    p: Pos2,
+) -> Option<GizmoHandle> {
     let size = gizmo_size();
     let mut best: Option<(f32, GizmoHandle)> = None;
     for (h, pts) in handles {
@@ -1126,13 +1148,14 @@ pub(crate) fn draw_gizmo_handles(
         } else {
             gizmo_color(h.axis)
         };
-        let width = thickness * if is_active {
-            7.0
-        } else if is_hover {
-            6.0
-        } else {
-            4.4
-        };
+        let width = thickness
+            * if is_active {
+                7.0
+            } else if is_hover {
+                6.0
+            } else {
+                4.4
+            };
 
         match h.tool {
             ToolMode::Move if pts.len() >= 2 => {
@@ -1350,11 +1373,15 @@ pub fn handle_viewport_interaction(
     let r6_active = has_active_clip && state.ik.enabled && r6::supported(&state.rig_cache);
     let target_hit = if r6_active && in_rect && active_drag.is_none() && resp.contains_pointer() {
         pointer_pos.and_then(|p| {
-            r6::CONTROLS.into_iter().filter_map(|name| {
-                let center = cam.project(rect, r6_control(doc, state, name)?.pos)?;
-                let d = p.distance(center);
-                (d <= 10.0 * gizmo_size()).then_some((name, d))
-            }).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(name, _)| name)
+            r6::CONTROLS
+                .into_iter()
+                .filter_map(|name| {
+                    let center = cam.project(rect, r6_control(doc, state, name)?.pos)?;
+                    let d = p.distance(center);
+                    (d <= 10.0 * gizmo_size()).then_some((name, d))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(name, _)| name)
         })
     } else {
         None
@@ -1380,8 +1407,16 @@ pub fn handle_viewport_interaction(
 
     let hovered_handle = if target_hit.is_some() {
         // Zero sign denotes the centre, independent of either axis arrow.
-        Some(GizmoHandle { tool: ToolMode::Move, axis: 0, sign: 0.0 })
-    } else if active_drag.is_none() && in_rect && !cam_rotating && (!primary_down || primary_pressed) {
+        Some(GizmoHandle {
+            tool: ToolMode::Move,
+            axis: 0,
+            sign: 0.0,
+        })
+    } else if active_drag.is_none()
+        && in_rect
+        && !cam_rotating
+        && (!primary_down || primary_pressed)
+    {
         pointer_pos.and_then(|p| hit_test_handles(&handles, p))
     } else {
         None
@@ -1393,9 +1428,12 @@ pub fn handle_viewport_interaction(
     if let Some(mut drag) = active_drag.take() {
         action.consumed_pointer = true;
 
-        let valid = has_active_clip && state.viewport_dragger.dragging
-            && drag.rig_root == state.rig_cache.root_ref && drag.tick == state.playback.playhead
-            && state.playback.play_state == PlayState::Pause && !state.read_only;
+        let valid = has_active_clip
+            && state.viewport_dragger.dragging
+            && drag.rig_root == state.rig_cache.root_ref
+            && drag.tick == state.playback.playhead
+            && state.playback.play_state == PlayState::Pause
+            && !state.read_only;
         if primary_down && valid {
             if let Some(p) = pointer_pos {
                 let ray = cam.ray(rect, p);
@@ -1408,7 +1446,10 @@ pub fn handle_viewport_interaction(
                         let pos = plane.right * x + plane.up * y;
                         drag.amount.applied = pos.length();
                         drag.amount.precise = plane.x.precise;
-                        Some(Xform { pos, rot: Mat3::IDENTITY })
+                        Some(Xform {
+                            pos,
+                            rot: Mat3::IDENTITY,
+                        })
                     }
                     (ToolMode::Move, None) => {
                         let dir = drag.pivot.rot.col(drag.handle.axis) * drag.handle.sign;
@@ -1434,7 +1475,9 @@ pub fn handle_viewport_interaction(
                         if facing {
                             deg = -deg;
                         }
-                        let snapped_deg = drag.amount.update(deg, snap_rotate_deg, modifiers.shift, plus);
+                        let snapped_deg =
+                            drag.amount
+                                .update(deg, snap_rotate_deg, modifiers.shift, plus);
                         Some(rotation_delta(drag.pivot, drag.handle.axis, snapped_deg))
                     }
                 };
@@ -1442,7 +1485,8 @@ pub fn handle_viewport_interaction(
                 if let Some(delta) = global_delta {
                     if !state.read_only
                         && state.playback.play_state == PlayState::Pause
-                        && (drag.amount.applied.abs() > 1e-4 || state.viewport_dragger.has_drag_waypoint
+                        && (drag.amount.applied.abs() > 1e-4
+                            || state.viewport_dragger.has_drag_waypoint
                             || !drag.ik_preview.is_empty())
                     {
                         // Add ONE undo waypoint on the first actual move/rotate so
@@ -1499,7 +1543,9 @@ pub fn handle_viewport_interaction(
                                     match joint.kind {
                                         RigJointKind::Motor6D
                                         | RigJointKind::AnimationConstraint => {
-                                            let Some(&(part0_world, orig_p1)) = drag.motor_frames.get(&j_name) else {
+                                            let Some(&(part0_world, orig_p1)) =
+                                                drag.motor_frames.get(&j_name)
+                                            else {
                                                 continue;
                                             };
                                             let new_tf = fk_motor6d_transform(
@@ -1620,13 +1666,20 @@ pub fn handle_viewport_interaction(
                     match state.viewport_dragger.pivot_mode {
                         Some(PivotMode::Individual) => {
                             for name in &selected_names {
-                                if let Some(origin) = compute_joint_pivot(doc, scene, &state.rig_cache, name, local_space) {
+                                if let Some(origin) = compute_joint_pivot(
+                                    doc,
+                                    scene,
+                                    &state.rig_cache,
+                                    name,
+                                    local_space,
+                                ) {
                                     individual.insert(name.clone(), origin);
                                 }
                             }
                         }
                         Some(PivotMode::Median | PivotMode::Active) => {
-                            selected_names.retain(|n| !inherits_rotation(&state.rig_cache, &selected_set, n));
+                            selected_names
+                                .retain(|n| !inherits_rotation(&state.rig_cache, &selected_set, n));
                         }
                         None => {}
                     }
@@ -1642,11 +1695,16 @@ pub fn handle_viewport_interaction(
                                 RigJointKind::Motor6D | RigJointKind::AnimationConstraint => {
                                     if let Some(p1_ref) = joint.part1_ref {
                                         if let Some(xf) = part_world_xform(doc, scene, p1_ref) {
-                                            let Some(parent) = joint.part0_ref else { continue };
-                                            let parent_world = if doc.class_of(parent).as_deref() == Some("Bone") {
+                                            let Some(parent) = joint.part0_ref else {
+                                                continue;
+                                            };
+                                            let parent_world = if doc.class_of(parent).as_deref()
+                                                == Some("Bone")
+                                            {
                                                 rig_viz::bone_transformed_world_cframe(doc, parent)
                                             } else {
-                                                part_world_xform(doc, scene, parent).unwrap_or(IDENTITY_XFORM)
+                                                part_world_xform(doc, scene, parent)
+                                                    .unwrap_or(IDENTITY_XFORM)
                                             };
                                             motor_frames.insert(name.clone(), (parent_world, xf));
                                             state
@@ -1660,11 +1718,17 @@ pub fn handle_viewport_interaction(
                                     let orig_bone_cframe =
                                         rig_viz::read_cframe_prop(doc, joint.joint_ref, "CFrame");
                                     let orig_transformed_world =
-                                        rig_viz::bone_transformed_world_cframe(doc, joint.joint_ref);
+                                        rig_viz::bone_transformed_world_cframe(
+                                            doc,
+                                            joint.joint_ref,
+                                        );
                                     orig_bone_snapshots.insert(
                                         name.clone(),
                                         BoneDragSnapshot {
-                                            parent_world: rig_viz::bone_parent_world_cframe(doc, joint.joint_ref),
+                                            parent_world: rig_viz::bone_parent_world_cframe(
+                                                doc,
+                                                joint.joint_ref,
+                                            ),
                                             orig_bone_cframe,
                                             orig_transformed_world,
                                         },
@@ -1676,7 +1740,8 @@ pub fn handle_viewport_interaction(
                                 }
                             }
                         } else if let Some(&bone_ref) = state.rig_cache.bone_map.get(name) {
-                            let orig_bone_cframe = rig_viz::read_cframe_prop(doc, bone_ref, "CFrame");
+                            let orig_bone_cframe =
+                                rig_viz::read_cframe_prop(doc, bone_ref, "CFrame");
                             let orig_transformed_world =
                                 rig_viz::bone_transformed_world_cframe(doc, bone_ref);
                             orig_bone_snapshots.insert(
@@ -1844,7 +1909,8 @@ pub fn handle_viewport_interaction(
 
     if r6_active {
         for name in r6::CONTROLS {
-            let Some(p) = r6_control(doc, state, name).and_then(|cf| cam.project(rect, cf.pos)) else {
+            let Some(p) = r6_control(doc, state, name).and_then(|cf| cam.project(rect, cf.pos))
+            else {
                 continue;
             };
             let hovered = target_hit == Some(name);
@@ -1854,7 +1920,12 @@ pub fn handle_viewport_interaction(
                 Color32::from_rgb(70, 220, 241)
             };
             let radius = 7.0 * gizmo_size();
-            painter.circle(p, radius, Color32::from_black_alpha(180), Stroke::new(2.0, color));
+            painter.circle(
+                p,
+                radius,
+                Color32::from_black_alpha(180),
+                Stroke::new(2.0, color),
+            );
             painter.circle_filled(p, radius * 0.4, color);
             if hovered {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
@@ -2111,7 +2182,10 @@ mod tests {
                 .with_property("CFrame", arm_cf.to_cframe()),
         );
         let root_joint = dom.insert(torso, InstanceBuilder::new("Motor6D").with_name("Root"));
-        let shoulder = dom.insert(arm, InstanceBuilder::new("Motor6D").with_name("RightShoulder"));
+        let shoulder = dom.insert(
+            arm,
+            InstanceBuilder::new("Motor6D").with_name("RightShoulder"),
+        );
 
         let doc = Document::from_play_dom(dom, "multi_kf".to_string());
 
@@ -2212,7 +2286,8 @@ mod tests {
         assert_eq!(names, vec!["LowerTorso"]);
         assert_eq!(ticks, vec![800, 1600, 2400]);
 
-        let targets = build_keyframe_drag_targets(&doc, &state, &names, &ticks, ToolMode::Move, false);
+        let targets =
+            build_keyframe_drag_targets(&doc, &state, &names, &ticks, ToolMode::Move, false);
         assert_eq!(targets.len(), 3);
 
         let handle = GizmoHandle {
@@ -2224,13 +2299,31 @@ mod tests {
             pos: Vec3::new(0.0, 2.0, 0.0),
             rot: Mat3::IDENTITY,
         };
-        assert!(apply_keyframe_drag_targets(&mut state, &targets, handle, delta, 2.0));
+        assert!(apply_keyframe_drag_targets(
+            &mut state, &targets, handle, delta, 2.0
+        ));
 
         // Unselected tick 0 stays untouched; selected ticks all move +2 in Y.
-        approx_vec3(eval_joint(&state, "LowerTorso", 0).pos, Vec3::new(0.0, 0.0, 0.0), 1e-4);
-        approx_vec3(eval_joint(&state, "LowerTorso", 800).pos, Vec3::new(0.0, 2.0, -4.0), 1e-4);
-        approx_vec3(eval_joint(&state, "LowerTorso", 1600).pos, Vec3::new(0.0, 2.0, -8.0), 1e-4);
-        approx_vec3(eval_joint(&state, "LowerTorso", 2400).pos, Vec3::new(0.0, 2.0, -12.0), 1e-4);
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 0).pos,
+            Vec3::new(0.0, 0.0, 0.0),
+            1e-4,
+        );
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 800).pos,
+            Vec3::new(0.0, 2.0, -4.0),
+            1e-4,
+        );
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 1600).pos,
+            Vec3::new(0.0, 2.0, -8.0),
+            1e-4,
+        );
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 2400).pos,
+            Vec3::new(0.0, 2.0, -12.0),
+            1e-4,
+        );
 
         // Legacy Clip Editor (pivot_mode = None) never enters multi-keyframe drag.
         state.viewport_dragger.pivot_mode = None;
@@ -2264,10 +2357,20 @@ mod tests {
             let targets =
                 build_keyframe_drag_targets(&doc, &state, &names, &ticks, ToolMode::Rotate, false);
             let delta = rotation_delta(piv, 1, 90.0);
-            assert!(apply_keyframe_drag_targets(&mut state, &targets, handle, delta, 90.0));
+            assert!(apply_keyframe_drag_targets(
+                &mut state, &targets, handle, delta, 90.0
+            ));
 
-            approx_vec3(eval_joint(&state, "LowerTorso", 0).pos, Vec3::new(2.0, 0.0, -2.0), 1e-4);
-            approx_vec3(eval_joint(&state, "LowerTorso", 800).pos, Vec3::new(-2.0, 0.0, -2.0), 1e-4);
+            approx_vec3(
+                eval_joint(&state, "LowerTorso", 0).pos,
+                Vec3::new(2.0, 0.0, -2.0),
+                1e-4,
+            );
+            approx_vec3(
+                eval_joint(&state, "LowerTorso", 800).pos,
+                Vec3::new(-2.0, 0.0, -2.0),
+                1e-4,
+            );
         }
 
         // 2. Active: pivots around playhead (t=0 at world (0,3,0)), swinging t=800 to (-4,0,0).
@@ -2287,10 +2390,20 @@ mod tests {
             let targets =
                 build_keyframe_drag_targets(&doc, &state, &names, &ticks, ToolMode::Rotate, false);
             let delta = rotation_delta(piv, 1, 90.0);
-            assert!(apply_keyframe_drag_targets(&mut state, &targets, handle, delta, 90.0));
+            assert!(apply_keyframe_drag_targets(
+                &mut state, &targets, handle, delta, 90.0
+            ));
 
-            approx_vec3(eval_joint(&state, "LowerTorso", 0).pos, Vec3::new(0.0, 0.0, 0.0), 1e-4);
-            approx_vec3(eval_joint(&state, "LowerTorso", 800).pos, Vec3::new(-4.0, 0.0, 0.0), 1e-4);
+            approx_vec3(
+                eval_joint(&state, "LowerTorso", 0).pos,
+                Vec3::new(0.0, 0.0, 0.0),
+                1e-4,
+            );
+            approx_vec3(
+                eval_joint(&state, "LowerTorso", 800).pos,
+                Vec3::new(-4.0, 0.0, 0.0),
+                1e-4,
+            );
         }
 
         // 3. Individual: rotates both keyframes 90 deg Y in place without shifting position.
@@ -2308,7 +2421,9 @@ mod tests {
             let targets =
                 build_keyframe_drag_targets(&doc, &state, &names, &ticks, ToolMode::Rotate, false);
             let delta = rotation_delta(piv, 1, 90.0);
-            assert!(apply_keyframe_drag_targets(&mut state, &targets, handle, delta, 90.0));
+            assert!(apply_keyframe_drag_targets(
+                &mut state, &targets, handle, delta, 90.0
+            ));
 
             let rot90 = Mat3::from_rotation_y(90.0_f32.to_radians());
             let tf0 = eval_joint(&state, "LowerTorso", 0);
@@ -2324,7 +2439,8 @@ mod tests {
     fn multi_keyframe_rotate_limb_stays_in_socket_when_torso_moves_and_turns() {
         let (doc, mut state) = make_multi_kf_fixture();
         // Turn LowerTorso 90 deg Y at tick 800 in addition to moving to z = -4.
-        let turned_torso = Xform::from_orientation_deg(Vec3::new(0.0, 0.0, -4.0), Vec3::new(0.0, 90.0, 0.0));
+        let turned_torso =
+            Xform::from_orientation_deg(Vec3::new(0.0, 0.0, -4.0), Vec3::new(0.0, 90.0, 0.0));
         commit_joint_transform_at(&mut state, "LowerTorso", 800, turned_torso);
 
         state.viewport_dragger.tool = ToolMode::Rotate;
@@ -2383,7 +2499,8 @@ mod tests {
         let piv = compute_active_gizmo_pivot(&doc, &scene, &state, &names, &ticks).unwrap();
         approx_vec3(piv.pos, Vec3::new(0.0, 3.0, -4.0), 1e-4);
 
-        let targets = build_keyframe_drag_targets(&doc, &state, &names, &ticks, ToolMode::Move, false);
+        let targets =
+            build_keyframe_drag_targets(&doc, &state, &names, &ticks, ToolMode::Move, false);
         state.add_waypoint();
         let handle = GizmoHandle {
             tool: ToolMode::Move,
@@ -2394,17 +2511,42 @@ mod tests {
             pos: Vec3::new(3.0, 0.0, 0.0),
             rot: Mat3::IDENTITY,
         };
-        assert!(apply_keyframe_drag_targets(&mut state, &targets, handle, delta, 3.0));
+        assert!(apply_keyframe_drag_targets(
+            &mut state, &targets, handle, delta, 3.0
+        ));
 
-        approx_vec3(eval_joint(&state, "LowerTorso", 0).pos, Vec3::new(0.0, 0.0, 0.0), 1e-4);
-        approx_vec3(eval_joint(&state, "LowerTorso", 800).pos, Vec3::new(3.0, 0.0, -4.0), 1e-4);
-        approx_vec3(eval_joint(&state, "LowerTorso", 1600).pos, Vec3::new(3.0, 0.0, -8.0), 1e-4);
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 0).pos,
+            Vec3::new(0.0, 0.0, 0.0),
+            1e-4,
+        );
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 800).pos,
+            Vec3::new(3.0, 0.0, -4.0),
+            1e-4,
+        );
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 1600).pos,
+            Vec3::new(3.0, 0.0, -8.0),
+            1e-4,
+        );
         // Selection survives editing so follow-up Rotate/Move works immediately.
-        assert_eq!(selection::selected_joint_ticks(&state, "LowerTorso"), vec![800, 1600]);
+        assert_eq!(
+            selection::selected_joint_ticks(&state, "LowerTorso"),
+            vec![800, 1600]
+        );
 
         // Single undo reverts all modified keyframes at once.
         assert!(crate::anim_editor::history::undo(&mut state));
-        approx_vec3(eval_joint(&state, "LowerTorso", 800).pos, Vec3::new(0.0, 0.0, -4.0), 1e-4);
-        approx_vec3(eval_joint(&state, "LowerTorso", 1600).pos, Vec3::new(0.0, 0.0, -8.0), 1e-4);
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 800).pos,
+            Vec3::new(0.0, 0.0, -4.0),
+            1e-4,
+        );
+        approx_vec3(
+            eval_joint(&state, "LowerTorso", 1600).pos,
+            Vec3::new(0.0, 0.0, -8.0),
+            1e-4,
+        );
     }
 }

@@ -33,21 +33,74 @@ fn cases() -> Vec<(&'static str, Creates)> {
             "sa_burst",
             vec![
                 ("AlphaMode", P::Enum(1)),
-                ("ColorMapContent", P::String(format!("rbxassetid://90002346000000{i:02}"))),
+                (
+                    "ColorMapContent",
+                    P::String(format!("rbxassetid://90002346000000{i:02}")),
+                ),
                 ("EmissiveStrength", P::Float(0.0)),
             ],
         )
     });
     vec![
-        ("module", vec![("ModuleScript", vec![named("probe_module"), source("return 1\n")])]),
+        (
+            "module",
+            vec![(
+                "ModuleScript",
+                vec![named("probe_module"), source("return 1\n")],
+            )],
+        ),
         ("folder", vec![("Folder", vec![named("probe_folder")])]),
         ("sa_name", vec![surface("sa_name", vec![])]),
-        ("sa_alpha", vec![surface("sa_alpha", vec![("AlphaMode", P::Enum(1))])]),
-        ("sa_emissive", vec![surface("sa_emissive", vec![("EmissiveStrength", P::Float(0.0))])]),
-        ("sa_color_real", vec![surface("sa_color_real", vec![("ColorMapContent", P::String("rbxassetid://6372755229".into()))])]),
-        ("sa_color_local", vec![surface("sa_color_local", vec![("ColorMapContent", P::String("rbxassetid://9000234600000009".into()))])]),
-        ("localscript", vec![("LocalScript", vec![named("probe_local"), source("print(1)\n")])]),
-        ("localscript_props", vec![("LocalScript", vec![named("probe_local_props"), source("print(1)\n"), ("Disabled".into(), P::Bool(false)), ("RunContext".into(), P::Enum(0))])]),
+        (
+            "sa_alpha",
+            vec![surface("sa_alpha", vec![("AlphaMode", P::Enum(1))])],
+        ),
+        (
+            "sa_emissive",
+            vec![surface(
+                "sa_emissive",
+                vec![("EmissiveStrength", P::Float(0.0))],
+            )],
+        ),
+        (
+            "sa_color_real",
+            vec![surface(
+                "sa_color_real",
+                vec![(
+                    "ColorMapContent",
+                    P::String("rbxassetid://6372755229".into()),
+                )],
+            )],
+        ),
+        (
+            "sa_color_local",
+            vec![surface(
+                "sa_color_local",
+                vec![(
+                    "ColorMapContent",
+                    P::String("rbxassetid://9000234600000009".into()),
+                )],
+            )],
+        ),
+        (
+            "localscript",
+            vec![(
+                "LocalScript",
+                vec![named("probe_local"), source("print(1)\n")],
+            )],
+        ),
+        (
+            "localscript_props",
+            vec![(
+                "LocalScript",
+                vec![
+                    named("probe_local_props"),
+                    source("print(1)\n"),
+                    ("Disabled".into(), P::Bool(false)),
+                    ("RunContext".into(), P::Enum(0)),
+                ],
+            )],
+        ),
         ("sa_burst", local_ids.collect()),
     ]
 }
@@ -96,7 +149,11 @@ fn join_once(universe: u64, place: u64, account: Option<u64>) -> Result<Live, St
 impl Live {
     fn child(&self, parent: u64, class: &str, name: &str) -> Option<u64> {
         let dom = self.model.dom();
-        let p = if parent == 0 { dom.root_ref() } else { self.model.reference(parent)? };
+        let p = if parent == 0 {
+            dom.root_ref()
+        } else {
+            self.model.reference(parent)?
+        };
         dom.get_by_ref(p)?
             .children()
             .iter()
@@ -105,11 +162,14 @@ impl Live {
             .and_then(|i| self.model.server_id(i.referent()))
     }
     fn storage(&self) -> Result<u64, String> {
-        self.child(0, "ServerStorage", "ServerStorage").ok_or_else(|| "no ServerStorage".into())
+        self.child(0, "ServerStorage", "ServerStorage")
+            .ok_or_else(|| "no ServerStorage".into())
     }
     fn create(&self, class: &str, parent: u64, props: Vec<(String, P)>) -> Result<u64, String> {
         let id = self.session.allocate_id().map_err(|e| e.to_string())?;
-        self.session.send_create(id, class.into(), parent, props).map_err(|e| e.to_string())?;
+        self.session
+            .send_create(id, class.into(), parent, props)
+            .map_err(|e| e.to_string())?;
         Ok(id)
     }
     /// Watches the stream; Err(reason) if the server ends the session.
@@ -119,15 +179,26 @@ impl Live {
             match self.session.events.recv_timeout(Duration::from_millis(200)) {
                 Ok(LiveEvent::Batch(ops)) => ops.into_iter().for_each(|op| {
                     if std::env::var("RUSTUDIO_PROBE_TRACE").is_ok()
-                        && !matches!(op, rustudio_net::replicator::RepOp::Presence { .. } | rustudio_net::replicator::RepOp::Event { .. })
+                        && !matches!(
+                            op,
+                            rustudio_net::replicator::RepOp::Presence { .. }
+                                | rustudio_net::replicator::RepOp::Event { .. }
+                        )
                     {
-                        println!("  op: {}", format!("{op:?}").chars().take(200).collect::<String>());
+                        println!(
+                            "  op: {}",
+                            format!("{op:?}").chars().take(200).collect::<String>()
+                        );
                     }
                     self.model.apply(op)
                 }),
                 Ok(LiveEvent::Error(e) | LiveEvent::Disconnected(e)) => return Err(e),
-                Ok(LiveEvent::EditFailed { id, error }) => println!("  edit {id:#x} not sent: {error}"),
-                Ok(LiveEvent::PropertySkipped { name, reason, .. }) => println!("  skipped {name}: {reason}"),
+                Ok(LiveEvent::EditFailed { id, error }) => {
+                    println!("  edit {id:#x} not sent: {error}")
+                }
+                Ok(LiveEvent::PropertySkipped { name, reason, .. }) => {
+                    println!("  skipped {name}: {reason}")
+                }
                 Ok(LiveEvent::Notice(m)) => println!("  notice: {m}"),
                 _ => {}
             }
@@ -192,7 +263,9 @@ fn main() {
     // RUSTUDIO_PROBE_SEQ=1: create / delete / check across separate joins
     // (see the step labels); everything lives under the probe folders.
     if std::env::var("RUSTUDIO_PROBE_SEQ").is_ok_and(|v| v == "1") {
-        let step = |label: &str, f: &mut dyn FnMut(&mut Live) -> Result<(), String>| match join(universe, place, account) {
+        let step = |label: &str, f: &mut dyn FnMut(&mut Live) -> Result<(), String>| match join(
+            universe, place, account,
+        ) {
             Ok(mut live) => match f(&mut live).and_then(|_| live.watch(8)) {
                 Ok(()) => println!("{label}: ok"),
                 Err(e) => println!("{label}: SESSION ENDED {e}"),
@@ -211,8 +284,19 @@ fn main() {
         step("A create", &mut |live| {
             let storage = live.storage()?;
             let f = live.create("Folder", storage, vec![named(FOLDER)])?;
-            live.create("ModuleScript", f, vec![named("seq_module"), ("Source".into(), P::String("return 1\n".into()))])?;
-            live.create("SurfaceAppearance", f, vec![named("seq_sa"), ("AlphaMode".into(), P::Enum(1))])?;
+            live.create(
+                "ModuleScript",
+                f,
+                vec![
+                    named("seq_module"),
+                    ("Source".into(), P::String("return 1\n".into())),
+                ],
+            )?;
+            live.create(
+                "SurfaceAppearance",
+                f,
+                vec![named("seq_sa"), ("AlphaMode".into(), P::Enum(1))],
+            )?;
             live.create("Folder", storage, vec![named("rustudio_tc_probe2")])?;
             Ok(())
         });
@@ -234,7 +318,9 @@ fn main() {
             let (f, ..) = look(live);
             if let Some(f) = f {
                 println!("  folder survived its delete; setting Parent = nil");
-                live.session.send_reparent(f, 0).map_err(|e| e.to_string())?;
+                live.session
+                    .send_reparent(f, 0)
+                    .map_err(|e| e.to_string())?;
             }
             Ok(())
         });
@@ -251,10 +337,25 @@ fn main() {
             Ok(mut live) => {
                 let storage = live.storage().unwrap();
                 let r = live.model.reference(storage).unwrap();
-                let found: Vec<(String, String, Option<u64>, usize)> = live.model.dom().get_by_ref(r).unwrap().children().iter().filter_map(|c| {
-                    let i = live.model.dom().get_by_ref(*c)?;
-                    i.name.starts_with("rustudio_tc_probe").then(|| (i.class.to_string(), i.name.clone(), live.model.server_id(*c), live.model.dom().descendants_of(*c).count() - 1))
-                }).collect();
+                let found: Vec<(String, String, Option<u64>, usize)> = live
+                    .model
+                    .dom()
+                    .get_by_ref(r)
+                    .unwrap()
+                    .children()
+                    .iter()
+                    .filter_map(|c| {
+                        let i = live.model.dom().get_by_ref(*c)?;
+                        i.name.starts_with("rustudio_tc_probe").then(|| {
+                            (
+                                i.class.to_string(),
+                                i.name.clone(),
+                                live.model.server_id(*c),
+                                live.model.dom().descendants_of(*c).count() - 1,
+                            )
+                        })
+                    })
+                    .collect();
                 println!("CLEAN: {} probe instance(s) in ServerStorage", found.len());
                 for (class, name, id, below) in &found {
                     println!("  {class} {name} {id:x?} ({below} below)");
@@ -273,30 +374,41 @@ fn main() {
     // RUSTUDIO_PROBE_SEQ=3: three childless folders (indices 1, 2, 3 of one
     // session's scope); another session deletes only the middle one.
     if std::env::var("RUSTUDIO_PROBE_SEQ").is_ok_and(|v| v == "3") {
-        let names = ["rustudio_tc_probe_p1", "rustudio_tc_probe_p2", "rustudio_tc_probe_p3"];
+        let names = [
+            "rustudio_tc_probe_p1",
+            "rustudio_tc_probe_p2",
+            "rustudio_tc_probe_p3",
+        ];
         let ids = |live: &Live| {
             let storage = live.storage().unwrap();
             names.map(|n| live.child(storage, "Folder", n))
         };
-        let run = |label: &str, f: &mut dyn FnMut(&mut Live) -> Result<(), String>| match join(universe, place, account) {
+        let run = |label: &str, f: &mut dyn FnMut(&mut Live) -> Result<(), String>| match join(
+            universe, place, account,
+        ) {
             Ok(mut live) => match f(&mut live).and_then(|_| live.watch(8)) {
                 Ok(()) => println!("{label}: ok"),
                 Err(e) => println!("{label}: SESSION ENDED {e}"),
             },
             Err(e) => println!("{label}: join failed {e}"),
         };
-        if std::env::var("RUSTUDIO_PROBE_SKIP_A").is_err() { run("A create p1 p2 p3", &mut |live| {
-            let storage = live.storage()?;
-            for n in names {
-                let id = live.create("Folder", storage, vec![named(n)])?;
-                println!("  {n} {id:#x}");
-            }
-            Ok(())
-        }); }
+        if std::env::var("RUSTUDIO_PROBE_SKIP_A").is_err() {
+            run("A create p1 p2 p3", &mut |live| {
+                let storage = live.storage()?;
+                for n in names {
+                    let id = live.create("Folder", storage, vec![named(n)])?;
+                    println!("  {n} {id:#x}");
+                }
+                Ok(())
+            });
+        }
         run("B delete p2 only", &mut |live| {
             let found = ids(live);
             println!("  before: {found:x?}");
-            let target = std::env::var("RUSTUDIO_PROBE_TARGET").ok().and_then(|t| t.parse::<usize>().ok()).unwrap_or(1);
+            let target = std::env::var("RUSTUDIO_PROBE_TARGET")
+                .ok()
+                .and_then(|t| t.parse::<usize>().ok())
+                .unwrap_or(1);
             if let Some(id) = found[target] {
                 println!("  deleting {} {id:#x}", names[target]);
                 live.session.send_delete(id).map_err(|e| e.to_string())?;
@@ -317,21 +429,35 @@ fn main() {
             let storage = live.storage().unwrap();
             names.map(|n| live.child(storage, "Folder", n))
         };
-        let run = |label: &str, f: &mut dyn FnMut(&mut Live) -> Result<(), String>| match join(universe, place, account) {
+        let run = |label: &str, f: &mut dyn FnMut(&mut Live) -> Result<(), String>| match join(
+            universe, place, account,
+        ) {
             Ok(mut live) => match f(&mut live).and_then(|_| live.watch(8)) {
                 Ok(()) => println!("{label}: ok"),
                 Err(e) => println!("{label}: SESSION ENDED {e}"),
             },
             Err(e) => println!("{label}: join failed {e}"),
         };
-        if std::env::var("RUSTUDIO_PROBE_SKIP_A").is_err() { run("A create first (childless) then parent (with a child)", &mut |live| {
-            let storage = live.storage()?;
-            let first = live.create("Folder", storage, vec![named(names[0])])?;
-            let parent = live.create("Folder", storage, vec![named(names[1])])?;
-            live.create("ModuleScript", parent, vec![named("seq_child"), ("Source".into(), P::String("return 1\n".into()))])?;
-            println!("  first {first:#x}, parent {parent:#x}");
-            Ok(())
-        }); }
+        if std::env::var("RUSTUDIO_PROBE_SKIP_A").is_err() {
+            run(
+                "A create first (childless) then parent (with a child)",
+                &mut |live| {
+                    let storage = live.storage()?;
+                    let first = live.create("Folder", storage, vec![named(names[0])])?;
+                    let parent = live.create("Folder", storage, vec![named(names[1])])?;
+                    live.create(
+                        "ModuleScript",
+                        parent,
+                        vec![
+                            named("seq_child"),
+                            ("Source".into(), P::String("return 1\n".into())),
+                        ],
+                    )?;
+                    println!("  first {first:#x}, parent {parent:#x}");
+                    Ok(())
+                },
+            );
+        }
         run("B delete both", &mut |live| {
             let [first, parent] = ids(live);
             println!("  before: first {first:x?} parent {parent:x?}");
@@ -363,9 +489,17 @@ fn main() {
                 let r = live.model.reference(f).unwrap();
                 for c in live.model.dom().get_by_ref(r).unwrap().children() {
                     let i = live.model.dom().get_by_ref(*c).unwrap();
-                    println!("  child {} {} {:x?}", i.class, i.name, live.model.server_id(*c));
+                    println!(
+                        "  child {} {} {:x?}",
+                        i.class,
+                        i.name,
+                        live.model.server_id(*c)
+                    );
                 }
-                for (class, name) in [("SurfaceAppearance", "sa_color_real"), ("SurfaceAppearance", "sa_burst")] {
+                for (class, name) in [
+                    ("SurfaceAppearance", "sa_color_real"),
+                    ("SurfaceAppearance", "sa_burst"),
+                ] {
                     if let Some(id) = live.child(f, class, name) {
                         println!("DELETE {class} {name} {id:#x}");
                         live.session.send_delete(id).unwrap();
@@ -379,9 +513,19 @@ fn main() {
             let storage = live.storage().unwrap();
             if let Some(f) = live.child(storage, "Folder", FOLDER) {
                 let r = live.model.reference(f).unwrap();
-                println!("AFTER: probe folder has {} children", live.model.dom().get_by_ref(r).unwrap().children().len());
+                println!(
+                    "AFTER: probe folder has {} children",
+                    live.model.dom().get_by_ref(r).unwrap().children().len()
+                );
                 for (class, name) in targets {
-                    println!("AFTER DELETE {class} {name}: {}", if live.child(f, class, name).is_some() { "STILL THERE" } else { "gone" });
+                    println!(
+                        "AFTER DELETE {class} {name}: {}",
+                        if live.child(f, class, name).is_some() {
+                            "STILL THERE"
+                        } else {
+                            "gone"
+                        }
+                    );
                 }
             }
         }
@@ -410,8 +554,17 @@ fn main() {
                 let mut n = 0;
                 while let Some(f) = live.child(storage, "Folder", FOLDER) {
                     let r = live.model.reference(f).unwrap();
-                    let below: Vec<_> = live.model.dom().descendants_of(r).skip(1).map(|i| i.referent()).collect();
-                    println!("CLEANUP round {round}: folder {f:#x} with {} descendant(s)", below.len());
+                    let below: Vec<_> = live
+                        .model
+                        .dom()
+                        .descendants_of(r)
+                        .skip(1)
+                        .map(|i| i.referent())
+                        .collect();
+                    println!(
+                        "CLEANUP round {round}: folder {f:#x} with {} descendant(s)",
+                        below.len()
+                    );
                     if children_first {
                         for d in below.iter().rev() {
                             if let Some(id) = live.model.server_id(*d) {

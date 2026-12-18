@@ -61,10 +61,16 @@ pub struct Pose {
 }
 
 impl Pose {
-    pub const IDENTITY: Pose = Pose { r: Mat3::IDENTITY, p: Vec3::ZERO };
+    pub const IDENTITY: Pose = Pose {
+        r: Mat3::IDENTITY,
+        p: Vec3::ZERO,
+    };
 
     pub fn new(rot: Quat, p: Vec3) -> Self {
-        Pose { r: Mat3::from_quat(rot), p }
+        Pose {
+            r: Mat3::from_quat(rot),
+            p,
+        }
     }
     #[inline]
     pub fn rot(&self, a: Vec3) -> Vec3 {
@@ -238,7 +244,10 @@ impl RowExt for DualRow {
     /// J·v with the current velocities (rec[0..5]).
     #[inline]
     fn jdotv(&self, cx: &Ctx) -> f32 {
-        self.jv[0].dot(cx.ra.v) + self.jv[1].dot(cx.ra.w) + self.jv[2].dot(cx.rb.v) + self.jv[3].dot(cx.rb.w)
+        self.jv[0].dot(cx.ra.v)
+            + self.jv[1].dot(cx.ra.w)
+            + self.jv[2].dot(cx.rb.v)
+            + self.jv[3].dot(cx.rb.w)
     }
 
     /// D1.1 step 4: swap the A / B halves of both Jacobian copies.
@@ -270,7 +279,15 @@ pub struct Kept {
 
 impl Default for Kept {
     fn default() -> Self {
-        Kept { lam: [0.0; 2], a: [0.0; 2], p: [0.0; 2], d: [0.0; 2], dd: [0.0; 2], c: [1.9; 2], s: [1.0; 2] }
+        Kept {
+            lam: [0.0; 2],
+            a: [0.0; 2],
+            p: [0.0; 2],
+            d: [0.0; 2],
+            dd: [0.0; 2],
+            c: [1.9; 2],
+            s: [1.0; 2],
+        }
     }
 }
 
@@ -293,13 +310,25 @@ pub fn adapt_scale(rel: f32, s: f32, p: &[f32; 6]) -> f32 {
     let x = if x < p[1] { p[1] } else { x };
     let u = (x - p[1]) / (p[0] - p[1]);
     let t = (1.0 - u) * p[2] + u * p[3];
-    if t < s { (1.0 - p[5]) * s + p[5] * t } else { (1.0 - p[4]) * s + p[4] * t }
+    if t < s {
+        (1.0 - p[5]) * s + p[5] * t
+    } else {
+        (1.0 - p[4]) * s + p[4] * t
+    }
 }
 
 impl Kept {
     /// Studio(K, x, c, h, unilateral, adapt, cfg):
     /// x = the row's solved impulse pair (f64), c = the ω it was solved with.
-    pub fn store(&mut self, x: [f64; 2], c: [f32; 2], h: f32, unilateral: bool, adapt: bool, cfg: &JointCfg) {
+    pub fn store(
+        &mut self,
+        x: [f64; 2],
+        c: [f32; 2],
+        h: f32,
+        unilateral: bool,
+        adapt: bool,
+        cfg: &JointCfg,
+    ) {
         let inv = 1.0f64 / h as f64;
         let mut l0 = inv * x[0];
         let l1 = inv * x[1];
@@ -317,8 +346,16 @@ impl Kept {
             let pred1 = self.d[1] + self.p[1] + self.dd[1];
             let rel0 = ((f0 - pred0).abs() * self.a[0]) / (pred0.abs().max(f0.abs()) + E);
             let rel1 = ((f1 - pred1).abs() * self.a[1]) / (pred1.abs().max(f1.abs()) + E);
-            s0 = if cfg.adapt_scale_v { adapt_scale(rel0, self.s[0], &cfg.scale_v) } else { 1.0 };
-            s1 = if cfg.adapt_scale_p { adapt_scale(rel1, self.s[1], &cfg.scale_p) } else { 1.0 };
+            s0 = if cfg.adapt_scale_v {
+                adapt_scale(rel0, self.s[0], &cfg.scale_v)
+            } else {
+                1.0
+            };
+            s1 = if cfg.adapt_scale_p {
+                adapt_scale(rel1, self.s[1], &cfg.scale_p)
+            } else {
+                1.0
+            };
             self.s = [s0, s1];
             c0 = adapt_omega(c[0], rel0, &cfg.sor_bilateral);
             c1 = adapt_omega(c[1], rel1, &cfg.sor_bilateral);
@@ -351,7 +388,11 @@ impl Kept {
 /// The connector classes (JOINT §4.0) with their own parameters.
 #[derive(Clone)]
 pub enum Kind {
-    BallInSocket { p_a: Vec3, p_b: Vec3, use_com_a: bool },
+    BallInSocket {
+        p_a: Vec3,
+        p_b: Vec3,
+        use_com_a: bool,
+    },
     Align2Axes(dual_rows::Align2Axes),
     Motor(dual_rows::Motor),
     Servo(dual_rows::Servo),
@@ -367,7 +408,11 @@ pub enum Kind {
     Achieve(dual_rows::Achieve),
     Orient(dual_rows::Orient),
     BodyAngVel(dual_rows::BodyAngVel),
-    Plane { p_a: Vec3, p_b: Vec3, normal_a: Vec3 },
+    Plane {
+        p_a: Vec3,
+        p_b: Vec3,
+        normal_a: Vec3,
+    },
     LinServo(dual_rows::LinServo),
     SingleLinVel(dual_rows::SingleLinVel),
     /// D3.22 DoubleAxisLinearVelocity (LinearVelocity Plane mode, [J3]).
@@ -375,10 +420,18 @@ pub enum Kind {
     TripleLinVel(dual_rows::TripleLinVel),
     Winch(dual_rows::Winch),
     /// D3.20 ConstraintLinearVelocity (BodyVelocity): max force, target.
-    BodyLinVel { max_force: Vec3, target: Vec3 },
+    BodyLinVel {
+        max_force: Vec3,
+        target: Vec3,
+    },
     /// D3.18 LegacyGyroAngularVelocity (BodyAngularVelocity, [J3]): target, hi,
     ///  lo, use current ω.
-    LegacyGyro { target: Vec3, hi: Vec3, lo: Vec3, use_current: bool },
+    LegacyGyro {
+        target: Vec3,
+        hi: Vec3,
+        lo: Vec3,
+        use_current: bool,
+    },
     /// D3.19 LinearSpring (BodyPosition, [J3]).
     LinearSpring(dual_rows::LinearSpring),
     /// AlignAxisToChord (AlignOrientation AlignType.PrimaryAxisLookAt, Studio).
@@ -394,7 +447,12 @@ impl Kind {
         match self {
             Kind::BallInSocket { .. } => (3, 7),
             Kind::Align2Axes(c) => (3, if c.servo { 0 } else { 3 }),
-            Kind::Motor(_) | Kind::Servo(_) | Kind::Cone(_) | Kind::Spring(_) | Kind::Torsion(_) | Kind::Sphere(_) => (1, 0),
+            Kind::Motor(_)
+            | Kind::Servo(_)
+            | Kind::Cone(_)
+            | Kind::Spring(_)
+            | Kind::Torsion(_)
+            | Kind::Sphere(_) => (1, 0),
             Kind::Rod(_) => (1, 1),
             Kind::BallOnAxis(_) => (2, 3),
             Kind::Perp2Axes(c) => (1, if c.servo { 0 } else { 1 }),
@@ -464,7 +522,17 @@ impl Conn {
     pub fn new(kind: Kind, key: u64) -> Self {
         let (n, mask) = kind.shape();
         let n_ldl = (mask & ((1u8 << n) - 1)).count_ones() as u8;
-        Conn { kind, n_rows: n, mask, n_ldl, kept: [Kept::default(); MAX_ROWS], floor: [0.0; 2], no_reaction: false, max_level: 4, key }
+        Conn {
+            kind,
+            n_rows: n,
+            mask,
+            n_ldl,
+            kept: [Kept::default(); MAX_ROWS],
+            floor: [0.0; 2],
+            no_reaction: false,
+            max_level: 4,
+            key,
+        }
     }
 
     /// conn / again after a mode change (Studio / Studio / Studio).
@@ -499,8 +567,24 @@ impl Conn {
     }
 
     /// Slot 7 write-back (see `write_back_rows`).
-    pub fn write_back(&mut self, ldl: &[[f64; 2]], pgs: &[[f64; 2]], omega: &[[f32; 2]], h: f32, cfg: &JointCfg) {
-        write_back_rows(self.n_rows, self.mask, &mut self.kept, ldl, pgs, omega, h, cfg);
+    pub fn write_back(
+        &mut self,
+        ldl: &[[f64; 2]],
+        pgs: &[[f64; 2]],
+        omega: &[[f32; 2]],
+        h: f32,
+        cfg: &JointCfg,
+    ) {
+        write_back_rows(
+            self.n_rows,
+            self.mask,
+            &mut self.kept,
+            ldl,
+            pgs,
+            omega,
+            h,
+            cfg,
+        );
     }
 }
 
@@ -508,7 +592,11 @@ impl Conn {
 pub fn build_kind(kind: &mut Kind, rows: &mut [DualRow], cx: &Ctx) {
     use dual_rows as d;
     match kind {
-        Kind::BallInSocket { p_a, p_b, use_com_a } => d::ball_in_socket(rows, cx, *p_a, *p_b, *use_com_a),
+        Kind::BallInSocket {
+            p_a,
+            p_b,
+            use_com_a,
+        } => d::ball_in_socket(rows, cx, *p_a, *p_b, *use_com_a),
         Kind::Align2Axes(c) => d::align2axes(rows, cx, c),
         Kind::Motor(c) => d::motor(rows, cx, c),
         Kind::Servo(c) => d::servo(rows, cx, c),
@@ -527,11 +615,29 @@ pub fn build_kind(kind: &mut Kind, rows: &mut [DualRow], cx: &Ctx) {
         Kind::Plane { p_a, p_b, normal_a } => d::plane(rows, cx, *p_a, *p_b, *normal_a),
         Kind::LinServo(c) => d::linear_servo(rows, cx, c),
         Kind::SingleLinVel(c) => d::single_axis_linear_velocity(rows, cx, c),
-        Kind::DoubleLinVel(c) => d::multi_axis_linear_velocity(rows, cx, c.p_a, c.p_b, &c.axes, c.frame, &c.max_force, &c.target, c.bits & 1 != 0, false),
+        Kind::DoubleLinVel(c) => d::multi_axis_linear_velocity(
+            rows,
+            cx,
+            c.p_a,
+            c.p_b,
+            &c.axes,
+            c.frame,
+            &c.max_force,
+            &c.target,
+            c.bits & 1 != 0,
+            false,
+        ),
         Kind::TripleLinVel(c) => d::triple_axis_linear_velocity(rows, cx, c),
         Kind::Winch(c) => d::winch(rows, cx, c),
-        Kind::BodyLinVel { max_force, target } => d::constraint_linear_velocity(rows, cx, *max_force, *target),
-        Kind::LegacyGyro { target, hi, lo, use_current } => d::legacy_gyro(rows, cx, *target, *hi, *lo, *use_current),
+        Kind::BodyLinVel { max_force, target } => {
+            d::constraint_linear_velocity(rows, cx, *max_force, *target)
+        }
+        Kind::LegacyGyro {
+            target,
+            hi,
+            lo,
+            use_current,
+        } => d::legacy_gyro(rows, cx, *target, *hi, *lo, *use_current),
         Kind::LinearSpring(c) => d::body_position(rows, cx, c),
         Kind::AlignAxisToChord(c) => d::align_axis_to_chord(rows, cx, c),
     }
@@ -541,7 +647,16 @@ pub fn build_kind(kind: &mut Kind, rows: &mut [DualRow], cx: &Ctx) {
 /// (`ldl`, one pair per LDL row in row order) with ω = (1, 1) and no adaptation; the
 /// others from the PGS output (`pgs`, `omega`: the ω each was solved with).
 #[allow(clippy::too_many_arguments)]
-pub fn write_back_rows(n_rows: u8, mask: u8, kept: &mut [Kept; MAX_ROWS], ldl: &[[f64; 2]], pgs: &[[f64; 2]], omega: &[[f32; 2]], h: f32, cfg: &JointCfg) {
+pub fn write_back_rows(
+    n_rows: u8,
+    mask: u8,
+    kept: &mut [Kept; MAX_ROWS],
+    ldl: &[[f64; 2]],
+    pgs: &[[f64; 2]],
+    omega: &[[f32; 2]],
+    h: f32,
+    cfg: &JointCfg,
+) {
     let (mut i, mut j) = (0, 0);
     for r in 0..n_rows as usize {
         if !cfg.no_block && mask & (1 << r) != 0 {
@@ -572,7 +687,11 @@ pub fn spring_level(k: f32, d: f32, m: f32) -> u8 {
     // 3.
     let dtmax = t / c;
     let l = if dtmax < 4.0 * h {
-        if dtmax >= 2.0 * h { 2 } else { 1 }
+        if dtmax >= 2.0 * h {
+            2
+        } else {
+            1
+        }
     } else {
         4
     };
@@ -593,9 +712,24 @@ pub enum Force {
     /// ForceLinear slot 2 Studio: point in A, point in B, force
     /// (in A's / B's body frame or world, by `frame`), Magnitude, MaxForce,
     ///  bits (0 at COM, 1 LineForce mode, 2 inverse square), bit 0 reaction.
-    Linear { p_a: Vec3, p_b: Vec3, force: Vec3, magnitude: f32, max_force: f32, at_com: bool, line: bool, inverse_square: bool, frame: u8, reaction: bool },
+    Linear {
+        p_a: Vec3,
+        p_b: Vec3,
+        force: Vec3,
+        magnitude: f32,
+        max_force: f32,
+        at_com: bool,
+        line: bool,
+        inverse_square: bool,
+        frame: u8,
+        reaction: bool,
+    },
     /// ForceAngular slot 2 Studio: τ_A = frame·torque, τ_B = −τ_A.
-    Angular { torque: Vec3, frame: u8, reaction: bool },
+    Angular {
+        torque: Vec3,
+        frame: u8,
+        reaction: bool,
+    },
     /// RocketPropulsion slot 78 Studio + turn helper Studio.
     Rocket {
         p_a: Vec3,
@@ -654,7 +788,11 @@ pub fn eval_rocket(
     f = Vec3::new(f.x.clamp(-mt, mt), f.y.clamp(-mt, mt), f.z.clamp(-mt, mt));
     // 6. Aim direction blend.
     let f_len2 = f.length_squared();
-    let f_hat = if f_len2 <= 1e-6 { Vec3::ZERO } else { f / f_len2.sqrt() };
+    let f_hat = if f_len2 <= 1e-6 {
+        Vec3::ZERO
+    } else {
+        f / f_len2.sqrt()
+    };
     let aim = (d_hat * cartoon_factor + f_hat * (1.0 - cartoon_factor)).normalize_or_zero();
     // 7. Turn torque (Studio, -Z nose).
     let rt = r_part.transpose();
@@ -686,7 +824,18 @@ impl Force {
             _ => x,
         };
         match *self {
-            Force::Linear { p_a, p_b, force, magnitude, max_force, at_com, line, inverse_square, frame: fr, .. } => {
+            Force::Linear {
+                p_a,
+                p_b,
+                force,
+                magnitude,
+                max_force,
+                at_com,
+                line,
+                inverse_square,
+                frame: fr,
+                ..
+            } => {
                 let pa_w = if at_com { ra.com } else { pa.point(p_a) };
                 let (f, q) = if !line {
                     (frame(fr, force), pa_w)
@@ -706,7 +855,9 @@ impl Force {
                 };
                 (f, (pa_w - ra.com).cross(f), -f, -((q - rb.com).cross(f)))
             }
-            Force::Angular { torque, frame: fr, .. } => {
+            Force::Angular {
+                torque, frame: fr, ..
+            } => {
                 let t = frame(fr, torque);
                 (Vec3::ZERO, t, Vec3::ZERO, -t)
             }
@@ -784,7 +935,12 @@ impl JointList {
     }
 
     /// The census path (rapier): counts rapier's impulse joints (no rows).
-    pub fn gather(&mut self, joints: &rp::ImpulseJointSet, bodies: &BodySet, _instances: &FxHashMap<rp::ImpulseJointHandle, Ref>) {
+    pub fn gather(
+        &mut self,
+        joints: &rp::ImpulseJointSet,
+        bodies: &BodySet,
+        _instances: &FxHashMap<rp::ImpulseJointHandle, Ref>,
+    ) {
         self.clear_tick();
         for (_, j) in joints.iter() {
             if !j.data.is_enabled() {
@@ -816,9 +972,20 @@ impl JointList {
     }
 
     /// Creates or updates the Instance `r` from its description (JOINT I).
-    pub fn upsert(&mut self, r: Ref, desc: &Desc, wake_for_edit: bool) -> [Option<rp::RigidBodyHandle>; 2] {
+    pub fn upsert(
+        &mut self,
+        r: Ref,
+        desc: &Desc,
+        wake_for_edit: bool,
+    ) -> [Option<rp::RigidBodyHandle>; 2] {
         let (idx, created) = match self.of.get(&r) {
-            Some(&i) if self.insts[i as usize].as_ref().is_some_and(|x| x.class_id() == desc.class_id()) => (i, false),
+            Some(&i)
+                if self.insts[i as usize]
+                    .as_ref()
+                    .is_some_and(|x| x.class_id() == desc.class_id()) =>
+            {
+                (i, false)
+            }
             Some(&i) => {
                 // the Ref now names another class: a new Instance
                 self.insts[i as usize] = None;
@@ -837,7 +1004,10 @@ impl JointList {
         };
         let rocket_started = matches!(
             (&inst.force, &desc.class),
-            (Some(Force::Rocket { firing: false, .. }) | None, instance::Class::RocketPropulsion { firing: true, .. })
+            (
+                Some(Force::Rocket { firing: false, .. }) | None,
+                instance::Class::RocketPropulsion { firing: true, .. }
+            )
         );
         let toggled = inst.in_world != desc.in_world;
         // A motor or servo given a new speed, target or strength drives its
@@ -858,13 +1028,17 @@ impl JointList {
         // mover has no server property mark to wake a sleeping assembly.
         let mover_edit = desc.in_world
             && (11..=24).contains(&desc.class.id())
-            && ((created && wake_for_edit) || inst.props.as_ref().is_some_and(|p| *p != desc.class));
+            && ((created && wake_for_edit)
+                || inst.props.as_ref().is_some_and(|p| *p != desc.class));
         let wake = toggled
             || actuated
             || mover_edit
             || (rocket_started && desc.in_world)
-            || (wake_for_edit && desc.in_world
-                && (!inst.in_world || frame_changed(inst.a, desc.a) || frame_changed(inst.b, desc.b)));
+            || (wake_for_edit
+                && desc.in_world
+                && (!inst.in_world
+                    || frame_changed(inst.a, desc.a)
+                    || frame_changed(inst.b, desc.b)));
         let wake_bodies = if wake {
             [desc.a.body.or(inst.a.body), desc.b.body.or(inst.b.body)]
         } else {
@@ -879,12 +1053,42 @@ impl JointList {
     /// strengths); None for a joint without one.
     fn actuation(c: &instance::Class) -> Option<[f32; 7]> {
         match *c {
-            instance::Class::Hinge { actuator, ang_speed, ang_vel, motor_max_acc, motor_max_torque, servo_max_torque, target, .. } if actuator != 0 => {
-                Some([actuator as f32, ang_speed, ang_vel, motor_max_acc, motor_max_torque, servo_max_torque, target])
-            }
-            instance::Class::Sliding { actuator, speed, velocity, motor_max_acc, motor_max_force, servo_max_force, target, .. } if actuator != 0 => {
-                Some([actuator as f32, speed, velocity, motor_max_acc, motor_max_force, servo_max_force, target])
-            }
+            instance::Class::Hinge {
+                actuator,
+                ang_speed,
+                ang_vel,
+                motor_max_acc,
+                motor_max_torque,
+                servo_max_torque,
+                target,
+                ..
+            } if actuator != 0 => Some([
+                actuator as f32,
+                ang_speed,
+                ang_vel,
+                motor_max_acc,
+                motor_max_torque,
+                servo_max_torque,
+                target,
+            ]),
+            instance::Class::Sliding {
+                actuator,
+                speed,
+                velocity,
+                motor_max_acc,
+                motor_max_force,
+                servo_max_force,
+                target,
+                ..
+            } if actuator != 0 => Some([
+                actuator as f32,
+                speed,
+                velocity,
+                motor_max_acc,
+                motor_max_force,
+                servo_max_force,
+                target,
+            ]),
             _ => None,
         }
     }
@@ -907,7 +1111,12 @@ impl JointList {
     }
 
     pub fn end_sync(&mut self) -> Vec<rp::RigidBodyHandle> {
-        let gone: Vec<Ref> = self.of.iter().filter(|(_, &i)| !self.insts[i as usize].as_ref().is_some_and(|x| x.seen)).map(|(r, _)| *r).collect();
+        let gone: Vec<Ref> = self
+            .of
+            .iter()
+            .filter(|(_, &i)| !self.insts[i as usize].as_ref().is_some_and(|x| x.seen))
+            .map(|(r, _)| *r)
+            .collect();
         let mut wake = Vec::new();
         for r in gone {
             if let Some(i) = self.of.remove(&r) {
@@ -980,11 +1189,18 @@ impl JointList {
     /// SLEEP §2.1 [L2]: edge vtbl[0x78] of connector `c`'s Instance.
     pub fn conn_actuated(&self, c: usize) -> bool {
         static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *ALL.get_or_init(|| std::env::var("RUSTUDIO_SOLVER_ACTUATED").is_ok_and(|v| v == "all")) {
-            return self.insts[self.conn[c].0 as usize].as_ref().unwrap().is_constraint_edge();
+        if *ALL.get_or_init(|| std::env::var("RUSTUDIO_SOLVER_ACTUATED").is_ok_and(|v| v == "all"))
+        {
+            return self.insts[self.conn[c].0 as usize]
+                .as_ref()
+                .unwrap()
+                .is_constraint_edge();
         }
         // SLEEP Open 4: which classes answer true is not settled; the motor / servo connectors.
-        matches!(self.conn_ref(c).kind, Kind::Motor(_) | Kind::Servo(_) | Kind::LinServo(_))
+        matches!(
+            self.conn_ref(c).kind,
+            Kind::Motor(_) | Kind::Servo(_) | Kind::LinServo(_)
+        )
     }
 
     pub fn conn_ref(&self, c: usize) -> &Conn {
@@ -994,8 +1210,21 @@ impl JointList {
 
     /// D1.1 for flat connector `c`: rows pre-set, slot 10, `rows[..n_rows]` filled.
     /// `rec(slot)` gives a body's record and pose (only called for slots ≠ NONE).
-    pub fn build_rows(&mut self, c: usize, rec: &dyn Fn(u32) -> (Rec, Pose), cfg: &JointCfg, h: f32, rows: &mut [DualRow]) {
-        let get = |s: u32| if s == NONE { (Rec::default(), Pose::IDENTITY) } else { rec(s) };
+    pub fn build_rows(
+        &mut self,
+        c: usize,
+        rec: &dyn Fn(u32) -> (Rec, Pose),
+        cfg: &JointCfg,
+        h: f32,
+        rows: &mut [DualRow],
+    ) {
+        let get = |s: u32| {
+            if s == NONE {
+                (Rec::default(), Pose::IDENTITY)
+            } else {
+                rec(s)
+            }
+        };
         let (ra, pa) = get(self.pose_a[c]);
         let (mut rb, pb) = get(self.pose_b[c]);
         let conn = self.conn_mut(c);
@@ -1004,7 +1233,16 @@ impl JointList {
             rb.v = Vec3::ZERO;
             rb.w = Vec3::ZERO;
         }
-        let cx = Ctx { ra: &ra, rb: &rb, pa: &pa, pb: &pb, cfg, h, gs: None, lam0: [0.0; MAX_ROWS] };
+        let cx = Ctx {
+            ra: &ra,
+            rb: &rb,
+            pa: &pa,
+            pb: &pb,
+            cfg,
+            h,
+            gs: None,
+            lam0: [0.0; MAX_ROWS],
+        };
         conn.prepare_rows(rows, h, cfg);
         conn.build(rows, &cx);
     }
@@ -1029,7 +1267,16 @@ impl JointList {
                 return (Rec::default(), Pose::IDENTITY);
             }
             let su = s as usize;
-            (Rec { com: bodies.com[su], ..Default::default() }, Pose { r: bodies.mat[su], p: bodies.pos[su] })
+            (
+                Rec {
+                    com: bodies.com[su],
+                    ..Default::default()
+                },
+                Pose {
+                    r: bodies.mat[su],
+                    p: bodies.pos[su],
+                },
+            )
         };
         let mut rockets: Vec<u32> = Vec::new();
         self.force_out.clear();
@@ -1096,15 +1343,24 @@ impl JointList {
             }
             let su = sa as usize;
             let isl = bodies.island[su];
-            if bodies.flags[su] & body::flag::DYNAMIC == 0 || isl == NONE || !islands.due[isl as usize] {
+            if bodies.flags[su] & body::flag::DYNAMIC == 0
+                || isl == NONE
+                || !islands.due[isl as usize]
+            {
                 continue;
             }
-            let pa = Pose { r: bodies.mat[su], p: bodies.pos[su] };
+            let pa = Pose {
+                r: bodies.mat[su],
+                p: bodies.pos[su],
+            };
             let pb = if sb == NONE {
                 Pose::IDENTITY
             } else {
                 let sbu = sb as usize;
-                Pose { r: bodies.mat[sbu], p: bodies.pos[sbu] }
+                Pose {
+                    r: bodies.mat[sbu],
+                    p: bodies.pos[sbu],
+                }
             };
             let part_pos = pa.point(p_a);
             let r_part = pa.r * rot_a;
@@ -1113,7 +1369,10 @@ impl JointList {
             let mass = if im > 0.0 { 1.0 / im } else { 0.0 };
             let seed = gravity * mass * bodies.gravity_scale[su];
             let idx = bodies.handle[su].into_raw_parts().0 as usize;
-            let (fs, ts) = bodies.persist.get(idx).map_or((Vec3::ZERO, Vec3::ZERO), |p| (p.f_solver, p.t_solver));
+            let (fs, ts) = bodies
+                .persist
+                .get(idx)
+                .map_or((Vec3::ZERO, Vec3::ZERO), |p| (p.f_solver, p.t_solver));
             let f_acc = seed + bodies.force[su] + fs;
             let tau_acc = bodies.torque[su] + ts;
             let diag_i = match bodies.inertia_body[su] {
@@ -1151,7 +1410,10 @@ impl JointList {
                     }
                 }
                 None => {
-                    if let Some(Force::Rocket { firing, .. }) = self.insts[ii as usize].as_mut().and_then(|x| x.force.as_mut()) {
+                    if let Some(Force::Rocket { firing, .. }) = self.insts[ii as usize]
+                        .as_mut()
+                        .and_then(|x| x.force.as_mut())
+                    {
                         *firing = false;
                     }
                     if inst_ref.is_some() {
@@ -1168,9 +1430,11 @@ impl JointList {
     pub fn winch_callbacks(&mut self, bodies: &BodySet, islands: &Islands, h: f32) {
         for k in 0..self.conn.len() {
             let (ii, ci) = self.conn[k];
-            let due = [self.a[k], self.pose_b[k]].iter().any(|&s| s != NONE && {
-                let isl = bodies.island[s as usize];
-                isl != NONE && islands.due[isl as usize]
+            let due = [self.a[k], self.pose_b[k]].iter().any(|&s| {
+                s != NONE && {
+                    let isl = bodies.island[s as usize];
+                    isl != NONE && islands.due[isl as usize]
+                }
             });
             if !due {
                 continue;
@@ -1179,10 +1443,12 @@ impl JointList {
                 if ci == 2 {
                     if let Some(rp) = inst.rotate_p.as_mut() {
                         const ROTATEP_MAX_STEP: f32 = 0.01;
-                        let delta = (rp.target_angle - rp.current_angle).clamp(-ROTATEP_MAX_STEP, ROTATEP_MAX_STEP);
+                        let delta = (rp.target_angle - rp.current_angle)
+                            .clamp(-ROTATEP_MAX_STEP, ROTATEP_MAX_STEP);
                         rp.current_angle += delta;
                         if let Kind::Perp2Axes(p) = &mut inst.conns[2].kind {
-                            p.axis_a = Quat::from_axis_angle(rp.axis_z, rp.current_angle) * rp.axis_y;
+                            p.axis_a =
+                                Quat::from_axis_angle(rp.axis_z, rp.current_angle) * rp.axis_y;
                         }
                     }
                 }
@@ -1235,7 +1501,18 @@ impl JointList {
     /// goes to `state` and is applied serially (`apply_results`).
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
-    pub fn build_dual(&self, i: usize, islands: &Islands, bodies: &BodySet, local: &LocalIndex, nonsim: &mut [u32], cfg: &LevelCfg, batch: &mut DualBatch, state: &mut Vec<(u32, Kind)>, gs_out: &mut Vec<Vec3>) {
+    pub fn build_dual(
+        &self,
+        i: usize,
+        islands: &Islands,
+        bodies: &BodySet,
+        local: &LocalIndex,
+        nonsim: &mut [u32],
+        cfg: &LevelCfg,
+        batch: &mut DualBatch,
+        state: &mut Vec<(u32, Kind)>,
+        gs_out: &mut Vec<Vec3>,
+    ) {
         // GS output per sim body of the batch (body, 0 for bodies no joint touches)
         gs_out.clear();
         gs_out.resize(batch.n_sim, Vec3::ZERO);
@@ -1263,7 +1540,14 @@ impl JointList {
                 }
                 let su = s as usize;
                 if nonsim[su] == NONE {
-                    let rec = BodyRec { vf: bodies.linvel[su], wf: bodies.angvel[su], r: bodies.mat[su], x: bodies.com[su], v0: bodies.linvel[su], w0: bodies.angvel[su] };
+                    let rec = BodyRec {
+                        vf: bodies.linvel[su],
+                        wf: bodies.angvel[su],
+                        r: bodies.mat[su],
+                        x: bodies.com[su],
+                        v0: bodies.linvel[su],
+                        w0: bodies.angvel[su],
+                    };
                     nonsim[su] = batch.add_body(rec, MassRec::default(), false);
                 }
                 nonsim[su]
@@ -1277,7 +1561,19 @@ impl JointList {
                 }
                 let r = batch.body(l);
                 let su = s as usize;
-                (Rec { v: r.vf, w: r.wf, com: r.x, v_ref: r.v0, w_ref: r.w0 }, Pose { r: bodies.mat[su], p: bodies.pos[su] })
+                (
+                    Rec {
+                        v: r.vf,
+                        w: r.wf,
+                        com: r.x,
+                        v_ref: r.v0,
+                        w_ref: r.w0,
+                    },
+                    Pose {
+                        r: bodies.mat[su],
+                        p: bodies.pos[su],
+                    },
+                )
             };
             let (ra, pa) = rec(la, self.pose_a[j]);
             let (mut rb, pb) = rec(lb_pose, self.pose_b[j]);
@@ -1296,7 +1592,16 @@ impl JointList {
             rows_buf[..n].copy_from_slice(rows);
             gs_cell.set([Mat3::ZERO; 4]);
             let lam0: [f64; MAX_ROWS] = std::array::from_fn(|r| conn.kept[r].lam[0]);
-            let cx = Ctx { ra: &ra, rb: &rb, pa: &pa, pb: &pb, cfg: &jcfg, h: cfg.dt, gs: Some(&gs_cell), lam0 };
+            let cx = Ctx {
+                ra: &ra,
+                rb: &rb,
+                pa: &pa,
+                pb: &pb,
+                cfg: &jcfg,
+                h: cfg.dt,
+                gs: Some(&gs_cell),
+                lam0,
+            };
             let mut kind = conn.kind.clone();
             build_kind(&mut kind, &mut rows_buf[..n], &cx);
             // p9 = {own[A], own[B], group acc of B, of A}; own[x] is null for a non-sim side
@@ -1308,7 +1613,10 @@ impl JointList {
                         own[x as usize] += g[k];
                     }
                 }
-                let (ka, kb) = (if la == NONE { u32::MAX } else { la }, if lb == NONE { u32::MAX } else { lb });
+                let (ka, kb) = (
+                    if la == NONE { u32::MAX } else { la },
+                    if lb == NONE { u32::MAX } else { lb },
+                );
                 let key = (ka.min(kb), ka.max(kb));
                 let gi = match groups.iter().position(|(k, _)| *k == key) {
                     Some(x) => x,
@@ -1326,11 +1634,25 @@ impl JointList {
             state.push((j as u32, kind));
             let mask = if jcfg.no_block { 0 } else { conn.mask };
             let floor = conn.kind.floor(conn.floor, cfg.dt);
-            batch.commit(conn.kind.ctype(), conn.key, [la, lb], n as u8, mask, floor, ConnSrc::Joint(j as u32));
+            batch.commit(
+                conn.kind.ctype(),
+                conn.key,
+                [la, lb],
+                n as u8,
+                mask,
+                floor,
+                ConnSrc::Joint(j as u32),
+            );
         }
         // Studio per group (lower, then higher index), then per sim body its own
         // accumulator and Studio (sqrt of each positive sum): body += Σ col².
-        let col2 = |m: &Mat3| Vec3::new(m.x_axis.length_squared(), m.y_axis.length_squared(), m.z_axis.length_squared());
+        let col2 = |m: &Mat3| {
+            Vec3::new(
+                m.x_axis.length_squared(),
+                m.y_axis.length_squared(),
+                m.z_axis.length_squared(),
+            )
+        };
         for ((lo, hi), acc) in &groups {
             for (x, m) in [(*lo, &acc[0]), (*hi, &acc[1])] {
                 if x < n_sim {
@@ -1340,7 +1662,11 @@ impl JointList {
         }
         for (x, m) in own.iter().enumerate() {
             let s = gs_out[x] + col2(m);
-            gs_out[x] = Vec3::new(if s.x > 0.0 { s.x.sqrt() } else { s.x }, if s.y > 0.0 { s.y.sqrt() } else { s.y }, if s.z > 0.0 { s.z.sqrt() } else { s.z });
+            gs_out[x] = Vec3::new(
+                if s.x > 0.0 { s.x.sqrt() } else { s.x },
+                if s.y > 0.0 { s.y.sqrt() } else { s.y },
+                if s.z > 0.0 { s.z.sqrt() } else { s.z },
+            );
         }
         // the non-sim map back to empty for the next island (the contacts' sides were
         // built already; their records stay in the batch)
@@ -1354,7 +1680,11 @@ impl JointList {
     }
 
     /// The workers' results, serially: each connector's builder geometry and kept records.
-    pub fn apply_results(&mut self, state: &mut Vec<(u32, Kind)>, kept: &mut Vec<(u32, [Kept; MAX_ROWS])>) {
+    pub fn apply_results(
+        &mut self,
+        state: &mut Vec<(u32, Kind)>,
+        kept: &mut Vec<(u32, [Kept; MAX_ROWS])>,
+    ) {
         for (j, k) in state.drain(..) {
             self.conn_mut(j as usize).kind = k;
         }
@@ -1366,7 +1696,15 @@ impl JointList {
     /// Slot 7 for flat connector `j` (JOINT D1.3), from the batch's results: the PGS
     /// rows' state (λ at [6], [7]) and ω, the LDL rows' λ pairs. Returns the new kept
     /// records (applied serially by `apply_results`).
-    pub fn write_back_dual(&self, j: u32, pgs: &[[f64; 8]], omega: &[[f32; 2]], ldl: &[[f64; 2]], level: u8, dt: f32) -> [Kept; MAX_ROWS] {
+    pub fn write_back_dual(
+        &self,
+        j: u32,
+        pgs: &[[f64; 8]],
+        omega: &[[f32; 2]],
+        ldl: &[[f64; 2]],
+        level: u8,
+        dt: f32,
+    ) -> [Kept; MAX_ROWS] {
         let jcfg = JointCfg::for_level(level);
         let mut lam = [[0.0f64; 2]; MAX_ROWS];
         for (k, r) in pgs.iter().enumerate().take(MAX_ROWS) {
@@ -1374,7 +1712,16 @@ impl JointList {
         }
         let conn = self.conn_ref(j as usize);
         let mut kept = conn.kept;
-        write_back_rows(conn.n_rows, conn.mask, &mut kept, ldl, &lam[..pgs.len().min(MAX_ROWS)], omega, dt, &jcfg);
+        write_back_rows(
+            conn.n_rows,
+            conn.mask,
+            &mut kept,
+            ldl,
+            &lam[..pgs.len().min(MAX_ROWS)],
+            omega,
+            dt,
+            &jcfg,
+        );
         kept
     }
 }
@@ -1383,7 +1730,19 @@ impl JointList {
 /// velocities (the batch passes ṽ as `v`, `w`).
 pub fn rec_of(bodies: &BodySet, s: u32, v: Vec3, w: Vec3, v_ref: Vec3, w_ref: Vec3) -> (Rec, Pose) {
     let s = s as usize;
-    (Rec { v, w, com: bodies.com[s], v_ref, w_ref }, Pose { r: bodies.mat[s], p: bodies.pos[s] })
+    (
+        Rec {
+            v,
+            w,
+            com: bodies.com[s],
+            v_ref,
+            w_ref,
+        },
+        Pose {
+            r: bodies.mat[s],
+            p: bodies.pos[s],
+        },
+    )
 }
 
 #[cfg(test)]

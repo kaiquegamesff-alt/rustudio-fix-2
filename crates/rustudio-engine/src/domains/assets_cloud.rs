@@ -3,81 +3,116 @@
 use crate::runtime::*;
 use mlua::{Lua, MultiValue, Value};
 use rbx_dom_weak::types::Ref;
-#[path = "assets_cloud_web.rs"]
-pub(crate) mod web;
 #[path = "assets_cloud_capture.rs"]
 pub mod capture;
-#[path = "assets_cloud_scene.rs"]
-pub mod scene;
 #[path = "assets_cloud_content.rs"]
 mod content;
+#[path = "assets_cloud_create.rs"]
+mod create;
 #[path = "assets_cloud_decal.rs"]
 mod decal;
 #[path = "assets_cloud_gates.rs"]
 mod gates;
-#[path = "assets_cloud_create.rs"]
-mod create;
+#[path = "assets_cloud_scene.rs"]
+pub mod scene;
+#[path = "assets_cloud_web.rs"]
+pub(crate) mod web;
 pub const LUA_METHODS: &[(&str, &str)] = &[
-    ("CheckUploadCaptureStatusAsync","CaptureService"),
-    ("GetBundleDetailsAsync","AssetService"),
-    ("SearchAudio","AssetService"),("SearchAudioAsync","AssetService"),
-    ("GetAudioMetadataAsync","AssetService"),
-    ("GetGamePlacesAsync","AssetService"),
-    ("GetLatestAssetVersionAsync","InsertService"),
-    ("LoadAssetVersion","InsertService"),("LoadAsset","InsertService"),("LoadAssetAsync","AssetService"),
-    ("CreatePlaceInPlayerInventoryAsync","AssetService"),
-    ("GetFreeModels","InsertService"),("GetFreeModelsAsync","InsertService"),
-    ("GetFreeDecals","InsertService"),("GetFreeDecalsAsync","InsertService"),
-    ("GetBaseSets","InsertService"),("GetUserSets","InsertService"),
-    ("GetCollection","InsertService"),("GetBaseCategories","InsertService"),("GetUserCategories","InsertService"),
-    ("GetAssetIdsForPackage","AssetService"),
-    ("GetAssetIdsForPackageAsync","AssetService"),
-    ("GetObjects","DataModel"),
-    ("GetObjectsAsync","DataModel"),
-    ("GetObjectsAllOrNone","DataModel"),
-    ("GetObjectsList","DataModel"),
-    ("InsertObjectsAndJoinIfLegacyAsync","DataModel"),
-    ("CaptureScreenshot","CaptureService"),("TakeScreenshotCaptureAsync","CaptureService"),("StartVideoCaptureAsync","CaptureService"),("StopVideoCapture","CaptureService"),("ReadCapturesFromGalleryAsync","CaptureService"),("PromptSaveCapturesToGallery","CaptureService"),("PromptShareCapture","CaptureService"),
-
-    ("CreateDataModelContentAsync","AssetService"),
-    ("CreateDecalAsync","AssetService"),("CreateTextureAsync","AssetService"),
-    ("CreateAssetAsync","AssetService"),("CreateAssetVersionAsync","AssetService"),("PromptImportAnimationClipFromVideoAsync","AssetService"),
-    ("CreateSessionAsync","MLService"),("LoadPostProcessModelAsync","MLService"),
-    ("SetPostProcessEnabled","MLService"),("IsPostProcessReady","MLService"),("ForwardAsync","MLSession"),
-    ("GetCollisionGeometryMemoryAsync","SceneAnalysisService"),("GetInstanceCompositionAsync","SceneAnalysisService"),("GetScriptMemoryAsync","SceneAnalysisService"),("GetUnparentedInstancesAsync","SceneAnalysisService"),
-    ("GetSchema","FeatureMatchingTable"),
-    ("SegmentMeshAsync","GenerationService"),("LoadGeneratedMeshAsync","GenerationService"),
-    ("GetVideoGenSessionAsync","GenerationService"),("GetVideoGenTriggersAsync","GenerationService"),
-    ("StartVideoGenSessionAsync","GenerationService"),("UpdateVideoGenSessionPromptAsync","GenerationService"),("UpdateVideoGenSessionTriggersAsync","GenerationService"),
-    ("GetExecutingPlayer","RemoteCommandService"),("GetReceivedUpdateSignal","RemoteCommandService"),
-    ("GetStoppingSignal","RemoteCommandService"),("SendUpdate","RemoteCommandService"),
-    ("Call","AppHandle"),("Close","AppHandle"),("ExecuteLuau","AppHandle"),("RunTest","AppHandle"),
-    ("Click","ParticipantHandle"),("InputText","ParticipantHandle"),("Launch","ParticipantHandle"),
-    ("Screenshot","ParticipantHandle"),("Scroll","ParticipantHandle"),("Shutdown","ParticipantHandle"),
-    ("GetChannels","FeatureMatchingSession"),
-    ("GetDimensionCount","FeatureMatchingSession"),
-    ("GetFeatureRow","FeatureMatchingSession"),
-    ("GetFeatureRows","FeatureMatchingSession"),
-    ("GetMetadataRow","FeatureMatchingSession"),
-    ("GetRowCount","FeatureMatchingSession"),
-    ("GetSchemaName","FeatureMatchingSession"),
-    ("GetTagColumns","FeatureMatchingSession"),
-    ("StandardizeQuery","FeatureMatchingSession"),
-    ("GetDeviceInfo","CaptureService"),
-    ("InternalCheckPlayabilityAsync","CaptureService"),
-    ("InternalGetStartPlaceIdAsync","CaptureService"),
-    ("Load","FeatureMatchingService"),
-    ("LoadAsync","FeatureMatchingService"),
-    ("ConnectAsync","GenerationService"),
-    ("DisconnectAsync","GenerationService"),
-    ("Disconnect","RealtimeMedia"),
-    ("GetConnectedWires","RealtimeMedia"),
-    ("GetInputPins","RealtimeMedia"),
-    ("GetOutputPins","RealtimeMedia"),
-    ("SendMessage","RealtimeMedia"),
-    ("ConnectAsync","RealtimeMedia"),
-    ("GetApiV1","OpenCloudService"),
-    ("InvokeAsync","OpenCloudService"),
+    ("CheckUploadCaptureStatusAsync", "CaptureService"),
+    ("GetBundleDetailsAsync", "AssetService"),
+    ("SearchAudio", "AssetService"),
+    ("SearchAudioAsync", "AssetService"),
+    ("GetAudioMetadataAsync", "AssetService"),
+    ("GetGamePlacesAsync", "AssetService"),
+    ("GetLatestAssetVersionAsync", "InsertService"),
+    ("LoadAssetVersion", "InsertService"),
+    ("LoadAsset", "InsertService"),
+    ("LoadAssetAsync", "AssetService"),
+    ("CreatePlaceInPlayerInventoryAsync", "AssetService"),
+    ("GetFreeModels", "InsertService"),
+    ("GetFreeModelsAsync", "InsertService"),
+    ("GetFreeDecals", "InsertService"),
+    ("GetFreeDecalsAsync", "InsertService"),
+    ("GetBaseSets", "InsertService"),
+    ("GetUserSets", "InsertService"),
+    ("GetCollection", "InsertService"),
+    ("GetBaseCategories", "InsertService"),
+    ("GetUserCategories", "InsertService"),
+    ("GetAssetIdsForPackage", "AssetService"),
+    ("GetAssetIdsForPackageAsync", "AssetService"),
+    ("GetObjects", "DataModel"),
+    ("GetObjectsAsync", "DataModel"),
+    ("GetObjectsAllOrNone", "DataModel"),
+    ("GetObjectsList", "DataModel"),
+    ("InsertObjectsAndJoinIfLegacyAsync", "DataModel"),
+    ("CaptureScreenshot", "CaptureService"),
+    ("TakeScreenshotCaptureAsync", "CaptureService"),
+    ("StartVideoCaptureAsync", "CaptureService"),
+    ("StopVideoCapture", "CaptureService"),
+    ("ReadCapturesFromGalleryAsync", "CaptureService"),
+    ("PromptSaveCapturesToGallery", "CaptureService"),
+    ("PromptShareCapture", "CaptureService"),
+    ("CreateDataModelContentAsync", "AssetService"),
+    ("CreateDecalAsync", "AssetService"),
+    ("CreateTextureAsync", "AssetService"),
+    ("CreateAssetAsync", "AssetService"),
+    ("CreateAssetVersionAsync", "AssetService"),
+    ("PromptImportAnimationClipFromVideoAsync", "AssetService"),
+    ("CreateSessionAsync", "MLService"),
+    ("LoadPostProcessModelAsync", "MLService"),
+    ("SetPostProcessEnabled", "MLService"),
+    ("IsPostProcessReady", "MLService"),
+    ("ForwardAsync", "MLSession"),
+    ("GetCollisionGeometryMemoryAsync", "SceneAnalysisService"),
+    ("GetInstanceCompositionAsync", "SceneAnalysisService"),
+    ("GetScriptMemoryAsync", "SceneAnalysisService"),
+    ("GetUnparentedInstancesAsync", "SceneAnalysisService"),
+    ("GetSchema", "FeatureMatchingTable"),
+    ("SegmentMeshAsync", "GenerationService"),
+    ("LoadGeneratedMeshAsync", "GenerationService"),
+    ("GetVideoGenSessionAsync", "GenerationService"),
+    ("GetVideoGenTriggersAsync", "GenerationService"),
+    ("StartVideoGenSessionAsync", "GenerationService"),
+    ("UpdateVideoGenSessionPromptAsync", "GenerationService"),
+    ("UpdateVideoGenSessionTriggersAsync", "GenerationService"),
+    ("GetExecutingPlayer", "RemoteCommandService"),
+    ("GetReceivedUpdateSignal", "RemoteCommandService"),
+    ("GetStoppingSignal", "RemoteCommandService"),
+    ("SendUpdate", "RemoteCommandService"),
+    ("Call", "AppHandle"),
+    ("Close", "AppHandle"),
+    ("ExecuteLuau", "AppHandle"),
+    ("RunTest", "AppHandle"),
+    ("Click", "ParticipantHandle"),
+    ("InputText", "ParticipantHandle"),
+    ("Launch", "ParticipantHandle"),
+    ("Screenshot", "ParticipantHandle"),
+    ("Scroll", "ParticipantHandle"),
+    ("Shutdown", "ParticipantHandle"),
+    ("GetChannels", "FeatureMatchingSession"),
+    ("GetDimensionCount", "FeatureMatchingSession"),
+    ("GetFeatureRow", "FeatureMatchingSession"),
+    ("GetFeatureRows", "FeatureMatchingSession"),
+    ("GetMetadataRow", "FeatureMatchingSession"),
+    ("GetRowCount", "FeatureMatchingSession"),
+    ("GetSchemaName", "FeatureMatchingSession"),
+    ("GetTagColumns", "FeatureMatchingSession"),
+    ("StandardizeQuery", "FeatureMatchingSession"),
+    ("GetDeviceInfo", "CaptureService"),
+    ("InternalCheckPlayabilityAsync", "CaptureService"),
+    ("InternalGetStartPlaceIdAsync", "CaptureService"),
+    ("Load", "FeatureMatchingService"),
+    ("LoadAsync", "FeatureMatchingService"),
+    ("ConnectAsync", "GenerationService"),
+    ("DisconnectAsync", "GenerationService"),
+    ("Disconnect", "RealtimeMedia"),
+    ("GetConnectedWires", "RealtimeMedia"),
+    ("GetInputPins", "RealtimeMedia"),
+    ("GetOutputPins", "RealtimeMedia"),
+    ("SendMessage", "RealtimeMedia"),
+    ("ConnectAsync", "RealtimeMedia"),
+    ("GetApiV1", "OpenCloudService"),
+    ("InvokeAsync", "OpenCloudService"),
 ];
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -87,7 +122,7 @@ struct State {
     fetches: HashMap<String, Arc<Mutex<Option<bool>>>>,
     statuses: HashMap<String, String>,
     providers: HashMap<String, Ref>,
-    watched: HashMap<String, (Ref,u8)>,
+    watched: HashMap<String, (Ref, u8)>,
     failure_seq: u64,
     /// `assets::content_status_generation` when `watched` was last compared.
     status_gen: u64,
@@ -113,8 +148,17 @@ pub const METHODS: &[(&str, &str)] = &[
 ];
 pub const EVENTS: &[(&str, &str)] = &[("AssetFetchFailed", "ContentProvider")];
 fn status(lua: &Lua, id: &str) -> mlua::Result<Value> {
-    let n = if id.is_empty() { 0 } else { rustudio_core::assets::content_fetch_status(id) };
-    let s=match n {1=>"Loading",2=>"Success",3=>"Failure",_=>"None"};
+    let n = if id.is_empty() {
+        0
+    } else {
+        rustudio_core::assets::content_fetch_status(id)
+    };
+    let s = match n {
+        1 => "Loading",
+        2 => "Success",
+        3 => "Failure",
+        _ => "None",
+    };
     Ok(Value::UserData(lua.create_userdata(
         LEnumItem::from_name("AssetFetchStatus", s).unwrap(),
     )?))
@@ -152,7 +196,7 @@ pub fn call(
             }
             return one(Value::Nil);
         }
-        if matches!(name,"ApproveAssetId"|"ApproveAssetVersionId") {
+        if matches!(name, "ApproveAssetId" | "ApproveAssetVersionId") {
             let v = args.get(1).cloned().unwrap_or(Value::Nil);
             if matches!(v, Value::Nil) {
                 return Err(rt_err("Argument 1 missing or nil"));
@@ -166,14 +210,19 @@ pub fn call(
             // Native descriptors point at the empty _guard_check_icall thunk.
             return Ok(MultiValue::new());
         }
-        if name=="Insert" {
+        if name == "Insert" {
             let v = args.get(1).cloned().unwrap_or(Value::Nil);
             if matches!(v, Value::Nil) {
                 return Err(rt_err("Argument 1 missing or nil"));
             }
             let r = opt_inst(&v).ok_or_else(|| rt_err("Unable to cast value to Object"))?;
-            let ws={let w=world(lua)?;w.d().workspace().ok_or_else(||rt_err("Workspace not available"))?};
-            set_parent(lua,r,ws)?;
+            let ws = {
+                let w = world(lua)?;
+                w.d()
+                    .workspace()
+                    .ok_or_else(|| rt_err("Workspace not available"))?
+            };
+            set_parent(lua, r, ws)?;
             return Ok(MultiValue::new());
         }
 
@@ -207,18 +256,18 @@ pub fn call(
             };
             return one(if name.ends_with("Signal") {
                 let sig_name = status_signal_name(&id).map_err(rt_err)?;
-                let current=rustudio_core::assets::content_fetch_status(&id);
+                let current = rustudio_core::assets::content_fetch_status(&id);
                 {
-                    let mut s=lua.app_data_mut::<State>().unwrap();
-                    s.watched.entry(id.clone()).or_insert((this,current));
-                    s.status_gen=0;
+                    let mut s = lua.app_data_mut::<State>().unwrap();
+                    s.watched.entry(id.clone()).or_insert((this, current));
+                    s.status_gen = 0;
                 }
                 signal(lua, this, &sig_name)?
             } else {
                 status(lua, &id)?
             });
         }
-        if name=="Preload" {
+        if name == "Preload" {
             let v = args.get(1).cloned().unwrap_or(Value::Nil);
             let id = match &v {
                 Value::Nil => return Err(rt_err("Argument 1 missing or nil")),
@@ -230,21 +279,33 @@ pub fn call(
                     )))
                 }
             };
-            let begin:mlua::Function=lua.globals().get("__rs_asset_begin")?;
-            begin.call::<()>((inst_value(lua,this)?,lua.create_sequence_from([id])?))?;
+            let begin: mlua::Function = lua.globals().get("__rs_asset_begin")?;
+            begin.call::<()>((inst_value(lua, this)?, lua.create_sequence_from([id])?))?;
             return Ok(MultiValue::new());
         }
         // Studio's EnableLuaApiToRegisterEncryptedAssets defaults false. Native
         // entrypoints/9a0/a50 return without changing keys in this mode.
-        if name=="ListEncryptedAssets" {return one(Value::Table(lua.create_table()?));}
+        if name == "ListEncryptedAssets" {
+            return one(Value::Table(lua.create_table()?));
+        }
         if name.starts_with("Register") || name.starts_with("Unregister") {
-            let count=match name {"UnregisterDefaultEncryptionKey"=>0,"RegisterEncryptedAsset"|"RegisterSessionEncryptedAsset"=>2,_=>1};
+            let count = match name {
+                "UnregisterDefaultEncryptionKey" => 0,
+                "RegisterEncryptedAsset" | "RegisterSessionEncryptedAsset" => 2,
+                _ => 1,
+            };
             for n in 1..=count {
                 match args.get(n) {
                     Some(Value::String(_)) => {}
-                    None | Some(Value::Nil) => return Err(rt_err(format!("Argument {n} missing or nil"))),
+                    None | Some(Value::Nil) => {
+                        return Err(rt_err(format!("Argument {n} missing or nil")))
+                    }
                     Some(other) => {
-                        let target = if n == 1 && name.contains("Asset") { "ContentId" } else { "string" };
+                        let target = if n == 1 && name.contains("Asset") {
+                            "ContentId"
+                        } else {
+                            "string"
+                        };
                         return Err(rt_err(format!(
                             "Unable to cast {} to {target}",
                             crate::runtime::ext::cast_type_name(other)
@@ -262,11 +323,16 @@ pub fn call(
             Value::UserData(_) => opt_ud::<LEnumItem>(&a1).filter(|e| e.enum_type == "Material"),
             Value::String(s) => LEnumItem::from_name("Material", &s.to_string_lossy()),
             Value::Integer(n) => LEnumItem::from_value("Material", *n as u32),
-            Value::Number(f) if *f >= 0.0 && f.fract() == 0.0 => LEnumItem::from_value("Material", *f as u32),
+            Value::Number(f) if *f >= 0.0 && f.fract() == 0.0 => {
+                LEnumItem::from_value("Material", *f as u32)
+            }
             _ => None,
         }
         .ok_or_else(|| {
-            rt_err(format!("Unable to cast {} to Material", crate::runtime::ext::cast_type_name(&a1)))
+            rt_err(format!(
+                "Unable to cast {} to Material",
+                crate::runtime::ext::cast_type_name(&a1)
+            ))
         })?;
         if name != "GetMaterialVariant"
             && matches!(
@@ -280,8 +346,17 @@ pub fn call(
             )));
         }
         if name == "GetBaseMaterialOverride" {
-            let s={let w=world(lua)?;
-                w.d().dom.get_by_ref(this).and_then(|i|i.properties.get(&ustr(&format!("{}Name",material.name)))).and_then(|v|match v {Variant::String(s)=>Some(s.clone()),_=>None}).unwrap_or(material.name)
+            let s = {
+                let w = world(lua)?;
+                w.d()
+                    .dom
+                    .get_by_ref(this)
+                    .and_then(|i| i.properties.get(&ustr(&format!("{}Name", material.name))))
+                    .and_then(|v| match v {
+                        Variant::String(s) => Some(s.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or(material.name)
             };
             return one(Value::String(lua.create_string(s)?));
         }
@@ -290,7 +365,12 @@ pub fn call(
             _ => return Err(rt_err("string expected")),
         };
         if name == "SetBaseMaterialOverride" {
-            store_prop(lua,this,&format!("{}Name",material.name),Variant::String(variant))?;
+            store_prop(
+                lua,
+                this,
+                &format!("{}Name", material.name),
+                Variant::String(variant),
+            )?;
             return Ok(MultiValue::new());
         }
         let found = {
@@ -318,36 +398,75 @@ pub fn call(
     })())
 }
 pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Option<Value>> {
-    if let Some(v)=capture::prop_get(lua,r,class,key)? {return Ok(Some(v));}
-    if class=="FeatureMatchingTable" && key=="SchemaName" {
-        let v=world(lua)?.d().prop(r,key).unwrap_or(Variant::String(String::new()));
-        return Ok(Some(variant_to_lua(lua,&v,None)?));
+    if let Some(v) = capture::prop_get(lua, r, class, key)? {
+        return Ok(Some(v));
     }
-    if (class=="SceneAnalysisService" && key=="GetCollisionGeometryMemoryAsync") || (class=="AssetService" && key=="GetLatestVersionUriAsync") {
-        return Err(rt_err(format!("{key} is not a valid member of {class} \"{}\"",world(lua)?.full_name(r))));
+    if class == "FeatureMatchingTable" && key == "SchemaName" {
+        let v = world(lua)?
+            .d()
+            .prop(r, key)
+            .unwrap_or(Variant::String(String::new()));
+        return Ok(Some(variant_to_lua(lua, &v, None)?));
     }
-    if class=="SurfaceAppearance" && key=="SurfaceSlot" {
-        let v=world(lua)?.d().prop(r,key).unwrap_or(Variant::Int32(0));
-        return Ok(Some(variant_to_lua(lua,&v,None)?));
+    if (class == "SceneAnalysisService" && key == "GetCollisionGeometryMemoryAsync")
+        || (class == "AssetService" && key == "GetLatestVersionUriAsync")
+    {
+        return Err(rt_err(format!(
+            "{key} is not a valid member of {class} \"{}\"",
+            world(lua)?.full_name(r)
+        )));
+    }
+    if class == "SurfaceAppearance" && key == "SurfaceSlot" {
+        let v = world(lua)?.d().prop(r, key).unwrap_or(Variant::Int32(0));
+        return Ok(Some(variant_to_lua(lua, &v, None)?));
     }
     // A file keeps the link as PackageIdSerialize, which the reflection
     // database migrates to PackageContent on load; PackageId is the same
     // asset as a ContentId (both ReadOnly in api-dump.json), so it reads the
     // loaded link rather than the empty default.
-    if class=="PackageLink" && matches!(key,"PackageContent"|"PackageId") {
-        let stored=world(lua)?.d().dom.get_by_ref(r).and_then(|i|i.properties.get(&ustr("PackageContent")).cloned());
-        let content=match stored {Some(Variant::Content(c))=>c,_=>rbx_dom_weak::types::Content::none()};
-        return Ok(Some(if key=="PackageContent" {
-            variant_to_lua(lua,&Variant::Content(content),None)?
+    if class == "PackageLink" && matches!(key, "PackageContent" | "PackageId") {
+        let stored = world(lua)?
+            .d()
+            .dom
+            .get_by_ref(r)
+            .and_then(|i| i.properties.get(&ustr("PackageContent")).cloned());
+        let content = match stored {
+            Some(Variant::Content(c)) => c,
+            _ => rbx_dom_weak::types::Content::none(),
+        };
+        return Ok(Some(if key == "PackageContent" {
+            variant_to_lua(lua, &Variant::Content(content), None)?
         } else {
             Value::String(lua.create_string(content.as_uri().unwrap_or(""))?)
         }));
     }
-    if matches!(class,"PackageLink"|"MeshImportData"|"MaterialImportData"|"BaseImportData"|"RootImportData") {
+    if matches!(
+        class,
+        "PackageLink"
+            | "MeshImportData"
+            | "MaterialImportData"
+            | "BaseImportData"
+            | "RootImportData"
+    ) {
         // Preserve actual metadata from a loaded/imported DOM. Missing analysis
         // results stay gaps; do not substitute fabricated cage validation results.
-        let v=world(lua)?.d().dom.get_by_ref(r).and_then(|i|i.properties.get(&ustr(key))).cloned();
-        if let Some(v)=v {return Ok(Some(variant_to_lua(lua,&v,if key=="PermissionLevel"{Some("PackagePermission")}else{None})?));}
+        let v = world(lua)?
+            .d()
+            .dom
+            .get_by_ref(r)
+            .and_then(|i| i.properties.get(&ustr(key)))
+            .cloned();
+        if let Some(v) = v {
+            return Ok(Some(variant_to_lua(
+                lua,
+                &v,
+                if key == "PermissionLevel" {
+                    Some("PackagePermission")
+                } else {
+                    None
+                },
+            )?));
+        }
     }
     if class != "ContentProvider" {
         return Ok(None);
@@ -355,7 +474,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
     Ok(match key {
         "BaseUrl" => Some(Value::String(lua.create_string("https://www.roblox.com/")?)),
         "RequestQueueSize" => Some(crate::lua_int(
-            rustudio_core::assets::content_queue_size() as i64,
+            rustudio_core::assets::content_queue_size() as i64
         )),
         _ => None,
     })
@@ -363,14 +482,31 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
 pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlua::Result<bool> {
     // Studio 0.747 stores SurfaceAppearance.Color clamped to 0..1 per channel
     // (Color3.new(2, 1.5, -1) reads back 1, 1, 0); the renderer takes it as is.
-    if class=="SurfaceAppearance" && key=="Color" {
-        let c=opt_ud::<LColor3>(value).ok_or_else(||rt_err(format!("Unable to assign property Color. Color3 expected, got {}",crate::cmeta::type_name(value))))?;
-        let [r_,g,b]=c.0.map(|v| if v.is_nan() {0.0} else {v.clamp(0.0,1.0)});
-        store_prop(lua,r,key,Variant::Color3(rbx_dom_weak::types::Color3::new(r_,g,b)))?;return Ok(true)
+    if class == "SurfaceAppearance" && key == "Color" {
+        let c = opt_ud::<LColor3>(value).ok_or_else(|| {
+            rt_err(format!(
+                "Unable to assign property Color. Color3 expected, got {}",
+                crate::cmeta::type_name(value)
+            ))
+        })?;
+        let [r_, g, b] =
+            c.0.map(|v| if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) });
+        store_prop(
+            lua,
+            r,
+            key,
+            Variant::Color3(rbx_dom_weak::types::Color3::new(r_, g, b)),
+        )?;
+        return Ok(true);
     }
-    if class=="SurfaceAppearance" && key=="SurfaceSlot" {
-        let n=match value {Value::Integer(n)=>*n as i32,Value::Number(n)=>*n as i32,_=>return Err(rt_err("Unable to cast value to int"))};
-        store_prop(lua,r,key,Variant::Int32(n))?;return Ok(true)
+    if class == "SurfaceAppearance" && key == "SurfaceSlot" {
+        let n = match value {
+            Value::Integer(n) => *n as i32,
+            Value::Number(n) => *n as i32,
+            _ => return Err(rt_err("Unable to cast value to int")),
+        };
+        store_prop(lua, r, key, Variant::Int32(n))?;
+        return Ok(true);
     }
     Ok(false)
 }
@@ -385,7 +521,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     scene::install(lua)?;
     decal::install(lua)?;
     content::install(lua)?;
-    lua.set_app_data(State {failure_seq:rustudio_core::assets::content_failures_since(u64::MAX).0,..State::default()});
+    lua.set_app_data(State {
+        failure_seq: rustudio_core::assets::content_failures_since(u64::MAX).0,
+        ..State::default()
+    });
     lua.globals().set(
         "__rs_asset_begin",
         lua.create_function(|lua, (provider, ids): (Value, mlua::Table)| {
@@ -398,15 +537,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 }
                 let result = Arc::new(Mutex::new(None));
                 s.fetches.insert(id.clone(), result.clone());
-                rustudio_core::assets::content_track(&id,1);
+                rustudio_core::assets::content_track(&id, 1);
                 s.statuses.insert(id.clone(), "Loading".into());
                 s.providers.insert(id.clone(), r);
-                s.watched.insert(id.clone(),(r,1));
-                s.status_gen=0;
+                s.watched.insert(id.clone(), (r, 1));
+                s.status_gen = 0;
                 let v = Value::UserData(lua.create_userdata(
                     LEnumItem::from_name("AssetFetchStatus", "Loading").unwrap(),
                 )?);
-                let sig = format!("{}AssetFetchStatusChanged", id.strip_prefix("rbxassetid://").unwrap_or(&id));
+                let sig = format!(
+                    "{}AssetFetchStatusChanged",
+                    id.strip_prefix("rbxassetid://").unwrap_or(&id)
+                );
                 world(lua)?.fire(r, &sig, vec![v]);
                 // Queued behind what the scene and the scripts need now, a
                 // few at a time (core assets.rs `Priority::Preload`): a
@@ -418,50 +560,66 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(())
         })?,
     )?;
-    lua.globals().set("__ac_content_ids", lua.create_function(|lua, assets: mlua::Table| {
-        let mut out = Vec::<String>::new();
-        let mut seen = std::collections::HashSet::new();
-        let mut add = |id: String| { if !id.is_empty() && seen.insert(id.clone()) { out.push(id); } };
-        let mut w = world(lua)?;
-        let d = w.dm();
-        for value in assets.sequence_values::<Value>() {
-            let value = value?;
-            if let Value::String(s) = &value { add(s.to_string_lossy()); continue; }
-            let Some(root) = opt_inst(&value) else { continue };
-            let mut pending = vec![root];
-            while let Some(r) = pending.pop() {
-                let Some(i) = d.dom.get_by_ref(r) else { continue };
-                pending.extend_from_slice(i.children());
-                let db = rustudio_core::doc::db();
-                let Some(class) = db.classes.get(i.class.as_str()) else { continue };
-                // (a ContentId and the Content that mirrors it, AnimationId and
-                // AnimationContent, are one asset: the id as written, once;
-                // REE content_ids "PreloadAsync returned true 22",
-                // "preloaded  rbxassetid://4848")
-                let mut ids = Vec::new();
-                let mut uris = Vec::new();
-                for c in db.superclasses_iter(class) {
-                    for key in c.properties.keys() {
-                        match d.prop(r, key) {
-                            Some(Variant::ContentId(id)) => ids.push(id.as_str().to_string()),
-                            Some(Variant::Content(content)) => {
-                                if let Some(uri) = content.as_uri() {
-                                    uris.push(uri.to_string());
+    lua.globals().set(
+        "__ac_content_ids",
+        lua.create_function(|lua, assets: mlua::Table| {
+            let mut out = Vec::<String>::new();
+            let mut seen = std::collections::HashSet::new();
+            let mut add = |id: String| {
+                if !id.is_empty() && seen.insert(id.clone()) {
+                    out.push(id);
+                }
+            };
+            let mut w = world(lua)?;
+            let d = w.dm();
+            for value in assets.sequence_values::<Value>() {
+                let value = value?;
+                if let Value::String(s) = &value {
+                    add(s.to_string_lossy());
+                    continue;
+                }
+                let Some(root) = opt_inst(&value) else {
+                    continue;
+                };
+                let mut pending = vec![root];
+                while let Some(r) = pending.pop() {
+                    let Some(i) = d.dom.get_by_ref(r) else {
+                        continue;
+                    };
+                    pending.extend_from_slice(i.children());
+                    let db = rustudio_core::doc::db();
+                    let Some(class) = db.classes.get(i.class.as_str()) else {
+                        continue;
+                    };
+                    // (a ContentId and the Content that mirrors it, AnimationId and
+                    // AnimationContent, are one asset: the id as written, once;
+                    // REE content_ids "PreloadAsync returned true 22",
+                    // "preloaded  rbxassetid://4848")
+                    let mut ids = Vec::new();
+                    let mut uris = Vec::new();
+                    for c in db.superclasses_iter(class) {
+                        for key in c.properties.keys() {
+                            match d.prop(r, key) {
+                                Some(Variant::ContentId(id)) => ids.push(id.as_str().to_string()),
+                                Some(Variant::Content(content)) => {
+                                    if let Some(uri) = content.as_uri() {
+                                        uris.push(uri.to_string());
+                                    }
                                 }
+                                _ => {}
                             }
-                            _ => {}
                         }
                     }
-                }
-                let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
-                uris.retain(|u| !ids.iter().any(|id| same(id, u)));
-                for id in ids.into_iter().chain(uris) {
-                    add(id);
+                    let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+                    uris.retain(|u| !ids.iter().any(|id| same(id, u)));
+                    for id in ids.into_iter().chain(uris) {
+                        add(id);
+                    }
                 }
             }
-        }
-        lua.create_sequence_from(out)
-    })?)?;
+            lua.create_sequence_from(out)
+        })?,
+    )?;
     lua.globals().set(
         "__rs_preload_deadline",
         lua.create_function(|_, ()| Ok(rustudio_core::assets::preload_deadline()))?,
@@ -470,7 +628,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         fn mesh_uri_arg(content: &Value) -> Option<String> {
             match content {
                 Value::String(s) => s.to_str().ok().map(|s| s.to_string()),
-                Value::Number(n) if n.is_finite() && *n > 0.0 => Some(format!("rbxassetid://{}", *n as u64)),
+                Value::Number(n) if n.is_finite() && *n > 0.0 => {
+                    Some(format!("rbxassetid://{}", *n as u64))
+                }
                 Value::Integer(n) if *n > 0 => Some(format!("rbxassetid://{}", *n as u64)),
                 v => opt_ud::<crate::runtime::editable::LContent>(v)
                     .and_then(|c| c.0.as_uri().map(str::to_string)),
@@ -524,7 +684,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                                 Value::Table(t) => t
                                     .get::<Value>("CollisionFidelity")
                                     .ok()
-                                    .and_then(|ev| opt_ud::<crate::ltypes::LEnumItem>(&ev).map(|e| e.value))
+                                    .and_then(|ev| {
+                                        opt_ud::<crate::ltypes::LEnumItem>(&ev).map(|e| e.value)
+                                    })
                                     .unwrap_or(rustudio_physics::physics_mesh::FIDELITY_DEFAULT),
                                 _ => rustudio_physics::physics_mesh::FIDELITY_DEFAULT,
                             },
@@ -561,7 +723,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         } else {
             120.0
         };
-        lua.globals().set("__rs_mesh_collision_timeout", coll_wait_secs)?;
+        lua.globals()
+            .set("__rs_mesh_collision_timeout", coll_wait_secs)?;
         lua.load(
             r#"
 local M = __rs_lua_methods
@@ -582,7 +745,8 @@ end
         )
         .exec()?;
     }
-    lua.load(r#"
+    lua.load(
+        r#"
 local M = __rs_lua_methods
 -- Roblox's PreloadAsync yields until each asset was fetched or timed out
 -- (Enum.AssetFetchStatus.TimedOut; the callback gets that status). Here a
@@ -607,7 +771,9 @@ function M.PreloadAsync(self, assets, callback)
         if callback then callback(id,s) end
     end
 end
-"#).exec()
+"#,
+    )
+    .exec()
 }
 pub fn step(lua: &Lua, _: f64) -> mlua::Result<()> {
     let completed: Vec<_> = {
@@ -627,48 +793,73 @@ pub fn step(lua: &Lua, _: f64) -> mlua::Result<()> {
             s.fetches.remove(&id);
             s.statuses
                 .insert(id.clone(), if ok { "Success" } else { "Failure" }.into());
-            let provider=s.providers.remove(&id).unwrap();
-            s.watched.insert(id.clone(),(provider,if ok{2}else{3}));
-            s.status_gen=0;
+            let provider = s.providers.remove(&id).unwrap();
+            s.watched
+                .insert(id.clone(), (provider, if ok { 2 } else { 3 }));
+            s.status_gen = 0;
             provider
         };
         let v = status(lua, &id)?;
         let mut w = world(lua)?;
-        let sig = format!("{}AssetFetchStatusChanged", id.strip_prefix("rbxassetid://").unwrap_or(&id));
+        let sig = format!(
+            "{}AssetFetchStatusChanged",
+            id.strip_prefix("rbxassetid://").unwrap_or(&id)
+        );
         w.fire(provider, &sig, vec![v]);
     }
     // Only when some content's status changed (or a new id is watched):
     // asking for every watched id's status each frame was 0.85 ms a frame
     // in a live Place A match (a lock, a canonical key and a lookup per id).
-    let generation=rustudio_core::assets::content_status_generation();
+    let generation = rustudio_core::assets::content_status_generation();
     let changes: Vec<_> = {
         let s = lua.app_data_ref::<State>().unwrap();
         if s.watched.is_empty() || s.status_gen == generation {
             Vec::new()
         } else {
             drop(s);
-            let mut s=lua.app_data_mut::<State>().unwrap();
-            s.status_gen=generation;
-            s.watched.iter().filter_map(|(id,(r,old))| {
-                let current=rustudio_core::assets::content_fetch_status(id);
-                (current!=*old).then(||(id.clone(),*r,current))
-            }).collect()
+            let mut s = lua.app_data_mut::<State>().unwrap();
+            s.status_gen = generation;
+            s.watched
+                .iter()
+                .filter_map(|(id, (r, old))| {
+                    let current = rustudio_core::assets::content_fetch_status(id);
+                    (current != *old).then(|| (id.clone(), *r, current))
+                })
+                .collect()
         }
     };
-    for (id,r,current) in changes {
-        lua.app_data_mut::<State>().unwrap().watched.insert(id.clone(),(r,current));
-        let value=status(lua,&id)?;
-        let sig = format!("{}AssetFetchStatusChanged", id.strip_prefix("rbxassetid://").unwrap_or(&id));
+    for (id, r, current) in changes {
+        lua.app_data_mut::<State>()
+            .unwrap()
+            .watched
+            .insert(id.clone(), (r, current));
+        let value = status(lua, &id)?;
+        let sig = format!(
+            "{}AssetFetchStatusChanged",
+            id.strip_prefix("rbxassetid://").unwrap_or(&id)
+        );
         world(lua)?.fire(r, &sig, vec![value]);
     }
-    let cursor=lua.app_data_ref::<State>().unwrap().failure_seq;
-    let (next,failures)=rustudio_core::assets::content_failures_since(cursor);
+    let cursor = lua.app_data_ref::<State>().unwrap().failure_seq;
+    let (next, failures) = rustudio_core::assets::content_failures_since(cursor);
     if next != cursor {
-        lua.app_data_mut::<State>().unwrap().failure_seq=next;
+        lua.app_data_mut::<State>().unwrap().failure_seq = next;
     }
     if !failures.is_empty() {
-        let provider={let w=world(lua)?;let d=w.d();d.find_child(d.dom.root_ref(),"ContentProvider")};
-        if let Some(r)=provider {for id in failures {world(lua)?.fire(r,"AssetFetchFailed",vec![Value::String(lua.create_string(id)?)]);}}
+        let provider = {
+            let w = world(lua)?;
+            let d = w.d();
+            d.find_child(d.dom.root_ref(), "ContentProvider")
+        };
+        if let Some(r) = provider {
+            for id in failures {
+                world(lua)?.fire(
+                    r,
+                    "AssetFetchFailed",
+                    vec![Value::String(lua.create_string(id)?)],
+                );
+            }
+        }
     }
     Ok(())
 }
@@ -676,17 +867,22 @@ pub fn step(lua: &Lua, _: f64) -> mlua::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustudio_core::doc::Document;
     use rbx_dom_weak::InstanceBuilder;
+    use rustudio_core::doc::Document;
     /// The preload tests one at a time: RequestQueueSize counts every
     /// content loading in the process, a held download included.
     static PRELOADS: Mutex<()> = Mutex::new(());
     #[test]
-    fn realtime_class_access_matches_studio(){
-        let mut d=Document::new_place();
-        let ws=d.workspace().unwrap();
-        d.dom.insert(ws,InstanceBuilder::new("RealtimeMedia").with_name("AC_Realtime"));
-        let parent=d.find_child(d.dom.root_ref(),"ServerScriptService").unwrap();
+    fn realtime_class_access_matches_studio() {
+        let mut d = Document::new_place();
+        let ws = d.workspace().unwrap();
+        d.dom.insert(
+            ws,
+            InstanceBuilder::new("RealtimeMedia").with_name("AC_Realtime"),
+        );
+        let parent = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let script=d.dom.insert(parent,InstanceBuilder::new("Script").with_property("Source",r#"
 local ok,e=pcall(function()return workspace:FindFirstChild('AC_Realtime')end)
 assert(not ok and string.find(tostring(e),"The current thread cannot access 'RealtimeMedia' (lacking capability InternalTest)",1,true))
@@ -698,30 +894,59 @@ local ok,e=pcall(function()return Instance.new('RealtimeMedia')end)
 assert(not ok and string.find(tostring(e),"The current thread cannot create 'RealtimeMedia' (lacking capability InternalTest)",1,true))
 print('assets-cloud-realtime-ok')
 "#.to_string()));
-        let rt=Runtime::new().unwrap();rt.enter(World::new(d,RunMode::Run));rt.bind_globals().unwrap();rt.run_script(script);rt.step(1./60.);
-        let output=rt.leave().output;
-        assert!(output.iter().any(|(_,s)|s.contains("assets-cloud-realtime-ok")),"{output:?}");
+        let rt = Runtime::new().unwrap();
+        rt.enter(World::new(d, RunMode::Run));
+        rt.bind_globals().unwrap();
+        rt.run_script(script);
+        rt.step(1. / 60.);
+        let output = rt.leave().output;
+        assert!(
+            output
+                .iter()
+                .any(|(_, s)| s.contains("assets-cloud-realtime-ok")),
+            "{output:?}"
+        );
     }
     /// A loaded PackageLink carries its link as PackageContent (migrated from
     /// PackageIdSerialize on load), and PackageId is the same asset as a
     /// ContentId.
     #[test]
     fn package_link_reads_its_loaded_link() {
-        let mut d=Document::new_place();
-        let ws=d.workspace().unwrap();
-        let model=d.dom.insert(ws,InstanceBuilder::new("Model").with_name("Pkg"));
-        d.dom.insert(model,InstanceBuilder::new("PackageLink").with_name("PackageLink")
-            .with_property("PackageContent",Variant::Content(rbx_dom_weak::types::Content::from_uri("rbxassetid://9111823334"))));
-        let parent=d.find_child(d.dom.root_ref(),"ServerScriptService").unwrap();
+        let mut d = Document::new_place();
+        let ws = d.workspace().unwrap();
+        let model = d
+            .dom
+            .insert(ws, InstanceBuilder::new("Model").with_name("Pkg"));
+        d.dom.insert(
+            model,
+            InstanceBuilder::new("PackageLink")
+                .with_name("PackageLink")
+                .with_property(
+                    "PackageContent",
+                    Variant::Content(rbx_dom_weak::types::Content::from_uri(
+                        "rbxassetid://9111823334",
+                    )),
+                ),
+        );
+        let parent = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
         let script=d.dom.insert(parent,InstanceBuilder::new("Script").with_property("Source",r#"
 local link=workspace.Pkg.PackageLink
 assert(link.PackageId=='rbxassetid://9111823334','PackageId: '..tostring(link.PackageId))
 assert(typeof(link.PackageContent)=='Content' and link.PackageContent.Uri=='rbxassetid://9111823334')
 print('package-link-ok')
 "#.to_string()));
-        let rt=Runtime::new().unwrap();rt.enter(World::new(d,RunMode::Run));rt.bind_globals().unwrap();rt.run_script(script);rt.step(1./60.);
-        let output=rt.leave().output;
-        assert!(output.iter().any(|(_,s)|s.contains("package-link-ok")),"{output:?}");
+        let rt = Runtime::new().unwrap();
+        rt.enter(World::new(d, RunMode::Run));
+        rt.bind_globals().unwrap();
+        rt.run_script(script);
+        rt.step(1. / 60.);
+        let output = rt.leave().output;
+        assert!(
+            output.iter().any(|(_, s)| s.contains("package-link-ok")),
+            "{output:?}"
+        );
     }
     /// PreloadAsync on a link that can't keep up: the call returns after
     /// its deadline with TimedOut for what is still downloading, the
@@ -733,11 +958,20 @@ print('package-link-ok')
         // (the deadline is read when the call starts; other tests' preloads
         // of generated content finish before any deadline)
         std::env::set_var("RUSTUDIO_PRELOAD_DEADLINE", "0.2");
-        let asset = AssetRef { id: 7_000_000_042, version: None };
+        let asset = AssetRef {
+            id: 7_000_000_042,
+            version: None,
+        };
         let hold = hold_download(asset);
         let mut d = Document::new_place();
-        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
-        let script = d.dom.insert(parent, InstanceBuilder::new("Script").with_property("Source", r#"
+        let parent = d
+            .find_child(d.dom.root_ref(), "ServerScriptService")
+            .unwrap();
+        let script = d.dom.insert(
+            parent,
+            InstanceBuilder::new("Script").with_property(
+                "Source",
+                r#"
 local c = game:GetService('ContentProvider')
 local id = 'rbxassetid://7000000042'
 local got, t0 = nil, os.clock()
@@ -750,30 +984,53 @@ c:GetAssetFetchStatusChangedSignal(id):Connect(function(status)
     if status == Enum.AssetFetchStatus.Success then print('preload-arrived-later') end
 end)
 print('preload-timed-out')
-"#.to_string()));
+"#
+                .to_string(),
+            ),
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(script);
         let t0 = std::time::Instant::now();
         let seen = |rt: &Runtime, what: &str| {
-            crate::runtime::world(&rt.lua).map(|w| w.output.iter().any(|(_, s)| s.contains(what))).unwrap_or(false)
+            crate::runtime::world(&rt.lua)
+                .map(|w| w.output.iter().any(|(_, s)| s.contains(what)))
+                .unwrap_or(false)
         };
-        while !seen(&rt, "preload-timed-out") && !seen(&rt, "Script:") && t0.elapsed() < std::time::Duration::from_secs(10) {
+        while !seen(&rt, "preload-timed-out")
+            && !seen(&rt, "Script:")
+            && t0.elapsed() < std::time::Duration::from_secs(10)
+        {
             rt.step(1. / 60.);
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         std::env::remove_var("RUSTUDIO_PRELOAD_DEADLINE");
         // The link delivers: the status moves on.
         hold.release(Ok(vec![0; 16]));
-        while !seen(&rt, "preload-arrived-later") && t0.elapsed() < std::time::Duration::from_secs(20) {
+        while !seen(&rt, "preload-arrived-later")
+            && t0.elapsed() < std::time::Duration::from_secs(20)
+        {
             rt.step(1. / 60.);
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let output = rt.leave().output;
-        assert!(output.iter().any(|(_, s)| s.contains("preload-timed-out")), "{output:?}");
-        assert!(output.iter().any(|(_, s)| s.contains("preload-arrived-later")), "{output:?}");
-        assert!(!output.iter().any(|(l, _)| matches!(l, rustudio_core::log::Level::Error)), "{output:?}");
+        assert!(
+            output.iter().any(|(_, s)| s.contains("preload-timed-out")),
+            "{output:?}"
+        );
+        assert!(
+            output
+                .iter()
+                .any(|(_, s)| s.contains("preload-arrived-later")),
+            "{output:?}"
+        );
+        assert!(
+            !output
+                .iter()
+                .any(|(l, _)| matches!(l, rustudio_core::log::Level::Error)),
+            "{output:?}"
+        );
     }
 
     #[test]
@@ -783,8 +1040,13 @@ print('preload-timed-out')
         let parent = d
             .find_child(d.dom.root_ref(), "ServerScriptService")
             .unwrap();
-        let storage=d.find_child(d.dom.root_ref(),"ReplicatedStorage").unwrap();
-        d.dom.insert(storage,InstanceBuilder::new("ModuleScript").with_name("MemoryModule").with_property("Source","return string.rep('m',10000)".to_string()));
+        let storage = d.find_child(d.dom.root_ref(), "ReplicatedStorage").unwrap();
+        d.dom.insert(
+            storage,
+            InstanceBuilder::new("ModuleScript")
+                .with_name("MemoryModule")
+                .with_property("Source", "return string.rep('m',10000)".to_string()),
+        );
         let script = d.dom.insert(
             parent,
             InstanceBuilder::new("Script").with_property(
@@ -905,22 +1167,35 @@ __ac_test_done()
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
-        rt.lua.globals().set("__ac_test_collect",rt.lua.create_function(|lua,()|lua.gc_collect()).unwrap()).unwrap();
+        rt.lua
+            .globals()
+            .set(
+                "__ac_test_collect",
+                rt.lua.create_function(|lua, ()| lua.gc_collect()).unwrap(),
+            )
+            .unwrap();
         // (the async calls answer from background threads: under a busy
         // parallel test run that takes longer than a fixed frame count)
         let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = done.clone();
         rt.lua
             .globals()
-            .set("__ac_test_done", rt.lua.create_function(move |_, ()| {
-                flag.store(true, std::sync::atomic::Ordering::SeqCst);
-                Ok(())
-            }).unwrap())
+            .set(
+                "__ac_test_done",
+                rt.lua
+                    .create_function(move |_, ()| {
+                        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                        Ok(())
+                    })
+                    .unwrap(),
+            )
             .unwrap();
         rt.run_script(script);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         let mut frames = 0;
-        while (frames < 120 || !done.load(std::sync::atomic::Ordering::SeqCst)) && std::time::Instant::now() < deadline {
+        while (frames < 120 || !done.load(std::sync::atomic::Ordering::SeqCst))
+            && std::time::Instant::now() < deadline
+        {
             rt.step(1.0 / 60.0);
             frames += 1;
             if frames >= 120 {

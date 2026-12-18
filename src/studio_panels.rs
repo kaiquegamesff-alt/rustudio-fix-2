@@ -68,7 +68,10 @@ pub fn class_meta() -> &'static HashMap<String, ClassMeta> {
         }
         out
     };
-    for chunk in text.split("<Item class=\"ReflectionMetadataClass\"").skip(1) {
+    for chunk in text
+        .split("<Item class=\"ReflectionMetadataClass\"")
+        .skip(1)
+    {
         let head = chunk.split("</Properties>").next().unwrap_or("");
         let Some(name) = field(head, "Name") else {
             continue;
@@ -86,7 +89,8 @@ pub fn class_meta() -> &'static HashMap<String, ClassMeta> {
             ClassMeta {
                 category: field(head, "ClassCategory").unwrap_or_default(),
                 explorer_order: field(head, "ExplorerOrder").and_then(|v| v.trim().parse().ok()),
-                service_visibility: field_tok(head, "ServiceVisibility").and_then(|v| v.trim().parse().ok()),
+                service_visibility: field_tok(head, "ServiceVisibility")
+                    .and_then(|v| v.trim().parse().ok()),
                 preferred_parents,
             },
         );
@@ -165,7 +169,9 @@ pub fn recommended_children(parent_class: &str) -> Vec<&'static str> {
     }
     if rustudio_core::doc::is_a(parent_class, "GuiObject")
         && rustudio_core::doc::is_creatable("UIBlur")
-        && !exact.contains(&"UIBlur") && !inherited.contains(&"UIBlur") {
+        && !exact.contains(&"UIBlur")
+        && !inherited.contains(&"UIBlur")
+    {
         inherited.push("UIBlur");
     }
     let key = |c: &&'static str| (category_of(c), c.to_string());
@@ -183,7 +189,11 @@ fn class_row(ui: &mut egui::Ui, class: &str) -> egui::Response {
     }
     let icon = egui::Rect::from_min_size(r.min + Vec2::new(2.0, 3.0), Vec2::splat(16.0));
     crate::icons::paint_class_icon(ui.painter(), icon, class);
-    let col = if resp.hovered() && theme::is_dark() { theme::selection_text() } else { theme::text() };
+    let col = if resp.hovered() && theme::is_dark() {
+        theme::selection_text()
+    } else {
+        theme::text()
+    };
     ui.painter().text(
         egui::pos2(r.min.x + 24.0, r.center().y),
         egui::Align2::LEFT_CENTER,
@@ -212,12 +222,18 @@ pub fn member_meta() -> &'static HashMap<(String, String), (Option<i32>, bool)> 
         let j = chunk[i..].find('<')? + i;
         Some(chunk[i..j].to_string())
     };
-    for chunk in text.split("<Item class=\"ReflectionMetadataClass\"").skip(1) {
+    for chunk in text
+        .split("<Item class=\"ReflectionMetadataClass\"")
+        .skip(1)
+    {
         let head = chunk.split("</Properties>").next().unwrap_or("");
         let Some(class) = field(head, "string", "Name") else {
             continue;
         };
-        for mem in chunk.split("<Item class=\"ReflectionMetadataMember\"").skip(1) {
+        for mem in chunk
+            .split("<Item class=\"ReflectionMetadataMember\"")
+            .skip(1)
+        {
             let mh = mem.split("</Properties>").next().unwrap_or("");
             let Some(name) = field(mh, "string", "Name") else {
                 continue;
@@ -239,7 +255,11 @@ pub fn member_meta() -> &'static HashMap<(String, String), (Option<i32>, bool)> 
 const AVATAR_TYPES: [(&str, u32, &str); 3] = [
     ("R15", 1, "Characters use the R15 body (15 parts)."),
     ("R6", 0, "Characters use the classic R6 body (6 parts)."),
-    ("Player Choice", 2, "Each player's own avatar decides (rustudio: your avatar when signed in, else R15)."),
+    (
+        "Player Choice",
+        2,
+        "Each player's own avatar decides (rustudio: your avatar when signed in, else R15).",
+    ),
 ];
 
 impl Editor {
@@ -278,11 +298,18 @@ impl Editor {
 
     /// The Avatar Settings content (Studio: File > Avatar Settings).
     pub fn avatar_settings_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Avatar").size(14.5).strong().color(theme::text()));
         ui.label(
-            RichText::new("Saved with the place and synced to Roblox's experience settings on Publish.")
-                .color(theme::text_dim())
-                .small(),
+            RichText::new("Avatar")
+                .size(14.5)
+                .strong()
+                .color(theme::text()),
+        );
+        ui.label(
+            RichText::new(
+                "Saved with the place and synced to Roblox's experience settings on Publish.",
+            )
+            .color(theme::text_dim())
+            .small(),
         );
         ui.add_space(10.0);
 
@@ -304,9 +331,13 @@ impl Editor {
                         if idx > 0 {
                             ui.add_space(4.0);
                         }
-                        let r = ui.radio(cur == *v, RichText::new(*label).strong()).on_hover_text(*tip);
+                        let r = ui
+                            .radio(cur == *v, RichText::new(*label).strong())
+                            .on_hover_text(*tip);
                         self.ui_rects.insert(avatar_type_key(*v), r.rect);
-                        if r.clicked() && (cur != *v || self.game.doc.explicit_avatar_type() != Some(*v)) {
+                        if r.clicked()
+                            && (cur != *v || self.game.doc.explicit_avatar_type() != Some(*v))
+                        {
                             self.set_avatar_type(*v);
                         }
                         ui.horizontal(|ui| {
@@ -319,7 +350,11 @@ impl Editor {
 
         if !has_sp {
             ui.add_space(6.0);
-            ui.label(RichText::new("This place has no StarterPlayer.").small().color(theme::warn()));
+            ui.label(
+                RichText::new("This place has no StarterPlayer.")
+                    .small()
+                    .color(theme::warn()),
+            );
         } else if self.game.play.is_some() {
             ui.add_space(6.0);
             ui.label(
@@ -412,10 +447,7 @@ impl Editor {
             screen.min.x + insets[0].max(6.0),
             (screen.max.x - insets[2].max(6.0) - pop_w).max(screen.min.x + 6.0),
         );
-        let py = pop
-            .at
-            .y
-            .clamp(top_min, (avail_bottom - est_h).max(top_min));
+        let py = pop.at.y.clamp(top_min, (avail_bottom - est_h).max(top_min));
         let pos = egui::pos2(px, py);
         let area = egui::Area::new(egui::Id::new("insert_object_popup"))
             .order(egui::Order::Tooltip)
@@ -423,84 +455,96 @@ impl Editor {
             .default_size(egui::vec2(pop_w, est_h))
             .fixed_pos(pos)
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).fill(theme::panel_dark()).show(ui, |ui| {
-                    ui.set_width(inner_w);
-                    let r = ui.add(
-                        egui::TextEdit::singleline(&mut pop.query)
-                            .hint_text("Search object")
-                            .desired_width(inner_w - 8.0),
-                    );
-                    self.ui_rects.insert("insert.search", r.rect);
-                    if pop.opened_frame + 1 >= self.game.frame_no {
-                        r.request_focus();
-                        crate::android_bridge::show_keyboard_now();
-                    } else if r.clicked() || r.gained_focus() {
-                        crate::android_bridge::show_keyboard_now();
-                    }
-                    let q = pop.query.to_lowercase();
-                    let parent_class = self
-                        .game
-                        .doc
-                        .class_of(pop.parent)
-                        .map(|c| c.to_string())
-                        .unwrap_or_default();
-                    // Empty search: Studio's recommendations for this parent
-                    // first, then the rest of the list.
-                    let recommended = if q.is_empty() { recommended_children(&parent_class) } else { Vec::new() };
-                    let recommended_set: HashSet<&str> = recommended.iter().copied().collect();
-                    let mut classes: Vec<&str> = rustudio_core::doc::db()
-                        .classes
-                        .keys()
-                        .copied()
-                        .filter(|c| rustudio_core::doc::is_creatable(c) && c.to_lowercase().contains(&q))
-                        .collect();
-                    if q.is_empty() {
-                        classes.sort_by_key(|c| (category_of(c), c.to_string()));
-                    } else {
-                        classes.sort_by_key(|c| (!c.to_lowercase().starts_with(&q), c.len(), c.to_string()));
-                    }
-                    if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        chosen = recommended
-                            .first()
-                            .map(|s| s.to_string())
-                            .or_else(|| classes.first().map(|s| s.to_string()));
-                    }
-                    egui::ScrollArea::vertical()
-                        .id_salt("insert_object_scroll")
-                        .min_scrolled_height(max_list_h)
-                        .max_height(max_list_h)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                        if !recommended.is_empty() {
-                            ui.label(RichText::new("Recommended").color(theme::text_dim()));
-                            for c in &recommended {
-                                if class_row(ui, c).clicked() {
-                                    chosen = Some((*c).to_string());
-                                }
-                            }
+                egui::Frame::popup(ui.style())
+                    .fill(theme::panel_dark())
+                    .show(ui, |ui| {
+                        ui.set_width(inner_w);
+                        let r = ui.add(
+                            egui::TextEdit::singleline(&mut pop.query)
+                                .hint_text("Search object")
+                                .desired_width(inner_w - 8.0),
+                        );
+                        self.ui_rects.insert("insert.search", r.rect);
+                        if pop.opened_frame + 1 >= self.game.frame_no {
+                            r.request_focus();
+                            crate::android_bridge::show_keyboard_now();
+                        } else if r.clicked() || r.gained_focus() {
+                            crate::android_bridge::show_keyboard_now();
                         }
-                        let mut last = String::new();
-                        for c in classes.iter().take(400) {
-                            // Recommended classes are not repeated below.
-                            if recommended_set.contains(c) {
-                                continue;
-                            }
-                            if q.is_empty() {
-                                let k = category_of(c);
-                                if k != last {
-                                    ui.label(RichText::new(&k).color(theme::text_dim()));
-                                    last = k;
-                                }
-                            }
-                            if class_row(ui, c).clicked() {
-                                chosen = Some((*c).to_string());
-                            }
+                        let q = pop.query.to_lowercase();
+                        let parent_class = self
+                            .game
+                            .doc
+                            .class_of(pop.parent)
+                            .map(|c| c.to_string())
+                            .unwrap_or_default();
+                        // Empty search: Studio's recommendations for this parent
+                        // first, then the rest of the list.
+                        let recommended = if q.is_empty() {
+                            recommended_children(&parent_class)
+                        } else {
+                            Vec::new()
+                        };
+                        let recommended_set: HashSet<&str> = recommended.iter().copied().collect();
+                        let mut classes: Vec<&str> = rustudio_core::doc::db()
+                            .classes
+                            .keys()
+                            .copied()
+                            .filter(|c| {
+                                rustudio_core::doc::is_creatable(c) && c.to_lowercase().contains(&q)
+                            })
+                            .collect();
+                        if q.is_empty() {
+                            classes.sort_by_key(|c| (category_of(c), c.to_string()));
+                        } else {
+                            classes.sort_by_key(|c| {
+                                (!c.to_lowercase().starts_with(&q), c.len(), c.to_string())
+                            });
                         }
+                        if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            chosen = recommended
+                                .first()
+                                .map(|s| s.to_string())
+                                .or_else(|| classes.first().map(|s| s.to_string()));
+                        }
+                        egui::ScrollArea::vertical()
+                            .id_salt("insert_object_scroll")
+                            .min_scrolled_height(max_list_h)
+                            .max_height(max_list_h)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                if !recommended.is_empty() {
+                                    ui.label(RichText::new("Recommended").color(theme::text_dim()));
+                                    for c in &recommended {
+                                        if class_row(ui, c).clicked() {
+                                            chosen = Some((*c).to_string());
+                                        }
+                                    }
+                                }
+                                let mut last = String::new();
+                                for c in classes.iter().take(400) {
+                                    // Recommended classes are not repeated below.
+                                    if recommended_set.contains(c) {
+                                        continue;
+                                    }
+                                    if q.is_empty() {
+                                        let k = category_of(c);
+                                        if k != last {
+                                            ui.label(RichText::new(&k).color(theme::text_dim()));
+                                            last = k;
+                                        }
+                                    }
+                                    if class_row(ui, c).clicked() {
+                                        chosen = Some((*c).to_string());
+                                    }
+                                }
+                            });
                     });
-                });
             });
         let outside = ctx.input(|i| i.pointer.any_pressed())
-            && !ctx.pointer_interact_pos().is_some_and(|p| area.response.rect.contains(p))
+            && !ctx
+                .pointer_interact_pos()
+                .is_some_and(|p| area.response.rect.contains(p))
             && pop.opened_frame + 1 < self.game.frame_no;
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || outside {
             close = true;
@@ -553,7 +597,10 @@ mod tests {
         let o = super::explorer_order;
         assert!(o("Workspace") < o("Players") && o("Players") < o("Lighting"));
         assert!(o("Camera") < o("Part"));
-        assert_eq!(super::class_meta()["ClickDetector"].category, "3D Interfaces");
+        assert_eq!(
+            super::class_meta()["ClickDetector"].category,
+            "3D Interfaces"
+        );
     }
 
     /// Insert Object's Recommended group comes from Studio's own
@@ -565,8 +612,21 @@ mod tests {
             return;
         }
         let gui = super::recommended_children("ScreenGui");
-        for class in ["Frame", "TextLabel", "TextButton", "ImageLabel", "ImageButton", "ScrollingFrame", "UIListLayout", "UICorner", "UIStroke"] {
-            assert!(gui.contains(&class), "a ScreenGui should recommend {class}: {gui:?}");
+        for class in [
+            "Frame",
+            "TextLabel",
+            "TextButton",
+            "ImageLabel",
+            "ImageButton",
+            "ScrollingFrame",
+            "UIListLayout",
+            "UICorner",
+            "UIStroke",
+        ] {
+            assert!(
+                gui.contains(&class),
+                "a ScreenGui should recommend {class}: {gui:?}"
+            );
         }
         // The class that names ScreenGui as its preferred parent comes first.
         let at = |c: &str| gui.iter().position(|x| *x == c).unwrap_or(usize::MAX);
@@ -580,7 +640,10 @@ mod tests {
 
         let part = super::recommended_children("Part");
         for class in ["Decal", "ParticleEmitter", "SpecialMesh", "WeldConstraint"] {
-            assert!(part.contains(&class), "a Part should recommend {class}: {part:?}");
+            assert!(
+                part.contains(&class),
+                "a Part should recommend {class}: {part:?}"
+            );
         }
 
         // No duplicates, and the list only names classes Insert Object can make.
@@ -588,9 +651,16 @@ mod tests {
             let mut unique = list.clone();
             unique.sort_unstable();
             unique.dedup();
-            assert_eq!(unique.len(), list.len(), "{parent} has a duplicate recommendation");
+            assert_eq!(
+                unique.len(),
+                list.len(),
+                "{parent} has a duplicate recommendation"
+            );
             for class in list {
-                assert!(rustudio_core::doc::is_creatable(class), "{class} is recommended but not creatable");
+                assert!(
+                    rustudio_core::doc::is_creatable(class),
+                    "{class} is recommended but not creatable"
+                );
             }
         }
     }
@@ -600,9 +670,18 @@ mod tests {
         let mut doc = rustudio_core::doc::Document::new_place();
         let root = doc.dom.root_ref();
         let sp = doc.find_child(root, "StarterPlayer").unwrap();
-        let avs = doc.insert(root, rbx_dom_weak::InstanceBuilder::new("AvatarSettings").with_name("AvatarSettings"));
-        let rules = doc.insert(avs, rbx_dom_weak::InstanceBuilder::new("AvatarRules").with_name("DefaultAvatarRules"));
-        let body = doc.insert(rules, rbx_dom_weak::InstanceBuilder::new("AvatarBodyRules").with_name("AvatarBodyRules"));
+        let avs = doc.insert(
+            root,
+            rbx_dom_weak::InstanceBuilder::new("AvatarSettings").with_name("AvatarSettings"),
+        );
+        let rules = doc.insert(
+            avs,
+            rbx_dom_weak::InstanceBuilder::new("AvatarRules").with_name("DefaultAvatarRules"),
+        );
+        let body = doc.insert(
+            rules,
+            rbx_dom_weak::InstanceBuilder::new("AvatarBodyRules").with_name("AvatarBodyRules"),
+        );
 
         assert_eq!(doc.explicit_avatar_type(), None);
         assert_eq!(doc.avatar_type(), 1);
@@ -621,13 +700,22 @@ mod tests {
         app.ed.set_avatar_type(0);
         assert_eq!(app.ed.avatar_type(), 0);
         assert_eq!(app.ed.game.doc.explicit_avatar_type(), Some(0));
-        assert_eq!(app.ed.game.doc.explicit_enum_u32(sp, "GameSettingsAvatar"), Some(0));
-        assert_eq!(app.ed.game.doc.explicit_enum_u32(body, "AvatarType"), Some(0));
+        assert_eq!(
+            app.ed.game.doc.explicit_enum_u32(sp, "GameSettingsAvatar"),
+            Some(0)
+        );
+        assert_eq!(
+            app.ed.game.doc.explicit_enum_u32(body, "AvatarType"),
+            Some(0)
+        );
 
         // Undo reverts both properties in one step.
         app.ed.undo();
         assert_eq!(app.ed.game.doc.explicit_avatar_type(), None);
-        assert_eq!(app.ed.game.doc.explicit_enum_u32(sp, "GameSettingsAvatar"), None);
+        assert_eq!(
+            app.ed.game.doc.explicit_enum_u32(sp, "GameSettingsAvatar"),
+            None
+        );
         assert_eq!(app.ed.game.doc.explicit_enum_u32(body, "AvatarType"), None);
 
         // A place with only AvatarBodyRules.AvatarType = R6 (from modern Studio) is detected too.

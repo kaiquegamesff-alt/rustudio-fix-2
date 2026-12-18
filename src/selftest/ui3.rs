@@ -27,13 +27,25 @@ pub(super) struct Ui3Test {
 
 impl Default for Ui3Test {
     fn default() -> Self {
-        Ui3Test { started: 0, part: Ref::none(), undo_before: 0, notes: Vec::new(), ok: false, at: Pos2::ZERO }
+        Ui3Test {
+            started: 0,
+            part: Ref::none(),
+            undo_before: 0,
+            notes: Vec::new(),
+            ok: false,
+            at: Pos2::ZERO,
+        }
     }
 }
 
 fn button(q: &mut Vec<Event>, p: Pos2, down: bool) {
     q.push(Event::PointerMoved(p));
-    q.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: down, modifiers: Modifiers::NONE });
+    q.push(Event::PointerButton {
+        pos: p,
+        button: PointerButton::Primary,
+        pressed: down,
+        modifiers: Modifiers::NONE,
+    });
 }
 
 fn click(q: &mut Vec<Event>, p: Pos2) {
@@ -71,10 +83,20 @@ impl SelfTest {
                     InstanceBuilder::new("Part")
                         .with_name("EditMe")
                         .with_property("Anchored", true)
-                        .with_property("CFrame", Variant::CFrame(CFrame::new(Vector3::new(0.0, 6.0, -10.0), Matrix3::identity()))),
+                        .with_property(
+                            "CFrame",
+                            Variant::CFrame(CFrame::new(
+                                Vector3::new(0.0, 6.0, -10.0),
+                                Matrix3::identity(),
+                            )),
+                        ),
                 );
                 ed.select(vec![part]);
-                self.ui3 = Ui3Test { started: f, part, ..Default::default() };
+                self.ui3 = Ui3Test {
+                    started: f,
+                    part,
+                    ..Default::default()
+                };
             }
             (111, 4) => match ed.ui_rects.get("props.brickcolor") {
                 Some(v) => click(&mut self.queue, v.center()),
@@ -84,7 +106,9 @@ impl SelfTest {
                 let open = ed.props.brick_popup.is_some();
                 self.ui3.notes.push(format!("popup open: {open}"));
                 let origin = ed.ui_rects.get("brick.popup").map(|r| r.min);
-                let cell = crate::color_editors::popup_cells().into_iter().find(|(n, _)| *n == 21);
+                let cell = crate::color_editors::popup_cells()
+                    .into_iter()
+                    .find(|(n, _)| *n == 21);
                 match (origin, cell) {
                     (Some(o), Some((_, off))) => {
                         self.ui3.at = o + off;
@@ -97,7 +121,12 @@ impl SelfTest {
             (111, 9) => {
                 let hovered = ed.props.brick_popup.as_ref().and_then(|p| p.hovered);
                 self.ui3.ok = hovered == Some(21);
-                self.ui3.notes.push(format!("hovering the cell of Bright red names {:?}", hovered.and_then(rbx_dom_weak::types::BrickColor::from_number).map(|b| b.to_string())));
+                self.ui3.notes.push(format!(
+                    "hovering the cell of Bright red names {:?}",
+                    hovered
+                        .and_then(rbx_dom_weak::types::BrickColor::from_number)
+                        .map(|b| b.to_string())
+                ));
                 click(&mut self.queue, self.ui3.at);
             }
             (111, 12) => {
@@ -127,8 +156,12 @@ impl SelfTest {
             },
             (112, 5) => {
                 let size = ed.ui_rects.get("color.dialog").map(|r| r.size());
-                self.ui3.ok = ed.props.color_dialog.is_some() && size == Some(Vec2::new(522.0, 399.0));
-                self.ui3.notes.push(format!("dialog open: {}, size {size:?}", ed.props.color_dialog.is_some()));
+                self.ui3.ok =
+                    ed.props.color_dialog.is_some() && size == Some(Vec2::new(522.0, 399.0));
+                self.ui3.notes.push(format!(
+                    "dialog open: {}, size {size:?}",
+                    ed.props.color_dialog.is_some()
+                ));
                 self.ui3.undo_before = ed.game.doc.undo_len();
                 if let Some(d) = ed.ui_rects.get("color.dialog") {
                     // In the hue × saturation field (x 248–468, y 21–221).
@@ -137,7 +170,9 @@ impl SelfTest {
             }
             (112, 8) => {
                 let live = rgb_of(ed, self.ui3.part);
-                self.ui3.notes.push(format!("clicked the field: part {live:?} while the dialog is open"));
+                self.ui3.notes.push(format!(
+                    "clicked the field: part {live:?} while the dialog is open"
+                ));
                 self.ui3.ok &= live != [163, 162, 165] && ed.props.color_dialog.is_some();
                 if let Some(d) = ed.ui_rects.get("color.dialog") {
                     click(&mut self.queue, d.min + Vec2::new(392.0, 375.0));
@@ -159,7 +194,9 @@ impl SelfTest {
             }
             // ------------------------------------------------------- slider
             (113, 2) => match ed.props.row_rects.get("Transparency") {
-                Some(r) => self.queue.push(Event::PointerMoved(Pos2::new(r.max.x - 30.0, r.center().y))),
+                Some(r) => self
+                    .queue
+                    .push(Event::PointerMoved(Pos2::new(r.max.x - 30.0, r.center().y))),
                 None => self.ui3.notes.push("no Transparency row".into()),
             },
             (113, 4) => {
@@ -167,7 +204,9 @@ impl SelfTest {
                 let slider = ed.ui_rects.get("props.slider").copied();
                 let shown = matches!((row, slider), (Some(r), Some(s)) if s.center().y > r.min.y && s.center().y < r.max.y);
                 self.ui3.ok = shown;
-                self.ui3.notes.push(format!("hover shows the slider: {shown}"));
+                self.ui3
+                    .notes
+                    .push(format!("hover shows the slider: {shown}"));
                 self.ui3.undo_before = ed.game.doc.undo_len();
                 if let Some(s) = slider {
                     let (a, _) = crate::prop_slider::track(s);
@@ -180,16 +219,27 @@ impl SelfTest {
                 if let Some(s) = ed.ui_rects.get("props.slider").copied() {
                     let (a, b) = crate::prop_slider::track(s);
                     let k = (t - 4) as f32 / 4.0 * 0.55;
-                    self.queue.push(Event::PointerMoved(Pos2::new(a + (b - a) * k, s.center().y)));
+                    self.queue.push(Event::PointerMoved(Pos2::new(
+                        a + (b - a) * k,
+                        s.center().y,
+                    )));
                 }
             }
             (113, 9) => {
                 let live = transparency(ed, self.ui3.part);
-                self.ui3.notes.push(format!("while dragging to 55 %: Transparency {live:.3}"));
-                self.ui3.ok &= live > 0.4 && live < 0.7 && ((live * 20.0) - (live * 20.0).round()).abs() < 1e-4;
+                self.ui3
+                    .notes
+                    .push(format!("while dragging to 55 %: Transparency {live:.3}"));
+                self.ui3.ok &= live > 0.4
+                    && live < 0.7
+                    && ((live * 20.0) - (live * 20.0).round()).abs() < 1e-4;
                 if let Some(s) = ed.ui_rects.get("props.slider").copied() {
                     let (a, b) = crate::prop_slider::track(s);
-                    button(&mut self.queue, Pos2::new(a + (b - a) * 0.55, s.center().y), false);
+                    button(
+                        &mut self.queue,
+                        Pos2::new(a + (b - a) * 0.55, s.center().y),
+                        false,
+                    );
                 }
             }
             (113, 11) => {
@@ -197,7 +247,9 @@ impl SelfTest {
                 let steps = ed.game.doc.undo_len() - self.ui3.undo_before;
                 ed.undo();
                 let back = transparency(ed, self.ui3.part);
-                self.ui3.notes.push(format!("released at {v:.3}, undo steps {steps}, undo → {back}"));
+                self.ui3.notes.push(format!(
+                    "released at {v:.3}, undo steps {steps}, undo → {back}"
+                ));
                 self.ui3.ok &= steps == 1 && back == 0.0;
                 // Typing still works: click the number, type, Enter.
                 if let Some(sp) = ed.ui_rects.get("props.spin").copied() {
@@ -205,9 +257,21 @@ impl SelfTest {
                 }
             }
             (113, 13) => {
-                self.queue.push(Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+                self.queue.push(Event::Key {
+                    key: Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::COMMAND,
+                });
                 self.queue.push(Event::Text("0.3".into()));
-                self.queue.push(Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+                self.queue.push(Event::Key {
+                    key: Key::Enter,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                });
             }
             (113, 16) => {
                 let typed = transparency(ed, self.ui3.part);

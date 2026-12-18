@@ -16,7 +16,9 @@ pub fn luau_smoke_test() -> Result<String, String> {
         .load("return os.clock()")
         .eval()
         .map_err(|e| format!("os.clock failed: {e}"))?;
-    Ok(format!("sum={sum}, pcall_ok={ok}, err={msg:?}, clock={clk:.4}"))
+    Ok(format!(
+        "sum={sum}, pcall_ok={ok}, err={msg:?}, clock={clk:.4}"
+    ))
 }
 
 pub mod audio_dsp {
@@ -89,7 +91,11 @@ pub mod audio {
     impl Pcm {
         pub fn len_secs(&self) -> f64 {
             let frames = self.chans.first().map_or(0, Vec::len);
-            if self.rate == 0 { 0.0 } else { frames as f64 / self.rate as f64 }
+            if self.rate == 0 {
+                0.0
+            } else {
+                frames as f64 / self.rate as f64
+            }
         }
 
         pub fn bytes(&self) -> usize {
@@ -180,7 +186,10 @@ pub mod audio {
     }
 
     pub fn set_studio_main(v: f32) {
-        let _ = call("setStudioMain", &[JsValue::from_f64(v.clamp(0.0, 10.0) as f64)]);
+        let _ = call(
+            "setStudioMain",
+            &[JsValue::from_f64(v.clamp(0.0, 10.0) as f64)],
+        );
     }
 
     pub fn decode_pcm(_bytes: &Arc<Vec<u8>>) -> Result<Pcm, String> {
@@ -257,9 +266,15 @@ pub mod audio {
         }
 
         pub fn seek(&mut self, key: u64, t: f64) -> bool {
-            call("seek", &[JsValue::from_str(&key.to_string()), JsValue::from_f64(t.max(0.0))])
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false)
+            call(
+                "seek",
+                &[
+                    JsValue::from_str(&key.to_string()),
+                    JsValue::from_f64(t.max(0.0)),
+                ],
+            )
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
         }
 
         pub fn stop(&mut self, key: u64) {
@@ -293,19 +308,28 @@ pub mod audio {
         pub fn set_volume(&mut self, key: u64, v: f32) {
             let _ = call(
                 "setVolume",
-                &[JsValue::from_str(&key.to_string()), JsValue::from_f64(volume_gain(v) as f64)],
+                &[
+                    JsValue::from_str(&key.to_string()),
+                    JsValue::from_f64(volume_gain(v) as f64),
+                ],
             );
         }
 
         pub fn set_speed(&mut self, key: u64, sp: f32) {
             let _ = call(
                 "setSpeed",
-                &[JsValue::from_str(&key.to_string()), JsValue::from_f64(sp.max(0.01) as f64)],
+                &[
+                    JsValue::from_str(&key.to_string()),
+                    JsValue::from_f64(sp.max(0.01) as f64),
+                ],
             );
         }
 
         pub fn set_looped(&mut self, key: u64, l: bool) {
-            let _ = call("setLooped", &[JsValue::from_str(&key.to_string()), JsValue::from_bool(l)]);
+            let _ = call(
+                "setLooped",
+                &[JsValue::from_str(&key.to_string()), JsValue::from_bool(l)],
+            );
         }
 
         pub fn is_playing(&self, key: u64) -> bool {
@@ -322,7 +346,9 @@ pub mod audio {
 
         pub fn length(bytes: &[u8]) -> Option<f64> {
             let hash = hash_bytes(bytes);
-            if let Some(d) = call("durationForHash", &[JsValue::from_str(&hash)]).and_then(|v| v.as_f64()) {
+            if let Some(d) =
+                call("durationForHash", &[JsValue::from_str(&hash)]).and_then(|v| v.as_f64())
+            {
                 if d > 0.0 {
                     return Some(d);
                 }
@@ -337,8 +363,12 @@ pub mod audio {
         }
 
         pub fn poll_finished(&mut self) -> Vec<u64> {
-            let Some(val) = call("pollFinished", &[]) else { return Vec::new() };
-            let Ok(arr) = val.dyn_into::<js_sys::Array>() else { return Vec::new() };
+            let Some(val) = call("pollFinished", &[]) else {
+                return Vec::new();
+            };
+            let Ok(arr) = val.dyn_into::<js_sys::Array>() else {
+                return Vec::new();
+            };
             let mut out = Vec::with_capacity(arr.length() as usize);
             for i in 0..arr.length() {
                 if let Some(s) = arr.get(i).as_string() {
@@ -351,8 +381,12 @@ pub mod audio {
         }
 
         pub fn looped_since_poll(&mut self) -> Vec<(u64, u64)> {
-            let Some(val) = call("pollLooped", &[]) else { return Vec::new() };
-            let Ok(arr) = val.dyn_into::<js_sys::Array>() else { return Vec::new() };
+            let Some(val) = call("pollLooped", &[]) else {
+                return Vec::new();
+            };
+            let Ok(arr) = val.dyn_into::<js_sys::Array>() else {
+                return Vec::new();
+            };
             let mut out = Vec::with_capacity(arr.length() as usize);
             for i in 0..arr.length() {
                 if let Ok(pair) = arr.get(i).dyn_into::<js_sys::Array>() {
@@ -422,16 +456,28 @@ pub mod audio_scene {
         }
         let c = d.class_of(r)?;
         if c == "Terrain" {
-            return Some(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+            return Some(Xform {
+                pos: Vec3::ZERO,
+                rot: Mat3::IDENTITY,
+            });
         }
         if doc::is_a(&c, "Attachment") {
             let local = match d.prop(r, "CFrame") {
                 Some(Variant::CFrame(c)) => Xform::from_cframe(&c),
-                _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+                _ => Xform {
+                    pos: Vec3::ZERO,
+                    rot: Mat3::IDENTITY,
+                },
             };
             let parent = d.dom.get_by_ref(r)?.parent();
-            let p = world(d, parent, depth + 1).unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
-            Some(Xform { pos: p.pos + p.rot * local.pos, rot: p.rot * local.rot })
+            let p = world(d, parent, depth + 1).unwrap_or(Xform {
+                pos: Vec3::ZERO,
+                rot: Mat3::IDENTITY,
+            });
+            Some(Xform {
+                pos: p.pos + p.rot * local.pos,
+                rot: p.rot * local.rot,
+            })
         } else {
             xform_of(d, r)
         }
@@ -456,13 +502,20 @@ pub mod audio_scene {
         if id.trim().is_empty() {
             return None;
         }
-        let camera = d.workspace().and_then(|ws| match d.prop(ws, "CurrentCamera") {
-            Some(Variant::Ref(camera)) if camera.is_some() => xform_of(d, camera),
-            _ => d.find_child(ws, "Camera").and_then(|camera| xform_of(d, camera)),
-        });
+        let camera = d
+            .workspace()
+            .and_then(|ws| match d.prop(ws, "CurrentCamera") {
+                Some(Variant::Ref(camera)) if camera.is_some() => xform_of(d, camera),
+                _ => d
+                    .find_child(ws, "Camera")
+                    .and_then(|camera| xform_of(d, camera)),
+            });
         let (cam, right) = camera.map_or((Vec3::ZERO, Vec3::X), |c| (c.pos, c.rot.x_axis));
         let (groups, settings) = settings(d, r, cam, right, listener);
-        let region = if matches!(d.prop(r, "PlaybackRegionsEnabled"), Some(Variant::Bool(true))) {
+        let region = if matches!(
+            d.prop(r, "PlaybackRegionsEnabled"),
+            Some(Variant::Bool(true))
+        ) {
             match d.prop(r, "PlaybackRegion") {
                 Some(Variant::NumberRange(n)) => Some((n.min as f64, n.max as f64)),
                 _ => None,
@@ -476,7 +529,10 @@ pub mod audio_scene {
             volume: number(d, r, "Volume", 0.5),
             speed: number(d, r, "PlaybackSpeed", 1.0),
             position: number(d, r, "TimePosition", 0.0) as f64,
-            region: super::audio::Region { play: region, looped: None },
+            region: super::audio::Region {
+                play: region,
+                looped: None,
+            },
             groups,
             settings,
         })
@@ -524,17 +580,27 @@ pub mod audio_scene {
                     ..Settings::default()
                 },
             ));
-            group = d.dom.get_by_ref(group).map(|i| i.parent()).unwrap_or_else(Ref::none);
+            group = d
+                .dom
+                .get_by_ref(group)
+                .map(|i| i.parent())
+                .unwrap_or_else(Ref::none);
         }
         groups.reverse();
         let mut s = Settings::default();
-        let parent = d.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none);
+        let parent = d
+            .dom
+            .get_by_ref(r)
+            .map(|i| i.parent())
+            .unwrap_or_else(Ref::none);
         let c = d.class_of(parent).unwrap_or_default();
         if doc::is_a(&c, "Attachment") || doc::is_a(&c, "BasePart") {
             if let Some(at) = world(d, parent, 0) {
                 let delta = at.pos - cam;
                 let distance = delta.length();
-                let service = d.find_child(d.dom.root_ref(), "SoundService").unwrap_or_else(Ref::none);
+                let service = d
+                    .find_child(d.dom.root_ref(), "SoundService")
+                    .unwrap_or_else(Ref::none);
                 let scale = number(d, service, "RolloffScale", 1.0);
                 s.gain = rolloff(
                     scene::enum_u32(d.prop(r, "RollOffMode")).unwrap_or(0),
@@ -574,7 +640,9 @@ pub mod audio_scene {
         let Some((emitter_pos, host_part)) = emitter_pos_and_part(d, r) else {
             return 1.0;
         };
-        let service = d.find_child(d.dom.root_ref(), "SoundService").unwrap_or_else(Ref::none);
+        let service = d
+            .find_child(d.dom.root_ref(), "SoundService")
+            .unwrap_or_else(Ref::none);
         let doppler_scale = number(d, service, "DopplerScale", 1.0).max(0.0);
         if doppler_scale <= 1e-4 {
             return 1.0;

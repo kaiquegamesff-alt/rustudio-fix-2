@@ -65,14 +65,13 @@ fn build_r15_rig_document() -> (Document, Ref) {
     let ws = dom.insert(dom.root_ref(), InstanceBuilder::new("Workspace"));
     let _ss = dom.insert(dom.root_ref(), InstanceBuilder::new("ServerStorage"));
 
-    let rig_model = dom.insert(
-        ws,
-        InstanceBuilder::new("Model").with_name("R15Dummy"),
-    );
+    let rig_model = dom.insert(ws, InstanceBuilder::new("Model").with_name("R15Dummy"));
     dom.insert(
         rig_model,
-        InstanceBuilder::new("Humanoid")
-            .with_property("RigType", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1))),
+        InstanceBuilder::new("Humanoid").with_property(
+            "RigType",
+            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
+        ),
     );
 
     let mut insert_part = |name: &str, pos: Vec3, size: Vec3, anchored: bool| -> Ref {
@@ -85,31 +84,114 @@ fn build_r15_rig_document() -> (Document, Ref) {
             InstanceBuilder::new("Part")
                 .with_name(name)
                 .with_property("CFrame", xf.to_cframe())
-                .with_property("Size", rbx_dom_weak::types::Vector3::new(size.x, size.y, size.z))
+                .with_property(
+                    "Size",
+                    rbx_dom_weak::types::Vector3::new(size.x, size.y, size.z),
+                )
                 .with_property("Anchored", anchored),
         )
     };
 
-    let hrp = insert_part("HumanoidRootPart", Vec3::new(0.0, 3.0, 0.0), Vec3::new(2.0, 2.0, 1.0), true);
-    let lower_torso = insert_part("LowerTorso", Vec3::new(0.0, 2.5, 0.0), Vec3::new(2.0, 0.5, 1.0), false);
-    let upper_torso = insert_part("UpperTorso", Vec3::new(0.0, 3.5, 0.0), Vec3::new(2.0, 1.5, 1.0), false);
-    let head = insert_part("Head", Vec3::new(0.0, 4.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
+    let hrp = insert_part(
+        "HumanoidRootPart",
+        Vec3::new(0.0, 3.0, 0.0),
+        Vec3::new(2.0, 2.0, 1.0),
+        true,
+    );
+    let lower_torso = insert_part(
+        "LowerTorso",
+        Vec3::new(0.0, 2.5, 0.0),
+        Vec3::new(2.0, 0.5, 1.0),
+        false,
+    );
+    let upper_torso = insert_part(
+        "UpperTorso",
+        Vec3::new(0.0, 3.5, 0.0),
+        Vec3::new(2.0, 1.5, 1.0),
+        false,
+    );
+    let head = insert_part(
+        "Head",
+        Vec3::new(0.0, 4.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
 
-    let l_uarm = insert_part("LeftUpperArm", Vec3::new(-1.5, 3.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
-    let l_larm = insert_part("LeftLowerArm", Vec3::new(-1.5, 2.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
-    let l_hand = insert_part("LeftHand", Vec3::new(-1.5, 2.0, 0.0), Vec3::new(1.0, 0.5, 1.0), false);
+    let l_uarm = insert_part(
+        "LeftUpperArm",
+        Vec3::new(-1.5, 3.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
+    let l_larm = insert_part(
+        "LeftLowerArm",
+        Vec3::new(-1.5, 2.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
+    let l_hand = insert_part(
+        "LeftHand",
+        Vec3::new(-1.5, 2.0, 0.0),
+        Vec3::new(1.0, 0.5, 1.0),
+        false,
+    );
 
-    let r_uarm = insert_part("RightUpperArm", Vec3::new(1.5, 3.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
-    let r_larm = insert_part("RightLowerArm", Vec3::new(1.5, 2.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
-    let r_hand = insert_part("RightHand", Vec3::new(1.5, 2.0, 0.0), Vec3::new(1.0, 0.5, 1.0), false);
+    let r_uarm = insert_part(
+        "RightUpperArm",
+        Vec3::new(1.5, 3.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
+    let r_larm = insert_part(
+        "RightLowerArm",
+        Vec3::new(1.5, 2.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
+    let r_hand = insert_part(
+        "RightHand",
+        Vec3::new(1.5, 2.0, 0.0),
+        Vec3::new(1.0, 0.5, 1.0),
+        false,
+    );
 
-    let l_uleg = insert_part("LeftUpperLeg", Vec3::new(-0.5, 1.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
-    let l_lleg = insert_part("LeftLowerLeg", Vec3::new(-0.5, 0.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
-    let l_foot = insert_part("LeftFoot", Vec3::new(-0.5, 0.15, 0.0), Vec3::new(1.0, 0.3, 1.0), false);
+    let l_uleg = insert_part(
+        "LeftUpperLeg",
+        Vec3::new(-0.5, 1.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
+    let l_lleg = insert_part(
+        "LeftLowerLeg",
+        Vec3::new(-0.5, 0.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
+    let l_foot = insert_part(
+        "LeftFoot",
+        Vec3::new(-0.5, 0.15, 0.0),
+        Vec3::new(1.0, 0.3, 1.0),
+        false,
+    );
 
-    let r_uleg = insert_part("RightUpperLeg", Vec3::new(0.5, 1.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
-    let r_lleg = insert_part("RightLowerLeg", Vec3::new(0.5, 0.75, 0.0), Vec3::new(1.0, 1.0, 1.0), false);
-    let r_foot = insert_part("RightFoot", Vec3::new(0.5, 0.15, 0.0), Vec3::new(1.0, 0.3, 1.0), false);
+    let r_uleg = insert_part(
+        "RightUpperLeg",
+        Vec3::new(0.5, 1.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
+    let r_lleg = insert_part(
+        "RightLowerLeg",
+        Vec3::new(0.5, 0.75, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        false,
+    );
+    let r_foot = insert_part(
+        "RightFoot",
+        Vec3::new(0.5, 0.15, 0.0),
+        Vec3::new(1.0, 0.3, 1.0),
+        false,
+    );
 
     // Set PrimaryPart on rig_model
     dom.get_by_ref_mut(rig_model)
@@ -118,46 +200,152 @@ fn build_r15_rig_document() -> (Document, Ref) {
         .insert("PrimaryPart".into(), Variant::Ref(hrp));
 
     // Helper to connect Part0 -> Part1 with Motor6D whose C0/C1 match their rest positions.
-    let mut connect = |name: &str, p0: Ref, p1: Ref, p0_pos: Vec3, p1_pos: Vec3, joint_pos: Vec3| {
-        let c0 = Xform {
-            pos: joint_pos - p0_pos,
-            rot: Mat3::IDENTITY,
+    let mut connect =
+        |name: &str, p0: Ref, p1: Ref, p0_pos: Vec3, p1_pos: Vec3, joint_pos: Vec3| {
+            let c0 = Xform {
+                pos: joint_pos - p0_pos,
+                rot: Mat3::IDENTITY,
+            };
+            let c1 = Xform {
+                pos: joint_pos - p1_pos,
+                rot: Mat3::IDENTITY,
+            };
+            dom.insert(
+                p1,
+                InstanceBuilder::new("Motor6D")
+                    .with_name(name)
+                    .with_property("Part0", Variant::Ref(p0))
+                    .with_property("Part1", Variant::Ref(p1))
+                    .with_property("C0", c0.to_cframe())
+                    .with_property("C1", c1.to_cframe())
+                    .with_property("Transform", ID_XF.to_cframe()),
+            );
         };
-        let c1 = Xform {
-            pos: joint_pos - p1_pos,
-            rot: Mat3::IDENTITY,
-        };
-        dom.insert(
-            p1,
-            InstanceBuilder::new("Motor6D")
-                .with_name(name)
-                .with_property("Part0", Variant::Ref(p0))
-                .with_property("Part1", Variant::Ref(p1))
-                .with_property("C0", c0.to_cframe())
-                .with_property("C1", c1.to_cframe())
-                .with_property("Transform", ID_XF.to_cframe()),
-        );
-    };
 
-    connect("Root", hrp, lower_torso, Vec3::new(0.0, 3.0, 0.0), Vec3::new(0.0, 2.5, 0.0), Vec3::new(0.0, 2.5, 0.0));
-    connect("Waist", lower_torso, upper_torso, Vec3::new(0.0, 2.5, 0.0), Vec3::new(0.0, 3.5, 0.0), Vec3::new(0.0, 2.75, 0.0));
-    connect("Neck", upper_torso, head, Vec3::new(0.0, 3.5, 0.0), Vec3::new(0.0, 4.75, 0.0), Vec3::new(0.0, 4.25, 0.0));
+    connect(
+        "Root",
+        hrp,
+        lower_torso,
+        Vec3::new(0.0, 3.0, 0.0),
+        Vec3::new(0.0, 2.5, 0.0),
+        Vec3::new(0.0, 2.5, 0.0),
+    );
+    connect(
+        "Waist",
+        lower_torso,
+        upper_torso,
+        Vec3::new(0.0, 2.5, 0.0),
+        Vec3::new(0.0, 3.5, 0.0),
+        Vec3::new(0.0, 2.75, 0.0),
+    );
+    connect(
+        "Neck",
+        upper_torso,
+        head,
+        Vec3::new(0.0, 3.5, 0.0),
+        Vec3::new(0.0, 4.75, 0.0),
+        Vec3::new(0.0, 4.25, 0.0),
+    );
 
-    connect("LeftShoulder", upper_torso, l_uarm, Vec3::new(0.0, 3.5, 0.0), Vec3::new(-1.5, 3.75, 0.0), Vec3::new(-1.0, 4.0, 0.0));
-    connect("LeftElbow", l_uarm, l_larm, Vec3::new(-1.5, 3.75, 0.0), Vec3::new(-1.5, 2.75, 0.0), Vec3::new(-1.5, 3.25, 0.0));
-    connect("LeftWrist", l_larm, l_hand, Vec3::new(-1.5, 2.75, 0.0), Vec3::new(-1.5, 2.0, 0.0), Vec3::new(-1.5, 2.25, 0.0));
+    connect(
+        "LeftShoulder",
+        upper_torso,
+        l_uarm,
+        Vec3::new(0.0, 3.5, 0.0),
+        Vec3::new(-1.5, 3.75, 0.0),
+        Vec3::new(-1.0, 4.0, 0.0),
+    );
+    connect(
+        "LeftElbow",
+        l_uarm,
+        l_larm,
+        Vec3::new(-1.5, 3.75, 0.0),
+        Vec3::new(-1.5, 2.75, 0.0),
+        Vec3::new(-1.5, 3.25, 0.0),
+    );
+    connect(
+        "LeftWrist",
+        l_larm,
+        l_hand,
+        Vec3::new(-1.5, 2.75, 0.0),
+        Vec3::new(-1.5, 2.0, 0.0),
+        Vec3::new(-1.5, 2.25, 0.0),
+    );
 
-    connect("RightShoulder", upper_torso, r_uarm, Vec3::new(0.0, 3.5, 0.0), Vec3::new(1.5, 3.75, 0.0), Vec3::new(1.0, 4.0, 0.0));
-    connect("RightElbow", r_uarm, r_larm, Vec3::new(1.5, 3.75, 0.0), Vec3::new(1.5, 2.75, 0.0), Vec3::new(1.5, 3.25, 0.0));
-    connect("RightWrist", r_larm, r_hand, Vec3::new(1.5, 2.75, 0.0), Vec3::new(1.5, 2.0, 0.0), Vec3::new(1.5, 2.25, 0.0));
+    connect(
+        "RightShoulder",
+        upper_torso,
+        r_uarm,
+        Vec3::new(0.0, 3.5, 0.0),
+        Vec3::new(1.5, 3.75, 0.0),
+        Vec3::new(1.0, 4.0, 0.0),
+    );
+    connect(
+        "RightElbow",
+        r_uarm,
+        r_larm,
+        Vec3::new(1.5, 3.75, 0.0),
+        Vec3::new(1.5, 2.75, 0.0),
+        Vec3::new(1.5, 3.25, 0.0),
+    );
+    connect(
+        "RightWrist",
+        r_larm,
+        r_hand,
+        Vec3::new(1.5, 2.75, 0.0),
+        Vec3::new(1.5, 2.0, 0.0),
+        Vec3::new(1.5, 2.25, 0.0),
+    );
 
-    connect("LeftHip", lower_torso, l_uleg, Vec3::new(0.0, 2.5, 0.0), Vec3::new(-0.5, 1.75, 0.0), Vec3::new(-0.5, 2.25, 0.0));
-    connect("LeftKnee", l_uleg, l_lleg, Vec3::new(-0.5, 1.75, 0.0), Vec3::new(-0.5, 0.75, 0.0), Vec3::new(-0.5, 1.25, 0.0));
-    connect("LeftAnkle", l_lleg, l_foot, Vec3::new(-0.5, 0.75, 0.0), Vec3::new(-0.5, 0.15, 0.0), Vec3::new(-0.5, 0.3, 0.0));
+    connect(
+        "LeftHip",
+        lower_torso,
+        l_uleg,
+        Vec3::new(0.0, 2.5, 0.0),
+        Vec3::new(-0.5, 1.75, 0.0),
+        Vec3::new(-0.5, 2.25, 0.0),
+    );
+    connect(
+        "LeftKnee",
+        l_uleg,
+        l_lleg,
+        Vec3::new(-0.5, 1.75, 0.0),
+        Vec3::new(-0.5, 0.75, 0.0),
+        Vec3::new(-0.5, 1.25, 0.0),
+    );
+    connect(
+        "LeftAnkle",
+        l_lleg,
+        l_foot,
+        Vec3::new(-0.5, 0.75, 0.0),
+        Vec3::new(-0.5, 0.15, 0.0),
+        Vec3::new(-0.5, 0.3, 0.0),
+    );
 
-    connect("RightHip", lower_torso, r_uleg, Vec3::new(0.0, 2.5, 0.0), Vec3::new(0.5, 1.75, 0.0), Vec3::new(0.5, 2.25, 0.0));
-    connect("RightKnee", r_uleg, r_lleg, Vec3::new(0.5, 1.75, 0.0), Vec3::new(0.5, 0.75, 0.0), Vec3::new(0.5, 1.25, 0.0));
-    connect("RightAnkle", r_lleg, r_foot, Vec3::new(0.5, 0.75, 0.0), Vec3::new(0.5, 0.15, 0.0), Vec3::new(0.5, 0.3, 0.0));
+    connect(
+        "RightHip",
+        lower_torso,
+        r_uleg,
+        Vec3::new(0.0, 2.5, 0.0),
+        Vec3::new(0.5, 1.75, 0.0),
+        Vec3::new(0.5, 2.25, 0.0),
+    );
+    connect(
+        "RightKnee",
+        r_uleg,
+        r_lleg,
+        Vec3::new(0.5, 1.75, 0.0),
+        Vec3::new(0.5, 0.75, 0.0),
+        Vec3::new(0.5, 1.25, 0.0),
+    );
+    connect(
+        "RightAnkle",
+        r_lleg,
+        r_foot,
+        Vec3::new(0.5, 0.75, 0.0),
+        Vec3::new(0.5, 0.15, 0.0),
+        Vec3::new(0.5, 0.3, 0.0),
+    );
 
     let doc = Document::from_play_dom(dom, "r15_test".to_string());
     (doc, rig_model)
@@ -246,8 +434,10 @@ fn make_populated_state() -> (Document, Ref, EditorState) {
 
     // Add animation events
     if let Some(anim) = state.animation_data.as_mut() {
-        anim.events.add_event(1200, "Footstep".to_string(), "Left".to_string());
-        anim.events.add_event(3600, "Footstep".to_string(), "Right".to_string());
+        anim.events
+            .add_event(1200, "Footstep".to_string(), "Left".to_string());
+        anim.events
+            .add_event(3600, "Footstep".to_string(), "Right".to_string());
         anim.events.named_keyframes.insert(2400, "Apex".to_string());
     }
     state.settings.show_events = true;
@@ -267,7 +457,8 @@ fn headless_ui_renders_start_screen_and_inactive_cover() {
     let mut state = EditorState::default();
 
     // StartScreen (empty, no rig)
-    let (_, shapes_empty) = run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
+    let (_, shapes_empty) =
+        run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
     assert!(shapes_empty > 0, "empty StartScreen should paint shapes");
 
     // StartScreen (with rig attached, no animation_data)
@@ -278,7 +469,8 @@ fn headless_ui_renders_start_screen_and_inactive_cover() {
     assert!(shapes_rig > 0, "rig StartScreen should paint shapes");
 
     // InactiveCover (while playing game)
-    let (_, shapes_cover) = run_panel_frame(&ctx, default_raw_input(), &mut state, true, 1.0 / 60.0);
+    let (_, shapes_cover) =
+        run_panel_frame(&ctx, default_raw_input(), &mut state, true, 1.0 / 60.0);
     assert!(shapes_cover > 0, "InactiveCover should paint shapes");
 }
 
@@ -292,7 +484,10 @@ fn headless_ui_renders_dopesheet_with_tracks_events_and_scale_controls() {
     selection::select_keyframes_at_tick(&mut state, 2400, true);
 
     let (_, shapes) = run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
-    assert!(shapes > 0, "DopeSheet with tracks, events & scale controls should render");
+    assert!(
+        shapes > 0,
+        "DopeSheet with tracks, events & scale controls should render"
+    );
 }
 
 #[test]
@@ -346,7 +541,10 @@ fn headless_ui_renders_curve_editor_cubic_linear_constant_quaternion_and_tangent
     );
 
     let (_, shapes) = run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
-    assert!(shapes > 0, "CurveEditor with mixed curves & tangents should render");
+    assert!(
+        shapes > 0,
+        "CurveEditor with mixed curves & tangents should render"
+    );
 }
 
 #[test]
@@ -505,13 +703,19 @@ fn headless_ui_renders_all_floating_windows_dialogs_menus_and_toasts() {
 
     // 5. AnimationClipMenu (open + verify click outside closes it!)
     state.menus.show_clip_menu = true;
-    let (_, shapes_menu) = run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
+    let (_, shapes_menu) =
+        run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
     assert!(shapes_menu > 0);
-    assert!(state.menus.show_clip_menu, "AnimationClipMenu should stay open on idle frame");
+    assert!(
+        state.menus.show_clip_menu,
+        "AnimationClipMenu should stay open on idle frame"
+    );
 
     // Simulate clicking far outside the clip menu (press + release at bottom-right of panel)
     let mut click_down = default_raw_input();
-    click_down.events.push(Event::PointerMoved(Pos2::new(1100.0, 350.0)));
+    click_down
+        .events
+        .push(Event::PointerMoved(Pos2::new(1100.0, 350.0)));
     click_down.events.push(Event::PointerButton {
         pos: Pos2::new(1100.0, 350.0),
         button: PointerButton::Primary,
@@ -521,7 +725,9 @@ fn headless_ui_renders_all_floating_windows_dialogs_menus_and_toasts() {
     let _ = run_panel_frame(&ctx, click_down, &mut state, false, 1.0 / 60.0);
 
     let mut click_up = default_raw_input();
-    click_up.events.push(Event::PointerMoved(Pos2::new(1100.0, 350.0)));
+    click_up
+        .events
+        .push(Event::PointerMoved(Pos2::new(1100.0, 350.0)));
     click_up.events.push(Event::PointerButton {
         pos: Pos2::new(1100.0, 350.0),
         button: PointerButton::Primary,
@@ -546,7 +752,8 @@ fn headless_ui_renders_all_floating_windows_dialogs_menus_and_toasts() {
 
     // 7. Toasts (NoticeToast & ActionToast)
     state.toast.show_notice("Saved \"TestClip\"", 0.0);
-    let (_, shapes_notice) = run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
+    let (_, shapes_notice) =
+        run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
     assert!(shapes_notice > 0);
 
     state.toast.active = Some(ToastKind::Action {
@@ -555,7 +762,8 @@ fn headless_ui_renders_all_floating_windows_dialogs_menus_and_toasts() {
         secondary_label: "Ignore".to_string(),
         action_id: "migrate".to_string(),
     });
-    let (_, shapes_action) = run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
+    let (_, shapes_action) =
+        run_panel_frame(&ctx, default_raw_input(), &mut state, false, 1.0 / 60.0);
     assert!(shapes_action > 0);
 }
 
@@ -571,23 +779,59 @@ fn keyboard_shortcuts_play_undo_redo_tool_and_space_toggle() {
 
     // Space: Pause -> Play -> Pause
     assert_eq!(state.playback.play_state, PlayState::Pause);
-    let _ = run_panel_frame(&ctx, key_input(Key::Space, Modifiers::NONE), &mut state, false, 1.0 / 60.0);
+    let _ = run_panel_frame(
+        &ctx,
+        key_input(Key::Space, Modifiers::NONE),
+        &mut state,
+        false,
+        1.0 / 60.0,
+    );
     assert_eq!(state.playback.play_state, PlayState::Play);
-    let _ = run_panel_frame(&ctx, key_input(Key::Space, Modifiers::NONE), &mut state, false, 1.0 / 60.0);
+    let _ = run_panel_frame(
+        &ctx,
+        key_input(Key::Space, Modifiers::NONE),
+        &mut state,
+        false,
+        1.0 / 60.0,
+    );
     assert_eq!(state.playback.play_state, PlayState::Pause);
 
     // R: Rotate -> Move -> Rotate
     assert_eq!(state.viewport_dragger.tool, ToolMode::Rotate);
-    let _ = run_panel_frame(&ctx, key_input(Key::R, Modifiers::NONE), &mut state, false, 1.0 / 60.0);
+    let _ = run_panel_frame(
+        &ctx,
+        key_input(Key::R, Modifiers::NONE),
+        &mut state,
+        false,
+        1.0 / 60.0,
+    );
     assert_eq!(state.viewport_dragger.tool, ToolMode::Move);
-    let _ = run_panel_frame(&ctx, key_input(Key::R, Modifiers::NONE), &mut state, false, 1.0 / 60.0);
+    let _ = run_panel_frame(
+        &ctx,
+        key_input(Key::R, Modifiers::NONE),
+        &mut state,
+        false,
+        1.0 / 60.0,
+    );
     assert_eq!(state.viewport_dragger.tool, ToolMode::Rotate);
 
     // Ctrl+L: Local -> World -> Local
     assert!(!state.viewport_dragger.world_space);
-    let _ = run_panel_frame(&ctx, key_input(Key::L, Modifiers::CTRL), &mut state, false, 1.0 / 60.0);
+    let _ = run_panel_frame(
+        &ctx,
+        key_input(Key::L, Modifiers::CTRL),
+        &mut state,
+        false,
+        1.0 / 60.0,
+    );
     assert!(state.viewport_dragger.world_space);
-    let _ = run_panel_frame(&ctx, key_input(Key::L, Modifiers::CTRL), &mut state, false, 1.0 / 60.0);
+    let _ = run_panel_frame(
+        &ctx,
+        key_input(Key::L, Modifiers::CTRL),
+        &mut state,
+        false,
+        1.0 / 60.0,
+    );
     assert!(!state.viewport_dragger.world_space);
 
     // Ctrl+Z / Ctrl+Y: Undo & Redo
@@ -601,15 +845,36 @@ fn keyboard_shortcuts_play_undo_redo_tool_and_space_toggle() {
         KeyframeValue::CFrame(ID_XF),
         true,
     );
-    assert_eq!(state.animation_data.as_ref().unwrap().metadata.end_tick, 7200);
+    assert_eq!(
+        state.animation_data.as_ref().unwrap().metadata.end_tick,
+        7200
+    );
 
-    let (res_undo, _) = run_panel_frame(&ctx, key_input(Key::Z, Modifiers::CTRL), &mut state, false, 1.0 / 60.0);
+    let (res_undo, _) = run_panel_frame(
+        &ctx,
+        key_input(Key::Z, Modifiers::CTRL),
+        &mut state,
+        false,
+        1.0 / 60.0,
+    );
     assert!(res_undo.needs_rig_step);
-    assert_eq!(state.animation_data.as_ref().unwrap().metadata.end_tick, before_end);
+    assert_eq!(
+        state.animation_data.as_ref().unwrap().metadata.end_tick,
+        before_end
+    );
 
-    let (res_redo, _) = run_panel_frame(&ctx, key_input(Key::Y, Modifiers::CTRL), &mut state, false, 1.0 / 60.0);
+    let (res_redo, _) = run_panel_frame(
+        &ctx,
+        key_input(Key::Y, Modifiers::CTRL),
+        &mut state,
+        false,
+        1.0 / 60.0,
+    );
     assert!(res_redo.needs_rig_step);
-    assert_eq!(state.animation_data.as_ref().unwrap().metadata.end_tick, 7200);
+    assert_eq!(
+        state.animation_data.as_ref().unwrap().metadata.end_tick,
+        7200
+    );
 }
 
 #[test]
@@ -636,7 +901,11 @@ fn viewport_dragger_picks_rig_before_active_and_selects_joint_with_gizmo() {
         .children()
         .iter()
         .copied()
-        .find(|&c| doc.dom.get_by_ref(c).is_some_and(|i| i.name == "UpperTorso"))
+        .find(|&c| {
+            doc.dom
+                .get_by_ref(c)
+                .is_some_and(|i| i.name == "UpperTorso")
+        })
         .unwrap();
     let upper_torso_pos = doc::xform_of(&doc, upper_torso_ref).unwrap().pos;
     let click_px = cam.project(rect, upper_torso_pos).unwrap();
@@ -723,7 +992,10 @@ fn viewport_dragger_picks_rig_before_active_and_selects_joint_with_gizmo() {
     out_arm.textures_delta.clear();
 
     assert!(arm_action.consumed_pointer);
-    assert_eq!(state.selected_tracks, vec![vec!["RightUpperArm".to_string()]]);
+    assert_eq!(
+        state.selected_tracks,
+        vec![vec!["RightUpperArm".to_string()]]
+    );
     assert!(
         arm_shapes > 0,
         "Gizmo handles should render immediately on the click frame"
@@ -757,7 +1029,10 @@ fn r15_rig_full_lifecycle_pose_fk_save_reset_reload() {
         .iter()
         .filter(|i| i.severity == ValidationSeverity::Error)
         .collect();
-    assert!(errors.is_empty(), "Expected 0 rig validation errors, got: {errors:?}");
+    assert!(
+        errors.is_empty(),
+        "Expected 0 rig validation errors, got: {errors:?}"
+    );
 
     // 2. build_rig_cache
     let cache = rig::build_rig_cache(&doc, rig_model);
@@ -836,7 +1111,11 @@ fn r15_rig_full_lifecycle_pose_fk_save_reset_reload() {
         .children()
         .iter()
         .copied()
-        .find(|&c| doc.dom.get_by_ref(c).is_some_and(|i| i.name == ANIMSAVES_NAME))
+        .find(|&c| {
+            doc.dom
+                .get_by_ref(c)
+                .is_some_and(|i| i.name == ANIMSAVES_NAME)
+        })
         .expect("rig.AnimSaves ObjectValue must exist");
     assert_eq!(doc.class_of(anim_saves_ov).as_deref(), Some("ObjectValue"));
     let server_entry = match doc.prop(anim_saves_ov, "Value") {
@@ -850,13 +1129,9 @@ fn r15_rig_full_lifecycle_pose_fk_save_reset_reload() {
     );
 
     // Also verify autosave works with AUTOMATIC_SAVE_NAME
-    let _auto_ref = rig::save_clip_to_anim_saves(
-        &mut doc,
-        &mut state.rig_cache,
-        &data,
-        AUTOMATIC_SAVE_NAME,
-    )
-    .expect("autosave should succeed");
+    let _auto_ref =
+        rig::save_clip_to_anim_saves(&mut doc, &mut state.rig_cache, &data, AUTOMATIC_SAVE_NAME)
+            .expect("autosave should succeed");
     assert!(state
         .rig_cache
         .anim_saves
@@ -1034,12 +1309,25 @@ fn curve_editor_promote_convert_tangent_split_serialize_reduce_undo_roundtrip() 
     history::add_waypoint(&mut state);
     state.animation_data = Some(reduced.clone());
     selection::rebuild_track_list(&mut state);
-    assert!(state.animation_data.as_ref().unwrap().get_summary_ticks().len() <= 5);
+    assert!(
+        state
+            .animation_data
+            .as_ref()
+            .unwrap()
+            .get_summary_ticks()
+            .len()
+            <= 5
+    );
 
     // Undo restores exact original animation
     assert!(history::undo(&mut state));
     assert_eq!(
-        state.animation_data.as_ref().unwrap().get_summary_ticks().len(),
+        state
+            .animation_data
+            .as_ref()
+            .unwrap()
+            .get_summary_ticks()
+            .len(),
         before_ticks
     );
     assert_eq!(
@@ -1056,7 +1344,15 @@ fn curve_editor_promote_convert_tangent_split_serialize_reduce_undo_roundtrip() 
 
     // Redo reapplies reduced animation
     assert!(history::redo(&mut state));
-    assert!(state.animation_data.as_ref().unwrap().get_summary_ticks().len() <= 5);
+    assert!(
+        state
+            .animation_data
+            .as_ref()
+            .unwrap()
+            .get_summary_ticks()
+            .len()
+            <= 5
+    );
 }
 
 #[test]
@@ -1067,7 +1363,10 @@ fn narrow_panel_widths_do_not_panic_in_dopesheet_or_curves() {
         for mode in [EditorMode::DopeSheet, EditorMode::Curves] {
             state.editor_mode = mode;
             let raw = RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::new(1500.0, 0.0), Vec2::new(width, 260.0))),
+                screen_rect: Some(Rect::from_min_size(
+                    Pos2::new(1500.0, 0.0),
+                    Vec2::new(width, 260.0),
+                )),
                 ..Default::default()
             };
             let _ = run_panel_frame(&ctx, raw, &mut state, false, 1.0 / 60.0);
@@ -1102,7 +1401,10 @@ fn ik_and_facs_windows_do_not_grow_vertically_across_frames() {
     }
 
     assert!(ik_heights.len() >= 10, "IK window rect should be tracked");
-    assert!(facs_heights.len() >= 10, "Face Controls window rect should be tracked");
+    assert!(
+        facs_heights.len() >= 10,
+        "Face Controls window rect should be tracked"
+    );
     let ik_settled = ik_heights[3];
     let ik_final = *ik_heights.last().unwrap();
     assert!(
@@ -1129,8 +1431,8 @@ fn studio_parity_generate_and_eval() {
     };
     use glam::Quat;
 
-    let out_dir = std::env::var("ANIM_PARITY_OUT_DIR")
-        .expect("set ANIM_PARITY_OUT_DIR to output directory");
+    let out_dir =
+        std::env::var("ANIM_PARITY_OUT_DIR").expect("set ANIM_PARITY_OUT_DIR to output directory");
     let out_path = PathBuf::from(&out_dir);
     std::fs::create_dir_all(&out_path).unwrap();
 
@@ -1146,7 +1448,10 @@ fn studio_parity_generate_and_eval() {
         .copied()
         .find(|&c| doc.class_of(c).as_deref() == Some("Humanoid"))
         .expect("Humanoid not found");
-    doc.insert(hum_ref, InstanceBuilder::new("Animator").with_name("Animator"));
+    doc.insert(
+        hum_ref,
+        InstanceBuilder::new("Animator").with_name("Animator"),
+    );
 
     let ss_ref = doc
         .dom
@@ -1301,7 +1606,8 @@ fn studio_parity_generate_and_eval() {
         }
     }
     kf_data.set_end_tick();
-    let _kf_seq_ref = serialization::to_keyframe_sequence(&mut doc, ss_ref, &kf_data, Some(&rig_cache));
+    let _kf_seq_ref =
+        serialization::to_keyframe_sequence(&mut doc, ss_ref, &kf_data, Some(&rig_cache));
 
     // ------------------------------------------------------------------------
     // 2. CurveAnimation covering Vector3Curve, EulerRotationCurve (XYZ/YXZ/ZYX),
@@ -1313,67 +1619,73 @@ fn studio_parity_generate_and_eval() {
     curve_data.metadata.frame_rate = 30;
     curve_data.metadata.is_channel_animation = true;
 
-    let make_scalar_track = |tt: TrackType,
-                             keys: &[(Tick, f32, KeyInterpolationMode, Option<f32>, Option<f32>)]|
-     -> Track {
-        let mut t = Track::new_curve(tt);
-        for &(tick, v, mode, ls, rs) in keys {
-            let kv = if tt == TrackType::Angle {
-                KeyframeValue::Angle(v)
-            } else {
-                KeyframeValue::Number(v)
-            };
-            t.add_keyframe(
-                tick,
-                Keyframe {
-                    value: kv,
-                    easing_style: None,
-                    easing_direction: None,
-                    interpolation_mode: Some(mode),
-                    left_slope: ls,
-                    right_slope: rs,
-                },
-            );
-        }
-        t
-    };
-
-    let make_vec3_track = |tt: TrackType,
-                           order: Option<RotationOrder>,
-                           x_keys: &[(Tick, f32, KeyInterpolationMode, Option<f32>, Option<f32>)],
-                           y_keys: &[(Tick, f32, KeyInterpolationMode, Option<f32>, Option<f32>)],
-                           z_keys: &[(Tick, f32, KeyInterpolationMode, Option<f32>, Option<f32>)]|
-     -> Track {
-        let sub_tt = if tt == TrackType::EulerAngles {
-            TrackType::Angle
-        } else {
-            TrackType::Number
+    let make_scalar_track =
+        |tt: TrackType,
+         keys: &[(Tick, f32, KeyInterpolationMode, Option<f32>, Option<f32>)]|
+         -> Track {
+            let mut t = Track::new_curve(tt);
+            for &(tick, v, mode, ls, rs) in keys {
+                let kv = if tt == TrackType::Angle {
+                    KeyframeValue::Angle(v)
+                } else {
+                    KeyframeValue::Number(v)
+                };
+                t.add_keyframe(
+                    tick,
+                    Keyframe {
+                        value: kv,
+                        easing_style: None,
+                        easing_direction: None,
+                        interpolation_mode: Some(mode),
+                        left_slope: ls,
+                        right_slope: rs,
+                    },
+                );
+            }
+            t
         };
-        let mut tr = Track::new_curve(tt);
-        tr.euler_angles_order = order;
-        tr.components.insert(PROP_X.to_string(), make_scalar_track(sub_tt, x_keys));
-        tr.components.insert(PROP_Y.to_string(), make_scalar_track(sub_tt, y_keys));
-        tr.components.insert(PROP_Z.to_string(), make_scalar_track(sub_tt, z_keys));
-        tr
-    };
 
-    let make_quat_track = |keys: &[(Tick, Quat, KeyInterpolationMode, Option<f32>, Option<f32>)]| -> Track {
-        let mut tr = Track::new_curve(TrackType::Quaternion);
-        for &(tick, q, mode, ls, rs) in keys {
-            tr.add_keyframe(
-                tick,
-                Keyframe {
-                    value: KeyframeValue::Quaternion(q.normalize()),
-                    easing_style: None,
-                    easing_direction: None,
-                    interpolation_mode: Some(mode),
-                    left_slope: ls,
-                    right_slope: rs,
-                },
-            );
-        }
-        tr
-    };
+    let make_vec3_track =
+        |tt: TrackType,
+         order: Option<RotationOrder>,
+         x_keys: &[(Tick, f32, KeyInterpolationMode, Option<f32>, Option<f32>)],
+         y_keys: &[(Tick, f32, KeyInterpolationMode, Option<f32>, Option<f32>)],
+         z_keys: &[(Tick, f32, KeyInterpolationMode, Option<f32>, Option<f32>)]|
+         -> Track {
+            let sub_tt = if tt == TrackType::EulerAngles {
+                TrackType::Angle
+            } else {
+                TrackType::Number
+            };
+            let mut tr = Track::new_curve(tt);
+            tr.euler_angles_order = order;
+            tr.components
+                .insert(PROP_X.to_string(), make_scalar_track(sub_tt, x_keys));
+            tr.components
+                .insert(PROP_Y.to_string(), make_scalar_track(sub_tt, y_keys));
+            tr.components
+                .insert(PROP_Z.to_string(), make_scalar_track(sub_tt, z_keys));
+            tr
+        };
+
+    let make_quat_track =
+        |keys: &[(Tick, Quat, KeyInterpolationMode, Option<f32>, Option<f32>)]| -> Track {
+            let mut tr = Track::new_curve(TrackType::Quaternion);
+            for &(tick, q, mode, ls, rs) in keys {
+                tr.add_keyframe(
+                    tick,
+                    Keyframe {
+                        value: KeyframeValue::Quaternion(q.normalize()),
+                        easing_style: None,
+                        easing_direction: None,
+                        interpolation_mode: Some(mode),
+                        left_slope: ls,
+                        right_slope: rs,
+                    },
+                );
+            }
+            tr
+        };
 
     let cub = KeyInterpolationMode::Cubic;
     let lin = KeyInterpolationMode::Linear;
@@ -1573,19 +1885,35 @@ fn studio_parity_generate_and_eval() {
         // RightUpperArm: RotationCurve (Quaternion Cubic Hermite slerp: auto + explicit tangents)
         {
             let q0 = Quat::IDENTITY;
-            let q1 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.8, 0.3, -0.5)));
-            let q2 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(-0.4, 0.7, 0.5)));
-            let q3 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.6, -0.4, -0.8)));
-            let q4 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(-0.2, 0.25, 0.2)));
+            let q1 =
+                Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.8, 0.3, -0.5)));
+            let q2 =
+                Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(-0.4, 0.7, 0.5)));
+            let q3 =
+                Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.6, -0.4, -0.8)));
+            let q4 =
+                Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(-0.2, 0.25, 0.2)));
             let mut cf = Track::new_curve(TrackType::CFrame);
             cf.components.insert(
                 PROP_POSITION.to_string(),
                 make_vec3_track(
                     TrackType::Position,
                     None,
-                    &[(0, 0.0, lin, None, None), (2400, 0.2, lin, None, None), (4800, 0.0, lin, None, None)],
-                    &[(0, 0.0, lin, None, None), (2400, 0.15, lin, None, None), (4800, -0.1, lin, None, None)],
-                    &[(0, 0.0, lin, None, None), (2400, -0.1, lin, None, None), (4800, 0.1, lin, None, None)],
+                    &[
+                        (0, 0.0, lin, None, None),
+                        (2400, 0.2, lin, None, None),
+                        (4800, 0.0, lin, None, None),
+                    ],
+                    &[
+                        (0, 0.0, lin, None, None),
+                        (2400, 0.15, lin, None, None),
+                        (4800, -0.1, lin, None, None),
+                    ],
+                    &[
+                        (0, 0.0, lin, None, None),
+                        (2400, -0.1, lin, None, None),
+                        (4800, 0.1, lin, None, None),
+                    ],
                 ),
             );
             cf.components.insert(
@@ -1604,19 +1932,39 @@ fn studio_parity_generate_and_eval() {
         // RightLowerArm: RotationCurve (Quaternion Linear slerp)
         {
             let q0 = Quat::IDENTITY;
-            let q1 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.95, -0.25, 0.35)));
-            let q2 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.20, 0.60, -0.55)));
-            let q3 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(1.10, -0.30, 0.25)));
-            let q4 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.30, 0.15, -0.10)));
+            let q1 = Quat::from_mat3(
+                &RotationOrder::XYZ.from_euler_angles(Vec3::new(0.95, -0.25, 0.35)),
+            );
+            let q2 = Quat::from_mat3(
+                &RotationOrder::XYZ.from_euler_angles(Vec3::new(0.20, 0.60, -0.55)),
+            );
+            let q3 = Quat::from_mat3(
+                &RotationOrder::XYZ.from_euler_angles(Vec3::new(1.10, -0.30, 0.25)),
+            );
+            let q4 = Quat::from_mat3(
+                &RotationOrder::XYZ.from_euler_angles(Vec3::new(0.30, 0.15, -0.10)),
+            );
             let mut cf = Track::new_curve(TrackType::CFrame);
             cf.components.insert(
                 PROP_POSITION.to_string(),
                 make_vec3_track(
                     TrackType::Position,
                     None,
-                    &[(0, 0.0, con, None, None), (2400, 0.15, con, None, None), (4800, 0.0, con, None, None)],
-                    &[(0, 0.0, con, None, None), (2400, -0.1, con, None, None), (4800, 0.05, con, None, None)],
-                    &[(0, 0.0, con, None, None), (2400, 0.1, con, None, None), (4800, 0.0, con, None, None)],
+                    &[
+                        (0, 0.0, con, None, None),
+                        (2400, 0.15, con, None, None),
+                        (4800, 0.0, con, None, None),
+                    ],
+                    &[
+                        (0, 0.0, con, None, None),
+                        (2400, -0.1, con, None, None),
+                        (4800, 0.05, con, None, None),
+                    ],
+                    &[
+                        (0, 0.0, con, None, None),
+                        (2400, 0.1, con, None, None),
+                        (4800, 0.0, con, None, None),
+                    ],
                 ),
             );
             cf.components.insert(
@@ -1635,19 +1983,42 @@ fn studio_parity_generate_and_eval() {
         // LeftUpperLeg: RotationCurve (Quaternion mixed Constant, Linear, Cubic)
         {
             let q0 = Quat::IDENTITY;
-            let q1 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(-0.70, 0.30, -0.40)));
-            let q2 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.60, -0.45, 0.35)));
-            let q3 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(-0.50, 0.25, 0.20)));
-            let q4 = Quat::from_mat3(&RotationOrder::XYZ.from_euler_angles(Vec3::new(0.15, -0.15, -0.10)));
+            let q1 = Quat::from_mat3(
+                &RotationOrder::XYZ.from_euler_angles(Vec3::new(-0.70, 0.30, -0.40)),
+            );
+            let q2 = Quat::from_mat3(
+                &RotationOrder::XYZ.from_euler_angles(Vec3::new(0.60, -0.45, 0.35)),
+            );
+            let q3 = Quat::from_mat3(
+                &RotationOrder::XYZ.from_euler_angles(Vec3::new(-0.50, 0.25, 0.20)),
+            );
+            let q4 = Quat::from_mat3(
+                &RotationOrder::XYZ.from_euler_angles(Vec3::new(0.15, -0.15, -0.10)),
+            );
             let mut cf = Track::new_curve(TrackType::CFrame);
             cf.components.insert(
                 PROP_POSITION.to_string(),
                 make_vec3_track(
                     TrackType::Position,
                     None,
-                    &[(0, 0.0, cub, None, None), (1600, -0.2, cub, None, None), (3200, 0.2, cub, None, None), (4800, 0.0, cub, None, None)],
-                    &[(0, 0.0, cub, None, None), (1600, 0.15, cub, None, None), (3200, -0.15, cub, None, None), (4800, 0.0, cub, None, None)],
-                    &[(0, 0.0, cub, None, None), (1600, 0.25, cub, None, None), (3200, -0.2, cub, None, None), (4800, 0.0, cub, None, None)],
+                    &[
+                        (0, 0.0, cub, None, None),
+                        (1600, -0.2, cub, None, None),
+                        (3200, 0.2, cub, None, None),
+                        (4800, 0.0, cub, None, None),
+                    ],
+                    &[
+                        (0, 0.0, cub, None, None),
+                        (1600, 0.15, cub, None, None),
+                        (3200, -0.15, cub, None, None),
+                        (4800, 0.0, cub, None, None),
+                    ],
+                    &[
+                        (0, 0.0, cub, None, None),
+                        (1600, 0.25, cub, None, None),
+                        (3200, -0.2, cub, None, None),
+                        (4800, 0.0, cub, None, None),
+                    ],
                 ),
             );
             cf.components.insert(
@@ -1664,7 +2035,8 @@ fn studio_parity_generate_and_eval() {
         }
     }
     curve_data.set_end_tick();
-    let _curve_anim_ref = serialization::to_curve_animation(&mut doc, ss_ref, &curve_data, Some(&rig_cache));
+    let _curve_anim_ref =
+        serialization::to_curve_animation(&mut doc, ss_ref, &curve_data, Some(&rig_cache));
 
     // Write .rbxl via rbx_binary
     let rbxl_path = out_path.join("anim_parity.rbxl");
@@ -1704,7 +2076,12 @@ fn studio_parity_generate_and_eval() {
         .children()
         .iter()
         .copied()
-        .find(|&c| eval_doc.dom.get_by_ref(c).is_some_and(|i| i.name == "R15Dummy"))
+        .find(|&c| {
+            eval_doc
+                .dom
+                .get_by_ref(c)
+                .is_some_and(|i| i.name == "R15Dummy")
+        })
         .unwrap();
     let eval_kf_ref = eval_doc
         .dom
@@ -1713,7 +2090,12 @@ fn studio_parity_generate_and_eval() {
         .children()
         .iter()
         .copied()
-        .find(|&c| eval_doc.dom.get_by_ref(c).is_some_and(|i| i.name == "ParityKeyframeSeq"))
+        .find(|&c| {
+            eval_doc
+                .dom
+                .get_by_ref(c)
+                .is_some_and(|i| i.name == "ParityKeyframeSeq")
+        })
         .unwrap();
     let eval_curve_ref = eval_doc
         .dom
@@ -1722,7 +2104,12 @@ fn studio_parity_generate_and_eval() {
         .children()
         .iter()
         .copied()
-        .find(|&c| eval_doc.dom.get_by_ref(c).is_some_and(|i| i.name == "ParityCurveAnim"))
+        .find(|&c| {
+            eval_doc
+                .dom
+                .get_by_ref(c)
+                .is_some_and(|i| i.name == "ParityCurveAnim")
+        })
         .unwrap();
 
     let eval_rig_cache = rig::build_rig_cache(&eval_doc, eval_rig);
@@ -1807,7 +2194,10 @@ fn anim_saves_discovery_reverse_lookup_multiple_and_latest_sort() {
     let (mut doc, rig_ref) = build_r15_rig_document();
     let root = doc.dom.root_ref();
     let ss = doc.find_child(root, "ServerStorage").unwrap();
-    let rbx_saves = doc.insert(ss, InstanceBuilder::new("Model").with_name(RBX_ANIMSAVES_NAME));
+    let rbx_saves = doc.insert(
+        ss,
+        InstanceBuilder::new("Model").with_name(RBX_ANIMSAVES_NAME),
+    );
     let server_entry = doc.insert(
         rbx_saves,
         InstanceBuilder::new("ObjectValue")
@@ -1821,7 +2211,10 @@ fn anim_saves_discovery_reverse_lookup_multiple_and_latest_sort() {
         server_entry,
         InstanceBuilder::new("KeyframeSequence")
             .with_name("rough draft #1")
-            .with_property("Tags", Variant::Tags(Tags::from(vec!["1711309648".to_string()]))),
+            .with_property(
+                "Tags",
+                Variant::Tags(Tags::from(vec!["1711309648".to_string()])),
+            ),
     );
     let untagged_clip = doc.insert(
         server_entry,
@@ -1831,7 +2224,10 @@ fn anim_saves_discovery_reverse_lookup_multiple_and_latest_sort() {
         server_entry,
         InstanceBuilder::new("CurveAnimation")
             .with_name("Celestial Final")
-            .with_property("Tags", Variant::Tags(Tags::from(vec!["1711343825".to_string()]))),
+            .with_property(
+                "Tags",
+                Variant::Tags(Tags::from(vec!["1711343825".to_string()])),
+            ),
     );
 
     let (entries, has_legacy) = rig::list_anim_saves(&doc, rig_ref);
@@ -1862,7 +2258,10 @@ fn anim_saves_discovery_reverse_lookup_multiple_and_latest_sort() {
         cfg_legacy,
         InstanceBuilder::new("KeyframeSequence")
             .with_name("LegacyClip")
-            .with_property("Tags", Variant::Tags(Tags::from(vec!["1711340000".to_string()]))),
+            .with_property(
+                "Tags",
+                Variant::Tags(Tags::from(vec!["1711340000".to_string()])),
+            ),
     );
 
     let (entries2, has_legacy2) = rig::list_anim_saves(&doc, rig_ref);
@@ -1885,7 +2284,10 @@ fn curve_animation_decodes_shared_string_values_and_times() {
 
     let mut state = EditorState::new();
     state.rig_cache = cache.clone();
-    ops::load_animation_data(&mut state, AnimationData::new_rig_animation("SharedStringCurve"));
+    ops::load_animation_data(
+        &mut state,
+        AnimationData::new_rig_animation("SharedStringCurve"),
+    );
     ops::promote_to_curves(&mut state);
     ops::value_changed(
         &mut state,
@@ -1912,13 +2314,21 @@ fn curve_animation_decodes_shared_string_values_and_times() {
 
     // Convert all FloatCurve / RotationCurve `ValuesAndTimes` props to Variant::SharedString
     // (as Team Create replication can deliver them).
-    let desc: Vec<Ref> = doc.dom.descendants_of(ca_ref).map(|i| i.referent()).collect();
+    let desc: Vec<Ref> = doc
+        .dom
+        .descendants_of(ca_ref)
+        .map(|i| i.referent())
+        .collect();
     let mut converted = 0usize;
     for r in desc {
         if let Some(Variant::BinaryString(bs)) = doc.prop(r, "ValuesAndTimes") {
             let raw: &[u8] = bs.as_ref();
             let shared = SharedString::new(raw.to_vec());
-            doc.set_prop_live(r, rbx_dom_weak::ustr("ValuesAndTimes"), Variant::SharedString(shared));
+            doc.set_prop_live(
+                r,
+                rbx_dom_weak::ustr("ValuesAndTimes"),
+                Variant::SharedString(shared),
+            );
             converted += 1;
         }
     }
@@ -1951,7 +2361,10 @@ fn anim_editor_sync_selection_switches_rigs_and_loads_latest_clip() {
 
     let root = doc_a.dom.root_ref();
     let ss = doc_a.find_child(root, "ServerStorage").unwrap();
-    let rbx_saves = doc_a.insert(ss, InstanceBuilder::new("Model").with_name(RBX_ANIMSAVES_NAME));
+    let rbx_saves = doc_a.insert(
+        ss,
+        InstanceBuilder::new("Model").with_name(RBX_ANIMSAVES_NAME),
+    );
 
     let entry_a = doc_a.insert(
         rbx_saves,
@@ -1967,7 +2380,8 @@ fn anim_editor_sync_selection_switches_rigs_and_loads_latest_clip() {
     );
     let cache_a = rig::build_rig_cache(&doc_a, rig_a);
     let clip_a = AnimationData::new_rig_animation("RigA_Clip");
-    let clip_a_ref = serialization::to_keyframe_sequence(&mut doc_a, entry_a, &clip_a, Some(&cache_a));
+    let clip_a_ref =
+        serialization::to_keyframe_sequence(&mut doc_a, entry_a, &clip_a, Some(&cache_a));
     doc_a.set_prop_live(
         clip_a_ref,
         rbx_dom_weak::ustr("Tags"),
@@ -2027,7 +2441,10 @@ fn anim_editor_sync_selection_switches_rigs_and_loads_latest_clip() {
             .expect("AnimationEditorPlugin loaded");
         assert_eq!(p.state.rig_cache.root_ref, Some(rig_a));
         assert_eq!(
-            p.state.animation_data.as_ref().map(|d| d.metadata.name.as_str()),
+            p.state
+                .animation_data
+                .as_ref()
+                .map(|d| d.metadata.name.as_str()),
             Some("RigA_Clip")
         );
     }
@@ -2045,7 +2462,10 @@ fn anim_editor_sync_selection_switches_rigs_and_loads_latest_clip() {
             .expect("AnimationEditorPlugin loaded");
         assert_eq!(p.state.rig_cache.root_ref, Some(rig_b));
         assert_eq!(
-            p.state.animation_data.as_ref().map(|d| d.metadata.name.as_str()),
+            p.state
+                .animation_data
+                .as_ref()
+                .map(|d| d.metadata.name.as_str()),
             Some("RigB_Latest")
         );
         // 3. Selecting a child part of Rig B keeps Rig B attached without resetting animation_data.
@@ -2089,7 +2509,10 @@ fn tracklist_selection_syncs_selected_track_instances_for_3d_viewport() {
 
     // 2. Simulate selecting RightUpperArm in the TrackList / Summary.
     selection::select_track(&mut state, vec!["RightUpperArm".into()], false);
-    assert_eq!(state.selected_tracks, vec![vec!["RightUpperArm".to_string()]]);
+    assert_eq!(
+        state.selected_tracks,
+        vec![vec!["RightUpperArm".to_string()]]
+    );
     assert_eq!(state.selected_track_instances, vec![right_arm]);
 
     // 3. Selecting a sub-channel path (e.g. LeftUpperLeg -> Rotation -> X) still selects LeftUpperLeg in 3D.
@@ -2173,8 +2596,8 @@ fn rbxm_bytes_roundtrip_for_web_import_and_export() {
     );
     let data = state.animation_data.as_ref().unwrap();
     let bytes = serialization::encode_clip_to_rbxm_bytes(data, None).expect("encode .rbxm");
-    let roundtrip =
-        serialization::import_clip_from_rbxm_bytes(&bytes, "WebClip.rbxm", 30).expect("import .rbxm bytes");
+    let roundtrip = serialization::import_clip_from_rbxm_bytes(&bytes, "WebClip.rbxm", 30)
+        .expect("import .rbxm bytes");
     assert_eq!(roundtrip.metadata.name, "WebClip");
     let head = roundtrip
         .get_track("Root", &["Head".into()])
@@ -2226,7 +2649,10 @@ fn weld_constraint_weapon_does_not_drift_and_resets_cleanly() {
         InstanceBuilder::new("Part")
             .with_name("Sword")
             .with_property("CFrame", Variant::CFrame(rest_sword_xf.to_cframe()))
-            .with_property("Size", Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.2, 0.2, 3.0))),
+            .with_property(
+                "Size",
+                Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.2, 0.2, 3.0)),
+            ),
     );
     doc.dom.insert(
         sword_ref,
@@ -2335,17 +2761,25 @@ fn toast_with_wall_clock_timestamp_expires_on_egui_time() {
     let ctx = egui::Context::default();
     let mut state = EditorState::default();
     // Simulate a bad UNIX_EPOCH wall-clock timestamp (~1.8e9 s) vs egui uptime (~10 s).
-    state.toast.show_notice("Published animation to Roblox", 1_796_678_000.0);
+    state
+        .toast
+        .show_notice("Published animation to Roblox", 1_796_678_000.0);
 
     let mut raw1 = default_raw_input();
     raw1.time = Some(10.0);
     run_panel_frame(&ctx, raw1, &mut state, false, 1.0 / 60.0);
-    assert!(state.toast.active.is_some(), "toast must remain visible right after stamping");
+    assert!(
+        state.toast.active.is_some(),
+        "toast must remain visible right after stamping"
+    );
 
     let mut raw2 = default_raw_input();
     raw2.time = Some(14.0);
     run_panel_frame(&ctx, raw2, &mut state, false, 1.0 / 60.0);
-    assert!(state.toast.active.is_none(), "toast must expire after show_secs");
+    assert!(
+        state.toast.active.is_none(),
+        "toast must expire after show_secs"
+    );
 }
 
 #[test]
@@ -2401,7 +2835,10 @@ fn time_edit_commits_when_focus_surrendered_externally() {
 fn compatible_place_anims_filters_by_rig_and_excludes_own_saves_and_autosaves() {
     let (mut doc, rig_ref) = build_r15_rig_document();
     let root = doc.dom.root_ref();
-    let rs = doc.insert(root, InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"));
+    let rs = doc.insert(
+        root,
+        InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"),
+    );
     let anims_folder = doc.insert(rs, InstanceBuilder::new("Folder").with_name("Animations"));
 
     let make_kfs = |doc: &mut Document, parent: Ref, name: &str, joints: &[&str]| -> Ref {
@@ -2432,7 +2869,13 @@ fn compatible_place_anims_filters_by_rig_and_excludes_own_saves_and_autosaves() 
         &mut doc,
         anims_folder,
         "att5",
-        &["LowerTorso", "UpperTorso", "Head", "RightUpperArm", "RightLowerArm"],
+        &[
+            "LowerTorso",
+            "UpperTorso",
+            "Head",
+            "RightUpperArm",
+            "RightLowerArm",
+        ],
     );
 
     // 2. Compatible R15 CurveAnimation in ReplicatedStorage.Animations
@@ -2455,7 +2898,14 @@ fn compatible_place_anims_filters_by_rig_and_excludes_own_saves_and_autosaves() 
         &mut doc,
         anims_folder,
         "R6Walk",
-        &["Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"],
+        &[
+            "Torso",
+            "Head",
+            "Left Arm",
+            "Right Arm",
+            "Left Leg",
+            "Right Leg",
+        ],
     );
 
     // 5. Incompatible 2-joint R6 clip (Torso + Head: only 1/2 matches R15)
@@ -2492,7 +2942,10 @@ fn compatible_place_anims_filters_by_rig_and_excludes_own_saves_and_autosaves() 
         .collect();
     assert_eq!(found_names, vec!["att5", "att6_curve", "HeadNod"]);
     assert_eq!(cache.compatible_place_anims[0].anim_ref, r15_att5);
-    assert_eq!(cache.compatible_place_anims[0].location, "ReplicatedStorage.Animations");
+    assert_eq!(
+        cache.compatible_place_anims[0].location,
+        "ReplicatedStorage.Animations"
+    );
     assert!(!cache.compatible_place_anims[0].is_curve);
     assert_eq!(cache.compatible_place_anims[1].anim_ref, r15_curve);
     assert!(cache.compatible_place_anims[1].is_curve);
@@ -2542,7 +2995,9 @@ fn clip_selector_dropdown_opens_renders_and_closes_on_click_outside() {
 
     // Click far outside the popup and verify it closes and resets filter.
     let mut click_down = default_raw_input();
-    click_down.events.push(Event::PointerMoved(Pos2::new(1100.0, 350.0)));
+    click_down
+        .events
+        .push(Event::PointerMoved(Pos2::new(1100.0, 350.0)));
     click_down.events.push(Event::PointerButton {
         pos: Pos2::new(1100.0, 350.0),
         button: PointerButton::Primary,
@@ -2552,7 +3007,9 @@ fn clip_selector_dropdown_opens_renders_and_closes_on_click_outside() {
     let _ = run_panel_frame(&ctx, click_down, &mut state, false, 1.0 / 60.0);
 
     let mut click_up = default_raw_input();
-    click_up.events.push(Event::PointerMoved(Pos2::new(1100.0, 350.0)));
+    click_up
+        .events
+        .push(Event::PointerMoved(Pos2::new(1100.0, 350.0)));
     click_up.events.push(Event::PointerButton {
         pos: Pos2::new(1100.0, 350.0),
         button: PointerButton::Primary,
@@ -2706,7 +3163,11 @@ fn dynamic_horizontal_zoom_is_multiplicative_cursor_anchored_and_reaches_subfram
     );
 
     // Sub-frame ruler ticks must subdivide finely at deep zoom instead of stalling at 1 frame.
-    let ticks = compute_ruler_ticks(&m_deep, 30, crate::anim_editor::state::TimelineUnit::Seconds);
+    let ticks = compute_ruler_ticks(
+        &m_deep,
+        30,
+        crate::anim_editor::state::TimelineUnit::Seconds,
+    );
     assert!(
         ticks.len() >= 10,
         "deep zoom should produce fine sub-frame ruler ticks, got {}",
@@ -2716,7 +3177,7 @@ fn dynamic_horizontal_zoom_is_multiplicative_cursor_anchored_and_reaches_subfram
 
 #[test]
 fn bee_animate_multi_rig_project_round_trip() {
-    use crate::bee_animate::{BeeAnimatePlugin, extras::CameraKey, ops::write_joint_cframe};
+    use crate::bee_animate::{extras::CameraKey, ops::write_joint_cframe, BeeAnimatePlugin};
     use crate::plugin_host::native::{NativeHostCtx, NativePlugin};
     let (mut doc, a) = build_r15_rig_document();
     let b = doc.duplicate(&[a])[0];
@@ -2725,34 +3186,56 @@ fn bee_animate_multi_rig_project_round_trip() {
     let mut bee = BeeAnimatePlugin::default();
     doc.selection = vec![a, b];
     let mut ctx = NativeHostCtx {
-        doc: &mut doc, cam: &mut camera, is_playing: false, play_side: None,
-        interactive: false, requests: &mut requests,
+        doc: &mut doc,
+        cam: &mut camera,
+        is_playing: false,
+        play_side: None,
+        interactive: false,
+        requests: &mut requests,
     };
     bee.tick(&mut ctx, true);
     assert_eq!(bee.project.actors.len(), 1);
-    assert!(!bee.project.overview, "adding a rig should keep Clip Editor visible");
+    assert!(
+        !bee.project.overview,
+        "adding a rig should keep Clip Editor visible"
+    );
     assert_eq!(bee.inner.state.rig_cache.root_ref, Some(b));
     for (name, x) in [("Wave", 0.4), ("Nod", -0.2)] {
         ops::create_new_animation(&mut bee.inner.state, name.into());
-        let xf = Xform {pos: Vec3::ZERO, rot: Mat3::from_rotation_x(x)};
+        let xf = Xform {
+            pos: Vec3::ZERO,
+            rot: Mat3::from_rotation_x(x),
+        };
         write_joint_cframe(&mut bee.inner.state, "Head", 0, ID_XF);
         write_joint_cframe(&mut bee.inner.state, "Head", 2400, xf);
-        bee.inner.state.animation_data.as_mut().unwrap().add_event(1200,"Beat","1");
+        bee.inner
+            .state
+            .animation_data
+            .as_mut()
+            .unwrap()
+            .add_event(1200, "Beat", "1");
         bee.focus_actor(0, ctx.doc);
     }
     bee.inner.state.playback.playhead = 2400;
     bee.step_all(ctx.doc, None);
     let other = &bee.project.actors[0].editor;
     assert_eq!(other.state.playback.playhead, 2400);
-    let head = |rig:&EditorState| ctx.doc.visual_part_cframes[&rig.rig_cache.part_refs["Head"]];
-    assert_ne!(head(&bee.inner.state).rot,head(&other.state).rot);
+    let head = |rig: &EditorState| ctx.doc.visual_part_cframes[&rig.rig_cache.part_refs["Head"]];
+    assert_ne!(head(&bee.inner.state).rot, head(&other.state).rot);
     bee.extras.camera_fx.enabled = true;
-    bee.extras.camera_fx.keys.insert(0, CameraKey::capture(ctx.cam));
-    bee.extras.camera_fx.easing.insert(0,[0.1,0.7]);
+    bee.extras
+        .camera_fx
+        .keys
+        .insert(0, CameraKey::capture(ctx.cam));
+    bee.extras.camera_fx.easing.insert(0, [0.1, 0.7]);
     let saved = bee.encode(ctx.doc).unwrap();
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let base = std::env::temp_dir().join(format!("ce-rigs-{}-{}", std::process::id(), chrono::Utc::now().timestamp_micros()));
+        let base = std::env::temp_dir().join(format!(
+            "ce-rigs-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_micros()
+        ));
         ctx.doc.path = Some(base.join("rigs.rbxl"));
         bee.start_recovery(ctx.doc, &base);
         bee.snapshot(ctx.doc, true);
@@ -2772,13 +3255,15 @@ fn bee_animate_multi_rig_project_round_trip() {
         assert!(incomplete.project.message.contains("Version history"));
         std::fs::remove_dir_all(base).unwrap();
     }
-    let mut broken:serde_json::Value=serde_json::from_slice(&saved).unwrap();
-    broken["actors"][0]["target"][0][0]="Missing".into();
-    assert!(bee.decode(ctx.doc,&serde_json::to_vec(&broken).unwrap()).is_err());
-    assert_eq!(bee.encode(ctx.doc).unwrap(),saved);
-    bee.decode(ctx.doc,&saved).unwrap();
-    assert_eq!(bee.encode(ctx.doc).unwrap(),saved);
-    assert_eq!(bee.inner.state.rig_cache.root_ref,Some(b));
+    let mut broken: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    broken["actors"][0]["target"][0][0] = "Missing".into();
+    assert!(bee
+        .decode(ctx.doc, &serde_json::to_vec(&broken).unwrap())
+        .is_err());
+    assert_eq!(bee.encode(ctx.doc).unwrap(), saved);
+    bee.decode(ctx.doc, &saved).unwrap();
+    assert_eq!(bee.encode(ctx.doc).unwrap(), saved);
+    assert_eq!(bee.inner.state.rig_cache.root_ref, Some(b));
     assert!(!bee.project.overview);
     let path = std::env::temp_dir().join(format!("bee-qa-{}.bee", std::process::id()));
     bee.on_file_dialog(crate::bee_animate::project::SAVE, path.clone(), &mut ctx);
@@ -2811,20 +3296,36 @@ fn bee_marker_previews_are_rig_local_and_survive_reload() {
     let mut camera = Camera::default();
     let mut requests = vec![];
     let mut ctx = NativeHostCtx {
-        doc: &mut doc, cam: &mut camera, is_playing: false, play_side: None,
-        interactive: false, requests: &mut requests,
+        doc: &mut doc,
+        cam: &mut camera,
+        is_playing: false,
+        play_side: None,
+        interactive: false,
+        requests: &mut requests,
     };
     let mut bee = BeeAnimatePlugin::default();
     bee.tick(&mut ctx, true);
     for target in [sound_b, sound_a] {
         let s = &mut bee.inner.state;
         ops::create_new_animation(s, "Steps".into());
-        s.animation_data.as_mut().unwrap().add_event(1200, "Footstep", "Left");
+        s.animation_data
+            .as_mut()
+            .unwrap()
+            .add_event(1200, "Footstep", "Left");
         let p = s.event_preview.get_or_insert_with(Box::<Preview>::default);
-        p.settings.bindings.insert("Footstep".into(), vec![Binding {target, count:0}]);
+        p.settings
+            .bindings
+            .insert("Footstep".into(), vec![Binding { target, count: 0 }]);
         if target == sound_a {
             p.settings.scrub = true;
-            p.settings.bindings.get_mut("Footstep").unwrap().push(Binding {target:emitter, count:15});
+            p.settings
+                .bindings
+                .get_mut("Footstep")
+                .unwrap()
+                .push(Binding {
+                    target: emitter,
+                    count: 15,
+                });
         }
         bee.focus_actor(0, ctx.doc);
     }
@@ -2832,18 +3333,33 @@ fn bee_marker_previews_are_rig_local_and_survive_reload() {
     bee.decode(ctx.doc, &saved).unwrap();
     assert_eq!(saved, bee.encode(ctx.doc).unwrap());
     ctx.requests.clear();
-    bee.inner.state.event_preview.as_mut().unwrap().advance(1000, 1400, 2400, false, 0);
+    bee.inner
+        .state
+        .event_preview
+        .as_mut()
+        .unwrap()
+        .advance(1000, 1400, 2400, false, 0);
     bee.dispatch_previews(&mut ctx);
-    assert!(matches!(ctx.requests.pop(), Some(NativePluginRequest::PreviewSounds(v)) if v == [sound_b,sound_a]));
+    assert!(
+        matches!(ctx.requests.pop(), Some(NativePluginRequest::PreviewSounds(v)) if v == [sound_b,sound_a])
+    );
     bee.dispatch_previews(&mut ctx);
     assert!(ctx.requests.is_empty());
-    bee.inner.state.event_preview.as_mut().unwrap().scrub(1400, 1000);
+    bee.inner
+        .state
+        .event_preview
+        .as_mut()
+        .unwrap()
+        .scrub(1400, 1000);
     bee.dispatch_previews(&mut ctx);
-    assert!(matches!(ctx.requests.pop(), Some(NativePluginRequest::PreviewSounds(v)) if v == [sound_a]));
+    assert!(
+        matches!(ctx.requests.pop(), Some(NativePluginRequest::PreviewSounds(v)) if v == [sound_a])
+    );
     assert_ne!(ctx.doc.prop(sound_a, "Playing"), Some(Variant::Bool(true)));
     let mut missing: serde_json::Value = serde_json::from_slice(&saved).unwrap();
     missing["actors"][0]["previews"]["bindings"]["Footstep"][0][0][0][0] = "Missing".into();
-    bee.decode(ctx.doc, &serde_json::to_vec(&missing).unwrap()).unwrap();
+    bee.decode(ctx.doc, &serde_json::to_vec(&missing).unwrap())
+        .unwrap();
     assert!(bee.project.message.contains("Footstep"));
 }
 
@@ -2852,9 +3368,15 @@ fn bee_transport_captures_crossed_markers_in_both_directions() {
     use crate::anim_editor::{event_preview::Binding, state::PlayState};
     let (_doc, _, mut state) = make_populated_state();
     let ctx = egui::Context::default();
-    let hit = Binding { target: Ref::new(), count: 0 };
+    let hit = Binding {
+        target: Ref::new(),
+        count: 0,
+    };
     let preview = state.event_preview.get_or_insert_with(Default::default);
-    preview.settings.bindings.insert("Footstep".into(), vec![hit]);
+    preview
+        .settings
+        .bindings
+        .insert("Footstep".into(), vec![hit]);
     for (start, direction) in [(1150, PlayState::Play), (1250, PlayState::Reverse)] {
         for mini in [false, true] {
             state.playback.set_play_state(PlayState::Pause);
@@ -2868,7 +3390,11 @@ fn bee_transport_captures_crossed_markers_in_both_directions() {
             let p = state.event_preview.as_mut().unwrap();
             let mut effects = vec![];
             for span in p.spans.drain(..) {
-                span.collect(&state.animation_data.as_ref().unwrap().events, &p.settings, &mut effects);
+                span.collect(
+                    &state.animation_data.as_ref().unwrap().events,
+                    &p.settings,
+                    &mut effects,
+                );
             }
             assert_eq!(effects, [hit]);
         }
@@ -2880,7 +3406,10 @@ fn event_editor_fits_compact_windows_and_grows_with_effects() {
     use crate::anim_editor::event_preview::Binding;
     let (mut doc, rig, mut state) = make_populated_state();
     let context = egui::Context::default();
-    let sound = doc.insert(rig, InstanceBuilder::new("Sound").with_name("Long name ".repeat(35)));
+    let sound = doc.insert(
+        rig,
+        InstanceBuilder::new("Sound").with_name("Long name ".repeat(35)),
+    );
     let emitter = doc.insert(rig, InstanceBuilder::new("ParticleEmitter"));
     state.event_preview = Some(Default::default());
     events::open_edit_events_dialog(&mut state, 1200);
@@ -2888,21 +3417,47 @@ fn event_editor_fits_compact_windows_and_grows_with_effects() {
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(460., 590.));
     let render = |state: &mut EditorState| {
         for _ in 0..5 {
-            let input = RawInput {screen_rect: Some(screen), ..Default::default()};
+            let input = RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
             let mut output = context.run_ui(input, |ui| {
                 let theme = crate::anim_editor::theme::AceTheme::from_egui(ui.visuals());
                 events::show_edit_events_dialog(ui.ctx(), state, &theme);
             });
             output.textures_delta.clear();
         }
-        context.memory(|m| m.area_rect(egui::Id::new("ace_edit_events_dialog"))).unwrap()
+        context
+            .memory(|m| m.area_rect(egui::Id::new("ace_edit_events_dialog")))
+            .unwrap()
     };
     let initial = render(&mut state);
-    state.event_preview.as_mut().unwrap().draft.as_mut().unwrap().bindings.insert(
-        "Footstep".into(), vec![Binding { target: sound, count: 0 }, Binding { target: emitter, count: 15 }],
-    );
+    state
+        .event_preview
+        .as_mut()
+        .unwrap()
+        .draft
+        .as_mut()
+        .unwrap()
+        .bindings
+        .insert(
+            "Footstep".into(),
+            vec![
+                Binding {
+                    target: sound,
+                    count: 0,
+                },
+                Binding {
+                    target: emitter,
+                    count: 15,
+                },
+            ],
+        );
     let loaded = render(&mut state);
-    assert!(loaded.height() > initial.height() + 45., "{initial:?} {loaded:?}");
+    assert!(
+        loaded.height() > initial.height() + 45.,
+        "{initial:?} {loaded:?}"
+    );
     assert!(screen.contains_rect(loaded), "{loaded:?}");
     assert!((loaded.height() - render(&mut state).height()).abs() < 1.);
 }
@@ -2914,41 +3469,72 @@ fn bee_fragment_crossings_pass_context_and_reload_disarmed() {
     use crate::plugin_host::native::{NativeHostCtx, NativePlugin, NativePluginRequest};
     let (mut doc, a) = build_r15_rig_document();
     let b = doc.duplicate(&[a])[0];
-    doc.selection = vec![a,b];
+    doc.selection = vec![a, b];
     let mut cam = Camera::default();
     let mut requests = vec![];
     let mut ctx = NativeHostCtx {
-        doc:&mut doc, cam:&mut cam, is_playing:false, play_side:None,
-        interactive:false, requests:&mut requests,
+        doc: &mut doc,
+        cam: &mut cam,
+        is_playing: false,
+        play_side: None,
+        interactive: false,
+        requests: &mut requests,
     };
     let mut bee = BeeAnimatePlugin::default();
-    bee.tick(&mut ctx,true);
+    bee.tick(&mut ctx, true);
     let src = "rig:SetAttribute('LastFoot', parameter)";
     let s = &mut bee.inner.state;
-    ops::create_new_animation(s,"Steps".into());
-    s.animation_data.as_mut().unwrap().add_event(100,"Step","Left");
-    s.animation_data.as_mut().unwrap().add_event(200,"Step","Right");
+    ops::create_new_animation(s, "Steps".into());
+    s.animation_data
+        .as_mut()
+        .unwrap()
+        .add_event(100, "Step", "Left");
+    s.animation_data
+        .as_mut()
+        .unwrap()
+        .add_event(200, "Step", "Right");
     let p = s.event_preview.get_or_insert_with(Default::default);
     let mut f = Fragment::loaded(src.to_owned());
-    f.enabled=true;
+    f.enabled = true;
     p.settings.scripts.insert("Step".into(), f);
-    bee.focus_actor(0,ctx.doc);
+    bee.focus_actor(0, ctx.doc);
     ctx.requests.clear();
-    bee.inner.state.event_preview.get_or_insert_with(Default::default).advance(250,50,300,true,0);
+    bee.inner
+        .state
+        .event_preview
+        .get_or_insert_with(Default::default)
+        .advance(250, 50, 300, true, 0);
     bee.dispatch_previews(&mut ctx);
-    assert_eq!(ctx.requests.len(),2);
-    for (req,(value,tick)) in ctx.requests.iter().zip([("Right",200),("Left",100)]) {
-        let NativePluginRequest::AnimationFragment(hit) = req else {panic!("missing fragment")};
-        assert_eq!((hit.rig,hit.name.as_str(),hit.parameter.as_str(),hit.tick),(b,"Step",value,tick));
+    assert_eq!(ctx.requests.len(), 2);
+    for (req, (value, tick)) in ctx.requests.iter().zip([("Right", 200), ("Left", 100)]) {
+        let NativePluginRequest::AnimationFragment(hit) = req else {
+            panic!("missing fragment")
+        };
+        assert_eq!(
+            (hit.rig, hit.name.as_str(), hit.parameter.as_str(), hit.tick),
+            (b, "Step", value, tick)
+        );
         assert!(hit.reverse && !hit.scrub && !hit.testing);
     }
     ctx.requests.clear();
     let bytes = bee.encode(ctx.doc).unwrap();
-    bee.decode(ctx.doc,&bytes).unwrap();
-    let f=&bee.project.actors[0].editor.state.event_preview.as_ref().unwrap().settings.scripts["Step"];
-    assert_eq!(f.source,src);
+    bee.decode(ctx.doc, &bytes).unwrap();
+    let f = &bee.project.actors[0]
+        .editor
+        .state
+        .event_preview
+        .as_ref()
+        .unwrap()
+        .settings
+        .scripts["Step"];
+    assert_eq!(f.source, src);
     assert!(!f.enabled);
-    bee.inner.state.event_preview.as_mut().unwrap().advance(0,250,300,false,0);
+    bee.inner
+        .state
+        .event_preview
+        .as_mut()
+        .unwrap()
+        .advance(0, 250, 300, false, 0);
     bee.dispatch_previews(&mut ctx);
     assert!(ctx.requests.is_empty());
 }
@@ -2956,13 +3542,25 @@ fn bee_fragment_crossings_pass_context_and_reload_disarmed() {
 #[test]
 fn bee_fragment_executes_in_edit_vm_with_real_rig_and_undo() {
     use crate::anim_editor::event_preview::Invocation;
-    let context=egui::Context::default();
-    let mut app=crate::app::RustudioApp::new_in(&context,None,None,None,crate::app::Harness::test_empty(),false);
-    let ed=&mut app.ed;
-    let ws=ed.game.doc.workspace().unwrap();
-    let rig=ed.game.doc.insert(ws,InstanceBuilder::new("Model").with_name("Dancer"));
-    let mut hit=Invocation {
-        rig, module:None, source:r#"
+    let context = egui::Context::default();
+    let mut app = crate::app::RustudioApp::new_in(
+        &context,
+        None,
+        None,
+        None,
+        crate::app::Harness::test_empty(),
+        false,
+    );
+    let ed = &mut app.ed;
+    let ws = ed.game.doc.workspace().unwrap();
+    let rig = ed
+        .game
+        .doc
+        .insert(ws, InstanceBuilder::new("Model").with_name("Dancer"));
+    let mut hit = Invocation {
+        rig,
+        module: None,
+        source: r#"
             assert(rig.Name == "Dancer" and name == "Step")
             assert(parameter == "Left') --" and frame == 15 and seconds == 0.5)
             assert(reverse and not scrub and testing)
@@ -2971,70 +3569,133 @@ fn bee_fragment_executes_in_edit_vm_with_real_rig_and_undo() {
             local marker = Instance.new("Folder",rig)
             marker.Name = "Triggered"
             print("BEE_FRAGMENT_RAN")
-        "#.into(),
-        name:"Step".into(),parameter:"Left') --".into(),tick:1200,fps:30,reverse:true,scrub:false,testing:true,
+        "#
+        .into(),
+        name: "Step".into(),
+        parameter: "Left') --".into(),
+        tick: 1200,
+        fps: 30,
+        reverse: true,
+        scrub: false,
+        testing: true,
     };
     ed.run_animation_fragment(hit.clone());
-    assert!(ed.game.log.iter().any(|l|l.text.contains("BEE_FRAGMENT_RAN")), "{:?}",ed.game.log.iter().map(|l|&l.text).collect::<Vec<_>>());
-    assert!(ed.game.doc.find_named(rig,"Triggered").is_some());
+    assert!(
+        ed.game
+            .log
+            .iter()
+            .any(|l| l.text.contains("BEE_FRAGMENT_RAN")),
+        "{:?}",
+        ed.game.log.iter().map(|l| &l.text).collect::<Vec<_>>()
+    );
+    assert!(ed.game.doc.find_named(rig, "Triggered").is_some());
     ed.undo();
-    assert!(ed.game.doc.find_named(rig,"Triggered").is_none());
-    hit.source="error('BEE_FRAGMENT_ERROR')".into();
+    assert!(ed.game.doc.find_named(rig, "Triggered").is_none());
+    hit.source = "error('BEE_FRAGMENT_ERROR')".into();
     ed.run_animation_fragment(hit);
-    assert!(ed.game.log.iter().any(|l|l.text.contains("BEE_FRAGMENT_ERROR")));
+    assert!(ed
+        .game
+        .log
+        .iter()
+        .any(|l| l.text.contains("BEE_FRAGMENT_ERROR")));
 }
 
 #[test]
 fn bee_mcp_r15_author_sample_history_and_save() {
-    use crate::mcp::{tree,Step};
-    use serde_json::{Value as J,json};
-    let context=egui::Context::default();
-    let mut app=crate::app::RustudioApp::new_in(&context,None,None,None,crate::app::Harness::test_empty(),false);
-    let ed=&mut app.ed;
-    let (mut doc,r)=build_r15_rig_document();
-    doc.insert(doc.dom.root_ref(),InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"));
-    let mut rig = crate::anim_editor::rig::build_rig_cache(&doc,r);
+    use crate::mcp::{tree, Step};
+    use serde_json::{json, Value as J};
+    let context = egui::Context::default();
+    let mut app = crate::app::RustudioApp::new_in(
+        &context,
+        None,
+        None,
+        None,
+        crate::app::Harness::test_empty(),
+        false,
+    );
+    let ed = &mut app.ed;
+    let (mut doc, r) = build_r15_rig_document();
+    doc.insert(
+        doc.dom.root_ref(),
+        InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"),
+    );
+    let mut rig = crate::anim_editor::rig::build_rig_cache(&doc, r);
     let mut existing = crate::anim_editor::model::AnimationData::new_rig_animation("Existing");
-    existing.add_event(0,"Start","Ready");
-    crate::anim_editor::rig::save_clip_to_anim_saves(&mut doc,&mut rig,&existing,"Existing").unwrap();
-    ed.game.doc=doc;
-    let mut call=|name:&str,args:J|->Result<J,String>{
-        let Step::Done(response)=ed.mcp_call(name,&args) else{panic!("async")};
-        if response.is_error{return Err(response.summary())}
+    existing.add_event(0, "Start", "Ready");
+    crate::anim_editor::rig::save_clip_to_anim_saves(&mut doc, &mut rig, &existing, "Existing")
+        .unwrap();
+    ed.game.doc = doc;
+    let mut call = |name: &str, args: J| -> Result<J, String> {
+        let Step::Done(response) = ed.mcp_call(name, &args) else {
+            panic!("async")
+        };
+        if response.is_error {
+            return Err(response.summary());
+        }
         Ok(serde_json::from_str(response.content[0]["text"].as_str().unwrap()).unwrap())
     };
-    let path=tree::id(r);
-    let rig=call("bee_inspect",json!({"rig":path})).unwrap();
-    assert_eq!(rig["joints"]["LeftHand"]["parent"],"LeftLowerArm");
-    let opened=call("bee_open",json!({"rig":path,"new_clip":"Reach","fps":48})).unwrap();
-    let id=&opened["clip"]["clip_id"];
+    let path = tree::id(r);
+    let rig = call("bee_inspect", json!({"rig":path})).unwrap();
+    assert_eq!(rig["joints"]["LeftHand"]["parent"], "LeftLowerArm");
+    let opened = call("bee_open", json!({"rig":path,"new_clip":"Reach","fps":48})).unwrap();
+    let id = &opened["clip"]["clip_id"];
     assert!(id.is_string());
     assert!(call("bee_edit",json!({"clip_id":id,"poses":[{"frame":8,"joints":[{"part":"Head","rotation":[10,0,0]},{"part":"Typo","position":[1,0,0]}]}]})).is_err());
-    assert_eq!(call("bee_inspect",json!({})).unwrap()["tracks"],json!({}));
+    assert_eq!(call("bee_inspect", json!({})).unwrap()["tracks"], json!({}));
     let result=call("bee_edit",json!({"clip_id":id,"looping":true,"poses":[
         {"frame":0,"easing":"Smooth","joints":[{"part":"Head","rotation":[0,0,0]},{"part":"RightUpperArm","rotation":[0,0,0]}]},
         {"frame":10,"easing":"Smooth","joints":[{"part":"Head","rotation":[0,30,0]},{"part":"RightUpperArm","rotation":[0,0,40]}]},
         {"frame":20,"copy_frame":10,"mirror":true},{"frame":30,"copy_frame":0}],
         "markers":[{"frame":10,"name":"Beat","parameter":"Right"}]})).unwrap();
-    assert_eq!(result["clip"]["event_module"],"ReplicatedStorage.Reach_Anim");
-    assert_eq!(result["clip"]["end_frame"],30);
-    assert!(call("bee_open",json!({"rig":path,"new_clip":"DoNotReplace"})).is_err());
+    assert_eq!(
+        result["clip"]["event_module"],
+        "ReplicatedStorage.Reach_Anim"
+    );
+    assert_eq!(result["clip"]["end_frame"], 30);
+    assert!(call("bee_open", json!({"rig":path,"new_clip":"DoNotReplace"})).is_err());
     let sample=call("bee_sample",json!({"clip_id":id,"frames":[0,5,10,20,30],"parts":["Head","RightHand","LeftUpperArm","LeftFoot"]})).unwrap();
-    assert!(sample["world_metrics"]["RightHand"]["max_drift_studs"].as_f64().unwrap()>0.5);
-    assert!(sample["world_metrics"]["Head"]["endpoint_degrees"].as_f64().unwrap()<0.1);
-    assert!((sample["samples"][3]["parts"]["LeftUpperArm"]["local"]["rotation"][2].as_f64().unwrap()+40.).abs()<0.01);
-    assert_eq!(call("bee_inspect",json!({})).unwrap()["clip"]["playhead"],0);
-    call("bee_seek",json!({"clip_id":id,"frame":10})).unwrap();
-    assert_eq!(call("bee_clip",json!({"clip_id":id,"action":"undo"})).unwrap()["clip"]["end_frame"],0);
-    call("bee_clip",json!({"clip_id":id,"action":"redo"})).unwrap();
+    assert!(
+        sample["world_metrics"]["RightHand"]["max_drift_studs"]
+            .as_f64()
+            .unwrap()
+            > 0.5
+    );
+    assert!(
+        sample["world_metrics"]["Head"]["endpoint_degrees"]
+            .as_f64()
+            .unwrap()
+            < 0.1
+    );
+    assert!(
+        (sample["samples"][3]["parts"]["LeftUpperArm"]["local"]["rotation"][2]
+            .as_f64()
+            .unwrap()
+            + 40.)
+            .abs()
+            < 0.01
+    );
+    assert_eq!(
+        call("bee_inspect", json!({})).unwrap()["clip"]["playhead"],
+        0
+    );
+    call("bee_seek", json!({"clip_id":id,"frame":10})).unwrap();
+    assert_eq!(
+        call("bee_clip", json!({"clip_id":id,"action":"undo"})).unwrap()["clip"]["end_frame"],
+        0
+    );
+    call("bee_clip", json!({"clip_id":id,"action":"redo"})).unwrap();
     let ik=call("bee_edit",json!({"clip_id":id,"poses":[{"frame":15,"joints":[{"part":"LeftHand","ik_target":[-1.5,2.6,-0.6]}]}]})).unwrap();
-    assert!(ik["ik"][0]["error_studs"].as_f64().unwrap()<0.6,"{ik}");
-    let saved=call("bee_clip",json!({"clip_id":id,"action":"save"})).unwrap();
-    let restored=call("bee_open",json!({"rig":path,"saved_clip":saved["saved_clip"]})).unwrap();
-    assert_eq!(restored["clip"]["clip_id"],*id);
-    assert_eq!(restored["clip"]["fps"],48);
-    assert_eq!(restored["clip"]["end_frame"],30);
-    assert!(call("bee_seek",json!({"clip_id":"stale","frame":1})).is_err());
+    assert!(ik["ik"][0]["error_studs"].as_f64().unwrap() < 0.6, "{ik}");
+    let saved = call("bee_clip", json!({"clip_id":id,"action":"save"})).unwrap();
+    let restored = call(
+        "bee_open",
+        json!({"rig":path,"saved_clip":saved["saved_clip"]}),
+    )
+    .unwrap();
+    assert_eq!(restored["clip"]["clip_id"], *id);
+    assert_eq!(restored["clip"]["fps"], 48);
+    assert_eq!(restored["clip"]["end_frame"], 30);
+    assert!(call("bee_seek", json!({"clip_id":"stale","frame":1})).is_err());
 }
 
 #[test]
@@ -3310,8 +3971,12 @@ fn clip_editor_plus_imports_animation_from_roblox_id_and_handles_errors_and_canc
     // Non-animation model bytes (Part) for negative test.
     let mut bad_src = Document::new_place();
     let broot = bad_src.dom.root_ref();
-    let part_ref = bad_src.dom.insert(broot, InstanceBuilder::new("Part").with_name("NotAnAnim"));
-    let bad_bytes = bad_src.encode(&[part_ref], false).expect("encode part rbxm");
+    let part_ref = bad_src
+        .dom
+        .insert(broot, InstanceBuilder::new("Part").with_name("NotAnAnim"));
+    let bad_bytes = bad_src
+        .encode(&[part_ref], false)
+        .expect("encode part rbxm");
 
     const GOOD_ID: u64 = 9_876_543_210_991;
     const BAD_ID: u64 = 9_876_543_210_992;
@@ -3323,8 +3988,14 @@ fn clip_editor_plus_imports_animation_from_roblox_id_and_handles_errors_and_canc
             }
         }
     }
-    let good_path = rustudio_core::assets::cache_path(AssetRef { id: GOOD_ID, version: None });
-    let bad_path = rustudio_core::assets::cache_path(AssetRef { id: BAD_ID, version: None });
+    let good_path = rustudio_core::assets::cache_path(AssetRef {
+        id: GOOD_ID,
+        version: None,
+    });
+    let bad_path = rustudio_core::assets::cache_path(AssetRef {
+        id: BAD_ID,
+        version: None,
+    });
     if let Some(p) = good_path.parent() {
         std::fs::create_dir_all(p).unwrap();
     }
@@ -3449,14 +4120,22 @@ fn clip_editor_plus_imports_animation_from_roblox_id_and_handles_errors_and_canc
         ActiveDialog::ImportFromRoblox { error, loading, .. } => {
             assert!(!loading);
             assert!(
-                error.as_deref().is_some_and(|e| e.contains("not a valid animation")),
+                error
+                    .as_deref()
+                    .is_some_and(|e| e.contains("not a valid animation")),
                 "expected invalid animation error, got {error:?}"
             );
         }
         other => panic!("expected ImportFromRoblox error dialog, got {other:?}"),
     }
     assert_eq!(
-        bee.inner.state.animation_data.as_ref().unwrap().metadata.name,
+        bee.inner
+            .state
+            .animation_data
+            .as_ref()
+            .unwrap()
+            .metadata
+            .name,
         "SprintClip"
     );
 
@@ -3490,7 +4169,13 @@ fn clip_editor_plus_imports_animation_from_roblox_id_and_handles_errors_and_canc
     }
     assert!(matches!(bee.inner.state.active_dialog, ActiveDialog::None));
     assert_eq!(
-        bee.inner.state.animation_data.as_ref().unwrap().metadata.name,
+        bee.inner
+            .state
+            .animation_data
+            .as_ref()
+            .unwrap()
+            .metadata
+            .name,
         "SprintClip"
     );
 }
@@ -3891,12 +4576,18 @@ fn clip_key_shortcut_can_start_a_track_and_ignores_repeats() {
 fn r6_weighted_root_pose_does_not_rotate_rig_off_axis() {
     let mut doc = Document::new_place();
     let ws = doc.workspace().unwrap();
-    let model = doc.insert(ws, InstanceBuilder::new("Model").with_name("R6 Curved Sword"));
+    let model = doc.insert(
+        ws,
+        InstanceBuilder::new("Model").with_name("R6 Curved Sword"),
+    );
     doc.insert(
         model,
         InstanceBuilder::new("Humanoid")
             .with_name("Humanoid")
-            .with_property("RigType", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0))),
+            .with_property(
+                "RigType",
+                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)),
+            ),
     );
 
     let hrp_base = Xform {
@@ -4039,17 +4730,26 @@ fn r6_weighted_root_pose_does_not_rotate_rig_off_axis() {
                                 InstanceBuilder::new("Pose")
                                     .with_name("Torso")
                                     .with_property("Weight", Variant::Float32(1.0))
-                                    .with_property("CFrame", Variant::CFrame(torso_pose_cf.to_cframe()))
+                                    .with_property(
+                                        "CFrame",
+                                        Variant::CFrame(torso_pose_cf.to_cframe()),
+                                    )
                                     .with_child(
                                         InstanceBuilder::new("Pose")
                                             .with_name("Right Arm")
                                             .with_property("Weight", Variant::Float32(1.0))
-                                            .with_property("CFrame", Variant::CFrame(ID_XF.to_cframe()))
+                                            .with_property(
+                                                "CFrame",
+                                                Variant::CFrame(ID_XF.to_cframe()),
+                                            )
                                             .with_child(
                                                 InstanceBuilder::new("Pose")
                                                     .with_name("HandleCurved")
                                                     .with_property("Weight", Variant::Float32(1.0))
-                                                    .with_property("CFrame", Variant::CFrame(ID_XF.to_cframe())),
+                                                    .with_property(
+                                                        "CFrame",
+                                                        Variant::CFrame(ID_XF.to_cframe()),
+                                                    ),
                                             ),
                                     ),
                             ),

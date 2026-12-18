@@ -7,9 +7,9 @@ use rbx_dom_weak::types::{Content, ContentId, Enum, Ref, Variant};
 use rbx_dom_weak::{ustr, InstanceBuilder, WeakDom};
 use rustudio_account::avatar::{parse_avatar, AccessoryMeta, AvatarInfo};
 
+use crate::rig::{BodyColors, Scales};
 use rustudio_core::assets::SharedClient;
 use rustudio_core::doc;
-use crate::rig::{BodyColors, Scales};
 
 /// What a character should look like.
 #[derive(Debug, Clone, Default)]
@@ -115,7 +115,10 @@ fn v1_colors(v: &serde_json::Value) -> Option<[[u8; 3]; 6]> {
 
 /// Enum.AssetType names of body part packages.
 fn is_body_part(kind: &str) -> bool {
-    matches!(kind, "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg")
+    matches!(
+        kind,
+        "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg"
+    )
 }
 
 /// Enum.AssetType names of the animation packages an avatar wears (the
@@ -144,92 +147,109 @@ pub fn load(client: &SharedClient, log: &mut dyn FnMut(String)) -> Result<Avatar
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    // As Studio does (sub_Studio): the avatar-fetch description for this
-    // place, whose resolvedAvatarType is the rig Roblox resolved. A local
-    // file has no place id, so place 0. Falls back to the session's own
-    // avatar.roblox.com/v1/avatar.
-    let (user_id, json) = {
-        let guard = client.lock().map_err(|_| "account busy".to_string())?;
-        let c = guard.as_ref().ok_or("signed out")?;
-        let id = c.user_id();
-        let fetched = c
-            .session
-            .get(&rustudio_account::avatar::avatar_fetch_url(0, id))
-            .ok()
-            .filter(|(status, _)| *status == 200)
-            .and_then(|(_, text)| serde_json::from_str::<serde_json::Value>(&text).ok())
-            .filter(|v| v.get("resolvedAvatarType").is_some());
-        match fetched {
-            Some(v) => {
-                // `avatar-fetch` gives resolvedAvatarType + animationAssetIds + emotes,
-                // but often omits per-accessory `meta` adjustments; merge `meta` from
-                // fresh `v2/avatar/avatar` so Accessory Adjustment (position/rotation/scale)
-                // stays in sync with avatar edits on Roblox.com.
-                let mut merged = v;
-                if let Ok(v2) = c.fetch_avatar_json_fresh().or_else(|_| c.avatar_json()) {
-                    if let Some(v2_assets) = v2.get("assets").and_then(|a| a.as_array()) {
-                        let meta_by_id: std::collections::HashMap<u64, serde_json::Value> = v2_assets
-                            .iter()
-                            .filter_map(|a| Some((a.get("id")?.as_u64()?, a.get("meta")?.clone())))
-                            .collect();
-                        if let Some(list) = merged.get_mut("assetAndAssetTypeIds").and_then(|a| a.as_array_mut()) {
-                            for item in list.iter_mut() {
-                                if item.get("meta").is_none() {
-                                    if let Some(aid) = item.get("assetId").and_then(|x| x.as_u64()) {
-                                        if let Some(m) = meta_by_id.get(&aid) {
-                                            item["meta"] = m.clone();
+        // As Studio does (sub_Studio): the avatar-fetch description for this
+        // place, whose resolvedAvatarType is the rig Roblox resolved. A local
+        // file has no place id, so place 0. Falls back to the session's own
+        // avatar.roblox.com/v1/avatar.
+        let (user_id, json) = {
+            let guard = client.lock().map_err(|_| "account busy".to_string())?;
+            let c = guard.as_ref().ok_or("signed out")?;
+            let id = c.user_id();
+            let fetched = c
+                .session
+                .get(&rustudio_account::avatar::avatar_fetch_url(0, id))
+                .ok()
+                .filter(|(status, _)| *status == 200)
+                .and_then(|(_, text)| serde_json::from_str::<serde_json::Value>(&text).ok())
+                .filter(|v| v.get("resolvedAvatarType").is_some());
+            match fetched {
+                Some(v) => {
+                    // `avatar-fetch` gives resolvedAvatarType + animationAssetIds + emotes,
+                    // but often omits per-accessory `meta` adjustments; merge `meta` from
+                    // fresh `v2/avatar/avatar` so Accessory Adjustment (position/rotation/scale)
+                    // stays in sync with avatar edits on Roblox.com.
+                    let mut merged = v;
+                    if let Ok(v2) = c.fetch_avatar_json_fresh().or_else(|_| c.avatar_json()) {
+                        if let Some(v2_assets) = v2.get("assets").and_then(|a| a.as_array()) {
+                            let meta_by_id: std::collections::HashMap<u64, serde_json::Value> =
+                                v2_assets
+                                    .iter()
+                                    .filter_map(|a| {
+                                        Some((a.get("id")?.as_u64()?, a.get("meta")?.clone()))
+                                    })
+                                    .collect();
+                            if let Some(list) = merged
+                                .get_mut("assetAndAssetTypeIds")
+                                .and_then(|a| a.as_array_mut())
+                            {
+                                for item in list.iter_mut() {
+                                    if item.get("meta").is_none() {
+                                        if let Some(aid) =
+                                            item.get("assetId").and_then(|x| x.as_u64())
+                                        {
+                                            if let Some(m) = meta_by_id.get(&aid) {
+                                                item["meta"] = m.clone();
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            // `avatar-fetch` is edge-cached and can lag behind recent avatar
-                            // edits on Roblox.com; prefer the fresh authenticated `v2/avatar/avatar`
-                            // SpawnEffect (assetTypeId 97) so switching or unequipping shows up right away.
-                            list.retain(|item| item.get("assetTypeId").and_then(|x| x.as_u64()) != Some(97));
-                            for a in v2_assets {
-                                let at = a.get("assetType");
-                                let is_spawn_fx = at.and_then(|t| t.get("id")).and_then(|x| x.as_u64()) == Some(97)
-                                    || matches!(
-                                        at.and_then(|t| t.get("name")).and_then(|x| x.as_str()),
-                                        Some("AvatarSpawnEffect" | "SpawnEffect")
-                                    );
-                                if is_spawn_fx {
-                                    if let Some(aid) = a.get("id").and_then(|x| x.as_u64()) {
-                                        list.push(serde_json::json!({
-                                            "assetId": aid,
-                                            "assetTypeId": 97,
-                                        }));
+                                // `avatar-fetch` is edge-cached and can lag behind recent avatar
+                                // edits on Roblox.com; prefer the fresh authenticated `v2/avatar/avatar`
+                                // SpawnEffect (assetTypeId 97) so switching or unequipping shows up right away.
+                                list.retain(|item| {
+                                    item.get("assetTypeId").and_then(|x| x.as_u64()) != Some(97)
+                                });
+                                for a in v2_assets {
+                                    let at = a.get("assetType");
+                                    let is_spawn_fx = at
+                                        .and_then(|t| t.get("id"))
+                                        .and_then(|x| x.as_u64())
+                                        == Some(97)
+                                        || matches!(
+                                            at.and_then(|t| t.get("name")).and_then(|x| x.as_str()),
+                                            Some("AvatarSpawnEffect" | "SpawnEffect")
+                                        );
+                                    if is_spawn_fx {
+                                        if let Some(aid) = a.get("id").and_then(|x| x.as_u64()) {
+                                            list.push(serde_json::json!({
+                                                "assetId": aid,
+                                                "assetTypeId": 97,
+                                            }));
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                    (id, merged)
                 }
-                (id, merged)
+                None => (
+                    id,
+                    c.fetch_avatar_json_fresh()
+                        .or_else(|_| c.avatar_json())
+                        .map_err(|e| e.to_string())?,
+                ),
             }
-            None => (
-                id,
-                c.fetch_avatar_json_fresh()
-                    .or_else(|_| c.avatar_json())
-                    .map_err(|e| e.to_string())?,
-            ),
-        }
-    };
-    let info = info_from_json(user_id, &json);
-    log(format!(
-        "Avatar of user {user_id}: {} with {} worn items",
-        if info.r15 { "R15" } else { "R6" },
-        info.assets.len()
-    ));
-    let mut look = look_from_info(client, user_id, &info, log)?;
-    look.emotes = emotes_of(&json);
-    if !look.emotes.is_empty() {
+        };
+        let info = info_from_json(user_id, &json);
         log(format!(
-            "Emotes: {}",
-            look.emotes.iter().map(|e| e.0.as_str()).collect::<Vec<_>>().join(", ")
+            "Avatar of user {user_id}: {} with {} worn items",
+            if info.r15 { "R15" } else { "R6" },
+            info.assets.len()
         ));
-    }
-    Ok(look)
+        let mut look = look_from_info(client, user_id, &info, log)?;
+        look.emotes = emotes_of(&json);
+        if !look.emotes.is_empty() {
+            log(format!(
+                "Emotes: {}",
+                look.emotes
+                    .iter()
+                    .map(|e| e.0.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        Ok(look)
     }
 }
 
@@ -264,7 +284,10 @@ pub async fn load_async(client: SharedClient) -> Result<(AvatarLook, Vec<String>
                         .iter()
                         .filter_map(|a| Some((a.get("id")?.as_u64()?, a.get("meta")?.clone())))
                         .collect();
-                    if let Some(list) = v.get_mut("assetAndAssetTypeIds").and_then(|a| a.as_array_mut()) {
+                    if let Some(list) = v
+                        .get_mut("assetAndAssetTypeIds")
+                        .and_then(|a| a.as_array_mut())
+                    {
                         for item in list {
                             if item.get("meta").is_none() {
                                 if let Some(aid) = item.get("assetId").and_then(|x| x.as_u64()) {
@@ -350,7 +373,14 @@ pub async fn load_async(client: SharedClient) -> Result<(AvatarLook, Vec<String>
 
     // Download all worn avatar items concurrently in parallel instead of
     // sequentially so sign-in avatar loading finishes in ~0.4s instead of ~5s.
-    let (tx, rx) = std::sync::mpsc::channel::<(usize, u64, String, String, Result<Vec<u8>, String>, Option<Vec<u8>>)>();
+    let (tx, rx) = std::sync::mpsc::channel::<(
+        usize,
+        u64,
+        String,
+        String,
+        Result<Vec<u8>, String>,
+        Option<Vec<u8>>,
+    )>();
     let expected = wanted_items.len();
     for (idx, id, name, kind) in wanted_items {
         let sess = session.clone();
@@ -386,7 +416,14 @@ pub async fn load_async(client: SharedClient) -> Result<(AvatarLook, Vec<String>
     let mut prefetch_ids: Vec<String> = Vec::new();
     let collect_dom_assets = |dom: &WeakDom, out: &mut Vec<String>| {
         for inst in dom.descendants() {
-            for prop in ["MeshId", "TextureID", "TextureId", "Texture", "TextureContent", "ColorMap"] {
+            for prop in [
+                "MeshId",
+                "TextureID",
+                "TextureId",
+                "Texture",
+                "TextureContent",
+                "ColorMap",
+            ] {
                 if let Some(v) = inst.properties.get(&ustr(prop)) {
                     let s = match v {
                         Variant::ContentId(c) => Some(c.as_str()),
@@ -413,7 +450,9 @@ pub async fn load_async(client: SharedClient) -> Result<(AvatarLook, Vec<String>
         let dom = match decode_model(&bytes) {
             Ok(d) => d,
             Err(e) => {
-                logs.push(format!("Avatar item {name} ({kind}) could not be read: {e}"));
+                logs.push(format!(
+                    "Avatar item {name} ({kind}) could not be read: {e}"
+                ));
                 continue;
             }
         };
@@ -473,8 +512,12 @@ pub async fn load_async(client: SharedClient) -> Result<(AvatarLook, Vec<String>
                 collect_dom_assets(&dom, &mut prefetch_ids);
                 look.accessories.push(bytes);
                 look.accessory_ids.push((kind, id));
-                look.accessory_meta
-                    .push(info.assets.get(idx).map(|a| a.meta.clone()).unwrap_or_default());
+                look.accessory_meta.push(
+                    info.assets
+                        .get(idx)
+                        .map(|a| a.meta.clone())
+                        .unwrap_or_default(),
+                );
             }
         }
     }
@@ -501,17 +544,18 @@ pub async fn load_async(client: SharedClient) -> Result<(AvatarLook, Vec<String>
     if !look.emotes.is_empty() {
         logs.push(format!(
             "Emotes: {}",
-            look.emotes.iter().map(|e| e.0.as_str()).collect::<Vec<_>>().join(", ")
+            look.emotes
+                .iter()
+                .map(|e| e.0.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
     Ok((look, logs))
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn meshpart_head_async(
-    session: &rustudio_account::Session,
-    id: u64,
-) -> Option<Vec<u8>> {
+async fn meshpart_head_async(session: &rustudio_account::Session, id: u64) -> Option<Vec<u8>> {
     let body = serde_json::json!([{
         "assetId": id,
         "requestId": "0",
@@ -536,7 +580,10 @@ async fn meshpart_head_async(
     if bytes.starts_with(&[0x1f, 0x8b]) {
         use std::io::Read;
         let mut out = Vec::new();
-        if flate2::read::GzDecoder::new(&bytes[..]).read_to_end(&mut out).is_ok() {
+        if flate2::read::GzDecoder::new(&bytes[..])
+            .read_to_end(&mut out)
+            .is_ok()
+        {
             bytes = out;
         }
     }
@@ -565,15 +612,25 @@ pub fn emotes_of(json: &serde_json::Value) -> Vec<(String, u64, u32)> {
 /// domains/avatar_desc.rs) and equipped spawn effect (`AvatarEffectDescription`).
 pub fn emote_description(look: &AvatarLook) -> InstanceBuilder {
     let all = serde_json::Value::Array(
-        look.emotes.iter().map(|(n, id, _)| serde_json::json!([n, [id]])).collect(),
+        look.emotes
+            .iter()
+            .map(|(n, id, _)| serde_json::json!([n, [id]]))
+            .collect(),
     );
     let equipped = serde_json::Value::Array(
-        look.emotes.iter().filter(|e| e.2 > 0).map(|(n, _, slot)| serde_json::json!([slot, n])).collect(),
+        look.emotes
+            .iter()
+            .filter(|e| e.2 > 0)
+            .map(|(n, _, slot)| serde_json::json!([slot, n]))
+            .collect(),
     );
     let mut b = InstanceBuilder::new("HumanoidDescription")
         .with_name("HumanoidDescription")
         .with_property("EmotesDataInternal", Variant::String(all.to_string()))
-        .with_property("EquippedEmotesDataInternal", Variant::String(equipped.to_string()));
+        .with_property(
+            "EquippedEmotesDataInternal",
+            Variant::String(equipped.to_string()),
+        );
     if let Some((id, _)) = look.spawn_effect {
         b = b.with_child(
             InstanceBuilder::new("AvatarEffectDescription")
@@ -650,13 +707,19 @@ pub fn is_spawn_effect_instance(dom: &WeakDom, r: Ref) -> bool {
 /// Studio `findHumanoidRootPart`: direct `BasePart` child named `HumanoidRootPart`.
 fn find_hrp(doc: &doc::Document, model: Ref) -> Option<Ref> {
     let r = child_named(doc, model, "HumanoidRootPart")?;
-    doc.class_of(r).filter(|c| doc::is_a(c, "BasePart")).map(|_| r)
+    doc.class_of(r)
+        .filter(|c| doc::is_a(c, "BasePart"))
+        .map(|_| r)
 }
 
 /// Studio `setEmittersEnabled`:
 /// sets `Enabled = enabled` on `root` (if `IsA("ParticleEmitter")`) and all
 /// `IsA("ParticleEmitter")` descendants. Returns every modified `ParticleEmitter` ref.
-pub fn set_spawn_effect_emitters_enabled(doc: &mut doc::Document, root: Ref, enabled: bool) -> Vec<Ref> {
+pub fn set_spawn_effect_emitters_enabled(
+    doc: &mut doc::Document,
+    root: Ref,
+    enabled: bool,
+) -> Vec<Ref> {
     let emitters: Vec<Ref> = doc
         .dom
         .descendants_of(root)
@@ -723,7 +786,8 @@ pub fn apply_spawn_effect_bytes(
                 _ => rbx_dom_weak::types::Attributes::new(),
             };
             attrs.insert(SPAWN_EFFECT_ATTR.into(), Variant::Bool(true));
-            inst.properties.insert(ustr("Attributes"), Variant::Attributes(attrs));
+            inst.properties
+                .insert(ustr("Attributes"), Variant::Attributes(attrs));
         }
         set_spawn_effect_emitters_enabled(doc, r, enabled);
         doc.mark_tree(r);
@@ -745,16 +809,17 @@ pub fn has_spawn_effect_description(doc: &doc::Document, model: Ref) -> bool {
         return false;
     };
     let Some(desc) = doc.dom.get_by_ref(hum).and_then(|i| {
-        i.children()
-            .iter()
-            .copied()
-            .find(|&c| doc.class_of(c).is_some_and(|k| doc::is_a(&k, "HumanoidDescription")))
+        i.children().iter().copied().find(|&c| {
+            doc.class_of(c)
+                .is_some_and(|k| doc::is_a(&k, "HumanoidDescription"))
+        })
     }) else {
         return false;
     };
     doc.dom.get_by_ref(desc).is_some_and(|i| {
         i.children().iter().any(|&c| {
-            doc.class_of(c).is_some_and(|k| doc::is_a(&k, "AvatarEffectDescription"))
+            doc.class_of(c)
+                .is_some_and(|k| doc::is_a(&k, "AvatarEffectDescription"))
                 && matches!(doc.prop(c, "AssetId"), Some(Variant::Int64(id)) if id > 0)
         })
     })
@@ -798,130 +863,137 @@ pub fn look_from_info(
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    let c = info.colors;
-    let mut look = AvatarLook {
-        user_id,
-        r15: info.r15,
-        colors: BodyColors {
-            head: c[0],
-            torso: c[1],
-            left_arm: c[2],
-            right_arm: c[3],
-            left_leg: c[4],
-            right_leg: c[5],
-        },
-        scales: Scales {
-            height: info.height,
-            width: info.width,
-            depth: info.depth,
-            head: info.head,
-            body_type: info.body_type,
+        let c = info.colors;
+        let mut look = AvatarLook {
+            user_id,
+            r15: info.r15,
+            colors: BodyColors {
+                head: c[0],
+                torso: c[1],
+                left_arm: c[2],
+                right_arm: c[3],
+                left_leg: c[4],
+                right_leg: c[5],
+            },
+            scales: Scales {
+                height: info.height,
+                width: info.width,
+                depth: info.depth,
+                head: info.head,
+                body_type: info.body_type,
+                proportion: info.proportion,
+            },
             proportion: info.proportion,
-        },
-        proportion: info.proportion,
-        body_type: info.body_type,
-        shirt: None,
-        pants: None,
-        tshirt: None,
-        face: None,
-        shirt_id: None,
-        pants_id: None,
-        tshirt_id: None,
-        face_id: None,
-        head_id: None,
-        body_part_ids: Vec::new(),
-        accessory_ids: Vec::new(),
-        accessory_meta: Vec::new(),
-        accessories: Vec::new(),
-        body_parts: Vec::new(),
-        head: Vec::new(),
-        animations: Vec::new(),
-        emotes: Vec::new(),
-        spawn_effect: None,
-        skipped: Vec::new(),
-    };
-    for a in &info.assets {
-        let kind = asset_type_name(&a.type_name, a.type_id);
-        // Layered clothing (Jacket, Sweater, Shorts, DressSkirt, TShirt /
-        // Shirt / Pants accessories, shoes) is an Accessory with a WrapLayer:
-        // wrap.rs fits it onto R15 bodies.
-        let wanted = matches!(
-            kind.as_str(),
-            "Shirt" | "Pants" | "TShirt" | "Face" | "Hat" | "Head" | "DynamicHead" | "SpawnEffect"
-        ) || is_body_part(&kind)
-            || kind.ends_with("Accessory")
-            || is_animation_pack(&kind);
-        if !wanted {
-            look.skipped.push(format!("{} ({kind})", a.name));
-            continue;
-        }
-        let bytes = {
-            let mut guard = client.lock().map_err(|_| "account busy".to_string())?;
-            let c = guard.as_mut().ok_or("signed out")?;
-            match c.download_asset(a.id, None) {
-                Ok(b) => b,
+            body_type: info.body_type,
+            shirt: None,
+            pants: None,
+            tshirt: None,
+            face: None,
+            shirt_id: None,
+            pants_id: None,
+            tshirt_id: None,
+            face_id: None,
+            head_id: None,
+            body_part_ids: Vec::new(),
+            accessory_ids: Vec::new(),
+            accessory_meta: Vec::new(),
+            accessories: Vec::new(),
+            body_parts: Vec::new(),
+            head: Vec::new(),
+            animations: Vec::new(),
+            emotes: Vec::new(),
+            spawn_effect: None,
+            skipped: Vec::new(),
+        };
+        for a in &info.assets {
+            let kind = asset_type_name(&a.type_name, a.type_id);
+            // Layered clothing (Jacket, Sweater, Shorts, DressSkirt, TShirt /
+            // Shirt / Pants accessories, shoes) is an Accessory with a WrapLayer:
+            // wrap.rs fits it onto R15 bodies.
+            let wanted = matches!(
+                kind.as_str(),
+                "Shirt"
+                    | "Pants"
+                    | "TShirt"
+                    | "Face"
+                    | "Hat"
+                    | "Head"
+                    | "DynamicHead"
+                    | "SpawnEffect"
+            ) || is_body_part(&kind)
+                || kind.ends_with("Accessory")
+                || is_animation_pack(&kind);
+            if !wanted {
+                look.skipped.push(format!("{} ({kind})", a.name));
+                continue;
+            }
+            let bytes = {
+                let mut guard = client.lock().map_err(|_| "account busy".to_string())?;
+                let c = guard.as_mut().ok_or("signed out")?;
+                match c.download_asset(a.id, None) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        log(format!(
+                            "Avatar item {} ({kind}) not downloaded: {e}",
+                            a.name
+                        ));
+                        continue;
+                    }
+                }
+            };
+            let dom = match decode_model(&bytes) {
+                Ok(d) => d,
                 Err(e) => {
                     log(format!(
-                        "Avatar item {} ({kind}) not downloaded: {e}",
+                        "Avatar item {} ({kind}) could not be read: {e}",
                         a.name
                     ));
                     continue;
                 }
-            }
-        };
-        let dom = match decode_model(&bytes) {
-            Ok(d) => d,
-            Err(e) => {
-                log(format!(
-                    "Avatar item {} ({kind}) could not be read: {e}",
-                    a.name
-                ));
-                continue;
-            }
-        };
-        match kind.as_str() {
-            "Shirt" => {
-                look.shirt = content_of(&dom, "Shirt", "ShirtTemplate");
-                look.shirt_id = Some(a.id);
-            }
-            "Pants" => {
-                look.pants = content_of(&dom, "Pants", "PantsTemplate");
-                look.pants_id = Some(a.id);
-            }
-            "TShirt" => {
-                look.tshirt = content_of(&dom, "ShirtGraphic", "Graphic");
-                look.tshirt_id = Some(a.id);
-            }
-            "Face" => {
-                look.face = content_of(&dom, "Decal", "Texture");
-                look.face_id = Some(a.id);
-            }
-            "Head" | "DynamicHead" => {
-                look.head.extend(meshpart_head(client, a.id));
-                look.head.push(bytes);
-                look.head_id = Some(a.id);
-            }
-            k if is_body_part(k) => {
-                look.body_parts.push(bytes);
-                look.body_part_ids.push((kind.clone(), a.id));
-            }
-            k if is_animation_pack(k) => look.animations.push((kind.clone(), a.id, bytes)),
-            "SpawnEffect" => {
-                if look.spawn_effect.is_none() {
-                    look.spawn_effect = Some((a.id, bytes));
+            };
+            match kind.as_str() {
+                "Shirt" => {
+                    look.shirt = content_of(&dom, "Shirt", "ShirtTemplate");
+                    look.shirt_id = Some(a.id);
+                }
+                "Pants" => {
+                    look.pants = content_of(&dom, "Pants", "PantsTemplate");
+                    look.pants_id = Some(a.id);
+                }
+                "TShirt" => {
+                    look.tshirt = content_of(&dom, "ShirtGraphic", "Graphic");
+                    look.tshirt_id = Some(a.id);
+                }
+                "Face" => {
+                    look.face = content_of(&dom, "Decal", "Texture");
+                    look.face_id = Some(a.id);
+                }
+                "Head" | "DynamicHead" => {
+                    look.head.extend(meshpart_head(client, a.id));
+                    look.head.push(bytes);
+                    look.head_id = Some(a.id);
+                }
+                k if is_body_part(k) => {
+                    look.body_parts.push(bytes);
+                    look.body_part_ids.push((kind.clone(), a.id));
+                }
+                k if is_animation_pack(k) => look.animations.push((kind.clone(), a.id, bytes)),
+                "SpawnEffect" => {
+                    if look.spawn_effect.is_none() {
+                        look.spawn_effect = Some((a.id, bytes));
+                    }
+                }
+                _ => {
+                    look.accessories.push(bytes);
+                    look.accessory_ids.push((kind.clone(), a.id));
+                    look.accessory_meta.push(a.meta.clone());
                 }
             }
-            _ => {
-                look.accessories.push(bytes);
-                look.accessory_ids.push((kind.clone(), a.id));
-                look.accessory_meta.push(a.meta.clone());
-            }
         }
-    }
-    if !look.skipped.is_empty() {
-        log(format!("Not shown yet: {}", look.skipped.join(", ")));
-    }
-    Ok(look)
+        if !look.skipped.is_empty() {
+            log(format!("Not shown yet: {}", look.skipped.join(", ")));
+        }
+        Ok(look)
     }
 }
 
@@ -1005,8 +1077,10 @@ pub fn dress(doc: &mut doc::Document, model: Ref, look: &AvatarLook) {
                                 i.properties.insert(ustr("Order"), Variant::Int32(o as i32));
                             }
                             if let Some(p) = meta.puffiness {
-                                i.properties
-                                    .insert(ustr("Puffiness"), Variant::Float32(p.clamp(-1.0, 1.0)));
+                                i.properties.insert(
+                                    ustr("Puffiness"),
+                                    Variant::Float32(p.clamp(-1.0, 1.0)),
+                                );
                             }
                         }
                     }
@@ -1026,7 +1100,10 @@ pub fn dress(doc: &mut doc::Document, model: Ref, look: &AvatarLook) {
 pub fn place_allows_animation_packs(doc: &doc::Document) -> bool {
     let root = doc.dom.root_ref();
     if let Some(sp) = doc.find_child(root, "StarterPlayer") {
-        if matches!(doc.prop(sp, "AllowCustomAnimations"), Some(Variant::Bool(false))) {
+        if matches!(
+            doc.prop(sp, "AllowCustomAnimations"),
+            Some(Variant::Bool(false))
+        ) {
             return false;
         }
     }
@@ -1037,7 +1114,9 @@ pub fn place_allows_animation_packs(doc: &doc::Document) -> bool {
             .map(|i| i.referent())
     });
     match rules {
-        Some(r) => rustudio_render::scene::enum_u32(doc.prop(r, "AnimationPacksMode")).unwrap_or(0) == 0,
+        Some(r) => {
+            rustudio_render::scene::enum_u32(doc.prop(r, "AnimationPacksMode")).unwrap_or(0) == 0
+        }
         None => true,
     }
 }
@@ -1054,7 +1133,11 @@ pub fn put_on_animations(doc: &mut doc::Document, model: Ref, look: &AvatarLook)
 }
 
 /// [`put_on_animations`] for any list of (AssetType name, id, .rbxm) packages.
-pub fn put_on_animation_packs(doc: &mut doc::Document, model: Ref, packs: &[(String, u64, Vec<u8>)]) -> Vec<String> {
+pub fn put_on_animation_packs(
+    doc: &mut doc::Document,
+    model: Ref,
+    packs: &[(String, u64, Vec<u8>)],
+) -> Vec<String> {
     let mut changed = Vec::new();
     let Some(animate) = child_named(doc, model, "Animate") else {
         return changed;
@@ -1069,9 +1152,11 @@ pub fn put_on_animation_packs(doc: &mut doc::Document, model: Ref, packs: &[(Str
             .map(|i| (i.referent(), i.name.to_string()))
             .collect();
         for (sv, slot) in slots {
-            let Some(dst) = child_named(doc, animate, &slot)
-                .filter(|r| doc.dom.get_by_ref(*r).is_some_and(|i| i.class == "StringValue"))
-            else {
+            let Some(dst) = child_named(doc, animate, &slot).filter(|r| {
+                doc.dom
+                    .get_by_ref(*r)
+                    .is_some_and(|i| i.class == "StringValue")
+            }) else {
                 continue;
             };
             let anims: Vec<Ref> = pkg
@@ -1107,24 +1192,42 @@ pub fn put_on_animation_packs(doc: &mut doc::Document, model: Ref, packs: &[(Str
 /// A game's CustomClips: each listed Animate slot holds just these
 /// animations (several idles share the slot, the first weighted 9 and the
 /// alternates 1, like Animate's own idle). Returns the slots changed.
-pub fn put_on_custom_clips(doc: &mut doc::Document, model: Ref, clips: &[(&str, Vec<u64>)]) -> Vec<String> {
+pub fn put_on_custom_clips(
+    doc: &mut doc::Document,
+    model: Ref,
+    clips: &[(&str, Vec<u64>)],
+) -> Vec<String> {
     let mut changed = Vec::new();
     let Some(animate) = child_named(doc, model, "Animate") else {
         return changed;
     };
     for (slot, ids) in clips {
-        let Some(sv) = child_named(doc, animate, slot) else { continue };
-        let old: Vec<Ref> = doc.dom.get_by_ref(sv).map(|i| i.children().to_vec()).unwrap_or_default();
+        let Some(sv) = child_named(doc, animate, slot) else {
+            continue;
+        };
+        let old: Vec<Ref> = doc
+            .dom
+            .get_by_ref(sv)
+            .map(|i| i.children().to_vec())
+            .unwrap_or_default();
         // Keep the slot's own Animation names (WalkAnim, Animation1 …).
         let names: Vec<String> = old
             .iter()
-            .filter_map(|o| doc.dom.get_by_ref(*o).filter(|i| i.class == "Animation").map(|i| i.name.to_string()))
+            .filter_map(|o| {
+                doc.dom
+                    .get_by_ref(*o)
+                    .filter(|i| i.class == "Animation")
+                    .map(|i| i.name.to_string())
+            })
             .collect();
         for o in old {
             doc.dom.destroy(o);
         }
         for (n, id) in ids.iter().enumerate() {
-            let name = names.get(n).cloned().unwrap_or_else(|| format!("Animation{}", n + 1));
+            let name = names
+                .get(n)
+                .cloned()
+                .unwrap_or_else(|| format!("Animation{}", n + 1));
             let mut b = InstanceBuilder::new("Animation")
                 .with_name(name)
                 .with_property("AnimationId", ContentId::from(format!("rbxassetid://{id}")));
@@ -1183,11 +1286,8 @@ fn head_scale_from_rig(dom: &WeakDom, model: Ref) -> glam::Vec3 {
         let body_type = num("BodyTypeScale");
         let proportion = num("BodyProportionScale");
         if head.is_some() || body_type.is_some() || proportion.is_some() {
-            let target = proportion_target(
-                "Head",
-                proportion.unwrap_or(0.0),
-                body_type.unwrap_or(0.0),
-            );
+            let target =
+                proportion_target("Head", proportion.unwrap_or(0.0), body_type.unwrap_or(0.0));
             return target * glam::Vec3::splat(head.unwrap_or(1.0));
         }
     }
@@ -1274,9 +1374,10 @@ fn scale_rigid_accessory_factor(dom: &mut WeakDom, acc: Ref, handle: Ref, factor
                 });
             if let Some(mut cf) = cf {
                 let has_orig = dom.get_by_ref(c).is_some_and(|i| {
-                    i.children()
-                        .iter()
-                        .any(|k| dom.get_by_ref(*k).is_some_and(|ki| ki.name == "OriginalPosition"))
+                    i.children().iter().any(|k| {
+                        dom.get_by_ref(*k)
+                            .is_some_and(|ki| ki.name == "OriginalPosition")
+                    })
                 });
                 if !has_orig {
                     dom.insert(
@@ -1364,8 +1465,16 @@ fn refinement_xform(meta: &AccessoryMeta) -> rustudio_core::math::Xform {
         meta.rotation[2].to_radians(),
     );
     rustudio_core::math::Xform {
-        pos: if pos.is_finite() { pos } else { glam::Vec3::ZERO },
-        rot: if rot.is_finite() { rot } else { glam::Mat3::IDENTITY },
+        pos: if pos.is_finite() {
+            pos
+        } else {
+            glam::Vec3::ZERO
+        },
+        rot: if rot.is_finite() {
+            rot
+        } else {
+            glam::Mat3::IDENTITY
+        },
     }
 }
 
@@ -1395,20 +1504,26 @@ pub fn weld_accessory_refined(
         rot: a.rot * b.rot,
     };
     let kids = |dom: &WeakDom, r: Ref| -> Vec<Ref> {
-        dom.get_by_ref(r).map(|i| i.children().to_vec()).unwrap_or_default()
+        dom.get_by_ref(r)
+            .map(|i| i.children().to_vec())
+            .unwrap_or_default()
     };
     let named = |dom: &WeakDom, r: Ref, name: &str| {
         kids(dom, r)
             .into_iter()
             .find(|c| dom.get_by_ref(*c).is_some_and(|i| i.name == name))
     };
-    let cf = |dom: &WeakDom, r: Ref, k: &str| match dom.get_by_ref(r).and_then(|i| i.properties.get(&ustr(k))) {
+    let cf = |dom: &WeakDom, r: Ref, k: &str| match dom
+        .get_by_ref(r)
+        .and_then(|i| i.properties.get(&ustr(k)))
+    {
         Some(Variant::CFrame(c)) => Xform::from_cframe(c),
         _ => ident,
     };
-    let Some(handle) = named(dom, acc, "Handle")
-        .filter(|h| dom.get_by_ref(*h).is_some_and(|i| doc::is_a(&i.class, "BasePart")))
-    else {
+    let Some(handle) = named(dom, acc, "Handle").filter(|h| {
+        dom.get_by_ref(*h)
+            .is_some_and(|i| doc::is_a(&i.class, "BasePart"))
+    }) else {
         return;
     };
     if named(dom, handle, "AccessoryWeld").is_some() {
@@ -1416,7 +1531,10 @@ pub fn weld_accessory_refined(
     }
     let body: Vec<Ref> = kids(dom, model)
         .into_iter()
-        .filter(|c| dom.get_by_ref(*c).is_some_and(|i| doc::is_a(&i.class, "BasePart")))
+        .filter(|c| {
+            dom.get_by_ref(*c)
+                .is_some_and(|i| doc::is_a(&i.class, "BasePart"))
+        })
         .collect();
     let att_named = |dom: &WeakDom, part: Ref, name: &str| {
         kids(dom, part).into_iter().find(|c| {
@@ -1456,7 +1574,10 @@ pub fn weld_accessory_refined(
     let (c0, mut c1) = match att_pair {
         Some((a, b)) => (cf(dom, a, "CFrame"), cf(dom, b, "CFrame")),
         None => {
-            let half = match dom.get_by_ref(part).and_then(|i| i.properties.get(&ustr("Size"))) {
+            let half = match dom
+                .get_by_ref(part)
+                .and_then(|i| i.properties.get(&ustr("Size")))
+            {
                 Some(Variant::Vector3(s)) => s.y / 2.0,
                 _ => 0.5,
             };
@@ -1501,24 +1622,39 @@ pub fn hold_accessory(dom: &mut WeakDom, model: Ref, acc: Ref) {
 
 pub fn hold_accessory_refined(dom: &mut WeakDom, model: Ref, acc: Ref, meta: &AccessoryMeta) {
     use rustudio_core::math::Xform;
-    let ident = Xform { pos: glam::Vec3::ZERO, rot: glam::Mat3::IDENTITY };
+    let ident = Xform {
+        pos: glam::Vec3::ZERO,
+        rot: glam::Mat3::IDENTITY,
+    };
     let compose = |a: &Xform, b: &Xform| Xform {
         pos: a.apply(b.pos),
         rot: a.rot * b.rot,
     };
-    let kids = |dom: &WeakDom, r: Ref| -> Vec<Ref> { dom.get_by_ref(r).map(|i| i.children().to_vec()).unwrap_or_default() };
-    let cf = |dom: &WeakDom, r: Ref, k: &str| match dom.get_by_ref(r).and_then(|i| i.properties.get(&ustr(k))) {
+    let kids = |dom: &WeakDom, r: Ref| -> Vec<Ref> {
+        dom.get_by_ref(r)
+            .map(|i| i.children().to_vec())
+            .unwrap_or_default()
+    };
+    let cf = |dom: &WeakDom, r: Ref, k: &str| match dom
+        .get_by_ref(r)
+        .and_then(|i| i.properties.get(&ustr(k)))
+    {
         Some(Variant::CFrame(c)) => Xform::from_cframe(c),
         _ => ident,
     };
     let Some(handle) = kids(dom, acc).into_iter().find(|c| {
-        dom.get_by_ref(*c).is_some_and(|i| i.name == "Handle" && doc::is_a(&i.class, "BasePart"))
+        dom.get_by_ref(*c)
+            .is_some_and(|i| i.name == "Handle" && doc::is_a(&i.class, "BasePart"))
     }) else {
         return;
     };
     let body: Vec<Ref> = kids(dom, model)
         .into_iter()
-        .filter(|c| dom.get_by_ref(*c).is_some_and(|i| doc::is_a(&i.class, "BasePart")) && *c != handle)
+        .filter(|c| {
+            dom.get_by_ref(*c)
+                .is_some_and(|i| doc::is_a(&i.class, "BasePart"))
+                && *c != handle
+        })
         .collect();
     let found = kids(dom, handle)
         .into_iter()
@@ -1528,7 +1664,10 @@ pub fn hold_accessory_refined(dom: &mut WeakDom, model: Ref, acc: Ref, meta: &Ac
             body.iter().find_map(|p| {
                 kids(dom, *p)
                     .into_iter()
-                    .find(|b| dom.get_by_ref(*b).is_some_and(|i| i.class == "Attachment" && i.name == name))
+                    .find(|b| {
+                        dom.get_by_ref(*b)
+                            .is_some_and(|i| i.class == "Attachment" && i.name == name)
+                    })
                     .map(|b| (*p, a, b))
             })
         });
@@ -1557,15 +1696,20 @@ pub fn hold_accessory_refined(dom: &mut WeakDom, model: Ref, acc: Ref, meta: &Ac
         // the shared body attachment `a1`.
         c0 = compose(&c0, &refinement_xform(meta).inverse());
         if let Some(i) = dom.get_by_ref_mut(a0) {
-            i.properties.insert(ustr("CFrame"), Variant::CFrame(c0.to_cframe()));
+            i.properties
+                .insert(ustr("CFrame"), Variant::CFrame(c0.to_cframe()));
         }
     }
     let (c1, part_cf) = (cf(dom, a1, "CFrame"), cf(dom, part, "CFrame"));
     let at = part_cf.apply(c1.pos);
     let rot = part_cf.rot * c1.rot * c0.rot.transpose();
-    let world = Xform { pos: at - rot * c0.pos, rot };
+    let world = Xform {
+        pos: at - rot * c0.pos,
+        rot,
+    };
     if let Some(i) = dom.get_by_ref_mut(handle) {
-        i.properties.insert(ustr("CFrame"), Variant::CFrame(world.to_cframe()));
+        i.properties
+            .insert(ustr("CFrame"), Variant::CFrame(world.to_cframe()));
     }
     dom.insert(
         handle,
@@ -1605,37 +1749,49 @@ pub fn asset_in_format(id: u64, format: &str) -> Option<Vec<u8>> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    use std::io::Read;
-    let cache = rustudio_core::assets::cache_dir().join(format!("assets/{id}_{format}.bin"));
-    if let Ok(b) = std::fs::read(&cache) {
-        if !b.is_empty() {
-            return Some(b);
+        use std::io::Read;
+        let cache = rustudio_core::assets::cache_dir().join(format!("assets/{id}_{format}.bin"));
+        if let Ok(b) = std::fs::read(&cache) {
+            if !b.is_empty() {
+                return Some(b);
+            }
         }
-    }
-    let agent = rustudio_account::api::agent();
-    let body = serde_json::json!([{ "assetId": id, "requestId": "0", "assetFormat": format }]).to_string();
-    let mut r = agent
-        .post("https://assetdelivery.roblox.com/v1/assets/batch")
-        .header("Content-Type", "application/json")
-        .send(body.as_str())
-        .ok()?;
-    let text = r.body_mut().read_to_string().ok()?;
-    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let loc = v.pointer("/0/location")?.as_str()?.to_string();
-    let mut r = agent.get(&loc).header("Accept-Encoding", "gzip").call().ok()?;
-    let mut bytes = Vec::new();
-    r.body_mut().with_config().limit(64 << 20).reader().read_to_end(&mut bytes).ok()?;
-    if bytes.starts_with(&[0x1f, 0x8b]) {
-        let mut out = Vec::new();
-        flate2::read::GzDecoder::new(&bytes[..]).read_to_end(&mut out).ok()?;
-        bytes = out;
-    }
-    decode_model(&bytes).ok()?;
-    if let Some(dir) = cache.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(&cache, &bytes);
-    Some(bytes)
+        let agent = rustudio_account::api::agent();
+        let body = serde_json::json!([{ "assetId": id, "requestId": "0", "assetFormat": format }])
+            .to_string();
+        let mut r = agent
+            .post("https://assetdelivery.roblox.com/v1/assets/batch")
+            .header("Content-Type", "application/json")
+            .send(body.as_str())
+            .ok()?;
+        let text = r.body_mut().read_to_string().ok()?;
+        let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+        let loc = v.pointer("/0/location")?.as_str()?.to_string();
+        let mut r = agent
+            .get(&loc)
+            .header("Accept-Encoding", "gzip")
+            .call()
+            .ok()?;
+        let mut bytes = Vec::new();
+        r.body_mut()
+            .with_config()
+            .limit(64 << 20)
+            .reader()
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.starts_with(&[0x1f, 0x8b]) {
+            let mut out = Vec::new();
+            flate2::read::GzDecoder::new(&bytes[..])
+                .read_to_end(&mut out)
+                .ok()?;
+            bytes = out;
+        }
+        decode_model(&bytes).ok()?;
+        if let Some(dir) = cache.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&cache, &bytes);
+        Some(bytes)
     }
 }
 
@@ -1652,39 +1808,40 @@ fn meshpart_head(client: &SharedClient, id: u64) -> Option<Vec<u8>> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    let cache = rustudio_core::assets::cache_dir().join(format!("assets/{id}_avatar_meshpart_head.bin"));
-    if let Ok(b) = std::fs::read(&cache) {
-        if !b.is_empty() {
-            return Some(b);
+        let cache = rustudio_core::assets::cache_dir()
+            .join(format!("assets/{id}_avatar_meshpart_head.bin"));
+        if let Ok(b) = std::fs::read(&cache) {
+            if !b.is_empty() {
+                return Some(b);
+            }
         }
-    }
-    let fetched = (|| {
-        let guard = client.lock().ok()?;
-        let s = &guard.as_ref()?.session;
-        let body = serde_json::json!([{
-            "assetId": id, "requestId": "0", "assetFormat": "avatar_meshpart_head"
-        }])
-        .to_string();
-        let (status, text) = s
-            .post_csrf(
-                "https://assetdelivery.roblox.com/v1/assets/batch",
-                "application/json",
-                body.as_bytes(),
-            )
-            .ok()?;
-        if status != 200 {
-            return None;
+        let fetched = (|| {
+            let guard = client.lock().ok()?;
+            let s = &guard.as_ref()?.session;
+            let body = serde_json::json!([{
+                "assetId": id, "requestId": "0", "assetFormat": "avatar_meshpart_head"
+            }])
+            .to_string();
+            let (status, text) = s
+                .post_csrf(
+                    "https://assetdelivery.roblox.com/v1/assets/batch",
+                    "application/json",
+                    body.as_bytes(),
+                )
+                .ok()?;
+            if status != 200 {
+                return None;
+            }
+            let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+            let loc = v.pointer("/0/location")?.as_str()?.to_string();
+            let (status, bytes) = s.fetch_bytes(&loc, false).ok()?;
+            (status == 200 && decode_model(&bytes).is_ok()).then_some(bytes)
+        })()?;
+        if let Some(dir) = cache.parent() {
+            let _ = std::fs::create_dir_all(dir);
         }
-        let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-        let loc = v.pointer("/0/location")?.as_str()?.to_string();
-        let (status, bytes) = s.fetch_bytes(&loc, false).ok()?;
-        (status == 200 && decode_model(&bytes).is_ok()).then_some(bytes)
-    })()?;
-    if let Some(dir) = cache.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(&cache, &fetched);
-    Some(fetched)
+        let _ = std::fs::write(&cache, &fetched);
+        Some(fetched)
     }
 }
 
@@ -1700,10 +1857,10 @@ fn put_on_r15_head(
     look: &AvatarLook,
 ) -> bool {
     let face_controls: Option<Ref> = pkg.get_by_ref(src).and_then(|i| {
-        i.children()
-            .iter()
-            .copied()
-            .find(|c| pkg.get_by_ref(*c).is_some_and(|i| i.class == "FaceControls"))
+        i.children().iter().copied().find(|c| {
+            pkg.get_by_ref(*c)
+                .is_some_and(|i| i.class == "FaceControls")
+        })
     });
     // The head's own children that give way: the old FaceControls, and a
     // default face decal when the new head has its own face. Cleared before
@@ -1737,13 +1894,26 @@ fn put_on_r15_head(
 /// attachments and cage, then the joints are re-seated. True when the head
 /// carries no face of its own (a dynamic head's "NoFace" tag).
 fn put_on_body(doc: &mut doc::Document, model: Ref, look: &AvatarLook) -> bool {
-    put_on_body_packages(doc, model, look.body_parts.iter().chain(look.head.iter()).map(Vec::as_slice), look)
+    put_on_body_packages(
+        doc,
+        model,
+        look.body_parts
+            .iter()
+            .chain(look.head.iter())
+            .map(Vec::as_slice),
+        look,
+    )
 }
 
 /// `put_on_body` for any packages (.rbxm bytes: body part packages, a head
 /// asset in its plain and `avatar_meshpart_head` forms); `look` gives the R15
 /// parts their scales and proportions.
-pub fn put_on_body_packages<'a>(doc: &mut doc::Document, model: Ref, packages: impl Iterator<Item = &'a [u8]>, look: &AvatarLook) -> bool {
+pub fn put_on_body_packages<'a>(
+    doc: &mut doc::Document,
+    model: Ref,
+    packages: impl Iterator<Item = &'a [u8]>,
+    look: &AvatarLook,
+) -> bool {
     let r6 = child_named(doc, model, "Torso").is_some();
     let r15 = child_named(doc, model, "UpperTorso").is_some();
     let mut no_face = false;
@@ -1754,11 +1924,10 @@ pub fn put_on_body_packages<'a>(doc: &mut doc::Document, model: Ref, packages: i
         };
         let root = pkg.root_ref();
         let folder = |pkg: &WeakDom, name: &str| {
-            pkg.get_by_ref(root)?
-                .children()
-                .iter()
-                .copied()
-                .find(|c| pkg.get_by_ref(*c).is_some_and(|i| i.name == name && i.class == "Folder"))
+            pkg.get_by_ref(root)?.children().iter().copied().find(|c| {
+                pkg.get_by_ref(*c)
+                    .is_some_and(|i| i.name == name && i.class == "Folder")
+            })
         };
         if r6 {
             // Body parts: the R6 folder's CharacterMeshes, replacing any
@@ -1876,7 +2045,9 @@ pub fn put_on_body_packages<'a>(doc: &mut doc::Document, model: Ref, packages: i
     no_face
 }
 
-use crate::rig::{part_kind, proportion_target, PROPORTIONS_NORMAL as NORMAL, PROPORTIONS_SLENDER as SLENDER};
+use crate::rig::{
+    part_kind, proportion_target, PROPORTIONS_NORMAL as NORMAL, PROPORTIONS_SLENDER as SLENDER,
+};
 
 /// A package part's size factor: the target proportions over the part's
 /// own scale type's, times width / height / depth (head scale for the head).
@@ -1888,7 +2059,11 @@ fn part_factor(name: &str, scale_type: &str, look: &AvatarLook) -> glam::Vec3 {
         _ => glam::Vec3::ONE,
     };
     let s = &look.scales;
-    let hwd = if name == "Head" { glam::Vec3::splat(s.head) } else { glam::Vec3::new(s.width, s.height, s.depth) };
+    let hwd = if name == "Head" {
+        glam::Vec3::splat(s.head)
+    } else {
+        glam::Vec3::new(s.width, s.height, s.depth)
+    };
     target / native * hwd
 }
 
@@ -1991,7 +2166,9 @@ fn put_on_r15_part(
         doc.dom.destroy(o);
     }
     for k in kids {
-        let Some(ki) = pkg.get_by_ref(k) else { continue };
+        let Some(ki) = pkg.get_by_ref(k) else {
+            continue;
+        };
         match ki.class.as_str() {
             // The package's attachment frames (rig joints, accessories).
             "Attachment" => {
@@ -2013,7 +2190,8 @@ fn put_on_r15_part(
                 }
                 if let Some(o) = child_named(doc, a, "OriginalPosition") {
                     if let Some(i) = doc.dom.get_by_ref_mut(o) {
-                        i.properties.insert(ustr("Value"), Variant::Vector3(native_pos));
+                        i.properties
+                            .insert(ustr("Value"), Variant::Vector3(native_pos));
                     }
                 }
             }
@@ -2046,7 +2224,9 @@ fn put_on_r15_part(
                     .collect();
                 for br in bone_refs {
                     if let Some(bi) = doc.dom.get_by_ref_mut(br) {
-                        if let Some(Variant::CFrame(mut cf)) = bi.properties.get(&ustr("CFrame")).cloned() {
+                        if let Some(Variant::CFrame(mut cf)) =
+                            bi.properties.get(&ustr("CFrame")).cloned()
+                        {
                             cf.position = scale(cf.position);
                             bi.properties.insert(ustr("CFrame"), Variant::CFrame(cf));
                         }
@@ -2088,37 +2268,61 @@ mod tests {
         // A package as the catalog serves it: R15Anim/idle/Animation1+2.
         let pkg = WeakDom::new(
             InstanceBuilder::new("DataModel").with_child(
-                InstanceBuilder::new("Folder").with_name("R15Anim").with_child(
-                    InstanceBuilder::new("StringValue")
-                        .with_name("idle")
-                        .with_child(
-                            InstanceBuilder::new("Animation")
-                                .with_name("Animation1")
-                                .with_property("AnimationId", ContentId::from("rbxassetid://11"))
-                                .with_child(
-                                    InstanceBuilder::new("NumberValue")
-                                        .with_name("Weight")
-                                        .with_property("Value", 9.0f64),
-                                ),
-                        )
-                        .with_child(
-                            InstanceBuilder::new("Animation")
-                                .with_name("Animation2")
-                                .with_property("AnimationId", ContentId::from("rbxassetid://12")),
-                        ),
-                ),
+                InstanceBuilder::new("Folder")
+                    .with_name("R15Anim")
+                    .with_child(
+                        InstanceBuilder::new("StringValue")
+                            .with_name("idle")
+                            .with_child(
+                                InstanceBuilder::new("Animation")
+                                    .with_name("Animation1")
+                                    .with_property(
+                                        "AnimationId",
+                                        ContentId::from("rbxassetid://11"),
+                                    )
+                                    .with_child(
+                                        InstanceBuilder::new("NumberValue")
+                                            .with_name("Weight")
+                                            .with_property("Value", 9.0f64),
+                                    ),
+                            )
+                            .with_child(
+                                InstanceBuilder::new("Animation")
+                                    .with_name("Animation2")
+                                    .with_property(
+                                        "AnimationId",
+                                        ContentId::from("rbxassetid://12"),
+                                    ),
+                            ),
+                    ),
             ),
         );
         let mut bytes = Vec::new();
         rbx_binary::to_writer(&mut bytes, &pkg, pkg.root().children()).unwrap();
         let mut d = doc::Document::empty();
         let root = d.dom.root_ref();
-        let ch = d.dom.insert(root, InstanceBuilder::new("Model").with_name("Player"));
-        let animate = d.dom.insert(ch, InstanceBuilder::new("LocalScript").with_name("Animate"));
-        let idle = d.dom.insert(animate, InstanceBuilder::new("StringValue").with_name("idle"));
-        d.dom.insert(idle, InstanceBuilder::new("Animation").with_name("Animation1"));
-        let walk = d.dom.insert(animate, InstanceBuilder::new("StringValue").with_name("walk"));
-        d.dom.insert(walk, InstanceBuilder::new("Animation").with_name("WalkAnim"));
+        let ch = d
+            .dom
+            .insert(root, InstanceBuilder::new("Model").with_name("Player"));
+        let animate = d
+            .dom
+            .insert(ch, InstanceBuilder::new("LocalScript").with_name("Animate"));
+        let idle = d.dom.insert(
+            animate,
+            InstanceBuilder::new("StringValue").with_name("idle"),
+        );
+        d.dom.insert(
+            idle,
+            InstanceBuilder::new("Animation").with_name("Animation1"),
+        );
+        let walk = d.dom.insert(
+            animate,
+            InstanceBuilder::new("StringValue").with_name("walk"),
+        );
+        d.dom.insert(
+            walk,
+            InstanceBuilder::new("Animation").with_name("WalkAnim"),
+        );
         let look = AvatarLook {
             user_id: 1,
             r15: true,
@@ -2146,9 +2350,18 @@ mod tests {
             spawn_effect: None,
             skipped: Vec::new(),
         };
-        assert_eq!(put_on_animations(&mut d, ch, &look), vec!["idle".to_string()]);
+        assert_eq!(
+            put_on_animations(&mut d, ch, &look),
+            vec!["idle".to_string()]
+        );
         let names = |r: Ref| -> Vec<String> {
-            d.dom.get_by_ref(r).unwrap().children().iter().map(|c| d.dom.get_by_ref(*c).unwrap().name.to_string()).collect()
+            d.dom
+                .get_by_ref(r)
+                .unwrap()
+                .children()
+                .iter()
+                .map(|c| d.dom.get_by_ref(*c).unwrap().name.to_string())
+                .collect()
         };
         assert_eq!(names(idle), vec!["Animation1", "Animation2"]);
         assert_eq!(names(walk), vec!["WalkAnim"]);
@@ -2191,13 +2404,19 @@ mod tests {
             InstanceBuilder::new("DataModel").with_child(
                 InstanceBuilder::new("SpecialMesh")
                     .with_name("Mesh")
-                    .with_property("MeshId", ContentId::from("http://www.roblox.com/asset/?id=134079402")),
+                    .with_property(
+                        "MeshId",
+                        ContentId::from("http://www.roblox.com/asset/?id=134079402"),
+                    ),
             ),
         );
         let mut d = doc::Document::empty();
         let root = d.dom.root_ref();
-        let ch = d.dom.insert(root, InstanceBuilder::new("Model").with_name("Player"));
-        d.dom.insert(ch, InstanceBuilder::new("MeshPart").with_name("UpperTorso"));
+        let ch = d
+            .dom
+            .insert(root, InstanceBuilder::new("Model").with_name("Player"));
+        d.dom
+            .insert(ch, InstanceBuilder::new("MeshPart").with_name("UpperTorso"));
         let head = d.dom.insert(
             ch,
             InstanceBuilder::new("MeshPart")
@@ -2235,15 +2454,26 @@ mod tests {
             spawn_effect: None,
             skipped: Vec::new(),
         };
-        assert!(!put_on_body(&mut d, ch, &look), "Headless Head brings no face of its own");
+        assert!(
+            !put_on_body(&mut d, ch, &look),
+            "Headless Head brings no face of its own"
+        );
         let h = d.dom.get_by_ref(head).unwrap();
         assert!(
             matches!(h.properties.get(&ustr("MeshContent")), Some(Variant::Content(c)) if c.as_uri() == Some(headless))
         );
         assert!(h.properties.get(&ustr("MeshId")).is_none());
         assert!(h.properties.get(&ustr("TextureID")).is_none());
-        let kids: Vec<String> = h.children().iter().map(|c| d.dom.get_by_ref(*c).unwrap().class.to_string()).collect();
-        assert_eq!(kids, vec!["Attachment"], "no FaceControls, WrapTarget or SpecialMesh left on the head");
+        let kids: Vec<String> = h
+            .children()
+            .iter()
+            .map(|c| d.dom.get_by_ref(*c).unwrap().class.to_string())
+            .collect();
+        assert_eq!(
+            kids,
+            vec!["Attachment"],
+            "no FaceControls, WrapTarget or SpecialMesh left on the head"
+        );
     }
 
     #[test]
@@ -2270,8 +2500,11 @@ mod tests {
         );
         let mut d = doc::Document::empty();
         let root = d.dom.root_ref();
-        let ch = d.dom.insert(root, InstanceBuilder::new("Model").with_name("Player"));
-        d.dom.insert(ch, InstanceBuilder::new("MeshPart").with_name("UpperTorso"));
+        let ch = d
+            .dom
+            .insert(root, InstanceBuilder::new("Model").with_name("Player"));
+        d.dom
+            .insert(ch, InstanceBuilder::new("MeshPart").with_name("UpperTorso"));
         let head = d.dom.insert(
             ch,
             InstanceBuilder::new("MeshPart")
@@ -2299,7 +2532,10 @@ mod tests {
             .iter()
             .map(|c| d.dom.get_by_ref(*c).unwrap().class.to_string())
             .collect();
-        assert!(!classes.contains(&"SurfaceAppearance".to_string()), "old SurfaceAppearance must be removed");
+        assert!(
+            !classes.contains(&"SurfaceAppearance".to_string()),
+            "old SurfaceAppearance must be removed"
+        );
         assert!(classes.contains(&"FaceControls".to_string()));
         let decal_ref = h
             .children()
@@ -2314,12 +2550,17 @@ mod tests {
 
     #[test]
     fn head_scale_propagates_to_rigid_head_accessories_only() {
-        use rbx_dom_weak::types::{CFrame, Matrix3, Vector3};
         use crate::rig::{build_default, BodyColors, RigType, Scales};
+        use rbx_dom_weak::types::{CFrame, Matrix3, Vector3};
 
         let mut doc = doc::Document::new_place();
         let ws = doc.workspace().unwrap();
-        let scales = Scales { head: 1.5, body_type: 0.0, proportion: 0.0, ..Scales::default() };
+        let scales = Scales {
+            head: 1.5,
+            body_type: 0.0,
+            proportion: 0.0,
+            ..Scales::default()
+        };
         let m = doc.dom.insert(
             ws,
             build_default(
@@ -2337,7 +2578,9 @@ mod tests {
             ),
         );
 
-        let acc = doc.dom.insert(m, InstanceBuilder::new("Accessory").with_name("PalHair"));
+        let acc = doc
+            .dom
+            .insert(m, InstanceBuilder::new("Accessory").with_name("PalHair"));
         let handle = doc.dom.insert(
             acc,
             InstanceBuilder::new("Part")
@@ -2361,14 +2604,19 @@ mod tests {
                 ),
         );
 
-        let layered = doc.dom.insert(m, InstanceBuilder::new("Accessory").with_name("WrapHair"));
+        let layered = doc
+            .dom
+            .insert(m, InstanceBuilder::new("Accessory").with_name("WrapHair"));
         let l_handle = doc.dom.insert(
             layered,
             InstanceBuilder::new("MeshPart")
                 .with_name("Handle")
                 .with_property("Size", Vector3::new(1.0, 1.0, 1.0)),
         );
-        doc.dom.insert(l_handle, InstanceBuilder::new("WrapLayer").with_name("WrapLayer"));
+        doc.dom.insert(
+            l_handle,
+            InstanceBuilder::new("WrapLayer").with_name("WrapLayer"),
+        );
         doc.dom.insert(
             l_handle,
             InstanceBuilder::new("Attachment")
@@ -2389,7 +2637,13 @@ mod tests {
         assert!((v3(handle, "Size") - glam::Vec3::new(1.5, 3.0, 1.5)).length() < 1e-4);
         assert!((v3(mesh, "Scale") - glam::Vec3::splat(1.5)).length() < 1e-4);
         assert!((v3(mesh, "Offset") - glam::Vec3::new(0.0, 0.3, 0.0)).length() < 1e-4);
-        let att_pos = match doc.dom.get_by_ref(att).unwrap().properties.get(&ustr("CFrame")) {
+        let att_pos = match doc
+            .dom
+            .get_by_ref(att)
+            .unwrap()
+            .properties
+            .get(&ustr("CFrame"))
+        {
             Some(Variant::CFrame(c)) => glam::Vec3::new(c.position.x, c.position.y, c.position.z),
             _ => panic!("missing Attachment CFrame"),
         };
@@ -2399,8 +2653,8 @@ mod tests {
 
     #[test]
     fn accessory_meta_position_rotation_scale_applies_to_weld_and_rigid_constraint() {
-        use rbx_dom_weak::types::{CFrame, Matrix3, Vector3};
         use crate::rig::{build_default, BodyColors, RigType, Scales};
+        use rbx_dom_weak::types::{CFrame, Matrix3, Vector3};
 
         let mut doc = doc::Document::new_place();
         let ws = doc.workspace().unwrap();
@@ -2423,9 +2677,19 @@ mod tests {
             .children()
             .iter()
             .copied()
-            .find(|c| doc.dom.get_by_ref(*c).is_some_and(|i| i.name == "HatAttachment"))
+            .find(|c| {
+                doc.dom
+                    .get_by_ref(*c)
+                    .is_some_and(|i| i.name == "HatAttachment")
+            })
             .unwrap();
-        let body_att_before = match doc.dom.get_by_ref(body_att).unwrap().properties.get(&ustr("CFrame")) {
+        let body_att_before = match doc
+            .dom
+            .get_by_ref(body_att)
+            .unwrap()
+            .properties
+            .get(&ustr("CFrame"))
+        {
             Some(Variant::CFrame(c)) => rustudio_core::math::Xform::from_cframe(c),
             _ => panic!("missing HatAttachment"),
         };
@@ -2439,7 +2703,9 @@ mod tests {
         };
 
         // 1. RigidConstraint path (R15 HumanoidDescription / hold_accessory_refined)
-        let acc1 = doc.dom.insert(m, InstanceBuilder::new("Accessory").with_name("HeldHat"));
+        let acc1 = doc
+            .dom
+            .insert(m, InstanceBuilder::new("Accessory").with_name("HeldHat"));
         let h1 = doc.dom.insert(
             acc1,
             InstanceBuilder::new("Part")
@@ -2450,12 +2716,17 @@ mod tests {
             h1,
             InstanceBuilder::new("Attachment")
                 .with_name("HatAttachment")
-                .with_property("CFrame", CFrame::new(Vector3::new(0.0, -0.5, 0.0), Matrix3::identity())),
+                .with_property(
+                    "CFrame",
+                    CFrame::new(Vector3::new(0.0, -0.5, 0.0), Matrix3::identity()),
+                ),
         );
         hold_accessory_refined(&mut doc.dom, m, acc1, &meta);
 
         // 2. Weld path (dress / weld_accessory_refined)
-        let acc2 = doc.dom.insert(m, InstanceBuilder::new("Accessory").with_name("WeldedHat"));
+        let acc2 = doc
+            .dom
+            .insert(m, InstanceBuilder::new("Accessory").with_name("WeldedHat"));
         let h2 = doc.dom.insert(
             acc2,
             InstanceBuilder::new("Part")
@@ -2466,7 +2737,10 @@ mod tests {
             h2,
             InstanceBuilder::new("Attachment")
                 .with_name("HatAttachment")
-                .with_property("CFrame", CFrame::new(Vector3::new(0.0, -0.5, 0.0), Matrix3::identity())),
+                .with_property(
+                    "CFrame",
+                    CFrame::new(Vector3::new(0.0, -0.5, 0.0), Matrix3::identity()),
+                ),
         );
         weld_accessory_refined(&mut doc.dom, m, acc2, glam::Vec3::ONE, &meta);
 
@@ -2486,7 +2760,12 @@ mod tests {
         // Both paths produce the exact same final Handle world CFrame!
         let w1 = cf(h1, "CFrame");
         let w2 = cf(h2, "CFrame");
-        assert!((w1.pos - w2.pos).length() < 1e-4, "pos mismatch: {:?} vs {:?}", w1.pos, w2.pos);
+        assert!(
+            (w1.pos - w2.pos).length() < 1e-4,
+            "pos mismatch: {:?} vs {:?}",
+            w1.pos,
+            w2.pos
+        );
         for col in 0..3 {
             assert!(
                 (w1.rot.col(col) - w2.rot.col(col)).length() < 1e-4,
@@ -2503,7 +2782,10 @@ mod tests {
         let a1_cf = cf(a1, "CFrame");
         let lhs = w1.apply(a1_cf.pos);
         let rhs = head_cf.apply(body_att_after.pos);
-        assert!((lhs - rhs).length() < 1e-4, "RigidConstraint mismatch: {lhs:?} vs {rhs:?}");
+        assert!(
+            (lhs - rhs).length() < 1e-4,
+            "RigidConstraint mismatch: {lhs:?} vs {rhs:?}"
+        );
     }
 
     #[test]
@@ -2540,18 +2822,26 @@ mod tests {
                         .with_child(
                             InstanceBuilder::new("Attachment")
                                 .with_name("Att1")
-                                .with_child(InstanceBuilder::new("ParticleEmitter").with_name("Swirl"))
-                                .with_child(InstanceBuilder::new("ParticleEmitter").with_name("Godrays")),
+                                .with_child(
+                                    InstanceBuilder::new("ParticleEmitter").with_name("Swirl"),
+                                )
+                                .with_child(
+                                    InstanceBuilder::new("ParticleEmitter").with_name("Godrays"),
+                                ),
                         )
                         .with_child(
                             InstanceBuilder::new("Attachment")
                                 .with_name("Att2")
-                                .with_child(InstanceBuilder::new("ParticleEmitter").with_name("Embers")),
+                                .with_child(
+                                    InstanceBuilder::new("ParticleEmitter").with_name("Embers"),
+                                ),
                         )
                         .with_child(
                             InstanceBuilder::new("Folder")
                                 .with_name("TooDeep")
-                                .with_child(InstanceBuilder::new("ParticleEmitter").with_name("Ignored")),
+                                .with_child(
+                                    InstanceBuilder::new("ParticleEmitter").with_name("Ignored"),
+                                ),
                         ),
                 ),
         );

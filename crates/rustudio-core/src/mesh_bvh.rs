@@ -42,7 +42,12 @@ impl MeshBvh {
             })
             .collect();
         let mut nodes = Vec::with_capacity(2 * n / LEAF + 1);
-        nodes.push(Node { lo: Vec3::ZERO, hi: Vec3::ZERO, first: 0, count: n as u32 });
+        nodes.push(Node {
+            lo: Vec3::ZERO,
+            hi: Vec3::ZERO,
+            first: 0,
+            count: n as u32,
+        });
         let mut stack = vec![0usize];
         while let Some(i) = stack.pop() {
             let (first, count) = (nodes[i].first as usize, nodes[i].count as usize);
@@ -61,7 +66,13 @@ impl MeshBvh {
                 continue;
             }
             let ext = chi - clo;
-            let axis = if ext.x >= ext.y && ext.x >= ext.z { 0 } else if ext.y >= ext.z { 1 } else { 2 };
+            let axis = if ext.x >= ext.y && ext.x >= ext.z {
+                0
+            } else if ext.y >= ext.z {
+                1
+            } else {
+                2
+            };
             if ext[axis] <= 0.0 {
                 continue; // all centres coincide: keep as a (big) leaf
             }
@@ -70,14 +81,29 @@ impl MeshBvh {
                 bounds[*a as usize].2[axis].total_cmp(&bounds[*b as usize].2[axis])
             });
             let left = nodes.len();
-            nodes.push(Node { lo, hi, first: first as u32, count: mid as u32 });
-            nodes.push(Node { lo, hi, first: (first + mid) as u32, count: (count - mid) as u32 });
+            nodes.push(Node {
+                lo,
+                hi,
+                first: first as u32,
+                count: mid as u32,
+            });
+            nodes.push(Node {
+                lo,
+                hi,
+                first: (first + mid) as u32,
+                count: (count - mid) as u32,
+            });
             nodes[i].first = left as u32;
             nodes[i].count = 0;
             stack.push(left);
             stack.push(left + 1);
         }
-        MeshBvh { tris, nodes, order, extent: Vec3::ONE }
+        MeshBvh {
+            tris,
+            nodes,
+            order,
+            extent: Vec3::ONE,
+        }
     }
 
     /// Find the nearest triangle and its barycentric coordinates. The
@@ -108,7 +134,11 @@ impl MeshBvh {
             let node = self.nodes[index as usize];
             if node.count == 0 {
                 let (l, r) = (node.first, node.first + 1);
-                let (near, far) = if distance(l) <= distance(r) { (l, r) } else { (r, l) };
+                let (near, far) = if distance(l) <= distance(r) {
+                    (l, r)
+                } else {
+                    (r, l)
+                };
                 stack[count] = far;
                 stack[count + 1] = near;
                 count += 2;
@@ -230,8 +260,14 @@ fn slab(o: Vec3, inv: Vec3, lo: Vec3, hi: Vec3) -> Option<(f32, f32)> {
     let tmin = a.min(b);
     let tmax = a.max(b);
     // NaN (0 · inf on a flat box edge) must not reject: treat as unbounded.
-    let t0 = [tmin.x, tmin.y, tmin.z].into_iter().filter(|v| !v.is_nan()).fold(f32::NEG_INFINITY, f32::max);
-    let t1 = [tmax.x, tmax.y, tmax.z].into_iter().filter(|v| !v.is_nan()).fold(f32::INFINITY, f32::min);
+    let t0 = [tmin.x, tmin.y, tmin.z]
+        .into_iter()
+        .filter(|v| !v.is_nan())
+        .fold(f32::NEG_INFINITY, f32::max);
+    let t1 = [tmax.x, tmax.y, tmax.z]
+        .into_iter()
+        .filter(|v| !v.is_nan())
+        .fold(f32::INFINITY, f32::min);
     (t1 >= t0.max(0.0) - 1e-6).then_some((t0, t1))
 }
 
@@ -309,7 +345,11 @@ mod tests {
         (0..n)
             .map(|_| {
                 let c = Vec3::new(r(), r(), r());
-                [c, c + Vec3::new(r(), r(), r()) * 0.2, c + Vec3::new(r(), r(), r()) * 0.2]
+                [
+                    c,
+                    c + Vec3::new(r(), r(), r()) * 0.2,
+                    c + Vec3::new(r(), r(), r()) * 0.2,
+                ]
             })
             .collect()
     }
@@ -341,7 +381,6 @@ mod tests {
             }
         }
     }
-
 }
 
 /// Where a union's geometry sits in its part, as a fraction of Size: the
@@ -354,12 +393,17 @@ mod tests {
 /// GeometryService's MeshParts (`rbxtemp://rustudio/geometry/…`: fragments
 /// keep the source part's CFrame the same way).
 fn union_bounds(id: &str, allow_cloud: bool) -> Option<(Vec3, Vec3)> {
-    let is_generated = id.starts_with("rbxtemp://rustudio/union/") || id.starts_with("rbxtemp://rustudio/geometry/");
+    let is_generated = id.starts_with("rbxtemp://rustudio/union/")
+        || id.starts_with("rbxtemp://rustudio/geometry/");
     if !is_generated && !allow_cloud {
         return None;
     }
     static CACHE: Mutex<Option<HashMap<String, Option<(Vec3, Vec3)>>>> = Mutex::new(None);
-    if let Some(v) = CACHE.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(id).copied())) {
+    if let Some(v) = CACHE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().and_then(|m| m.get(id).copied()))
+    {
         return v;
     }
     static MISS_AT: Mutex<Option<HashMap<String, crate::time::Instant>>> = Mutex::new(None);
@@ -388,17 +432,25 @@ fn union_bounds(id: &str, allow_cloud: bool) -> Option<(Vec3, Vec3)> {
             }
             None => {
                 if let Ok(mut g) = MISS_AT.lock() {
-                    g.get_or_insert_with(HashMap::new).insert(id.to_string(), now);
+                    g.get_or_insert_with(HashMap::new)
+                        .insert(id.to_string(), now);
                 }
                 return None;
             }
         }
     };
     // Text (an OBJ in MeshData: test fixtures, imports) is fitted as before.
-    let text = bytes.iter().take(64).all(|b| b.is_ascii_graphic() || b.is_ascii_whitespace());
-    let bounds = crate::mesh::parse(&bytes).ok().filter(|_| !text).map(|m| (m.min, m.max));
+    let text = bytes
+        .iter()
+        .take(64)
+        .all(|b| b.is_ascii_graphic() || b.is_ascii_whitespace());
+    let bounds = crate::mesh::parse(&bytes)
+        .ok()
+        .filter(|_| !text)
+        .map(|m| (m.min, m.max));
     if let Ok(mut g) = CACHE.lock() {
-        g.get_or_insert_with(HashMap::new).insert(id.to_string(), bounds);
+        g.get_or_insert_with(HashMap::new)
+            .insert(id.to_string(), bounds);
     }
     bounds
 }
@@ -412,13 +464,21 @@ pub fn union_offset_for_initial(id: &str, initial_size: Option<Vec3>, allow_clou
 }
 
 fn offset_from_bounds(bounds: Option<(Vec3, Vec3)>, initial_size: Option<Vec3>) -> Vec3 {
-    let Some((min, max)) = bounds else { return Vec3::ZERO };
+    let Some((min, max)) = bounds else {
+        return Vec3::ZERO;
+    };
     let ext = max - min;
     let c = (max + min) * 0.5;
     let denom = match initial_size {
         Some(init) if init.is_finite() && init.min_element() > 1e-4 => init,
         _ => ext,
     };
-    let f = |c: f32, e: f32| if e > 1e-6 && (c / e).abs() > 1e-5 { c / e } else { 0.0 };
+    let f = |c: f32, e: f32| {
+        if e > 1e-6 && (c / e).abs() > 1e-5 {
+            c / e
+        } else {
+            0.0
+        }
+    };
     Vec3::new(f(c.x, denom.x), f(c.y, denom.y), f(c.z, denom.z))
 }

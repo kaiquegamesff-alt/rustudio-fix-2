@@ -103,7 +103,10 @@ pub fn is_supported_image(bytes: &[u8]) -> bool {
 /// the decoded RGBA pixels (possibly downsampled on mobile browsers to
 /// `mobile_max_dim`) and the original `[width, height]` of the source image
 /// before downsampling.
-pub fn decode_with_orig_size(bytes: &[u8], mobile_max_dim: u32) -> Result<(Rgba, [u32; 2]), String> {
+pub fn decode_with_orig_size(
+    bytes: &[u8],
+    mobile_max_dim: u32,
+) -> Result<(Rgba, [u32; 2]), String> {
     let img = if bytes.starts_with(b"\x89PNG") {
         decode_with_image(bytes, image::ImageFormat::Png)?
     } else if bytes.starts_with(&[0xFF, 0xD8]) {
@@ -136,7 +139,11 @@ pub fn decode_with_orig_size(bytes: &[u8], mobile_max_dim: u32) -> Result<(Rgba,
 /// Decodes PNG, JPEG or DDS bytes, detected by magic number.
 pub fn decode(bytes: &[u8]) -> Result<Rgba, String> {
     let max_dim = if cfg!(target_os = "ios") {
-        if crate::platform::ios_is_low_ram() { 256 } else { 512 }
+        if crate::platform::ios_is_low_ram() {
+            256
+        } else {
+            512
+        }
     } else if cfg!(target_os = "android") {
         512
     } else {
@@ -174,7 +181,11 @@ fn downsample_max(mut img: Rgba, max_dim: u32) -> Rgba {
                 }
             }
         }
-        img = Rgba { width: nw, height: nh, pixels: out };
+        img = Rgba {
+            width: nw,
+            height: nh,
+            pixels: out,
+        };
     }
     img
 }
@@ -817,7 +828,9 @@ mod tests {
         });
         let dyn_img = image::DynamicImage::ImageRgba8(src.clone());
         let mut bmp = Vec::new();
-        dyn_img.write_to(&mut std::io::Cursor::new(&mut bmp), image::ImageFormat::Bmp).unwrap();
+        dyn_img
+            .write_to(&mut std::io::Cursor::new(&mut bmp), image::ImageFormat::Bmp)
+            .unwrap();
         assert!(is_bmp(&bmp));
         assert!(is_supported_image(&bmp));
         let dec_bmp = decode(&bmp).unwrap();
@@ -825,7 +838,9 @@ mod tests {
         assert_eq!(&dec_bmp.pixels[..4], &[20, 40, 200, 255]);
 
         let mut tga = Vec::new();
-        dyn_img.write_to(&mut std::io::Cursor::new(&mut tga), image::ImageFormat::Tga).unwrap();
+        dyn_img
+            .write_to(&mut std::io::Cursor::new(&mut tga), image::ImageFormat::Tga)
+            .unwrap();
         assert!(is_tga(&tga));
         assert!(is_supported_image(&tga));
         let dec_tga = decode(&tga).unwrap();
@@ -839,7 +854,6 @@ mod tests {
     }
 }
 
-
 /// Decodes textures on a few worker threads (a map load asks for hundreds at
 /// once; decoding them in the frame that asked froze it for seconds).
 /// A decoded image and its mip chain (`mip_chain`), both made on a
@@ -851,7 +865,11 @@ pub type Decoded = Result<(Rgba, Option<Vec<u8>>, Option<Waiting>), String>;
 /// load's hundreds of images (each with its mip chain, ~10 MB at 1024²)
 /// otherwise all sat in memory at once.
 static WAITING_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-const WAITING_LIMIT: usize = if cfg!(any(target_os = "ios", target_os = "android")) { 16 << 20 } else { 192 << 20 };
+const WAITING_LIMIT: usize = if cfg!(any(target_os = "ios", target_os = "android")) {
+    16 << 20
+} else {
+    192 << 20
+};
 
 /// A decoded image's share of WAITING_BYTES, given back when it is dropped
 /// (uploaded, or its cache gone).
@@ -870,12 +888,20 @@ impl Drop for Waiting {
     }
 }
 
-pub fn decode_async(bytes: std::sync::Arc<Vec<u8>>, done: std::sync::mpsc::Sender<(String, Decoded)>, id: String) {
+pub fn decode_async(
+    bytes: std::sync::Arc<Vec<u8>>,
+    done: std::sync::mpsc::Sender<(String, Decoded)>,
+    id: String,
+) {
     #[cfg(target_arch = "wasm32")]
     {
         use std::cell::RefCell;
         use std::collections::VecDeque;
-        type Job = (std::sync::Arc<Vec<u8>>, std::sync::mpsc::Sender<(String, Decoded)>, String);
+        type Job = (
+            std::sync::Arc<Vec<u8>>,
+            std::sync::mpsc::Sender<(String, Decoded)>,
+            String,
+        );
         thread_local! {
             static QUEUE: RefCell<VecDeque<Job>> = const { RefCell::new(VecDeque::new()) };
             static RUNNING: RefCell<bool> = const { RefCell::new(false) };
@@ -898,7 +924,11 @@ pub fn decode_async(bytes: std::sync::Arc<Vec<u8>>, done: std::sync::mpsc::Sende
                 let mut batch_start = crate::time::Instant::now();
                 let mut batch_count = 0usize;
                 loop {
-                    let limit = if mobile { 4 * 1024 * 1024 } else { WAITING_LIMIT };
+                    let limit = if mobile {
+                        4 * 1024 * 1024
+                    } else {
+                        WAITING_LIMIT
+                    };
                     if WAITING_BYTES.load(std::sync::atomic::Ordering::Relaxed) > limit {
                         rustudio_account::web::web_http::sleep_ms(32).await;
                         batch_start = crate::time::Instant::now();
@@ -914,7 +944,8 @@ pub fn decode_async(bytes: std::sync::Arc<Vec<u8>>, done: std::sync::mpsc::Sende
                     let r = decode(&bytes).map(|img| {
                         large = img.width.max(img.height) > 256;
                         let mips = mip_chain_for(&img);
-                        let waiting = Waiting::new(img.pixels.len() + mips.as_ref().map_or(0, |m| m.len()));
+                        let waiting =
+                            Waiting::new(img.pixels.len() + mips.as_ref().map_or(0, |m| m.len()));
                         (img, mips, Some(waiting))
                     });
                     let _ = done.send((id, r));
@@ -933,44 +964,60 @@ pub fn decode_async(bytes: std::sync::Arc<Vec<u8>>, done: std::sync::mpsc::Sende
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    use std::sync::{mpsc, Mutex, OnceLock};
-    type Job = (std::sync::Arc<Vec<u8>>, mpsc::Sender<(String, Decoded)>, String);
-    static POOL: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
-    let pool = POOL.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<Job>();
-        let rx = std::sync::Arc::new(Mutex::new(rx));
-        let n = if cfg!(any(target_os = "ios", target_os = "android")) {
-            // Single async decode worker on iOS avoids multi-thread 4K image
-            // spikes and extra libmalloc per-thread magazine arenas.
-            1
-        } else {
-            (std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8) / 2).max(1)
-        };
-        for i in 0..n {
-            let rx = rx.clone();
-            let _ = std::thread::Builder::new().name(format!("tex-decode-{i}")).spawn(move || loop {
-                let job = rx.lock().ok().and_then(|r| r.recv().ok());
-                let Some((bytes, done, id)) = job else { return };
-                // (at most 15 s: images nothing asks for again, their parts
-                // gone, must not stop the loading for good)
-                let t0 = crate::time::Instant::now();
-                while WAITING_BYTES.load(std::sync::atomic::Ordering::Relaxed) > WAITING_LIMIT && t0.elapsed().as_secs() < 15 {
-                    std::thread::sleep(std::time::Duration::from_millis(4));
-                }
-                let _p = crate::profiler::scope("tex_decode", crate::profiler::Cat::Assets);
-                let r = decode(&bytes).map(|img| {
-                    let mips = mip_chain_for(&img);
-                    let waiting = Waiting::new(img.pixels.len() + mips.as_ref().map_or(0, |m| m.len()));
-                    (img, mips, Some(waiting))
-                });
-                let _ = done.send((id, r));
-            });
+        use std::sync::{mpsc, Mutex, OnceLock};
+        type Job = (
+            std::sync::Arc<Vec<u8>>,
+            mpsc::Sender<(String, Decoded)>,
+            String,
+        );
+        static POOL: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
+        let pool = POOL.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<Job>();
+            let rx = std::sync::Arc::new(Mutex::new(rx));
+            let n = if cfg!(any(target_os = "ios", target_os = "android")) {
+                // Single async decode worker on iOS avoids multi-thread 4K image
+                // spikes and extra libmalloc per-thread magazine arenas.
+                1
+            } else {
+                (std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(4)
+                    .clamp(1, 8)
+                    / 2)
+                .max(1)
+            };
+            for i in 0..n {
+                let rx = rx.clone();
+                let _ = std::thread::Builder::new()
+                    .name(format!("tex-decode-{i}"))
+                    .spawn(move || loop {
+                        let job = rx.lock().ok().and_then(|r| r.recv().ok());
+                        let Some((bytes, done, id)) = job else { return };
+                        // (at most 15 s: images nothing asks for again, their parts
+                        // gone, must not stop the loading for good)
+                        let t0 = crate::time::Instant::now();
+                        while WAITING_BYTES.load(std::sync::atomic::Ordering::Relaxed)
+                            > WAITING_LIMIT
+                            && t0.elapsed().as_secs() < 15
+                        {
+                            std::thread::sleep(std::time::Duration::from_millis(4));
+                        }
+                        let _p = crate::profiler::scope("tex_decode", crate::profiler::Cat::Assets);
+                        let r = decode(&bytes).map(|img| {
+                            let mips = mip_chain_for(&img);
+                            let waiting = Waiting::new(
+                                img.pixels.len() + mips.as_ref().map_or(0, |m| m.len()),
+                            );
+                            (img, mips, Some(waiting))
+                        });
+                        let _ = done.send((id, r));
+                    });
+            }
+            Mutex::new(tx)
+        });
+        if let Ok(tx) = pool.lock() {
+            let _ = tx.send((bytes, done, id));
         }
-        Mutex::new(tx)
-    });
-    if let Ok(tx) = pool.lock() {
-        let _ = tx.send((bytes, done, id));
-    }
     }
 }
 
@@ -994,16 +1041,23 @@ pub fn data_mip_chain(mut w: u32, mut h: u32, rgba: &[u8]) -> Vec<u8> {
     while w > 1 || h > 1 {
         let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
         let mut next = vec![0; (nw * nh * 4) as usize];
-        for y in 0..nh { for x in 0..nw { for c in 0..4 {
-            let mut sum = 0u16;
-            for (dx, dy) in [(0,0), (1,0), (0,1), (1,1)] {
-                sum += prev[(((y*2+dy).min(h-1)*w + (x*2+dx).min(w-1))*4) as usize + c] as u16;
+        for y in 0..nh {
+            for x in 0..nw {
+                for c in 0..4 {
+                    let mut sum = 0u16;
+                    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                        sum += prev[(((y * 2 + dy).min(h - 1) * w + (x * 2 + dx).min(w - 1)) * 4)
+                            as usize
+                            + c] as u16;
+                    }
+                    next[((y * nw + x) * 4) as usize + c] = ((sum + 2) / 4) as u8;
+                }
             }
-            next[((y*nw+x)*4) as usize+c] = ((sum+2)/4) as u8;
-        }}}
+        }
         out.extend_from_slice(&next);
         prev = next;
-        w = nw; h = nh;
+        w = nw;
+        h = nh;
     }
     out
 }

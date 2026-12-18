@@ -45,7 +45,9 @@ pub(crate) fn set_automatic(enabled: bool) {
 
 /// Whether GPU spans are timed now (`end_frame` does nothing otherwise).
 pub fn on() -> bool {
-    benchmark_enabled() || AUTOMATIC.load(Ordering::Relaxed) || rustudio_core::profiler::gpu_wanted()
+    benchmark_enabled()
+        || AUTOMATIC.load(Ordering::Relaxed)
+        || rustudio_core::profiler::gpu_wanted()
 }
 
 /// Every labelled span is timed (the bench or the profiler wants them), not
@@ -63,7 +65,12 @@ pub fn last_scene_ms() -> Option<f32> {
     if !on() {
         return None;
     }
-    STATE.lock().unwrap_or_else(|e| e.into_inner()).as_mut()?.last_scene_ms.take()
+    STATE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_mut()?
+        .last_scene_ms
+        .take()
 }
 
 struct Slot {
@@ -102,7 +109,9 @@ static UNSUPPORTED: OnceLock<()> = OnceLock::new();
 fn init(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<State> {
     let need = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
     if !device.features().contains(need) {
-        UNSUPPORTED.get_or_init(|| eprintln!("RUSTUDIO_GPU_TIMING: the adapter has no timestamp queries inside encoders"));
+        UNSUPPORTED.get_or_init(|| {
+            eprintln!("RUSTUDIO_GPU_TIMING: the adapter has no timestamp queries inside encoders")
+        });
         return None;
     }
     // The bench (core) asks for the timings through this callback.
@@ -110,7 +119,11 @@ fn init(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<State> {
     let bytes = MAX_QUERIES as u64 * 8;
     let late_resolve = device.adapter_info().backend == wgpu::Backend::Gl;
     // (late, the slots waiting to be resolved add to the ring)
-    let ring = if late_resolve { RING + RESOLVE_AFTER as usize } else { RING };
+    let ring = if late_resolve {
+        RING + RESOLVE_AFTER as usize
+    } else {
+        RING
+    };
     let slots = (0..ring)
         .map(|_| Slot {
             set: device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -151,7 +164,6 @@ fn init(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<State> {
         late_resolve,
     })
 }
-
 
 fn write(st: &mut State, encoder: &mut wgpu::CommandEncoder) -> Option<u32> {
     let slot = &mut st.slots[st.cur?];
@@ -222,10 +234,15 @@ pub fn end_frame(device: &wgpu::Device, queue: &wgpu::Queue) {
     }
     let wait = if st.late_resolve { RESOLVE_AFTER } else { 0 };
     let due: Vec<usize> = (0..st.slots.len())
-        .filter(|&i| st.slots[i].state.load(Ordering::Acquire) == RECORDED && frame - st.slots[i].recorded_at >= wait)
+        .filter(|&i| {
+            st.slots[i].state.load(Ordering::Acquire) == RECORDED
+                && frame - st.slots[i].recorded_at >= wait
+        })
         .collect();
     if !due.is_empty() {
-        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("gpu timing") });
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("gpu timing"),
+        });
         for &i in &due {
             let slot = &st.slots[i];
             enc.resolve_query_set(&slot.set, 0..slot.used, &slot.resolve, 0);
@@ -236,9 +253,11 @@ pub fn end_frame(device: &wgpu::Device, queue: &wgpu::Queue) {
             let slot = &st.slots[i];
             slot.state.store(MAPPING, Ordering::Release);
             let state = slot.state.clone();
-            slot.read.slice(..slot.used as u64 * 8).map_async(wgpu::MapMode::Read, move |r| {
-                state.store(if r.is_ok() { MAPPED } else { FREE }, Ordering::Release);
-            });
+            slot.read
+                .slice(..slot.used as u64 * 8)
+                .map_async(wgpu::MapMode::Read, move |r| {
+                    state.store(if r.is_ok() { MAPPED } else { FREE }, Ordering::Release);
+                });
         }
     }
     st.last = None;
@@ -250,7 +269,10 @@ pub fn end_frame(device: &wgpu::Device, queue: &wgpu::Queue) {
             continue;
         }
         if let Ok(data) = slot.read.slice(..slot.used as u64 * 8).get_mapped_range() {
-            let ts: Vec<u64> = data.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap_or([0; 8]))).collect();
+            let ts: Vec<u64> = data
+                .chunks_exact(8)
+                .map(|c| u64::from_le_bytes(c.try_into().unwrap_or([0; 8])))
+                .collect();
             if rustudio_core::profiler::active() {
                 profile_slot(slot, &ts, period);
             }
@@ -288,7 +310,10 @@ pub fn end_frame(device: &wgpu::Device, queue: &wgpu::Queue) {
         slot.state.store(FREE, Ordering::Release);
     }
     // The next free slot records the next frame; none free: that frame isn't timed.
-    st.cur = st.slots.iter().position(|s| s.state.load(Ordering::Acquire) == FREE && s.used == 0);
+    st.cur = st
+        .slots
+        .iter()
+        .position(|s| s.state.load(Ordering::Acquire) == FREE && s.used == 0);
 }
 
 /// Hands a finished frame's spans to the profiler's GPU lane. GPU and CPU
@@ -296,10 +321,16 @@ pub fn end_frame(device: &wgpu::Device, queue: &wgpu::Queue) {
 /// its work was submitted, the rest keep their offsets from it.
 fn profile_slot(slot: &Slot, ts: &[u64], period: f64) {
     use rustudio_core::profiler::{frame_at, lane_span, Cat, FrameKind};
-    let Some(base) = slot.spans.iter().map(|(a, _, _)| ts[*a as usize]).min() else { return };
+    let Some(base) = slot.spans.iter().map(|(a, _, _)| ts[*a as usize]).min() else {
+        return;
+    };
     let at = |t: u64| slot.cpu_ns + (t.wrapping_sub(base) as f64 * period) as u64;
     frame_at(FrameKind::Gpu, slot.cpu_ns);
-    let mut spans: Vec<_> = slot.spans.iter().filter(|(a, b, _)| ts[*b as usize] >= ts[*a as usize]).collect();
+    let mut spans: Vec<_> = slot
+        .spans
+        .iter()
+        .filter(|(a, b, _)| ts[*b as usize] >= ts[*a as usize])
+        .collect();
     spans.sort_by_key(|(_, b, _)| ts[*b as usize]);
     for (a, b, label) in spans {
         let (s, e) = (at(ts[*a as usize]), at(ts[*b as usize]));
@@ -318,7 +349,10 @@ pub fn take() -> (Vec<(&'static str, f64)>, Vec<f64>) {
     }
     let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
     match g.as_mut() {
-        Some(st) => (std::mem::take(&mut st.results), std::mem::take(&mut st.totals)),
+        Some(st) => (
+            std::mem::take(&mut st.results),
+            std::mem::take(&mut st.totals),
+        ),
         None => (Vec::new(), Vec::new()),
     }
 }
@@ -326,15 +360,26 @@ pub fn take() -> (Vec<(&'static str, f64)>, Vec<f64>) {
 /// The timestamp encoders around a submit timed as `label`: (before,
 /// after), None with the switch off. Doesn't disturb a `begin`/`mark` run
 /// being recorded in another encoder meanwhile.
-fn bracket(device: &wgpu::Device, queue: &wgpu::Queue, label: &'static str) -> Option<(wgpu::CommandEncoder, wgpu::CommandEncoder)> {
+fn bracket(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    label: &'static str,
+) -> Option<(wgpu::CommandEncoder, wgpu::CommandEncoder)> {
     if !detailed() || UNSUPPORTED.get().is_some() {
         return None;
     }
-    let saved = STATE.lock().unwrap_or_else(|e| e.into_inner())
-        .as_ref().map(|s| (s.last, s.encoder_start));
-    let mut a = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("gpu timing") });
+    let saved = STATE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|s| (s.last, s.encoder_start));
+    let mut a = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("gpu timing"),
+    });
     begin(device, queue, &mut a);
-    let mut b = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("gpu timing") });
+    let mut b = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("gpu timing"),
+    });
     mark(&mut b, label);
     if let Some(st) = STATE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         (st.last, st.encoder_start) = saved.unwrap_or_default();
@@ -352,7 +397,10 @@ pub fn submit(
     encoders: impl IntoIterator<Item = wgpu::CommandEncoder>,
 ) {
     let all = match bracket(device, queue, label) {
-        Some((a, b)) => std::iter::once(a).chain(encoders).chain(std::iter::once(b)).collect(),
+        Some((a, b)) => std::iter::once(a)
+            .chain(encoders)
+            .chain(std::iter::once(b))
+            .collect(),
         None => encoders.into_iter().collect(),
     };
     crate::render_thread::perform(queue, all, None);
@@ -367,7 +415,11 @@ pub fn submit_finished(
     bufs: impl IntoIterator<Item = wgpu::CommandBuffer>,
 ) {
     match bracket(device, queue, label) {
-        Some((a, b)) => queue.submit(std::iter::once(a.finish()).chain(bufs).chain(std::iter::once(b.finish()))),
+        Some((a, b)) => queue.submit(
+            std::iter::once(a.finish())
+                .chain(bufs)
+                .chain(std::iter::once(b.finish())),
+        ),
         None => queue.submit(bufs),
     };
 }

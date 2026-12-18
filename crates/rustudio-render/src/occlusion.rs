@@ -105,8 +105,15 @@ impl OccluderBox {
             + col1 * (local_center.y * sy)
             + col2 * (local_center.z * sz);
         let axes = [col0 * hx, col1 * hy, col2 * hz];
-        let radius = (axes[0].length_squared() + axes[1].length_squared() + axes[2].length_squared()).sqrt();
-        Some(Self { slot, center, axes, radius, area_proxy })
+        let radius =
+            (axes[0].length_squared() + axes[1].length_squared() + axes[2].length_squared()).sqrt();
+        Some(Self {
+            slot,
+            center,
+            axes,
+            radius,
+            area_proxy,
+        })
     }
 
     pub fn aabb(&self) -> (Vec3, Vec3) {
@@ -149,7 +156,12 @@ pub fn build_occluder_cells(occluders: &mut Vec<OccluderBox>, cell_size: f32) ->
                 cur_key = k;
                 let start = kept.len() as u32;
                 kept.push(occ);
-                cells.push(OccluderCell { lo, hi, start, count: 1 });
+                cells.push(OccluderCell {
+                    lo,
+                    hi,
+                    start,
+                    count: 1,
+                });
             }
         }
     }
@@ -237,7 +249,9 @@ impl OcclusionBuffer {
                     return;
                 }
             }
-            if dist_sq > 4.0 * occ.radius * occ.radius && occ.area_proxy < 0.25 * MIN_SCORE * dist_sq {
+            if dist_sq > 4.0 * occ.radius * occ.radius
+                && occ.area_proxy < 0.25 * MIN_SCORE * dist_sq
+            {
                 return;
             }
             for p in planes_rel {
@@ -328,7 +342,8 @@ impl OcclusionBuffer {
 
         // Keep top MAX_OCCLUDERS by screen-coverage proxy, then sort front-to-back.
         if self.candidates.len() > MAX_OCCLUDERS {
-            self.candidates.select_nth_unstable_by(MAX_OCCLUDERS, |a, b| b.0.total_cmp(&a.0));
+            self.candidates
+                .select_nth_unstable_by(MAX_OCCLUDERS, |a, b| b.0.total_cmp(&a.0));
             self.candidates.truncate(MAX_OCCLUDERS);
         }
         self.candidates.sort_unstable_by(|a, b| a.1.total_cmp(&b.1));
@@ -706,8 +721,8 @@ impl OcclusionBuffer {
         let mut best_k = 1usize;
         let mut best_tri = 0.0f32;
         for k in 1..n - 1 {
-            let cross = (sx[k] - sx[0]) * (sy[k + 1] - sy[0])
-                - (sy[k] - sy[0]) * (sx[k + 1] - sx[0]);
+            let cross =
+                (sx[k] - sx[0]) * (sy[k + 1] - sy[0]) - (sy[k] - sy[0]) * (sx[k + 1] - sx[0]);
             if cross.abs() > best_tri {
                 best_tri = cross.abs();
                 best_k = k;
@@ -718,7 +733,11 @@ impl OcclusionBuffer {
         }
         let (x0, y0, z0) = (sx[0], sy[0], iw[0]);
         let (dx1, dy1, dz1) = (sx[best_k] - x0, sy[best_k] - y0, iw[best_k] - z0);
-        let (dx2, dy2, dz2) = (sx[best_k + 1] - x0, sy[best_k + 1] - y0, iw[best_k + 1] - z0);
+        let (dx2, dy2, dz2) = (
+            sx[best_k + 1] - x0,
+            sy[best_k + 1] - y0,
+            iw[best_k + 1] - z0,
+        );
         let inv_det = 1.0 / (dx1 * dy2 - dx2 * dy1);
         let gx = (dz1 * dy2 - dz2 * dy1) * inv_det;
         let gy = (dx1 * dz2 - dx2 * dz1) * inv_det;
@@ -823,7 +842,10 @@ mod tests {
     fn large_wall_occludes_parts_behind_it_and_not_in_front() {
         let cam = Vec3::ZERO;
         let (vp, planes) = test_view(cam, -Vec3::Z);
-        let mut walls = vec![axis_box(Vec3::new(0.0, 0.0, -25.0), Vec3::new(100.0, 100.0, 4.0))];
+        let mut walls = vec![axis_box(
+            Vec3::new(0.0, 0.0, -25.0),
+            Vec3::new(100.0, 100.0, 4.0),
+        )];
         let cells = build_occluder_cells(&mut walls, 128.0);
         let mut buf = OcclusionBuffer::new();
         buf.build(vp, cam, &planes, 1600.0, &walls, &cells, |_| true, &[]);
@@ -851,7 +873,10 @@ mod tests {
     fn peeking_object_next_to_wall_is_never_falsely_occluded() {
         let cam = Vec3::ZERO;
         let (vp, planes) = test_view(cam, -Vec3::Z);
-        let mut walls = vec![axis_box(Vec3::new(-10.0, 0.0, -25.0), Vec3::new(20.0, 40.0, 2.0))];
+        let mut walls = vec![axis_box(
+            Vec3::new(-10.0, 0.0, -25.0),
+            Vec3::new(20.0, 40.0, 2.0),
+        )];
         let cells = build_occluder_cells(&mut walls, 128.0);
         let mut buf = OcclusionBuffer::new();
         buf.build(vp, cam, &planes, 1600.0, &walls, &cells, |_| true, &[]);
@@ -889,17 +914,26 @@ mod tests {
     fn large_wall_occludes_far_from_origin() {
         let origin = Vec3::new(1_000_000.0, 50_000.0, -1_000_000.0);
         let (vp, planes) = test_view(origin, -Vec3::Z);
-        let mut walls = vec![axis_box(origin + Vec3::new(0.0, 0.0, -25.0), Vec3::new(100.0, 100.0, 4.0))];
+        let mut walls = vec![axis_box(
+            origin + Vec3::new(0.0, 0.0, -25.0),
+            Vec3::new(100.0, 100.0, 4.0),
+        )];
         let cells = build_occluder_cells(&mut walls, 128.0);
         let mut buf = OcclusionBuffer::new();
         buf.build(vp, origin, &planes, 1600.0, &walls, &cells, |_| true, &[]);
         assert!(buf.is_active());
         assert_eq!(
-            buf.test_aabb(origin + Vec3::new(-5.0, -5.0, -60.0), origin + Vec3::new(5.0, 5.0, -50.0)),
+            buf.test_aabb(
+                origin + Vec3::new(-5.0, -5.0, -60.0),
+                origin + Vec3::new(5.0, 5.0, -50.0)
+            ),
             Visibility::Occluded
         );
         assert_eq!(
-            buf.test_aabb(origin + Vec3::new(-2.0, -2.0, -15.0), origin + Vec3::new(2.0, 2.0, -10.0)),
+            buf.test_aabb(
+                origin + Vec3::new(-2.0, -2.0, -15.0),
+                origin + Vec3::new(2.0, 2.0, -10.0)
+            ),
             Visibility::Visible
         );
     }
@@ -912,18 +946,30 @@ mod tests {
         // 40 large edge-on floor/ceiling slabs close to the camera.
         for i in 0..20 {
             let z = -10.0 - i as f32 * 4.0;
-            walls.push(axis_box(Vec3::new(0.0, -8.0, z), Vec3::new(120.0, 2.0, 20.0)));
-            walls.push(axis_box(Vec3::new(0.0, 8.0, z), Vec3::new(120.0, 2.0, 20.0)));
+            walls.push(axis_box(
+                Vec3::new(0.0, -8.0, z),
+                Vec3::new(120.0, 2.0, 20.0),
+            ));
+            walls.push(axis_box(
+                Vec3::new(0.0, 8.0, z),
+                Vec3::new(120.0, 2.0, 20.0),
+            ));
         }
         // A thin (0.25-stud) solid front wall further away with a small gap on the far right.
-        walls.push(axis_box(Vec3::new(-10.0, 0.0, -80.0), Vec3::new(140.0, 80.0, 0.25)));
+        walls.push(axis_box(
+            Vec3::new(-10.0, 0.0, -80.0),
+            Vec3::new(140.0, 80.0, 0.25),
+        ));
         let cells = build_occluder_cells(&mut walls, 128.0);
         let mut buf = OcclusionBuffer::new();
         buf.build(vp, cam, &planes, 10_000.0, &walls, &cells, |_| true, &[]);
         assert!(buf.is_active());
         // Large AABB (> 32 coarse pixels) fully behind the solid wall must still be occluded.
         assert_eq!(
-            buf.test_aabb(Vec3::new(-50.0, -25.0, -150.0), Vec3::new(30.0, 25.0, -120.0)),
+            buf.test_aabb(
+                Vec3::new(-50.0, -25.0, -150.0),
+                Vec3::new(30.0, 25.0, -120.0)
+            ),
             Visibility::Occluded
         );
     }

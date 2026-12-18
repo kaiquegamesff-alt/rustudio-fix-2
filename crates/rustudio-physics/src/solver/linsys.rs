@@ -208,9 +208,22 @@ impl DualLdl {
 
     /// One LDL connector (DUAL §2.1: its `conn` bilateral rows, in sorted order):
     /// `scale` = the bodies' X scale (1 sim, 0 non-sim), `eps` its ε (`ldl_eps`).
-    pub fn push_conn(&mut self, key: u64, a: u32, b: u32, rows: &[LdlRow], scale: [f32; 2], eps: [f32; 2]) {
+    pub fn push_conn(
+        &mut self,
+        key: u64,
+        a: u32,
+        b: u32,
+        rows: &[LdlRow],
+        scale: [f32; 2],
+        eps: [f32; 2],
+    ) {
         debug_assert!(rows.len() <= MAX_BLOCK);
-        self.conns.push(ConnSig { key, a, b, n: rows.len() as u8 });
+        self.conns.push(ConnSig {
+            key,
+            a,
+            b,
+            n: rows.len() as u8,
+        });
         self.rows.extend_from_slice(rows);
         self.row_start.push(self.rows.len() as u32);
         self.scale.push(scale);
@@ -265,7 +278,11 @@ impl DualLdl {
 
     fn analyse(&self) -> Symbolic {
         let n = self.conns.len();
-        let mut s = Symbolic { sig: self.conns.clone(), last_used: self.tick, ..Default::default() };
+        let mut s = Symbolic {
+            sig: self.conns.clone(),
+            last_used: self.tick,
+            ..Default::default()
+        };
         // components: union-find over connectors through shared sim bodies
         let mut parent: Vec<u32> = (0..n as u32).collect();
         fn find(p: &mut [u32], mut x: u32) -> u32 {
@@ -390,7 +407,8 @@ impl DualLdl {
                     }
                     let sc = if ya == 0 { sk[0] } else { sk[1] };
                     let _ = si;
-                    acc += sc * (ri.j[l][xa].dot(rk.w[l][ya]) + ri.j[l][xa + 1].dot(rk.w[l][ya + 1]));
+                    acc +=
+                        sc * (ri.j[l][xa].dot(rk.w[l][ya]) + ri.j[l][xa + 1].dot(rk.w[l][ya + 1]));
                 }
             }
             out[l] = acc as f64;
@@ -434,7 +452,10 @@ impl DualLdl {
             let nk = self.conns[k].n as usize;
             let d = self.sym.diag_off[k] as usize;
             dense_ldl(&mut self.vals[d..d + nk * nk], nk);
-            let (ls, le) = (self.sym.lower_start[k] as usize, self.sym.lower_start[k + 1] as usize);
+            let (ls, le) = (
+                self.sym.lower_start[k] as usize,
+                self.sym.lower_start[k + 1] as usize,
+            );
             // X_i = A_ik · L_k⁻ᵀ (kept in place), then the Schur updates A_ij −= X_i·D_k⁻¹·X_jᵀ,
             // finally L_ik = X_i·D_k⁻¹
             for li in ls..le {
@@ -466,8 +487,14 @@ impl DualLdl {
                     let target = if i == j {
                         Some(self.sym.diag_off[i as usize] as usize)
                     } else {
-                        let (s, e) = (self.sym.lower_start[j as usize] as usize, self.sym.lower_start[j as usize + 1] as usize);
-                        self.sym.lower[s..e].iter().find(|(x, _)| *x == i).map(|(_, o)| *o as usize)
+                        let (s, e) = (
+                            self.sym.lower_start[j as usize] as usize,
+                            self.sym.lower_start[j as usize + 1] as usize,
+                        );
+                        self.sym.lower[s..e]
+                            .iter()
+                            .find(|(x, _)| *x == i)
+                            .map(|(_, o)| *o as usize)
                     };
                     let Some(t) = target else { continue };
                     for r in 0..ni {
@@ -509,7 +536,9 @@ impl DualLdl {
         self.ratio.clear();
         for c in 0..self.sym.comp_start.len().saturating_sub(1) {
             let (mut lo, mut hi) = (f32::INFINITY, 0.0f32);
-            for &k in &self.sym.comp_conns[self.sym.comp_start[c] as usize..self.sym.comp_start[c + 1] as usize] {
+            for &k in &self.sym.comp_conns
+                [self.sym.comp_start[c] as usize..self.sym.comp_start[c + 1] as usize]
+            {
                 let nk = self.conns[k as usize].n as usize;
                 let dd = self.sym.diag_off[k as usize] as usize;
                 for q in 0..nk {
@@ -522,7 +551,8 @@ impl DualLdl {
                     }
                 }
             }
-            self.ratio.push(if lo.is_infinite() { 0.0 } else { hi / lo });
+            self.ratio
+                .push(if lo.is_infinite() { 0.0 } else { hi / lo });
         }
     }
 
@@ -564,7 +594,11 @@ impl DualLdl {
             for q in 0..nk {
                 let p = self.vals[d + q * nk + q];
                 for l in 0..2 {
-                    r[rk + q][l] = if p[l] != 0.0 { r[rk + q][l] / p[l] } else { 0.0 };
+                    r[rk + q][l] = if p[l] != 0.0 {
+                        r[rk + q][l] / p[l]
+                    } else {
+                        0.0
+                    };
                 }
             }
         }
@@ -644,7 +678,18 @@ impl DualLdl {
     /// and K⁻¹r on return; each component's max / min pivot goes to `cond` of its
     /// connectors' sim bodies (STEP §3.3a: later components overwrite, non-sim skipped).
     #[allow(clippy::too_many_arguments)]
-    pub fn correct(&mut self, j: &[[f32; 24]], w: &[[f32; 24]], eps: &[[f32; 2]], conn_first: &[u32], conn_rows: &[u8], conn_pair: &[[u32; 2]], n_sim: u32, r: &mut [[f64; 2]], cond: &mut [f32]) -> bool {
+    pub fn correct(
+        &mut self,
+        j: &[[f32; 24]],
+        w: &[[f32; 24]],
+        eps: &[[f32; 2]],
+        conn_first: &[u32],
+        conn_rows: &[u8],
+        conn_pair: &[[u32; 2]],
+        n_sim: u32,
+        r: &mut [[f64; 2]],
+        cond: &mut [f32],
+    ) -> bool {
         if r.is_empty() {
             return false;
         }
@@ -659,7 +704,10 @@ impl DualLdl {
         for c in (0..conn_first.len()).rev() {
             let (f, n) = (conn_first[c] as usize, conn_rows[c] as usize);
             for k in 0..n {
-                buf[k] = LdlRow { j: unpack(&j[f + k]), w: unpack(&w[f + k]) };
+                buf[k] = LdlRow {
+                    j: unpack(&j[f + k]),
+                    w: unpack(&w[f + k]),
+                };
             }
             let p = conn_pair[c];
             // key: the solve order (the symbolic cache is keyed by the graph: pairs and sizes)
@@ -677,7 +725,9 @@ impl DualLdl {
         self.tmp = tmp;
         for c in 0..self.n_components() {
             let ratio = self.ratio[c];
-            for &k in &self.sym.comp_conns[self.sym.comp_start[c] as usize..self.sym.comp_start[c + 1] as usize] {
+            for &k in &self.sym.comp_conns
+                [self.sym.comp_start[c] as usize..self.sym.comp_start[c + 1] as usize]
+            {
                 let ConnSig { a, b, .. } = self.conns[k as usize];
                 for x in [a, b] {
                     if x != NONE && x < n_sim && (x as usize) < cond.len() {

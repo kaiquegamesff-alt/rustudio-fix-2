@@ -35,7 +35,11 @@ pub const CRACKED_LAVA_EMISSIVE: f32 = 2.0;
 /// A terrain palette entry's emissive strength (tint white), in the free
 /// `.w` of its parameter row 1 (the shader reads it there).
 pub fn set_emissive(params: &mut [[f32; 4]], entry: usize, material: u8) {
-    params[entry + 1][3] = if material == 15 { CRACKED_LAVA_EMISSIVE } else { 0.0 };
+    params[entry + 1][3] = if material == 15 {
+        CRACKED_LAVA_EMISSIVE
+    } else {
+        0.0
+    };
 }
 
 /// One texture of a material (a face variant).
@@ -83,7 +87,11 @@ fn tex(v: &Value) -> Option<Tex> {
         .ok()?;
     let f = |k: &str, d: f64| v.get(k).and_then(Value::as_f64).unwrap_or(d) as f32;
     let b = v.get("blend");
-    let bf = |k: &str, d: f64| b.and_then(|b| b.get(k)).and_then(Value::as_f64).unwrap_or(d) as f32;
+    let bf = |k: &str, d: f64| {
+        b.and_then(|b| b.get(k))
+            .and_then(Value::as_f64)
+            .unwrap_or(d) as f32
+    };
     Some(Tex {
         pack,
         // The table's tiling counts repeats per voxel (4 studs): Studio's
@@ -92,7 +100,14 @@ fn tex(v: &Value) -> Option<Tex> {
         tiling: f("tiling", 0.5) / VOXEL_STUDS,
         // Studio's CB2.y is 1 / detiling: the random offset
         // (r, ⌊2.665 r⌋) × CB2.y in texture units (Studio).
-        detiling: { let d = f("detiling", 0.0); if d > 0.0 { 1.0 / d } else { 0.0 } },
+        detiling: {
+            let d = f("detiling", 0.0);
+            if d > 0.0 {
+                1.0 / d
+            } else {
+                0.0
+            }
+        },
         rotation: f("rotation", 0.0),
         blend_min: bf("min", 0.0),
         blend_max: bf("max", 1.0),
@@ -103,12 +118,19 @@ fn tex(v: &Value) -> Option<Tex> {
 /// A material entry's deform mode: of shift, cubify, quantize (Studio also
 /// knows barrel and water), the last key present.
 fn deform_mode(m: &Value) -> Option<&'static str> {
-    ["shift", "cubify", "quantize"].into_iter().filter(|k| m.get(*k).is_some()).last()
+    ["shift", "cubify", "quantize"]
+        .into_iter()
+        .filter(|k| m.get(*k).is_some())
+        .last()
 }
 
 fn rgb(v: Option<&Value>) -> [u8; 3] {
     let a = v.and_then(Value::as_array);
-    let c = |i: usize| a.and_then(|a| a.get(i)).and_then(Value::as_u64).unwrap_or(0) as u8;
+    let c = |i: usize| {
+        a.and_then(|a| a.get(i))
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as u8
+    };
     [c(0), c(1), c(2)]
 }
 
@@ -128,16 +150,32 @@ fn parse(list: &Value, colors: &Value, base_key: &str, avg_key: &str) -> Vec<Mat
                 .and_then(tex)
                 .or_else(|| top.clone());
             Material {
-                name: m.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
+                name: m
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
                 faces: [top, side, bottom],
                 cube: m.get("mapping").and_then(Value::as_str) == Some("cube"),
                 // One deform mode: the last of shift, cubify, quantize the
                 // entry has (Studio's loader Studio overwrites the mode).
                 shape: crate::terrain::Shape {
-                    shift: if deform_mode(m) == Some("shift") { m["shift"].as_f64().unwrap_or(0.0) as f32 } else { 0.0 },
-                    quantize: if deform_mode(m) == Some("quantize") { m["quantize"].as_f64().unwrap_or(0.0) as f32 } else { 0.0 },
-                    cubify: deform_mode(m) == Some("cubify") && m["cubify"].as_f64().unwrap_or(0.0) > 0.0,
-                    faceted: matches!(m.get("type").and_then(Value::as_str), Some("hard" | "hardsoft")),
+                    shift: if deform_mode(m) == Some("shift") {
+                        m["shift"].as_f64().unwrap_or(0.0) as f32
+                    } else {
+                        0.0
+                    },
+                    quantize: if deform_mode(m) == Some("quantize") {
+                        m["quantize"].as_f64().unwrap_or(0.0) as f32
+                    } else {
+                        0.0
+                    },
+                    cubify: deform_mode(m) == Some("cubify")
+                        && m["cubify"].as_f64().unwrap_or(0.0) > 0.0,
+                    faceted: matches!(
+                        m.get("type").and_then(Value::as_str),
+                        Some("hard" | "hardsoft")
+                    ),
                     hardsoft: m.get("type").and_then(Value::as_str) == Some("hardsoft"),
                 },
                 default_color: rgb(colors.get(base_key).and_then(|c| c.get(i))),
@@ -150,11 +188,16 @@ fn parse(list: &Value, colors: &Value, base_key: &str, avg_key: &str) -> Vec<Mat
 fn tables() -> &'static Tables {
     static T: OnceLock<Tables> = OnceLock::new();
     T.get_or_init(|| {
-        let j: Value =
-            serde_json::from_str(include_str!("../../../assets/terrain-materials.json")).unwrap_or(Value::Null);
+        let j: Value = serde_json::from_str(include_str!("../../../assets/terrain-materials.json"))
+            .unwrap_or(Value::Null);
         let colors = j.get("colors").cloned().unwrap_or(Value::Null);
         Tables {
-            pre2022: parse(&j["pre2022"], &colors, "baseColorsPre2022", "avgAlbedoPre2022"),
+            pre2022: parse(
+                &j["pre2022"],
+                &colors,
+                "baseColorsPre2022",
+                "avgAlbedoPre2022",
+            ),
             v2022: parse(&j["2022"], &colors, "baseColors2022", "avgAlbedo2022"),
         }
     })
@@ -164,7 +207,11 @@ fn tables() -> &'static Tables {
 /// holds its albedo as YCoCg (the built-in texture path); the 2022 packs'
 /// albedo is plain RGB with the tint mask in alpha.
 pub fn pre2022_pack(pack: u64) -> bool {
-    tables().pre2022.iter().flat_map(|m| m.faces.iter().flatten()).any(|t| t.pack == pack)
+    tables()
+        .pre2022
+        .iter()
+        .flat_map(|m| m.faces.iter().flatten())
+        .any(|t| t.pack == pack)
 }
 
 /// The table entry of SmoothGrid material `m` (MaterialService.Use2022Materials picks the table).
@@ -182,7 +229,11 @@ pub fn material(m: u8, use2022: bool) -> Option<&'static Material> {
         21, // Plaster: Limestone
         16, // Rubber: Asphalt
     ];
-    let t = if use2022 { &tables().v2022 } else { &tables().pre2022 };
+    let t = if use2022 {
+        &tables().v2022
+    } else {
+        &tables().pre2022
+    };
     t.get(m as usize).or_else(|| {
         let s = *STAND_IN.get((m as usize).checked_sub(t.len())?)?;
         t.get(s as usize)
@@ -232,7 +283,15 @@ pub fn recolor(default: [f32; 3], color: [f32; 3]) -> [f32; 3] {
     };
     let (h0, s0, v0) = hsv(default);
     let (h1, s1, v1) = hsv(color);
-    let ratio = |a: f32, b: f32| if b > 0.0 { (a / b).clamp(0.0, 2.0) } else if a > 0.0 { 2.0 } else { 1.0 };
+    let ratio = |a: f32, b: f32| {
+        if b > 0.0 {
+            (a / b).clamp(0.0, 2.0)
+        } else if a > 0.0 {
+            2.0
+        } else {
+            1.0
+        }
+    };
     let x = ratio(v1, v0);
     let s = ratio(s1, s0);
     let theta = (h1 - h0) * std::f32::consts::TAU;
@@ -245,9 +304,21 @@ pub fn recolor(default: [f32; 3], color: [f32; 3]) -> [f32; 3] {
 /// always, not only once recoloured (Studio uploads it whenever the
 /// texture manager isn't in its built-in mode): albedo × mix(1, colour,
 /// tint mask) (the shader reads row 2 .w as the flag).
-pub fn set_override_tint(params: &mut [[f32; 4]], entry: usize, doc: &crate::doc::Document, m: u8, use2022: bool, rgb: [u8; 3]) {
+pub fn set_override_tint(
+    params: &mut [[f32; 4]],
+    entry: usize,
+    doc: &crate::doc::Document,
+    m: u8,
+    use2022: bool,
+    rgb: [u8; 3],
+) {
     if (use2022 && m >= 2) || terrain_override(doc, m, use2022).is_some() {
-        params[entry + 2] = [rgb[0] as f32 / 255.0, rgb[1] as f32 / 255.0, rgb[2] as f32 / 255.0, 1.0];
+        params[entry + 2] = [
+            rgb[0] as f32 / 255.0,
+            rgb[1] as f32 / 255.0,
+            rgb[2] as f32 / 255.0,
+            1.0,
+        ];
     }
 }
 
@@ -266,8 +337,10 @@ mod tests {
                     assert!(face.tiling > 0.0);
                     assert!(face.blend_max > face.blend_min);
                 }
-                let coefficients = recolor(m.default_color.map(|x| x as f32 / 255.0),
-                    m.default_color.map(|x| x as f32 / 255.0));
+                let coefficients = recolor(
+                    m.default_color.map(|x| x as f32 / 255.0),
+                    m.default_color.map(|x| x as f32 / 255.0),
+                );
                 assert!((coefficients[0] - 1.0).abs() < 1e-5);
                 assert!((coefficients[1] - 1.0).abs() < 1e-5);
                 assert!(coefficients[2].abs() < 1e-5);
@@ -314,7 +387,10 @@ mod tests {
         let u = |c: [u8; 3]| c.map(|x| x as f32 / 255.0);
         let [x, c, s] = recolor(u([127, 102, 63]), u([220, 40, 70]));
         assert!((x - 1.732).abs() < 0.01, "{x}");
-        assert!((c - 1.94).abs() < 0.03 && (s + 2.04).abs() < 0.03, "{c} {s}");
+        assert!(
+            (c - 1.94).abs() < 0.03 && (s + 2.04).abs() < 0.03,
+            "{c} {s}"
+        );
         // The default colour is the identity; ratios clamp at 2.
         let [x, c, s] = recolor(u([127, 102, 63]), u([127, 102, 63]));
         assert!((x - 1.0).abs() < 1e-6 && (c - 1.0).abs() < 1e-6 && s.abs() < 1e-6);
@@ -354,13 +430,19 @@ pub fn palette_generation(doc: &crate::doc::Document, packs: u64) -> u64 {
     crate::doc::use_2022_materials(doc).hash(&mut h);
     let parent = doc.workspace().unwrap_or(doc.dom.root_ref());
     if let Some(terrain) = doc.find_child(parent, "Terrain") {
-        if let Some(bytes) = doc.prop(terrain, "MaterialColors").as_ref().and_then(material_colors_bytes) {
+        if let Some(bytes) = doc
+            .prop(terrain, "MaterialColors")
+            .as_ref()
+            .and_then(material_colors_bytes)
+        {
             bytes.hash(&mut h);
         }
     }
     for m in 2..crate::terrain::MATERIAL_SLOTS as u8 {
         if let Some(tex) = terrain_override(doc, m, crate::doc::use_2022_materials(doc)) {
-            m.hash(&mut h); tex.pack.hash(&mut h); tex.tiling.to_bits().hash(&mut h);
+            m.hash(&mut h);
+            tex.pack.hash(&mut h);
+            tex.tiling.to_bits().hash(&mut h);
         }
     }
     h.finish()
@@ -369,7 +451,7 @@ pub fn palette_generation(doc: &crate::doc::Document, packs: u64) -> u64 {
 #[cfg(test)]
 mod live_palette_tests {
     use super::*;
-    use rbx_dom_weak::{InstanceBuilder, types::Variant};
+    use rbx_dom_weak::{types::Variant, InstanceBuilder};
 
     #[test]
     fn absent_colors_follow_the_material_table_and_saved_colors_win() {
@@ -380,28 +462,49 @@ mod live_palette_tests {
             material_colors_bytes(&doc.prop(terrain, "MaterialColors").unwrap()).unwrap()
         };
         assert_eq!(&colors(&doc)[48..51], &[115, 123, 107]);
-        doc.dom.insert(root, InstanceBuilder::new("MaterialService")
-            .with_property("Use2022MaterialsXml", true));
+        doc.dom.insert(
+            root,
+            InstanceBuilder::new("MaterialService").with_property("Use2022MaterialsXml", true),
+        );
         assert_eq!(&colors(&doc)[48..51], &[80, 84, 84]);
 
         let mut custom = colors(&doc);
         custom[48..51].copy_from_slice(&[45, 70, 90]);
-        doc.set_prop_live(terrain, rbx_dom_weak::ustr("MaterialColors"), Variant::BinaryString(custom.into()));
+        doc.set_prop_live(
+            terrain,
+            rbx_dom_weak::ustr("MaterialColors"),
+            Variant::BinaryString(custom.into()),
+        );
         assert_eq!(&colors(&doc)[48..51], &[45, 70, 90]);
     }
     #[test]
     fn live_color_invalidates_without_mesh_change() {
         let mut doc = crate::doc::Document::empty();
-        let terrain = doc.dom.insert(doc.dom.root_ref(), InstanceBuilder::new("Terrain")
-            .with_property("MaterialColors", Variant::BinaryString(vec![0;69].into())));
+        let terrain = doc.dom.insert(
+            doc.dom.root_ref(),
+            InstanceBuilder::new("Terrain")
+                .with_property("MaterialColors", Variant::BinaryString(vec![0; 69].into())),
+        );
         let initial = palette_generation(&doc, 5);
         assert_eq!(initial, palette_generation(&doc, 5));
-        let mut colors = vec![0;69]; colors[12..15].copy_from_slice(&[220,40,70]);
-        doc.set_prop_live(terrain, rbx_dom_weak::ustr("MaterialColors"), Variant::BinaryString(colors.into()));
+        let mut colors = vec![0; 69];
+        colors[12..15].copy_from_slice(&[220, 40, 70]);
+        doc.set_prop_live(
+            terrain,
+            rbx_dom_weak::ustr("MaterialColors"),
+            Variant::BinaryString(colors.into()),
+        );
         let binary_generation = palette_generation(&doc, 5);
         let mut typed = rbx_dom_weak::types::MaterialColors::default();
-        typed.set_color(rbx_dom_weak::types::TerrainMaterials::Grass, rbx_dom_weak::types::Color3uint8::new(180,65,45));
-        doc.set_prop_live(terrain, rbx_dom_weak::ustr("MaterialColors"), Variant::MaterialColors(typed));
+        typed.set_color(
+            rbx_dom_weak::types::TerrainMaterials::Grass,
+            rbx_dom_weak::types::Color3uint8::new(180, 65, 45),
+        );
+        doc.set_prop_live(
+            terrain,
+            rbx_dom_weak::ustr("MaterialColors"),
+            Variant::MaterialColors(typed),
+        );
         assert_ne!(binary_generation, palette_generation(&doc, 5));
         assert_ne!(initial, palette_generation(&doc, 5));
         assert_ne!(palette_generation(&doc, 5), palette_generation(&doc, 6));
@@ -411,11 +514,25 @@ mod live_palette_tests {
     fn material_colors_bytes_decodes_all_variants() {
         let mut raw = vec![0u8; 69];
         raw[12..15].copy_from_slice(&[104, 113, 93]);
-        assert_eq!(material_colors_bytes(&Variant::BinaryString(raw.clone().into())), Some(raw.clone()));
-        assert_eq!(material_colors_bytes(&Variant::SharedString(rbx_dom_weak::types::SharedString::new(raw.clone()))), Some(raw.clone()));
+        assert_eq!(
+            material_colors_bytes(&Variant::BinaryString(raw.clone().into())),
+            Some(raw.clone())
+        );
+        assert_eq!(
+            material_colors_bytes(&Variant::SharedString(
+                rbx_dom_weak::types::SharedString::new(raw.clone())
+            )),
+            Some(raw.clone())
+        );
         let ascii = "A".repeat(69);
-        assert_eq!(material_colors_bytes(&Variant::String(ascii.clone())), Some(ascii.into_bytes()));
-        assert_eq!(material_colors_bytes(&Variant::BinaryString(vec![1, 2, 3].into())), None);
+        assert_eq!(
+            material_colors_bytes(&Variant::String(ascii.clone())),
+            Some(ascii.into_bytes())
+        );
+        assert_eq!(
+            material_colors_bytes(&Variant::BinaryString(vec![1, 2, 3].into())),
+            None
+        );
     }
 }
 
@@ -427,18 +544,28 @@ pub fn terrain_override(doc: &crate::doc::Document, m: u8, use2022: bool) -> Opt
     // The slot's own name: a newer slot's table entry is a stand-in's.
     let base = crate::terrain::material_name(m);
     let ms = doc.find_child(doc.dom.root_ref(), "MaterialService")?;
-    let Variant::String(name) = doc.prop(ms, &format!("{base}Name"))? else { return None };
-    if name.is_empty() { return None; }
+    let Variant::String(name) = doc.prop(ms, &format!("{base}Name"))? else {
+        return None;
+    };
+    if name.is_empty() {
+        return None;
+    }
     let expected = crate::doc::enum_item_value("Material", base)?;
     let v = doc.dom.descendants_of(ms).find(|v| v.class == "MaterialVariant" && v.name == name
         && matches!(doc.prop(v.referent(), "BaseMaterial"), Some(Variant::Enum(e)) if e.to_u32() == expected))?.referent();
     let id = |key: &str| {
         let uri = crate::doc::content_string(doc.prop(v, key))
             .or_else(|| crate::doc::content_string(doc.prop(v, &format!("{key}Content"))))?;
-        uri.strip_prefix("rbxassetid://").unwrap_or(&uri).parse::<u64>().ok()
+        uri.strip_prefix("rbxassetid://")
+            .unwrap_or(&uri)
+            .parse::<u64>()
+            .ok()
     };
-    let studs = match doc.prop(v, "StudsPerTile") { Some(Variant::Float32(v)) => v,
-        Some(Variant::Float64(v)) => v as f32, _ => 10.0 };
+    let studs = match doc.prop(v, "StudsPerTile") {
+        Some(Variant::Float32(v)) => v,
+        Some(Variant::Float64(v)) => v as f32,
+        _ => 10.0,
+    };
     // Studio draws a published variant on terrain from its hidden
     // `TexturePack` (a texturepack XML asset naming the same four maps, e.g.
     // Laser Tag's Walkway → 13749139929), loaded like the built-in packs:
@@ -447,10 +574,21 @@ pub fn terrain_override(doc: &crate::doc::Document, m: u8, use2022: bool) -> Opt
     let pack = match id("TexturePack") {
         Some(pack) => pack,
         None => crate::texture_pack::register_terrain_variant(crate::texture_pack::Pack {
-            color: Some(id("ColorMap")?), normal: id("NormalMap"), roughness: id("RoughnessMap"),
-            metalness: id("MetalnessMap"), tiling: 1.0, ..Default::default() }),
+            color: Some(id("ColorMap")?),
+            normal: id("NormalMap"),
+            roughness: id("RoughnessMap"),
+            metalness: id("MetalnessMap"),
+            tiling: 1.0,
+            ..Default::default()
+        }),
     };
-    Some(Tex { pack, tiling: 1.0 / studs.max(0.01), blend_max: 1.0, blend_scale: 0.1, ..Default::default() })
+    Some(Tex {
+        pack,
+        tiling: 1.0 / studs.max(0.01),
+        blend_max: 1.0,
+        blend_scale: 0.1,
+        ..Default::default()
+    })
 }
 
 /// Filters a binary Roblox place file (`<roblox!`) down to a tiny valid `.rbxl`
@@ -564,8 +702,13 @@ pub fn filter_rbxl_for_terrain(bytes: &[u8]) -> Option<Vec<u8>> {
         let chunk_start = pos;
         let name: [u8; 4] = bytes[pos..pos + 4].try_into().ok()?;
         let compressed_len = u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().ok()?) as usize;
-        let uncompressed_len = u32::from_le_bytes(bytes[pos + 8..pos + 12].try_into().ok()?) as usize;
-        let payload_len = if compressed_len > 0 { compressed_len } else { uncompressed_len };
+        let uncompressed_len =
+            u32::from_le_bytes(bytes[pos + 8..pos + 12].try_into().ok()?) as usize;
+        let payload_len = if compressed_len > 0 {
+            compressed_len
+        } else {
+            uncompressed_len
+        };
         let payload_start = pos + 16;
         let chunk_end = payload_start.checked_add(payload_len)?;
         if chunk_end > bytes.len() {
@@ -579,7 +722,8 @@ pub fn filter_rbxl_for_terrain(bytes: &[u8]) -> Option<Vec<u8>> {
             b"META" => meta_chunks.push(raw_chunk),
             b"SSTR" => sstr_chunks.push(raw_chunk),
             b"INST" => {
-                let data = decompress_chunk(payload, compressed_len, uncompressed_len, &mut scratch)?;
+                let data =
+                    decompress_chunk(payload, compressed_len, uncompressed_len, &mut scratch)?;
                 let mut off = 0usize;
                 let type_id = read_le_u32(data, &mut off)?;
                 let name_len = read_le_u32(data, &mut off)? as usize;
@@ -608,7 +752,8 @@ pub fn filter_rbxl_for_terrain(bytes: &[u8]) -> Option<Vec<u8>> {
                 if kept_types.is_empty() {
                     continue;
                 }
-                let data = decompress_chunk(payload, compressed_len, uncompressed_len, &mut scratch)?;
+                let data =
+                    decompress_chunk(payload, compressed_len, uncompressed_len, &mut scratch)?;
                 let mut off = 0usize;
                 let type_id = read_le_u32(data, &mut off)?;
                 let Some(&cls) = kept_types.get(&type_id) else {
@@ -622,10 +767,9 @@ pub fn filter_rbxl_for_terrain(bytes: &[u8]) -> Option<Vec<u8>> {
                         prop_name,
                         "SmoothGrid" | "MaterialColors" | "GrassLength" | "Decoration"
                     ),
-                    "MaterialService" => matches!(
-                        prop_name,
-                        "Use2022Materials" | "Use2022MaterialsXml"
-                    ),
+                    "MaterialService" => {
+                        matches!(prop_name, "Use2022Materials" | "Use2022MaterialsXml")
+                    }
                     _ => false,
                 };
                 if keep {
@@ -641,7 +785,8 @@ pub fn filter_rbxl_for_terrain(bytes: &[u8]) -> Option<Vec<u8>> {
                 if kept_refs.is_empty() {
                     continue;
                 }
-                let data = decompress_chunk(payload, compressed_len, uncompressed_len, &mut scratch)?;
+                let data =
+                    decompress_chunk(payload, compressed_len, uncompressed_len, &mut scratch)?;
                 let mut off = 0usize;
                 let prnt_ver = *data.get(off)?;
                 off += 1;
@@ -707,16 +852,25 @@ pub fn filter_rbxl_for_terrain(bytes: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod override_tests {
     use super::*;
-    use rbx_dom_weak::{InstanceBuilder, types::{Variant, Enum}};
+    use rbx_dom_weak::{
+        types::{Enum, Variant},
+        InstanceBuilder,
+    };
     #[test]
     fn override_lookup_requires_name_and_base_material_and_tracks_changes() {
         let mut doc = crate::doc::Document::empty();
-        let ms = doc.dom.insert(doc.dom.root_ref(), InstanceBuilder::new("MaterialService")
-            .with_property("ConcreteName", "Offline"));
-        let v = doc.dom.insert(ms, InstanceBuilder::new("MaterialVariant").with_name("Offline")
-            .with_property("BaseMaterial", Variant::Enum(Enum::from_u32(816)))
-            .with_property("ColorMap", "rbxassetid://7547307376")
-            .with_property("StudsPerTile", 8.0_f32));
+        let ms = doc.dom.insert(
+            doc.dom.root_ref(),
+            InstanceBuilder::new("MaterialService").with_property("ConcreteName", "Offline"),
+        );
+        let v = doc.dom.insert(
+            ms,
+            InstanceBuilder::new("MaterialVariant")
+                .with_name("Offline")
+                .with_property("BaseMaterial", Variant::Enum(Enum::from_u32(816)))
+                .with_property("ColorMap", "rbxassetid://7547307376")
+                .with_property("StudsPerTile", 8.0_f32),
+        );
         let tex = terrain_override(&doc, 4, false).unwrap();
         assert_eq!(tex.tiling, 0.125);
         assert_eq!(tex.detiling, 0.0);
@@ -728,7 +882,11 @@ mod override_tests {
         let mut params = vec![[0.0f32; 4]; 4];
         set_override_tint(&mut params, 0, &doc, 4, false, [127, 102, 63]);
         assert_eq!(params[2], [127.0 / 255.0, 102.0 / 255.0, 63.0 / 255.0, 1.0]);
-        doc.set_prop_live(v, rbx_dom_weak::ustr("BaseMaterial"), Variant::Enum(Enum::from_u32(800)));
+        doc.set_prop_live(
+            v,
+            rbx_dom_weak::ustr("BaseMaterial"),
+            Variant::Enum(Enum::from_u32(800)),
+        );
         assert!(terrain_override(&doc, 4, false).is_none());
         let mut params = vec![[0.0f32; 4]; 4];
         set_override_tint(&mut params, 0, &doc, 4, false, [127, 102, 63]);
@@ -740,7 +898,10 @@ mod override_tests {
         use rbx_dom_weak::{types::BinaryString, WeakDom};
 
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
-        let ws = dom.insert(dom.root_ref(), InstanceBuilder::new("Workspace").with_name("Workspace"));
+        let ws = dom.insert(
+            dom.root_ref(),
+            InstanceBuilder::new("Workspace").with_name("Workspace"),
+        );
         let grid = vec![1u8, 2, 3, 4, 5, 6, 7, 8];
         let mut colors = vec![9u8; 69];
         colors[..6].fill(0);
@@ -761,10 +922,19 @@ mod override_tests {
         );
         // Simulate heavy ReplicatedStorage / ServerStorage with thousands of parts
         // plus a stray nested Terrain inside a Model that must not crash PRNT filtering.
-        let rs = dom.insert(dom.root_ref(), InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"));
-        let ss = dom.insert(dom.root_ref(), InstanceBuilder::new("ServerStorage").with_name("ServerStorage"));
+        let rs = dom.insert(
+            dom.root_ref(),
+            InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"),
+        );
+        let ss = dom.insert(
+            dom.root_ref(),
+            InstanceBuilder::new("ServerStorage").with_name("ServerStorage"),
+        );
         let stray_model = dom.insert(rs, InstanceBuilder::new("Model").with_name("Stray"));
-        dom.insert(stray_model, InstanceBuilder::new("Terrain").with_name("StrayTerrain"));
+        dom.insert(
+            stray_model,
+            InstanceBuilder::new("Terrain").with_name("StrayTerrain"),
+        );
         for i in 0..1000 {
             let parent = if i % 2 == 0 { rs } else { ss };
             dom.insert(
@@ -828,7 +998,8 @@ mod override_tests {
             .find(|i| i.class.as_str() == "MaterialService")
             .expect("MaterialService");
         assert_eq!(
-            p_ms.properties.get(&rbx_dom_weak::ustr("Use2022MaterialsXml")),
+            p_ms.properties
+                .get(&rbx_dom_weak::ustr("Use2022MaterialsXml")),
             Some(&Variant::Bool(true))
         );
     }

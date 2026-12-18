@@ -76,7 +76,8 @@ pub fn studio_dir() -> Option<PathBuf> {
     }
     // Vinegar's Studio (kept current by Vinegar): its newest version folder.
     if let Some(home) = std::env::var_os("HOME") {
-        let versions = PathBuf::from(home).join(".var/app/org.vinegarhq.Vinegar/data/vinegar/versions");
+        let versions =
+            PathBuf::from(home).join(".var/app/org.vinegarhq.Vinegar/data/vinegar/versions");
         if let Ok(rd) = std::fs::read_dir(&versions) {
             let newest = rd
                 .filter_map(|e| e.ok().map(|e| e.path()))
@@ -134,8 +135,11 @@ pub fn own_character_sounds(doc: &Document, sp: Ref, sps: Ref) -> bool {
     }
     let scs = doc.find_child(sp, "StarterCharacterScripts");
     let starter = child_named(doc, sp, "StarterCharacter");
-    scs.is_some_and(|scs| ["RbxCharacterSounds", "Sound"].iter().any(|n| child_named(doc, scs, n).is_some()))
-        || starter.is_some_and(|m| child_named(doc, m, "Sound").is_some())
+    scs.is_some_and(|scs| {
+        ["RbxCharacterSounds", "Sound"]
+            .iter()
+            .any(|n| child_named(doc, scs, n).is_some())
+    }) || starter.is_some_and(|m| child_named(doc, m, "Sound").is_some())
 }
 
 fn vfs_rel(path: &Path) -> Option<String> {
@@ -173,14 +177,19 @@ fn module_children(dir: &Path) -> Vec<InstanceBuilder> {
                     continue;
                 }
                 let child_path = dir.join(file);
-                let Some(src) = read(&child_path) else { continue };
+                let Some(src) = read(&child_path) else {
+                    continue;
+                };
                 let mut b = script("ModuleScript", stem, src);
                 let sub = dir.join(stem);
                 if crate::studio_vfs::has_studio_dir(&vfs_rel(&sub).unwrap_or_default()) {
                     b = b.with_children(module_children(&sub));
                 }
                 out.push(b);
-            } else if !entries.iter().any(|(f, d)| !d && f == &format!("{file}.lua")) {
+            } else if !entries
+                .iter()
+                .any(|(f, d)| !d && f == &format!("{file}.lua"))
+            {
                 out.push(
                     InstanceBuilder::new("Folder")
                         .with_name(file)
@@ -245,7 +254,12 @@ struct Node {
 
 impl Node {
     fn new(name: &str, class: &str) -> Node {
-        Node { name: name.to_string(), class: class.to_string(), props: Vec::new(), children: Vec::new() }
+        Node {
+            name: name.to_string(),
+            class: class.to_string(),
+            props: Vec::new(),
+            children: Vec::new(),
+        }
     }
 
     fn set(&mut self, k: &str, v: Variant) {
@@ -266,7 +280,9 @@ impl Node {
 /// docs): `X.client.lua` a Script with RunContext Client, `X.server.lua` a
 /// Script with RunContext Server, `X.lua` a ModuleScript. (stem, class, RunContext)
 fn script_kind(file: &str) -> Option<(&str, &'static str, Option<u32>)> {
-    let stem = file.strip_suffix(".lua").or_else(|| file.strip_suffix(".luau"))?;
+    let stem = file
+        .strip_suffix(".lua")
+        .or_else(|| file.strip_suffix(".luau"))?;
     if stem.ends_with(".spec") {
         return None;
     }
@@ -283,7 +299,10 @@ fn script_node(name: &str, class: &str, run_context: Option<u32>, source: String
     let mut n = Node::new(name, class);
     n.set("Source", Variant::String(source));
     if let Some(rc) = run_context {
-        n.set("RunContext", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(rc)));
+        n.set(
+            "RunContext",
+            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(rc)),
+        );
     }
     n
 }
@@ -301,7 +320,9 @@ fn path_node(p: &Path, name: &str) -> Option<Node> {
         }
         let entries = crate::studio_vfs::list_dir(&rel);
         let init = entries.iter().find_map(|(f, is_dir)| {
-            if *is_dir { return None; }
+            if *is_dir {
+                return None;
+            }
             let (stem, class, rc) = script_kind(f)?;
             (stem == "init").then(|| (p.join(f), class, rc))
         });
@@ -343,7 +364,9 @@ fn path_node(p: &Path, name: &str) -> Option<Node> {
         if init.as_ref().is_some_and(|(f, _, _)| f == e) {
             continue;
         }
-        let Some(f) = e.file_name().and_then(|f| f.to_str()) else { continue };
+        let Some(f) = e.file_name().and_then(|f| f.to_str()) else {
+            continue;
+        };
         let child = if e.is_dir() {
             path_node(e, f)
         } else {
@@ -382,7 +405,10 @@ fn project_node(
             let path = base.join(p.as_str().ok_or_else(|| format!("{name}: invalid $path"))?);
             if path.extension().is_some_and(|ext| ext == "rbxp") {
                 if includes >= 32 {
-                    return Err(format!("{}: too many nested project references", path.display()));
+                    return Err(format!(
+                        "{}: too many nested project references",
+                        path.display()
+                    ));
                 }
                 let tree = project_tree(&path)?;
                 project_node(name, &tree, path.parent().unwrap_or(base), includes + 1)?
@@ -393,7 +419,11 @@ fn project_node(
         }
         None => Node::new(
             name,
-            if name == "StarterPlayerScripts" { "StarterPlayerScripts" } else { "Folder" },
+            if name == "StarterPlayerScripts" {
+                "StarterPlayerScripts"
+            } else {
+                "Folder"
+            },
         ),
     };
     apply_project(&mut node, j, base, includes)?;
@@ -406,7 +436,9 @@ fn apply_project(
     base: &Path,
     includes: usize,
 ) -> Result<(), String> {
-    let o = j.as_object().ok_or_else(|| format!("{}: expected a project node", node.name))?;
+    let o = j
+        .as_object()
+        .ok_or_else(|| format!("{}: expected a project node", node.name))?;
     if let Some(c) = o.get("$className").and_then(|c| c.as_str()) {
         node.class = c.to_string();
     }
@@ -434,17 +466,23 @@ fn apply_project(
 /// StarterPlayer (PlayerModule, StarterPlayerScripts' children).
 fn project_starter_player(path: &Path, base: &Path) -> Result<Node, String> {
     let tree = project_tree(path)?;
-    let starter = tree.get("StarterPlayer")
+    let starter = tree
+        .get("StarterPlayer")
         .ok_or_else(|| format!("{}: missing StarterPlayer", path.display()))?;
     let sp = project_node("StarterPlayer", starter, base, 0)?;
     let has_loader = sp.children.iter().any(|module| {
-        module.name == "PlayerModule" && module.class == "ModuleScript"
-            && module.children.iter().any(|loader| {
-                loader.name == "PlayerScriptsLoader" && loader.class == "Script"
-            })
+        module.name == "PlayerModule"
+            && module.class == "ModuleScript"
+            && module
+                .children
+                .iter()
+                .any(|loader| loader.name == "PlayerScriptsLoader" && loader.class == "Script")
     });
     if !has_loader {
-        return Err(format!("{}: missing PlayerModule or PlayerScriptsLoader", path.display()));
+        return Err(format!(
+            "{}: missing PlayerModule or PlayerScriptsLoader",
+            path.display()
+        ));
     }
     Ok(sp)
 }
@@ -475,12 +513,19 @@ pub(crate) fn input_action_system_on(doc: &Document) -> bool {
 /// project file, run. Measured in Studio 0.749: both read
 /// `Enabled = true` at Play on both sides.
 fn enable_server_authority(doc: &mut Document, module: Ref) {
-    let Some(sa) = child_named(doc, module, "ServerAuthority") else { return };
-    let scripts: Vec<Ref> = doc.dom.get_by_ref(sa).map(|i| i.children().to_vec()).unwrap_or_default();
+    let Some(sa) = child_named(doc, module, "ServerAuthority") else {
+        return;
+    };
+    let scripts: Vec<Ref> = doc
+        .dom
+        .get_by_ref(sa)
+        .map(|i| i.children().to_vec())
+        .unwrap_or_default();
     for r in scripts {
         if let Some(i) = doc.dom.get_by_ref_mut(r) {
             if i.class == "Script" || i.class == "LocalScript" {
-                i.properties.insert(rbx_dom_weak::ustr("Enabled"), Variant::Bool(true));
+                i.properties
+                    .insert(rbx_dom_weak::ustr("Enabled"), Variant::Bool(true));
                 i.properties.remove(&rbx_dom_weak::ustr("Disabled"));
             }
         }
@@ -816,7 +861,11 @@ pub fn insert_fallback_player_scripts(doc: &mut Document) -> Vec<&'static str> {
     {
         let r = doc.dom.insert(
             sps,
-            script("ModuleScript", "PlayerModule", FALLBACK_PLAYER_MODULE.to_string()),
+            script(
+                "ModuleScript",
+                "PlayerModule",
+                FALLBACK_PLAYER_MODULE.to_string(),
+            ),
         );
         doc.mark_tree(r);
         added.push("PlayerModule");
@@ -826,7 +875,11 @@ pub fn insert_fallback_player_scripts(doc: &mut Document) -> Vec<&'static str> {
     {
         let r = doc.dom.insert(
             sps,
-            script("LocalScript", "PlayerScriptsLoader", PLAYER_SCRIPTS_LOADER.to_string()),
+            script(
+                "LocalScript",
+                "PlayerScriptsLoader",
+                PLAYER_SCRIPTS_LOADER.to_string(),
+            ),
         );
         doc.mark_tree(r);
         added.push("PlayerScriptsLoader");
@@ -859,10 +912,19 @@ fn insert_own_loader(doc: &mut Document) -> Vec<&'static str> {
     else {
         return Vec::new();
     };
-    if child_named(doc, sps, "PlayerModule").is_none() || child_named(doc, sps, "PlayerScriptsLoader").is_some() {
+    if child_named(doc, sps, "PlayerModule").is_none()
+        || child_named(doc, sps, "PlayerScriptsLoader").is_some()
+    {
         return Vec::new();
     }
-    let r = doc.dom.insert(sps, script("LocalScript", "PlayerScriptsLoader", PLAYER_SCRIPTS_LOADER.to_string()));
+    let r = doc.dom.insert(
+        sps,
+        script(
+            "LocalScript",
+            "PlayerScriptsLoader",
+            PLAYER_SCRIPTS_LOADER.to_string(),
+        ),
+    );
     doc.mark_tree(r);
     vec!["PlayerScriptsLoader"]
 }
@@ -1092,7 +1154,10 @@ end)
 pub fn insert_server_authority_fallback(doc: &mut Document) -> Vec<&'static str> {
     let root = doc.dom.root_ref();
     let sp = doc.find_child(root, "StarterPlayer").unwrap_or_else(|| {
-        doc.dom.insert(root, InstanceBuilder::new("StarterPlayer").with_name("StarterPlayer"))
+        doc.dom.insert(
+            root,
+            InstanceBuilder::new("StarterPlayer").with_name("StarterPlayer"),
+        )
     });
     if doc.prop(sp, "CreateDefaultPlayerModule") == Some(Variant::Bool(false))
         || child_named(doc, sp, "PlayerModule").is_some()
@@ -1161,36 +1226,55 @@ pub fn insert_server_authority_fallback(doc: &mut Document) -> Vec<&'static str>
     let server_authority = InstanceBuilder::new("Folder")
         .with_name("ServerAuthority")
         .with_child(
-            script("Script", "ServerAuthorityServer", SA_FALLBACK_SERVER.to_string())
-                .with_property("RunContext", run_ctx(1))
-                .with_property("Enabled", true),
+            script(
+                "Script",
+                "ServerAuthorityServer",
+                SA_FALLBACK_SERVER.to_string(),
+            )
+            .with_property("RunContext", run_ctx(1))
+            .with_property("Enabled", true),
         )
         .with_child(
-            script("Script", "ServerAuthorityClient", SA_FALLBACK_CLIENT.to_string())
-                .with_property("RunContext", run_ctx(2))
-                .with_property("Enabled", true),
+            script(
+                "Script",
+                "ServerAuthorityClient",
+                SA_FALLBACK_CLIENT.to_string(),
+            )
+            .with_property("RunContext", run_ctx(2))
+            .with_property("Enabled", true),
         );
 
-    let pm = script("ModuleScript", "PlayerModule", SA_FALLBACK_PLAYER_MODULE.to_string())
-        .with_child(
-            script("Script", "PlayerScriptsLoader", "require(script.Parent)\n".to_string())
-                .with_property("RunContext", run_ctx(2))
-                .with_property("Enabled", true),
+    let pm = script(
+        "ModuleScript",
+        "PlayerModule",
+        SA_FALLBACK_PLAYER_MODULE.to_string(),
+    )
+    .with_child(
+        script(
+            "Script",
+            "PlayerScriptsLoader",
+            "require(script.Parent)\n".to_string(),
         )
-        .with_child(
-            script("Script", "InputSetup", SA_FALLBACK_INPUT_SETUP.to_string())
-                .with_property("RunContext", run_ctx(1))
-                .with_property("Enabled", true),
-        )
-        .with_child(input_contexts)
-        .with_child(server_authority);
+        .with_property("RunContext", run_ctx(2))
+        .with_property("Enabled", true),
+    )
+    .with_child(
+        script("Script", "InputSetup", SA_FALLBACK_INPUT_SETUP.to_string())
+            .with_property("RunContext", run_ctx(1))
+            .with_property("Enabled", true),
+    )
+    .with_child(input_contexts)
+    .with_child(server_authority);
 
     let r = doc.dom.insert(sp, pm);
     doc.mark_tree(r);
     vec!["PlayerModule"]
 }
 
-fn insert_player_scripts_from(doc: &mut Document, root_dir: &Path) -> Result<Vec<&'static str>, String> {
+fn insert_player_scripts_from(
+    doc: &mut Document,
+    root_dir: &Path,
+) -> Result<Vec<&'static str>, String> {
     let root = doc.dom.root_ref();
     let sp = doc.find_child(root, "StarterPlayer").unwrap_or_else(|| {
         doc.dom.insert(
@@ -1216,7 +1300,9 @@ fn insert_player_scripts_from(doc: &mut Document, root_dir: &Path) -> Result<Vec
         let present = if let Some(rel) = vfs_rel(&project) {
             crate::studio_vfs::read_studio(&rel).is_some()
         } else {
-            project.try_exists().map_err(|e| format!("{}: {e}", project.display()))?
+            project
+                .try_exists()
+                .map_err(|e| format!("{}: {e}", project.display()))?
         };
         if present {
             let tree = project_starter_player(&project, &base)?;
@@ -1227,7 +1313,11 @@ fn insert_player_scripts_from(doc: &mut Document, root_dir: &Path) -> Result<Vec
                             continue;
                         }
                         if child_named(doc, sps, &c.name).is_none() {
-                            added.push(if c.name == "RbxCharacterSounds" { "RbxCharacterSounds" } else { "StarterPlayerScripts" });
+                            added.push(if c.name == "RbxCharacterSounds" {
+                                "RbxCharacterSounds"
+                            } else {
+                                "StarterPlayerScripts"
+                            });
                             let r = doc.dom.insert(sps, c.builder());
                             doc.mark_tree(r);
                         }
@@ -1235,7 +1325,11 @@ fn insert_player_scripts_from(doc: &mut Document, root_dir: &Path) -> Result<Vec
                 } else if child_named(doc, sp, &child.name).is_none()
                     && (create_default || child.name != "PlayerModule")
                 {
-                    added.push(if child.name == "PlayerModule" { "PlayerModule" } else { "StarterPlayer" });
+                    added.push(if child.name == "PlayerModule" {
+                        "PlayerModule"
+                    } else {
+                        "StarterPlayer"
+                    });
                     let is_module = child.name == "PlayerModule";
                     let r = doc.dom.insert(sp, child.builder());
                     if is_module && crate::authority::mode(doc) == crate::authority::Mode::Server {
@@ -1267,7 +1361,15 @@ fn insert_player_scripts_from(doc: &mut Document, root_dir: &Path) -> Result<Vec
     // Studio's loader file missing (a partial content folder) with a
     // module to load: rustudio's own loader.
     if child_named(doc, sps, "PlayerModule").is_some() {
-        add(doc, "PlayerScriptsLoader", Some(script("LocalScript", "PlayerScriptsLoader", PLAYER_SCRIPTS_LOADER.to_string())));
+        add(
+            doc,
+            "PlayerScriptsLoader",
+            Some(script(
+                "LocalScript",
+                "PlayerScriptsLoader",
+                PLAYER_SCRIPTS_LOADER.to_string(),
+            )),
+        );
     }
     let sounds = read(&base.join("StarterPlayerScriptsCommon/RbxCharacterSounds.lua")).map(|s| {
         let mut b = script("LocalScript", "RbxCharacterSounds", s);
@@ -1312,7 +1414,8 @@ fn insert_model(doc: &mut Document, path: &Path, name: &str, parent: Ref) -> Opt
 /// from Roblox's live client flags, matching Studio's Character Controller Library).
 const AVATAR_ABILITIES_FALLBACK_URI: &str = "rbxassetid://90046778086349";
 
-const AVATAR_ABILITIES_SERVER_FALLBACK: &str = "require(\"@rbx/AvatarAbilities\").initializeServer()\n";
+const AVATAR_ABILITIES_SERVER_FALLBACK: &str =
+    "require(\"@rbx/AvatarAbilities\").initializeServer()\n";
 
 const ABILITY_MANAGER_SERVER_INIT_FALLBACK: &str = "\
 local AvatarAbilities = require(\"@rbx/AvatarAbilities\")\n\
@@ -1344,7 +1447,9 @@ pub fn lua_character_controller_on(doc: &Document) -> bool {
     if let Some(avs) = doc.find_child(root, "AvatarSettings") {
         for r in doc.dom.descendants_of(avs) {
             if r.class == "AvatarAbilityRules" {
-                if crate::doc::enum_u32(doc.prop(r.referent(), "CharacterControllerMode")) == Some(1) {
+                if crate::doc::enum_u32(doc.prop(r.referent(), "CharacterControllerMode"))
+                    == Some(1)
+                {
                     return true;
                 }
             }
@@ -1366,11 +1471,13 @@ pub fn uses_rbx_avatar_abilities(doc: &Document) -> bool {
     }
     let root = doc.dom.root_ref();
     doc.dom.descendants_of(root).any(|inst| {
-        matches!(inst.class.as_str(), "Script" | "LocalScript" | "ModuleScript")
-            && matches!(
-                inst.properties.get(&crate::ukey!("Source")),
-                Some(Variant::String(s)) if s.contains("@rbx/AvatarAbilities")
-            )
+        matches!(
+            inst.class.as_str(),
+            "Script" | "LocalScript" | "ModuleScript"
+        ) && matches!(
+            inst.properties.get(&crate::ukey!("Source")),
+            Some(Variant::String(s)) if s.contains("@rbx/AvatarAbilities")
+        )
     })
 }
 
@@ -1383,16 +1490,20 @@ pub fn insert_platform_libraries(doc: &mut Document) -> Result<Vec<&'static str>
         return Ok(Vec::new());
     }
     let root = doc.dom.root_ref();
-    let pl = doc.find_child(root, "PlatformLibraries").unwrap_or_else(|| {
-        let r = doc.dom.insert(
-            root,
-            InstanceBuilder::new("PlatformLibraries").with_name("PlatformLibraries"),
-        );
-        doc.mark_tree(r);
-        r
-    });
+    let pl = doc
+        .find_child(root, "PlatformLibraries")
+        .unwrap_or_else(|| {
+            let r = doc.dom.insert(
+                root,
+                InstanceBuilder::new("PlatformLibraries").with_name("PlatformLibraries"),
+            );
+            doc.mark_tree(r);
+            r
+        });
     let rbx_folder = child_named(doc, pl, "rbx").unwrap_or_else(|| {
-        let r = doc.dom.insert(pl, InstanceBuilder::new("Folder").with_name("rbx"));
+        let r = doc
+            .dom
+            .insert(pl, InstanceBuilder::new("Folder").with_name("rbx"));
         doc.mark_tree(r);
         r
     });
@@ -1415,7 +1526,10 @@ pub fn insert_platform_libraries(doc: &mut Document) -> Result<Vec<&'static str>
             .children()
             .iter()
             .copied()
-            .find(|r| tmp.get_by_ref(*r).is_some_and(|i| i.name == "AvatarAbilities"))
+            .find(|r| {
+                tmp.get_by_ref(*r)
+                    .is_some_and(|i| i.name == "AvatarAbilities")
+            })
             .or_else(|| tmp.root().children().first().copied())
             .ok_or_else(|| format!("AvatarAbilities ({uri}): empty model"))?;
         if let Some(i) = tmp.get_by_ref_mut(top) {
@@ -1426,14 +1540,16 @@ pub fn insert_platform_libraries(doc: &mut Document) -> Result<Vec<&'static str>
         added.push("PlatformLibraries.rbx.AvatarAbilities");
     }
     if lcc {
-        let sss = doc.find_child(root, "ServerScriptService").unwrap_or_else(|| {
-            let r = doc.dom.insert(
-                root,
-                InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
-            );
-            doc.mark_tree(r);
-            r
-        });
+        let sss = doc
+            .find_child(root, "ServerScriptService")
+            .unwrap_or_else(|| {
+                let r = doc.dom.insert(
+                    root,
+                    InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
+                );
+                doc.mark_tree(r);
+                r
+            });
         if child_named(doc, sss, "AvatarAbilitiesServerScript").is_none() {
             let from_studio = studio_dir().and_then(|dir| {
                 insert_model(
@@ -1543,7 +1659,12 @@ pub fn insert_character_scripts(
 /// (cheer … wave, mood with their Animations, PlayEmote,
 /// ScaleDampeningPercent) and a `MoodsEnabled` StringValue (its value is an
 /// estimate: the script never reads it).
-fn insert_server_authority_animate(doc: &mut Document, root_dir: &Path, character: Ref, rig: RigType) -> bool {
+fn insert_server_authority_animate(
+    doc: &mut Document,
+    root_dir: &Path,
+    character: Ref,
+    rig: RigType,
+) -> bool {
     if child_named(doc, character, "Animate").is_some() {
         return false;
     }
@@ -1559,16 +1680,25 @@ fn insert_server_authority_animate(doc: &mut Document, root_dir: &Path, characte
     if !insert_classic_animate(doc, character, rig, Some(root_dir)) {
         return false;
     }
-    let Some(animate) = child_named(doc, character, "Animate") else { return false };
+    let Some(animate) = child_named(doc, character, "Animate") else {
+        return false;
+    };
     if let Some(i) = doc.dom.get_by_ref_mut(animate) {
         i.class = rbx_dom_weak::ustr("ModuleScript");
         let source = rbx_dom_weak::ustr("Source");
-        i.properties.retain(|k, _| *k == source || k.as_str() == "Name");
+        i.properties
+            .retain(|k, _| *k == source || k.as_str() == "Name");
         i.properties.insert(source, Variant::String(main));
     }
     let run_context = |v: u32| Variant::Enum(rbx_dom_weak::types::Enum::from_u32(v));
-    for (name, source, ctx) in [("RunAnimate.Server", server, 1), ("RunAnimate.Client", client, 2)] {
-        let r = doc.dom.insert(animate, script("Script", name, source).with_property("RunContext", run_context(ctx)));
+    for (name, source, ctx) in [
+        ("RunAnimate.Server", server, 1),
+        ("RunAnimate.Client", client, 2),
+    ] {
+        let r = doc.dom.insert(
+            animate,
+            script("Script", name, source).with_property("RunContext", run_context(ctx)),
+        );
         doc.mark_tree(r);
     }
     if child_named(doc, animate, "MoodsEnabled").is_none() {
@@ -1576,7 +1706,10 @@ fn insert_server_authority_animate(doc: &mut Document, root_dir: &Path, characte
             animate,
             InstanceBuilder::new("StringValue")
                 .with_name("MoodsEnabled")
-                .with_property("Value", Variant::String("Moods are currently disabled for server authority".into())),
+                .with_property(
+                    "Value",
+                    Variant::String("Moods are currently disabled for server authority".into()),
+                ),
         );
         doc.mark_tree(r);
     }
@@ -1591,7 +1724,12 @@ pub fn insert_animate(doc: &mut Document, character: Ref, rig: RigType) -> bool 
     insert_classic_animate(doc, character, rig, studio_dir().as_deref())
 }
 
-fn insert_classic_animate(doc: &mut Document, character: Ref, rig: RigType, root: Option<&Path>) -> bool {
+fn insert_classic_animate(
+    doc: &mut Document,
+    character: Ref,
+    rig: RigType,
+    root: Option<&Path>,
+) -> bool {
     if child_named(doc, character, "Animate").is_some() {
         return false;
     }
@@ -1615,23 +1753,37 @@ fn insert_classic_animate(doc: &mut Document, character: Ref, rig: RigType, root
 /// server and client captures (roblox-engine-emulator, description_rigs).
 pub fn built_in_animate(rig: RigType) -> InstanceBuilder {
     fn clip(name: &str, id: u64) -> InstanceBuilder {
-        let uri = rbx_dom_weak::types::ContentId::from(format!("http://www.roblox.com/asset/?id={id}"));
-        InstanceBuilder::new("Animation").with_name(name).with_property("AnimationId", uri)
+        let uri =
+            rbx_dom_weak::types::ContentId::from(format!("http://www.roblox.com/asset/?id={id}"));
+        InstanceBuilder::new("Animation")
+            .with_name(name)
+            .with_property("AnimationId", uri)
     }
     fn slot(name: &str, anim: &str, id: u64) -> InstanceBuilder {
-        InstanceBuilder::new("StringValue").with_name(name).with_child(clip(anim, id))
+        InstanceBuilder::new("StringValue")
+            .with_name(name)
+            .with_child(clip(anim, id))
     }
     fn weighted(name: &str, clips: &[(u64, f64)]) -> InstanceBuilder {
         let mut group = InstanceBuilder::new("StringValue").with_name(name);
         for (index, &(id, weight)) in clips.iter().enumerate() {
-            let value = InstanceBuilder::new("NumberValue").with_name("Weight").with_property("Value", weight);
-            group = group.with_child(clip(&format!("Animation{}", index + 1), id).with_child(value));
+            let value = InstanceBuilder::new("NumberValue")
+                .with_name("Weight")
+                .with_property("Value", weight);
+            group =
+                group.with_child(clip(&format!("Animation{}", index + 1), id).with_child(value));
         }
         group
     }
     let play = InstanceBuilder::new("BindableFunction").with_name("PlayEmote");
-    let damp = InstanceBuilder::new("NumberValue").with_name("ScaleDampeningPercent").with_property("Value", 1.0f64);
-    let animate = script("LocalScript", "Animate", include_str!("default_animate.luau").to_string());
+    let damp = InstanceBuilder::new("NumberValue")
+        .with_name("ScaleDampeningPercent")
+        .with_property("Value", 1.0f64);
+    let animate = script(
+        "LocalScript",
+        "Animate",
+        include_str!("default_animate.luau").to_string(),
+    );
     match rig {
         RigType::R6 => animate
             .with_child(weighted("idle", &[(180435571, 9.0), (180435792, 1.0)]))
@@ -1647,9 +1799,18 @@ pub fn built_in_animate(rig: RigType) -> InstanceBuilder {
         RigType::R15 => animate
             .with_child(slot("cheer", "CheerAnim", 507770677))
             .with_child(slot("climb", "ClimbAnim", 507765644))
-            .with_child(weighted("dance", &[(507771019, 10.0), (507771955, 10.0), (507772104, 10.0)]))
-            .with_child(weighted("dance2", &[(507776043, 10.0), (507776720, 10.0), (507776879, 10.0)]))
-            .with_child(weighted("dance3", &[(507777268, 10.0), (507777451, 10.0), (507777623, 10.0)]))
+            .with_child(weighted(
+                "dance",
+                &[(507771019, 10.0), (507771955, 10.0), (507772104, 10.0)],
+            ))
+            .with_child(weighted(
+                "dance2",
+                &[(507776043, 10.0), (507776720, 10.0), (507776879, 10.0)],
+            ))
+            .with_child(weighted(
+                "dance3",
+                &[(507777268, 10.0), (507777451, 10.0), (507777623, 10.0)],
+            ))
             .with_child(slot("fall", "FallAnim", 507767968))
             .with_child(weighted("idle", &[(507766388, 9.0), (507766666, 1.0)]))
             .with_child(slot("jump", "JumpAnim", 507765000))
@@ -1681,10 +1842,12 @@ mod tests {
         let root = d.dom.root_ref();
         d.dom.insert(
             root,
-            InstanceBuilder::new("Workspace").with_name("Workspace").with_property(
-                "PlayerScriptsUseInputActionSystem",
-                rbx_dom_weak::types::Enum::from_u32(state),
-            ),
+            InstanceBuilder::new("Workspace")
+                .with_name("Workspace")
+                .with_property(
+                    "PlayerScriptsUseInputActionSystem",
+                    rbx_dom_weak::types::Enum::from_u32(state),
+                ),
         );
         d
     }
@@ -1697,15 +1860,41 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, s).unwrap();
         };
-        w(base.join("StarterPlayer/PlayerModule/init.lua"), "return {}");
-        w(base.join("StarterPlayer/PlayerModule/PlayerScriptsLoader.client.lua"), "return");
-        w(base.join("StarterPlayerScripts/PlayerScriptsLoader.lua"), "-- loader");
-        w(base.join("StarterPlayerScripts/PlayerModule.module.lua"), "return {}");
-        w(base.join("StarterPlayerScripts/PlayerModule.module/CameraModule.lua"), "return {}");
-        w(base.join("StarterPlayerScripts/PlayerModule.module/ControlModule.lua"), "return {}");
-        w(base.join("StarterPlayerScriptsCommon/RbxCharacterSounds.lua"), "-- sounds");
-        w(base.join("StarterPlayerScriptsCommon/RbxCharacterSounds/AtomicBinding.lua"), "return {}");
-        w(base.join("PlayerScripts.rbxp"), r#"{
+        w(
+            base.join("StarterPlayer/PlayerModule/init.lua"),
+            "return {}",
+        );
+        w(
+            base.join("StarterPlayer/PlayerModule/PlayerScriptsLoader.client.lua"),
+            "return",
+        );
+        w(
+            base.join("StarterPlayerScripts/PlayerScriptsLoader.lua"),
+            "-- loader",
+        );
+        w(
+            base.join("StarterPlayerScripts/PlayerModule.module.lua"),
+            "return {}",
+        );
+        w(
+            base.join("StarterPlayerScripts/PlayerModule.module/CameraModule.lua"),
+            "return {}",
+        );
+        w(
+            base.join("StarterPlayerScripts/PlayerModule.module/ControlModule.lua"),
+            "return {}",
+        );
+        w(
+            base.join("StarterPlayerScriptsCommon/RbxCharacterSounds.lua"),
+            "-- sounds",
+        );
+        w(
+            base.join("StarterPlayerScriptsCommon/RbxCharacterSounds/AtomicBinding.lua"),
+            "return {}",
+        );
+        w(
+            base.join("PlayerScripts.rbxp"),
+            r#"{
             "instanceHierarchy": {"tree": {"StarterPlayer": {
                 "$path": "StarterPlayer",
                 "StarterPlayerScripts": {"RbxCharacterSounds": {"$className": "LocalScript",
@@ -1713,14 +1902,18 @@ mod tests {
                     "AtomicBinding": {"$path": "StarterPlayerScriptsCommon/RbxCharacterSounds/AtomicBinding.lua"}}},
                 "PlayerModule": {"InputContexts": {"$path": "InputContexts.rbxp"}}
             }}}
-        }"#);
-        w(base.join("InputContexts.rbxp"), r#"{
+        }"#,
+        );
+        w(
+            base.join("InputContexts.rbxp"),
+            r#"{
             "instanceHierarchy": {"tree": {"$className": "Folder",
                 "CharacterContext": {"$className": "InputContext",
                     "Jump": {"$className": "InputAction",
                         "Keyboard": {"$className": "InputBinding", "$properties": {"KeyCode": "Space"}}}}
             }}
-        }"#);
+        }"#,
+        );
     }
 
     /// No Studio content: a place's own PlayerModule in StarterPlayerScripts
@@ -1733,17 +1926,28 @@ mod tests {
         assert!(insert_own_loader(&mut d).is_empty());
         let sp = d.find_child(d.dom.root_ref(), "StarterPlayer").unwrap();
         let sps = d.find_child(sp, "StarterPlayerScripts").unwrap();
-        d.dom.insert(sps, InstanceBuilder::new("ModuleScript").with_name("PlayerModule"));
+        d.dom.insert(
+            sps,
+            InstanceBuilder::new("ModuleScript").with_name("PlayerModule"),
+        );
         assert_eq!(insert_own_loader(&mut d), vec!["PlayerScriptsLoader"]);
         let loader = child_named(&d, sps, "PlayerScriptsLoader").unwrap();
         assert_eq!(d.class_of(loader).as_deref(), Some("LocalScript"));
-        assert!(matches!(d.prop(loader, "Source"), Some(Variant::String(s)) if s.contains("require(playerModule)")));
+        assert!(
+            matches!(d.prop(loader, "Source"), Some(Variant::String(s)) if s.contains("require(playerModule)"))
+        );
         assert!(insert_own_loader(&mut d).is_empty());
         let mut own = Document::new_place();
         let sp = own.find_child(own.dom.root_ref(), "StarterPlayer").unwrap();
         let sps = own.find_child(sp, "StarterPlayerScripts").unwrap();
-        own.dom.insert(sps, InstanceBuilder::new("ModuleScript").with_name("PlayerModule"));
-        own.dom.insert(sps, InstanceBuilder::new("LocalScript").with_name("PlayerScriptsLoader"));
+        own.dom.insert(
+            sps,
+            InstanceBuilder::new("ModuleScript").with_name("PlayerModule"),
+        );
+        own.dom.insert(
+            sps,
+            InstanceBuilder::new("LocalScript").with_name("PlayerScriptsLoader"),
+        );
         assert!(insert_own_loader(&mut own).is_empty());
     }
 
@@ -1756,8 +1960,13 @@ mod tests {
     #[test]
     fn player_scripts_layout_follows_the_rollout_flag() {
         let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("rustudio-player-layout-{}-{unique}", std::process::id()));
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "rustudio-player-layout-{}-{unique}",
+            std::process::id()
+        ));
         install_with_both_layouts(&root);
         let classic = ["PlayerScriptsLoader", "PlayerModule", "RbxCharacterSounds"];
         let check = |mut d: Document, expect: &[&str], classic_tree: bool| {
@@ -1768,7 +1977,10 @@ mod tests {
             let n = |p: Ref, name: &str| child_named(&d, p, name);
             let class = |r: Ref| d.class_of(r).map(|c| c.to_string()).unwrap_or_default();
             assert_eq!(n(sps, "PlayerScriptsLoader").is_some(), classic_tree);
-            assert_eq!(n(sp, "PlayerModule").is_some(), !classic_tree && expect.contains(&"PlayerModule"));
+            assert_eq!(
+                n(sp, "PlayerModule").is_some(),
+                !classic_tree && expect.contains(&"PlayerModule")
+            );
             if classic_tree && expect.contains(&"PlayerModule") {
                 let pm = n(sps, "PlayerModule").unwrap();
                 assert_eq!(class(pm), "ModuleScript");
@@ -1783,12 +1995,18 @@ mod tests {
             let sounds = n(sps, "RbxCharacterSounds").unwrap();
             assert!(n(sounds, "AtomicBinding").is_some());
             // A second call adds nothing.
-            assert!(insert_player_scripts_from(&mut d, &root).unwrap().is_empty());
+            assert!(insert_player_scripts_from(&mut d, &root)
+                .unwrap()
+                .is_empty());
         };
         check(Document::empty(), &classic, true);
         check(place_with_flag(0), &classic, true);
         check(place_with_flag(1), &classic, true);
-        check(place_with_flag(2), &["PlayerModule", "RbxCharacterSounds"], false);
+        check(
+            place_with_flag(2),
+            &["PlayerModule", "RbxCharacterSounds"],
+            false,
+        );
         // Enabled, the default module turned off: the place brings its own.
         let mut d = place_with_flag(2);
         let root_ref = d.dom.root_ref();
@@ -1810,8 +2028,13 @@ mod tests {
     #[test]
     fn own_character_sounds_keep_roblox_s_out() {
         let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("rustudio-own-sounds-{}-{unique}", std::process::id()));
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "rustudio-own-sounds-{}-{unique}",
+            std::process::id()
+        ));
         install_with_both_layouts(&root);
         let place = |flag: u32, holder: &str, name: &str| {
             let mut d = place_with_flag(flag);
@@ -1820,7 +2043,11 @@ mod tests {
                 let class = if n == "StarterCharacter" { "Model" } else { n };
                 let mut b = InstanceBuilder::new(class).with_name(n);
                 if n == holder {
-                    let script_class = if name == "Sound" { "Script" } else { "LocalScript" };
+                    let script_class = if name == "Sound" {
+                        "Script"
+                    } else {
+                        "LocalScript"
+                    };
                     b = b.with_child(InstanceBuilder::new(script_class).with_name(name));
                 }
                 b
@@ -1838,7 +2065,8 @@ mod tests {
         let roblox_sounds = |d: &Document| {
             let sp = d.find_child(d.dom.root_ref(), "StarterPlayer").unwrap();
             let sps = d.find_child(sp, "StarterPlayerScripts").unwrap();
-            child_named(d, sps, "RbxCharacterSounds").filter(|r| child_named(d, *r, "AtomicBinding").is_some())
+            child_named(d, sps, "RbxCharacterSounds")
+                .filter(|r| child_named(d, *r, "AtomicBinding").is_some())
         };
         for flag in [0, 2] {
             for (holder, name) in [
@@ -1849,7 +2077,10 @@ mod tests {
             ] {
                 let mut d = place(flag, holder, name);
                 let added = insert_player_scripts_from(&mut d, &root).unwrap();
-                assert!(!added.contains(&"RbxCharacterSounds"), "{flag} {holder}.{name}: {added:?}");
+                assert!(
+                    !added.contains(&"RbxCharacterSounds"),
+                    "{flag} {holder}.{name}: {added:?}"
+                );
                 assert!(roblox_sounds(&d).is_none(), "{flag} {holder}.{name}");
             }
             // Without any of its own: Roblox's.
@@ -1895,21 +2126,32 @@ mod tests {
 
         let mut legacy = doc.clone_for_play("legacy".into());
         let workspace = legacy.workspace().unwrap();
-        legacy.dom.get_by_ref_mut(workspace).unwrap().properties.insert(
-            "PlayerScriptsUseInputActionSystem".into(),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
-        );
+        legacy
+            .dom
+            .get_by_ref_mut(workspace)
+            .unwrap()
+            .properties
+            .insert(
+                "PlayerScriptsUseInputActionSystem".into(),
+                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
+            );
         let modern_ws = doc.workspace().unwrap();
-        doc.dom.get_by_ref_mut(modern_ws).unwrap().properties.insert(
-            "PlayerScriptsUseInputActionSystem".into(),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)),
-        );
+        doc.dom
+            .get_by_ref_mut(modern_ws)
+            .unwrap()
+            .properties
+            .insert(
+                "PlayerScriptsUseInputActionSystem".into(),
+                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)),
+            );
         let legacy_added = insert_player_scripts_from(&mut legacy, &root);
         let modern_added = insert_player_scripts_from(&mut doc, &root);
         std::fs::remove_dir_all(root).unwrap();
 
         assert_eq!(legacy_added.unwrap(), ["PlayerScriptsLoader"]);
-        let legacy_starter = legacy.find_child(legacy.dom.root_ref(), "StarterPlayer").unwrap();
+        let legacy_starter = legacy
+            .find_child(legacy.dom.root_ref(), "StarterPlayer")
+            .unwrap();
         assert!(child_named(&legacy, legacy_starter, "PlayerModule").is_none());
         assert_eq!(modern_added.unwrap(), ["PlayerModule"]);
         assert_eq!(child_named(&doc, scripts, "PlayerModule"), Some(custom));
@@ -1921,14 +2163,21 @@ mod tests {
     #[test]
     fn project_imports_input_contexts_with_properties_and_rejects_missing_sources() {
         let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("rustudio-player-project-{}-{unique}", std::process::id()));
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "rustudio-player-project-{}-{unique}",
+            std::process::id()
+        ));
         let base = root.join(PLAYER_SCRIPTS);
         let module = base.join("StarterPlayer/PlayerModule");
         std::fs::create_dir_all(&module).unwrap();
         std::fs::write(module.join("init.lua"), "return {}").unwrap();
         std::fs::write(module.join("PlayerScriptsLoader.client.lua"), "return").unwrap();
-        std::fs::write(base.join("PlayerScripts.rbxp"), r#"{
+        std::fs::write(
+            base.join("PlayerScripts.rbxp"),
+            r#"{
             "instanceHierarchy": {"tree": {"StarterPlayer": {
                 "$path": "StarterPlayer",
                 "PlayerModule": {
@@ -1936,7 +2185,9 @@ mod tests {
                         "CharacterContext": {"$properties": {"Priority": 250}}}
                 }
             }}}
-        }"#).unwrap();
+        }"#,
+        )
+        .unwrap();
 
         let mut doc = place_with_flag(2);
         let err = insert_player_scripts_from(&mut doc, &root).unwrap_err();
@@ -1946,7 +2197,9 @@ mod tests {
 
         let input = base.join("input");
         std::fs::create_dir(&input).unwrap();
-        std::fs::write(input.join("InputContexts.rbxp"), r#"{
+        std::fs::write(
+            input.join("InputContexts.rbxp"),
+            r#"{
             "instanceHierarchy": {"tree": {"$className": "Folder",
                 "CharacterContext": {"$className": "InputContext",
                     "$properties": {"Priority": 150, "Sink": true},
@@ -1959,7 +2212,9 @@ mod tests {
                     }
                 }
             }}
-        }"#).unwrap();
+        }"#,
+        )
+        .unwrap();
         let result = insert_player_scripts_from(&mut doc, &root);
         std::fs::remove_dir_all(root).unwrap();
         assert_eq!(result.unwrap(), vec!["PlayerModule"]);
@@ -1975,9 +2230,12 @@ mod tests {
         assert_eq!(enum_of(child(action, "Keyboard"), "Up"), key("W"));
         let gamepad = child(action, "Gamepad");
         assert_eq!(enum_of(gamepad, "KeyCode"), key("Thumbstick1"));
-        assert_eq!(doc.prop(gamepad, "Vector2Scale"), Some(Variant::Vector2(
-            rbx_dom_weak::types::Vector2::new(2.0, -3.0),
-        )));
+        assert_eq!(
+            doc.prop(gamepad, "Vector2Scale"),
+            Some(Variant::Vector2(rbx_dom_weak::types::Vector2::new(
+                2.0, -3.0
+            ),))
+        );
     }
 
     #[test]
@@ -1993,7 +2251,10 @@ mod tests {
         // classic PlayerScripts, what Roblox's client gives it today.
         let mut d = Document::empty();
         let added = insert_player_scripts(&mut d).unwrap();
-        assert_eq!(added, vec!["PlayerScriptsLoader", "PlayerModule", "RbxCharacterSounds"]);
+        assert_eq!(
+            added,
+            vec!["PlayerScriptsLoader", "PlayerModule", "RbxCharacterSounds"]
+        );
         {
             let root = d.dom.root_ref();
             let sp = d.find_child(root, "StarterPlayer").unwrap();
@@ -2005,7 +2266,9 @@ mod tests {
             let pm = n(sps, "PlayerModule").unwrap();
             assert_eq!(class(pm), "ModuleScript");
             let cam = n(pm, "CameraModule").unwrap();
-            assert!(n(cam, "ZoomController").and_then(|z| n(z, "Popper")).is_some());
+            assert!(n(cam, "ZoomController")
+                .and_then(|z| n(z, "Popper"))
+                .is_some());
             assert!(n(cam, "VRCameraTeleportDetector.spec").is_none());
             assert_eq!(class(n(pm, "ControlModule").unwrap()), "ModuleScript");
             // (A Folder in this layout: OldPlayerScripts.rbxp's CommonUtils.)
@@ -2037,13 +2300,21 @@ mod tests {
         assert_eq!(class(pm), "ModuleScript");
         let cam = n(pm, "CameraModule").unwrap();
         assert_eq!(class(cam), "ModuleScript");
-        assert!(n(cam, "ZoomController").and_then(|z| n(z, "Popper")).is_some());
+        assert!(n(cam, "ZoomController")
+            .and_then(|z| n(z, "Popper"))
+            .is_some());
         assert!(n(cam, "VRCameraTeleportDetector.spec").is_none());
         assert_eq!(class(n(pm, "CommonUtils").unwrap()), "ModuleScript");
         let loader = n(pm, "PlayerScriptsLoader").unwrap();
-        assert_eq!((class(loader).as_str(), enum_of(loader, "RunContext")), ("Script", Some(2)));
+        assert_eq!(
+            (class(loader).as_str(), enum_of(loader, "RunContext")),
+            ("Script", Some(2))
+        );
         let setup = n(pm, "InputSetup").unwrap();
-        assert_eq!((class(setup).as_str(), enum_of(setup, "RunContext")), ("Script", Some(1)));
+        assert_eq!(
+            (class(setup).as_str(), enum_of(setup, "RunContext")),
+            ("Script", Some(1))
+        );
         let auth = n(n(pm, "ServerAuthority").unwrap(), "ServerAuthorityClient").unwrap();
         assert_eq!(d.prop(auth, "Enabled"), Some(Variant::Bool(false)));
         let ctx = n(n(pm, "InputContexts").unwrap(), "CharacterContext").unwrap();
@@ -2084,7 +2355,12 @@ mod tests {
             insert_player_scripts(&mut d).unwrap();
             let root = d.dom.root_ref();
             let sp = d.find_child(root, "StarterPlayer").unwrap();
-            let sa = child_named(&d, child_named(&d, sp, "PlayerModule").unwrap(), "ServerAuthority").unwrap();
+            let sa = child_named(
+                &d,
+                child_named(&d, sp, "PlayerModule").unwrap(),
+                "ServerAuthority",
+            )
+            .unwrap();
             ["ServerAuthorityServer", "ServerAuthorityClient"].map(|n| {
                 d.prop(child_named(&d, sa, n).unwrap(), "Enabled") == Some(Variant::Bool(true))
             })
@@ -2113,7 +2389,9 @@ mod tests {
                 crate::authority::set_server(&mut d);
             }
             let ws = d.workspace().unwrap();
-            let ch = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+            let ch = d
+                .dom
+                .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
             insert_character_scripts(&mut d, ch, RigType::R15);
             (d, ch)
         };
@@ -2125,10 +2403,19 @@ mod tests {
             assert_eq!(d.class_of(s).unwrap().as_str(), "Script");
             assert_eq!(crate::doc::enum_u32(d.prop(s, "RunContext")), Some(ctx));
         }
-        for name in ["idle", "walk", "mood", "PlayEmote", "ScaleDampeningPercent", "MoodsEnabled"] {
+        for name in [
+            "idle",
+            "walk",
+            "mood",
+            "PlayEmote",
+            "ScaleDampeningPercent",
+            "MoodsEnabled",
+        ] {
             assert!(child_named(&d, a, name).is_some(), "{name}");
         }
-        assert!(matches!(d.prop(a, "Source"), Some(Variant::String(s)) if s.contains("BindToAnimation")));
+        assert!(
+            matches!(d.prop(a, "Source"), Some(Variant::String(s)) if s.contains("BindToAnimation"))
+        );
         let (d, ch) = animate(false);
         let a = child_named(&d, ch, "Animate").unwrap();
         assert_eq!(d.class_of(a).unwrap().as_str(), "LocalScript");
@@ -2139,18 +2426,27 @@ mod tests {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
         let custom = d.dom.insert(ws, InstanceBuilder::new("Model"));
-        let own = d.dom.insert(custom, script("LocalScript", "Animate", "print('custom')".into()));
+        let own = d.dom.insert(
+            custom,
+            script("LocalScript", "Animate", "print('custom')".into()),
+        );
         assert!(!insert_classic_animate(&mut d, custom, RigType::R15, None));
         assert_eq!(d.dom.get_by_ref(custom).unwrap().children(), &[own]);
-        for (rig, walk, swim) in [(RigType::R6, 180426354, false), (RigType::R15, 913402848, true)] {
+        for (rig, walk, swim) in [
+            (RigType::R6, 180426354, false),
+            (RigType::R15, 913402848, true),
+        ] {
             let model = d.dom.insert(ws, InstanceBuilder::new("Model"));
             assert!(insert_classic_animate(&mut d, model, rig, None));
             let animate = child_named(&d, model, "Animate").unwrap();
             let walk_slot = child_named(&d, animate, "walk").unwrap();
             let anim = child_named(&d, walk_slot, "WalkAnim").unwrap();
-            assert_eq!(d.prop(anim, "AnimationId"), Some(Variant::ContentId(
-                rbx_dom_weak::types::ContentId::from(format!("http://www.roblox.com/asset/?id={walk}"))
-            )));
+            assert_eq!(
+                d.prop(anim, "AnimationId"),
+                Some(Variant::ContentId(rbx_dom_weak::types::ContentId::from(
+                    format!("http://www.roblox.com/asset/?id={walk}")
+                )))
+            );
             assert_eq!(child_named(&d, animate, "swim").is_some(), swim);
         }
     }
@@ -2171,7 +2467,12 @@ mod tests {
         assert_eq!(crate::doc::enum_u32(d.prop(cli, "RunContext")), Some(2));
         assert_eq!(d.prop(srv, "Enabled"), Some(Variant::Bool(true)));
         assert_eq!(d.prop(cli, "Enabled"), Some(Variant::Bool(true)));
-        let ctx = child_named(&d, child_named(&d, pm, "InputContexts").unwrap(), "CharacterContext").unwrap();
+        let ctx = child_named(
+            &d,
+            child_named(&d, pm, "InputContexts").unwrap(),
+            "CharacterContext",
+        )
+        .unwrap();
         assert!(child_named(&d, ctx, "MoveAction").is_some());
         assert!(child_named(&d, ctx, "JumpAction").is_some());
         assert!(insert_server_authority_fallback(&mut d).is_empty());
@@ -2210,18 +2511,25 @@ mod tests {
 
         // Custom PlayerModule in StarterPlayerScripts is preserved and gets a loader.
         let mut custom = Document::new_place();
-        let sp = custom.find_child(custom.dom.root_ref(), "StarterPlayer").unwrap();
+        let sp = custom
+            .find_child(custom.dom.root_ref(), "StarterPlayer")
+            .unwrap();
         let sps = custom.find_child(sp, "StarterPlayerScripts").unwrap();
         let own_pm = custom.dom.insert(
             sps,
             script("ModuleScript", "PlayerModule", "return 'custom'".into()),
         );
-        assert_eq!(insert_fallback_player_scripts(&mut custom), vec!["PlayerScriptsLoader"]);
+        assert_eq!(
+            insert_fallback_player_scripts(&mut custom),
+            vec!["PlayerScriptsLoader"]
+        );
         assert_eq!(child_named(&custom, sps, "PlayerModule"), Some(own_pm));
 
         // Respects CreateDefaultPlayerModule = false.
         let mut disabled = Document::new_place();
-        let sp = disabled.find_child(disabled.dom.root_ref(), "StarterPlayer").unwrap();
+        let sp = disabled
+            .find_child(disabled.dom.root_ref(), "StarterPlayer")
+            .unwrap();
         disabled.dom.get_by_ref_mut(sp).unwrap().properties.insert(
             rbx_dom_weak::ustr("CreateDefaultPlayerModule"),
             Variant::Bool(false),

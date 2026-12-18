@@ -237,7 +237,11 @@ impl Link {
         Self::connect_with_timeout(addr, invite, DEFAULT_CONNECT_TIMEOUT)
     }
 
-    fn connect_with_timeout(addr: SocketAddr, invite: &str, timeout: Duration) -> Result<Self, String> {
+    fn connect_with_timeout(
+        addr: SocketAddr,
+        invite: &str,
+        timeout: Duration,
+    ) -> Result<Self, String> {
         let (expected_pin, bearer_key) = parse_invite(invite)?;
         let client_config = build_client_config(expected_pin)?;
 
@@ -245,7 +249,8 @@ impl Link {
             SocketAddr::V4(_) => SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0),
             SocketAddr::V6(_) => SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0),
         };
-        let udp = UdpSocket::bind(bind_addr).map_err(|e| format!("failed to bind client socket: {e}"))?;
+        let udp =
+            UdpSocket::bind(bind_addr).map_err(|e| format!("failed to bind client socket: {e}"))?;
         let runtime = RuntimeHost::spawn("rustudio-play-cli", udp, None)?;
 
         let (done_tx, done_rx) = std_mpsc::sync_channel::<Result<LinkChannels, String>>(1);
@@ -375,7 +380,11 @@ impl Link {
     }
 
     fn try_recv_reliable(&self) -> QueuePoll {
-        let mut rx = self.channels.reliable_rx.lock().unwrap_or_else(|e| e.into_inner());
+        let mut rx = self
+            .channels
+            .reliable_rx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         match rx.try_recv() {
             Ok(msg) => QueuePoll::Message(msg.data),
             Err(mpsc::error::TryRecvError::Empty) => QueuePoll::Empty,
@@ -384,7 +393,11 @@ impl Link {
     }
 
     fn try_recv_unreliable(&self) -> QueuePoll {
-        let mut rx = self.channels.unreliable_rx.lock().unwrap_or_else(|e| e.into_inner());
+        let mut rx = self
+            .channels
+            .unreliable_rx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         match rx.try_recv() {
             Ok(data) => QueuePoll::Message(data),
             Err(mpsc::error::TryRecvError::Empty) => QueuePoll::Empty,
@@ -520,7 +533,10 @@ impl RuntimeHost {
                 #[cfg(test)]
                 let _exit_guard = ThreadExitGuard(thread_exited_bg);
 
-                let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                let rt = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
                     Ok(rt) => rt,
                     Err(e) => {
                         let _ = init_tx.send(Err(format!("failed to create async runtime: {e}")));
@@ -537,7 +553,8 @@ impl RuntimeHost {
                     ) {
                         Ok(ep) => ep,
                         Err(e) => {
-                            let _ = init_tx.send(Err(format!("failed to create QUIC endpoint: {e}")));
+                            let _ =
+                                init_tx.send(Err(format!("failed to create QUIC endpoint: {e}")));
                             return;
                         }
                     };
@@ -569,7 +586,9 @@ impl RuntimeHost {
                     // Close any remaining connections (e.g., stalled peers) and give Quinn
                     // a brief window to flush CONNECTION_CLOSE frames out the UDP socket.
                     endpoint.close(quinn::VarInt::from_u32(CLOSE_NORMAL), b"shutdown");
-                    let _ = tokio::time::timeout(ENDPOINT_CLOSE_DRAIN_TIMEOUT, endpoint.wait_idle()).await;
+                    let _ =
+                        tokio::time::timeout(ENDPOINT_CLOSE_DRAIN_TIMEOUT, endpoint.wait_idle())
+                            .await;
                 });
             })
             .map_err(|e| format!("failed to spawn runtime thread: {e}"))?;
@@ -599,7 +618,12 @@ impl RuntimeHost {
 
 impl Drop for RuntimeHost {
     fn drop(&mut self) {
-        if let Some(tx) = self.shutdown_tx.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        if let Some(tx) = self
+            .shutdown_tx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+        {
             let _ = tx.send(());
         }
         if let Some(handle) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -726,14 +750,18 @@ async fn handle_incoming_peer(
 
     match admitted {
         Ok(Ok((send_stream, recv_stream, accept_permit))) => {
-            let channels = spawn_link_io(conn, send_stream, recv_stream, active_writers, writers_done);
+            let channels =
+                spawn_link_io(conn, send_stream, recv_stream, active_writers, writers_done);
             accept_permit.send(channels);
         }
         Ok(Err(code)) => {
             conn.close(quinn::VarInt::from_u32(code), b"admission rejected");
         }
         Err(_) => {
-            conn.close(quinn::VarInt::from_u32(CLOSE_AUTH_TIMEOUT), b"preauth timeout");
+            conn.close(
+                quinn::VarInt::from_u32(CLOSE_AUTH_TIMEOUT),
+                b"preauth timeout",
+            );
         }
     }
 }
@@ -742,8 +770,16 @@ async fn server_admit_stream<'a>(
     conn: &quinn::Connection,
     expected_key: &[u8; BEARER_KEY_LEN],
     accepted_tx: &'a mpsc::Sender<LinkChannels>,
-) -> Result<(quinn::SendStream, quinn::RecvStream, mpsc::Permit<'a, LinkChannels>), u32> {
-    let (mut send_stream, mut recv_stream) = conn.accept_bi().await.map_err(|_| CLOSE_AUTH_FAILED)?;
+) -> Result<
+    (
+        quinn::SendStream,
+        quinn::RecvStream,
+        mpsc::Permit<'a, LinkChannels>,
+    ),
+    u32,
+> {
+    let (mut send_stream, mut recv_stream) =
+        conn.accept_bi().await.map_err(|_| CLOSE_AUTH_FAILED)?;
 
     let mut auth_buf = [0u8; AUTH_MAGIC.len() + BEARER_KEY_LEN];
     read_exact_stream(&mut recv_stream, &mut auth_buf)
@@ -764,7 +800,10 @@ async fn server_admit_stream<'a>(
         Err(mpsc::error::TrySendError::Closed(_)) => return Err(CLOSE_SHUTDOWN),
     };
 
-    send_stream.write_all(&AUTH_OK).await.map_err(|_| CLOSE_AUTH_FAILED)?;
+    send_stream
+        .write_all(&AUTH_OK)
+        .await
+        .map_err(|_| CLOSE_AUTH_FAILED)?;
 
     Ok((send_stream, recv_stream, permit))
 }
@@ -829,7 +868,10 @@ async fn client_handshake(
             Err(err)
         }
         Err(_) => {
-            conn.close(quinn::VarInt::from_u32(CLOSE_AUTH_TIMEOUT), b"connect timeout");
+            conn.close(
+                quinn::VarInt::from_u32(CLOSE_AUTH_TIMEOUT),
+                b"connect timeout",
+            );
             Err("connection admission timed out".into())
         }
     }
@@ -842,8 +884,10 @@ fn spawn_link_io(
     active_writers: Arc<AtomicUsize>,
     writers_done: Arc<Notify>,
 ) -> LinkChannels {
-    let (outbound_rel_tx, mut outbound_rel_rx) = mpsc::channel::<OutboundReliable>(RELIABLE_TX_CAPACITY);
-    let (outbound_unrel_tx, mut outbound_unrel_rx) = mpsc::channel::<Vec<u8>>(UNRELIABLE_TX_CAPACITY);
+    let (outbound_rel_tx, mut outbound_rel_rx) =
+        mpsc::channel::<OutboundReliable>(RELIABLE_TX_CAPACITY);
+    let (outbound_unrel_tx, mut outbound_unrel_rx) =
+        mpsc::channel::<Vec<u8>>(UNRELIABLE_TX_CAPACITY);
     let outbound_bytes = Arc::new(Semaphore::new(RELIABLE_QUEUE_BYTE_BUDGET));
 
     let (inbound_rel_tx, inbound_rel_rx) = mpsc::channel::<InboundReliable>(RELIABLE_RX_CAPACITY);
@@ -876,7 +920,9 @@ fn spawn_link_io(
                     },
                 };
 
-                let fits_datagram = conn_u.max_datagram_size().is_some_and(|max| data.len() <= max);
+                let fits_datagram = conn_u
+                    .max_datagram_size()
+                    .is_some_and(|max| data.len() <= max);
                 if fits_datagram {
                     match conn_u.send_datagram(data.into()) {
                         Ok(()) => {}
@@ -888,7 +934,11 @@ fn spawn_link_io(
                             // Transient path MTU drop during send; unreliable datagram may be dropped.
                         }
                         Err(quinn::SendDatagramError::ConnectionLost(e)) => {
-                            record_disconnect(&closed_u, &reason_u, format!("connection lost: {e}"));
+                            record_disconnect(
+                                &closed_u,
+                                &reason_u,
+                                format!("connection lost: {e}"),
+                            );
                             break;
                         }
                     }
@@ -897,7 +947,10 @@ fn spawn_link_io(
                     // fall back to the reliable stream if budget permits.
                     let cost = byte_permit_cost(data.len());
                     if let Ok(permit) = fallback_bytes.clone().try_acquire_many_owned(cost) {
-                        let _ = fallback_tx.try_send(OutboundReliable { data, _permit: permit });
+                        let _ = fallback_tx.try_send(OutboundReliable {
+                            data,
+                            _permit: permit,
+                        });
                     }
                 }
             }
@@ -937,13 +990,23 @@ fn spawn_link_io(
                 let len_prefix = (msg.data.len() as u32).to_be_bytes();
                 if let Err(e) = send_stream.write_all(&len_prefix).await {
                     record_disconnect(&closed_w, &reason_w, format!("reliable write failed: {e}"));
-                    conn_w.close(quinn::VarInt::from_u32(CLOSE_PROTOCOL_ERROR), b"write error");
+                    conn_w.close(
+                        quinn::VarInt::from_u32(CLOSE_PROTOCOL_ERROR),
+                        b"write error",
+                    );
                     break;
                 }
                 if !msg.data.is_empty() {
                     if let Err(e) = send_stream.write_all(&msg.data).await {
-                        record_disconnect(&closed_w, &reason_w, format!("reliable write failed: {e}"));
-                        conn_w.close(quinn::VarInt::from_u32(CLOSE_PROTOCOL_ERROR), b"write error");
+                        record_disconnect(
+                            &closed_w,
+                            &reason_w,
+                            format!("reliable write failed: {e}"),
+                        );
+                        conn_w.close(
+                            quinn::VarInt::from_u32(CLOSE_PROTOCOL_ERROR),
+                            b"write error",
+                        );
                         break;
                     }
                 }
@@ -958,7 +1021,8 @@ fn spawn_link_io(
                     // CONNECTION_CLOSE.
                     let _ = tokio::time::timeout(SEND_FINISH_TIMEOUT, send_stream.stopped()).await;
                 } else {
-                    let _ = tokio::time::timeout(Duration::from_millis(30), send_stream.stopped()).await;
+                    let _ = tokio::time::timeout(Duration::from_millis(30), send_stream.stopped())
+                        .await;
                 }
                 conn_w.close(quinn::VarInt::from_u32(CLOSE_NORMAL), b"closed");
             }
@@ -993,7 +1057,10 @@ fn spawn_link_io(
                             &reason_r,
                             "protocol error: frame exceeds 64 MiB limit".into(),
                         );
-                        conn_r.close(quinn::VarInt::from_u32(CLOSE_PROTOCOL_ERROR), b"frame too large");
+                        conn_r.close(
+                            quinn::VarInt::from_u32(CLOSE_PROTOCOL_ERROR),
+                            b"frame too large",
+                        );
                         break;
                     }
                     Err(ReadFrameError::Io(msg)) => {
@@ -1187,8 +1254,14 @@ async fn read_exact_stream(recv: &mut quinn::RecvStream, buf: &mut [u8]) -> Resu
     Ok(())
 }
 
-fn generate_ephemeral_cert() -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>, [u8; CERT_PIN_LEN]), String>
-{
+fn generate_ephemeral_cert() -> Result<
+    (
+        CertificateDer<'static>,
+        PrivateKeyDer<'static>,
+        [u8; CERT_PIN_LEN],
+    ),
+    String,
+> {
     let mut params = rcgen::CertificateParams::new(vec![SERVER_SNI.to_string()])
         .map_err(|e| format!("failed to build certificate parameters: {e}"))?;
     params.distinguished_name = rcgen::DistinguishedName::new();
@@ -1246,7 +1319,9 @@ fn build_server_config(
     Ok(server_cfg)
 }
 
-fn build_client_config(expected_cert_pin: [u8; CERT_PIN_LEN]) -> Result<quinn::ClientConfig, String> {
+fn build_client_config(
+    expected_cert_pin: [u8; CERT_PIN_LEN],
+) -> Result<quinn::ClientConfig, String> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let algs = provider.signature_verification_algorithms;
     let verifier = Arc::new(PinnedServerCertVerifier {
@@ -1315,7 +1390,9 @@ impl ServerCertVerifier for PinnedServerCertVerifier {
         _cert: &CertificateDer<'_>,
         _dss: &rustls::DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Err(rustls::Error::General("TLS 1.2 is not supported by QUIC".into()))
+        Err(rustls::Error::General(
+            "TLS 1.2 is not supported by QUIC".into(),
+        ))
     }
 
     fn verify_tls13_signature(
@@ -1380,8 +1457,10 @@ fn parse_invite(invite: &str) -> Result<([u8; CERT_PIN_LEN], [u8; BEARER_KEY_LEN
     let bytes = trimmed.as_bytes();
     let mut raw = [0u8; INVITE_RAW_LEN];
     for i in 0..INVITE_RAW_LEN {
-        let hi = decode_hex_nibble(bytes[i * 2]).ok_or_else(|| "invalid invite format".to_string())?;
-        let lo = decode_hex_nibble(bytes[i * 2 + 1]).ok_or_else(|| "invalid invite format".to_string())?;
+        let hi =
+            decode_hex_nibble(bytes[i * 2]).ok_or_else(|| "invalid invite format".to_string())?;
+        let lo = decode_hex_nibble(bytes[i * 2 + 1])
+            .ok_or_else(|| "invalid invite format".to_string())?;
         raw[i] = (hi << 4) | lo;
     }
     let mut cert_pin = [0u8; CERT_PIN_LEN];
@@ -1406,7 +1485,10 @@ mod tests {
             if let Some(link) = listener.accept() {
                 return link;
             }
-            assert!(Instant::now() < deadline, "timed out waiting for listener.accept()");
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for listener.accept()"
+            );
             thread::sleep(Duration::from_millis(5));
         }
     }
@@ -1433,7 +1515,10 @@ mod tests {
             match link.recv() {
                 Ok(Some(_)) => continue,
                 Ok(None) => {
-                    assert!(Instant::now() < deadline, "timed out waiting for disconnect error");
+                    assert!(
+                        Instant::now() < deadline,
+                        "timed out waiting for disconnect error"
+                    );
                     thread::sleep(Duration::from_millis(5));
                 }
                 Err(e) => return e,
@@ -1504,7 +1589,10 @@ mod tests {
         for i in 0u32..50 {
             client.send(i.to_be_bytes().to_vec(), false).unwrap();
         }
-        assert_eq!(wait_recv(&server, Duration::from_secs(2)).unwrap(), Vec::<u8>::new());
+        assert_eq!(
+            wait_recv(&server, Duration::from_secs(2)).unwrap(),
+            Vec::<u8>::new()
+        );
         for i in 0u32..50 {
             assert_eq!(
                 wait_recv(&server, Duration::from_secs(2)).unwrap(),
@@ -1523,7 +1611,10 @@ mod tests {
         assert!(client.send(oversized, false).is_err());
 
         client.send(b"still-alive".to_vec(), false).unwrap();
-        assert_eq!(wait_recv(&server, Duration::from_secs(2)).unwrap(), b"still-alive");
+        assert_eq!(
+            wait_recv(&server, Duration::from_secs(2)).unwrap(),
+            b"still-alive"
+        );
     }
 
     #[test]
@@ -1534,24 +1625,38 @@ mod tests {
 
         // Small unreliable datagrams both directions (including 0-byte and <=1200-byte).
         client.send(b"ping-dgram".to_vec(), true).unwrap();
-        assert_eq!(wait_recv(&server, Duration::from_secs(2)).unwrap(), b"ping-dgram");
+        assert_eq!(
+            wait_recv(&server, Duration::from_secs(2)).unwrap(),
+            b"ping-dgram"
+        );
 
         server.send(vec![0x5a; 800], true).unwrap();
-        assert_eq!(wait_recv(&client, Duration::from_secs(2)).unwrap(), vec![0x5a; 800]);
+        assert_eq!(
+            wait_recv(&client, Duration::from_secs(2)).unwrap(),
+            vec![0x5a; 800]
+        );
 
         // Unreliable payload at exactly 1200 bytes (datagram or reliable fallback depending
         // on current path MTU) still arrives intact.
         let boundary = vec![0x33; MAX_UNRELIABLE_MSG_BYTES];
         client.send(boundary.clone(), true).unwrap();
-        assert_eq!(wait_recv(&server, Duration::from_secs(2)).unwrap(), boundary);
+        assert_eq!(
+            wait_recv(&server, Duration::from_secs(2)).unwrap(),
+            boundary
+        );
 
         // Unreliable payload > 1200 bytes seamlessly falls back to the reliable stream.
         let over_mtu = vec![0x77; 2048];
         server.send(over_mtu.clone(), true).unwrap();
-        assert_eq!(wait_recv(&client, Duration::from_secs(2)).unwrap(), over_mtu);
+        assert_eq!(
+            wait_recv(&client, Duration::from_secs(2)).unwrap(),
+            over_mtu
+        );
 
         // Unreliable payload > 64 MiB is rejected.
-        assert!(client.send(vec![0u8; MAX_RELIABLE_MSG_BYTES + 1], true).is_err());
+        assert!(client
+            .send(vec![0u8; MAX_RELIABLE_MSG_BYTES + 1], true)
+            .is_err());
     }
 
     #[test]
@@ -1578,7 +1683,10 @@ mod tests {
         let ok_client = Link::connect(listener_a.addr(), &listener_a.invite()).unwrap();
         let ok_server = wait_accept(&listener_a, Duration::from_secs(2));
         ok_client.send(b"ok".to_vec(), false).unwrap();
-        assert_eq!(wait_recv(&ok_server, Duration::from_secs(2)).unwrap(), b"ok");
+        assert_eq!(
+            wait_recv(&ok_server, Duration::from_secs(2)).unwrap(),
+            b"ok"
+        );
     }
 
     #[test]
@@ -1600,14 +1708,20 @@ mod tests {
             b"after-listener-drop"
         );
         client.send(b"client-reply".to_vec(), true).unwrap();
-        assert_eq!(wait_recv(&server, Duration::from_secs(2)).unwrap(), b"client-reply");
+        assert_eq!(
+            wait_recv(&server, Duration::from_secs(2)).unwrap(),
+            b"client-reply"
+        );
 
         // New connections to the dropped listener's address must be rejected.
         assert!(Link::connect_with_timeout(addr, &invite, Duration::from_millis(300)).is_err());
 
         // Existing link is STILL alive even after rejected newcomer.
         server.send(b"still-working".to_vec(), false).unwrap();
-        assert_eq!(wait_recv(&client, Duration::from_secs(2)).unwrap(), b"still-working");
+        assert_eq!(
+            wait_recv(&client, Duration::from_secs(2)).unwrap(),
+            b"still-working"
+        );
     }
 
     #[test]
@@ -1621,7 +1735,10 @@ mod tests {
         drop(client);
 
         // Server must receive the buffered final message BEFORE observing disconnect.
-        assert_eq!(wait_recv(&server, Duration::from_secs(2)).unwrap(), b"final-goodbye");
+        assert_eq!(
+            wait_recv(&server, Duration::from_secs(2)).unwrap(),
+            b"final-goodbye"
+        );
         let _reason = wait_disconnect(&server, Duration::from_secs(2));
         // Subsequent send/recv on the dead link also return Err.
         assert!(server.recv().is_err());
@@ -1631,7 +1748,8 @@ mod tests {
 
     #[test]
     fn slow_preauth_peers_do_not_block_legitimate_clients_and_time_out() {
-        let listener = Listener::bind_with_limits(loopback_v4(), Duration::from_millis(250), 2).unwrap();
+        let listener =
+            Listener::bind_with_limits(loopback_v4(), Duration::from_millis(250), 2).unwrap();
         let addr = listener.addr();
         let invite = listener.invite();
         let (cert_pin, _) = parse_invite(&invite).unwrap();
@@ -1701,12 +1819,16 @@ mod tests {
         let legit = Link::connect(addr, &invite).unwrap();
         let server = wait_accept(&listener, Duration::from_secs(2));
         legit.send(b"legit".to_vec(), false).unwrap();
-        assert_eq!(wait_recv(&server, Duration::from_secs(2)).unwrap(), b"legit");
+        assert_eq!(
+            wait_recv(&server, Duration::from_secs(2)).unwrap(),
+            b"legit"
+        );
     }
 
     #[test]
     fn slow_preauth_peer_does_not_block_concurrent_legit_client() {
-        let listener = Listener::bind_with_limits(loopback_v4(), Duration::from_secs(5), 4).unwrap();
+        let listener =
+            Listener::bind_with_limits(loopback_v4(), Duration::from_secs(5), 4).unwrap();
         let addr = listener.addr();
         let invite = listener.invite();
         let (cert_pin, _) = parse_invite(&invite).unwrap();
@@ -1767,7 +1889,8 @@ mod tests {
         let got_on_s1 = wait_recv_or_err(&s1, Duration::from_millis(500));
         let got_on_s2 = wait_recv_or_err(&s2, Duration::from_millis(500));
         assert!(
-            got_on_s1.as_deref() == Ok(b"from-c2".as_slice()) || got_on_s2.as_deref() == Ok(b"from-c2".as_slice())
+            got_on_s1.as_deref() == Ok(b"from-c2".as_slice())
+                || got_on_s2.as_deref() == Ok(b"from-c2".as_slice())
         );
 
         // Optional IPv6 loopback check (skips gracefully if host lacks IPv6 loopback).
@@ -1776,7 +1899,10 @@ mod tests {
             let v6_client = Link::connect(v6_listener.addr(), &v6_listener.invite()).unwrap();
             let v6_server = wait_accept(&v6_listener, Duration::from_secs(2));
             v6_client.send(b"v6-ok".to_vec(), false).unwrap();
-            assert_eq!(wait_recv(&v6_server, Duration::from_secs(2)).unwrap(), b"v6-ok");
+            assert_eq!(
+                wait_recv(&v6_server, Duration::from_secs(2)).unwrap(),
+                b"v6-ok"
+            );
         }
     }
 

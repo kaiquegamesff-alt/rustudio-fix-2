@@ -44,7 +44,12 @@ pub struct End {
 }
 
 impl End {
-    pub const WORLD: End = End { body: None, pos: Vec3::ZERO, rot: Mat3::IDENTITY, mass: 0.0 };
+    pub const WORLD: End = End {
+        body: None,
+        pos: Vec3::ZERO,
+        rot: Mat3::IDENTITY,
+        mass: 0.0,
+    };
     fn x(&self) -> Vec3 {
         self.rot.x_axis
     }
@@ -59,57 +64,232 @@ impl End {
 /// Roblox properties of each class, as the Instance holds them (degrees as degrees).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Class {
-    Hinge { actuator: u32, ang_resp: f32, ang_speed: f32, ang_vel: f32, lower: f32, upper: f32, motor_max_acc: f32, motor_max_torque: f32, restitution: f32, servo_max_torque: f32, target: f32, limits: bool },
-    BallSocket { max_friction: f32, restitution: f32, twist_lower: f32, twist_upper: f32, upper: f32, limits: bool, twist_limits: bool },
+    Hinge {
+        actuator: u32,
+        ang_resp: f32,
+        ang_speed: f32,
+        ang_vel: f32,
+        lower: f32,
+        upper: f32,
+        motor_max_acc: f32,
+        motor_max_torque: f32,
+        restitution: f32,
+        servo_max_torque: f32,
+        target: f32,
+        limits: bool,
+    },
+    BallSocket {
+        max_friction: f32,
+        restitution: f32,
+        twist_lower: f32,
+        twist_upper: f32,
+        upper: f32,
+        limits: bool,
+        twist_limits: bool,
+    },
     /// Prismatic (0), Cylindrical (1), SlidingBall (2).
-    Sliding { variant: u8, actuator: u32, lin_resp: f32, lower: f32, upper: f32, motor_max_acc: f32, motor_max_force: f32, restitution: f32, servo_max_force: f32, speed: f32, target: f32, velocity: f32, limits: bool, ang: Option<CylAngular> },
-    Universal { max_angle: f32, restitution: f32, limits: bool },
+    Sliding {
+        variant: u8,
+        actuator: u32,
+        lin_resp: f32,
+        lower: f32,
+        upper: f32,
+        motor_max_acc: f32,
+        motor_max_force: f32,
+        restitution: f32,
+        servo_max_force: f32,
+        speed: f32,
+        target: f32,
+        velocity: f32,
+        limits: bool,
+        ang: Option<CylAngular>,
+    },
+    Universal {
+        max_angle: f32,
+        restitution: f32,
+        limits: bool,
+    },
     Plane,
-    Rod { length: f32, limit0: f32, limit1: f32, limits: bool },
-    Rope { length: f32, restitution: f32, winch: bool, winch_force: f32, winch_resp: f32, winch_speed: f32, winch_target: f32 },
-    Spring { damping: f32, free_length: f32, max_force: f32, max_length: f32, min_length: f32, stiffness: f32, limits: bool },
-    Torsion { damping: f32, max_angle: f32, max_torque: f32, restitution: f32, stiffness: f32, limits: bool },
+    Rod {
+        length: f32,
+        limit0: f32,
+        limit1: f32,
+        limits: bool,
+    },
+    Rope {
+        length: f32,
+        restitution: f32,
+        winch: bool,
+        winch_force: f32,
+        winch_resp: f32,
+        winch_speed: f32,
+        winch_target: f32,
+    },
+    Spring {
+        damping: f32,
+        free_length: f32,
+        max_force: f32,
+        max_length: f32,
+        min_length: f32,
+        stiffness: f32,
+        limits: bool,
+    },
+    Torsion {
+        damping: f32,
+        max_angle: f32,
+        max_torque: f32,
+        restitution: f32,
+        stiffness: f32,
+        limits: bool,
+    },
     /// `position` = Position (world) when OneAttachment; `basis` = the ForceRelativeTo
     /// frame's rotation for PerAxis (0 Attachment0, 1 Attachment1, 2 World).
-    AlignPosition { one_attachment: bool, position: Vec3, magnitude_mode: bool, relative_to: u8, max_force: f32, max_axes_force: Vec3, max_velocity: f32, responsiveness: f32, at_com: bool, reaction: bool, rigid: bool },
+    AlignPosition {
+        one_attachment: bool,
+        position: Vec3,
+        magnitude_mode: bool,
+        relative_to: u8,
+        max_force: f32,
+        max_axes_force: Vec3,
+        max_velocity: f32,
+        responsiveness: f32,
+        at_com: bool,
+        reaction: bool,
+        rigid: bool,
+    },
     /// `target` = the world frame (PrimaryAxis / SecondaryAxis) for OneAttachment;
     /// `look_at` = LookAtPosition (world) for OneAttachment PrimaryAxisLookAt.
-    AlignOrientation { one_attachment: bool, target: Mat3, look_at: Vec3, align_type: u32, primary_only: bool, max_ang_vel: f32, max_torque: f32, responsiveness: f32, reaction: bool, rigid: bool },
-    AngularVelocity { ang_vel: Vec3, max_torque: f32, relative_to: u8, reaction: bool },
+    AlignOrientation {
+        one_attachment: bool,
+        target: Mat3,
+        look_at: Vec3,
+        align_type: u32,
+        primary_only: bool,
+        max_ang_vel: f32,
+        max_torque: f32,
+        responsiveness: f32,
+        reaction: bool,
+        rigid: bool,
+    },
+    AngularVelocity {
+        ang_vel: Vec3,
+        max_torque: f32,
+        relative_to: u8,
+        reaction: bool,
+    },
     /// JOINT I.13 [J2]: mode 0 Line / 1 Plane / 2 Vector (VelocityConstraintMode),
     /// relative_to (0 Attachment0, 1 Attachment1, 2 World), force_limit_mode (0 Magnitude,
     /// 1 PerAxis).
-    LinearVelocity { mode: u32, relative_to: u32, force_limit_mode: u32, limits: bool, max_force: f32, max_axes_force: Vec3, vector_velocity: Vec3, line_direction: Vec3, line_velocity: f32, reaction: bool, plane_velocity: [f32; 2], max_planar_axes_force: [f32; 2], primary_tangent: Vec3, secondary_tangent: Vec3 },
-    VectorForce { force: Vec3, relative_to: u8, at_com: bool },
-    Torque { torque: Vec3, relative_to: u8 },
-    LineForce { magnitude: f32, max_force: f32, inverse_square: bool, at_com: bool, reaction: bool },
+    LinearVelocity {
+        mode: u32,
+        relative_to: u32,
+        force_limit_mode: u32,
+        limits: bool,
+        max_force: f32,
+        max_axes_force: Vec3,
+        vector_velocity: Vec3,
+        line_direction: Vec3,
+        line_velocity: f32,
+        reaction: bool,
+        plane_velocity: [f32; 2],
+        max_planar_axes_force: [f32; 2],
+        primary_tangent: Vec3,
+        secondary_tangent: Vec3,
+    },
+    VectorForce {
+        force: Vec3,
+        relative_to: u8,
+        at_com: bool,
+    },
+    Torque {
+        torque: Vec3,
+        relative_to: u8,
+    },
+    LineForce {
+        magnitude: f32,
+        max_force: f32,
+        inverse_square: bool,
+        at_com: bool,
+        reaction: bool,
+    },
     /// RocketPropulsion: slot 78 Studio + turn helper Studio.
-    RocketPropulsion { target_offset: Vec3, target_radius: f32, cartoon_factor: f32, max_speed: f32, max_thrust: f32, max_torque: Vec3, turn_p: f32, turn_d: f32, firing: bool },
+    RocketPropulsion {
+        target_offset: Vec3,
+        target_radius: f32,
+        cartoon_factor: f32,
+        max_speed: f32,
+        max_thrust: f32,
+        max_torque: Vec3,
+        turn_p: f32,
+        turn_d: f32,
+        firing: bool,
+    },
     /// BodyVelocity (I.15 [J2]): ConstraintLinearVelocity (D3.20) fed by Studio.
-    BodyVelocity { velocity: Vec3, max_force: Vec3, p: f32 },
+    BodyVelocity {
+        velocity: Vec3,
+        max_force: Vec3,
+        p: f32,
+    },
     /// BodyForce (I.15 [J2]): Studio → (F, 0) into the assembly accumulator.
-    BodyForce { force: Vec3 },
+    BodyForce {
+        force: Vec3,
+    },
     /// BodyThrust ([J3] I.15): slot 78 Studio → F = R_part·Force, τ = (R_part·Location +
     /// p_part − c) × F into the assembly accumulator.
-    BodyThrust { force: Vec3, location: Vec3 },
+    BodyThrust {
+        force: Vec3,
+        location: Vec3,
+    },
     /// BodyAngularVelocity ([J3] I.15): slot 78 Studio → LegacyGyroAngularVelocity (D3.18):
     ///  = clampF(AngularVelocity), = clampF(MaxTorque), = clampF(−MaxTorque),
     ///  = 1 (P is not read).
-    BodyAngularVelocity { ang_vel: Vec3, max_torque: Vec3, p: f32 },
+    BodyAngularVelocity {
+        ang_vel: Vec3,
+        max_torque: Vec3,
+        p: f32,
+    },
     /// BodyPosition ([J3] I.15): slot 78 Studio → LinearSpring (D3.19).
-    BodyPosition { position: Vec3, max_force: Vec3, p: f32, d: f32 },
+    BodyPosition {
+        position: Vec3,
+        max_force: Vec3,
+        p: f32,
+        d: f32,
+    },
     /// BodyGyro ([J3] I.15): slot 78 Studio → ConstraintBodyAngularVelocity (D3.17, legacy).
-    BodyGyro { cframe: Mat3, max_torque: Vec3, p: f32, d: f32 },
+    BodyGyro {
+        cframe: Mat3,
+        max_torque: Vec3,
+        p: f32,
+        d: f32,
+    },
     /// Rigid 6-DOF weld between two dynamic bodies (e.g. a seated character welded to a vehicle).
     Fixed,
     /// Non-kinematic AnimationConstraint (`IsKinematic == false`, D3.14a + D3.15 step 2).
-    AnimationConstraint { transform_pos: Vec3, transform_rot: Mat3, linear_strength: f32, linear_damping: f32, max_force: f32, angular_strength: f32, angular_damping: f32, max_torque: f32 },
+    AnimationConstraint {
+        transform_pos: Vec3,
+        transform_rot: Mat3,
+        linear_strength: f32,
+        linear_damping: f32,
+        max_force: f32,
+        angular_strength: f32,
+        angular_damping: f32,
+        max_torque: f32,
+    },
     /// Legacy 5-DOF hinge (`Rotate`, Studio), optionally actuated by a `VehicleSeat`.
-    Rotate { driven: bool, target_ang_vel: f32, max_torque: f32 },
+    Rotate {
+        driven: bool,
+        target_ang_vel: f32,
+        max_torque: f32,
+    },
     /// Legacy velocity motor hinge (`RotateV`, Studio).
-    RotateV { target_ang_vel: f32, max_torque: f32 },
+    RotateV {
+        target_ang_vel: f32,
+        max_torque: f32,
+    },
     /// Legacy position servo hinge (`RotateP`, Studio).
-    RotateP { target_angle: f32 },
+    RotateP {
+        target_angle: f32,
+    },
 }
 
 impl Class {
@@ -221,32 +401,106 @@ fn key(_next: &mut u64) -> u64 {
 }
 
 fn bis(next: &mut u64) -> Conn {
-    Conn::new(Kind::BallInSocket { p_a: Vec3::ZERO, p_b: Vec3::ZERO, use_com_a: false }, key(next))
+    Conn::new(
+        Kind::BallInSocket {
+            p_a: Vec3::ZERO,
+            p_b: Vec3::ZERO,
+            use_com_a: false,
+        },
+        key(next),
+    )
 }
 fn a2a(next: &mut u64) -> Conn {
-    Conn::new(Kind::Align2Axes(d::Align2Axes::new(Vec3::X, Vec3::X, Vec3::Y, Vec3::Z)), key(next))
+    Conn::new(
+        Kind::Align2Axes(d::Align2Axes::new(Vec3::X, Vec3::X, Vec3::Y, Vec3::Z)),
+        key(next),
+    )
 }
 fn motor(next: &mut u64) -> Conn {
-    Conn::new(Kind::Motor(d::Motor { axis_a: Vec3::X, max_torque: 0.0, target: 0.0, max_acc: f32::INFINITY, acc_cap: 500000.0 }), key(next))
+    Conn::new(
+        Kind::Motor(d::Motor {
+            axis_a: Vec3::X,
+            max_torque: 0.0,
+            target: 0.0,
+            max_acc: f32::INFINITY,
+            acc_cap: 500000.0,
+        }),
+        key(next),
+    )
 }
 fn servo(next: &mut u64) -> Conn {
     Conn::new(
-        Kind::Servo(d::Servo { axis_a: Vec3::X, ref_b: Vec3::Y, ref_target_a: Vec3::Y, ref_zero_a: Vec3::Y, max_torque: 0.0, max_speed: 0.0, limits: false, upper: 0.0, lower: 0.0, target: 0.0, k: 0.0, d: 0.0 }),
+        Kind::Servo(d::Servo {
+            axis_a: Vec3::X,
+            ref_b: Vec3::Y,
+            ref_target_a: Vec3::Y,
+            ref_zero_a: Vec3::Y,
+            max_torque: 0.0,
+            max_speed: 0.0,
+            limits: false,
+            upper: 0.0,
+            lower: 0.0,
+            target: 0.0,
+            k: 0.0,
+            d: 0.0,
+        }),
         key(next),
     )
 }
 fn cone(next: &mut u64) -> Conn {
-    Conn::new(Kind::Cone(d::Cone { axis_a: Vec3::X, axis_b: Vec3::X, alpha: std::f32::consts::PI, restitution: 0.0 }), key(next))
+    Conn::new(
+        Kind::Cone(d::Cone {
+            axis_a: Vec3::X,
+            axis_b: Vec3::X,
+            alpha: std::f32::consts::PI,
+            restitution: 0.0,
+        }),
+        key(next),
+    )
 }
 fn sphere(next: &mut u64) -> Conn {
-    Conn::new(Kind::Sphere(d::Sphere { p_a: Vec3::ZERO, p_b: Vec3::ZERO, l0: 0.0, l1: 0.0, restitution: 0.0 }), key(next))
+    Conn::new(
+        Kind::Sphere(d::Sphere {
+            p_a: Vec3::ZERO,
+            p_b: Vec3::ZERO,
+            l0: 0.0,
+            l1: 0.0,
+            restitution: 0.0,
+        }),
+        key(next),
+    )
 }
 fn perp(next: &mut u64) -> Conn {
-    Conn::new(Kind::Perp2Axes(d::Perp2Axes { axis_a: Vec3::X, axis_b: Vec3::X, servo: false, max_torque: 0.0, max_speed: 0.0, k: 0.0, d: 0.0 }), key(next))
+    Conn::new(
+        Kind::Perp2Axes(d::Perp2Axes {
+            axis_a: Vec3::X,
+            axis_b: Vec3::X,
+            servo: false,
+            max_torque: 0.0,
+            max_speed: 0.0,
+            k: 0.0,
+            d: 0.0,
+        }),
+        key(next),
+    )
 }
 fn orient(next: &mut u64) -> Conn {
     Conn::new(
-        Kind::Orient(d::Orient { a1: Vec3::X, a2: Vec3::Y, b1: Vec3::X, b2: Vec3::Y, servo: false, anim_spring: false, max_torque: 0.0, max_speed: 0.0, k: 0.0, d: 0.0, u: Vec3::X, t1: Vec3::Y, t2: Vec3::Z }),
+        Kind::Orient(d::Orient {
+            a1: Vec3::X,
+            a2: Vec3::Y,
+            b1: Vec3::X,
+            b2: Vec3::Y,
+            servo: false,
+            anim_spring: false,
+            max_torque: 0.0,
+            max_speed: 0.0,
+            k: 0.0,
+            d: 0.0,
+            u: Vec3::X,
+            t1: Vec3::Y,
+            t2: Vec3::Z,
+        }),
         key(next),
     )
 }
@@ -273,13 +527,31 @@ fn achieve(next: &mut u64) -> Conn {
 }
 fn align_chord(next: &mut u64) -> Conn {
     Conn::new(
-        Kind::AlignAxisToChord(d::AlignAxisToChord { p_a: Vec3::ZERO, p_b: Vec3::ZERO, axis_a: Vec3::X, servo: false, max_torque: 0.0, max_speed: 0.0, k: 0.0, d: 0.0 }),
+        Kind::AlignAxisToChord(d::AlignAxisToChord {
+            p_a: Vec3::ZERO,
+            p_b: Vec3::ZERO,
+            axis_a: Vec3::X,
+            servo: false,
+            max_torque: 0.0,
+            max_speed: 0.0,
+            k: 0.0,
+            d: 0.0,
+        }),
         key(next),
     )
 }
 fn body_ang_vel(next: &mut u64) -> Conn {
     Conn::new(
-        Kind::BodyAngVel(d::BodyAngVel { target: Vec3::ZERO, hi: Vec3::ZERO, lo: Vec3::ZERO, basis: Mat3::IDENTITY, frame: 2, use_current: false, legacy: false, gyro: None }),
+        Kind::BodyAngVel(d::BodyAngVel {
+            target: Vec3::ZERO,
+            hi: Vec3::ZERO,
+            lo: Vec3::ZERO,
+            basis: Mat3::IDENTITY,
+            frame: 2,
+            use_current: false,
+            legacy: false,
+            gyro: None,
+        }),
         key(next),
     )
 }
@@ -304,20 +576,63 @@ impl Inst {
             Class::BallSocket { .. } => vec![
                 bis(next),
                 cone(next),
-                Conn::new(Kind::Twist(d::Twist { axis_a: Vec3::X, axis_b: Vec3::X, ref_a: Vec3::Y, ref_b: Vec3::Y, l0: 0.0, l1: 0.0, restitution: 0.0 }), key(next)),
+                Conn::new(
+                    Kind::Twist(d::Twist {
+                        axis_a: Vec3::X,
+                        axis_b: Vec3::X,
+                        ref_a: Vec3::Y,
+                        ref_b: Vec3::Y,
+                        l0: 0.0,
+                        l1: 0.0,
+                        restitution: 0.0,
+                    }),
+                    key(next),
+                ),
                 body_ang_vel(next),
             ],
             // I.3: BallOnAxis, Orientation (Prismatic), motor, servo, InsideOfSphere
             Class::Sliding { variant, .. } => {
                 let mut v = vec![
-                Conn::new(Kind::BallOnAxis(d::BallOnAxis { p_a: Vec3::ZERO, p_b: Vec3::ZERO, axis: Vec3::X, s1: Vec3::Y, s2: Vec3::Z }), key(next)),
-                orient(next),
-                Conn::new(
-                    Kind::SingleLinVel(d::SingleLinVel { p_a: Vec3::ZERO, p_b: Vec3::ZERO, axis_a: Vec3::X, axis_b: Vec3::X, max_force: 0.0, max_acc: 0.0, target: 0.0, frame: 0, world_point: false, force_limited: true }),
-                    key(next),
-                ),
-                Conn::new(Kind::LinServo(d::LinServo { p_a: Vec3::ZERO, p_b: Vec3::ZERO, axis_a: Vec3::X, target: 0.0, max_speed: 0.0, max_force: 0.0, k: 0.0, d: 0.0 }), key(next)),
-                sphere(next),
+                    Conn::new(
+                        Kind::BallOnAxis(d::BallOnAxis {
+                            p_a: Vec3::ZERO,
+                            p_b: Vec3::ZERO,
+                            axis: Vec3::X,
+                            s1: Vec3::Y,
+                            s2: Vec3::Z,
+                        }),
+                        key(next),
+                    ),
+                    orient(next),
+                    Conn::new(
+                        Kind::SingleLinVel(d::SingleLinVel {
+                            p_a: Vec3::ZERO,
+                            p_b: Vec3::ZERO,
+                            axis_a: Vec3::X,
+                            axis_b: Vec3::X,
+                            max_force: 0.0,
+                            max_acc: 0.0,
+                            target: 0.0,
+                            frame: 0,
+                            world_point: false,
+                            force_limited: true,
+                        }),
+                        key(next),
+                    ),
+                    Conn::new(
+                        Kind::LinServo(d::LinServo {
+                            p_a: Vec3::ZERO,
+                            p_b: Vec3::ZERO,
+                            axis_a: Vec3::X,
+                            target: 0.0,
+                            max_speed: 0.0,
+                            max_force: 0.0,
+                            k: 0.0,
+                            d: 0.0,
+                        }),
+                        key(next),
+                    ),
+                    sphere(next),
                 ];
                 // Cylindrical (Studio): + Align2Axes, AngularVelocity (kind 7), ServoMotor
                 // (kind 8), Cone (kind 0x16) — the sub-object's / / /
@@ -328,34 +643,112 @@ impl Inst {
             }
             // I.4: BallInSocket + Perp2Axes + Cone
             Class::Universal { .. } => vec![bis(next), perp(next), cone(next)],
-            Class::Plane => vec![Conn::new(Kind::Plane { p_a: Vec3::ZERO, p_b: Vec3::ZERO, normal_a: Vec3::X }, key(next))],
+            Class::Plane => vec![Conn::new(
+                Kind::Plane {
+                    p_a: Vec3::ZERO,
+                    p_b: Vec3::ZERO,
+                    normal_a: Vec3::X,
+                },
+                key(next),
+            )],
             Class::Rod { .. } => vec![
-                Conn::new(Kind::Rod(d::Rod { p_a: Vec3::ZERO, p_b: Vec3::ZERO, length: 0.0, dir: Vec3::X }), key(next)),
-                Conn::new(Kind::PosCones(d::PosCones { p_a: Vec3::ZERO, p_b: Vec3::ZERO, axis_a: Vec3::X, axis_b: Vec3::X, half_a: 0.0, half_b: 0.0 }), key(next)),
+                Conn::new(
+                    Kind::Rod(d::Rod {
+                        p_a: Vec3::ZERO,
+                        p_b: Vec3::ZERO,
+                        length: 0.0,
+                        dir: Vec3::X,
+                    }),
+                    key(next),
+                ),
+                Conn::new(
+                    Kind::PosCones(d::PosCones {
+                        p_a: Vec3::ZERO,
+                        p_b: Vec3::ZERO,
+                        axis_a: Vec3::X,
+                        axis_b: Vec3::X,
+                        half_a: 0.0,
+                        half_b: 0.0,
+                    }),
+                    key(next),
+                ),
             ],
             // I.7: InsideOfSphere (the Winch at : Open 5, no connector here)
             // I.7: InsideOfSphere, Winch
             Class::Rope { .. } => vec![
                 sphere(next),
-                Conn::new(Kind::Winch(d::Winch { p_a: Vec3::ZERO, p_b: Vec3::ZERO, cur_len: 0.0, act_len: f32::NAN, prev_len: 0.0, target: 0.0, max_speed: 0.0, max_force: 0.0, k: 0.0, d: 0.0, length: f32::NAN }), key(next)),
+                Conn::new(
+                    Kind::Winch(d::Winch {
+                        p_a: Vec3::ZERO,
+                        p_b: Vec3::ZERO,
+                        cur_len: 0.0,
+                        act_len: f32::NAN,
+                        prev_len: 0.0,
+                        target: 0.0,
+                        max_speed: 0.0,
+                        max_force: 0.0,
+                        k: 0.0,
+                        d: 0.0,
+                        length: f32::NAN,
+                    }),
+                    key(next),
+                ),
             ],
             Class::Spring { .. } => vec![
-                Conn::new(Kind::Spring(d::Spring { p_a: Vec3::ZERO, p_b: Vec3::ZERO, max_force: 0.0, free_len: 0.0, k: 0.0, d: 0.0, max_len: f32::INFINITY, min_len: 0.0 }), key(next)),
+                Conn::new(
+                    Kind::Spring(d::Spring {
+                        p_a: Vec3::ZERO,
+                        p_b: Vec3::ZERO,
+                        max_force: 0.0,
+                        free_len: 0.0,
+                        k: 0.0,
+                        d: 0.0,
+                        max_len: f32::INFINITY,
+                        min_len: 0.0,
+                    }),
+                    key(next),
+                ),
                 sphere(next),
             ],
             Class::Torsion { .. } => vec![
-                Conn::new(Kind::Torsion(d::Torsion { axis_a: Vec3::X, axis_b: Vec3::X, max_torque: 0.0, k: 0.0, d: 0.0, max_angle: f32::INFINITY }), key(next)),
+                Conn::new(
+                    Kind::Torsion(d::Torsion {
+                        axis_a: Vec3::X,
+                        axis_b: Vec3::X,
+                        max_torque: 0.0,
+                        k: 0.0,
+                        d: 0.0,
+                        max_angle: f32::INFINITY,
+                    }),
+                    key(next),
+                ),
                 cone(next),
             ],
             // I.10: AchievePosition, BallInSocket
             Class::AlignPosition { .. } => vec![achieve(next), bis(next)],
             // I.11: Orientation, Align2Axes, Perp2Axes, AlignAxisToChord
-            Class::AlignOrientation { .. } => vec![orient(next), a2a(next), perp(next), align_chord(next)],
+            Class::AlignOrientation { .. } => {
+                vec![orient(next), a2a(next), perp(next), align_chord(next)]
+            }
             Class::AngularVelocity { .. } => vec![body_ang_vel(next)],
             // I.15: BodyVelocity's ConstraintLinearVelocity (Studio: kind 9, 3 rows, mask 0, flag33 0xff)
-            Class::BodyVelocity { .. } => vec![Conn::new(Kind::BodyLinVel { max_force: Vec3::ZERO, target: Vec3::ZERO }, key(next))],
+            Class::BodyVelocity { .. } => vec![Conn::new(
+                Kind::BodyLinVel {
+                    max_force: Vec3::ZERO,
+                    target: Vec3::ZERO,
+                },
+                key(next),
+            )],
             // I.15: BodyAngularVelocity's creator Studio (kind 0x13, 3 rows, mask 0)
-            Class::BodyAngularVelocity { .. } => vec![Conn::new(Kind::LegacyGyro { target: Vec3::ZERO, hi: Vec3::ZERO, lo: Vec3::ZERO, use_current: true }, key(next))],
+            Class::BodyAngularVelocity { .. } => vec![Conn::new(
+                Kind::LegacyGyro {
+                    target: Vec3::ZERO,
+                    hi: Vec3::ZERO,
+                    lo: Vec3::ZERO,
+                    use_current: true,
+                },
+                key(next),
+            )],
             // I.15: BodyGyro's creator Studio → Studio (kind 0xf, 3 rows; frame 2,
             //  = 0, legacy = 1, basis identity)
             Class::BodyGyro { .. } => {
@@ -364,21 +757,59 @@ impl Inst {
                     b.legacy = true;
                     b.use_current = false;
                     b.frame = 2;
-                    b.gyro = Some(Box::new(d::Gyro { target: Mat3::IDENTITY, max_torque: Vec3::ZERO, p: 0.0, d: 0.0, part_rot: Mat3::IDENTITY, filt: [[0.0; 4]; 3] }));
+                    b.gyro = Some(Box::new(d::Gyro {
+                        target: Mat3::IDENTITY,
+                        max_torque: Vec3::ZERO,
+                        p: 0.0,
+                        d: 0.0,
+                        part_rot: Mat3::IDENTITY,
+                        filt: [[0.0; 4]; 3],
+                    }));
                 }
                 vec![c]
             }
             // I.15: BodyPosition's creator Studio → Studio → Studio (LinearSpring, 3 rows)
-            Class::BodyPosition { .. } => vec![Conn::new(Kind::LinearSpring(d::LinearSpring { part: Vec3::ZERO, target: Vec3::ZERO, max_force: Vec3::ZERO, k: 0.0, d: 0.0 }), key(next))],
+            Class::BodyPosition { .. } => vec![Conn::new(
+                Kind::LinearSpring(d::LinearSpring {
+                    part: Vec3::ZERO,
+                    target: Vec3::ZERO,
+                    max_force: Vec3::ZERO,
+                    k: 0.0,
+                    d: 0.0,
+                }),
+                key(next),
+            )],
             // I.13 (ctor Studio): the Line (), Plane (), Vector () wrappers'
             // Single / Double / Triple-axis connectors
             Class::LinearVelocity { .. } => vec![
                 Conn::new(
-                    Kind::SingleLinVel(d::SingleLinVel { p_a: Vec3::ZERO, p_b: Vec3::ZERO, axis_a: Vec3::X, axis_b: Vec3::X, max_force: 0.0, max_acc: f32::INFINITY, target: 0.0, frame: 2, world_point: false, force_limited: true }),
+                    Kind::SingleLinVel(d::SingleLinVel {
+                        p_a: Vec3::ZERO,
+                        p_b: Vec3::ZERO,
+                        axis_a: Vec3::X,
+                        axis_b: Vec3::X,
+                        max_force: 0.0,
+                        max_acc: f32::INFINITY,
+                        target: 0.0,
+                        frame: 2,
+                        world_point: false,
+                        force_limited: true,
+                    }),
                     key(next),
                 ),
                 Conn::new(Kind::DoubleLinVel(d::DoubleLinVel::new()), key(next)),
-                Conn::new(Kind::TripleLinVel(d::TripleLinVel { basis: Mat3::IDENTITY, p_a: Vec3::ZERO, p_b: Vec3::ZERO, max_force: Vec3::ZERO, target: Vec3::ZERO, frame: 2, bits: 0 }), key(next)),
+                Conn::new(
+                    Kind::TripleLinVel(d::TripleLinVel {
+                        basis: Mat3::IDENTITY,
+                        p_a: Vec3::ZERO,
+                        p_b: Vec3::ZERO,
+                        max_force: Vec3::ZERO,
+                        target: Vec3::ZERO,
+                        frame: 2,
+                        bits: 0,
+                    }),
+                    key(next),
+                ),
             ],
             Class::Fixed => vec![bis(next), orient(next)],
             Class::AnimationConstraint { .. } => vec![achieve(next), orient(next)],
@@ -393,7 +824,20 @@ impl Inst {
             axis_z: Vec3::Z,
             axis_y: Vec3::Y,
         });
-        let mut inst = Inst { class: desc.class_id(), r: Ref::none(), a: desc.a, b: desc.b, conns, active: 0, in_world: false, force: None, seen: true, spring_pick: None, rotate_p, props: None };
+        let mut inst = Inst {
+            class: desc.class_id(),
+            r: Ref::none(),
+            a: desc.a,
+            b: desc.b,
+            conns,
+            active: 0,
+            in_world: false,
+            force: None,
+            seen: true,
+            spring_pick: None,
+            rotate_p,
+            props: None,
+        };
         // Every ctor writes its connectors' fixed modes (e.g. Prismatic's Orientation is
         // the rigid lock, I.3); `apply` does the rest.
         inst.apply(desc, next);
@@ -415,7 +859,20 @@ impl Inst {
         let mut active = 0u32;
         self.force = None;
         match &desc.class {
-            Class::Hinge { actuator, ang_resp, ang_speed, ang_vel, lower, upper, motor_max_acc, motor_max_torque, restitution, servo_max_torque, target, limits } => {
+            Class::Hinge {
+                actuator,
+                ang_resp,
+                ang_speed,
+                ang_vel,
+                lower,
+                upper,
+                motor_max_acc,
+                motor_max_torque,
+                restitution,
+                servo_max_torque,
+                target,
+                limits,
+            } => {
                 // attachment frames (Studio): Align2Axes A axis = CF0 X, B axis = CF1 X
                 if let Kind::Align2Axes(c) = &mut self.conns[0].kind {
                     c.axis_a = a.x();
@@ -441,13 +898,15 @@ impl Inst {
                     s.ref_target_a = Quat::from_axis_angle(a.x(), tr) * a.y();
                     s.ref_zero_a = a.y();
                     s.ref_b = b.y();
-                    s.target = tr - ((tr + std::f32::consts::PI) / (2.0 * std::f32::consts::PI)).floor() * (2.0 * std::f32::consts::PI);
+                    s.target = tr
+                        - ((tr + std::f32::consts::PI) / (2.0 * std::f32::consts::PI)).floor()
+                            * (2.0 * std::f32::consts::PI);
                     let (k, dd) = kd(*ang_resp); // slot 2
                     s.k = k;
                     s.d = dd;
                     s.max_speed = *ang_speed; // slot 4
                     s.limits = *limits; // slot 6
-                    // Studio(servo, rad L, rad U): upper, lower
+                                        // Studio(servo, rad L, rad U): upper, lower
                     s.upper = rad(*upper);
                     s.lower = rad(*lower);
                     s.max_torque = clamp_f(*servo_max_torque); // slot 11
@@ -469,7 +928,15 @@ impl Inst {
                     active |= 1 << 4;
                 }
             }
-            Class::BallSocket { max_friction, restitution, twist_lower, twist_upper, upper, limits, twist_limits } => {
+            Class::BallSocket {
+                max_friction,
+                restitution,
+                twist_lower,
+                twist_upper,
+                upper,
+                limits,
+                twist_limits,
+            } => {
                 if let Kind::BallInSocket { p_a, p_b, .. } = &mut self.conns[0].kind {
                     *p_a = a.pos;
                     *p_b = b.pos;
@@ -513,7 +980,22 @@ impl Inst {
                     active |= 1 << 3;
                 }
             }
-            Class::Sliding { variant, actuator, lin_resp, lower, upper, motor_max_acc, motor_max_force, restitution, servo_max_force, speed, target, velocity, limits, ang } => {
+            Class::Sliding {
+                variant,
+                actuator,
+                lin_resp,
+                lower,
+                upper,
+                motor_max_acc,
+                motor_max_force,
+                restitution,
+                servo_max_force,
+                speed,
+                target,
+                velocity,
+                limits,
+                ang,
+            } => {
                 if let Kind::BallOnAxis(c) = &mut self.conns[0].kind {
                     c.p_a = a.pos;
                     c.p_b = b.pos;
@@ -537,9 +1019,9 @@ impl Inst {
                     m.max_acc = clamp_f(*motor_max_acc); // slot 5 (the base ctor clampF's it too)
                     m.max_force = clamp_f(*motor_max_force); // slot 6
                     m.target = *velocity; // slot 12 (not negated, unlike LinearVelocity's Line)
-                    // [J2] SingleAxisLinearVelocity ctor Studio: frame 0 (A), 0 (point
-                    // in A), |= 1 (force-limited), = +∞; the base ctor Studio then
-                    // writes / / from the Instance (Studio)
+                                          // [J2] SingleAxisLinearVelocity ctor Studio: frame 0 (A), 0 (point
+                                          // in A), |= 1 (force-limited), = +∞; the base ctor Studio then
+                                          // writes / / from the Instance (Studio)
                     m.frame = 0;
                     m.world_point = false;
                     m.force_limited = true;
@@ -607,7 +1089,9 @@ impl Inst {
                         s.ref_target_a = Quat::from_axis_angle(ax, tr) * perp;
                         s.ref_zero_a = a.y();
                         s.ref_b = bperp;
-                        s.target = tr - ((tr + std::f32::consts::PI) / (2.0 * std::f32::consts::PI)).floor() * (2.0 * std::f32::consts::PI);
+                        s.target = tr
+                            - ((tr + std::f32::consts::PI) / (2.0 * std::f32::consts::PI)).floor()
+                                * (2.0 * std::f32::consts::PI);
                         let (k, dd) = kd(g.resp); // slot 3 Studio → /
                         s.k = k;
                         s.d = dd;
@@ -635,7 +1119,11 @@ impl Inst {
                     }
                 }
             }
-            Class::Universal { max_angle, restitution, limits } => {
+            Class::Universal {
+                max_angle,
+                restitution,
+                limits,
+            } => {
                 if let Kind::BallInSocket { p_a, p_b, .. } = &mut self.conns[0].kind {
                     *p_a = a.pos;
                     *p_b = b.pos;
@@ -663,7 +1151,12 @@ impl Inst {
                 }
                 active = 1;
             }
-            Class::Rod { length, limit0, limit1, limits } => {
+            Class::Rod {
+                length,
+                limit0,
+                limit1,
+                limits,
+            } => {
                 if let Kind::Rod(r) = &mut self.conns[0].kind {
                     r.p_a = a.pos;
                     r.p_b = b.pos;
@@ -679,7 +1172,15 @@ impl Inst {
                 }
                 active = 1 | if *limits { 1 << 1 } else { 0 };
             }
-            Class::Rope { length, restitution, winch, winch_force, winch_resp, winch_speed, winch_target } => {
+            Class::Rope {
+                length,
+                restitution,
+                winch,
+                winch_force,
+                winch_resp,
+                winch_speed,
+                winch_target,
+            } => {
                 if let Kind::Sphere(s) = &mut self.conns[0].kind {
                     s.p_a = a.pos;
                     s.p_b = b.pos;
@@ -704,7 +1205,15 @@ impl Inst {
                 // slot 2 (Studio): WinchEnabled → the Winch instead of InsideOfSphere
                 active = if *winch { 1 << 1 } else { 1 };
             }
-            Class::Spring { damping, free_length, max_force, max_length, min_length, stiffness, limits } => {
+            Class::Spring {
+                damping,
+                free_length,
+                max_force,
+                max_length,
+                min_length,
+                stiffness,
+                limits,
+            } => {
                 if let Kind::Spring(s) = &mut self.conns[0].kind {
                     s.p_a = a.pos;
                     s.p_b = b.pos;
@@ -712,7 +1221,7 @@ impl Inst {
                     s.d = *damping;
                     s.free_len = *free_length; // slot 1
                     s.max_force = clamp_f(*max_force); // slot 3
-                    // slot 2: off → = +∞, = 0; on → MinLength / MaxLength
+                                                       // slot 2: off → = +∞, = 0; on → MinLength / MaxLength
                     if *limits {
                         s.max_len = *max_length;
                         s.min_len = *min_length;
@@ -731,16 +1240,33 @@ impl Inst {
                 // §5: the spring arbiter picks conn at insertion and on every re-add
                 // (Stiffness / Damping change, I.8), from K, D and the parts' reduced mass.
                 // Anchored / world ends have inv_m = 0 so μ = m_dynamic instead of 0 / NaN.
-                let inv_m = |e: &End| if e.body.is_some() && e.mass > 0.0 { 1.0 / e.mass } else { 0.0 };
+                let inv_m = |e: &End| {
+                    if e.body.is_some() && e.mass > 0.0 {
+                        1.0 / e.mass
+                    } else {
+                        0.0
+                    }
+                };
                 let inv_sum = inv_m(&a) + inv_m(&b);
                 let m = if inv_sum > 0.0 { 1.0 / inv_sum } else { 0.0 };
                 let pick = (*stiffness, *damping, m);
                 if self.spring_pick != Some(pick) || was & 1 == 0 {
-                    self.conns[0].max_level = if m > 0.0 { spring_level(*stiffness, *damping, m) } else { 2 };
+                    self.conns[0].max_level = if m > 0.0 {
+                        spring_level(*stiffness, *damping, m)
+                    } else {
+                        2
+                    };
                     self.spring_pick = Some(pick);
                 }
             }
-            Class::Torsion { damping, max_angle, max_torque, restitution, stiffness, limits } => {
+            Class::Torsion {
+                damping,
+                max_angle,
+                max_torque,
+                restitution,
+                stiffness,
+                limits,
+            } => {
                 // [J3] attachment writer Studio (slot 90): TorsionSpring and Cone / =
                 // CF0 Y / CF1 Y (the secondary axes), not X
                 if let Kind::Torsion(t) = &mut self.conns[0].kind {
@@ -761,7 +1287,19 @@ impl Inst {
                 }
                 active = 1 | if *limits { 1 << 1 } else { 0 };
             }
-            Class::AlignPosition { one_attachment, position, magnitude_mode, relative_to, max_force, max_axes_force, max_velocity, responsiveness, at_com, reaction, rigid } => {
+            Class::AlignPosition {
+                one_attachment,
+                position,
+                magnitude_mode,
+                relative_to,
+                max_force,
+                max_axes_force,
+                max_velocity,
+                responsiveness,
+                at_com,
+                reaction,
+                rigid,
+            } => {
                 let pb = if *one_attachment { *position } else { b.pos };
                 if let Kind::Achieve(c) = &mut self.conns[0].kind {
                     c.p_a = a.pos;
@@ -795,10 +1333,25 @@ impl Inst {
                 // slot 15: RigidityEnabled swaps AchievePosition for BallInSocket
                 active = if *rigid { 1 << 1 } else { 1 };
             }
-            Class::AlignOrientation { one_attachment, target, look_at, align_type, primary_only, max_ang_vel, max_torque, responsiveness, reaction, rigid } => {
+            Class::AlignOrientation {
+                one_attachment,
+                target,
+                look_at,
+                align_type,
+                primary_only,
+                max_ang_vel,
+                max_torque,
+                responsiveness,
+                reaction,
+                rigid,
+            } => {
                 // OneAttachment: B = world, B's axes = the target frame's (I.11 has no
                 // OneAttachment row: inferred like AlignPosition's, JOINT-NOTES)
-                let (b1, b2) = if *one_attachment { (target.x_axis, target.y_axis) } else { (b.x(), b.y()) };
+                let (b1, b2) = if *one_attachment {
+                    (target.x_axis, target.y_axis)
+                } else {
+                    (b.x(), b.y())
+                };
                 let (k, dd) = kd(*responsiveness); // slot 12
                 let servo = !*rigid; // slot 14
                 if let Kind::Orient(o) = &mut self.conns[0].kind {
@@ -855,7 +1408,12 @@ impl Inst {
                     _ => 0,
                 };
             }
-            Class::AngularVelocity { ang_vel, max_torque, relative_to, reaction } => {
+            Class::AngularVelocity {
+                ang_vel,
+                max_torque,
+                relative_to,
+                reaction,
+            } => {
                 if let Kind::BodyAngVel(f) = &mut self.conns[0].kind {
                     f.target = *ang_vel; // slot 0
                     f.hi = Vec3::splat(*max_torque); // slot 1
@@ -871,7 +1429,22 @@ impl Inst {
                 self.conns[0].no_reaction = !*reaction; // slot 2
                 active = 1;
             }
-            Class::LinearVelocity { mode, relative_to, force_limit_mode, limits, max_force, max_axes_force, vector_velocity, line_direction, line_velocity, reaction, plane_velocity, max_planar_axes_force, primary_tangent, secondary_tangent } => {
+            Class::LinearVelocity {
+                mode,
+                relative_to,
+                force_limit_mode,
+                limits,
+                max_force,
+                max_axes_force,
+                vector_velocity,
+                line_direction,
+                line_velocity,
+                reaction,
+                plane_velocity,
+                max_planar_axes_force,
+                primary_tangent,
+                secondary_tangent,
+            } => {
                 // [J2] apply table Studio: slot 0 ForceLimitMode (Studio → Plane Studio,
                 // Vector Studio), slot 1 ForceLimitsEnabled (Studio → bit 0 of each wrapper's
                 // connector), slot 2 LineDirection (Studio: world axis , only RelativeTo World),
@@ -894,7 +1467,11 @@ impl Inst {
                     m.frame = frame;
                     // the LineDirection setter writes the world axis only for RelativeTo World;
                     // the attachment-relative axis (frames 0 / 1) is the attachment's X (stand-in, Open 15)
-                    m.axis_a = if frame == 2 { line_direction.normalize_or_zero() } else { a.x() };
+                    m.axis_a = if frame == 2 {
+                        line_direction.normalize_or_zero()
+                    } else {
+                        a.x()
+                    };
                     m.axis_b = b.x();
                     m.p_a = a.pos;
                     m.p_b = b.pos;
@@ -907,7 +1484,11 @@ impl Inst {
                         m.max_force = Vec3::splat(clamp_f(*max_force));
                         bits |= 2;
                     } else {
-                        m.max_force = Vec3::new(clamp_f(max_axes_force.x), clamp_f(max_axes_force.y), clamp_f(max_axes_force.z));
+                        m.max_force = Vec3::new(
+                            clamp_f(max_axes_force.x),
+                            clamp_f(max_axes_force.y),
+                            clamp_f(max_axes_force.z),
+                        );
                     }
                     m.bits = bits;
                     m.frame = frame;
@@ -926,7 +1507,10 @@ impl Inst {
                         m.max_force = [clamp_f(*max_force); 2];
                         bits |= 2;
                     } else {
-                        m.max_force = [clamp_f(max_planar_axes_force[0]), clamp_f(max_planar_axes_force[1])];
+                        m.max_force = [
+                            clamp_f(max_planar_axes_force[0]),
+                            clamp_f(max_planar_axes_force[1]),
+                        ];
                     }
                     m.bits = bits;
                     m.target = *plane_velocity;
@@ -957,7 +1541,11 @@ impl Inst {
                     }
                 }
             }
-            Class::VectorForce { force, relative_to, at_com } => {
+            Class::VectorForce {
+                force,
+                relative_to,
+                at_com,
+            } => {
                 // RelativeTo Attachment0 / 1: the force in that attachment's frame, held in
                 // the body's frame so that `frame()` = the body pose rotates it
                 let f = match relative_to {
@@ -965,23 +1553,70 @@ impl Inst {
                     1 => b.rot * *force,
                     _ => *force,
                 };
-                self.force = Some(Force::Linear { p_a: a.pos, p_b: b.pos, force: f, magnitude: 0.0, max_force: 0.0, at_com: *at_com, line: false, inverse_square: false, frame: *relative_to, reaction: false });
+                self.force = Some(Force::Linear {
+                    p_a: a.pos,
+                    p_b: b.pos,
+                    force: f,
+                    magnitude: 0.0,
+                    max_force: 0.0,
+                    at_com: *at_com,
+                    line: false,
+                    inverse_square: false,
+                    frame: *relative_to,
+                    reaction: false,
+                });
             }
-            Class::Torque { torque, relative_to } => {
+            Class::Torque {
+                torque,
+                relative_to,
+            } => {
                 let t = match relative_to {
                     0 => a.rot * *torque,
                     1 => b.rot * *torque,
                     _ => *torque,
                 };
-                self.force = Some(Force::Angular { torque: t, frame: *relative_to, reaction: false });
+                self.force = Some(Force::Angular {
+                    torque: t,
+                    frame: *relative_to,
+                    reaction: false,
+                });
             }
-            Class::LineForce { magnitude, max_force, inverse_square, at_com, reaction } => {
-                self.force = Some(Force::Linear { p_a: a.pos, p_b: b.pos, force: Vec3::ZERO, magnitude: *magnitude, max_force: *max_force, at_com: *at_com, line: true, inverse_square: *inverse_square, frame: 2, reaction: *reaction });
+            Class::LineForce {
+                magnitude,
+                max_force,
+                inverse_square,
+                at_com,
+                reaction,
+            } => {
+                self.force = Some(Force::Linear {
+                    p_a: a.pos,
+                    p_b: b.pos,
+                    force: Vec3::ZERO,
+                    magnitude: *magnitude,
+                    max_force: *max_force,
+                    at_com: *at_com,
+                    line: true,
+                    inverse_square: *inverse_square,
+                    frame: 2,
+                    reaction: *reaction,
+                });
             }
-            Class::BodyVelocity { velocity, max_force, .. } => {
-                if let Kind::BodyLinVel { max_force: f, target } = &mut self.conns[0].kind {
+            Class::BodyVelocity {
+                velocity,
+                max_force,
+                ..
+            } => {
+                if let Kind::BodyLinVel {
+                    max_force: f,
+                    target,
+                } = &mut self.conns[0].kind
+                {
                     *target = *velocity;
-                    *f = Vec3::new(clamp_f(max_force.x), clamp_f(max_force.y), clamp_f(max_force.z));
+                    *f = Vec3::new(
+                        clamp_f(max_force.x),
+                        clamp_f(max_force.y),
+                        clamp_f(max_force.z),
+                    );
                 }
                 if self.in_world && a.body.is_some() {
                     active = 1;
@@ -989,29 +1624,78 @@ impl Inst {
             }
             Class::BodyForce { force } => {
                 // world force at the centre of mass, on the body's own solve tick (Studio)
-                self.force = Some(Force::Linear { p_a: Vec3::ZERO, p_b: Vec3::ZERO, force: *force, magnitude: 0.0, max_force: 0.0, at_com: true, line: false, inverse_square: false, frame: 2, reaction: false });
+                self.force = Some(Force::Linear {
+                    p_a: Vec3::ZERO,
+                    p_b: Vec3::ZERO,
+                    force: *force,
+                    magnitude: 0.0,
+                    max_force: 0.0,
+                    at_com: true,
+                    line: false,
+                    inverse_square: false,
+                    frame: 2,
+                    reaction: false,
+                });
             }
             Class::BodyThrust { force, location } => {
                 // Studio: the part's frame (a = the part in its body's frame)
-                self.force = Some(Force::Linear { p_a: a.pos + a.rot * *location, p_b: Vec3::ZERO, force: a.rot * *force, magnitude: 0.0, max_force: 0.0, at_com: false, line: false, inverse_square: false, frame: 0, reaction: false });
+                self.force = Some(Force::Linear {
+                    p_a: a.pos + a.rot * *location,
+                    p_b: Vec3::ZERO,
+                    force: a.rot * *force,
+                    magnitude: 0.0,
+                    max_force: 0.0,
+                    at_com: false,
+                    line: false,
+                    inverse_square: false,
+                    frame: 0,
+                    reaction: false,
+                });
             }
-            Class::BodyAngularVelocity { ang_vel, max_torque, .. } => {
-                if let Kind::LegacyGyro { target, hi, lo, use_current } = &mut self.conns[0].kind {
+            Class::BodyAngularVelocity {
+                ang_vel,
+                max_torque,
+                ..
+            } => {
+                if let Kind::LegacyGyro {
+                    target,
+                    hi,
+                    lo,
+                    use_current,
+                } = &mut self.conns[0].kind
+                {
                     *target = Vec3::new(clamp_f(ang_vel.x), clamp_f(ang_vel.y), clamp_f(ang_vel.z));
-                    *hi = Vec3::new(clamp_f(max_torque.x), clamp_f(max_torque.y), clamp_f(max_torque.z));
-                    *lo = Vec3::new(clamp_f(-max_torque.x), clamp_f(-max_torque.y), clamp_f(-max_torque.z));
+                    *hi = Vec3::new(
+                        clamp_f(max_torque.x),
+                        clamp_f(max_torque.y),
+                        clamp_f(max_torque.z),
+                    );
+                    *lo = Vec3::new(
+                        clamp_f(-max_torque.x),
+                        clamp_f(-max_torque.y),
+                        clamp_f(-max_torque.z),
+                    );
                     *use_current = true; //  = 1
                 }
                 if self.in_world && a.body.is_some() {
                     active = 1;
                 }
             }
-            Class::BodyPosition { position, max_force, p, d } => {
+            Class::BodyPosition {
+                position,
+                max_force,
+                p,
+                d,
+            } => {
                 if let Kind::LinearSpring(c) = &mut self.conns[0].kind {
                     // Studio: = clampF(MaxForce ×3); K / D ( / ) = P / D
                     // through Studio(&P, &D, world dt); the points per step (from the pose, in
                     // the row build): A = the centre of mass, B = Position + (c − p_part)
-                    c.max_force = Vec3::new(clamp_f(max_force.x), clamp_f(max_force.y), clamp_f(max_force.z));
+                    c.max_force = Vec3::new(
+                        clamp_f(max_force.x),
+                        clamp_f(max_force.y),
+                        clamp_f(max_force.z),
+                    );
                     let (k, dd) = d::mover_kd(*p, *d, d::MOVER_DT);
                     c.k = k;
                     c.d = dd;
@@ -1022,7 +1706,12 @@ impl Inst {
                     active = 1;
                 }
             }
-            Class::BodyGyro { cframe, max_torque, p, d } => {
+            Class::BodyGyro {
+                cframe,
+                max_torque,
+                p,
+                d,
+            } => {
                 if let Kind::BodyAngVel(b) = &mut self.conns[0].kind {
                     if let Some(g) = b.gyro.as_mut() {
                         g.target = *cframe;
@@ -1036,7 +1725,17 @@ impl Inst {
                     active = 1;
                 }
             }
-            Class::RocketPropulsion { target_offset, target_radius, cartoon_factor, max_speed, max_thrust, max_torque, turn_p, turn_d, firing } => {
+            Class::RocketPropulsion {
+                target_offset,
+                target_radius,
+                cartoon_factor,
+                max_speed,
+                max_thrust,
+                max_torque,
+                turn_p,
+                turn_d,
+                firing,
+            } => {
                 self.force = Some(Force::Rocket {
                     p_a: a.pos,
                     rot_a: a.rot,
@@ -1066,7 +1765,16 @@ impl Inst {
                 }
                 active = 0b11;
             }
-            Class::AnimationConstraint { transform_pos, transform_rot, linear_strength, linear_damping, max_force, angular_strength, angular_damping, max_torque } => {
+            Class::AnimationConstraint {
+                transform_pos,
+                transform_rot,
+                linear_strength,
+                linear_damping,
+                max_force,
+                angular_strength,
+                angular_damping,
+                max_torque,
+            } => {
                 // Target frame A0_eff = A0 * Transform (Part1 = Part0 * A0 * Transform * A1^-1).
                 let a0_pos = a.pos + a.rot * *transform_pos;
                 let a0_rot = a.rot * *transform_rot;
@@ -1094,7 +1802,11 @@ impl Inst {
                 self.conns[1].floor = self.conns[1].kind.floor([0.0; 2], d::MOVER_DT);
                 active = 0b11;
             }
-            Class::Rotate { driven, target_ang_vel, max_torque } => {
+            Class::Rotate {
+                driven,
+                target_ang_vel,
+                max_torque,
+            } => {
                 if let Kind::BallInSocket { p_a, p_b, .. } = &mut self.conns[0].kind {
                     *p_a = a.pos;
                     *p_b = b.pos;
@@ -1117,7 +1829,10 @@ impl Inst {
                     active = 0b11;
                 }
             }
-            Class::RotateV { target_ang_vel, max_torque } => {
+            Class::RotateV {
+                target_ang_vel,
+                max_torque,
+            } => {
                 if let Kind::BallInSocket { p_a, p_b, .. } = &mut self.conns[0].kind {
                     *p_a = a.pos;
                     *p_b = b.pos;
@@ -1213,7 +1928,8 @@ fn angle(a: Vec3, b: Vec3) -> f32 {
 fn servo_off(a: Vec3, b: Vec3, axis: Vec3, target_deg: f32) -> bool {
     let th = a.cross(b).dot(axis).atan2(a.dot(b));
     let t = target_deg * std::f32::consts::PI / 180.0;
-    let tw = t - ((t + std::f32::consts::PI) / std::f32::consts::TAU).floor() * std::f32::consts::TAU;
+    let tw =
+        t - ((t + std::f32::consts::PI) / std::f32::consts::TAU).floor() * std::f32::consts::TAU;
     deg(th - tw).abs() > DEG
 }
 
@@ -1225,12 +1941,25 @@ impl Inst {
     /// mover's edge is its sub-object, slot 15 its own. True = "actuated and not at
     /// its target": the body is kept awake while its own history is not quiet.
     /// Inst (the "attachments resolved" byte, Studio) is `in_world` here.
-    pub fn edge_actuated(&self, body: &dyn Fn(rp::RigidBodyHandle) -> Option<(Mat3, Vec3)>) -> bool {
+    pub fn edge_actuated(
+        &self,
+        body: &dyn Fn(rp::RigidBodyHandle) -> Option<(Mat3, Vec3)>,
+    ) -> bool {
         let Some(c) = &self.props else { return false };
         let nz = |x: f32| x.abs() >= EPS;
         match c {
             // Studio. ActuatorType Inst: 1 Motor, 2 Servo.
-            Class::Hinge { actuator, ang_resp, ang_speed, ang_vel, motor_max_acc, motor_max_torque, servo_max_torque, target, .. } => {
+            Class::Hinge {
+                actuator,
+                ang_resp,
+                ang_speed,
+                ang_vel,
+                motor_max_acc,
+                motor_max_torque,
+                servo_max_torque,
+                target,
+                ..
+            } => {
                 if !self.in_world {
                     return false;
                 }
@@ -1247,7 +1976,18 @@ impl Inst {
                 }
             }
             // Studio (Prismatic, SlidingBall); Cylindrical Studio = it, then the angular part.
-            Class::Sliding { actuator, lin_resp, motor_max_acc, motor_max_force, servo_max_force, speed, target, velocity, ang, .. } => {
+            Class::Sliding {
+                actuator,
+                lin_resp,
+                motor_max_acc,
+                motor_max_force,
+                servo_max_force,
+                speed,
+                target,
+                velocity,
+                ang,
+                ..
+            } => {
                 if !self.in_world {
                     return false;
                 }
@@ -1256,7 +1996,9 @@ impl Inst {
                 let lin = match actuator {
                     1 => nz(*velocity) && nz(*motor_max_acc) && nz(*motor_max_force),
                     // (p1 − p0)·X0 against TargetPosition (Inst), 0.01 studs
-                    2 if nz(*speed) && nz(*servo_max_force) && nz(*lin_resp) => ((p1 - p0).dot(r0.x_axis) - *target).abs() > LIN,
+                    2 if nz(*speed) && nz(*servo_max_force) && nz(*lin_resp) => {
+                        ((p1 - p0).dot(r0.x_axis) - *target).abs() > LIN
+                    }
                     _ => false,
                 };
                 if lin {
@@ -1278,7 +2020,17 @@ impl Inst {
                 }
             }
             // Studio.
-            Class::AlignPosition { one_attachment, position, magnitude_mode, max_force, max_axes_force, max_velocity, responsiveness, rigid, .. } => {
+            Class::AlignPosition {
+                one_attachment,
+                position,
+                magnitude_mode,
+                max_force,
+                max_axes_force,
+                max_velocity,
+                responsiveness,
+                rigid,
+                ..
+            } => {
                 if !self.in_world || *rigid || *max_velocity < EPS || *responsiveness < EPS {
                     return false;
                 }
@@ -1289,19 +2041,44 @@ impl Inst {
                     return false;
                 }
                 let (_, p0) = world_end(&self.a, body);
-                let goal = if *one_attachment { *position } else { world_end(&self.b, body).1 };
+                let goal = if *one_attachment {
+                    *position
+                } else {
+                    world_end(&self.b, body).1
+                };
                 (p0 - goal).length_squared() > POS2
             }
             // Studio.
-            Class::AlignOrientation { one_attachment, target, look_at, align_type, primary_only, max_ang_vel, max_torque, responsiveness, rigid, .. } => {
-                if !self.in_world || *rigid || *max_ang_vel < EPS || *responsiveness < EPS || *max_torque < EPS {
+            Class::AlignOrientation {
+                one_attachment,
+                target,
+                look_at,
+                align_type,
+                primary_only,
+                max_ang_vel,
+                max_torque,
+                responsiveness,
+                rigid,
+                ..
+            } => {
+                if !self.in_world
+                    || *rigid
+                    || *max_ang_vel < EPS
+                    || *responsiveness < EPS
+                    || *max_torque < EPS
+                {
                     return false;
                 }
                 let (r0, p0) = world_end(&self.a, body);
                 if *align_type == 4 {
-                    let goal = if *one_attachment { *look_at } else { world_end(&self.b, body).1 };
+                    let goal = if *one_attachment {
+                        *look_at
+                    } else {
+                        world_end(&self.b, body).1
+                    };
                     let chord = goal - p0;
-                    return chord.length_squared() > EPS2 && deg(angle(r0.x_axis, chord.normalize())).abs() > DEG;
+                    return chord.length_squared() > EPS2
+                        && deg(angle(r0.x_axis, chord.normalize())).abs() > DEG;
                 }
                 let (xg, yg) = if *one_attachment {
                     (target.x_axis, target.y_axis)
@@ -1320,22 +2097,56 @@ impl Inst {
                 *align_type == 5 && deg(angle(r0.y_axis, yg)).abs() > DEG
             }
             // Studio: no target test, no in-world test.
-            Class::AngularVelocity { ang_vel, max_torque, .. } => ang_vel.length_squared() >= EPS2 && max_torque.abs() >= EPS,
+            Class::AngularVelocity {
+                ang_vel,
+                max_torque,
+                ..
+            } => ang_vel.length_squared() >= EPS2 && max_torque.abs() >= EPS,
             // Studio (wrapper getters Studio / Studio / Studio read by their use): a
             // velocity actuator has no target test.
-            Class::LinearVelocity { mode, force_limit_mode, limits, max_force, max_axes_force, vector_velocity, line_velocity, plane_velocity, max_planar_axes_force, .. } => match mode {
+            Class::LinearVelocity {
+                mode,
+                force_limit_mode,
+                limits,
+                max_force,
+                max_axes_force,
+                vector_velocity,
+                line_velocity,
+                plane_velocity,
+                max_planar_axes_force,
+                ..
+            } => match mode {
                 0 => line_velocity.abs() >= EPS && (!*limits || *max_force >= EPS),
                 1 => {
                     if plane_velocity[0] < EPS && plane_velocity[1] < EPS {
                         return false;
                     }
-                    !*limits || if *force_limit_mode == 0 { *max_force >= EPS } else { max_planar_axes_force[0] >= EPS || max_planar_axes_force[1] >= EPS }
+                    !*limits
+                        || if *force_limit_mode == 0 {
+                            *max_force >= EPS
+                        } else {
+                            max_planar_axes_force[0] >= EPS || max_planar_axes_force[1] >= EPS
+                        }
                 }
-                2 => vector_velocity.length_squared() >= EPS2 && (!*limits || if *force_limit_mode == 0 { *max_force >= EPS } else { max_axes_force.length_squared() >= EPS2 }),
+                2 => {
+                    vector_velocity.length_squared() >= EPS2
+                        && (!*limits
+                            || if *force_limit_mode == 0 {
+                                *max_force >= EPS
+                            } else {
+                                max_axes_force.length_squared() >= EPS2
+                            })
+                }
                 _ => true,
             },
             // Studio: the winch, against WinchTarget (Inst), 0.01 studs.
-            Class::Rope { winch, winch_force, winch_speed, winch_target, .. } => {
+            Class::Rope {
+                winch,
+                winch_force,
+                winch_speed,
+                winch_target,
+                ..
+            } => {
                 if !*winch || !self.in_world || *winch_force < EPS || *winch_speed < EPS {
                     return false;
                 }
@@ -1346,7 +2157,12 @@ impl Inst {
             // Legacy movers, edge = mover; `a` = the part's frame in its body.
             // BodyGyro Studio: MaxTorque (), P (); u = R_partᵀ·(goal Y),
             // θ1 = atan2(√(ux² + uz²), uy); then v = R_partᵀ·(−goal Z), θ2 = atan2(√(vx² + vy²), −vz).
-            Class::BodyGyro { cframe, max_torque, p, .. } => {
+            Class::BodyGyro {
+                cframe,
+                max_torque,
+                p,
+                ..
+            } => {
                 if max_torque.length_squared() < EPS2 || *p < EPS {
                     return false;
                 }
@@ -1359,7 +2175,12 @@ impl Inst {
                 deg(Vec3::new(v.x, v.y, 0.0).length().atan2(-v.z)).abs() > DEG
             }
             // BodyPosition Studio: MaxForce (), P (); |p_part − Position|² > 1e-4.
-            Class::BodyPosition { position, max_force, p, .. } => {
+            Class::BodyPosition {
+                position,
+                max_force,
+                p,
+                ..
+            } => {
                 if max_force.length_squared() < EPS2 || *p < EPS {
                     return false;
                 }
@@ -1367,9 +2188,29 @@ impl Inst {
                 (pp - *position).length_squared() > POS2
             }
             // BodyVelocity Studio / BodyAngularVelocity Studio: no target test.
-            Class::BodyVelocity { velocity, max_force, p } => velocity.length_squared() >= EPS2 && max_force.length_squared() >= EPS2 && *p >= EPS,
-            Class::BodyAngularVelocity { ang_vel, max_torque, p } => ang_vel.length_squared() >= EPS2 && max_torque.length_squared() >= EPS2 && *p >= EPS,
-            Class::AnimationConstraint { transform_pos, transform_rot, linear_strength, max_force, angular_strength, max_torque, .. } => {
+            Class::BodyVelocity {
+                velocity,
+                max_force,
+                p,
+            } => {
+                velocity.length_squared() >= EPS2 && max_force.length_squared() >= EPS2 && *p >= EPS
+            }
+            Class::BodyAngularVelocity {
+                ang_vel,
+                max_torque,
+                p,
+            } => {
+                ang_vel.length_squared() >= EPS2 && max_torque.length_squared() >= EPS2 && *p >= EPS
+            }
+            Class::AnimationConstraint {
+                transform_pos,
+                transform_rot,
+                linear_strength,
+                max_force,
+                angular_strength,
+                max_torque,
+                ..
+            } => {
                 if !self.in_world {
                     return false;
                 }
@@ -1377,12 +2218,29 @@ impl Inst {
                 let (r1, p1) = world_end(&self.b, body);
                 let p0_eff = p0 + r0 * *transform_pos;
                 let r0_eff = r0 * *transform_rot;
-                (*linear_strength >= EPS && *max_force >= EPS && (p0_eff - p1).length_squared() > POS2)
-                    || (*angular_strength >= EPS && *max_torque >= EPS && (deg(angle(r0_eff.x_axis, r1.x_axis)).abs() > DEG || deg(angle(r0_eff.y_axis, r1.y_axis)).abs() > DEG))
+                (*linear_strength >= EPS
+                    && *max_force >= EPS
+                    && (p0_eff - p1).length_squared() > POS2)
+                    || (*angular_strength >= EPS
+                        && *max_torque >= EPS
+                        && (deg(angle(r0_eff.x_axis, r1.x_axis)).abs() > DEG
+                            || deg(angle(r0_eff.y_axis, r1.y_axis)).abs() > DEG))
             }
-            Class::Rotate { driven, target_ang_vel, max_torque } => self.in_world && *driven && nz(*target_ang_vel) && nz(*max_torque),
-            Class::RotateV { target_ang_vel, max_torque } => self.in_world && nz(*target_ang_vel) && nz(*max_torque),
-            Class::RotateP { .. } => self.in_world && self.rotate_p.is_some_and(|rp| (rp.target_angle - rp.current_angle).abs() > 1e-4),
+            Class::Rotate {
+                driven,
+                target_ang_vel,
+                max_torque,
+            } => self.in_world && *driven && nz(*target_ang_vel) && nz(*max_torque),
+            Class::RotateV {
+                target_ang_vel,
+                max_torque,
+            } => self.in_world && nz(*target_ang_vel) && nz(*max_torque),
+            Class::RotateP { .. } => {
+                self.in_world
+                    && self
+                        .rotate_p
+                        .is_some_and(|rp| (rp.target_angle - rp.current_angle).abs() > 1e-4)
+            }
             // BodyForce / BodyThrust / Rocket: base slot Studio with KJ = 0; BallSocket,
             // Universal, Plane, Rod, Spring, TorsionSpring, VectorForce, Torque, LineForce, Rigid:
             // Studio (false).

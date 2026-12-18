@@ -60,10 +60,23 @@ fn place(server_authority: bool) -> Game {
     }
     let root = game.doc.dom.root_ref();
     let rs = game.doc.find_child(root, "ReplicatedStorage").unwrap();
-    game.doc.dom.insert(rs, InstanceBuilder::new("ModuleScript").with_name("Stitch").with_property("Source", Variant::String(MODULE.into())));
-    let template = game.doc.dom.insert(rs, InstanceBuilder::new("Model").with_name("Template"));
+    game.doc.dom.insert(
+        rs,
+        InstanceBuilder::new("ModuleScript")
+            .with_name("Stitch")
+            .with_property("Source", Variant::String(MODULE.into())),
+    );
+    let template = game
+        .doc
+        .dom
+        .insert(rs, InstanceBuilder::new("Model").with_name("Template"));
     for name in ["A", "B"] {
-        game.doc.dom.insert(template, InstanceBuilder::new("Part").with_name(name).with_property("Anchored", Variant::Bool(true)));
+        game.doc.dom.insert(
+            template,
+            InstanceBuilder::new("Part")
+                .with_name(name)
+                .with_property("Anchored", Variant::Bool(true)),
+        );
     }
     game.fixed_dt = Some(1.0 / 60.0);
     game.start_play_joined();
@@ -83,7 +96,13 @@ fn run(game: &mut Game, side: Side, code: &str) {
 }
 
 fn read(game: &mut Game, side: Side, expr: &str) -> String {
-    let e = game.run_luau_as(side, &format!("error('V[' .. tostring({expr}) .. ']', 0)"), GAME).unwrap_or_default();
+    let e = game
+        .run_luau_as(
+            side,
+            &format!("error('V[' .. tostring({expr}) .. ']', 0)"),
+            GAME,
+        )
+        .unwrap_or_default();
     let start = e.find("V[").map(|i| i + 2).unwrap_or(0);
     let end = e.rfind(']').unwrap_or(e.len());
     e[start..end].to_string()
@@ -91,8 +110,16 @@ fn read(game: &mut Game, side: Side, expr: &str) -> String {
 
 /// Both sides run `what` from the module in the same simulation frame.
 fn make(game: &mut Game, what: &str) {
-    run(game, Side::Server, &format!("require(game.ReplicatedStorage.Stitch).run('{what}', 'S')"));
-    run(game, Side::Client, &format!("require(game.ReplicatedStorage.Stitch).run('{what}', 'C')"));
+    run(
+        game,
+        Side::Server,
+        &format!("require(game.ReplicatedStorage.Stitch).run('{what}', 'S')"),
+    );
+    run(
+        game,
+        Side::Client,
+        &format!("require(game.ReplicatedStorage.Stitch).run('{what}', 'C')"),
+    );
     tick(game, 3);
 }
 
@@ -107,11 +134,25 @@ fn a_part_made_on_both_sides_exists_once() {
     let mut game = place(true);
     make(&mut game, "both");
     assert_eq!(count(&mut game, Side::Client, "Made_both"), "1");
-    assert_eq!(read(&mut game, Side::Client, "workspace.Made_both == _G.made"), "true");
+    assert_eq!(
+        read(&mut game, Side::Client, "workspace.Made_both == _G.made"),
+        "true"
+    );
     // (The server's attribute value wins.)
-    assert_eq!(read(&mut game, Side::Client, "workspace.Made_both:GetAttribute('side')"), "S");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "workspace.Made_both:GetAttribute('side')"
+        ),
+        "S"
+    );
     // Later server changes reach it as replication.
-    run(&mut game, Side::Server, "workspace.Made_both.Transparency = 0.5");
+    run(
+        &mut game,
+        Side::Server,
+        "workspace.Made_both.Transparency = 0.5",
+    );
     tick(&mut game, 2);
     assert_eq!(read(&mut game, Side::Client, "_G.made.Transparency"), "0.5");
 }
@@ -138,8 +179,18 @@ fn a_cloned_tree_stitches_every_part() {
     let mut game = place(true);
     make(&mut game, "clone");
     assert_eq!(count(&mut game, Side::Client, "Made_clone"), "1");
-    assert_eq!(read(&mut game, Side::Client, "workspace.Made_clone == _G.made"), "true");
-    assert_eq!(read(&mut game, Side::Client, "#workspace.Made_clone:GetChildren()"), "2");
+    assert_eq!(
+        read(&mut game, Side::Client, "workspace.Made_clone == _G.made"),
+        "true"
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "#workspace.Made_clone:GetChildren()"
+        ),
+        "2"
+    );
 }
 
 #[test]
@@ -147,7 +198,14 @@ fn from_existing_stitches() {
     let mut game = place(true);
     make(&mut game, "fromExisting");
     assert_eq!(count(&mut game, Side::Client, "Made_fromExisting"), "1");
-    assert_eq!(read(&mut game, Side::Client, "workspace.Made_fromExisting == _G.made"), "true");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "workspace.Made_fromExisting == _G.made"
+        ),
+        "true"
+    );
 }
 
 /// Studio 0.749: never parented, no error; it stays parentless.
@@ -156,7 +214,14 @@ fn an_unparented_new_instance_is_left_alone() {
     let mut game = place(true);
     make(&mut game, "unparented");
     for side in [Side::Server, Side::Client] {
-        assert_eq!(read(&mut game, side, "typeof(_G.made) .. ' ' .. tostring(_G.made.Parent)"), "Instance nil");
+        assert_eq!(
+            read(
+                &mut game,
+                side,
+                "typeof(_G.made) .. ' ' .. tostring(_G.made.Parent)"
+            ),
+            "Instance nil"
+        );
     }
 }
 
@@ -166,7 +231,16 @@ fn classic_places_dont_stitch() {
     let mut game = place(false);
     make(&mut game, "both");
     tick(&mut game, 10);
-    let dbg = format!("client {} server {} made {}", count(&mut game, Side::Client, "Made_both"), count(&mut game, Side::Server, "Made_both"), read(&mut game, Side::Client, "tostring(_G.made) .. tostring(_G.made and _G.made.Parent)"));
+    let dbg = format!(
+        "client {} server {} made {}",
+        count(&mut game, Side::Client, "Made_both"),
+        count(&mut game, Side::Server, "Made_both"),
+        read(
+            &mut game,
+            Side::Client,
+            "tostring(_G.made) .. tostring(_G.made and _G.made.Parent)"
+        )
+    );
     assert_eq!(count(&mut game, Side::Client, "Made_both"), "2", "{dbg}");
 }
 
@@ -191,7 +265,12 @@ fn second_play_starts_clean() {
         // as the player joins: nothing refers to the old session.)
         assert!(w.predicted.off.is_empty());
         let d = s.other_doc.as_ref().unwrap();
-        assert!(w.predicted.on.iter().chain(&w.predicted.client_made).all(|r| d.exists(*r) || game.doc.exists(*r)));
+        assert!(w
+            .predicted
+            .on
+            .iter()
+            .chain(&w.predicted.client_made)
+            .all(|r| d.exists(*r) || game.doc.exists(*r)));
         assert!(w.camera_states.is_empty() && w.stitch.made.is_empty());
         assert!(w.sim.frame <= frame);
     }
@@ -215,7 +294,11 @@ fn attrs(game: &mut Game, side: Side, code: &str) -> String {
 #[test]
 fn sixty_five_attributes_error() {
     let mut game = place(true);
-    let got = attrs(&mut game, Side::Server, "for i = 1, 65 do p:SetAttribute(string.format('b%02d', i), true) end");
+    let got = attrs(
+        &mut game,
+        Side::Server,
+        "for i = 1, 65 do p:SetAttribute(string.format('b%02d', i), true) end",
+    );
     assert_eq!(got, "Attribute count exceeds 64 attributes stored 64");
 }
 
@@ -224,11 +307,23 @@ fn sixty_five_attributes_error() {
 fn payload_limit_counts_bytes() {
     let mut game = place(true);
     let msg = "Attribute total payload exceeds 1024 bytes";
-    let got = attrs(&mut game, Side::Server, "for i = 1, 61 do p:SetAttribute(string.format('n%02d', i), i) end");
+    let got = attrs(
+        &mut game,
+        Side::Server,
+        "for i = 1, 61 do p:SetAttribute(string.format('n%02d', i), i) end",
+    );
     assert_eq!(got, format!("{msg} stored 60"));
-    let got = attrs(&mut game, Side::Server, "for i = 1, 45 do p:SetAttribute(string.format('s%02d', i), string.rep('x', 10)) end");
+    let got = attrs(
+        &mut game,
+        Side::Server,
+        "for i = 1, 45 do p:SetAttribute(string.format('s%02d', i), string.rep('x', 10)) end",
+    );
     assert_eq!(got, format!("{msg} stored 44"));
-    let got = attrs(&mut game, Side::Server, "for i = 1, 18 do p:SetAttribute(string.format('c%02d', i), CFrame.new(i, 0, 0)) end");
+    let got = attrs(
+        &mut game,
+        Side::Server,
+        "for i = 1, 18 do p:SetAttribute(string.format('c%02d', i), CFrame.new(i, 0, 0)) end",
+    );
     assert_eq!(got, format!("{msg} stored 17"));
 }
 
@@ -236,17 +331,35 @@ fn payload_limit_counts_bytes() {
 fn long_names_and_strings_error() {
     let mut game = place(true);
     let name = "m".repeat(51);
-    let got = attrs(&mut game, Side::Server, &format!("p:SetAttribute(string.rep('n', 50), 1) p:SetAttribute('{name}', 1)"));
-    assert_eq!(got, format!("Attribute name exceeds 50 character limit (\"{name}\") stored 1"));
-    let got = attrs(&mut game, Side::Server, "p:SetAttribute('s50', string.rep('x', 50)) p:SetAttribute('s51', string.rep('y', 51))");
-    assert_eq!(got, "Attribute string value exceeds 50 character limit (\"s51\") stored 1");
+    let got = attrs(
+        &mut game,
+        Side::Server,
+        &format!("p:SetAttribute(string.rep('n', 50), 1) p:SetAttribute('{name}', 1)"),
+    );
+    assert_eq!(
+        got,
+        format!("Attribute name exceeds 50 character limit (\"{name}\") stored 1")
+    );
+    let got = attrs(
+        &mut game,
+        Side::Server,
+        "p:SetAttribute('s50', string.rep('x', 50)) p:SetAttribute('s51', string.rep('y', 51))",
+    );
+    assert_eq!(
+        got,
+        "Attribute string value exceeds 50 character limit (\"s51\") stored 1"
+    );
 }
 
 /// Studio 0.749: the client enforces none of them.
 #[test]
 fn the_client_has_no_limits() {
     let mut game = place(true);
-    let got = attrs(&mut game, Side::Client, "for i = 1, 70 do p:SetAttribute(string.format('k%02d', i), i) end");
+    let got = attrs(
+        &mut game,
+        Side::Client,
+        "for i = 1, 70 do p:SetAttribute(string.format('k%02d', i), i) end",
+    );
     assert_eq!(got, "ok stored 70");
 }
 
@@ -254,6 +367,10 @@ fn the_client_has_no_limits() {
 #[test]
 fn classic_places_have_no_limits() {
     let mut game = place(false);
-    let got = attrs(&mut game, Side::Server, "for i = 1, 70 do p:SetAttribute(string.format('k%02d', i), i) end");
+    let got = attrs(
+        &mut game,
+        Side::Server,
+        "for i = 1, 70 do p:SetAttribute(string.format('k%02d', i), i) end",
+    );
     assert_eq!(got, "ok stored 70");
 }

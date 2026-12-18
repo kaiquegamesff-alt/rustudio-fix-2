@@ -23,7 +23,13 @@ impl Price {
     /// Studio's label: "FREE" on the Creator Store cards, "$9.99".
     pub fn label(self, store_style: bool) -> String {
         match self {
-            Price::Free => if store_style { "FREE".into() } else { "Free".into() },
+            Price::Free => {
+                if store_style {
+                    "FREE".into()
+                } else {
+                    "Free".into()
+                }
+            }
             Price::Cents(c) => format!("${}.{:02}", c / 100, c % 100),
             Price::OffSale | Price::Unknown => String::new(),
         }
@@ -164,13 +170,19 @@ fn s(v: &Value, k: &str) -> String {
 pub fn num(v: Option<&Value>) -> Option<u64> {
     let v = v?;
     v.as_u64()
-        .or_else(|| v.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|f| f as u64))
+        .or_else(|| {
+            v.as_f64()
+                .filter(|f| f.is_finite() && *f >= 0.0)
+                .map(|f| f as u64)
+        })
         .or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()))
 }
 
 fn fnum(v: Option<&Value>) -> Option<f64> {
     let v = v?;
-    v.as_f64().or_else(|| v.as_str().and_then(|t| t.trim().parse().ok())).filter(|f| f.is_finite())
+    v.as_f64()
+        .or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()))
+        .filter(|f| f.is_finite())
 }
 
 fn b(v: Option<&Value>) -> bool {
@@ -178,20 +190,33 @@ fn b(v: Option<&Value>) -> bool {
 }
 
 fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
-    v.get(k).and_then(|a| a.as_array()).map(|a| a.as_slice()).unwrap_or(&[])
+    v.get(k)
+        .and_then(|a| a.as_array())
+        .map(|a| a.as_slice())
+        .unwrap_or(&[])
 }
 
 /// `{currencyCode, quantity{significand, exponent}}` → a price.
 pub fn price_of(p: Option<&Value>) -> Price {
     let Some(p) = p else { return Price::Unknown };
-    let sig = p.pointer("/quantity/significand").and_then(|x| x.as_i64().or_else(|| x.as_str().and_then(|t| t.parse().ok())));
-    let exp = p.pointer("/quantity/exponent").and_then(|x| x.as_i64()).unwrap_or(0);
+    let sig = p.pointer("/quantity/significand").and_then(|x| {
+        x.as_i64()
+            .or_else(|| x.as_str().and_then(|t| t.parse().ok()))
+    });
+    let exp = p
+        .pointer("/quantity/exponent")
+        .and_then(|x| x.as_i64())
+        .unwrap_or(0);
     match sig {
         Some(0) => Price::Free,
         Some(s) if s > 0 => {
             // value = s * 10^exp dollars → cents
             let e = exp + 2;
-            let cents = if e >= 0 { s.saturating_mul(10i64.saturating_pow(e.min(12) as u32)) } else { s / 10i64.saturating_pow((-e).min(12) as u32) };
+            let cents = if e >= 0 {
+                s.saturating_mul(10i64.saturating_pow(e.min(12) as u32))
+            } else {
+                s / 10i64.saturating_pow((-e).min(12) as u32)
+            };
             Price::Cents(cents.max(0) as u64)
         }
         _ => Price::Unknown,
@@ -213,12 +238,22 @@ fn votes_of(v: Option<&Value>) -> Votes {
 
 fn counts_of(v: Option<&Value>) -> Vec<(String, u64)> {
     v.and_then(|c| c.as_object())
-        .map(|o| o.iter().filter_map(|(k, x)| Some((k.clone(), num(Some(x))?))).collect())
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, x)| Some((k.clone(), num(Some(x))?)))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
 fn strings(v: Option<&Value>) -> Vec<String> {
-    v.and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    v.and_then(|a| a.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 // ---------------------------------------------------------------- parsers
@@ -228,15 +263,26 @@ pub fn parse_v2_search(v: &Value) -> Page {
     let mut page = Page::default();
     for e in arr(v, "creatorStoreAssets") {
         let Some(a) = e.get("asset") else { continue };
-        let Some(id) = num(a.get("id")).filter(|i| *i > 0) else { continue };
+        let Some(id) = num(a.get("id")).filter(|i| *i > 0) else {
+            continue;
+        };
         let c = e.get("creator");
         let creator = Creator {
-            id: c.and_then(|c| num(c.get("userId")).or_else(|| num(c.get("groupId")))).unwrap_or(0),
+            id: c
+                .and_then(|c| num(c.get("userId")).or_else(|| num(c.get("groupId"))))
+                .unwrap_or(0),
             name: c.map(|c| s(c, "name")).unwrap_or_default(),
-            kind: if c.and_then(|c| c.get("groupId")).is_some() { 2 } else { 1 },
+            kind: if c.and_then(|c| c.get("groupId")).is_some() {
+                2
+            } else {
+                1
+            },
             verified: b(c.and_then(|c| c.get("verified"))),
         };
-        let audio = if a.get("durationSeconds").is_some() || a.get("audioType").is_some() || a.get("artist").is_some() {
+        let audio = if a.get("durationSeconds").is_some()
+            || a.get("audioType").is_some()
+            || a.get("artist").is_some()
+        {
             Some(AudioInfo {
                 duration: fnum(a.get("durationSeconds")).unwrap_or(0.0),
                 audio_type: s(a, "audioType"),
@@ -263,8 +309,12 @@ pub fn parse_v2_search(v: &Value) -> Page {
             category_path: s(a, "categoryPath"),
             sub_types: strings(a.get("subTypes")),
             endorsed: b(a.get("isEndorsed")),
-            triangles: a.pointer("/objectMeshSummary/triangles").and_then(|x| num(Some(x))),
-            vertices: a.pointer("/objectMeshSummary/vertices").and_then(|x| num(Some(x))),
+            triangles: a
+                .pointer("/objectMeshSummary/triangles")
+                .and_then(|x| num(Some(x))),
+            vertices: a
+                .pointer("/objectMeshSummary/vertices")
+                .and_then(|x| num(Some(x))),
             counts: counts_of(a.get("instanceCounts")),
             audio,
             detailed: true,
@@ -272,10 +322,20 @@ pub fn parse_v2_search(v: &Value) -> Page {
         page.ids.push(id);
         page.assets.push(asset);
     }
-    page.next = v.get("nextPageToken").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string);
+    page.next = v
+        .get("nextPageToken")
+        .and_then(|x| x.as_str())
+        .filter(|x| !x.is_empty())
+        .map(str::to_string);
     page.total = num(v.get("totalResults"));
-    page.facets = v.pointer("/queryFacets/availableFacets").map(|f| strings(Some(f))).unwrap_or_default();
-    page.filtered_keyword = v.get("filteredKeyword").and_then(|x| x.as_str()).map(str::to_string);
+    page.facets = v
+        .pointer("/queryFacets/availableFacets")
+        .map(|f| strings(Some(f)))
+        .unwrap_or_default();
+    page.filtered_keyword = v
+        .get("filteredKeyword")
+        .and_then(|x| x.as_str())
+        .map(str::to_string);
     page.corrected = corrected(v);
     page
 }
@@ -283,7 +343,10 @@ pub fn parse_v2_search(v: &Value) -> Page {
 fn corrected(v: &Value) -> Option<String> {
     let sc = v.get("spellCheckerResult")?;
     let state = num(sc.get("correctionState")).unwrap_or(0);
-    let q = sc.get("correctedQuery").and_then(|x| x.as_str()).filter(|x| !x.is_empty())?;
+    let q = sc
+        .get("correctedQuery")
+        .and_then(|x| x.as_str())
+        .filter(|x| !x.is_empty())?;
     (state != 0).then(|| q.to_string())
 }
 
@@ -292,16 +355,32 @@ fn corrected(v: &Value) -> Option<String> {
 pub fn parse_id_list(v: &Value) -> Page {
     let mut page = Page::default();
     for e in arr(v, "data") {
-        let Some(id) = num(e.get("id")).filter(|i| *i > 0) else { continue };
+        let Some(id) = num(e.get("id")).filter(|i| *i > 0) else {
+            continue;
+        };
         page.ids.push(id);
         if let Some(n) = e.get("name").and_then(|x| x.as_str()) {
-            page.assets.push(Asset { id, name: n.to_string(), ..Default::default() });
+            page.assets.push(Asset {
+                id,
+                name: n.to_string(),
+                ..Default::default()
+            });
         }
     }
-    page.next = v.get("nextPageCursor").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string);
+    page.next = v
+        .get("nextPageCursor")
+        .and_then(|x| x.as_str())
+        .filter(|x| !x.is_empty())
+        .map(str::to_string);
     page.total = num(v.get("totalResults"));
-    page.facets = v.pointer("/queryFacets/availableFacets").map(|f| strings(Some(f))).unwrap_or_default();
-    page.filtered_keyword = v.get("filteredKeyword").and_then(|x| x.as_str()).map(str::to_string);
+    page.facets = v
+        .pointer("/queryFacets/availableFacets")
+        .map(|f| strings(Some(f)))
+        .unwrap_or_default();
+    page.filtered_keyword = v
+        .get("filteredKeyword")
+        .and_then(|x| x.as_str())
+        .map(str::to_string);
     page.corrected = corrected(v);
     page
 }
@@ -311,7 +390,9 @@ pub fn parse_details(v: &Value) -> Vec<Asset> {
     let mut out = Vec::new();
     for e in arr(v, "data") {
         let Some(a) = e.get("asset") else { continue };
-        let Some(id) = num(a.get("id")).filter(|i| *i > 0) else { continue };
+        let Some(id) = num(a.get("id")).filter(|i| *i > 0) else {
+            continue;
+        };
         let c = e.get("creator");
         let ad = a.get("audioDetails");
         let dur = fnum(a.get("duration")).unwrap_or(0.0);
@@ -333,7 +414,12 @@ pub fn parse_details(v: &Value) -> Vec<Asset> {
         let mut price = price_of(fp.and_then(|f| f.get("purchasePrice")));
         if fp.and_then(|f| f.get("isFree")).and_then(|x| x.as_bool()) == Some(true) {
             price = Price::Free;
-        } else if fp.is_some() && fp.and_then(|f| f.get("purchasable")).and_then(|x| x.as_bool()) == Some(false) {
+        } else if fp.is_some()
+            && fp
+                .and_then(|f| f.get("purchasable"))
+                .and_then(|x| x.as_bool())
+                == Some(false)
+        {
             price = Price::OffSale;
         }
         out.push(Asset {
@@ -350,14 +436,21 @@ pub fn parse_details(v: &Value) -> Vec<Asset> {
             votes: votes_of(e.get("voting")),
             price,
             has_scripts: b(a.get("hasScripts")),
-            script_count: a.pointer("/modelTechnicalDetails/instanceCounts/script").and_then(|x| num(Some(x))).unwrap_or(0),
+            script_count: a
+                .pointer("/modelTechnicalDetails/instanceCounts/script")
+                .and_then(|x| num(Some(x)))
+                .unwrap_or(0),
             created: s(a, "createdUtc"),
             updated: s(a, "updatedUtc"),
             category_path: s(a, "categoryPath"),
             sub_types: strings(a.get("assetSubTypes")),
             endorsed: b(a.get("isEndorsed")),
-            triangles: a.pointer("/modelTechnicalDetails/objectMeshSummary/triangles").and_then(|x| num(Some(x))),
-            vertices: a.pointer("/modelTechnicalDetails/objectMeshSummary/vertices").and_then(|x| num(Some(x))),
+            triangles: a
+                .pointer("/modelTechnicalDetails/objectMeshSummary/triangles")
+                .and_then(|x| num(Some(x))),
+            vertices: a
+                .pointer("/modelTechnicalDetails/objectMeshSummary/vertices")
+                .and_then(|x| num(Some(x))),
             counts: counts_of(a.pointer("/modelTechnicalDetails/instanceCounts")),
             audio,
             detailed: true,
@@ -379,7 +472,12 @@ pub fn parse_develop(v: &Value) -> Vec<Asset> {
                 name: s(e, "name"),
                 description: s(e, "description"),
                 type_id: num(e.get("typeId")).unwrap_or(0) as u32,
-                creator: Creator { id: c.and_then(|c| num(c.get("targetId"))).unwrap_or(0), name: String::new(), kind: c.and_then(|c| num(c.get("typeId"))).unwrap_or(1) as u8, verified: false },
+                creator: Creator {
+                    id: c.and_then(|c| num(c.get("targetId"))).unwrap_or(0),
+                    name: String::new(),
+                    kind: c.and_then(|c| num(c.get("typeId"))).unwrap_or(1) as u8,
+                    verified: false,
+                },
                 created: s(e, "created"),
                 updated: s(e, "updated"),
                 price: Price::Free,
@@ -395,7 +493,11 @@ pub fn parse_thumbnails(v: &Value) -> Vec<(u64, String, Option<String>)> {
         .iter()
         .filter_map(|e| {
             let id = num(e.get("targetId"))?;
-            let url = e.get("imageUrl").and_then(|x| x.as_str()).filter(|u| u.starts_with("https://")).map(str::to_string);
+            let url = e
+                .get("imageUrl")
+                .and_then(|x| x.as_str())
+                .filter(|u| u.starts_with("https://"))
+                .map(str::to_string);
             Some((id, s(e, "state"), url))
         })
         .collect()
@@ -403,12 +505,19 @@ pub fn parse_thumbnails(v: &Value) -> Vec<(u64, String, Option<String>)> {
 
 /// `autocomplete-studio/v2/suggest` → queries in order.
 pub fn parse_autocomplete(v: &Value) -> Vec<String> {
-    arr(v, "Data").iter().filter_map(|e| e.get("Query").and_then(|q| q.as_str()).map(str::to_string)).filter(|q| !q.trim().is_empty()).collect()
+    arr(v, "Data")
+        .iter()
+        .filter_map(|e| e.get("Query").and_then(|q| q.as_str()).map(str::to_string))
+        .filter(|q| !q.trim().is_empty())
+        .collect()
 }
 
 /// `creator-home-api/v1/groups` → (id, name).
 pub fn parse_groups(v: &Value) -> Vec<(u64, String)> {
-    arr(v, "groups").iter().filter_map(|g| Some((num(g.get("id"))?, s(g, "name")))).collect()
+    arr(v, "groups")
+        .iter()
+        .filter_map(|g| Some((num(g.get("id"))?, s(g, "name"))))
+        .collect()
 }
 
 /// One home-configuration category (the category tree).
@@ -454,7 +563,10 @@ fn home_cat(v: &Value, depth: u32) -> HomeCategory {
         name: s(v, "name"),
         display: s(v, "displayName"),
         path: s(v, "categoryPath"),
-        keyword: v.pointer("/queryParams/keyword").and_then(|k| k.as_str()).map(str::to_string),
+        keyword: v
+            .pointer("/queryParams/keyword")
+            .and_then(|k| k.as_str())
+            .map(str::to_string),
         children: children.into_iter().map(|c| c.1).collect(),
     }
 }
@@ -469,10 +581,16 @@ pub fn error_message(status: u16, body: &str) -> String {
         .map(str::to_string)
         .or_else(|| {
             v.get("errors").and_then(|e| e.as_object()).and_then(|o| {
-                o.iter().next().map(|(k, m)| format!("{k}: {}", m.get(0).and_then(|x| x.as_str()).unwrap_or("")))
+                o.iter().next().map(|(k, m)| {
+                    format!("{k}: {}", m.get(0).and_then(|x| x.as_str()).unwrap_or(""))
+                })
             })
         })
-        .or_else(|| v.get("message").and_then(|m| m.as_str()).map(str::to_string))
+        .or_else(|| {
+            v.get("message")
+                .and_then(|m| m.as_str())
+                .map(str::to_string)
+        })
         .filter(|m| !m.trim().is_empty())
         .unwrap_or_else(|| body.chars().filter(|c| !c.is_control()).take(120).collect());
     match status {
@@ -489,11 +607,19 @@ pub fn short_count(n: u64) -> String {
         0..=999 => n.to_string(),
         1000..=999_999 => {
             let k = n as f64 / 1000.0;
-            if k < 10.0 && (k * 10.0).round() % 10.0 != 0.0 { format!("{:.1}K", k) } else { format!("{}K", k.round() as u64) }
+            if k < 10.0 && (k * 10.0).round() % 10.0 != 0.0 {
+                format!("{:.1}K", k)
+            } else {
+                format!("{}K", k.round() as u64)
+            }
         }
         _ => {
             let m = n as f64 / 1_000_000.0;
-            if m < 10.0 && (m * 10.0).round() % 10.0 != 0.0 { format!("{:.1}M", m) } else { format!("{}M", m.round() as u64) }
+            if m < 10.0 && (m * 10.0).round() % 10.0 != 0.0 {
+                format!("{:.1}M", m)
+            } else {
+                format!("{}M", m.round() as u64)
+            }
         }
     }
 }
@@ -501,8 +627,14 @@ pub fn short_count(n: u64) -> String {
 /// "2019-06-03T…" → "Jun 3, 2019".
 pub fn short_date(iso: &str) -> String {
     let p: Vec<&str> = iso.get(..10).unwrap_or("").split('-').collect();
-    const M: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    match (p.first().and_then(|y| y.parse::<u32>().ok()), p.get(1).and_then(|m| m.parse::<usize>().ok()), p.get(2).and_then(|d| d.parse::<u32>().ok())) {
+    const M: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    match (
+        p.first().and_then(|y| y.parse::<u32>().ok()),
+        p.get(1).and_then(|m| m.parse::<usize>().ok()),
+        p.get(2).and_then(|d| d.parse::<u32>().ok()),
+    ) {
         (Some(y), Some(m @ 1..=12), Some(d)) => format!("{} {d}, {y}", M[m - 1]),
         _ => iso.to_string(),
     }
@@ -519,15 +651,28 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> Value {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("checks/toolbox/fixtures").join(name);
-        serde_json::from_str(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))).unwrap()
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("checks/toolbox/fixtures")
+            .join(name);
+        serde_json::from_str(
+            &std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())),
+        )
+        .unwrap()
     }
 
     #[test]
     fn v2_search_tree_matches_studio_order() {
         let p = parse_v2_search(&fixture("v2_search_model_tree.json"));
         let names: Vec<&str> = p.assets.iter().take(4).map(|a| a.name.as_str()).collect();
-        assert_eq!(names, ["[NEW!] Dead Forest Tree Model", "Tree", "Realistic Trees", "Tree House"]);
+        assert_eq!(
+            names,
+            [
+                "[NEW!] Dead Forest Tree Model",
+                "Tree",
+                "Realistic Trees",
+                "Tree House"
+            ]
+        );
         assert_eq!(p.total, Some(1000));
         assert!(p.next.is_some());
         assert!(p.facets.contains(&"pine".to_string()));
@@ -546,7 +691,12 @@ mod tests {
         let au = a.assets[0].audio.as_ref().unwrap();
         assert_eq!(au.artist, "Parry Gripp");
         assert_eq!(au.duration, 95.0);
-        for f in ["v2_search_plugin_building.json", "v2_search_decal_grass.json", "v2_search_meshpart_rock.json", "v2_search_font_round.json"] {
+        for f in [
+            "v2_search_plugin_building.json",
+            "v2_search_decal_grass.json",
+            "v2_search_meshpart_rock.json",
+            "v2_search_font_round.json",
+        ] {
             let p = parse_v2_search(&fixture(f));
             assert!(!p.assets.is_empty(), "{f}");
             assert!(p.assets.iter().all(|a| a.id > 0 && a.type_id > 0), "{f}");
@@ -569,7 +719,9 @@ mod tests {
         let cr = parse_id_list(&fixture("v1_creations_model.json"));
         assert_eq!(cr.assets.len(), cr.ids.len());
         assert_eq!(cr.assets[0].name, "Creation 1");
-        assert!(parse_id_list(&fixture("v1_marketplace_video_empty.json")).ids.is_empty());
+        assert!(parse_id_list(&fixture("v1_marketplace_video_empty.json"))
+            .ids
+            .is_empty());
         let d = parse_details(&fixture("items_details.json"));
         let tree = d.iter().find(|a| a.id == 580221169).unwrap();
         assert_eq!(tree.price, Price::Free);
@@ -582,8 +734,13 @@ mod tests {
     #[test]
     fn small_replies() {
         let t = parse_thumbnails(&fixture("thumbnails_assets.json"));
-        assert!(t.iter().any(|(id, st, u)| *id == 580221169 && st == "Completed" && u.is_some()));
-        assert_eq!(parse_autocomplete(&fixture("autocomplete_tre.json"))[0], "tree");
+        assert!(t
+            .iter()
+            .any(|(id, st, u)| *id == 580221169 && st == "Completed" && u.is_some()));
+        assert_eq!(
+            parse_autocomplete(&fixture("autocomplete_tre.json"))[0],
+            "tree"
+        );
         assert!(!parse_groups(&fixture("creator_home_groups.json")).is_empty());
         let (sections, tree) = parse_home_config(&fixture("home_configuration_model.json"));
         assert!(sections.iter().any(|s| s.0 == "trending"));
@@ -592,10 +749,21 @@ mod tests {
         assert_eq!(d3.display, "3D Assets");
         assert_eq!(d3.children[0].display, "Characters");
         assert_eq!(d3.children[0].path, "3d__characters");
-        assert_eq!(parse_id_list(&fixture("home_section_trending.json")).ids.len(), 10);
+        assert_eq!(
+            parse_id_list(&fixture("home_section_trending.json"))
+                .ids
+                .len(),
+            10
+        );
         let d = parse_develop(&fixture("develop_assets_animation.json"));
-        assert_eq!((d[0].name.as_str(), d[0].type_id, d[0].creator.kind), ("WalkLeftAnim", 24, 2));
-        assert_eq!(error_message(500, &fixture("error_empty_message.json").to_string()), "HTTP 500: {\"errors\":[{\"code\":0,\"message\":\"\"}]}");
+        assert_eq!(
+            (d[0].name.as_str(), d[0].type_id, d[0].creator.kind),
+            ("WalkLeftAnim", 24, 2)
+        );
+        assert_eq!(
+            error_message(500, &fixture("error_empty_message.json").to_string()),
+            "HTTP 500: {\"errors\":[{\"code\":0,\"message\":\"\"}]}"
+        );
     }
 
     #[test]
@@ -622,7 +790,8 @@ mod tests {
         }
         let v: Value = serde_json::from_str("{\"data\":[{\"id\":\"12\"}]}").unwrap();
         assert_eq!(parse_id_list(&v).ids, vec![12]);
-        let v: Value = serde_json::from_str("{\"data\":[{\"asset\":{\"id\":9},\"creator\":5}]}").unwrap();
+        let v: Value =
+            serde_json::from_str("{\"data\":[{\"asset\":{\"id\":9},\"creator\":5}]}").unwrap();
         assert_eq!(parse_details(&v)[0].id, 9);
     }
 
@@ -636,13 +805,20 @@ mod tests {
         assert_eq!(short_date("2019-06-03T12:00:00Z"), "Jun 3, 2019");
         assert_eq!(short_date("junk"), "junk");
         assert_eq!(duration_label(95.0), "1:35");
-        let p: Value = serde_json::from_str("{\"currencyCode\":\"USD\",\"quantity\":{\"significand\":999,\"exponent\":-2}}").unwrap();
+        let p: Value = serde_json::from_str(
+            "{\"currencyCode\":\"USD\",\"quantity\":{\"significand\":999,\"exponent\":-2}}",
+        )
+        .unwrap();
         assert_eq!(price_of(Some(&p)), Price::Cents(999));
         assert_eq!(Price::Cents(999).label(true), "$9.99");
-        let p: Value = serde_json::from_str("{\"quantity\":{\"significand\":5,\"exponent\":0}}").unwrap();
+        let p: Value =
+            serde_json::from_str("{\"quantity\":{\"significand\":5,\"exponent\":0}}").unwrap();
         assert_eq!(price_of(Some(&p)), Price::Cents(500));
         let priced = parse_v2_search(&fixture("v2_search_model_priced.json"));
         assert_eq!(priced.assets[0].price, Price::Cents(299));
-        assert!(priced.assets.iter().all(|a| matches!(a.price, Price::Cents(_))));
+        assert!(priced
+            .assets
+            .iter()
+            .all(|a| matches!(a.price, Price::Cents(_))));
     }
 }

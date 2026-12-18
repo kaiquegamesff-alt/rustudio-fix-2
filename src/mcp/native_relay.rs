@@ -404,7 +404,11 @@ fn wait_backoff(rx: &Receiver<OutMsg>, attempt: u32) -> bool {
 
 /// Processes one JSON text frame from the MCP relay. Returns an optional
 /// immediate JSON response frame to send back over the WebSocket.
-fn handle_relay_frame(text: &str, shared: &Arc<Mutex<SharedState>>, attempt: &mut u32) -> Option<String> {
+fn handle_relay_frame(
+    text: &str,
+    shared: &Arc<Mutex<SharedState>>,
+    attempt: &mut u32,
+) -> Option<String> {
     let msg: J = serde_json::from_str(text).ok()?;
     let kind = msg.get("type").and_then(|t| t.as_str()).unwrap_or("");
     match kind {
@@ -432,7 +436,10 @@ fn handle_relay_frame(text: &str, shared: &Arc<Mutex<SharedState>>, attempt: &mu
                     .iter()
                     .filter_map(|c| {
                         let name = c.get("name")?.as_str()?.to_string();
-                        Some(ClientInfo { name, last_seen: now })
+                        Some(ClientInfo {
+                            name,
+                            last_seen: now,
+                        })
                     })
                     .collect();
             }
@@ -451,13 +458,21 @@ fn handle_relay_frame(text: &str, shared: &Arc<Mutex<SharedState>>, attempt: &mu
             None
         }
         "auth_request" => {
-            let auth_id = msg.get("auth_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let auth_id = msg
+                .get("auth_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let client_name = msg
                 .get("client_name")
                 .and_then(|v| v.as_str())
                 .unwrap_or("AI Client")
                 .to_string();
-            let client_id = msg.get("client_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let client_id = msg
+                .get("client_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             if !auth_id.is_empty() {
                 let mut st = shared.lock().unwrap();
                 log::info!(
@@ -476,8 +491,16 @@ fn handle_relay_frame(text: &str, shared: &Arc<Mutex<SharedState>>, attempt: &mu
             None
         }
         "request" => {
-            let req_id = msg.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let client = msg.get("client").and_then(|v| v.as_str()).unwrap_or("client").to_string();
+            let req_id = msg
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let client = msg
+                .get("client")
+                .and_then(|v| v.as_str())
+                .unwrap_or("client")
+                .to_string();
             let rpc = msg.get("message").cloned().unwrap_or(J::Null);
             let method = rpc.get("method").and_then(|m| m.as_str()).unwrap_or("");
             if method == "tools/call" {
@@ -489,7 +512,9 @@ fn handle_relay_frame(text: &str, shared: &Arc<Mutex<SharedState>>, attempt: &mu
                         "id": rpc_id,
                         "error": { "code": -32602, "message": "tools/call needs a name" }
                     });
-                    return Some(json!({ "type": "response", "id": req_id, "response": resp }).to_string());
+                    return Some(
+                        json!({ "type": "response", "id": req_id, "response": resp }).to_string(),
+                    );
                 };
                 if super::tools::find(name).is_none() {
                     let resp = json!({
@@ -497,9 +522,14 @@ fn handle_relay_frame(text: &str, shared: &Arc<Mutex<SharedState>>, attempt: &mu
                         "id": rpc_id,
                         "error": { "code": -32602, "message": format!("Unknown tool: {name}") }
                     });
-                    return Some(json!({ "type": "response", "id": req_id, "response": resp }).to_string());
+                    return Some(
+                        json!({ "type": "response", "id": req_id, "response": resp }).to_string(),
+                    );
                 }
-                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
                 let mut st = shared.lock().unwrap();
                 log::info!(
                     target: "rustudio::mcp",
@@ -641,11 +671,18 @@ impl WebTransport {
     }
 
     /// Updates token / require_token / place info and syncs to the relay.
-    pub fn sync_settings(&mut self, token: &str, require_token: bool, info: &J, ctx: &egui::Context) {
+    pub fn sync_settings(
+        &mut self,
+        token: &str,
+        require_token: bool,
+        info: &J,
+        ctx: &egui::Context,
+    ) {
         let changed = {
             let mut st = self.shared.lock().unwrap();
             st.ctx = Some(ctx.clone());
-            let changed = st.token != token || st.require_token != require_token || st.info != *info;
+            let changed =
+                st.token != token || st.require_token != require_token || st.info != *info;
             st.token = token.to_string();
             st.require_token = require_token;
             st.info = info.clone();
@@ -679,11 +716,21 @@ impl WebTransport {
     }
 
     pub fn drain_jobs(&mut self) -> Vec<Job> {
-        self.shared.lock().unwrap().incoming_jobs.drain(..).collect()
+        self.shared
+            .lock()
+            .unwrap()
+            .incoming_jobs
+            .drain(..)
+            .collect()
     }
 
     pub fn drain_auth_requests(&mut self) -> Vec<PendingAuth> {
-        self.shared.lock().unwrap().auth_requests.drain(..).collect()
+        self.shared
+            .lock()
+            .unwrap()
+            .auth_requests
+            .drain(..)
+            .collect()
     }
 
     pub fn send_tool_result(&self, req_id: &str, rpc_id: &J, r: &ToolResult) {
@@ -983,7 +1030,9 @@ mod tests {
             // Connection 1: accepts register, then silently black-holes the resume ping
             // (simulating a half-open mobile TCP socket after NAT/Doze timeout).
             let (sock1, _) = listener.accept().unwrap();
-            sock1.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            sock1
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
             let mut ws1 = tungstenite::accept(sock1).unwrap();
             let Message::Text(_) = ws1.read().unwrap() else {
                 panic!("expected register 1");
@@ -1007,7 +1056,9 @@ mod tests {
 
             // Connection 2: client must detect the zombie socket and reconnect.
             let (sock2, _) = listener.accept().unwrap();
-            sock2.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            sock2
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
             let mut ws2 = tungstenite::accept(sock2).unwrap();
             let Message::Text(_) = ws2.read().unwrap() else {
                 panic!("expected register 2");

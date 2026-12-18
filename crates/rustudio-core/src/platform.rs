@@ -7,7 +7,12 @@ use std::path::Path;
 pub fn resident_bytes() -> Option<u64> {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
-        let pages: u64 = std::fs::read_to_string("/proc/self/statm").ok()?.split_whitespace().nth(1)?.parse().ok()?;
+        let pages: u64 = std::fs::read_to_string("/proc/self/statm")
+            .ok()?
+            .split_whitespace()
+            .nth(1)?
+            .parse()
+            .ok()?;
         // SAFETY: sysconf has no preconditions.
         let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
         Some(pages * u64::try_from(page).ok()?)
@@ -17,11 +22,17 @@ pub fn resident_bytes() -> Option<u64> {
         // SAFETY: task_info on our own task, into a buffer of the size given.
         unsafe {
             let mut info: libc::mach_task_basic_info = std::mem::zeroed();
-            let mut count = (std::mem::size_of::<libc::mach_task_basic_info>() / std::mem::size_of::<libc::natural_t>())
+            let mut count = (std::mem::size_of::<libc::mach_task_basic_info>()
+                / std::mem::size_of::<libc::natural_t>())
                 as libc::mach_msg_type_number_t;
             #[allow(deprecated)]
             let task = libc::mach_task_self();
-            let r = libc::task_info(task, libc::MACH_TASK_BASIC_INFO, (&raw mut info).cast(), &mut count);
+            let r = libc::task_info(
+                task,
+                libc::MACH_TASK_BASIC_INFO,
+                (&raw mut info).cast(),
+                &mut count,
+            );
             (r == libc::KERN_SUCCESS).then_some(info.resident_size)
         }
     }
@@ -58,7 +69,13 @@ pub fn resident_bytes() -> Option<u64> {
                 .then_some(pmc.working_set_size as u64)
         }
     }
-    #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", windows)))]
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "ios",
+        windows
+    )))]
     {
         None
     }
@@ -94,7 +111,11 @@ pub fn low_memory() -> bool {
             .ok()
             .and_then(|info| {
                 info.lines().find_map(|line| {
-                    line.strip_prefix("MemAvailable:")?.split_whitespace().next()?.parse::<u64>().ok()
+                    line.strip_prefix("MemAvailable:")?
+                        .split_whitespace()
+                        .next()?
+                        .parse::<u64>()
+                        .ok()
                 })
             })
             .is_some_and(|available| available < 256 * 1024)
@@ -112,7 +133,11 @@ pub fn low_memory() -> bool {
             .ok()
             .and_then(|info| {
                 info.lines().find_map(|line| {
-                    line.strip_prefix("MemAvailable:")?.split_whitespace().next()?.parse::<u64>().ok()
+                    line.strip_prefix("MemAvailable:")?
+                        .split_whitespace()
+                        .next()?
+                        .parse::<u64>()
+                        .ok()
                 })
             })
             .is_some_and(|available| available < 256 * 1024)
@@ -255,7 +280,10 @@ fn percent_encode_path(path: &str) -> String {
 /// Formats a filesystem path as an iOS Files app (`shareddocuments://`) URL.
 pub fn ios_shared_documents_url(path: &Path) -> String {
     let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    format!("shareddocuments://{}", percent_encode_path(&abs.to_string_lossy()))
+    format!(
+        "shareddocuments://{}",
+        percent_encode_path(&abs.to_string_lossy())
+    )
 }
 
 /// Returns whether OS process `pid` appears to be running right now.
@@ -307,8 +335,10 @@ pub fn process_alive(pid: u32) -> bool {
             return true;
         }
         use windows_sys::Win32::{
-            Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError},
-            System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+            Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED},
+            System::Threading::{
+                GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+            },
         };
         const STILL_ACTIVE: u32 = 259;
         // SAFETY: OpenProcess/GetExitCodeProcess/CloseHandle are standard Win32 calls.
@@ -363,7 +393,10 @@ pub fn open_path(path: &Path) -> std::io::Result<()> {
         } else {
             "xdg-open"
         };
-        std::process::Command::new(opener).arg(path).spawn().map(|_| ())
+        std::process::Command::new(opener)
+            .arg(path)
+            .spawn()
+            .map(|_| ())
     }
 }
 
@@ -396,11 +429,23 @@ pub fn open_url(url: &str) -> std::io::Result<()> {
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open").arg(url).spawn().map(|_| ())
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32", target_os = "windows", target_os = "macos")))]
+    #[cfg(not(any(
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32",
+        target_os = "windows",
+        target_os = "macos"
+    )))]
     {
-        std::process::Command::new("xdg-open").arg(url).spawn().map(|_| ())
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
     }
 }
 
@@ -453,8 +498,8 @@ pub fn native_trash(path: &Path) -> Option<Result<(), String>> {
 fn recycle(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::{
-        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE,
-        SHFILEOPSTRUCTW,
+        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING,
+        FO_DELETE, SHFILEOPSTRUCTW,
     };
     let abs = std::path::absolute(path).map_err(|e| e.to_string())?;
     // pFrom is a list of paths, each ended by a NUL, the list by another.
@@ -494,7 +539,10 @@ fn trash_item(path: &Path) -> Result<Option<std::path::PathBuf>, String> {
 pub fn fallback_font_files() -> &'static [&'static str] {
     #[cfg(target_os = "macos")]
     {
-        &["/System/Library/Fonts/Apple Symbols.ttf", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf"]
+        &[
+            "/System/Library/Fonts/Apple Symbols.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+        ]
     }
     #[cfg(target_os = "ios")]
     {
@@ -536,7 +584,12 @@ pub fn fallback_font_files() -> &'static [&'static str] {
             })
             .as_slice()
     }
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        target_os = "windows"
+    )))]
     {
         &[
             "/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
@@ -561,7 +614,10 @@ pub fn cjk_fallback_font_file() -> Option<std::path::PathBuf> {
             "/System/Library/Fonts/Hiragino Sans W3.ttc",
             "/System/Library/Fonts/AppleSDGothicNeo.ttc",
         ];
-        CANDIDATES.iter().map(std::path::PathBuf::from).find(|p| p.is_file())
+        CANDIDATES
+            .iter()
+            .map(std::path::PathBuf::from)
+            .find(|p| p.is_file())
     }
     #[cfg(target_os = "ios")]
     {
@@ -569,7 +625,10 @@ pub fn cjk_fallback_font_file() -> Option<std::path::PathBuf> {
             "/System/Library/Fonts/Core/PingFang.ttc",
             "/System/Library/Fonts/LanguageSupport/PingFang.ttc",
         ];
-        CANDIDATES.iter().map(std::path::PathBuf::from).find(|p| p.is_file())
+        CANDIDATES
+            .iter()
+            .map(std::path::PathBuf::from)
+            .find(|p| p.is_file())
     }
     #[cfg(target_os = "android")]
     {
@@ -577,7 +636,10 @@ pub fn cjk_fallback_font_file() -> Option<std::path::PathBuf> {
             "/system/fonts/NotoSansCJK-Regular.ttc",
             "/system/fonts/DroidSansFallback.ttf",
         ];
-        CANDIDATES.iter().map(std::path::PathBuf::from).find(|p| p.is_file())
+        CANDIDATES
+            .iter()
+            .map(std::path::PathBuf::from)
+            .find(|p| p.is_file())
     }
     #[cfg(target_os = "windows")]
     {
@@ -614,7 +676,11 @@ pub fn cjk_fallback_font_file() -> Option<std::path::PathBuf> {
             "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
             "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
         ];
-        if let Some(p) = CANDIDATES.iter().map(std::path::PathBuf::from).find(|p| p.is_file()) {
+        if let Some(p) = CANDIDATES
+            .iter()
+            .map(std::path::PathBuf::from)
+            .find(|p| p.is_file())
+        {
             return Some(p);
         }
         // Fallback to fontconfig (`fc-match`) for distros with custom font paths.
@@ -648,7 +714,12 @@ pub fn cjk_fallback_font_file() -> Option<std::path::PathBuf> {
 pub fn shared_library_names(stem: &str, versions: &[&str]) -> Vec<std::ffi::CString> {
     let mut v: Vec<String> = Vec::new();
     if cfg!(target_os = "macos") {
-        for dir in ["", "/opt/homebrew/lib/", "/usr/local/lib/", "/opt/local/lib/"] {
+        for dir in [
+            "",
+            "/opt/homebrew/lib/",
+            "/usr/local/lib/",
+            "/opt/local/lib/",
+        ] {
             for ver in versions {
                 v.push(format!("{dir}lib{stem}.{ver}.dylib"));
             }
@@ -660,7 +731,9 @@ pub fn shared_library_names(stem: &str, versions: &[&str]) -> Vec<std::ffi::CStr
         }
         v.push(format!("lib{stem}.so"));
     }
-    v.into_iter().filter_map(|s| std::ffi::CString::new(s).ok()).collect()
+    v.into_iter()
+        .filter_map(|s| std::ffi::CString::new(s).ok())
+        .collect()
 }
 
 #[cfg(test)]
@@ -681,9 +754,15 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn library_names() {
-        let n: Vec<String> = shared_library_names("vpx", &["9"]).iter().map(|c| c.to_string_lossy().into_owned()).collect();
+        let n: Vec<String> = shared_library_names("vpx", &["9"])
+            .iter()
+            .map(|c| c.to_string_lossy().into_owned())
+            .collect();
         if cfg!(target_os = "macos") {
-            assert!(n.contains(&"/opt/homebrew/lib/libvpx.dylib".to_string()), "{n:?}");
+            assert!(
+                n.contains(&"/opt/homebrew/lib/libvpx.dylib".to_string()),
+                "{n:?}"
+            );
         } else {
             assert_eq!(n, ["libvpx.so.9", "libvpx.so"]);
         }
@@ -692,7 +771,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn trash_goes_to_recycle_bin() {
-        let dir = std::env::temp_dir().join(format!("rustudio-recycle-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("rustudio-recycle-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("folder")).unwrap();
         let f = dir.join("gone.txt");
         std::fs::write(&f, "x").unwrap();
@@ -733,7 +813,10 @@ mod tests {
     #[test]
     fn shared_documents_url_percent_encodes_spaces() {
         let u = ios_shared_documents_url(Path::new("/var/mobile/Application Support/My Place"));
-        assert_eq!(u, "shareddocuments:///var/mobile/Application%20Support/My%20Place");
+        assert_eq!(
+            u,
+            "shareddocuments:///var/mobile/Application%20Support/My%20Place"
+        );
     }
 
     #[test]

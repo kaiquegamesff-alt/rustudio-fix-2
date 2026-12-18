@@ -51,8 +51,11 @@ fn id_arg(a: &Table, i: usize) -> mlua::Result<u64> {
 }
 
 fn session_cookie() -> Option<String> {
-    rustudio_core::assets::session_client()
-        .and_then(|c| c.lock().ok().and_then(|g| g.as_ref().map(|cl| cl.session.downloader().cookie_value())))
+    rustudio_core::assets::session_client().and_then(|c| {
+        c.lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|cl| cl.session.downloader().cookie_value()))
+    })
 }
 
 fn status_err(code: u16) -> String {
@@ -345,7 +348,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         lua.create_function(|lua, token: u64| -> mlua::Result<(bool, Value, Value)> {
             let mut jobs = lua.app_data_mut::<Jobs>().unwrap();
             let Some(rx) = jobs.pending.get(&token) else {
-                return Ok((true, Value::Nil, Value::String(lua.create_string("request missing")?)));
+                return Ok((
+                    true,
+                    Value::Nil,
+                    Value::String(lua.create_string("request missing")?),
+                ));
             };
             match rx.try_recv() {
                 Ok(Ok(body)) => {
@@ -359,7 +366,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Err(TryRecvError::Empty) => Ok((false, Value::Nil, Value::Nil)),
                 Err(TryRecvError::Disconnected) => {
                     jobs.pending.remove(&token);
-                    Ok((true, Value::Nil, Value::String(lua.create_string("request cancelled")?)))
+                    Ok((
+                        true,
+                        Value::Nil,
+                        Value::String(lua.create_string("request cancelled")?),
+                    ))
                 }
             }
         })?,

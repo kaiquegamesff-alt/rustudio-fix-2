@@ -3,9 +3,7 @@
 //! `Components/Playback`, `Thunks/Playback/*`, and
 //! `Util/StringUtils`).
 
-use crate::anim_editor::constants::{
-    MAX_PLAYBACK_SPEED, MIN_PLAYBACK_SPEED, TICK_FREQUENCY,
-};
+use crate::anim_editor::constants::{MAX_PLAYBACK_SPEED, MIN_PLAYBACK_SPEED, TICK_FREQUENCY};
 use crate::anim_editor::model::{clamp_tick, nearest_tick, tick_to_seconds, Tick};
 use crate::anim_editor::state::{EditorState, PlayState, TimelineUnit};
 
@@ -68,13 +66,24 @@ pub fn step_playback(state: &mut EditorState, dt: f32) -> bool {
             let old = (previous_raw + 0.5).floor();
             let new = (raw_tick + 0.5).floor();
             if starting && is_reverse && old == end {
-                (end_tick, new.rem_euclid(end) as Tick, (-new.div_euclid(end)).max(0.0) as u32)
+                (
+                    end_tick,
+                    new.rem_euclid(end) as Tick,
+                    (-new.div_euclid(end)).max(0.0) as u32,
+                )
             } else {
-                (old.rem_euclid(end) as Tick, new.rem_euclid(end) as Tick,
-                    (new.div_euclid(end) - old.div_euclid(end)).abs() as u32)
+                (
+                    old.rem_euclid(end) as Tick,
+                    new.rem_euclid(end) as Tick,
+                    (new.div_euclid(end) - old.div_euclid(end)).abs() as u32,
+                )
             }
         } else {
-            (previous_raw.round() as Tick, nearest_tick(raw_tick).clamp(0,end_tick), 0)
+            (
+                previous_raw.round() as Tick,
+                nearest_tick(raw_tick).clamp(0, end_tick),
+                0,
+            )
         };
         p.advance(from, to, end_tick, is_reverse, wraps);
     }

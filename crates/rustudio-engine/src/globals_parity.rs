@@ -185,8 +185,10 @@ pub(crate) unsafe fn inherit_thread_env(parent: *mut ffi::lua_State, fn_idx: c_i
 }
 
 /// coroutine.create's and coroutine.wrap's C functions (`note_coroutine_makers`).
-static CO_MAKERS: [std::sync::atomic::AtomicUsize; 2] =
-    [std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0)];
+static CO_MAKERS: [std::sync::atomic::AtomicUsize; 2] = [
+    std::sync::atomic::AtomicUsize::new(0),
+    std::sync::atomic::AtomicUsize::new(0),
+];
 
 /// Remembers the library's coroutine.create and coroutine.wrap, before
 /// anything wraps them, for [`inherit_if_coroutine`].
@@ -194,11 +196,13 @@ pub fn note_coroutine_makers(lua: &Lua) -> mlua::Result<()> {
     let co: Table = lua.globals().raw_get("coroutine")?;
     for (slot, name) in CO_MAKERS.iter().zip(["create", "wrap"]) {
         let f: Function = co.raw_get(name)?;
-        let ptr = unsafe { lua.exec_raw::<usize>(&f, |l| {
-            let p = ffi::lua_tocfunction(l, -1).map_or(0, |p| p as usize);
-            ffi::lua_pop(l, 1);
-            ffi::lua_pushnumber(l, p as f64);
-        }) }?;
+        let ptr = unsafe {
+            lua.exec_raw::<usize>(&f, |l| {
+                let p = ffi::lua_tocfunction(l, -1).map_or(0, |p| p as usize);
+                ffi::lua_pop(l, 1);
+                ffi::lua_pushnumber(l, p as f64);
+            })
+        }?;
         slot.store(ptr, std::sync::atomic::Ordering::Relaxed);
     }
     Ok(())
@@ -236,7 +240,9 @@ pub(crate) unsafe fn inherit_if_coroutine(parent: *mut ffi::lua_State) {
 /// [`inherit_thread_env`] for `th`, a thread the running thread made from `f`
 /// (task.spawn, task.defer, task.delay, spawn, delay given a function).
 pub fn inherit_env(lua: &Lua, th: &Thread, f: &Function) {
-    let Some(env) = current_thread_env(lua) else { return };
+    let Some(env) = current_thread_env(lua) else {
+        return;
+    };
     if f.environment().is_some_and(|e| e == env) {
         return;
     }
@@ -246,7 +252,9 @@ pub fn inherit_env(lua: &Lua, th: &Thread, f: &Function) {
 /// Records (or clears) the Roblox-visible `getfenv(0)` environment for `th`
 /// in registry `"rs_thread_envs"` (checked by `lbaselib.cpp:threadenv`).
 pub fn set_thread_env(lua: &Lua, th: &Thread, env: Option<&Table>) {
-    let Ok(tbl) = lua.named_registry_value::<Table>("rs_thread_envs") else { return };
+    let Ok(tbl) = lua.named_registry_value::<Table>("rs_thread_envs") else {
+        return;
+    };
     let val = match env {
         Some(t) => Value::Table(t.clone()),
         None => Value::Nil,
@@ -328,7 +336,9 @@ fn named_c(lua: &Lua, name: &str, f: ffi::lua_CFunction) -> mlua::Result<Functio
 
 /// Gives a C function (an mlua callback) its debug name if it has none.
 fn name_function(lua: &Lua, f: &Function, name: &str) {
-    let Ok(cname) = std::ffi::CString::new(name) else { return };
+    let Ok(cname) = std::ffi::CString::new(name) else {
+        return;
+    };
     unsafe {
         let _ = lua.exec_raw::<()>(f.clone(), |l| {
             let mut ar: ffi::lua_Debug = std::mem::zeroed();
@@ -384,7 +394,10 @@ unsafe extern "C-unwind" fn collectgarbage(l: *mut ffi::lua_State) -> c_int {
             ffi::lua_pushnumber(l, ffi::lua_gc(l, ffi::LUA_GCCOUNT, 0) as f64);
             return 1;
         }
-        raise_at_caller(l, c"collectgarbage must be called with 'count'; use gcinfo() instead")
+        raise_at_caller(
+            l,
+            c"collectgarbage must be called with 'count'; use gcinfo() instead",
+        )
     }
 }
 
@@ -399,7 +412,9 @@ unsafe extern "C-unwind" fn loadstring(l: *mut ffi::lua_State) -> c_int {
                 if w.side != crate::runtime::Side::Server {
                     return false;
                 }
-                let Some(d) = w.doc.as_ref() else { return false };
+                let Some(d) = w.doc.as_ref() else {
+                    return false;
+                };
                 let Some(sss) = d.find_child(d.dom.root_ref(), "ServerScriptService") else {
                     return false;
                 };
@@ -426,7 +441,10 @@ unsafe extern "C-unwind" fn loadstring(l: *mut ffi::lua_State) -> c_int {
         let n = ffi::lua_gettop(l);
         if n < 1 {
             ffi::luaL_where(l, 1);
-            ffi::lua_pushstring(l, c"missing argument #1 to 'loadstring' (string expected)".as_ptr());
+            ffi::lua_pushstring(
+                l,
+                c"missing argument #1 to 'loadstring' (string expected)".as_ptr(),
+            );
             ffi::lua_concat(l, 2);
             ffi::lua_error(l);
         }
@@ -456,7 +474,8 @@ unsafe extern "C-unwind" fn loadstring(l: *mut ffi::lua_State) -> c_int {
             let ty2 = ffi::lua_type(l, 2);
             if ty2 != ffi::LUA_TSTRING && ty2 != ffi::LUA_TNUMBER {
                 let got = crate::dtmeta::type_name_at_public(l, 2);
-                let msg = format!("invalid argument #2 to 'loadstring' (string expected, got {got})");
+                let msg =
+                    format!("invalid argument #2 to 'loadstring' (string expected, got {got})");
                 ffi::luaL_where(l, 1);
                 ffi::lua_pushlstring(l, msg.as_ptr() as *const c_char, msg.len());
                 drop(msg);
@@ -488,7 +507,9 @@ unsafe extern "C-unwind" fn loadstring(l: *mut ffi::lua_State) -> c_int {
             let lua_fn = !ar.what.is_null()
                 && CStr::from_ptr(ar.what).to_bytes() != b"C"
                 && !ar.source.is_null()
-                && !CStr::from_ptr(ar.source).to_bytes().starts_with(b"=rustudio.");
+                && !CStr::from_ptr(ar.source)
+                    .to_bytes()
+                    .starts_with(b"=rustudio.");
             if lua_fn {
                 ffi::lua_getfenv(l, -1);
                 if ffi::lua_istable(l, -1) != 0 {
@@ -527,9 +548,10 @@ unsafe extern "C-unwind" fn loadstring(l: *mut ffi::lua_State) -> c_int {
             Err(e) => {
                 ffi::lua_remove(l, env_idx);
                 let raw_msg = match &e {
-                    mlua::Error::SyntaxError { message, .. } => {
-                        message.strip_prefix("syntax error: ").unwrap_or(message).to_string()
-                    }
+                    mlua::Error::SyntaxError { message, .. } => message
+                        .strip_prefix("syntax error: ")
+                        .unwrap_or(message)
+                        .to_string(),
                     other => other.to_string(),
                 };
                 ffi::lua_pushnil(l);
@@ -576,7 +598,9 @@ unsafe fn push_caller_env(l: *mut ffi::lua_State) -> bool {
             let lua_fn = !ar.what.is_null()
                 && CStr::from_ptr(ar.what).to_bytes() != b"C"
                 && !ar.source.is_null()
-                && !CStr::from_ptr(ar.source).to_bytes().starts_with(b"=rustudio.");
+                && !CStr::from_ptr(ar.source)
+                    .to_bytes()
+                    .starts_with(b"=rustudio.");
             if lua_fn {
                 ffi::lua_getfenv(l, -1);
                 if ffi::lua_istable(l, -1) != 0 {
@@ -711,7 +735,10 @@ pub fn install(lua: &Lua, public: &Table) -> mlua::Result<()> {
     // with Studio's messages; dumpcodesize answers the command bar.
     let debug: Table = g.raw_get("debug")?;
     for (name, refusal) in [
-        ("dumpcodesize", "dumpcodesize can only be called from CommandBar"),
+        (
+            "dumpcodesize",
+            "dumpcodesize can only be called from CommandBar",
+        ),
         ("dumpheap", "debug.dumpheap is not enabled."),
         ("dumprefs", "debug.dumprefs is not enabled."),
         ("tracerefs", "debug.tracerefs is not enabled."),
@@ -728,7 +755,10 @@ pub fn install(lua: &Lua, public: &Table) -> mlua::Result<()> {
         }
     }
     let loadmodule = lua.create_function(crate::runtime::load_module_for_debug)?;
-    debug.raw_set("loadmodule", crate::cmeta::wrap_named(lua, "loadmodule", loadmodule)?)?;
+    debug.raw_set(
+        "loadmodule",
+        crate::cmeta::wrap_named(lua, "loadmodule", loadmodule)?,
+    )?;
     // A thread's category before one is set: its script's name, else (code
     // no script runs) the name its outermost chunk was loaded under (REE
     // tools/parity/expected/memory_category.txt "get-start ok =<chunk>",
@@ -738,13 +768,24 @@ pub fn install(lua: &Lua, public: &Table) -> mlua::Result<()> {
         if let Some(owner) = unsafe { crate::runtime::security::script_of_state(lua, st) } {
             return lua
                 .app_data_ref::<crate::runtime::World>()
-                .and_then(|w| w.doc.as_ref().and_then(|d| d.dom.get_by_ref(owner)).map(|i| i.name.clone()))
+                .and_then(|w| {
+                    w.doc
+                        .as_ref()
+                        .and_then(|d| d.dom.get_by_ref(owner))
+                        .map(|i| i.name.clone())
+                })
                 .unwrap_or_default();
         }
         let mut outer = String::new();
         for level in 0.. {
-            let Some(source) = lua.inspect_stack(level, |d| d.source().source.map(|s| s.into_owned())) else { break };
-            if let Some(s) = source.filter(|s| !s.contains("rustudio.") && s != "=[C]" && s != "[C]") {
+            let Some(source) =
+                lua.inspect_stack(level, |d| d.source().source.map(|s| s.into_owned()))
+            else {
+                break;
+            };
+            if let Some(s) =
+                source.filter(|s| !s.contains("rustudio.") && s != "=[C]" && s != "[C]")
+            {
                 outer = s;
             }
         }
@@ -759,7 +800,10 @@ pub fn install(lua: &Lua, public: &Table) -> mlua::Result<()> {
             }
             Some(Value::String(s)) => s.to_string_lossy(),
             Some(Value::Integer(i)) => i.to_string(),
-            Some(n @ Value::Number(_)) => lua.coerce_string(n.clone())?.map(|s| s.to_string_lossy()).unwrap_or_default(),
+            Some(n @ Value::Number(_)) => lua
+                .coerce_string(n.clone())?
+                .map(|s| s.to_string_lossy())
+                .unwrap_or_default(),
             Some(v) => {
                 return Err(mlua::Error::RuntimeError(format!(
                     "invalid argument #1 to 'setmemorycategory' (string expected, got {})",
@@ -771,7 +815,10 @@ pub fn install(lua: &Lua, public: &Table) -> mlua::Result<()> {
         let prev = set_memory_category(k, tag).unwrap_or_else(|| default_cat(lua));
         Ok(prev)
     })?;
-    debug.raw_set("setmemorycategory", crate::cmeta::wrap_named(lua, "setmemorycategory", setmem)?)?;
+    debug.raw_set(
+        "setmemorycategory",
+        crate::cmeta::wrap_named(lua, "setmemorycategory", setmem)?,
+    )?;
     // (reset leaves the name getmemorycategory reads: REE
     // memory_category.txt "get-after-reset ok def")
     debug.raw_set("resetmemorycategory", lua.create_function(|_, ()| Ok(()))?)?;
@@ -783,44 +830,59 @@ pub fn install(lua: &Lua, public: &Table) -> mlua::Result<()> {
         })?,
     )?;
     let utf8: Table = g.raw_get("utf8")?;
-    let graphemes = lua.create_function(|lua, (s, i, j): (mlua::LuaString, Option<i64>, Option<i64>)| {
-        let bytes = s.as_bytes();
-        let len = bytes.len() as i64;
-        let norm = |v: i64| if v < 0 { len + v + 1 } else { v };
-        let start = norm(i.unwrap_or(1));
-        // j = 0 clamps up to the first byte, as in Lua: Studio returns the
-        // first cluster for utf8.graphemes(s, 1, 0).
-        let end = norm(j.unwrap_or(len)).min(len).max(if len > 0 { 1 } else { 0 });
-        let mut spans: Vec<(usize, usize)> = Vec::new();
-        if start >= 0 && end >= 1 && start <= end {
-            // Studio returns whole clusters intersecting the byte range.
-            // Segment before applying it: a bound can cut a code point
-            // or fall inside a cluster without creating a new boundary.
-            let text = String::from_utf8_lossy(&bytes);
-            for (off, c) in text.char_indices() {
-                let a = off + 1;
-                let b = off + c.len_utf8();
-                match spans.last_mut() {
-                    Some(last) if extends(c) || text[..off].ends_with('\u{200D}') => last.1 = b,
-                    _ if a as i64 > end => break,
-                    _ => spans.push((a, b)),
+    let graphemes = lua.create_function(
+        |lua, (s, i, j): (mlua::LuaString, Option<i64>, Option<i64>)| {
+            let bytes = s.as_bytes();
+            let len = bytes.len() as i64;
+            let norm = |v: i64| if v < 0 { len + v + 1 } else { v };
+            let start = norm(i.unwrap_or(1));
+            // j = 0 clamps up to the first byte, as in Lua: Studio returns the
+            // first cluster for utf8.graphemes(s, 1, 0).
+            let end = norm(j.unwrap_or(len))
+                .min(len)
+                .max(if len > 0 { 1 } else { 0 });
+            let mut spans: Vec<(usize, usize)> = Vec::new();
+            if start >= 0 && end >= 1 && start <= end {
+                // Studio returns whole clusters intersecting the byte range.
+                // Segment before applying it: a bound can cut a code point
+                // or fall inside a cluster without creating a new boundary.
+                let text = String::from_utf8_lossy(&bytes);
+                for (off, c) in text.char_indices() {
+                    let a = off + 1;
+                    let b = off + c.len_utf8();
+                    match spans.last_mut() {
+                        Some(last) if extends(c) || text[..off].ends_with('\u{200D}') => last.1 = b,
+                        _ if a as i64 > end => break,
+                        _ => spans.push((a, b)),
+                    }
                 }
             }
-        }
-        let mut it = spans.into_iter().skip_while(move |&(_, b)| (b as i64) < start);
-        lua.create_function_mut(move |_, ()| {
-            Ok(match it.next() {
-                Some((a, b)) => (Some(a as i64), Some(b as i64)),
-                None => (None, None),
+            let mut it = spans
+                .into_iter()
+                .skip_while(move |&(_, b)| (b as i64) < start);
+            lua.create_function_mut(move |_, ()| {
+                Ok(match it.next() {
+                    Some((a, b)) => (Some(a as i64), Some(b as i64)),
+                    None => (None, None),
+                })
             })
-        })
-    })?;
-    utf8.raw_set("graphemes", crate::cmeta::wrap_named(lua, "graphemes", graphemes)?)?;
+        },
+    )?;
+    utf8.raw_set(
+        "graphemes",
+        crate::cmeta::wrap_named(lua, "graphemes", graphemes)?,
+    )?;
     // (No Unicode tables in rustudio: text passes through unchanged.)
     let nfc = lua.create_function(|_, s: mlua::LuaString| Ok(s))?;
     let nfd = lua.create_function(|_, s: mlua::LuaString| Ok(s))?;
-    utf8.raw_set("nfcnormalize", crate::cmeta::wrap_named(lua, "nfcnormalize", nfc)?)?;
-    utf8.raw_set("nfdnormalize", crate::cmeta::wrap_named(lua, "nfdnormalize", nfd)?)?;
+    utf8.raw_set(
+        "nfcnormalize",
+        crate::cmeta::wrap_named(lua, "nfcnormalize", nfc)?,
+    )?;
+    utf8.raw_set(
+        "nfdnormalize",
+        crate::cmeta::wrap_named(lua, "nfdnormalize", nfd)?,
+    )?;
     // task.cancel refuses the running thread.
     let task: Table = g.raw_get("task")?;
     if let Ok(inner) = task.raw_get::<Function>("cancel") {
@@ -863,7 +925,20 @@ pub fn sync(lua: &Lua) -> mlua::Result<()> {
         public.raw_set(k, v)?;
     }
     // Library functions keep their own names (task.spawn → "spawn", os.clock).
-    for lib in ["task", "os", "debug", "coroutine", "string", "math", "table", "utf8", "buffer", "bit32", "vector", "Instance"] {
+    for lib in [
+        "task",
+        "os",
+        "debug",
+        "coroutine",
+        "string",
+        "math",
+        "table",
+        "utf8",
+        "buffer",
+        "bit32",
+        "vector",
+        "Instance",
+    ] {
         if let Ok(t) = g.raw_get::<Table>(lib) {
             for pair in t.pairs::<Value, Value>() {
                 let (k, v) = pair?;
@@ -874,7 +949,10 @@ pub fn sync(lua: &Lua) -> mlua::Result<()> {
         }
     }
     public.raw_set("_VERSION", "Luau")?;
-    public.raw_set("collectgarbage", named_c(lua, "collectgarbage", collectgarbage)?)?;
+    public.raw_set(
+        "collectgarbage",
+        named_c(lua, "collectgarbage", collectgarbage)?,
+    )?;
     public.raw_set("loadstring", named_c(lua, "loadstring", loadstring)?)?;
     public.raw_set("version", named_c(lua, "version", version)?)?;
     public.raw_set("Version", named_c(lua, "Version", version)?)?;
@@ -886,12 +964,21 @@ pub fn sync(lua: &Lua) -> mlua::Result<()> {
         Ok(rustudio_core::sim_clock::seconds().unwrap_or_else(|| since.elapsed().as_secs_f64()))
     })?;
     name_function(lua, &elapsed, "elapsedTime");
-    public.raw_set("ElapsedTime", forwarder(lua, "ElapsedTime", elapsed.clone())?)?;
+    public.raw_set(
+        "ElapsedTime",
+        forwarder(lua, "ElapsedTime", elapsed.clone())?,
+    )?;
     public.raw_set("elapsedTime", elapsed)?;
-    let tick = lua.create_function(|_, ()| Ok(rustudio_core::sim_clock::epoch_secs() + local_offset()))?;
+    let tick =
+        lua.create_function(|_, ()| Ok(rustudio_core::sim_clock::epoch_secs() + local_offset()))?;
     name_function(lua, &tick, "tick");
     public.raw_set("tick", tick)?;
-    for (alias, of) in [("Spawn", "spawn"), ("Delay", "delay"), ("Wait", "wait"), ("Stats", "stats")] {
+    for (alias, of) in [
+        ("Spawn", "spawn"),
+        ("Delay", "delay"),
+        ("Wait", "wait"),
+        ("Stats", "stats"),
+    ] {
         if let Ok(f) = g.raw_get::<Function>(of) {
             public.raw_set(alias, forwarder(lua, alias, f)?)?;
         }
@@ -1024,9 +1111,9 @@ pub fn harness_env(lua: &Lua) -> mlua::Result<Table> {
 
 #[cfg(test)]
 mod tests {
-    use rustudio_core::doc::Document;
     use crate::runtime::{RunMode, Runtime, Side, World};
     use rbx_dom_weak::InstanceBuilder;
+    use rustudio_core::doc::Document;
 
     /// Runs Scripts (server) or LocalScripts (client) for a second of game
     /// time; Output lines without their " — source" suffix.
@@ -1041,17 +1128,28 @@ mod tests {
                 d.find_child(sp, "StarterPlayerScripts").unwrap()
             }
         };
-        let class = if matches!(side, Side::Server) { "Script" } else { "LocalScript" };
+        let class = if matches!(side, Side::Server) {
+            "Script"
+        } else {
+            "LocalScript"
+        };
         let refs: Vec<_> = scripts
             .iter()
             .map(|(name, src)| {
-                d.dom.insert(parent, InstanceBuilder::new(class).with_name(*name).with_property("Source", src.to_string()))
+                d.dom.insert(
+                    parent,
+                    InstanceBuilder::new(class)
+                        .with_name(*name)
+                        .with_property("Source", src.to_string()),
+                )
             })
             .collect();
         for (name, src) in modules {
             d.dom.insert(
                 refs[0],
-                InstanceBuilder::new("ModuleScript").with_name(*name).with_property("Source", src.to_string()),
+                InstanceBuilder::new("ModuleScript")
+                    .with_name(*name)
+                    .with_property("Source", src.to_string()),
             );
         }
         let rt = Runtime::new().unwrap();
@@ -1065,12 +1163,27 @@ mod tests {
         for _ in 0..60 {
             rt.step(1.0 / 60.0);
         }
-        rt.leave().output.iter().map(|(_, t)| t.lines().next().unwrap_or("").split("  —").next().unwrap_or("").to_string()).collect()
+        rt.leave()
+            .output
+            .iter()
+            .map(|(_, t)| {
+                t.lines()
+                    .next()
+                    .unwrap_or("")
+                    .split("  —")
+                    .next()
+                    .unwrap_or("")
+                    .to_string()
+            })
+            .collect()
     }
 
     fn expect(out: &[String], wants: &[&str]) {
         for want in wants {
-            assert!(out.iter().any(|t| t == want), "missing {want:?} in {out:#?}");
+            assert!(
+                out.iter().any(|t| t == want),
+                "missing {want:?} in {out:#?}"
+            );
         }
     }
 
@@ -1148,13 +1261,38 @@ mod tests {
         "#;
         let out = run(Side::Server, &[("T", src)], &[]);
         for name in [
-            "print", "warn", "require", "wait", "spawn", "delay", "Spawn", "Delay", "tick", "time", "elapsedTime",
-            "ElapsedTime", "collectgarbage", "loadstring", "version", "Version", "settings", "stats",
-            "UserSettings", "printidentity",
+            "print",
+            "warn",
+            "require",
+            "wait",
+            "spawn",
+            "delay",
+            "Spawn",
+            "Delay",
+            "tick",
+            "time",
+            "elapsedTime",
+            "ElapsedTime",
+            "collectgarbage",
+            "loadstring",
+            "version",
+            "Version",
+            "settings",
+            "stats",
+            "UserSettings",
+            "printidentity",
         ] {
             expect(&out, &[&format!("meta {name} [C] -1 {name} 0 true")]);
         }
-        for name in ["wait", "spawn", "defer", "delay", "cancel", "synchronize", "desynchronize"] {
+        for name in [
+            "wait",
+            "spawn",
+            "defer",
+            "delay",
+            "cancel",
+            "synchronize",
+            "desynchronize",
+        ] {
             expect(&out, &[&format!("task {name} [C] -1 {name} 0 true")]);
         }
         expect(
@@ -1206,7 +1344,8 @@ mod tests {
         expect(&out, &["count true true", "types number number"]);
         for opt in ["collect", "stop", "step", "isrunning", "setpause", "bad"] {
             assert!(
-                out.iter().any(|t| t.starts_with(&format!("opt {opt} false ")) && t.ends_with(refuse)),
+                out.iter()
+                    .any(|t| t.starts_with(&format!("opt {opt} false ")) && t.ends_with(refuse)),
                 "{opt}: {out:#?}"
             );
         }
@@ -1232,7 +1371,14 @@ mod tests {
             task.wait(0.5)
             print("both", got[1], got[2], _G.slow_loads)
         "#;
-        let out = run(Side::Server, &[("T", src)], &[("Slow", "_G.slow_loads = (_G.slow_loads or 0) + 1 task.wait(0.1) return 'slow'")]);
+        let out = run(
+            Side::Server,
+            &[("T", src)],
+            &[(
+                "Slow",
+                "_G.slow_loads = (_G.slow_loads or 0) + 1 task.wait(0.1) return 'slow'",
+            )],
+        );
         expect(&out, &["both slow slow 1"]);
     }
 
@@ -1516,12 +1662,19 @@ mod tests {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
         let sss = d.find_child(root, "ServerScriptService").unwrap();
-        let actor = d.dom.insert(sss, InstanceBuilder::new("Actor").with_name("A"));
+        let actor = d
+            .dom
+            .insert(sss, InstanceBuilder::new("Actor").with_name("A"));
         let src = r#"
             print("in Actor", pcall(task.desynchronize))
             print("in Actor", pcall(task.synchronize))
         "#;
-        let script = d.dom.insert(actor, InstanceBuilder::new("Script").with_name("T").with_property("Source", src.to_string()));
+        let script = d.dom.insert(
+            actor,
+            InstanceBuilder::new("Script")
+                .with_name("T")
+                .with_property("Source", src.to_string()),
+        );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
@@ -1529,7 +1682,20 @@ mod tests {
         for _ in 0..10 {
             rt.step(1.0 / 60.0);
         }
-        let out: Vec<String> = rt.leave().output.iter().map(|(_, t)| t.lines().next().unwrap_or("").split("  —").next().unwrap_or("").to_string()).collect();
+        let out: Vec<String> = rt
+            .leave()
+            .output
+            .iter()
+            .map(|(_, t)| {
+                t.lines()
+                    .next()
+                    .unwrap_or("")
+                    .split("  —")
+                    .next()
+                    .unwrap_or("")
+                    .to_string()
+            })
+            .collect();
         assert_eq!(out, ["in Actor true", "in Actor true"]);
     }
 
@@ -1573,7 +1739,13 @@ mod tests {
         for side in [Side::Server, Side::Client] {
             assert_eq!(
                 run(side, &[("T", src)], &[]),
-                ["end 1:3", "start 1:3,4:4", "negative 1:3", "empty true true true", "zero 1:3 1:3"]
+                [
+                    "end 1:3",
+                    "start 1:3,4:4",
+                    "negative 1:3",
+                    "empty true true true",
+                    "zero 1:3 1:3"
+                ]
             );
         }
     }
@@ -1587,7 +1759,10 @@ mod tests {
         rt.bind_globals().unwrap();
         let lua = &rt.lua;
         let game = super::new_env(lua, None).unwrap();
-        lua.load("_G.planted = print; shared.planted = print").set_environment(game.clone()).exec().unwrap();
+        lua.load("_G.planted = print; shared.planted = print")
+            .set_environment(game.clone())
+            .exec()
+            .unwrap();
         let core = super::new_privileged_env(lua, None).unwrap();
         let seen: (bool, bool) = lua
             .load("return _G.planted == nil, shared.planted == nil")
@@ -1596,7 +1771,11 @@ mod tests {
             .unwrap();
         assert_eq!(seen, (true, true));
         let other_game = super::new_env(lua, None).unwrap();
-        let same: bool = lua.load("return _G.planted == print").set_environment(other_game).eval().unwrap();
+        let same: bool = lua
+            .load("return _G.planted == print")
+            .set_environment(other_game)
+            .eval()
+            .unwrap();
         assert!(same, "game scripts still share _G with each other");
     }
 
@@ -1612,7 +1791,18 @@ mod tests {
             print("same", rawequal(string.sub, orig), ("abc"):sub(2) == "bc")
         "#;
         let out = run(Side::Server, &[("A", a)], &[]);
-        for lib in ["string", "table", "math", "task", "coroutine", "os", "debug", "utf8", "buffer", "bit32"] {
+        for lib in [
+            "string",
+            "table",
+            "math",
+            "task",
+            "coroutine",
+            "os",
+            "debug",
+            "utf8",
+            "buffer",
+            "bit32",
+        ] {
             let ok = out.iter().any(|l| {
                 l.starts_with(&format!("{lib} false "))
                     && l.contains("attempt to modify a readonly table")

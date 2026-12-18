@@ -45,7 +45,9 @@ pub const FLATTEN_STEPS_PER_FRAME: usize = 3;
 /// The material picker's order (Util.getTerrainMaterialItems /
 /// getMaterials: Enum.Material order of the terrain materials), as
 /// SmoothGrid indices; Air left out.
-pub const PICKER_ORDER: [u8; 23] = [16, 13, 5, 17, 4, 15, 9, 2, 14, 18, 19, 21, 12, 22, 8, 20, 6, 11, 3, 10, 1, 7, 0];
+pub const PICKER_ORDER: [u8; 23] = [
+    16, 13, 5, 17, 4, 15, 9, 2, 14, 18, 19, 21, 12, 22, 8, 20, 6, 11, 3, 10, 1, 7, 0,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrushOp {
@@ -134,7 +136,11 @@ impl Params {
 
     /// The brush's height in studs (a sphere is as tall as it is wide).
     pub fn height_studs(&self) -> f32 {
-        (if self.shape == Shape::Sphere { self.size } else { self.height }) * VR
+        (if self.shape == Shape::Sphere {
+            self.size
+        } else {
+            self.height
+        }) * VR
     }
 }
 
@@ -199,7 +205,9 @@ pub fn dragged_positions(from: Vec3, to: Vec3, radius: f32) -> Vec<Vec3> {
     let dir = delta / dist;
     let dist = dist.min(step * 2.0 + 20.0);
     let n = (dist / step - 0.1).ceil().max(1.0) as usize;
-    (1..=n).map(|i| from + dir * dist * (i as f32 / n as f32)).collect()
+    (1..=n)
+        .map(|i| from + dir * dist * (i as f32 / n as f32))
+        .collect()
 }
 
 /// The brush centre the gizmo shows for a point under the mouse.
@@ -235,7 +243,12 @@ struct Block {
 impl Block {
     fn read(v: &Voxels, lo: [i32; 3], n: [i32; 3]) -> Block {
         let len = (n[0].max(0) * n[1].max(0) * n[2].max(0)) as usize;
-        let mut b = Block { lo, n, mat: vec![0; len], occ: vec![0.0; len] };
+        let mut b = Block {
+            lo,
+            n,
+            mat: vec![0; len],
+            occ: vec![0.0; len],
+        };
         for z in 0..n[2] {
             for y in 0..n[1] {
                 for x in 0..n[0] {
@@ -282,7 +295,11 @@ impl Block {
                     let w = [self.lo[0] + x, self.lo[1] + y, self.lo[2] + z];
                     let (m0, o0) = v.get(w[0], w[1], w[2]);
                     let (m, o) = (self.mat[i], self.occ[i].clamp(0.0, 1.0));
-                    let (m, o) = if m == 0 || o < MIN_OCC { (0, 0.0) } else { (m, o) };
+                    let (m, o) = if m == 0 || o < MIN_OCC {
+                        (0, 0.0)
+                    } else {
+                        (m, o)
+                    };
                     if m != m0 || (o - if m0 == 0 { 0.0 } else { o0 }).abs() > 0.5 / 255.0 {
                         out.push((w, m, o));
                     }
@@ -333,16 +350,28 @@ fn auto_material(b: &Block, x: i32, y: i32, z: i32) -> Option<u8> {
 /// One step of a brush at `hit` (the point under the mouse, snapped if
 /// asked): the voxel box it changed (first, last), or None when it did
 /// nothing (Draw / Paint with the mouse still).
-pub fn step(v: &mut Voxels, p: &Params, hit: Vec3, st: &mut StrokeState) -> Option<([i32; 3], [i32; 3])> {
+pub fn step(
+    v: &mut Voxels,
+    p: &Params,
+    hit: Vec3,
+    st: &mut StrokeState,
+) -> Option<([i32; 3], [i32; 3])> {
     let mut touched: Option<([i32; 3], [i32; 3])> = None;
     let mut note = |lo: [i32; 3], n: [i32; 3]| {
         let hi = [0, 1, 2].map(|k| lo[k] + n[k] - 1);
         touched = Some(match touched {
             None => (lo, hi),
-            Some((a, b)) => ([0, 1, 2].map(|k| a[k].min(lo[k])), [0, 1, 2].map(|k| b[k].max(hi[k]))),
+            Some((a, b)) => (
+                [0, 1, 2].map(|k| a[k].min(lo[k])),
+                [0, 1, 2].map(|k| b[k].max(hi[k])),
+            ),
         });
     };
-    let op = if p.smooth_instead && matches!(p.op, BrushOp::Draw | BrushOp::Sculpt) { BrushOp::Smooth } else { p.op };
+    let op = if p.smooth_instead && matches!(p.op, BrushOp::Draw | BrushOp::Sculpt) {
+        BrushOp::Smooth
+    } else {
+        p.op
+    };
     let mut size = p.size.clamp(SIZE_MIN, SIZE_MAX);
     let mut bh = p.height_studs();
     let mut bs = size * VR;
@@ -383,11 +412,19 @@ pub fn step(v: &mut Voxels, p: &Params, hit: Vec3, st: &mut StrokeState) -> Opti
                                 fill_ball(v, pos, r, mat);
                             } else {
                                 let hh = bh * 0.5;
-                                v.fill((pos - Vec3::new(r, hh, r)).to_array(), (pos + Vec3::new(r, hh, r)).to_array(), mat, |c| {
-                                    let d = Vec3::from(c) - pos;
-                                    let q = glam::Vec2::new(glam::Vec2::new(d.x, d.z).length() - r, d.y.abs() - hh);
-                                    q.max(glam::Vec2::ZERO).length() + q.max_element().min(0.0)
-                                });
+                                v.fill(
+                                    (pos - Vec3::new(r, hh, r)).to_array(),
+                                    (pos + Vec3::new(r, hh, r)).to_array(),
+                                    mat,
+                                    |c| {
+                                        let d = Vec3::from(c) - pos;
+                                        let q = glam::Vec2::new(
+                                            glam::Vec2::new(d.x, d.z).length() - r,
+                                            d.y.abs() - hh,
+                                        );
+                                        q.max(glam::Vec2::ZERO).length() + q.max_element().min(0.0)
+                                    },
+                                );
                             }
                         }
                     }
@@ -397,19 +434,29 @@ pub fn step(v: &mut Voxels, p: &Params, hit: Vec3, st: &mut StrokeState) -> Opti
                 }
                 // Voxel path: Auto Material, or Subtract with Ignore Water.
                 let mut b = Block::read(v, lo, n);
-                let orig = Block { lo, n, mat: b.mat.clone(), occ: b.occ.clone() };
+                let orig = Block {
+                    lo,
+                    n,
+                    mat: b.mat.clone(),
+                    occ: b.occ.clone(),
+                };
                 let rr = b.radius();
                 for z in 0..n[2] {
                     for y in 0..n[1] {
                         for x in 0..n[0] {
                             let i = b.idx(x, y, z);
                             let d = b.offset(x, y, z, pos);
-                            let target = falloff_dist(p.shape, size, d).map_or(1.0, |dist| brush_occupancy(dist, rr));
+                            let target = falloff_dist(p.shape, size, d)
+                                .map_or(1.0, |dist| brush_occupancy(dist, rr));
                             let (occ, m) = (orig.occ[i], orig.mat[i]);
                             if !p.subtract {
                                 if occ < target {
                                     b.occ[i] = target;
-                                    b.mat[i] = if p.auto_material { auto_material(&orig, x, y, z).unwrap_or(m) } else { p.material };
+                                    b.mat[i] = if p.auto_material {
+                                        auto_material(&orig, x, y, z).unwrap_or(m)
+                                    } else {
+                                        p.material
+                                    };
                                 }
                             } else if (!p.ignore_water || m != WATER) && target >= MIN_OCC {
                                 b.occ[i] = 0.0;
@@ -462,18 +509,43 @@ pub fn step(v: &mut Voxels, p: &Params, hit: Vec3, st: &mut StrokeState) -> Opti
 
 /// Terrain:FillBall (the engine's share rule, `Voxels::fill`).
 pub fn fill_ball(v: &mut Voxels, c: Vec3, r: f32, mat: u8) {
-    v.fill((c - Vec3::splat(r)).to_array(), (c + Vec3::splat(r)).to_array(), mat, |q| (Vec3::from(q) - c).length() - r);
+    v.fill(
+        (c - Vec3::splat(r)).to_array(),
+        (c + Vec3::splat(r)).to_array(),
+        mat,
+        |q| (Vec3::from(q) - c).length() - r,
+    );
 }
 
-const N6: [[i32; 3]; 6] = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+const N6: [[i32; 3]; 6] = [
+    [-1, 0, 0],
+    [1, 0, 0],
+    [0, -1, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+];
 
 /// SculptOperation.OnStep for one position: a flood fill along the
 /// surface inside the brush box from the voxel under the brush; Grow
 /// adds the 6 neighbours' mean occupancy, Erode takes away the share of
 /// empty space around the voxel, both × strength curve × edge × cosine.
-fn sculpt(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size: f32, st: &mut StrokeState) {
+fn sculpt(
+    v: &mut Voxels,
+    p: &Params,
+    pos: Vec3,
+    lo: [i32; 3],
+    n: [i32; 3],
+    size: f32,
+    st: &mut StrokeState,
+) {
     let b = Block::read(v, lo, n);
-    let mut w = Block { lo, n, mat: b.mat.clone(), occ: b.occ.clone() };
+    let mut w = Block {
+        lo,
+        n,
+        mat: b.mat.clone(),
+        occ: b.occ.clone(),
+    };
     let rr = b.radius();
     let sphere = p.shape == Shape::Sphere && size > 2.0;
     let circular = (p.shape == Shape::Cylinder && size > 2.0) || sphere;
@@ -587,9 +659,17 @@ fn sculpt(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size
             };
             if !add && occ > 0.0 && !air_like {
                 // erode
-                let bo = if circular { brush_occupancy(dist, rr) } else { 1.0 };
+                let bo = if circular {
+                    brush_occupancy(dist, rr)
+                } else {
+                    1.0
+                };
                 if bo > 0.5 {
-                    let mp = if circular { magnitude_percent(dist, rr) } else { 1.0 };
+                    let mp = if circular {
+                        magnitude_percent(dist, rr)
+                    } else {
+                        1.0
+                    };
                     let (mut empty_n, mut air_amount) = (false, 6.0f32);
                     for d in N6 {
                         let q = [c[0] + d[0], c[1] + d[1], c[2] + d[2]];
@@ -601,7 +681,11 @@ fn sculpt(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size
                             air_amount -= o;
                         }
                     }
-                    let mut new = if occ < 1.0 || empty_n { occ - (air_amount / 6.0) * erode_strength * bo * mp } else { occ };
+                    let mut new = if occ < 1.0 || empty_n {
+                        occ - (air_amount / 6.0) * erode_strength * bo * mp
+                    } else {
+                        occ
+                    };
                     new = new.max(0.0);
                     if new <= MIN_OCC {
                         w.occ[i] = 0.0;
@@ -617,9 +701,17 @@ fn sculpt(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size
                     mat = 0;
                     occ = 0.0;
                 }
-                let bo = if circular { brush_occupancy(dist, rr) } else { 1.0 };
+                let bo = if circular {
+                    brush_occupancy(dist, rr)
+                } else {
+                    1.0
+                };
                 if occ != 1.0 && bo >= 0.5 {
-                    let mp = if circular { magnitude_percent(dist, rr) } else { 1.0 };
+                    let mp = if circular {
+                        magnitude_percent(dist, rr)
+                    } else {
+                        1.0
+                    };
                     let (mut full_n, mut sum, mut count) = (false, 0.0f32, 0);
                     for d in N6 {
                         let q = [c[0] + d[0], c[1] + d[1], c[2] + d[2]];
@@ -636,10 +728,18 @@ fn sculpt(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size
                         }
                     }
                     let avg = if count == 0 { 0.0 } else { sum / count as f32 };
-                    let mut new = if occ > 0.0 || full_n { occ + avg * grow_strength * bo * mp } else { occ };
+                    let mut new = if occ > 0.0 || full_n {
+                        occ + avg * grow_strength * bo * mp
+                    } else {
+                        occ
+                    };
                     new = new.min(1.0);
                     if mat == 0 && new > 0.0 {
-                        let m = if p.auto_material { auto_material(&b, c[0], c[1], c[2]).unwrap_or(0) } else { p.material };
+                        let m = if p.auto_material {
+                            auto_material(&b, c[0], c[1], c[2]).unwrap_or(0)
+                        } else {
+                            p.material
+                        };
                         w.mat[i] = if p.ignore_water && m == WATER { 0 } else { m };
                     }
                     if new != occ {
@@ -690,9 +790,15 @@ fn sculpt(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size
 /// voxels past the surface, averaged over each voxel's 3×3×3 block, back
 /// to occupancy, blended by `strength`. Materials: a voxel that fills
 /// takes its most common solid neighbour's.
-pub fn smooth_region(b_mat: &[u8], b_occ: &[f32], n: [i32; 3], strength: f32) -> (Vec<u8>, Vec<f32>) {
+pub fn smooth_region(
+    b_mat: &[u8],
+    b_occ: &[f32],
+    n: [i32; 3],
+    strength: f32,
+) -> (Vec<u8>, Vec<f32>) {
     let idx = |x: i32, y: i32, z: i32| (x + n[0] * (y + n[1] * z)) as usize;
-    let inside = |x: i32, y: i32, z: i32| x >= 0 && y >= 0 && z >= 0 && x < n[0] && y < n[1] && z < n[2];
+    let inside =
+        |x: i32, y: i32, z: i32| x >= 0 && y >= 0 && z >= 0 && x < n[0] && y < n[1] && z < n[2];
     let len = b_occ.len();
     // Distance: partial voxels know theirs; full / empty ones take the
     // nearest surface (chamfer passes), capped at 3 voxels.
@@ -771,7 +877,11 @@ pub fn smooth_region(b_mat: &[u8], b_occ: &[f32], n: [i32; 3], strength: f32) ->
                         for dx in -1..=1 {
                             let (a, bb, c) = (x + dx, y + dy, z + dz);
                             // Outside the box the field carries on as at the edge.
-                            let (a, bb, c) = (a.clamp(0, n[0] - 1), bb.clamp(0, n[1] - 1), c.clamp(0, n[2] - 1));
+                            let (a, bb, c) = (
+                                a.clamp(0, n[0] - 1),
+                                bb.clamp(0, n[1] - 1),
+                                c.clamp(0, n[2] - 1),
+                            );
                             sum += sdf[idx(a, bb, c)];
                             cnt += 1.0;
                         }
@@ -838,13 +948,23 @@ fn smooth(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size
                 let mut out_m = sm;
                 if new != so {
                     if was_empty && new >= MIN_SMOOTH {
-                        out_m = if m != 0 { m } else { s_mat[j].max(neighbour_solid(&big, x + 1, y + 1, z + 1)) };
+                        out_m = if m != 0 {
+                            m
+                        } else {
+                            s_mat[j].max(neighbour_solid(&big, x + 1, y + 1, z + 1))
+                        };
                     } else if new <= 0.0 {
                         out_m = 0;
                     }
                 }
                 w.occ[i] = new;
-                w.mat[i] = if new <= 0.0 { 0 } else if out_m == 0 { m.max(neighbour_solid(&big, x + 1, y + 1, z + 1)) } else { out_m };
+                w.mat[i] = if new <= 0.0 {
+                    0
+                } else if out_m == 0 {
+                    m.max(neighbour_solid(&big, x + 1, y + 1, z + 1))
+                } else {
+                    out_m
+                };
             }
         }
     }
@@ -869,7 +989,12 @@ fn neighbour_solid(b: &Block, x: i32, y: i32, z: i32) -> u8 {
 /// a budget of max(cos falloff × strength × 0.25 × ln(size) / 8, 1/256).
 fn flatten(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size: f32) {
     let b = Block::read(v, lo, n);
-    let mut w = Block { lo, n, mat: b.mat.clone(), occ: b.occ.clone() };
+    let mut w = Block {
+        lo,
+        n,
+        mat: b.mat.clone(),
+        occ: b.occ.clone(),
+    };
     let rr = b.radius();
     let sphere = p.shape == Shape::Sphere && size > 2.0;
     let circular = (p.shape == Shape::Cylinder && size > 2.0) || sphere;
@@ -886,7 +1011,11 @@ fn flatten(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], siz
         for z in 0..n[2] {
             let d0 = b.offset(x, 0, z, pos);
             let hd = (d0.x * d0.x + d0.z * d0.z).sqrt();
-            let hf = if circular { magnitude_percent(hd, rr) } else { 1.0 };
+            let hf = if circular {
+                magnitude_percent(hd, rr)
+            } else {
+                1.0
+            };
             let budget0 = (hf * p.strength * 0.25 * (size.ln() / 8.0)).max(MIN_OCC);
             let g_at = |y: i32| -> f32 {
                 if !circular {
@@ -992,7 +1121,8 @@ fn paint(v: &mut Voxels, p: &Params, pos: Vec3, lo: [i32; 3], n: [i32; 3], size:
                 let (occ, mat) = (b.occ[i], b.mat[i]);
                 let g = match (p.target, p.shape) {
                     (Some(_), Shape::Cube) => 1.0,
-                    _ => falloff_dist(p.shape, size, b.offset(x, y, z, pos)).map_or(1.0, |d| brush_occupancy(d, rr)),
+                    _ => falloff_dist(p.shape, size, b.offset(x, y, z, pos))
+                        .map_or(1.0, |d| brush_occupancy(d, rr)),
                 };
                 if g <= 0.0 || (p.ignore_water && mat == WATER) {
                     continue;
@@ -1047,11 +1177,23 @@ mod tests {
         assert_eq!(brush_occupancy(13.0, 12.0), 0.0);
         assert!((magnitude_percent(6.0, 12.0) - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
         assert_eq!(magnitude_percent(20.0, 12.0).abs() < 1e-6, true);
-        assert_eq!(convert_for_pivot(Pivot::Bottom, Vec3::ZERO, 24.0), Vec3::new(0.0, 12.0, 0.0));
-        assert_eq!(convert_for_pivot(Pivot::Top, Vec3::ZERO, 24.0), Vec3::new(0.0, -12.0, 0.0));
+        assert_eq!(
+            convert_for_pivot(Pivot::Bottom, Vec3::ZERO, 24.0),
+            Vec3::new(0.0, 12.0, 0.0)
+        );
+        assert_eq!(
+            convert_for_pivot(Pivot::Top, Vec3::ZERO, 24.0),
+            Vec3::new(0.0, -12.0, 0.0)
+        );
         // ClampVoxelBoundaries: floor / ceil to the grid.
-        assert_eq!(clamp_bounds(Vec3::new(1.0, 2.0, 3.0), 12.0, 24.0), ([-3, -3, -3], [7, 7, 7]));
-        assert_eq!(snap_to_voxel(Vec3::new(5.9, -2.1, 2.0)), Vec3::new(4.0, -4.0, 4.0));
+        assert_eq!(
+            clamp_bounds(Vec3::new(1.0, 2.0, 3.0), 12.0, 24.0),
+            ([-3, -3, -3], [7, 7, 7])
+        );
+        assert_eq!(
+            snap_to_voxel(Vec3::new(5.9, -2.1, 2.0)),
+            Vec3::new(4.0, -4.0, 4.0)
+        );
     }
 
     #[test]
@@ -1061,8 +1203,15 @@ mod tests {
         assert_eq!(p.len(), 5);
         assert!((p[4].x - 30.0).abs() < 1e-4);
         let far = dragged_positions(Vec3::ZERO, Vec3::new(100.0, 0.0, 0.0), 12.0);
-        assert!((far.last().unwrap().x - 32.0).abs() < 1e-4, "lags to radius+20: {:?}", far.last());
-        assert_eq!(dragged_positions(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), 12.0).len(), 1);
+        assert!(
+            (far.last().unwrap().x - 32.0).abs() < 1e-4,
+            "lags to radius+20: {:?}",
+            far.last()
+        );
+        assert_eq!(
+            dragged_positions(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), 12.0).len(),
+            1
+        );
     }
 
     /// Draw's Add is Terrain:FillBall(centre, radius − 1): Studio's own
@@ -1090,7 +1239,10 @@ mod tests {
         // A still mouse adds nothing more.
         assert!(step(&mut v, &p, Vec3::new(0.0, 2.0, 0.0), &mut st).is_none());
         // Subtract carves it back out.
-        let sub = Params { subtract: true, ..p };
+        let sub = Params {
+            subtract: true,
+            ..p
+        };
         let mut st = StrokeState::default();
         step(&mut v, &sub, Vec3::new(0.0, 6.0, 0.0), &mut st);
         assert_eq!(v.get(0, 1, 0).0, 0);
@@ -1103,7 +1255,12 @@ mod tests {
     fn draw_click_close_to_studio() {
         let mut v = ground(0);
         let mut st = StrokeState::default();
-        step(&mut v, &Params::new(BrushOp::Draw), Vec3::new(0.0, 2.0, 0.0), &mut st);
+        step(
+            &mut v,
+            &Params::new(BrushOp::Draw),
+            Vec3::new(0.0, 2.0, 0.0),
+            &mut st,
+        );
         let studio: [[f32; 10]; 4] = [
             [0.00, 0.00, 0.77, 1.00, 1.00, 1.00, 1.00, 0.74, 0.00, 0.00],
             [0.00, 0.00, 0.57, 1.00, 1.00, 1.00, 1.00, 0.55, 0.00, 0.00],
@@ -1139,7 +1296,10 @@ mod tests {
         }
         assert_eq!(v.get(-5, 0, 0).0, 0, "outside the brush: untouched");
         // Erode takes it back down.
-        let sub = Params { subtract: true, ..p };
+        let sub = Params {
+            subtract: true,
+            ..p
+        };
         let mut st = StrokeState::default();
         for _ in 0..200 {
             step(&mut v, &sub, Vec3::new(0.0, 4.0, 0.0), &mut st);
@@ -1191,7 +1351,10 @@ mod tests {
         for _ in 0..400 {
             step(&mut v, &p, Vec3::new(2.0, 9.0, 2.0), &mut st);
         }
-        assert!(v.get(0, 0, 0).1 > 0.99 && v.get(0, 1, 0).1 > 0.99, "filled to y=8");
+        assert!(
+            v.get(0, 0, 0).1 > 0.99 && v.get(0, 1, 0).1 > 0.99,
+            "filled to y=8"
+        );
         assert_eq!(v.get(0, 2, 0).0, 0, "not past the plane voxel");
     }
 
@@ -1215,7 +1378,12 @@ mod tests {
 
     #[test]
     fn auto_material_takes_the_last_neighbour() {
-        let b = Block { lo: [0; 3], n: [3, 3, 3], mat: vec![0; 27], occ: vec![0.0; 27] };
+        let b = Block {
+            lo: [0; 3],
+            n: [3, 3, 3],
+            mat: vec![0; 27],
+            occ: vec![0.0; 27],
+        };
         assert_eq!(auto_material(&b, 1, 1, 1), None);
         let mut b = b;
         b.mat[0] = 8; // (0,0,0)
@@ -1224,4 +1392,3 @@ mod tests {
         assert_eq!(auto_material(&b, 1, 1, 1), Some(6));
     }
 }
-

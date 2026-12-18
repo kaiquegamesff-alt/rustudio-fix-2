@@ -223,9 +223,8 @@ pub fn parse_http_outcome(status: u16, body: String) -> Result<CodeAssistHttpOut
                     error_body: None,
                 });
             }
-            let parsed: CodeCompletionResponse = serde_json::from_str(&body).map_err(|e| {
-                Error::new(format!("Code Assist response JSON parse failed: {e}"))
-            })?;
+            let parsed: CodeCompletionResponse = serde_json::from_str(&body)
+                .map_err(|e| Error::new(format!("Code Assist response JSON parse failed: {e}")))?;
             Ok(CodeAssistHttpOutcome {
                 http_status: 200,
                 status: CodeAssistStatus::Ok,
@@ -423,11 +422,15 @@ mod tests {
     fn parses_code_assist_signalr_notification_and_reorders() {
         let args_1 = vec![
             json!("CodeAssistNotification"),
-            json!(r#"{"requestId":"r1","isFinal":false,"SequenceNumber":1,"responseType":"stream_chunk","content":"world"}"#),
+            json!(
+                r#"{"requestId":"r1","isFinal":false,"SequenceNumber":1,"responseType":"stream_chunk","content":"world"}"#
+            ),
         ];
         let args_0 = vec![
             json!("CodeAssistNotification"),
-            json!(r#"{"requestId":"r1","isFinal":false,"SequenceNumber":0,"responseType":"stream_chunk","content":"hello "}"#),
+            json!(
+                r#"{"requestId":"r1","isFinal":false,"SequenceNumber":0,"responseType":"stream_chunk","content":"hello "}"#
+            ),
         ];
         let m1 = parse_code_assist_notification(&args_1).expect("parse 1");
         let m0 = parse_code_assist_notification(&args_0).expect("parse 0");

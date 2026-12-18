@@ -10,41 +10,41 @@
 //! `cargo build -p rustudio-render --example dof_regression` build without
 //! the editor.
 
-pub mod quality;
-pub mod ui_blur;
-pub mod postfx;
-pub mod occlusion;
-pub mod render;
-pub mod render_thread;
-pub mod gpu_timing;
-pub mod gpu_health;
-pub mod gpu_caps;
-pub mod pixel_probe;
-pub mod pipeline_cache;
-pub mod world_gui;
-pub mod sun_shadow;
-pub mod highlight;
-pub mod forcefield;
 pub mod adorn;
-pub mod terrain_stream;
-pub mod water;
+pub mod camera;
 pub mod clouds;
-pub mod skin;
-pub mod skin_gpu;
-pub mod wrap;
+pub mod effects;
+pub mod forcefield;
+pub mod gpu_caps;
+pub mod gpu_health;
+pub mod gpu_timing;
+pub mod grass_temporal;
+pub mod highlight;
 pub mod hsr;
+pub mod light_cells;
 pub mod lightgrid;
 pub mod lightgrid_gpu;
+pub mod lighting;
 pub mod lightocc;
 pub mod lshadow;
-pub mod light_cells;
 pub mod matpack;
-pub mod grass_temporal;
-pub mod effects;
-pub mod lighting;
+pub mod occlusion;
+pub mod pipeline_cache;
+pub mod pixel_probe;
+pub mod postfx;
+pub mod quality;
+pub mod render;
+pub mod render_thread;
 pub mod scene;
-pub mod camera;
+pub mod skin;
+pub mod skin_gpu;
 pub mod snapshot;
+pub mod sun_shadow;
+pub mod terrain_stream;
+pub mod ui_blur;
+pub mod water;
+pub mod world_gui;
+pub mod wrap;
 
 /// Stack size for threads that parse WGSL shaders or emit Metal/SPIR-V/HLSL
 /// via `naga`. iOS gives the main thread 1 MiB and secondary pthreads 512 KiB
@@ -77,7 +77,10 @@ pub(crate) fn with_shader_stack<R: Send>(f: impl FnOnce() -> R + Send) -> R {
     })
 }
 
-#[cfg(all(not(any(target_os = "ios", target_os = "android")), not(target_arch = "wasm32")))]
+#[cfg(all(
+    not(any(target_os = "ios", target_os = "android")),
+    not(target_arch = "wasm32")
+))]
 #[inline(always)]
 pub(crate) fn with_shader_stack<R: Send>(f: impl FnOnce() -> R + Send) -> R {
     f()

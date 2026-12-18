@@ -9,9 +9,9 @@ use rbx_dom_weak::types::{Enum, Ref, Variant};
 use rbx_dom_weak::ustr;
 
 use crate::ltypes::LEnumItem;
-use crate::runtime::*;
 use crate::runtime::ext::cast_string_param;
 use crate::runtime::security;
+use crate::runtime::*;
 
 const GLOBAL_SERVICES: &[(&str, &str)] = &[
     ("GameSettings", "Game Options"),
@@ -43,13 +43,16 @@ const ROOT_CLASSES: &[&str] = &[
 
 /// settings() / UserSettings() themselves.
 fn is_settings_root(d: &rustudio_core::doc::Document, r: Ref) -> bool {
-    d.class_of(r).is_some_and(|c| matches!(c.as_str(), "GlobalSettings" | "UserSettings"))
+    d.class_of(r)
+        .is_some_and(|c| matches!(c.as_str(), "GlobalSettings" | "UserSettings"))
 }
 
 /// One of a settings root's services (GameSettings, UserGameSettings…).
 pub fn is_settings_service(d: &rustudio_core::doc::Document, r: Ref) -> bool {
     d.class_of(r).is_some_and(|c| is_settings_service_class(&c))
-        && d.dom.get_by_ref(r).is_some_and(|i| is_settings_root(d, i.parent()))
+        && d.dom
+            .get_by_ref(r)
+            .is_some_and(|i| is_settings_root(d, i.parent()))
 }
 
 /// A settings root or one of its services: nothing clones, nothing is
@@ -61,31 +64,126 @@ pub fn in_settings_tree(d: &rustudio_core::doc::Document, r: Ref) -> bool {
 }
 
 const REFUSED: &[&str] = &[
-    "AdService", "AnalyticsService", "AnimationFromVideoCreatorService", "AssetDeliveryProxy", "AvatarCreationService",
-    "AvatarEditorService", "BadgeService", "CaptureService", "ChangeHistoryService", "Chat", "CommerceService",
-    "ConfigService", "CreatorStoreService", "DataStoreService", "DraftsService", "DraggerService", "EncodingService",
-    "ExperienceNotificationService", "FeatureRestrictionManager", "FriendService", "GamePassService", "GamepadService",
-    "GenerationService", "GenericChallengeService", "Geometry", "GeometryService", "GroupService", "HapticService",
-    "HeapProfilerService", "HeightmapImporterService", "HttpRbxApiService", "HttpService", "IncrementalPatchBuilder",
-    "InsertService", "InstanceExtensionsService", "Lighting", "LocalizationService", "LogService", "MLService",
-    "MarketplaceService", "MatchmakingService", "MaterialService", "MemStorageService", "MemoryStoreService",
-    "MessagingService", "MicroProfilerService", "ModerationService", "MouseService", "NetworkClient", "OpenCloudService",
-    "PackageService", "PatchBundlerFileWatch", "PathfindingService", "PlacesService", "PlayerDataService",
-    "PlayerViewService", "PluginManagementService", "PointsService", "PolicyService", "ProximityPromptService",
-    "PublishService", "RecommendationService", "ReflectionService", "RemoteCommandService", "ReplicatedFirst",
-    "ReplicatedStorage", "ScriptContext", "ScriptEditorService", "ScriptProfilerService", "SelectionHighlightManager",
-    "SerializationService", "ServerScriptService", "ServerStorage", "ServiceVisibilityService", "SessionCheckService",
-    "SharedTableRegistry", "SlimContentProvider", "SocialService", "SoundService", "StarterPlayer", "StartupMessageService",
-    "StudioService", "StudioTestService", "StylingService", "TeamCreateData", "TeamCreateService", "Teams", "TestService",
-    "TextBoxService", "TextChatService", "TimerService", "UGCValidationService", "UIDragDetectorService",
-    "UniqueIdLookupService", "UserInputService", "UserService", "VRService", "VRStatusService", "VersionControlService",
-    "VideoCaptureService", "VideoScreenCaptureService", "VideoService", "VirtualInputManager", "VirtualUser",
-    "VisibilityCheckDispatcher", "Visit", "VisualizationModeService", "VoiceChatInternal", "VoiceChatService",
+    "AdService",
+    "AnalyticsService",
+    "AnimationFromVideoCreatorService",
+    "AssetDeliveryProxy",
+    "AvatarCreationService",
+    "AvatarEditorService",
+    "BadgeService",
+    "CaptureService",
+    "ChangeHistoryService",
+    "Chat",
+    "CommerceService",
+    "ConfigService",
+    "CreatorStoreService",
+    "DataStoreService",
+    "DraftsService",
+    "DraggerService",
+    "EncodingService",
+    "ExperienceNotificationService",
+    "FeatureRestrictionManager",
+    "FriendService",
+    "GamePassService",
+    "GamepadService",
+    "GenerationService",
+    "GenericChallengeService",
+    "Geometry",
+    "GeometryService",
+    "GroupService",
+    "HapticService",
+    "HeapProfilerService",
+    "HeightmapImporterService",
+    "HttpRbxApiService",
+    "HttpService",
+    "IncrementalPatchBuilder",
+    "InsertService",
+    "InstanceExtensionsService",
+    "Lighting",
+    "LocalizationService",
+    "LogService",
+    "MLService",
+    "MarketplaceService",
+    "MatchmakingService",
+    "MaterialService",
+    "MemStorageService",
+    "MemoryStoreService",
+    "MessagingService",
+    "MicroProfilerService",
+    "ModerationService",
+    "MouseService",
+    "NetworkClient",
+    "OpenCloudService",
+    "PackageService",
+    "PatchBundlerFileWatch",
+    "PathfindingService",
+    "PlacesService",
+    "PlayerDataService",
+    "PlayerViewService",
+    "PluginManagementService",
+    "PointsService",
+    "PolicyService",
+    "ProximityPromptService",
+    "PublishService",
+    "RecommendationService",
+    "ReflectionService",
+    "RemoteCommandService",
+    "ReplicatedFirst",
+    "ReplicatedStorage",
+    "ScriptContext",
+    "ScriptEditorService",
+    "ScriptProfilerService",
+    "SelectionHighlightManager",
+    "SerializationService",
+    "ServerScriptService",
+    "ServerStorage",
+    "ServiceVisibilityService",
+    "SessionCheckService",
+    "SharedTableRegistry",
+    "SlimContentProvider",
+    "SocialService",
+    "SoundService",
+    "StarterPlayer",
+    "StartupMessageService",
+    "StudioService",
+    "StudioTestService",
+    "StylingService",
+    "TeamCreateData",
+    "TeamCreateService",
+    "Teams",
+    "TestService",
+    "TextBoxService",
+    "TextChatService",
+    "TimerService",
+    "UGCValidationService",
+    "UIDragDetectorService",
+    "UniqueIdLookupService",
+    "UserInputService",
+    "UserService",
+    "VRService",
+    "VRStatusService",
+    "VersionControlService",
+    "VideoCaptureService",
+    "VideoScreenCaptureService",
+    "VideoService",
+    "VirtualInputManager",
+    "VirtualUser",
+    "VisibilityCheckDispatcher",
+    "Visit",
+    "VisualizationModeService",
+    "VoiceChatInternal",
+    "VoiceChatService",
 ];
 
 const PLUGIN_REFUSED: &[&str] = &[
-    "DraftsService", "DraggerService", "ScriptEditorService", "SerializationService", "StudioService", "TeamCreateData",
-    "TeamCreateService", "VersionControlService",
+    "DraftsService",
+    "DraggerService",
+    "ScriptEditorService",
+    "SerializationService",
+    "StudioService",
+    "TeamCreateData",
+    "TeamCreateService",
+    "VersionControlService",
 ];
 
 const PHYSICS_ROBLOX_SCRIPT_PROPS: &[&str] = &[
@@ -138,15 +236,35 @@ use SettingVal::{Bool, Enum as SEnum, Num, Str};
 const DEFAULTS: &[(&str, &str, SettingVal)] = &[
     ("RenderSettings", "AutoFRMLevel", Num(1.0)),
     ("RenderSettings", "EagerBulkExecution", Bool(false)),
-    ("RenderSettings", "EditQualityLevel", SEnum("QualityLevel", "Automatic")),
+    (
+        "RenderSettings",
+        "EditQualityLevel",
+        SEnum("QualityLevel", "Automatic"),
+    ),
     ("RenderSettings", "Enable VR Mode", Bool(false)),
     ("RenderSettings", "EnableFRM", Bool(true)),
     ("RenderSettings", "ExportMergeByMaterial", Bool(false)),
-    ("RenderSettings", "FrameRateManager", SEnum("FramerateManagerMode", "Automatic")),
-    ("RenderSettings", "GraphicsMode", SEnum("GraphicsMode", "Automatic")),
+    (
+        "RenderSettings",
+        "FrameRateManager",
+        SEnum("FramerateManagerMode", "Automatic"),
+    ),
+    (
+        "RenderSettings",
+        "GraphicsMode",
+        SEnum("GraphicsMode", "Automatic"),
+    ),
     ("RenderSettings", "MeshCacheSize", Num(33554432.0)),
-    ("RenderSettings", "MeshPartDetailLevel", SEnum("MeshPartDetailLevel", "DistanceBased")),
-    ("RenderSettings", "QualityLevel", SEnum("QualityLevel", "Automatic")),
+    (
+        "RenderSettings",
+        "MeshPartDetailLevel",
+        SEnum("MeshPartDetailLevel", "DistanceBased"),
+    ),
+    (
+        "RenderSettings",
+        "QualityLevel",
+        SEnum("QualityLevel", "Automatic"),
+    ),
     ("RenderSettings", "ReloadAssets", Bool(false)),
     ("RenderSettings", "RenderCSGTrianglesDebug", Bool(false)),
     ("RenderSettings", "ShowBoundingBoxes", Bool(false)),
@@ -159,7 +277,11 @@ const DEFAULTS: &[(&str, &str, SettingVal)] = &[
     ("DebugSettings", "PlayerCount", Num(1.0)),
     ("DebugSettings", "ReportSoundWarnings", Bool(false)),
     ("DebugSettings", "RobloxVersion", Str("0.747.0")),
-    ("DebugSettings", "TickCountPreciseOverride", SEnum("TickCountSampleMethod", "Precise")),
+    (
+        "DebugSettings",
+        "TickCountPreciseOverride",
+        SEnum("TickCountSampleMethod", "Precise"),
+    ),
     ("PhysicsSettings", "AllowSleep", Bool(true)),
     ("PhysicsSettings", "AreAnchorsShown", Bool(false)),
     ("PhysicsSettings", "AreAssembliesShown", Bool(false)),
@@ -174,16 +296,28 @@ const DEFAULTS: &[(&str, &str, SettingVal)] = &[
     ("PhysicsSettings", "AreOwnersShown", Bool(false)),
     ("PhysicsSettings", "ArePartCoordsShown", Bool(false)),
     ("PhysicsSettings", "AreRegionsShown", Bool(false)),
-    ("PhysicsSettings", "AreTerrainReplicationRegionsShown", Bool(false)),
+    (
+        "PhysicsSettings",
+        "AreTerrainReplicationRegionsShown",
+        Bool(false),
+    ),
     ("PhysicsSettings", "AreUnalignedPartsShown", Bool(false)),
     ("PhysicsSettings", "AreWorldCoordsShown", Bool(false)),
     ("PhysicsSettings", "DisableCSGv2", Bool(false)),
     ("PhysicsSettings", "DisableCSGv3ForPlugins", Bool(false)),
     ("PhysicsSettings", "ForceCSGv2", Bool(true)),
-    ("PhysicsSettings", "IsInterpolationThrottleShown", Bool(false)),
+    (
+        "PhysicsSettings",
+        "IsInterpolationThrottleShown",
+        Bool(false),
+    ),
     ("PhysicsSettings", "IsReceiveAgeShown", Bool(false)),
     ("PhysicsSettings", "IsTreeShown", Bool(false)),
-    ("PhysicsSettings", "PhysicsEnvironmentalThrottle", SEnum("EnviromentalPhysicsThrottle", "DefaultAuto")),
+    (
+        "PhysicsSettings",
+        "PhysicsEnvironmentalThrottle",
+        SEnum("EnviromentalPhysicsThrottle", "DefaultAuto"),
+    ),
     ("PhysicsSettings", "ShowDecompositionGeometry", Bool(false)),
     ("PhysicsSettings", "ThrottleAdjustTime", Num(1.0)),
     ("PhysicsSettings", "UseCSGv2", Bool(false)),
@@ -200,7 +334,11 @@ const DEFAULTS: &[(&str, &str, SettingVal)] = &[
     ("NetworkSettings", "ShowActiveAnimationAsset", Bool(false)),
     ("TaskScheduler", "SchedulerDutyCycle", Num(0.0)),
     ("TaskScheduler", "SchedulerRate", Num(0.0)),
-    ("TaskScheduler", "ThreadPoolConfig", SEnum("ThreadPoolConfig", "Auto")),
+    (
+        "TaskScheduler",
+        "ThreadPoolConfig",
+        SEnum("ThreadPoolConfig", "Auto"),
+    ),
 ];
 
 pub fn is_settings_service_class(class: &str) -> bool {
@@ -209,7 +347,10 @@ pub fn is_settings_service_class(class: &str) -> bool {
 
 fn is_plugin_code(lua: &Lua) -> bool {
     let id = security::current(lua);
-    matches!(id, security::COMMAND | security::CORE | security::PLUGIN_IDENT | security::BUILTIN_PLUGIN)
+    matches!(
+        id,
+        security::COMMAND | security::CORE | security::PLUGIN_IDENT | security::BUILTIN_PLUGIN
+    )
 }
 
 fn known_class(name: &str) -> bool {
@@ -229,10 +370,11 @@ fn find_child_of_class(lua: &Lua, root: Ref, class: &str) -> mlua::Result<Option
     let w = world(lua)?;
     let d = w.d();
     Ok(d.dom.get_by_ref(root).and_then(|inst| {
-        inst.children()
-            .iter()
-            .copied()
-            .find(|c| d.dom.get_by_ref(*c).is_some_and(|ci| ci.class.as_str() == class))
+        inst.children().iter().copied().find(|c| {
+            d.dom
+                .get_by_ref(*c)
+                .is_some_and(|ci| ci.class.as_str() == class)
+        })
     }))
 }
 
@@ -245,7 +387,13 @@ fn service_name_arg(lua: &Lua, args: &MultiValue) -> mlua::Result<String> {
 }
 
 /// `GlobalSettings` and `UserSettings` `GetService` / `FindService`.
-pub fn root_service_call(lua: &Lua, method: &str, root: Ref, root_class: &str, args: &MultiValue) -> mlua::Result<MultiValue> {
+pub fn root_service_call(
+    lua: &Lua,
+    method: &str,
+    root: Ref,
+    root_class: &str,
+    args: &MultiValue,
+) -> mlua::Result<MultiValue> {
     let name = service_name_arg(lua, args)?;
     if !known_class(&name) {
         return Err(rt_err(format!("'{name}' is not a valid Service name")));
@@ -258,7 +406,10 @@ pub fn root_service_call(lua: &Lua, method: &str, root: Ref, root_class: &str, a
     }
     // Create own settings service if it was missing.
     let own_child = match root_class {
-        "GlobalSettings" => GLOBAL_SERVICES.iter().find(|(c, _)| *c == name).map(|(c, n)| (*c, *n)),
+        "GlobalSettings" => GLOBAL_SERVICES
+            .iter()
+            .find(|(c, _)| *c == name)
+            .map(|(c, n)| (*c, *n)),
         "UserSettings" if name == "UserGameSettings" => Some(("UserGameSettings", "GameSettings")),
         _ => None,
     };
@@ -306,7 +457,12 @@ pub fn root_service_call(lua: &Lua, method: &str, root: Ref, root_class: &str, a
 
 /// Intercepts `DataModel:GetService` / `FindService` for settings services and
 /// settings roots (returns `Some(result)` if handled).
-pub fn data_model_service_intercept(lua: &Lua, method: &str, dm: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn data_model_service_intercept(
+    lua: &Lua,
+    method: &str,
+    dm: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let v = args.get(1)?;
     let name = match v {
         Value::String(s) => s.to_str().ok()?.to_string(),
@@ -352,7 +508,11 @@ fn setting_to_lua(lua: &Lua, v: SettingVal) -> mlua::Result<Value> {
     })
 }
 
-fn variant_to_lua_setting(lua: &Lua, v: &Variant, expected: SettingVal) -> mlua::Result<Option<Value>> {
+fn variant_to_lua_setting(
+    lua: &Lua,
+    v: &Variant,
+    expected: SettingVal,
+) -> mlua::Result<Option<Value>> {
     Ok(match (v, expected) {
         (Variant::Bool(b), _) => Some(Value::Boolean(*b)),
         (Variant::Float64(n), _) => Some(Value::Number(*n)),
@@ -368,18 +528,35 @@ fn variant_to_lua_setting(lua: &Lua, v: &Variant, expected: SettingVal) -> mlua:
 }
 
 pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Option<Value>> {
-    if class == "PhysicsSettings" && PHYSICS_ROBLOX_SCRIPT_PROPS.contains(&key) && !is_roblox_script(lua) {
+    if class == "PhysicsSettings"
+        && PHYSICS_ROBLOX_SCRIPT_PROPS.contains(&key)
+        && !is_roblox_script(lua)
+    {
         return Err(rt_err(format!(
             "The current thread cannot read '{key}' (lacking capability RobloxScript)"
         )));
     }
     if class == "NetworkSettings" && key == "OpenCertManagerDialog" {
-        let name = world(lua)?.d().dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default();
-        return Err(rt_err(format!("{key} is not a valid member of {class} \"{name}\"")));
+        let name = world(lua)?
+            .d()
+            .dom
+            .get_by_ref(r)
+            .map(|i| i.name.clone())
+            .unwrap_or_default();
+        return Err(rt_err(format!(
+            "{key} is not a valid member of {class} \"{name}\""
+        )));
     }
     if class == "LuaSettings" && matches!(key, "GcPause" | "DefaultWaitTime") {
-        let name = world(lua)?.d().dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default();
-        return Err(rt_err(format!("{key} is not a valid member of {class} \"{name}\"")));
+        let name = world(lua)?
+            .d()
+            .dom
+            .get_by_ref(r)
+            .map(|i| i.name.clone())
+            .unwrap_or_default();
+        return Err(rt_err(format!(
+            "{key} is not a valid member of {class} \"{name}\""
+        )));
     }
     if class == "GameSettings" && key == "VideoCaptureEnabled" {
         return Ok(Some(Value::Boolean(true)));
@@ -399,7 +576,12 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
     Ok(Some(setting_to_lua(lua, def)?))
 }
 
-fn coerce_setting(lua: &Lua, key: &str, val: &Value, expected: SettingVal) -> mlua::Result<Variant> {
+fn coerce_setting(
+    lua: &Lua,
+    key: &str,
+    val: &Value,
+    expected: SettingVal,
+) -> mlua::Result<Variant> {
     match expected {
         Bool(_) => match val {
             Value::Boolean(b) => Ok(Variant::Bool(*b)),
@@ -460,7 +642,11 @@ fn coerce_setting(lua: &Lua, key: &str, val: &Value, expected: SettingVal) -> ml
                 }
             }
             Value::Number(n) => {
-                let u = if n.is_finite() && *n >= 0.0 { Some(*n as u32) } else { None };
+                let u = if n.is_finite() && *n >= 0.0 {
+                    Some(*n as u32)
+                } else {
+                    None
+                };
                 match u.and_then(|v| LEnumItem::from_value(en, v)) {
                     Some(item) => Ok(Variant::Enum(Enum::from_u32(item.value))),
                     None => Err(rt_err(format!(
@@ -486,7 +672,10 @@ pub fn prop_set(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
             .get_by_ref(r)
             .is_some_and(|i| i.parent().is_some());
         if parented {
-            if !matches!(value, Value::String(_) | Value::Number(_) | Value::Integer(_)) {
+            if !matches!(
+                value,
+                Value::String(_) | Value::Number(_) | Value::Integer(_)
+            ) {
                 return Err(rt_err(format!(
                     "Unable to assign property Name. string expected, got {}",
                     crate::cmeta::type_name(value)
@@ -496,18 +685,29 @@ pub fn prop_set(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
         }
         return Ok(false);
     }
-    if class == "PhysicsSettings" && PHYSICS_ROBLOX_SCRIPT_PROPS.contains(&key) && !is_roblox_script(lua) {
+    if class == "PhysicsSettings"
+        && PHYSICS_ROBLOX_SCRIPT_PROPS.contains(&key)
+        && !is_roblox_script(lua)
+    {
         return Err(rt_err(format!(
             "The current thread cannot write '{key}' (lacking capability RobloxScript)"
         )));
     }
-    if class == "NetworkSettings" && matches!(key, "HttpProxyEnabled" | "HttpProxyURL") && !is_roblox_script(lua) {
+    if class == "NetworkSettings"
+        && matches!(key, "HttpProxyEnabled" | "HttpProxyURL")
+        && !is_roblox_script(lua)
+    {
         return Err(rt_err(format!(
             "The current thread cannot write '{key}' (lacking capability RobloxScript)"
         )));
     }
-    if READ_ONLY_PROPS.iter().any(|(c, k)| *c == class && *k == key) {
-        return Err(rt_err(format!("Unable to assign property {key}. Property is read only")));
+    if READ_ONLY_PROPS
+        .iter()
+        .any(|(c, k)| *c == class && *k == key)
+    {
+        return Err(rt_err(format!(
+            "Unable to assign property {key}. Property is read only"
+        )));
     }
     if class == "GameSettings" && key == "VideoCaptureEnabled" {
         let _ = coerce_setting(lua, key, value, Bool(true))?;

@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use egui::{Key, KeyboardShortcut, Modifiers, RichText};
 
 use crate::app::Editor;
-use crate::studio_ui::{shortcut_label, MENUS, M};
+use crate::studio_ui::{shortcut_label, M, MENUS};
 use rustudio_engine::theme;
 
 #[cfg(target_arch = "wasm32")]
@@ -386,7 +386,8 @@ fn build_catalog() -> Vec<BuiltinAction> {
     out.push(BuiltinAction {
         id: "exit_viewport_fullscreen",
         name: "Exit Viewport Fullscreen",
-        description: "Restore the Studio layout (Escape in Edit mode; in Play mode Escape goes to the game)",
+        description:
+            "Restore the Studio layout (Escape in Edit mode; in Play mode Escape goes to the game)",
         default_shortcut: "Escape",
         alt_defaults: &[],
         scope: ShortcutScope::Global,
@@ -430,7 +431,9 @@ fn build_catalog() -> Vec<BuiltinAction> {
                     let description = match *action {
                         "save" => "Save place (cloud when linked, else file)",
                         "insert_object" => "Open Insert Object popup",
-                        "command_palette" => "Open the Command Palette for Studio and addon commands",
+                        "command_palette" => {
+                            "Open the Command Palette for Studio and addon commands"
+                        }
                         _ => menu_description(menu_title, label),
                     };
                     out.push(BuiltinAction {
@@ -515,7 +518,10 @@ pub fn parse_shortcut(s: &str) -> Option<KeyboardShortcut> {
         return None;
     }
     let parts: Vec<&str> = s.split('+').collect();
-    let (key, mods) = (parts.last().copied().unwrap_or(""), &parts[..parts.len() - 1]);
+    let (key, mods) = (
+        parts.last().copied().unwrap_or(""),
+        &parts[..parts.len() - 1],
+    );
     let mut m = Modifiers::NONE;
     for p in mods {
         match p.trim() {
@@ -567,7 +573,9 @@ pub fn file() -> PathBuf {
     if let Some(p) = std::env::var_os("RUSTUDIO_SHORTCUTS") {
         return PathBuf::from(p);
     }
-    rustudio_core::paths::config().join("rustudio").join("shortcuts.json")
+    rustudio_core::paths::config()
+        .join("rustudio")
+        .join("shortcuts.json")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -690,7 +698,8 @@ impl ShortcutBindings {
         }
 
         // Most modifiers first so e.g. Ctrl+Shift+V beats Ctrl+V and Shift+F5 beats F5.
-        let sort_key = |entry: &(KeyboardShortcut, &'static str)| std::cmp::Reverse(modifier_count(entry.0));
+        let sort_key =
+            |entry: &(KeyboardShortcut, &'static str)| std::cmp::Reverse(modifier_count(entry.0));
         global.sort_by_key(sort_key);
         non_global.sort_by_key(sort_key);
         script_editor.sort_by_key(sort_key);
@@ -860,7 +869,10 @@ impl ShortcutBindings {
         let Some(win) = web_sys::window() else {
             return;
         };
-        let Ok(func_val) = js_sys::Reflect::get(&win, &wasm_bindgen::JsValue::from_str("__rswSetCustomShortcuts")) else {
+        let Ok(func_val) = js_sys::Reflect::get(
+            &win,
+            &wasm_bindgen::JsValue::from_str("__rswSetCustomShortcuts"),
+        ) else {
             return;
         };
         let Some(func) = wasm_bindgen::JsCast::dyn_ref::<js_sys::Function>(&func_val) else {
@@ -900,7 +912,10 @@ impl ShortcutBindings {
         let Some(win) = web_sys::window() else {
             return;
         };
-        if let Ok(func_val) = js_sys::Reflect::get(&win, &wasm_bindgen::JsValue::from_str("__rswSetShortcutRecording")) {
+        if let Ok(func_val) = js_sys::Reflect::get(
+            &win,
+            &wasm_bindgen::JsValue::from_str("__rswSetShortcutRecording"),
+        ) {
             if let Some(func) = wasm_bindgen::JsCast::dyn_ref::<js_sys::Function>(&func_val) {
                 let _ = func.call1(&win, &active.into());
             }
@@ -1048,9 +1063,7 @@ impl Editor {
             let preset_default = addon_km
                 .get(a.id)
                 .map(|list| list.first().cloned().unwrap_or_default());
-            let base_sc = preset_default
-                .as_deref()
-                .unwrap_or(a.default_shortcut);
+            let base_sc = preset_default.as_deref().unwrap_or(a.default_shortcut);
             let (shortcut, modified) = match draft_builtin.get(a.id) {
                 Some(custom) => {
                     let def_norm = normalize_shortcut(base_sc).unwrap_or_default();
@@ -1069,8 +1082,11 @@ impl Editor {
             } else {
                 String::new()
             };
-            let conflict_active =
-                modified || a.editor_action || a.global || a.scope == ShortcutScope::ScriptEditor || a.id != "reload_script";
+            let conflict_active = modified
+                || a.editor_action
+                || a.global
+                || a.scope == ShortcutScope::ScriptEditor
+                || a.id != "reload_script";
             rows.push(DialogRow {
                 target: EditTarget::Builtin(a.id),
                 name: a.name.to_string(),
@@ -1150,7 +1166,12 @@ impl Editor {
             }
         }
 
-        rows.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name)));
+        rows.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.name.cmp(&b.name))
+        });
         rows
     }
 
@@ -1176,7 +1197,9 @@ impl Editor {
         let search_id = egui::Id::new("customize_shortcuts_search");
 
         // Capture next key press when a row is actively recording.
-        self.ui.shortcuts.set_web_recording(self.ui.shortcuts.editing.is_some());
+        self.ui
+            .shortcuts
+            .set_web_recording(self.ui.shortcuts.editing.is_some());
         if let Some(target) = self.ui.shortcuts.editing.clone() {
             ctx.memory_mut(|m| m.surrender_focus(search_id));
             let pressed = ctx.input(|i| {
@@ -1208,7 +1231,9 @@ impl Editor {
                     _ => {
                         let text = format_shortcut(mods, key);
                         match &target {
-                            EditTarget::Builtin(id) => apply_override_entry(&mut draft_builtin, id, &text),
+                            EditTarget::Builtin(id) => {
+                                apply_override_entry(&mut draft_builtin, id, &text)
+                            }
                             EditTarget::Addon(cmd_id) => {
                                 let key = addon_override_key(cmd_id);
                                 draft_builtin.insert(key, text);
@@ -1235,11 +1260,21 @@ impl Editor {
             }
             if let Some(norm) = normalize_shortcut(&r.shortcut) {
                 if r.scope == ShortcutScope::Global {
-                    for sc in [ShortcutScope::Global, ShortcutScope::Workspace, ShortcutScope::ScriptEditor] {
-                        by_scope_norm.entry((sc, norm.clone())).or_default().push(r.name.clone());
+                    for sc in [
+                        ShortcutScope::Global,
+                        ShortcutScope::Workspace,
+                        ShortcutScope::ScriptEditor,
+                    ] {
+                        by_scope_norm
+                            .entry((sc, norm.clone()))
+                            .or_default()
+                            .push(r.name.clone());
                     }
                 } else {
-                    by_scope_norm.entry((r.scope, norm)).or_default().push(r.name.clone());
+                    by_scope_norm
+                        .entry((r.scope, norm))
+                        .or_default()
+                        .push(r.name.clone());
                 }
             }
         }
@@ -1279,8 +1314,16 @@ impl Editor {
                         } else {
                             "Modified".to_string()
                         };
-                        ui.selectable_value(&mut self.ui.shortcuts.filter, FilterMode::Modified, mod_label);
-                        ui.selectable_value(&mut self.ui.shortcuts.filter, FilterMode::Bound, "Bound");
+                        ui.selectable_value(
+                            &mut self.ui.shortcuts.filter,
+                            FilterMode::Modified,
+                            mod_label,
+                        );
+                        ui.selectable_value(
+                            &mut self.ui.shortcuts.filter,
+                            FilterMode::Bound,
+                            "Bound",
+                        );
                         ui.selectable_value(&mut self.ui.shortcuts.filter, FilterMode::All, "All");
                     });
                 });
@@ -1298,9 +1341,11 @@ impl Editor {
                 if self.ui.shortcuts.editing.is_some() {
                     ui.add_space(3.0);
                     ui.label(
-                        RichText::new("Press any key combination…  (Backspace to unbind, Esc to cancel)")
-                            .small()
-                            .color(theme::accent()),
+                        RichText::new(
+                            "Press any key combination…  (Backspace to unbind, Esc to cancel)",
+                        )
+                        .small()
+                        .color(theme::accent()),
                     );
                 }
 
@@ -1368,9 +1413,14 @@ impl Editor {
                                             } else {
                                                 RichText::new(&r.name)
                                             };
-                                            let lbl = ui.add(egui::Label::new(name_text).truncate());
+                                            let lbl =
+                                                ui.add(egui::Label::new(name_text).truncate());
                                             if let Some(badge) = r.badge {
-                                                ui.label(RichText::new(badge).small().color(theme::text_dim()));
+                                                ui.label(
+                                                    RichText::new(badge)
+                                                        .small()
+                                                        .color(theme::text_dim()),
+                                                );
                                             }
                                             lbl
                                         },
@@ -1392,11 +1442,14 @@ impl Editor {
                                     }
 
                                     // Column 2: Shortcut button + clear/reset controls
-                                    let editing = self.ui.shortcuts.editing.as_ref() == Some(&r.target);
+                                    let editing =
+                                        self.ui.shortcuts.editing.as_ref() == Some(&r.target);
                                     let conflicts: Vec<&String> = if r.conflict_active {
                                         normalize_shortcut(&r.shortcut)
                                             .and_then(|n| by_scope_norm.get(&(r.scope, n)))
-                                            .map(|names| names.iter().filter(|n| **n != r.name).collect())
+                                            .map(|names| {
+                                                names.iter().filter(|n| **n != r.name).collect()
+                                            })
                                             .unwrap_or_default()
                                     } else {
                                         Vec::new()
@@ -1412,10 +1465,14 @@ impl Editor {
                                             } else if r.shortcut.is_empty() {
                                                 RichText::new("—").color(theme::text_dim())
                                             } else if has_conflict {
-                                                RichText::new(shortcut_label(&r.shortcut).into_owned())
-                                                    .color(theme::warn())
+                                                RichText::new(
+                                                    shortcut_label(&r.shortcut).into_owned(),
+                                                )
+                                                .color(theme::warn())
                                             } else {
-                                                RichText::new(shortcut_label(&r.shortcut).into_owned())
+                                                RichText::new(
+                                                    shortcut_label(&r.shortcut).into_owned(),
+                                                )
                                             };
 
                                             let mut resp = ui.add(
@@ -1429,9 +1486,12 @@ impl Editor {
                                                     .map(|s| s.as_str())
                                                     .collect::<Vec<_>>()
                                                     .join(", ");
-                                                resp = resp.on_hover_text(format!("Conflicts with: {list}"));
+                                                resp = resp.on_hover_text(format!(
+                                                    "Conflicts with: {list}"
+                                                ));
                                             } else if !editing {
-                                                resp = resp.on_hover_text("Click to rebind shortcut");
+                                                resp =
+                                                    resp.on_hover_text("Click to rebind shortcut");
                                             }
                                             if resp.clicked() || resp.double_clicked() {
                                                 self.ui.shortcuts.editing = Some(r.target.clone());
@@ -1451,9 +1511,13 @@ impl Editor {
                                                 let tip = if r.default_shortcut.is_empty() {
                                                     "Reset to default (unbound)".to_string()
                                                 } else {
-                                                    format!("Reset to default ({})", shortcut_label(&r.default_shortcut))
+                                                    format!(
+                                                        "Reset to default ({})",
+                                                        shortcut_label(&r.default_shortcut)
+                                                    )
                                                 };
-                                                if ui.small_button("↺").on_hover_text(tip).clicked() {
+                                                if ui.small_button("↺").on_hover_text(tip).clicked()
+                                                {
                                                     pending_reset = Some(r.target.clone());
                                                 }
                                             }
@@ -1550,7 +1614,11 @@ mod tests {
             (Modifiers::NONE, Key::F5, "F5"),
             (Modifiers::SHIFT, Key::F5, "Shift+F5"),
             (Modifiers::COMMAND, Key::Z, "Ctrl+Z"),
-            (Modifiers::COMMAND | Modifiers::SHIFT, Key::P, "Ctrl+Shift+P"),
+            (
+                Modifiers::COMMAND | Modifiers::SHIFT,
+                Key::P,
+                "Ctrl+Shift+P",
+            ),
             (Modifiers::COMMAND | Modifiers::ALT, Key::J, "Ctrl+Alt+J"),
             (Modifiers::ALT | Modifiers::SHIFT, Key::F, "Alt+Shift+F"),
             (Modifiers::NONE, Key::Num1, "1"),
@@ -1577,7 +1645,10 @@ mod tests {
         assert!(parse_shortcut("").is_none());
         assert!(parse_shortcut("Delete").is_some());
         assert_eq!(normalize_shortcut("Delete").as_deref(), Some("Del"));
-        assert_eq!(normalize_shortcut("Shift+Ctrl+V").as_deref(), Some("Ctrl+Shift+V"));
+        assert_eq!(
+            normalize_shortcut("Shift+Ctrl+V").as_deref(),
+            Some("Ctrl+Shift+V")
+        );
     }
 
     #[test]
@@ -1585,7 +1656,11 @@ mod tests {
         let cat = builtin_actions();
         let mut seen = HashSet::new();
         for a in cat {
-            assert!(seen.insert(a.id), "duplicate action id in catalog: {}", a.id);
+            assert!(
+                seen.insert(a.id),
+                "duplicate action id in catalog: {}",
+                a.id
+            );
             if !a.default_shortcut.is_empty() {
                 assert!(
                     parse_shortcut(a.default_shortcut).is_some(),
@@ -1689,9 +1764,15 @@ mod tests {
 
         // Clipboard event behavior: default uses OS event; rebound or unbound does not.
         assert!(sb.uses_os_clipboard_event("copy"));
-        sb.overrides.as_mut().unwrap().insert("copy".into(), "Alt+C".into());
+        sb.overrides
+            .as_mut()
+            .unwrap()
+            .insert("copy".into(), "Alt+C".into());
         assert!(!sb.uses_os_clipboard_event("copy"));
-        sb.overrides.as_mut().unwrap().insert("copy".into(), String::new());
+        sb.overrides
+            .as_mut()
+            .unwrap()
+            .insert("copy".into(), String::new());
         assert!(!sb.uses_os_clipboard_event("copy"));
     }
 
@@ -1722,7 +1803,10 @@ mod tests {
         assert!(!se.iter().any(|(_, id)| *id == "script.close_tab"));
 
         // Unmentioned script action keeps built-in default (script.goto_line -> Ctrl+G).
-        let goto_keys: Vec<_> = se.iter().filter(|(_, id)| *id == "script.goto_line").collect();
+        let goto_keys: Vec<_> = se
+            .iter()
+            .filter(|(_, id)| *id == "script.goto_line")
+            .collect();
         assert_eq!(goto_keys.len(), 1);
         assert_eq!(goto_keys[0].0, parse_shortcut("Ctrl+G").unwrap());
 

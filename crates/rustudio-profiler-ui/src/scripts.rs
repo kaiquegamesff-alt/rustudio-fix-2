@@ -7,11 +7,13 @@
 //! The toolbar starts / stops a recording, filters by context or text,
 //! picks the sampling rate and exact timing, and exports.
 
+use rustudio_core::time::{Duration, Instant};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
-use rustudio_core::time::{Duration, Instant};
 
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui};
+use egui::{
+    pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui,
+};
 use rustudio_core::profiler::Cat;
 use rustudio_engine::script_profiler::{self as sp, ScriptRow, Snapshot, TreeNode, VmKind};
 
@@ -21,7 +23,9 @@ use crate::TabCtx;
 
 /// The profiler window's palette (crate::theme) plus this tab's badges.
 mod pal {
-    pub use crate::theme::{accent, bad, bar_text, deep, faint, line, line2, muted, panel, panel2, text, warn, white};
+    pub use crate::theme::{
+        accent, bad, bar_text, deep, faint, line, line2, muted, panel, panel2, text, warn, white,
+    };
     use egui::Color32;
     use rustudio_engine::theme as ui;
 
@@ -30,42 +34,72 @@ mod pal {
         ui::appearance() == ui::Appearance::Dark
     }
     #[inline]
-    pub fn sel() -> Color32 { crate::theme::sel_row() }
+    pub fn sel() -> Color32 {
+        crate::theme::sel_row()
+    }
     #[inline]
-    pub fn hover() -> Color32 { ui::hover_bg() }
+    pub fn hover() -> Color32 {
+        ui::hover_bg()
+    }
     #[inline]
-    pub fn engine() -> Color32 { ui::text_dim() }
+    pub fn engine() -> Color32 {
+        ui::text_dim()
+    }
     /// (background, text) of the context badges.
     #[inline]
     pub fn server() -> (Color32, Color32) {
         if dark() {
-            (Color32::from_rgb(0x3b, 0x2f, 0x22), Color32::from_rgb(0xf0, 0xc5, 0x8a))
+            (
+                Color32::from_rgb(0x3b, 0x2f, 0x22),
+                Color32::from_rgb(0xf0, 0xc5, 0x8a),
+            )
         } else {
-            (Color32::from_rgb(0xfc, 0xec, 0xd4), Color32::from_rgb(0x8a, 0x52, 0x00))
+            (
+                Color32::from_rgb(0xfc, 0xec, 0xd4),
+                Color32::from_rgb(0x8a, 0x52, 0x00),
+            )
         }
     }
     #[inline]
     pub fn client() -> (Color32, Color32) {
         if dark() {
-            (Color32::from_rgb(0x22, 0x34, 0x4a), Color32::from_rgb(0x9c, 0xcb, 0xff))
+            (
+                Color32::from_rgb(0x22, 0x34, 0x4a),
+                Color32::from_rgb(0x9c, 0xcb, 0xff),
+            )
         } else {
-            (Color32::from_rgb(0xdc, 0xeb, 0xfd), Color32::from_rgb(0x0b, 0x57, 0xb5))
+            (
+                Color32::from_rgb(0xdc, 0xeb, 0xfd),
+                Color32::from_rgb(0x0b, 0x57, 0xb5),
+            )
         }
     }
     #[inline]
     pub fn edit() -> (Color32, Color32) {
         if dark() {
-            (Color32::from_rgb(0x30, 0x32, 0x3b), Color32::from_rgb(0xb8, 0xbc, 0xc6))
+            (
+                Color32::from_rgb(0x30, 0x32, 0x3b),
+                Color32::from_rgb(0xb8, 0xbc, 0xc6),
+            )
         } else {
-            (Color32::from_rgb(0xe8, 0xea, 0xf0), Color32::from_rgb(0x46, 0x4c, 0x5a))
+            (
+                Color32::from_rgb(0xe8, 0xea, 0xf0),
+                Color32::from_rgb(0x46, 0x4c, 0x5a),
+            )
         }
     }
     #[inline]
     pub fn native() -> (Color32, Color32) {
         if dark() {
-            (Color32::from_rgb(0x24, 0x40, 0x2f), Color32::from_rgb(0x8f, 0xe0, 0xb0))
+            (
+                Color32::from_rgb(0x24, 0x40, 0x2f),
+                Color32::from_rgb(0x8f, 0xe0, 0xb0),
+            )
         } else {
-            (Color32::from_rgb(0xd8, 0xf3, 0xe2), Color32::from_rgb(0x16, 0x6f, 0x3b))
+            (
+                Color32::from_rgb(0xd8, 0xf3, 0xe2),
+                Color32::from_rgb(0x16, 0x6f, 0x3b),
+            )
         }
     }
 }
@@ -189,7 +223,11 @@ pub fn take_open_request() -> Option<OpenRequest> {
 
 fn request_open(vm: VmKind, script: &str, line: u32) {
     if let Ok(mut o) = OPEN.lock() {
-        *o = Some(OpenRequest { vm, script: script.to_string(), line });
+        *o = Some(OpenRequest {
+            vm,
+            script: script.to_string(),
+            line,
+        });
     }
 }
 
@@ -202,7 +240,9 @@ fn data(state: &mut ScriptsTabState, ctx: &TabCtx<'_>) -> Arc<Snapshot> {
             let key = v as *const serde_json::Value as usize;
             if state.cache.file_key != Some(key) {
                 state.cache.file_key = Some(key);
-                state.cache.snap = serde_json::from_value::<Snapshot>(v.clone()).ok().map(Arc::new);
+                state.cache.snap = serde_json::from_value::<Snapshot>(v.clone())
+                    .ok()
+                    .map(Arc::new);
             }
             if let Some(s) = &state.cache.snap {
                 return s.clone();
@@ -246,7 +286,12 @@ fn data(state: &mut ScriptsTabState, ctx: &TabCtx<'_>) -> Arc<Snapshot> {
 }
 
 fn frames_of(snap: &Snapshot, vm: VmKind) -> f64 {
-    snap.vms.iter().find(|v| v.vm == vm).map(|v| v.frames).unwrap_or(0).max(1) as f64
+    snap.vms
+        .iter()
+        .find(|v| v.vm == vm)
+        .map(|v| v.frames)
+        .unwrap_or(0)
+        .max(1) as f64
 }
 
 fn short_name(path: &str) -> (&str, &str) {
@@ -293,7 +338,11 @@ fn fn_label(n: &TreeNode) -> String {
     if n.name.is_empty() {
         // A script's top-level code: unnamed, "defined" on line 0 or 1, and
         // the first frame of a resumed script.
-        if !n.c && n.line <= 1 && n.depth <= 1 { "(main chunk)".into() } else { "(anonymous)".into() }
+        if !n.c && n.line <= 1 && n.depth <= 1 {
+            "(main chunk)".into()
+        } else {
+            "(anonymous)".into()
+        }
     } else {
         n.name.to_string()
     }
@@ -303,12 +352,28 @@ fn fn_label(n: &TreeNode) -> String {
 
 /// A toolbar button: 24 px tall, panel2 fill, line border.
 fn button(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(text.to_string(), ui_font(12.0), color);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), ui_font(12.0), color);
     let size = vec2(galley.size().x + 20.0, 24.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let fill = if resp.hovered() { Color32::from_rgb(0x33, 0x35, 0x3e) } else { pal::panel2() };
-    ui.painter().rect(rect, CornerRadius::same(3), fill, Stroke::new(1.0, pal::line()), StrokeKind::Inside);
-    ui.painter().galley(pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0), galley, color);
+    let fill = if resp.hovered() {
+        Color32::from_rgb(0x33, 0x35, 0x3e)
+    } else {
+        pal::panel2()
+    };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(3),
+        fill,
+        Stroke::new(1.0, pal::line()),
+        StrokeKind::Inside,
+    );
+    ui.painter().galley(
+        pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        color,
+    );
     resp
 }
 
@@ -316,9 +381,18 @@ fn segmented(ui: &mut Ui, items: &[&str], on: usize) -> Option<usize> {
     crate::theme::seg(ui, items, on)
 }
 
-fn badge(painter: &egui::Painter, x: f32, cy: f32, text: &str, (bg, fg): (Color32, Color32)) -> f32 {
+fn badge(
+    painter: &egui::Painter,
+    x: f32,
+    cy: f32,
+    text: &str,
+    (bg, fg): (Color32, Color32),
+) -> f32 {
     let g = painter.layout_no_wrap(text.to_string(), ui_font(10.0), fg);
-    let r = Rect::from_min_size(pos2(x, cy - g.size().y / 2.0 - 1.0), vec2(g.size().x + 10.0, g.size().y + 2.0));
+    let r = Rect::from_min_size(
+        pos2(x, cy - g.size().y / 2.0 - 1.0),
+        vec2(g.size().x + 10.0, g.size().y + 2.0),
+    );
     painter.rect_filled(r, CornerRadius::same(2), bg);
     painter.galley(pos2(r.left() + 5.0, r.top() + 1.0), g, fg);
     r.right()
@@ -333,28 +407,58 @@ fn context_badge(vm: VmKind) -> (&'static str, (Color32, Color32)) {
 }
 
 /// Draws text clipped to `max_w` (an ellipsis when it doesn't fit).
-fn text_clip(painter: &egui::Painter, pos: egui::Pos2, align: Align2, text: &str, font: FontId, color: Color32, max_w: f32) {
+fn text_clip(
+    painter: &egui::Painter,
+    pos: egui::Pos2,
+    align: Align2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    max_w: f32,
+) {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, color);
-    job.wrap = egui::text::TextWrapping { max_width: max_w.max(8.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    job.wrap = egui::text::TextWrapping {
+        max_width: max_w.max(8.0),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
     let g = painter.layout_job(job);
     let rect = align.anchor_size(pos, g.size());
     painter.galley(rect.min, g, color);
 }
 
 /// One header cell; returns true when clicked (sort).
-fn header_cell(ui: &mut Ui, rect: Rect, label: &str, right: bool, sorted: Option<bool>, id: &str) -> bool {
+fn header_cell(
+    ui: &mut Ui,
+    rect: Rect,
+    label: &str,
+    right: bool,
+    sorted: Option<bool>,
+    id: &str,
+) -> bool {
     let resp = ui.interact(rect, ui.id().with(("hdr", id, label)), Sense::click());
     let arrow = match sorted {
         Some(true) => " ▾",
         Some(false) => " ▴",
         None => "",
     };
-    let color = if resp.hovered() { pal::text() } else { pal::muted() };
+    let color = if resp.hovered() {
+        pal::text()
+    } else {
+        pal::muted()
+    };
     let text = format!("{label}{arrow}");
     let (pos, align) = if right {
-        (pos2(rect.right() - 10.0, rect.center().y), Align2::RIGHT_CENTER)
+        (
+            pos2(rect.right() - 10.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+        )
     } else {
-        (pos2(rect.left() + 10.0, rect.center().y), Align2::LEFT_CENTER)
+        (
+            pos2(rect.left() + 10.0, rect.center().y),
+            Align2::LEFT_CENTER,
+        )
     };
     ui.painter().text(pos, align, text, ui_font(11.5), color);
     resp.clicked()
@@ -369,7 +473,8 @@ pub fn show(ui: &mut Ui, state: &mut ScriptsTabState, ctx: &TabCtx<'_>) {
         ui.ctx().request_repaint_after(REFRESH);
     }
     let full = ui.available_rect_before_wrap();
-    ui.painter().rect_filled(full, CornerRadius::ZERO, crate::theme::bg());
+    ui.painter()
+        .rect_filled(full, CornerRadius::ZERO, crate::theme::bg());
 
     // Toolbar row.
     let bar = Rect::from_min_size(full.min, vec2(full.width(), 40.0));
@@ -378,18 +483,35 @@ pub fn show(ui: &mut Ui, state: &mut ScriptsTabState, ctx: &TabCtx<'_>) {
     // The flame view keeps its designed 118 px while there's room; a short
     // (docked) panel gives the tables the space and drops it below 260 px.
     let room = full.height() - bar.height();
-    let flame_h = if room < 260.0 { 0.0 } else { (room * 0.3).clamp(64.0, 118.0) };
-    let body = Rect::from_min_max(pos2(full.left(), bar.bottom()), pos2(full.right(), full.bottom() - flame_h));
+    let flame_h = if room < 260.0 {
+        0.0
+    } else {
+        (room * 0.3).clamp(64.0, 118.0)
+    };
+    let body = Rect::from_min_max(
+        pos2(full.left(), bar.bottom()),
+        pos2(full.right(), full.bottom() - flame_h),
+    );
     let flame = Rect::from_min_max(pos2(full.left(), body.bottom()), full.max);
 
     // The list keeps its width (690 px as designed) but never more than
     // 55 % of a narrow panel, so the functions stay readable.
-    let list_w = state.list_width.min(body.width() * 0.55).clamp(300.0, (body.width() - 280.0).max(300.0));
+    let list_w = state
+        .list_width
+        .min(body.width() * 0.55)
+        .clamp(300.0, (body.width() - 280.0).max(300.0));
     let left = Rect::from_min_max(body.min, pos2(body.left() + list_w, body.bottom()));
     let right = Rect::from_min_max(pos2(left.right() + 1.0, body.top()), body.max);
-    ui.painter().vline(left.right() + 0.5, body.y_range(), Stroke::new(1.0, pal::line()));
+    ui.painter().vline(
+        left.right() + 0.5,
+        body.y_range(),
+        Stroke::new(1.0, pal::line()),
+    );
     // Drag the divider.
-    let div = Rect::from_center_size(pos2(left.right(), body.center().y), vec2(6.0, body.height()));
+    let div = Rect::from_center_size(
+        pos2(left.right(), body.center().y),
+        vec2(6.0, body.height()),
+    );
     let dresp = ui.interact(div, ui.id().with("scripts-divider"), Sense::drag());
     if dresp.hovered() || dresp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
@@ -399,7 +521,11 @@ pub fn show(ui: &mut Ui, state: &mut ScriptsTabState, ctx: &TabCtx<'_>) {
     }
 
     let rows = script_rows(&snap, state);
-    if state.selected.as_ref().is_none_or(|(vm, p)| !rows.iter().any(|r| r.vm == *vm && &*r.path == p)) {
+    if state
+        .selected
+        .as_ref()
+        .is_none_or(|(vm, p)| !rows.iter().any(|r| r.vm == *vm && &*r.path == p))
+    {
         state.selected = rows.first().map(|r| (r.vm, r.path.to_string()));
     }
     script_list(ui, left, state, &snap, &rows, ctx);
@@ -412,9 +538,17 @@ pub fn show(ui: &mut Ui, state: &mut ScriptsTabState, ctx: &TabCtx<'_>) {
 }
 
 fn toolbar(ui: &mut Ui, bar: Rect, state: &mut ScriptsTabState, snap: &Snapshot, ctx: &TabCtx<'_>) {
-    ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, pal::line2()));
+    ui.painter().hline(
+        bar.x_range(),
+        bar.bottom() - 0.5,
+        Stroke::new(1.0, pal::line2()),
+    );
     let inner = bar.shrink2(vec2(10.0, 8.0));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
     let ui = &mut child;
     ui.spacing_mut().item_spacing.x = 10.0;
 
@@ -436,7 +570,13 @@ fn toolbar(ui: &mut Ui, bar: Rect, state: &mut ScriptsTabState, snap: &Snapshot,
     } else {
         "● Record".to_string()
     };
-    let color = if recording { pal::bad() } else if ctx.live { pal::text() } else { pal::muted() };
+    let color = if recording {
+        pal::bad()
+    } else if ctx.live {
+        pal::text()
+    } else {
+        pal::muted()
+    };
     let r = button(ui, &label, color);
     if r.clicked() && ctx.live {
         if recording {
@@ -461,13 +601,21 @@ fn toolbar(ui: &mut Ui, bar: Rect, state: &mut ScriptsTabState, snap: &Snapshot,
         ContextFilter::Client => 2,
     };
     if let Some(i) = segmented(ui, &["All", "Server", "Client"], on) {
-        state.context = [ContextFilter::All, ContextFilter::Server, ContextFilter::Client][i];
+        state.context = [
+            ContextFilter::All,
+            ContextFilter::Server,
+            ContextFilter::Client,
+        ][i];
     }
 
     // Search box.
     crate::theme::search(ui, &mut state.filter, "Filter scripts or functions…", 220.0);
 
-    ui.label(egui::RichText::new("Sampling").font(ui_font(13.0)).color(pal::muted()));
+    ui.label(
+        egui::RichText::new("Sampling")
+            .font(ui_font(13.0))
+            .color(pal::muted()),
+    );
     let hz_on = if state.sample_hz >= 10_000 { 1 } else { 0 };
     let r = segmented(ui, &["1 kHz", "10 kHz"], hz_on);
     if let Some(i) = r {
@@ -475,8 +623,14 @@ fn toolbar(ui: &mut Ui, bar: Rect, state: &mut ScriptsTabState, snap: &Snapshot,
         sp::set_sample_hz(state.sample_hz);
     }
     // (what's on screen: a capture holding only one kind of tree shows it)
-    let showing_exact = state.exact && !snap.exact_tree.is_empty() || snap.tree.is_empty() && !snap.exact_tree.is_empty();
-    let ex_on = if showing_exact || (state.exact && snap.exact_tree.is_empty() && snap.tree.is_empty()) { 0 } else { 1 };
+    let showing_exact = state.exact && !snap.exact_tree.is_empty()
+        || snap.tree.is_empty() && !snap.exact_tree.is_empty();
+    let ex_on =
+        if showing_exact || (state.exact && snap.exact_tree.is_empty() && snap.tree.is_empty()) {
+            0
+        } else {
+            1
+        };
     if let Some(i) = segmented(ui, &["Exact timing", "Samples only"], ex_on) {
         state.exact = i == 0;
         if recording {
@@ -496,11 +650,20 @@ fn toolbar(ui: &mut Ui, bar: Rect, state: &mut ScriptsTabState, snap: &Snapshot,
             if ui.button("Flame graph, sampled (.folded)").clicked() {
                 export(snap, "folded");
             }
-            if ui.add_enabled(!snap.exact_tree.is_empty(), egui::Button::new("Flame graph, exact (.folded)")).clicked() {
+            if ui
+                .add_enabled(
+                    !snap.exact_tree.is_empty(),
+                    egui::Button::new("Flame graph, exact (.folded)"),
+                )
+                .clicked()
+            {
                 export(snap, "exact");
             }
             ui.separator();
-            if ui.add_enabled(ctx.live, egui::Button::new("Clear recorded data")).clicked() {
+            if ui
+                .add_enabled(ctx.live, egui::Button::new("Clear recorded data"))
+                .clicked()
+            {
                 sp::clear_recording();
                 state.cache.at = None;
             }
@@ -513,10 +676,19 @@ fn toolbar(ui: &mut Ui, bar: Rect, state: &mut ScriptsTabState, snap: &Snapshot,
 fn export(snap: &Snapshot, kind: &str) {
     let dir = rustudio_core::paths::home().join("rustudio-profiles");
     let _ = std::fs::create_dir_all(&dir);
-    let stamp = rustudio_core::time::SystemTime::now().duration_since(rustudio_core::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let stamp = rustudio_core::time::SystemTime::now()
+        .duration_since(rustudio_core::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let (path, body) = match kind {
-        "json" => (dir.join(format!("scripts-{stamp}.json")), serde_json::to_string_pretty(snap).unwrap_or_default()),
-        "exact" => (dir.join(format!("scripts-{stamp}.exact.folded")), snap.folded_exact()),
+        "json" => (
+            dir.join(format!("scripts-{stamp}.json")),
+            serde_json::to_string_pretty(snap).unwrap_or_default(),
+        ),
+        "exact" => (
+            dir.join(format!("scripts-{stamp}.exact.folded")),
+            snap.folded_exact(),
+        ),
         _ => (dir.join(format!("scripts-{stamp}.folded")), snap.folded()),
     };
     match std::fs::write(&path, body) {
@@ -540,7 +712,9 @@ fn script_rows(snap: &Snapshot, state: &ScriptsTabState) -> Vec<ScriptRow> {
         .filter(|r| {
             needle.is_empty()
                 || r.path.to_lowercase().contains(&needle)
-                || snap.functions.iter().any(|f| f.vm == r.vm && f.script == r.path && f.name.to_lowercase().contains(&needle))
+                || snap.functions.iter().any(|f| {
+                    f.vm == r.vm && f.script == r.path && f.name.to_lowercase().contains(&needle)
+                })
         })
         .cloned()
         .collect();
@@ -555,20 +729,41 @@ fn script_rows(snap: &Snapshot, state: &ScriptsTabState) -> Vec<ScriptRow> {
     };
     rows.sort_by(|a, b| {
         let o = match state.sort {
-            ScriptCol::Script => short_name(&a.path).0.to_lowercase().cmp(&short_name(&b.path).0.to_lowercase()).reverse(),
+            ScriptCol::Script => short_name(&a.path)
+                .0
+                .to_lowercase()
+                .cmp(&short_name(&b.path).0.to_lowercase())
+                .reverse(),
             ScriptCol::Context => a.vm.cmp(&b.vm).reverse(),
-            _ => key(a).total_cmp(&key(b)).then(a.ms_per_frame.total_cmp(&b.ms_per_frame)),
+            _ => key(a)
+                .total_cmp(&key(b))
+                .then(a.ms_per_frame.total_cmp(&b.ms_per_frame)),
         };
-        if state.sort_desc { o.reverse() } else { o }
+        if state.sort_desc {
+            o.reverse()
+        } else {
+            o
+        }
     });
     rows
 }
 
-fn script_list(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snapshot, rows: &[ScriptRow], ctx: &TabCtx<'_>) {
+fn script_list(
+    ui: &mut Ui,
+    rect: Rect,
+    state: &mut ScriptsTabState,
+    snap: &Snapshot,
+    rows: &[ScriptRow],
+    ctx: &TabCtx<'_>,
+) {
     let painter = ui.painter_at(rect);
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), 32.0));
     painter.rect_filled(head, CornerRadius::ZERO, pal::panel());
-    painter.hline(head.x_range(), head.bottom() - 0.5, Stroke::new(1.0, pal::line()));
+    painter.hline(
+        head.x_range(),
+        head.bottom() - 0.5,
+        Stroke::new(1.0, pal::line()),
+    );
     // Column layout (right edges), scaled from the 690 px design.
     let w = rect.width();
     let cols: [(ScriptCol, &str, f32, bool); 6] = [
@@ -583,10 +778,17 @@ fn script_list(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snap
     // Header cells: left columns start at their x, right ones end there.
     for (i, (col, label, f, right)) in cols.iter().enumerate() {
         let cell = if *right {
-            let prev = if i > 0 { x_of(cols[i - 1].2) } else { rect.left() };
+            let prev = if i > 0 {
+                x_of(cols[i - 1].2)
+            } else {
+                rect.left()
+            };
             Rect::from_min_max(pos2(prev, head.top()), pos2(x_of(*f), head.bottom()))
         } else {
-            let next = cols.get(i + 1).map(|c| if c.3 { x_of(c.2) - 80.0 } else { x_of(c.2) }).unwrap_or(rect.right());
+            let next = cols
+                .get(i + 1)
+                .map(|c| if c.3 { x_of(c.2) - 80.0 } else { x_of(c.2) })
+                .unwrap_or(rect.right());
             Rect::from_min_max(pos2(x_of(*f), head.top()), pos2(next, head.bottom()))
         };
         let sorted = (state.sort == *col).then_some(state.sort_desc);
@@ -606,36 +808,72 @@ fn script_list(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snap
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
     if rows.is_empty() {
         let msg = if snap.scripts.is_empty() {
-            if ctx.live { "No script has run yet. Start Play, or press ● Record." } else { "This capture has no script profile." }
+            if ctx.live {
+                "No script has run yet. Start Play, or press ● Record."
+            } else {
+                "This capture has no script profile."
+            }
         } else {
             "No script matches the filter."
         };
-        child.painter().text(pos2(body.center().x, body.top() + 40.0), Align2::CENTER_CENTER, msg, ui_font(13.0), pal::muted());
+        child.painter().text(
+            pos2(body.center().x, body.top() + 40.0),
+            Align2::CENTER_CENTER,
+            msg,
+            ui_font(13.0),
+            pal::muted(),
+        );
         return;
     }
-    egui::ScrollArea::vertical().id_salt("scripts-list").auto_shrink([false, false]).show_rows(
-        &mut child,
-        row_h,
-        rows.len(),
-        |ui, range| {
+    egui::ScrollArea::vertical()
+        .id_salt("scripts-list")
+        .auto_shrink([false, false])
+        .show_rows(&mut child, row_h, rows.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for r in &rows[range] {
                 let (row, resp) = ui.allocate_exact_size(vec2(body.width(), row_h), Sense::click());
                 let p = ui.painter();
-                let selected = state.selected.as_ref().is_some_and(|(vm, path)| *vm == r.vm && path.as_str() == &*r.path);
+                let selected = state
+                    .selected
+                    .as_ref()
+                    .is_some_and(|(vm, path)| *vm == r.vm && path.as_str() == &*r.path);
                 if selected {
                     p.rect_filled(row, CornerRadius::ZERO, pal::sel());
                 } else if resp.hovered() {
                     p.rect_filled(row, CornerRadius::ZERO, pal::hover());
                 }
-                p.hline(row.x_range(), row.bottom() - 0.5, Stroke::new(1.0, pal::line2()));
+                p.hline(
+                    row.x_range(),
+                    row.bottom() - 0.5,
+                    Stroke::new(1.0, pal::line2()),
+                );
                 let x = |f: f32| row.left() + f * row.width();
                 let (name, parent) = short_name(&r.path);
                 let two = !parent.is_empty();
-                let ny = if two { row.top() + row_h * 0.36 } else { row.center().y };
-                text_clip(p, pos2(row.left() + 10.0, ny), Align2::LEFT_CENTER, name, ui_font(13.0), pal::text(), x(184.0 / 690.0) - row.left() - 16.0);
+                let ny = if two {
+                    row.top() + row_h * 0.36
+                } else {
+                    row.center().y
+                };
+                text_clip(
+                    p,
+                    pos2(row.left() + 10.0, ny),
+                    Align2::LEFT_CENTER,
+                    name,
+                    ui_font(13.0),
+                    pal::text(),
+                    x(184.0 / 690.0) - row.left() - 16.0,
+                );
                 if two {
-                    text_clip(p, pos2(row.left() + 10.0, row.top() + row_h * 0.7), Align2::LEFT_CENTER, parent, ui_font(11.0), pal::faint(), x(184.0 / 690.0) - row.left() - 16.0);
+                    text_clip(
+                        p,
+                        pos2(row.left() + 10.0, row.top() + row_h * 0.7),
+                        Align2::LEFT_CENTER,
+                        parent,
+                        ui_font(11.0),
+                        pal::faint(),
+                        x(184.0 / 690.0) - row.left() - 16.0,
+                    );
                 }
                 let (ctxl, colors) = context_badge(r.vm);
                 let bx = badge(p, x(184.0 / 690.0) + 10.0, row.center().y, ctxl, colors);
@@ -647,15 +885,48 @@ fn script_list(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snap
                 // (3 px per %, as designed, within what the column leaves
                 // beside the value and the Rate column)
                 let bar_max = ((x(518.0 / 690.0) - 62.0) - ax - 62.0).clamp(12.0, 120.0);
-                let bar_w = (r.activity_pct as f32 * 3.0).clamp(if r.activity_pct > 0.0 { 2.0 } else { 0.0 }, bar_max);
+                let bar_w = (r.activity_pct as f32 * 3.0)
+                    .clamp(if r.activity_pct > 0.0 { 2.0 } else { 0.0 }, bar_max);
                 if bar_w > 0.0 {
-                    p.rect_filled(Rect::from_min_size(pos2(ax, row.center().y - 3.0), vec2(bar_w, 6.0)), CornerRadius::same(3), ctx.style.cat_color(Cat::Script));
+                    p.rect_filled(
+                        Rect::from_min_size(pos2(ax, row.center().y - 3.0), vec2(bar_w, 6.0)),
+                        CornerRadius::same(3),
+                        ctx.style.cat_color(Cat::Script),
+                    );
                 }
-                let act_color = if r.activity_pct >= 10.0 { pal::warn() } else { pal::text() };
-                p.text(pos2(ax + bar_w + 6.0, row.center().y), Align2::LEFT_CENTER, format!("{:.1} %", r.activity_pct), num_font(), act_color);
-                p.text(pos2(x(518.0 / 690.0) - 10.0, row.center().y), Align2::RIGHT_CENTER, format!("{}/s", r.rate_hz), num_font(), pal::text());
-                p.text(pos2(x(609.0 / 690.0) - 10.0, row.center().y), Align2::RIGHT_CENTER, fmt_ms(r.ms_per_frame), num_font(), pal::text());
-                p.text(pos2(row.right() - 10.0, row.center().y), Align2::RIGHT_CENTER, fmt_bytes(r.heap_bytes), num_font(), pal::text());
+                let act_color = if r.activity_pct >= 10.0 {
+                    pal::warn()
+                } else {
+                    pal::text()
+                };
+                p.text(
+                    pos2(ax + bar_w + 6.0, row.center().y),
+                    Align2::LEFT_CENTER,
+                    format!("{:.1} %", r.activity_pct),
+                    num_font(),
+                    act_color,
+                );
+                p.text(
+                    pos2(x(518.0 / 690.0) - 10.0, row.center().y),
+                    Align2::RIGHT_CENTER,
+                    format!("{}/s", r.rate_hz),
+                    num_font(),
+                    pal::text(),
+                );
+                p.text(
+                    pos2(x(609.0 / 690.0) - 10.0, row.center().y),
+                    Align2::RIGHT_CENTER,
+                    fmt_ms(r.ms_per_frame),
+                    num_font(),
+                    pal::text(),
+                );
+                p.text(
+                    pos2(row.right() - 10.0, row.center().y),
+                    Align2::RIGHT_CENTER,
+                    fmt_bytes(r.heap_bytes),
+                    num_font(),
+                    pal::text(),
+                );
                 if resp.clicked() {
                     state.selected = Some((r.vm, r.path.to_string()));
                     state.selected_fn = None;
@@ -663,51 +934,75 @@ fn script_list(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snap
                 let frames = frames_of(snap, r.vm);
                 resp.on_hover_ui(|ui| {
                     ui.label(egui::RichText::new(&*r.path).strong());
-                    ui.label(format!("{} VM{}", r.vm.label(), if r.native { " · --!native" } else { "" }));
-                    egui::Grid::new("script-tip").num_columns(2).spacing([16.0, 2.0]).show(ui, |ui| {
-                        let kv = |ui: &mut Ui, k: &str, v: String| {
-                            ui.label(egui::RichText::new(k).color(pal::muted()));
-                            ui.label(egui::RichText::new(v).font(num_font()));
-                            ui.end_row();
-                        };
-                        kv(ui, "Activity (last second)", format!("{:.2} %", r.activity_pct));
-                        kv(ui, "Resumes (last second)", format!("{}", r.rate_hz));
-                        kv(ui, "Self ms / frame", format!("{:.3}", r.ms_per_frame));
-                        kv(ui, "Self total", format!("{:.1} ms", r.self_ms));
-                        kv(ui, "Incl. nested scripts", format!("{:.1} ms", r.total_ms));
-                        kv(ui, "Resumes", format!("{}", r.resumes));
-                        kv(ui, "Avg / resume", format!("{:.3} ms", r.avg_ms));
-                        kv(ui, "Slowest resume", format!("{:.2} ms", r.max_ms));
-                        kv(ui, "Frames", format!("{frames:.0}"));
-                        kv(ui, "Luau heap", fmt_bytes(r.heap_bytes));
-                        kv(ui, "Live threads", format!("{}", r.threads));
-                        if r.samples > 0 {
-                            kv(ui, "Samples", format!("{}", r.samples));
-                        }
-                    });
+                    ui.label(format!(
+                        "{} VM{}",
+                        r.vm.label(),
+                        if r.native { " · --!native" } else { "" }
+                    ));
+                    egui::Grid::new("script-tip")
+                        .num_columns(2)
+                        .spacing([16.0, 2.0])
+                        .show(ui, |ui| {
+                            let kv = |ui: &mut Ui, k: &str, v: String| {
+                                ui.label(egui::RichText::new(k).color(pal::muted()));
+                                ui.label(egui::RichText::new(v).font(num_font()));
+                                ui.end_row();
+                            };
+                            kv(
+                                ui,
+                                "Activity (last second)",
+                                format!("{:.2} %", r.activity_pct),
+                            );
+                            kv(ui, "Resumes (last second)", format!("{}", r.rate_hz));
+                            kv(ui, "Self ms / frame", format!("{:.3}", r.ms_per_frame));
+                            kv(ui, "Self total", format!("{:.1} ms", r.self_ms));
+                            kv(ui, "Incl. nested scripts", format!("{:.1} ms", r.total_ms));
+                            kv(ui, "Resumes", format!("{}", r.resumes));
+                            kv(ui, "Avg / resume", format!("{:.3} ms", r.avg_ms));
+                            kv(ui, "Slowest resume", format!("{:.2} ms", r.max_ms));
+                            kv(ui, "Frames", format!("{frames:.0}"));
+                            kv(ui, "Luau heap", fmt_bytes(r.heap_bytes));
+                            kv(ui, "Live threads", format!("{}", r.threads));
+                            if r.samples > 0 {
+                                kv(ui, "Samples", format!("{}", r.samples));
+                            }
+                        });
                     if !r.entries.is_empty() {
                         ui.separator();
                         ui.label(egui::RichText::new("Entered by").color(pal::muted()));
-                        egui::Grid::new("script-entries").num_columns(4).spacing([12.0, 2.0]).show(ui, |ui| {
-                            for e in r.entries.iter().take(8) {
-                                let what = match (&e.event, &e.handler) {
-                                    (Some(ev), Some(h)) => format!("{} · {ev} → {h}", e.kind.label()),
-                                    (Some(ev), None) => format!("{} · {ev}", e.kind.label()),
-                                    (None, Some(h)) => format!("{} · {h}", e.kind.label()),
-                                    (None, None) => e.kind.label().to_string(),
-                                };
-                                ui.label(what);
-                                ui.label(egui::RichText::new(format!("{}×", e.calls)).font(num_font()));
-                                ui.label(egui::RichText::new(format!("avg {:.3} ms", e.avg_ms)).font(num_font()));
-                                ui.label(egui::RichText::new(format!("max {:.2} ms", e.max_ms)).font(num_font()));
-                                ui.end_row();
-                            }
-                        });
+                        egui::Grid::new("script-entries")
+                            .num_columns(4)
+                            .spacing([12.0, 2.0])
+                            .show(ui, |ui| {
+                                for e in r.entries.iter().take(8) {
+                                    let what = match (&e.event, &e.handler) {
+                                        (Some(ev), Some(h)) => {
+                                            format!("{} · {ev} → {h}", e.kind.label())
+                                        }
+                                        (Some(ev), None) => format!("{} · {ev}", e.kind.label()),
+                                        (None, Some(h)) => format!("{} · {h}", e.kind.label()),
+                                        (None, None) => e.kind.label().to_string(),
+                                    };
+                                    ui.label(what);
+                                    ui.label(
+                                        egui::RichText::new(format!("{}×", e.calls))
+                                            .font(num_font()),
+                                    );
+                                    ui.label(
+                                        egui::RichText::new(format!("avg {:.3} ms", e.avg_ms))
+                                            .font(num_font()),
+                                    );
+                                    ui.label(
+                                        egui::RichText::new(format!("max {:.2} ms", e.max_ms))
+                                            .font(num_font()),
+                                    );
+                                    ui.end_row();
+                                }
+                            });
                     }
                 });
             }
-        },
-    );
+        });
 }
 
 // ------------------------------------------------------------------ function tree
@@ -733,7 +1028,8 @@ struct FnTree<'a> {
 }
 
 fn function_rows<'a>(snap: &'a Snapshot, state: &ScriptsTabState) -> FnTree<'a> {
-    let exact = state.exact && !snap.exact_tree.is_empty() || snap.tree.is_empty() && !snap.exact_tree.is_empty();
+    let exact = state.exact && !snap.exact_tree.is_empty()
+        || snap.tree.is_empty() && !snap.exact_tree.is_empty();
     let nodes: &[TreeNode] = if exact { &snap.exact_tree } else { &snap.tree };
     let mut kids = vec![Vec::new(); nodes.len()];
     for (i, n) in nodes.iter().enumerate() {
@@ -742,10 +1038,16 @@ fn function_rows<'a>(snap: &'a Snapshot, state: &ScriptsTabState) -> FnTree<'a> 
         }
     }
     let root = state.selected.as_ref().and_then(|(vm, path)| {
-        nodes.iter().position(|n| n.parent.is_none() && n.vm == *vm && &*n.script == path.as_str())
+        nodes
+            .iter()
+            .position(|n| n.parent.is_none() && n.vm == *vm && &*n.script == path.as_str())
     });
     let needle = state.filter.trim().to_lowercase();
-    let frames = state.selected.as_ref().map(|s| frames_of(snap, s.0)).unwrap_or(1.0);
+    let frames = state
+        .selected
+        .as_ref()
+        .map(|s| frames_of(snap, s.0))
+        .unwrap_or(1.0);
     let sort_key = |n: &TreeNode| -> f64 {
         match state.fn_sort {
             FnCol::Self_ => n.self_ms,
@@ -779,11 +1081,18 @@ fn function_rows<'a>(snap: &'a Snapshot, state: &ScriptsTabState) -> FnTree<'a> 
         let sort = |v: &mut Vec<usize>| {
             v.sort_by(|&a, &b| {
                 let o = if state.fn_sort == FnCol::Function {
-                    fn_label(&nodes[a]).to_lowercase().cmp(&fn_label(&nodes[b]).to_lowercase()).reverse()
+                    fn_label(&nodes[a])
+                        .to_lowercase()
+                        .cmp(&fn_label(&nodes[b]).to_lowercase())
+                        .reverse()
                 } else {
                     sort_key(&nodes[a]).total_cmp(&sort_key(&nodes[b]))
                 };
-                if state.fn_sort_desc { o } else { o.reverse() }
+                if state.fn_sort_desc {
+                    o
+                } else {
+                    o.reverse()
+                }
             })
         };
         sort(&mut top);
@@ -799,7 +1108,13 @@ fn function_rows<'a>(snap: &'a Snapshot, state: &ScriptsTabState) -> FnTree<'a> 
             let collapsed = state.collapsed.contains(&key) && needle.is_empty();
             let mut ch = kids[i].clone();
             ch.retain(|&c| shows[c]);
-            rows.push(FnRow { node: i, depth, key: key.clone(), has_children: !ch.is_empty(), collapsed });
+            rows.push(FnRow {
+                node: i,
+                depth,
+                key: key.clone(),
+                has_children: !ch.is_empty(),
+                collapsed,
+            });
             if !collapsed {
                 sort(&mut ch);
                 for c in ch {
@@ -808,34 +1123,83 @@ fn function_rows<'a>(snap: &'a Snapshot, state: &ScriptsTabState) -> FnTree<'a> 
             }
         }
     }
-    FnTree { nodes, exact, root, rows, kids }
+    FnTree {
+        nodes,
+        exact,
+        root,
+        rows,
+        kids,
+    }
 }
 
-fn function_table(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snapshot, tree: &FnTree<'_>, ctx: &TabCtx<'_>) {
+fn function_table(
+    ui: &mut Ui,
+    rect: Rect,
+    state: &mut ScriptsTabState,
+    snap: &Snapshot,
+    tree: &FnTree<'_>,
+    ctx: &TabCtx<'_>,
+) {
     let painter = ui.painter_at(rect);
     // Caption.
     let cap = Rect::from_min_size(rect.min, vec2(rect.width(), 34.0));
-    painter.hline(cap.x_range(), cap.bottom() - 0.5, Stroke::new(1.0, pal::line2()));
-    let title = state.selected.as_ref().map(|(_, p)| short_name(p).0.to_string()).unwrap_or_default();
-    let g = painter.layout_no_wrap(title.clone(), egui::FontId::new(13.0, egui::FontFamily::Proportional), pal::white());
+    painter.hline(
+        cap.x_range(),
+        cap.bottom() - 0.5,
+        Stroke::new(1.0, pal::line2()),
+    );
+    let title = state
+        .selected
+        .as_ref()
+        .map(|(_, p)| short_name(p).0.to_string())
+        .unwrap_or_default();
+    let g = painter.layout_no_wrap(
+        title.clone(),
+        egui::FontId::new(13.0, egui::FontFamily::Proportional),
+        pal::white(),
+    );
     let tw = g.size().x;
-    painter.galley(pos2(cap.left() + 12.0, cap.center().y - g.size().y / 2.0), g.clone(), pal::white());
+    painter.galley(
+        pos2(cap.left() + 12.0, cap.center().y - g.size().y / 2.0),
+        g.clone(),
+        pal::white(),
+    );
     // (bold: draw twice, offset by a fraction of a pixel)
-    painter.galley(pos2(cap.left() + 12.4, cap.center().y - g.size().y / 2.0), g, pal::white());
+    painter.galley(
+        pos2(cap.left() + 12.4, cap.center().y - g.size().y / 2.0),
+        g,
+        pal::white(),
+    );
     let mode = if tree.exact { "exact" } else { "sampled" };
     let caption = if title.is_empty() {
         "Select a script".to_string()
     } else {
         format!(" · functions · avg over recording ({mode}) · click a row to open the script at that line")
     };
-    text_clip(&painter, pos2(cap.left() + 12.0 + tw + 2.0, cap.center().y), Align2::LEFT_CENTER, &caption, ui_font(13.0), pal::muted(), rect.right() - (cap.left() + 12.0 + tw + 2.0) - 8.0);
+    text_clip(
+        &painter,
+        pos2(cap.left() + 12.0 + tw + 2.0, cap.center().y),
+        Align2::LEFT_CENTER,
+        &caption,
+        ui_font(13.0),
+        pal::muted(),
+        rect.right() - (cap.left() + 12.0 + tw + 2.0) - 8.0,
+    );
 
     let head = Rect::from_min_size(pos2(rect.left(), cap.bottom()), vec2(rect.width(), 30.0));
     painter.rect_filled(head, CornerRadius::ZERO, pal::panel());
-    painter.hline(head.x_range(), head.bottom() - 0.5, Stroke::new(1.0, pal::line()));
+    painter.hline(
+        head.x_range(),
+        head.bottom() - 0.5,
+        Stroke::new(1.0, pal::line()),
+    );
     // Numeric columns from the right edge at their designed widths (Calls
     // 122, Self 81, Total 90, Line 67); a narrow panel drops Self, then Line.
-    let calls_label = if tree.exact { "Calls / frame" } else { "Samples" };
+    let calls_label = if tree.exact {
+        "Calls / frame"
+    } else {
+        "Samples"
+    };
     let w = rect.width();
     let show_self = w >= 520.0;
     let show_line = w >= 400.0;
@@ -857,13 +1221,27 @@ fn function_table(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &S
     let name_right = edge;
     let col_x = |c: FnCol| cols.iter().find(|x| x.0 == c).map(|x| x.2);
     let mut clicked_col = None;
-    if header_cell(ui, Rect::from_min_max(head.min, pos2(name_right, head.bottom())), "Function", false, (state.fn_sort == FnCol::Function).then_some(state.fn_sort_desc), "fns") {
+    if header_cell(
+        ui,
+        Rect::from_min_max(head.min, pos2(name_right, head.bottom())),
+        "Function",
+        false,
+        (state.fn_sort == FnCol::Function).then_some(state.fn_sort_desc),
+        "fns",
+    ) {
         clicked_col = Some(FnCol::Function);
     }
     let mut prev = name_right;
     for (col, label, right) in cols.iter() {
         let cell = Rect::from_min_max(pos2(prev, head.top()), pos2(*right, head.bottom()));
-        if header_cell(ui, cell, label, true, (state.fn_sort == *col).then_some(state.fn_sort_desc), "fns") {
+        if header_cell(
+            ui,
+            cell,
+            label,
+            true,
+            (state.fn_sort == *col).then_some(state.fn_sort_desc),
+            "fns",
+        ) {
             clicked_col = Some(*col);
         }
         prev = *right;
@@ -889,17 +1267,26 @@ fn function_table(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &S
         } else {
             "No function matches the filter."
         };
-        child.painter().text(pos2(body.center().x, body.top() + 40.0), Align2::CENTER_CENTER, msg, ui_font(13.0), pal::muted());
+        child.painter().text(
+            pos2(body.center().x, body.top() + 40.0),
+            Align2::CENTER_CENTER,
+            msg,
+            ui_font(13.0),
+            pal::muted(),
+        );
         return;
     }
-    let frames = state.selected.as_ref().map(|s| frames_of(snap, s.0)).unwrap_or(1.0);
+    let frames = state
+        .selected
+        .as_ref()
+        .map(|s| frames_of(snap, s.0))
+        .unwrap_or(1.0);
     let row_h = ctx.style.row_height();
     let mut toggle: Option<String> = None;
-    egui::ScrollArea::vertical().id_salt("scripts-fns").auto_shrink([false, false]).show_rows(
-        &mut child,
-        row_h,
-        tree.rows.len(),
-        |ui, range| {
+    egui::ScrollArea::vertical()
+        .id_salt("scripts-fns")
+        .auto_shrink([false, false])
+        .show_rows(&mut child, row_h, tree.rows.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for fr in &tree.rows[range] {
                 let n = &tree.nodes[fr.node];
@@ -911,34 +1298,98 @@ fn function_table(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &S
                 } else if resp.hovered() {
                     p.rect_filled(row, CornerRadius::ZERO, pal::hover());
                 }
-                p.hline(row.x_range(), row.bottom() - 0.5, Stroke::new(1.0, pal::line2()));
+                p.hline(
+                    row.x_range(),
+                    row.bottom() - 0.5,
+                    Stroke::new(1.0, pal::line2()),
+                );
                 let indent = row.left() + 10.0 + fr.depth as f32 * 16.0;
                 let cy = row.center().y;
                 // Twisty.
                 let tw_rect = Rect::from_min_size(pos2(indent - 2.0, row.top()), vec2(16.0, row_h));
                 if fr.has_children {
                     let t = if fr.collapsed { "▸" } else { "▾" };
-                    p.text(pos2(indent, cy), Align2::LEFT_CENTER, t, ui_font(13.0), pal::faint());
+                    p.text(
+                        pos2(indent, cy),
+                        Align2::LEFT_CENTER,
+                        t,
+                        ui_font(13.0),
+                        pal::faint(),
+                    );
                 }
                 let name_color = if n.engine { pal::muted() } else { pal::text() };
                 let label = fn_label(n);
-                let shown = if n.engine { format!("{label}  ({})", n.script) } else { label.clone() };
-                text_clip(p, pos2(indent + 14.0, cy), Align2::LEFT_CENTER, &shown, ui_font(13.0), name_color, (name_right - indent - 20.0).max(40.0));
-                let line = if n.c { "[C]".to_string() } else if n.line > 0 { n.line.to_string() } else { "—".into() };
-                let line_color = if !n.c && n.line == 0 { pal::faint() } else { pal::accent() };
+                let shown = if n.engine {
+                    format!("{label}  ({})", n.script)
+                } else {
+                    label.clone()
+                };
+                text_clip(
+                    p,
+                    pos2(indent + 14.0, cy),
+                    Align2::LEFT_CENTER,
+                    &shown,
+                    ui_font(13.0),
+                    name_color,
+                    (name_right - indent - 20.0).max(40.0),
+                );
+                let line = if n.c {
+                    "[C]".to_string()
+                } else if n.line > 0 {
+                    n.line.to_string()
+                } else {
+                    "—".into()
+                };
+                let line_color = if !n.c && n.line == 0 {
+                    pal::faint()
+                } else {
+                    pal::accent()
+                };
                 if let Some(x) = col_x(FnCol::Line) {
-                    p.text(pos2(x - 10.0, cy), Align2::RIGHT_CENTER, line, num_font(), line_color);
+                    p.text(
+                        pos2(x - 10.0, cy),
+                        Align2::RIGHT_CENTER,
+                        line,
+                        num_font(),
+                        line_color,
+                    );
                 }
                 if let Some(x) = col_x(FnCol::Total) {
-                    p.text(pos2(x - 10.0, cy), Align2::RIGHT_CENTER, fmt_ms(n.total_ms / frames), num_font(), pal::text());
+                    p.text(
+                        pos2(x - 10.0, cy),
+                        Align2::RIGHT_CENTER,
+                        fmt_ms(n.total_ms / frames),
+                        num_font(),
+                        pal::text(),
+                    );
                 }
                 if let Some(x) = col_x(FnCol::Self_) {
-                    p.text(pos2(x - 10.0, cy), Align2::RIGHT_CENTER, fmt_ms(n.self_ms / frames), num_font(), pal::text());
+                    p.text(
+                        pos2(x - 10.0, cy),
+                        Align2::RIGHT_CENTER,
+                        fmt_ms(n.self_ms / frames),
+                        num_font(),
+                        pal::text(),
+                    );
                 }
-                let last = if tree.exact { fmt_calls(n.calls as f64 / frames) } else { n.total_samples.to_string() };
-                p.text(pos2(row.right() - 10.0, cy), Align2::RIGHT_CENTER, last, num_font(), pal::text());
+                let last = if tree.exact {
+                    fmt_calls(n.calls as f64 / frames)
+                } else {
+                    n.total_samples.to_string()
+                };
+                p.text(
+                    pos2(row.right() - 10.0, cy),
+                    Align2::RIGHT_CENTER,
+                    last,
+                    num_font(),
+                    pal::text(),
+                );
 
-                let twisty_hit = fr.has_children && resp.clicked() && resp.interact_pointer_pos().is_some_and(|pt| tw_rect.contains(pt));
+                let twisty_hit = fr.has_children
+                    && resp.clicked()
+                    && resp
+                        .interact_pointer_pos()
+                        .is_some_and(|pt| tw_rect.contains(pt));
                 if twisty_hit || (fr.has_children && resp.double_clicked()) {
                     toggle = Some(fr.key.clone());
                 } else if resp.clicked() {
@@ -948,7 +1399,12 @@ fn function_table(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &S
                         let line = snap
                             .functions
                             .iter()
-                            .find(|f| f.vm == n.vm && f.script == n.script && f.name == n.name && f.line == n.line)
+                            .find(|f| {
+                                f.vm == n.vm
+                                    && f.script == n.script
+                                    && f.name == n.name
+                                    && f.line == n.line
+                            })
                             .and_then(|f| f.hot_lines.first().map(|h| h.0))
                             .filter(|_| !tree.exact)
                             .unwrap_or(n.line);
@@ -958,8 +1414,7 @@ fn function_table(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &S
                 let tip_frames = frames;
                 resp.on_hover_ui(|ui| function_tip(ui, n, snap, tip_frames, tree.exact));
             }
-        },
-    );
+        });
     if let Some(k) = toggle {
         if !state.collapsed.remove(&k) {
             state.collapsed.insert(k);
@@ -977,28 +1432,59 @@ fn function_tip(ui: &mut Ui, n: &TreeNode, snap: &Snapshot, frames: f64, exact: 
         n.script.to_string()
     };
     ui.label(egui::RichText::new(where_).color(pal::muted()));
-    egui::Grid::new("fn-tip").num_columns(2).spacing([16.0, 2.0]).show(ui, |ui| {
-        let kv = |ui: &mut Ui, k: &str, v: String| {
-            ui.label(egui::RichText::new(k).color(pal::muted()));
-            ui.label(egui::RichText::new(v).font(num_font()));
-            ui.end_row();
-        };
-        kv(ui, "Total / frame", format!("{:.3} ms", n.total_ms / frames));
-        kv(ui, "Self / frame", format!("{:.3} ms", n.self_ms / frames));
-        kv(ui, "Total, whole recording", format!("{:.1} ms", n.total_ms));
-        if exact {
-            kv(ui, "Calls", format!("{}", n.calls));
-            kv(ui, "Calls / frame", fmt_calls(n.calls as f64 / frames));
-            kv(ui, "Avg / call", format!("{:.4} ms", n.total_ms / n.calls.max(1) as f64));
-            kv(ui, "Slowest call", format!("{:.3} ms", n.max_ms));
-        } else {
-            kv(ui, "Samples (total / self)", format!("{} / {}", n.total_samples, n.self_samples));
-        }
-        if n.native {
-            kv(ui, "Code", if exact { "native (timed interpreted)".into() } else { "native".to_string() });
-        }
-    });
-    if let Some(f) = snap.functions.iter().find(|f| f.vm == n.vm && f.script == n.script && f.name == n.name && f.line == n.line) {
+    egui::Grid::new("fn-tip")
+        .num_columns(2)
+        .spacing([16.0, 2.0])
+        .show(ui, |ui| {
+            let kv = |ui: &mut Ui, k: &str, v: String| {
+                ui.label(egui::RichText::new(k).color(pal::muted()));
+                ui.label(egui::RichText::new(v).font(num_font()));
+                ui.end_row();
+            };
+            kv(
+                ui,
+                "Total / frame",
+                format!("{:.3} ms", n.total_ms / frames),
+            );
+            kv(ui, "Self / frame", format!("{:.3} ms", n.self_ms / frames));
+            kv(
+                ui,
+                "Total, whole recording",
+                format!("{:.1} ms", n.total_ms),
+            );
+            if exact {
+                kv(ui, "Calls", format!("{}", n.calls));
+                kv(ui, "Calls / frame", fmt_calls(n.calls as f64 / frames));
+                kv(
+                    ui,
+                    "Avg / call",
+                    format!("{:.4} ms", n.total_ms / n.calls.max(1) as f64),
+                );
+                kv(ui, "Slowest call", format!("{:.3} ms", n.max_ms));
+            } else {
+                kv(
+                    ui,
+                    "Samples (total / self)",
+                    format!("{} / {}", n.total_samples, n.self_samples),
+                );
+            }
+            if n.native {
+                kv(
+                    ui,
+                    "Code",
+                    if exact {
+                        "native (timed interpreted)".into()
+                    } else {
+                        "native".to_string()
+                    },
+                );
+            }
+        });
+    if let Some(f) = snap
+        .functions
+        .iter()
+        .find(|f| f.vm == n.vm && f.script == n.script && f.name == n.name && f.line == n.line)
+    {
         if !f.hot_lines.is_empty() {
             ui.separator();
             ui.label(egui::RichText::new("Hot lines (self samples)").color(pal::muted()));
@@ -1014,23 +1500,55 @@ fn function_tip(ui: &mut Ui, n: &TreeNode, snap: &Snapshot, frames: f64, exact: 
 
 // ------------------------------------------------------------------ flame view
 
-fn flame_view(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snapshot, tree: &FnTree<'_>, ctx: &TabCtx<'_>) {
+fn flame_view(
+    ui: &mut Ui,
+    rect: Rect,
+    state: &mut ScriptsTabState,
+    snap: &Snapshot,
+    tree: &FnTree<'_>,
+    ctx: &TabCtx<'_>,
+) {
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::ZERO, pal::deep());
-    painter.hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, pal::line()));
+    painter.hline(
+        rect.x_range(),
+        rect.top() + 0.5,
+        Stroke::new(1.0, pal::line()),
+    );
     // The selected function, else the script's heaviest entry.
     let sel = state
         .selected_fn
         .as_ref()
         .and_then(|k| tree.rows.iter().find(|r| &r.key == k))
         .map(|r| r.node)
-        .or_else(|| tree.root.and_then(|r| tree.kids[r].iter().copied().max_by(|&a, &b| tree.nodes[a].total_ms.total_cmp(&tree.nodes[b].total_ms))));
-    let script = state.selected.as_ref().map(|(_, p)| short_name(p).0.to_string()).unwrap_or_default();
+        .or_else(|| {
+            tree.root.and_then(|r| {
+                tree.kids[r]
+                    .iter()
+                    .copied()
+                    .max_by(|&a, &b| tree.nodes[a].total_ms.total_cmp(&tree.nodes[b].total_ms))
+            })
+        });
+    let script = state
+        .selected
+        .as_ref()
+        .map(|(_, p)| short_name(p).0.to_string())
+        .unwrap_or_default();
     let Some(top) = sel else {
-        painter.text(pos2(rect.left() + 10.0, rect.top() + 14.0), Align2::LEFT_CENTER, "Flame view", ui_font(11.5), pal::muted());
+        painter.text(
+            pos2(rect.left() + 10.0, rect.top() + 14.0),
+            Align2::LEFT_CENTER,
+            "Flame view",
+            ui_font(11.5),
+            pal::muted(),
+        );
         return;
     };
-    let frames = state.selected.as_ref().map(|s| frames_of(snap, s.0)).unwrap_or(1.0);
+    let frames = state
+        .selected
+        .as_ref()
+        .map(|s| frames_of(snap, s.0))
+        .unwrap_or(1.0);
     let tn = &tree.nodes[top];
     painter.text(
         pos2(rect.left() + 10.0, rect.top() + 14.0),
@@ -1039,13 +1557,17 @@ fn flame_view(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snaps
         ui_font(11.5),
         pal::muted(),
     );
-    let area = Rect::from_min_max(pos2(rect.left() + 10.0, rect.top() + 28.0), pos2(rect.right() - 10.0, rect.bottom() - 4.0));
+    let area = Rect::from_min_max(
+        pos2(rect.left() + 10.0, rect.top() + 28.0),
+        pos2(rect.right() - 10.0, rect.bottom() - 4.0),
+    );
     let total = tn.total_ms.max(1e-9);
     let scale = area.width() as f64 / total;
     let base = ctx.style.cat_color(Cat::Script);
     let row_h = 20.0;
     // Breadth: (node or self-of-node, depth, x0 in ms)
-    let mut stack: Vec<(Option<usize>, usize, u32, f64, f64)> = vec![(Some(top), top, 0, 0.0, tn.total_ms)];
+    let mut stack: Vec<(Option<usize>, usize, u32, f64, f64)> =
+        vec![(Some(top), top, 0, 0.0, tn.total_ms)];
     let mut click: Option<usize> = None;
     while let Some((node, owner, depth, x0, w_ms)) = stack.pop() {
         let y = area.top() + depth as f32 * row_h;
@@ -1075,9 +1597,21 @@ fn flame_view(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snaps
         painter.rect_filled(r, CornerRadius::same(2), color);
         let label = format!("{name} · {:.2} ms", w_ms / frames);
         if r.width() > 24.0 {
-            text_clip(&painter, pos2(r.left() + 5.0, r.center().y), Align2::LEFT_CENTER, &label, ui_font(11.0), pal::bar_text(), r.width() - 8.0);
+            text_clip(
+                &painter,
+                pos2(r.left() + 5.0, r.center().y),
+                Align2::LEFT_CENTER,
+                &label,
+                ui_font(11.0),
+                pal::bar_text(),
+                r.width() - 8.0,
+            );
         }
-        let resp = ui.interact(r, ui.id().with(("flame", owner, node.is_none(), depth)), Sense::click());
+        let resp = ui.interact(
+            r,
+            ui.id().with(("flame", owner, node.is_none(), depth)),
+            Sense::click(),
+        );
         if let Some(i) = node {
             if resp.clicked() {
                 click = Some(i);
@@ -1098,7 +1632,10 @@ fn flame_view(ui: &mut Ui, rect: Rect, state: &mut ScriptsTabState, snap: &Snaps
                 stack.push((None, i, depth + 1, cx, self_ms));
             }
         } else {
-            resp.on_hover_text(format!("Time in the function itself: {:.3} ms / frame", w_ms / frames));
+            resp.on_hover_text(format!(
+                "Time in the function itself: {:.3} ms / frame",
+                w_ms / frames
+            ));
         }
     }
     if let Some(i) = click {

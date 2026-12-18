@@ -412,7 +412,10 @@ mod tests {
         let stale_seq = next_seq();
         clear_result();
         assert!(!show_reticle());
-        publish_result(PixelInspectResult { seq: stale_seq, ..got });
+        publish_result(PixelInspectResult {
+            seq: stale_seq,
+            ..got
+        });
         assert!(latest_result().is_none());
     }
 }

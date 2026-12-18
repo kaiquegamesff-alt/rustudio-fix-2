@@ -14,16 +14,16 @@
 //! A frame is drawn again only when what it shows changed: one of its parts
 //! (any `set_item` / removal in its layer), its camera, size or lighting.
 //! A static frame is drawn once.
-use std::collections::HashMap;
 use rustudio_core::time::Instant;
+use std::collections::HashMap;
 
 use egui_wgpu::wgpu;
 use glam::{Mat4, Vec3};
 use rbx_dom_weak::types::Ref;
 
 use super::{
-    draw_key, pass_of, radius_of, shows, sphere_visible, frustum, to_raw, transparent_order, Globals,
-    InstanceRaw, Pass, Renderer, TexMode, DEPTH_FORMAT, HDR_FORMAT,
+    draw_key, frustum, pass_of, radius_of, shows, sphere_visible, to_raw, transparent_order,
+    Globals, InstanceRaw, Pass, Renderer, TexMode, DEPTH_FORMAT, HDR_FORMAT,
 };
 use rustudio_core::math::Xform;
 
@@ -72,7 +72,8 @@ impl Layers {
     /// Part `r`'s draws changed (`set_item`).
     pub(super) fn prepare(&mut self, layer: Ref, r: Ref, draws: &[super::PartDraw], bias: f32) {
         let solid_host = draws.first().is_none_or(|h| {
-            h.tex_mode != TexMode::Decal && (!shows(h) || (h.alpha >= 0.999 && h.material_id != 1584))
+            h.tex_mode != TexMode::Decal
+                && (!shows(h) || (h.alpha >= 0.999 && h.material_id != 1584))
         });
         let mut out = Vec::with_capacity(draws.len());
         for d in draws {
@@ -85,10 +86,18 @@ impl Layers {
                 Some(Pass::Decal) => Class::Decal,
                 // (terrain water has no place in a frame)
                 None if d.custom_mesh.is_some() && d.material == 5.0 => continue,
-                None if solid_host && d.tex_mode == TexMode::Decal && d.texture.is_some() => Class::SurfaceDecal,
+                None if solid_host && d.tex_mode == TexMode::Decal && d.texture.is_some() => {
+                    Class::SurfaceDecal
+                }
                 None => Class::Blended,
             };
-            out.push(Prep { class, key: draw_key(d), raw: to_raw(d, bias), pos: d.xf.pos, radius: radius_of(d) });
+            out.push(Prep {
+                class,
+                key: draw_key(d),
+                raw: to_raw(d, bias),
+                pos: d.xf.pos,
+                radius: radius_of(d),
+            });
         }
         self.items.entry(layer).or_default().insert(r, out);
     }
@@ -264,16 +273,19 @@ impl Renderer {
         if w == 0 || h == 0 {
             return None;
         }
-        let row = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let row = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let buf = rs.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("vf snapshot readback"),
             size: (row * h) as u64,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut enc = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("vf snapshot copy"),
-        });
+        let mut enc = rs
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("vf snapshot copy"),
+            });
         enc.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &t.out,
@@ -289,7 +301,11 @@ impl Renderer {
                     rows_per_image: Some(h),
                 },
             },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
         rs.queue.submit([enc.finish()]);
         let slice = buf.slice(..);
@@ -327,7 +343,11 @@ impl Renderer {
     /// lighting changed since their last draw; frees the targets of frames
     /// not asked for in 30 s. After the frame's `render` (skinned vertices
     /// and the world's globals are this frame's).
-    pub fn render_viewport_frames(&mut self, rs: &egui_wgpu::RenderState, reqs: &HashMap<Ref, Request>) {
+    pub fn render_viewport_frames(
+        &mut self,
+        rs: &egui_wgpu::RenderState,
+        reqs: &HashMap<Ref, Request>,
+    ) {
         self.pool.flush();
         self.vf.drawn = 0;
         let now = Instant::now();
@@ -345,8 +365,13 @@ impl Renderer {
         }
         // Layers no frame asks for and nothing holds: forget their generation.
         let Renderer { vf, .. } = self;
-        vf.gen.retain(|l, _| vf.items.get(l).is_some_and(|s| !s.is_empty()) || vf.targets.contains_key(l));
-        let (Some(base), Some(glass_bg)) = (self.vf.base, self.target.as_ref().map(|t| t.glass_bg.clone())) else {
+        vf.gen.retain(|l, _| {
+            vf.items.get(l).is_some_and(|s| !s.is_empty()) || vf.targets.contains_key(l)
+        });
+        let (Some(base), Some(glass_bg)) = (
+            self.vf.base,
+            self.target.as_ref().map(|t| t.glass_bg.clone()),
+        ) else {
             return;
         };
         let device = &rs.device;
@@ -376,7 +401,12 @@ impl Renderer {
             let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("viewport frame blit"),
                 layout: Some(&pl),
-                vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
                     entry_point: Some("fs"),
@@ -416,7 +446,10 @@ impl Renderer {
             let _s = rustudio_core::bench::scope("vf_draw");
             self.vf.drawn += 1;
             let enc = encoder.get_or_insert_with(|| {
-                rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport frame") })
+                rs.device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("viewport frame"),
+                    })
             });
             self.draw_vf(rs, enc, vf, req, size, base, &glass_bg);
         }
@@ -428,18 +461,23 @@ impl Renderer {
 
     fn vf_target(&self, rs: &egui_wgpu::RenderState, size: [u32; 2]) -> Target {
         let device = &rs.device;
-        let tex = |label: &str, format: wgpu::TextureFormat, samples: u32, usage: wgpu::TextureUsages| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: samples,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage,
-                view_formats: &[],
-            })
-        };
+        let tex =
+            |label: &str, format: wgpu::TextureFormat, samples: u32, usage: wgpu::TextureUsages| {
+                device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d {
+                        width: size[0],
+                        height: size[1],
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: samples,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage,
+                    view_formats: &[],
+                })
+            };
         let att = wgpu::TextureUsages::RENDER_ATTACHMENT;
         // The sample count of the pipelines it is drawn with (1 on OpenGL);
         // at one sample the scene is drawn straight into `resolve`.
@@ -448,7 +486,12 @@ impl Renderer {
         let depth_tex = tex("viewport frame depth", DEPTH_FORMAT, samples, att);
         let depth = depth_tex.create_view(&Default::default());
         owned_textures.push(depth_tex);
-        let resolve_tex = tex("viewport frame resolve", HDR_FORMAT, 1, att | wgpu::TextureUsages::TEXTURE_BINDING);
+        let resolve_tex = tex(
+            "viewport frame resolve",
+            HDR_FORMAT,
+            1,
+            att | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
         let resolve = resolve_tex.create_view(&Default::default());
         owned_textures.push(resolve_tex);
         let msaa = if samples == 1 {
@@ -466,14 +509,21 @@ impl Renderer {
             att | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
         );
         let out_view = out.create_view(&Default::default());
-        let id = rs.renderer.write().register_native_texture(device, &out_view, wgpu::FilterMode::Linear);
+        let id = rs.renderer.write().register_native_texture(
+            device,
+            &out_view,
+            wgpu::FilterMode::Linear,
+        );
         // (the world GUI pass draws it on SurfaceGuis / BillboardGuis)
         crate::world_gui::register_native(id, out.clone());
         let blit = self.vf.blit.as_ref().unwrap();
         let blit_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("viewport frame blit"),
             layout: &blit.layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&resolve) }],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&resolve),
+            }],
         });
         let globals_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("viewport frame globals"),
@@ -492,7 +542,11 @@ impl Renderer {
             blit_bg,
             globals_buf,
             globals_bg: None,
-            inst_buf: Self::make_buf(device, "viewport frame instances", 64 * std::mem::size_of::<InstanceRaw>()),
+            inst_buf: Self::make_buf(
+                device,
+                "viewport frame instances",
+                64 * std::mem::size_of::<InstanceRaw>(),
+            ),
             inst_cap: 64,
             drawn: None,
             used: Instant::now(),
@@ -518,10 +572,20 @@ impl Renderer {
         let fov = req.fov_y.clamp(1e-3, 3.1);
         let view_rel = Mat4::look_to_rh(Vec3::ZERO, -req.cam.rot.z_axis, req.cam.rot.y_axis);
         let reverse = Mat4::perspective_infinite_reverse_rh(fov, aspect, rustudio_core::mech::NEAR);
-        let ordinary = Mat4::perspective_rh(fov, aspect, rustudio_core::mech::NEAR, rustudio_core::mech::FAR);
+        let ordinary = Mat4::perspective_rh(
+            fov,
+            aspect,
+            rustudio_core::mech::NEAR,
+            rustudio_core::mech::FAR,
+        );
         let mut g = base;
-        g.view_proj = (reverse.as_dmat4() * view_rel.as_dmat4()).as_mat4().to_cols_array_2d();
-        g.inv_view_proj = (ordinary.as_dmat4() * view_rel.as_dmat4()).inverse().as_mat4().to_cols_array_2d();
+        g.view_proj = (reverse.as_dmat4() * view_rel.as_dmat4())
+            .as_mat4()
+            .to_cols_array_2d();
+        g.inv_view_proj = (ordinary.as_dmat4() * view_rel.as_dmat4())
+            .inverse()
+            .as_mat4()
+            .to_cols_array_2d();
         g.cam_pos = [req.cam.pos.x, req.cam.pos.y, req.cam.pos.z, base.cam_pos[3]];
         let l = (-req.light_dir).normalize_or_zero();
         g.sun_dir = [l.x, l.y, l.z, 1.0];
@@ -540,7 +604,9 @@ impl Renderer {
         g.sky_rot[2] = 0.0;
         let planes = frustum((ordinary.as_dmat4() * view_rel.as_dmat4()).as_mat4());
         let cam = req.cam.pos;
-        let Some(t) = self.vf.targets.get(&vf) else { return };
+        let Some(t) = self.vf.targets.get(&vf) else {
+            return;
+        };
         queue.write_buffer(&t.globals_buf, 0, bytemuck::bytes_of(&g));
         // The frame's parts, as the world's per-frame list sorts them.
         let mut opaque: Vec<((usize, usize), InstanceRaw)> = Vec::new();
@@ -556,7 +622,9 @@ impl Renderer {
                 match p.class {
                     Class::Opaque => opaque.push((p.key, p.raw)),
                     Class::Decal => decal.push((p.key, p.raw)),
-                    Class::SurfaceDecal => surface_decals.push(((p.pos - cam).length(), p.key, p.raw)),
+                    Class::SurfaceDecal => {
+                        surface_decals.push(((p.pos - cam).length(), p.key, p.raw))
+                    }
                     Class::Blended => blended.push(((p.pos - cam).length(), p.key, p.raw)),
                 }
             }
@@ -582,7 +650,11 @@ impl Renderer {
             t.inst_cap = raw.len().next_power_of_two();
             let old = std::mem::replace(
                 &mut t.inst_buf,
-                Self::make_buf(device, "viewport frame instances", t.inst_cap * std::mem::size_of::<InstanceRaw>()),
+                Self::make_buf(
+                    device,
+                    "viewport frame instances",
+                    t.inst_cap * std::mem::size_of::<InstanceRaw>(),
+                ),
             );
             #[cfg(target_arch = "wasm32")]
             old.destroy();
@@ -592,7 +664,9 @@ impl Renderer {
         if !raw.is_empty() {
             queue.write_buffer(&t.inst_buf, 0, bytemuck::cast_slice(&raw));
         }
-        let runs = |keys: &mut dyn Iterator<Item = (usize, usize)>, base: u32| -> Vec<((usize, usize), u32, u32)> {
+        let runs = |keys: &mut dyn Iterator<Item = (usize, usize)>,
+                    base: u32|
+         -> Vec<((usize, usize), u32, u32)> {
             let mut out: Vec<((usize, usize), u32, u32)> = Vec::new();
             for (i, k) in keys.enumerate() {
                 let at = base + i as u32;
@@ -611,7 +685,12 @@ impl Renderer {
         see_runs.extend(runs(&mut surface_decals.iter().map(|e| e.1), at));
         at += surface_decals.len() as u32;
         see_runs.extend(runs(&mut blended.iter().map(|e| e.1), at));
-        let bg_key = (self.vf.globals_gen, self.probe.cur, self.probe.next(), self.reduced);
+        let bg_key = (
+            self.vf.globals_gen,
+            self.probe.cur,
+            self.probe.next(),
+            self.reduced,
+        );
         let need_bg = self
             .vf
             .targets
@@ -642,13 +721,19 @@ impl Renderer {
                 self.reduced,
                 self.tight,
             );
-            self.vf.targets.get_mut(&vf).unwrap().globals_bg = Some((bg_key.0, bg_key.1, bg_key.2, bg_key.3, bg));
+            self.vf.targets.get_mut(&vf).unwrap().globals_bg =
+                Some((bg_key.0, bg_key.1, bg_key.2, bg_key.3, bg));
         }
         let t = self.vf.targets.get(&vf).unwrap();
         let globals_bg = &t.globals_bg.as_ref().unwrap().4;
         // The background, premultiplied, in the frame's squared space.
         let b = req.background;
-        let clear = wgpu::Color { r: (b[0] * b[0] * b[3]) as f64, g: (b[1] * b[1] * b[3]) as f64, b: (b[2] * b[2] * b[3]) as f64, a: b[3] as f64 };
+        let clear = wgpu::Color {
+            r: (b[0] * b[0] * b[3]) as f64,
+            g: (b[1] * b[1] * b[3]) as f64,
+            b: (b[2] * b[2] * b[3]) as f64,
+            a: b[3] as f64,
+        };
         let multisampled = self.probe_samples > 1;
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -659,12 +744,19 @@ impl Renderer {
                     resolve_target: multisampled.then_some(&t.resolve),
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(clear),
-                        store: if multisampled { wgpu::StoreOp::Discard } else { wgpu::StoreOp::Store },
+                        store: if multisampled {
+                            wgpu::StoreOp::Discard
+                        } else {
+                            wgpu::StoreOp::Store
+                        },
                     },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Discard }),
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
                     stencil_ops: None,
                 }),
                 timestamp_writes: None,
@@ -674,14 +766,25 @@ impl Renderer {
             pass.set_bind_group(0, globals_bg, &[]);
             pass.set_bind_group(2, glass_bg, &[]);
             pass.set_vertex_buffer(1, t.inst_buf.slice(..));
-            let draw = |pass: &mut wgpu::RenderPass, key: (usize, usize), range: std::ops::Range<u32>| {
-                let Some(mesh) = self.meshes.get(key.0) else { return };
-                pass.set_bind_group(1, self.textures.get(key.1).unwrap_or(&self.textures[0]), &[]);
-                mesh.draw(pass, range);
-            };
+            let draw =
+                |pass: &mut wgpu::RenderPass, key: (usize, usize), range: std::ops::Range<u32>| {
+                    let Some(mesh) = self.meshes.get(key.0) else {
+                        return;
+                    };
+                    pass.set_bind_group(
+                        1,
+                        self.textures.get(key.1).unwrap_or(&self.textures[0]),
+                        &[],
+                    );
+                    mesh.draw(pass, range);
+                };
             let viewport = self.pipelines(self.probe_samples);
             for r in &opaque_runs {
-                pass.set_pipeline(if self.culls_back(r.0 .0) { viewport.linear_opaque(device) } else { viewport.linear_opaque_two_sided(device) });
+                pass.set_pipeline(if self.culls_back(r.0 .0) {
+                    viewport.linear_opaque(device)
+                } else {
+                    viewport.linear_opaque_two_sided(device)
+                });
                 draw(&mut pass, r.0, r.1..r.2);
             }
             for r in &see_runs {
@@ -704,7 +807,10 @@ impl Renderer {
                     view: &t.out_view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,

@@ -1,12 +1,12 @@
 //! Resolve Roblox Sound/SoundGroup properties without coupling the mixer to the DOM.
 use crate::audio_dsp::{rolloff, Effect, Settings};
+use glam::{Mat3, Vec3};
+use rbx_dom_weak::types::{Ref, Variant};
 use rustudio_core::{
     doc::{self, Document},
     math::Xform,
 };
 use rustudio_render::scene::{self, xform_of};
-use glam::{Mat3, Vec3};
-use rbx_dom_weak::types::{Ref, Variant};
 fn number(d: &Document, r: Ref, k: &str, default: f32) -> f32 {
     match d.prop(r, k) {
         Some(Variant::Float32(x)) => x,
@@ -137,13 +137,20 @@ pub fn on_remove(
     if id.trim().is_empty() {
         return None;
     }
-    let camera = d.workspace().and_then(|ws| match d.prop(ws, "CurrentCamera") {
-        Some(Variant::Ref(camera)) if camera.is_some() => xform_of(d, camera),
-        _ => d.find_child(ws, "Camera").and_then(|camera| xform_of(d, camera)),
-    });
+    let camera = d
+        .workspace()
+        .and_then(|ws| match d.prop(ws, "CurrentCamera") {
+            Some(Variant::Ref(camera)) if camera.is_some() => xform_of(d, camera),
+            _ => d
+                .find_child(ws, "Camera")
+                .and_then(|camera| xform_of(d, camera)),
+        });
     let (cam, right) = camera.map_or((Vec3::ZERO, Vec3::X), |c| (c.pos, c.rot.x_axis));
     let (groups, settings) = settings(d, r, cam, right, listener);
-    let region = if matches!(d.prop(r, "PlaybackRegionsEnabled"), Some(Variant::Bool(true))) {
+    let region = if matches!(
+        d.prop(r, "PlaybackRegionsEnabled"),
+        Some(Variant::Bool(true))
+    ) {
         match d.prop(r, "PlaybackRegion") {
             Some(Variant::NumberRange(n)) => Some((n.min as f64, n.max as f64)),
             _ => None,
@@ -157,7 +164,10 @@ pub fn on_remove(
         volume: number(d, r, "Volume", 0.5),
         speed: number(d, r, "PlaybackSpeed", 1.0),
         position: number(d, r, "TimePosition", 0.0) as f64,
-        region: crate::audio::Region { play: region, looped: None },
+        region: crate::audio::Region {
+            play: region,
+            looped: None,
+        },
         groups,
         settings,
     })
@@ -216,7 +226,9 @@ pub fn settings(
     let service = d
         .find_child(d.dom.root_ref(), "SoundService")
         .unwrap_or_else(Ref::none);
-    if let Some(reverb) = ambient_reverb_effect(scene::enum_u32(d.prop(service, "AmbientReverb")).unwrap_or(0)) {
+    if let Some(reverb) =
+        ambient_reverb_effect(scene::enum_u32(d.prop(service, "AmbientReverb")).unwrap_or(0))
+    {
         // Shared master ambient reverb bus (SoundService.AmbientReverb) so all sounds
         // feed one stereo reverb tail instead of allocating per-voice reverbs.
         groups.insert(
@@ -268,7 +280,7 @@ const OCCLUSION_EQ_FX_ID: u64 = 0xA1B1_E27B_0000_0003;
 /// matching the standard FMOD reverb presets used by Roblox.
 pub fn ambient_reverb_effect(reverb_type: u32) -> Option<Effect> {
     let params: [f32; 5] = match reverb_type {
-        0 => return None, // NoReverb
+        0 => return None,                   // NoReverb
         1 => [1.5, 1.0, 1.0, -8.0, 0.0],    // GenericReverb
         2 => [0.17, 1.0, 1.0, -7.8, 0.0],   // PaddedCell
         3 => [0.17, 1.0, 1.0, -7.8, 0.0],   // Room
@@ -463,7 +475,11 @@ mod tests {
         let root = d.dom.root_ref();
         let ws = d.workspace().unwrap();
         let ss = d.find_child(root, "SoundService").unwrap();
-        d.set_prop_live(ss, "AmbientReverb".into(), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(9))); // Cave
+        d.set_prop_live(
+            ss,
+            "AmbientReverb".into(),
+            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(9)),
+        ); // Cave
         let car = d.dom.insert(
             ws,
             InstanceBuilder::new("Part")
@@ -481,11 +497,18 @@ mod tests {
         );
         let sound = d.dom.insert(car, InstanceBuilder::new("Sound"));
         let (groups, mut s) = settings(&d, sound, Vec3::ZERO, Vec3::X, None);
-        assert_eq!(groups.len(), 1, "AmbientReverb should inject shared master reverb bus");
+        assert_eq!(
+            groups.len(),
+            1,
+            "AmbientReverb should inject shared master reverb bus"
+        );
         assert_eq!(groups[0].1.effects[0].kind, "ReverbSoundEffect");
 
         let approach = doppler_factor(&d, sound, Vec3::ZERO, Vec3::ZERO);
-        assert!(approach > 1.1, "approaching emitter should pitch up: {approach}");
+        assert!(
+            approach > 1.1,
+            "approaching emitter should pitch up: {approach}"
+        );
         d.set_prop_live(
             car,
             "AssemblyLinearVelocity".into(),

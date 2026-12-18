@@ -7,8 +7,8 @@
 //! it for 12 hours. `RUSTUDIO_NO_UPDATE_CHECK=1` turns the check off;
 //! `RUSTUDIO_UPDATE_URL` points it at another release feed (for testing).
 
-use rustudio_engine::theme;
 use egui::{Align2, RichText};
+use rustudio_engine::theme;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -39,7 +39,9 @@ pub struct Release {
 
 #[derive(Clone)]
 enum Stage {
-    Checking { manual: bool },
+    Checking {
+        manual: bool,
+    },
     Current,
     UpToDate(Instant),
     Available(Release),
@@ -145,7 +147,11 @@ impl Updater {
         } else {
             spawn_check(stage.clone(), false);
         }
-        Updater { stage, hidden: snoozed(), progress: Arc::default() }
+        Updater {
+            stage,
+            hidden: snoozed(),
+            progress: Arc::default(),
+        }
     }
 
     /// Manually checks for an update right now, clearing any active snooze and
@@ -157,7 +163,10 @@ impl Updater {
         self.hidden = false;
         let _ = std::fs::remove_file(snooze_file());
         let cur = self.stage.lock().unwrap().clone();
-        if matches!(cur, Stage::Downloading(_) | Stage::Checking { manual: true }) {
+        if matches!(
+            cur,
+            Stage::Downloading(_) | Stage::Checking { manual: true }
+        ) {
             return;
         }
         *self.stage.lock().unwrap() = Stage::Checking { manual: true };
@@ -169,7 +178,9 @@ impl Updater {
         let stage = self.stage.lock().unwrap().clone();
         match &stage {
             Stage::Checking { manual: false } | Stage::Current => return Action::None,
-            Stage::Checking { manual: true } => ctx.request_repaint_after(Duration::from_millis(120)),
+            Stage::Checking { manual: true } => {
+                ctx.request_repaint_after(Duration::from_millis(120))
+            }
             Stage::UpToDate(at) => {
                 if at.elapsed() >= Duration::from_secs(4) {
                     *self.stage.lock().unwrap() = Stage::Current;
@@ -197,11 +208,7 @@ impl Updater {
         } else {
             [0.0; 4]
         };
-        let top_y = if touch {
-            insets[1] + 54.0
-        } else {
-            66.0
-        };
+        let top_y = if touch { insets[1] + 54.0 } else { 66.0 };
         let (anchor, offset) = if touch && portrait {
             (Align2::CENTER_TOP, [0.0, top_y])
         } else {
@@ -414,7 +421,9 @@ impl Updater {
                     let next = match download_android_apk(&r, &progress) {
                         Ok(apk_path) => match rustudio_core::android_ffi::install_apk(&apk_path) {
                             Ok(()) => Stage::Installed(r, Some(apk_path)),
-                            Err(e) if e == "PERMISSION_REQUIRED" => Stage::NeedPermission(r, apk_path),
+                            Err(e) if e == "PERMISSION_REQUIRED" => {
+                                Stage::NeedPermission(r, apk_path)
+                            }
                             Err(e) => Stage::Failed(r, e),
                         },
                         Err(e) => Stage::Failed(r, e),
@@ -498,7 +507,11 @@ fn agent() -> ureq::Agent {
 
 fn get(url: &str) -> Result<Vec<u8>, String> {
     let mut resp = agent().get(url).call().map_err(|e| format!("{url}: {e}"))?;
-    resp.body_mut().with_config().limit(1 << 30).read_to_vec().map_err(|e| format!("{url}: {e}"))
+    resp.body_mut()
+        .with_config()
+        .limit(1 << 30)
+        .read_to_vec()
+        .map_err(|e| format!("{url}: {e}"))
 }
 
 /// `get`, counting bytes into `progress` as they arrive.
@@ -506,7 +519,11 @@ fn download(url: &str, progress: &Progress) -> Result<Vec<u8>, String> {
     use std::io::Read;
     use std::sync::atomic::Ordering::Relaxed;
     let mut resp = agent().get(url).call().map_err(|e| format!("{url}: {e}"))?;
-    let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse::<u64>().ok()).unwrap_or(0);
+    let total = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
+        .unwrap_or(0);
     progress.total.store(total, Relaxed);
     progress.done.store(0, Relaxed);
     let mut reader = resp.body_mut().with_config().limit(1 << 30).reader();
@@ -552,7 +569,12 @@ fn version_of(tag: &str) -> Option<Version> {
         Some(pre) => {
             let pre = pre.to_ascii_lowercase();
             let name = pre.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-            let number = pre[name.len()..].trim_start_matches('.').split('.').next().and_then(|n| n.parse().ok()).unwrap_or(0);
+            let number = pre[name.len()..]
+                .trim_start_matches('.')
+                .split('.')
+                .next()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
             let stage = match name {
                 "beta" => 1,
                 "rc" => 2,
@@ -586,10 +608,17 @@ fn check() -> Result<Option<Release>, String> {
     #[cfg(not(target_os = "android"))]
     {
         let url = std::env::var("RUSTUDIO_UPDATE_URL").unwrap_or_else(|_| FEED.into());
-        let feed: serde_json::Value = serde_json::from_slice(&get(&url)?).map_err(|e| format!("{url}: {e}"))?;
-        let tag = feed["tag_name"].as_str().ok_or("release without tag_name")?;
-        let (Some(latest), Some(ours)) = (version_of(tag), version_of(env!("CARGO_PKG_VERSION"))) else {
-            return Err(format!("can't compare versions {tag} and {}", env!("CARGO_PKG_VERSION")));
+        let feed: serde_json::Value =
+            serde_json::from_slice(&get(&url)?).map_err(|e| format!("{url}: {e}"))?;
+        let tag = feed["tag_name"]
+            .as_str()
+            .ok_or("release without tag_name")?;
+        let (Some(latest), Some(ours)) = (version_of(tag), version_of(env!("CARGO_PKG_VERSION")))
+        else {
+            return Err(format!(
+                "can't compare versions {tag} and {}",
+                env!("CARGO_PKG_VERSION")
+            ));
         };
         // A feed that does list a pre-release (RUSTUDIO_UPDATE_URL) offers it
         // only to someone already on a pre-release.
@@ -601,15 +630,27 @@ fn check() -> Result<Option<Release>, String> {
             .as_array()
             .map(|a| {
                 a.iter()
-                    .filter_map(|x| Some((x["name"].as_str()?.to_string(), x["browser_download_url"].as_str()?.to_string())))
+                    .filter_map(|x| {
+                        Some((
+                            x["name"].as_str()?.to_string(),
+                            x["browser_download_url"].as_str()?.to_string(),
+                        ))
+                    })
                     .collect()
             })
             .unwrap_or_default();
-        let asset = asset_suffix().and_then(|suf| assets.iter().find(|(n, _)| n.ends_with(suf)).cloned());
-        let sums = assets.iter().find(|(n, _)| n == "SHA256SUMS").map(|(_, u)| u.clone());
+        let asset =
+            asset_suffix().and_then(|suf| assets.iter().find(|(n, _)| n.ends_with(suf)).cloned());
+        let sums = assets
+            .iter()
+            .find(|(n, _)| n == "SHA256SUMS")
+            .map(|(_, u)| u.clone());
         Ok(Some(Release {
             version: tag.trim_start_matches('v').to_string(),
-            page: feed["html_url"].as_str().unwrap_or("https://github.com/rustudio-org/rustudio/releases").to_string(),
+            page: feed["html_url"]
+                .as_str()
+                .unwrap_or("https://github.com/rustudio-org/rustudio/releases")
+                .to_string(),
             version_code: 0,
             notes: None,
             asset,
@@ -622,13 +663,16 @@ fn check() -> Result<Option<Release>, String> {
 #[cfg(target_os = "android")]
 fn check_android() -> Result<Option<Release>, String> {
     let url = std::env::var("RUSTUDIO_UPDATE_URL").unwrap_or_else(|_| ANDROID_FEED.into());
-    let feed: serde_json::Value = serde_json::from_slice(&get(&url)?).map_err(|e| format!("{url}: {e}"))?;
+    let feed: serde_json::Value =
+        serde_json::from_slice(&get(&url)?).map_err(|e| format!("{url}: {e}"))?;
     let remote_ver_str = feed["version"].as_str().ok_or("manifest missing version")?;
     let remote_code = feed["version_code"].as_u64().unwrap_or(0);
     let local_ver_str = env!("CARGO_PKG_VERSION");
     let local_code = rustudio_core::android_ffi::app_version_code();
     let (Some(latest), Some(ours)) = (version_of(remote_ver_str), version_of(local_ver_str)) else {
-        return Err(format!("can't compare versions {remote_ver_str} and {local_ver_str}"));
+        return Err(format!(
+            "can't compare versions {remote_ver_str} and {local_ver_str}"
+        ));
     };
     let newer = if latest != ours {
         latest > ours
@@ -643,10 +687,17 @@ fn check_android() -> Result<Option<Release>, String> {
     let entry = apks
         .get(&abi)
         .or_else(|| apks.get("universal"))
-        .or_else(|| (abi == "arm64-v8a").then(|| apks.get("arm64-v8a")).flatten());
+        .or_else(|| {
+            (abi == "arm64-v8a")
+                .then(|| apks.get("arm64-v8a"))
+                .flatten()
+        });
     let (asset, sha256) = match entry {
         Some(e) => {
-            let name = e["name"].as_str().unwrap_or("rustudio-update.apk").to_string();
+            let name = e["name"]
+                .as_str()
+                .unwrap_or("rustudio-update.apk")
+                .to_string();
             let dl_url = e["url"].as_str().map(str::to_string);
             let sum = e["sha256"].as_str().map(|s| s.trim().to_ascii_lowercase());
             (dl_url.map(|u| (name, u)), sum)
@@ -666,14 +717,20 @@ fn check_android() -> Result<Option<Release>, String> {
 
 #[cfg(target_os = "android")]
 fn download_android_apk(r: &Release, progress: &Progress) -> Result<PathBuf, String> {
-    let (name, url) = r.asset.clone().ok_or("no APK for this device architecture")?;
+    let (name, url) = r
+        .asset
+        .clone()
+        .ok_or("no APK for this device architecture")?;
     let want = r
         .sha256
         .clone()
         .filter(|s| s.len() == 64)
         .ok_or("update manifest is missing a valid SHA-256 checksum")?;
     let data = download(&url, progress)?;
-    let got: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+    let got: String = Sha256::digest(&data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if got != want {
         return Err(format!("{name}: checksum mismatch, nothing was installed"));
     }
@@ -690,17 +747,29 @@ fn source_build() -> bool {
     if cfg!(target_os = "android") {
         return false;
     }
-    let Ok(exe) = std::env::current_exe() else { return false };
-    let parts: Vec<_> = exe.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
-    parts.windows(2).any(|w| w[0] == "target" && (w[1] == "release" || w[1] == "debug"))
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let parts: Vec<_> = exe
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().to_string())
+        .collect();
+    parts
+        .windows(2)
+        .any(|w| w[0] == "target" && (w[1] == "release" || w[1] == "debug"))
 }
 
 fn snooze_file() -> PathBuf {
-    rustudio_core::paths::config().join("rustudio").join("update-dismissed")
+    rustudio_core::paths::config()
+        .join("rustudio")
+        .join("update-dismissed")
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn snoozed() -> bool {
@@ -721,14 +790,18 @@ fn snooze() {
 /// The folder whose contents an update replaces: the `.app` bundle on macOS,
 /// else the executable's folder.
 fn install_root() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().and_then(|e| e.canonicalize()).map_err(|e| format!("can't find rustudio's own file: {e}"))?;
+    let exe = std::env::current_exe()
+        .and_then(|e| e.canonicalize())
+        .map_err(|e| format!("can't find rustudio's own file: {e}"))?;
     if cfg!(target_os = "macos") {
         exe.ancestors()
             .find(|p| p.extension().is_some_and(|x| x == "app"))
             .map(Path::to_path_buf)
             .ok_or_else(|| "rustudio isn't running from an .app bundle".into())
     } else {
-        exe.parent().map(Path::to_path_buf).ok_or_else(|| "rustudio's folder is unknown".into())
+        exe.parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| "rustudio's folder is unknown".into())
     }
 }
 
@@ -775,14 +848,21 @@ fn install(r: &Release, progress: &Progress) -> Result<PathBuf, String> {
             (f.trim_start_matches('*') == name).then(|| h.to_ascii_lowercase())
         })
         .ok_or_else(|| format!("{name} isn't in SHA256SUMS"))?;
-    let got: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+    let got: String = Sha256::digest(&data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if got != want {
         return Err(format!("{name}: checksum mismatch, nothing was changed"));
     }
     // Unpack next to the install so the final renames stay on one disk.
-    let stage = root.parent().ok_or("no folder above the install")?.join(format!(".rustudio-update-{}", std::process::id()));
+    let stage = root
+        .parent()
+        .ok_or("no folder above the install")?
+        .join(format!(".rustudio-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&stage);
-    std::fs::create_dir_all(&stage).map_err(|e| format!("can't write next to {}: {e}", root.display()))?;
+    std::fs::create_dir_all(&stage)
+        .map_err(|e| format!("can't write next to {}: {e}", root.display()))?;
     let result = unpack_and_swap(&data, &name, &stage, &root);
     let _ = std::fs::remove_dir_all(&stage);
     result
@@ -794,10 +874,20 @@ fn unpack_and_swap(data: &[u8], name: &str, stage: &Path, root: &Path) -> Result
     let out = stage.join("out");
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let status = if cfg!(target_os = "macos") {
-        std::process::Command::new("ditto").arg("-x").arg("-k").arg(&archive).arg(&out).status()
+        std::process::Command::new("ditto")
+            .arg("-x")
+            .arg("-k")
+            .arg(&archive)
+            .arg(&out)
+            .status()
     } else {
         // Windows 10+ ships bsdtar as tar.exe, which reads zip too.
-        std::process::Command::new("tar").arg("-xf").arg(&archive).arg("-C").arg(&out).status()
+        std::process::Command::new("tar")
+            .arg("-xf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(&out)
+            .status()
     };
     match status {
         Ok(s) if s.success() => {}
@@ -825,7 +915,11 @@ fn unpack_and_swap(data: &[u8], name: &str, stage: &Path, root: &Path) -> Result
         .map(|e| e.path())
         .find(|p| p.is_dir())
         .ok_or_else(|| format!("{name} has no folder inside"))?;
-    let exe_name = if cfg!(windows) { "rustudio.exe" } else { "rustudio" };
+    let exe_name = if cfg!(windows) {
+        "rustudio.exe"
+    } else {
+        "rustudio"
+    };
     if !folder.join(exe_name).is_file() {
         return Err(format!("{name} has no {exe_name}"));
     }
@@ -839,9 +933,11 @@ fn unpack_and_swap(data: &[u8], name: &str, stage: &Path, root: &Path) -> Result
         std::fs::copy(&src, &tmp).map_err(|e| format!("can't write {}: {e}", tmp.display()))?;
         if dst.exists() {
             // A running executable can be renamed (Windows too), not overwritten.
-            std::fs::rename(&dst, root.join(format!("{file}.update-old"))).map_err(|e| format!("can't move {}: {e}", dst.display()))?;
+            std::fs::rename(&dst, root.join(format!("{file}.update-old")))
+                .map_err(|e| format!("can't move {}: {e}", dst.display()))?;
         }
-        std::fs::rename(&tmp, &dst).map_err(|e| format!("can't put {} in place: {e}", dst.display()))?;
+        std::fs::rename(&tmp, &dst)
+            .map_err(|e| format!("can't put {} in place: {e}", dst.display()))?;
     }
     let src_plugins = folder.join("plugins");
     if src_plugins.is_dir() {
@@ -937,7 +1033,8 @@ mod tests {
 
         let updated = dir.join("rustudio-updated");
         std::fs::write(&updated, b"updated-bin").unwrap();
-        let got_installed = resolve_launch_exe(Some(updated.clone()), Ok(replaced.clone()), None).unwrap();
+        let got_installed =
+            resolve_launch_exe(Some(updated.clone()), Ok(replaced.clone()), None).unwrap();
         assert_eq!(got_installed, updated);
 
         let _ = std::fs::remove_dir_all(&dir);

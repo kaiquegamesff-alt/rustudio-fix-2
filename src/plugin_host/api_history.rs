@@ -22,10 +22,18 @@ use rustudio_core::doc::{Change, FinishOp, HistoryEvent};
 struct Lent(Vec<Ref>);
 
 pub fn take_lent(lua: &Lua) -> Vec<Ref> {
-    lua.app_data_mut::<Lent>().map(|mut l| std::mem::take(&mut l.0)).unwrap_or_default()
+    lua.app_data_mut::<Lent>()
+        .map(|mut l| std::mem::take(&mut l.0))
+        .unwrap_or_default()
 }
 
-pub fn call(lua: &Lua, class: &str, name: &str, _this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    class: &str,
+    name: &str,
+    _this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     if class != "ChangeHistoryService" {
         return None;
     }
@@ -38,10 +46,17 @@ pub fn call(lua: &Lua, class: &str, name: &str, _this: Ref, args: &MultiValue) -
         "GetCanUndo" | "GetCanRedo" => (|| {
             let n = {
                 let w = world(lua)?;
-                if name == "GetCanUndo" { w.d().chs_can_undo() } else { w.d().chs_can_redo() }
+                if name == "GetCanUndo" {
+                    w.d().chs_can_undo()
+                } else {
+                    w.d().chs_can_redo()
+                }
             };
             match n {
-                Some(n) => Ok(MultiValue::from_iter([Value::Boolean(true), lstr(lua, &n)?])),
+                Some(n) => Ok(MultiValue::from_iter([
+                    Value::Boolean(true),
+                    lstr(lua, &n)?,
+                ])),
                 None => ret1(Value::Boolean(false)),
             }
         })(),
@@ -49,7 +64,11 @@ pub fn call(lua: &Lua, class: &str, name: &str, _this: Ref, args: &MultiValue) -
             let (done, sel_before, sel_after) = {
                 let mut w = world(lua)?;
                 let before = w.d().selection.clone();
-                let done = if name == "Undo" { w.dm().undo() } else { w.dm().redo() };
+                let done = if name == "Undo" {
+                    w.dm().undo()
+                } else {
+                    w.dm().redo()
+                };
                 let after = w.d().selection.clone();
                 (done, before, after)
             };
@@ -136,15 +155,26 @@ fn finish_op(v: &Value) -> mlua::Result<FinishOp> {
         Value::String(s) => s.to_string_lossy(),
         _ => match opt_ud::<rustudio_engine::ltypes::LEnumItem>(v) {
             Some(e) if e.enum_type == "FinishRecordingOperation" => e.name.to_string(),
-            Some(_) => return Err(rt_err("Unable to cast EnumItem to FinishRecordingOperation")),
-            None => return Err(rt_err(format!("Unable to cast {} to FinishRecordingOperation", v.type_name()))),
+            Some(_) => {
+                return Err(rt_err(
+                    "Unable to cast EnumItem to FinishRecordingOperation",
+                ))
+            }
+            None => {
+                return Err(rt_err(format!(
+                    "Unable to cast {} to FinishRecordingOperation",
+                    v.type_name()
+                )))
+            }
         },
     };
     match name.as_str() {
         "Cancel" => Ok(FinishOp::Cancel),
         "Commit" => Ok(FinishOp::Commit),
         "Append" => Ok(FinishOp::Append),
-        _ => Err(rt_err(format!("Invalid value \"{name}\" for enum FinishRecordingOperation"))),
+        _ => Err(rt_err(format!(
+            "Invalid value \"{name}\" for enum FinishRecordingOperation"
+        ))),
     }
 }
 
@@ -159,7 +189,9 @@ fn fire_applied(lua: &Lua, changes: &[Change]) -> mlua::Result<()> {
                 let (from, to, below) = {
                     let w = world(lua)?;
                     let d = w.d();
-                    let Some(i) = d.dom.get_by_ref(*r) else { continue };
+                    let Some(i) = d.dom.get_by_ref(*r) else {
+                        continue;
+                    };
                     let now = i.parent();
                     let from = if now == *new { *old } else { *new };
                     if from == now {
@@ -182,7 +214,8 @@ fn fire_applied(lua: &Lua, changes: &[Change]) -> mlua::Result<()> {
                 let (from, to, below) = {
                     let mut w = world(lua)?;
                     if w.d().exists(*r) {
-                        let below: Vec<Ref> = w.d().dom.descendants_of(*r).map(|x| x.referent()).collect();
+                        let below: Vec<Ref> =
+                            w.d().dom.descendants_of(*r).map(|x| x.referent()).collect();
                         (Ref::none(), *parent, below)
                     } else {
                         // Gone to the editor's limbo: lent back for the frame.
@@ -230,12 +263,20 @@ pub fn fire_events(lua: &Lua) -> mlua::Result<bool> {
             HistoryEvent::Redo(n) => ("OnRedo", vec![lstr(lua, &n)?]),
             HistoryEvent::RecordingStarted { name, display } => (
                 "OnRecordingStarted",
-                vec![lstr(lua, &name)?, match display {
-                    Some(d) => lstr(lua, &d)?,
-                    None => Value::Nil,
-                }],
+                vec![
+                    lstr(lua, &name)?,
+                    match display {
+                        Some(d) => lstr(lua, &d)?,
+                        None => Value::Nil,
+                    },
+                ],
             ),
-            HistoryEvent::RecordingFinished { name, display, id, op } => {
+            HistoryEvent::RecordingFinished {
+                name,
+                display,
+                id,
+                op,
+            } => {
                 let op = match op {
                     FinishOp::Cancel => "Cancel",
                     FinishOp::Commit => "Commit",
@@ -243,7 +284,13 @@ pub fn fire_events(lua: &Lua) -> mlua::Result<bool> {
                 };
                 (
                     "OnRecordingFinished",
-                    vec![lstr(lua, &name)?, lstr(lua, &display)?, lstr(lua, &id)?, enum_value(lua, "FinishRecordingOperation", op)?, Value::Nil],
+                    vec![
+                        lstr(lua, &name)?,
+                        lstr(lua, &display)?,
+                        lstr(lua, &id)?,
+                        enum_value(lua, "FinishRecordingOperation", op)?,
+                        Value::Nil,
+                    ],
                 )
             }
         };

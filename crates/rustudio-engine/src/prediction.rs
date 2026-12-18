@@ -68,7 +68,12 @@ impl PartPhysicsState {
             Vec3::new(o.x.y, o.y.y, o.z.y),
             Vec3::new(o.x.z, o.y.z, o.z.z),
         );
-        Self { pos, rot, lin_vel, ang_vel }
+        Self {
+            pos,
+            rot,
+            lin_vel,
+            ang_vel,
+        }
     }
 }
 
@@ -181,7 +186,10 @@ impl UnanchoredCache {
             let r = inst.referent();
             if r != ws
                 && doc::is_a(inst.class.as_str(), "BasePart")
-                && !matches!(inst.properties.get(&anchored_key), Some(Variant::Bool(true)))
+                && !matches!(
+                    inst.properties.get(&anchored_key),
+                    Some(Variant::Bool(true))
+                )
             {
                 self.parts.insert(r);
             }
@@ -272,7 +280,13 @@ pub fn can_predict_class(class: &str) -> bool {
     }
     if matches!(
         class,
-        "Model" | "Folder" | "Configuration" | "Animator" | "Player" | "InputContext" | "InputBinding"
+        "Model"
+            | "Folder"
+            | "Configuration"
+            | "Animator"
+            | "Player"
+            | "InputContext"
+            | "InputBinding"
     ) {
         return true;
     }
@@ -282,7 +296,9 @@ pub fn can_predict_class(class: &str) -> bool {
     let mut cur = Some(class);
     let mut guard = 0;
     while let Some(c) = cur {
-        let Some(info) = api.classes.get(c) else { break };
+        let Some(info) = api.classes.get(c) else {
+            break;
+        };
         if info.service {
             return false;
         }
@@ -397,27 +413,41 @@ pub fn client_status(w: &World, r: Ref) -> u32 {
         return PREDICTED;
     }
     let d = w.d();
-    let Some(class) = d.class_of(r) else { return NONE };
+    let Some(class) = d.class_of(r) else {
+        return NONE;
+    };
     let predicted = if doc::is_a(class.as_str(), "BasePart") {
         root_predicted(w, r)
     } else if class == "Model" {
         model_predicted(w, r)
     } else if class == "Humanoid" {
-        let parent = d.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none);
+        let parent = d
+            .dom
+            .get_by_ref(r)
+            .map(|i| i.parent())
+            .unwrap_or_else(Ref::none);
         d.class_of(parent).is_some_and(|c| c == "Model") && model_predicted(w, parent)
     } else {
         false
     };
-    if predicted { PREDICTED } else { NONE }
+    if predicted {
+        PREDICTED
+    } else {
+        NONE
+    }
 }
 
 /// A Model whose direct child is the root part of a predicted assembly.
 fn model_predicted(w: &World, m: Ref) -> bool {
     let d = w.d();
-    let Some(i) = d.dom.get_by_ref(m) else { return false };
-    i.children()
-        .iter()
-        .any(|c| d.class_of(*c).is_some_and(|k| doc::is_a(k.as_str(), "BasePart")) && root_predicted(w, *c))
+    let Some(i) = d.dom.get_by_ref(m) else {
+        return false;
+    };
+    i.children().iter().any(|c| {
+        d.class_of(*c)
+            .is_some_and(|k| doc::is_a(k.as_str(), "BasePart"))
+            && root_predicted(w, *c)
+    })
 }
 
 /// Whether `r` is the root part of an assembly this client predicts.
@@ -431,11 +461,15 @@ fn root_predicted(w: &World, r: Ref) -> bool {
     if matches!(d.prop(r, "Anchored"), Some(Variant::Bool(true))) {
         return false;
     }
-    let Some(ws) = d.workspace() else { return false };
+    let Some(ws) = d.workspace() else {
+        return false;
+    };
     if !d.is_ancestor(ws, r) {
         return false;
     }
-    let Some((hrp, spawned)) = p.character else { return false };
+    let Some((hrp, spawned)) = p.character else {
+        return false;
+    };
     let (is_root_ungrounded, has_on_member) = with_graph(d, |g| {
         let root = g.root(d, r);
         if root != r || g.grounded(d, r) {
@@ -475,7 +509,10 @@ pub fn predicted_instances(w: &World) -> Vec<Ref> {
     }
     let d = w.d();
     let p = &w.predicted;
-    let explicit = p.on.iter().copied().filter(|r| !p.off.contains(r) && d.exists(*r));
+    let explicit =
+        p.on.iter()
+            .copied()
+            .filter(|r| !p.off.contains(r) && d.exists(*r));
     let Some((hrp, spawned)) = p.character else {
         return explicit.collect();
     };
@@ -485,8 +522,12 @@ pub fn predicted_instances(w: &World) -> Vec<Ref> {
     let mut out: FxHashSet<Ref> = FxHashSet::default();
     let add_root_and_model = |r: Ref, out: &mut FxHashSet<Ref>| {
         out.insert(r);
-        let Some(parent) = d.dom.get_by_ref(r).map(|i| i.parent()) else { return };
-        let Some(model) = d.dom.get_by_ref(parent) else { return };
+        let Some(parent) = d.dom.get_by_ref(r).map(|i| i.parent()) else {
+            return;
+        };
+        let Some(model) = d.dom.get_by_ref(parent) else {
+            return;
+        };
         if model.class != "Model" || p.off.contains(&parent) || !out.insert(parent) {
             return;
         }
@@ -504,7 +545,11 @@ pub fn predicted_instances(w: &World) -> Vec<Ref> {
     cache.sync(d);
     if !cache.parts.is_empty() {
         let cf_key = ustr("CFrame");
-        let hrp_pos = match d.dom.get_by_ref(hrp).and_then(|i| i.properties.get(&cf_key)) {
+        let hrp_pos = match d
+            .dom
+            .get_by_ref(hrp)
+            .and_then(|i| i.properties.get(&cf_key))
+        {
             Some(Variant::CFrame(c)) => Some(Vec3::new(c.position.x, c.position.y, c.position.z)),
             _ => None,
         };
@@ -512,7 +557,8 @@ pub fn predicted_instances(w: &World) -> Vec<Ref> {
         let rad_sq = rad * rad;
         // Standalone predicted values cannot belong to an assembly.
         let has_explicit_on = p.on.iter().any(|&r| {
-            d.class_of(r).is_some_and(|class| doc::is_a(&class, "BasePart"))
+            d.class_of(r)
+                .is_some_and(|class| doc::is_a(&class, "BasePart"))
         });
         // Pre-filter candidates by distance BEFORE touching the joint graph
         // (unless `p.on` has explicit overrides that might belong to a distant assembly).
@@ -533,7 +579,8 @@ pub fn predicted_instances(w: &World) -> Vec<Ref> {
                 let Some(hp) = hrp_pos else { return false };
                 match d.dom.get_by_ref(r).and_then(|i| i.properties.get(&cf_key)) {
                     Some(Variant::CFrame(c)) => {
-                        Vec3::new(c.position.x, c.position.y, c.position.z).distance_squared(hp) <= rad_sq
+                        Vec3::new(c.position.x, c.position.y, c.position.z).distance_squared(hp)
+                            <= rad_sq
                     }
                     _ => false,
                 }
@@ -554,12 +601,17 @@ pub fn predicted_instances(w: &World) -> Vec<Ref> {
                         || hrp_pos.is_some_and(|hp| {
                             match d.dom.get_by_ref(r).and_then(|i| i.properties.get(&cf_key)) {
                                 Some(Variant::CFrame(c)) => {
-                                    Vec3::new(c.position.x, c.position.y, c.position.z).distance_squared(hp) <= rad_sq
+                                    Vec3::new(c.position.x, c.position.y, c.position.z)
+                                        .distance_squared(hp)
+                                        <= rad_sq
                                 }
                                 _ => false,
                             }
                         });
-                    if within || p.on.contains(&r) || (has_explicit_on && g.assembly(root).iter().any(|m| p.on.contains(m))) {
+                    if within
+                        || p.on.contains(&r)
+                        || (has_explicit_on && g.assembly(root).iter().any(|m| p.on.contains(m)))
+                    {
                         found.push(r);
                     }
                 }
@@ -602,14 +654,16 @@ pub fn implicit_properties<'a>(
     inst: &'a Instance,
 ) -> impl Iterator<Item = (Ustr, Variant)> + 'a {
     pred.props.iter().filter_map(move |(&key, value)| {
-        if matches!(key.as_str(), "CFrame" | "AssemblyLinearVelocity" | "AssemblyAngularVelocity")
-            || inst.properties.contains_key(&key)
+        if matches!(
+            key.as_str(),
+            "CFrame" | "AssemblyLinearVelocity" | "AssemblyAngularVelocity"
+        ) || inst.properties.contains_key(&key)
         {
             return None;
         }
-        let effective = server.prop_key(inst.referent(), key).or_else(|| {
-            matches!(value, Variant::Ref(_)).then(|| Variant::Ref(Ref::none()))
-        })?;
+        let effective = server
+            .prop_key(inst.referent(), key)
+            .or_else(|| matches!(value, Variant::Ref(_)).then(|| Variant::Ref(Ref::none())))?;
         Some((key, effective))
     })
 }
@@ -621,7 +675,9 @@ pub fn capture_snapshot(w: &World, frame: u64) -> FrameSnapshot {
     let attrs_key = ustr("Attributes");
     let mut instances = FxHashMap::with_capacity_and_hasher(refs.len(), Default::default());
     for r in refs {
-        let Some(inst) = d.dom.get_by_ref(r) else { continue };
+        let Some(inst) = d.dom.get_by_ref(r) else {
+            continue;
+        };
         let attrs = match inst.properties.get(&attrs_key) {
             Some(Variant::Attributes(a)) => a.clone(),
             _ => Attributes::new(),
@@ -646,9 +702,21 @@ pub fn capture_snapshot(w: &World, frame: u64) -> FrameSnapshot {
             };
             PartPhysicsState::from_cframe_vel(&cf, lin, ang)
         });
-        instances.insert(r, InstanceSnapshot { class: inst.class, props, attrs, physics });
+        instances.insert(
+            r,
+            InstanceSnapshot {
+                class: inst.class,
+                props,
+                attrs,
+                physics,
+            },
+        );
     }
-    FrameSnapshot { frame, instances, animation: Vec::new() }
+    FrameSnapshot {
+        frame,
+        instances,
+        animation: Vec::new(),
+    }
 }
 
 /// Process-global cached map: `class -> set of SimulationAccess property Ustrs`
@@ -663,7 +731,9 @@ static PREDICTED_PROPS: LazyLock<FxHashMap<Ustr, FxHashSet<Ustr>>> = LazyLock::n
         let mut cur = Some(cname.as_str());
         let mut guard = 0;
         while let Some(c) = cur {
-            let Some(info) = api.classes.get(c) else { break };
+            let Some(info) = api.classes.get(c) else {
+                break;
+            };
             for (mname, m) in &info.members {
                 if m.kind == rustudio_core::api::Kind::Property && m.simulation_access {
                     set.insert(ustr(mname));
@@ -693,7 +763,9 @@ pub fn is_predicted_prop(class: Ustr, prop: Ustr) -> bool {
     {
         return true;
     }
-    PREDICTED_PROPS.get(&class).is_some_and(|s| s.contains(&prop))
+    PREDICTED_PROPS
+        .get(&class)
+        .is_some_and(|s| s.contains(&prop))
 }
 
 /// Exact Studio physics misprediction tolerance check:
@@ -715,7 +787,11 @@ pub fn physics_matches(a: &PartPhysicsState, b: &PartPhysicsState) -> bool {
     // lines 38-53: quaternion component compare with (|a| + 1) * tol * 0.5
     let qa = Quat::from_mat3(&a.rot).normalize();
     let qb_raw = Quat::from_mat3(&b.rot).normalize();
-    let qb = if qa.dot(qb_raw) < 0.0 { -qb_raw } else { qb_raw };
+    let qb = if qa.dot(qb_raw) < 0.0 {
+        -qb_raw
+    } else {
+        qb_raw
+    };
     for (fa, fb) in [(qa.x, qb.x), (qa.y, qb.y), (qa.z, qb.z), (qa.w, qb.w)] {
         if fa != fb {
             let bound = (fa.abs() + 1.0) * tol * mech::SA_MISPREDICT_ROT_SCALE;
@@ -737,7 +813,9 @@ pub fn variant_matches(a: &Variant, b: &Variant) -> bool {
         (Variant::Vector3(x), Variant::Vector3(y)) => {
             (x.x - y.x).abs() <= EPS && (x.y - y.y).abs() <= EPS && (x.z - y.z).abs() <= EPS
         }
-        (Variant::Vector2(x), Variant::Vector2(y)) => (x.x - y.x).abs() <= EPS && (x.y - y.y).abs() <= EPS,
+        (Variant::Vector2(x), Variant::Vector2(y)) => {
+            (x.x - y.x).abs() <= EPS && (x.y - y.y).abs() <= EPS
+        }
         (Variant::CFrame(x), Variant::CFrame(y)) => {
             let pa = PartPhysicsState::from_cframe_vel(x, Vec3::ZERO, Vec3::ZERO);
             let pb = PartPhysicsState::from_cframe_vel(y, Vec3::ZERO, Vec3::ZERO);
@@ -772,10 +850,18 @@ pub fn diff_instance(
             let pos_or_rot_diff = (pp.pos - ap.pos).length_squared() > tol * tol || {
                 let qa = Quat::from_mat3(&pp.rot).normalize();
                 let qb_raw = Quat::from_mat3(&ap.rot).normalize();
-                let qb = if qa.dot(qb_raw) < 0.0 { -qb_raw } else { qb_raw };
+                let qb = if qa.dot(qb_raw) < 0.0 {
+                    -qb_raw
+                } else {
+                    qb_raw
+                };
                 [(qa.x, qb.x), (qa.y, qb.y), (qa.z, qb.z), (qa.w, qb.w)]
                     .iter()
-                    .any(|(fa, fb)| fa != fb && (fa - fb).abs() > (fa.abs() + 1.0) * tol * mech::SA_MISPREDICT_ROT_SCALE)
+                    .any(|(fa, fb)| {
+                        fa != fb
+                            && (fa - fb).abs()
+                                > (fa.abs() + 1.0) * tol * mech::SA_MISPREDICT_ROT_SCALE
+                    })
             };
             if pos_or_rot_diff {
                 properties.push((
@@ -791,8 +877,16 @@ pub fn diff_instance(
                 properties.push((
                     lv_key,
                     FieldDiff {
-                        predicted: Some(Variant::Vector3(Vector3::new(pp.lin_vel.x, pp.lin_vel.y, pp.lin_vel.z))),
-                        authoritative: Some(Variant::Vector3(Vector3::new(ap.lin_vel.x, ap.lin_vel.y, ap.lin_vel.z))),
+                        predicted: Some(Variant::Vector3(Vector3::new(
+                            pp.lin_vel.x,
+                            pp.lin_vel.y,
+                            pp.lin_vel.z,
+                        ))),
+                        authoritative: Some(Variant::Vector3(Vector3::new(
+                            ap.lin_vel.x,
+                            ap.lin_vel.y,
+                            ap.lin_vel.z,
+                        ))),
                     },
                 ));
             }
@@ -801,8 +895,16 @@ pub fn diff_instance(
                 properties.push((
                     av_key,
                     FieldDiff {
-                        predicted: Some(Variant::Vector3(Vector3::new(pp.ang_vel.x, pp.ang_vel.y, pp.ang_vel.z))),
-                        authoritative: Some(Variant::Vector3(Vector3::new(ap.ang_vel.x, ap.ang_vel.y, ap.ang_vel.z))),
+                        predicted: Some(Variant::Vector3(Vector3::new(
+                            pp.ang_vel.x,
+                            pp.ang_vel.y,
+                            pp.ang_vel.z,
+                        ))),
+                        authoritative: Some(Variant::Vector3(Vector3::new(
+                            ap.ang_vel.x,
+                            ap.ang_vel.y,
+                            ap.ang_vel.z,
+                        ))),
                     },
                 ));
             }
@@ -851,7 +953,11 @@ pub fn diff_instance(
     if properties.is_empty() && attributes.is_empty() {
         None
     } else {
-        Some(InstanceMisprediction { inst, properties, attributes })
+        Some(InstanceMisprediction {
+            inst,
+            properties,
+            attributes,
+        })
     }
 }
 
@@ -884,10 +990,18 @@ pub fn diff_instance_live(
             let pos_or_rot_diff = (pp.pos - ap.pos).length_squared() > tol * tol || {
                 let qa = Quat::from_mat3(&pp.rot).normalize();
                 let qb_raw = Quat::from_mat3(&ap.rot).normalize();
-                let qb = if qa.dot(qb_raw) < 0.0 { -qb_raw } else { qb_raw };
+                let qb = if qa.dot(qb_raw) < 0.0 {
+                    -qb_raw
+                } else {
+                    qb_raw
+                };
                 [(qa.x, qb.x), (qa.y, qb.y), (qa.z, qb.z), (qa.w, qb.w)]
                     .iter()
-                    .any(|(fa, fb)| fa != fb && (fa - fb).abs() > (fa.abs() + 1.0) * tol * mech::SA_MISPREDICT_ROT_SCALE)
+                    .any(|(fa, fb)| {
+                        fa != fb
+                            && (fa - fb).abs()
+                                > (fa.abs() + 1.0) * tol * mech::SA_MISPREDICT_ROT_SCALE
+                    })
             };
             if pos_or_rot_diff {
                 properties.push((
@@ -903,8 +1017,16 @@ pub fn diff_instance_live(
                 properties.push((
                     lv_key,
                     FieldDiff {
-                        predicted: Some(Variant::Vector3(Vector3::new(pp.lin_vel.x, pp.lin_vel.y, pp.lin_vel.z))),
-                        authoritative: Some(Variant::Vector3(Vector3::new(ap.lin_vel.x, ap.lin_vel.y, ap.lin_vel.z))),
+                        predicted: Some(Variant::Vector3(Vector3::new(
+                            pp.lin_vel.x,
+                            pp.lin_vel.y,
+                            pp.lin_vel.z,
+                        ))),
+                        authoritative: Some(Variant::Vector3(Vector3::new(
+                            ap.lin_vel.x,
+                            ap.lin_vel.y,
+                            ap.lin_vel.z,
+                        ))),
                     },
                 ));
             }
@@ -913,8 +1035,16 @@ pub fn diff_instance_live(
                 properties.push((
                     av_key,
                     FieldDiff {
-                        predicted: Some(Variant::Vector3(Vector3::new(pp.ang_vel.x, pp.ang_vel.y, pp.ang_vel.z))),
-                        authoritative: Some(Variant::Vector3(Vector3::new(ap.ang_vel.x, ap.ang_vel.y, ap.ang_vel.z))),
+                        predicted: Some(Variant::Vector3(Vector3::new(
+                            pp.ang_vel.x,
+                            pp.ang_vel.y,
+                            pp.ang_vel.z,
+                        ))),
+                        authoritative: Some(Variant::Vector3(Vector3::new(
+                            ap.ang_vel.x,
+                            ap.ang_vel.y,
+                            ap.ang_vel.z,
+                        ))),
                     },
                 ));
             }
@@ -923,12 +1053,20 @@ pub fn diff_instance_live(
 
     for (k, sv) in implicit_properties(pred, server, server_inst) {
         let av = match sv {
-            Variant::Ref(sr) if sr.is_some() => Variant::Ref(s2c.get(&sr).copied().unwrap_or_else(Ref::none)),
+            Variant::Ref(sr) if sr.is_some() => {
+                Variant::Ref(s2c.get(&sr).copied().unwrap_or_else(Ref::none))
+            }
             other => other,
         };
         let pv = &pred.props[&k];
         if !variant_matches(pv, &av) {
-            properties.push((k, FieldDiff { predicted: Some(pv.clone()), authoritative: Some(av) }));
+            properties.push((
+                k,
+                FieldDiff {
+                    predicted: Some(pv.clone()),
+                    authoritative: Some(av),
+                },
+            ));
         }
     }
     for (k, sv) in &server_inst.properties {
@@ -941,7 +1079,11 @@ pub fn diff_instance_live(
         let pv = pred.props.get(k);
         let matches = match (pv, sv) {
             (Some(Variant::Ref(pr)), Variant::Ref(sr)) => {
-                let mapped = if sr.is_some() { s2c.get(sr).copied().unwrap_or_else(Ref::none) } else { Ref::none() };
+                let mapped = if sr.is_some() {
+                    s2c.get(sr).copied().unwrap_or_else(Ref::none)
+                } else {
+                    Ref::none()
+                };
                 *pr == mapped
             }
             (Some(p), other) => variant_matches(p, other),
@@ -982,7 +1124,11 @@ pub fn diff_instance_live(
     if properties.is_empty() && attributes.is_empty() {
         None
     } else {
-        Some(InstanceMisprediction { inst, properties, attributes })
+        Some(InstanceMisprediction {
+            inst,
+            properties,
+            attributes,
+        })
     }
 }
 
@@ -991,21 +1137,44 @@ mod tests {
     use super::*;
 
     fn state(pos: Vec3, lin: Vec3, ang: Vec3) -> PartPhysicsState {
-        PartPhysicsState { pos, rot: Mat3::IDENTITY, lin_vel: lin, ang_vel: ang }
+        PartPhysicsState {
+            pos,
+            rot: Mat3::IDENTITY,
+            lin_vel: lin,
+            ang_vel: ang,
+        }
     }
 
     #[test]
     fn physics_tolerance_matches_studio() {
         let base = state(Vec3::ZERO, Vec3::ZERO, Vec3::ZERO);
         // Position tolerance = 0.1 studs
-        assert!(physics_matches(&base, &state(Vec3::new(0.09, 0.0, 0.0), Vec3::ZERO, Vec3::ZERO)));
-        assert!(!physics_matches(&base, &state(Vec3::new(0.11, 0.0, 0.0), Vec3::ZERO, Vec3::ZERO)));
+        assert!(physics_matches(
+            &base,
+            &state(Vec3::new(0.09, 0.0, 0.0), Vec3::ZERO, Vec3::ZERO)
+        ));
+        assert!(!physics_matches(
+            &base,
+            &state(Vec3::new(0.11, 0.0, 0.0), Vec3::ZERO, Vec3::ZERO)
+        ));
         // Velocity tolerance = 0.1 / (1/60) = 6.0 studs/s
-        assert!(physics_matches(&base, &state(Vec3::ZERO, Vec3::new(5.9, 0.0, 0.0), Vec3::ZERO)));
-        assert!(!physics_matches(&base, &state(Vec3::ZERO, Vec3::new(6.1, 0.0, 0.0), Vec3::ZERO)));
+        assert!(physics_matches(
+            &base,
+            &state(Vec3::ZERO, Vec3::new(5.9, 0.0, 0.0), Vec3::ZERO)
+        ));
+        assert!(!physics_matches(
+            &base,
+            &state(Vec3::ZERO, Vec3::new(6.1, 0.0, 0.0), Vec3::ZERO)
+        ));
         // Angular velocity tolerance = 0.1 / (2/60) = 3.0 rad/s
-        assert!(physics_matches(&base, &state(Vec3::ZERO, Vec3::ZERO, Vec3::new(2.9, 0.0, 0.0))));
-        assert!(!physics_matches(&base, &state(Vec3::ZERO, Vec3::ZERO, Vec3::new(3.1, 0.0, 0.0))));
+        assert!(physics_matches(
+            &base,
+            &state(Vec3::ZERO, Vec3::ZERO, Vec3::new(2.9, 0.0, 0.0))
+        ));
+        assert!(!physics_matches(
+            &base,
+            &state(Vec3::ZERO, Vec3::ZERO, Vec3::new(3.1, 0.0, 0.0))
+        ));
         // Rotation tolerance = (|a| + 1) * 0.1 * 0.5 = 0.05 on component 0 (~0.1 rad)
         let small_rot = PartPhysicsState {
             pos: Vec3::ZERO,
@@ -1034,12 +1203,17 @@ mod tests {
         let a = d.dom.insert(model, InstanceBuilder::new("Humanoid"));
         let b = d.dom.insert(model, InstanceBuilder::new("Humanoid"));
         let score = d.dom.insert(ws, InstanceBuilder::new("NumberValue"));
-        let mut part = |parent, x| d.dom.insert(
-            parent,
-            InstanceBuilder::new("Part")
-                .with_property("Anchored", false)
-                .with_property("CFrame", CFrame::new(Vector3::new(x, 0., 0.), CFrame::identity().orientation)),
-        );
+        let mut part = |parent, x| {
+            d.dom.insert(
+                parent,
+                InstanceBuilder::new("Part")
+                    .with_property("Anchored", false)
+                    .with_property(
+                        "CFrame",
+                        CFrame::new(Vector3::new(x, 0., 0.), CFrame::identity().orientation),
+                    ),
+            )
+        };
         let root = part(ws, 0.);
         let near: Vec<_> = (1..=32).map(|x| part(model, x as f32)).collect();
         let far = part(model, 1024.);
@@ -1053,7 +1227,11 @@ mod tests {
         let selected = |w: &World| predicted_instances(w).into_iter().collect::<FxHashSet<_>>();
         assert_eq!(selected(&w), [model, score].into_iter().collect());
         w.predicted.character = Some((root, 0.));
-        let mut expect: FxHashSet<_> = near.iter().copied().chain([root, score, model, a]).collect();
+        let mut expect: FxHashSet<_> = near
+            .iter()
+            .copied()
+            .chain([root, score, model, a])
+            .collect();
         assert_eq!(selected(&w), expect);
         w.predicted.set_mode(far, 1);
         w.predicted.set_mode(b, 0);
@@ -1072,9 +1250,9 @@ mod tests {
     /// well under 1 ms per 60 Hz frame even in debug/test builds.
     #[test]
     fn large_map_snapshot_and_diff_stay_submillisecond() {
+        use crate::runtime::{RunMode, World};
         use rbx_dom_weak::InstanceBuilder;
         use rustudio_core::doc::Document;
-        use crate::runtime::{RunMode, World};
 
         let mut doc = Document::new_place();
         rustudio_core::authority::set_server(&mut doc);
@@ -1092,7 +1270,13 @@ mod tests {
                 InstanceBuilder::new("Part")
                     .with_name(format!("Static{i}"))
                     .with_property("Anchored", Variant::Bool(true))
-                    .with_property("CFrame", Variant::CFrame(CFrame::new(Vector3::new(i as f32, 0.0, 0.0), Matrix3::identity()))),
+                    .with_property(
+                        "CFrame",
+                        Variant::CFrame(CFrame::new(
+                            Vector3::new(i as f32, 0.0, 0.0),
+                            Matrix3::identity(),
+                        )),
+                    ),
             );
         }
         let mut loose = Vec::new();
@@ -1102,7 +1286,13 @@ mod tests {
                 InstanceBuilder::new("Part")
                     .with_name(format!("Loose{i}"))
                     .with_property("Anchored", Variant::Bool(false))
-                    .with_property("CFrame", Variant::CFrame(CFrame::new(Vector3::new(i as f32 * 0.5, 2.0, 0.0), Matrix3::identity()))),
+                    .with_property(
+                        "CFrame",
+                        Variant::CFrame(CFrame::new(
+                            Vector3::new(i as f32 * 0.5, 2.0, 0.0),
+                            Matrix3::identity(),
+                        )),
+                    ),
             );
             loose.push(r);
         }
@@ -1115,7 +1305,11 @@ mod tests {
 
         // Warmup builds UnanchoredCache + PREDICTED_PROPS once.
         let warm = capture_snapshot(&w, 1);
-        assert!(warm.instances.len() >= 21, "expected HRP + 20 loose parts, got {}", warm.instances.len());
+        assert!(
+            warm.instances.len() >= 21,
+            "expected HRP + 20 loose parts, got {}",
+            warm.instances.len()
+        );
 
         let s2c = rustudio_core::RefMap::default();
         let t0 = std::time::Instant::now();
@@ -1132,6 +1326,9 @@ mod tests {
         let per_frame_us = elapsed.as_secs_f64() * 1e6 / f64::from(iters);
         eprintln!("[SA perf] 20,000 parts (19,980 anchored + 20 loose): {per_frame_us:.1} µs/frame ({} predicted instances)", warm.instances.len());
         // Must stay comfortably sub-millisecond even in unoptimized/debug-info test builds.
-        assert!(per_frame_us < 1000.0, "SA prediction per-frame cost too high: {per_frame_us:.1} µs");
+        assert!(
+            per_frame_us < 1000.0,
+            "SA prediction per-frame cost too high: {per_frame_us:.1} µs"
+        );
     }
 }

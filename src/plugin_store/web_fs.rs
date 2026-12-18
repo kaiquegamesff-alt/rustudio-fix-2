@@ -137,7 +137,10 @@ pub fn remove(path: &Path) -> bool {
             let _ = f.call1(&idb, &JsValue::from_str(&key));
         }
     }
-    store().lock().ok().is_some_and(|mut g| g.remove(&key).is_some())
+    store()
+        .lock()
+        .ok()
+        .is_some_and(|mut g| g.remove(&key).is_some())
 }
 
 pub fn remove_prefix(dir: &Path) -> bool {

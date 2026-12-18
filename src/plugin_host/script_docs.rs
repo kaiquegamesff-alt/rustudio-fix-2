@@ -12,7 +12,6 @@
 //! Positions are Studio's: 1-based lines and characters, a range's end
 //! exclusive (the whole of "a\n-- b\n" is 1,1 to 3,1).
 
-
 use rbx_dom_weak::types::Ref;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,7 +85,11 @@ pub fn open(script: Ref, line: Option<i64>, from_editor: bool) -> bool {
         let new = !s.docs.iter().any(|d| d.script == script);
         if new {
             let l = line.unwrap_or(1).max(1);
-            s.docs.push(Doc { script, selection: (l, 1, l, 1), viewport: (1, 1) });
+            s.docs.push(Doc {
+                script,
+                selection: (l, 1, l, 1),
+                viewport: (1, 1),
+            });
             event(s, DocEvent::Opened(script));
         } else if let (Some(l), Some(d)) = (line, s.docs.iter_mut().find(|d| d.script == script)) {
             d.selection = (l.max(1), 1, l.max(1), 1);
@@ -102,7 +105,9 @@ pub fn open(script: Ref, line: Option<i64>, from_editor: bool) -> bool {
 /// Closes a document; true if it was open.
 pub fn close(script: Ref, from_editor: bool) -> bool {
     with(|s| {
-        let Some(i) = s.docs.iter().position(|d| d.script == script) else { return false };
+        let Some(i) = s.docs.iter().position(|d| d.script == script) else {
+            return false;
+        };
         s.docs.remove(i);
         event(s, DocEvent::Closed(script));
         if s.active == Some(script) {
@@ -150,14 +155,17 @@ pub fn changed(script: Ref, changes: Vec<TextChange>) {
 /// otherwise the editor is asked to show it).
 pub fn set_selection(script: Ref, sel: (i64, i64, i64, i64), from_editor: bool) {
     with(|s| {
-        let Some(d) = s.docs.iter_mut().find(|d| d.script == script) else { return };
+        let Some(d) = s.docs.iter_mut().find(|d| d.script == script) else {
+            return;
+        };
         if d.selection == sel {
             return;
         }
         d.selection = sel;
         event(s, DocEvent::Selection(script, sel));
         if !from_editor {
-            s.reqs.retain(|r| !matches!(r, EditorReq::Select(x, _) if *x == script));
+            s.reqs
+                .retain(|r| !matches!(r, EditorReq::Select(x, _) if *x == script));
             s.reqs.push(EditorReq::Select(script, sel));
         }
     })
@@ -165,7 +173,9 @@ pub fn set_selection(script: Ref, sel: (i64, i64, i64, i64), from_editor: bool) 
 
 pub fn set_viewport(script: Ref, vp: (i64, i64)) {
     with(|s| {
-        let Some(d) = s.docs.iter_mut().find(|d| d.script == script) else { return };
+        let Some(d) = s.docs.iter_mut().find(|d| d.script == script) else {
+            return;
+        };
         if d.viewport != vp {
             d.viewport = vp;
             event(s, DocEvent::Viewport(script, vp));
@@ -183,7 +193,11 @@ pub fn take_events() -> Vec<DocEvent> {
 
 fn event_script(e: &DocEvent) -> Ref {
     match e {
-        DocEvent::Opened(r) | DocEvent::Closed(r) | DocEvent::Changed(r, _) | DocEvent::Selection(r, _) | DocEvent::Viewport(r, _) => *r,
+        DocEvent::Opened(r)
+        | DocEvent::Closed(r)
+        | DocEvent::Changed(r, _)
+        | DocEvent::Selection(r, _)
+        | DocEvent::Viewport(r, _) => *r,
     }
 }
 
@@ -191,7 +205,9 @@ fn event_script(e: &DocEvent) -> Ref {
 /// document); the others stay for the runtime they belong to.
 pub fn take_events_where(mine: impl Fn(Ref) -> bool) -> Vec<DocEvent> {
     with(|s| {
-        let (take, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut s.events).into_iter().partition(|e| mine(event_script(e)));
+        let (take, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut s.events)
+            .into_iter()
+            .partition(|e| mine(event_script(e)));
         s.events = keep;
         take
     })
@@ -201,7 +217,9 @@ pub fn take_events_where(mine: impl Fn(Ref) -> bool) -> Vec<DocEvent> {
 /// for [`take_selection_request`]).
 pub fn take_requests() -> Vec<EditorReq> {
     with(|s| {
-        let (sel, other): (Vec<_>, Vec<_>) = std::mem::take(&mut s.reqs).into_iter().partition(|r| matches!(r, EditorReq::Select(..)));
+        let (sel, other): (Vec<_>, Vec<_>) = std::mem::take(&mut s.reqs)
+            .into_iter()
+            .partition(|r| matches!(r, EditorReq::Select(..)));
         s.reqs = sel;
         other
     })
@@ -226,8 +244,17 @@ pub fn take_selection_request(script: Ref) -> Option<(i64, i64, i64, i64)> {
 /// document (the person closed it), a new one opens it.
 pub fn sync_tabs(tabs: &[Ref]) {
     let (gone, new) = with(|s| {
-        let gone: Vec<Ref> = s.tabs.iter().copied().filter(|r| !tabs.contains(r)).collect();
-        let new: Vec<Ref> = tabs.iter().copied().filter(|r| !s.tabs.contains(r)).collect();
+        let gone: Vec<Ref> = s
+            .tabs
+            .iter()
+            .copied()
+            .filter(|r| !tabs.contains(r))
+            .collect();
+        let new: Vec<Ref> = tabs
+            .iter()
+            .copied()
+            .filter(|r| !s.tabs.contains(r))
+            .collect();
         s.tabs = tabs.to_vec();
         (gone, new)
     });

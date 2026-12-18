@@ -227,7 +227,8 @@ static SLOT_DEVICE_BAR_BG: AtomicU32 = AtomicU32::new(pack(defaults::DEVICE_BAR_
 static SLOT_DEVICE_PILL_BG: AtomicU32 = AtomicU32::new(pack(defaults::DEVICE_PILL_BG));
 static SLOT_DEVICE_PILL_OPEN_BG: AtomicU32 = AtomicU32::new(pack(defaults::DEVICE_PILL_OPEN_BG));
 static SLOT_DEVICE_FRAME_BODY: AtomicU32 = AtomicU32::new(pack(defaults::DEVICE_FRAME_BODY));
-static SLOT_DEVICE_FRAME_BODY_GREY: AtomicU32 = AtomicU32::new(pack(defaults::DEVICE_FRAME_BODY_GREY));
+static SLOT_DEVICE_FRAME_BODY_GREY: AtomicU32 =
+    AtomicU32::new(pack(defaults::DEVICE_FRAME_BODY_GREY));
 static SLOT_DEVICE_SIDE_BUTTON: AtomicU32 = AtomicU32::new(pack(defaults::DEVICE_SIDE_BUTTON));
 static SLOT_DEVICE_BEZEL_FEATURE: AtomicU32 = AtomicU32::new(pack(defaults::DEVICE_BEZEL_FEATURE));
 static SLOT_DEVICE_CHIP_BG: AtomicU32 = AtomicU32::new(pack(defaults::DEVICE_CHIP_BG));
@@ -243,7 +244,8 @@ static SLOT_ITEM_SPACING_Y: AtomicU32 = AtomicU32::new(defaults::ITEM_SPACING[1]
 static SLOT_BUTTON_PADDING_X: AtomicU32 = AtomicU32::new(defaults::BUTTON_PADDING[0].to_bits());
 static SLOT_BUTTON_PADDING_Y: AtomicU32 = AtomicU32::new(defaults::BUTTON_PADDING[1].to_bits());
 static SLOT_TAB_BAR_HEIGHT: AtomicU32 = AtomicU32::new(defaults::TAB_BAR_HEIGHT.to_bits());
-static SLOT_DOCK_SEPARATOR_WIDTH: AtomicU32 = AtomicU32::new(defaults::DOCK_SEPARATOR_WIDTH.to_bits());
+static SLOT_DOCK_SEPARATOR_WIDTH: AtomicU32 =
+    AtomicU32::new(defaults::DOCK_SEPARATOR_WIDTH.to_bits());
 
 #[inline]
 pub fn bg() -> Color32 {
@@ -335,14 +337,22 @@ pub fn on_accent() -> Color32 {
 /// [`on_accent`], whichever contrasts more with `fill`.
 pub fn text_on(fill: Color32) -> Color32 {
     let on = on_accent();
-    if contrast(on, fill) > contrast(Color32::WHITE, fill) { on } else { Color32::WHITE }
+    if contrast(on, fill) > contrast(Color32::WHITE, fill) {
+        on
+    } else {
+        Color32::WHITE
+    }
 }
 
 fn contrast(a: Color32, b: Color32) -> f32 {
     fn lum(c: Color32) -> f32 {
         let lin = |ch: u8| {
             let s = ch as f32 / 255.0;
-            if s <= 0.039_28 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+            if s <= 0.039_28 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
     }
@@ -606,7 +616,12 @@ pub fn apply(ctx: &egui::Context) {
 
 pub fn dock_style(style: &egui::Style) -> egui_dock::Style {
     let mut s = egui_dock::Style::from_egui(style);
-    let tab_rounding = CornerRadius { nw: 4, ne: 4, sw: 0, se: 0 };
+    let tab_rounding = CornerRadius {
+        nw: 4,
+        ne: 4,
+        sw: 0,
+        se: 0,
+    };
     s.tab_bar.bg_fill = panel_dark();
     s.tab_bar.hline_color = divider();
     s.tab_bar.height = f32::from_bits(SLOT_TAB_BAR_HEIGHT.load(Ordering::Relaxed));
@@ -687,7 +702,10 @@ mod tests {
                 assert!(ui.visuals().dark_mode);
                 assert_eq!(ui.visuals().widgets.inactive.bg_fill, defaults::PANEL_ALT);
                 assert_eq!(ui.visuals().widgets.open.weak_bg_fill, defaults::MENU_BAR);
-                assert_eq!(ui.visuals().widgets.noninteractive.bg_fill, defaults::PANEL_DARK);
+                assert_eq!(
+                    ui.visuals().widgets.noninteractive.bg_fill,
+                    defaults::PANEL_DARK
+                );
                 assert_eq!(ui.visuals().window_stroke.color, defaults::DIVIDER);
                 assert_eq!(ui.visuals().override_text_color, Some(defaults::TEXT));
             });
@@ -722,7 +740,10 @@ mod tests {
             assert_eq!(ctx.theme(), egui::Theme::Light);
             assert!(!ui.visuals().dark_mode);
             assert_eq!(ui.visuals().panel_fill, Color32::from_rgb(255, 255, 255));
-            assert_eq!(ui.visuals().override_text_color, Some(Color32::from_rgb(27, 29, 34)));
+            assert_eq!(
+                ui.visuals().override_text_color,
+                Some(Color32::from_rgb(27, 29, 34))
+            );
         });
         output.textures_delta.clear();
 

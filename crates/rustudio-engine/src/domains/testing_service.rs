@@ -4,8 +4,8 @@
 
 use std::sync::Mutex;
 
-use mlua::{Function, Lua, MultiValue, Table, Thread, Value};
 use mlua::thread::ThreadStatus;
+use mlua::{Function, Lua, MultiValue, Table, Thread, Value};
 use rbx_dom_weak::types::{Ref, Variant};
 
 use super::*;
@@ -53,7 +53,9 @@ static COLLECTED: Mutex<Vec<Collected>> = Mutex::new(Vec::new());
 
 /// The play session polls its server VM for an EndTest result.
 pub fn take_end_request(lua: &Lua) -> Option<String> {
-    let value = lua.named_registry_value::<Option<String>>("rs_end_test").ok()??;
+    let value = lua
+        .named_registry_value::<Option<String>>("rs_end_test")
+        .ok()??;
     let _ = lua.unset_named_registry_value("rs_end_test");
     Some(value)
 }
@@ -70,8 +72,7 @@ pub fn report_test_run(value: &str, log: &[rustudio_core::log::LogLine]) {
     let Some(path) = std::env::var_os("RUSTUDIO_TEST_RESULT") else {
         return;
     };
-    let value: serde_json::Value =
-        serde_json::from_str(value).unwrap_or(serde_json::Value::Null);
+    let value: serde_json::Value = serde_json::from_str(value).unwrap_or(serde_json::Value::Null);
     let output: Vec<serde_json::Value> = log
         .iter()
         .map(|l| {
@@ -171,7 +172,11 @@ pub fn call(
     let r = match class {
         "TestService" => test_service(lua, name, this, args)?,
         "FunctionalTest" => functional_test(lua, name, this, args)?,
-        "TestCase" | "TestResult" | "TestSuite" | "TestFailure" | "TestRunResult"
+        "TestCase"
+        | "TestResult"
+        | "TestSuite"
+        | "TestFailure"
+        | "TestRunResult"
         | "TestExecutionContext" => result_object(lua, class, name, this, args)?,
         "StudioTestService" => studio_test_service(lua, name, this, args)?,
         "TestCoordinatorService" => match name {
@@ -209,7 +214,10 @@ fn text_arg(lua: &Lua, args: &MultiValue, i: usize) -> mlua::Result<String> {
             out(
                 lua,
                 Level::Warn,
-                format!("argument #{i} expects a string, but {} was passed", v.type_name()),
+                format!(
+                    "argument #{i} expects a string, but {} was passed",
+                    v.type_name()
+                ),
             )?;
             Ok("{}".into())
         }
@@ -234,19 +242,34 @@ fn conditional(lua: &Lua, args: &MultiValue) -> mlua::Result<Report> {
     };
     let text = text_arg(lua, args, 2)?;
     let (source, line) = source_line(args, 3);
-    Ok(Report { condition, text, source, line })
+    Ok(Report {
+        condition,
+        text,
+        source,
+        line,
+    })
 }
 
 fn plain(lua: &Lua, args: &MultiValue) -> mlua::Result<Report> {
     let text = text_arg(lua, args, 1)?;
     let (source, line) = source_line(args, 2);
-    Ok(Report { condition: true, text, source, line })
+    Ok(Report {
+        condition: true,
+        text,
+        source,
+        line,
+    })
 }
 
 /// "TestService: text", or "TestService.Source(line): text" with a source.
 fn line_text(lua: &Lua, rep: &Report, prefix: &str) -> mlua::Result<String> {
     Ok(match rep.source {
-        Some(s) => format!("TestService.{}({}): {prefix}{}", name_of(lua, s)?, rep.line, rep.text),
+        Some(s) => format!(
+            "TestService.{}({}): {prefix}{}",
+            name_of(lua, s)?,
+            rep.line,
+            rep.text
+        ),
         None => format!("TestService: {prefix}{}", rep.text),
     })
 }
@@ -334,7 +357,9 @@ fn forward_to_server(lua: &Lua, kind: Kind, rep: &Report, prefix: &str) -> mlua:
 }
 
 fn flag_disabled(what: &str) -> mlua::Error {
-    rt_err(format!("{what} is not available. Feature flag is disabled."))
+    rt_err(format!(
+        "{what} is not available. Feature flag is disabled."
+    ))
 }
 
 /// Luau type names as Studio's argument casts say them.
@@ -356,10 +381,19 @@ fn cast_name(v: &Value) -> &'static str {
     }
 }
 
-fn test_service(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+fn test_service(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let r = match name {
-        "Message" => plain(lua, args).and_then(|rep| report(lua, Kind::Message, rep)).and_then(|_| ret0()),
-        "Checkpoint" => plain(lua, args).and_then(|rep| report(lua, Kind::Checkpoint, rep)).and_then(|_| ret0()),
+        "Message" => plain(lua, args)
+            .and_then(|rep| report(lua, Kind::Message, rep))
+            .and_then(|_| ret0()),
+        "Checkpoint" => plain(lua, args)
+            .and_then(|rep| report(lua, Kind::Checkpoint, rep))
+            .and_then(|_| ret0()),
         "Check" | "Warn" | "Require" => conditional(lua, args)
             .and_then(|rep| {
                 let k = match name {
@@ -371,7 +405,17 @@ fn test_service(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<m
             })
             .and_then(|_| ret0()),
         "Error" | "Fail" => plain(lua, args)
-            .and_then(|rep| report(lua, if name == "Error" { Kind::Error } else { Kind::Fail }, rep))
+            .and_then(|rep| {
+                report(
+                    lua,
+                    if name == "Error" {
+                        Kind::Error
+                    } else {
+                        Kind::Fail
+                    },
+                    rep,
+                )
+            })
             .and_then(|_| ret0()),
         "Done" => done(lua).and_then(|_| ret0()),
         // FFlag EnableTestServiceRegistrationAPI is off in Studio. The
@@ -380,11 +424,17 @@ fn test_service(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<m
         "RegisterTest" => (|| {
             let opts = arg(args, 2);
             if !matches!(opts, Value::Nil | Value::Table(_)) {
-                return Err(rt_err(format!("Unable to cast {} to Dictionary", cast_name(&opts))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Dictionary",
+                    cast_name(&opts)
+                )));
             }
             let cb = arg(args, 3);
             if !matches!(cb, Value::Nil | Value::Function(_)) {
-                return Err(rt_err(format!("Unable to cast {} to Function", cast_name(&cb))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Function",
+                    cast_name(&cb)
+                )));
             }
             Err(flag_disabled("TestService test registration"))
         })(),
@@ -403,22 +453,40 @@ fn test_service(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<m
                     _ => 0.0,
                 }),
             };
-            Err(rt_err(format!("Flag {flag} referenced from Lua isn't defined in C++ code")))
+            Err(rt_err(format!(
+                "Flag {flag} referenced from Lua isn't defined in C++ code"
+            )))
         }
-        "GetTestControlSchema" | "GetTestControls" | "RegisterTestLegacy" | "ResetTestControl"
-        | "SetTestControl" | "SignalProfilingCapture" | "SignalProfilingStart"
-        | "SignalProfilingStop" | "StartTestSession" | "StopTestSession" | "TakeSnapshot"
-        | "getTestSessionProviderStats" | "CaptureScreenshotAsync" | "FetchTestControlsAsync"
-        | "RequestValidationAsync" | "StartAudioCaptureAsync" | "StartVideoCaptureAsync"
-        | "StopAudioCaptureAsync" | "StopVideoCaptureAsync" => {
-            Err(capability_err(name, "InternalTest"))
-        }
+        "GetTestControlSchema"
+        | "GetTestControls"
+        | "RegisterTestLegacy"
+        | "ResetTestControl"
+        | "SetTestControl"
+        | "SignalProfilingCapture"
+        | "SignalProfilingStart"
+        | "SignalProfilingStop"
+        | "StartTestSession"
+        | "StopTestSession"
+        | "TakeSnapshot"
+        | "getTestSessionProviderStats"
+        | "CaptureScreenshotAsync"
+        | "FetchTestControlsAsync"
+        | "RequestValidationAsync"
+        | "StartAudioCaptureAsync"
+        | "StartVideoCaptureAsync"
+        | "StopAudioCaptureAsync"
+        | "StopVideoCaptureAsync" => Err(capability_err(name, "InternalTest")),
         _ => return None,
     };
     Some(r)
 }
 
-fn functional_test(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+fn functional_test(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let kind = match name {
         "Pass" | "Passed" => (Kind::Check, true),
         "Warn" => (Kind::Warn, false),
@@ -435,7 +503,16 @@ fn functional_test(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Optio
             Value::Nil => String::new(),
             _ => text_arg(lua, args, 1)?,
         };
-        report(lua, kind.0, Report { condition: kind.1, text, source: None, line: 0 })?;
+        report(
+            lua,
+            kind.0,
+            Report {
+                condition: kind.1,
+                text,
+                source: None,
+                line: 0,
+            },
+        )?;
         ret0()
     })())
 }
@@ -465,7 +542,9 @@ fn result_object(
             // Studio's order: the arguments, then the flag.
             let n = args.len().saturating_sub(1);
             if n < 2 {
-                Err(rt_err(format!("TestCase:{name} requires an actualValue and an expectedValue.")))
+                Err(rt_err(format!(
+                    "TestCase:{name} requires an actualValue and an expectedValue."
+                )))
             } else if !matches!(arg(args, 3), Value::Nil | Value::String(_)) {
                 Err(rt_err(format!(
                     "TestCase:{name}: message must be a string or nil, got {}.",
@@ -482,7 +561,9 @@ fn result_object(
         ("TestFailure", "GetActual" | "GetExpected" | "GetContext" | "GetSource") => {
             let key = &name[3..];
             match stored(lua, this, key) {
-                Ok(Value::Nil) if key == "Context" => lua.create_table().map(Value::Table).and_then(ret1),
+                Ok(Value::Nil) if key == "Context" => {
+                    lua.create_table().map(Value::Table).and_then(ret1)
+                }
                 Ok(v) => ret1(v),
                 Err(e) => Err(e),
             }
@@ -527,7 +608,12 @@ fn json_fn(lua: &Lua, which: &str) -> mlua::Result<Function> {
     Ok(f)
 }
 
-fn studio_test_service(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+fn studio_test_service(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let side = world(lua).map(|w| w.side).unwrap_or(Side::Server);
     let r = match name {
         // A test run's arguments (ExecutePlayModeAsync / ExecuteRunModeAsync
@@ -628,7 +714,11 @@ fn begin_run(lua: &Lua) -> mlua::Result<()> {
             .collect()
     };
     if scripts.is_empty() {
-        return out(lua, Level::Info, "TestService: Doesn't include any assertions");
+        return out(
+            lua,
+            Level::Info,
+            "TestService: Doesn't include any assertions",
+        );
     }
     let start = world(lua)?.time;
     {
@@ -646,7 +736,11 @@ fn begin_run(lua: &Lua) -> mlua::Result<()> {
         });
     }
     for r in scripts {
-        out(lua, Level::Warn, "TestService macro parser is not supported anymore.")?;
+        out(
+            lua,
+            Level::Warn,
+            "TestService macro parser is not supported anymore.",
+        )?;
         if !world(lua)?.started.insert(r) {
             continue;
         }
@@ -695,7 +789,12 @@ fn rendering_phase(lua: &Lua, svc: Ref) -> mlua::Result<()> {
         d.dom
             .descendants_of(svc)
             .filter(|i| i.class == "RenderingTest")
-            .filter(|i| !matches!(d.prop(i.referent(), "ShouldSkip"), Some(Variant::Bool(true))))
+            .filter(|i| {
+                !matches!(
+                    d.prop(i.referent(), "ShouldSkip"),
+                    Some(Variant::Bool(true))
+                )
+            })
             .map(|i| (i.referent(), i.name.clone()))
             .collect()
     };
@@ -706,7 +805,16 @@ fn rendering_phase(lua: &Lua, svc: Ref) -> mlua::Result<()> {
             Level::Error,
             format!("Rendering test '{name}' failed. Exception: HttpError: ConnectionClosed"),
         )?;
-        report(lua, Kind::Fail, Report { condition: false, text: name.clone(), source: None, line: 0 })?;
+        report(
+            lua,
+            Kind::Fail,
+            Report {
+                condition: false,
+                text: name.clone(),
+                source: None,
+                line: 0,
+            },
+        )?;
     }
     let n = tests.len();
     out(
@@ -741,7 +849,10 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
         begin_run(lua)?;
     }
     // The run: finished scripts, the timeout, then the rendering phase.
-    let state = st(lua)?.run.as_ref().map(|r| (r.complete, r.rendering_done, r.start, r.timeout, r.svc));
+    let state = st(lua)?
+        .run
+        .as_ref()
+        .map(|r| (r.complete, r.rendering_done, r.start, r.timeout, r.svc));
     if let Some((complete, rendering_done, start, timeout, svc)) = state {
         if !complete {
             check_finished(lua)?;
@@ -753,7 +864,10 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
                 out(
                     lua,
                     Level::Error,
-                    format!("TestService: Tests failed to complete in {} seconds", fmt_g(timeout)),
+                    format!(
+                        "TestService: Tests failed to complete in {} seconds",
+                        fmt_g(timeout)
+                    ),
                 )?;
             }
         } else if !rendering_done {
@@ -767,7 +881,10 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
     // Clients' results reach the server's TestService.
     let server = world(lua).is_ok_and(|w| w.side == Side::Server);
     if server {
-        let got: Vec<Collected> = COLLECTED.lock().map(|mut c| std::mem::take(&mut *c)).unwrap_or_default();
+        let got: Vec<Collected> = COLLECTED
+            .lock()
+            .map(|mut c| std::mem::take(&mut *c))
+            .unwrap_or_default();
         if !got.is_empty() {
             if let Some(svc) = service_ref(lua, "TestService")? {
                 for c in got {

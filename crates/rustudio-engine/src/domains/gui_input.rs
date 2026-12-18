@@ -294,64 +294,363 @@ pub const EVENTS: &[(&str, &str)] = &[
 /// saved and replicated like any other): class, name, type, enum, Studio's
 /// default (a Luau expression; measured, the API dump's are placeholders).
 const STORED: &[(&str, &str, VariantType, &str, &str)] = &[
-    ("InputObject", "Delta", VariantType::Vector3, "", "Vector3.zero"),
-    ("InputObject", "KeyCode", VariantType::Enum, "KeyCode", "Enum.KeyCode.Unknown"),
-    ("InputObject", "Position", VariantType::Vector3, "", "Vector3.zero"),
-    ("InputObject", "UserInputState", VariantType::Enum, "UserInputState", "Enum.UserInputState.None"),
-    ("InputObject", "UserInputType", VariantType::Enum, "UserInputType", "Enum.UserInputType.None"),
-    ("UserInputService", "OverrideMouseIconBehavior", VariantType::Enum, "OverrideMouseIconBehavior", "Enum.OverrideMouseIconBehavior.None"),
-    ("ScreenGui", "OnTopOfCoreBlur", VariantType::Bool, "", "false"),
-    ("ScreenGui", "IgnoresTitleBarReservation", VariantType::Bool, "", "false"),
-    ("SurfaceGui", "Shape", VariantType::Enum, "SurfaceGuiShape", "Enum.SurfaceGuiShape.Flat"),
-    ("SurfaceGui", "HorizontalCurvature", VariantType::Float32, "", "0"),
-    ("BillboardGui", "DistanceLowerLimit", VariantType::Float32, "", "0"),
-    ("BillboardGui", "DistanceUpperLimit", VariantType::Float32, "", "-1"),
-    ("BillboardGui", "DistanceStep", VariantType::Float32, "", "0"),
-    ("GuiObject", "SelectionBehaviorUp", VariantType::Enum, "SelectionBehavior", "Enum.SelectionBehavior.Escape"),
-    ("GuiObject", "SelectionBehaviorDown", VariantType::Enum, "SelectionBehavior", "Enum.SelectionBehavior.Escape"),
-    ("GuiObject", "SelectionBehaviorLeft", VariantType::Enum, "SelectionBehavior", "Enum.SelectionBehavior.Escape"),
-    ("GuiObject", "SelectionBehaviorRight", VariantType::Enum, "SelectionBehavior", "Enum.SelectionBehavior.Escape"),
-    ("UIBlur", "Color", VariantType::Color3, "", "Color3.new(1, 1, 1)"),
+    (
+        "InputObject",
+        "Delta",
+        VariantType::Vector3,
+        "",
+        "Vector3.zero",
+    ),
+    (
+        "InputObject",
+        "KeyCode",
+        VariantType::Enum,
+        "KeyCode",
+        "Enum.KeyCode.Unknown",
+    ),
+    (
+        "InputObject",
+        "Position",
+        VariantType::Vector3,
+        "",
+        "Vector3.zero",
+    ),
+    (
+        "InputObject",
+        "UserInputState",
+        VariantType::Enum,
+        "UserInputState",
+        "Enum.UserInputState.None",
+    ),
+    (
+        "InputObject",
+        "UserInputType",
+        VariantType::Enum,
+        "UserInputType",
+        "Enum.UserInputType.None",
+    ),
+    (
+        "UserInputService",
+        "OverrideMouseIconBehavior",
+        VariantType::Enum,
+        "OverrideMouseIconBehavior",
+        "Enum.OverrideMouseIconBehavior.None",
+    ),
+    (
+        "ScreenGui",
+        "OnTopOfCoreBlur",
+        VariantType::Bool,
+        "",
+        "false",
+    ),
+    (
+        "ScreenGui",
+        "IgnoresTitleBarReservation",
+        VariantType::Bool,
+        "",
+        "false",
+    ),
+    (
+        "SurfaceGui",
+        "Shape",
+        VariantType::Enum,
+        "SurfaceGuiShape",
+        "Enum.SurfaceGuiShape.Flat",
+    ),
+    (
+        "SurfaceGui",
+        "HorizontalCurvature",
+        VariantType::Float32,
+        "",
+        "0",
+    ),
+    (
+        "BillboardGui",
+        "DistanceLowerLimit",
+        VariantType::Float32,
+        "",
+        "0",
+    ),
+    (
+        "BillboardGui",
+        "DistanceUpperLimit",
+        VariantType::Float32,
+        "",
+        "-1",
+    ),
+    (
+        "BillboardGui",
+        "DistanceStep",
+        VariantType::Float32,
+        "",
+        "0",
+    ),
+    (
+        "GuiObject",
+        "SelectionBehaviorUp",
+        VariantType::Enum,
+        "SelectionBehavior",
+        "Enum.SelectionBehavior.Escape",
+    ),
+    (
+        "GuiObject",
+        "SelectionBehaviorDown",
+        VariantType::Enum,
+        "SelectionBehavior",
+        "Enum.SelectionBehavior.Escape",
+    ),
+    (
+        "GuiObject",
+        "SelectionBehaviorLeft",
+        VariantType::Enum,
+        "SelectionBehavior",
+        "Enum.SelectionBehavior.Escape",
+    ),
+    (
+        "GuiObject",
+        "SelectionBehaviorRight",
+        VariantType::Enum,
+        "SelectionBehavior",
+        "Enum.SelectionBehavior.Escape",
+    ),
+    (
+        "UIBlur",
+        "Color",
+        VariantType::Color3,
+        "",
+        "Color3.new(1, 1, 1)",
+    ),
     ("UIBlur", "Enabled", VariantType::Bool, "", "true"),
-    ("UIBlur", "Strength", VariantType::Enum, "UIBlurStrength", "Enum.UIBlurStrength.Heavy"),
+    (
+        "UIBlur",
+        "Strength",
+        VariantType::Enum,
+        "UIBlurStrength",
+        "Enum.UIBlurStrength.Heavy",
+    ),
     ("UIBlur", "Transparency", VariantType::Float32, "", "0"),
-    ("UIDragDetector", "Selectable", VariantType::Bool, "", "true"),
-    ("InputBinding", "Deadzone", VariantType::NumberRange, "", "NumberRange.new(0.1, 1)"),
-    ("ParticleEmitter2D", "Acceleration", VariantType::Vector2, "", "Vector2.zero"),
+    (
+        "UIDragDetector",
+        "Selectable",
+        VariantType::Bool,
+        "",
+        "true",
+    ),
+    (
+        "InputBinding",
+        "Deadzone",
+        VariantType::NumberRange,
+        "",
+        "NumberRange.new(0.1, 1)",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Acceleration",
+        VariantType::Vector2,
+        "",
+        "Vector2.zero",
+    ),
     ("ParticleEmitter2D", "Blend", VariantType::Float32, "", "0"),
-    ("ParticleEmitter2D", "Brightness", VariantType::Float32, "", "1"),
-    ("ParticleEmitter2D", "Color", VariantType::ColorSequence, "", "ColorSequence.new(Color3.new(1, 1, 1))"),
+    (
+        "ParticleEmitter2D",
+        "Brightness",
+        VariantType::Float32,
+        "",
+        "1",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Color",
+        VariantType::ColorSequence,
+        "",
+        "ColorSequence.new(Color3.new(1, 1, 1))",
+    ),
     ("ParticleEmitter2D", "Drag", VariantType::Float32, "", "0"),
-    ("ParticleEmitter2D", "EmissionAngle", VariantType::Float32, "", "0"),
-    ("ParticleEmitter2D", "EmissionMode", VariantType::Enum, "ParticleEmitter2DEmissionMode", "Enum.ParticleEmitter2DEmissionMode.BoundingBox"),
-    ("ParticleEmitter2D", "EmissionOffset", VariantType::Vector2, "", "Vector2.zero"),
-    ("ParticleEmitter2D", "EmissionSpread", VariantType::Vector2, "", "Vector2.zero"),
-    ("ParticleEmitter2D", "Enabled", VariantType::Bool, "", "true"),
-    ("ParticleEmitter2D", "FlipbookBlendFrames", VariantType::Bool, "", "true"),
-    ("ParticleEmitter2D", "FlipbookFramerate", VariantType::NumberRange, "", "NumberRange.new(1)"),
-    ("ParticleEmitter2D", "FlipbookLayout", VariantType::Enum, "ParticleFlipbookLayout", "Enum.ParticleFlipbookLayout.None"),
-    ("ParticleEmitter2D", "FlipbookMode", VariantType::Enum, "ParticleFlipbookMode", "Enum.ParticleFlipbookMode.Loop"),
-    ("ParticleEmitter2D", "FlipbookSizeX", VariantType::Int32, "", "1"),
-    ("ParticleEmitter2D", "FlipbookSizeY", VariantType::Int32, "", "1"),
-    ("ParticleEmitter2D", "FlipbookStartRandom", VariantType::Bool, "", "false"),
-    ("ParticleEmitter2D", "Lifetime", VariantType::NumberRange, "", "NumberRange.new(5, 10)"),
-    ("ParticleEmitter2D", "LightEmission", VariantType::Float32, "", "0"),
-    ("ParticleEmitter2D", "LockedToParent", VariantType::Bool, "", "false"),
+    (
+        "ParticleEmitter2D",
+        "EmissionAngle",
+        VariantType::Float32,
+        "",
+        "0",
+    ),
+    (
+        "ParticleEmitter2D",
+        "EmissionMode",
+        VariantType::Enum,
+        "ParticleEmitter2DEmissionMode",
+        "Enum.ParticleEmitter2DEmissionMode.BoundingBox",
+    ),
+    (
+        "ParticleEmitter2D",
+        "EmissionOffset",
+        VariantType::Vector2,
+        "",
+        "Vector2.zero",
+    ),
+    (
+        "ParticleEmitter2D",
+        "EmissionSpread",
+        VariantType::Vector2,
+        "",
+        "Vector2.zero",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Enabled",
+        VariantType::Bool,
+        "",
+        "true",
+    ),
+    (
+        "ParticleEmitter2D",
+        "FlipbookBlendFrames",
+        VariantType::Bool,
+        "",
+        "true",
+    ),
+    (
+        "ParticleEmitter2D",
+        "FlipbookFramerate",
+        VariantType::NumberRange,
+        "",
+        "NumberRange.new(1)",
+    ),
+    (
+        "ParticleEmitter2D",
+        "FlipbookLayout",
+        VariantType::Enum,
+        "ParticleFlipbookLayout",
+        "Enum.ParticleFlipbookLayout.None",
+    ),
+    (
+        "ParticleEmitter2D",
+        "FlipbookMode",
+        VariantType::Enum,
+        "ParticleFlipbookMode",
+        "Enum.ParticleFlipbookMode.Loop",
+    ),
+    (
+        "ParticleEmitter2D",
+        "FlipbookSizeX",
+        VariantType::Int32,
+        "",
+        "1",
+    ),
+    (
+        "ParticleEmitter2D",
+        "FlipbookSizeY",
+        VariantType::Int32,
+        "",
+        "1",
+    ),
+    (
+        "ParticleEmitter2D",
+        "FlipbookStartRandom",
+        VariantType::Bool,
+        "",
+        "false",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Lifetime",
+        VariantType::NumberRange,
+        "",
+        "NumberRange.new(5, 10)",
+    ),
+    (
+        "ParticleEmitter2D",
+        "LightEmission",
+        VariantType::Float32,
+        "",
+        "0",
+    ),
+    (
+        "ParticleEmitter2D",
+        "LockedToParent",
+        VariantType::Bool,
+        "",
+        "false",
+    ),
     ("ParticleEmitter2D", "Rate", VariantType::Float32, "", "20"),
-    ("ParticleEmitter2D", "RotSpeed", VariantType::NumberRange, "", "NumberRange.new(0)"),
-    ("ParticleEmitter2D", "Rotation", VariantType::NumberRange, "", "NumberRange.new(0)"),
-    ("ParticleEmitter2D", "Size", VariantType::NumberSequence, "", "NumberSequence.new(32)"),
-    ("ParticleEmitter2D", "Speed", VariantType::NumberRange, "", "NumberRange.new(64)"),
-    ("ParticleEmitter2D", "SpreadAngle", VariantType::Float32, "", "0"),
-    ("ParticleEmitter2D", "Squash", VariantType::NumberSequence, "", "NumberSequence.new(0)"),
-    ("ParticleEmitter2D", "TextureContent", VariantType::Content, "", "Content.fromUri(\"rbxasset://textures/particles/sparkles_main.dds\")"),
-    ("ParticleEmitter2D", "TimeScale", VariantType::Float32, "", "1"),
-    ("ParticleEmitter2D", "Transparency", VariantType::NumberSequence, "", "NumberSequence.new(0)"),
+    (
+        "ParticleEmitter2D",
+        "RotSpeed",
+        VariantType::NumberRange,
+        "",
+        "NumberRange.new(0)",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Rotation",
+        VariantType::NumberRange,
+        "",
+        "NumberRange.new(0)",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Size",
+        VariantType::NumberSequence,
+        "",
+        "NumberSequence.new(32)",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Speed",
+        VariantType::NumberRange,
+        "",
+        "NumberRange.new(64)",
+    ),
+    (
+        "ParticleEmitter2D",
+        "SpreadAngle",
+        VariantType::Float32,
+        "",
+        "0",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Squash",
+        VariantType::NumberSequence,
+        "",
+        "NumberSequence.new(0)",
+    ),
+    (
+        "ParticleEmitter2D",
+        "TextureContent",
+        VariantType::Content,
+        "",
+        "Content.fromUri(\"rbxasset://textures/particles/sparkles_main.dds\")",
+    ),
+    (
+        "ParticleEmitter2D",
+        "TimeScale",
+        VariantType::Float32,
+        "",
+        "1",
+    ),
+    (
+        "ParticleEmitter2D",
+        "Transparency",
+        VariantType::NumberSequence,
+        "",
+        "NumberSequence.new(0)",
+    ),
     ("ParticleEmitter2D", "ZIndex", VariantType::Int32, "", "1"),
 ];
 
-fn stored(class: &str, key: &str) -> Option<&'static (&'static str, &'static str, VariantType, &'static str, &'static str)> {
-    STORED.iter().find(|s| s.1 == key && rustudio_core::doc::is_a(class, s.0))
+fn stored(
+    class: &str,
+    key: &str,
+) -> Option<&'static (
+    &'static str,
+    &'static str,
+    VariantType,
+    &'static str,
+    &'static str,
+)> {
+    STORED
+        .iter()
+        .find(|s| s.1 == key && rustudio_core::doc::is_a(class, s.0))
 }
 
 /// Computed properties answered by gui_input.luau's `get["Class.Prop"]`
@@ -463,7 +762,9 @@ impl LObject {
     /// transferable references to the Lua closures of its creator.
     pub(crate) fn import(lua: &Lua) -> mlua::Result<Value> {
         let methods: Table = module(lua)?.raw_get("methods")?;
-        methods.raw_get::<Function>("UserInputService.CreateVirtualInput")?.call(())
+        methods
+            .raw_get::<Function>("UserInputService.CreateVirtualInput")?
+            .call(())
     }
 }
 
@@ -475,18 +776,31 @@ impl mlua::UserData for LObject {
     fn add_methods<M: mlua::UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(mlua::MetaMethod::Index, |_, this, key: String| {
             if key == "ClassName" {
-                return Ok(Value::String(this.methods.raw_get::<mlua::String>("__class")?));
+                return Ok(Value::String(
+                    this.methods.raw_get::<mlua::String>("__class")?,
+                ));
             }
             let f: Value = this.methods.raw_get(key.as_str())?;
             if f.is_nil() || key.starts_with("__") {
-                return Err(rt_err(format!("{key} is not a valid member of {}", this.class)));
+                return Err(rt_err(format!(
+                    "{key} is not a valid member of {}",
+                    this.class
+                )));
             }
             Ok(f)
         });
-        m.add_meta_method(mlua::MetaMethod::NewIndex, |_, this, (k, _): (String, Value)| {
-            Err::<(), _>(rt_err(format!("{k} is not a valid member of {}", this.class)))
+        m.add_meta_method(
+            mlua::MetaMethod::NewIndex,
+            |_, this, (k, _): (String, Value)| {
+                Err::<(), _>(rt_err(format!(
+                    "{k} is not a valid member of {}",
+                    this.class
+                )))
+            },
+        );
+        m.add_meta_method(mlua::MetaMethod::ToString, |_, this, ()| {
+            Ok(this.class.clone())
         });
-        m.add_meta_method(mlua::MetaMethod::ToString, |_, this, ()| Ok(this.class.clone()));
     }
 }
 
@@ -502,7 +816,12 @@ fn class_of(lua: &Lua, r: Ref) -> mlua::Result<String> {
         .unwrap_or_default())
 }
 
-pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     if !METHODS.iter().any(|(m, _)| *m == name) {
         return None;
     }
@@ -546,19 +865,30 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
     if key == "TextFits" && matches!(class, "TextLabel" | "TextButton" | "TextBox") {
         // A play server measures no text and answers false (REE gui_server);
         // Studio's edit DataModel, on the server side too, measures it.
-        if world(lua).is_ok_and(|w| w.side == crate::runtime::Side::Server && w.mode != RunMode::Edit) {
+        if world(lua)
+            .is_ok_and(|w| w.side == crate::runtime::Side::Server && w.mode != RunMode::Edit)
+        {
             return Ok(Some(Value::Boolean(false)));
         }
-        let drawn = world(lua)?.input.gui_layout.get(&r).and_then(|b| b.text.filter(|t| !(t[0] < 0.0)).map(|_| b.text_fits));
+        let drawn = world(lua)?
+            .input
+            .gui_layout
+            .get(&r)
+            .and_then(|b| b.text.filter(|t| !(t[0] < 0.0)).map(|_| b.text_fits));
         if let Some(fits) = drawn {
             return Ok(Some(Value::Boolean(fits)));
         }
-        let Value::UserData(o) = inst_value(lua, r)? else { return Ok(None) };
+        let Value::UserData(o) = inst_value(lua, r)? else {
+            return Ok(None);
+        };
         let read = |k: &str| -> mlua::Result<glam::Vec2> {
             use mlua::ObjectLike;
             match o.get::<Value>(k)? {
                 Value::UserData(v) => Ok(v.borrow::<LVector2>()?.0),
-                other => Err(mlua::Error::runtime(format!("{k} is a {}", other.type_name()))),
+                other => Err(mlua::Error::runtime(format!(
+                    "{k} is a {}",
+                    other.type_name()
+                ))),
             }
         };
         let (b, s) = (read("TextBounds")?, read("AbsoluteSize")?);
@@ -579,7 +909,10 @@ fn default_of(lua: &Lua, expr: &str) -> mlua::Result<Value> {
     if !v.is_nil() {
         return Ok(v);
     }
-    let v: Value = lua.load(format!("return {expr}")).set_name("=gui_input.default").eval()?;
+    let v: Value = lua
+        .load(format!("return {expr}"))
+        .set_name("=gui_input.default")
+        .eval()?;
     cache.set(expr, v.clone())?;
     Ok(v)
 }
@@ -614,10 +947,17 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
     // "ranges-2d": TimeScale -1 -> 0, 7 -> 1; Brightness 1e9 -> 10000;
     // FlipbookSizeY 100000 -> 64; Rate -5 stays).
     let range = match key {
-        "TimeScale" if rustudio_core::doc::is_a(class, "ParticleEmitter") || class == "ParticleEmitter2D" => Some((0.0, 1.0, false)),
+        "TimeScale"
+            if rustudio_core::doc::is_a(class, "ParticleEmitter")
+                || class == "ParticleEmitter2D" =>
+        {
+            Some((0.0, 1.0, false))
+        }
         "Blend" if class == "ParticleEmitter2D" => Some((0.0, 1.0, false)),
         "Brightness" if class == "ParticleEmitter2D" => Some((0.0, 10000.0, false)),
-        "FlipbookSizeX" | "FlipbookSizeY" if class == "ParticleEmitter2D" => Some((1.0, 64.0, true)),
+        "FlipbookSizeX" | "FlipbookSizeY" if class == "ParticleEmitter2D" => {
+            Some((1.0, 64.0, true))
+        }
         _ => None,
     };
     if let Some((lo, hi, int)) = range {
@@ -640,8 +980,13 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
     // (each end of an InputBinding's Deadzone within [0, 1]: REE api_747
     // "ranges-deadzone ... NumberRange.new(2, 3) -> 1 1", "(-3, 0.5) -> 0 0.5")
     if key == "Deadzone" && class == "InputBinding" {
-        if let Ok(Variant::NumberRange(nr)) = lua_to_variant(key, value, VariantType::NumberRange, None, None) {
-            let v = rbx_dom_weak::types::NumberRange::new(nr.min.clamp(0.0, 1.0), nr.max.clamp(0.0, 1.0));
+        if let Ok(Variant::NumberRange(nr)) =
+            lua_to_variant(key, value, VariantType::NumberRange, None, None)
+        {
+            let v = rbx_dom_weak::types::NumberRange::new(
+                nr.min.clamp(0.0, 1.0),
+                nr.max.clamp(0.0, 1.0),
+            );
             store_prop(lua, r, key, Variant::NumberRange(v))?;
             lua.remove_app_data::<EditStepCache>();
             return Ok(true);
@@ -695,7 +1040,9 @@ fn objects_at(w: &mut World, guis: &[Ref], x: f32, y: f32) -> Vec<Ref> {
     }
     // GuiObject children, a Folder's taken in its place.
     fn kids(w: &World, p: Ref, out: &mut Vec<Ref>) {
-        let Some(i) = w.d().dom.get_by_ref(p) else { return };
+        let Some(i) = w.d().dom.get_by_ref(p) else {
+            return;
+        };
         for &c in i.children() {
             match class(w, c) {
                 Some(k) if is_a(k, "GuiObject") => out.push(c),
@@ -707,7 +1054,12 @@ fn objects_at(w: &mut World, guis: &[Ref], x: f32, y: f32) -> Vec<Ref> {
     let (x, y) = (x as f64, y as f64);
     let inside = |w: &mut World, o: Ref| {
         let b = crate::runtime::ext::abs_now(w, o);
-        let (px, py, sx, sy) = (b.pos[0] as f64, b.pos[1] as f64, b.size[0] as f64, b.size[1] as f64);
+        let (px, py, sx, sy) = (
+            b.pos[0] as f64,
+            b.pos[1] as f64,
+            b.size[0] as f64,
+            b.size[1] as f64,
+        );
         if b.rot.abs() > 1e-3 {
             let cx = px + sx * 0.5;
             let cy = py + sy * 0.5;
@@ -751,7 +1103,8 @@ fn objects_at(w: &mut World, guis: &[Ref], x: f32, y: f32) -> Vec<Ref> {
             keyed.sort_unstable_by_key(|e| (e.0, e.1));
         }
         let mine = p_gui && clip_ok && {
-            let clips = class(w, p).is_some_and(|k| is_a(k, "ScrollingFrame")) || boolp(w, p, "ClipsDescendants", false);
+            let clips = class(w, p).is_some_and(|k| is_a(k, "ScrollingFrame"))
+                || boolp(w, p, "ClipsDescendants", false);
             let rotated = clips && crate::runtime::ext::abs_now(w, p).rot.abs() > 1e-3;
             !clips || rotated || (st.inside)(w, p)
         };
@@ -759,7 +1112,15 @@ fn objects_at(w: &mut World, guis: &[Ref], x: f32, y: f32) -> Vec<Ref> {
             if !boolp(w, c, "Visible", true) {
                 continue;
             }
-            let ok = if direct { if p_gui { mine } else { true } } else { true };
+            let ok = if direct {
+                if p_gui {
+                    mine
+                } else {
+                    true
+                }
+            } else {
+                true
+            };
             let seq = st.all.len();
             st.all.push((if ok { c } else { Ref::none() }, z, seq));
             walk(w, st, c, true, ok);
@@ -773,7 +1134,11 @@ fn objects_at(w: &mut World, guis: &[Ref], x: f32, y: f32) -> Vec<Ref> {
         if !boolp(w, g, "Enabled", true) {
             continue;
         }
-        let mut st = Walk { global, all: Vec::new(), inside: &inside };
+        let mut st = Walk {
+            global,
+            all: Vec::new(),
+            inside: &inside,
+        };
         walk(w, &mut st, g, false, true);
         let mut all = st.all;
         if global {
@@ -798,13 +1163,20 @@ fn input_object(lua: &Lua, fields: Table) -> mlua::Result<Value> {
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     path2d::install(lua)?;
     let g = lua.create_table()?;
-    g.set("require_serial_input", lua.create_function(|lua, ()| crate::runtime::actor_vm::require_serial(lua))?)?;
+    g.set(
+        "require_serial_input",
+        lua.create_function(|lua, ()| crate::runtime::actor_vm::require_serial(lua))?,
+    )?;
     // fire(inst, name, ...): queue an event the way the engine does.
     g.set(
         "fire",
         lua.create_function(|lua, args: MultiValue| {
             let mut it = args.into_iter();
-            let r = it.next().as_ref().and_then(opt_inst).ok_or_else(|| rt_err("fire: Instance expected"))?;
+            let r = it
+                .next()
+                .as_ref()
+                .and_then(opt_inst)
+                .ok_or_else(|| rt_err("fire: Instance expected"))?;
             let name = match it.next() {
                 Some(Value::String(s)) => s.to_str()?.to_string(),
                 _ => return Err(rt_err("fire: event name expected")),
@@ -850,7 +1222,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 }
                 let root = d.dom.root_ref();
                 let workspace = d.dom.get_by_ref(root).and_then(|r| {
-                    r.children().iter().copied().find(|child| d.class_of(*child).is_some_and(|class| class == "Workspace"))
+                    r.children()
+                        .iter()
+                        .copied()
+                        .find(|child| d.class_of(*child).is_some_and(|class| class == "Workspace"))
                 });
                 (d.id, d.tree_revision, root, workspace)
             };
@@ -861,7 +1236,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Value::Nil
             };
             let workspace_value = match workspace {
-                Some(ws) if old.is_none_or(|(_, _, _, prev)| Some(ws) != prev) => inst_value(lua, ws)?,
+                Some(ws) if old.is_none_or(|(_, _, _, prev)| Some(ws) != prev) => {
+                    inst_value(lua, ws)?
+                }
                 _ => Value::Nil,
             };
             cached_roots.set(Some((doc_id, revision, root, workspace)));
@@ -873,7 +1250,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // (runtime::class_signals).
     g.set(
         "class_signals",
-        lua.create_function(|lua, classes: Vec<String>| crate::runtime::class_signals(lua, classes))?,
+        lua.create_function(|lua, classes: Vec<String>| {
+            crate::runtime::class_signals(lua, classes)
+        })?,
     )?;
     // take_class_events(id): the watch's fires still queued, taken out of the
     // queue: { {added, instance}, … } (runtime::take_class_events).
@@ -931,7 +1310,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             for pair in set.pairs::<Value, Value>() {
                 let (k, order) = pair?;
                 let Some(p) = opt_inst(&k) else { continue };
-                if matches!(index_entry(lua, p, "Enabled", -1)?, Value::Nil | Value::Boolean(false)) {
+                if matches!(
+                    index_entry(lua, p, "Enabled", -1)?,
+                    Value::Nil | Value::Boolean(false)
+                ) {
                     continue;
                 }
                 let holder = {
@@ -953,14 +1335,21 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     Some((a, c)) if rustudio_core::doc::is_a(&c, "Attachment") => {
                         v3_opt(&index_entry(lua, a, "WorldPosition", -1)?).map(|v| v.0)
                     }
-                    Some((a, c)) if rustudio_core::doc::is_a(&c, "Model") => Some(model_pivot(&*world(lua)?, a).pos),
+                    Some((a, c)) if rustudio_core::doc::is_a(&c, "Model") => {
+                        Some(model_pivot(&*world(lua)?, a).pos)
+                    }
                     _ => None,
                 };
                 let Some(pos) = pos else { continue };
                 let reach = match index_entry(lua, p, "MaxActivationDistance", -1)? {
                     Value::Number(n) => n,
                     Value::Integer(n) => n as f64,
-                    v => return Err(rt_err(format!("attempt to compare number <= {}", crate::cmeta::type_name(&v)))),
+                    v => {
+                        return Err(rt_err(format!(
+                            "attempt to compare number <= {}",
+                            crate::cmeta::type_name(&v)
+                        )))
+                    }
                 };
                 if ((pos - origin.0).length() as f64) <= reach {
                     out.raw_push(k)?;
@@ -1001,7 +1390,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "is_client",
         // (the edit DataModel's plugins see the edit viewport as a client
         // does its view: src/plugin_host/widgets_ui.rs feeds its input)
-        lua.create_function(|lua, ()| Ok(world(lua).is_ok_and(|w| w.side == Side::Client || w.mode == RunMode::Edit)))?,
+        lua.create_function(|lua, ()| {
+            Ok(world(lua).is_ok_and(|w| w.side == Side::Client || w.mode == RunMode::Edit))
+        })?,
     )?;
     g.set(
         "is_edit",
@@ -1053,14 +1444,20 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(crate::runtime::has_any_handler(
                 lua,
                 r,
-                &["MouseButton1Down", "MouseButton1Up", "MouseEnter", "MouseLeave"],
+                &[
+                    "MouseButton1Down",
+                    "MouseButton1Up",
+                    "MouseEnter",
+                    "MouseLeave",
+                ],
             ))
         })?,
     )?;
     g.set(
         "playing",
         lua.create_function(|lua, ()| {
-            Ok(world(lua).is_ok_and(|w| w.side == Side::Client && w.mode == RunMode::Play && w.has_peer))
+            Ok(world(lua)
+                .is_ok_and(|w| w.side == Side::Client && w.mode == RunMode::Play && w.has_peer))
         })?,
     )?;
     g.set(
@@ -1093,12 +1490,21 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "gamepad",
         lua.create_function(|lua, i: i64| {
-            let Some(pad) = world(lua)?.input.gamepads.get((i - 1) as usize).cloned().flatten() else {
+            let Some(pad) = world(lua)?
+                .input
+                .gamepads
+                .get((i - 1) as usize)
+                .cloned()
+                .flatten()
+            else {
                 return Ok(Value::Nil);
             };
             let t = lua.create_table()?;
             t.set("keys", lua.create_sequence_from(pad.keys.iter().copied())?)?;
-            t.set("held", lua.create_table_from(pad.held.iter().map(|k| (*k, true)))?)?;
+            t.set(
+                "held",
+                lua.create_table_from(pad.held.iter().map(|k| (*k, true)))?,
+            )?;
             let axes = lua.create_table()?;
             for (k, [x, y]) in &pad.axes {
                 axes.set(*k, lua.create_sequence_from([*x, *y])?)?;
@@ -1110,12 +1516,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // An input event for gamepad slot i moves that slot's device with it.
     g.set(
         "gamepad_event",
-        lua.create_function(|lua, (i, key, state, x, y): (i64, String, String, f32, f32)| {
-            if let Some(Some(pad)) = world(lua)?.input.gamepads.get_mut((i - 1) as usize) {
-                pad.apply(&key, &state, [x, y]);
-            }
-            Ok(())
-        })?,
+        lua.create_function(
+            |lua, (i, key, state, x, y): (i64, String, String, f32, f32)| {
+                if let Some(Some(pad)) = world(lua)?.input.gamepads.get_mut((i - 1) as usize) {
+                    pad.apply(&key, &state, [x, y]);
+                }
+                Ok(())
+            },
+        )?,
     )?;
     // The simulated device (Device Simulator): portrait, the whole screen's
     // size, the safe-area insets (left, top, right, bottom), ten-foot and
@@ -1175,7 +1583,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Some(b) => {
                     let c = if w.d().class_of(r).as_deref() == Some("ScrollingFrame") {
                         let cs = match w.d().prop(r, "CanvasSize") {
-                            Some(Variant::UDim2(u)) => [u.x.scale, u.x.offset as f32, u.y.scale, u.y.offset as f32],
+                            Some(Variant::UDim2(u)) => {
+                                [u.x.scale, u.x.offset as f32, u.y.scale, u.y.offset as f32]
+                            }
                             _ => [0.0, 0.0, 2.0, 0.0],
                         };
                         b.canvas_for(cs).or(b.canvas).unwrap_or([-1.0, -1.0])
@@ -1212,11 +1622,23 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let b = {
                 let mut w = world(lua)?;
                 let d = w.d();
-                let in_gui = d.dom.get_by_ref(r).and_then(|i| d.class_of(i.parent())).is_some_and(|c| rustudio_core::doc::is_a(&c, "GuiBase2d"));
-                if in_gui { crate::runtime::ext::layout_box_now(&mut w, r) } else { None }
+                let in_gui = d
+                    .dom
+                    .get_by_ref(r)
+                    .and_then(|i| d.class_of(i.parent()))
+                    .is_some_and(|c| rustudio_core::doc::is_a(&c, "GuiBase2d"));
+                if in_gui {
+                    crate::runtime::ext::layout_box_now(&mut w, r)
+                } else {
+                    None
+                }
             };
             Ok(match b.and_then(|b| b.window.zip(b.canvas)) {
-                Some((cell, count)) => MultiValue::from_iter(cell.into_iter().chain(count).map(|v| Value::Number(v as f64))),
+                Some((cell, count)) => MultiValue::from_iter(
+                    cell.into_iter()
+                        .chain(count)
+                        .map(|v| Value::Number(v as f64)),
+                ),
                 None => MultiValue::new(),
             })
         })?,
@@ -1245,7 +1667,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "focus",
         lua.create_function(|lua, ()| {
             let focus = crate::gui::share().focus;
-            let owned = focus.filter(|&r| world(lua).is_ok_and(|w| w.d().dom.get_by_ref(r).is_some()));
+            let owned =
+                focus.filter(|&r| world(lua).is_ok_and(|w| w.d().dom.get_by_ref(r).is_some()));
             match owned {
                 Some(r) => inst_value(lua, r),
                 None => Ok(Value::Nil),
@@ -1281,7 +1704,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "take_focus_click",
         lua.create_function(|_, inst: Value| {
-            let Some(r) = opt_inst(&inst) else { return Ok(None) };
+            let Some(r) = opt_inst(&inst) else {
+                return Ok(None);
+            };
             let mut sh = crate::gui::share();
             if sh.tb_focus_click.is_some_and(|(fr, _)| fr == r) {
                 Ok(sh.tb_focus_click.take().map(|(_, pos)| pos as i32))
@@ -1313,7 +1738,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 let mut w = world(lua)?;
                 let d = w.dm();
                 if d.exists(gs_r) {
-                    d.set_prop_live(gs_r, rbx_dom_weak::ustr("SelectedCoreObject"), Variant::Ref(target));
+                    d.set_prop_live(
+                        gs_r,
+                        rbx_dom_weak::ustr("SelectedCoreObject"),
+                        Variant::Ref(target),
+                    );
                 }
             }
             Ok(())
@@ -1337,11 +1766,16 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 let mut out = Vec::new();
                 let mut stack = vec![d.dom.root_ref()];
                 while let Some(r) = stack.pop() {
-                    let Some(inst) = d.dom.get_by_ref(r) else { continue };
+                    let Some(inst) = d.dom.get_by_ref(r) else {
+                        continue;
+                    };
                     if inst.class == "CorePackages" {
                         continue;
                     }
-                    if classes.iter().any(|c| rustudio_core::doc::is_a(&inst.class, c)) {
+                    if classes
+                        .iter()
+                        .any(|c| rustudio_core::doc::is_a(&inst.class, c))
+                    {
                         out.push(r);
                     }
                     for &child in inst.children().iter().rev() {
@@ -1392,11 +1826,22 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // restyles (`style_match::LinkMatch`): `style_match_new()` makes a
     // link's state, `style_match_update` matches again only the subtrees
     // that changed and returns only the nodes whose rules changed.
-    g.set("style_match_new", lua.create_function(|lua, ()| style_match::new_link_match(lua))?)?;
+    g.set(
+        "style_match_new",
+        lua.create_function(|lua, ()| style_match::new_link_match(lua))?,
+    )?;
     g.set(
         "style_match_update",
         lua.create_function(
-            |lua, (state, root, rules, focused, tops, queries): (mlua::AnyUserData, Value, Table, Vec<Value>, Value, Value)| {
+            |lua,
+             (state, root, rules, focused, tops, queries): (
+                mlua::AnyUserData,
+                Value,
+                Table,
+                Vec<Value>,
+                Value,
+                Value,
+            )| {
                 style_match::match_update(lua, state, root, rules, focused, tops, queries)
             },
         )?,
@@ -1404,7 +1849,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "style_selector_error",
         lua.create_function(|lua, rule: Value| {
-            let Some(r) = opt_inst(&rule) else { return Ok(String::new()) };
+            let Some(r) = opt_inst(&rule) else {
+                return Ok(String::new());
+            };
             let w = world(lua)?;
             Ok(style_match::selector::rule_selector_error(w.d(), r))
         })?,
@@ -1417,7 +1864,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "style_pseudo_target",
         lua.create_function(|lua, (inst, active, text): (Value, bool, String)| {
             let Some(r) = opt_inst(&inst) else {
-                return Ok((Value::Nil, Value::Nil, Value::Nil, Value::String(lua.create_string("Argument 1 missing or nil")?)));
+                return Ok((
+                    Value::Nil,
+                    Value::Nil,
+                    Value::Nil,
+                    Value::String(lua.create_string("Argument 1 missing or nil")?),
+                ));
             };
             let (class, capable) = {
                 let w = world(lua)?;
@@ -1426,9 +1878,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 (c, cap)
             };
             match style_match::selector::pseudo_target(&class, capable, active, &text) {
-                Ok(style_match::selector::PseudoTarget::Own) => {
-                    Ok((Value::String(lua.create_string("own")?), Value::Nil, Value::Nil, Value::Nil))
-                }
+                Ok(style_match::selector::PseudoTarget::Own) => Ok((
+                    Value::String(lua.create_string("own")?),
+                    Value::Nil,
+                    Value::Nil,
+                    Value::Nil,
+                )),
                 Ok(style_match::selector::PseudoTarget::Pseudo(cls, name)) => {
                     let nv = match name {
                         Some(n) => Value::String(lua.create_string(n.as_str())?),
@@ -1441,7 +1896,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                         Value::Nil,
                     ))
                 }
-                Err(msg) => Ok((Value::Nil, Value::Nil, Value::Nil, Value::String(lua.create_string(msg)?))),
+                Err(msg) => Ok((
+                    Value::Nil,
+                    Value::Nil,
+                    Value::Nil,
+                    Value::String(lua.create_string(msg)?),
+                )),
             }
         })?,
     )?;
@@ -1495,7 +1955,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let Some(r) = opt_inst(&inst_v) else {
                 return Ok((false, Value::Nil, Value::Nil));
             };
-            let cls = world(lua)?.d().class_of(r).map(|c| c.to_string()).unwrap_or_default();
+            let cls = world(lua)?
+                .d()
+                .class_of(r)
+                .map(|c| c.to_string())
+                .unwrap_or_default();
             let Some(canon) = style_prop_target_for(&cls, &prop) else {
                 return Ok((false, Value::Nil, Value::Nil));
             };
@@ -1528,7 +1992,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             {
                 return Ok((
                     false,
-                    Value::String(lua.create_string(format!("Unable to cast {from_name} to BrickColor"))?),
+                    Value::String(
+                        lua.create_string(format!("Unable to cast {from_name} to BrickColor"))?,
+                    ),
                     Value::Nil,
                 ));
             }
@@ -1539,7 +2005,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     }
                     match dt {
                         rbx_reflection::DataType::Value(t) => (ck, t, None),
-                        rbx_reflection::DataType::Enum(e) => (ck, VariantType::Enum, Some(e.to_owned())),
+                        rbx_reflection::DataType::Enum(e) => {
+                            (ck, VariantType::Enum, Some(e.to_owned()))
+                        }
                         _ => return Ok((false, Value::Nil, Value::Nil)),
                     }
                 } else if let Some(s) = stored(&cls, canon) {
@@ -1557,7 +2025,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 };
             let en = en_owned.as_deref();
             match vt {
-                VariantType::Float32 | VariantType::Float64 | VariantType::Int32 | VariantType::Int64 => {
+                VariantType::Float32
+                | VariantType::Float64
+                | VariantType::Int32
+                | VariantType::Int64 => {
                     let to_name = match vt {
                         VariantType::Int32 => "int",
                         VariantType::Int64 => "int64",
@@ -1574,7 +2045,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     let Some(n) = num_val else {
                         return Ok((
                             false,
-                            Value::String(lua.create_string(format!("Unable to cast {from_name} to {to_name}"))?),
+                            Value::String(lua.create_string(format!(
+                                "Unable to cast {from_name} to {to_name}"
+                            ))?),
                             Value::Nil,
                         ));
                     };
@@ -1624,11 +2097,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     let Some(b) = b else {
                         return Ok((
                             false,
-                            Value::String(lua.create_string(format!("Unable to cast {from_name} to bool"))?),
+                            Value::String(
+                                lua.create_string(format!("Unable to cast {from_name} to bool"))?,
+                            ),
                             Value::Nil,
                         ));
                     };
-                    return Ok((true, Value::String(lua.create_string(canon_key)?), Value::Boolean(b)));
+                    return Ok((
+                        true,
+                        Value::String(lua.create_string(canon_key)?),
+                        Value::Boolean(b),
+                    ));
                 }
                 VariantType::String => {
                     let text = match &val {
@@ -1654,7 +2133,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     let Some(s) = text else {
                         return Ok((
                             false,
-                            Value::String(lua.create_string(format!("Unable to cast {from_name} to string"))?),
+                            Value::String(
+                                lua.create_string(format!("Unable to cast {from_name} to string"))?,
+                            ),
                             Value::Nil,
                         ));
                     };
@@ -1676,7 +2157,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     let Some(rgb) = c3 else {
                         return Ok((
                             false,
-                            Value::String(lua.create_string(format!("Unable to cast {from_name} to Color3"))?),
+                            Value::String(
+                                lua.create_string(format!("Unable to cast {from_name} to Color3"))?,
+                            ),
                             Value::Nil,
                         ));
                     };
@@ -1702,11 +2185,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     let Some(v) = opt_ud::<LVector2>(&val) else {
                         return Ok((
                             false,
-                            Value::String(lua.create_string(format!("Unable to cast {from_name} to Vector2"))?),
+                            Value::String(
+                                lua.create_string(format!(
+                                    "Unable to cast {from_name} to Vector2"
+                                ))?,
+                            ),
                             Value::Nil,
                         ));
                     };
-                    let out_v = if canon_key == "AnchorPoint" && rustudio_core::doc::is_a(&cls, "GuiObject") {
+                    let out_v = if canon_key == "AnchorPoint"
+                        && rustudio_core::doc::is_a(&cls, "GuiObject")
+                    {
                         glam::Vec2::new(v.0.x.clamp(0.0, 1.0), v.0.y.clamp(0.0, 1.0))
                     } else {
                         v.0
@@ -1726,7 +2215,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                             rbx_dom_weak::types::Content::from(text.to_string())
                         };
                         let out_lua = if vt == VariantType::Content {
-                            Value::UserData(lua.create_userdata(crate::runtime::editable::LContent(c))?)
+                            Value::UserData(
+                                lua.create_userdata(crate::runtime::editable::LContent(c))?,
+                            )
                         } else {
                             Value::String(lua.create_string(text.as_ref())?)
                         };
@@ -1739,7 +2230,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     }
                     return Ok((
                         false,
-                        Value::String(lua.create_string(format!("Unable to cast {from_name} to Content"))?),
+                        Value::String(
+                            lua.create_string(format!("Unable to cast {from_name} to Content"))?,
+                        ),
                         Value::Nil,
                     ));
                 }
@@ -1752,7 +2245,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     let to_name = format!("{vt:?}");
                     return Ok((
                         false,
-                        Value::String(lua.create_string(format!("Unable to cast {from_name} to {to_name}"))?),
+                        Value::String(
+                            lua.create_string(format!("Unable to cast {from_name} to {to_name}"))?,
+                        ),
                         Value::Nil,
                     ));
                 }
@@ -1766,7 +2261,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 return Ok(Value::Nil);
             };
             let val = crate::font_enum::enum_of_face(&f.0);
-            variant_to_lua(lua, &Variant::Enum(rbx_dom_weak::types::Enum::from_u32(val)), Some("Font"))
+            variant_to_lua(
+                lua,
+                &Variant::Enum(rbx_dom_weak::types::Enum::from_u32(val)),
+                Some("Font"),
+            )
         })?,
     )?;
     g.set(
@@ -1775,7 +2274,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let Some(r) = opt_inst(&inst_v) else {
                 return Err(rt_err("GetStyledPropertyChangedSignal: Instance expected"));
             };
-            let cls = world(lua)?.d().class_of(r).map(|c| c.to_string()).unwrap_or_default();
+            let cls = world(lua)?
+                .d()
+                .class_of(r)
+                .map(|c| c.to_string())
+                .unwrap_or_default();
             let is_prop = rustudio_core::api::get()
                 .and_then(|a| a.lookup(&cls, &prop))
                 .is_some_and(|(_, m)| m.kind == rustudio_core::api::Kind::Property)
@@ -1790,12 +2293,19 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             signal(lua, r, &format!("StyledProp:{canon}"))
         })?,
     )?;
-    g.set("watched_style_props", lua.create_function(|lua, inst: Value| {
-        let Some(r) = opt_inst(&inst) else { return Ok(None) };
-        let props = crate::runtime::watched_style_props(lua, r)?;
-        if props.is_empty() { return Ok(None) }
-        lua.create_sequence_from(props).map(Some)
-    })?)?;
+    g.set(
+        "watched_style_props",
+        lua.create_function(|lua, inst: Value| {
+            let Some(r) = opt_inst(&inst) else {
+                return Ok(None);
+            };
+            let props = crate::runtime::watched_style_props(lua, r)?;
+            if props.is_empty() {
+                return Ok(None);
+            }
+            lua.create_sequence_from(props).map(Some)
+        })?,
+    )?;
     // The StyleLinks that apply this restyle, as `{ link, sheet, root, covered }`:
     // a link with a StyleSheet, a Parent and in the DataModel. `covered` when
     // another link to the same sheet styles the same root (earlier in the
@@ -1819,9 +2329,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                         // Only a parent's first StyleLink child styles; the
                         // rest do nothing, even when the first has no sheet
                         // (Studio 0.747, REE style_reach and style_cascade "links").
-                        let first = d.dom.get_by_ref(root)?.children().iter().copied().find(|&c| {
-                            d.dom.get_by_ref(c).is_some_and(|i| i.class.as_str() == "StyleLink")
-                        });
+                        let first = d
+                            .dom
+                            .get_by_ref(root)?
+                            .children()
+                            .iter()
+                            .copied()
+                            .find(|&c| {
+                                d.dom
+                                    .get_by_ref(c)
+                                    .is_some_and(|i| i.class.as_str() == "StyleLink")
+                            });
                         if first != Some(link) {
                             return None;
                         }
@@ -1837,8 +2355,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                             depth += 1;
                             let node = d.dom.get_by_ref(top)?;
                             if node.parent() == dm {
-                                if !matches!(node.class.as_str(), "Workspace" | "Players" | "StarterGui" | "Lighting" | "CoreGui")
-                                    && !rustudio_core::doc::is_a(&node.class, "PluginGui")
+                                if !matches!(
+                                    node.class.as_str(),
+                                    "Workspace" | "Players" | "StarterGui" | "Lighting" | "CoreGui"
+                                ) && !rustudio_core::doc::is_a(&node.class, "PluginGui")
                                 {
                                     return None;
                                 }
@@ -1846,13 +2366,15 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                             }
                             top = node.parent();
                         }
-                        d.is_ancestor(dm, sheet).then_some((link, sheet, root, depth))
+                        d.is_ancestor(dm, sheet)
+                            .then_some((link, sheet, root, depth))
                     })
                     .collect();
                 // Shallower links first: each instance takes the values of
                 // the nearest link above it only (step_styles' merge).
                 live.sort_by_key(|&(_, _, _, depth)| depth);
-                let mut roots: rustc_hash::FxHashMap<Ref, rustc_hash::FxHashSet<Ref>> = Default::default();
+                let mut roots: rustc_hash::FxHashMap<Ref, rustc_hash::FxHashSet<Ref>> =
+                    Default::default();
                 for &(_, sheet, root, _) in &live {
                     roots.entry(sheet).or_default().insert(root);
                 }
@@ -1890,7 +2412,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // calls it every pass, so a script's write to a styled property (an
     // override, or a reset to the class default that hands it back to the
     // sheet) is seen the frame it happens without reading the properties.
-    let style_names: std::rc::Rc<std::cell::RefCell<rustc_hash::FxHashSet<rbx_dom_weak::Ustr>>> = Default::default();
+    let style_names: std::rc::Rc<std::cell::RefCell<rustc_hash::FxHashSet<rbx_dom_weak::Ustr>>> =
+        Default::default();
     let names = style_names.clone();
     g.set(
         "style_prop_names",
@@ -1907,13 +2430,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let mut pairs = Vec::new();
             let ok = {
                 let mut w = world(lua)?;
-                w.dm().visit_marks_for(rustudio_core::doc::Reader::StyleProps, |mark| {
-                    if let rustudio_core::doc::Mark::Prop(r, name) = *mark {
-                        if names.contains(&name) && seen.insert((r, name)) {
-                            pairs.push((r, name));
+                w.dm()
+                    .visit_marks_for(rustudio_core::doc::Reader::StyleProps, |mark| {
+                        if let rustudio_core::doc::Mark::Prop(r, name) = *mark {
+                            if names.contains(&name) && seen.insert((r, name)) {
+                                pairs.push((r, name));
+                            }
                         }
-                    }
-                })
+                    })
             };
             let insts = lua.create_table_with_capacity(pairs.len(), 0)?;
             let props = lua.create_table_with_capacity(pairs.len(), 0)?;
@@ -1928,7 +2452,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "style_props_discard",
         lua.create_function(|lua, ()| {
             let mut w = world(lua)?;
-            w.dm().discard_marks_for(rustudio_core::doc::Reader::StyleProps);
+            w.dm()
+                .discard_marks_for(rustudio_core::doc::Reader::StyleProps);
             Ok(())
         })?,
     )?;
@@ -1979,20 +2504,32 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                         let n = insts.raw_len();
                         sets.reserve(n);
                         for i in 1..=n {
-                            let Ok(iv) = insts.raw_get::<Value>(i) else { continue };
+                            let Ok(iv) = insts.raw_get::<Value>(i) else {
+                                continue;
+                            };
                             let Some(r) = opt_inst(&iv) else { continue };
-                            let Ok(k_str) = keys.raw_get::<String>(i) else { continue };
-                            let Ok(val) = vals.raw_get::<Value>(i) else { continue };
+                            let Ok(k_str) = keys.raw_get::<String>(i) else {
+                                continue;
+                            };
+                            let Ok(val) = vals.raw_get::<Value>(i) else {
+                                continue;
+                            };
                             let Some(cls) = d.class_of(r) else { continue };
-                            let Some(canon) = style_prop_target_for(cls.as_str(), &k_str) else { continue };
+                            let Some(canon) = style_prop_target_for(cls.as_str(), &k_str) else {
+                                continue;
+                            };
                             let desc: Option<(&str, VariantType, Option<String>)> =
                                 if let Some((ck, dt, ro)) = prop_desc(cls.as_str(), canon) {
                                     if ro {
                                         None
                                     } else {
                                         match dt {
-                                            rbx_reflection::DataType::Value(t) => Some((ck, t, None)),
-                                            rbx_reflection::DataType::Enum(e) => Some((ck, VariantType::Enum, Some(e.to_owned()))),
+                                            rbx_reflection::DataType::Value(t) => {
+                                                Some((ck, t, None))
+                                            }
+                                            rbx_reflection::DataType::Enum(e) => {
+                                                Some((ck, VariantType::Enum, Some(e.to_owned())))
+                                            }
                                             _ => None,
                                         }
                                     }
@@ -2000,7 +2537,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                                     Some((s.1, s.2, (!s.3.is_empty()).then(|| s.3.to_string())))
                                 } else if cls.as_str() == "Path2D" {
                                     match canon {
-                                        "Closed" | "Visible" => Some((canon, VariantType::Bool, None)),
+                                        "Closed" | "Visible" => {
+                                            Some((canon, VariantType::Bool, None))
+                                        }
                                         "Color3" => Some((canon, VariantType::Color3, None)),
                                         "Thickness" => Some((canon, VariantType::Float32, None)),
                                         "ZIndex" => Some((canon, VariantType::Int32, None)),
@@ -2009,9 +2548,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                                 } else {
                                     None
                                 };
-                            let Some((ck, vt, en_owned)) = desc else { continue };
+                            let Some((ck, vt, en_owned)) = desc else {
+                                continue;
+                            };
                             let existing = d.prop(r, ck);
-                            if let Ok(var) = lua_to_variant(ck, &val, vt, en_owned.as_deref(), existing.as_ref()) {
+                            if let Ok(var) =
+                                lua_to_variant(ck, &val, vt, en_owned.as_deref(), existing.as_ref())
+                            {
                                 let uk = rbx_dom_weak::ustr(ck);
                                 sets.push((r, uk, var));
                                 marks.push(rustudio_core::doc::Mark::Prop(r, uk));
@@ -2022,12 +2565,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                         let n = insts.raw_len();
                         dels.reserve(n);
                         for i in 1..=n {
-                            let Ok(iv) = insts.raw_get::<Value>(i) else { continue };
+                            let Ok(iv) = insts.raw_get::<Value>(i) else {
+                                continue;
+                            };
                             let Some(r) = opt_inst(&iv) else { continue };
                             let k_opt = match keys.raw_get::<Value>(i) {
                                 Ok(Value::String(s)) => {
                                     let st = s.to_str()?;
-                                    if st.is_empty() { None } else { Some(rbx_dom_weak::ustr(&st)) }
+                                    if st.is_empty() {
+                                        None
+                                    } else {
+                                        Some(rbx_dom_weak::ustr(&st))
+                                    }
                                 }
                                 _ => None,
                             };
@@ -2074,7 +2623,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     }
     let watch = std::rc::Rc::new(std::cell::RefCell::new(StyleWatch::default()));
     let reader = watch.clone();
-    let read_roots = |roots: Vec<Value>| roots.iter().filter_map(opt_inst).collect::<rustc_hash::FxHashSet<_>>();
+    let read_roots = |roots: Vec<Value>| {
+        roots
+            .iter()
+            .filter_map(opt_inst)
+            .collect::<rustc_hash::FxHashSet<_>>()
+    };
     // Returns (any_changed, sheets_changed, dirty): `dirty` maps each tree
     // root whose matches may have changed to the instances under it whose
     // subtrees changed (built, moved, destroyed, renamed, retagged), or is
@@ -2104,7 +2658,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 // The tree roots at or above an instance, worked out once per
                 // instance: a React commit marks hundreds of siblings under
                 // the same parents.
-                let mut above: rustc_hash::FxHashMap<Ref, std::rc::Rc<Vec<Ref>>> = Default::default();
+                let mut above: rustc_hash::FxHashMap<Ref, std::rc::Rc<Vec<Ref>>> =
+                    Default::default();
                 let mut roots_above = |x: Ref| -> std::rc::Rc<Vec<Ref>> {
                     let mut path = Vec::new();
                     let mut cur = x;
@@ -2132,7 +2687,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                         rustudio_core::doc::Mark::Tree(r) => {
                             if !sel_rules_all
                                 && d.class_of(r).is_some_and(|c| {
-                                    matches!(c.as_str(), "StyleRule" | "StyleSheet" | "StyleQuery" | "StyleDerive")
+                                    matches!(
+                                        c.as_str(),
+                                        "StyleRule" | "StyleSheet" | "StyleQuery" | "StyleDerive"
+                                    )
                                 })
                             {
                                 sel_rules_all = true;
@@ -2212,18 +2770,30 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 for (r, near) in joined {
                     stack.push((r, near));
                     while let Some((x, near)) = stack.pop() {
-                        let Some(inst) = d.dom.get_by_ref(x) else { continue };
+                        let Some(inst) = d.dom.get_by_ref(x) else {
+                            continue;
+                        };
                         if style_match::skip_non_ui_class(inst.class.as_str()) {
                             continue;
                         }
                         if watch.tree_members.insert(x, near) == Some(near) && x != r {
                             continue;
                         }
-                        let carry = if watch.tree_roots.contains(&x) { x } else { near };
+                        let carry = if watch.tree_roots.contains(&x) {
+                            x
+                        } else {
+                            near
+                        };
                         stack.extend(inst.children().iter().map(|&c| (c, carry)));
                     }
                 }
-                (any_changed, sheets_changed, dirty, sel_rules_all, sel_rules_dirty)
+                (
+                    any_changed,
+                    sheets_changed,
+                    dirty,
+                    sel_rules_all,
+                    sel_rules_dirty,
+                )
             };
             let dirty_val = if dirty.is_empty() {
                 Value::Nil
@@ -2233,7 +2803,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     t.raw_set(
                         inst_value(lua, root)?,
                         lua.create_sequence_from(
-                            tops.into_iter().map(|r| inst_value(lua, r)).collect::<mlua::Result<Vec<_>>>()?,
+                            tops.into_iter()
+                                .map(|r| inst_value(lua, r))
+                                .collect::<mlua::Result<Vec<_>>>()?,
                         )?,
                     )?;
                 }
@@ -2248,78 +2820,95 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 }
                 Value::Table(s)
             };
-            Ok((any_changed, sheets_changed, dirty_val, sel_rules_all, sel_dirty_val))
+            Ok((
+                any_changed,
+                sheets_changed,
+                dirty_val,
+                sel_rules_all,
+                sel_dirty_val,
+            ))
         })?,
     )?;
     g.set(
         "style_watch_reset",
-        lua.create_function(move |lua, (tree_roots, sheet_roots): (Vec<Value>, Option<Vec<Value>>)| {
-            let tree_roots = read_roots(tree_roots);
-            let sheet_roots = read_roots(sheet_roots.unwrap_or_default());
-            let mut w = world(lua)?;
-            let d = w.dm();
-            let mut watch = watch.borrow_mut();
-            let _scope = rustudio_core::bench::scope("input_style_watch_reset");
-            watch.tree_members.clear();
-            watch.tree_ancestors.clear();
-            watch.sheet_members.clear();
-            // (each member → the nearest root above its parent: for a
-            // member, the root it is under; for a nested root, the one
-            // enclosing it, which stays dirty-able when it is destroyed)
-            let mut stack: Vec<(Ref, Ref)> = Vec::new();
-            for &root in &tree_roots {
-                if d.dom.get_by_ref(root).is_none() {
-                    continue;
-                }
-                let mut enclosing = root;
-                let mut cur = d.dom.get_by_ref(root).map_or(Ref::none(), |i| i.parent());
-                while let Some(i) = d.dom.get_by_ref(cur) {
-                    if tree_roots.contains(&cur) {
-                        enclosing = cur;
-                        break;
-                    }
-                    cur = i.parent();
-                }
-                stack.push((root, enclosing));
-                while let Some((r, near)) = stack.pop() {
-                    let Some(inst) = d.dom.get_by_ref(r) else { continue };
-                    if style_match::skip_non_ui_class(inst.class.as_str()) {
+        lua.create_function(
+            move |lua, (tree_roots, sheet_roots): (Vec<Value>, Option<Vec<Value>>)| {
+                let tree_roots = read_roots(tree_roots);
+                let sheet_roots = read_roots(sheet_roots.unwrap_or_default());
+                let mut w = world(lua)?;
+                let d = w.dm();
+                let mut watch = watch.borrow_mut();
+                let _scope = rustudio_core::bench::scope("input_style_watch_reset");
+                watch.tree_members.clear();
+                watch.tree_ancestors.clear();
+                watch.sheet_members.clear();
+                // (each member → the nearest root above its parent: for a
+                // member, the root it is under; for a nested root, the one
+                // enclosing it, which stays dirty-able when it is destroyed)
+                let mut stack: Vec<(Ref, Ref)> = Vec::new();
+                for &root in &tree_roots {
+                    if d.dom.get_by_ref(root).is_none() {
                         continue;
                     }
-                    if watch.tree_members.contains_key(&r) {
+                    let mut enclosing = root;
+                    let mut cur = d.dom.get_by_ref(root).map_or(Ref::none(), |i| i.parent());
+                    while let Some(i) = d.dom.get_by_ref(cur) {
+                        if tree_roots.contains(&cur) {
+                            enclosing = cur;
+                            break;
+                        }
+                        cur = i.parent();
+                    }
+                    stack.push((root, enclosing));
+                    while let Some((r, near)) = stack.pop() {
+                        let Some(inst) = d.dom.get_by_ref(r) else {
+                            continue;
+                        };
+                        if style_match::skip_non_ui_class(inst.class.as_str()) {
+                            continue;
+                        }
+                        if watch.tree_members.contains_key(&r) {
+                            continue;
+                        }
+                        watch.tree_members.insert(r, near);
+                        let carry = if tree_roots.contains(&r) { r } else { near };
+                        stack.extend(inst.children().iter().map(|&c| (c, carry)));
+                    }
+                    let mut ancestor = root;
+                    while let Some(parent) = d
+                        .dom
+                        .get_by_ref(ancestor)
+                        .map(|inst| inst.parent())
+                        .filter(Ref::is_some)
+                    {
+                        if !watch.tree_ancestors.insert(parent) {
+                            break;
+                        }
+                        ancestor = parent;
+                    }
+                }
+                for &root in &sheet_roots {
+                    if d.dom.get_by_ref(root).is_none() {
                         continue;
                     }
-                    watch.tree_members.insert(r, near);
-                    let carry = if tree_roots.contains(&r) { r } else { near };
-                    stack.extend(inst.children().iter().map(|&c| (c, carry)));
-                }
-                let mut ancestor = root;
-                while let Some(parent) = d.dom.get_by_ref(ancestor).map(|inst| inst.parent()).filter(Ref::is_some) {
-                    if !watch.tree_ancestors.insert(parent) {
-                        break;
+                    stack.push((root, root));
+                    while let Some((r, _)) = stack.pop() {
+                        let Some(inst) = d.dom.get_by_ref(r) else {
+                            continue;
+                        };
+                        if !watch.sheet_members.insert(r) {
+                            continue;
+                        }
+                        stack.extend(inst.children().iter().map(|&c| (c, root)));
                     }
-                    ancestor = parent;
                 }
-            }
-            for &root in &sheet_roots {
-                if d.dom.get_by_ref(root).is_none() {
-                    continue;
-                }
-                stack.push((root, root));
-                while let Some((r, _)) = stack.pop() {
-                    let Some(inst) = d.dom.get_by_ref(r) else { continue };
-                    if !watch.sheet_members.insert(r) {
-                        continue;
-                    }
-                    stack.extend(inst.children().iter().map(|&c| (c, root)));
-                }
-            }
-            watch.document = d.id;
-            d.take_style_marks();
-            watch.tree_roots = tree_roots;
-            watch.sheet_roots = sheet_roots;
-            Ok(())
-        })?,
+                watch.document = d.id;
+                d.take_style_marks();
+                watch.tree_roots = tree_roots;
+                watch.sheet_roots = sheet_roots;
+                Ok(())
+            },
+        )?,
     )?;
     // Cheap revision/state snapshot for skipping idle prune() and step_styles() frames.
     g.set(
@@ -2329,7 +2918,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let (tree_rev, style_rev, vw, vh) = {
                 let w = world(lua)?;
                 let d = w.d();
-                (d.tree_revision, d.style_revision, w.input.view_size[0], w.input.view_size[1])
+                (
+                    d.tree_revision,
+                    d.style_revision,
+                    w.input.view_size[0],
+                    w.input.view_size[1],
+                )
             };
             let hover_sig = {
                 let sh = crate::gui::share();
@@ -2347,7 +2941,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 x.hash(&mut h);
                 (h.finish() & 0x001f_ffff_ffff_ffff) as i64
             };
-            Ok((tree_rev as i64, style_rev as i64, vw as f64, vh as f64, hover_sig))
+            Ok((
+                tree_rev as i64,
+                style_rev as i64,
+                vw as f64,
+                vh as f64,
+                hover_sig,
+            ))
         })?,
     )?;
     // Whether an instance was destroyed and not restored. A destroyed context
@@ -2355,7 +2955,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "is_destroyed",
         lua.create_function(|lua, v: Value| {
-            let Some(r) = opt_inst(&v) else { return Ok(false) };
+            let Some(r) = opt_inst(&v) else {
+                return Ok(false);
+            };
             Ok(world(lua)?.destroyed.contains(&r))
         })?,
     )?;
@@ -2368,7 +2970,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Some(r) => crate::runtime::server_gui::laid_size(&*world(lua)?, r),
                 None => [0.0; 2],
             };
-            Ok(Value::UserData(lua.create_userdata(LVector2(glam::Vec2::new(s[0], s[1])))?))
+            Ok(Value::UserData(
+                lua.create_userdata(LVector2(glam::Vec2::new(s[0], s[1])))?,
+            ))
         })?,
     )?;
     g.set(
@@ -2379,8 +2983,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 let mut sh = crate::gui::share();
                 let mut mine = Vec::new();
                 sh.focus_events.retain(|ev| {
-                    let belongs =
-                        w.d().dom.get_by_ref(ev.0).is_some() || (!ev.1 && w.destroyed.contains(&ev.0));
+                    let belongs = w.d().dom.get_by_ref(ev.0).is_some()
+                        || (!ev.1 && w.destroyed.contains(&ev.0));
                     if belongs {
                         mine.push(*ev);
                         false
@@ -2475,14 +3079,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "hover_state",
         lua.create_function(|_, inst: Value| {
-            let Some(r) = opt_inst(&inst) else { return Ok((false, false)) };
+            let Some(r) = opt_inst(&inst) else {
+                return Ok((false, false));
+            };
             let sh = crate::gui::share();
             Ok((sh.hovered.contains(&r), sh.pressed == Some(r)))
         })?,
     )?;
     g.set(
         "image_loaded",
-        lua.create_function(|_, id: String| Ok(!id.is_empty() && crate::gui::share().loaded.contains(&id)))?,
+        lua.create_function(|_, id: String| {
+            Ok(!id.is_empty() && crate::gui::share().loaded.contains(&id))
+        })?,
     )?;
     g.set(
         "buttons",
@@ -2504,20 +3112,27 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     g.set(
         "set_page",
-        lua.create_function(|_, (lay, from, to, alpha, dir): (Value, Value, Value, f32, Option<i8>)| {
-            let Some(l) = opt_inst(&lay) else { return Ok(()) };
-            let mut sh = crate::gui::share();
-            match opt_inst(&to) {
-                Some(t) => {
-                    sh.pages.insert(l, (opt_inst(&from).unwrap_or(t), t, alpha, dir.unwrap_or(0)));
+        lua.create_function(
+            |_, (lay, from, to, alpha, dir): (Value, Value, Value, f32, Option<i8>)| {
+                let Some(l) = opt_inst(&lay) else {
+                    return Ok(());
+                };
+                let mut sh = crate::gui::share();
+                match opt_inst(&to) {
+                    Some(t) => {
+                        sh.pages.insert(
+                            l,
+                            (opt_inst(&from).unwrap_or(t), t, alpha, dir.unwrap_or(0)),
+                        );
+                    }
+                    None => {
+                        sh.pages.remove(&l);
+                    }
                 }
-                None => {
-                    sh.pages.remove(&l);
-                }
-            }
-            sh.pages_rev = sh.pages_rev.wrapping_add(1);
-            Ok(())
-        })?,
+                sh.pages_rev = sh.pages_rev.wrapping_add(1);
+                Ok(())
+            },
+        )?,
     )?;
     g.set(
         "page_scrolls",
@@ -2550,7 +3165,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "set_custom_sort",
         lua.create_function(|_, (lay, ordered): (Value, Value)| {
-            let Some(l) = opt_inst(&lay) else { return Ok(()) };
+            let Some(l) = opt_inst(&lay) else {
+                return Ok(());
+            };
             let mut sh = crate::gui::share();
             match ordered {
                 Value::Table(tbl) => {
@@ -2585,7 +3202,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     _ => None,
                 });
             Ok(match cam.and_then(|c| d.prop(c, "CFrame")) {
-                Some(Variant::CFrame(cf)) => (cf.position.x as f64, cf.position.y as f64, cf.position.z as f64, true),
+                Some(Variant::CFrame(cf)) => (
+                    cf.position.x as f64,
+                    cf.position.y as f64,
+                    cf.position.z as f64,
+                    true,
+                ),
                 _ => (0.0, 0.0, 0.0, false),
             })
         })?,
@@ -2675,7 +3297,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "textgen_start",
         lua.create_function(|_, (universe, body): (i64, String)| {
-            let url = format!("https://apis.roblox.com/user/cloud/v2/universes/{universe}:generateText");
+            let url =
+                format!("https://apis.roblox.com/user/cloud/v2/universes/{universe}:generateText");
             Ok(super::avatar::web::start("POST", url, Some(body)))
         })?,
     )?;
@@ -2698,7 +3321,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     crate::lua_int(status as i64),
                     Value::String(lua.create_string(text)?),
                 ]),
-                Some(Err(e)) => MultiValue::from_vec(vec![Value::Integer(0), Value::String(lua.create_string(e)?)]),
+                Some(Err(e)) => MultiValue::from_vec(vec![
+                    Value::Integer(0),
+                    Value::String(lua.create_string(e)?),
+                ]),
             })
         })?,
     )?;
@@ -2730,7 +3356,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     if let Ok(list) = t.get::<Table>("items") {
                         for it in list.sequence_values::<Table>() {
                             let it = it?;
-                            items.push((it.get::<String>("name").unwrap_or_default(), it.get::<Option<i64>>("price").unwrap_or(None)));
+                            items.push((
+                                it.get::<String>("name").unwrap_or_default(),
+                                it.get::<Option<i64>>("price").unwrap_or(None),
+                            ));
                         }
                     }
                     let scroll = sh.inspect.as_ref().map(|i| i.scroll).unwrap_or(0.0);
@@ -2750,21 +3379,33 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "inspect_closed",
         lua.create_function(|_, ()| Ok(std::mem::take(&mut crate::gui::share().inspect_closed)))?,
     )?;
-    g.set("new_input_object", lua.create_function(|lua, t: Table| input_object(lua, t))?)?;
+    g.set(
+        "new_input_object",
+        lua.create_function(|lua, t: Table| input_object(lua, t))?,
+    )?;
     // send(inst, kind, ...): an engine message to the server's copy of inst
     // (the client's prompt input; see `engine_message`).
     g.set(
         "send",
         lua.create_function(|lua, args: MultiValue| {
             let mut it = args.into_iter();
-            let r = it.next().as_ref().and_then(opt_inst).ok_or_else(|| rt_err("send: Instance expected"))?;
+            let r = it
+                .next()
+                .as_ref()
+                .and_then(opt_inst)
+                .ok_or_else(|| rt_err("send: Instance expected"))?;
             let mut xs = vec![Xfer::Str(ENGINE_MSG.into())];
             for v in it {
                 xs.push(export(&v)?);
             }
             let mut w = world(lua)?;
             if w.side == Side::Client {
-                w.outbox.push(RemoteMsg { inst: r, target: None, kind: RemoteKind::Event, args: xs });
+                w.outbox.push(RemoteMsg {
+                    inst: r,
+                    target: None,
+                    kind: RemoteKind::Event,
+                    args: xs,
+                });
             }
             Ok(())
         })?,
@@ -2773,9 +3414,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         .load(include_str!("gui_input.luau"))
         .set_name("=rustudio.gui_input")
         .call(g)?;
-    m.set("prompt_rules", lua.create_function(|lua, ()| {
-        prompt_rules(lua, rustudio_core::client_flags::current().as_deref())
-    })?)?;
+    m.set(
+        "prompt_rules",
+        lua.create_function(|lua, ()| {
+            prompt_rules(lua, rustudio_core::client_flags::current().as_deref())
+        })?,
+    )?;
     m.set("defaults", lua.create_table()?)?;
     lua.set_named_registry_value("rs_gui_input", m)?;
     // Override Instance:GetStyledPropertyChangedSignal to return dedicated StyledProp signals
@@ -2785,13 +3429,19 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         let this_v = it.next().unwrap_or(Value::Nil);
         let prop_v = it.next().unwrap_or(Value::Nil);
         let Some(r) = opt_inst(&this_v) else {
-            return Err(rt_err("Expected ':' not '.' calling member function GetStyledPropertyChangedSignal"));
+            return Err(rt_err(
+                "Expected ':' not '.' calling member function GetStyledPropertyChangedSignal",
+            ));
         };
         let prop = match prop_v {
             Value::String(s) => s.to_str()?.to_string(),
             _ => return Err(rt_err("Argument 1 missing or nil")),
         };
-        let cls = world(lua)?.d().class_of(r).map(|c| c.to_string()).unwrap_or_default();
+        let cls = world(lua)?
+            .d()
+            .class_of(r)
+            .map(|c| c.to_string())
+            .unwrap_or_default();
         let is_prop = rustudio_core::api::get()
             .and_then(|a| a.lookup(&cls, &prop))
             .is_some_and(|(_, m)| m.kind == rustudio_core::api::Kind::Property)
@@ -2805,16 +3455,26 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         let canon = style_prop_target_for(&cls, &prop).unwrap_or(prop.as_str());
         signal(lua, r, &format!("StyledProp:{canon}"))
     })?;
-    let wrapped_styled_sig = crate::cmeta::method(lua, "GetStyledPropertyChangedSignal", Some(raw_styled_sig), None, None)?;
+    let wrapped_styled_sig = crate::cmeta::method(
+        lua,
+        "GetStyledPropertyChangedSignal",
+        Some(raw_styled_sig),
+        None,
+        None,
+    )?;
     if let Some(mut c) = lua.app_data_mut::<Cache>() {
-        c.overrides.insert("GetStyledPropertyChangedSignal", wrapped_styled_sig);
+        c.overrides
+            .insert("GetStyledPropertyChangedSignal", wrapped_styled_sig);
     }
     Ok(())
 }
 
 /// Server validation switches in Studio 0.750 (checks/parity/proximity-prompt.md).
 /// Read the rollout from the document since the Workspace property is NotScriptable.
-fn prompt_rules(lua: &Lua, flags: Option<&rustudio_core::client_flags::Flags>) -> mlua::Result<(bool, bool, bool, f32, f32)> {
+fn prompt_rules(
+    lua: &Lua,
+    flags: Option<&rustudio_core::client_flags::Flags>,
+) -> mlua::Result<(bool, bool, bool, f32, f32)> {
     use rustudio_core::{doc::enum_u32, engine_flags::engine_variable};
     let w = world(lua)?;
     let d = w.d();
@@ -2822,14 +3482,19 @@ fn prompt_rules(lua: &Lua, flags: Option<&rustudio_core::client_flags::Flags>) -
         Some(Variant::Int64(id)) => id,
         _ => 0,
     };
-    let flag = |name| flags.and_then(|f| f.flag(name, place)).unwrap_or_else(|| engine_variable(name) == Some("true"));
+    let flag = |name| {
+        flags
+            .and_then(|f| f.flag(name, place))
+            .unwrap_or_else(|| engine_variable(name) == Some("true"))
+    };
     let improved = flag("ImprovedProximityPromptCheatDetection");
     let timed = flag("ValidatePromptHoldDuration");
     if !improved && !timed {
         return Ok((false, false, false, 0.0, 0.0));
     }
     let rollout = if flag("ValidateEnabledProximityPromptThreePhaseRolloutProperty") {
-        d.workspace().and_then(|ws| enum_u32(d.prop(ws, "ValidateEnabledProximityPrompt")))
+        d.workspace()
+            .and_then(|ws| enum_u32(d.prop(ws, "ValidateEnabledProximityPrompt")))
     } else {
         None
     };
@@ -2839,10 +3504,18 @@ fn prompt_rules(lua: &Lua, flags: Option<&rustudio_core::client_flags::Flags>) -
         _ => flag("ValidateEnabledProximityPromptDefaultEnabled"),
     };
     let factor = |name| {
-        let value = flags.and_then(|f| f.int(name, place)).or_else(|| engine_variable(name)?.parse().ok());
+        let value = flags
+            .and_then(|f| f.int(name, place))
+            .or_else(|| engine_variable(name)?.parse().ok());
         value.unwrap_or_default() as f32
     };
-    Ok((improved, timed, enabled, factor("PromptUIScalingFactor"), factor("PromptUIGraceFactor") / 1000.0))
+    Ok((
+        improved,
+        timed,
+        enabled,
+        factor("PromptUIScalingFactor"),
+        factor("PromptUIGraceFactor") / 1000.0,
+    ))
 }
 
 /// First argument marking a client → server message as the engine's own
@@ -2857,7 +3530,13 @@ pub fn is_engine_msg(args: &[Xfer]) -> bool {
 
 /// The server's side of an engine message: the prompt events the client's
 /// input caused, fired on the server's prompt (gui_input.luau remote_in).
-pub fn engine_message(rt: &Runtime, inst: Ref, player: Ref, args: &[Xfer], map: &dyn Fn(Ref) -> Option<Ref>) {
+pub fn engine_message(
+    rt: &Runtime,
+    inst: Ref,
+    player: Ref,
+    args: &[Xfer],
+    map: &dyn Fn(Ref) -> Option<Ref>,
+) {
     let lua = &rt.lua;
     let run = || -> mlua::Result<()> {
         let f: Function = module(lua)?.get("remote_in")?;
@@ -2869,7 +3548,10 @@ pub fn engine_message(rt: &Runtime, inst: Ref, player: Ref, args: &[Xfer], map: 
     };
     if let Err(e) = run() {
         if let Ok(mut w) = world(lua) {
-            w.output.push((rustudio_core::log::Level::Error, format!("gui_input: {}", error_message(&e))));
+            w.output.push((
+                rustudio_core::log::Level::Error,
+                format!("gui_input: {}", error_message(&e)),
+            ));
         }
     }
     rt.dispatch();
@@ -2909,7 +3591,9 @@ pub fn apply_textbox_edit(
 ) {
     lua.remove_app_data::<EditStepCache>();
     let Ok(inst) = inst_value(lua, r) else { return };
-    let Ok(f) = module(lua).and_then(|m| m.get::<Function>("apply_textbox_edit")) else { return };
+    let Ok(f) = module(lua).and_then(|m| m.get::<Function>("apply_textbox_edit")) else {
+        return;
+    };
     let _ = f.call::<()>((inst, text, cursor, selection));
 }
 
@@ -2917,7 +3601,9 @@ pub fn apply_textbox_edit(
 /// and fires `Changed` / `GetPropertyChangedSignal("GuiState")` if so.
 pub fn check_gui_state(lua: &Lua, r: Ref) {
     let Ok(inst) = inst_value(lua, r) else { return };
-    let Ok(f) = module(lua).and_then(|m| m.get::<Function>("check_gui_state")) else { return };
+    let Ok(f) = module(lua).and_then(|m| m.get::<Function>("check_gui_state")) else {
+        return;
+    };
     let _ = f.call::<()>(inst);
 }
 
@@ -2968,7 +3654,10 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
                     d.id,
                     d.tree_revision,
                     d.style_revision,
-                    [w.input.view_size[0].to_bits(), w.input.view_size[1].to_bits()],
+                    [
+                        w.input.view_size[0].to_bits(),
+                        w.input.view_size[1].to_bits(),
+                    ],
                     [w.input.mouse_xy[0].to_bits(), w.input.mouse_xy[1].to_bits()],
                 ))
             } else {
@@ -3005,7 +3694,10 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
             Ok(b) => b,
             Err(e) => {
                 if let Ok(mut w) = world(lua) {
-                    w.output.push((rustudio_core::log::Level::Error, format!("gui_input step: {}", error_message(&e))));
+                    w.output.push((
+                        rustudio_core::log::Level::Error,
+                        format!("gui_input step: {}", error_message(&e)),
+                    ));
                 }
                 true
             }
@@ -3035,7 +3727,10 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
     let f: Function = m.get("step")?;
     if let Err(e) = f.call::<Value>(dt) {
         if let Ok(mut w) = world(lua) {
-            w.output.push((rustudio_core::log::Level::Error, format!("gui_input step: {}", error_message(&e))));
+            w.output.push((
+                rustudio_core::log::Level::Error,
+                format!("gui_input step: {}", error_message(&e)),
+            ));
         }
     }
     if side != Some(Side::Server) {
@@ -3111,7 +3806,9 @@ pub fn validate_selection(lua: &Lua) -> bool {
         return false;
     }
     let Ok(m) = module(lua) else { return false };
-    let Ok(f) = m.get::<Function>("clear_invalid_selection") else { return false };
+    let Ok(f) = m.get::<Function>("clear_invalid_selection") else {
+        return false;
+    };
     if let Err(e) = f.call::<()>((clear_core, clear_game)) {
         if let Ok(mut w) = world(lua) {
             w.output.push((
@@ -3137,23 +3834,32 @@ pub fn restyle(lua: &Lua) {
 /// Runs one client style pass (stepping running transitions by `dt`, then resolving rules).
 pub fn restyle_dt(lua: &Lua, dt: f64) {
     let Ok(m) = module(lua) else { return };
-    let Ok(f) = m.get::<Function>("restyle") else { return };
+    let Ok(f) = m.get::<Function>("restyle") else {
+        return;
+    };
     if let Err(e) = f.call::<()>(dt) {
         if let Ok(mut w) = world(lua) {
-            w.output.push((rustudio_core::log::Level::Error, format!("gui_input restyle: {}", error_message(&e))));
+            w.output.push((
+                rustudio_core::log::Level::Error,
+                format!("gui_input restyle: {}", error_message(&e)),
+            ));
         }
     }
 }
-
 
 /// Fires StyledPropertiesChanged and StyledProp:<k> signals deferred from the
 /// client's PreRender style pass right after PreRender callbacks are queued.
 pub fn flush_style_signals(lua: &Lua) {
     let Ok(m) = module(lua) else { return };
-    let Ok(f) = m.get::<Function>("flush_style_signals") else { return };
+    let Ok(f) = m.get::<Function>("flush_style_signals") else {
+        return;
+    };
     if let Err(e) = f.call::<()>(()) {
         if let Ok(mut w) = world(lua) {
-            w.output.push((rustudio_core::log::Level::Error, format!("gui_input flush_style_signals: {}", error_message(&e))));
+            w.output.push((
+                rustudio_core::log::Level::Error,
+                format!("gui_input flush_style_signals: {}", error_message(&e)),
+            ));
         }
     }
 }
@@ -3161,11 +3867,16 @@ pub fn flush_style_signals(lua: &Lua) {
 /// client's working tables follow them and its sheets restyle.
 pub fn style_rule_arrived(lua: &Lua, r: Ref) {
     let Ok(m) = module(lua) else { return };
-    let Ok(f) = m.get::<Function>("style_rule_arrived") else { return };
+    let Ok(f) = m.get::<Function>("style_rule_arrived") else {
+        return;
+    };
     let Ok(rule) = inst_value(lua, r) else { return };
     if let Err(e) = f.call::<()>(rule) {
         if let Ok(mut w) = world(lua) {
-            w.output.push((rustudio_core::log::Level::Error, format!("gui_input style_rule_arrived: {}", error_message(&e))));
+            w.output.push((
+                rustudio_core::log::Level::Error,
+                format!("gui_input style_rule_arrived: {}", error_message(&e)),
+            ));
         }
     }
 }
@@ -3282,7 +3993,8 @@ ViewportFrame Active,Ambient,AnchorPoint,AutoLocalize,AutomaticSize,BackgroundCo
         ("TextColor", "TextColor3"),
         ("Font", "FontFace"),
     ];
-    static TABLE: OnceLock<rustc_hash::FxHashMap<&'static str, Vec<&'static str>>> = OnceLock::new();
+    static TABLE: OnceLock<rustc_hash::FxHashMap<&'static str, Vec<&'static str>>> =
+        OnceLock::new();
     let table = TABLE.get_or_init(|| {
         let mut m = rustc_hash::FxHashMap::default();
         for line in RAW.lines() {
@@ -3372,7 +4084,10 @@ fn style_text_number(text: &str) -> Option<f64> {
         Some(rest) => (true, rest),
         None => (false, text.strip_prefix('+').unwrap_or(text)),
     };
-    let num = if let Some(hex) = digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X")) {
+    let num = if let Some(hex) = digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+    {
         u64::from_str_radix(hex, 16).ok()? as f64
     } else {
         if digits.is_empty()
@@ -3399,7 +4114,9 @@ fn style_apply_number_limit(class: &str, prop: &str, n: f64) -> Option<f64> {
         }
         "ScrollBarImageTransparency" if is_a(class, "ScrollingFrame") => Some(n.clamp(0.0, 1.0)),
         "GroupTransparency" if is_a(class, "CanvasGroup") => Some(n.clamp(0.0, 1.0)),
-        "Transparency" if is_a(class, "UIShadow") || is_a(class, "UIBlur") => Some(n.clamp(0.0, 1.0)),
+        "Transparency" if is_a(class, "UIShadow") || is_a(class, "UIBlur") => {
+            Some(n.clamp(0.0, 1.0))
+        }
         "LineHeight"
             if is_a(class, "TextLabel") || is_a(class, "TextButton") || is_a(class, "TextBox") =>
         {
@@ -3456,7 +4173,10 @@ mod prompt_ui_tests {
         // Use the compiled defaults and these per-test overrides, independent
         // of any locally cached client settings or concurrent Play sessions.
         let flags = rustudio_core::client_flags::Flags::parse(overrides).unwrap();
-        let rules = rt.lua.create_function(move |lua, ()| prompt_rules(lua, Some(&flags))).unwrap();
+        let rules = rt
+            .lua
+            .create_function(move |lua, ()| prompt_rules(lua, Some(&flags)))
+            .unwrap();
         module(&rt.lua).unwrap().set("prompt_rules", rules).unwrap();
         // (CoreScript identity: the command bar holds no WritePlayer to make
         // Players, REE identity_four)
@@ -3491,15 +4211,33 @@ mod prompt_ui_tests {
                 return p, a, b
             "#).eval()
         }).unwrap();
-        (rt, opt_inst(&p).unwrap(), opt_inst(&a).unwrap(), opt_inst(&b).unwrap())
+        (
+            rt,
+            opt_inst(&p).unwrap(),
+            opt_inst(&a).unwrap(),
+            opt_inst(&b).unwrap(),
+        )
     }
 
     fn deliver(rt: &Runtime, prompt: Ref, player: Ref, kind: &str, expected: &str) {
-        let args = [Xfer::Str(ENGINE_MSG.into()), Xfer::Str(kind.as_bytes().into())];
+        let args = [
+            Xfer::Str(ENGINE_MSG.into()),
+            Xfer::Str(kind.as_bytes().into()),
+        ];
         engine_message(rt, prompt, player, &args, &Some);
-        let log: String = rt.lua.load("local s = table.concat(log, ',') log = {} return s").eval().unwrap();
+        let log: String = rt
+            .lua
+            .load("local s = table.concat(log, ',') log = {} return s")
+            .eval()
+            .unwrap();
         let w = world(&rt.lua).unwrap();
-        assert!(w.output.iter().all(|(l, _)| *l != rustudio_core::log::Level::Error), "{:?}", w.output);
+        assert!(
+            w.output
+                .iter()
+                .all(|(l, _)| *l != rustudio_core::log::Level::Error),
+            "{:?}",
+            w.output
+        );
         assert_eq!(log, expected, "{kind}");
     }
 
@@ -3511,10 +4249,24 @@ mod prompt_ui_tests {
         deliver(&rt, p, a, "Triggered", "TriggeredAlice,serviceAlice"); // exactly 2 × reach
         run("part.Position = Vector3.new(6, 8.01, 0)");
         deliver(&rt, p, a, "Triggered", "");
-        deliver(&rt, p, a, "PromptButtonHoldBegan", "PromptButtonHoldBeganAlice,serviceAlice");
-        deliver(&rt, p, a, "PromptButtonHoldEnded", "PromptButtonHoldEndedAlice,serviceAlice");
+        deliver(
+            &rt,
+            p,
+            a,
+            "PromptButtonHoldBegan",
+            "PromptButtonHoldBeganAlice,serviceAlice",
+        );
+        deliver(
+            &rt,
+            p,
+            a,
+            "PromptButtonHoldEnded",
+            "PromptButtonHoldEndedAlice,serviceAlice",
+        );
         deliver(&rt, p, a, "TriggerEnded", "TriggerEndedAlice,serviceAlice");
-        run("p.Parent = Instance.new('Attachment', part) p.Parent.Position = Vector3.new(0, -1, 0)");
+        run(
+            "p.Parent = Instance.new('Attachment', part) p.Parent.Position = Vector3.new(0, -1, 0)",
+        );
         deliver(&rt, p, a, "Triggered", "TriggeredAlice,serviceAlice");
         run("m = Instance.new('Model', workspace) part.Parent = m p.Parent = m part.Position = Vector3.zero");
         deliver(&rt, p, a, "Triggered", "");
@@ -3528,25 +4280,42 @@ mod prompt_ui_tests {
 
     #[test]
     fn prompt_server_timed_validation_is_per_player_and_keeps_the_deadline_for_triggered() {
-        let (rt, p, a, b) = prompt_server(br#"{
+        let (rt, p, a, b) = prompt_server(
+            br#"{
             "DFFlagImprovedProximityPromptCheatDetection": true,
             "FFlagValidatePromptHoldDuration": true,
             "DFFlagValidateEnabledProximityPromptDefaultEnabled": true,
             "DFIntPromptUIScalingFactor": 1000,
             "DFIntPromptUIGraceFactor": 250
-        }"#);
+        }"#,
+        );
         deliver(&rt, p, a, "PromptButtonHoldBegan", ""); // beyond scaled reach
-        rt.lua.load("part.Position = Vector3.zero p.Enabled = false").exec().unwrap();
+        rt.lua
+            .load("part.Position = Vector3.zero p.Enabled = false")
+            .exec()
+            .unwrap();
         deliver(&rt, p, a, "PromptButtonHoldBegan", "");
         rt.lua.load("p.Enabled = true").exec().unwrap();
-        deliver(&rt, p, a, "PromptButtonHoldBegan", "PromptButtonHoldBeganAlice,serviceAlice");
+        deliver(
+            &rt,
+            p,
+            a,
+            "PromptButtonHoldBegan",
+            "PromptButtonHoldBeganAlice,serviceAlice",
+        );
         deliver(&rt, p, a, "PromptButtonHoldEnded", ""); // exact start
         rt.advance_time(0.75);
         deliver(&rt, p, a, "Triggered", ""); // exact lower grace bound
         rt.advance_time(0.25);
         deliver(&rt, p, b, "Triggered", "");
         deliver(&rt, p, b, "PromptButtonHoldEnded", "");
-        deliver(&rt, p, a, "PromptButtonHoldEnded", "PromptButtonHoldEndedAlice,serviceAlice");
+        deliver(
+            &rt,
+            p,
+            a,
+            "PromptButtonHoldEnded",
+            "PromptButtonHoldEndedAlice,serviceAlice",
+        );
         deliver(&rt, p, a, "Triggered", "TriggeredAlice,serviceAlice");
         rt.advance_time(0.25);
         deliver(&rt, p, a, "Triggered", ""); // exact upper grace bound
@@ -3556,10 +4325,12 @@ mod prompt_ui_tests {
 
     #[test]
     fn prompt_server_hold_and_enabled_rollouts_are_independent() {
-        let (rt, p, a, _) = prompt_server(br#"{
+        let (rt, p, a, _) = prompt_server(
+            br#"{
             "FFlagValidatePromptHoldDuration": true,
             "DFFlagValidateEnabledProximityPromptThreePhaseRolloutProperty": true
-        }"#);
+        }"#,
+        );
         let ws = world(&rt.lua).unwrap().d().workspace().unwrap();
         let rollout = |value| {
             let v = Variant::Enum(rbx_dom_weak::types::Enum::from_u32(value));
@@ -3570,10 +4341,25 @@ mod prompt_ui_tests {
         deliver(&rt, p, a, "PromptButtonHoldBegan", "");
         deliver(&rt, p, a, "Triggered", "TriggeredAlice,serviceAlice"); // legacy trigger
         rollout(1);
-        deliver(&rt, p, a, "PromptButtonHoldBegan", "PromptButtonHoldBeganAlice,serviceAlice");
+        deliver(
+            &rt,
+            p,
+            a,
+            "PromptButtonHoldBegan",
+            "PromptButtonHoldBeganAlice,serviceAlice",
+        );
         rt.advance_time(0.1);
-        rt.lua.load("part.Position = Vector3.new(1000, 0, 0)").exec().unwrap();
-        deliver(&rt, p, a, "PromptButtonHoldEnded", "PromptButtonHoldEndedAlice,serviceAlice");
+        rt.lua
+            .load("part.Position = Vector3.new(1000, 0, 0)")
+            .exec()
+            .unwrap();
+        deliver(
+            &rt,
+            p,
+            a,
+            "PromptButtonHoldEnded",
+            "PromptButtonHoldEndedAlice,serviceAlice",
+        );
         deliver(&rt, p, a, "TriggerEnded", "TriggerEndedAlice,serviceAlice");
     }
 
@@ -3593,7 +4379,10 @@ mod prompt_ui_tests {
         assert!(!shimmed.contains("CoreGui.RobloxGui"));
 
         let missing = apply_prompt_ui_shims("local CoreGui = game:GetService(\"CoreGui\")\n");
-        assert_eq!(missing, Err("local CorePackages = game:GetService(\"CorePackages\")\n"));
+        assert_eq!(
+            missing,
+            Err("local CorePackages = game:GetService(\"CorePackages\")\n")
+        );
     }
 
     /// ContextActionService's six hidden events are RobloxScriptSecurity in the
@@ -3624,7 +4413,9 @@ mod prompt_ui_tests {
         let sps_scripts = d.find_child(sps, "StarterPlayerScripts").unwrap();
         let s = d.dom.insert(
             sps_scripts,
-            InstanceBuilder::new("LocalScript").with_name("T").with_property("Source", src),
+            InstanceBuilder::new("LocalScript")
+                .with_name("T")
+                .with_property("Source", src),
         );
         let rt = Runtime::new().unwrap();
         let mut w = World::new(d, RunMode::Play);
@@ -3639,9 +4430,11 @@ mod prompt_ui_tests {
                 "local c = CAS.{n}:Connect(function() end)\nprint('core {n}', typeof(c), c.Connected)\nc:Disconnect()\n"
             ));
         }
-        crate::runtime::security::with_main_identity(&rt.lua, crate::runtime::security::CORE, || {
-            rt.lua.load(core).set_name("=harness").exec()
-        })
+        crate::runtime::security::with_main_identity(
+            &rt.lua,
+            crate::runtime::security::CORE,
+            || rt.lua.load(core).set_name("=harness").exec(),
+        )
         .unwrap();
         let out = rt
             .leave()
@@ -3654,12 +4447,18 @@ mod prompt_ui_tests {
             format!("The current thread cannot {verb} '{name}' (lacking capability RobloxScript)")
         };
         for n in names {
-            assert!(out.contains(&format!("type {n} RBXScriptSignal")), "missing type for {n} in:\n{out}");
+            assert!(
+                out.contains(&format!("type {n} RBXScriptSignal")),
+                "missing type for {n} in:\n{out}"
+            );
             assert!(
                 out.contains(&format!("connect {n} false {}", deny("connect", n))),
                 "missing deny for {n} in:\n{out}"
             );
-            assert!(out.contains(&format!("core {n} RBXScriptConnection true")), "missing core for {n} in:\n{out}");
+            assert!(
+                out.contains(&format!("core {n} RBXScriptConnection true")),
+                "missing core for {n} in:\n{out}"
+            );
         }
     }
 
@@ -3837,7 +4636,15 @@ mod prompt_ui_tests {
             rt.step(1.0 / 60.0);
         }
         let w = rt.leave();
-        assert!(w.output.iter().all(|(l, _)| *l != Level::Error), "{:?}", w.output);
-        assert!(w.output.iter().any(|(_, s)| s.contains("OK")), "{:?}", w.output);
+        assert!(
+            w.output.iter().all(|(l, _)| *l != Level::Error),
+            "{:?}",
+            w.output
+        );
+        assert!(
+            w.output.iter().any(|(_, s)| s.contains("OK")),
+            "{:?}",
+            w.output
+        );
     }
 }

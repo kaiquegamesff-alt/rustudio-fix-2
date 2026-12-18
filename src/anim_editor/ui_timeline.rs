@@ -376,8 +376,8 @@ pub fn compute_ruler_ticks(
                     let tick = nearest_tick(f * ticks_per_frame);
                     let is_whole_frame = idx.rem_euclid(subdiv as i64) == 0;
                     let is_major = idx.rem_euclid(major_sub as i64) == 0;
-                    let is_whole_second = is_whole_frame
-                        && (idx / (subdiv as i64)).rem_euclid(fps as i64) == 0;
+                    let is_whole_second =
+                        is_whole_frame && (idx / (subdiv as i64)).rem_euclid(fps as i64) == 0;
                     let label = if !is_major {
                         None
                     } else if is_whole_frame {

@@ -168,7 +168,10 @@ impl SelfTest {
                 let fit = character(ed).map(|m| rustudio_render::wrap::fitted(&ed.game.doc, m));
                 let pending = !matches!(
                     fit,
-                    Some(rustudio_render::wrap::Lookup::Ready(_) | rustudio_render::wrap::Lookup::Failed(_))
+                    Some(
+                        rustudio_render::wrap::Lookup::Ready(_)
+                            | rustudio_render::wrap::Lookup::Failed(_)
+                    )
                 ) || !ed.game.draw_cache.waiting.is_empty();
                 if (pending && waited < 90) || since < 90 {
                     return false;
@@ -289,17 +292,20 @@ impl SelfTest {
         let head_drawn = head
             .and_then(|h| ed.game.renderer.as_ref()?.item_draws(h)?.first().copied())
             .is_some_and(|d| d.custom_mesh.is_some());
-        let head_ok = head_drawn && rustudio_core::assets::asset_ref(&head_mesh)
-            .is_some_and(|asset| V2_HEAD_MESHES.contains(&asset.id));
+        let head_ok = head_drawn
+            && rustudio_core::assets::asset_ref(&head_mesh)
+                .is_some_and(|asset| V2_HEAD_MESHES.contains(&asset.id));
         notes.push(format!(
             "R15 head mesh {head_mesh} (Roblox's current dynamic head, login only, Draco-compressed) drawn: {head_drawn}"
         ));
         ok &= head_ok;
         // The catalog garment.
-        let loaded = ed.game.log[self.r6.mark.min(ed.game.log.len())..].iter().any(|l| {
-            l.text
-                .contains("catalog jacket Jacket-HoodedWithShirt-Gray")
-        });
+        let loaded = ed.game.log[self.r6.mark.min(ed.game.log.len())..]
+            .iter()
+            .any(|l| {
+                l.text
+                    .contains("catalog jacket Jacket-HoodedWithShirt-Gray")
+            });
         notes.push(format!(
             "catalog item {JACKET} downloaded and put on: {loaded}"
         ));
@@ -312,8 +318,8 @@ impl SelfTest {
                 // (a fitted jacket covers the body rather than sinking in).
                 let (mut outside, mut total) = (0usize, 0usize);
                 for p in &fit.pieces {
-                    let size =
-                        rustudio_render::scene::vec3_of(doc.prop(p.part, "Size")).unwrap_or(glam::Vec3::ONE);
+                    let size = rustudio_render::scene::vec3_of(doc.prop(p.part, "Size"))
+                        .unwrap_or(glam::Vec3::ONE);
                     for v in &p.positions {
                         total += 1;
                         let h = size * 0.5;
@@ -375,7 +381,8 @@ impl SelfTest {
             }
         }
         if let Ok(dir) = std::env::var("RUSTUDIO_SELFTEST_SHOTS") {
-            if let Some((w, h, px)) = ed.game
+            if let Some((w, h, px)) = ed
+                .game
                 .renderer
                 .as_ref()
                 .zip(ed.game.render_state.as_ref())

@@ -8,8 +8,8 @@ use std::backtrace::Backtrace;
 use std::ffi::CString;
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 
 /// Where reports go.
 pub fn dir() -> PathBuf {
@@ -145,7 +145,14 @@ pub fn install() {
         }
         // (SIGTRAP: a trap instruction on arm64, e.g. Luau's __builtin_trap,
         // which is SIGILL on x86_64.)
-        for sig in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGTRAP, libc::SIGABRT] {
+        for sig in [
+            libc::SIGSEGV,
+            libc::SIGBUS,
+            libc::SIGILL,
+            libc::SIGFPE,
+            libc::SIGTRAP,
+            libc::SIGABRT,
+        ] {
             let mut sa: libc::sigaction = std::mem::zeroed();
             sa.sa_sigaction = on_signal as *const () as usize;
             sa.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK | libc::SA_RESETHAND;
@@ -191,7 +198,10 @@ unsafe extern "system" fn on_windows_exception(
         let (code, addr) = if !info.is_null() {
             let rec = (*info).ExceptionRecord;
             if !rec.is_null() {
-                ((*rec).ExceptionCode as u32, (*rec).ExceptionAddress as usize)
+                (
+                    (*rec).ExceptionCode as u32,
+                    (*rec).ExceptionAddress as usize,
+                )
             } else {
                 (0, 0)
             }
@@ -250,7 +260,11 @@ extern "C" fn on_signal(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut 
     unsafe {
         if !WRITTEN.swap(true, Ordering::SeqCst) {
             if let Some(p) = SIGNAL_PATH.get() {
-                let fd = libc::open(p.as_ptr(), libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC, 0o644);
+                let fd = libc::open(
+                    p.as_ptr(),
+                    libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC,
+                    0o644,
+                );
                 if fd >= 0 {
                     let w = |b: &[u8]| {
                         libc::write(fd, b.as_ptr().cast(), b.len());
@@ -260,7 +274,11 @@ extern "C" fn on_signal(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut 
                     w(b"\n\n");
                     libc::alarm(5);
                     // Not async-signal-safe; we are dying anyway.
-                    let body = format!("{}backtrace:\n{}\n", header("signal"), Backtrace::force_capture());
+                    let body = format!(
+                        "{}backtrace:\n{}\n",
+                        header("signal"),
+                        Backtrace::force_capture()
+                    );
                     w(body.as_bytes());
                     libc::close(fd);
                     libc::alarm(0);
@@ -385,7 +403,11 @@ pub fn unseen_reports() -> Vec<String> {
         }
     }
     if !add.is_empty() {
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&seen_file) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&seen_file)
+        {
             let _ = f.write_all(add.as_bytes());
         }
     }

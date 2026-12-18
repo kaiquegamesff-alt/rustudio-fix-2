@@ -20,10 +20,10 @@
 //! latched at Play start (`latch_for_play`), so a change applies at the next
 //! Play and never in the middle of a session.
 
+use crate::time::Instant;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::RwLock;
-use crate::time::Instant;
 
 use serde_json::Value;
 
@@ -113,7 +113,10 @@ pub struct Opt {
     pub kind: OptKind,
 }
 
-pub const SOLVERS: &[(&str, &str)] = &[("studio", "Studio solver (default)"), ("rapier", "Legacy (rapier)")];
+pub const SOLVERS: &[(&str, &str)] = &[
+    ("studio", "Studio solver (default)"),
+    ("rapier", "Legacy (rapier)"),
+];
 
 /// Screen orientation / rotation lock choices for mobile devices.
 pub const ROTATION_LOCK_MODES: &[(&str, &str)] = &[
@@ -667,10 +670,16 @@ struct Store {
     dirty: Option<Instant>,
 }
 
-static STORE: RwLock<Store> = RwLock::new(Store { vals: None, file: None, dirty: None });
+static STORE: RwLock<Store> = RwLock::new(Store {
+    vals: None,
+    file: None,
+    dirty: None,
+});
 
 fn default_file() -> PathBuf {
-    crate::paths::config().join("rustudio").join("rustudio-settings.json")
+    crate::paths::config()
+        .join("rustudio")
+        .join("rustudio-settings.json")
 }
 
 /// Which file a run reads, if any: `persist` (a run a person drives) gives
@@ -703,26 +712,28 @@ pub fn init(persist: bool) {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    let file = file_for(
-        persist,
-        crate::deterministic(),
-        std::env::var_os("RUSTUDIO_SETTINGS_FILE").map(PathBuf::from),
-    );
-    let Some(f) = file else { return };
-    let vals = std::fs::read_to_string(&f)
-        .ok()
-        .and_then(|t| match serde_json::from_str::<serde_json::Map<String, Value>>(&t) {
-            Ok(m) => Some(m),
-            Err(e) => {
-                eprintln!("rustudio: ignoring {}: {e}", f.display());
-                None
-            }
-        })
-        .unwrap_or_default();
-    let mut s = STORE.write().unwrap();
-    sync_cached_ui_flags(&vals);
-    s.vals = Some(vals);
-    s.file = Some(f);
+        let file = file_for(
+            persist,
+            crate::deterministic(),
+            std::env::var_os("RUSTUDIO_SETTINGS_FILE").map(PathBuf::from),
+        );
+        let Some(f) = file else { return };
+        let vals = std::fs::read_to_string(&f)
+            .ok()
+            .and_then(
+                |t| match serde_json::from_str::<serde_json::Map<String, Value>>(&t) {
+                    Ok(m) => Some(m),
+                    Err(e) => {
+                        eprintln!("rustudio: ignoring {}: {e}", f.display());
+                        None
+                    }
+                },
+            )
+            .unwrap_or_default();
+        let mut s = STORE.write().unwrap();
+        sync_cached_ui_flags(&vals);
+        s.vals = Some(vals);
+        s.file = Some(f);
     }
 }
 
@@ -734,7 +745,8 @@ fn sync_cached_ui_flags(vals: &serde_json::Map<String, Value>) {
         DESKTOP_FLY_PAD_OVERRIDE.store(if b { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
     }
     if let Some(b) = vals.get("classic_thumbstick").and_then(Value::as_bool) {
-        CLASSIC_THUMBSTICK_OVERRIDE.store(if b { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+        CLASSIC_THUMBSTICK_OVERRIDE
+            .store(if b { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
     }
     if let Some(v) = vals.get("fly_gizmos") {
         if let Ok(parsed) = serde_json::from_value::<FlyGizmosSettings>(v.clone()) {
@@ -776,7 +788,11 @@ pub fn flush() {
             return;
         }
         let Some(f) = s.file.clone() else { return };
-        (f, serde_json::to_string_pretty(&Value::Object(s.vals.clone().unwrap_or_default())).unwrap_or_default())
+        (
+            f,
+            serde_json::to_string_pretty(&Value::Object(s.vals.clone().unwrap_or_default()))
+                .unwrap_or_default(),
+        )
     };
     #[cfg(target_arch = "wasm32")]
     {
@@ -788,19 +804,27 @@ pub fn flush() {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    if let Some(dir) = file.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let tmp = file.with_extension("json.tmp");
-    if std::fs::write(&tmp, text).is_ok() {
-        let _ = std::fs::rename(&tmp, &file);
-    }
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = file.with_extension("json.tmp");
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(&tmp, &file);
+        }
     }
 }
 
 pub fn tick() {
-    let debounce = if cfg!(target_arch = "wasm32") { 0.15 } else { 0.5 };
-    let due = STORE.read().unwrap().dirty.is_some_and(|t| t.elapsed().as_secs_f32() > debounce);
+    let debounce = if cfg!(target_arch = "wasm32") {
+        0.15
+    } else {
+        0.5
+    };
+    let due = STORE
+        .read()
+        .unwrap()
+        .dirty
+        .is_some_and(|t| t.elapsed().as_secs_f32() > debounce);
     if due {
         flush();
     }
@@ -837,7 +861,13 @@ pub fn format_float(v: f32) -> String {
     format!("{v:.2}")
 }
 
-pub fn resolve_float(env: Option<&str>, saved: Option<&Value>, default: f32, min: f32, max: f32) -> f32 {
+pub fn resolve_float(
+    env: Option<&str>,
+    saved: Option<&Value>,
+    default: f32,
+    min: f32,
+    max: f32,
+) -> f32 {
     if let Some(raw) = env {
         return parse_float(raw, min, max).unwrap_or(default);
     }
@@ -968,7 +998,9 @@ pub fn resolve_solver(env: Option<&str>, saved: Option<&Value>) -> SolverKind {
         Some("studio-nextgen") => SolverKind::StudioNextGen,
         Some("rapier") => SolverKind::Rapier,
         Some(other) => {
-            eprintln!("RUSTUDIO_SOLVER={other:?}: unknown (studio|rapier|studio-nextgen), using studio");
+            eprintln!(
+                "RUSTUDIO_SOLVER={other:?}: unknown (studio|rapier|studio-nextgen), using studio"
+            );
             SolverKind::Studio
         }
         None => match saved.and_then(Value::as_str) {
@@ -1001,7 +1033,11 @@ pub fn resolve_off_switch(env_present: bool, saved: Option<&Value>, default: boo
 pub fn resolve_local_assets(env: Option<&str>, saved: Option<&Value>) -> Option<PathBuf> {
     let p = match env {
         Some(p) => p.to_string(),
-        None => saved.and_then(Value::as_str).unwrap_or("").trim().to_string(),
+        None => saved
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string(),
     };
     (!p.is_empty()).then(|| PathBuf::from(p))
 }
@@ -1011,7 +1047,10 @@ pub fn solver_now() -> SolverKind {
 }
 
 pub fn spin_guard_now() -> bool {
-    resolve_spin_guard(env("RUSTUDIO_SOLVER_GYRO_GUARD").as_deref(), saved("spin_guard").as_ref())
+    resolve_spin_guard(
+        env("RUSTUDIO_SOLVER_GYRO_GUARD").as_deref(),
+        saved("spin_guard").as_ref(),
+    )
 }
 
 /// Live cloud data in a published place: `RUSTUDIO_LIVE_DATA` when set (only
@@ -1029,37 +1068,60 @@ pub fn resolve_live_data(env: Option<&str>, saved: Option<&Value>) -> bool {
 pub fn project_any_path() -> bool {
     match env("RUSTUDIO_PROJECT_ANY_PATH") {
         Some(v) => v == "1",
-        None => saved("project_any_path").and_then(|v| v.as_bool()).unwrap_or(false),
+        None => saved("project_any_path")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
     }
 }
 
 pub fn live_data_now() -> bool {
-    resolve_live_data(env("RUSTUDIO_LIVE_DATA").as_deref(), saved("live_data").as_ref())
+    resolve_live_data(
+        env("RUSTUDIO_LIVE_DATA").as_deref(),
+        saved("live_data").as_ref(),
+    )
 }
 
 pub fn client_link_now() -> bool {
-    resolve_off_switch(env("RUSTUDIO_NO_CLIENT_LINK").is_some(), saved("client_link").as_ref(), true)
+    resolve_off_switch(
+        env("RUSTUDIO_NO_CLIENT_LINK").is_some(),
+        saved("client_link").as_ref(),
+        true,
+    )
 }
 
 /// Fetch the classic death sound: off under `RUSTUDIO_NO_STUDIO_FETCH`.
 pub fn classic_death_sound_fetch() -> bool {
-    resolve_off_switch(env("RUSTUDIO_NO_STUDIO_FETCH").is_some(), saved("classic_death_sound").as_ref(), true)
+    resolve_off_switch(
+        env("RUSTUDIO_NO_STUDIO_FETCH").is_some(),
+        saved("classic_death_sound").as_ref(),
+        true,
+    )
 }
 
 /// Play the classic death sound once fetched. `RUSTUDIO_NO_STUDIO_FETCH`
 /// only stops downloads (as before), so with it set a fetched file still plays.
 pub fn classic_death_sound_use() -> bool {
-    env("RUSTUDIO_NO_STUDIO_FETCH").is_some() || saved("classic_death_sound").and_then(|v| v.as_bool()).unwrap_or(true)
+    env("RUSTUDIO_NO_STUDIO_FETCH").is_some()
+        || saved("classic_death_sound")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
 }
 
 /// The GitHub release check at start (`RUSTUDIO_UI_SHOTS` keeps it off too).
 pub fn update_check() -> bool {
     env("RUSTUDIO_UI_SHOTS").is_none()
-        && resolve_off_switch(env("RUSTUDIO_NO_UPDATE_CHECK").is_some(), saved("update_check").as_ref(), true)
+        && resolve_off_switch(
+            env("RUSTUDIO_NO_UPDATE_CHECK").is_some(),
+            saved("update_check").as_ref(),
+            true,
+        )
 }
 
 pub fn local_assets() -> Option<PathBuf> {
-    resolve_local_assets(env("RUSTUDIO_LOCAL_ASSETS").as_deref(), saved("local_assets").as_ref())
+    resolve_local_assets(
+        env("RUSTUDIO_LOCAL_ASSETS").as_deref(),
+        saved("local_assets").as_ref(),
+    )
 }
 
 /// Roblox's CoreScripts in Play (core_scripts.rs): `RUSTUDIO_CORE_SCRIPTS`
@@ -1074,7 +1136,10 @@ pub fn resolve_core_scripts(env: Option<&str>, saved: Option<&Value>) -> bool {
 }
 
 pub fn core_scripts() -> bool {
-    resolve_core_scripts(env("RUSTUDIO_CORE_SCRIPTS").as_deref(), saved("core_scripts").as_ref())
+    resolve_core_scripts(
+        env("RUSTUDIO_CORE_SCRIPTS").as_deref(),
+        saved("core_scripts").as_ref(),
+    )
 }
 
 /// True only when the user explicitly forced CoreScripts on via
@@ -1092,14 +1157,20 @@ pub fn resolve_builtin_plugins(env: Option<&str>, saved: Option<&Value>) -> bool
     match env {
         Some(v) => {
             let v = v.trim();
-            !(v.is_empty() || v == "0" || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("off"))
+            !(v.is_empty()
+                || v == "0"
+                || v.eq_ignore_ascii_case("false")
+                || v.eq_ignore_ascii_case("off"))
         }
         None => saved.and_then(Value::as_bool).unwrap_or(false),
     }
 }
 
 pub fn builtin_plugins() -> bool {
-    resolve_builtin_plugins(env("RUSTUDIO_BUILTIN_PLUGINS").as_deref(), saved("builtin_plugins").as_ref())
+    resolve_builtin_plugins(
+        env("RUSTUDIO_BUILTIN_PLUGINS").as_deref(),
+        saved("builtin_plugins").as_ref(),
+    )
 }
 
 /// Implementation choice for a duplicated tool: env var (`rustudio`|`roblox`,
@@ -1179,7 +1250,12 @@ static SPIN_GUARD: AtomicU8 = AtomicU8::new(0);
 static CLIENT_LINK: AtomicU8 = AtomicU8::new(0);
 static LIVE_DATA: AtomicU8 = AtomicU8::new(0);
 
-fn latched<T: Copy>(cell: &AtomicU8, now: impl Fn() -> T, enc: impl Fn(T) -> u8, dec: impl Fn(u8) -> T) -> T {
+fn latched<T: Copy>(
+    cell: &AtomicU8,
+    now: impl Fn() -> T,
+    enc: impl Fn(T) -> u8,
+    dec: impl Fn(u8) -> T,
+) -> T {
     match cell.load(Ordering::Relaxed) {
         0 => {
             let v = now();
@@ -1229,7 +1305,8 @@ pub fn client_link() -> bool {
 /// AllowSleep) and `play` (Clear Output On Start) ask here instead of
 /// importing src/studio_settings.rs. The studio crate installs the reader at
 /// start-up (`studio_settings::init`); with none installed, `or` stands.
-static STUDIO_FLAG: std::sync::OnceLock<fn(&str, &str) -> Option<bool>> = std::sync::OnceLock::new();
+static STUDIO_FLAG: std::sync::OnceLock<fn(&str, &str) -> Option<bool>> =
+    std::sync::OnceLock::new();
 
 pub fn studio_flag(class: &str, prop: &str, or: bool) -> bool {
     match STUDIO_FLAG.get().and_then(|read| read(class, prop)) {
@@ -1289,7 +1366,10 @@ pub fn restart_pending(o: &Opt) -> bool {
         Shown::Text(t) => t,
     };
     let mut first = FIRST_SHOWN.lock().unwrap_or_else(|e| e.into_inner());
-    let first = first.get_or_insert_with(Default::default).entry(o.key).or_insert_with(|| now.clone());
+    let first = first
+        .get_or_insert_with(Default::default)
+        .entry(o.key)
+        .or_insert_with(|| now.clone());
     *first != now
 }
 
@@ -1326,7 +1406,11 @@ fn choice_default(key: &str) -> Option<&'static str> {
     }
     if cfg!(target_os = "ios") {
         return match key {
-            "resolution" => Some(if crate::platform::ios_is_ultra_low_ram() { "50" } else { "75" }),
+            "resolution" => Some(if crate::platform::ios_is_ultra_low_ram() {
+                "50"
+            } else {
+                "75"
+            }),
             "ssao" => Some("off"),
             "shadows" => Some("reduced"),
             "grass" => Some("reduced"),
@@ -1350,18 +1434,25 @@ fn choice_default(key: &str) -> Option<&'static str> {
 
 pub fn performance_choice(key: &str) -> usize {
     let o = opt(key);
-    let OptKind::Choice(items) = o.kind else { return 0 };
+    let OptKind::Choice(items) = o.kind else {
+        return 0;
+    };
     let value = env(o.env)
         .or_else(|| saved(key)?.as_str().map(str::to_owned))
         .or_else(|| choice_default(key).map(str::to_owned));
-    items.iter().position(|(id, _)| Some(*id) == value.as_deref()).unwrap_or(0)
+    items
+        .iter()
+        .position(|(id, _)| Some(*id) == value.as_deref())
+        .unwrap_or(0)
 }
 
 /// The selected choice's saved id for a Performance row ("50", "low", "off"),
 /// so code reads the value it means rather than an index into the list.
 pub fn performance_value(key: &str) -> &'static str {
     let o = opt(key);
-    let OptKind::Choice(items) = o.kind else { return "" };
+    let OptKind::Choice(items) = o.kind else {
+        return "";
+    };
     items.get(performance_choice(key)).map_or("", |(id, _)| *id)
 }
 
@@ -1373,29 +1464,53 @@ pub fn shown(o: &Opt) -> Shown {
         "camera_invert_y" => Shown::Bool(camera_invert_y()),
         "rotation_lock" => Shown::Choice(performance_choice("rotation_lock")),
         "virtual_mouse" => Shown::Bool(virtual_mouse_enabled()),
-        "virtual_mouse_sensitivity" => Shown::Choice(performance_choice("virtual_mouse_sensitivity")),
+        "virtual_mouse_sensitivity" => {
+            Shown::Choice(performance_choice("virtual_mouse_sensitivity"))
+        }
         "virtual_mouse_auto_hide" => Shown::Bool(virtual_mouse_auto_hide()),
         "virtual_mouse_tap_click" => Shown::Bool(virtual_mouse_tap_click()),
         "virtual_mouse_double_tap_drag" => Shown::Bool(virtual_mouse_double_tap_drag()),
         "virtual_mouse_two_finger_rmb" => Shown::Bool(virtual_mouse_two_finger_rmb()),
         "virtual_mouse_natural_scroll" => Shown::Bool(virtual_mouse_natural_scroll()),
-        "virtual_mouse_scroll_speed" => Shown::Choice(performance_choice("virtual_mouse_scroll_speed")),
+        "virtual_mouse_scroll_speed" => {
+            Shown::Choice(performance_choice("virtual_mouse_scroll_speed"))
+        }
         "virtual_mouse_opacity" => Shown::Int(virtual_mouse_opacity_pct()),
         "virtual_mouse_reset_layout" => Shown::Action,
-        "solver" => Shown::Choice(if solver_now() == SolverKind::Rapier { 1 } else { 0 }),
+        "solver" => Shown::Choice(if solver_now() == SolverKind::Rapier {
+            1
+        } else {
+            0
+        }),
         "spin_guard" => Shown::Bool(spin_guard_now()),
         "client_link" => Shown::Bool(client_link_now()),
         "live_data" => Shown::Bool(live_data_now()),
         "core_scripts" => Shown::Bool(core_scripts()),
         "builtin_plugins" => Shown::Bool(builtin_plugins()),
-        "builtin_toolbox" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::Toolbox) == ToolImpl::Roblox)),
-        "builtin_terrain_editor" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::TerrainEditor) == ToolImpl::Roblox)),
-        "builtin_draggers" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::Draggers) == ToolImpl::Roblox)),
-        "builtin_view_selector" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::ViewSelector) == ToolImpl::Roblox)),
-        "builtin_rig_builder" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::RigBuilder) == ToolImpl::Roblox)),
-        "builtin_material_picker" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::MaterialPicker) == ToolImpl::Roblox)),
-        "builtin_animation_editor" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::AnimationEditor) == ToolImpl::Roblox)),
-        "builtin_ui_editor" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::UiEditor) == ToolImpl::Roblox)),
+        "builtin_toolbox" => Shown::Choice(usize::from(
+            builtin_tool_impl(BuiltinTool::Toolbox) == ToolImpl::Roblox,
+        )),
+        "builtin_terrain_editor" => Shown::Choice(usize::from(
+            builtin_tool_impl(BuiltinTool::TerrainEditor) == ToolImpl::Roblox,
+        )),
+        "builtin_draggers" => Shown::Choice(usize::from(
+            builtin_tool_impl(BuiltinTool::Draggers) == ToolImpl::Roblox,
+        )),
+        "builtin_view_selector" => Shown::Choice(usize::from(
+            builtin_tool_impl(BuiltinTool::ViewSelector) == ToolImpl::Roblox,
+        )),
+        "builtin_rig_builder" => Shown::Choice(usize::from(
+            builtin_tool_impl(BuiltinTool::RigBuilder) == ToolImpl::Roblox,
+        )),
+        "builtin_material_picker" => Shown::Choice(usize::from(
+            builtin_tool_impl(BuiltinTool::MaterialPicker) == ToolImpl::Roblox,
+        )),
+        "builtin_animation_editor" => Shown::Choice(usize::from(
+            builtin_tool_impl(BuiltinTool::AnimationEditor) == ToolImpl::Roblox,
+        )),
+        "builtin_ui_editor" => Shown::Choice(usize::from(
+            builtin_tool_impl(BuiltinTool::UiEditor) == ToolImpl::Roblox,
+        )),
         "addon_ui_theme" => Shown::Text(addon_ui_theme()),
         "addon_script_theme" => Shown::Text(addon_script_theme()),
         "addon_icon_pack" => Shown::Text(addon_icon_pack()),
@@ -1405,7 +1520,11 @@ pub fn shown(o: &Opt) -> Shown {
         "classic_death_sound" => Shown::Bool(classic_death_sound_fetch()),
         "debug_logging" => Shown::Bool(debug_logging()),
         "update_check" => Shown::Bool(update_check()),
-        "local_assets" => Shown::Path(local_assets().map(|p| p.display().to_string()).unwrap_or_default()),
+        "local_assets" => Shown::Path(
+            local_assets()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+        ),
         _ => Shown::Bool(false),
     }
 }
@@ -1481,7 +1600,11 @@ pub fn resolve_bool_opt(env: Option<&str>, saved: Option<&Value>, default: bool)
 }
 
 fn virtual_mouse_enabled_key(mobile_ui_mode: bool) -> &'static str {
-    if mobile_ui_mode { "virtual_mouse_mobile" } else { "virtual_mouse" }
+    if mobile_ui_mode {
+        "virtual_mouse_mobile"
+    } else {
+        "virtual_mouse"
+    }
 }
 
 pub fn virtual_mouse_enabled_for(mobile_ui_mode: bool) -> bool {
@@ -1495,7 +1618,10 @@ pub fn virtual_mouse_enabled_for(mobile_ui_mode: bool) -> bool {
 
 pub fn set_virtual_mouse_enabled_for(mobile_ui_mode: bool, on: bool) {
     let key = virtual_mouse_enabled_key(mobile_ui_mode);
-    set(key, (on != bool_default("virtual_mouse")).then_some(Value::Bool(on)));
+    set(
+        key,
+        (on != bool_default("virtual_mouse")).then_some(Value::Bool(on)),
+    );
     flush();
 }
 
@@ -1557,7 +1683,10 @@ pub fn virtual_mouse_sensitivity() -> f32 {
     let raw = virtual_mouse_sensitivity_id()
         .trim()
         .trim_end_matches(|c: char| c == 'x' || c == 'X');
-    raw.parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0).unwrap_or(1.0)
+    raw.parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(1.0)
 }
 
 pub fn set_virtual_mouse_sensitivity(id: &str) {
@@ -1632,7 +1761,10 @@ pub fn virtual_mouse_scroll_speed() -> f32 {
     let raw = virtual_mouse_scroll_speed_id()
         .trim()
         .trim_end_matches(|c: char| c == 'x' || c == 'X');
-    raw.parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0).unwrap_or(1.0)
+    raw.parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(1.0)
 }
 
 pub fn set_virtual_mouse_scroll_speed(id: &str) {
@@ -1644,7 +1776,9 @@ pub const VIRTUAL_MOUSE_OPACITY_MIN: u64 = 25;
 pub const VIRTUAL_MOUSE_OPACITY_MAX: u64 = 100;
 
 pub fn parse_virtual_mouse_opacity_pct(raw: &str) -> Option<u64> {
-    let t = raw.trim().trim_end_matches(|c: char| c == '%' || c.is_whitespace());
+    let t = raw
+        .trim()
+        .trim_end_matches(|c: char| c == '%' || c.is_whitespace());
     if let Ok(n) = t.parse::<u64>() {
         return Some(n.clamp(VIRTUAL_MOUSE_OPACITY_MIN, VIRTUAL_MOUSE_OPACITY_MAX));
     }
@@ -1690,7 +1824,8 @@ pub fn set_virtual_mouse_opacity_pct(pct: u64) {
     );
 }
 
-static VIRTUAL_MOUSE_RESET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static VIRTUAL_MOUSE_RESET: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 pub fn request_virtual_mouse_reset() {
     VIRTUAL_MOUSE_RESET.store(true, Ordering::Relaxed);
@@ -1728,7 +1863,11 @@ impl VirtualMouseLayout {
 }
 
 fn virtual_mouse_layout_key(mobile_ui_mode: bool) -> &'static str {
-    if mobile_ui_mode { "virtual_mouse_layout_mobile" } else { "virtual_mouse_layout" }
+    if mobile_ui_mode {
+        "virtual_mouse_layout_mobile"
+    } else {
+        "virtual_mouse_layout"
+    }
 }
 
 pub fn virtual_mouse_layout_for(mobile_ui_mode: bool) -> VirtualMouseLayout {
@@ -1780,7 +1919,9 @@ pub fn fps_limit() -> Option<f32> {
 
 /// "144", "144 FPS", "97.5" → frames per second; "unlimited", 0 or junk → None.
 pub fn parse_fps(v: &str) -> Option<f32> {
-    let t = v.trim().trim_end_matches(|c: char| c.is_ascii_alphabetic() || c.is_whitespace());
+    let t = v
+        .trim()
+        .trim_end_matches(|c: char| c.is_ascii_alphabetic() || c.is_whitespace());
     let f: f32 = t.trim().parse().ok()?;
     (f.is_finite() && f >= 1.0).then(|| f.min(1000.0))
 }
@@ -1800,7 +1941,11 @@ pub fn resolve_addon_choice(env: Option<&str>, saved: Option<&Value>, default: &
     if let Some(raw) = env.map(str::trim).filter(|s| !s.is_empty()) {
         return raw.to_string();
     }
-    if let Some(s) = saved.and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(s) = saved
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         return s.to_string();
     }
     default.to_string()
@@ -1813,7 +1958,10 @@ pub fn resolve_ui_theme(env: Option<&str>, saved: Option<&Value>) -> String {
 
 /// Active UI theme addon id (`RUSTUDIO_UI_THEME`, then saved, then `"rustudio.studio-dark"`).
 pub fn addon_ui_theme() -> String {
-    resolve_ui_theme(env("RUSTUDIO_UI_THEME").as_deref(), saved("addon_ui_theme").as_ref())
+    resolve_ui_theme(
+        env("RUSTUDIO_UI_THEME").as_deref(),
+        saved("addon_ui_theme").as_ref(),
+    )
 }
 
 /// Persists the chosen UI theme id (removing the key when reset to `"rustudio.studio-dark"`).
@@ -1978,7 +2126,10 @@ pub fn default_mobile_ui() -> bool {
 /// (used on web after inspecting browser touch/tablet heuristics) without
 /// overwriting any saved user preference.
 pub fn set_default_mobile_ui(enabled: bool) {
-    MOBILE_UI_DEFAULT.store(if enabled { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    MOBILE_UI_DEFAULT.store(
+        if enabled { 2 } else { 1 },
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 std::thread_local! {
@@ -2001,10 +2152,7 @@ impl Drop for UiModeThreadGuard {
 
 /// Overrides `mobile_ui()` and/or `touch_device()` for the current thread only,
 /// preventing parallel tests from leaking global input-mode state to each other.
-pub fn override_ui_mode_for_thread(
-    mobile: Option<bool>,
-    touch: Option<bool>,
-) -> UiModeThreadGuard {
+pub fn override_ui_mode_for_thread(mobile: Option<bool>, touch: Option<bool>) -> UiModeThreadGuard {
     let encode = |v: Option<bool>| match v {
         None => 0,
         Some(false) => 1,
@@ -2039,7 +2187,10 @@ pub fn has_mobile_ui_override() -> bool {
 
 /// Sets and persists the Mobile vs Desktop Studio UI mode.
 pub fn set_mobile_ui(enabled: bool) {
-    MOBILE_UI_OVERRIDE.store(if enabled { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    MOBILE_UI_OVERRIDE.store(
+        if enabled { 2 } else { 1 },
+        std::sync::atomic::Ordering::Relaxed,
+    );
     set("mobile_ui", Some(Value::Bool(enabled)));
     flush();
 }
@@ -2047,7 +2198,10 @@ pub fn set_mobile_ui(enabled: bool) {
 /// Sets the Mobile UI mode for the current session only (without overwriting
 /// the user's saved preference — used for automatic browser detection).
 pub fn set_mobile_ui_session(enabled: bool) {
-    MOBILE_UI_OVERRIDE.store(if enabled { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    MOBILE_UI_OVERRIDE.store(
+        if enabled { 2 } else { 1 },
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 static TOUCH_DEVICE_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0); // 0=unset, 1=false, 2=true
@@ -2069,7 +2223,10 @@ pub fn touch_device() -> bool {
 }
 
 pub fn set_touch_device(enabled: bool) {
-    TOUCH_DEVICE_OVERRIDE.store(if enabled { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    TOUCH_DEVICE_OVERRIDE.store(
+        if enabled { 2 } else { 1 },
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 static DESKTOP_FLY_PAD_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0); // 0=auto, 1=false, 2=true
@@ -2096,12 +2253,16 @@ pub fn desktop_fly_pad() -> bool {
 }
 
 pub fn set_desktop_fly_pad(enabled: bool) {
-    DESKTOP_FLY_PAD_OVERRIDE.store(if enabled { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    DESKTOP_FLY_PAD_OVERRIDE.store(
+        if enabled { 2 } else { 1 },
+        std::sync::atomic::Ordering::Relaxed,
+    );
     set("desktop_fly_pad", Some(Value::Bool(enabled)));
     flush();
 }
 
-static CLASSIC_THUMBSTICK_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0); // 0=unset(false), 1=false, 2=true
+static CLASSIC_THUMBSTICK_OVERRIDE: std::sync::atomic::AtomicU8 =
+    std::sync::atomic::AtomicU8::new(0); // 0=unset(false), 1=false, 2=true
 
 /// Uses the static Roblox Classic Thumbstick style instead of the floating
 /// DynamicThumbstick in both Edit mode (mobile / desktop fly pad) and Play
@@ -2111,7 +2272,10 @@ pub fn classic_thumbstick() -> bool {
 }
 
 pub fn set_classic_thumbstick(enabled: bool) {
-    CLASSIC_THUMBSTICK_OVERRIDE.store(if enabled { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    CLASSIC_THUMBSTICK_OVERRIDE.store(
+        if enabled { 2 } else { 1 },
+        std::sync::atomic::Ordering::Relaxed,
+    );
     set("classic_thumbstick", Some(Value::Bool(enabled)));
     flush();
 }
@@ -2292,7 +2456,8 @@ pub fn set_fly_gizmos_settings(cfg: FlyGizmosSettings) {
     flush();
 }
 
-static POINTER_LOCK_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+static POINTER_LOCK_ENABLED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
 
 /// HTML5 Pointer Lock for camera orbit, Shift Lock, and First Person on web (on by default).
 pub fn pointer_lock() -> bool {
@@ -2387,12 +2552,28 @@ mod tests {
     fn env_beats_saved_beats_default() {
         // Solver.
         assert_eq!(resolve_solver(None, None), SolverKind::Studio);
-        assert_eq!(resolve_solver(None, Some(&json!("rapier"))), SolverKind::Rapier);
-        assert_eq!(resolve_solver(None, Some(&json!("studio-nextgen"))), SolverKind::Studio, "not offered in the UI");
-        assert_eq!(resolve_solver(Some("studio"), Some(&json!("rapier"))), SolverKind::Studio);
-        assert_eq!(resolve_solver(Some(""), Some(&json!("rapier"))), SolverKind::Studio);
+        assert_eq!(
+            resolve_solver(None, Some(&json!("rapier"))),
+            SolverKind::Rapier
+        );
+        assert_eq!(
+            resolve_solver(None, Some(&json!("studio-nextgen"))),
+            SolverKind::Studio,
+            "not offered in the UI"
+        );
+        assert_eq!(
+            resolve_solver(Some("studio"), Some(&json!("rapier"))),
+            SolverKind::Studio
+        );
+        assert_eq!(
+            resolve_solver(Some(""), Some(&json!("rapier"))),
+            SolverKind::Studio
+        );
         assert_eq!(resolve_solver(Some("rapier"), None), SolverKind::Rapier);
-        assert_eq!(resolve_solver(Some("studio-nextgen"), Some(&json!("rapier"))), SolverKind::StudioNextGen);
+        assert_eq!(
+            resolve_solver(Some("studio-nextgen"), Some(&json!("rapier"))),
+            SolverKind::StudioNextGen
+        );
         // Spin guard.
         assert!(resolve_spin_guard(None, None));
         assert!(!resolve_spin_guard(None, Some(&json!(false))));
@@ -2422,7 +2603,10 @@ mod tests {
         assert!(!resolve_builtin_plugins(None, None));
         assert!(resolve_builtin_plugins(None, Some(&json!(true))));
         assert!(resolve_builtin_plugins(Some("1"), Some(&json!(false))));
-        assert!(resolve_builtin_plugins(Some("AlignmentTool,TerrainEditor"), Some(&json!(false))));
+        assert!(resolve_builtin_plugins(
+            Some("AlignmentTool,TerrainEditor"),
+            Some(&json!(false))
+        ));
         assert!(!resolve_builtin_plugins(Some("0"), Some(&json!(true))));
         assert!(!resolve_builtin_plugins(Some("false"), Some(&json!(true))));
         assert!(!resolve_builtin_plugins(Some("off"), Some(&json!(true))));
@@ -2430,18 +2614,42 @@ mod tests {
         assert!(!bool_default("builtin_plugins"));
         // Local assets.
         assert_eq!(resolve_local_assets(None, None), None);
-        assert_eq!(resolve_local_assets(None, Some(&json!("/a"))), Some(PathBuf::from("/a")));
+        assert_eq!(
+            resolve_local_assets(None, Some(&json!("/a"))),
+            Some(PathBuf::from("/a"))
+        );
         assert_eq!(resolve_local_assets(Some(""), Some(&json!("/a"))), None);
-        assert_eq!(resolve_local_assets(Some("/b"), Some(&json!("/a"))), Some(PathBuf::from("/b")));
+        assert_eq!(
+            resolve_local_assets(Some("/b"), Some(&json!("/a"))),
+            Some(PathBuf::from("/b"))
+        );
         // Built-in tool choices: default rustudio, env beats saved beats default.
         assert_eq!(resolve_tool_impl(None, None), ToolImpl::Rustudio);
-        assert_eq!(resolve_tool_impl(None, Some(&json!("roblox"))), ToolImpl::Roblox);
-        assert_eq!(resolve_tool_impl(None, Some(&json!("rustudio"))), ToolImpl::Rustudio);
-        assert_eq!(resolve_tool_impl(Some("roblox"), Some(&json!("rustudio"))), ToolImpl::Roblox);
-        assert_eq!(resolve_tool_impl(Some("rustudio"), Some(&json!("roblox"))), ToolImpl::Rustudio);
+        assert_eq!(
+            resolve_tool_impl(None, Some(&json!("roblox"))),
+            ToolImpl::Roblox
+        );
+        assert_eq!(
+            resolve_tool_impl(None, Some(&json!("rustudio"))),
+            ToolImpl::Rustudio
+        );
+        assert_eq!(
+            resolve_tool_impl(Some("roblox"), Some(&json!("rustudio"))),
+            ToolImpl::Roblox
+        );
+        assert_eq!(
+            resolve_tool_impl(Some("rustudio"), Some(&json!("roblox"))),
+            ToolImpl::Rustudio
+        );
         assert_eq!(resolve_tool_impl(Some("1"), None), ToolImpl::Roblox);
-        assert_eq!(resolve_tool_impl(Some("0"), Some(&json!("roblox"))), ToolImpl::Rustudio);
-        assert_eq!(resolve_tool_impl(Some("bogus"), Some(&json!("roblox"))), ToolImpl::Rustudio);
+        assert_eq!(
+            resolve_tool_impl(Some("0"), Some(&json!("roblox"))),
+            ToolImpl::Rustudio
+        );
+        assert_eq!(
+            resolve_tool_impl(Some("bogus"), Some(&json!("roblox"))),
+            ToolImpl::Rustudio
+        );
     }
 
     #[test]
@@ -2467,7 +2675,10 @@ mod tests {
         assert!(!off.should_load_builtin_stem("TagEditor"));
 
         // Built-in plugins ON, default (all rustudio): duplicated plugins skipped, others load.
-        let native = BuiltinToolChoices { plugins_enabled: true, ..Default::default() };
+        let native = BuiltinToolChoices {
+            plugins_enabled: true,
+            ..Default::default()
+        };
         for stem in [
             "Toolbox",
             "TerrainEditor",
@@ -2481,14 +2692,21 @@ mod tests {
             "MaterialPicker",
             "UIEditor",
         ] {
-            assert!(!native.should_load_builtin_stem(stem), "{stem} should be skipped when native");
+            assert!(
+                !native.should_load_builtin_stem(stem),
+                "{stem} should be skipped when native"
+            );
         }
         assert!(native.should_load_builtin_stem("TagEditor"));
         assert!(native.should_load_builtin_stem("AlignmentTool"));
         assert!(native.should_load_builtin_stem("AssetImporter"));
 
         // Switching one tool to Roblox loads only its plugin(s).
-        let tb = BuiltinToolChoices { plugins_enabled: true, toolbox: ToolImpl::Roblox, ..Default::default() };
+        let tb = BuiltinToolChoices {
+            plugins_enabled: true,
+            toolbox: ToolImpl::Roblox,
+            ..Default::default()
+        };
         assert!(tb.use_roblox(BuiltinTool::Toolbox));
         assert!(tb.should_load_builtin_stem("Toolbox"));
         assert!(!tb.should_load_builtin_stem("TerrainEditor"));
@@ -2498,18 +2716,35 @@ mod tests {
         assert!(!tb.should_load_builtin_stem("RigGenerator"));
         assert!(!tb.should_load_builtin_stem("MaterialPicker"));
 
-        let mp = BuiltinToolChoices { plugins_enabled: true, material_picker: ToolImpl::Roblox, ..Default::default() };
+        let mp = BuiltinToolChoices {
+            plugins_enabled: true,
+            material_picker: ToolImpl::Roblox,
+            ..Default::default()
+        };
         assert!(mp.use_roblox(BuiltinTool::MaterialPicker));
         assert!(mp.should_load_builtin_stem("MaterialPicker"));
         assert!(!mp.should_load_builtin_stem("Toolbox"));
 
-        let terrain = BuiltinToolChoices { plugins_enabled: true, terrain_editor: ToolImpl::Roblox, ..Default::default() };
+        let terrain = BuiltinToolChoices {
+            plugins_enabled: true,
+            terrain_editor: ToolImpl::Roblox,
+            ..Default::default()
+        };
         assert!(terrain.should_load_builtin_stem("TerrainEditor"));
         assert!(terrain.should_load_builtin_stem("TerrainPaletteEditor"));
         assert!(!terrain.should_load_builtin_stem("Toolbox"));
 
-        let draggers = BuiltinToolChoices { plugins_enabled: true, draggers: ToolImpl::Roblox, ..Default::default() };
-        for stem in ["SelectDragger", "MoveDragger", "RotateDragger", "ScaleDragger"] {
+        let draggers = BuiltinToolChoices {
+            plugins_enabled: true,
+            draggers: ToolImpl::Roblox,
+            ..Default::default()
+        };
+        for stem in [
+            "SelectDragger",
+            "MoveDragger",
+            "RotateDragger",
+            "ScaleDragger",
+        ] {
             assert!(draggers.should_load_builtin_stem(stem));
         }
         assert!(!draggers.should_load_builtin_stem("Toolbox"));
@@ -2551,7 +2786,10 @@ mod tests {
         assert_eq!(file_for(false, false, None), None);
         assert_eq!(file_for(true, true, None), None);
         assert_eq!(file_for(false, true, Some("/x.json".into())), None);
-        assert_eq!(file_for(false, false, Some("/x.json".into())), Some(PathBuf::from("/x.json")));
+        assert_eq!(
+            file_for(false, false, Some("/x.json".into())),
+            Some(PathBuf::from("/x.json"))
+        );
     }
 
     #[test]
@@ -2569,10 +2807,22 @@ mod tests {
         // Resolution priority: env > saved > default.
         assert_eq!(resolve_float(None, None, 1.0, 0.01, 10.0), 1.0);
         assert_eq!(resolve_float(None, Some(&json!(0.2)), 1.0, 0.01, 10.0), 0.2);
-        assert_eq!(resolve_float(None, Some(&json!("0.3")), 1.0, 0.01, 10.0), 0.3);
-        assert_eq!(resolve_float(Some("0.15"), Some(&json!(0.2)), 1.0, 0.01, 10.0), 0.15);
-        assert_eq!(resolve_float(Some("bad"), Some(&json!(0.2)), 1.0, 0.01, 10.0), 1.0);
-        assert_eq!(resolve_float(None, Some(&json!(-5.0)), 1.0, 0.01, 10.0), 1.0);
+        assert_eq!(
+            resolve_float(None, Some(&json!("0.3")), 1.0, 0.01, 10.0),
+            0.3
+        );
+        assert_eq!(
+            resolve_float(Some("0.15"), Some(&json!(0.2)), 1.0, 0.01, 10.0),
+            0.15
+        );
+        assert_eq!(
+            resolve_float(Some("bad"), Some(&json!(0.2)), 1.0, 0.01, 10.0),
+            1.0
+        );
+        assert_eq!(
+            resolve_float(None, Some(&json!(-5.0)), 1.0, 0.01, 10.0),
+            1.0
+        );
 
         // Invert camera Y defaults off, env > saved > default.
         assert!(!bool_default("camera_invert_y"));
@@ -2604,7 +2854,10 @@ mod tests {
             "rustudio.studio-light"
         );
         assert_eq!(
-            resolve_ui_theme(Some("rustudio.high-contrast"), Some(&json!("rustudio.studio-light"))),
+            resolve_ui_theme(
+                Some("rustudio.high-contrast"),
+                Some(&json!("rustudio.studio-light"))
+            ),
             "rustudio.high-contrast"
         );
         assert_eq!(
@@ -2612,7 +2865,10 @@ mod tests {
             "rustudio.studio-light"
         );
         set_addon_ui_theme("rustudio.studio-light");
-        assert_eq!(saved("addon_ui_theme"), Some(json!("rustudio.studio-light")));
+        assert_eq!(
+            saved("addon_ui_theme"),
+            Some(json!("rustudio.studio-light"))
+        );
         set_addon_ui_theme(DEFAULT_UI_THEME);
         assert_eq!(saved("addon_ui_theme"), None);
 
@@ -2792,7 +3048,10 @@ mod tests {
             "virtual_mouse_opacity",
             "virtual_mouse_reset_layout",
         ] {
-            assert!(inactive(opt(key)).is_some(), "{key} should be inactive when virtual_mouse is off");
+            assert!(
+                inactive(opt(key)).is_some(),
+                "{key} should be inactive when virtual_mouse is off"
+            );
         }
 
         set_virtual_mouse_enabled(true);
@@ -2807,7 +3066,10 @@ mod tests {
             "virtual_mouse_opacity",
             "virtual_mouse_reset_layout",
         ] {
-            assert!(inactive(opt(key)).is_none(), "{key} should be active when virtual_mouse is on");
+            assert!(
+                inactive(opt(key)).is_none(),
+                "{key} should be active when virtual_mouse is on"
+            );
         }
 
         // Opacity clamping & default removal.

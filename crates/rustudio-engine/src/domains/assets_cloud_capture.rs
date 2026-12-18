@@ -1,114 +1,231 @@
 //! Capture rustudio's own rendered play viewport. No external gallery/upload calls.
 use super::*;
-use std::sync::{LazyLock, atomic::{AtomicU64,Ordering}, mpsc::{self,Receiver,Sender,TryRecvError}};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    mpsc::{self, Receiver, Sender, TryRecvError},
+    LazyLock,
+};
 #[derive(Default)]
-struct FrameQueue { pending:Vec<Sender<Result<Vec<u8>,String>>>, waiting:bool }
-static FRAMES:LazyLock<Mutex<FrameQueue>>=LazyLock::new(||Mutex::new(FrameQueue::default()));
-static NEXT:AtomicU64=AtomicU64::new(1);
+struct FrameQueue {
+    pending: Vec<Sender<Result<Vec<u8>, String>>>,
+    waiting: bool,
+}
+static FRAMES: LazyLock<Mutex<FrameQueue>> = LazyLock::new(|| Mutex::new(FrameQueue::default()));
+static NEXT: AtomicU64 = AtomicU64::new(1);
 #[derive(Default)]
-struct Captures { pending:HashMap<u64,(Ref,Receiver<Result<Vec<u8>,String>>)>, objects:HashMap<Ref,Info>, prompts:Vec<mlua::Function> }
-struct Info {time:i64,id:String}
-pub const LUA_METHODS:&[(&str,&str)]=&[("CaptureScreenshot","CaptureService"),("TakeScreenshotCaptureAsync","CaptureService"),("StartVideoCaptureAsync","CaptureService"),("StopVideoCapture","CaptureService"),("ReadCapturesFromGalleryAsync","CaptureService"),("PromptSaveCapturesToGallery","CaptureService"),("PromptShareCapture","CaptureService")];
-pub const EVENTS:&[(&str,&str)]=&[];
+struct Captures {
+    pending: HashMap<u64, (Ref, Receiver<Result<Vec<u8>, String>>)>,
+    objects: HashMap<Ref, Info>,
+    prompts: Vec<mlua::Function>,
+}
+struct Info {
+    time: i64,
+    id: String,
+}
+pub const LUA_METHODS: &[(&str, &str)] = &[
+    ("CaptureScreenshot", "CaptureService"),
+    ("TakeScreenshotCaptureAsync", "CaptureService"),
+    ("StartVideoCaptureAsync", "CaptureService"),
+    ("StopVideoCapture", "CaptureService"),
+    ("ReadCapturesFromGalleryAsync", "CaptureService"),
+    ("PromptSaveCapturesToGallery", "CaptureService"),
+    ("PromptShareCapture", "CaptureService"),
+];
+pub const EVENTS: &[(&str, &str)] = &[];
 /// Called by the editor after drawing the viewport; captures only its own GPU frame.
-pub fn frame_tick(ctx:&egui::Context, rect:egui::Rect) {
-    let mut queue=FRAMES.lock().unwrap_or_else(|e|e.into_inner());
-    if queue.pending.is_empty(){queue.waiting=false;return}
+pub fn frame_tick(ctx: &egui::Context, rect: egui::Rect) {
+    let mut queue = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+    if queue.pending.is_empty() {
+        queue.waiting = false;
+        return;
+    }
     if queue.waiting {
-        let shot=ctx.input(|i|i.raw.events.iter().find_map(|e|match e {egui::Event::Screenshot{image,..}=>Some(image.clone()),_=>None}));
-        if let Some(shot)=shot {
-            let ppp=ctx.pixels_per_point();
-            let x0=(rect.min.x*ppp).max(0.) as u32;
-            let y0=(rect.min.y*ppp).max(0.) as u32;
-            let x1=((rect.max.x*ppp).max(0.) as u32).min(shot.size[0] as u32);
-            let y1=((rect.max.y*ppp).max(0.) as u32).min(shot.size[1] as u32);
-            let result=(||{
-                if x1<=x0 || y1<=y0{return Err("Capture viewport is unavailable".into())}
-                let mut bytes=Vec::with_capacity(((x1-x0)*(y1-y0)*4)as usize);
-                for y in y0..y1 {for x in x0..x1 {let p=shot.pixels[y as usize*shot.size[0]+x as usize];bytes.extend_from_slice(&[p.r(),p.g(),p.b(),255]);}}
-                let image=image::RgbaImage::from_raw(x1-x0,y1-y0,bytes).ok_or("Invalid capture size")?;
-                let mut out=std::io::Cursor::new(Vec::new());
-                image::DynamicImage::ImageRgba8(image).write_to(&mut out,image::ImageFormat::Png).map_err(|e|e.to_string())?;
+        let shot = ctx.input(|i| {
+            i.raw.events.iter().find_map(|e| match e {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+        if let Some(shot) = shot {
+            let ppp = ctx.pixels_per_point();
+            let x0 = (rect.min.x * ppp).max(0.) as u32;
+            let y0 = (rect.min.y * ppp).max(0.) as u32;
+            let x1 = ((rect.max.x * ppp).max(0.) as u32).min(shot.size[0] as u32);
+            let y1 = ((rect.max.y * ppp).max(0.) as u32).min(shot.size[1] as u32);
+            let result = (|| {
+                if x1 <= x0 || y1 <= y0 {
+                    return Err("Capture viewport is unavailable".into());
+                }
+                let mut bytes = Vec::with_capacity(((x1 - x0) * (y1 - y0) * 4) as usize);
+                for y in y0..y1 {
+                    for x in x0..x1 {
+                        let p = shot.pixels[y as usize * shot.size[0] + x as usize];
+                        bytes.extend_from_slice(&[p.r(), p.g(), p.b(), 255]);
+                    }
+                }
+                let image = image::RgbaImage::from_raw(x1 - x0, y1 - y0, bytes)
+                    .ok_or("Invalid capture size")?;
+                let mut out = std::io::Cursor::new(Vec::new());
+                image::DynamicImage::ImageRgba8(image)
+                    .write_to(&mut out, image::ImageFormat::Png)
+                    .map_err(|e| e.to_string())?;
                 Ok(out.into_inner())
             })();
-            for tx in queue.pending.drain(..){let _=tx.send(result.clone());}
-            queue.waiting=false;
+            for tx in queue.pending.drain(..) {
+                let _ = tx.send(result.clone());
+            }
+            queue.waiting = false;
         }
     } else {
-        queue.waiting=true;
+        queue.waiting = true;
         ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
         ctx.request_repaint();
     }
 }
-pub fn install(lua:&Lua)->mlua::Result<()> {
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_app_data(Captures::default());
     // Content.fromObject accepts a Capture too (Studio gallery probe). Keep
     // editable-object conversion delegated to its existing implementation.
-    let content:mlua::Table=lua.globals().get("Content")?;
-    let from_object:mlua::Function=content.get("fromObject")?;
+    let content: mlua::Table = lua.globals().get("Content")?;
+    let from_object: mlua::Function = content.get("fromObject")?;
     // (the arguments go on as given: no argument at all is its own refusal,
     // REE datatype_edges_more "content-object-none error Invalid number of
     // arguments.")
-    content.set("fromObject",lua.create_function(move|lua,args:mlua::MultiValue|{
-        if let Some(r)=args.front().and_then(opt_inst){
-            if lua.app_data_ref::<Captures>().unwrap().objects.contains_key(&r){
-                return crate::runtime::editable::content_value(lua,&rbx_dom_weak::types::Content::from_referent(r));
-            }
-        }
-        from_object.call::<Value>(args)
-    })?)?;
-    lua.globals().set("__ac_capture_begin",lua.create_function(|lua,provider:Value| {
-        let r=opt_inst(&provider).ok_or_else(||rt_err("Instance expected"))?;
-        let token=NEXT.fetch_add(1,Ordering::Relaxed);
-        let(tx,rx)=mpsc::channel();
-        FRAMES.lock().unwrap_or_else(|e|e.into_inner()).pending.push(tx);
-        lua.app_data_mut::<Captures>().unwrap().pending.insert(token,(r,rx));
-        Ok(token)
-    })?)?;
-    lua.globals().set("__ac_capture_poll",lua.create_function(|lua,token:u64| {
-        let mut captures=lua.app_data_mut::<Captures>().unwrap();
-        let(provider,rx)=captures.pending.get(&token).ok_or_else(||rt_err("Unknown capture"))?;
-        let _provider=*provider;
-        let result=match rx.try_recv(){Err(TryRecvError::Empty)=>return Ok((false,Value::Nil,Value::Nil,None)),Err(_)=>Err("Capture renderer disconnected".into()),Ok(v)=>v};
-        captures.pending.remove(&token);drop(captures);
-        match result {
-            Ok(bytes)=>{
-                let id=format!("rbxtemp://rustudio/capture/{token}.png");
-                rustudio_core::assets::register_generated(&id,bytes);
-                let r=crate::runtime::ext::create_any(lua,"ScreenshotCapture")?;
-                let (place,universe)={let w=world(lua)?;let d=w.d();let root=d.dom.root_ref();let get=|key|match d.prop(root,key){Some(Variant::Int64(n))=>n,_=>0};(get("PlaceId"),get("GameId"))};
-                lua.app_data_mut::<Captures>().unwrap().objects.insert(r,Info{time:LDateTime::now().millis,id:id.clone()});
-                // The capture's own members, typed as api-dump.json declares
-                // them (CaptureType enum, SourcePlaceId / SourceUniverseId
-                // int64), set once here: the place it was taken in.
+    content.set(
+        "fromObject",
+        lua.create_function(move |lua, args: mlua::MultiValue| {
+            if let Some(r) = args.front().and_then(opt_inst) {
+                if lua
+                    .app_data_ref::<Captures>()
+                    .unwrap()
+                    .objects
+                    .contains_key(&r)
                 {
-                    let mut w=world(lua)?;
-                    if let Some(i)=w.dm().dom.get_by_ref_mut(r){
-                        i.properties.insert(ustr("CaptureType"),Variant::EnumItem(rbx_dom_weak::types::EnumItem{ty:"CaptureType".into(),value:1}));
-                        i.properties.insert(ustr("SourcePlaceId"),Variant::Int64(place));
-                        i.properties.insert(ustr("SourceUniverseId"),Variant::Int64(universe));
-                    }
+                    return crate::runtime::editable::content_value(
+                        lua,
+                        &rbx_dom_weak::types::Content::from_referent(r),
+                    );
                 }
-                Ok((true,Value::String(lua.create_string(id)?),inst_value(lua,r)?,None))
-            },
-            Err(e)=>Ok((true,Value::Nil,Value::Nil,Some(e))),
-        }
-    })?)?;
-    lua.globals().set("__ac_capture_known",lua.create_function(|lua,(value,allow_object):(Value,bool)|{
-        let captures=lua.app_data_ref::<Captures>().unwrap();
-        if allow_object {if let Some(r)=opt_inst(&value){return Ok(captures.objects.contains_key(&r))}}
-        let uri=match &value {
-            Value::String(s)=>Some(s.to_string_lossy()),
-            Value::UserData(u)=>u.borrow::<crate::runtime::editable::LContent>().ok().and_then(|c|c.0.as_uri().map(str::to_owned)),
-            _=>None,
-        };
-        Ok(uri.is_some_and(|id|captures.objects.values().any(|info|info.id==id)))
-    })?)?;
-    lua.globals().set("__ac_capture_prompt",lua.create_function(|lua,callbacks:mlua::Table|{
-        let mut captures=lua.app_data_mut::<Captures>().unwrap();
-        for callback in callbacks.sequence_values::<mlua::Function>(){captures.prompts.push(callback?);}
-        Ok(())
-    })?)?;
+            }
+            from_object.call::<Value>(args)
+        })?,
+    )?;
+    lua.globals().set(
+        "__ac_capture_begin",
+        lua.create_function(|lua, provider: Value| {
+            let r = opt_inst(&provider).ok_or_else(|| rt_err("Instance expected"))?;
+            let token = NEXT.fetch_add(1, Ordering::Relaxed);
+            let (tx, rx) = mpsc::channel();
+            FRAMES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .pending
+                .push(tx);
+            lua.app_data_mut::<Captures>()
+                .unwrap()
+                .pending
+                .insert(token, (r, rx));
+            Ok(token)
+        })?,
+    )?;
+    lua.globals().set(
+        "__ac_capture_poll",
+        lua.create_function(|lua, token: u64| {
+            let mut captures = lua.app_data_mut::<Captures>().unwrap();
+            let (provider, rx) = captures
+                .pending
+                .get(&token)
+                .ok_or_else(|| rt_err("Unknown capture"))?;
+            let _provider = *provider;
+            let result = match rx.try_recv() {
+                Err(TryRecvError::Empty) => return Ok((false, Value::Nil, Value::Nil, None)),
+                Err(_) => Err("Capture renderer disconnected".into()),
+                Ok(v) => v,
+            };
+            captures.pending.remove(&token);
+            drop(captures);
+            match result {
+                Ok(bytes) => {
+                    let id = format!("rbxtemp://rustudio/capture/{token}.png");
+                    rustudio_core::assets::register_generated(&id, bytes);
+                    let r = crate::runtime::ext::create_any(lua, "ScreenshotCapture")?;
+                    let (place, universe) = {
+                        let w = world(lua)?;
+                        let d = w.d();
+                        let root = d.dom.root_ref();
+                        let get = |key| match d.prop(root, key) {
+                            Some(Variant::Int64(n)) => n,
+                            _ => 0,
+                        };
+                        (get("PlaceId"), get("GameId"))
+                    };
+                    lua.app_data_mut::<Captures>().unwrap().objects.insert(
+                        r,
+                        Info {
+                            time: LDateTime::now().millis,
+                            id: id.clone(),
+                        },
+                    );
+                    // The capture's own members, typed as api-dump.json declares
+                    // them (CaptureType enum, SourcePlaceId / SourceUniverseId
+                    // int64), set once here: the place it was taken in.
+                    {
+                        let mut w = world(lua)?;
+                        if let Some(i) = w.dm().dom.get_by_ref_mut(r) {
+                            i.properties.insert(
+                                ustr("CaptureType"),
+                                Variant::EnumItem(rbx_dom_weak::types::EnumItem {
+                                    ty: "CaptureType".into(),
+                                    value: 1,
+                                }),
+                            );
+                            i.properties
+                                .insert(ustr("SourcePlaceId"), Variant::Int64(place));
+                            i.properties
+                                .insert(ustr("SourceUniverseId"), Variant::Int64(universe));
+                        }
+                    }
+                    Ok((
+                        true,
+                        Value::String(lua.create_string(id)?),
+                        inst_value(lua, r)?,
+                        None,
+                    ))
+                }
+                Err(e) => Ok((true, Value::Nil, Value::Nil, Some(e))),
+            }
+        })?,
+    )?;
+    lua.globals().set(
+        "__ac_capture_known",
+        lua.create_function(|lua, (value, allow_object): (Value, bool)| {
+            let captures = lua.app_data_ref::<Captures>().unwrap();
+            if allow_object {
+                if let Some(r) = opt_inst(&value) {
+                    return Ok(captures.objects.contains_key(&r));
+                }
+            }
+            let uri = match &value {
+                Value::String(s) => Some(s.to_string_lossy()),
+                Value::UserData(u) => u
+                    .borrow::<crate::runtime::editable::LContent>()
+                    .ok()
+                    .and_then(|c| c.0.as_uri().map(str::to_owned)),
+                _ => None,
+            };
+            Ok(uri.is_some_and(|id| captures.objects.values().any(|info| info.id == id)))
+        })?,
+    )?;
+    lua.globals().set(
+        "__ac_capture_prompt",
+        lua.create_function(|lua, callbacks: mlua::Table| {
+            let mut captures = lua.app_data_mut::<Captures>().unwrap();
+            for callback in callbacks.sequence_values::<mlua::Function>() {
+                captures.prompts.push(callback?);
+            }
+            Ok(())
+        })?,
+    )?;
     lua.load(r#"
 local M=__rs_lua_methods
 local function capture(self,callback,object)
@@ -182,15 +299,21 @@ M.TakeScreenshotCaptureAsync=function(self,callback,params)
 end
 "#).set_name("=rustudio.assets_cloud.capture").exec()
 }
-pub fn prop_get(lua:&Lua,r:Ref,class:&str,key:&str)->mlua::Result<Option<Value>> {
-    if !rustudio_core::doc::is_a(class,"Capture"){return Ok(None)}
-    let captures=lua.app_data_ref::<Captures>().unwrap();
-    let Some(info)=captures.objects.get(&r) else{return Ok(None)};
+pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Option<Value>> {
+    if !rustudio_core::doc::is_a(class, "Capture") {
+        return Ok(None);
+    }
+    let captures = lua.app_data_ref::<Captures>().unwrap();
+    let Some(info) = captures.objects.get(&r) else {
+        return Ok(None);
+    };
     // CaptureType / SourcePlaceId / SourceUniverseId are stored on the
     // instance (__ac_capture_poll).
     Ok(match key {
-        "CaptureTime"=>Some(Value::UserData(lua.create_userdata(LDateTime{millis:info.time})?)),
-        _=>None,
+        "CaptureTime" => Some(Value::UserData(
+            lua.create_userdata(LDateTime { millis: info.time })?,
+        )),
+        _ => None,
     })
 }
 
@@ -237,7 +360,12 @@ end)
         rt.bind_globals().unwrap();
         rt.run_script(script);
         rt.step(1. / 60.);
-        let pending: Vec<_> = FRAMES.lock().unwrap_or_else(|e| e.into_inner()).pending.drain(..).collect();
+        let pending: Vec<_> = FRAMES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pending
+            .drain(..)
+            .collect();
         assert!(!pending.is_empty(), "the capture asked for no frame");
         for tx in pending {
             let _ = tx.send(Ok(vec![0x89, b'P', b'N', b'G']));
@@ -247,12 +375,28 @@ end)
         }
         let out = rt.world_mut().unwrap().output.clone();
         let shared = rt.lua.globals().get::<mlua::Table>("shared").unwrap();
-        assert!(shared.get::<bool>("__capture_done").unwrap_or(false), "{out:?}");
+        assert!(
+            shared.get::<bool>("__capture_done").unwrap_or(false),
+            "{out:?}"
+        );
         let c = shared.get::<crate::runtime::LInst>("__capture").unwrap().0;
         let w = rt.world_mut().unwrap();
         let d = w.d();
-        let stored = |k: &str| d.dom.get_by_ref(c).unwrap().properties.get(&ustr(k)).cloned();
-        assert_eq!(stored("CaptureType"), Some(Variant::EnumItem(EnumItem { ty: "CaptureType".into(), value: 1 })));
+        let stored = |k: &str| {
+            d.dom
+                .get_by_ref(c)
+                .unwrap()
+                .properties
+                .get(&ustr(k))
+                .cloned()
+        };
+        assert_eq!(
+            stored("CaptureType"),
+            Some(Variant::EnumItem(EnumItem {
+                ty: "CaptureType".into(),
+                value: 1
+            }))
+        );
         assert_eq!(stored("SourcePlaceId"), Some(Variant::Int64(1234)));
         assert_eq!(stored("SourceUniverseId"), Some(Variant::Int64(5678)));
     }

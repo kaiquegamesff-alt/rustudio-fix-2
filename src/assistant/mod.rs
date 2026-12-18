@@ -19,13 +19,13 @@ use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(not(target_arch = "wasm32"))]
+use rustudio_account::assistant::RealtimeConnection;
 use rustudio_account::assistant::{
     self as api, ApiMessage, AssistantMode, ContentBlock, ConversationPayload,
     CreateConversationRequest, LlmConfig, QuotaSummary, SequenceBuffer, StreamEvent,
     SystemPromptRequest,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use rustudio_account::assistant::RealtimeConnection;
 use rustudio_core::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as J};
@@ -702,8 +702,7 @@ impl Assistant {
             return;
         }
         let fp = self.byok.credential_fingerprint(provider);
-        if !force
-            && self.models_fingerprint.get(&provider).map(String::as_str) == Some(fp.as_str())
+        if !force && self.models_fingerprint.get(&provider).map(String::as_str) == Some(fp.as_str())
         {
             return;
         }
@@ -827,7 +826,10 @@ impl Assistant {
         if let Some(thread) = self.active_thread_mut() {
             for msg in &mut thread.messages {
                 for tc in &mut msg.tool_calls {
-                    if matches!(tc.status, ToolCallStatus::AwaitingApproval | ToolCallStatus::Running) {
+                    if matches!(
+                        tc.status,
+                        ToolCallStatus::AwaitingApproval | ToolCallStatus::Running
+                    ) {
                         tc.status = ToolCallStatus::Denied;
                         tc.output_preview = "Cancelled by user.".into();
                         tc.is_error = true;
@@ -859,7 +861,9 @@ impl Assistant {
             }
         };
         let Some(raw) = raw_opt else { return };
-        let Ok(mut store) = serde_json::from_str::<SavedStore>(&raw) else { return };
+        let Ok(mut store) = serde_json::from_str::<SavedStore>(&raw) else {
+            return;
+        };
         if store.threads.is_empty() {
             return;
         }
@@ -867,7 +871,10 @@ impl Assistant {
         for t in &mut store.threads {
             for m in &mut t.messages {
                 for tc in &mut m.tool_calls {
-                    if matches!(tc.status, ToolCallStatus::AwaitingApproval | ToolCallStatus::Running) {
+                    if matches!(
+                        tc.status,
+                        ToolCallStatus::AwaitingApproval | ToolCallStatus::Running
+                    ) {
                         tc.status = ToolCallStatus::Denied;
                         if tc.output_preview.is_empty() {
                             tc.output_preview = "Interrupted before completion.".into();
@@ -934,7 +941,9 @@ impl Assistant {
 impl Editor {
     /// Opens the AI Assistant panel and optionally pre-fills & sends a prompt.
     pub fn open_assistant_with_prompt(&mut self, prompt: Option<String>) {
-        self.ui.panel_requests.push((crate::app::Tab::Assistant, Some(true)));
+        self.ui
+            .panel_requests
+            .push((crate::app::Tab::Assistant, Some(true)));
         if let Some(p) = prompt {
             if !p.trim().is_empty() {
                 self.assistant_send_user_message(p);
@@ -1003,15 +1012,25 @@ impl Editor {
                 } else {
                     0
                 };
-                let used = last_in.saturating_add(last_out).saturating_add(delta_msgs).saturating_add(draft_est);
+                let used = last_in
+                    .saturating_add(last_out)
+                    .saturating_add(delta_msgs)
+                    .saturating_add(draft_est);
                 let sys = base_overhead.min(used);
                 (used, true, sys, used.saturating_sub(sys))
             } else {
-                let conv = thread.estimate_conversation_tokens(0).saturating_add(draft_est);
+                let conv = thread
+                    .estimate_conversation_tokens(0)
+                    .saturating_add(draft_est);
                 if thread.messages.is_empty() && draft_est == 0 {
                     (0, false, 0, 0)
                 } else {
-                    (base_overhead.saturating_add(conv), false, base_overhead, conv)
+                    (
+                        base_overhead.saturating_add(conv),
+                        false,
+                        base_overhead,
+                        conv,
+                    )
                 }
             };
 
@@ -1041,7 +1060,10 @@ impl Editor {
         let signed_in_id = self.game.account.active_id();
 
         // Sync Roblox worker lifecycle with signed-in account.
-        match (signed_in_id, self.assistant.worker.as_ref().map(|w| w.account_id)) {
+        match (
+            signed_in_id,
+            self.assistant.worker.as_ref().map(|w| w.account_id),
+        ) {
             (None, Some(_)) => {
                 if let Some(w) = self.assistant.worker.take() {
                     let _ = w.tx.send(WorkerCmd::Shutdown);
@@ -1119,8 +1141,7 @@ impl Editor {
             .is_some_and(|s| s.last_event.elapsed() > Duration::from_secs(120))
         {
             self.assistant.cancel_active();
-            self.assistant.last_error =
-                Some("Timed out waiting for Assistant response.".into());
+            self.assistant.last_error = Some("Timed out waiting for Assistant response.".into());
         }
 
         // Fire any scheduled transient-error retry once its backoff elapses.
@@ -1200,13 +1221,19 @@ impl Editor {
             .add_filter(
                 "Photos & Files",
                 &[
-                    "png", "jpg", "jpeg", "webp", "gif", "bmp", "luau", "lua", "txt", "md",
-                    "json", "toml", "xml", "csv", "yaml", "yml", "log",
+                    "png", "jpg", "jpeg", "webp", "gif", "bmp", "luau", "lua", "txt", "md", "json",
+                    "toml", "xml", "csv", "yaml", "yml", "log",
                 ],
             )
             .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "bmp"])
-            .add_filter("Text & Scripts", &["luau", "lua", "txt", "md", "json", "toml", "xml", "csv", "log"]);
-        self.dialogs.start_multi(crate::file_dialog::Purpose::AssistantAttach, d);
+            .add_filter(
+                "Text & Scripts",
+                &[
+                    "luau", "lua", "txt", "md", "json", "toml", "xml", "csv", "log",
+                ],
+            );
+        self.dialogs
+            .start_multi(crate::file_dialog::Purpose::AssistantAttach, d);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1294,7 +1321,10 @@ impl Editor {
         let mut context_note = tools::build_studio_context_reminder(self);
         for att in &attachments {
             if let Some(txt) = &att.text_content {
-                context_note.push_str(&format!("\n\n[Attached file: {}]\n```\n{}\n```", att.name, txt));
+                context_note.push_str(&format!(
+                    "\n\n[Attached file: {}]\n```\n{}\n```",
+                    att.name, txt
+                ));
             } else if att.is_image {
                 context_note.push_str(&format!("\n\n[User attached photo: {}]", att.name));
             }
@@ -1547,7 +1577,11 @@ impl Editor {
             return;
         };
         let thread_id = thread.id.clone();
-        let use_agentic_mode = if first_message { false } else { thread.agentic_mode };
+        let use_agentic_mode = if first_message {
+            false
+        } else {
+            thread.agentic_mode
+        };
         let api_messages = thread.to_api_messages(false);
 
         // Append empty assistant placeholder message to stream into.
@@ -1607,13 +1641,23 @@ impl Editor {
             WorkerEvt::Quota(q) => {
                 self.assistant.quota = Some(q);
             }
-            WorkerEvt::TurnSendError { request_id, message } => {
+            WorkerEvt::TurnSendError {
+                request_id,
+                message,
+            } => {
                 let stream_loc = self
                     .assistant
                     .stream
                     .as_ref()
                     .filter(|s| s.request_id == request_id)
-                    .map(|s| (s.thread_id.clone(), s.msg_index, s.first_message, s.retry_attempt));
+                    .map(|s| {
+                        (
+                            s.thread_id.clone(),
+                            s.msg_index,
+                            s.first_message,
+                            s.retry_attempt,
+                        )
+                    });
                 if let Some((thread_id, msg_index, first_message, retry_attempt)) = stream_loc {
                     self.assistant.stream = None;
                     log::warn!(
@@ -1622,7 +1666,12 @@ impl Editor {
                         retry_attempt + 1,
                         MAX_TRANSIENT_RETRIES + 1,
                     );
-                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                    if let Some(t) = self
+                        .assistant
+                        .threads
+                        .iter_mut()
+                        .find(|t| t.id == thread_id)
+                    {
                         cleanup_failed_assistant_turn(t, msg_index);
                     }
                     let can_auto_retry = is_retryable_turn_send_error(&message)
@@ -1646,7 +1695,10 @@ impl Editor {
             WorkerEvt::Stream { request_id, event } => {
                 self.assistant_apply_stream_event(&request_id, event);
             }
-            WorkerEvt::AssetSearchDone { tool_call_id, result } => {
+            WorkerEvt::AssetSearchDone {
+                tool_call_id,
+                result,
+            } => {
                 if self
                     .assistant
                     .active_tool
@@ -1777,7 +1829,12 @@ impl Editor {
 
         match event {
             StreamEvent::MessageStart { metadata } => {
-                if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                if let Some(t) = self
+                    .assistant
+                    .threads
+                    .iter_mut()
+                    .find(|t| t.id == thread_id)
+                {
                     if let Some(am) = metadata.agentic_mode {
                         t.agentic_mode = am;
                     }
@@ -1797,7 +1854,12 @@ impl Editor {
             } => {
                 stream.cur_block_kind.insert(content_id, block_type.clone());
                 if block_type == "thinking" {
-                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                    if let Some(t) = self
+                        .assistant
+                        .threads
+                        .iter_mut()
+                        .find(|t| t.id == thread_id)
+                    {
                         if let Some(m) = t.messages.get_mut(msg_index) {
                             let idx = m.thinking_blocks.len();
                             m.thinking_blocks.push(ThinkingBlock {
@@ -1821,7 +1883,12 @@ impl Editor {
                     } else {
                         ToolCallStatus::Running
                     };
-                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                    if let Some(t) = self
+                        .assistant
+                        .threads
+                        .iter_mut()
+                        .find(|t| t.id == thread_id)
+                    {
                         if let Some(m) = t.messages.get_mut(msg_index) {
                             let idx = m.tool_calls.len();
                             m.tool_calls.push(ToolCallRecord {
@@ -1842,7 +1909,12 @@ impl Editor {
                 }
             }
             StreamEvent::TextDelta { text, .. } => {
-                if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                if let Some(t) = self
+                    .assistant
+                    .threads
+                    .iter_mut()
+                    .find(|t| t.id == thread_id)
+                {
                     if let Some(m) = t.messages.get_mut(msg_index) {
                         m.text.push_str(&text);
                     }
@@ -1853,19 +1925,28 @@ impl Editor {
                 thinking,
                 signature,
             } => {
-                if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                if let Some(t) = self
+                    .assistant
+                    .threads
+                    .iter_mut()
+                    .find(|t| t.id == thread_id)
+                {
                     if let Some(m) = t.messages.get_mut(msg_index) {
-                        let tb_idx = *stream.cur_thinking_idx.entry(content_id).or_insert_with(|| {
-                            let idx = m.thinking_blocks.len();
-                            if idx > 0 && !m.thinking.is_empty() {
-                                m.thinking.push_str("\n\n");
-                            }
-                            m.thinking_blocks.push(ThinkingBlock {
-                                thinking: String::new(),
-                                signature: None,
-                            });
-                            idx
-                        });
+                        let tb_idx =
+                            *stream
+                                .cur_thinking_idx
+                                .entry(content_id)
+                                .or_insert_with(|| {
+                                    let idx = m.thinking_blocks.len();
+                                    if idx > 0 && !m.thinking.is_empty() {
+                                        m.thinking.push_str("\n\n");
+                                    }
+                                    m.thinking_blocks.push(ThinkingBlock {
+                                        thinking: String::new(),
+                                        signature: None,
+                                    });
+                                    idx
+                                });
                         if let Some(tb) = m.thinking_blocks.get_mut(tb_idx) {
                             tb.thinking.push_str(&thinking);
                             if let Some(sig) = signature.as_deref() {
@@ -1905,7 +1986,12 @@ impl Editor {
                             _ => json!({ "_raw": raw_json }),
                         }
                     };
-                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                    if let Some(t) = self
+                        .assistant
+                        .threads
+                        .iter_mut()
+                        .find(|t| t.id == thread_id)
+                    {
                         if let Some(m) = t.messages.get_mut(msg_index) {
                             if let Some(tc) = m.tool_calls.get_mut(tc_idx) {
                                 tc.input = parsed;
@@ -1933,7 +2019,12 @@ impl Editor {
                 if cache_read_tokens.is_some() {
                     stream.turn_cache_read_tokens = cache_read_tokens;
                 }
-                if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                if let Some(t) = self
+                    .assistant
+                    .threads
+                    .iter_mut()
+                    .find(|t| t.id == thread_id)
+                {
                     if let Some(v) = input_tokens {
                         t.usage.last_input_tokens = Some(v);
                         t.usage.last_usage_msg_count = t.messages.len();
@@ -1963,9 +2054,15 @@ impl Editor {
             let retry_attempt = finished.as_ref().map_or(0, |s| s.retry_attempt);
             let first_message = finished.as_ref().is_some_and(|s| s.first_message);
             if let Some(st) = &finished {
-                let turn_sum = st.turn_input_tokens.unwrap_or(0) + st.turn_output_tokens.unwrap_or(0);
+                let turn_sum =
+                    st.turn_input_tokens.unwrap_or(0) + st.turn_output_tokens.unwrap_or(0);
                 if turn_sum > 0 {
-                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                    if let Some(t) = self
+                        .assistant
+                        .threads
+                        .iter_mut()
+                        .find(|t| t.id == thread_id)
+                    {
                         t.usage.total_tokens = t.usage.total_tokens.saturating_add(turn_sum);
                         if let Some(v) = st.turn_input_tokens {
                             t.usage.last_input_tokens = Some(v);
@@ -1997,7 +2094,9 @@ impl Editor {
                         let executed = m.tool_calls.iter().any(|tc| {
                             matches!(
                                 tc.status,
-                                ToolCallStatus::Done | ToolCallStatus::Error | ToolCallStatus::Denied
+                                ToolCallStatus::Done
+                                    | ToolCallStatus::Error
+                                    | ToolCallStatus::Denied
                             )
                         });
                         (m.text.len(), executed)
@@ -2011,8 +2110,14 @@ impl Editor {
                     && self.assistant.active_thread_id == thread_id;
 
                 if can_auto_retry {
-                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
-                        if msg_index < t.messages.len() && t.messages[msg_index].role == "assistant" {
+                    if let Some(t) = self
+                        .assistant
+                        .threads
+                        .iter_mut()
+                        .find(|t| t.id == thread_id)
+                    {
+                        if msg_index < t.messages.len() && t.messages[msg_index].role == "assistant"
+                        {
                             t.messages.remove(msg_index);
                         }
                     }
@@ -2039,7 +2144,12 @@ impl Editor {
                         format!("Roblox Assistant error ({code}): {message}")
                     };
                     self.assistant.last_error = Some(msg);
-                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                    if let Some(t) = self
+                        .assistant
+                        .threads
+                        .iter_mut()
+                        .find(|t| t.id == thread_id)
+                    {
                         cleanup_failed_assistant_turn(t, msg_index);
                     }
                 }
@@ -2147,7 +2257,15 @@ impl Editor {
                             ToolCallStatus::AwaitingApproval | ToolCallStatus::Running
                         )
                     })
-                    .map(|(i, tc)| (i, tc.id.clone(), tc.name.clone(), tc.input.clone(), tc.status.clone()))
+                    .map(|(i, tc)| {
+                        (
+                            i,
+                            tc.id.clone(),
+                            tc.name.clone(),
+                            tc.input.clone(),
+                            tc.status.clone(),
+                        )
+                    })
             });
 
         match next {
@@ -2155,7 +2273,14 @@ impl Editor {
                 // Wait for the user to click Allow or Deny in the UI.
             }
             Some((tool_idx, tool_id, tool_name, tool_input, ToolCallStatus::Running)) => {
-                self.assistant_run_one_tool(&thread_id, msg_index, tool_idx, &tool_id, &tool_name, &tool_input);
+                self.assistant_run_one_tool(
+                    &thread_id,
+                    msg_index,
+                    tool_idx,
+                    &tool_id,
+                    &tool_name,
+                    &tool_input,
+                );
             }
             None => {
                 // Every tool call in this turn has completed! Send results back to the LLM.
@@ -2191,7 +2316,9 @@ impl Editor {
                     };
                     self.assistant_handle_screenshot_result(active, content);
                 } else {
-                    self.assistant_complete_tool(thread_id, msg_index, tool_index, content, is_error);
+                    self.assistant_complete_tool(
+                        thread_id, msg_index, tool_index, content, is_error,
+                    );
                 }
             }
             tools::ToolExec::McpOp {
@@ -2350,7 +2477,12 @@ impl Editor {
         // Gather any explicit `question` arg on the screen_capture tool call + the latest user prompt
         // so the vision subagent directly answers what the user/assistant is checking.
         let mut focus_parts: Vec<String> = Vec::new();
-        if let Some(t) = self.assistant.threads.iter().find(|t| t.id == active.thread_id) {
+        if let Some(t) = self
+            .assistant
+            .threads
+            .iter()
+            .find(|t| t.id == active.thread_id)
+        {
             if let Some(q) = t
                 .messages
                 .get(active.msg_index)
@@ -2414,7 +2546,12 @@ impl Editor {
         is_error: bool,
     ) {
         let preview = summarize_tool_content(&content);
-        if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+        if let Some(t) = self
+            .assistant
+            .threads
+            .iter_mut()
+            .find(|t| t.id == thread_id)
+        {
             if let Some(m) = t.messages.get_mut(msg_index) {
                 if let Some(tc) = m.tool_calls.get_mut(tool_index) {
                     tc.status = if is_error {
@@ -2432,12 +2569,23 @@ impl Editor {
     }
 
     /// User clicked Allow / Deny / Always Allow on a pending tool call card.
-    pub fn assistant_decide_tool(&mut self, msg_index: usize, tool_index: usize, allow: bool, always: bool) {
+    pub fn assistant_decide_tool(
+        &mut self,
+        msg_index: usize,
+        tool_index: usize,
+        allow: bool,
+        always: bool,
+    ) {
         if always {
             self.assistant.auto_approve = true;
         }
         let thread_id = self.assistant.active_thread_id.clone();
-        if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+        if let Some(t) = self
+            .assistant
+            .threads
+            .iter_mut()
+            .find(|t| t.id == thread_id)
+        {
             if let Some(m) = t.messages.get_mut(msg_index) {
                 if let Some(tc) = m.tool_calls.get_mut(tool_index) {
                     if allow {
@@ -2556,7 +2704,8 @@ fn run_worker(
                 }
                 Err(mpsc::TryRecvError::Empty) => break,
                 Ok(WorkerCmd::FetchQuota) => {
-                    if let Ok(q) = api::fetch_quota_summary(&session, api::ASSISTANT_QUOTA_PRODUCT) {
+                    if let Ok(q) = api::fetch_quota_summary(&session, api::ASSISTANT_QUOTA_PRODUCT)
+                    {
                         notify(WorkerEvt::Quota(q));
                     }
                 }
@@ -2700,7 +2849,9 @@ fn run_worker(
                                 notify(WorkerEvt::VisionAnalysisDone {
                                     tool_call_id,
                                     dimensions,
-                                    result: Err(format!("Could not connect to Roblox Realtime: {e}")),
+                                    result: Err(format!(
+                                        "Could not connect to Roblox Realtime: {e}"
+                                    )),
                                 });
                                 continue;
                             }
@@ -2721,7 +2872,8 @@ fn run_worker(
                         user_prompt.push_str(user_question.trim());
                     }
 
-                    let build_req = |model: &str| CreateConversationRequest {
+                    let build_req = |model: &str| {
+                        CreateConversationRequest {
                         thread_id: format!("rs-vis-thread-{ts}"),
                         message_id: format!("rs-vis-msg-{ts}"),
                         request_id: req_id.clone(),
@@ -2753,6 +2905,7 @@ fn run_worker(
                         new_quota_checking: Some(true),
                         place_id: None,
                         universe_id: None,
+                    }
                     };
 
                     let send_res = api::send_subagent_conversation(
@@ -2825,7 +2978,8 @@ fn run_worker(
                                     StreamEvent::MessageStop => {
                                         let trimmed = vs.text.trim().to_string();
                                         vision_done = Some(if trimmed.is_empty() {
-                                            Err("Vision subagent returned an empty description.".into())
+                                            Err("Vision subagent returned an empty description."
+                                                .into())
                                         } else {
                                             Ok(trimmed)
                                         });
@@ -2891,7 +3045,8 @@ fn run_worker(
                         ));
                     }
                     StreamEvent::Error { code, message } => {
-                        finished_vision_ids.push((req_id.clone(), Err(format!("{code}: {message}"))));
+                        finished_vision_ids
+                            .push((req_id.clone(), Err(format!("{code}: {message}"))));
                     }
                     _ => {}
                 }
@@ -2966,8 +3121,8 @@ async fn run_web_worker(
         let ws_scheme = if proto == "http:" { "ws" } else { "wss" };
         let url = format!("{ws_scheme}://{host}/__rbx_ws/realtime-signalr.roblox.com{path}");
 
-        let ws = web_sys::WebSocket::new(&url)
-            .map_err(|e| format!("WebSocket open failed: {e:?}"))?;
+        let ws =
+            web_sys::WebSocket::new(&url).map_err(|e| format!("WebSocket open failed: {e:?}"))?;
         let queue: Rc<RefCell<VecDeque<WsMsg>>> = Rc::new(RefCell::new(VecDeque::new()));
 
         let ws_open = ws.clone();
@@ -3182,7 +3337,8 @@ async fn run_web_worker(
                     limit,
                 }) => {
                     let result =
-                        tools::run_bg_asset_search_async(&session, &query, &asset_type, limit).await;
+                        tools::run_bg_asset_search_async(&session, &query, &asset_type, limit)
+                            .await;
                     notify(WorkerEvt::AssetSearchDone {
                         tool_call_id,
                         result,
@@ -3244,7 +3400,8 @@ async fn run_web_worker(
                         user_prompt.push_str("\n\n");
                         user_prompt.push_str(user_question.trim());
                     }
-                    let build_req = |model: &str| CreateConversationRequest {
+                    let build_req = |model: &str| {
+                        CreateConversationRequest {
                         thread_id: format!("rs-vis-thread-{ts}"),
                         message_id: format!("rs-vis-msg-{ts}"),
                         request_id: req_id.clone(),
@@ -3276,6 +3433,7 @@ async fn run_web_worker(
                         new_quota_checking: Some(true),
                         place_id: None,
                         universe_id: None,
+                    }
                     };
 
                     let send_res = match api::send_subagent_conversation_async(
@@ -3433,7 +3591,8 @@ async fn run_web_worker(
                         ));
                     }
                     StreamEvent::Error { code, message } => {
-                        finished_vision_ids.push((req_id.clone(), Err(format!("{code}: {message}"))));
+                        finished_vision_ids
+                            .push((req_id.clone(), Err(format!("{code}: {message}"))));
                     }
                     _ => {}
                 }
@@ -3482,7 +3641,10 @@ fn build_composer_attachment(name: &str, bytes: &[u8]) -> Result<ComposerAttachm
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default();
-    let is_image_ext = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp");
+    let is_image_ext = matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp"
+    );
     if is_image_ext || image::guess_format(bytes).is_ok() {
         if bytes.len() > MAX_ASSISTANT_IMAGE_FILE_BYTES {
             return Err(format!("Photo {name} is larger than 16 MB."));
@@ -3531,8 +3693,16 @@ fn base64_encode(bytes: &[u8]) -> String {
             | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18 & 63) as usize] as char);
         out.push(T[(n >> 12 & 63) as usize] as char);
-        out.push(if c.len() > 1 { T[(n >> 6 & 63) as usize] as char } else { '=' });
-        out.push(if c.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6 & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -3611,8 +3781,14 @@ fn make_thread_title(prompt: &str) -> String {
 fn sanitize_tool_result_block(b: &J, keep_img: bool) -> Option<J> {
     match b.get("type").and_then(|v| v.as_str()) {
         Some("image") if keep_img => {
-            let data = b.get("data").and_then(|v| v.as_str()).filter(|s| !s.is_empty())?;
-            let mime = b.get("mimeType").and_then(|v| v.as_str()).unwrap_or("image/png");
+            let data = b
+                .get("data")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())?;
+            let mime = b
+                .get("mimeType")
+                .and_then(|v| v.as_str())
+                .unwrap_or("image/png");
             Some(json!({ "type": "image", "mimeType": mime, "data": data }))
         }
         Some("text") => {
@@ -3698,7 +3874,8 @@ fn is_retryable_turn_send_error(message: &str) -> bool {
 
     msg_lc.contains("rejected by edge proxy")
         || (msg_lc.contains("http 400")
-            && (msg_lc.contains("<html") || msg_lc.contains("your browser sent an invalid request")))
+            && (msg_lc.contains("<html")
+                || msg_lc.contains("your browser sent an invalid request")))
         || msg_lc.contains("http 500")
         || msg_lc.contains("http 502")
         || msg_lc.contains("http 503")
@@ -3852,7 +4029,10 @@ mod tests {
             ContentBlock::ToolResult { content, .. } => {
                 assert_eq!(content.len(), 1);
                 assert_eq!(content[0]["type"], "text");
-                assert_eq!(content[0]["text"], "Viewport screenshot: bright red baseplate");
+                assert_eq!(
+                    content[0]["text"],
+                    "Viewport screenshot: bright red baseplate"
+                );
             }
             other => panic!("expected ToolResult, got {other:?}"),
         }
@@ -4052,11 +4232,17 @@ mod tests {
 
         let api = t.to_api_messages(false);
         assert_eq!(api.len(), 4); // user, assistant(a1), user(tool_result), assistant(a2+a3 merged)
-        // a1 must contain 2 distinct signed Thinking blocks + Text + ToolUse with coerced object input
+                                  // a1 must contain 2 distinct signed Thinking blocks + Text + ToolUse with coerced object input
         assert_eq!(api[1].content.len(), 4);
-        assert!(matches!(&api[1].content[0], ContentBlock::Thinking { thinking, signature } if thinking == "thought one" && signature == "sig-1"));
-        assert!(matches!(&api[1].content[1], ContentBlock::Thinking { thinking, signature } if thinking == "thought two" && signature == "sig-2"));
-        assert!(matches!(&api[1].content[3], ContentBlock::ToolUse { input, .. } if input.is_object()));
+        assert!(
+            matches!(&api[1].content[0], ContentBlock::Thinking { thinking, signature } if thinking == "thought one" && signature == "sig-1")
+        );
+        assert!(
+            matches!(&api[1].content[1], ContentBlock::Thinking { thinking, signature } if thinking == "thought two" && signature == "sig-2")
+        );
+        assert!(
+            matches!(&api[1].content[3], ContentBlock::ToolUse { input, .. } if input.is_object())
+        );
         // ToolResult must drop empty text block and truncate the oversized one.
         match &api[2].content[0] {
             ContentBlock::ToolResult { content, .. } => {
@@ -4077,8 +4263,14 @@ mod tests {
         assert!(is_retryable_stream_error("api_status_error", "HTTP 529"));
         assert!(is_retryable_stream_error("overloaded_error", "Overloaded"));
         assert!(!is_retryable_stream_error("api_status_error", "HTTP 400"));
-        assert!(!is_retryable_stream_error("api_status_error", "Quota exceeded"));
-        assert!(!is_retryable_stream_error("invalid_request_error", "bad input"));
+        assert!(!is_retryable_stream_error(
+            "api_status_error",
+            "Quota exceeded"
+        ));
+        assert!(!is_retryable_stream_error(
+            "invalid_request_error",
+            "bad input"
+        ));
     }
 
     #[test]
@@ -4092,14 +4284,18 @@ mod tests {
         assert!(is_retryable_turn_send_error(
             "Roblox Assistant request failed (HTTP 502): 502 Bad Gateway"
         ));
-        assert!(is_retryable_turn_send_error("io error: connection reset by peer"));
+        assert!(is_retryable_turn_send_error(
+            "io error: connection reset by peer"
+        ));
         assert!(!is_retryable_turn_send_error(
             r#"Roblox Assistant request failed (HTTP 400): {"error":"invalid_request"}"#
         ));
         assert!(!is_retryable_turn_send_error(
             "Assistant authentication failed (HTTP 401): please sign in again."
         ));
-        assert!(!is_retryable_turn_send_error("Roblox Assistant quota exceeded."));
+        assert!(!is_retryable_turn_send_error(
+            "Roblox Assistant quota exceeded."
+        ));
         assert!(!is_retryable_turn_send_error(
             r#"Roblox Assistant request failed (HTTP 422): {"detail":[]}"#
         ));
@@ -4133,8 +4329,11 @@ mod tests {
         // Minimal 2x2 PNG photo attachment
         let mut png_bytes = Vec::new();
         let img = image::RgbImage::from_pixel(2, 2, image::Rgb([255, 0, 0]));
-        img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
-            .unwrap();
+        img.write_to(
+            &mut std::io::Cursor::new(&mut png_bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
         let photo = build_composer_attachment("ref.png", &png_bytes).expect("photo");
         assert!(photo.is_image);
         assert_eq!(photo.mime_type, "image/jpeg");
@@ -4157,7 +4356,13 @@ mod tests {
         });
         let api = t.to_api_messages(false);
         assert_eq!(api.len(), 1);
-        assert!(api[0].content.iter().any(|b| matches!(b, ContentBlock::Image { .. })));
-        assert!(api[0].content.iter().any(|b| matches!(b, ContentBlock::Text { text } if text == "Look at this")));
+        assert!(api[0]
+            .content
+            .iter()
+            .any(|b| matches!(b, ContentBlock::Image { .. })));
+        assert!(api[0]
+            .content
+            .iter()
+            .any(|b| matches!(b, ContentBlock::Text { text } if text == "Look at this")));
     }
 }

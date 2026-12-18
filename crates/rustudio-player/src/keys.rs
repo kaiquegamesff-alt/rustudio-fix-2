@@ -56,7 +56,10 @@ impl PhysicalKeys {
     /// (Tab, what the game reads) under a logical key nothing binds.
     pub fn keep_tab_for_game(raw: &mut egui::RawInput) {
         for e in &mut raw.events {
-            if let egui::Event::Key { key, physical_key, .. } = e {
+            if let egui::Event::Key {
+                key, physical_key, ..
+            } = e
+            {
                 if *key == egui::Key::Tab {
                     *physical_key = Some(physical_key.unwrap_or(egui::Key::Tab));
                     *key = egui::Key::F35;
@@ -130,7 +133,13 @@ mod tests {
         let mut keys = PhysicalKeys::default();
         keys.ingest(&raw);
         assert!(keys.down(egui::Key::Tab));
-        assert!(matches!(raw.events[0], egui::Event::Key { key: egui::Key::F35, .. }));
+        assert!(matches!(
+            raw.events[0],
+            egui::Event::Key {
+                key: egui::Key::F35,
+                ..
+            }
+        ));
     }
 
     #[test]

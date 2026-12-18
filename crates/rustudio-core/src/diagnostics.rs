@@ -107,7 +107,12 @@ fn create_session() -> io::Result<Session> {
                 };
                 if let Some(cmd) = msg {
                     match cmd {
-                        LogCmd::Record { level, target, text, flush } => {
+                        LogCmd::Record {
+                            level,
+                            target,
+                            text,
+                            flush,
+                        } => {
                             if let Ok(mut w) = bg_writer.lock() {
                                 write_record(&mut w, level, &target, &text);
                                 if flush {
@@ -252,7 +257,9 @@ fn sanitize_log_text(text: &str) -> std::borrow::Cow<'_, str> {
     while let Some(scheme_sep) = rest.find("://") {
         let after_sep = scheme_sep + 3;
         let url_end = rest[after_sep..]
-            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | ']' | '}'))
+            .find(|c: char| {
+                c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | ']' | '}')
+            })
             .map(|i| after_sep + i)
             .unwrap_or(rest.len());
         out.push_str(&rest[..after_sep]);
@@ -288,7 +295,12 @@ fn write_record(writer: &mut BufWriter<File>, level: ::log::Level, target: &str,
         .is_ok_and(|position| position >= MAX_BYTES)
     {
         let _ = writer.flush();
-        if writer.get_mut().set_len(0).and_then(|()| writer.rewind()).is_err() {
+        if writer
+            .get_mut()
+            .set_len(0)
+            .and_then(|()| writer.rewind())
+            .is_err()
+        {
             return;
         }
         let _ = writeln!(writer, "Diagnostic log restarted after reaching 4 MiB");
@@ -342,7 +354,9 @@ mod tests {
             "failed to load rbxassetid://12345"
         );
         assert_eq!(
-            sanitize_log_text("GET https://user:pw@cdn.example.com/asset/1?sig=secret&exp=9 failed"),
+            sanitize_log_text(
+                "GET https://user:pw@cdn.example.com/asset/1?sig=secret&exp=9 failed"
+            ),
             "GET https://[redacted]@cdn.example.com/asset/1?[redacted] failed"
         );
     }

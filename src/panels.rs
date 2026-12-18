@@ -75,12 +75,32 @@ pub struct Placement {
     pub floats: bool,
 }
 
-const fn row(key: &'static str, title: &'static str, spot: Spot, near: &'static [Near], size: f32) -> Placement {
-    Placement { key, title, spot, near, size, floats: false }
+const fn row(
+    key: &'static str,
+    title: &'static str,
+    spot: Spot,
+    near: &'static [Near],
+    size: f32,
+) -> Placement {
+    Placement {
+        key,
+        title,
+        spot,
+        near,
+        size,
+        floats: false,
+    }
 }
 
 const fn float(key: &'static str, title: &'static str) -> Placement {
-    Placement { key, title, spot: Spot::Bottom, near: &[], size: 0.3, floats: true }
+    Placement {
+        key,
+        title,
+        spot: Spot::Bottom,
+        near: &[],
+        size: 0.3,
+        floats: true,
+    }
 }
 
 use Near::{Above, Below, RightOf, TabWith};
@@ -98,25 +118,67 @@ pub const PLACEMENTS: &[Placement] = &[
     row("play_client", "Play Client", Center, &[], 0.0),
     row("object_browser", "Object Browser", Center, &[], 0.0),
     // Right: Explorer above Properties, two groups (not tabbed together).
-    row("explorer", "Explorer", Right, &[Above("properties", 0.54)], 0.24),
-    row("properties", "Properties", Right, &[Below("explorer", 0.46)], 0.24),
-    row("file_sync", "File Sync", Right, &[TabWith("properties")], 0.24),
-    row("bytecode", "Bytecode", Right, &[RightOf("viewport", 0.56), TabWith("properties")], 0.30),
+    row(
+        "explorer",
+        "Explorer",
+        Right,
+        &[Above("properties", 0.54)],
+        0.24,
+    ),
+    row(
+        "properties",
+        "Properties",
+        Right,
+        &[Below("explorer", 0.46)],
+        0.24,
+    ),
+    row(
+        "file_sync",
+        "File Sync",
+        Right,
+        &[TabWith("properties")],
+        0.24,
+    ),
+    row(
+        "bytecode",
+        "Bytecode",
+        Right,
+        &[RightOf("viewport", 0.56), TabWith("properties")],
+        0.30,
+    ),
     row("assistant", "AI Assistant", Right, &[], 0.28),
     row("tag_editor", "Tag Editor", Right, &[], 0.2),
     row("collision_groups", "Collision Groups", Right, &[], 0.24),
     row("live_collaborators", "Live Collaborators", Right, &[], 0.2),
-    row("controller_emulator", "Controller Emulator", Right, &[], 0.2),
+    row(
+        "controller_emulator",
+        "Controller Emulator",
+        Right,
+        &[],
+        0.2,
+    ),
     row("style_editor", "Style Editor", Right, &[], 0.24),
     row("path_editor", "Path2D Editor", Right, &[], 0.24),
     row("event_emulator", "Event Emulator", Right, &[], 0.24),
     // Left.
     row("toolbox", "Toolbox", Left, &[], 0.2),
-    row("terrain_editor", "Terrain Editor", Left, &[TabWith("toolbox")], 0.29),
+    row(
+        "terrain_editor",
+        "Terrain Editor",
+        Left,
+        &[TabWith("toolbox")],
+        0.29,
+    ),
     row("find_in_place", "Find in Place", Left, &[], 0.2),
     row("align", "Align", Left, &[], 0.18),
     row("insert_object", "Insert Object", Left, &[], 0.18),
-    row("perf_diagnostics", "Performance Diagnostics", Left, &[], 0.2),
+    row(
+        "perf_diagnostics",
+        "Performance Diagnostics",
+        Left,
+        &[],
+        0.2,
+    ),
     row("script_activity", "Script Activity", Left, &[], 0.22),
     row("task_scheduler", "Task Scheduler", Left, &[], 0.22),
     row("localization_tools", "Localization Tools", Left, &[], 0.2),
@@ -129,14 +191,56 @@ pub const PLACEMENTS: &[Placement] = &[
     row("output", "Output", Bottom, &[], 0.24),
     row("drafts", "Drafts", Bottom, &[TabWith("output")], 0.24),
     // Shipped default Bottom (the survey's own Studio had moved it left).
-    row("asset_manager", "Asset Manager", Bottom, &[TabWith("output")], 0.24),
-    row("script_analysis", "Script Analysis", Bottom, &[TabWith("output")], 0.22),
-    row("breakpoints", "Breakpoints", Bottom, &[TabWith("watch"), TabWith("call_stack")], 0.22),
-    row("watch", "Watch", Bottom, &[TabWith("breakpoints"), TabWith("call_stack")], 0.22),
-    row("call_stack", "Call Stack", Bottom, &[TabWith("breakpoints"), TabWith("watch")], 0.22),
+    row(
+        "asset_manager",
+        "Asset Manager",
+        Bottom,
+        &[TabWith("output")],
+        0.24,
+    ),
+    row(
+        "script_analysis",
+        "Script Analysis",
+        Bottom,
+        &[TabWith("output")],
+        0.22,
+    ),
+    row(
+        "breakpoints",
+        "Breakpoints",
+        Bottom,
+        &[TabWith("watch"), TabWith("call_stack")],
+        0.22,
+    ),
+    row(
+        "watch",
+        "Watch",
+        Bottom,
+        &[TabWith("breakpoints"), TabWith("call_stack")],
+        0.22,
+    ),
+    row(
+        "call_stack",
+        "Call Stack",
+        Bottom,
+        &[TabWith("breakpoints"), TabWith("watch")],
+        0.22,
+    ),
     row("material_manager", "Material Manager", Bottom, &[], 0.22),
-    row("audio_discovery", "Audio Discovery", Bottom, &[TabWith("output")], 0.24),
-    row("texture_viewer", "Texture Viewer", Bottom, &[TabWith("output")], 0.24),
+    row(
+        "audio_discovery",
+        "Audio Discovery",
+        Bottom,
+        &[TabWith("output")],
+        0.24,
+    ),
+    row(
+        "texture_viewer",
+        "Texture Viewer",
+        Bottom,
+        &[TabWith("output")],
+        0.24,
+    ),
     row("clip_editor", "Animation Editor", Bottom, &[], 0.3),
     row("bee_animate", "Clip Editor+", Bottom, &[], 0.38),
     row("scene_analysis", "Scene Analysis", Bottom, &[], 0.22),
@@ -235,7 +339,12 @@ pub enum Home {
     With(Vec<String>),
     /// Alone in a group split off next to these panels' group: `first`
     /// is whether it was the left / top half, `fraction` the split's.
-    Split { next_to: Vec<String>, vertical: bool, first: bool, fraction: f32 },
+    Split {
+        next_to: Vec<String>,
+        vertical: bool,
+        first: bool,
+        fraction: f32,
+    },
 }
 
 fn node_of(tree: &egui_dock::Tree<Tab>, key: &str) -> Option<NodeIndex> {
@@ -243,7 +352,11 @@ fn node_of(tree: &egui_dock::Tree<Tab>, key: &str) -> Option<NodeIndex> {
 }
 
 fn fraction_ok(f: f32) -> f32 {
-    if f.is_finite() { f.clamp(0.05, 0.95) } else { 0.5 }
+    if f.is_finite() {
+        f.clamp(0.05, 0.95)
+    } else {
+        0.5
+    }
 }
 
 /// Docks `tab` in the main window: scripts in the centre group, everything
@@ -291,7 +404,10 @@ pub fn place(dock: &mut DockState<Tab>, tab: Tab, homes: &HashMap<String, Home>)
     // Where it was last.
     match homes.get(key) {
         Some(Home::With(with)) => {
-            for k in with.iter().filter(|k| *k != "viewport" && *k != "script" && *k != "play_client") {
+            for k in with
+                .iter()
+                .filter(|k| *k != "viewport" && *k != "script" && *k != "play_client")
+            {
                 if let Some(n) = node_of(tree, k) {
                     tree.set_focused_node(n);
                     tree.push_to_focused_leaf(tab);
@@ -299,7 +415,12 @@ pub fn place(dock: &mut DockState<Tab>, tab: Tab, homes: &HashMap<String, Home>)
                 }
             }
         }
-        Some(Home::Split { next_to, vertical, first, fraction }) => {
+        Some(Home::Split {
+            next_to,
+            vertical,
+            first,
+            fraction,
+        }) => {
             if let Some(n) = next_to.iter().find_map(|k| node_of(tree, k)) {
                 let f = fraction_ok(*fraction);
                 let new = match (vertical, first) {
@@ -409,9 +530,15 @@ pub fn place(dock: &mut DockState<Tab>, tab: Tab, homes: &HashMap<String, Home>)
 // Remove through the same collapse path as interactive closes. Batch retain
 // can rebalance an empty sibling subtree differently from sequential closes.
 fn retain_visible(dock: &mut DockState<Tab>, keep: impl Fn(&Tab) -> bool) {
-    let removed: Vec<_> = dock.iter_all_tabs().filter(|(_, t)| !keep(t)).map(|(_, t)| *t).collect();
+    let removed: Vec<_> = dock
+        .iter_all_tabs()
+        .filter(|(_, t)| !keep(t))
+        .map(|(_, t)| *t)
+        .collect();
     for tab in removed {
-        if let Some(at) = dock.find_tab(&tab) { dock.remove_tab(at); }
+        if let Some(at) = dock.find_tab(&tab) {
+            dock.remove_tab(at);
+        }
     }
 }
 
@@ -421,20 +548,33 @@ fn sync_fractions(full: &mut DockState<Tab>, live: &DockState<Tab>) {
     let t = full.main_surface_mut();
     for i in 0..t.len() {
         let n = NodeIndex(i);
-        if !matches!(t[n], Node::Vertical(_) | Node::Horizontal(_)) { continue; }
+        if !matches!(t[n], Node::Vertical(_) | Node::Horizontal(_)) {
+            continue;
+        }
         let keys = |tree: &egui_dock::Tree<Tab>, at| {
             let mut k = subtree_keys(tree, at);
             k.retain(|k| visible.contains(k));
-            k.sort(); k
+            k.sort();
+            k
         };
         let left = keys(t, n.left());
         let right = keys(t, n.right());
-        if left.is_empty() || right.is_empty() { continue; }
+        if left.is_empty() || right.is_empty() {
+            continue;
+        }
         for (j, node) in live.main_surface().iter().enumerate() {
-            let fraction = match node { Node::Vertical(s) | Node::Horizontal(s) => s.fraction, _ => continue };
+            let fraction = match node {
+                Node::Vertical(s) | Node::Horizontal(s) => s.fraction,
+                _ => continue,
+            };
             let at = NodeIndex(j);
-            if keys(live.main_surface(), at.left()) == left && keys(live.main_surface(), at.right()) == right {
-                match &mut t[n] { Node::Vertical(s) | Node::Horizontal(s) => s.fraction = fraction, _ => {} }
+            if keys(live.main_surface(), at.left()) == left
+                && keys(live.main_surface(), at.right()) == right
+            {
+                match &mut t[n] {
+                    Node::Vertical(s) | Node::Horizontal(s) => s.fraction = fraction,
+                    _ => {}
+                }
                 break;
             }
         }
@@ -444,7 +584,9 @@ fn sync_fractions(full: &mut DockState<Tab>, live: &DockState<Tab>) {
 /// Stable topology for checking a projected tree against the live dock.
 fn topology(dock: &DockState<Tab>) -> String {
     fn node(tree: &egui_dock::Tree<Tab>, n: NodeIndex) -> String {
-        if n.0 >= tree.len() { return String::new(); }
+        if n.0 >= tree.len() {
+            return String::new();
+        }
         match &tree[n] {
             Node::Leaf(l) => format!("{:?}", l.tabs()),
             Node::Vertical(_) => format!("v({},{})", node(tree, n.left()), node(tree, n.right())),
@@ -458,11 +600,14 @@ fn topology(dock: &DockState<Tab>) -> String {
 /// Notes where each panel in the main window sits (call every frame).
 pub fn record_homes(dock: &DockState<Tab>, homes: &mut HashMap<String, Home>) {
     let keep = match homes.get("__topology") {
-        Some(Home::Topology(json)) => serde_json::from_str::<DockState<crate::layout_store::SavedTab>>(json)
-            .ok().is_some_and(|d| {
-                d.iter_all_tabs()
-                    .any(|(_, t)| t.to_tab().is_some_and(|tab| dock.find_tab(&tab).is_none()))
-            }),
+        Some(Home::Topology(json)) => {
+            serde_json::from_str::<DockState<crate::layout_store::SavedTab>>(json)
+                .ok()
+                .is_some_and(|d| {
+                    d.iter_all_tabs()
+                        .any(|(_, t)| t.to_tab().is_some_and(|tab| dock.find_tab(&tab).is_none()))
+                })
+        }
         _ => false,
     };
     if !keep {
@@ -473,7 +618,9 @@ pub fn record_homes(dock: &DockState<Tab>, homes: &mut HashMap<String, Home>) {
 
     let tree = dock.main_surface();
     for (n, node) in tree.iter().enumerate().map(|(i, n)| (NodeIndex(i), n)) {
-        let Some(leaf) = node.get_leaf() else { continue };
+        let Some(leaf) = node.get_leaf() else {
+            continue;
+        };
         let keys: Vec<&'static str> = leaf.tabs().iter().map(|t| t.key()).collect();
         for &k in &keys {
             if k == "viewport" || k == "script" || k == "play_client" {
@@ -487,7 +634,11 @@ pub fn record_homes(dock: &DockState<Tab>, homes: &mut HashMap<String, Home>) {
             let home = if !others.is_empty() {
                 Home::With(others)
             } else if let Some(parent) = n.parent() {
-                let sibling = if n.is_left() { parent.right() } else { parent.left() };
+                let sibling = if n.is_left() {
+                    parent.right()
+                } else {
+                    parent.left()
+                };
                 let (vertical, fraction) = match &tree[parent] {
                     Node::Vertical(s) => (true, s.fraction),
                     Node::Horizontal(s) => (false, s.fraction),
@@ -497,7 +648,12 @@ pub fn record_homes(dock: &DockState<Tab>, homes: &mut HashMap<String, Home>) {
                 if next_to.is_empty() {
                     continue;
                 }
-                Home::Split { next_to, vertical, first: n.is_left(), fraction }
+                Home::Split {
+                    next_to,
+                    vertical,
+                    first: n.is_left(),
+                    fraction,
+                }
             } else {
                 continue;
             };
@@ -566,7 +722,20 @@ impl Popped {
     pub fn new(key: String, dock: DockState<Tab>, size: [f32; 2], pos: Option<[f32; 2]>) -> Self {
         let size = sane_size(size);
         let pos = pos.filter(|p| p.iter().all(|v| v.is_finite()));
-        Popped { key, dock, size, pos, open_size: size, open_pos: pos, focus: false, wm: None, wm_restore: None, fails: 0, preplaced: false, title_override: None }
+        Popped {
+            key,
+            dock,
+            size,
+            pos,
+            open_size: size,
+            open_pos: pos,
+            focus: false,
+            wm: None,
+            wm_restore: None,
+            fails: 0,
+            preplaced: false,
+            title_override: None,
+        }
     }
     /// The size and place the window asks for when it opens.
     pub(crate) fn reopen_at_last_geometry(&mut self) {
@@ -622,7 +791,11 @@ impl Popped {
         let zoom = ctx.zoom_factor();
         let (inner, outer, minimized) = ctx.input(|i| {
             let v = i.viewport();
-            (v.inner_rect, v.outer_rect, v.minimized.unwrap_or(false) || v.fullscreen.unwrap_or(false))
+            (
+                v.inner_rect,
+                v.outer_rect,
+                v.minimized.unwrap_or(false) || v.fullscreen.unwrap_or(false),
+            )
         });
         if minimized {
             return;
@@ -702,12 +875,21 @@ impl Panels {
         for saved in crate::layout_store::saved_popped(self) {
             let key = format!("__window:{}", saved.key);
             let keep = match self.homes.get(&key) {
-                Some(Home::Window(json)) => serde_json::from_str::<crate::layout_store::SavedPopped>(json).ok()
-                    .is_some_and(|old| old.dock.iter_all_tabs().any(|(_, t)| saved.dock.find_tab(t).is_none())),
+                Some(Home::Window(json)) => {
+                    serde_json::from_str::<crate::layout_store::SavedPopped>(json)
+                        .ok()
+                        .is_some_and(|old| {
+                            old.dock
+                                .iter_all_tabs()
+                                .any(|(_, t)| saved.dock.find_tab(t).is_none())
+                        })
+                }
                 _ => false,
             };
             if !keep {
-                if let Ok(json) = serde_json::to_string(&saved) { self.homes.insert(key, Home::Window(json)); }
+                if let Ok(json) = serde_json::to_string(&saved) {
+                    self.homes.insert(key, Home::Window(json));
+                }
             }
         }
     }
@@ -715,13 +897,19 @@ impl Panels {
     pub fn restore_window(&mut self, main: &DockState<Tab>, tab: Tab) -> bool {
         // Single-viewport platforms (Web / iOS / Android) use native in-dock
         // floating surfaces instead of secondary OS windows.
-        if cfg!(any(target_arch = "wasm32", target_os = "ios", target_os = "android")) {
+        if cfg!(any(
+            target_arch = "wasm32",
+            target_os = "ios",
+            target_os = "android"
+        )) {
             return false;
         }
         let saved = self.homes.values().find_map(|h| {
             let Home::Window(json) = h else { return None };
             let w = serde_json::from_str::<crate::layout_store::SavedPopped>(json).ok()?;
-            w.dock.find_tab(&crate::layout_store::SavedTab::from_tab(&tab)?).map(|_| w)
+            w.dock
+                .find_tab(&crate::layout_store::SavedTab::from_tab(&tab)?)
+                .map(|_| w)
         });
         let Some(saved) = saved else { return false };
         let mut full = saved.dock.filter_map_tabs(|t| t.to_tab());
@@ -729,7 +917,9 @@ impl Panels {
             let visible = w.tabs();
             let mut projection = full.clone();
             retain_visible(&mut projection, |t| visible.contains(t));
-            if topology(&projection) != topology(&w.dock) { return false; }
+            if topology(&projection) != topology(&w.dock) {
+                return false;
+            }
             sync_fractions(&mut full, &w.dock);
             retain_visible(&mut full, |t| *t == tab || visible.contains(t));
             w.dock = full;
@@ -759,7 +949,10 @@ impl Panels {
         if !used(base) {
             return base.to_string();
         }
-        (2..).map(|n| format!("{base}-{n}")).find(|k| !used(k)).unwrap()
+        (2..)
+            .map(|n| format!("{base}-{n}"))
+            .find(|k| !used(k))
+            .unwrap()
     }
 
     /// Takes a tab out of wherever it is (dropping a window left empty).
@@ -780,7 +973,8 @@ impl Panels {
     /// Opens `tab` in a new panel window.
     pub fn pop_out(&mut self, tab: Tab, size: [f32; 2], pos: Option<[f32; 2]>) -> usize {
         let key = self.free_key(tab.key());
-        self.popped.push(Popped::new(key, DockState::new(vec![tab]), size, pos));
+        self.popped
+            .push(Popped::new(key, DockState::new(vec![tab]), size, pos));
         self.popped.len() - 1
     }
 
@@ -799,7 +993,13 @@ impl Panels {
     }
 
     /// Does one move. `size` / `pos`: a new window's (logical pixels).
-    pub fn apply(&mut self, main: &mut DockState<Tab>, mv: DockMove, size: [f32; 2], pos: Option<[f32; 2]>) {
+    pub fn apply(
+        &mut self,
+        main: &mut DockState<Tab>,
+        mv: DockMove,
+        size: [f32; 2],
+        pos: Option<[f32; 2]>,
+    ) {
         // Explicit docking/moving supersedes remembered hidden-window placement.
         self.homes.retain(|_, h| !matches!(h, Home::Window(_)));
         match mv {
@@ -833,7 +1033,9 @@ impl Panels {
             // (RustudioApp floats and unfloats with the tab's on-screen rect.)
             DockMove::Float(_) | DockMove::Unfloat(_) => {}
             DockMove::MoveTo(tab, key) => {
-                let Some(dest) = self.popped.iter().position(|w| w.key == key) else { return };
+                let Some(dest) = self.popped.iter().position(|w| w.key == key) else {
+                    return;
+                };
                 if let Some(Location::Popped(i, _)) = self.locate(main, &tab) {
                     if i == dest {
                         return;
@@ -858,7 +1060,12 @@ impl Panels {
     /// Turns egui_dock's floating windows (a tab dragged out of a dock) in
     /// `dock` into panel windows. `origin`: the dock window's top-left on
     /// the screen, when known, to open each where it was dropped.
-    pub fn adopt_floating(&mut self, dock: &mut DockState<Tab>, origin: Option<egui::Pos2>, zoom: f32) {
+    pub fn adopt_floating(
+        &mut self,
+        dock: &mut DockState<Tab>,
+        origin: Option<egui::Pos2>,
+        zoom: f32,
+    ) {
         let floating: Vec<SurfaceIndex> = dock
             .iter_surfaces_indexed()
             .filter(|(i, s)| !i.is_main() && !s.is_empty())
@@ -873,8 +1080,12 @@ impl Panels {
             if only_plugins {
                 continue;
             }
-            let Some(surface) = dock.remove_surface(idx) else { continue };
-            let Some(tree) = surface.node_tree() else { continue };
+            let Some(surface) = dock.remove_surface(idx) else {
+                continue;
+            };
+            let Some(tree) = surface.node_tree() else {
+                continue;
+            };
             let mut tabs: Vec<Tab> = tree.tabs().copied().collect();
 
             // The 3D view never leaves the main window.
@@ -882,7 +1093,9 @@ impl Panels {
                 tabs.remove(i);
                 place(dock, Tab::Viewport, &self.homes);
             }
-            let Some(first) = tabs.first().copied() else { continue };
+            let Some(first) = tabs.first().copied() else {
+                continue;
+            };
             let mut new = DockState::new(vec![]);
             *new.main_surface_mut() = tree.clone();
             new.retain_tabs(|t| *t != Tab::Viewport);
@@ -891,7 +1104,9 @@ impl Panels {
                 .map(|r| [r.width() * zoom, r.height() * zoom])
                 .unwrap_or([420.0, 320.0]);
             let pos = match (origin, rect) {
-                (Some(o), Some(r)) if r.is_finite() => Some([(o.x + r.min.x) * zoom, (o.y + r.min.y) * zoom]),
+                (Some(o), Some(r)) if r.is_finite() => {
+                    Some([(o.x + r.min.x) * zoom, (o.y + r.min.y) * zoom])
+                }
                 _ => None,
             };
             let key = self.free_key(first.key());
@@ -901,7 +1116,9 @@ impl Panels {
 
     /// Every tab in a panel window.
     pub fn popped_tabs(&self) -> impl Iterator<Item = Tab> + '_ {
-        self.popped.iter().flat_map(|w| w.dock.iter_all_tabs().map(|(_, t)| *t))
+        self.popped
+            .iter()
+            .flat_map(|w| w.dock.iter_all_tabs().map(|(_, t)| *t))
     }
 }
 
@@ -924,8 +1141,18 @@ mod tests {
     fn hidden_floating_tabs_restore_window_and_order() {
         let mut p = Panels::default();
         let mut main = default_dock();
-        p.apply(&mut main, DockMove::PopOut(Tab::Explorer), [510.0, 420.0], Some([60.0, 80.0]));
-        p.apply(&mut main, DockMove::MoveTo(Tab::Properties, "explorer".into()), [1.0, 1.0], None);
+        p.apply(
+            &mut main,
+            DockMove::PopOut(Tab::Explorer),
+            [510.0, 420.0],
+            Some([60.0, 80.0]),
+        );
+        p.apply(
+            &mut main,
+            DockMove::MoveTo(Tab::Properties, "explorer".into()),
+            [1.0, 1.0],
+            None,
+        );
         p.remember_windows();
         p.take(&mut main, &Tab::Explorer);
         p.take(&mut main, &Tab::Properties);
@@ -945,16 +1172,27 @@ mod tests {
                 if custom == 1 {
                     remove(&mut dock, Tab::Explorer);
                     remove(&mut dock, Tab::Properties);
-                    let children = dock.main_surface_mut().split_left(NodeIndex::root(), 0.31, vec![Tab::Properties]);
-                    dock.main_surface_mut().split_below(children[1], 0.72, vec![Tab::Explorer]);
+                    let children = dock.main_surface_mut().split_left(
+                        NodeIndex::root(),
+                        0.31,
+                        vec![Tab::Properties],
+                    );
+                    dock.main_surface_mut()
+                        .split_below(children[1], 0.72, vec![Tab::Explorer]);
                 } else if custom == 2 {
                     remove(&mut dock, Tab::Properties);
                     let (n, _) = dock.main_surface().find_tab(&Tab::Explorer).unwrap();
                     dock.main_surface_mut()[n].append_tab(Tab::Properties);
                 }
-                let fractions = |d: &DockState<Tab>| d.main_surface().iter().filter_map(|n| match n {
-                    Node::Vertical(s) | Node::Horizontal(s) => Some(s.fraction), _ => None
-                }).collect::<Vec<_>>();
+                let fractions = |d: &DockState<Tab>| {
+                    d.main_surface()
+                        .iter()
+                        .filter_map(|n| match n {
+                            Node::Vertical(s) | Node::Horizontal(s) => Some(s.fraction),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                };
                 let expected_fractions = fractions(&dock);
                 let expected = topology(&dock);
                 let mut homes = HashMap::new();
@@ -964,12 +1202,20 @@ mod tests {
                 remove(&mut dock, Tab::Properties);
                 record_homes(&dock, &mut homes);
                 homes = serde_json::from_str(&serde_json::to_string(&homes).unwrap()).unwrap();
-                let order = if reverse { [Tab::Properties, Tab::Explorer] } else { [Tab::Explorer, Tab::Properties] };
+                let order = if reverse {
+                    [Tab::Properties, Tab::Explorer]
+                } else {
+                    [Tab::Explorer, Tab::Properties]
+                };
                 for tab in order {
                     place(&mut dock, tab, &homes);
                     record_homes(&dock, &mut homes);
                 }
-                assert_eq!(topology(&dock), expected, "custom={custom}, reverse={reverse}");
+                assert_eq!(
+                    topology(&dock),
+                    expected,
+                    "custom={custom}, reverse={reverse}"
+                );
                 assert_eq!(fractions(&dock), expected_fractions);
                 remove(&mut dock, Tab::Explorer);
                 record_homes(&dock, &mut homes);
@@ -1004,15 +1250,36 @@ mod tests {
     fn new_panels_avoid_the_game_view() {
         let homes = HashMap::new();
         let mut dock = DockState::new(vec![Tab::Viewport]);
-        for t in [Tab::Output, Tab::Explorer, Tab::Properties, Tab::TerrainEditor, Tab::AvatarSettings] {
+        for t in [
+            Tab::Output,
+            Tab::Explorer,
+            Tab::Properties,
+            Tab::TerrainEditor,
+            Tab::AvatarSettings,
+        ] {
             place(&mut dock, t, &homes);
-            assert_eq!(leaf_with_viewport(&dock), vec![Tab::Viewport], "{t:?} opened over the 3D view");
+            assert_eq!(
+                leaf_with_viewport(&dock),
+                vec![Tab::Viewport],
+                "{t:?} opened over the 3D view"
+            );
         }
-        place(&mut dock, Tab::Script(rbx_dom_weak::types::Ref::new()), &homes);
-        assert_eq!(leaf_with_viewport(&dock).len(), 2, "scripts open next to the 3D view");
+        place(
+            &mut dock,
+            Tab::Script(rbx_dom_weak::types::Ref::new()),
+            &homes,
+        );
+        assert_eq!(
+            leaf_with_viewport(&dock).len(),
+            2,
+            "scripts open next to the 3D view"
+        );
         // Avatar Settings joins Output's group; the Terrain Editor is left of everything.
         let t = dock.main_surface();
-        assert_eq!(t.find_tab(&Tab::AvatarSettings).unwrap().0, t.find_tab(&Tab::Output).unwrap().0);
+        assert_eq!(
+            t.find_tab(&Tab::AvatarSettings).unwrap().0,
+            t.find_tab(&Tab::Output).unwrap().0
+        );
         let (te, _) = t.find_tab(&Tab::TerrainEditor).unwrap();
         assert_eq!(te, NodeIndex::root().left());
     }
@@ -1030,16 +1297,25 @@ mod tests {
         remove(&mut dock, Tab::Output);
         place(&mut dock, Tab::Output, &homes);
         let t = dock.main_surface();
-        assert_eq!(t.find_tab(&Tab::Output).unwrap().0, t.find_tab(&Tab::Explorer).unwrap().0);
+        assert_eq!(
+            t.find_tab(&Tab::Output).unwrap().0,
+            t.find_tab(&Tab::Explorer).unwrap().0
+        );
 
         // Alone under the 3D view at 70 %: back at the same split.
         let mut homes = HashMap::new();
         let mut dock = DockState::new(vec![Tab::Viewport]);
-        dock.main_surface_mut().split_below(NodeIndex::root(), 0.7, vec![Tab::Output]);
+        dock.main_surface_mut()
+            .split_below(NodeIndex::root(), 0.7, vec![Tab::Output]);
         record_homes(&dock, &mut homes);
         assert_eq!(
             homes.get("output"),
-            Some(&Home::Split { next_to: vec!["viewport".into()], vertical: true, first: false, fraction: 0.7 })
+            Some(&Home::Split {
+                next_to: vec!["viewport".into()],
+                vertical: true,
+                first: false,
+                fraction: 0.7
+            })
         );
         remove(&mut dock, Tab::Output);
         place(&mut dock, Tab::Output, &homes);
@@ -1070,21 +1346,41 @@ mod tests {
         let mut p = Panels::default();
         let mut dock = default_dock();
         record_homes(&dock, &mut p.homes);
-        p.apply(&mut dock, DockMove::PopOut(Tab::Output), [500.0, 300.0], Some([1920.0, 40.0]));
+        p.apply(
+            &mut dock,
+            DockMove::PopOut(Tab::Output),
+            [500.0, 300.0],
+            Some([1920.0, 40.0]),
+        );
         assert!(dock.find_tab(&Tab::Output).is_none());
         assert_eq!(p.popped.len(), 1);
         assert_eq!(p.popped[0].key, "output");
         assert_eq!(p.popped[0].app_id(), "rustudio-panel-output");
         assert_eq!(p.popped[0].pos, Some([1920.0, 40.0]));
         // The 3D view stays.
-        p.apply(&mut dock, DockMove::PopOut(Tab::Viewport), [500.0, 300.0], None);
+        p.apply(
+            &mut dock,
+            DockMove::PopOut(Tab::Viewport),
+            [500.0, 300.0],
+            None,
+        );
         assert!(dock.find_tab(&Tab::Viewport).is_some());
         assert_eq!(p.popped.len(), 1);
         // Properties joins Output's window.
-        p.apply(&mut dock, DockMove::MoveTo(Tab::Properties, "output".into()), [1.0, 1.0], None);
+        p.apply(
+            &mut dock,
+            DockMove::MoveTo(Tab::Properties, "output".into()),
+            [1.0, 1.0],
+            None,
+        );
         assert_eq!(p.popped[0].tabs(), vec![Tab::Output, Tab::Properties]);
         // Properties back in: under the Explorer again.
-        p.apply(&mut dock, DockMove::DockBack(Tab::Properties), [1.0, 1.0], None);
+        p.apply(
+            &mut dock,
+            DockMove::DockBack(Tab::Properties),
+            [1.0, 1.0],
+            None,
+        );
         let t = dock.main_surface();
         let (ex, _) = t.find_tab(&Tab::Explorer).unwrap();
         let (pr, _) = t.find_tab(&Tab::Properties).unwrap();
@@ -1105,9 +1401,17 @@ mod tests {
         let mut p = Panels::default();
         let mut dock = default_dock();
         let at = dock.find_tab(&Tab::Output).unwrap();
-        dock.detach_tab(at, egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(400.0, 200.0)));
+        dock.detach_tab(
+            at,
+            egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(400.0, 200.0)),
+        );
         p.adopt_floating(&mut dock, Some(egui::pos2(10.0, 20.0)), 1.0);
-        assert_eq!(dock.iter_surfaces_indexed().filter(|(i, s)| !i.is_main() && !s.is_empty()).count(), 0);
+        assert_eq!(
+            dock.iter_surfaces_indexed()
+                .filter(|(i, s)| !i.is_main() && !s.is_empty())
+                .count(),
+            0
+        );
         assert_eq!(p.popped.len(), 1);
         assert_eq!(p.popped[0].tabs(), vec![Tab::Output]);
         assert_eq!(p.popped[0].pos, Some([110.0, 70.0]));
@@ -1118,8 +1422,16 @@ mod tests {
     #[test]
     fn keys_unique() {
         let mut p = Panels::default();
-        p.pop_out(Tab::Script(rbx_dom_weak::types::Ref::new()), [400.0, 300.0], None);
-        p.pop_out(Tab::Script(rbx_dom_weak::types::Ref::new()), [400.0, 300.0], None);
+        p.pop_out(
+            Tab::Script(rbx_dom_weak::types::Ref::new()),
+            [400.0, 300.0],
+            None,
+        );
+        p.pop_out(
+            Tab::Script(rbx_dom_weak::types::Ref::new()),
+            [400.0, 300.0],
+            None,
+        );
         assert_eq!(p.popped[0].key, "script");
         assert_eq!(p.popped[1].key, "script-2");
         assert_eq!(p.popped[1].title(), "Script — rustudio");
@@ -1130,9 +1442,13 @@ mod tests {
 pub fn close_document_tabs(dock: &mut DockState<Tab>, panels: &mut Panels) {
     retain_visible(dock, |t| !matches!(t, Tab::Script(_) | Tab::PlayClient(_)));
     for window in &mut panels.popped {
-        retain_visible(&mut window.dock, |t| !matches!(t, Tab::Script(_) | Tab::PlayClient(_)));
+        retain_visible(&mut window.dock, |t| {
+            !matches!(t, Tab::Script(_) | Tab::PlayClient(_))
+        });
     }
-    panels.popped.retain(|w| w.dock.iter_all_tabs().next().is_some());
+    panels
+        .popped
+        .retain(|w| w.dock.iter_all_tabs().next().is_some());
 }
 
 #[test]
@@ -1152,7 +1468,7 @@ fn document_close_removes_scripts_preserving_tools() {
 
 #[test]
 fn detached_floating_panel_drags_only_from_top_bar_not_blank_body() {
-    use egui::{Event, Id, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2, pos2, vec2};
+    use egui::{pos2, vec2, Event, Id, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
     use egui_dock::{DockArea, SurfaceIndex, TabViewer};
 
     struct DummyViewer;

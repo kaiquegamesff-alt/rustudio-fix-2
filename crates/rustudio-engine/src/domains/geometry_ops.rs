@@ -25,12 +25,12 @@ use rbx_dom_weak::types::{Enum, Ref, SharedString, Variant};
 use rbx_dom_weak::{ustr, InstanceBuilder};
 
 use super::csg::{self, Poly, Shape};
-use rustudio_core::doc::{self, Document};
 use crate::ltypes::*;
+use crate::runtime::*;
+use rustudio_core::doc::{self, Document};
 use rustudio_core::math::Xform;
 use rustudio_core::time::{Duration, Instant};
 use rustudio_physics::physics_mesh::{self, PhysicalConfig};
-use crate::runtime::*;
 
 pub const METHODS: &[(&str, &str)] = &[
     ("CalculateConstraintsToPreserve", "GeometryService"),
@@ -69,7 +69,9 @@ fn arg(args: &MultiValue, i: usize) -> Value {
 
 fn color_of(doc: &Document, r: Ref) -> [f32; 3] {
     match doc.prop(r, "Color") {
-        Some(Variant::Color3uint8(c)) => [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0],
+        Some(Variant::Color3uint8(c)) => {
+            [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0]
+        }
         Some(Variant::Color3(c)) => [c.r, c.g, c.b],
         Some(Variant::BrickColor(b)) => {
             let c = b.to_color3uint8();
@@ -104,13 +106,15 @@ fn shape_of_str(doc: &Document, r: Ref) -> Result<Shape, String> {
         return Ok(Shape::CornerWedge);
     }
     if doc::is_a(class, "Part") {
-        return Ok(match rustudio_render::scene::enum_u32(doc.prop(r, "Shape")) {
-            Some(0) => Shape::Ball,
-            Some(2) => Shape::Cylinder,
-            Some(3) => Shape::Wedge,
-            Some(4) => Shape::CornerWedge,
-            _ => Shape::Block,
-        });
+        return Ok(
+            match rustudio_render::scene::enum_u32(doc.prop(r, "Shape")) {
+                Some(0) => Shape::Ball,
+                Some(2) => Shape::Cylinder,
+                Some(3) => Shape::Wedge,
+                Some(4) => Shape::CornerWedge,
+                _ => Shape::Block,
+            },
+        );
     }
     if class == "TrussPart" {
         return Ok(Shape::Block);
@@ -122,7 +126,9 @@ fn shape_of_str(doc: &Document, r: Ref) -> Result<Shape, String> {
         let off = rustudio_core::mesh_bvh::union_offset(&id);
         return match rustudio_core::assets::mesh_colored_triangles(&id) {
             Some(t) => Ok(Shape::ColoredMesh(t, off)),
-            None => Err("CSG: Improperly formed or stored Union. Missing child data. (error -6)".into()),
+            None => {
+                Err("CSG: Improperly formed or stored Union. Missing child data. (error -6)".into())
+            }
         };
     }
     let mesh_id = if class == "MeshPart" {
@@ -138,7 +144,9 @@ fn shape_of_str(doc: &Document, r: Ref) -> Result<Shape, String> {
     let off = rustudio_core::mesh_bvh::union_offset(&id);
     match rustudio_core::assets::mesh_triangles(&id) {
         Some(t) => Ok(Shape::Mesh(t, off)),
-        None => Err("CSG: Improperly formed or stored Union. Missing child data. (error -6)".into()),
+        None => {
+            Err("CSG: Improperly formed or stored Union. Missing child data. (error -6)".into())
+        }
     }
 }
 
@@ -159,10 +167,32 @@ fn polys_of(doc: &Document, r: Ref) -> mlua::Result<(Vec<Poly>, Xform)> {
 
 /// Properties a result takes from the main part.
 const COPIED: &[&str] = &[
-    "Anchored", "Archivable", "BrickColor", "CanCollide", "CanQuery", "CanTouch", "CastShadow", "CollisionGroup",
-    "CollisionGroupId", "Color", "CustomPhysicalProperties", "EnableFluidForces", "Locked", "Massless",
-    "Material", "MaterialVariant", "MaterialVariantSerialized", "Reflectance", "RootPriority", "Transparency",
-    "BackSurface", "BottomSurface", "FrontSurface", "LeftSurface", "RightSurface", "TopSurface",
+    "Anchored",
+    "Archivable",
+    "BrickColor",
+    "CanCollide",
+    "CanQuery",
+    "CanTouch",
+    "CastShadow",
+    "CollisionGroup",
+    "CollisionGroupId",
+    "Color",
+    "CustomPhysicalProperties",
+    "EnableFluidForces",
+    "Locked",
+    "Massless",
+    "Material",
+    "MaterialVariant",
+    "MaterialVariantSerialized",
+    "Reflectance",
+    "RootPriority",
+    "Transparency",
+    "BackSurface",
+    "BottomSurface",
+    "FrontSurface",
+    "LeftSurface",
+    "RightSurface",
+    "TopSurface",
 ];
 
 pub struct Piece {
@@ -181,8 +211,15 @@ fn piece_in_str(
 ) -> Result<Piece, String> {
     let rot = frame.rot;
     let inv = rot.transpose().as_dmat3();
-    let origin = if centred { DVec3::ZERO } else { frame.pos.as_dvec3() };
-    let local: Vec<([DVec3; 3], [f32; 3])> = tris.iter().map(|(t, c)| (t.map(|p| inv * (p - origin)), *c)).collect();
+    let origin = if centred {
+        DVec3::ZERO
+    } else {
+        frame.pos.as_dvec3()
+    };
+    let local: Vec<([DVec3; 3], [f32; 3])> = tris
+        .iter()
+        .map(|(t, c)| (t.map(|p| inv * (p - origin)), *c))
+        .collect();
     let mut lo = DVec3::splat(f64::MAX);
     let mut hi = DVec3::splat(f64::MIN);
     for (t, _) in &local {
@@ -191,8 +228,15 @@ fn piece_in_str(
             hi = hi.max(*p);
         }
     }
-    let center = if centred { (lo + hi) * 0.5 } else { DVec3::ZERO };
-    let out: Vec<([Vec3; 3], [f32; 3])> = local.iter().map(|(t, c)| (t.map(|p| (p - center).as_vec3()), *c)).collect();
+    let center = if centred {
+        (lo + hi) * 0.5
+    } else {
+        DVec3::ZERO
+    };
+    let out: Vec<([Vec3; 3], [f32; 3])> = local
+        .iter()
+        .map(|(t, c)| (t.map(|p| (p - center).as_vec3()), *c))
+        .collect();
     if out.len() > MAX_TRIS {
         return Err("CSG: Resulting mesh after simplification has triangle count above the supported 20k limit! (error -14)".into());
     }
@@ -202,9 +246,21 @@ fn piece_in_str(
     for (tri, _) in &out {
         positions.extend_from_slice(tri);
     }
-    let phys = physics_mesh::build_physical_config_in_part_space(&positions, &[], size, collision_fidelity);
+    let phys = physics_mesh::build_physical_config_in_part_space(
+        &positions,
+        &[],
+        size,
+        collision_fidelity,
+    );
     Ok(Piece {
-        xf: if centred { Xform { pos: (rot.as_dmat3() * center).as_vec3(), rot } } else { frame },
+        xf: if centred {
+            Xform {
+                pos: (rot.as_dmat3() * center).as_vec3(),
+                rot,
+            }
+        } else {
+            frame
+        },
         size,
         blob,
         tris: out.len(),
@@ -216,13 +272,24 @@ fn piece_in_str(
 /// size and CSGMDL blob.
 /// With `centred` false the result keeps `frame` (its CFrame) and the
 /// geometry stays where it is in it (GeometryService).
-pub fn piece_in(tris: &[([DVec3; 3], [f32; 3])], frame: Xform, centred: bool) -> mlua::Result<Piece> {
+pub fn piece_in(
+    tris: &[([DVec3; 3], [f32; 3])],
+    frame: Xform,
+    centred: bool,
+) -> mlua::Result<Piece> {
     piece_in_str(tris, frame, centred, physics_mesh::FIDELITY_DEFAULT).map_err(rt_err)
 }
 
 /// A result centred on its geometry, with rotation `rot`.
 pub fn piece(tris: &[([DVec3; 3], [f32; 3])], rot: Mat3) -> mlua::Result<Piece> {
-    piece_in(tris, Xform { pos: Vec3::ZERO, rot }, true)
+    piece_in(
+        tris,
+        Xform {
+            pos: Vec3::ZERO,
+            rot,
+        },
+        true,
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -234,7 +301,11 @@ pub struct Fid {
 
 impl Default for Fid {
     fn default() -> Self {
-        Self { collision: 0, render: 0, fluid: 0 }
+        Self {
+            collision: 0,
+            render: 0,
+            fluid: 0,
+        }
     }
 }
 
@@ -260,7 +331,10 @@ fn snapshot_main_props(doc: &Document, main: Option<Ref>) -> MainPropsSnapshot {
             }
         }
     }
-    MainPropsSnapshot { copied, smoothing_angle }
+    MainPropsSnapshot {
+        copied,
+        smoothing_angle,
+    }
 }
 
 fn build_result_from_snapshot(
@@ -278,20 +352,35 @@ fn build_result_from_snapshot(
     let (s, xf) = (p.size, p.xf);
     b = b
         .with_property("CFrame", Variant::CFrame(xf.to_cframe()))
-        .with_property("Size", Variant::Vector3(rbx_dom_weak::types::Vector3::new(s.x, s.y, s.z)))
-        .with_property("InitialSize", Variant::Vector3(rbx_dom_weak::types::Vector3::new(s.x, s.y, s.z)))
-        .with_property("MeshData2", Variant::SharedString(SharedString::new(p.blob.clone())))
+        .with_property(
+            "Size",
+            Variant::Vector3(rbx_dom_weak::types::Vector3::new(s.x, s.y, s.z)),
+        )
+        .with_property(
+            "InitialSize",
+            Variant::Vector3(rbx_dom_weak::types::Vector3::new(s.x, s.y, s.z)),
+        )
+        .with_property(
+            "MeshData2",
+            Variant::SharedString(SharedString::new(p.blob.clone())),
+        )
         .with_property("UsePartColor", Variant::Bool(false))
         .with_property("SmoothingAngle", Variant::Float32(snap.smoothing_angle))
         .with_property("TriangleCount", Variant::Int32(p.tris as i32))
-        .with_property("CollisionFidelity", Variant::Enum(Enum::from_u32(fid.collision)))
+        .with_property(
+            "CollisionFidelity",
+            Variant::Enum(Enum::from_u32(fid.collision)),
+        )
         .with_property("RenderFidelity", Variant::Enum(Enum::from_u32(fid.render)))
         .with_property("FluidFidelity", Variant::Enum(Enum::from_u32(fid.fluid)));
     for (k, v) in p.phys.dom_properties() {
         b = b.with_property(k, v);
     }
     if let Some(child) = child_data {
-        b = b.with_property("ChildData2", Variant::SharedString(SharedString::new(child)));
+        b = b.with_property(
+            "ChildData2",
+            Variant::SharedString(SharedString::new(child)),
+        );
     }
     b
 }
@@ -312,7 +401,12 @@ fn build_result(
 /// Runs `op` of `main` with `others`: the result's world triangles, or
 /// empty when nothing remains. Positive parts are combined first so
 /// `NegateOperation`s always carve out regardless of selection order.
-fn run_op_str(doc: &Document, op: Op, main: Ref, others: &[Ref]) -> Result<(Vec<([DVec3; 3], [f32; 3])>, Xform), String> {
+fn run_op_str(
+    doc: &Document,
+    op: Op,
+    main: Ref,
+    others: &[Ref],
+) -> Result<(Vec<([DVec3; 3], [f32; 3])>, Xform), String> {
     let (mut acc, xf) = polys_of_str(doc, main)?;
     let mut negatives = Vec::new();
     for &r in others {
@@ -381,7 +475,9 @@ fn enum_arg(v: &Value, ty: &str, default: u32) -> mlua::Result<u32> {
         },
         Value::Number(n) => Ok(*n as u32),
         Value::Integer(n) => Ok(*n as u32),
-        Value::String(s) => LEnumItem::from_name(ty, &s.to_str()?).map(|e| e.value).ok_or_else(|| rt_err(format!("Unable to cast string to {ty}"))),
+        Value::String(s) => LEnumItem::from_name(ty, &s.to_str()?)
+            .map(|e| e.value)
+            .ok_or_else(|| rt_err(format!("Unable to cast string to {ty}"))),
         _ => Err(rt_err(format!("Unable to cast value to {ty}"))),
     }
 }
@@ -392,7 +488,10 @@ struct Opts {
 }
 
 fn csg_options(lua: &Lua, v: &Value) -> mlua::Result<Opts> {
-    let mut o = Opts { fid: Fid::default(), split: true };
+    let mut o = Opts {
+        fid: Fid::default(),
+        split: true,
+    };
     let Value::Table(t) = v else { return Ok(o) };
     for pair in t.clone().pairs::<Value, Value>() {
         let (k, val) = pair?;
@@ -402,7 +501,9 @@ fn csg_options(lua: &Lua, v: &Value) -> mlua::Result<Opts> {
         };
         let want_bool = |val: &Value| match val {
             Value::Boolean(b) => Ok(*b),
-            _ => Err(rt_err(format!("argument for Key '{key}' needs to be a bool"))),
+            _ => Err(rt_err(format!(
+                "argument for Key '{key}' needs to be a bool"
+            ))),
         };
         match key.as_str() {
             "CollisionFidelity" => o.fid.collision = enum_arg(&val, "CollisionFidelity", 0)?,
@@ -413,9 +514,16 @@ fn csg_options(lua: &Lua, v: &Value) -> mlua::Result<Opts> {
                 want_bool(&val)?;
             }
             "UseDynamicConvexDecomposition" => {
-                world(lua)?.output.push((rustudio_core::log::Level::Warn, "UseDynamicConvexDecomposition is ignored because it is deprecated.".into()));
+                world(lua)?.output.push((
+                    rustudio_core::log::Level::Warn,
+                    "UseDynamicConvexDecomposition is ignored because it is deprecated.".into(),
+                ));
             }
-            _ => return Err(rt_err(format!("Key '{key}' is not a valid member of CSGOptions"))),
+            _ => {
+                return Err(rt_err(format!(
+                    "Key '{key}' is not a valid member of CSGOptions"
+                )))
+            }
         }
     }
     Ok(o)
@@ -520,7 +628,15 @@ fn enqueue_csg_job(
     let mut jobs = lua.app_data_mut::<CsgJobs>().unwrap();
     jobs.next += 1;
     let id = jobs.next;
-    jobs.pending.insert(id, CsgJob { rx, snap, fid, created: Instant::now() });
+    jobs.pending.insert(
+        id,
+        CsgJob {
+            rx,
+            snap,
+            fid,
+            created: Instant::now(),
+        },
+    );
     id
 }
 
@@ -529,7 +645,13 @@ fn snapshot_op_inputs(
     op: Op,
     main: Ref,
     others: &[Ref],
-) -> mlua::Result<(Vec<Poly>, Xform, Vec<Vec<Poly>>, Vec<Vec<Poly>>, MainPropsSnapshot)> {
+) -> mlua::Result<(
+    Vec<Poly>,
+    Xform,
+    Vec<Vec<Poly>>,
+    Vec<Vec<Poly>>,
+    MainPropsSnapshot,
+)> {
     let (acc, xf) = polys_of(doc, main)?;
     let mut positives = Vec::new();
     let mut negatives = Vec::new();
@@ -568,12 +690,28 @@ fn begin_part_op(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::R
         let tris = run_op_snapshots(op, acc, positives, negatives);
         if tris.is_empty() {
             if op == Op::Intersect {
-                return Ok(CsgOutput::PartOp { class, name: res_name, piece: None });
+                return Ok(CsgOutput::PartOp {
+                    class,
+                    name: res_name,
+                    piece: None,
+                });
             }
             return Err("CSG: Result is empty (error -3)".into());
         }
-        let p = piece_in_str(&tris, Xform { pos: Vec3::ZERO, rot: xf.rot }, true, col_fid)?;
-        Ok(CsgOutput::PartOp { class, name: res_name, piece: Some(p) })
+        let p = piece_in_str(
+            &tris,
+            Xform {
+                pos: Vec3::ZERO,
+                rot: xf.rot,
+            },
+            true,
+            col_fid,
+        )?;
+        Ok(CsgOutput::PartOp {
+            class,
+            name: res_name,
+            piece: Some(p),
+        })
     }))
 }
 
@@ -593,14 +731,26 @@ fn begin_service_op(lua: &Lua, name: &str, args: &MultiValue) -> mlua::Result<u6
     Ok(enqueue_csg_job(lua, snap, o.fid, move || {
         let tris = run_op_snapshots(op, acc, positives, negatives);
         if tris.is_empty() {
-            return Ok(CsgOutput::ServiceOp { class, name: res_name, pieces: Vec::new() });
+            return Ok(CsgOutput::ServiceOp {
+                class,
+                name: res_name,
+                pieces: Vec::new(),
+            });
         }
-        let groups = if split { csg::split_apart(tris) } else { vec![tris] };
+        let groups = if split {
+            csg::split_apart(tris)
+        } else {
+            vec![tris]
+        };
         let mut pieces = Vec::with_capacity(groups.len());
         for g in &groups {
             pieces.push(piece_in_str(g, xf, false, col_fid)?);
         }
-        Ok(CsgOutput::ServiceOp { class, name: res_name, pieces })
+        Ok(CsgOutput::ServiceOp {
+            class,
+            name: res_name,
+            pieces,
+        })
     }))
 }
 
@@ -650,14 +800,24 @@ fn option_keys(v: &Value, allowed: &[&str]) -> mlua::Result<()> {
 /// by one and every other site in one array first, so FragmentAsync leaves
 /// the rest of the part whole.
 fn fragment_sites(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiValue> {
-    let part = opt_inst(&arg(args, 0)).ok_or_else(|| rt_err("GeometryService:GenerateFragmentSites: Parameter 1 must be a BasePart."))?;
+    let part = opt_inst(&arg(args, 0)).ok_or_else(|| {
+        rt_err("GeometryService:GenerateFragmentSites: Parameter 1 must be a BasePart.")
+    })?;
     let (xf, size) = {
         let w = world(lua)?;
         let d = w.d();
         if !d.class_of(part).is_some_and(|c| doc::is_a(&c, "BasePart")) {
-            return Err(rt_err("GeometryService:GenerateFragmentSites: Parameter 1 must be a BasePart."));
+            return Err(rt_err(
+                "GeometryService:GenerateFragmentSites: Parameter 1 must be a BasePart.",
+            ));
         }
-        (rustudio_render::scene::xform_of(d, part).unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }), rustudio_render::scene::vec3_of(d.prop(part, "Size")).unwrap_or(Vec3::ONE))
+        (
+            rustudio_render::scene::xform_of(d, part).unwrap_or(Xform {
+                pos: Vec3::ZERO,
+                rot: Mat3::IDENTITY,
+            }),
+            rustudio_render::scene::vec3_of(d.prop(part, "Size")).unwrap_or(Vec3::ONE),
+        )
     };
     let opts = arg(args, 1);
     option_keys(&opts, &["SiteSpacing", "Origin", "Radius"])?;
@@ -665,19 +825,26 @@ fn fragment_sites(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiValue> {
         Value::Table(t) => t.get::<Value>(k).unwrap_or(Value::Nil),
         _ => Value::Nil,
     };
-    let spacing = match get("SiteSpacing") {
-        Value::Nil => None,
-        v => match num(&v) {
-            Some(n) if n > 0.0 => Some(n as f32),
-            _ => return Err(rt_err("GeometryService:GenerateFragmentSites: SiteSpacing must be a positive number.")),
-        },
-    };
+    let spacing =
+        match get("SiteSpacing") {
+            Value::Nil => None,
+            v => match num(&v) {
+                Some(n) if n > 0.0 => Some(n as f32),
+                _ => return Err(rt_err(
+                    "GeometryService:GenerateFragmentSites: SiteSpacing must be a positive number.",
+                )),
+            },
+        };
     let origin = v3(&get("Origin"));
     let radius = match get("Radius") {
         Value::Nil => None,
         v => match num(&v) {
             Some(n) if n > 0.0 => Some(n as f32),
-            _ => return Err(rt_err("GeometryService:GenerateFragmentSites: Radius must be a positive number.")),
+            _ => {
+                return Err(rt_err(
+                    "GeometryService:GenerateFragmentSites: Radius must be a positive number.",
+                ))
+            }
         },
     };
     if origin.is_some() != radius.is_some() {
@@ -695,7 +862,10 @@ fn fragment_sites(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiValue> {
     for ix in 0..n.x as i32 {
         for iy in 0..n.y as i32 {
             for iz in 0..n.z as i32 {
-                let local = -size * 0.5 + cell * (Vec3::new(ix as f32, iy as f32, iz as f32) + Vec3::new(rand01(), rand01(), rand01()));
+                let local = -size * 0.5
+                    + cell
+                        * (Vec3::new(ix as f32, iy as f32, iz as f32)
+                            + Vec3::new(rand01(), rand01(), rand01()));
                 let p = xf.apply(local);
                 match sphere {
                     Some((o, r)) if p.distance(o) > r => rest.push(p),
@@ -728,7 +898,9 @@ fn fragment_sites(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiValue> {
 /// off-centre in it, Size its extents.
 fn begin_fragment(lua: &Lua, args: &MultiValue) -> mlua::Result<u64> {
     let part = opt_inst(&arg(args, 0)).ok_or_else(|| rt_err(UNKNOWN))?;
-    let bad = || rt_err("GeometryService:FragmentAsync: `sites` must be an array where each element is either a Vector3 or an array of Vector3");
+    let bad = || {
+        rt_err("GeometryService:FragmentAsync: `sites` must be an array where each element is either a Vector3 or an array of Vector3")
+    };
     let groups: Vec<Vec<Vec3>> = match arg(args, 1) {
         Value::Table(t) => {
             let mut g = Vec::new();
@@ -752,9 +924,14 @@ fn begin_fragment(lua: &Lua, args: &MultiValue) -> mlua::Result<u64> {
     };
     let all: Vec<Vec3> = groups.iter().flatten().copied().collect();
     if all.len() > 10000 {
-        return Err(rt_err("GeometryService:FragmentAsync: `sites` exceeds the maximum of 10000 elements."));
+        return Err(rt_err(
+            "GeometryService:FragmentAsync: `sites` exceeds the maximum of 10000 elements.",
+        ));
     }
-    option_keys(&arg(args, 2), &["CollisionFidelity", "RenderFidelity", "FluidFidelity"])?;
+    option_keys(
+        &arg(args, 2),
+        &["CollisionFidelity", "RenderFidelity", "FluidFidelity"],
+    )?;
     let o = csg_options(lua, &arg(args, 2))?;
     let (base, xf, snap) = {
         let w = world(lua)?;
@@ -787,8 +964,12 @@ fn begin_fragment(lua: &Lua, args: &MultiValue) -> mlua::Result<u64> {
                     }
                     let mid = (s + o2) * 0.5;
                     let box_center = mid + n * big * 0.5;
-                    let half = Xform { pos: box_center.as_vec3(), rot: basis(n).as_mat3() };
-                    let cutter = csg::part_polys(&Shape::Block, &half, Vec3::splat(big as f32), [1.0; 3]);
+                    let half = Xform {
+                        pos: box_center.as_vec3(),
+                        rot: basis(n).as_mat3(),
+                    };
+                    let cutter =
+                        csg::part_polys(&Shape::Block, &half, Vec3::splat(big as f32), [1.0; 3]);
                     cell = csg::subtract(cell, cutter);
                     if cell.is_empty() {
                         break;
@@ -819,7 +1000,12 @@ fn basis(n: DVec3) -> glam::DMat3 {
 
 /// A MeshPart from a laid-out piece (its mesh registered as generated
 /// content; off-centre pieces keep their frame, mesh_bvh::union_offset).
-fn mesh_part_from_snapshot(lua: &Lua, snap: &MainPropsSnapshot, fid: &Fid, p: Piece) -> mlua::Result<Ref> {
+fn mesh_part_from_snapshot(
+    lua: &Lua,
+    snap: &MainPropsSnapshot,
+    fid: &Fid,
+    p: Piece,
+) -> mlua::Result<Ref> {
     let n = {
         static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
@@ -839,11 +1025,17 @@ fn mesh_part_from_snapshot(lua: &Lua, snap: &MainPropsSnapshot, fid: &Fid, p: Pi
         .with_property("Size", sv.clone())
         .with_property("InitialSize", sv.clone())
         .with_property("MeshSize", sv)
-        .with_property("CollisionFidelity", Variant::Enum(Enum::from_u32(fid.collision)))
+        .with_property(
+            "CollisionFidelity",
+            Variant::Enum(Enum::from_u32(fid.collision)),
+        )
         .with_property("RenderFidelity", Variant::Enum(Enum::from_u32(fid.render)))
         .with_property("FluidFidelity", Variant::Enum(Enum::from_u32(fid.fluid)))
         .with_property("MeshId", Variant::ContentId(id.clone().into()))
-        .with_property("MeshContent", Variant::Content(rbx_dom_weak::types::Content::from_uri(id)));
+        .with_property(
+            "MeshContent",
+            Variant::Content(rbx_dom_weak::types::Content::from_uri(id)),
+        );
     for (k, v) in p.phys.dom_properties() {
         b = b.with_property(k, v);
     }
@@ -862,23 +1054,33 @@ fn begin_sweep(lua: &Lua, args: &MultiValue) -> mlua::Result<u64> {
             let mut v = Vec::new();
             for x in t.sequence_values::<Value>() {
                 let x = x?;
-                v.push(opt_ud::<LCFrame>(&x).map(|c| c.0).ok_or_else(|| rt_err("GeometryService:SweepPartAsync: CFrames contains a non-CFrame value"))?);
+                v.push(opt_ud::<LCFrame>(&x).map(|c| c.0).ok_or_else(|| {
+                    rt_err("GeometryService:SweepPartAsync: CFrames contains a non-CFrame value")
+                })?);
             }
             v
         }
         _ => Vec::new(),
     };
     if cfs.is_empty() {
-        return Err(rt_err("GeometryService:SweepPartAsync: CFrames must be a non-empty array of Vector3"));
+        return Err(rt_err(
+            "GeometryService:SweepPartAsync: CFrames must be a non-empty array of Vector3",
+        ));
     }
-    option_keys(&arg(args, 2), &["CollisionFidelity", "RenderFidelity", "FluidFidelity"])?;
+    option_keys(
+        &arg(args, 2),
+        &["CollisionFidelity", "RenderFidelity", "FluidFidelity"],
+    )?;
     let o = csg_options(lua, &arg(args, 2))?;
     let (local_pts, color, part_xf, snap) = {
         let w = world(lua)?;
         let d = w.d();
         let (p, xf) = polys_of(d, part)?;
         let inv = xf.inverse();
-        let pts: Vec<Vec3> = p.iter().flat_map(|q| q.v.iter().map(|v| inv.apply(v.as_vec3()))).collect();
+        let pts: Vec<Vec3> = p
+            .iter()
+            .flat_map(|q| q.v.iter().map(|v| inv.apply(v.as_vec3())))
+            .collect();
         let snap = snapshot_main_props(d, Some(part));
         (pts, color_of(d, part), xf, snap)
     };
@@ -896,13 +1098,21 @@ fn begin_sweep(lua: &Lua, args: &MultiValue) -> mlua::Result<u64> {
                 .flat_map(|p| [a.apply(*p), b.apply(*p)])
                 .map(|p| rapier3d::math::Vector::new(p.x, p.y, p.z))
                 .collect();
-            let Ok((verts, idx)) = rapier3d::parry::transformation::try_convex_hull(&pts) else { continue };
+            let Ok((verts, idx)) = rapier3d::parry::transformation::try_convex_hull(&pts) else {
+                continue;
+            };
             let hull: Vec<Poly> = idx
                 .iter()
                 .filter_map(|t| {
                     let v = t
                         .iter()
-                        .map(|&i| DVec3::new(verts[i as usize].x as f64, verts[i as usize].y as f64, verts[i as usize].z as f64))
+                        .map(|&i| {
+                            DVec3::new(
+                                verts[i as usize].x as f64,
+                                verts[i as usize].y as f64,
+                                verts[i as usize].z as f64,
+                            )
+                        })
                         .collect();
                     Poly::new(v, color)
                 })
@@ -943,7 +1153,8 @@ fn ref_prop(d: &Document, r: Ref, k: &str) -> Ref {
 ///   replaced; WeldConstraintParent only when the weld was under the
 ///   source; with no such destination, one row as it is.
 fn constraints_to_preserve(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiValue> {
-    let source = opt_inst(&arg(args, 0)).ok_or_else(|| rt_err("CalculateConstraintsToPreserve: source cannot be nil"))?;
+    let source = opt_inst(&arg(args, 0))
+        .ok_or_else(|| rt_err("CalculateConstraintsToPreserve: source cannot be nil"))?;
     let dest: Vec<Ref> = match arg(args, 1) {
         Value::Table(t) => {
             let n = t.raw_len();
@@ -953,16 +1164,29 @@ fn constraints_to_preserve(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiVa
                 if x.is_nil() && n == 0 {
                     break;
                 }
-                v.push(opt_inst(&x).ok_or_else(|| rt_err("CalculateConstraintsToPreserve: cannot have nil as a destination"))?);
+                v.push(opt_inst(&x).ok_or_else(|| {
+                    rt_err("CalculateConstraintsToPreserve: cannot have nil as a destination")
+                })?);
             }
             // A hole ({a, nil, b}) is a nil destination too.
-            let max_key = t.clone().pairs::<Value, Value>().filter_map(|p| p.ok()).filter_map(|(k, _)| num(&k)).fold(0.0, f64::max) as usize;
+            let max_key = t
+                .clone()
+                .pairs::<Value, Value>()
+                .filter_map(|p| p.ok())
+                .filter_map(|(k, _)| num(&k))
+                .fold(0.0, f64::max) as usize;
             if max_key > v.len() {
-                return Err(rt_err("CalculateConstraintsToPreserve: cannot have nil as a destination"));
+                return Err(rt_err(
+                    "CalculateConstraintsToPreserve: cannot have nil as a destination",
+                ));
             }
             v
         }
-        _ => return Err(rt_err("CalculateConstraintsToPreserve: cannot have nil as a destination")),
+        _ => {
+            return Err(rt_err(
+                "CalculateConstraintsToPreserve: cannot have nil as a destination",
+            ))
+        }
     };
     let opts = arg(args, 2);
     let mut tolerance = 0.0f32;
@@ -975,10 +1199,18 @@ fn constraints_to_preserve(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiVa
                 _ => continue,
             };
             match key.as_str() {
-                "tolerance" => tolerance = num(&v).ok_or_else(|| rt_err("argument for Key 'tolerance' needs to be a number"))? as f32,
+                "tolerance" => {
+                    tolerance = num(&v).ok_or_else(|| {
+                        rt_err("argument for Key 'tolerance' needs to be a number")
+                    })? as f32
+                }
                 "weldConstraintPreserve" => weld_mode = enum_arg(&v, "WeldConstraintPreserve", 2)?,
                 "dropAttachmentsWithoutConstraints" => {}
-                _ => return Err(rt_err(format!("Key '{key}' is not a valid member of CSGConstraintOptions"))),
+                _ => {
+                    return Err(rt_err(format!(
+                        "Key '{key}' is not a valid member of CSGConstraintOptions"
+                    )))
+                }
             }
         }
     }
@@ -988,7 +1220,13 @@ fn constraints_to_preserve(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiVa
         let d = w.d();
         let boxes: Vec<(Ref, Xform, Vec3)> = dest
             .iter()
-            .filter_map(|r| Some((*r, rustudio_render::scene::xform_of(d, *r)?, rustudio_render::scene::vec3_of(d.prop(*r, "Size"))?)))
+            .filter_map(|r| {
+                Some((
+                    *r,
+                    rustudio_render::scene::xform_of(d, *r)?,
+                    rustudio_render::scene::vec3_of(d.prop(*r, "Size"))?,
+                ))
+            })
             .collect();
         let home = |p: Vec3| -> Option<Ref> {
             let mut best: Option<(Ref, f32)> = None;
@@ -1002,22 +1240,54 @@ fn constraints_to_preserve(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiVa
             best.map(|b| b.0)
         };
         let touching = |other: Ref| -> Vec<Ref> {
-            let (Some(oxf), Some(os)) = (rustudio_render::scene::xform_of(d, other), rustudio_render::scene::vec3_of(d.prop(other, "Size"))) else { return Vec::new() };
+            let (Some(oxf), Some(os)) = (
+                rustudio_render::scene::xform_of(d, other),
+                rustudio_render::scene::vec3_of(d.prop(other, "Size")),
+            ) else {
+                return Vec::new();
+            };
             let grow = Vec3::splat(2.0 * (tolerance + 0.01));
-            boxes.iter().filter(|(_, xf, s)| rustudio_physics::query_shapes::obb_obb(xf, *s + grow, &oxf, os)).map(|b| b.0).collect()
+            boxes
+                .iter()
+                .filter(|(_, xf, s)| {
+                    rustudio_physics::query_shapes::obb_obb(xf, *s + grow, &oxf, os)
+                })
+                .map(|b| b.0)
+                .collect()
         };
         let atts: Vec<Ref> = d
             .dom
             .get_by_ref(source)
-            .map(|i| i.children().iter().copied().filter(|c| d.class_of(*c).is_some_and(|k| k == "Attachment")).collect())
+            .map(|i| {
+                i.children()
+                    .iter()
+                    .copied()
+                    .filter(|c| d.class_of(*c).is_some_and(|k| k == "Attachment"))
+                    .collect()
+            })
             .unwrap_or_default();
         // Constraints under the source come first (Studio's order).
         let mine = d.subtree(source);
-        let all: Vec<Ref> = mine.iter().copied().chain(d.subtree(d.dom.root_ref()).into_iter().filter(|r| !mine.contains(r))).collect();
-        let parent_of = |r: Ref| d.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or(Ref::none());
+        let all: Vec<Ref> = mine
+            .iter()
+            .copied()
+            .chain(
+                d.subtree(d.dom.root_ref())
+                    .into_iter()
+                    .filter(|r| !mine.contains(r)),
+            )
+            .collect();
+        let parent_of = |r: Ref| {
+            d.dom
+                .get_by_ref(r)
+                .map(|i| i.parent())
+                .unwrap_or(Ref::none())
+        };
         let (mut att_rows, mut nc_rows, mut weld_rows) = (Vec::new(), Vec::new(), Vec::new());
         for c in &all {
-            let Some(class) = d.class_of(*c) else { continue };
+            let Some(class) = d.class_of(*c) else {
+                continue;
+            };
             if class == "WeldConstraint" || class == "NoCollisionConstraint" {
                 let (p0, p1) = (ref_prop(d, *c, "Part0"), ref_prop(d, *c, "Part1"));
                 if p0 != source && p1 != source {
@@ -1044,7 +1314,11 @@ fn constraints_to_preserve(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiVa
                     _ => touching(other),
                 };
                 if targets.is_empty() {
-                    weld_rows.push(vec![("WeldConstraint", *c), ("WeldConstraintPart0", p0), ("WeldConstraintPart1", p1)]);
+                    weld_rows.push(vec![
+                        ("WeldConstraint", *c),
+                        ("WeldConstraintPart0", p0),
+                        ("WeldConstraintPart1", p1),
+                    ]);
                 }
                 for t in targets {
                     let (n0, n1) = swap(t);
@@ -1056,11 +1330,16 @@ fn constraints_to_preserve(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiVa
                     weld_rows.push(row);
                 }
             } else if doc::is_a(&class, "Constraint") {
-                for a in [ref_prop(d, *c, "Attachment0"), ref_prop(d, *c, "Attachment1")] {
+                for a in [
+                    ref_prop(d, *c, "Attachment0"),
+                    ref_prop(d, *c, "Attachment1"),
+                ] {
                     if !atts.contains(&a) {
                         continue;
                     }
-                    let p = rustudio_core::attachment::world(d, a, true).map(|x| x.pos).unwrap_or(Vec3::ZERO);
+                    let p = rustudio_core::attachment::world(d, a, true)
+                        .map(|x| x.pos)
+                        .unwrap_or(Vec3::ZERO);
                     let h = home(p);
                     let mut row: Row = vec![("Attachment", a)];
                     if let Some(h) = h {
@@ -1074,7 +1353,11 @@ fn constraints_to_preserve(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiVa
                 }
             }
         }
-        att_rows.into_iter().chain(nc_rows).chain(weld_rows).collect()
+        att_rows
+            .into_iter()
+            .chain(nc_rows)
+            .chain(weld_rows)
+            .collect()
     };
     let t = lua.create_table()?;
     for (i, row) in rows.into_iter().enumerate() {
@@ -1112,7 +1395,12 @@ const MESH_PROPS: &[&str] = &[
     "FormFactor",
 ];
 
-pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     if !METHODS.iter().any(|(m, _)| *m == name) {
         return None;
     }
@@ -1128,7 +1416,9 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua:
         ("GeometryService", "CreateBasicMeshPart") => {
             // Studio, in a game script: the API isn't released.
             let _ = a(0);
-            Err(rt_err("GeometryService:CreateBasicMeshPart: This API is not yet released!"))
+            Err(rt_err(
+                "GeometryService:CreateBasicMeshPart: This API is not yet released!",
+            ))
         }
         (c, "SubstituteGeometry") if doc::is_a(c, "PartOperation") => {
             // Studio: the source's geometry and Size; this part keeps its
@@ -1142,7 +1432,12 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua:
                 if doc::is_a(&k, "PartOperation") {
                     let mut props: Vec<(String, Variant)> = MESH_PROPS
                         .iter()
-                        .filter_map(|k| d.dom.get_by_ref(src).and_then(|i| i.properties.get(&ustr(k)).cloned()).map(|v| (k.to_string(), v)))
+                        .filter_map(|k| {
+                            d.dom
+                                .get_by_ref(src)
+                                .and_then(|i| i.properties.get(&ustr(k)).cloned())
+                                .map(|v| (k.to_string(), v))
+                        })
                         .collect();
                     if let Some(v) = d.prop(src, "Size") {
                         props.push(("Size".into(), v));
@@ -1159,7 +1454,12 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua:
             if let Some(p) = built {
                 let s = p.size;
                 let sv = Variant::Vector3(rbx_dom_weak::types::Vector3::new(s.x, s.y, s.z));
-                store_prop(lua, this, "MeshData2", Variant::SharedString(SharedString::new(p.blob)))?;
+                store_prop(
+                    lua,
+                    this,
+                    "MeshData2",
+                    Variant::SharedString(SharedString::new(p.blob)),
+                )?;
                 store_prop(lua, this, "TriangleCount", Variant::Int32(p.tris as i32))?;
                 store_prop(lua, this, "Size", sv.clone())?;
                 store_prop(lua, this, "InitialSize", sv)?;
@@ -1197,9 +1497,9 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua:
                     "HasJointOffset",
                     "JointOffset",
                 ]
-                    .into_iter()
-                    .filter_map(|k| d.prop(src, k).map(|v| (k, v)))
-                    .collect();
+                .into_iter()
+                .filter_map(|k| d.prop(src, k).map(|v| (k, v)))
+                .collect();
                 // Keep MeshId populated alongside MeshContent for URI meshes
                 // (storing MeshContent alone clears legacy MeshId in store_prop),
                 // without clobbering an EditableMesh Object MeshContent.
@@ -1232,18 +1532,28 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua:
 /// `__geo_ops_begin(name, self, ...)`: validates args, snapshots inputs, and
 /// dispatches BSP + convex decomposition onto `csg_pool`.
 fn ops_begin(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<u64> {
-    let class = world(lua)?.d().class_of(this).map(|c| c.to_string()).unwrap_or_default();
+    let class = world(lua)?
+        .d()
+        .class_of(this)
+        .map(|c| c.to_string())
+        .unwrap_or_default();
     match (class.as_str(), name) {
-        ("GeometryService", "UnionAsync" | "SubtractAsync" | "IntersectAsync") => begin_service_op(lua, name, args),
+        ("GeometryService", "UnionAsync" | "SubtractAsync" | "IntersectAsync") => {
+            begin_service_op(lua, name, args)
+        }
         ("GeometryService", "FragmentAsync") => begin_fragment(lua, args),
         ("GeometryService", "SweepPartAsync") => begin_sweep(lua, args),
         // Studio (this build) hasn't the member switched on.
-        ("GeometryService", "BakeToMeshAsync") => {
-            Err(rt_err("BakeToMeshAsync is not a valid member of GeometryService \"GeometryService\""))
-        }
+        ("GeometryService", "BakeToMeshAsync") => Err(rt_err(
+            "BakeToMeshAsync is not a valid member of GeometryService \"GeometryService\"",
+        )),
         // Studio (this build): the API is switched off.
-        ("MeshPart", "GetSurfaceSlotsAsync") => Err(rt_err("MeshPart:GetSurfaceSlotsAsync is not yet enabled")),
-        (c, "UnionAsync" | "SubtractAsync" | "IntersectAsync") if doc::is_a(c, "BasePart") => begin_part_op(lua, name, this, args),
+        ("MeshPart", "GetSurfaceSlotsAsync") => {
+            Err(rt_err("MeshPart:GetSurfaceSlotsAsync is not yet enabled"))
+        }
+        (c, "UnionAsync" | "SubtractAsync" | "IntersectAsync") if doc::is_a(c, "BasePart") => {
+            begin_part_op(lua, name, this, args)
+        }
         _ => Err(rt_err(format!("{name} is not a valid member of {class}"))),
     }
 }
@@ -1269,7 +1579,9 @@ fn ops_poll(lua: &Lua, id: u64) -> mlua::Result<MultiValue> {
             match rustudio_core::sim_clock::job_recv(&job.rx) {
                 Ok(v) => Some(v),
                 Err(mpsc::TryRecvError::Empty) => None,
-                Err(mpsc::TryRecvError::Disconnected) => Some(Err("CSG worker exited unexpectedly".into())),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Some(Err("CSG worker exited unexpectedly".into()))
+                }
             }
         };
         let Some(res) = polled else {
@@ -1303,7 +1615,11 @@ fn ops_poll(lua: &Lua, id: u64) -> mlua::Result<MultiValue> {
                 inst_value(lua, r)?
             }
         },
-        CsgOutput::ServiceOp { class, name, pieces } => {
+        CsgOutput::ServiceOp {
+            class,
+            name,
+            pieces,
+        } => {
             let t = lua.create_table()?;
             for (i, p) in pieces.iter().enumerate() {
                 let r = {
@@ -1332,7 +1648,11 @@ fn ops_poll(lua: &Lua, id: u64) -> mlua::Result<MultiValue> {
         }
     };
 
-    Ok(MultiValue::from_iter([Value::Boolean(true), Value::Boolean(true), val]))
+    Ok(MultiValue::from_iter([
+        Value::Boolean(true),
+        Value::Boolean(true),
+        val,
+    ]))
 }
 
 pub fn step(lua: &Lua, _dt: f64) -> mlua::Result<()> {
@@ -1343,7 +1663,8 @@ pub fn step(lua: &Lua, _dt: f64) -> mlua::Result<()> {
         return Ok(());
     }
     let now = Instant::now();
-    jobs.pending.retain(|_, j| now.duration_since(j.created) < Duration::from_secs(30));
+    jobs.pending
+        .retain(|_, j| now.duration_since(j.created) < Duration::from_secs(30));
     Ok(())
 }
 
@@ -1353,10 +1674,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "__geo_ops_begin",
         lua.create_function(|lua, (name, this, rest): (String, Value, MultiValue)| {
-            let r = opt_inst(&this).ok_or_else(|| rt_err(format!("Expected ':' not '.' calling member function {name}")))?;
+            let r = opt_inst(&this).ok_or_else(|| {
+                rt_err(format!(
+                    "Expected ':' not '.' calling member function {name}"
+                ))
+            })?;
             Ok(match ops_begin(lua, &name, r, &rest) {
                 Ok(id) => MultiValue::from_iter([Value::Boolean(true), Value::Number(id as f64)]),
-                Err(e) => MultiValue::from_iter([Value::Boolean(false), Value::String(lua.create_string(super::plain_error(&e))?)]),
+                Err(e) => MultiValue::from_iter([
+                    Value::Boolean(false),
+                    Value::String(lua.create_string(super::plain_error(&e))?),
+                ]),
             })
         })?,
     )?;
@@ -1421,14 +1749,18 @@ pub fn encode_child_data(doc: &Document, parts: &[Ref], union_xf: Xform) -> Vec<
             .unwrap_or_default();
         if let Some(inst) = tmp.get_by_ref(clone_r) {
             if doc::is_a(inst.class.as_str(), "BasePart") {
-                let world_xf = rustudio_render::scene::xform_of(doc, orig_r)
-                    .unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+                let world_xf = rustudio_render::scene::xform_of(doc, orig_r).unwrap_or(Xform {
+                    pos: Vec3::ZERO,
+                    rot: Mat3::IDENTITY,
+                });
                 let local_xf = Xform {
                     pos: inv_rot * (world_xf.pos - union_xf.pos),
                     rot: inv_rot * world_xf.rot,
                 };
                 if let Some(inst_mut) = tmp.get_by_ref_mut(clone_r) {
-                    inst_mut.properties.insert(ustr("CFrame"), Variant::CFrame(local_xf.to_cframe()));
+                    inst_mut
+                        .properties
+                        .insert(ustr("CFrame"), Variant::CFrame(local_xf.to_cframe()));
                     inst_mut.properties.remove(&ustr("Position"));
                     inst_mut.properties.remove(&ustr("Orientation"));
                     inst_mut.properties.remove(&ustr("Rotation"));
@@ -1460,28 +1792,50 @@ pub fn decode_separate_dom(doc: &Document, op: Ref) -> Result<rbx_dom_weak::Weak
     if roots.is_empty() {
         return Err("Separate failed: the union has no part data".into());
     }
-    let op_xf = rustudio_render::scene::xform_of(doc, op)
-        .unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+    let op_xf = rustudio_render::scene::xform_of(doc, op).unwrap_or(Xform {
+        pos: Vec3::ZERO,
+        rot: Mat3::IDENTITY,
+    });
     let op_size = rustudio_render::scene::vec3_of(doc.prop(op, "Size")).unwrap_or(Vec3::ONE);
     let init_size = rustudio_render::scene::vec3_of(doc.prop(op, "InitialSize")).unwrap_or(op_size);
     let scale = Vec3::new(
-        if init_size.x.abs() > 1e-5 { op_size.x / init_size.x } else { 1.0 },
-        if init_size.y.abs() > 1e-5 { op_size.y / init_size.y } else { 1.0 },
-        if init_size.z.abs() > 1e-5 { op_size.z / init_size.z } else { 1.0 },
+        if init_size.x.abs() > 1e-5 {
+            op_size.x / init_size.x
+        } else {
+            1.0
+        },
+        if init_size.y.abs() > 1e-5 {
+            op_size.y / init_size.y
+        } else {
+            1.0
+        },
+        if init_size.z.abs() > 1e-5 {
+            op_size.z / init_size.z
+        } else {
+            1.0
+        },
     );
     let scaled = (scale - Vec3::ONE).abs().max_element() > 1e-4;
 
     let mut stack = roots;
     while let Some(r) = stack.pop() {
-        let Some(inst) = sub.get_by_ref(r) else { continue };
+        let Some(inst) = sub.get_by_ref(r) else {
+            continue;
+        };
         let kids = inst.children().to_vec();
         let is_bp = doc::is_a(inst.class.as_str(), "BasePart");
         if is_bp {
             let local_xf = match inst.properties.get(&ustr("CFrame")) {
                 Some(Variant::CFrame(cf)) => Xform::from_cframe(cf),
                 _ => match inst.properties.get(&ustr("Position")) {
-                    Some(Variant::Vector3(v)) => Xform { pos: Vec3::new(v.x, v.y, v.z), rot: Mat3::IDENTITY },
-                    _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+                    Some(Variant::Vector3(v)) => Xform {
+                        pos: Vec3::new(v.x, v.y, v.z),
+                        rot: Mat3::IDENTITY,
+                    },
+                    _ => Xform {
+                        pos: Vec3::ZERO,
+                        rot: Mat3::IDENTITY,
+                    },
                 },
             };
             let world_pos = op_xf.pos + op_xf.rot * (local_xf.pos * scale);
@@ -1516,7 +1870,13 @@ pub fn decode_separate_dom(doc: &Document, op: Ref) -> Result<rbx_dom_weak::Weak
             if let Some(inst_mut) = sub.get_by_ref_mut(r) {
                 inst_mut.properties.insert(
                     ustr("CFrame"),
-                    Variant::CFrame(Xform { pos: world_pos, rot: world_rot }.to_cframe()),
+                    Variant::CFrame(
+                        Xform {
+                            pos: world_pos,
+                            rot: world_rot,
+                        }
+                        .to_cframe(),
+                    ),
                 );
                 inst_mut.properties.remove(&ustr("Position"));
                 inst_mut.properties.remove(&ustr("Orientation"));
@@ -1534,10 +1894,13 @@ pub fn decode_separate_dom(doc: &Document, op: Ref) -> Result<rbx_dom_weak::Weak
                 for &ck in &kids {
                     if let Some(ci) = sub.get_by_ref_mut(ck) {
                         if doc::is_a(ci.class.as_str(), "Attachment") {
-                            if let Some(Variant::CFrame(cf)) = ci.properties.get(&ustr("CFrame")).cloned() {
+                            if let Some(Variant::CFrame(cf)) =
+                                ci.properties.get(&ustr("CFrame")).cloned()
+                            {
                                 let mut axf = Xform::from_cframe(&cf);
                                 axf.pos *= size_ratio;
-                                ci.properties.insert(ustr("CFrame"), Variant::CFrame(axf.to_cframe()));
+                                ci.properties
+                                    .insert(ustr("CFrame"), Variant::CFrame(axf.to_cframe()));
                             }
                         }
                     }
@@ -1559,7 +1922,11 @@ fn dedup_refs(parts: &[Ref]) -> Vec<Ref> {
     out
 }
 
-fn build_editor_csg(doc: &Document, op: &str, raw_parts: &[Ref]) -> Result<(Ref, InstanceBuilder), String> {
+fn build_editor_csg(
+    doc: &Document,
+    op: &str,
+    raw_parts: &[Ref],
+) -> Result<(Ref, InstanceBuilder), String> {
     let unsupported = || {
         format!("{op} failed: Part type not supported in CSG. Only blocks, spheres, cylinders, wedges and corner-wedges are currently supported.")
     };
@@ -1584,7 +1951,11 @@ fn build_editor_csg(doc: &Document, op: &str, raw_parts: &[Ref]) -> Result<(Ref,
         .collect();
     let all_neg = positives.is_empty();
     let main = if all_neg { negatives[0] } else { positives[0] };
-    let o = if op == "Intersect" { Op::Intersect } else { Op::Union };
+    let o = if op == "Intersect" {
+        Op::Intersect
+    } else {
+        Op::Union
+    };
 
     let (tris, xf) = if all_neg {
         // Union/Intersect of only NegateOperations produces a compound NegateOperation.
@@ -1607,8 +1978,20 @@ fn build_editor_csg(doc: &Document, op: &str, raw_parts: &[Ref]) -> Result<(Ref,
     if tris.is_empty() {
         return Err(format!("{op} failed: the result is empty"));
     }
-    let col_fid = if all_neg { physics_mesh::FIDELITY_BOX } else { physics_mesh::FIDELITY_DEFAULT };
-    let p = piece_in_str(&tris, Xform { pos: Vec3::ZERO, rot: xf.rot }, true, col_fid)?;
+    let col_fid = if all_neg {
+        physics_mesh::FIDELITY_BOX
+    } else {
+        physics_mesh::FIDELITY_DEFAULT
+    };
+    let p = piece_in_str(
+        &tris,
+        Xform {
+            pos: Vec3::ZERO,
+            rot: xf.rot,
+        },
+        true,
+        col_fid,
+    )?;
     let child = encode_child_data(doc, &parts, p.xf);
     let (class, name) = if all_neg {
         ("NegateOperation", "NegativePart")
@@ -1617,7 +2000,19 @@ fn build_editor_csg(doc: &Document, op: &str, raw_parts: &[Ref]) -> Result<(Ref,
     } else {
         ("UnionOperation", "Union")
     };
-    let builder = build_result(doc, main, class, name, &p, &Fid { collision: col_fid, render: 0, fluid: 0 }, Some(child));
+    let builder = build_result(
+        doc,
+        main,
+        class,
+        name,
+        &p,
+        &Fid {
+            collision: col_fid,
+            render: 0,
+            fluid: 0,
+        },
+        Some(child),
+    );
     Ok((main, builder))
 }
 
@@ -1630,7 +2025,15 @@ fn build_editor_negate(doc: &Document, part: Ref) -> Result<InstanceBuilder, Str
     if tris.is_empty() {
         return Err("Negate failed: the result is empty".into());
     }
-    let p = piece_in_str(&tris, Xform { pos: Vec3::ZERO, rot: xf.rot }, true, physics_mesh::FIDELITY_BOX)?;
+    let p = piece_in_str(
+        &tris,
+        Xform {
+            pos: Vec3::ZERO,
+            rot: xf.rot,
+        },
+        true,
+        physics_mesh::FIDELITY_BOX,
+    )?;
     let child = encode_child_data(doc, &[part], p.xf);
     Ok(build_result(
         doc,
@@ -1638,7 +2041,11 @@ fn build_editor_negate(doc: &Document, part: Ref) -> Result<InstanceBuilder, Str
         "NegateOperation",
         "NegativePart",
         &p,
-        &Fid { collision: physics_mesh::FIDELITY_BOX, render: 0, fluid: 0 },
+        &Fid {
+            collision: physics_mesh::FIDELITY_BOX,
+            render: 0,
+            fluid: 0,
+        },
         Some(child),
     ))
 }

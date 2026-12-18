@@ -134,7 +134,8 @@ impl JoinProgress {
 
     /// Total time spent on this join attempt (frozen once failed).
     pub fn total_elapsed(&self) -> Duration {
-        self.total_failed_after.unwrap_or_else(|| self.started.elapsed())
+        self.total_failed_after
+            .unwrap_or_else(|| self.started.elapsed())
     }
 
     fn joining(&self) -> bool {
@@ -143,14 +144,20 @@ impl JoinProgress {
 
     /// How long nothing has happened in the current step.
     fn quiet(&self) -> Duration {
-        let since = self.last_data.map_or(self.stage_started, |t| t.max(self.stage_started));
+        let since = self
+            .last_data
+            .map_or(self.stage_started, |t| t.max(self.stage_started));
         since.elapsed()
     }
 }
 
 fn secs(d: Duration) -> String {
     let s = d.as_secs_f32();
-    if s < 60.0 { format!("{s:.1}s") } else { format!("{}m {:02}s", s as u64 / 60, s as u64 % 60) }
+    if s < 60.0 {
+        format!("{s:.1}s")
+    } else {
+        format!("{}m {:02}s", s as u64 / 60, s as u64 % 60)
+    }
 }
 
 fn thousands(n: usize) -> String {
@@ -175,7 +182,10 @@ enum Mark {
 fn step_row(ui: &mut egui::Ui, label: &str, mark: Mark, detail: Option<(String, Color32)>) {
     let w = ui.available_width();
     let (r, _) = ui.allocate_exact_size(egui::vec2(w, 24.0), egui::Sense::hover());
-    let ir = egui::Rect::from_center_size(egui::pos2(r.min.x + 9.0, r.center().y), egui::vec2(16.0, 16.0));
+    let ir = egui::Rect::from_center_size(
+        egui::pos2(r.min.x + 9.0, r.center().y),
+        egui::vec2(16.0, 16.0),
+    );
     let p = ui.painter();
     let (text, time) = match &mark {
         Mark::Done(d) => {
@@ -183,7 +193,10 @@ fn step_row(ui: &mut egui::Ui, label: &str, mark: Mark, detail: Option<(String, 
             (theme::text_dim(), secs(*d))
         }
         Mark::Now(d) => {
-            egui::Spinner::new().size(14.0).color(theme::text()).paint_at(ui, ir);
+            egui::Spinner::new()
+                .size(14.0)
+                .color(theme::text())
+                .paint_at(ui, ir);
             (theme::text(), secs(*d))
         }
         Mark::Failed(d) => {
@@ -196,8 +209,20 @@ fn step_row(ui: &mut egui::Ui, label: &str, mark: Mark, detail: Option<(String, 
         }
     };
     let font = egui::FontId::proportional(13.0);
-    p.text(egui::pos2(r.min.x + 28.0, r.center().y), egui::Align2::LEFT_CENTER, label, font.clone(), text);
-    p.text(egui::pos2(r.max.x, r.center().y), egui::Align2::RIGHT_CENTER, time, egui::FontId::monospace(12.0), theme::text_dim());
+    p.text(
+        egui::pos2(r.min.x + 28.0, r.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        font.clone(),
+        text,
+    );
+    p.text(
+        egui::pos2(r.max.x, r.center().y),
+        egui::Align2::RIGHT_CENTER,
+        time,
+        egui::FontId::monospace(12.0),
+        theme::text_dim(),
+    );
     if let Some((d, c)) = detail {
         ui.horizontal(|ui| {
             ui.add_space(28.0);
@@ -436,7 +461,10 @@ mod tests {
         ed.show_start_page();
         ed.cloud.open_when_ready = Some((93294940618117, None, false));
         ed.cloud.join = Some(JoinProgress::opening(93294940618117, None, false));
-        assert_eq!(ed.place_caption(""), "Opening Place 93294940618117… - Rustudio");
+        assert_eq!(
+            ed.place_caption(""),
+            "Opening Place 93294940618117… - Rustudio"
+        );
 
         ed.cancel_join();
         assert!(ed.cloud.open_when_ready.is_none());

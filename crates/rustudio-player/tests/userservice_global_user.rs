@@ -26,7 +26,11 @@ const CONFIG: &str = "account.toml";
 fn game(universe_id: u64) -> Game {
     let mut game = Game::new(None);
     if universe_id > 0 {
-        game.doc.cloud = Some(rustudio_account::CloudOrigin { place_id: 5, universe_id, ..Default::default() });
+        game.doc.cloud = Some(rustudio_account::CloudOrigin {
+            place_id: 5,
+            universe_id,
+            ..Default::default()
+        });
     }
     game.start_play_joined();
     assert!(game.is_playing());
@@ -66,7 +70,11 @@ fn call(game: &mut Game, side: Side, args: &str) -> String {
     let code = format!(
         "_G.us=nil;task.spawn(function() local ok,e=pcall(function() return game:GetService('UserService'):GetUserFromGlobalUserIdAsync({args}) end);_G.us=(ok and 'ok:' or 'err:')..tostring(e) end)"
     );
-    assert_eq!(game.run_luau_as(side, &code, GAME), None, "{side:?}: {code}");
+    assert_eq!(
+        game.run_luau_as(side, &code, GAME),
+        None,
+        "{side:?}: {code}"
+    );
     // (generous: the signed-out failure is immediate, but CI runners are slow)
     let t = Instant::now();
     loop {
@@ -83,8 +91,14 @@ fn call(game: &mut Game, side: Side, args: &str) -> String {
 /// environment of its own, then removes that environment's directory.
 #[test]
 fn get_user_from_global_user_id_async_in_play() {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    let dir = std::env::temp_dir().join(format!("rustudio_userservice_{}_{stamp}", std::process::id()));
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "rustudio_userservice_{}_{stamp}",
+        std::process::id()
+    ));
     // create_dir, not create_dir_all: a directory left from another run (and
     // any cookie file in it) is an error, not reused.
     std::fs::create_dir(&dir).unwrap();
@@ -99,11 +113,20 @@ fn get_user_from_global_user_id_async_in_play() {
     // The account loaders read these with std::env::var and fall back to the
     // real cookie and config paths if a value is not Unicode.
     let Some(dir_s) = dir.to_str() else {
-        panic!("temp path {} is not Unicode; refusing to run signed out", dir.display());
+        panic!(
+            "temp path {} is not Unicode; refusing to run signed out",
+            dir.display()
+        );
     };
     let (cookie, config) = (dir.join(COOKIE), dir.join(CONFIG));
     let out = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "play_cases_signed_out", "--ignored", "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            "play_cases_signed_out",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(CHILD, dir_s)
         .env("RUSTUDIO_COOKIE_FILE", &cookie)
         .env("RUSTUDIO_ACCOUNT_CONFIG", &config)
@@ -112,9 +135,16 @@ fn get_user_from_global_user_id_async_in_play() {
         .output()
         .unwrap();
     drop(scratch);
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(out.status.success(), "Play cases failed:\n{text}");
-    assert!(text.contains("1 passed"), "the Play cases did not run:\n{text}");
+    assert!(
+        text.contains("1 passed"),
+        "the Play cases did not run:\n{text}"
+    );
     assert!(!dir.exists(), "{} should be removed", dir.display());
 }
 
@@ -136,10 +166,22 @@ fn play_cases_signed_out() {
     // files that don't exist, no keyring and no account ID.
     let dir = PathBuf::from(dir);
     let (cookie, config) = (dir.join(COOKIE), dir.join(CONFIG));
-    for (var, want) in [("RUSTUDIO_COOKIE_FILE", &cookie), ("RUSTUDIO_ACCOUNT_CONFIG", &config)] {
-        assert_eq!(std::env::var(var).ok().map(PathBuf::from).as_ref(), Some(want), "{var}");
+    for (var, want) in [
+        ("RUSTUDIO_COOKIE_FILE", &cookie),
+        ("RUSTUDIO_ACCOUNT_CONFIG", &config),
+    ] {
+        assert_eq!(
+            std::env::var(var).ok().map(PathBuf::from).as_ref(),
+            Some(want),
+            "{var}"
+        );
         let missing = std::fs::symlink_metadata(want).err().map(|e| e.kind());
-        assert_eq!(missing, Some(std::io::ErrorKind::NotFound), "{} must not exist", want.display());
+        assert_eq!(
+            missing,
+            Some(std::io::ErrorKind::NotFound),
+            "{} must not exist",
+            want.display()
+        );
     }
     assert_eq!(std::env::var("RUSTUDIO_NO_KEYRING").as_deref(), Ok("1"));
     assert!(std::env::var_os("RUSTUDIO_ACCOUNT_ID").is_none());
@@ -157,11 +199,17 @@ fn play_cases_signed_out() {
         "a client call should be rejected before any request; got {r:?}"
     );
     let r = call(&mut published, Side::Server, "0");
-    assert!(r.contains("UserService: Invalid userId"), "userId 0 should be rejected; got {r:?}");
+    assert!(
+        r.contains("UserService: Invalid userId"),
+        "userId 0 should be rejected; got {r:?}"
+    );
     published.stop_play(&mut ());
 
     let mut unpublished = game(0);
     let r = call(&mut unpublished, Side::Server, "1");
     unpublished.stop_play(&mut ());
-    assert!(r.contains("requires a valid universeId"), "GameId 0 should be rejected; got {r:?}");
+    assert!(
+        r.contains("requires a valid universeId"),
+        "GameId 0 should be rejected; got {r:?}"
+    );
 }

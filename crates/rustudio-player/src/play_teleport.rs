@@ -6,8 +6,8 @@
 //! DataModel, unsaved edits included; another place of the experience plays
 //! its latest saved version. The old server's player leaves (PlayerRemoving,
 //! BindToClose) about half a second after the client's OnTeleport events.
-use std::sync::mpsc::{self, Receiver, TryRecvError};
 use rustudio_core::time::{Duration, Instant};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use rustudio_core::doc::Document;
 use rustudio_core::log::Level;
@@ -46,10 +46,16 @@ impl Game {
             return false;
         }
         if self.teleport_job.is_none() {
-            let Some(req) = play_teleport::take_request() else { return false };
+            let Some(req) = play_teleport::take_request() else {
+                return false;
+            };
             play_teleport::set_in_flight(true);
             let rx = self.load_destination(&req);
-            self.teleport_job = Some(TeleportJob { req, asked: Instant::now(), rx });
+            self.teleport_job = Some(TeleportJob {
+                req,
+                asked: Instant::now(),
+                rx,
+            });
         }
         let job = self.teleport_job.as_ref().expect("teleport job");
         if job.asked.elapsed() < LEAVE_AFTER {
@@ -63,7 +69,10 @@ impl Game {
         let job = self.teleport_job.take().expect("teleport job");
         match result {
             Ok(doc) => {
-                self.info(format!("Teleporting to {} (place {})", doc.title, job.req.place_id));
+                self.info(format!(
+                    "Teleporting to {} (place {})",
+                    doc.title, job.req.place_id
+                ));
                 self.teleport_to = Some(Teleport {
                     doc,
                     place_id: job.req.place_id,
@@ -74,7 +83,10 @@ impl Game {
             }
             Err(e) => {
                 play_teleport::set_in_flight(false);
-                self.push_log(Level::Error, format!("Teleport to place {} failed: {e}", job.req.place_id));
+                self.push_log(
+                    Level::Error,
+                    format!("Teleport to place {} failed: {e}", job.req.place_id),
+                );
                 false
             }
         }
@@ -100,11 +112,20 @@ impl Game {
         std::thread::spawn(move || {
             let result = (|| {
                 let session = {
-                    let g = client.as_ref().ok_or("sign in to teleport to other places")?;
+                    let g = client
+                        .as_ref()
+                        .ok_or("sign in to teleport to other places")?;
                     let g = g.lock().map_err(|_| "the session is busy".to_string())?;
-                    g.as_ref().ok_or("sign in to teleport to other places")?.session.downloader()
+                    g.as_ref()
+                        .ok_or("sign in to teleport to other places")?
+                        .session
+                        .downloader()
                 };
-                let api = rustudio_account::cloud::CloudApi::new(session, rustudio_account::Endpoints::default(), None);
+                let api = rustudio_account::cloud::CloudApi::new(
+                    session,
+                    rustudio_account::Endpoints::default(),
+                    None,
+                );
                 let mut origin = api.resolve(place).map_err(|e| e.0)?;
                 if origin.universe_id != universe {
                     return Err(format!("place {place} is in another experience"));

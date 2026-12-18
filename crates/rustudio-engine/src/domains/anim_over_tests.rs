@@ -117,13 +117,19 @@ end
     let thread = rt.lua.create_thread(f).unwrap();
     security::set(&thread, security::PLUGIN_IDENT);
     let save = rt.lua.create_function(super::test_clock_snapshot).unwrap();
-    let defer = rt.lua.create_function(super::defer_registered_clip).unwrap();
+    let defer = rt
+        .lua
+        .create_function(super::defer_registered_clip)
+        .unwrap();
     let ready = rt
         .lua
         .create_function(|lua, track: Value| {
             let tracks = super::tracks(lua);
             let t = &tracks.all[&super::me_ref(&track).unwrap()];
-            Ok(t.pending.is_none() && t.graph.as_ref().is_none_or(|g| g.pending_inputs().is_none()))
+            Ok(t.pending.is_none()
+                && t.graph
+                    .as_ref()
+                    .is_none_or(|g| g.pending_inputs().is_none()))
         })
         .unwrap();
     let result = thread.resume::<()>((save, defer, ready));

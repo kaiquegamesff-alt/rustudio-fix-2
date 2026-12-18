@@ -15,10 +15,10 @@
 //! starts empty when it doesn't match (`fallback`), so a driver update
 //! costs one slow start, not a crash. `RUSTUDIO_NO_PIPELINE_CACHE=1`
 //! turns it off.
+use rustudio_core::time::Instant;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use rustudio_core::time::Instant;
 
 use egui_wgpu::wgpu;
 
@@ -91,7 +91,10 @@ pub fn init(device: &wgpu::Device, info: &wgpu::AdapterInfo, dir: PathBuf) {
             return None;
         }
         if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
-            log::info!("pipeline cache: not kept ({:?} has no PIPELINE_CACHE feature)", info.backend);
+            log::info!(
+                "pipeline cache: not kept ({:?} has no PIPELINE_CACHE feature)",
+                info.backend
+            );
             return None;
         }
         let path = file_for(&dir, info)?;
@@ -130,13 +133,28 @@ pub fn init(device: &wgpu::Device, info: &wgpu::AdapterInfo, dir: PathBuf) {
         log::info!(
             "pipeline cache: {} ({}, {} ms)",
             path.display(),
-            if primed > 0 { format!("primed with {} KB from the last run", primed / 1024) } else { "empty: the first run on this driver".to_string() },
+            if primed > 0 {
+                format!("primed with {} KB from the last run", primed / 1024)
+            } else {
+                "empty: the first run on this driver".to_string()
+            },
             t0.elapsed().as_millis()
         );
         if rustudio_core::load_trace::startup_trace() {
-            eprintln!("[startup] pipeline cache {}", if primed > 0 { format!("primed with {} KB", primed / 1024) } else { "empty (first run on this driver)".to_string() });
+            eprintln!(
+                "[startup] pipeline cache {}",
+                if primed > 0 {
+                    format!("primed with {} KB", primed / 1024)
+                } else {
+                    "empty (first run on this driver)".to_string()
+                }
+            );
         }
-        Some(Cache { cache, path, saved: Mutex::new((0, primed)) })
+        Some(Cache {
+            cache,
+            path,
+            saved: Mutex::new((0, primed)),
+        })
     });
 }
 
@@ -153,9 +171,13 @@ pub fn current() -> Option<&'static wgpu::PipelineCache> {
 /// for the last two seconds (a set is built in a burst; one write covers
 /// it), or at once with `force`. Cheap otherwise: called once a frame.
 pub fn save(force: bool) {
-    let Some(c) = CACHE.get().and_then(|c| c.as_ref()) else { return };
+    let Some(c) = CACHE.get().and_then(|c| c.as_ref()) else {
+        return;
+    };
     let made = MADE.load(Ordering::Relaxed);
-    let Ok(mut saved) = c.saved.try_lock() else { return };
+    let Ok(mut saved) = c.saved.try_lock() else {
+        return;
+    };
     if made == saved.0 {
         return;
     }
@@ -216,7 +238,10 @@ mod tests {
             limit_bucket: None,
         };
         let f = file_for(std::path::Path::new("/c"), &info).unwrap();
-        assert_eq!(f, PathBuf::from("/c/pipelines/wgpu_pipeline_cache_vulkan_20803_100859905.bin"));
+        assert_eq!(
+            f,
+            PathBuf::from("/c/pipelines/wgpu_pipeline_cache_vulkan_20803_100859905.bin")
+        );
         let mut gl = info.clone();
         gl.backend = wgpu::Backend::Gl;
         assert!(file_for(std::path::Path::new("/c"), &gl).is_none());

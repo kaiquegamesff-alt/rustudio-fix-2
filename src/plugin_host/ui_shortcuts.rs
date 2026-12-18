@@ -40,7 +40,9 @@ pub fn file() -> PathBuf {
     if let Some(p) = std::env::var_os("RUSTUDIO_PLUGIN_SHORTCUTS") {
         return PathBuf::from(p);
     }
-    rustudio_core::paths::config().join("rustudio").join("plugin-shortcuts.json")
+    rustudio_core::paths::config()
+        .join("rustudio")
+        .join("plugin-shortcuts.json")
 }
 
 impl Shortcuts {
@@ -75,7 +77,11 @@ impl Shortcuts {
 
     /// Bound keys → shortcut text (for menus).
     pub fn labels(&mut self) -> HashMap<String, String> {
-        self.map().iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| (k.clone(), v.clone())).collect()
+        self.map()
+            .iter()
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
     }
 
     /// Binds (or with "" unbinds) and saves.
@@ -89,7 +95,10 @@ impl Shortcuts {
         #[cfg(target_arch = "wasm32")]
         {
             let text = serde_json::to_string(&map).map_err(|e| e.to_string())?;
-            return crate::plugin_store::web_fs::local_storage_set("rustudio.plugin_shortcuts.v1", &text);
+            return crate::plugin_store::web_fs::local_storage_set(
+                "rustudio.plugin_shortcuts.v1",
+                &text,
+            );
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -163,7 +172,11 @@ mod tests {
 
     #[test]
     fn shortcut_round_trip() {
-        let m = Modifiers { ctrl: true, alt: true, ..Modifiers::NONE };
+        let m = Modifiers {
+            ctrl: true,
+            alt: true,
+            ..Modifiers::NONE
+        };
         let t = shortcut_text(m, Key::J);
         assert_eq!(t, "Ctrl+Alt+J");
         let k = parse(&t).unwrap();

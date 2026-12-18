@@ -59,7 +59,13 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
     let probe_on = pixel_inspect::include_shader_probe();
 
     let bar = Rect::from_min_size(r.left_top(), Vec2::new(r.width(), SUBBAR_H));
-    hline(ui, bar.left(), bar.right(), bar.bottom() - 1.0, crate::theme::line2());
+    hline(
+        ui,
+        bar.left(),
+        bar.right(),
+        bar.bottom() - 1.0,
+        crate::theme::line2(),
+    );
     {
         let mut c = crate::region(ui, bar.shrink2(Vec2::new(10.0, 0.0)), "gpu-bar");
         c.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -170,14 +176,20 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
             );
             (
                 Rect::from_min_max(body.left_top(), Pos2::new(split_x, body.bottom())),
-                Some(Rect::from_min_max(Pos2::new(split_x + 1.0, body.top()), body.right_bottom())),
+                Some(Rect::from_min_max(
+                    Pos2::new(split_x + 1.0, body.top()),
+                    body.right_bottom(),
+                )),
                 Some(sep),
             )
         } else {
             let split_y = (body.top() + body.height() * 0.34).round();
             (
                 Rect::from_min_max(body.left_top(), Pos2::new(body.right(), split_y)),
-                Some(Rect::from_min_max(Pos2::new(body.left(), split_y + 1.0), body.right_bottom())),
+                Some(Rect::from_min_max(
+                    Pos2::new(body.left(), split_y + 1.0),
+                    body.right_bottom(),
+                )),
                 None,
             )
         }
@@ -190,7 +202,9 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
     if let Some(ref res) = pixel_res {
         for tap in &res.passes {
             if let Some(key) = tap.gpu_pass_key.as_deref() {
-                let entry = pixel_pass_status.entry(key).or_insert((false, false, tap.id.as_str()));
+                let entry = pixel_pass_status
+                    .entry(key)
+                    .or_insert((false, false, tap.id.as_str()));
                 entry.0 |= tap.changed;
                 entry.1 |= tap.ran;
             }
@@ -236,7 +250,13 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
         let name_w = (tw - fixed).max(140.0);
         let head = Rect::from_min_size(table_rect.left_top(), Vec2::new(tw, 28.0));
         fill(ui, head, crate::theme::panel());
-        hline(ui, head.left(), head.right(), head.bottom() - 1.0, crate::theme::line());
+        hline(
+            ui,
+            head.left(),
+            head.right(),
+            head.bottom() - 1.0,
+            crate::theme::line(),
+        );
         let hf = tiny();
         let p = ui.painter();
         let mut x = head.left();
@@ -268,7 +288,10 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
         let color = w.prefs.style.cat_color(Cat::Gpu);
         let mut inner = crate::region(
             ui,
-            Rect::from_min_max(Pos2::new(table_rect.left(), head.bottom()), table_rect.right_bottom()),
+            Rect::from_min_max(
+                Pos2::new(table_rect.left(), head.bottom()),
+                table_rect.right_bottom(),
+            ),
             "gpu-rows",
         );
         egui::ScrollArea::vertical()
@@ -289,8 +312,11 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
                         ui.painter()
                             .rect_filled(rr, 0.0, tint(crate::theme::good(), 0.12));
                     } else if resp.hovered() {
-                        ui.painter()
-                            .rect_filled(rr, 0.0, crate::theme::panel().gamma_multiply(0.6));
+                        ui.painter().rect_filled(
+                            rr,
+                            0.0,
+                            crate::theme::panel().gamma_multiply(0.6),
+                        );
                     }
                     if changed_px {
                         ui.painter().rect_filled(
@@ -305,7 +331,13 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
                             w.pixel.expanded_pass_id = Some(tap_id.to_string());
                         }
                     }
-                    hline(ui, rr.left(), rr.right(), rr.bottom() - 1.0, crate::theme::line2());
+                    hline(
+                        ui,
+                        rr.left(),
+                        rr.right(),
+                        rr.bottom() - 1.0,
+                        crate::theme::line2(),
+                    );
                     let p = ui.painter();
                     let cy = rr.center().y;
                     let row_swatch = match px_info {
@@ -373,7 +405,10 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
                     let share = pass.share as f32;
                     let bw = share * (share_w - 52.0).max(20.0);
                     p.rect_filled(
-                        Rect::from_min_size(Pos2::new(x + 8.0, cy - 2.5), Vec2::new(bw.max(2.0), 5.0)),
+                        Rect::from_min_size(
+                            Pos2::new(x + 8.0, cy - 2.5),
+                            Vec2::new(bw.max(2.0), 5.0),
+                        ),
                         2.5,
                         row_swatch,
                     );
@@ -385,7 +420,12 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
                         row_text,
                     );
                     x += share_w;
-                    let n = pass.history.len().saturating_sub(1).max(1).min(pass.history.len());
+                    let n = pass
+                        .history
+                        .len()
+                        .saturating_sub(1)
+                        .max(1)
+                        .min(pass.history.len());
                     let hist: Vec<f64> = pass.history[..n]
                         .iter()
                         .rev()
@@ -396,7 +436,10 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
                     if hist_w > 0.0 {
                         sparkline(
                             p,
-                            Rect::from_min_size(Pos2::new(x + 8.0, rr.top() + 7.0), Vec2::new(116.0, rh - 14.0)),
+                            Rect::from_min_size(
+                                Pos2::new(x + 8.0, rr.top() + 7.0),
+                                Vec2::new(116.0, rh - 14.0),
+                            ),
                             &hist,
                             row_swatch,
                         );
@@ -427,10 +470,20 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture) {
                         ((pos.x - body.left()) / body.width().max(1.0)).clamp(0.24, 0.68);
                 }
             }
-            let sep_col = if active { crate::theme::accent() } else { crate::theme::line() };
+            let sep_col = if active {
+                crate::theme::accent()
+            } else {
+                crate::theme::line()
+            };
             vline(ui, pr.left() - 1.0, pr.top(), pr.bottom(), sep_col);
         } else {
-            hline(ui, pr.left(), pr.right(), pr.top() - 1.0, crate::theme::line());
+            hline(
+                ui,
+                pr.left(),
+                pr.right(),
+                pr.top() - 1.0,
+                crate::theme::line(),
+            );
         }
 
         let mut pane = crate::region(ui, pr, "pixel-inspector-pane");

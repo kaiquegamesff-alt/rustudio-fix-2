@@ -10,9 +10,9 @@ use rustudio_engine::runtime::Side;
 use serde_json::{json, Value as J};
 
 use super::server::ToolResult;
+use super::{clip_text, tree, Op, ProfileGuard, Step};
 #[cfg(not(target_arch = "wasm32"))]
 use super::{project_apply, sessions, BatchUploadEntry, BatchUploadOutcome, UploadMeta};
-use super::{clip_text, tree, Op, ProfileGuard, Step};
 use crate::app::Editor;
 
 type R<T> = Result<T, String>;
@@ -38,7 +38,9 @@ fn flag(a: &J, k: &str, d: bool) -> bool {
 fn path_arg(a: &J, k: &str) -> R<PathBuf> {
     let p = PathBuf::from(req(a, k)?);
     if !p.is_absolute() {
-        return Err(format!("\"{k}\" must be an absolute path (rustudio's working folder isn't the agent's)"));
+        return Err(format!(
+            "\"{k}\" must be an absolute path (rustudio's working folder isn't the agent's)"
+        ));
     }
     Ok(p)
 }
@@ -48,11 +50,21 @@ pub fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -64,8 +76,11 @@ fn class_exists(class: &str) -> bool {
 impl Editor {
     pub(crate) fn mcp_call(&mut self, tool: &str, a: &J) -> Step {
         let r: R<Step> = match tool {
-            "bee_inspect" | "bee_open" | "bee_edit" | "bee_sample" | "bee_seek" | "bee_clip" =>
-                self.mcp_writable().and_then(|_| self.mcp_bee(tool, a)).map(|j| ToolResult::text(j.to_string()).into()),
+            "bee_inspect" | "bee_open" | "bee_edit" | "bee_sample" | "bee_seek" | "bee_clip" => {
+                self.mcp_writable()
+                    .and_then(|_| self.mcp_bee(tool, a))
+                    .map(|j| ToolResult::text(j.to_string()).into())
+            }
             "session_info" => Ok(self.mcp_session_info().into()),
             "get_tree" => self.mcp_get_tree(a).map(Into::into),
             "get_properties" => self.mcp_get_properties(a).map(Into::into),
@@ -95,19 +110,45 @@ impl Editor {
             "profile_diff" => self.mcp_profile_diff(a).map(Into::into),
             "inspect_pixel" => self.mcp_inspect_pixel(a),
             "run_luau" => self.mcp_run_luau(a),
-            "set_properties" => self.mcp_writable().and_then(|_| self.mcp_set_properties(a)).map(Into::into),
-            "set_source" => self.mcp_writable().and_then(|_| self.mcp_set_source(a)).map(Into::into),
-            "create_instance" => self.mcp_writable().and_then(|_| self.mcp_create(a)).map(Into::into),
-            "clone_instance" => self.mcp_writable().and_then(|_| self.mcp_clone(a)).map(Into::into),
-            "delete_instances" => self.mcp_writable().and_then(|_| self.mcp_delete(a)).map(Into::into),
-            "move_instance" => self.mcp_writable().and_then(|_| self.mcp_move(a)).map(Into::into),
+            "set_properties" => self
+                .mcp_writable()
+                .and_then(|_| self.mcp_set_properties(a))
+                .map(Into::into),
+            "set_source" => self
+                .mcp_writable()
+                .and_then(|_| self.mcp_set_source(a))
+                .map(Into::into),
+            "create_instance" => self
+                .mcp_writable()
+                .and_then(|_| self.mcp_create(a))
+                .map(Into::into),
+            "clone_instance" => self
+                .mcp_writable()
+                .and_then(|_| self.mcp_clone(a))
+                .map(Into::into),
+            "delete_instances" => self
+                .mcp_writable()
+                .and_then(|_| self.mcp_delete(a))
+                .map(Into::into),
+            "move_instance" => self
+                .mcp_writable()
+                .and_then(|_| self.mcp_move(a))
+                .map(Into::into),
             #[cfg(not(target_arch = "wasm32"))]
-            "insert_model" => self.mcp_writable().and_then(|_| self.mcp_insert_model(a)).map(Into::into),
+            "insert_model" => self
+                .mcp_writable()
+                .and_then(|_| self.mcp_insert_model(a))
+                .map(Into::into),
             #[cfg(not(target_arch = "wasm32"))]
             "apply_project" => self.mcp_apply_project(a).map(Into::into),
-            "undo" | "redo" => self.mcp_writable().and_then(|_| self.mcp_undo(tool == "undo")).map(Into::into),
+            "undo" | "redo" => self
+                .mcp_writable()
+                .and_then(|_| self.mcp_undo(tool == "undo"))
+                .map(Into::into),
             #[cfg(not(target_arch = "wasm32"))]
-            "load_plugin" | "reload_plugin" | "unload_plugin" => self.mcp_plugin(tool, a).map(Into::into),
+            "load_plugin" | "reload_plugin" | "unload_plugin" => {
+                self.mcp_plugin(tool, a).map(Into::into)
+            }
             "ui_action" => self.mcp_ui_action(a).map(Into::into),
             "play" => self.mcp_play(a),
             "stop" => self.mcp_stop(),
@@ -130,13 +171,23 @@ impl Editor {
             #[cfg(not(target_arch = "wasm32"))]
             "file_sync_status" => Ok(ToolResult::json(&self.file_sync_mcp_status(a)).into()),
             #[cfg(not(target_arch = "wasm32"))]
-            "file_sync_diff" => self.file_sync_mcp_diff(a).map(|j| ToolResult::json(&j).into()),
+            "file_sync_diff" => self
+                .file_sync_mcp_diff(a)
+                .map(|j| ToolResult::json(&j).into()),
             #[cfg(not(target_arch = "wasm32"))]
-            "file_sync_attach" => self.mcp_writable().and_then(|_| self.file_sync_mcp_attach(a)).map(|j| ToolResult::json(&j).into()),
+            "file_sync_attach" => self
+                .mcp_writable()
+                .and_then(|_| self.file_sync_mcp_attach(a))
+                .map(|j| ToolResult::json(&j).into()),
             #[cfg(not(target_arch = "wasm32"))]
-            "file_sync_apply" => self.mcp_writable().and_then(|_| self.file_sync_mcp_apply(a)).map(|j| ToolResult::json(&j).into()),
+            "file_sync_apply" => self
+                .mcp_writable()
+                .and_then(|_| self.file_sync_mcp_apply(a))
+                .map(|j| ToolResult::json(&j).into()),
             #[cfg(not(target_arch = "wasm32"))]
-            "file_sync_detach" => self.file_sync_mcp_detach(a).map(|j| ToolResult::json(&j).into()),
+            "file_sync_detach" => self
+                .file_sync_mcp_detach(a)
+                .map(|j| ToolResult::json(&j).into()),
             _ => Err(format!("Unknown tool {tool}")),
         };
         r.unwrap_or_else(|e| Step::Done(ToolResult::error(e)))
@@ -173,11 +224,20 @@ impl Editor {
         #[cfg(target_arch = "wasm32")]
         let me = 0u64;
         #[cfg(not(target_arch = "wasm32"))]
-        let others: Vec<J> = sessions::list().into_iter().filter(|v| v.get("pid").and_then(|p| p.as_u64()) != Some(me)).collect();
+        let others: Vec<J> = sessions::list()
+            .into_iter()
+            .filter(|v| v.get("pid").and_then(|p| p.as_u64()) != Some(me))
+            .collect();
         #[cfg(target_arch = "wasm32")]
         let others: Vec<J> = Vec::new();
-        let groups: Vec<&str> = super::settings::Group::ALL.iter().filter(|g| self.mcp.settings.groups.allows(**g)).map(|g| g.key()).collect();
-        let live = self.mcp_live_activity().map(|l| if l.joined { "connected" } else { "joining" });
+        let groups: Vec<&str> = super::settings::Group::ALL
+            .iter()
+            .filter(|g| self.mcp.settings.groups.allows(**g))
+            .map(|g| g.key())
+            .collect();
+        let live = self
+            .mcp_live_activity()
+            .map(|l| if l.joined { "connected" } else { "joining" });
         #[cfg(not(target_arch = "wasm32"))]
         let project = self.project.as_ref().map(|p| p.file.display().to_string());
         #[cfg(target_arch = "wasm32")]
@@ -246,7 +306,11 @@ impl Editor {
         let mut props = serde_json::Map::new();
         let mut attributes = J::Null;
         let mut tags = J::Null;
-        let wanted: Option<Vec<String>> = a.get("properties").and_then(|p| p.as_array()).map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+        let wanted: Option<Vec<String>> = a.get("properties").and_then(|p| p.as_array()).map(|v| {
+            v.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        });
         match &wanted {
             Some(names) => {
                 for n in names {
@@ -265,11 +329,20 @@ impl Editor {
                     let v = &inst.properties[&n];
                     match (n.as_str(), v) {
                         ("Source", Variant::String(src)) => {
-                            props.insert("Source".into(), json!(format!("<{} lines, {} bytes: get_source>", src.lines().count(), src.len())));
+                            props.insert(
+                                "Source".into(),
+                                json!(format!(
+                                    "<{} lines, {} bytes: get_source>",
+                                    src.lines().count(),
+                                    src.len()
+                                )),
+                            );
                         }
                         ("Attributes" | "Tags", _) => {}
                         _ => {
-                            let val = self.live_sound_prop(r, n.as_str()).unwrap_or_else(|| v.clone());
+                            let val = self
+                                .live_sound_prop(r, n.as_str())
+                                .unwrap_or_else(|| v.clone());
                             props.insert(n.to_string(), tree::value_json(&class, n.as_str(), &val));
                         }
                     }
@@ -278,14 +351,17 @@ impl Editor {
                 if self.game.play.is_none() {
                     let ea = &self.game.edit_audio;
                     if class == "Sound"
-                        && (ea.is_loaded(r) || matches!(doc.prop(r, "Playing"), Some(Variant::Bool(true))))
+                        && (ea.is_loaded(r)
+                            || matches!(doc.prop(r, "Playing"), Some(Variant::Bool(true))))
                     {
                         for k in ["IsLoaded", "TimeLength", "IsPlaying", "IsPaused"] {
                             if let Some(val) = self.live_sound_prop(r, k) {
                                 props.insert(k.to_string(), tree::value_json(&class, k, &val));
                             }
                         }
-                    } else if class == "AudioPlayer" && (ea.is_loaded(r) || ea.preview_ref() == Some(r)) {
+                    } else if class == "AudioPlayer"
+                        && (ea.is_loaded(r) || ea.preview_ref() == Some(r))
+                    {
                         for k in ["IsReady", "TimeLength", "IsPlaying", "TimePosition"] {
                             if let Some(val) = self.live_sound_prop(r, k) {
                                 props.insert(k.to_string(), tree::value_json(&class, k, &val));
@@ -321,13 +397,22 @@ impl Editor {
         let r = self.mcp_resolve(req(a, "path")?)?;
         let doc = &self.game.doc;
         let Some(Variant::String(src)) = doc.prop(r, "Source") else {
-            return Err(format!("{} has no Source (a {})", tree::path(doc, r), doc.class_of(r).map(|c| c.to_string()).unwrap_or_default()));
+            return Err(format!(
+                "{} has no Source (a {})",
+                tree::path(doc, r),
+                doc.class_of(r).map(|c| c.to_string()).unwrap_or_default()
+            ));
         };
         let lines: Vec<&str> = src.lines().collect();
         let first = num(a, "start_line").map_or(1, |n| n.max(1.0) as usize);
         let last = num(a, "end_line").map_or(lines.len(), |n| (n as usize).min(lines.len()));
         let mut out = format!("-- {} ({} lines)\n", tree::path(doc, r), lines.len());
-        for (i, l) in lines.iter().enumerate().take(last).skip(first.saturating_sub(1)) {
+        for (i, l) in lines
+            .iter()
+            .enumerate()
+            .take(last)
+            .skip(first.saturating_sub(1))
+        {
             out += &format!("{:5}\t{l}\n", i + 1);
         }
         Ok(ToolResult::text(out))
@@ -474,27 +559,27 @@ impl Editor {
         };
 
         // Discover function headers and optionally slice to matching functions.
-        let is_header = |line: &str| {
-            line.starts_with("Function ") || line.starts_with("; function ")
-        };
+        let is_header =
+            |line: &str| line.starts_with("Function ") || line.starts_with("; function ");
         let functions: Vec<&str> = raw_text.lines().filter(|l| is_header(l)).collect();
 
-        let filtered_lines: Vec<&str> = if let Some(fn_q) = s(a, "function").map(str::trim).filter(|q| !q.is_empty()) {
-            let needle = fn_q.to_ascii_lowercase();
-            let mut keep = false;
-            let mut acc = Vec::new();
-            for line in raw_text.lines() {
-                if is_header(line) {
-                    keep = line.to_ascii_lowercase().contains(&needle);
+        let filtered_lines: Vec<&str> =
+            if let Some(fn_q) = s(a, "function").map(str::trim).filter(|q| !q.is_empty()) {
+                let needle = fn_q.to_ascii_lowercase();
+                let mut keep = false;
+                let mut acc = Vec::new();
+                for line in raw_text.lines() {
+                    if is_header(line) {
+                        keep = line.to_ascii_lowercase().contains(&needle);
+                    }
+                    if keep {
+                        acc.push(line);
+                    }
                 }
-                if keep {
-                    acc.push(line);
-                }
-            }
-            acc
-        } else {
-            raw_text.lines().collect()
-        };
+                acc
+            } else {
+                raw_text.lines().collect()
+            };
 
         let max_lines = num(a, "max_lines").map_or(400, |n| (n.round() as usize).clamp(1, 10000));
         let total_lines = filtered_lines.len();
@@ -541,7 +626,9 @@ impl Editor {
             if !rustudio_core::doc::is_a(inst.class.as_str(), "LuaSourceContainer") {
                 continue;
             }
-            let Some(Variant::String(src)) = inst.properties.get(&ustr("Source")) else { continue };
+            let Some(Variant::String(src)) = inst.properties.get(&ustr("Source")) else {
+                continue;
+            };
             if !src.contains(pattern) {
                 continue;
             }
@@ -557,19 +644,36 @@ impl Editor {
                 }
             }
         }
-        let more = if total > hits.len() { format!("\n… {} more matches (raise limit)", total - hits.len()) } else { String::new() };
-        Ok(ToolResult::text(if hits.is_empty() { format!("No script contains {pattern:?}") } else { hits.join("\n") + &more }))
+        let more = if total > hits.len() {
+            format!("\n… {} more matches (raise limit)", total - hits.len())
+        } else {
+            String::new()
+        };
+        Ok(ToolResult::text(if hits.is_empty() {
+            format!("No script contains {pattern:?}")
+        } else {
+            hits.join("\n") + &more
+        }))
     }
 
     fn mcp_read_output(&self, a: &J) -> ToolResult {
         let out = &self.mcp.output;
         let limit = num(a, "limit").map_or(200, |l| l.clamp(1.0, 5000.0) as usize);
-        let levels: Option<Vec<String>> = a.get("levels").and_then(|l| l.as_array()).map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_lowercase)).collect());
+        let levels: Option<Vec<String>> = a.get("levels").and_then(|l| l.as_array()).map(|v| {
+            v.iter()
+                .filter_map(|x| x.as_str().map(str::to_lowercase))
+                .collect()
+        });
         let contains = s(a, "contains").map(str::to_lowercase);
         let since = a.get("since").and_then(|v| v.as_u64());
         let first = out.lines.front().map_or(out.next, |l| l.seq);
         let pick = |l: &&super::OutLine| {
-            levels.as_ref().is_none_or(|lv| lv.iter().any(|x| x == l.kind)) && contains.as_ref().is_none_or(|c| l.text.to_lowercase().contains(c))
+            levels
+                .as_ref()
+                .is_none_or(|lv| lv.iter().any(|x| x == l.kind))
+                && contains
+                    .as_ref()
+                    .is_none_or(|c| l.text.to_lowercase().contains(c))
         };
         let lines: Vec<&super::OutLine> = match since {
             Some(seq) => out.since(seq).filter(pick).take(limit).collect(),
@@ -615,24 +719,30 @@ impl Editor {
                         return Err("Play is running; the edit DataModel is put away until Stop. Use target \"server\" or \"client\", or call stop first.".into());
                     }
                     if self.place_loading() {
-                        return Err("A place is still loading; try again when it has opened.".into());
+                        return Err(
+                            "A place is still loading; try again when it has opened.".into()
+                        );
                     }
                     let identity = rustudio_engine::runtime::security::COMMAND;
                     self.edit_audio_tick();
                     let ea_len = self.game.edit_audio.lengths.clone();
-                    let sync_done = self.plugins.with_edit_vm(&mut self.game.doc, |rt| -> R<Option<J>> {
-                        if let Ok(mut w) = rustudio_engine::runtime::world(&rt.lua) {
-                            for (&r, &len) in &ea_len {
-                                w.input.sound_len.insert(r, len);
-                            }
-                        }
-                        rustudio_player::luau_eval::start(&rt.lua, &code, id, identity)?;
-                        rt.dispatch();
-                        Ok(rustudio_player::luau_eval::poll(&rt.lua, id))
-                    })??;
+                    let sync_done =
+                        self.plugins
+                            .with_edit_vm(&mut self.game.doc, |rt| -> R<Option<J>> {
+                                if let Ok(mut w) = rustudio_engine::runtime::world(&rt.lua) {
+                                    for (&r, &len) in &ea_len {
+                                        w.input.sound_len.insert(r, len);
+                                    }
+                                }
+                                rustudio_player::luau_eval::start(&rt.lua, &code, id, identity)?;
+                                rt.dispatch();
+                                Ok(rustudio_player::luau_eval::poll(&rt.lua, id))
+                            })??;
                     self.edit_audio_tick();
                     if sync_done.is_some() {
-                        self.game.doc.commit_pending_script_changes("Run Luau (MCP)");
+                        self.game
+                            .doc
+                            .commit_pending_script_changes("Run Luau (MCP)");
                     }
                     sync_done.map(|v| (v, 0))
                 }
@@ -642,13 +752,23 @@ impl Editor {
                     return Err(format!("Play isn't running: start it with play (mode \"play\" for a client, \"run\" for the server alone) to run Luau on the {side:?}."));
                 }
                 if side == Side::Client && !self.game.play_sides().contains(&Side::Client) {
-                    return Err("This Play session has no client (Run mode): use target \"server\".".into());
+                    return Err(
+                        "This Play session has no client (Run mode): use target \"server\".".into(),
+                    );
                 }
                 self.game.mcp_eval_start(side, &code, id)?;
                 None
             }
         };
-        Ok(Step::Wait(Op::Eval { side, id, out_from, done }, timeout))
+        Ok(Step::Wait(
+            Op::Eval {
+                side,
+                id,
+                out_from,
+                done,
+            },
+            timeout,
+        ))
     }
 
     fn mcp_eval_poll(&mut self, side: Option<Side>, id: u64) -> Option<J> {
@@ -656,7 +776,9 @@ impl Editor {
             None => {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    match self.plugins.with_edit_vm(&mut self.game.doc, |rt| rustudio_player::luau_eval::poll(&rt.lua, id)) {
+                    match self.plugins.with_edit_vm(&mut self.game.doc, |rt| {
+                        rustudio_player::luau_eval::poll(&rt.lua, id)
+                    }) {
                         Ok(r) => r,
                         Err(e) => Some(json!({ "ok": false, "error": e })),
                     }
@@ -664,7 +786,9 @@ impl Editor {
                 #[cfg(target_arch = "wasm32")]
                 {
                     let _ = id;
-                    Some(json!({ "ok": false, "error": "Edit-mode Luau eval is unavailable on web" }))
+                    Some(
+                        json!({ "ok": false, "error": "Edit-mode Luau eval is unavailable on web" }),
+                    )
                 }
             }
             Some(side) => self.game.mcp_eval_poll(side, id),
@@ -703,7 +827,10 @@ impl Editor {
         let r = self.mcp_resolve(req(a, "path")?)?;
         let class = self.game.doc.class_of(r).ok_or("gone")?.to_string();
         let empty = serde_json::Map::new();
-        let props = a.get("properties").and_then(|p| p.as_object()).unwrap_or(&empty);
+        let props = a
+            .get("properties")
+            .and_then(|p| p.as_object())
+            .unwrap_or(&empty);
         let (mut sets, rename) = Self::mcp_resolve_props(&class, props)?;
         if let Some(attrs) = a.get("attributes").and_then(|p| p.as_object()) {
             let mut cur = match self.game.doc.prop(r, "Attributes") {
@@ -715,13 +842,21 @@ impl Editor {
                     cur.remove(k.as_str());
                     continue;
                 }
-                match rustudio_core::project_values::resolve(&class, "Attributes", &json!({ "Attributes": { k.clone(): v } })) {
+                match rustudio_core::project_values::resolve(
+                    &class,
+                    "Attributes",
+                    &json!({ "Attributes": { k.clone(): v } }),
+                ) {
                     Ok((_, Variant::Attributes(one))) => {
                         if let Some(x) = one.get(k.as_str()) {
                             cur.insert(k.clone(), x.clone());
                         }
                     }
-                    Ok(_) => return Err(format!("Nothing was changed. Attribute {k}: not an attribute value")),
+                    Ok(_) => {
+                        return Err(format!(
+                            "Nothing was changed. Attribute {k}: not an attribute value"
+                        ))
+                    }
                     Err(e) => return Err(format!("Nothing was changed. Attribute {k}: {e}")),
                 }
             }
@@ -735,9 +870,19 @@ impl Editor {
             sets.push(("Tags".into(), Variant::Tags(t)));
         }
         let n = sets.len();
-        let source = sets.iter().find(|(k, _)| k == "Source").and_then(|(_, v)| if let Variant::String(s) = v { Some(s.clone()) } else { None });
+        let source = sets.iter().find(|(k, _)| k == "Source").and_then(|(_, v)| {
+            if let Variant::String(s) = v {
+                Some(s.clone())
+            } else {
+                None
+            }
+        });
         if !sets.is_empty() {
-            self.game.doc.set_props("Set properties (MCP)", sets.into_iter().map(|(k, v)| (r, ustr(&k), v)).collect(), None);
+            self.game.doc.set_props(
+                "Set properties (MCP)",
+                sets.into_iter().map(|(k, v)| (r, ustr(&k), v)).collect(),
+                None,
+            );
         }
         if let Some(src) = source {
             self.mcp_sync_buffer(r, src);
@@ -746,7 +891,15 @@ impl Editor {
         if let Some(name) = &rename {
             self.game.doc.rename(r, name);
         }
-        Ok(ToolResult::text(format!("Set {n} value(s){} on {}", if rename.is_some() { " and renamed it" } else { "" }, tree::path(&self.game.doc, r))))
+        Ok(ToolResult::text(format!(
+            "Set {n} value(s){} on {}",
+            if rename.is_some() {
+                " and renamed it"
+            } else {
+                ""
+            },
+            tree::path(&self.game.doc, r)
+        )))
     }
 
     /// An open script tab shows the new Source.
@@ -761,10 +914,17 @@ impl Editor {
         let src = req(a, "source")?.to_string();
         let class = self.game.doc.class_of(r).ok_or("gone")?;
         if !rustudio_core::doc::is_a(class.as_str(), "LuaSourceContainer") {
-            return Err(format!("{} is a {class}, not a script", tree::path(&self.game.doc, r)));
+            return Err(format!(
+                "{} is a {class}, not a script",
+                tree::path(&self.game.doc, r)
+            ));
         }
         let lines = src.lines().count();
-        self.game.doc.set_props("Edit script (MCP)", vec![(r, ustr("Source"), Variant::String(src.clone()))], None);
+        self.game.doc.set_props(
+            "Edit script (MCP)",
+            vec![(r, ustr("Source"), Variant::String(src.clone()))],
+            None,
+        );
         self.mcp_sync_buffer(r, src);
         self.mcp_flush_live_edits();
         let live = if self.live_team_create_ids().is_some() {
@@ -776,7 +936,10 @@ impl Editor {
         } else {
             ""
         };
-        Ok(ToolResult::text(format!("Wrote {lines} lines to {}{live}", tree::path(&self.game.doc, r))))
+        Ok(ToolResult::text(format!(
+            "Wrote {lines} lines to {}{live}",
+            tree::path(&self.game.doc, r)
+        )))
     }
 
     fn mcp_create(&mut self, a: &J) -> R<ToolResult> {
@@ -786,8 +949,16 @@ impl Editor {
             return Err(format!("{class:?} isn't a class name"));
         }
         let empty = serde_json::Map::new();
-        let (props, rename) = Self::mcp_resolve_props(class, a.get("properties").and_then(|p| p.as_object()).unwrap_or(&empty))?;
-        let name = s(a, "name").map(String::from).or(rename).unwrap_or_else(|| class.to_string());
+        let (props, rename) = Self::mcp_resolve_props(
+            class,
+            a.get("properties")
+                .and_then(|p| p.as_object())
+                .unwrap_or(&empty),
+        )?;
+        let name = s(a, "name")
+            .map(String::from)
+            .or(rename)
+            .unwrap_or_else(|| class.to_string());
         let mut b = InstanceBuilder::new(class).with_name(name);
         for (k, v) in props {
             b.add_property(ustr(&k), v);
@@ -796,23 +967,42 @@ impl Editor {
         if self.game.doc.dom.get_by_ref(r).map(|i| i.parent()) != Some(parent) {
             return Err("The instance couldn't be made there".into());
         }
-        Ok(ToolResult::json(&json!({ "path": tree::path(&self.game.doc, r), "id": tree::id(r) })))
+        Ok(ToolResult::json(
+            &json!({ "path": tree::path(&self.game.doc, r), "id": tree::id(r) }),
+        ))
     }
 
     fn mcp_clone(&mut self, a: &J) -> R<ToolResult> {
         let r = self.mcp_resolve(req(a, "path")?)?;
         let parent = match s(a, "parent") {
             Some(p) => self.mcp_resolve(p)?,
-            None => self.game.doc.dom.get_by_ref(r).map(|i| i.parent()).ok_or("gone")?,
+            None => self
+                .game
+                .doc
+                .dom
+                .get_by_ref(r)
+                .map(|i| i.parent())
+                .ok_or("gone")?,
         };
-        let bytes = self.game.doc.copy(&[r]).ok_or_else(|| format!("{} can't be copied (a service?)", tree::path(&self.game.doc, r)))?;
+        let bytes = self.game.doc.copy(&[r]).ok_or_else(|| {
+            format!(
+                "{} can't be copied (a service?)",
+                tree::path(&self.game.doc, r)
+            )
+        })?;
         let refs = self.game.doc.paste(&bytes, parent, "Clone (MCP)");
         let c = *refs.first().ok_or("The copy couldn't be placed there")?;
-        Ok(ToolResult::json(&json!({ "path": tree::path(&self.game.doc, c), "id": tree::id(c) })))
+        Ok(ToolResult::json(
+            &json!({ "path": tree::path(&self.game.doc, c), "id": tree::id(c) }),
+        ))
     }
 
     fn mcp_delete(&mut self, a: &J) -> R<ToolResult> {
-        let paths: Vec<&str> = a.get("paths").and_then(|p| p.as_array()).map(|v| v.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+        let paths: Vec<&str> = a
+            .get("paths")
+            .and_then(|p| p.as_array())
+            .map(|v| v.iter().filter_map(|x| x.as_str()).collect())
+            .unwrap_or_default();
         if paths.is_empty() {
             return Err("paths: a list of instance paths".into());
         }
@@ -821,7 +1011,9 @@ impl Editor {
         for p in &paths {
             match self.mcp_resolve(p) {
                 Ok(r) if self.game.doc.can_edit_structure(r) => refs.push(r),
-                Ok(_) => errors.push(format!("{p}: can't be deleted (a service or the DataModel)")),
+                Ok(_) => errors.push(format!(
+                    "{p}: can't be deleted (a service or the DataModel)"
+                )),
                 Err(e) => errors.push(e),
             }
         }
@@ -829,7 +1021,9 @@ impl Editor {
             return Err(format!("Nothing was deleted. {}", errors.join("; ")));
         }
         let n = self.game.doc.remove(&refs);
-        Ok(ToolResult::text(format!("Deleted {n} instance(s) (with their descendants)")))
+        Ok(ToolResult::text(format!(
+            "Deleted {n} instance(s) (with their descendants)"
+        )))
     }
 
     fn mcp_move(&mut self, a: &J) -> R<ToolResult> {
@@ -844,16 +1038,22 @@ impl Editor {
                 return Err("Nothing was moved: the new parent is inside the instance".into());
             }
             if !self.game.doc.can_edit_structure(r) {
-                return Err("Nothing was moved: services and the DataModel stay where they are".into());
+                return Err(
+                    "Nothing was moved: services and the DataModel stay where they are".into(),
+                );
             }
-            if self.game.doc.dom.get_by_ref(r).map(|i| i.parent()) != Some(p) && self.game.doc.reparent(&[r], p) == 0 {
+            if self.game.doc.dom.get_by_ref(r).map(|i| i.parent()) != Some(p)
+                && self.game.doc.reparent(&[r], p) == 0
+            {
                 return Err("Nothing was moved: rustudio refused that parent".into());
             }
         }
         if let Some(n) = name {
             self.game.doc.rename(r, n);
         }
-        Ok(ToolResult::json(&json!({ "path": tree::path(&self.game.doc, r), "id": tree::id(r) })))
+        Ok(ToolResult::json(
+            &json!({ "path": tree::path(&self.game.doc, r), "id": tree::id(r) }),
+        ))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -864,9 +1064,12 @@ impl Editor {
             None => self.game.doc.workspace().ok_or("no Workspace")?,
         };
         let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        rustudio_core::doc::Document::decode(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        rustudio_core::doc::Document::decode(&bytes)
+            .map_err(|e| format!("{}: {e}", file.display()))?;
         let refs = self.game.doc.paste(&bytes, parent, "Insert model (MCP)");
-        Ok(ToolResult::json(&json!({ "inserted": refs.iter().map(|r| tree::path(&self.game.doc, *r)).collect::<Vec<_>>() })))
+        Ok(ToolResult::json(
+            &json!({ "inserted": refs.iter().map(|r| tree::path(&self.game.doc, *r)).collect::<Vec<_>>() }),
+        ))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -884,8 +1087,19 @@ impl Editor {
         report["dry_run"] = json!(dry);
         if !dry {
             let (made, set, gone) = project_apply::apply(&mut self.game.doc, plan)?;
-            for r in self.game.doc.dom.descendants().filter(|i| rustudio_core::doc::is_a(i.class.as_str(), "LuaSourceContainer")).map(|i| i.referent()).collect::<Vec<_>>() {
-                if let (Some(buf), Some(Variant::String(src))) = (self.scripts.bufs.get_mut(&r), self.game.doc.prop(r, "Source")) {
+            for r in self
+                .game
+                .doc
+                .dom
+                .descendants()
+                .filter(|i| rustudio_core::doc::is_a(i.class.as_str(), "LuaSourceContainer"))
+                .map(|i| i.referent())
+                .collect::<Vec<_>>()
+            {
+                if let (Some(buf), Some(Variant::String(src))) = (
+                    self.scripts.bufs.get_mut(&r),
+                    self.game.doc.prop(r, "Source"),
+                ) {
                     buf.text = src;
                 }
             }
@@ -903,12 +1117,20 @@ impl Editor {
     }
 
     fn mcp_undo(&mut self, undo: bool) -> R<ToolResult> {
-        let label = if undo { self.game.doc.can_undo() } else { self.game.doc.can_redo() }.map(String::from);
+        let label = if undo {
+            self.game.doc.can_undo()
+        } else {
+            self.game.doc.can_redo()
+        }
+        .map(String::from);
         let Some(label) = label else {
             return Err(format!("Nothing to {}", if undo { "undo" } else { "redo" }));
         };
         self.run_action(if undo { "undo" } else { "redo" });
-        Ok(ToolResult::text(format!("{} {label}", if undo { "Undid" } else { "Redid" })))
+        Ok(ToolResult::text(format!(
+            "{} {label}",
+            if undo { "Undid" } else { "Redid" }
+        )))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -918,23 +1140,47 @@ impl Editor {
             if !file.is_file() {
                 return Err(format!("{} isn't a file", file.display()));
             }
-            let id = self.plugins.load(crate::plugin_host::PluginSource::File(file.clone()))?;
-            return Ok(ToolResult::json(&json!({ "id": id.0, "file": file.display().to_string(), "note": "It starts at the next frame; list_plugins shows its errors, read_output its prints." })));
+            let id = self
+                .plugins
+                .load(crate::plugin_host::PluginSource::File(file.clone()))?;
+            return Ok(ToolResult::json(
+                &json!({ "id": id.0, "file": file.display().to_string(), "note": "It starts at the next frame; list_plugins shows its errors, read_output its prints." }),
+            ));
         }
         let want = a.get("plugin").ok_or("plugin: an id or a name")?;
         let list = self.plugins.loaded();
         let found = list.iter().find(|p| match want {
             J::Number(n) => n.as_u64() == Some(p.id.0 as u64),
-            J::String(s) => p.name == *s || s.parse::<u64>().ok() == Some(p.id.0 as u64) || p.source.path().is_some_and(|f| f.display().to_string() == *s),
+            J::String(s) => {
+                p.name == *s
+                    || s.parse::<u64>().ok() == Some(p.id.0 as u64)
+                    || p.source
+                        .path()
+                        .is_some_and(|f| f.display().to_string() == *s)
+            }
             _ => false,
         });
-        let p = found.ok_or_else(|| format!("No loaded plugin is {want} (loaded: {})", list.iter().map(|p| format!("{} {}", p.id.0, p.name)).collect::<Vec<_>>().join(", ")))?;
+        let p = found.ok_or_else(|| {
+            format!(
+                "No loaded plugin is {want} (loaded: {})",
+                list.iter()
+                    .map(|p| format!("{} {}", p.id.0, p.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })?;
         if tool == "reload_plugin" {
             self.plugins.reload(p.id);
-            Ok(ToolResult::text(format!("Reloading {} at the next frame", p.name)))
+            Ok(ToolResult::text(format!(
+                "Reloading {} at the next frame",
+                p.name
+            )))
         } else {
             self.plugins.unload(p.id);
-            Ok(ToolResult::text(format!("Unloading {} at the next frame", p.name)))
+            Ok(ToolResult::text(format!(
+                "Unloading {} at the next frame",
+                p.name
+            )))
         }
     }
 
@@ -950,7 +1196,9 @@ impl Editor {
         }
         let (enabled, _) = self.action_state(name);
         if !enabled {
-            return Err(format!("{name:?} isn't available now (unknown, or greyed out in this state)"));
+            return Err(format!(
+                "{name:?} isn't available now (unknown, or greyed out in this state)"
+            ));
         }
         self.run_action(name);
         Ok(ToolResult::text(format!("Ran {name}")))
@@ -961,7 +1209,10 @@ impl Editor {
     fn mcp_play(&mut self, a: &J) -> R<Step> {
         use crate::studio_ui::RunType;
         if self.game.play.is_some() {
-            return Err(format!("Already running ({}); call stop first", self.mcp_mode()));
+            return Err(format!(
+                "Already running ({}); call stop first",
+                self.mcp_mode()
+            ));
         }
         let t = match s(a, "mode").unwrap_or("play") {
             "play" => RunType::Test,
@@ -972,10 +1223,17 @@ impl Editor {
                 }
                 RunType::ServerClients
             }
-            m => return Err(format!("mode must be play, run, or server_clients (not {m:?})")),
+            m => {
+                return Err(format!(
+                    "mode must be play, run, or server_clients (not {m:?})"
+                ))
+            }
         };
         self.start_run(t);
-        Ok(Step::Wait(Op::Play { want: true }, Duration::from_secs(120)))
+        Ok(Step::Wait(
+            Op::Play { want: true },
+            Duration::from_secs(120),
+        ))
     }
 
     fn mcp_stop(&mut self) -> R<Step> {
@@ -985,7 +1243,10 @@ impl Editor {
         // As the Stop button: BindToClose callbacks get up to the shutdown
         // deadline (30 s) before the session ends.
         self.request_stop();
-        Ok(Step::Wait(Op::Play { want: false }, Duration::from_secs(90)))
+        Ok(Step::Wait(
+            Op::Play { want: false },
+            Duration::from_secs(90),
+        ))
     }
 
     fn mcp_play_state(&self) -> J {
@@ -999,8 +1260,15 @@ impl Editor {
     #[cfg(not(target_arch = "wasm32"))]
     fn mcp_send_input(&mut self, a: &J) -> R<Step> {
         use crate::app::HarnessAction as H;
-        let steps = a.get("steps").and_then(|s| s.as_array()).ok_or("steps: a list")?;
-        let now = self.harness.run.now().ok_or("The input clock isn't running (a --from-play run before Play)")?;
+        let steps = a
+            .get("steps")
+            .and_then(|s| s.as_array())
+            .ok_or("steps: a list")?;
+        let now = self
+            .harness
+            .run
+            .now()
+            .ok_or("The input clock isn't running (a --from-play run before Play)")?;
         let mut out = Vec::new();
         let mut until = now;
         for (i, st) in steps.iter().enumerate() {
@@ -1017,16 +1285,26 @@ impl Editor {
                     _ => out.push((at, H::Key(key, mods))),
                 }
             } else if let Some(xy) = st.get("click").and_then(|c| c.as_array()) {
-                let v: Vec<f32> = xy.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
-                let [x, y] = v[..] else { return Err(bad("click: [x, y]")) };
+                let v: Vec<f32> = xy
+                    .iter()
+                    .filter_map(|x| x.as_f64().map(|f| f as f32))
+                    .collect();
+                let [x, y] = v[..] else {
+                    return Err(bad("click: [x, y]"));
+                };
                 out.push((at, H::Click(x, y)));
             } else if let Some(t) = s(st, "type") {
                 out.push((at, H::Text(t.to_string())));
             } else if let Some(n) = num(st, "wheel") {
                 out.push((at, H::Wheel(n as f32, None)));
             } else if let Some(m) = st.get("move").and_then(|c| c.as_array()) {
-                let v: Vec<f32> = m.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
-                let [dx, dy] = v[..] else { return Err(bad("move: [dx, dy]")) };
+                let v: Vec<f32> = m
+                    .iter()
+                    .filter_map(|x| x.as_f64().map(|f| f as f32))
+                    .collect();
+                let [dx, dy] = v[..] else {
+                    return Err(bad("move: [dx, dy]"));
+                };
                 out.push((at, H::MouseMotion(dx, dy)));
             } else {
                 return Err(bad("each step needs key, click, type, wheel or move"));
@@ -1034,12 +1312,25 @@ impl Editor {
             until = until.max(at);
         }
         self.harness.run.input.actions.extend(out);
-        Ok(Step::Wait(Op::Input { until: until + 0.1 }, Duration::from_secs_f32(until - now + 30.0)))
+        Ok(Step::Wait(
+            Op::Input { until: until + 0.1 },
+            Duration::from_secs_f32(until - now + 30.0),
+        ))
     }
 
     fn mcp_set_camera(&mut self, a: &J) -> R<ToolResult> {
-        let p: Vec<f32> = a.get("position").and_then(|p| p.as_array()).map(|v| v.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect()).unwrap_or_default();
-        let [x, y, z] = p[..] else { return Err("position: [x, y, z]".into()) };
+        let p: Vec<f32> = a
+            .get("position")
+            .and_then(|p| p.as_array())
+            .map(|v| {
+                v.iter()
+                    .filter_map(|x| x.as_f64().map(|f| f as f32))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let [x, y, z] = p[..] else {
+            return Err("position: [x, y, z]".into());
+        };
         let cam = &mut self.game.cam;
         cam.pos = glam::Vec3::new(x, y, z);
         if let Some(yaw) = num(a, "yaw") {
@@ -1066,7 +1357,11 @@ impl Editor {
         }
         self.mcp_flush_live_edits();
         if let Some(l) = self.mcp_live_activity() {
-            if l.pending_commits > 0 || !self.mcp_live_drafts().is_empty() || l.unsynced > 0 || l.sync_failed {
+            if l.pending_commits > 0
+                || !self.mcp_live_drafts().is_empty()
+                || l.unsynced > 0
+                || l.sync_failed
+            {
                 return Err("The live Team Create session has drafts, commits in flight or edits that didn't reach the server (team_create_status). Commit or discard them, or pass discard_changes: true.".into());
             }
         }
@@ -1086,28 +1381,52 @@ impl Editor {
         let before = self.game.doc.id;
         self.open_path(file.clone());
         if self.game.doc.id == before {
-            return Err(format!("{} didn't open (read_output has the reason)", file.display()));
+            return Err(format!(
+                "{} didn't open (read_output has the reason)",
+                file.display()
+            ));
         }
         Ok(Step::Done(self.mcp_session_info()))
     }
 
     fn mcp_open_roblox(&mut self, a: &J) -> R<Step> {
-        let place = a.get("place_id").and_then(|p| p.as_u64()).ok_or("place_id: a number")?;
+        let place = a
+            .get("place_id")
+            .and_then(|p| p.as_u64())
+            .ok_or("place_id: a number")?;
         self.mcp_may_replace(a)?;
         if self.game.play.is_some() {
             self.stop_play();
         }
         self.cloud.open_error = None;
         rustudio_account::session::set_place_context(place);
-        self.perform_open_cloud(place, a.get("version").and_then(|v| v.as_u64()), flag(a, "local_copy", false));
-        Ok(Step::Wait(Op::Load { live: false, frames: 0 }, Duration::from_secs(300)))
+        self.perform_open_cloud(
+            place,
+            a.get("version").and_then(|v| v.as_u64()),
+            flag(a, "local_copy", false),
+        );
+        Ok(Step::Wait(
+            Op::Load {
+                live: false,
+                frames: 0,
+            },
+            Duration::from_secs(300),
+        ))
     }
 
     fn mcp_join(&mut self, a: &J) -> R<Step> {
-        let universe = a.get("universe_id").and_then(|p| p.as_u64()).ok_or("universe_id: a number")?;
-        let place = a.get("place_id").and_then(|p| p.as_u64()).ok_or("place_id: a number")?;
+        let universe = a
+            .get("universe_id")
+            .and_then(|p| p.as_u64())
+            .ok_or("universe_id: a number")?;
+        let place = a
+            .get("place_id")
+            .and_then(|p| p.as_u64())
+            .ok_or("place_id: a number")?;
         if self.live_team_create_ids() == Some((universe, place)) {
-            return Ok(Step::Done(ToolResult::text("Already in that Team Create session")));
+            return Ok(Step::Done(ToolResult::text(
+                "Already in that Team Create session",
+            )));
         }
         self.mcp_may_replace(a)?;
         if self.game.play.is_some() {
@@ -1115,20 +1434,35 @@ impl Editor {
         }
         self.cloud.open_error = None;
         self.open_team_create(universe, place);
-        Ok(Step::Wait(Op::Load { live: true, frames: 0 }, Duration::from_secs(180)))
+        Ok(Step::Wait(
+            Op::Load {
+                live: true,
+                frames: 0,
+            },
+            Duration::from_secs(180),
+        ))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     fn mcp_save_place(&mut self, a: &J) -> R<ToolResult> {
         let file = path_arg(a, "file")?;
         if self.game.play.is_some() {
-            return Err("Play is running: stop first (the edit DataModel is put away while Play runs)".into());
+            return Err(
+                "Play is running: stop first (the edit DataModel is put away while Play runs)"
+                    .into(),
+            );
         }
-        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let ext = file
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let xml = match ext.as_str() {
             "rbxl" | "rbxm" => false,
             "rbxlx" | "rbxmx" => true,
-            _ => return Err("file must end in .rbxl or .rbxlx (.rbxm / .rbxmx for a model)".into()),
+            _ => {
+                return Err("file must end in .rbxl or .rbxlx (.rbxm / .rbxmx for a model)".into())
+            }
         };
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -1136,13 +1470,24 @@ impl Editor {
         if flag(a, "copy", true) {
             let bytes = self.game.doc.encode_all(xml)?;
             std::fs::write(&file, &bytes).map_err(|e| format!("{}: {e}", file.display()))?;
-            return Ok(ToolResult::text(format!("Saved a copy ({} bytes, {} instances) to {}; the window's place is unchanged", bytes.len(), self.game.doc.dom.descendants().count(), file.display())));
+            return Ok(ToolResult::text(format!(
+                "Saved a copy ({} bytes, {} instances) to {}; the window's place is unchanged",
+                bytes.len(),
+                self.game.doc.dom.descendants().count(),
+                file.display()
+            )));
         }
         if self.live_team_create_ids().is_some() {
-            return Err("A live Team Create place can't become a file's place; save a copy (copy: true)".into());
+            return Err(
+                "A live Team Create place can't become a file's place; save a copy (copy: true)"
+                    .into(),
+            );
         }
         self.game.doc.save_to(&file)?;
-        Ok(ToolResult::text(format!("Saved to {} (now the place's file)", file.display())))
+        Ok(ToolResult::text(format!(
+            "Saved to {} (now the place's file)",
+            file.display()
+        )))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1157,7 +1502,10 @@ impl Editor {
                 file.display()
             )
         })?;
-        if let Some(name) = s(a, "display_name").map(str::trim).filter(|n| !n.is_empty()) {
+        if let Some(name) = s(a, "display_name")
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+        {
             item.display_name = name.to_string();
         }
         if let Some(desc) = s(a, "description") {
@@ -1171,20 +1519,29 @@ impl Editor {
         let group_id = match a.get("group_id") {
             None | Some(J::Null) => None,
             Some(v) => {
-                let g = v.as_u64().filter(|&id| id > 0).ok_or("group_id must be a positive integer")?;
+                let g = v
+                    .as_u64()
+                    .filter(|&id| id > 0)
+                    .ok_or("group_id must be a positive integer")?;
                 Some(g)
             }
         };
         let asset_id = match a.get("asset_id") {
             None | Some(J::Null) => None,
             Some(v) => {
-                let id = v.as_u64().filter(|&id| id > 0).ok_or("asset_id must be a positive integer")?;
+                let id = v
+                    .as_u64()
+                    .filter(|&id| id > 0)
+                    .ok_or("asset_id must be a positive integer")?;
                 Some(id)
             }
         };
         let expected_price = match a.get("expected_price") {
             None | Some(J::Null) => None,
-            Some(v) => Some(v.as_u64().ok_or("expected_price must be a non-negative integer")?),
+            Some(v) => Some(
+                v.as_u64()
+                    .ok_or("expected_price must be a non-negative integer")?,
+            ),
         };
         let resolve_image_id = flag(a, "resolve_image_id", true);
         let (session, user_id) = if std::env::var_os("RUSTUDIO_NO_SESSION").is_some() {
@@ -1220,7 +1577,10 @@ impl Editor {
                 let _ = tx.send(res);
             })
             .map_err(|e| format!("Could not start upload thread: {e}"))?;
-        Ok(Step::Wait(Op::Upload { rx, meta }, Duration::from_secs(180)))
+        Ok(Step::Wait(
+            Op::Upload { rx, meta },
+            Duration::from_secs(180),
+        ))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1229,16 +1589,27 @@ impl Editor {
         if jobs.is_empty() {
             return Err(format!(
                 "No supported asset files to upload{}",
-                if skipped.is_empty() { String::new() } else { format!(" (skipped {} unsupported file(s))", skipped.len()) }
+                if skipped.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (skipped {} unsupported file(s))", skipped.len())
+                }
             ));
         }
         let group_id = match a.get("group_id") {
             None | Some(J::Null) => None,
-            Some(v) => Some(v.as_u64().filter(|&id| id > 0).ok_or("group_id must be a positive integer")?),
+            Some(v) => Some(
+                v.as_u64()
+                    .filter(|&id| id > 0)
+                    .ok_or("group_id must be a positive integer")?,
+            ),
         };
         let expected_price = match a.get("expected_price") {
             None | Some(J::Null) => None,
-            Some(v) => Some(v.as_u64().ok_or("expected_price must be a non-negative integer")?),
+            Some(v) => Some(
+                v.as_u64()
+                    .ok_or("expected_price must be a non-negative integer")?,
+            ),
         };
         let resolve_image_id = flag(a, "resolve_image_id", true);
         let concurrency = num(a, "concurrency").unwrap_or(12.0).clamp(1.0, 32.0) as usize;
@@ -1270,28 +1641,29 @@ impl Editor {
                     Arc::new(Mutex::new((0..total).map(|_| None).collect()));
                 let jobs = Arc::new(jobs);
 
-                let run_one = |sess: &rustudio_account::session::Session, idx: usize| -> BatchUploadEntry {
-                    let (item, asset_id) = &jobs[idx];
-                    let t0 = Instant::now();
-                    let result = crate::asset_manager::api::upload_import_item_ex(
-                        sess,
-                        item,
-                        group_id,
-                        *asset_id,
-                        expected_price,
-                        resolve_image_id,
-                    );
-                    BatchUploadEntry {
-                        file: item.path.clone(),
-                        display_name: item.display_name.clone(),
-                        description: item.description.clone(),
-                        asset_type: item.asset_type,
-                        kind: item.kind,
-                        updated: asset_id.is_some(),
-                        ms: t0.elapsed().as_millis(),
-                        result,
-                    }
-                };
+                let run_one =
+                    |sess: &rustudio_account::session::Session, idx: usize| -> BatchUploadEntry {
+                        let (item, asset_id) = &jobs[idx];
+                        let t0 = Instant::now();
+                        let result = crate::asset_manager::api::upload_import_item_ex(
+                            sess,
+                            item,
+                            group_id,
+                            *asset_id,
+                            expected_price,
+                            resolve_image_id,
+                        );
+                        BatchUploadEntry {
+                            file: item.path.clone(),
+                            display_name: item.display_name.clone(),
+                            description: item.description.clone(),
+                            asset_type: item.asset_type,
+                            kind: item.kind,
+                            updated: asset_id.is_some(),
+                            ms: t0.elapsed().as_millis(),
+                            result,
+                        }
+                    };
 
                 // Warm CSRF on the first item if the session doesn't hold a token yet so the
                 // worker pool doesn't all race into duplicate 403 uploads simultaneously.
@@ -1363,13 +1735,21 @@ impl Editor {
                 });
             })
             .map_err(|e| format!("Could not start batch upload thread: {e}"))?;
-        Ok(Step::Wait(Op::UploadBatch { rx }, Duration::from_secs(timeout_secs)))
+        Ok(Step::Wait(
+            Op::UploadBatch { rx },
+            Duration::from_secs(timeout_secs),
+        ))
     }
 
     // ---------------------------------------------------------------- profiling
 
     fn mcp_capture_profile(&mut self, a: &J) -> R<Step> {
-        if self.mcp.pending.iter().any(|p| matches!(p.op, Op::Profile { .. })) {
+        if self
+            .mcp
+            .pending
+            .iter()
+            .any(|p| matches!(p.op, Op::Profile { .. }))
+        {
             return Err("A profile capture is already in progress in this window.".into());
         }
         let seconds = num(a, "seconds").unwrap_or(3.0).clamp(0.2, 60.0);
@@ -1396,7 +1776,11 @@ impl Editor {
         cfg.history_secs = cfg.history_secs.max(seconds as f32 + 2.0);
         cfg.instr_mode = instr;
         cfg.gpu_timing = gpu;
-        rustudio_core::profiler::set_context(&format!("{} · {}", self.mcp_mode(), self.game.doc.title));
+        rustudio_core::profiler::set_context(&format!(
+            "{} · {}",
+            self.mcp_mode(),
+            self.game.doc.title
+        ));
         rustudio_core::profiler::set_config(cfg);
         rustudio_core::profiler::enable();
         rustudio_core::profiler::resume();
@@ -1452,7 +1836,11 @@ impl Editor {
         self.mcp_flush_live_edits();
         let collab = self.live_collab_editing_enabled();
         let refs: Vec<Ref> = match a.get("paths").and_then(|p| p.as_array()) {
-            Some(v) => v.iter().filter_map(|x| x.as_str()).map(|p| self.mcp_resolve(p)).collect::<R<Vec<_>>>()?,
+            Some(v) => v
+                .iter()
+                .filter_map(|x| x.as_str())
+                .map(|p| self.mcp_resolve(p))
+                .collect::<R<Vec<_>>>()?,
             None => self.mcp_live_drafts(),
         };
         if refs.is_empty() {
@@ -1484,9 +1872,12 @@ impl Editor {
             } else if live_drafts.as_ref().is_some_and(|ds| ds.contains(&r)) {
                 self.discard_live_draft(r);
                 any_ok = true;
-                results.push(json!({ "path": p, "result": "discarded; the server's Source is back" }));
+                results
+                    .push(json!({ "path": p, "result": "discarded; the server's Source is back" }));
             } else if !collab {
-                results.push(json!({ "path": p, "result": "Live Scripting is active; no draft to discard" }));
+                results.push(
+                    json!({ "path": p, "result": "Live Scripting is active; no draft to discard" }),
+                );
             } else {
                 failed = true;
                 results.push(json!({ "path": p, "error": "That script has no draft" }));
@@ -1507,7 +1898,14 @@ impl Editor {
         };
         let quiet = num(a, "quiet").unwrap_or(3.0).clamp(0.0, 60.0) as f32;
         let timeout = Duration::from_secs_f64(num(a, "timeout").unwrap_or(30.0).clamp(1.0, 600.0));
-        Ok(Step::Wait(Op::TcWait { quiet, out_from: self.mcp.output.next, failed_before: l.sync_failed }, timeout))
+        Ok(Step::Wait(
+            Op::TcWait {
+                quiet,
+                out_from: self.mcp.output.next,
+                failed_before: l.sync_failed,
+            },
+            timeout,
+        ))
     }
 
     /// Warnings and errors in the Output since `seq` (the live sync reports
@@ -1527,11 +1925,18 @@ impl Editor {
     /// One frame of a waiting call: Some(answer) when it's done.
     pub(crate) fn mcp_poll(&mut self, op: &mut Op, ctx: &egui::Context) -> Option<ToolResult> {
         match op {
-            Op::Eval { side, id, out_from, done } => {
+            Op::Eval {
+                side,
+                id,
+                out_from,
+                done,
+            } => {
                 if done.is_none() {
                     *done = self.mcp_eval_poll(*side, *id).map(|v| (v, 0));
                     if done.is_some() && side.is_none() {
-                        self.game.doc.commit_pending_script_changes("Run Luau (MCP)");
+                        self.game
+                            .doc
+                            .commit_pending_script_changes("Run Luau (MCP)");
                     }
                 }
                 // Prints reach the Output a frame or two after the chunk.
@@ -1541,7 +1946,9 @@ impl Editor {
                     return None;
                 }
                 if side.is_none() {
-                    self.game.doc.commit_pending_script_changes("Run Luau (MCP)");
+                    self.game
+                        .doc
+                        .commit_pending_script_changes("Run Luau (MCP)");
                 }
                 let output = self.mcp.output.text_since(*out_from, 400);
                 let ok = v["ok"].as_bool().unwrap_or(false);
@@ -1556,29 +1963,53 @@ impl Editor {
                 Some(r)
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Op::Shot { save, requested, settled, asked } => self.mcp_poll_shot(ctx, save.clone(), requested, settled, *asked),
+            Op::Shot {
+                save,
+                requested,
+                settled,
+                asked,
+            } => self.mcp_poll_shot(ctx, save.clone(), requested, settled, *asked),
             #[cfg(target_arch = "wasm32")]
-            Op::Shot { save, requested, settled, asked, readback } => {
-                self.mcp_poll_shot_web(ctx, save.clone(), requested, settled, *asked, readback)
-            }
+            Op::Shot {
+                save,
+                requested,
+                settled,
+                asked,
+                readback,
+            } => self.mcp_poll_shot_web(ctx, save.clone(), requested, settled, *asked, readback),
             Op::Play { want } => {
                 let playing = self.game.play.is_some();
                 if playing == *want && (!*want || !self.place_loading()) {
                     let mut st = self.mcp_play_state();
-                    st["output_errors"] = json!(self.mcp.output.lines.iter().rev().take(200).filter(|l| l.kind == "error").map(|l| l.text.clone()).take(10).collect::<Vec<_>>());
+                    st["output_errors"] = json!(self
+                        .mcp
+                        .output
+                        .lines
+                        .iter()
+                        .rev()
+                        .take(200)
+                        .filter(|l| l.kind == "error")
+                        .map(|l| l.text.clone())
+                        .take(10)
+                        .collect::<Vec<_>>());
                     return Some(ToolResult::json(&st));
                 }
                 None
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Op::Input { until } => (self.harness.run.now().unwrap_or(f32::MAX) >= *until).then(|| ToolResult::text("Input sent")),
+            Op::Input { until } => (self.harness.run.now().unwrap_or(f32::MAX) >= *until)
+                .then(|| ToolResult::text("Input sent")),
             #[cfg(target_arch = "wasm32")]
             Op::Input { .. } => Some(ToolResult::error("send_input is unavailable on web")),
             Op::Load { live, frames } => {
                 if let Some(e) = self.cloud.open_error.clone() {
                     return Some(ToolResult::error(format!("The place didn't open: {e}")));
                 }
-                let ready = if *live { self.live_team_create_ids().is_some() } else { !self.place_loading() };
+                let ready = if *live {
+                    self.live_team_create_ids().is_some()
+                } else {
+                    !self.place_loading()
+                };
                 if !ready {
                     *frames = 0;
                     return None;
@@ -1586,7 +2017,11 @@ impl Editor {
                 *frames += 1;
                 (*frames > 2).then(|| self.mcp_session_info())
             }
-            Op::TcWait { quiet, out_from, failed_before } => {
+            Op::TcWait {
+                quiet,
+                out_from,
+                failed_before,
+            } => {
                 let Some(l) = self.mcp_live_activity() else {
                     return Some(ToolResult::error(format!(
                         "The Team Create session ended. {}",
@@ -1594,7 +2029,9 @@ impl Editor {
                     )));
                 };
                 // The last edit queued (else the document's last change).
-                let last = l.last_sent.map_or(self.mcp.doc_rev.2, |t| t.max(self.mcp.doc_rev.2));
+                let last = l
+                    .last_sent
+                    .map_or(self.mcp.doc_rev.2, |t| t.max(self.mcp.doc_rev.2));
                 let calm = last.elapsed().as_secs_f32() >= *quiet && l.pending_commits == 0;
                 if !calm {
                     return None;
@@ -1602,7 +2039,10 @@ impl Editor {
                 let problems = self.mcp_tc_problems(*out_from);
                 let mut st = self.mcp_live_status();
                 let failed = l.sync_failed && !*failed_before;
-                let ok = !failed && !problems.iter().any(|p| p.contains("Team Create") || p.contains("synchroniz"));
+                let ok = !failed
+                    && !problems
+                        .iter()
+                        .any(|p| p.contains("Team Create") || p.contains("synchroniz"));
                 st["settled"] = json!(true);
                 st["sync_failed_during_wait"] = json!(failed);
                 st["warnings_since_call"] = json!(problems);
@@ -1652,9 +2092,9 @@ impl Editor {
                     Some(ToolResult::error(e))
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => None,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    Some(ToolResult::error("Asset upload thread stopped unexpectedly"))
-                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(ToolResult::error(
+                    "Asset upload thread stopped unexpectedly",
+                )),
             },
             #[cfg(not(target_arch = "wasm32"))]
             Op::UploadBatch { rx } => match rx.try_recv() {
@@ -1685,7 +2125,8 @@ impl Editor {
                                 }
                                 if let Some(img_id) = uploaded.image_asset_id {
                                     row["image_asset_id"] = json!(img_id);
-                                    row["image_content_id"] = json!(format!("rbxassetid://{img_id}"));
+                                    row["image_content_id"] =
+                                        json!(format!("rbxassetid://{img_id}"));
                                 }
                                 assets.push(row);
                             }
@@ -1703,9 +2144,15 @@ impl Editor {
                     let failed = errors.len();
                     let total = succeeded + failed;
                     if failed == 0 {
-                        self.info(format!("Uploaded {succeeded}/{total} assets in {:.2}s", outcome.elapsed_s));
+                        self.info(format!(
+                            "Uploaded {succeeded}/{total} assets in {:.2}s",
+                            outcome.elapsed_s
+                        ));
                     } else {
-                        self.warn(format!("Uploaded {succeeded}/{total} assets ({failed} failed) in {:.2}s", outcome.elapsed_s));
+                        self.warn(format!(
+                            "Uploaded {succeeded}/{total} assets ({failed} failed) in {:.2}s",
+                            outcome.elapsed_s
+                        ));
                     }
                     let creator = match outcome.group_id {
                         Some(gid) => json!({ "group_id": gid }),
@@ -1740,11 +2187,19 @@ impl Editor {
                     Some(r)
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => None,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    Some(ToolResult::error("Batch asset upload thread stopped unexpectedly"))
-                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(ToolResult::error(
+                    "Batch asset upload thread stopped unexpectedly",
+                )),
             },
-            Op::Profile { started, duration, top, spikes, save_path, capture_scripts, guard } => {
+            Op::Profile {
+                started,
+                duration,
+                top,
+                spikes,
+                save_path,
+                capture_scripts,
+                guard,
+            } => {
                 ctx.request_repaint();
                 if started.elapsed() < *duration {
                     return None;
@@ -1778,7 +2233,12 @@ impl Editor {
                 let _ = save_path;
                 Some(ToolResult::json(&report))
             }
-            Op::PixelInspect { uv, include_shader_probe, requested, start_seq } => {
+            Op::PixelInspect {
+                uv,
+                include_shader_probe,
+                requested,
+                start_seq,
+            } => {
                 if self.app_suspended {
                     return Some(ToolResult::error(
                         "inspect_pixel is unavailable while Rustudio is in the background",
@@ -1808,20 +2268,28 @@ impl Editor {
 
     pub(crate) fn mcp_timeout(&mut self, op: &Op) -> ToolResult {
         match op {
-            Op::Eval { side, id, out_from, .. } => {
+            Op::Eval {
+                side, id, out_from, ..
+            } => {
                 match side {
                     None => {
                         #[cfg(not(target_arch = "wasm32"))]
                         {
-                            let _ = self.plugins.with_edit_vm(&mut self.game.doc, |rt| rustudio_player::luau_eval::forget(&rt.lua, *id));
-                            self.game.doc.commit_pending_script_changes("Run Luau (MCP)");
+                            let _ = self.plugins.with_edit_vm(&mut self.game.doc, |rt| {
+                                rustudio_player::luau_eval::forget(&rt.lua, *id)
+                            });
+                            self.game
+                                .doc
+                                .commit_pending_script_changes("Run Luau (MCP)");
                         }
                     }
                     Some(side) if self.game.is_playing() => self.game.mcp_eval_forget(*side, *id),
                     Some(_) => {}
                 }
                 let output = self.mcp.output.text_since(*out_from, 200);
-                let mut r = ToolResult::json(&json!({ "error": "still running at the timeout; it keeps running in rustudio, its return values are dropped", "output": output }));
+                let mut r = ToolResult::json(
+                    &json!({ "error": "still running at the timeout; it keeps running in rustudio, its return values are dropped", "output": output }),
+                );
                 r.is_error = true;
                 r
             }
@@ -1830,10 +2298,17 @@ impl Editor {
             } else {
                 "The screenshot didn't come back"
             }),
-            Op::Play { want: true } => ToolResult::error(format!("Play didn't start in 2 minutes ({}); read_output may say why", self.mcp_mode())),
+            Op::Play { want: true } => ToolResult::error(format!(
+                "Play didn't start in 2 minutes ({}); read_output may say why",
+                self.mcp_mode()
+            )),
             Op::Play { want: false } => ToolResult::error("Play didn't stop in a minute"),
             Op::Input { .. } => ToolResult::error("The input wasn't all sent in time"),
-            Op::Load { live, .. } => ToolResult::error(if *live { "Still joining the Team Create session (it keeps going; session_info shows when it's in)" } else { "The place is still loading (it keeps going; session_info shows when it's in)" }),
+            Op::Load { live, .. } => ToolResult::error(if *live {
+                "Still joining the Team Create session (it keeps going; session_info shows when it's in)"
+            } else {
+                "The place is still loading (it keeps going; session_info shows when it's in)"
+            }),
             Op::TcWait { out_from, .. } => {
                 let mut st = self.mcp_live_status();
                 st["settled"] = json!(false);
@@ -1857,13 +2332,11 @@ impl Editor {
 
     fn mcp_inspect_pixel(&mut self, a: &J) -> R<Step> {
         if self.app_suspended {
-            return Err("Rustudio is in the background; bring it to the foreground and retry".into());
+            return Err(
+                "Rustudio is in the background; bring it to the foreground and retry".into(),
+            );
         }
-        let disp = self
-            .game
-            .renderer
-            .as_ref()
-            .and_then(|r| r.display_size());
+        let disp = self.game.renderer.as_ref().and_then(|r| r.display_size());
         let mut u = a.get("u").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
         let mut v = a.get("v").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
         if let Some(x) = a.get("x").and_then(|v| v.as_u64()) {
@@ -1878,8 +2351,8 @@ impl Editor {
             .get("include_shader_probe")
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
-        let start_seq = rustudio_core::profiler::pixel_inspect::latest_result()
-            .map_or(0, |r| r.seq);
+        let start_seq =
+            rustudio_core::profiler::pixel_inspect::latest_result().map_or(0, |r| r.seq);
         Ok(Step::Wait(
             Op::PixelInspect {
                 uv: [u.clamp(0.0, 1.0), v.clamp(0.0, 1.0)],
@@ -1892,7 +2365,14 @@ impl Editor {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn mcp_poll_shot(&mut self, ctx: &egui::Context, save: Option<PathBuf>, requested: &mut bool, settled: &mut bool, asked: Instant) -> Option<ToolResult> {
+    fn mcp_poll_shot(
+        &mut self,
+        ctx: &egui::Context,
+        save: Option<PathBuf>,
+        requested: &mut bool,
+        settled: &mut bool,
+        asked: Instant,
+    ) -> Option<ToolResult> {
         // Never submit GPU readback / screenshot commands while iOS or Android
         // is suspended with no surface.
         if self.app_suspended {
@@ -1911,7 +2391,12 @@ impl Editor {
             }
             *requested = true;
             *settled = ready;
-            let direct = self.game.renderer.as_ref().zip(self.game.render_state.as_ref()).and_then(|(r, rs)| r.read_frame(rs));
+            let direct = self
+                .game
+                .renderer
+                .as_ref()
+                .zip(self.game.render_state.as_ref())
+                .and_then(|(r, rs)| r.read_frame(rs));
             if let Some((w, h, rgba)) = direct {
                 return Some(shot_result(w, h, rgba, save.as_deref(), *settled));
             }
@@ -1934,7 +2419,13 @@ impl Editor {
                 rgba.extend_from_slice(&[p.r(), p.g(), p.b(), 255]);
             }
         }
-        Some(shot_result(w as u32, h as u32, rgba, save.as_deref(), *settled))
+        Some(shot_result(
+            w as u32,
+            h as u32,
+            rgba,
+            save.as_deref(),
+            *settled,
+        ))
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -2005,7 +2496,13 @@ impl Editor {
 }
 
 /// The view as an MCP image (scaled to at most 1600 wide on desktop, 1280 on web), saved too when asked.
-fn shot_result(w: u32, h: u32, mut rgba: Vec<u8>, save: Option<&Path>, settled: bool) -> ToolResult {
+fn shot_result(
+    w: u32,
+    h: u32,
+    mut rgba: Vec<u8>,
+    save: Option<&Path>,
+    settled: bool,
+) -> ToolResult {
     for px in rgba.chunks_exact_mut(4) {
         px[3] = 255;
     }
@@ -2013,7 +2510,14 @@ fn shot_result(w: u32, h: u32, mut rgba: Vec<u8>, save: Option<&Path>, settled: 
         return ToolResult::error("The view's pixels didn't make an image");
     };
     #[allow(unused_mut)]
-    let mut note = format!("{w}x{h}{}", if settled { "" } else { " (taken before everything had loaded)" });
+    let mut note = format!(
+        "{w}x{h}{}",
+        if settled {
+            ""
+        } else {
+            " (taken before everything had loaded)"
+        }
+    );
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(p) = save {
         match img.save(p) {
@@ -2023,9 +2527,18 @@ fn shot_result(w: u32, h: u32, mut rgba: Vec<u8>, save: Option<&Path>, settled: 
     }
     #[cfg(target_arch = "wasm32")]
     let _ = save;
-    let max_w: u32 = if cfg!(target_arch = "wasm32") { 1280 } else { 1600 };
+    let max_w: u32 = if cfg!(target_arch = "wasm32") {
+        1280
+    } else {
+        1600
+    };
     let img = if w > max_w {
-        image::imageops::resize(&img, max_w, (h as f32 * max_w as f32 / w as f32) as u32, image::imageops::FilterType::Triangle)
+        image::imageops::resize(
+            &img,
+            max_w,
+            (h as f32 * max_w as f32 / w as f32) as u32,
+            image::imageops::FilterType::Triangle,
+        )
     } else {
         img
     };
@@ -2034,7 +2547,10 @@ fn shot_result(w: u32, h: u32, mut rgba: Vec<u8>, save: Option<&Path>, settled: 
         return ToolResult::error(format!("PNG: {e}"));
     }
     ToolResult {
-        content: vec![json!({ "type": "image", "data": base64(png.get_ref()), "mimeType": "image/png" }), json!({ "type": "text", "text": note })],
+        content: vec![
+            json!({ "type": "image", "data": base64(png.get_ref()), "mimeType": "image/png" }),
+            json!({ "type": "text", "text": note }),
+        ],
         is_error: false,
     }
 }
@@ -2044,9 +2560,13 @@ fn profile_diff(a: &J) -> R<ToolResult> {
     let before = path_arg(a, "before")?;
     let after = path_arg(a, "after")?;
     let top = num(a, "top").unwrap_or(25.0).clamp(1.0, 200.0) as usize;
-    let ca = rustudio_core::profiler::export::open(&before).map_err(|e| format!("{}: {e}", before.display()))?;
-    let cb = rustudio_core::profiler::export::open(&after).map_err(|e| format!("{}: {e}", after.display()))?;
-    Ok(ToolResult::json(&rustudio_core::profiler::report::diff_json(&ca, &cb, top)))
+    let ca = rustudio_core::profiler::export::open(&before)
+        .map_err(|e| format!("{}: {e}", before.display()))?;
+    let cb = rustudio_core::profiler::export::open(&after)
+        .map_err(|e| format!("{}: {e}", after.display()))?;
+    Ok(ToolResult::json(
+        &rustudio_core::profiler::report::diff_json(&ca, &cb, top),
+    ))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -2068,7 +2588,12 @@ fn collect_dir_files(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> R<(
 
 /// Parses `dir` and/or `files` for `upload_assets` into `(upload_jobs, skipped_files)`.
 #[cfg(not(target_arch = "wasm32"))]
-fn collect_batch_upload_items(a: &J) -> R<(Vec<(crate::asset_manager::ImportItem, Option<u64>)>, Vec<String>)> {
+fn collect_batch_upload_items(
+    a: &J,
+) -> R<(
+    Vec<(crate::asset_manager::ImportItem, Option<u64>)>,
+    Vec<String>,
+)> {
     let has_dir = a.get("dir").is_some_and(|v| !v.is_null());
     let has_files = a.get("files").is_some_and(|v| !v.is_null());
     if !has_dir && !has_files {
@@ -2079,7 +2604,10 @@ fn collect_batch_upload_items(a: &J) -> R<(Vec<(crate::asset_manager::ImportItem
     if has_dir {
         let dir = path_arg(a, "dir")?;
         if !dir.is_dir() {
-            return Err(format!("{} doesn't exist or isn't a directory", dir.display()));
+            return Err(format!(
+                "{} doesn't exist or isn't a directory",
+                dir.display()
+            ));
         }
         let recursive = flag(a, "recursive", false);
         let mut found = Vec::new();
@@ -2097,27 +2625,38 @@ fn collect_batch_upload_items(a: &J) -> R<(Vec<(crate::asset_manager::ImportItem
             .and_then(|v| v.as_array())
             .ok_or("\"files\" must be an array of file paths or objects")?;
         for entry in arr {
-            let (file, display_name, description, asset_type, asset_id) = match entry {
-                J::String(p) => {
-                    let pb = PathBuf::from(p);
-                    if !pb.is_absolute() {
-                        return Err(format!("{p:?} must be an absolute path"));
+            let (file, display_name, description, asset_type, asset_id) =
+                match entry {
+                    J::String(p) => {
+                        let pb = PathBuf::from(p);
+                        if !pb.is_absolute() {
+                            return Err(format!("{p:?} must be an absolute path"));
+                        }
+                        (pb, None, None, None, None)
                     }
-                    (pb, None, None, None, None)
-                }
-                J::Object(_) => {
-                    let pb = path_arg(entry, "file")?;
-                    let dn = s(entry, "display_name").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
-                    let desc = s(entry, "description").map(str::to_string);
-                    let at = s(entry, "asset_type").map(str::to_string);
-                    let aid = match entry.get("asset_id") {
-                        None | Some(J::Null) => None,
-                        Some(v) => Some(v.as_u64().filter(|&id| id > 0).ok_or("asset_id must be a positive integer")?),
-                    };
-                    (pb, dn, desc, at, aid)
-                }
-                _ => return Err("Each entry in \"files\" must be a string path or an object with \"file\"".into()),
-            };
+                    J::Object(_) => {
+                        let pb = path_arg(entry, "file")?;
+                        let dn = s(entry, "display_name")
+                            .map(str::trim)
+                            .filter(|n| !n.is_empty())
+                            .map(str::to_string);
+                        let desc = s(entry, "description").map(str::to_string);
+                        let at = s(entry, "asset_type").map(str::to_string);
+                        let aid = match entry.get("asset_id") {
+                            None | Some(J::Null) => None,
+                            Some(v) => Some(
+                                v.as_u64()
+                                    .filter(|&id| id > 0)
+                                    .ok_or("asset_id must be a positive integer")?,
+                            ),
+                        };
+                        (pb, dn, desc, at, aid)
+                    }
+                    _ => return Err(
+                        "Each entry in \"files\" must be a string path or an object with \"file\""
+                            .into(),
+                    ),
+                };
             if !file.is_file() {
                 return Err(format!("{} doesn't exist or isn't a file", file.display()));
             }
@@ -2154,7 +2693,9 @@ fn parse_asset_type(s: &str) -> R<(&'static str, crate::asset_manager::AssetKind
         "Audio" => Ok(("Audio", AssetKind::Audio)),
         "Model" => Ok(("Model", AssetKind::Model)),
         "Animation" => Ok(("Animation", AssetKind::Animation)),
-        other => Err(format!("Unsupported asset_type {other:?} (expected Decal, Image, Audio, Model, or Animation)")),
+        other => Err(format!(
+            "Unsupported asset_type {other:?} (expected Decal, Image, Audio, Model, or Animation)"
+        )),
     }
 }
 
@@ -2174,17 +2715,33 @@ mod tests {
     #[test]
     fn parse_asset_type_maps_known_types_and_rejects_unknown() {
         use crate::asset_manager::AssetKind;
-        assert_eq!(super::parse_asset_type("Decal").unwrap(), ("Decal", AssetKind::Image));
-        assert_eq!(super::parse_asset_type("Image").unwrap(), ("Decal", AssetKind::Image));
-        assert_eq!(super::parse_asset_type("Audio").unwrap(), ("Audio", AssetKind::Audio));
-        assert_eq!(super::parse_asset_type("Model").unwrap(), ("Model", AssetKind::Model));
-        assert_eq!(super::parse_asset_type("Animation").unwrap(), ("Animation", AssetKind::Animation));
+        assert_eq!(
+            super::parse_asset_type("Decal").unwrap(),
+            ("Decal", AssetKind::Image)
+        );
+        assert_eq!(
+            super::parse_asset_type("Image").unwrap(),
+            ("Decal", AssetKind::Image)
+        );
+        assert_eq!(
+            super::parse_asset_type("Audio").unwrap(),
+            ("Audio", AssetKind::Audio)
+        );
+        assert_eq!(
+            super::parse_asset_type("Model").unwrap(),
+            ("Model", AssetKind::Model)
+        );
+        assert_eq!(
+            super::parse_asset_type("Animation").unwrap(),
+            ("Animation", AssetKind::Animation)
+        );
         assert!(super::parse_asset_type("Place").is_err());
     }
 
     #[test]
     fn profile_diff_compares_saved_rsprof_captures() {
-        let dir = std::env::temp_dir().join(format!("rustudio-mcp-prof-diff-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("rustudio-mcp-prof-diff-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let a_path = dir.join("a.rsprof");
         let b_path = dir.join("b.rsprof");
@@ -2311,7 +2868,10 @@ mod tests {
             serde_json::from_str(res.content[0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(body["ok"], true);
         assert!(body["stats"]["instructions"].as_u64().unwrap() > 0);
-        assert!(body["output"].as_str().unwrap().contains("Function 0 (add):"));
+        assert!(body["output"]
+            .as_str()
+            .unwrap()
+            .contains("Function 0 (add):"));
 
         // Syntax error returns structured ok: false with line number
         let err_res = app

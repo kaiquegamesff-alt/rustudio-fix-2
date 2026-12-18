@@ -73,7 +73,11 @@ impl SelfTest {
             242 if self.hud.started == 0 => {
                 ed.set_document(Document::new_place());
                 ed.start_play(rustudio_engine::runtime::RunMode::Play);
-                self.hud = HudResizeTest { started: f, ok: true, ..Default::default() };
+                self.hud = HudResizeTest {
+                    started: f,
+                    ok: true,
+                    ..Default::default()
+                };
             }
             242 if t == 60 => {
                 if let Some(e) = ed.game.run_luau(Side::Client, SETUP) {
@@ -84,7 +88,10 @@ impl SelfTest {
             242 if t == 90 => {
                 let before = ed.game.run_luau(Side::Client, CHECK);
                 self.hud.ok &= before.is_none();
-                self.hud.notes.push(format!("before resize: {}", before.as_deref().unwrap_or("ok")));
+                self.hud.notes.push(format!(
+                    "before resize: {}",
+                    before.as_deref().unwrap_or("ok")
+                ));
                 // The 3D view changes size (the UI zoom: the window holds
                 // fewer points; put back after, so the dock is untouched).
                 self.hud.zoom = ed.ui.zoom;
@@ -102,8 +109,12 @@ impl SelfTest {
                 self.hud.ok &= ok;
                 self.hud.notes.push(format!(
                     "after resize: {}; signals: {}",
-                    after.as_deref().unwrap_or("canvas refit, Score at the bottom"),
-                    signals.as_deref().unwrap_or("AbsoluteSize and ViewportSize fired")
+                    after
+                        .as_deref()
+                        .unwrap_or("canvas refit, Score at the bottom"),
+                    signals
+                        .as_deref()
+                        .unwrap_or("AbsoluteSize and ViewportSize fired")
                 ));
                 ed.ui.zoom = self.hud.zoom;
                 ed.stop_play();

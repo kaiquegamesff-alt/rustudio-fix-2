@@ -47,7 +47,9 @@ impl Metadata {
         // AnimationRigData.Generic v2/v3: version, hip height, extents,
         // origin (quaternion + position), described. Only v3 appends
         // the independent completeness bit.
-        if generic.len() < 8 || !matches!(u32::from_le_bytes(generic[..4].try_into().unwrap()), 2 | 3) {
+        if generic.len() < 8
+            || !matches!(u32::from_le_bytes(generic[..4].try_into().unwrap()), 2 | 3)
+        {
             return Self::default();
         }
         Self {
@@ -82,7 +84,10 @@ fn attachment_parent(doc: &Document, a: Ref) -> Option<(Ref, Tq)> {
         if i.class == "Bone" || rustudio_core::doc::is_a(&i.class, "BasePart") {
             return Some((r, offset));
         }
-        offset = comp(tq_of(&rustudio_core::attachment::local(doc, r, false)), offset);
+        offset = comp(
+            tq_of(&rustudio_core::attachment::local(doc, r, false)),
+            offset,
+        );
         r = i.parent();
     }
     None
@@ -96,7 +101,10 @@ fn edge(doc: &Document, i: &rbx_dom_weak::Instance) -> Option<(Ref, Ref, Tq, Tq)
             Some((
                 parent,
                 r,
-                comp(offset, tq_of(&rustudio_core::attachment::local(doc, r, false))),
+                comp(
+                    offset,
+                    tq_of(&rustudio_core::attachment::local(doc, r, false)),
+                ),
                 TQ_ID,
             ))
         }
@@ -122,10 +130,18 @@ pub(super) fn build(doc: &Document, model: Ref, root: Ref, desc: Ref, mut meta: 
     let mut edges = FxHashMap::<Ref, Vec<_>>::default();
     for i in doc.dom.descendants_of(model) {
         if let Some((p0, p1, c0, c1)) = edge(doc, i) {
-            edges.entry(p0).or_default().push((p1, i.referent(), c0, c1));
+            edges
+                .entry(p0)
+                .or_default()
+                .push((p1, i.referent(), c0, c1));
         }
     }
-    let name = |r| doc.dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default();
+    let name = |r| {
+        doc.dom
+            .get_by_ref(r)
+            .map(|i| i.name.clone())
+            .unwrap_or_default()
+    };
     let mut nodes = vec![Node {
         name: name(root),
         label: 0,
@@ -164,9 +180,12 @@ pub(super) fn build(doc: &Document, model: Ref, root: Ref, desc: Ref, mut meta: 
         let Some(Variant::Ref(r)) = doc.prop(desc, key) else {
             continue;
         };
-        let Some(joint) = doc.dom.get_by_ref(r) else { continue };
+        let Some(joint) = doc.dom.get_by_ref(r) else {
+            continue;
+        };
         let by_name = |name: &str| nodes.iter().position(|n| n.name == name);
-        let index = by_name(&joint.name).or_else(|| by_name(&doc.dom.get_by_ref(joint.parent())?.name));
+        let index =
+            by_name(&joint.name).or_else(|| by_name(&doc.dom.get_by_ref(joint.parent())?.name));
         let Some(i) = index else { continue };
         nodes[i].label = label;
         nodes[i].t = match doc.prop(desc, &format!("{key}TposeAdjustment")) {
@@ -251,7 +270,8 @@ pub(crate) struct Channel {
 // Studio, parent RigLabel table.
 // This is independent of the names and hierarchy of the authored rig.
 const PARENT: [u32; 30] = [
-    0, 0, 0, 2, 3, 4, 0, 2, 7, 8, 0, 2, 26, 12, 13, 0, 27, 16, 17, 0, 24, 0, 0, 11, 23, 20, 24, 24, 5, 9,
+    0, 0, 0, 2, 3, 4, 0, 2, 7, 8, 0, 2, 26, 12, 13, 0, 27, 16, 17, 0, 24, 0, 0, 11, 23, 20, 24, 24,
+    5, 9,
 ];
 
 fn source_name(src: &Rig, node: &Node) -> (Ustr, Ustr) {
@@ -321,7 +341,12 @@ impl Merge {
             return None;
         }
         before.reverse();
-        Some(Box::new(Self { before, after, target, inv_t: node.t.q.conjugate() }))
+        Some(Box::new(Self {
+            before,
+            after,
+            target,
+            inv_t: node.t.q.conjugate(),
+        }))
     }
 }
 
@@ -399,11 +424,13 @@ pub(super) fn bind(src: &Rig, tgt: &Rig) -> Retargeter {
         (Some(s), Some(t)) => (tinv(sf[s]), tinv(tf[t])),
         _ => (TQ_ID, TQ_ID),
     };
-    let world =
-        |rig: &Rig, fs: &[Tq], base| LABELS.map(|(label, _)| rig.by_label(label).map(|i| (i, comp(base, fs[i]))));
+    let world = |rig: &Rig, fs: &[Tq], base| {
+        LABELS.map(|(label, _)| rig.by_label(label).map(|i| (i, comp(base, fs[i]))))
+    };
     let s = world(src, &sf, so);
     let t = world(tgt, &tf, to);
-    let scale = size(&tgt.meta, t.iter().flatten().map(|x| x.1)) / size(&src.meta, s.iter().flatten().map(|x| x.1));
+    let scale = size(&tgt.meta, t.iter().flatten().map(|x| x.1))
+        / size(&src.meta, s.iter().flatten().map(|x| x.1));
     let mut channels = Channels::default();
     for (source, target) in s.into_iter().zip(t) {
         let (Some((i, ws)), Some((j, wt))) = (source, target) else {
@@ -465,21 +492,29 @@ mod tests {
         Document::from_weak_dom(rbx_binary::from_reader(data).unwrap())
     }
 
-    const SOURCE: &[u8] = include_bytes!("../../../../checks/retargeting/studio/loadfrommodel-player-character.rbxm");
+    const SOURCE: &[u8] =
+        include_bytes!("../../../../checks/retargeting/studio/loadfrommodel-player-character.rbxm");
 
     pub(super) fn source() -> Rig {
         let doc = model(SOURCE);
-        let rig = doc.dom.descendants().find(|i| i.class == "AnimationRigData").unwrap();
+        let rig = doc
+            .dom
+            .descendants()
+            .find(|i| i.class == "AnimationRigData")
+            .unwrap();
         clip_rig(&doc, rig.referent()).expect("Studio character dump")
     }
 
     #[test]
     fn partial_description_takes_over_labels_and_t_pose() {
         let mut d = Document::empty();
-        let model = d.dom.insert(d.dom.root_ref(), InstanceBuilder::new("Model"));
-        let root = d
+        let model = d
             .dom
-            .insert(model, InstanceBuilder::new("Part").with_name("HumanoidRootPart"));
+            .insert(d.dom.root_ref(), InstanceBuilder::new("Model"));
+        let root = d.dom.insert(
+            model,
+            InstanceBuilder::new("Part").with_name("HumanoidRootPart"),
+        );
         let child = d
             .dom
             .insert(model, InstanceBuilder::new("Part").with_name("LowerTorso"));
@@ -505,7 +540,9 @@ mod tests {
         assert!(ordinary.by_label(2).is_some());
         assert!(!initialize(&src, &ordinary).described());
 
-        let desc = d.dom.insert(model, InstanceBuilder::new("HumanoidRigDescription"));
+        let desc = d
+            .dom
+            .insert(model, InstanceBuilder::new("HumanoidRigDescription"));
         let empty = build_character_rig(&d, model, root);
         assert!(initialize(&src, &empty).described());
         assert!(empty.by_label(2).is_none());
@@ -558,7 +595,9 @@ mod tests {
     pub(super) fn probe(code: &str, setup: impl FnOnce(&mut Document, Ref)) {
         use crate::runtime::{security, RunMode, Runtime, World};
         let mut doc = Document::new_place();
-        let parent = doc.find_child(doc.dom.root_ref(), "ReplicatedStorage").unwrap();
+        let parent = doc
+            .find_child(doc.dom.root_ref(), "ReplicatedStorage")
+            .unwrap();
         let mut clip = rbx_binary::from_reader(SOURCE).unwrap();
         let rig = clip
             .descendants()
@@ -570,10 +609,18 @@ mod tests {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(doc, RunMode::Edit));
         rt.bind_globals().unwrap();
-        let chunk = rt.lua.load(code).set_name("=retarget_probe").into_function().unwrap();
+        let chunk = rt
+            .lua
+            .load(code)
+            .set_name("=retarget_probe")
+            .into_function()
+            .unwrap();
         let th = rt.lua.create_thread(chunk).unwrap();
         security::set(&th, security::PLUGIN_IDENT);
-        let save = rt.lua.create_function(super::super::super::anim_tracks::test_clock_snapshot).unwrap();
+        let save = rt
+            .lua
+            .create_function(super::super::super::anim_tracks::test_clock_snapshot)
+            .unwrap();
         let result = th.resume::<()>(save);
         let output = rt.leave().output;
         assert!(result.is_ok(), "{result:?} {output:?}");
@@ -717,13 +764,24 @@ assert(math.abs(z - 0.3) < 1e-4, z)
     fn studio_template_r15plus() {
         let data = std::fs::read(std::env::var_os("RUSTUDIO_R15PLUS_TEST_RIG").unwrap()).unwrap();
         let d = model(&data);
-        let find = |name: &str| d.dom.descendants().find(|i| i.name == name).unwrap().referent();
+        let find = |name: &str| {
+            d.dom
+                .descendants()
+                .find(|i| i.name == name)
+                .unwrap()
+                .referent()
+        };
         let tgt = build_character_rig(&d, find("Roxie"), find("HumanoidRootPart"));
         assert!(tgt.meta.described);
-        assert!(LABELS.iter().all(|(label, _)| tgt.by_label(*label).is_some()));
+        assert!(LABELS
+            .iter()
+            .all(|(label, _)| tgt.by_label(*label).is_some()));
         assert_eq!(tgt.nodes[tgt.by_label(23).unwrap()].name, "Spine");
         let p = tgt.rest_frame(tgt.by_label(12).unwrap()).p;
-        assert!(p.abs_diff_eq(Vec3::new(-0.472, 0.516910, 0.099214), 1e-5), "{p:?}");
+        assert!(
+            p.abs_diff_eq(Vec3::new(-0.472, 0.516910, 0.099214), 1e-5),
+            "{p:?}"
+        );
         let rt = initialize(&source(), &tgt);
         let channel = rt.channel(find("RightElbow")).unwrap();
         assert!((channel.scale - 1.318189).abs() < 1e-5, "{}", channel.scale);
@@ -740,7 +798,8 @@ assert(math.abs(z - 0.3) < 1e-4, z)
             "{pose:?}"
         );
         assert!(
-            pose.pos.abs_diff_eq(Vec3::new(0.248207, 0.657647, -0.928030), 1e-5),
+            pose.pos
+                .abs_diff_eq(Vec3::new(0.248207, 0.657647, -0.928030), 1e-5),
             "{pose:?}"
         );
     }

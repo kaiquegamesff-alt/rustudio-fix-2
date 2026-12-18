@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use ureq::ResponseExt;
 use sha2::{Digest, Sha256};
+use ureq::ResponseExt;
 
 use crate::api::AssetDownloadError;
 use crate::{Error, Result};
@@ -40,7 +40,7 @@ const KEYRING_KEY: &str = "roblox-cookie";
 // Serialize rotation's compare-and-save with account switches and sign-out.
 static SESSION_STORAGE: Mutex<()> = Mutex::new(());
 
-/// Retries of a CSRF-refused request (Studio: counter at 
+/// Retries of a CSRF-refused request (Studio: counter at
 ///).
 pub const CSRF_MAX_RETRIES: usize = 3;
 
@@ -132,7 +132,11 @@ fn keyring_disabled() -> bool {
 /// rustudio key roblox-cookie`, plus `user <id>` for saved accounts). The
 /// keyring crate looks items up by `service` and `username`, so it doesn't
 /// see them. One is read once, moved into the keyring and then removed.
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), not(test)))]
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android")),
+    not(test)
+))]
 mod legacy {
     use super::Cookie;
     use std::process::{Command, Stdio};
@@ -163,7 +167,13 @@ mod legacy {
 }
 
 /// Nothing was ever stored with `secret-tool` here.
-#[cfg(not(any(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))), test)))]
+#[cfg(not(any(
+    all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ),
+    test
+)))]
 mod legacy {
     use super::Cookie;
 
@@ -213,8 +223,7 @@ fn secret_lookup_with_source(user: &str, legacy_attrs: &[&str]) -> Option<(Cooki
     }
     match crate::store::load(user) {
         Ok(Some((v, backend))) => {
-            return Cookie::new(&String::from_utf8_lossy(&v))
-                .map(|c| (c, backend_source(backend)));
+            return Cookie::new(&String::from_utf8_lossy(&v)).map(|c| (c, backend_source(backend)));
         }
         Ok(None) => {}
         // Don't fall back to an older `secret-tool` copy on a transient keyring
@@ -244,7 +253,9 @@ fn secret_store_with_source(user: &str, c: &Cookie) -> Result<CookieSource> {
             } else {
                 e.0
             };
-            Error::new(format!("the login keyring refused to store the session: {detail}"))
+            Error::new(format!(
+                "the login keyring refused to store the session: {detail}"
+            ))
         })
 }
 
@@ -407,12 +418,20 @@ pub fn load_cookie(allow_file: bool) -> Result<Option<(Cookie, CookieSource)>> {
             return Ok(Some(found));
         }
     }
-    load_cookie_from(allow_file, &cookie_file(), std::env::var_os("RUSTUDIO_COOKIE_FILE").is_some())
+    load_cookie_from(
+        allow_file,
+        &cookie_file(),
+        std::env::var_os("RUSTUDIO_COOKIE_FILE").is_some(),
+    )
 }
 
 /// `load_cookie` with the cookie file at `file`, `explicit` when the run
 /// named it.
-fn load_cookie_from(allow_file: bool, file: &Path, explicit: bool) -> Result<Option<(Cookie, CookieSource)>> {
+fn load_cookie_from(
+    allow_file: bool,
+    file: &Path,
+    explicit: bool,
+) -> Result<Option<(Cookie, CookieSource)>> {
     if explicit {
         return explicit_cookie(file);
     }
@@ -603,8 +622,12 @@ fn text_of(mut r: ureq::http::Response<ureq::Body>) -> Result<(u16, String)> {
 }
 
 fn asset_cdn_url(location: &str) -> bool {
-    let Ok(uri) = location.parse::<ureq::http::Uri>() else { return false };
-    let Some(authority) = uri.authority() else { return false };
+    let Ok(uri) = location.parse::<ureq::http::Uri>() else {
+        return false;
+    };
+    let Some(authority) = uri.authority() else {
+        return false;
+    };
     // Check the whole authority, not just host(): no userinfo, escaped
     // labels or ports other than the HTTPS default.
     let authority = authority.as_str();
@@ -612,9 +635,13 @@ fn asset_cdn_url(location: &str) -> bool {
     let mut labels = host.rsplit('.');
     uri.scheme_str() == Some("https")
         && labels.next().is_some_and(|s| s.eq_ignore_ascii_case("com"))
-        && labels.next().is_some_and(|s| s.eq_ignore_ascii_case("rbxcdn"))
+        && labels
+            .next()
+            .is_some_and(|s| s.eq_ignore_ascii_case("rbxcdn"))
         && labels.all(|s| {
-            !s.is_empty() && !s.starts_with('-') && !s.ends_with('-')
+            !s.is_empty()
+                && !s.starts_with('-')
+                && !s.ends_with('-')
                 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         })
 }
@@ -623,9 +650,19 @@ fn asset_cdn_url(location: &str) -> bool {
 fn trusted_rotation_origin(uri: &ureq::http::Uri) -> bool {
     uri.scheme_str() == Some("https")
         && matches!(uri.port_u16(), None | Some(443))
-        && matches!(uri.host(), Some("users.roblox.com" | "auth.roblox.com"
-            | "avatar.roblox.com" | "develop.roblox.com" | "data.roblox.com"
-            | "assetdelivery.roblox.com" | "apis.roblox.com" | "www.roblox.com"))
+        && matches!(
+            uri.host(),
+            Some(
+                "users.roblox.com"
+                    | "auth.roblox.com"
+                    | "avatar.roblox.com"
+                    | "develop.roblox.com"
+                    | "data.roblox.com"
+                    | "assetdelivery.roblox.com"
+                    | "apis.roblox.com"
+                    | "www.roblox.com"
+            )
+        )
 }
 
 fn rotated_cookie(r: &ureq::http::Response<ureq::Body>) -> Option<Cookie> {
@@ -806,7 +843,11 @@ impl Session {
         text_of(r)
     }
 
-    pub(crate) fn get_with_timeout(&self, url: &str, timeout: Option<Duration>) -> Result<(u16, String)> {
+    pub(crate) fn get_with_timeout(
+        &self,
+        url: &str,
+        timeout: Option<Duration>,
+    ) -> Result<(u16, String)> {
         let mut req = self.agent.get(url).header("Cookie", &self.held().header());
         if let Some(timeout) = timeout {
             req = req.config().timeout_global(Some(timeout)).build();
@@ -818,7 +859,11 @@ impl Session {
 
     /// GET with the session, also returning one reply header (asset
     /// delivery's `roblox-assetversionnumber`).
-    pub fn get_with_header(&self, url: &str, header: &str) -> Result<(u16, Option<String>, String)> {
+    pub fn get_with_header(
+        &self,
+        url: &str,
+        header: &str,
+    ) -> Result<(u16, Option<String>, String)> {
         let r = self
             .agent
             .get(url)
@@ -858,7 +903,9 @@ impl Session {
             if redirects == 5 {
                 return Err(Error::new("too many asset redirects"));
             }
-            let location = response.headers().get("location")
+            let location = response
+                .headers()
+                .get("location")
                 .and_then(|v| v.to_str().ok())
                 .filter(|url| asset_cdn_url(url))
                 .ok_or_else(|| Error::new("invalid asset redirect"))?;
@@ -912,27 +959,69 @@ impl Session {
 
     /// Engine data requests over the login session, preserving object metadata
     /// response headers. Credentials and response tokens are never returned.
-    pub fn engine_data_request(&self, method: &str, url: &str, body: &[u8], extra: &[(&str, &str)]) -> Result<(u16, Vec<(String, String)>, String)> {
-        if !matches!(method, "GET" | "POST" | "DELETE") { return Err(Error::new("unsupported engine data HTTP method")); }
+    pub fn engine_data_request(
+        &self,
+        method: &str,
+        url: &str,
+        body: &[u8],
+        extra: &[(&str, &str)],
+    ) -> Result<(u16, Vec<(String, String)>, String)> {
+        if !matches!(method, "GET" | "POST" | "DELETE") {
+            return Err(Error::new("unsupported engine data HTTP method"));
+        }
         for _ in 0..=CSRF_MAX_RETRIES {
             let token = self.csrf.lock().ok().and_then(|g| g.clone());
-            let mut request = ureq::http::Request::builder().method(method).uri(url)
+            let mut request = ureq::http::Request::builder()
+                .method(method)
+                .uri(url)
                 .header("Cookie", self.held().header());
-            for (k,v) in extra { request = request.header(*k,*v); }
-            if method != "GET" { if let Some(token) = &token { request = request.header("X-CSRF-TOKEN", token); } }
-            let request = request.body(body).map_err(|_|Error::new("invalid engine data HTTP request"))?;
-            let response = self.agent.run(request)?;
-            self.apply_rotation(&response);
-            let fresh = response.headers().get("x-csrf-token").and_then(|v|v.to_str().ok()).map(str::to_owned);
-            let headers = response.headers().iter().filter(|(k,_)| k.as_str().starts_with("roblox-object-") || k.as_str()=="retry-after" || k.as_str()=="content-type" || k.as_str()=="etag" || k.as_str()=="usn" || k.as_str()=="content-md5")
-                .filter_map(|(k,v)|v.to_str().ok().map(|v|(k.as_str().to_owned(),v.to_owned()))).collect();
-            let (status, text) = text_of(response)?;
-            if method != "GET" && status == 403 {
-                if let Some(fresh) = fresh.filter(|t|!t.is_empty() && token.as_deref()!=Some(t.as_str())) {
-                    if let Ok(mut held)=self.csrf.lock(){ *held=Some(fresh); } continue;
+            for (k, v) in extra {
+                request = request.header(*k, *v);
+            }
+            if method != "GET" {
+                if let Some(token) = &token {
+                    request = request.header("X-CSRF-TOKEN", token);
                 }
             }
-            return Ok((status,headers,text));
+            let request = request
+                .body(body)
+                .map_err(|_| Error::new("invalid engine data HTTP request"))?;
+            let response = self.agent.run(request)?;
+            self.apply_rotation(&response);
+            let fresh = response
+                .headers()
+                .get("x-csrf-token")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            let headers = response
+                .headers()
+                .iter()
+                .filter(|(k, _)| {
+                    k.as_str().starts_with("roblox-object-")
+                        || k.as_str() == "retry-after"
+                        || k.as_str() == "content-type"
+                        || k.as_str() == "etag"
+                        || k.as_str() == "usn"
+                        || k.as_str() == "content-md5"
+                })
+                .filter_map(|(k, v)| {
+                    v.to_str()
+                        .ok()
+                        .map(|v| (k.as_str().to_owned(), v.to_owned()))
+                })
+                .collect();
+            let (status, text) = text_of(response)?;
+            if method != "GET" && status == 403 {
+                if let Some(fresh) =
+                    fresh.filter(|t| !t.is_empty() && token.as_deref() != Some(t.as_str()))
+                {
+                    if let Ok(mut held) = self.csrf.lock() {
+                        *held = Some(fresh);
+                    }
+                    continue;
+                }
+            }
+            return Ok((status, headers, text));
         }
         Err(Error::new("Roblox kept refusing the CSRF token"))
     }
@@ -983,8 +1072,12 @@ impl Session {
                 }
             }
             let req = match body {
-                Some(b) => req.body(b).map_err(|_| Error::new("invalid HTTP request"))?,
-                None => req.body(&[][..]).map_err(|_| Error::new("invalid HTTP request"))?,
+                Some(b) => req
+                    .body(b)
+                    .map_err(|_| Error::new("invalid HTTP request"))?,
+                None => req
+                    .body(&[][..])
+                    .map_err(|_| Error::new("invalid HTTP request"))?,
             };
             let mut resp = self.agent.run(req)?;
             if send_cookie {
@@ -1001,15 +1094,18 @@ impl Session {
             let resp_headers: Vec<(String, String)> = resp
                 .headers()
                 .iter()
-                .map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
+                .map(|(k, v)| {
+                    (
+                        k.as_str().to_string(),
+                        String::from_utf8_lossy(v.as_bytes()).into_owned(),
+                    )
+                })
                 .collect();
-            let resp_body = resp
-                .body_mut()
-                .with_config()
-                .limit(1 << 28)
-                .read_to_vec()?;
+            let resp_body = resp.body_mut().with_config().limit(1 << 28).read_to_vec()?;
             if !is_read && send_cookie && status_code == 403 {
-                if let Some(t) = fresh.filter(|t| !t.is_empty() && token.as_deref() != Some(t.as_str())) {
+                if let Some(t) =
+                    fresh.filter(|t| !t.is_empty() && token.as_deref() != Some(t.as_str()))
+                {
                     if let Ok(mut g) = self.csrf.lock() {
                         *g = Some(t);
                     }
@@ -1097,7 +1193,13 @@ impl Session {
 
     /// A state-changing request of any method (POST / PATCH / PUT / DELETE)
     /// with the CSRF dance of [`Session::post_csrf_with`].
-    pub fn send_csrf(&self, method: &str, url: &str, content_type: &str, body: &[u8]) -> Result<(u16, String)> {
+    pub fn send_csrf(
+        &self,
+        method: &str,
+        url: &str,
+        content_type: &str,
+        body: &[u8],
+    ) -> Result<(u16, String)> {
         self.send_csrf_with_timeout(method, url, content_type, body, None)
     }
 
@@ -1121,20 +1223,32 @@ impl Session {
             if let Some(t) = &token {
                 req = req.header("X-CSRF-TOKEN", t);
             }
-            let mut req = req.body(body).map_err(|_| Error::new("invalid HTTP request"))?;
+            let mut req = req
+                .body(body)
+                .map_err(|_| Error::new("invalid HTTP request"))?;
             if let Some(timeout) = timeout {
                 let remaining = timeout.saturating_sub(started.elapsed());
                 if remaining.is_zero() {
                     return Err(Error::new("Request timed out"));
                 }
-                req = self.agent.configure_request(req).timeout_global(Some(remaining)).build();
+                req = self
+                    .agent
+                    .configure_request(req)
+                    .timeout_global(Some(remaining))
+                    .build();
             }
             let r = self.agent.run(req)?;
             self.apply_rotation(&r);
-            let fresh = r.headers().get("x-csrf-token").and_then(|v| v.to_str().ok()).map(str::to_string);
+            let fresh = r
+                .headers()
+                .get("x-csrf-token")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
             let (status, text) = text_of(r)?;
             match fresh {
-                Some(t) if status == 403 && !t.is_empty() && token.as_deref() != Some(t.as_str()) => {
+                Some(t)
+                    if status == 403 && !t.is_empty() && token.as_deref() != Some(t.as_str()) =>
+                {
                     if let Ok(mut g) = self.csrf.lock() {
                         *g = Some(t);
                     }
@@ -1169,7 +1283,8 @@ impl Session {
     /// served the same asset]. So a refusal asks the identity endpoint for
     /// the rotation once and retries.
     pub fn download_asset(&self, asset_id: u64, version: Option<u64>) -> Result<Vec<u8>> {
-        self.download_asset_typed(asset_id, version).map_err(Error::from)
+        self.download_asset_typed(asset_id, version)
+            .map_err(Error::from)
     }
 
     /// Like [Self::download_asset], with HTTP retry information for scheduling.
@@ -1206,15 +1321,14 @@ impl Session {
         location: &str,
     ) -> std::result::Result<Vec<u8>, AssetDownloadError> {
         let response = self.get_bytes_response(location, false)?;
-        if let Some(error) = AssetDownloadError::transient_response(asset_id, "download", &response) {
+        if let Some(error) = AssetDownloadError::transient_response(asset_id, "download", &response)
+        {
             return Err(error);
         }
         let status = response.status().as_u16();
         let bytes = Self::read_bytes(response)?;
         if !(200..300).contains(&status) {
-            return Err(Error(format!(
-                "asset {asset_id}: download returned HTTP {status}"
-            )).into());
+            return Err(Error(format!("asset {asset_id}: download returned HTTP {status}")).into());
         }
         Ok(bytes)
     }
@@ -1317,7 +1431,8 @@ impl Session {
         }
         let r = req.call().map_err(Error::from)?;
         self.apply_rotation(&r);
-        if let Some(error) = AssetDownloadError::transient_response(asset_id, "asset delivery", &r) {
+        if let Some(error) = AssetDownloadError::transient_response(asset_id, "asset delivery", &r)
+        {
             return Err(error);
         }
         let (status, text) = text_of(r)?;
@@ -1326,17 +1441,22 @@ impl Session {
                 "asset {asset_id}: asset delivery returned HTTP {status}"
             ))
         })?;
-        let location = crate::api::descriptor_location(&v, status, asset_id, version, "authenticated asset delivery")?;
+        let location = crate::api::descriptor_location(
+            &v,
+            status,
+            asset_id,
+            version,
+            "authenticated asset delivery",
+        )?;
         let response = self.get_bytes_response(&location, false)?;
-        if let Some(error) = AssetDownloadError::transient_response(asset_id, "download", &response) {
+        if let Some(error) = AssetDownloadError::transient_response(asset_id, "download", &response)
+        {
             return Err(error);
         }
         let status = response.status().as_u16();
         let bytes = Self::read_bytes(response)?;
         if !(200..300).contains(&status) {
-            return Err(Error(format!(
-                "asset {asset_id}: download returned HTTP {status}"
-            )).into());
+            return Err(Error(format!("asset {asset_id}: download returned HTTP {status}")).into());
         }
         Ok(bytes)
     }
@@ -1401,22 +1521,39 @@ mod tests {
 
     #[test]
     fn csrf_post_deadline_stops_a_stalled_server() {
-        use std::{io::Read, net::TcpListener, time::{Duration, Instant}};
+        use std::{
+            io::Read,
+            net::TcpListener,
+            time::{Duration, Instant},
+        };
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
             let mut bytes = [0; 4096];
             let _ = stream.read(&mut bytes);
             // Keep the connection open without ever replying.
             std::thread::sleep(Duration::from_secs(1));
         });
-        let session = Session::unchecked(Cookie::new("test-cookie").unwrap(),
-            Profile { id: 1, name: "test".into(), display_name: "test".into() });
+        let session = Session::unchecked(
+            Cookie::new("test-cookie").unwrap(),
+            Profile {
+                id: 1,
+                name: "test".into(),
+                display_name: "test".into(),
+            },
+        );
         let started = Instant::now();
-        let result = session.post_csrf_with_timeout(&url, "application/json", b"{}", &[],
-            Some(Duration::from_millis(100)));
+        let result = session.post_csrf_with_timeout(
+            &url,
+            "application/json",
+            b"{}",
+            &[],
+            Some(Duration::from_millis(100)),
+        );
         let elapsed = started.elapsed();
         server.join().unwrap();
         assert!(result.is_err());
@@ -1465,11 +1602,18 @@ mod tests {
             let (c, src) = load_cookie_from(true, &path, true).unwrap().unwrap();
             assert_eq!(c.0, "second-account-cookie", "run {run}");
             assert_eq!(src, CookieSource::File { imported: false });
-            assert_eq!(keyring_cookie().unwrap().0, person.0, "run {run}: the keyring keeps its session");
+            assert_eq!(
+                keyring_cookie().unwrap().0,
+                person.0,
+                "run {run}: the keyring keeps its session"
+            );
         }
         // A file seen by an earlier run (its import marker) still wins.
         mark_seen(&path, &Cookie::new("second-account-cookie").unwrap());
-        assert_eq!(load_cookie_from(true, &path, true).unwrap().unwrap().0 .0, "second-account-cookie");
+        assert_eq!(
+            load_cookie_from(true, &path, true).unwrap().unwrap().0 .0,
+            "second-account-cookie"
+        );
         assert!(load_cookie_from(true, &dir.join("missing"), true).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1675,13 +1819,19 @@ mod rotation {
         copy.get(&url).unwrap();
         let sent = server.requests();
         assert_eq!(sent[0].header("cookie"), Some(".ROBLOSECURITY=stale-value"));
-        assert_eq!(sent[1].header("cookie"), Some(".ROBLOSECURITY=rotated-value"));
+        assert_eq!(
+            sent[1].header("cookie"),
+            Some(".ROBLOSECURITY=rotated-value")
+        );
     }
 
     #[test]
     fn only_the_session_cookie_value_is_extracted() {
         let mut headers = ureq::http::HeaderMap::new();
-        headers.append("set-cookie", "rbx-ip2=1; domain=roblox.com".parse().unwrap());
+        headers.append(
+            "set-cookie",
+            "rbx-ip2=1; domain=roblox.com".parse().unwrap(),
+        );
         assert!(rotation_value(&headers).is_none());
         headers.append("set-cookie", ROTATED.parse().unwrap());
         assert_eq!(rotation_value(&headers).unwrap().0, "rotated-value");
@@ -1689,15 +1839,23 @@ mod rotation {
 
     #[test]
     fn rotations_require_an_exact_https_auth_origin() {
-        for url in ["https://users.roblox.com/v1/users/authenticated",
+        for url in [
+            "https://users.roblox.com/v1/users/authenticated",
             "https://assetdelivery.roblox.com:443/v2/assetId/1",
-            "https://auth.roblox.com/"] {
+            "https://auth.roblox.com/",
+        ] {
             assert!(trusted_rotation_origin(&url.parse().unwrap()));
         }
-        for url in ["http://users.roblox.com/", "https://users.roblox.com:444/",
-            "https://users.roblox.com.evil.example/", "https://evilroblox.com/",
-            "https://tr.rbxcdn.com/", "https://images.rbxcdn.com/",
-            "https://untrusted.roblox.com/", "http://127.0.0.1/"] {
+        for url in [
+            "http://users.roblox.com/",
+            "https://users.roblox.com:444/",
+            "https://users.roblox.com.evil.example/",
+            "https://evilroblox.com/",
+            "https://tr.rbxcdn.com/",
+            "https://images.rbxcdn.com/",
+            "https://untrusted.roblox.com/",
+            "http://127.0.0.1/",
+        ] {
             assert!(!trusted_rotation_origin(&url.parse().unwrap()));
         }
     }
@@ -1706,7 +1864,8 @@ mod rotation {
     fn untrusted_and_anonymous_replies_cannot_rotate_any_copy() {
         let server = MockServer::start(Arc::new(|_: &MockRequest| {
             MockReply::json(200, "{}").with_header("Set-Cookie", ROTATED)
-        })).unwrap();
+        }))
+        .unwrap();
         let s = Session::unchecked(Cookie::new("stale-value").unwrap(), mock(""));
         let copy = s.downloader();
         let url = format!("{}/image", server.base);
@@ -1721,14 +1880,21 @@ mod rotation {
     fn redirected_reply_is_checked_at_its_final_origin() {
         let destination = MockServer::start(Arc::new(|_: &MockRequest| {
             MockReply::json(200, "{}").with_header("Set-Cookie", ROTATED)
-        })).unwrap();
+        }))
+        .unwrap();
         let location = format!("{}/final", destination.base);
         let source = MockServer::start(Arc::new(move |_: &MockRequest| {
             MockReply::json(302, "{}").with_header("Location", &location)
-        })).unwrap();
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false)
-            .build().into();
-        let reply = agent.get(format!("{}/redirect", source.base)).call().unwrap();
+        }))
+        .unwrap();
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let reply = agent
+            .get(format!("{}/redirect", source.base))
+            .call()
+            .unwrap();
         assert_eq!(reply.get_uri().host(), Some("127.0.0.1"));
         assert_eq!(reply.get_uri().path(), "/final");
         assert!(rotated_cookie(&reply).is_none());
@@ -1739,12 +1905,15 @@ mod rotation {
         for status in [200u16, 403] {
             let reply = Session::asset_version_with(42, 0, |url, auth| {
                 assert!(auth);
-                assert!(url.starts_with("https://assetdelivery.roblox.com/v1/asset/?assetversionid=42&"));
+                assert!(url
+                    .starts_with("https://assetdelivery.roblox.com/v1/asset/?assetversionid=42&"));
                 Ok(ureq::http::Response::builder()
                     .status(status)
                     .header("Location", "https://tr.rbxcdn.com/ignored")
-                    .body(ureq::Body::builder().data(b"direct".to_vec())).unwrap())
-            }).unwrap();
+                    .body(ureq::Body::builder().data(b"direct".to_vec()))
+                    .unwrap())
+            })
+            .unwrap();
             assert_eq!(reply, (status, b"direct".to_vec()));
         }
     }
@@ -1757,7 +1926,8 @@ mod rotation {
             "/delivery" => MockReply::json(302, "{}").with_header("Location", CDN),
             "/cdn" => MockReply::json(307, "{}").with_header("Location", FINAL),
             _ => MockReply::json(200, "payload"),
-        })).unwrap();
+        }))
+        .unwrap();
         let s = Session::unchecked(Cookie::new("test-value").unwrap(), mock(""));
         let reply = Session::asset_version_with(42, 0, |url, auth| {
             let path = match url {
@@ -1782,17 +1952,26 @@ mod rotation {
     #[test]
     fn asset_version_rejects_untrusted_redirects_before_fetching() {
         for location in [
-            "", "/asset", "//tr.rbxcdn.com/asset", "http://tr.rbxcdn.com/asset",
-            "https://tr.rbxcdn.com:444/", "https://bad@tr.rbxcdn.com/",
-            "https://tr.rbxcdn.com@evil.example/", "https://tr.rbxcdn.com.evil.example/",
-            "https://evilrbxcdn.com/", "https://auth.roblox.com/", "https://localhost/",
+            "",
+            "/asset",
+            "//tr.rbxcdn.com/asset",
+            "http://tr.rbxcdn.com/asset",
+            "https://tr.rbxcdn.com:444/",
+            "https://bad@tr.rbxcdn.com/",
+            "https://tr.rbxcdn.com@evil.example/",
+            "https://tr.rbxcdn.com.evil.example/",
+            "https://evilrbxcdn.com/",
+            "https://auth.roblox.com/",
+            "https://localhost/",
         ] {
             let mut calls = 0;
             let reply = Session::asset_version_with(42, 0, |_, _| {
                 calls += 1;
-                Ok(ureq::http::Response::builder().status(302)
+                Ok(ureq::http::Response::builder()
+                    .status(302)
                     .header("Location", location)
-                    .body(ureq::Body::builder().data(Vec::new())).unwrap())
+                    .body(ureq::Body::builder().data(Vec::new()))
+                    .unwrap())
             });
             assert!(reply.is_err(), "{location}");
             assert_eq!(calls, 1, "{location}");
@@ -1837,7 +2016,8 @@ mod rotation {
     #[test]
     fn other_cookies_are_not_a_rotation() {
         let server = MockServer::start(std::sync::Arc::new(|_: &MockRequest| {
-            MockReply::json(200, "{}").with_header("Set-Cookie", "rbx-ip2=1; domain=roblox.com; path=/")
+            MockReply::json(200, "{}")
+                .with_header("Set-Cookie", "rbx-ip2=1; domain=roblox.com; path=/")
         }))
         .unwrap();
         let s = Session::unchecked(Cookie::new("stale-value").unwrap(), mock(""));

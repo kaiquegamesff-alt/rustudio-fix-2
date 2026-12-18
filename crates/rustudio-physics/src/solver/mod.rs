@@ -178,7 +178,8 @@ pub struct Census {
     contacts: contact::ContactStore,
     joints: joints::JointList,
     islands: island::Islands,
-    no_names: rustc_hash::FxHashMap<rapier3d::prelude::ImpulseJointHandle, rbx_dom_weak::types::Ref>,
+    no_names:
+        rustc_hash::FxHashMap<rapier3d::prelude::ImpulseJointHandle, rbx_dom_weak::types::Ref>,
     steps: u64,
     sum: [f64; 8],
     hist: [u64; 12],
@@ -207,18 +208,35 @@ impl Census {
         ["ph_step_w0", "ph_step_w1", "ph_step_w2", "ph_step_w3"][self.id.min(3)]
     }
 
-    pub fn observe(&mut self, world: &rapier3d::prelude::PhysicsWorld, studio: Option<&body::BodySet>) {
+    pub fn observe(
+        &mut self,
+        world: &rapier3d::prelude::PhysicsWorld,
+        studio: Option<&body::BodySet>,
+    ) {
         self.bodies.gather(&world.bodies, None);
-        self.contacts.update(&self.bodies, &world.bodies, &world.colliders, &world.narrow_phase, &Default::default());
-        self.joints.gather(&world.impulse_joints, &self.bodies, &self.no_names);
-        self.islands.build(&mut self.bodies, &self.contacts.list, &self.joints);
+        self.contacts.update(
+            &self.bodies,
+            &world.bodies,
+            &world.colliders,
+            &world.narrow_phase,
+            &Default::default(),
+        );
+        self.joints
+            .gather(&world.impulse_joints, &self.bodies, &self.no_names);
+        self.islands
+            .build(&mut self.bodies, &self.contacts.list, &self.joints);
         let both = body::flag::AWAKE | body::flag::DYNAMIC;
         let awake = match studio {
             // the Studio solver's own slots: AWAKE = taking part in its last solve (sleep.rs)
             Some(b) => (0..b.len()).filter(|&s| b.flags[s] & both == both).count(),
-            None => (0..self.bodies.len()).filter(|&s| self.bodies.flags[s] & both == both).count(),
+            None => (0..self.bodies.len())
+                .filter(|&s| self.bodies.flags[s] & both == both)
+                .count(),
         };
-        let largest = (0..self.islands.len()).map(|i| self.islands.start[i + 1] - self.islands.start[i]).max().unwrap_or(0);
+        let largest = (0..self.islands.len())
+            .map(|i| self.islands.start[i + 1] - self.islands.start[i])
+            .max()
+            .unwrap_or(0);
         let v = [
             self.bodies.len() as f64,
             awake as f64,
@@ -239,7 +257,11 @@ impl Census {
         if self.steps % 240 == 0 {
             let n = self.steps as f64;
             let a: Vec<String> = self.sum.iter().map(|x| format!("{:.1}", x / n)).collect();
-            let h: Vec<String> = self.hist.iter().map(|x| format!("{:.1}", *x as f64 / n)).collect();
+            let h: Vec<String> = self
+                .hist
+                .iter()
+                .map(|x| format!("{:.1}", *x as f64 / n))
+                .collect();
             eprintln!(
                 "SOLVERSTATS w{} steps {} bodies {} awake {} pairs {} manifolds {} points {} joints {} islands {} largest {} hist {}",
                 self.id, self.steps, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], h.join(",")

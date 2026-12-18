@@ -96,20 +96,37 @@ impl PlayerApp {
             game.cam.focus = game.cam.pos + game.cam.forward() * 50.0;
         }
         game.fixed_dt = rustudio_core::sim_clock::dt().or_else(|| {
-            std::env::var("RUSTUDIO_FIXED_DT").ok()?.parse::<f32>().ok()
-                .filter(|hz| *hz > 0.0).map(|hz| 1.0 / hz)
+            std::env::var("RUSTUDIO_FIXED_DT")
+                .ok()?
+                .parse::<f32>()
+                .ok()
+                .filter(|hz| *hz > 0.0)
+                .map(|hz| 1.0 / hz)
         });
-        if network.is_none() && (run.bench.is_none() || std::env::var_os("RUSTUDIO_SESSION").is_some())
+        if network.is_none()
+            && (run.bench.is_none() || std::env::var_os("RUSTUDIO_SESSION").is_some())
             && std::env::var_os("RUSTUDIO_NO_SESSION").is_none()
         {
             game.account.restore();
         }
-        game.keep_game_settings = run.bench.is_none() && run.screenshot.is_none()
-            && run.input.actions.is_empty() && run.shots.is_empty()
+        game.keep_game_settings = run.bench.is_none()
+            && run.screenshot.is_none()
+            && run.input.actions.is_empty()
+            && run.shots.is_empty()
             && std::env::var_os("RUSTUDIO_NO_LAYOUT").is_none();
         game.show_core_gui = run.show_core_gui;
         game.allow_multi_window = false;
-        Self { game, host: PlayerHost::default(), run, multi_clients, network, last_frame: Instant::now(), last_work_ms: 0.0, applied_theme_rev: theme::rev(), profiler: None }
+        Self {
+            game,
+            host: PlayerHost::default(),
+            run,
+            multi_clients,
+            network,
+            last_frame: Instant::now(),
+            last_work_ms: 0.0,
+            applied_theme_rev: theme::rev(),
+            profiler: None,
+        }
     }
 
     fn frame(&mut self, ui: &mut egui::Ui) {
@@ -141,7 +158,9 @@ impl PlayerApp {
             }
             if game.is_playing() {
                 self.run.start_play = false;
-                self.run.play_started.get_or_insert_with(rustudio_core::sim_clock::now);
+                self.run
+                    .play_started
+                    .get_or_insert_with(rustudio_core::sim_clock::now);
                 if game.fixed_dt.is_some() {
                     *self.run.play_game_time.get_or_insert(0.0) += step;
                 }
@@ -154,11 +173,18 @@ impl PlayerApp {
             let _scope = rustudio_core::bench::scope("play_tick");
             game.play_tick(&ctx, step, &mut self.host, true, self.run.input.shift);
             if rustudio_core::motion_trace::on() {
-                if let (Some(s), Some(p)) = (game.play.as_ref(), rustudio_core::motion_trace::own_root(&game.doc)) {
+                if let (Some(s), Some(p)) = (
+                    game.play.as_ref(),
+                    rustudio_core::motion_trace::own_root(&game.doc),
+                ) {
                     let c = game.cam.pos;
-                    rustudio_core::motion_trace::record('D', format_args!(
-                        "{dt:.6} {:.6} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4}", s.time, p.x, p.y, p.z, c.x, c.y, c.z
-                    ));
+                    rustudio_core::motion_trace::record(
+                        'D',
+                        format_args!(
+                            "{dt:.6} {:.6} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4}",
+                            s.time, p.x, p.y, p.z, c.x, c.y, c.z
+                        ),
+                    );
                 }
             }
             // A play-testing teleport: this session ends, the destination's begins.
@@ -174,21 +200,29 @@ impl PlayerApp {
         self.run.end_value = self.host.end_value.take().or(self.run.end_value.take());
         game.scene.sync(&mut game.doc);
         game.game_keys(&ctx, true);
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::bg())).show(ui, |ui| {
-            let _scope = rustudio_core::bench::scope("viewport");
-            game.player_viewport(ui, self.run.started);
-        });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(theme::bg()))
+            .show(ui, |ui| {
+                let _scope = rustudio_core::bench::scope("viewport");
+                game.player_viewport(ui, self.run.started);
+            });
         // Ctrl+F6 (Studio's MicroProfiler key in a game): the profiler overlay;
         // RUSTUDIO_PROFILER_OVERLAY=1 opens it from the start (checks).
         if let Some(on) = rustudio_engine::gui::share().microprofiler_req.take() {
             self.profiler = if on {
-                Some(self.profiler.take().unwrap_or_else(rustudio_profiler_ui::ProfilerWindow::new))
+                Some(
+                    self.profiler
+                        .take()
+                        .unwrap_or_else(rustudio_profiler_ui::ProfilerWindow::new),
+                )
             } else {
                 None
             };
         }
         let toggle = ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::F6))
-            || (self.profiler.is_none() && game.frame_no == 2 && std::env::var_os("RUSTUDIO_PROFILER_OVERLAY").is_some());
+            || (self.profiler.is_none()
+                && game.frame_no == 2
+                && std::env::var_os("RUSTUDIO_PROFILER_OVERLAY").is_some());
         if toggle {
             self.profiler = match self.profiler.take() {
                 Some(_) => None,
@@ -214,8 +248,15 @@ impl PlayerApp {
                     ui.allocate_rect(rect, egui::Sense::click_and_drag());
                 });
         }
-        rustudio_engine::runtime::domains::assets_cloud::capture::frame_tick(&ctx, game.viewport_rect);
-        if self.network.is_none() && self.run.start_play && game.viewport_rect.is_positive() && game.frame_no >= 2 {
+        rustudio_engine::runtime::domains::assets_cloud::capture::frame_tick(
+            &ctx,
+            game.viewport_rect,
+        );
+        if self.network.is_none()
+            && self.run.start_play
+            && game.viewport_rect.is_positive()
+            && game.frame_no >= 2
+        {
             self.run.start_play = false;
             let multi = self.multi_clients.or_else(|| {
                 let n = rustudio_core::rustudio_settings::clients();
@@ -234,28 +275,40 @@ impl PlayerApp {
             }
             self.run.play_started = Some(rustudio_core::sim_clock::now());
         }
-        let reason = self.run.tick_before_shot(game, self.last_work_ms)
+        let reason = self
+            .run
+            .tick_before_shot(game, self.last_work_ms)
             .or_else(|| self.run.tick_shots(game, &ctx, |_, _, _| {}));
         self.last_work_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
         crate::profiler_counters::sample(game);
-        if let Some(rs) = game.render_state.as_ref().filter(|_| rustudio_render::gpu_timing::on()) {
+        if let Some(rs) = game
+            .render_state
+            .as_ref()
+            .filter(|_| rustudio_render::gpu_timing::on())
+        {
             // (after the frame's submits, which may still be on the render
             // thread; a job only while GPU spans are timed)
             let (device, queue) = (rs.device.clone(), rs.queue.clone());
-            rustudio_render::render_thread::run(move || rustudio_render::gpu_timing::end_frame(&device, &queue));
+            rustudio_render::render_thread::run(move || {
+                rustudio_render::gpu_timing::end_frame(&device, &queue)
+            });
         }
         let bench_done = self.run.bench_frame(game, &ctx, self.last_work_ms, dt);
         if let Some(reason) = reason.or(bench_done.then_some("bench")) {
             self.run.finish_run(game, &ctx, reason, []);
-        } else if !game.is_playing() && !self.run.start_play
-            && self.run.end_after.is_none() && self.run.screenshot.is_none()
+        } else if !game.is_playing()
+            && !self.run.start_play
+            && self.run.end_after.is_none()
+            && self.run.screenshot.is_none()
             && self.run.bench.is_none()
         {
             self.run.finish_run(game, &ctx, "leave", []);
         }
         // RunService:setThrottleFramerateEnabled(true): the next frame waits.
         if rustudio_engine::runtime::THROTTLE_FRAMERATE.load(std::sync::atomic::Ordering::Relaxed) {
-            ctx.request_repaint_after(std::time::Duration::from_secs_f32(1.0 / rustudio_core::mech::APP_THROTTLE_FPS));
+            ctx.request_repaint_after(std::time::Duration::from_secs_f32(
+                1.0 / rustudio_core::mech::APP_THROTTLE_FPS,
+            ));
         } else {
             ctx.request_repaint();
         }
@@ -271,7 +324,14 @@ impl eframe::App for PlayerApp {
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         let now = self.run.now();
-        self.run.input.inject(self.game.viewport_rect, self.game.device.as_ref().map_or(1.0, |v| v.k), self.game.lock_center_held(), now, raw, |_, _| {});
+        self.run.input.inject(
+            self.game.viewport_rect,
+            self.game.device.as_ref().map_or(1.0, |v| v.k),
+            self.game.lock_center_held(),
+            now,
+            raw,
+            |_, _| {},
+        );
         if self.game.play_game_input() && ctx.memory(|m| m.focused().is_none()) {
             crate::keys::PhysicalKeys::keep_tab_for_game(raw);
         }
@@ -318,12 +378,21 @@ pub fn run() -> eframe::Result<()> {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--play-host" | "--play-connect" => {
-                if network_addr.is_some() { invalid("specify exactly one host or connect address"); }
-                let addr = args.next().and_then(|v| v.parse::<std::net::SocketAddr>().ok())
+                if network_addr.is_some() {
+                    invalid("specify exactly one host or connect address");
+                }
+                let addr = args
+                    .next()
+                    .and_then(|v| v.parse::<std::net::SocketAddr>().ok())
                     .unwrap_or_else(|| invalid("expected an IP address and port"));
                 network_addr = Some((a == "--play-host", addr));
             }
-            "--play-invite" => invite = Some(PathBuf::from(args.next().unwrap_or_else(|| invalid("missing invite path")))),
+            "--play-invite" => {
+                invite = Some(PathBuf::from(
+                    args.next()
+                        .unwrap_or_else(|| invalid("missing invite path")),
+                ))
+            }
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
             "--bench" => bench = args.next().map(PathBuf::from),
             "--profile-capture" => profile_capture = args.next().map(PathBuf::from),
@@ -387,7 +456,9 @@ pub fn run() -> eframe::Result<()> {
                 let v = args.next().unwrap_or_default();
                 match HarnessAction::parse_wheel(&v) {
                     Some(x) => actions.push(x),
-                    None => eprintln!("--wheel: can't read {v:?} (NOTCHES@SECONDS or NOTCHES@SECONDS:X,Y)"),
+                    None => eprintln!(
+                        "--wheel: can't read {v:?} (NOTCHES@SECONDS or NOTCHES@SECONDS:X,Y)"
+                    ),
                 }
             }
             "--type" => {
@@ -448,13 +519,10 @@ pub fn run() -> eframe::Result<()> {
                 }
             }
             "--play-multi" => {
-                let n: usize = args
-                    .next()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or_else(|| {
-                        eprintln!("--play-multi requires a client count (0..=8)");
-                        std::process::exit(2);
-                    });
+                let n: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or_else(|| {
+                    eprintln!("--play-multi requires a client count (0..=8)");
+                    std::process::exit(2);
+                });
                 multi_clients = Some(n.min(8));
             }
             "--luau" => {
@@ -516,7 +584,9 @@ pub fn run() -> eframe::Result<()> {
                 match offscreen::parse_device_scale(&v) {
                     Some(s) => device_scale = Some(s),
                     None => {
-                        eprintln!("--device-scale: can't read {v:?} (a scale above 0, at most 8: 1.5, 2)");
+                        eprintln!(
+                            "--device-scale: can't read {v:?} (a scale above 0, at most 8: 1.5, 2)"
+                        );
                         std::process::exit(2);
                     }
                 }
@@ -527,7 +597,9 @@ pub fn run() -> eframe::Result<()> {
             "--audio" | "--play" | "--play-only" | "--no-ui" => {}
             "-h" | "--help" => {
                 println!("usage: rustudio-player [PLACE] [--clients N | --play-multi N] [--luau server|client[:N] FILE@S] [--headless | --no-render] [--device-scale S] [--seconds N] [--result FILE]");
-                println!("       rustudio-player [PLACE] --play-host IP:PORT --play-invite NEW_FILE");
+                println!(
+                    "       rustudio-player [PLACE] --play-host IP:PORT --play-invite NEW_FILE"
+                );
                 println!("       rustudio-player --play-connect IP:PORT --play-invite FILE");
                 return Ok(());
             }
@@ -538,30 +610,49 @@ pub fn run() -> eframe::Result<()> {
             _ => open = Some(PathBuf::from(a)),
         }
     }
-    if device_scale.is_some() && !headless { invalid("--device-scale: only with --headless or --no-render (a window takes its display's scale)"); }
-    if invite.is_some() && network_addr.is_none() { invalid("--play-invite requires --play-host or --play-connect"); }
+    if device_scale.is_some() && !headless {
+        invalid("--device-scale: only with --headless or --no-render (a window takes its display's scale)");
+    }
+    if invite.is_some() && network_addr.is_none() {
+        invalid("--play-invite requires --play-host or --play-connect");
+    }
     let network = network_addr.map(|(hosting, addr)| {
-        let path = invite.as_ref().unwrap_or_else(|| invalid("--play-invite FILE is required"));
-        if multi_clients.is_some() { invalid("network players join individually, omit --play-multi and --clients"); }
+        let path = invite
+            .as_ref()
+            .unwrap_or_else(|| invalid("--play-invite FILE is required"));
+        if multi_clients.is_some() {
+            invalid("network players join individually, omit --play-multi and --clients");
+        }
         if hosting {
             Network::host(addr, path)
         } else {
-            if open.is_some() || demo { invalid("the place comes from the host"); }
+            if open.is_some() || demo {
+                invalid("the place comes from the host");
+            }
             let key = std::fs::read_to_string(path).unwrap_or_else(|e| invalid(&e.to_string()));
             Network::connect(addr, &key)
-        }.unwrap_or_else(|e| invalid(&e))
+        }
+        .unwrap_or_else(|e| invalid(&e))
     });
-    if headless && !argv.iter().any(|a| a == "--audio") && std::env::var_os("RUSTUDIO_NO_AUDIO").is_none() {
+    if headless
+        && !argv.iter().any(|a| a == "--audio")
+        && std::env::var_os("RUSTUDIO_NO_AUDIO").is_none()
+    {
         std::env::set_var("RUSTUDIO_NO_AUDIO", "1");
     }
     if headless && std::env::var_os("DISABLE_LSFGVK").is_none() {
         std::env::set_var("DISABLE_LSFGVK", "1");
     }
-    let place_context = std::env::var("RUSTUDIO_PLACE_CONTEXT").ok().and_then(|v| v.parse().ok())
+    let place_context = std::env::var("RUSTUDIO_PLACE_CONTEXT")
+        .ok()
+        .and_then(|v| v.parse().ok())
         .or_else(|| {
             let origin = open.as_ref()?.parent()?.join("origin.json");
             let text = std::fs::read_to_string(origin).ok()?;
-            serde_json::from_str::<serde_json::Value>(&text).ok()?.get("place_id")?.as_u64()
+            serde_json::from_str::<serde_json::Value>(&text)
+                .ok()?
+                .get("place_id")?
+                .as_u64()
         });
     if let Some(place) = place_context {
         rustudio_account::session::set_place_context(place);
@@ -591,47 +682,58 @@ pub fn run() -> eframe::Result<()> {
         headless,
     );
     let run = RunHarness {
-            shot_after,
-            log_out,
-            input: HarnessInput { actions, pointer: None, shift: false, mods: egui::Modifiers::NONE },
-            started: rustudio_core::sim_clock::now(),
-            held: 0.0,
-            screenshot,
-            screenshot_requested: false,
-            start_play: true,
-            camera,
-            shots,
-            shot_next: 0,
-            shot_lines: Vec::new(),
-            from_play,
-            play_started: None,
-            play_game_time: None,
-            frame_ms: Vec::new(),
-            last_frame: None,
-            no_ui: true,
-            no_render,
-            show_core_gui,
-            show_core_gui_explicit,
-            end_after: (seconds_given && bench.is_none() && profile_capture.is_none()).then_some(seconds),
-            fail_on_error,
-            result,
-            end_value: None,
-            run_frames: Vec::new(),
-            run_last: None,
-            run_playing: false,
-            finished: false,
-            bench: bench.map(|out| {
-                let label = open
-                    .as_ref()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_else(|| "new place".into());
-                rustudio_core::bench::Bench::new(Some(out), &label, true, seconds)
-            }),
-            profile: profile_capture.map(|out| rustudio_core::profiler::cli::CliCapture::new(out, seconds, true, profile_instr)),
+        shot_after,
+        log_out,
+        input: HarnessInput {
+            actions,
+            pointer: None,
+            shift: false,
+            mods: egui::Modifiers::NONE,
+        },
+        started: rustudio_core::sim_clock::now(),
+        held: 0.0,
+        screenshot,
+        screenshot_requested: false,
+        start_play: true,
+        camera,
+        shots,
+        shot_next: 0,
+        shot_lines: Vec::new(),
+        from_play,
+        play_started: None,
+        play_game_time: None,
+        frame_ms: Vec::new(),
+        last_frame: None,
+        no_ui: true,
+        no_render,
+        show_core_gui,
+        show_core_gui_explicit,
+        end_after: (seconds_given && bench.is_none() && profile_capture.is_none())
+            .then_some(seconds),
+        fail_on_error,
+        result,
+        end_value: None,
+        run_frames: Vec::new(),
+        run_last: None,
+        run_playing: false,
+        finished: false,
+        bench: bench.map(|out| {
+            let label = open
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "new place".into());
+            rustudio_core::bench::Bench::new(Some(out), &label, true, seconds)
+        }),
+        profile: profile_capture.map(|out| {
+            rustudio_core::profiler::cli::CliCapture::new(out, seconds, true, profile_instr)
+        }),
     };
     let bench_mode = run.bench.is_some() || rustudio_core::sim_clock::on();
-    let (width, height) = window_arg(&argv)
-        .unwrap_or(if run.bench.is_some() { (1265, 900) } else { (1600, 900) });
+    let (width, height) = window_arg(&argv).unwrap_or(if run.bench.is_some() {
+        (1265, 900)
+    } else {
+        (1600, 900)
+    });
     let wgpu_options = offscreen::wgpu_options(bench_mode);
     if headless {
         let code = offscreen::run(
@@ -661,11 +763,27 @@ pub fn run() -> eframe::Result<()> {
         wgpu_options,
         ..Default::default()
     };
-    let result = eframe::run_native("rustudio-player", options, Box::new(move |cc| {
-        use eframe::egui_wgpu::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
-        let wayland = cc.window_handle().ok().map(|h| matches!(h.as_raw(), RawWindowHandle::Wayland(_)));
-        Ok(Box::new(PlayerApp::new(&cc.egui_ctx, cc.wgpu_render_state.clone(), wayland, open, run, demo, multi_clients, network)))
-    }));
+    let result = eframe::run_native(
+        "rustudio-player",
+        options,
+        Box::new(move |cc| {
+            use eframe::egui_wgpu::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
+            let wayland = cc
+                .window_handle()
+                .ok()
+                .map(|h| matches!(h.as_raw(), RawWindowHandle::Wayland(_)));
+            Ok(Box::new(PlayerApp::new(
+                &cc.egui_ctx,
+                cc.wgpu_render_state.clone(),
+                wayland,
+                open,
+                run,
+                demo,
+                multi_clients,
+                network,
+            )))
+        }),
+    );
     drain_render_thread();
     let code = EXIT_CODE.load(std::sync::atomic::Ordering::Relaxed);
     if code != 0 {

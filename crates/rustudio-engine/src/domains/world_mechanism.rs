@@ -82,10 +82,17 @@ fn find(nodes: &mut [Node], mut i: usize) -> usize {
 impl Graph {
     /// Visit the other free assemblies in this mechanism, borrowing each
     /// member list from the tree. Grounded supports never connect siblings.
-    pub(crate) fn other_assemblies(&self, d: &Document, part: Ref, mut visit: impl FnMut(Ref, &[Ref])) {
+    pub(crate) fn other_assemblies(
+        &self,
+        d: &Document,
+        part: Ref,
+        mut visit: impl FnMut(Ref, &[Ref]),
+    ) {
         let Some(m) = self.mechanisms(d) else { return };
         let rigid = self.root(d, part);
-        let Some(group) = m.roots.get(&rigid).and_then(|key| m.groups.get(key)) else { return };
+        let Some(group) = m.roots.get(&rigid).and_then(|key| m.groups.get(key)) else {
+            return;
+        };
         for root in group {
             if *root != rigid {
                 let members = self.group.get(root).map_or_else(
@@ -359,8 +366,14 @@ mod tests {
         let cbs = link(&mut cyc, cfloor, cb, "BallSocketConstraint");
         link(&mut cyc, ca, cb, "RopeConstraint");
         with_graph(&cyc, |g| {
-            assert!(g.delegated_mechanism(&cyc, ca).is_none(), "cross-owner cycle must stay hosted");
-            assert!(g.delegated_mechanism(&cyc, cb).is_none(), "cross-owner cycle must stay hosted");
+            assert!(
+                g.delegated_mechanism(&cyc, ca).is_none(),
+                "cross-owner cycle must stay hosted"
+            );
+            assert!(
+                g.delegated_mechanism(&cyc, cb).is_none(),
+                "cross-owner cycle must stay hosted"
+            );
         });
         cyc.set_prop_live(cbs, ustr("Enabled"), Variant::Bool(false));
         with_graph(&cyc, |g| {
@@ -387,7 +400,10 @@ mod tests {
         let c = part(&mut d, 1, false);
         link(&mut d, support, c, "HingeConstraint");
         with_graph(&d, |g| {
-            assert!(g.delegated_mechanism(&d, c).is_none(), "indirect ground must stay hosted");
+            assert!(
+                g.delegated_mechanism(&d, c).is_none(),
+                "indirect ground must stay hosted"
+            );
         });
     }
 

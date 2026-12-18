@@ -111,7 +111,8 @@ thread_local! {
 fn beta_on() -> bool {
     BETA.with(|b| {
         *b.get().get_or_insert_with(|| {
-            std::env::var_os("RUSTUDIO_TERRAIN_ASYNC_BETA").is_some_and(|v| !v.is_empty() && v != "0")
+            std::env::var_os("RUSTUDIO_TERRAIN_ASYNC_BETA")
+                .is_some_and(|v| !v.is_empty() && v != "0")
         })
     })
 }
@@ -136,7 +137,10 @@ fn arg(args: &MultiValue, i: usize) -> Value {
 }
 
 /// Studio's argument parser for the creators: (voxel min, size, scale, channels).
-fn parse(args: &MultiValue, with_resolution: bool) -> mlua::Result<([i32; 3], [i32; 3], i32, Vec<u8>)> {
+fn parse(
+    args: &MultiValue,
+    with_resolution: bool,
+) -> mlua::Result<([i32; 3], [i32; 3], i32, Vec<u8>)> {
     let rg = ud::<LRegion3>(&arg(args, 1)).ok_or_else(|| rt_err("Argument 1 must be a Region3"))?;
     let (res, ids_at) = if with_resolution {
         let r = num_arg(args, 2).ok_or_else(|| rt_err("Argument 2 must be resolution"))? as i32;
@@ -144,7 +148,10 @@ fn parse(args: &MultiValue, with_resolution: bool) -> mlua::Result<([i32; 3], [i
             return Err(rt_err("Resolution must be a power of 2"));
         }
         if !(4..=0x80_0000).contains(&r) {
-            return Err(rt_err(format!("Resolution must be >= 4 and <= {}", 0x80_0000)));
+            return Err(rt_err(format!(
+                "Resolution must be >= 4 and <= {}",
+                0x80_0000
+            )));
         }
         (r, 3)
     } else {
@@ -159,14 +166,18 @@ fn parse(args: &MultiValue, with_resolution: bool) -> mlua::Result<([i32; 3], [i
         return Err(rt_err("Region is too large"));
     }
     if volume == 0 {
-        return Err(rt_err("Region's size must be as large as the resolution on all sides"));
+        return Err(rt_err(
+            "Region's size must be as large as the resolution on all sides",
+        ));
     }
     let names: Vec<Value> = match arg(args, ids_at) {
         Value::Table(t) => t.sequence_values::<Value>().collect::<mlua::Result<_>>()?,
         _ => Vec::new(),
     };
     if names.is_empty() {
-        return Err(rt_err(format!("Argument {ids_at} must be array of channel ids")));
+        return Err(rt_err(format!(
+            "Argument {ids_at} must be array of channel ids"
+        )));
     }
     if names.len() > 4 {
         return Err(rt_err("Maximum of 4 channel ids supported"));
@@ -192,13 +203,20 @@ fn parse(args: &MultiValue, with_resolution: bool) -> mlua::Result<([i32; 3], [i
         ids.push(id);
     }
     if ids.contains(&SOLID_MATERIAL) && ids.contains(&SOLID_MATERIAL_INDEX) {
-        return Err(rt_err("Cannot request both SolidMaterial and SolidMaterialIndex in the same operation"));
+        return Err(rt_err(
+            "Cannot request both SolidMaterial and SolidMaterialIndex in the same operation",
+        ));
     }
     Ok((lo, size, scale, ids))
 }
 
 /// The creators on Terrain; None for any other member.
-pub fn terrain_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn terrain_call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let kind = match name {
         "ReadVoxelsAsync_beta" => Kind::Read,
         "WriteVoxelsAsync_beta" => Kind::Write,
@@ -220,12 +238,28 @@ pub fn terrain_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Opti
         };
         let (doc, r) = {
             let mut w = world(lua)?;
-            let r = w.dm().dom.insert(Ref::none(), rbx_dom_weak::InstanceBuilder::new(class).with_name(class));
+            let r = w.dm().dom.insert(
+                Ref::none(),
+                rbx_dom_weak::InstanceBuilder::new(class).with_name(class),
+            );
             w.orphans.insert(r);
             (w.d().id, r)
         };
-        let stage = if kind == Kind::Write { Stage::Ready } else { Stage::Pending };
-        let op = Op { kind, terrain: this, lo, size, scale, channels, stage, completing: false };
+        let stage = if kind == Kind::Write {
+            Stage::Ready
+        } else {
+            Stage::Pending
+        };
+        let op = Op {
+            kind,
+            terrain: this,
+            lo,
+            size,
+            scale,
+            channels,
+            stage,
+            completing: false,
+        };
         OPS.with(|o| o.borrow_mut().insert((doc, r), op));
         one(inst_value(lua, r)?)
     })())
@@ -241,8 +275,16 @@ fn clear(lua: &Lua, this: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
     for_each(size, |c, _| {
         let p = [0, 1, 2].map(|k| lo[k] + c[k]);
         let (m, so, lq) = read_cell(&v, p);
-        let so = if channels.contains(&SOLID_OCCUPANCY) || channels.contains(&SOLID_MATERIAL) { 0 } else { so };
-        let lq = if channels.contains(&LIQUID_OCCUPANCY) { 0 } else { lq };
+        let so = if channels.contains(&SOLID_OCCUPANCY) || channels.contains(&SOLID_MATERIAL) {
+            0
+        } else {
+            so
+        };
+        let lq = if channels.contains(&LIQUID_OCCUPANCY) {
+            0
+        } else {
+            lq
+        };
         cells.push((p, compose(m, so, lq)));
     });
     v.set_raw_many(cells);
@@ -278,7 +320,15 @@ fn read_cell(v: &terrain::Voxels, p: [i32; 3]) -> (u8, u8, u8) {
 /// full solid holds no water, water alone is a Water voxel.
 fn compose(m: u8, so: u8, lq: u8) -> (u8, u8, u16) {
     if m != 0 && so > 0 {
-        (m, so, if so == 255 || lq == 0 { 0 } else { lq as u16 + 1 })
+        (
+            m,
+            so,
+            if so == 255 || lq == 0 {
+                0
+            } else {
+                lq as u16 + 1
+            },
+        )
     } else if lq > 0 {
         (terrain::WATER, lq, 0)
     } else {
@@ -322,7 +372,12 @@ fn commit(lua: &Lua, op: &Op, block: &Value) -> mlua::Result<()> {
     let block = match block {
         Value::Table(t) => t.clone(),
         Value::Nil => return Err(rt_err("Argument 1 missing or nil")),
-        v => return Err(rt_err(format!("Unable to cast {} to Dictionary", cast_name(v)))),
+        v => {
+            return Err(rt_err(format!(
+                "Unable to cast {} to Dictionary",
+                cast_name(v)
+            )))
+        }
     };
     // Studio looks each channel up in the block's map; a missing key is the
     // C++ map's own error.
@@ -337,17 +392,32 @@ fn commit(lua: &Lua, op: &Op, block: &Value) -> mlua::Result<()> {
             Value::Buffer(b) => b.to_vec(),
             Value::Nil => return Err(rt_err("invalid unordered_map<K, T> key")),
             // (rustudio's message: Studio's for a non-buffer wasn't read.)
-            v => return Err(rt_err(format!("Channels.{} must be a buffer, got {}", channel_name(*ch), cast_name(&v)))),
+            v => {
+                return Err(rt_err(format!(
+                    "Channels.{} must be a buffer, got {}",
+                    channel_name(*ch),
+                    cast_name(&v)
+                )))
+            }
         };
         if bytes.len() < n {
-            return Err(rt_err(format!("Channels.{} must hold {n} bytes, got {}", channel_name(*ch), bytes.len())));
+            return Err(rt_err(format!(
+                "Channels.{} must hold {n} bytes, got {}",
+                channel_name(*ch),
+                bytes.len()
+            )));
         }
         data.push((*ch, bytes));
     }
     // SolidMaterialIndex: a slot in range and set (Studio's checks).
     let slots = if op.channels.contains(&SOLID_MATERIAL_INDEX) {
         let doc = world(lua)?.d().id;
-        SLOTS.with(|s| s.borrow().get(&(doc, op.terrain)).map(|m| m.iter().map(|(k, v)| (*k, v.0)).collect::<HashMap<_, _>>()))
+        SLOTS
+            .with(|s| {
+                s.borrow()
+                    .get(&(doc, op.terrain))
+                    .map(|m| m.iter().map(|(k, v)| (*k, v.0)).collect::<HashMap<_, _>>())
+            })
             .unwrap_or_default()
     } else {
         HashMap::new()
@@ -373,14 +443,18 @@ fn commit(lua: &Lua, op: &Op, block: &Value) -> mlua::Result<()> {
                             0
                         }
                         None => {
-                            bad.get_or_insert("Out-of-bounds slot index can not be written".to_string());
+                            bad.get_or_insert(
+                                "Out-of-bounds slot index can not be written".to_string(),
+                            );
                             0
                         }
                     };
                 }
                 _ => {
                     if terrain::material_name(x) == "Unknown" {
-                        bad.get_or_insert(format!("SolidMaterial value {x} is not a terrain material"));
+                        bad.get_or_insert(format!(
+                            "SolidMaterial value {x} is not a terrain material"
+                        ));
                     }
                     m = x;
                 }
@@ -419,7 +493,13 @@ fn cast_name(v: &Value) -> &'static str {
 }
 
 /// The operation objects' members.
-pub fn op_call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn op_call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    class: &str,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     match (class, name) {
         ("TerrainWriteOperation", "CommitBlock" | "GetBlock")
         | ("TerrainModifyOperation", "CommitBlock")
@@ -451,9 +531,15 @@ pub fn op_call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue)
             return one(make_block(lua, &op, false)?);
         }
         match (op.kind, op.stage) {
-            (Kind::Write, Stage::Committed | Stage::Done) => return Err(rt_err("Operation already committed")),
-            (Kind::Modify | Kind::Iterate, Stage::Pending) => return Err(rt_err("Operation not ready")),
-            (Kind::Modify, Stage::Committed | Stage::Done) => return Err(rt_err("Operation is no longer valid")),
+            (Kind::Write, Stage::Committed | Stage::Done) => {
+                return Err(rt_err("Operation already committed"))
+            }
+            (Kind::Modify | Kind::Iterate, Stage::Pending) => {
+                return Err(rt_err("Operation not ready"))
+            }
+            (Kind::Modify, Stage::Committed | Stage::Done) => {
+                return Err(rt_err("Operation is no longer valid"))
+            }
             _ => {}
         }
         let exists = world(lua)?.d().exists(op.terrain);
@@ -481,11 +567,17 @@ pub fn step(lua: &Lua) -> mlua::Result<()> {
         return Ok(());
     };
     let live = |r: Ref| world(lua).is_ok_and(|w| w.d().exists(r));
-    let gone: Vec<(u64, Ref)> =
-        OPS.with(|o| o.borrow().keys().filter(|(d, _)| *d == doc).copied().collect::<Vec<_>>())
-            .into_iter()
-            .filter(|(_, r)| !live(*r))
-            .collect();
+    let gone: Vec<(u64, Ref)> = OPS
+        .with(|o| {
+            o.borrow()
+                .keys()
+                .filter(|(d, _)| *d == doc)
+                .copied()
+                .collect::<Vec<_>>()
+        })
+        .into_iter()
+        .filter(|(_, r)| !live(*r))
+        .collect();
     OPS.with(|o| {
         let mut o = o.borrow_mut();
         for k in &gone {

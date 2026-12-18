@@ -53,7 +53,10 @@ pub(crate) fn user_game_settings(lua: &mlua::Lua) -> Option<MenuSettings> {
     Some(MenuSettings {
         sensitivity: num("MouseSensitivity")?,
         volume: num("MasterVolume").unwrap_or(1.0),
-        inverted: matches!(t.raw_get::<mlua::Value>("CameraYInverted"), Ok(mlua::Value::Boolean(true))),
+        inverted: matches!(
+            t.raw_get::<mlua::Value>("CameraYInverted"),
+            Ok(mlua::Value::Boolean(true))
+        ),
     })
 }
 
@@ -169,13 +172,21 @@ fn sensitivity_to_step(s: f64) -> u32 {
     if s <= 0.2 {
         return 0;
     }
-    let x = if s <= 1.0 { (s - 0.2) / 0.16 + 0.5 } else { (s + 2.0) / 0.6 + 0.5 };
+    let x = if s <= 1.0 {
+        (s - 0.2) / 0.16 + 0.5
+    } else {
+        (s + 2.0) / 0.6 + 0.5
+    };
     (x.floor() as i64).clamp(0, 10) as u32
 }
 
 fn step_to_sensitivity(x: u32) -> f64 {
     let x = x as f64;
-    let y = if x <= 5.0 { 0.16 * x + 0.2 } else { 0.6 * x - 2.0 };
+    let y = if x <= 5.0 {
+        0.16 * x + 0.2
+    } else {
+        0.6 * x - 2.0
+    };
     y.max(0.2)
 }
 
@@ -201,7 +212,10 @@ impl Game {
     /// (measured in Studio). With Roblox's CoreScripts it is their
     /// SettingsHub.
     pub fn android_back(&mut self) {
-        let core_scripts = self.play.as_ref().is_some_and(|s| s.game.core_scripts_active);
+        let core_scripts = self
+            .play
+            .as_ref()
+            .is_some_and(|s| s.game.core_scripts_active);
         if !core_scripts {
             self.toggle_game_menu();
             return;
@@ -231,7 +245,11 @@ hub:ToggleVisibility()"#,
             }
         }
         let now = self.menu_clock();
-        if let Some(s) = self.play.as_mut().filter(|s| s.mode == RunMode::Play && !s.game.chat_open) {
+        if let Some(s) = self
+            .play
+            .as_mut()
+            .filter(|s| s.mode == RunMode::Play && !s.game.chat_open)
+        {
             let g = &mut s.game;
             if g.menu_open {
                 if let Some(back) = g.menu.back.take() {
@@ -254,7 +272,12 @@ hub:ToggleVisibility()"#,
     /// (the bottom bar's hotkeys, bound only while it shows). True when the
     /// menu has the keyboard: the game hears none of these keys.
     pub fn game_menu_keys(&mut self, taps: &[egui::Key]) -> bool {
-        let Some(g) = self.play.as_mut().map(|s| &mut s.game).filter(|g| g.menu_open) else {
+        let Some(g) = self
+            .play
+            .as_mut()
+            .map(|s| &mut s.game)
+            .filter(|g| g.menu_open)
+        else {
             return false;
         };
         let on_tab = g.menu.back.is_none();
@@ -298,18 +321,30 @@ hub:ToggleVisibility()"#,
     /// the right; then a 100 px row per item, 16 px apart (placeholder rows
     /// while loading). Buying is not wired: it never spends Robux here.
     pub(crate) fn inspect_menu(&mut self, ui: &mut egui::Ui, rect: Rect) {
-        let Some(view) = rustudio_engine::gui::share().inspect.clone() else { return };
+        let Some(view) = rustudio_engine::gui::share().inspect.clone() else {
+            return;
+        };
         let ctx = ui.ctx().clone();
         let painter = ui.painter_at(rect);
         let panel = Rect::from_min_max(
             Pos2::new(rect.left() + 31.0, rect.top() + 92.0),
             Pos2::new(rect.right() - 31.0, rect.bottom() - 35.0),
         );
-        painter.rect_filled(panel, CornerRadius::same(8), Color32::from_rgba_unmultiplied(17, 18, 21, 217));
+        painter.rect_filled(
+            panel,
+            CornerRadius::same(8),
+            Color32::from_rgba_unmultiplied(17, 18, 21, 217),
+        );
         // Back arrow.
         let a = Pos2::new(panel.left() + 28.0, panel.top() + 28.0);
-        painter.line_segment([a + Vec2::new(4.0, -7.0), a + Vec2::new(-3.0, 0.0)], Stroke::new(2.0, white(1.0)));
-        painter.line_segment([a + Vec2::new(-3.0, 0.0), a + Vec2::new(4.0, 7.0)], Stroke::new(2.0, white(1.0)));
+        painter.line_segment(
+            [a + Vec2::new(4.0, -7.0), a + Vec2::new(-3.0, 0.0)],
+            Stroke::new(2.0, white(1.0)),
+        );
+        painter.line_segment(
+            [a + Vec2::new(-3.0, 0.0), a + Vec2::new(4.0, 7.0)],
+            Stroke::new(2.0, white(1.0)),
+        );
         let back = Rect::from_center_size(a, Vec2::splat(32.0));
         let resp = ui.interact(back, ui.id().with("inspect_back"), Sense::click());
         if resp.clicked() {
@@ -319,8 +354,14 @@ hub:ToggleVisibility()"#,
             return;
         }
         // Wheel scrolls the list.
-        let hovered = ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| panel.contains(p));
-        let wheel = if hovered { ctx.input(|i| i.smooth_scroll_delta.y) } else { 0.0 };
+        let hovered = ctx
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| panel.contains(p));
+        let wheel = if hovered {
+            ctx.input(|i| i.smooth_scroll_delta.y)
+        } else {
+            0.0
+        };
         let x0 = panel.center().x - 304.0;
         let rows = view.items.len().max(if view.loading { 3 } else { 0 });
         let content_h = 257.0 + rows as f32 * 116.0;
@@ -349,9 +390,18 @@ hub:ToggleVisibility()"#,
         );
         let buy = Rect::from_min_size(Pos2::new(x0 + 488.0, top + 199.0), Vec2::new(120.0, 40.0));
         clip.rect_filled(buy, CornerRadius::same(8), Color32::from_rgb(44, 64, 140));
-        clip.text(buy.center(), egui::Align2::CENTER_CENTER, "Buy items", font(&ctx, 14.0, Weight::Medium), white(0.7));
+        clip.text(
+            buy.center(),
+            egui::Align2::CENTER_CENTER,
+            "Buy items",
+            font(&ctx, 14.0, Weight::Medium),
+            white(0.7),
+        );
         for i in 0..rows {
-            let r = Rect::from_min_size(Pos2::new(x0, top + 257.0 + i as f32 * 116.0), Vec2::new(608.0, 100.0));
+            let r = Rect::from_min_size(
+                Pos2::new(x0, top + 257.0 + i as f32 * 116.0),
+                Vec2::new(608.0, 100.0),
+            );
             clip.rect_filled(r, CornerRadius::ZERO, white(0.08));
             if let Some((name, price)) = view.items.get(i) {
                 clip.text(
@@ -414,10 +464,18 @@ hub:ToggleVisibility()"#,
             ctx.request_repaint();
         }
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, Color32::from_black_alpha((DARKEN_ALPHA * dark * 255.0) as u8));
+        painter.rect_filled(
+            rect,
+            0.0,
+            Color32::from_black_alpha((DARKEN_ALPHA * dark * 255.0) as u8),
+        );
         let dy = (1.0 - k) * (rect.height() + 36.0);
 
-        let page = self.play.as_ref().map(|s| s.game.menu.page).unwrap_or_default();
+        let page = self
+            .play
+            .as_ref()
+            .map(|s| s.game.menu.page)
+            .unwrap_or_default();
         let confirm = matches!(page, MenuPage::ConfirmReset | MenuPage::ConfirmLeave);
         // SettingsHub's sizes: the page view is as tall as the screen allows
         // (5% margins, the bars), at most 600 and at least 150.
@@ -452,7 +510,15 @@ hub:ToggleVisibility()"#,
         // (the self-test sweeps the pointer over these)
         rects.insert("container", container);
         if confirm {
-            self.menu_confirm(ui, &painter, inner, page, interactive, &mut asked, &mut rects);
+            self.menu_confirm(
+                ui,
+                &painter,
+                inner,
+                page,
+                interactive,
+                &mut asked,
+                &mut rects,
+            );
         } else {
             // HubBar: five tabs, 1/5 wide each, a divider underneath.
             let bar = Rect::from_min_size(inner.min, Vec2::new(inner.width(), BAR_H));
@@ -462,7 +528,15 @@ hub:ToggleVisibility()"#,
                 Vec2::new(inner.width(), page_h - 1.0),
             );
             rects.insert("page", view);
-            self.menu_page(ui, &painter, view, page, interactive, &mut asked, &mut rects);
+            self.menu_page(
+                ui,
+                &painter,
+                view,
+                page,
+                interactive,
+                &mut asked,
+                &mut rects,
+            );
             let bottom = Rect::from_min_size(
                 Pos2::new(inner.min.x, view.max.y),
                 Vec2::new(inner.width(), BOTTOM_H),
@@ -472,7 +546,12 @@ hub:ToggleVisibility()"#,
         self.menu_apply(&ctx, asked, rects);
     }
 
-    fn menu_apply(&mut self, ctx: &egui::Context, asked: Asked, rects: HashMap<&'static str, Rect>) {
+    fn menu_apply(
+        &mut self,
+        ctx: &egui::Context,
+        asked: Asked,
+        rects: HashMap<&'static str, Rect>,
+    ) {
         let now = self.menu_clock();
         if let Some(on) = asked.fullscreen {
             if on != self.fullscreen {
@@ -493,7 +572,9 @@ hub:ToggleVisibility()"#,
             }
             g.menu.page = p;
         }
-        if keep && (asked.sensitivity.is_some() || asked.volume.is_some() || asked.inverted.is_some()) {
+        if keep
+            && (asked.sensitivity.is_some() || asked.volume.is_some() || asked.inverted.is_some())
+        {
             rustudio_core::game_settings::update(|saved| {
                 if let Some(x) = asked.sensitivity {
                     saved.sensitivity = Some(step_to_sensitivity(x));
@@ -527,7 +608,8 @@ hub:ToggleVisibility()"#,
             ));
         }
         if let Some(v) = asked.volume {
-            let changed = v != (rustudio_engine::audio::master_volume() * 10.0 + 0.5).floor() as u32;
+            let changed =
+                v != (rustudio_engine::audio::master_volume() * 10.0 + 0.5).floor() as u32;
             g.menu.volume = Some(v);
             let f = v as f32 / 10.0;
             g.menu.lua.push(format!(
@@ -540,8 +622,12 @@ hub:ToggleVisibility()"#,
             // GameSettings.lua: each ValueChanged plays VolumeChangeSound
             // (rbxasset://sounds/uuhhh.mp3) from the start at Volume = level / 10.
             if changed {
-                if let Some(b) = rustudio_core::assets::read_local_bytes("rbxasset://sounds/uuhhh.mp3", None) {
-                    let a = g.audio.get_or_insert_with(rustudio_engine::audio::Audio::new);
+                if let Some(b) =
+                    rustudio_core::assets::read_local_bytes("rbxasset://sounds/uuhhh.mp3", None)
+                {
+                    let a = g
+                        .audio
+                        .get_or_insert_with(rustudio_engine::audio::Audio::new);
                     let _ = a.play(u64::MAX, b, f, 1.0, false, 0.0, Default::default());
                 }
             }
@@ -640,7 +726,10 @@ hub:ToggleVisibility()"#,
         let w = bar.width() / TABS.len() as f32;
         let title = font(&ctx, 24.0 * NOMINAL, Weight::Medium);
         for (n, (p, name, icon)) in TABS.iter().enumerate() {
-            let r = Rect::from_min_size(bar.min + Vec2::new(w * n as f32, 0.0), Vec2::new(w, bar.height()));
+            let r = Rect::from_min_size(
+                bar.min + Vec2::new(w * n as f32, 0.0),
+                Vec2::new(w, bar.height()),
+            );
             let resp = ui.interact(r, ui.id().with(("game_menu_tab", n)), Sense::click());
             if interactive && resp.clicked() && *p != page {
                 asked.page = Some(*p);
@@ -656,12 +745,18 @@ hub:ToggleVisibility()"#,
             let x0 = r.center().x - total / 2.0;
             rustudio_engine::ti::paint(
                 painter,
-                Rect::from_min_size(Pos2::new(x0, r.center().y - icon_s / 2.0), Vec2::splat(icon_s)),
+                Rect::from_min_size(
+                    Pos2::new(x0, r.center().y - icon_s / 2.0),
+                    Vec2::splat(icon_s),
+                ),
                 icon,
                 c,
             );
             painter.galley(
-                Pos2::new(x0 + icon_s + 10.0, r.center().y - galley.size().y / 2.0 - 2.0),
+                Pos2::new(
+                    x0 + icon_s + 10.0,
+                    r.center().y - galley.size().y / 2.0 - 2.0,
+                ),
                 galley,
                 c,
             );
@@ -677,7 +772,10 @@ hub:ToggleVisibility()"#,
             }
         }
         painter.rect_filled(
-            Rect::from_min_size(Pos2::new(bar.min.x, bar.max.y - 1.0), Vec2::new(bar.width(), 1.0)),
+            Rect::from_min_size(
+                Pos2::new(bar.min.x, bar.max.y - 1.0),
+                Vec2::new(bar.width(), 1.0),
+            ),
             0.0,
             white(DIVIDER_A),
         );
@@ -706,7 +804,17 @@ hub:ToggleVisibility()"#,
             ("resume", "Resume", ESC_ICON),
         ] {
             let r = Rect::from_min_size(Pos2::new(x, y), Vec2::new(bw, BUTTON.y));
-            if self.menu_button(ui, painter, r, id, label, Some(icon), px, interactive, rects) {
+            if self.menu_button(
+                ui,
+                painter,
+                r,
+                id,
+                label,
+                Some(icon),
+                px,
+                interactive,
+                rects,
+            ) {
                 match id {
                     "reset" => asked.page = Some(MenuPage::ConfirmReset),
                     "leave" => asked.page = Some(MenuPage::ConfirmLeave),
@@ -732,11 +840,22 @@ hub:ToggleVisibility()"#,
     ) {
         let ctx = ui.ctx().clone();
         let (question, yes, no) = if page == MenuPage::ConfirmReset {
-            ("Are you sure you want to reset your character?", "Reset", "Don't Reset")
+            (
+                "Are you sure you want to reset your character?",
+                "Reset",
+                "Don't Reset",
+            )
         } else {
-            ("Are you sure you want to leave the experience?", "Leave", "Don't Leave")
+            (
+                "Are you sure you want to leave the experience?",
+                "Leave",
+                "Don't Leave",
+            )
         };
-        let band = Rect::from_min_size(inner.min + Vec2::new(0.0, 10.0), Vec2::new(inner.width(), 200.0));
+        let band = Rect::from_min_size(
+            inner.min + Vec2::new(0.0, 10.0),
+            Vec2::new(inner.width(), 200.0),
+        );
         let galley = painter.layout(
             question.to_string(),
             font(&ctx, 28.0, Weight::Bold),
@@ -779,7 +898,11 @@ hub:ToggleVisibility()"#,
     ) {
         let ctx = ui.ctx().clone();
         let tab = TABS.iter().position(|t| t.0 == page).unwrap_or(0);
-        let scroll = self.play.as_ref().map(|s| s.game.menu.scroll[tab]).unwrap_or(0.0);
+        let scroll = self
+            .play
+            .as_ref()
+            .map(|s| s.game.menu.scroll[tab])
+            .unwrap_or(0.0);
         let p = painter.with_clip_rect(view);
         // (5 px top padding: PageViewInnerFrame's UIPadding)
         let top = view.min + Vec2::new(0.0, 5.0 - scroll);
@@ -788,7 +911,12 @@ hub:ToggleVisibility()"#,
             MenuPage::Settings => self.menu_settings(ui, &p, view, top, interactive, asked),
             MenuPage::Captures => {
                 let c = Pos2::new(view.center().x, top.y + 120.0);
-                rustudio_engine::ti::paint(&p, Rect::from_center_size(c, Vec2::splat(48.0)), "photo", white(0.5));
+                rustudio_engine::ti::paint(
+                    &p,
+                    Rect::from_center_size(c, Vec2::splat(48.0)),
+                    "photo",
+                    white(0.5),
+                );
                 p.text(
                     c + Vec2::new(0.0, 48.0),
                     egui::Align2::CENTER_CENTER,
@@ -811,7 +939,9 @@ hub:ToggleVisibility()"#,
         };
         // The wheel scrolls the page view (PageView, a ScrollingFrame).
         if interactive {
-            let over = ctx.input(|i| i.pointer.latest_pos()).is_some_and(|q| view.contains(q));
+            let over = ctx
+                .input(|i| i.pointer.latest_pos())
+                .is_some_and(|q| view.contains(q));
             let wheel: f32 = if over {
                 ctx.input(|i| {
                     i.raw
@@ -866,7 +996,11 @@ hub:ToggleVisibility()"#,
             .play
             .as_ref()
             .and_then(|s| {
-                let d = if s.showing == Side::Client { Some(&self.doc) } else { s.other_doc.as_ref() }?;
+                let d = if s.showing == Side::Client {
+                    Some(&self.doc)
+                } else {
+                    s.other_doc.as_ref()
+                }?;
                 let ps = d.find_child(d.dom.root_ref(), "Players")?;
                 Some(
                     d.dom
@@ -881,7 +1015,8 @@ hub:ToggleVisibility()"#,
                                 Some(Variant::Int32(n)) => *n as i64,
                                 _ => 0,
                             };
-                            let display = match i.properties.get(&rbx_dom_weak::ustr("DisplayName")) {
+                            let display = match i.properties.get(&rbx_dom_weak::ustr("DisplayName"))
+                            {
                                 Some(Variant::String(t)) if !t.is_empty() => t.clone(),
                                 _ => i.name.clone(),
                             };
@@ -903,7 +1038,11 @@ hub:ToggleVisibility()"#,
             p.text(
                 head.center(),
                 egui::Align2::CENTER_CENTER,
-                display.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default(),
+                display
+                    .chars()
+                    .next()
+                    .map(|c| c.to_uppercase().to_string())
+                    .unwrap_or_default(),
                 font(&ctx, 18.0, Weight::Bold),
                 Color32::WHITE,
             );
@@ -927,13 +1066,27 @@ hub:ToggleVisibility()"#,
                     Vec2::new(96.0, 32.0),
                 );
                 let resp = if interactive {
-                    Some(ui.interact(btn, egui::Id::new(("menu_people_inspect", n)), egui::Sense::click()))
+                    Some(ui.interact(
+                        btn,
+                        egui::Id::new(("menu_people_inspect", n)),
+                        egui::Sense::click(),
+                    ))
                 } else {
                     None
                 };
                 let hovered = resp.as_ref().is_some_and(|r| r.hovered());
-                p.rect_filled(btn, CornerRadius::same(6), if hovered { white(0.22) } else { white(0.12) });
-                p.text(btn.center(), egui::Align2::CENTER_CENTER, "Examine", btn_f.clone(), Color32::WHITE);
+                p.rect_filled(
+                    btn,
+                    CornerRadius::same(6),
+                    if hovered { white(0.22) } else { white(0.12) },
+                );
+                p.text(
+                    btn.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "Examine",
+                    btn_f.clone(),
+                    Color32::WHITE,
+                );
                 if resp.is_some_and(|r| r.clicked()) {
                     inspect_uid = Some(*uid);
                 }
@@ -985,11 +1138,17 @@ hub:ToggleVisibility()"#,
             _ => live,
         };
         asked.settings = Some(settings);
-        let MenuSettings { sensitivity: sens, volume: vol, inverted } = settings;
+        let MenuSettings {
+            sensitivity: sens,
+            volume: vol,
+            inverted,
+        } = settings;
         let full = self.fullscreen;
         let label_f = font(&ctx, 16.0 * NOMINAL, Weight::Medium);
         let w = view.width();
-        let row = |n: usize| Rect::from_min_size(top + Vec2::new(0.0, 50.0 * n as f32), Vec2::new(w, 50.0));
+        let row = |n: usize| {
+            Rect::from_min_size(top + Vec2::new(0.0, 50.0 * n as f32), Vec2::new(w, 50.0))
+        };
         let mut n = 0;
         let label = |p: &egui::Painter, n: usize, text: &str| {
             let r = row(n);
@@ -1034,12 +1193,30 @@ hub:ToggleVisibility()"#,
         }
         n += 1;
         let r = label(p, n, "Camera Inverted");
-        if let Some(i) = self.menu_selector(ui, p, r, w, "inv", &["Off", "On"], inverted as usize, interactive) {
+        if let Some(i) = self.menu_selector(
+            ui,
+            p,
+            r,
+            w,
+            "inv",
+            &["Off", "On"],
+            inverted as usize,
+            interactive,
+        ) {
             asked.inverted = Some(i == 1);
         }
         n += 1;
         let r = label(p, n, "Fullscreen");
-        if let Some(i) = self.menu_selector(ui, p, r, w, "full", &["On", "Off"], if full { 0 } else { 1 }, interactive) {
+        if let Some(i) = self.menu_selector(
+            ui,
+            p,
+            r,
+            w,
+            "full",
+            &["On", "Off"],
+            if full { 0 } else { 1 },
+            interactive,
+        ) {
             asked.fullscreen = Some(i == 0);
         }
         n += 1;
@@ -1062,12 +1239,23 @@ hub:ToggleVisibility()"#,
         let ctx = ui.ctx().clone();
         let arrow_w = 32.0; // Theme.SelectorArrowButtonWidth
         let less = Rect::from_min_size(Pos2::new(r.min.x, r.min.y), Vec2::new(arrow_w, r.height()));
-        let more = Rect::from_min_size(Pos2::new(r.max.x - arrow_w, r.min.y), Vec2::new(arrow_w, r.height()));
+        let more = Rect::from_min_size(
+            Pos2::new(r.max.x - arrow_w, r.min.y),
+            Vec2::new(arrow_w, r.height()),
+        );
         let steps = Rect::from_center_size(r.center(), Vec2::new(r.width() - 100.0, r.height()));
         let mut out = None;
         for (ar, img, dir) in [(less, LESS, -1i32), (more, MORE, 1)] {
-            let resp = ui.interact(ar, ui.id().with(("game_menu_slider", id, dir)), Sense::click());
-            let c = if interactive && resp.hovered() { Color32::WHITE } else { ARROW };
+            let resp = ui.interact(
+                ar,
+                ui.id().with(("game_menu_slider", id, dir)),
+                Sense::click(),
+            );
+            let c = if interactive && resp.hovered() {
+                Color32::WHITE
+            } else {
+                ARROW
+            };
             if let Some((tex, _)) = self.gui.texture(&ctx, &mut self.assets, None, img) {
                 p.image(
                     tex,
@@ -1081,7 +1269,11 @@ hub:ToggleVisibility()"#,
             }
         }
         let sw = steps.width() / STEPS as f32;
-        let resp = ui.interact(steps, ui.id().with(("game_menu_steps", id)), Sense::click_and_drag());
+        let resp = ui.interact(
+            steps,
+            ui.id().with(("game_menu_steps", id)),
+            Sense::click_and_drag(),
+        );
         if interactive && (resp.clicked() || resp.dragged()) {
             if let Some(q) = resp.interact_pointer_pos() {
                 let i = ((q.x - steps.min.x) / sw).floor() as i32 + 1;
@@ -1091,13 +1283,26 @@ hub:ToggleVisibility()"#,
         let shown = out.unwrap_or(value);
         for i in 1..=STEPS {
             let b = Rect::from_min_size(
-                Pos2::new(steps.min.x + (i - 1) as f32 * sw + 2.0, steps.center().y - 12.0),
+                Pos2::new(
+                    steps.min.x + (i - 1) as f32 * sw + 2.0,
+                    steps.center().y - 12.0,
+                ),
                 Vec2::new(sw - 4.0, 24.0),
             );
             let c = if i <= shown { SELECTED } else { FLINT };
             let cr = match i {
-                1 => CornerRadius { nw: RADIUS as u8, sw: RADIUS as u8, ne: 0, se: 0 },
-                STEPS => CornerRadius { nw: 0, sw: 0, ne: RADIUS as u8, se: RADIUS as u8 },
+                1 => CornerRadius {
+                    nw: RADIUS as u8,
+                    sw: RADIUS as u8,
+                    ne: 0,
+                    se: 0,
+                },
+                STEPS => CornerRadius {
+                    nw: 0,
+                    sw: 0,
+                    ne: RADIUS as u8,
+                    se: RADIUS as u8,
+                },
                 _ => CornerRadius::ZERO,
             };
             p.rect_filled(b, cr, c);
@@ -1125,9 +1330,20 @@ hub:ToggleVisibility()"#,
         let mut out = None;
         let body = ui.interact(r, ui.id().with(("game_menu_sel", id)), Sense::click());
         for (dx, img, dir) in [(0.0, LEFT, n - 1), (r.width() - 32.0, RIGHT, 1)] {
-            let ar = Rect::from_min_size(Pos2::new(r.min.x + dx, r.min.y), Vec2::new(32.0, r.height()));
-            let resp = ui.interact(ar, ui.id().with(("game_menu_sel_arrow", id, dir)), Sense::click());
-            let c = if interactive && resp.hovered() { Color32::WHITE } else { ARROW };
+            let ar = Rect::from_min_size(
+                Pos2::new(r.min.x + dx, r.min.y),
+                Vec2::new(32.0, r.height()),
+            );
+            let resp = ui.interact(
+                ar,
+                ui.id().with(("game_menu_sel_arrow", id, dir)),
+                Sense::click(),
+            );
+            let c = if interactive && resp.hovered() {
+                Color32::WHITE
+            } else {
+                ARROW
+            };
             if let Some((tex, _)) = self.gui.texture(&ctx, &mut self.assets, None, img) {
                 p.image(
                     tex,
@@ -1205,15 +1421,31 @@ hub:ToggleVisibility()"#,
             if n < 3 {
                 rustudio_engine::ti::paint(
                     p,
-                    Rect::from_center_size(Pos2::new(d.max.x - 20.0, d.center().y), Vec2::splat(18.0)),
+                    Rect::from_center_size(
+                        Pos2::new(d.max.x - 20.0, d.center().y),
+                        Vec2::splat(18.0),
+                    ),
                     "chevron-down",
                     white(0.7),
                 );
             }
         }
         let y = top.y + 50.0 * rows.len() as f32 + 20.0;
-        let r = Rect::from_min_size(Pos2::new(view.center().x - 100.0, y), Vec2::new(200.0, 48.0));
-        self.menu_button(ui, p, r, "submit", "Submit", None, 22.0 * NOMINAL, interactive, rects);
+        let r = Rect::from_min_size(
+            Pos2::new(view.center().x - 100.0, y),
+            Vec2::new(200.0, 48.0),
+        );
+        self.menu_button(
+            ui,
+            p,
+            r,
+            "submit",
+            "Submit",
+            None,
+            22.0 * NOMINAL,
+            interactive,
+            rects,
+        );
         y + 48.0 - top.y
     }
 
@@ -1262,7 +1494,15 @@ hub:ToggleVisibility()"#,
                     ("Zoom Out", "O"),
                 ],
             ),
-            ("Menu Items", &[("Roblox Menu", "Esc"), ("Backpack", "~"), ("Playerlist", "Tab"), ("Chat", "/")]),
+            (
+                "Menu Items",
+                &[
+                    ("Roblox Menu", "Esc"),
+                    ("Backpack", "~"),
+                    ("Playerlist", "Tab"),
+                    ("Chat", "/"),
+                ],
+            ),
         ];
         let gap = 10.0; // PC_TABLE_SPACING
         let col_w = (w - 2.0 * gap) / 3.0;

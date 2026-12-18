@@ -8,7 +8,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "begin",
         lua.create_function(|lua, (kind, id, going): (String, String, Option<bool>)| {
             http::background(lua, move |session, scope| {
-                use rustudio_account::web_social::{Read, update_event_rsvp};
+                use rustudio_account::web_social::{update_event_rsvp, Read};
                 if kind == "update" {
                     update_event_rsvp(&session, &id, going.unwrap_or(false))
                 } else {

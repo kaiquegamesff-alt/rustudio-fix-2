@@ -270,7 +270,11 @@ impl<S: Source> Iterator for Resample<S> {
             None => c,
         };
         let sp = f32::from_bits(self.speed.load(Ordering::Relaxed));
-        let step = if sp.is_finite() { sp.clamp(0.01, 100.0) } else { 1.0 } as f64;
+        let step = if sp.is_finite() {
+            sp.clamp(0.01, 100.0)
+        } else {
+            1.0
+        } as f64;
         self.phase += step;
         while self.phase >= 1.0 {
             self.phase -= 1.0;
@@ -502,9 +506,15 @@ mod tests {
             p: vec![0.25],
         });
         let q = mild.process([0.01, -0.01]);
-        assert!(q[0] > 0.01 && q[0] < 0.02, "quiet tail must not blow up: {q:?}");
+        assert!(
+            q[0] > 0.01 && q[0] < 0.02,
+            "quiet tail must not blow up: {q:?}"
+        );
         let m = mild.process([0.25, -0.25]);
-        assert!((m[0] - 0.35714).abs() < 1e-3 && (m[1] + 0.35714).abs() < 1e-3, "{m:?}");
+        assert!(
+            (m[0] - 0.35714).abs() < 1e-3 && (m[1] + 0.35714).abs() < 1e-3,
+            "{m:?}"
+        );
 
         let mut heavy = State::new(Effect {
             id: 3,
@@ -512,7 +522,10 @@ mod tests {
             p: vec![0.95],
         });
         let h = heavy.process([0.25, -1.0]);
-        assert!(h[0] > m[0] && h[0] <= 1.0 && h[1] >= -1.0 && h[1] < -0.99, "{h:?}");
+        assert!(
+            h[0] > m[0] && h[0] <= 1.0 && h[1] >= -1.0 && h[1] < -0.99,
+            "{h:?}"
+        );
     }
 
     #[test]
@@ -526,7 +539,13 @@ mod tests {
             data.push(v);
             data.push(-v);
         }
-        let buf = || SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(RATE).unwrap(), data.clone());
+        let buf = || {
+            SamplesBuffer::new(
+                NonZero::new(2).unwrap(),
+                NonZero::new(RATE).unwrap(),
+                data.clone(),
+            )
+        };
 
         // Speed 1.0: exact pass-through.
         let sp = Arc::new(AtomicU32::new(1.0f32.to_bits()));
@@ -555,10 +574,17 @@ mod tests {
         let second_l = r.next().unwrap();
         let _second_r = r.next().unwrap();
         assert!((first_l - 0.0).abs() < 1e-6);
-        assert!((second_l - 0.008).abs() < 1e-5, "speed 0.8 must apply on frame 1, got {second_l}");
+        assert!(
+            (second_l - 0.008).abs() < 1e-5,
+            "speed 0.8 must apply on frame 1, got {second_l}"
+        );
         sp_live.store(2.0f32.to_bits(), Ordering::Relaxed);
         let rest: Vec<f32> = r.collect();
         assert!(rest.iter().all(|s| s.is_finite()));
-        assert!(rest.len() < 120, "live speedup should shorten remaining stream: {}", rest.len());
+        assert!(
+            rest.len() < 120,
+            "live speedup should shorten remaining stream: {}",
+            rest.len()
+        );
     }
 }

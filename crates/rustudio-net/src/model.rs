@@ -84,18 +84,45 @@ pub enum AttributeChange {
 /// deserialized items in a DataModel job.
 #[derive(Debug)]
 pub enum PreparedOp {
-    NewInstance { id: u64, class: Ustr, parent: Option<u64>, props: Vec<PreparedProp> },
-    ChangeProperty { id: u64, prop: PreparedProp },
-    ChangeAttribute { id: u64, name: String, change: AttributeChange },
-    DeleteInstance { id: u64 },
-    Reparent { id: u64, parent: u64 },
-    NetAsset { key: NetAssetId, asset: rbx_types::NetAssetRef },
+    NewInstance {
+        id: u64,
+        class: Ustr,
+        parent: Option<u64>,
+        props: Vec<PreparedProp>,
+    },
+    ChangeProperty {
+        id: u64,
+        prop: PreparedProp,
+    },
+    ChangeAttribute {
+        id: u64,
+        name: String,
+        change: AttributeChange,
+    },
+    DeleteInstance {
+        id: u64,
+    },
+    Reparent {
+        id: u64,
+        parent: u64,
+    },
+    NetAsset {
+        key: NetAssetId,
+        asset: rbx_types::NetAssetRef,
+    },
     Services(Vec<(u64, String)>),
     /// A remote event fired on an instance (`Class.Event` and its args).
-    Event { id: u64, name: String, args: Vec<PropValue> },
+    Event {
+        id: u64,
+        name: String,
+        args: Vec<PropValue>,
+    },
     /// The server's streaming progress (`RepOp::StreamInfo`): for the client's
     /// streaming integrity, nothing in the DataModel.
-    StreamInfo { region: [i32; 3], radius: i32 },
+    StreamInfo {
+        region: [i32; 3],
+        radius: i32,
+    },
     /// Streaming regions completed (`RepOp::StreamRegions`).
     StreamRegions(Vec<[i32; 3]>),
     /// Nothing for the DataModel (the join's start, presence, terrain,
@@ -106,25 +133,43 @@ pub enum PreparedOp {
 /// `op` converted for the DataModel (see [`PreparedOp`]).
 pub fn prepare(op: RepOp) -> PreparedOp {
     match op {
-        RepOp::NewInstance { id, class, parent, props } => PreparedOp::NewInstance {
+        RepOp::NewInstance {
+            id,
+            class,
+            parent,
+            props,
+        } => PreparedOp::NewInstance {
             id,
             class: ustr(&class),
             parent,
-            props: props.into_iter().map(|(name, value)| prepare_prop(&name, value)).collect(),
+            props: props
+                .into_iter()
+                .map(|(name, value)| prepare_prop(&name, value))
+                .collect(),
         },
-        RepOp::ChangeProperty { id, name, value } => PreparedOp::ChangeProperty { id, prop: prepare_prop(&name, value) },
+        RepOp::ChangeProperty { id, name, value } => PreparedOp::ChangeProperty {
+            id,
+            prop: prepare_prop(&name, value),
+        },
         RepOp::ChangeAttribute { id, name, value } => {
             let change = parse_attribute(&name, &value);
             PreparedOp::ChangeAttribute { id, name, change }
         }
         RepOp::DeleteInstance { id } => PreparedOp::DeleteInstance { id },
         RepOp::Reparent { id, parent } => PreparedOp::Reparent { id, parent },
-        RepOp::NetAsset { key, data } => PreparedOp::NetAsset { key, asset: rbx_types::NetAssetRef::new(data) },
+        RepOp::NetAsset { key, data } => PreparedOp::NetAsset {
+            key,
+            asset: rbx_types::NetAssetRef::new(data),
+        },
         RepOp::Services(list) => PreparedOp::Services(list),
         RepOp::Event { id, name, args } => PreparedOp::Event { id, name, args },
         RepOp::StreamInfo { region, radius } => PreparedOp::StreamInfo { region, radius },
         RepOp::StreamRegions(regions) => PreparedOp::StreamRegions(regions),
-        RepOp::JoinDataBegin | RepOp::Presence { .. } | RepOp::Ping(_) | RepOp::Unhandled { .. } | RepOp::Terrain { .. } => PreparedOp::Other,
+        RepOp::JoinDataBegin
+        | RepOp::Presence { .. }
+        | RepOp::Ping(_)
+        | RepOp::Unhandled { .. }
+        | RepOp::Terrain { .. } => PreparedOp::Other,
     }
 }
 
@@ -141,11 +186,18 @@ fn prepare_prop(wire: &str, value: PropValue) -> PreparedProp {
         // CollisionGroupData) and "\xffMap"]. Kept whole, a part's
         // CollisionGroup read "\x06Corpse": no group of that name, so it
         // collided as Default.
-        PropValue::String(text) if wire == "CollisionGroupReplicate" => Prepared::Value(Variant::String(collision_group_name(text.as_bytes()))),
-        PropValue::BinaryString(bytes) if wire == "CollisionGroupReplicate" => Prepared::Value(Variant::String(collision_group_name(&bytes))),
+        PropValue::String(text) if wire == "CollisionGroupReplicate" => {
+            Prepared::Value(Variant::String(collision_group_name(text.as_bytes())))
+        }
+        PropValue::BinaryString(bytes) if wire == "CollisionGroupReplicate" => {
+            Prepared::Value(Variant::String(collision_group_name(&bytes)))
+        }
         value => to_variant(&value, name).map_or(Prepared::Unstored, Prepared::Value),
     };
-    PreparedProp { name: ustr(name), value }
+    PreparedProp {
+        name: ustr(name),
+        value,
+    }
 }
 
 /// The group name in a CollisionGroupReplicate value (`<index byte><name>`);
@@ -273,7 +325,9 @@ impl LiveModel {
     /// listed but no live instance holds yet: a service the editor created
     /// locally (a plugin's GetService) binds to it instead of being local.
     pub fn unbound_service(&self, class: &str) -> Option<u64> {
-        self.services.iter().find_map(|(&id, c)| (c == class && self.refs.get(id).is_none()).then_some(id))
+        self.services
+            .iter()
+            .find_map(|(&id, c)| (c == class && self.refs.get(id).is_none()).then_some(id))
     }
     /// Unions that got their geometry since the last call (for change marks).
     pub fn take_resolved(&mut self) -> Vec<Ref> {
@@ -328,12 +382,17 @@ impl LiveModel {
         if matches!(change, AttributeChange::Unreadable) {
             return;
         }
-        let Some(inst) = self.dom.get_by_ref_mut(r) else { return };
+        let Some(inst) = self.dom.get_by_ref_mut(r) else {
+            return;
+        };
         let key = ustr("Attributes");
         if !matches!(inst.properties.get(&key), Some(Variant::Attributes(_))) {
-            inst.properties.insert(key, Variant::Attributes(rbx_types::Attributes::new()));
+            inst.properties
+                .insert(key, Variant::Attributes(rbx_types::Attributes::new()));
         }
-        let Some(Variant::Attributes(attributes)) = inst.properties.get_mut(&key) else { return };
+        let Some(Variant::Attributes(attributes)) = inst.properties.get_mut(&key) else {
+            return;
+        };
         match change {
             AttributeChange::Set(value) => {
                 attributes.insert(name.to_owned(), value);
@@ -353,7 +412,12 @@ impl LiveModel {
     /// Apply one op converted by [`prepare`]: the tree and the referents.
     pub fn apply_prepared(&mut self, op: PreparedOp) {
         match op {
-            PreparedOp::NewInstance { id, class, parent, props } => self.new_instance(id, class, parent, props),
+            PreparedOp::NewInstance {
+                id,
+                class,
+                parent,
+                props,
+            } => self.new_instance(id, class, parent, props),
             PreparedOp::ChangeProperty { id, prop } => {
                 if let Some(r) = self.refs.get(id) {
                     self.apply_prop(r, prop);
@@ -387,11 +451,14 @@ impl LiveModel {
             }
             PreparedOp::NetAsset { key, asset } => {
                 for target in self.waiting_assets.remove(&key).unwrap_or_default() {
-                    if self.waiting_asset_targets.get(&target) != Some(&key) { continue; }
+                    if self.waiting_asset_targets.get(&target) != Some(&key) {
+                        continue;
+                    }
                     self.waiting_asset_targets.remove(&target);
                     let (r, name) = target;
                     if let Some(inst) = self.dom.get_by_ref_mut(r) {
-                        inst.properties.insert(name, Variant::NetAssetRef(asset.clone()));
+                        inst.properties
+                            .insert(name, Variant::NetAssetRef(asset.clone()));
                         self.resolved.push(r);
                     }
                 }
@@ -409,7 +476,10 @@ impl LiveModel {
                     self.service_instance(id);
                 }
             }
-            PreparedOp::Event { .. } | PreparedOp::StreamInfo { .. } | PreparedOp::StreamRegions(_) | PreparedOp::Other => {}
+            PreparedOp::Event { .. }
+            | PreparedOp::StreamInfo { .. }
+            | PreparedOp::StreamRegions(_)
+            | PreparedOp::Other => {}
         }
     }
 
@@ -429,8 +499,15 @@ impl LiveModel {
             // holds two instances under one referent (a peer handed out an id
             // a saved instance already had). Which one an edit by that
             // referent reaches is unknown, so neither keeps it.
-            if self.dom.get_by_ref(reference).is_some_and(|i| i.class != class) {
-                let parent_ref = parent.and_then(|p| self.refs.get(p)).filter(|p| self.dom.get_by_ref(*p).is_some()).unwrap_or(self.dom.root_ref());
+            if self
+                .dom
+                .get_by_ref(reference)
+                .is_some_and(|i| i.class != class)
+            {
+                let parent_ref = parent
+                    .and_then(|p| self.refs.get(p))
+                    .filter(|p| self.dom.get_by_ref(*p).is_some())
+                    .unwrap_or(self.dom.root_ref());
                 let second = self.insert_child(parent_ref, id, class, props);
                 self.refs.mark_lost(second);
                 self.refs.mark_lost(reference);
@@ -439,7 +516,9 @@ impl LiveModel {
             }
             // A listed service made early for its children still names the
             // DataModel's referent when it arrives (see below).
-            if let Some(pid) = parent.filter(|&p| class == "Workspace" && self.root_server_id.is_none() && self.refs.get(p).is_none()) {
+            if let Some(pid) = parent.filter(|&p| {
+                class == "Workspace" && self.root_server_id.is_none() && self.refs.get(p).is_none()
+            }) {
                 self.root_server_id = Some(pid);
                 self.refs.insert(pid, self.dom.root_ref());
                 self.drain_pending(pid);
@@ -470,7 +549,11 @@ impl LiveModel {
             }
             // (A referent whose instance was deleted since counts as not here:
             // inserting under it panicked the editor in a live join.)
-            Some(pid) => match self.refs.get(pid).filter(|r| self.dom.get_by_ref(*r).is_some()) {
+            Some(pid) => match self
+                .refs
+                .get(pid)
+                .filter(|r| self.dom.get_by_ref(*r).is_some())
+            {
                 Some(r) => r,
                 // The wire never sends the DataModel itself: services arrive
                 // with its referent as their parent (13 in the captured join).
@@ -483,9 +566,7 @@ impl LiveModel {
                 }
                 // A listed service the server never sends (ReplicatedFirst):
                 // made here, as the native client makes its services.
-                None if self.services.contains_key(&pid) => {
-                    self.service_instance(pid)
-                }
+                None if self.services.contains_key(&pid) => self.service_instance(pid),
                 None => {
                     // Parent not here yet: park it.
                     self.pending
@@ -564,11 +645,14 @@ impl LiveModel {
                 self.pending_ref_targets.insert((r, name), id);
             }
             if let Some(inst) = self.dom.get_by_ref_mut(r) {
-                inst.properties.insert(name, Variant::Ref(resolved.unwrap_or_else(Ref::none)));
+                inst.properties
+                    .insert(name, Variant::Ref(resolved.unwrap_or_else(Ref::none)));
             }
             return;
         }
-        let Some(inst) = self.dom.get_by_ref_mut(r) else { return };
+        let Some(inst) = self.dom.get_by_ref_mut(r) else {
+            return;
+        };
         // On Sound, Roblox replicates `PlaybackSpeed` under its deprecated
         // wire name `Pitch`. Map class-scoped so `AudioPitchShifter.Pitch`
         // keeps its own `Pitch` property.
@@ -585,7 +669,8 @@ impl LiveModel {
                 self.waiting_asset_targets.remove(&target);
                 match handle.map(|id| (id, self.net_assets.get(&id))) {
                     Some((_, Some(asset))) => {
-                        inst.properties.insert(name, Variant::NetAssetRef(asset.clone()));
+                        inst.properties
+                            .insert(name, Variant::NetAssetRef(asset.clone()));
                     }
                     Some((id, None)) => {
                         inst.properties.remove(&name);
@@ -632,7 +717,10 @@ impl LiveModel {
                 // The server has one; its record fills that one (a second
                 // copy held the properties while lookups by name found the
                 // first: Lighting without its TimeOfDay).
-                let existing = self.refs.get(c.id).filter(|r| self.dom.get_by_ref(*r).is_some_and(|i| i.class == c.class));
+                let existing = self
+                    .refs
+                    .get(c.id)
+                    .filter(|r| self.dom.get_by_ref(*r).is_some_and(|i| i.class == c.class));
                 let r = match existing {
                     Some(r) => {
                         self.apply_props(r, c.props);
@@ -650,13 +738,18 @@ impl LiveModel {
     /// The live instance of listed service `id`, made under the root (or an
     /// existing unbound one of its class bound) on first use.
     fn service_instance(&mut self, id: u64) -> Ref {
-        if let Some(r) = self.refs.get(id).filter(|r| self.dom.get_by_ref(*r).is_some()) {
+        if let Some(r) = self
+            .refs
+            .get(id)
+            .filter(|r| self.dom.get_by_ref(*r).is_some())
+        {
             return r;
         }
         let class = ustr(&self.services[&id]);
         let root = self.dom.root_ref();
         let existing = self.dom.root().children().iter().copied().find(|&c| {
-            self.refs.server_id(c).is_none() && self.dom.get_by_ref(c).is_some_and(|i| i.class == class)
+            self.refs.server_id(c).is_none()
+                && self.dom.get_by_ref(c).is_some_and(|i| i.class == class)
         });
         let r = match existing {
             Some(r) => {
@@ -664,7 +757,10 @@ impl LiveModel {
                 r
             }
             None => {
-                let name = PreparedProp { name: ustr("Name"), value: Prepared::Name(class.to_string()) };
+                let name = PreparedProp {
+                    name: ustr("Name"),
+                    value: Prepared::Name(class.to_string()),
+                };
                 self.insert_child(root, id, class, vec![name])
             }
         };
@@ -707,15 +803,30 @@ fn clear_stale_local_twin(inst: &mut rbx_dom_weak::Instance, name: &str) {
         ("TrussPart", "Style") => {
             inst.properties.remove(&ustr("style"));
         }
-        ("UICorner", "TopLeftRadius" | "TopRightRadius" | "BottomLeftRadius" | "BottomRightRadius") => {
+        (
+            "UICorner",
+            "TopLeftRadius" | "TopRightRadius" | "BottomLeftRadius" | "BottomRightRadius",
+        ) => {
             inst.properties.remove(&ustr("CornerRadius"));
         }
-        ("BodyColors", "HeadColor3") => { inst.properties.remove(&ustr("HeadColor")); }
-        ("BodyColors", "LeftArmColor3") => { inst.properties.remove(&ustr("LeftArmColor")); }
-        ("BodyColors", "LeftLegColor3") => { inst.properties.remove(&ustr("LeftLegColor")); }
-        ("BodyColors", "RightArmColor3") => { inst.properties.remove(&ustr("RightArmColor")); }
-        ("BodyColors", "RightLegColor3") => { inst.properties.remove(&ustr("RightLegColor")); }
-        ("BodyColors", "TorsoColor3") => { inst.properties.remove(&ustr("TorsoColor")); }
+        ("BodyColors", "HeadColor3") => {
+            inst.properties.remove(&ustr("HeadColor"));
+        }
+        ("BodyColors", "LeftArmColor3") => {
+            inst.properties.remove(&ustr("LeftArmColor"));
+        }
+        ("BodyColors", "LeftLegColor3") => {
+            inst.properties.remove(&ustr("LeftLegColor"));
+        }
+        ("BodyColors", "RightArmColor3") => {
+            inst.properties.remove(&ustr("RightArmColor"));
+        }
+        ("BodyColors", "RightLegColor3") => {
+            inst.properties.remove(&ustr("RightLegColor"));
+        }
+        ("BodyColors", "TorsoColor3") => {
+            inst.properties.remove(&ustr("TorsoColor"));
+        }
         (_, "Color") if rustudio_core::doc::is_a(class, "BasePart") => {
             inst.properties.remove(&ustr("BrickColor"));
         }
@@ -748,21 +859,53 @@ pub fn default_instance_name(class: &str) -> &str {
         "TouchTransmitter" => "TouchInterest",
         // Measured 2026-11-21: Instance.new(class).Name in Studio for every
         // creatable class (measured in Studio).
-        "AnimationGraphDefinition" | "AnimationNodeDefinition" | "AnimationValueNodeDefinition" |
-        "AnimationValueOutputDefinition" | "Annotation" | "AudioSearchParams" |
-        "BubbleChatMessageProperties" | "CompositeValueCurve" | "CurveAnimation" |
-        "DataStoreGetOptions" | "DataStoreIncrementOptions" | "DataStoreOptions" |
-        "DataStoreSetOptions" | "EulerRotationCurve" | "ExperienceInviteOptions" | "FloatCurve" |
-        "GetTextBoundsParams" | "HiddenSurfaceRemovalAsset" | "HumanoidController" | "MarkerCurve" |
-        "PartOperationAsset" | "PluginAction" | "ReflectionMetadata" | "ReflectionMetadataCallbacks" |
-        "ReflectionMetadataClass" | "ReflectionMetadataClasses" | "ReflectionMetadataEnum" |
-        "ReflectionMetadataEnumItem" | "ReflectionMetadataEnums" | "ReflectionMetadataEvents" |
-        "ReflectionMetadataFunctions" | "ReflectionMetadataMember" | "ReflectionMetadataProperties" |
-        "ReflectionMetadataYieldFunctions" | "RotationCurve" | "StateMachineTransitionDefinition" |
-        "TeleportOptions" | "TextChatMessageProperties" | "ValueCurve" | "Vector3Curve" |
-        "VehicleController" | "VisualizationMode" | "VisualizationModeCategory" | "WorkspaceAnnotation" => "Instance",
-        "BinaryStringValue" | "BoolValue" | "BrickColorValue" | "CFrameValue" | "Color3Value" |
-        "IntValue" | "NumberValue" | "ObjectValue" | "RayValue" | "StringValue" | "Vector3Value" => "Value",
+        "AnimationGraphDefinition"
+        | "AnimationNodeDefinition"
+        | "AnimationValueNodeDefinition"
+        | "AnimationValueOutputDefinition"
+        | "Annotation"
+        | "AudioSearchParams"
+        | "BubbleChatMessageProperties"
+        | "CompositeValueCurve"
+        | "CurveAnimation"
+        | "DataStoreGetOptions"
+        | "DataStoreIncrementOptions"
+        | "DataStoreOptions"
+        | "DataStoreSetOptions"
+        | "EulerRotationCurve"
+        | "ExperienceInviteOptions"
+        | "FloatCurve"
+        | "GetTextBoundsParams"
+        | "HiddenSurfaceRemovalAsset"
+        | "HumanoidController"
+        | "MarkerCurve"
+        | "PartOperationAsset"
+        | "PluginAction"
+        | "ReflectionMetadata"
+        | "ReflectionMetadataCallbacks"
+        | "ReflectionMetadataClass"
+        | "ReflectionMetadataClasses"
+        | "ReflectionMetadataEnum"
+        | "ReflectionMetadataEnumItem"
+        | "ReflectionMetadataEnums"
+        | "ReflectionMetadataEvents"
+        | "ReflectionMetadataFunctions"
+        | "ReflectionMetadataMember"
+        | "ReflectionMetadataProperties"
+        | "ReflectionMetadataYieldFunctions"
+        | "RotationCurve"
+        | "StateMachineTransitionDefinition"
+        | "TeleportOptions"
+        | "TextChatMessageProperties"
+        | "ValueCurve"
+        | "Vector3Curve"
+        | "VehicleController"
+        | "VisualizationMode"
+        | "VisualizationModeCategory"
+        | "WorkspaceAnnotation" => "Instance",
+        "BinaryStringValue" | "BoolValue" | "BrickColorValue" | "CFrameValue" | "Color3Value"
+        | "IntValue" | "NumberValue" | "ObjectValue" | "RayValue" | "StringValue"
+        | "Vector3Value" => "Value",
         "BlockMesh" | "FileMesh" | "SpecialMesh" => "Mesh",
         "Pants" | "Shirt" => "Clothing",
         "BodyColors" => "Body Colors",
@@ -866,7 +1009,14 @@ pub fn typed_value(v: &Variant) -> Option<PropValue> {
         }
         Variant::PhysicalProperties(rbx_types::PhysicalProperties::Default) => typed(0x29, b),
         Variant::PhysicalProperties(rbx_types::PhysicalProperties::Custom(c)) => {
-            for x in [c.density(), c.friction(), c.elasticity(), c.friction_weight(), c.elasticity_weight(), c.acoustic_absorption()] {
+            for x in [
+                c.density(),
+                c.friction(),
+                c.elasticity(),
+                c.friction_weight(),
+                c.elasticity_weight(),
+                c.acoustic_absorption(),
+            ] {
                 f(x);
             }
             typed(0x29, b)
@@ -942,10 +1092,17 @@ pub fn typed_value(v: &Variant) -> Option<PropValue> {
 /// and CustomPhysicalProperties.
 pub(crate) fn typed_variant(ty: u8, b: &[u8]) -> Option<Variant> {
     use rbx_types as t;
-    let f = |i: usize| -> Option<f32> { Some(f32::from_le_bytes(b.get(i * 4..i * 4 + 4)?.try_into().ok()?)) };
-    let i32_at = |o: usize| -> Option<i32> { Some(i32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?)) };
-    let u32_at = |o: usize| -> Option<u32> { Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?)) };
-    let i16_at = |o: usize| -> Option<i16> { Some(i16::from_le_bytes(b.get(o..o + 2)?.try_into().ok()?)) };
+    let f = |i: usize| -> Option<f32> {
+        Some(f32::from_le_bytes(
+            b.get(i * 4..i * 4 + 4)?.try_into().ok()?,
+        ))
+    };
+    let i32_at =
+        |o: usize| -> Option<i32> { Some(i32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?)) };
+    let u32_at =
+        |o: usize| -> Option<u32> { Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?)) };
+    let i16_at =
+        |o: usize| -> Option<i16> { Some(i16::from_le_bytes(b.get(o..o + 2)?.try_into().ok()?)) };
     Some(match ty {
         0x0d => Variant::UDim(t::UDim::new(f(0)?, i32_at(4)?)),
         0x0e => Variant::UDim2(t::UDim2::new(
@@ -983,12 +1140,19 @@ pub(crate) fn typed_variant(ty: u8, b: &[u8]) -> Option<Variant> {
                 .collect(),
         }),
         0x25 => Variant::NumberRange(t::NumberRange::new(f(0)?, f(1)?)),
-        0x28 => Variant::Rect(t::Rect::new(t::Vector2::new(f(0)?, f(1)?), t::Vector2::new(f(2)?, f(3)?))),
+        0x28 => Variant::Rect(t::Rect::new(
+            t::Vector2::new(f(0)?, f(1)?),
+            t::Vector2::new(f(2)?, f(3)?),
+        )),
         0x29 => match b.len() {
             0 => Variant::PhysicalProperties(t::PhysicalProperties::Default),
             _ => Variant::PhysicalProperties(t::PhysicalProperties::Custom(
                 t::CustomPhysicalProperties::new(
-                    f(0)?, f(1)?, f(2)?, f(3)?, f(4)?,
+                    f(0)?,
+                    f(1)?,
+                    f(2)?,
+                    f(3)?,
+                    f(4)?,
                     // AcousticAbsorption: its own field when sent (flag bit 1), else Roblox's default 1.
                     if b.len() >= 24 { f(5)? } else { 1.0 },
                 ),
@@ -1051,7 +1215,8 @@ fn to_variant(v: &PropValue, name: &str) -> Option<Variant> {
     if name == "Tags" {
         let bytes = match v {
             PropValue::String(text) => text.as_bytes(),
-            PropValue::BinaryString(bytes) | PropValue::SharedString(bytes)
+            PropValue::BinaryString(bytes)
+            | PropValue::SharedString(bytes)
             | PropValue::CachedSharedString { bytes, .. } => bytes.as_slice(),
             _ => return None,
         };
@@ -1076,9 +1241,17 @@ fn to_variant(v: &PropValue, name: &str) -> Option<Variant> {
         };
         return Some(Variant::BinaryString(bytes.to_vec().into()));
     }
-    if name=="Attributes" {
-        let bytes=match v {PropValue::String(text)=>text.as_bytes(),PropValue::BinaryString(bytes)=>bytes.as_slice(),_=>return None};
-        let attributes=if bytes.is_empty() {rbx_types::Attributes::new()} else {rbx_types::Attributes::from_reader(bytes).ok()?};
+    if name == "Attributes" {
+        let bytes = match v {
+            PropValue::String(text) => text.as_bytes(),
+            PropValue::BinaryString(bytes) => bytes.as_slice(),
+            _ => return None,
+        };
+        let attributes = if bytes.is_empty() {
+            rbx_types::Attributes::new()
+        } else {
+            rbx_types::Attributes::from_reader(bytes).ok()?
+        };
         return Some(Variant::Attributes(attributes));
     }
     if let PropValue::Typed { ty, bytes } = v {
@@ -1086,12 +1259,14 @@ fn to_variant(v: &PropValue, name: &str) -> Option<Variant> {
     }
     let variant = match v {
         PropValue::Bool(b) => Variant::Bool(*b),
-        PropValue::Int(i) => i32::try_from(*i).map(Variant::Int32).unwrap_or(Variant::Int64(*i)),
+        PropValue::Int(i) => i32::try_from(*i)
+            .map(Variant::Int32)
+            .unwrap_or(Variant::Int64(*i)),
         PropValue::Int64(i) => Variant::Int64(*i),
         PropValue::Float(f) => Variant::Float64(*f),
         PropValue::Float32(f) => Variant::Float32(*f),
         PropValue::String(s) => Variant::String(s.clone()),
-        PropValue::BinaryString(bytes)=>Variant::BinaryString(bytes.clone().into()),
+        PropValue::BinaryString(bytes) => Variant::BinaryString(bytes.clone().into()),
         PropValue::SharedString(bytes) | PropValue::CachedSharedString { bytes, .. }
             if name == "Source" =>
         {
@@ -1100,7 +1275,9 @@ fn to_variant(v: &PropValue, name: &str) -> Option<Variant> {
         PropValue::SharedString(bytes) | PropValue::CachedSharedString { bytes, .. } => {
             Variant::SharedString(rbx_types::SharedString::new(bytes.clone()))
         }
-        PropValue::Enum(e) | PropValue::EnumItem { value: e, .. } => Variant::Enum(rbx_types::Enum::from_u32(*e)),
+        PropValue::Enum(e) | PropValue::EnumItem { value: e, .. } => {
+            Variant::Enum(rbx_types::Enum::from_u32(*e))
+        }
         PropValue::Vector2([x, y]) => Variant::Vector2(rbx_types::Vector2::new(*x, *y)),
         PropValue::Vector3([x, y, z]) => Variant::Vector3(rbx_types::Vector3::new(*x, *y, *z)),
         PropValue::Color3([r, g, b]) => Variant::Color3(rbx_types::Color3::new(*r, *g, *b)),
@@ -1115,7 +1292,13 @@ fn to_variant(v: &PropValue, name: &str) -> Option<Variant> {
                 rbx_types::Vector3::new(rot[6], rot[7], rot[8]),
             ),
         )),
-        PropValue::Ref(_) | PropValue::NetAssetHandle(_) | PropValue::Raw(_) | PropValue::Typed { .. } | PropValue::SharedHash(_) | PropValue::Array(_) | PropValue::Dictionary(_) => return None,
+        PropValue::Ref(_)
+        | PropValue::NetAssetHandle(_)
+        | PropValue::Raw(_)
+        | PropValue::Typed { .. }
+        | PropValue::SharedHash(_)
+        | PropValue::Array(_)
+        | PropValue::Dictionary(_) => return None,
     };
     Some(match (name, variant) {
         ("WorldPivotData", Variant::CFrame(cf)) => Variant::OptionalCFrame(Some(cf)),
@@ -1133,11 +1316,31 @@ mod tests {
     #[test]
     fn new_instance_under_a_deleted_parent_does_not_panic() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
-        m.apply(RepOp::NewInstance { id: 2, class: "Workspace".into(), parent: Some(1), props: vec![] });
-        m.apply(RepOp::NewInstance { id: 3, class: "Folder".into(), parent: Some(2), props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 1,
+            class: "DataModel".into(),
+            parent: None,
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 2,
+            class: "Workspace".into(),
+            parent: Some(1),
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 3,
+            class: "Folder".into(),
+            parent: Some(2),
+            props: vec![],
+        });
         m.apply(RepOp::DeleteInstance { id: 3 });
-        m.apply(RepOp::NewInstance { id: 4, class: "Part".into(), parent: Some(3), props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 4,
+            class: "Part".into(),
+            parent: Some(3),
+            props: vec![],
+        });
         assert!(m.dom.descendants().all(|i| i.class.as_str() != "Part"));
     }
 
@@ -1146,8 +1349,18 @@ mod tests {
     #[test]
     fn model_scale_factor_is_kept_as_scale() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
-        m.apply(RepOp::NewInstance { id: 2, class: "Model".into(), parent: Some(1), props: vec![("ScaleFactor".into(), PropValue::Float32(0.042))] });
+        m.apply(RepOp::NewInstance {
+            id: 1,
+            class: "DataModel".into(),
+            parent: None,
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 2,
+            class: "Model".into(),
+            parent: Some(1),
+            props: vec![("ScaleFactor".into(), PropValue::Float32(0.042))],
+        });
         let r = m.reference(2).unwrap();
         let props = &m.dom.get_by_ref(r).unwrap().properties;
         assert_eq!(props.get(&ustr("Scale")), Some(&Variant::Float32(0.042)));
@@ -1192,10 +1405,28 @@ mod tests {
     #[test]
     fn omitted_names_use_constructor_defaults_and_explicit_names_win() {
         let mut m = LiveModel::new();
-        for (class, expected) in [("BindableEvent", "Event"), ("BindableFunction", "Function"), ("WedgePart", "Wedge"), ("CornerWedgePart", "CornerWedge"), ("UnionOperation", "Union"), ("Part", "Part"), ("LocalScript", "LocalScript"), ("IntValue", "Value"), ("SpecialMesh", "Mesh"), ("BodyColors", "Body Colors"), ("TrussPart", "Truss"), ("TeleportOptions", "Instance")] {
+        for (class, expected) in [
+            ("BindableEvent", "Event"),
+            ("BindableFunction", "Function"),
+            ("WedgePart", "Wedge"),
+            ("CornerWedgePart", "CornerWedge"),
+            ("UnionOperation", "Union"),
+            ("Part", "Part"),
+            ("LocalScript", "LocalScript"),
+            ("IntValue", "Value"),
+            ("SpecialMesh", "Mesh"),
+            ("BodyColors", "Body Colors"),
+            ("TrussPart", "Truss"),
+            ("TeleportOptions", "Instance"),
+        ] {
             let r = m.insert_child(m.dom.root_ref(), 1, ustr(class), Vec::new());
             assert_eq!(m.dom.get_by_ref(r).unwrap().name, expected);
-            let r = m.insert_child(m.dom.root_ref(), 2, ustr(class), vec![prepare_prop("Name", PropValue::String("".into()))]);
+            let r = m.insert_child(
+                m.dom.root_ref(),
+                2,
+                ustr(class),
+                vec![prepare_prop("Name", PropValue::String("".into()))],
+            );
             assert_eq!(m.dom.get_by_ref(r).unwrap().name, "");
         }
         // Names are applied in order: the last one sent stays.
@@ -1209,16 +1440,35 @@ mod tests {
     #[test]
     fn mesh_part_content_keeps_its_name() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
-        m.apply(RepOp::NewInstance { id: 2, class: "MeshPart".into(), parent: Some(1), props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 1,
+            class: "DataModel".into(),
+            parent: None,
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 2,
+            class: "MeshPart".into(),
+            parent: Some(1),
+            props: vec![],
+        });
         let r = m.reference(2).unwrap();
-        m.dom.get_by_ref_mut(r).unwrap().properties.insert(rbx_dom_weak::ustr("TextureID"), Variant::String("old".into()));
-        m.apply(RepOp::ChangeProperty { id: 2, name: "TextureContent".into(), value: PropValue::String("rbxassetid://12345678".into()) });
+        m.dom.get_by_ref_mut(r).unwrap().properties.insert(
+            rbx_dom_weak::ustr("TextureID"),
+            Variant::String("old".into()),
+        );
+        m.apply(RepOp::ChangeProperty {
+            id: 2,
+            name: "TextureContent".into(),
+            value: PropValue::String("rbxassetid://12345678".into()),
+        });
         let props = &m.dom.get_by_ref(r).unwrap().properties;
         assert!(props.get(&rbx_dom_weak::ustr("TextureID")).is_none());
         assert_eq!(
             props.get(&rbx_dom_weak::ustr("TextureContent")),
-            Some(&Variant::Content(rbx_types::Content::from_uri("rbxassetid://12345678")))
+            Some(&Variant::Content(rbx_types::Content::from_uri(
+                "rbxassetid://12345678"
+            )))
         );
     }
 
@@ -1227,16 +1477,44 @@ mod tests {
     #[test]
     fn a_nil_attribute_body_removes_it() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
-        m.apply(RepOp::NewInstance { id: 2, class: "Folder".into(), parent: Some(1), props: vec![] });
-        let attrs = |m: &LiveModel| match m.dom.get_by_ref(m.reference(2).unwrap()).unwrap().properties.get(&rbx_dom_weak::ustr("Attributes")) {
+        m.apply(RepOp::NewInstance {
+            id: 1,
+            class: "DataModel".into(),
+            parent: None,
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 2,
+            class: "Folder".into(),
+            parent: Some(1),
+            props: vec![],
+        });
+        let attrs = |m: &LiveModel| match m
+            .dom
+            .get_by_ref(m.reference(2).unwrap())
+            .unwrap()
+            .properties
+            .get(&rbx_dom_weak::ustr("Attributes"))
+        {
             Some(Variant::Attributes(a)) => a.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>(),
             _ => vec![],
         };
-        m.apply(RepOp::ChangeAttribute { id: 2, name: "a_bool".into(), value: vec![0x03, 1] });
-        m.apply(RepOp::ChangeAttribute { id: 2, name: "b".into(), value: vec![0x03, 0] });
+        m.apply(RepOp::ChangeAttribute {
+            id: 2,
+            name: "a_bool".into(),
+            value: vec![0x03, 1],
+        });
+        m.apply(RepOp::ChangeAttribute {
+            id: 2,
+            name: "b".into(),
+            value: vec![0x03, 0],
+        });
         assert_eq!(attrs(&m), ["a_bool", "b"]);
-        m.apply(RepOp::ChangeAttribute { id: 2, name: "a_bool".into(), value: vec![0x01] });
+        m.apply(RepOp::ChangeAttribute {
+            id: 2,
+            name: "a_bool".into(),
+            value: vec![0x01],
+        });
         assert_eq!(attrs(&m), ["b"]);
     }
 
@@ -1245,27 +1523,62 @@ mod tests {
     #[test]
     fn listed_services_exist_and_their_records_fill_them() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::Services(vec![(0x20, "ReplicatedFirst".into()), (0x21, "Lighting".into()), (0xe, "Workspace".into())]));
-        let count = |m: &LiveModel, class: &str| m.dom.descendants().filter(|i| i.class.as_str() == class).count();
+        m.apply(RepOp::Services(vec![
+            (0x20, "ReplicatedFirst".into()),
+            (0x21, "Lighting".into()),
+            (0xe, "Workspace".into()),
+        ]));
+        let count = |m: &LiveModel, class: &str| {
+            m.dom
+                .descendants()
+                .filter(|i| i.class.as_str() == class)
+                .count()
+        };
         assert_eq!(count(&m, "ReplicatedFirst"), 1);
         let rf = m.reference(0x20).unwrap();
         assert_eq!(m.dom.get_by_ref(rf).unwrap().name, "ReplicatedFirst");
         assert_eq!(m.dom.get_by_ref(rf).unwrap().parent(), m.dom.root_ref());
         // The services arrive with the DataModel's referent as their parent.
-        m.apply(RepOp::NewInstance { id: 0xe, class: "Workspace".into(), parent: Some(0xd), props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 0xe,
+            class: "Workspace".into(),
+            parent: Some(0xd),
+            props: vec![],
+        });
         m.apply(RepOp::NewInstance {
             id: 0x21,
             class: "Lighting".into(),
             parent: Some(0xd),
             props: vec![("GlobalShadows".into(), PropValue::Bool(true))],
         });
-        m.apply(RepOp::NewInstance { id: 0x30, class: "Folder".into(), parent: Some(0x20), props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 0x30,
+            class: "Folder".into(),
+            parent: Some(0x20),
+            props: vec![],
+        });
         assert_eq!(count(&m, "Lighting"), 1);
         assert_eq!(count(&m, "Workspace"), 1);
         let lighting = m.reference(0x21).unwrap();
-        assert_eq!(m.dom.get_by_ref(lighting).unwrap().parent(), m.dom.root_ref());
-        assert_eq!(m.dom.get_by_ref(lighting).unwrap().properties.get(&rbx_dom_weak::ustr("GlobalShadows")), Some(&Variant::Bool(true)));
-        assert_eq!(m.dom.get_by_ref(m.reference(0x30).unwrap()).unwrap().parent(), rf);
+        assert_eq!(
+            m.dom.get_by_ref(lighting).unwrap().parent(),
+            m.dom.root_ref()
+        );
+        assert_eq!(
+            m.dom
+                .get_by_ref(lighting)
+                .unwrap()
+                .properties
+                .get(&rbx_dom_weak::ustr("GlobalShadows")),
+            Some(&Variant::Bool(true))
+        );
+        assert_eq!(
+            m.dom
+                .get_by_ref(m.reference(0x30).unwrap())
+                .unwrap()
+                .parent(),
+            rf
+        );
     }
 
     #[test]
@@ -1407,32 +1720,63 @@ mod tests {
     #[test]
     fn a_forward_reference_filled_in_later_is_reported() {
         let mut m = LiveModel::new();
-        let new = |id: u64, class: &str, parent: u64, props: Vec<(String, PropValue)>| RepOp::NewInstance {
-            id,
-            class: class.into(),
-            parent: Some(parent),
-            props,
+        let new = |id: u64, class: &str, parent: u64, props: Vec<(String, PropValue)>| {
+            RepOp::NewInstance {
+                id,
+                class: class.into(),
+                parent: Some(parent),
+                props,
+            }
         };
-        m.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 1,
+            class: "DataModel".into(),
+            parent: None,
+            props: vec![],
+        });
         m.apply(new(2, "MeshPart", 1, vec![]));
         m.apply(new(
             3,
             "AnimationConstraint",
             2,
-            vec![("Attachment0".into(), PropValue::Ref(Some(5))), ("Attachment1".into(), PropValue::Ref(Some(4)))],
+            vec![
+                ("Attachment0".into(), PropValue::Ref(Some(5))),
+                ("Attachment1".into(), PropValue::Ref(Some(4))),
+            ],
         ));
         m.apply(new(4, "Attachment", 2, vec![]));
         // Attachment1 named an instance that came later in the same stream.
         let joint = m.reference(3).unwrap();
-        assert_eq!(m.take_resolved_refs(), vec![(joint, rbx_dom_weak::ustr("Attachment1"))]);
+        assert_eq!(
+            m.take_resolved_refs(),
+            vec![(joint, rbx_dom_weak::ustr("Attachment1"))]
+        );
         m.apply(new(6, "MeshPart", 1, vec![]));
         m.apply(new(5, "Attachment", 6, vec![]));
-        assert_eq!(m.take_resolved_refs(), vec![(joint, rbx_dom_weak::ustr("Attachment0"))]);
+        assert_eq!(
+            m.take_resolved_refs(),
+            vec![(joint, rbx_dom_weak::ustr("Attachment0"))]
+        );
         let a0 = m.reference(5).unwrap();
-        assert_eq!(m.dom().get_by_ref(joint).unwrap().properties.get(&rbx_dom_weak::ustr("Attachment0")), Some(&Variant::Ref(a0)));
+        assert_eq!(
+            m.dom()
+                .get_by_ref(joint)
+                .unwrap()
+                .properties
+                .get(&rbx_dom_weak::ustr("Attachment0")),
+            Some(&Variant::Ref(a0))
+        );
         // A reference superseded before its instance came is not reported.
-        m.apply(RepOp::ChangeProperty { id: 3, name: "Attachment0".into(), value: PropValue::Ref(Some(8)) });
-        m.apply(RepOp::ChangeProperty { id: 3, name: "Attachment0".into(), value: PropValue::Ref(Some(5)) });
+        m.apply(RepOp::ChangeProperty {
+            id: 3,
+            name: "Attachment0".into(),
+            value: PropValue::Ref(Some(8)),
+        });
+        m.apply(RepOp::ChangeProperty {
+            id: 3,
+            name: "Attachment0".into(),
+            value: PropValue::Ref(Some(5)),
+        });
         m.apply(new(8, "Attachment", 6, vec![]));
         assert!(m.take_resolved_refs().is_empty());
     }
@@ -1478,9 +1822,18 @@ mod tests {
     #[test]
     fn listed_services_hold_their_children_and_bind_local_copies() {
         use crate::replicator::{top_services, SchemaClass};
-        let class = |name: &str| SchemaClass { name: name.into(), props: vec![], events: vec![] };
+        let class = |name: &str| SchemaClass {
+            name: name.into(),
+            props: vec![],
+            events: vec![],
+        };
         let schema = crate::replicator::Schema {
-            classes: vec![class("Folder"), class("ReplicatedFirst"), class("Workspace"), class("Lighting")],
+            classes: vec![
+                class("Folder"),
+                class("ReplicatedFirst"),
+                class("Workspace"),
+                class("Lighting"),
+            ],
             ..Default::default()
         };
         // flags, terrain flag, 5 bytes, peer scope 8, u32 0, count 3, then
@@ -1499,20 +1852,44 @@ mod tests {
         let mut m = LiveModel::new();
         m.apply(RepOp::Services(services));
         // A child of ReplicatedFirst before Workspace (and the DataModel) is known.
-        m.apply(RepOp::NewInstance { id: 0x2f13, class: "Folder".into(), parent: Some(0x2110), props: vec![("Name".into(), PropValue::String("First".into()))] });
-        m.apply(RepOp::NewInstance { id: 0xe, class: "Workspace".into(), parent: Some(0xd), props: vec![] });
-        m.apply(RepOp::NewInstance { id: 0x3d6d, class: "Lighting".into(), parent: Some(0xd), props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 0x2f13,
+            class: "Folder".into(),
+            parent: Some(0x2110),
+            props: vec![("Name".into(), PropValue::String("First".into()))],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 0xe,
+            class: "Workspace".into(),
+            parent: Some(0xd),
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 0x3d6d,
+            class: "Lighting".into(),
+            parent: Some(0xd),
+            props: vec![],
+        });
         let root = m.dom().root_ref();
         let first = m.dom().get_by_ref(m.reference(0x2f13).unwrap()).unwrap();
         let rf = m.dom().get_by_ref(first.parent()).unwrap();
         assert_eq!((rf.class.as_str(), rf.parent()), ("ReplicatedFirst", root));
-        assert_eq!(m.dom().get_by_ref(m.reference(0x3d6d).unwrap()).unwrap().parent(), root, "services still bind under the root");
+        assert_eq!(
+            m.dom()
+                .get_by_ref(m.reference(0x3d6d).unwrap())
+                .unwrap()
+                .parent(),
+            root,
+            "services still bind under the root"
+        );
         assert_eq!(m.dom().get_by_ref(root).unwrap().children().len(), 3);
         assert_eq!(m.unbound_service("ReplicatedFirst"), None, "already bound");
         // A locally made copy (GetService before the list) is the one bound.
         let mut m = LiveModel::new();
         let root = m.dom().root_ref();
-        let local = m.dom_mut().insert(root, InstanceBuilder::new("ReplicatedFirst"));
+        let local = m
+            .dom_mut()
+            .insert(root, InstanceBuilder::new("ReplicatedFirst"));
         m.apply(RepOp::Services(vec![(0x2110, "ReplicatedFirst".into())]));
         assert_eq!(m.server_id(local), Some(0x2110));
         assert_eq!(m.dom().root().children().len(), 1);
@@ -1532,35 +1909,94 @@ mod tests {
     #[test]
     fn a_parked_service_record_fills_the_service_made_for_its_children() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::Services(vec![(0x3d6d, "Lighting".into()), (0xe, "Workspace".into())]));
-        let tod = vec![("TimeOfDay".to_string(), PropValue::String("02:48:00".into()))];
-        m.apply(RepOp::NewInstance { id: 0x3d6d, class: "Lighting".into(), parent: Some(0xd), props: tod });
-        m.apply(RepOp::NewInstance { id: 0x4000, class: "Sky".into(), parent: Some(0x3d6d), props: vec![] });
-        m.apply(RepOp::NewInstance { id: 0xe, class: "Workspace".into(), parent: Some(0xd), props: vec![] });
+        m.apply(RepOp::Services(vec![
+            (0x3d6d, "Lighting".into()),
+            (0xe, "Workspace".into()),
+        ]));
+        let tod = vec![(
+            "TimeOfDay".to_string(),
+            PropValue::String("02:48:00".into()),
+        )];
+        m.apply(RepOp::NewInstance {
+            id: 0x3d6d,
+            class: "Lighting".into(),
+            parent: Some(0xd),
+            props: tod,
+        });
+        m.apply(RepOp::NewInstance {
+            id: 0x4000,
+            class: "Sky".into(),
+            parent: Some(0x3d6d),
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 0xe,
+            class: "Workspace".into(),
+            parent: Some(0xd),
+            props: vec![],
+        });
         let root = m.dom().root_ref();
-        let lightings: Vec<Ref> = m.dom().get_by_ref(root).unwrap().children().iter().copied()
-            .filter(|c| m.dom().get_by_ref(*c).unwrap().class == "Lighting").collect();
+        let lightings: Vec<Ref> = m
+            .dom()
+            .get_by_ref(root)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .filter(|c| m.dom().get_by_ref(*c).unwrap().class == "Lighting")
+            .collect();
         assert_eq!(lightings.len(), 1, "one Lighting, as the server has");
         let l = m.dom().get_by_ref(lightings[0]).unwrap();
         assert_eq!(m.reference(0x3d6d), Some(lightings[0]));
-        assert_eq!(l.properties.get(&rbx_dom_weak::ustr("TimeOfDay")), Some(&Variant::String("02:48:00".into())));
+        assert_eq!(
+            l.properties.get(&rbx_dom_weak::ustr("TimeOfDay")),
+            Some(&Variant::String("02:48:00".into()))
+        );
         assert_eq!(l.children().len(), 1, "the Sky stays under it");
         // A ClockTime kept locally (a script's write) gives way to the
         // server's next TimeOfDay: Studio holds one time of day.
-        m.dom_mut().get_by_ref_mut(lightings[0]).unwrap().properties.insert(rbx_dom_weak::ustr("ClockTime"), Variant::Float32(14.0));
+        m.dom_mut()
+            .get_by_ref_mut(lightings[0])
+            .unwrap()
+            .properties
+            .insert(rbx_dom_weak::ustr("ClockTime"), Variant::Float32(14.0));
         // Later changes reach the same instance.
-        m.apply(RepOp::ChangeProperty { id: 0x3d6d, name: "TimeOfDay".into(), value: PropValue::String("21:00:00".into()) });
+        m.apply(RepOp::ChangeProperty {
+            id: 0x3d6d,
+            name: "TimeOfDay".into(),
+            value: PropValue::String("21:00:00".into()),
+        });
         let l = m.dom().get_by_ref(lightings[0]).unwrap();
-        assert_eq!(l.properties.get(&rbx_dom_weak::ustr("TimeOfDay")), Some(&Variant::String("21:00:00".into())));
-        assert_eq!(l.properties.get(&rbx_dom_weak::ustr("ClockTime")), None, "the stale ClockTime is gone");
+        assert_eq!(
+            l.properties.get(&rbx_dom_weak::ustr("TimeOfDay")),
+            Some(&Variant::String("21:00:00".into()))
+        );
+        assert_eq!(
+            l.properties.get(&rbx_dom_weak::ustr("ClockTime")),
+            None,
+            "the stale ClockTime is gone"
+        );
     }
 
     #[test]
     fn omitted_effect_names_are_the_constructor_defaults() {
         let mut m = LiveModel::new();
-        for (class, expected) in [("BloomEffect", "Bloom"), ("ColorCorrectionEffect", "ColorCorrection"), ("DepthOfFieldEffect", "DepthOfField"), ("SunRaysEffect", "SunRays"), ("BlurEffect", "Blur"), ("TouchTransmitter", "TouchInterest"), ("Atmosphere", "Atmosphere")] {
+        for (class, expected) in [
+            ("BloomEffect", "Bloom"),
+            ("ColorCorrectionEffect", "ColorCorrection"),
+            ("DepthOfFieldEffect", "DepthOfField"),
+            ("SunRaysEffect", "SunRays"),
+            ("BlurEffect", "Blur"),
+            ("TouchTransmitter", "TouchInterest"),
+            ("Atmosphere", "Atmosphere"),
+        ] {
             let id = 0x9000 + expected.len() as u64 * 7 + class.len() as u64;
-            m.apply(RepOp::NewInstance { id, class: class.into(), parent: None, props: vec![] });
+            m.apply(RepOp::NewInstance {
+                id,
+                class: class.into(),
+                parent: None,
+                props: vec![],
+            });
             if let Some(r) = m.reference(id).filter(|r| *r != m.dom().root_ref()) {
                 assert_eq!(m.dom().get_by_ref(r).unwrap().name, expected, "{class}");
             }
@@ -1573,22 +2009,54 @@ mod tests {
     #[test]
     fn one_referent_for_two_instances_binds_neither() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
-        m.apply(RepOp::NewInstance { id: 2, class: "Folder".into(), parent: Some(1), props: vec![("Name".into(), PropValue::String("Game".into()))] });
+        m.apply(RepOp::NewInstance {
+            id: 1,
+            class: "DataModel".into(),
+            parent: None,
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 2,
+            class: "Folder".into(),
+            parent: Some(1),
+            props: vec![("Name".into(), PropValue::String("Game".into()))],
+        });
         let x = (5u64 << 32) | 4;
         let named = |n: &str| vec![("Name".to_string(), PropValue::String(n.into()))];
-        m.apply(RepOp::NewInstance { id: x, class: "Folder".into(), parent: Some(2), props: named("LocalMapAssets") });
+        m.apply(RepOp::NewInstance {
+            id: x,
+            class: "Folder".into(),
+            parent: Some(2),
+            props: named("LocalMapAssets"),
+        });
         let folder = m.reference(x).unwrap();
         // The same referent again for the same class is an update, as before.
-        m.apply(RepOp::NewInstance { id: x, class: "Folder".into(), parent: Some(2), props: named("LocalMapAssets") });
+        m.apply(RepOp::NewInstance {
+            id: x,
+            class: "Folder".into(),
+            parent: Some(2),
+            props: named("LocalMapAssets"),
+        });
         assert!(m.take_conflicts().is_empty());
-        m.apply(RepOp::NewInstance { id: x, class: "ModuleScript".into(), parent: Some(2), props: named("Audio") });
+        m.apply(RepOp::NewInstance {
+            id: x,
+            class: "ModuleScript".into(),
+            parent: Some(2),
+            props: named("Audio"),
+        });
         let conflicts = m.take_conflicts();
         assert_eq!(conflicts.len(), 1);
         let (id, first, second) = conflicts[0];
         assert_eq!((id, first), (x, folder));
-        assert_eq!(m.dom().get_by_ref(first).unwrap().name, "LocalMapAssets", "the folder keeps its own name");
-        assert_eq!(m.dom().get_by_ref(second).unwrap().class.as_str(), "ModuleScript");
+        assert_eq!(
+            m.dom().get_by_ref(first).unwrap().name,
+            "LocalMapAssets",
+            "the folder keeps its own name"
+        );
+        assert_eq!(
+            m.dom().get_by_ref(second).unwrap().class.as_str(),
+            "ModuleScript"
+        );
         assert_eq!((m.server_id(first), m.server_id(second)), (None, None));
         assert!(m.lost_referent(first) && m.lost_referent(second));
     }
@@ -1599,14 +2067,39 @@ mod tests {
     #[test]
     fn default_names_apply_to_direct_and_parked_children() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 1,
+            class: "DataModel".into(),
+            parent: None,
+            props: vec![],
+        });
         // The mesh arrives before its part: parked, then attached under the part.
-        m.apply(RepOp::NewInstance { id: 3, class: "SpecialMesh".into(), parent: Some(2), props: vec![] });
-        m.apply(RepOp::NewInstance { id: 4, class: "StringValue".into(), parent: Some(2), props: vec![("Name".into(), PropValue::String("Named".into()))] });
+        m.apply(RepOp::NewInstance {
+            id: 3,
+            class: "SpecialMesh".into(),
+            parent: Some(2),
+            props: vec![],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 4,
+            class: "StringValue".into(),
+            parent: Some(2),
+            props: vec![("Name".into(), PropValue::String("Named".into()))],
+        });
         assert_eq!(m.parked_count(), 2);
         assert_eq!(m.parked_sample(1).len(), 1);
-        m.apply(RepOp::NewInstance { id: 2, class: "Part".into(), parent: Some(1), props: vec![("Name".into(), PropValue::String("ring".into()))] });
-        m.apply(RepOp::NewInstance { id: 5, class: "WedgePart".into(), parent: Some(1), props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 2,
+            class: "Part".into(),
+            parent: Some(1),
+            props: vec![("Name".into(), PropValue::String("ring".into()))],
+        });
+        m.apply(RepOp::NewInstance {
+            id: 5,
+            class: "WedgePart".into(),
+            parent: Some(1),
+            props: vec![],
+        });
         let part = m.reference(2).unwrap();
         let kids: Vec<(String, String)> = m
             .dom()
@@ -1619,15 +2112,29 @@ mod tests {
                 (i.class.to_string(), i.name.clone())
             })
             .collect();
-        assert_eq!(kids, vec![("SpecialMesh".to_string(), "Mesh".to_string()), ("StringValue".to_string(), "Named".to_string())]);
-        assert_eq!(m.dom().get_by_ref(m.reference(5).unwrap()).unwrap().name, "Wedge");
+        assert_eq!(
+            kids,
+            vec![
+                ("SpecialMesh".to_string(), "Mesh".to_string()),
+                ("StringValue".to_string(), "Named".to_string())
+            ]
+        );
+        assert_eq!(
+            m.dom().get_by_ref(m.reference(5).unwrap()).unwrap().name,
+            "Wedge"
+        );
         assert_eq!(m.parked_count(), 0);
     }
 
     #[test]
     fn sound_pitch_updates_playback_speed_without_affecting_audio_pitch_shifter() {
         let mut m = LiveModel::new();
-        m.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
+        m.apply(RepOp::NewInstance {
+            id: 1,
+            class: "DataModel".into(),
+            parent: None,
+            props: vec![],
+        });
         m.apply(RepOp::NewInstance {
             id: 2,
             class: "Sound".into(),
@@ -1636,22 +2143,46 @@ mod tests {
         });
         let snd = m.reference(2).unwrap();
         assert_eq!(
-            m.dom().get_by_ref(snd).unwrap().properties.get(&ustr("PlaybackSpeed")),
+            m.dom()
+                .get_by_ref(snd)
+                .unwrap()
+                .properties
+                .get(&ustr("PlaybackSpeed")),
             Some(&Variant::Float32(1.5))
         );
-        assert!(m.dom().get_by_ref(snd).unwrap().properties.get(&ustr("Pitch")).is_none());
+        assert!(m
+            .dom()
+            .get_by_ref(snd)
+            .unwrap()
+            .properties
+            .get(&ustr("Pitch"))
+            .is_none());
 
-        m.dom_mut().get_by_ref_mut(snd).unwrap().properties.insert(ustr("Pitch"), Variant::Float32(0.5));
+        m.dom_mut()
+            .get_by_ref_mut(snd)
+            .unwrap()
+            .properties
+            .insert(ustr("Pitch"), Variant::Float32(0.5));
         m.apply(RepOp::ChangeProperty {
             id: 2,
             name: "Pitch".into(),
             value: PropValue::Float32(2.0),
         });
         assert_eq!(
-            m.dom().get_by_ref(snd).unwrap().properties.get(&ustr("PlaybackSpeed")),
+            m.dom()
+                .get_by_ref(snd)
+                .unwrap()
+                .properties
+                .get(&ustr("PlaybackSpeed")),
             Some(&Variant::Float32(2.0))
         );
-        assert!(m.dom().get_by_ref(snd).unwrap().properties.get(&ustr("Pitch")).is_none());
+        assert!(m
+            .dom()
+            .get_by_ref(snd)
+            .unwrap()
+            .properties
+            .get(&ustr("Pitch"))
+            .is_none());
 
         m.apply(RepOp::NewInstance {
             id: 3,
@@ -1661,9 +2192,19 @@ mod tests {
         });
         let aps = m.reference(3).unwrap();
         assert_eq!(
-            m.dom().get_by_ref(aps).unwrap().properties.get(&ustr("Pitch")),
+            m.dom()
+                .get_by_ref(aps)
+                .unwrap()
+                .properties
+                .get(&ustr("Pitch")),
             Some(&Variant::Float32(1.25))
         );
-        assert!(m.dom().get_by_ref(aps).unwrap().properties.get(&ustr("PlaybackSpeed")).is_none());
+        assert!(m
+            .dom()
+            .get_by_ref(aps)
+            .unwrap()
+            .properties
+            .get(&ustr("PlaybackSpeed"))
+            .is_none());
     }
 }

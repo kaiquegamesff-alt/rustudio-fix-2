@@ -128,7 +128,11 @@ pub enum RepOp {
     /// One attribute set (or removed: empty `value`) on an instance. `value`
     /// is a single attribute body as in the `Attributes` blob (type byte,
     /// then the value), without the count or name.
-    ChangeAttribute { id: u64, name: String, value: Vec<u8> },
+    ChangeAttribute {
+        id: u64,
+        name: String,
+        value: Vec<u8>,
+    },
     /// An instance was removed.
     DeleteInstance { id: u64 },
     /// An instance moved under a new parent (item 0x13: post-join batch
@@ -185,7 +189,10 @@ pub enum PropValue {
     /// TextChatMessage dictionary, `status 07 09 02 02` =
     /// Enum.TextChatMessageStatus]. The writer sends the index back; a bare
     /// [`PropValue::Enum`] (index unknown) goes as `0xffff`.
-    EnumItem { enum_type: String, value: u32 },
+    EnumItem {
+        enum_type: String,
+        value: u32,
+    },
     Vector2([f32; 2]),
     Vector3([f32; 3]),
     Color3([f32; 3]),
@@ -217,7 +224,10 @@ pub enum PropValue {
     /// `Raw` was for the same type (sequences without their count,
     /// PhysicalProperties without its flag byte), so the writer sends it
     /// unchanged.
-    Typed { ty: u8, bytes: Vec<u8> },
+    Typed {
+        ty: u8,
+        bytes: Vec<u8>,
+    },
 }
 
 /// A parse failure. `Incomplete` means the input ended mid-item (a record
@@ -513,7 +523,10 @@ impl Schema {
             let index = c.u16()?;
             let value = c.varint()? as u32;
             return Ok(match self.enums.get(usize::from(index)) {
-                Some(enum_type) => PropValue::EnumItem { enum_type: enum_type.clone(), value },
+                Some(enum_type) => PropValue::EnumItem {
+                    enum_type: enum_type.clone(),
+                    value,
+                },
                 None => PropValue::Enum(value),
             });
         }
@@ -908,7 +921,8 @@ impl NetAssetId {
     fn read(c: &mut Cur) -> R<NetAssetId> {
         let guid = c.u64()?;
         let index = c.varint()?;
-        let index = u32::try_from(index).map_err(|_| DecodeError::Bad(format!("net asset index {index}")))?;
+        let index = u32::try_from(index)
+            .map_err(|_| DecodeError::Bad(format!("net asset index {index}")))?;
         Ok(NetAssetId { guid, index })
     }
 }
@@ -1212,7 +1226,9 @@ fn unzstd(d: &[u8], size: usize) -> R<Vec<u8>> {
 /// When streaming is disabled, the zstd block follows the reference directly.
 fn terrain_packet(body: &[u8], streaming: bool) -> R<RepOp> {
     let mut c = Cur::new(body);
-    let id = c.reference()?.ok_or_else(|| DecodeError::Bad("nil Terrain reference".into()))?;
+    let id = c
+        .reference()?
+        .ok_or_else(|| DecodeError::Bad("nil Terrain reference".into()))?;
     let mode = if streaming {
         let m = c.u8()?;
         if m >= 6 {
@@ -1257,7 +1273,9 @@ fn terrain_packet(body: &[u8], streaming: bool) -> R<RepOp> {
                 0x20 => c.u32()? as i32,
                 _ => return bad("invalid terrain coordinate width"),
             };
-            *prev = prev.checked_add(delta).ok_or_else(|| DecodeError::Bad("terrain coordinate overflow".into()))?;
+            *prev = prev
+                .checked_add(delta)
+                .ok_or_else(|| DecodeError::Bad("terrain coordinate overflow".into()))?;
             let max_coord = 1i32 << (29 - shift);
             if !(-max_coord + 1..max_coord).contains(prev) {
                 return bad("terrain coordinate out of range");
@@ -1282,9 +1300,15 @@ fn terrain_packet(body: &[u8], streaming: bool) -> R<RepOp> {
                             length = u16::from(count) + 1;
                         }
                     }
-                    remaining = remaining.checked_sub(usize::from(length))
+                    remaining = remaining
+                        .checked_sub(usize::from(length))
                         .ok_or_else(|| DecodeError::Bad("terrain run exceeds chunk".into()))?;
-                    runs.push(TerrainRun { length, material, occupancy, water });
+                    runs.push(TerrainRun {
+                        length,
+                        material,
+                        occupancy,
+                        water,
+                    });
                 }
             }
             1 => {}
@@ -1296,7 +1320,14 @@ fn terrain_packet(body: &[u8], streaming: bool) -> R<RepOp> {
             let axes: [u8; 3] = c.take(3)?.try_into().unwrap();
             boxes.push((axes.map(|b| b & 15), axes.map(|b| (b >> 4) + 1)));
         }
-        chunks.push(TerrainChunk { mode, origin, size_log2, lod, runs, boxes });
+        chunks.push(TerrainChunk {
+            mode,
+            origin,
+            size_log2,
+            lod,
+            runs,
+            boxes,
+        });
     }
     Ok(RepOp::Terrain { id, chunks })
 }
@@ -1408,7 +1439,10 @@ pub fn decode_ping_packet(frame: &[u8], ping_extra_float: bool) -> Option<PingDa
 /// `channel_id` is `0x01` (lane 1) or `0x0c` (lane 12); replying with a
 /// corresponding `0xa5 0x07` frame ACK keeps the session alive.
 pub fn decode_large_replicator_frame_end(packet_id: u8, body: &[u8]) -> Option<(u8, u32)> {
-    if !matches!(packet_id, packet_id::SOLID_MESH | packet_id::LARGE_REPLICATOR_PULL) {
+    if !matches!(
+        packet_id,
+        packet_id::SOLID_MESH | packet_id::LARGE_REPLICATOR_PULL
+    ) {
         return None;
     }
     let mut c = Cur::new(body);
@@ -1480,12 +1514,20 @@ impl Decoder {
         // (the f32 follows whenever flags & 0x10), and
         // nothing negotiates it here; off, every item after such a ping was
         // silently dropped (66 messages, whole instance batches among them).
-        Self { ping_extra_float: true, terrain_streaming: true, cloud_edit: true, ..Self::default() }
+        Self {
+            ping_extra_float: true,
+            terrain_streaming: true,
+            cloud_edit: true,
+            ..Self::default()
+        }
     }
 
     /// A decoder for a player's game session (not cloud edit).
     pub fn player() -> Self {
-        Self { cloud_edit: false, ..Self::new() }
+        Self {
+            cloud_edit: false,
+            ..Self::new()
+        }
     }
 
     /// Decode one message (`packet_id` = its first byte, `body` = the rest).
@@ -1506,7 +1548,9 @@ impl Decoder {
             packet_id::SOLID_MESH | packet_id::LARGE_REPLICATOR_PULL => {
                 self.net_asset_msg(body, &mut ops)
             }
-            packet_id::TERRAIN => terrain_packet(body, self.terrain_streaming).map(|op| ops.push(op)),
+            packet_id::TERRAIN => {
+                terrain_packet(body, self.terrain_streaming).map(|op| ops.push(op))
+            }
             packet_id::SET_GLOBALS => {
                 if let Some(&flag) = body.first() {
                     self.terrain_streaming = flag != 0;
@@ -1602,7 +1646,8 @@ impl Decoder {
                     let data = &buf[..];
                     // A varint of the decompressed size, then the LZ4 block.
                     let mut h = Cur::new(data);
-                    let size = usize::try_from(h.varint()?).map_err(|_| DecodeError::Bad("net asset size overflow".into()))?;
+                    let size = usize::try_from(h.varint()?)
+                        .map_err(|_| DecodeError::Bad("net asset size overflow".into()))?;
                     if size > MAX_NET_ASSET_BYTES {
                         return bad("net asset decoded size exceeds limit");
                     }
@@ -1612,7 +1657,9 @@ impl Decoder {
                             holder.append(&mut out);
                             ops.push(RepOp::NetAsset { key, data: holder });
                         }
-                        None => self.errors.push(format!("net asset {key:?}: LZ4 data didn't decode")),
+                        None => self
+                            .errors
+                            .push(format!("net asset {key:?}: LZ4 data didn't decode")),
                     }
                 }
             }
@@ -1658,8 +1705,14 @@ impl Decoder {
             // (which item, where, and the bytes it starts with: a decode
             // error is otherwise unplaceable in a packet of many items)
             self.item(&mut c, ops).map_err(|e| {
-                let head: String = body[at..body.len().min(at + 24)].iter().map(|b| format!("{b:02x}")).collect();
-                DecodeError::Bad(format!("item {kind:#04x} at {at}/{} ({head}): {e:?}", body.len()))
+                let head: String = body[at..body.len().min(at + 24)]
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                DecodeError::Bad(format!(
+                    "item {kind:#04x} at {at}/{} ({head}): {e:?}",
+                    body.len()
+                ))
             })?;
         }
         Ok(())
@@ -2262,16 +2315,28 @@ impl Decoder {
     /// (at most `max`), stepping over the `invalid` entries (sorted
     /// `(offset, size)` in `d`, see `JoinDataItemV2`); returns the bytes
     /// consumed (a trailing partial record is left).
-    fn records(&self, d: &[u8], max: Option<usize>, invalid: &[(usize, usize)], ops: &mut Vec<RepOp>) -> R<usize> {
+    fn records(
+        &self,
+        d: &[u8],
+        max: Option<usize>,
+        invalid: &[(usize, usize)],
+        ops: &mut Vec<RepOp>,
+    ) -> R<usize> {
         let mut c = Cur::new(d);
         let mut done = 0;
         let mut n = 0;
         let mut next_invalid = 0;
         while c.left() > 0 && max.is_none_or(|m| n < m) {
-            while invalid.get(next_invalid).is_some_and(|&(offset, _)| offset < c.o) {
+            while invalid
+                .get(next_invalid)
+                .is_some_and(|&(offset, _)| offset < c.o)
+            {
                 next_invalid += 1;
             }
-            if let Some(&(offset, size)) = invalid.get(next_invalid).filter(|&&(offset, _)| offset == c.o) {
+            if let Some(&(offset, size)) = invalid
+                .get(next_invalid)
+                .filter(|&&(offset, _)| offset == c.o)
+            {
                 if c.left() < size {
                     break;
                 }
@@ -2374,12 +2439,14 @@ mod tests {
     fn captured_terrain_packet_decodes_and_checks_its_size() {
         // The first server terrain packet from the Studio 0.748 scratch join.
         let frame = [
-            0x8d, 1, 0x81, 0x2f, 0, 0, 3, 15, 0, 0, 0, 6, 0, 0, 0,
-            0x28, 0xb5, 0x2f, 0xfd, 0x20, 6, 0x31, 0, 0, 0xc1, 0xfc, 0xfe, 0xfc, 1, 0,
+            0x8d, 1, 0x81, 0x2f, 0, 0, 3, 15, 0, 0, 0, 6, 0, 0, 0, 0x28, 0xb5, 0x2f, 0xfd, 0x20, 6,
+            0x31, 0, 0, 0xc1, 0xfc, 0xfe, 0xfc, 1, 0,
         ];
         let mut decoder = Decoder::new();
         let ops = decoder.decode_frame(frame[0], &frame[1..]);
-        let [RepOp::Terrain { id, chunks }] = ops.as_slice() else { panic!("{ops:?}") };
+        let [RepOp::Terrain { id, chunks }] = ops.as_slice() else {
+            panic!("{ops:?}")
+        };
         assert_eq!(*id, 0x2f81);
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].origin, [-64, -32, -64]);
@@ -2387,7 +2454,9 @@ mod tests {
         assert!(chunks[0].runs.is_empty());
         assert!(decoder.errors.is_empty());
 
-        assert!(decoder.decode_frame(frame[0], &frame[1..frame.len() - 1]).is_empty());
+        assert!(decoder
+            .decode_frame(frame[0], &frame[1..frame.len() - 1])
+            .is_empty());
         assert_eq!(decoder.errors.len(), 1);
     }
 
@@ -2399,7 +2468,10 @@ mod tests {
         );
         // Filtering on (the second flag), as a server with it on sends: the
         // namespace still follows the seventh flag.
-        assert_eq!(assigned_peer_scope(&[0, 1, 1, 0, 1, 0, 1, 5, 0xb3, 1]).unwrap(), 5);
+        assert_eq!(
+            assigned_peer_scope(&[0, 1, 1, 0, 1, 0, 1, 5, 0xb3, 1]).unwrap(),
+            5
+        );
         // Filtering on (every live game) still assigns the namespace.
         assert_eq!(assigned_peer_scope(&[1, 1, 0, 0, 0, 0, 1, 5]).unwrap(), 5);
         assert!(assigned_peer_scope(&[1, 0, 0, 0, 0, 0, 1, 1]).is_err());
@@ -2419,8 +2491,7 @@ mod tests {
         let mut dec = decoder();
         // 0x1b: count 3, refs (scope 1, 0x30aa), nil, (scope 5, 0xecef5); marker 123.
         let body = [
-            0x1b, 3, 0, 0, 0, 1, 0xaa, 0x30, 0, 0, 0, 5, 0xf5, 0xce, 0x0e, 0, 0x10, 123, 0, 0,
-            0, 0,
+            0x1b, 3, 0, 0, 0, 1, 0xaa, 0x30, 0, 0, 0, 5, 0xf5, 0xce, 0x0e, 0, 0x10, 123, 0, 0, 0, 0,
         ];
         let ops = dec.decode_frame(0x83, &body);
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
@@ -2446,7 +2517,9 @@ mod tests {
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
         assert!(dec.skipped.is_empty(), "{:?}", dec.skipped);
         assert_eq!(ops.len(), 1, "{ops:?}");
-        assert!(matches!(&ops[0], RepOp::ChangeAttribute { id: 0x30aa, name, value } if name == "Hp" && value.len() == 9));
+        assert!(
+            matches!(&ops[0], RepOp::ChangeAttribute { id: 0x30aa, name, value } if name == "Hp" && value.len() == 9)
+        );
     }
 
     /// A game server's ChangeAttribute ends at its value: the next item
@@ -2460,10 +2533,16 @@ mod tests {
         body.extend_from_slice(&[0x01, 1, 0x6e, 0, 0, 0, 0x04, 123, 0, 0, 0, 0]);
         let ops = dec.decode_frame(0x83, &body);
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        assert!(matches!(
-            ops.as_slice(),
-            [RepOp::ChangeAttribute { id: 0x30aa, .. }, RepOp::DeleteInstance { id: 0x6e }]
-        ), "{ops:?}");
+        assert!(
+            matches!(
+                ops.as_slice(),
+                [
+                    RepOp::ChangeAttribute { id: 0x30aa, .. },
+                    RepOp::DeleteInstance { id: 0x6e }
+                ]
+            ),
+            "{ops:?}"
+        );
     }
 
     #[test]
@@ -2569,7 +2648,9 @@ mod tests {
         let (v, _) = schema.decode_value_bytes(0x21, &whole, true).unwrap();
         assert_eq!(v, PropValue::String("rbxasset://textures/face.png".into()));
         // An index past the list is refused, as Roblox's reader throws.
-        assert!(schema.decode_value_bytes(0x21, &[0x05, 0x02], true).is_err());
+        assert!(schema
+            .decode_value_bytes(0x21, &[0x05, 0x02], true)
+            .is_err());
     }
 
     #[test]
@@ -2648,7 +2729,10 @@ mod tests {
     }
 
     fn handle(net_asset_handles: bool, bytes: &[u8]) -> (Option<NetAssetId>, usize) {
-        let s = Schema { net_asset_handles, ..Schema::default() };
+        let s = Schema {
+            net_asset_handles,
+            ..Schema::default()
+        };
         let mut c = Cur::new(bytes);
         let v = s.net_asset_handle(&mut c).unwrap();
         (v, c.o)
@@ -2662,13 +2746,24 @@ mod tests {
         // Newer join (2026-11-18): schema type 0, id, then the next
         // property's index (0x0b).
         let newer = [0x00, 1, 0, 0, 0, 1, 0, 0, 0xf0, 0x05, 0x0b];
-        assert_eq!(handle(true, &newer), (Some(NetAssetId { guid, index: 5 }), 10));
+        assert_eq!(
+            handle(true, &newer),
+            (Some(NetAssetId { guid, index: 5 }), 10)
+        );
         assert_eq!(handle(true, &[0xff, 0xff, 0x03, 0x0b]), (None, 3));
         // Older join (2026-11-04): id, then u64 local type 3.
         let older = [1, 0, 0, 0, 1, 0, 0, 0xf0, 0x11, 3, 0, 0, 0, 0, 0, 0, 0];
-        assert_eq!(handle(false, &older), (Some(NetAssetId { guid, index: 0x11 }), 17));
-        let older_wide = [1, 0, 0, 0, 1, 0, 0, 0xf0, 0xc9, 0x13, 3, 0, 0, 0, 0, 0, 0, 0];
-        assert_eq!(handle(false, &older_wide), (Some(NetAssetId { guid, index: 0x9c9 }), 18));
+        assert_eq!(
+            handle(false, &older),
+            (Some(NetAssetId { guid, index: 0x11 }), 17)
+        );
+        let older_wide = [
+            1, 0, 0, 0, 1, 0, 0, 0xf0, 0xc9, 0x13, 3, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        assert_eq!(
+            handle(false, &older_wide),
+            (Some(NetAssetId { guid, index: 0x9c9 }), 18)
+        );
     }
 
     #[test]
@@ -2763,14 +2858,26 @@ mod tests {
         let data = [stale.clone(), kept, record(0x12)].concat();
         let mut m = zmsg(&[0x16, 0x02], &data, true);
         m.extend_from_slice(&1u32.to_le_bytes()); // valid count
-        // (listed out of order, as the server does)
-        for value in [2, (2 * stale.len()) as u64, stale.len() as u64, 0, stale.len() as u64] {
+                                                  // (listed out of order, as the server does)
+        for value in [
+            2,
+            (2 * stale.len()) as u64,
+            stale.len() as u64,
+            0,
+            stale.len() as u64,
+        ] {
             crate::handshake::put_varint(&mut m, value);
         }
         m.push(0);
         let ops = dec.decode_frame(0x83, &m);
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        let ids: Vec<u64> = ops.iter().filter_map(|o| match o { RepOp::NewInstance { id, .. } => Some(*id), _ => None }).collect();
+        let ids: Vec<u64> = ops
+            .iter()
+            .filter_map(|o| match o {
+                RepOp::NewInstance { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
         assert_eq!(ids, vec![0x11]);
     }
 
@@ -2849,7 +2956,13 @@ mod tests {
             ],
         );
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        assert!(matches!(ops[0], RepOp::StreamInfo { region: [0, 0, 0], .. }));
+        assert!(matches!(
+            ops[0],
+            RepOp::StreamInfo {
+                region: [0, 0, 0],
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -2897,7 +3010,10 @@ mod tests {
     fn item_0x01_delete_instance_exact_length() {
         let mut dec = decoder();
         let ops = decode_then_marker(&mut dec, vec![0x01, 1, 0x22, 0x11, 0, 0]);
-        assert!(matches!(ops.as_slice(), [RepOp::DeleteInstance { id: 0x1122 }]));
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::DeleteInstance { id: 0x1122 }]
+        ));
     }
 
     #[test]
@@ -2907,7 +3023,9 @@ mod tests {
         b.extend_from_slice(b"Box");
         b.extend_from_slice(&[0xff, 1, 13, 0, 0, 0]);
         let ops = decode_then_marker(&mut dec, b);
-        assert!(matches!(ops.as_slice(), [RepOp::NewInstance { id: 0x10, class, parent: Some(13), .. }] if class == "Part"));
+        assert!(
+            matches!(ops.as_slice(), [RepOp::NewInstance { id: 0x10, class, parent: Some(13), .. }] if class == "Part")
+        );
     }
 
     #[test]
@@ -2915,7 +3033,9 @@ mod tests {
         let mut dec = decoder();
         // global prop 4 = Part.Anchored (bool)
         let ops = decode_then_marker(&mut dec, vec![0x03, 1, 0x10, 0, 0, 0, 4, 0, 1, 1]);
-        assert!(matches!(ops.as_slice(), [RepOp::ChangeProperty { id: 0x10, name, value: PropValue::Bool(true) }] if name == "Anchored"));
+        assert!(
+            matches!(ops.as_slice(), [RepOp::ChangeProperty { id: 0x10, name, value: PropValue::Bool(true) }] if name == "Anchored")
+        );
     }
 
     #[test]
@@ -2968,7 +3088,12 @@ mod tests {
         b.push(0); // mode
         b.extend_from_slice(&1.5f32.to_le_bytes()); // cap51 && flags&0x10
         let ops = decode_then_marker(&mut dec, b);
-        assert!(matches!(ops.as_slice(), [RepOp::Unhandled { kind: ItemKind::Ping }]));
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::Unhandled {
+                kind: ItemKind::Ping
+            }]
+        ));
     }
 
     #[test]
@@ -2979,7 +3104,9 @@ mod tests {
             &mut dec,
             vec![0x07, 1, 0x10, 0, 0, 0, 0, 0, 1, 0x11, 0, 0, 0],
         );
-        assert!(matches!(ops.as_slice(), [RepOp::Event { id: 0x10, name, .. }] if name == "Part.Touched"));
+        assert!(
+            matches!(ops.as_slice(), [RepOp::Event { id: 0x10, name, .. }] if name == "Part.Touched")
+        );
     }
 
     #[test]
@@ -3015,7 +3142,9 @@ mod tests {
         // short i8 form), its +X neighbour (0x0b), +Y (0x09), +Z (0x0a), then none (0x04, last).
         let b = vec![0x0d, 0, 0, 0, 0, 0x08, 0, 1, 2, 3, 0x0b, 0x09, 0x0a, 0x04];
         let ops = decode_then_marker(&mut dec, b);
-        let [RepOp::StreamRegions(regions)] = ops.as_slice() else { panic!("{ops:?}") };
+        let [RepOp::StreamRegions(regions)] = ops.as_slice() else {
+            panic!("{ops:?}")
+        };
         assert_eq!(regions, &[[1, 2, 3], [2, 2, 3], [2, 3, 3], [2, 3, 4]]);
         // The next item steps on from the last region.
         let ops = decode_then_marker(&mut dec, vec![0x0d, 0, 0, 0, 0, 0x03]);
@@ -3069,7 +3198,10 @@ mod tests {
     fn item_0x13_resolve_atomic_tree_exact_length() {
         let mut dec = decoder();
         let ops = decode_then_marker(&mut dec, vec![0x13, 1, 5, 0, 0, 0, 1, 6, 0, 0, 0]);
-        assert!(matches!(ops.as_slice(), [RepOp::Reparent { id: 5, parent: 6 }]));
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::Reparent { id: 5, parent: 6 }]
+        ));
     }
 
     #[test]
@@ -3081,18 +3213,38 @@ mod tests {
         b.extend_from_slice(&[0xfe, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0xf3, 0xff, 0xff, 0xff]);
         b.extend_from_slice(&[4, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]);
         let ops = decode_then_marker(&mut dec, b);
-        assert!(matches!(ops.as_slice(), [RepOp::StreamInfo { region: [-2, 0, -13], radius: 4 }]));
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::StreamInfo {
+                region: [-2, 0, -13],
+                radius: 4
+            }]
+        ));
         // The short form: three i8.
         dec.stream_data_info_v2 = false;
-        let ops = decode_then_marker(&mut dec, vec![0x14, 0, 0xff, 2, 0x80, 1, 0, 0, 0, 0, 0, 0, 0]);
-        assert!(matches!(ops.as_slice(), [RepOp::StreamInfo { region: [-1, 2, -128], radius: 1 }]));
+        let ops = decode_then_marker(
+            &mut dec,
+            vec![0x14, 0, 0xff, 2, 0x80, 1, 0, 0, 0, 0, 0, 0, 0],
+        );
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::StreamInfo {
+                region: [-1, 2, -128],
+                radius: 1
+            }]
+        ));
     }
 
     #[test]
     fn item_0x15_change_attribute_exact_length() {
         let mut dec = decoder();
-        let ops = decode_then_marker(&mut dec, vec![0x15, 1, 9, 0, 0, 0, 1, b'x', 2, 0x02, 1, 0x01]);
-        assert!(matches!(ops.as_slice(), [RepOp::ChangeAttribute { id: 9, name, value }] if name == "x" && value == &[0x02, 1]));
+        let ops = decode_then_marker(
+            &mut dec,
+            vec![0x15, 1, 9, 0, 0, 0, 1, b'x', 2, 0x02, 1, 0x01],
+        );
+        assert!(
+            matches!(ops.as_slice(), [RepOp::ChangeAttribute { id: 9, name, value }] if name == "x" && value == &[0x02, 1])
+        );
     }
 
     #[test]
@@ -3133,7 +3285,10 @@ mod tests {
     fn item_0x1b_destroy_instance_exact_length() {
         let mut dec = decoder();
         let ops = decode_then_marker(&mut dec, vec![0x1b, 1, 0, 0, 0, 1, 0x77, 0, 0, 0]);
-        assert!(matches!(ops.as_slice(), [RepOp::DeleteInstance { id: 0x77 }]));
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::DeleteInstance { id: 0x77 }]
+        ));
     }
 
     #[test]
@@ -3198,7 +3353,10 @@ mod tests {
         b.extend_from_slice(&7u32.to_le_bytes()); // pin id
         b.push(1); // bool
         let ops = decode_then_marker(&mut dec, b);
-        assert!(matches!(ops.as_slice(), [RepOp::NewInstance { id: 0x55, .. }]));
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::NewInstance { id: 0x55, .. }]
+        ));
     }
 
     #[test]
@@ -3245,9 +3403,8 @@ mod tests {
 
         // Real captured 0xa9-wrapped 0x83 PingItem (29 bytes uncompressed).
         let ping_a9 = [
-            0x1d, 0x70, 0x83, 0x05, 0x10, 0xee, 0x22, 0x05, 0x00, 0x01, 0x00,
-            0x04, 0x08, 0x00, 0xa0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00,
+            0x1d, 0x70, 0x83, 0x05, 0x10, 0xee, 0x22, 0x05, 0x00, 0x01, 0x00, 0x04, 0x08, 0x00,
+            0xa0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ];
         let ping_inner = decompress_packet(&ping_a9).expect("decompress ping");
         assert_eq!(ping_inner.len(), 29);
@@ -3291,7 +3448,10 @@ mod tests {
     fn lz4_block_handles_non_overlapping_rle_and_overlapping_matches() {
         // Non-overlapping match: "abcd" (lit 4) + match off=4 len=4 -> "abcdabcd"
         let non_overlap = [0x40, b'a', b'b', b'c', b'd', 4, 0];
-        assert_eq!(lz4_block(&non_overlap).as_deref(), Some(b"abcdabcd".as_slice()));
+        assert_eq!(
+            lz4_block(&non_overlap).as_deref(),
+            Some(b"abcdabcd".as_slice())
+        );
 
         // RLE match (off=1): "X" (lit 1) + match off=1 len=7 (3+4) -> "XXXXXXXX"
         let rle = [0x13, b'X', 1, 0];
@@ -3299,7 +3459,10 @@ mod tests {
 
         // Overlapping multi-byte match (off=3, len=8 = 4+4): "abc" + "abcabcab"
         let overlap = [0x34, b'a', b'b', b'c', 3, 0];
-        assert_eq!(lz4_block(&overlap).as_deref(), Some(b"abcabcabcab".as_slice()));
+        assert_eq!(
+            lz4_block(&overlap).as_deref(),
+            Some(b"abcabcabcab".as_slice())
+        );
     }
 
     #[test]
@@ -3314,12 +3477,24 @@ mod tests {
             Some((0x0c, 72_000))
         );
         // Reject invalid channel id and non-frame-end subtypes
-        assert_eq!(decode_large_replicator_frame_end(0xa5, &[0x06, 0x02, 0x01]), None);
-        assert_eq!(decode_large_replicator_frame_end(0xa5, &[0x03, 0xfe, 0x94, 0x07]), None);
-        assert_eq!(decode_large_replicator_frame_end(0x83, &[0x06, 0x01, 0x01]), None);
+        assert_eq!(
+            decode_large_replicator_frame_end(0xa5, &[0x06, 0x02, 0x01]),
+            None
+        );
+        assert_eq!(
+            decode_large_replicator_frame_end(0xa5, &[0x03, 0xfe, 0x94, 0x07]),
+            None
+        );
+        assert_eq!(
+            decode_large_replicator_frame_end(0x83, &[0x06, 0x01, 0x01]),
+            None
+        );
 
         // Marker request: 84 01 00 00 00
-        assert_eq!(decode_marker_request(0x84, &[0x01, 0x00, 0x00, 0x00]), Some(1));
+        assert_eq!(
+            decode_marker_request(0x84, &[0x01, 0x00, 0x00, 0x00]),
+            Some(1)
+        );
         assert_eq!(decode_marker_request(0x84, &[0x01, 0x00]), None);
         assert_eq!(decode_marker_request(0x83, &[0x01, 0x00, 0x00, 0x00]), None);
 

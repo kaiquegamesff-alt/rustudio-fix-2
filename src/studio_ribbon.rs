@@ -50,7 +50,10 @@ fn icons_only(ui: &egui::Ui) -> bool {
 
 fn divider(ui: &mut egui::Ui) {
     ui.add_space(4.0);
-    let (r, _) = ui.allocate_exact_size(Vec2::new(1.0, if icons_only(ui) { 24.0 } else { 46.0 }), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(
+        Vec2::new(1.0, if icons_only(ui) { 24.0 } else { 46.0 }),
+        Sense::hover(),
+    );
     ui.painter().rect_filled(r, 0.0, theme::divider());
     ui.add_space(4.0);
 }
@@ -62,12 +65,26 @@ const RIBBON_DROPDOWN_ICON_SHIFT_X: f32 = 8.0;
 /// Dropdown chevron rect positioned beside the left-shifted 24px ribbon icon.
 fn ribbon_dropdown_arrow_rect(button_rect: Rect) -> Rect {
     let icon_center_x = button_rect.center().x - RIBBON_DROPDOWN_ICON_SHIFT_X;
-    let icon_center_y = button_rect.center().y - if button_rect.height() <= ICON_STRIP { 0.0 } else { 8.0 };
-    Rect::from_center_size(egui::pos2(icon_center_x + 21.5, icon_center_y), Vec2::splat(11.0))
+    let icon_center_y = button_rect.center().y
+        - if button_rect.height() <= ICON_STRIP {
+            0.0
+        } else {
+            8.0
+        };
+    Rect::from_center_size(
+        egui::pos2(icon_center_x + 21.5, icon_center_y),
+        Vec2::splat(11.0),
+    )
 }
 
 /// Studio's ribbon button: a 24-px icon over an 11-px label.
-pub fn ribbon_button(ui: &mut egui::Ui, icon: &str, label: &str, active: bool, enabled: bool) -> egui::Response {
+pub fn ribbon_button(
+    ui: &mut egui::Ui,
+    icon: &str,
+    label: &str,
+    active: bool,
+    enabled: bool,
+) -> egui::Response {
     ribbon_button_for(ui, icon, None, label, active, enabled)
 }
 
@@ -120,15 +137,39 @@ fn ribbon_button_impl(
     has_dropdown: bool,
 ) -> egui::Response {
     let font = egui::FontId::proportional(11.5);
-    let tw = ui.fonts_mut(|f| f.layout_no_wrap(label.into(), font.clone(), theme::text()).size().x);
+    let tw = ui.fonts_mut(|f| {
+        f.layout_no_wrap(label.into(), font.clone(), theme::text())
+            .size()
+            .x
+    });
     let min_w = if has_dropdown { 54.0 } else { 48.0 };
     let compact = icons_only(ui);
-    let w = if compact { if has_dropdown { 44.0 } else { 36.0 } } else { (tw + 10.0).max(min_w) };
-    let sense = if enabled { Sense::click() } else { Sense::hover() };
-    let (r, resp) = ui.allocate_exact_size(Vec2::new(w, if compact { ICON_STRIP } else { 50.0 }), sense);
+    let w = if compact {
+        if has_dropdown {
+            44.0
+        } else {
+            36.0
+        }
+    } else {
+        (tw + 10.0).max(min_w)
+    };
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (r, resp) =
+        ui.allocate_exact_size(Vec2::new(w, if compact { ICON_STRIP } else { 50.0 }), sense);
     let p = ui.painter();
-    let shift_x = if has_dropdown { RIBBON_DROPDOWN_ICON_SHIFT_X } else { 0.0 };
-    let icon_r = Rect::from_center_size(r.center() - Vec2::new(shift_x, if compact { 0.0 } else { 8.0 }), Vec2::splat(if compact { 21.0 } else { 24.0 }));
+    let shift_x = if has_dropdown {
+        RIBBON_DROPDOWN_ICON_SHIFT_X
+    } else {
+        0.0
+    };
+    let icon_r = Rect::from_center_size(
+        r.center() - Vec2::new(shift_x, if compact { 0.0 } else { 8.0 }),
+        Vec2::splat(if compact { 21.0 } else { 24.0 }),
+    );
     if active {
         let active_bg = if theme::is_dark() {
             theme::active_tab().gamma_multiply(1.5)
@@ -151,18 +192,37 @@ fn ribbon_button_impl(
     } else {
         theme::text()
     };
-    let tint = if enabled { Color32::WHITE } else { Color32::WHITE.gamma_multiply(0.45) };
-    let painted = studio_action.is_some_and(|act| crate::addons::paint_studio_ribbon_icon(p, icon_r, act, tint));
+    let tint = if enabled {
+        Color32::WHITE
+    } else {
+        Color32::WHITE.gamma_multiply(0.45)
+    };
+    let painted = studio_action
+        .is_some_and(|act| crate::addons::paint_studio_ribbon_icon(p, icon_r, act, tint));
     if !painted {
         let icon_color = icon_tint.unwrap_or_else(|| ribbon_icon_color(icon));
-        let icon_color = if enabled { icon_color } else { icon_color.gamma_multiply(0.55) };
+        let icon_color = if enabled {
+            icon_color
+        } else {
+            icon_color.gamma_multiply(0.55)
+        };
         rustudio_engine::ti::paint(p, icon_r, icon, icon_color);
     }
     if compact {
-        if resp.long_touched() { egui::Tooltip::for_widget(&resp).show(|ui| { ui.label(label); }); }
+        if resp.long_touched() {
+            egui::Tooltip::for_widget(&resp).show(|ui| {
+                ui.label(label);
+            });
+        }
         return resp.on_hover_text(label);
     }
-    p.text(egui::pos2(r.center().x, r.max.y - 7.0), egui::Align2::CENTER_CENTER, label, font, col);
+    p.text(
+        egui::pos2(r.center().x, r.max.y - 7.0),
+        egui::Align2::CENTER_CENTER,
+        label,
+        font,
+        col,
+    );
     resp
 }
 
@@ -172,28 +232,62 @@ fn ribbon_icon_color(icon: &str) -> Color32 {
     let dark = theme::appearance() == theme::Appearance::Dark;
     let rgb = match icon {
         "rs-bee-animate" => {
-            if dark { [247, 247, 255] } else { [32, 38, 48] }
+            if dark {
+                [247, 247, 255]
+            } else {
+                [32, 38, 48]
+            }
         }
-        "cube" | "circle-dot" | "link" | "link-plus" | "sparkles" | "squares-diagonal" | "squares-selected" | "squares" => {
-            if dark { [183, 135, 242] } else { [118, 68, 196] }
+        "cube" | "circle-dot" | "link" | "link-plus" | "sparkles" | "squares-diagonal"
+        | "squares-selected" | "squares" => {
+            if dark {
+                [183, 135, 242]
+            } else {
+                [118, 68, 196]
+            }
         }
         "square-minus" => {
-            if dark { [240, 120, 120] } else { [196, 52, 52] }
+            if dark {
+                [240, 120, 120]
+            } else {
+                [196, 52, 52]
+            }
         }
         "mountain" => {
-            if dark { [89, 210, 190] } else { [18, 136, 118] }
+            if dark {
+                [89, 210, 190]
+            } else {
+                [18, 136, 118]
+            }
         }
-        "user-plus" | "user-cog" | "accessible" | "hanger" | "shirt" | "checklist" |
-        "movie" | "chart-line" => {
-            if dark { [255, 160, 35] } else { [186, 102, 0] }
+        "user-plus" | "user-cog" | "accessible" | "hanger" | "shirt" | "checklist" | "movie"
+        | "chart-line" => {
+            if dark {
+                [255, 160, 35]
+            } else {
+                [186, 102, 0]
+            }
         }
-        "app-window" | "square" | "typography" | "forms" | "border-corner-rounded" |
-        "layout-list" | "aspect-ratio" => {
-            if dark { [229, 126, 174] } else { [176, 56, 118] }
+        "app-window"
+        | "square"
+        | "typography"
+        | "forms"
+        | "border-corner-rounded"
+        | "layout-list"
+        | "aspect-ratio" => {
+            if dark {
+                [229, 126, 174]
+            } else {
+                [176, 56, 118]
+            }
         }
-        "file-code" | "indent-increase" | "search" | "list-numbers" | "terminal-2" |
-        "terminal" | "point" | "stack-2" | "chart-bar" | "activity" | "binary" => {
-            if dark { [190, 218, 86] } else { [92, 134, 18] }
+        "file-code" | "indent-increase" | "search" | "list-numbers" | "terminal-2" | "terminal"
+        | "point" | "stack-2" | "chart-bar" | "activity" | "binary" => {
+            if dark {
+                [190, 218, 86]
+            } else {
+                [92, 134, 18]
+            }
         }
         _ => {
             if dark {
@@ -224,12 +318,20 @@ fn constraint_menu_entry(ui: &mut egui::Ui, entry: Option<(&str, &str)>, act: &m
 
 /// A top-row icon button (Play, Pause, Stop, Notifications…).
 fn top_icon(ui: &mut egui::Ui, icon: &str, color: Color32, enabled: bool) -> egui::Response {
-    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
     let (r, resp) = ui.allocate_exact_size(Vec2::new(24.0, 24.0), sense);
     if enabled && resp.hovered() {
         ui.painter().rect_filled(r, 3.0, theme::hover_bg());
     }
-    let col = if enabled { color } else { color.gamma_multiply(0.35) };
+    let col = if enabled {
+        color
+    } else {
+        color.gamma_multiply(0.35)
+    };
     rustudio_engine::ti::paint(ui.painter(), r.shrink2(Vec2::new(4.0, 4.0)), icon, col);
     resp
 }
@@ -278,10 +380,26 @@ fn paint_right_fade(painter: &egui::Painter, rect: Rect, bg: Color32) {
     }
     let mut mesh = egui::Mesh::default();
     let uv = egui::epaint::WHITE_UV;
-    mesh.vertices.push(egui::epaint::Vertex { pos: rect.left_top(), uv, color: Color32::TRANSPARENT });
-    mesh.vertices.push(egui::epaint::Vertex { pos: rect.right_top(), uv, color: bg });
-    mesh.vertices.push(egui::epaint::Vertex { pos: rect.right_bottom(), uv, color: bg });
-    mesh.vertices.push(egui::epaint::Vertex { pos: rect.left_bottom(), uv, color: Color32::TRANSPARENT });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_top(),
+        uv,
+        color: Color32::TRANSPARENT,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_top(),
+        uv,
+        color: bg,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_bottom(),
+        uv,
+        color: bg,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_bottom(),
+        uv,
+        color: Color32::TRANSPARENT,
+    });
     mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
     painter.add(egui::Shape::mesh(mesh));
 }
@@ -294,10 +412,26 @@ fn paint_left_fade(painter: &egui::Painter, rect: Rect, bg: Color32) {
     }
     let mut mesh = egui::Mesh::default();
     let uv = egui::epaint::WHITE_UV;
-    mesh.vertices.push(egui::epaint::Vertex { pos: rect.left_top(), uv, color: bg });
-    mesh.vertices.push(egui::epaint::Vertex { pos: rect.right_top(), uv, color: Color32::TRANSPARENT });
-    mesh.vertices.push(egui::epaint::Vertex { pos: rect.right_bottom(), uv, color: Color32::TRANSPARENT });
-    mesh.vertices.push(egui::epaint::Vertex { pos: rect.left_bottom(), uv, color: bg });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_top(),
+        uv,
+        color: bg,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_top(),
+        uv,
+        color: Color32::TRANSPARENT,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.right_bottom(),
+        uv,
+        color: Color32::TRANSPARENT,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.left_bottom(),
+        uv,
+        color: bg,
+    });
     mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
     painter.add(egui::Shape::mesh(mesh));
 }
@@ -314,7 +448,12 @@ struct RibbonScrollState {
 }
 
 impl Editor {
-    fn right_controls_width(&self, ui: &egui::Ui, compact_extras: bool, compact_collab: bool) -> f32 {
+    fn right_controls_width(
+        &self,
+        ui: &egui::Ui,
+        compact_extras: bool,
+        compact_collab: bool,
+    ) -> f32 {
         let spacing = if compact_collab {
             2.0
         } else if compact_extras {
@@ -387,9 +526,19 @@ impl Editor {
                     Color32::TRANSPARENT
                 };
                 ui.painter().rect_filled(r, 4.0, bg);
-                let col = if active { theme::text() } else { theme::text().gamma_multiply(0.75) };
+                let col = if active {
+                    theme::text()
+                } else {
+                    theme::text().gamma_multiply(0.75)
+                };
                 let font = egui::FontId::proportional(13.0);
-                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, t.label(), font, col);
+                ui.painter().text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    t.label(),
+                    font,
+                    col,
+                );
                 self.ui_rects.insert(tab_rect_key(t), r);
                 if resp.clicked() {
                     self.ui.space.pick_tab(self.ui.tab, t);
@@ -399,7 +548,13 @@ impl Editor {
             }
             let plus = Rect::from_min_size(egui::pos2(x + 4.0, y), egui::vec2(24.0, h));
             let font = egui::FontId::proportional(15.0);
-            ui.painter().text(plus.center(), egui::Align2::CENTER_CENTER, "+", font, theme::text_dim());
+            ui.painter().text(
+                plus.center(),
+                egui::Align2::CENTER_CENTER,
+                "+",
+                font,
+                theme::text_dim(),
+            );
             ui.interact(plus, egui::Id::new("ribbon_tab_add"), Sense::hover())
                 .on_hover_text("Custom tabs: not in rustudio yet");
             return;
@@ -425,7 +580,11 @@ impl Editor {
                 let resp = if vis.width() > 2.0 {
                     child.interact(vis, egui::Id::new(("ribbon_tab", i)), Sense::click())
                 } else {
-                    child.interact(Rect::NOTHING, egui::Id::new(("ribbon_tab", i)), Sense::hover())
+                    child.interact(
+                        Rect::NOTHING,
+                        egui::Id::new(("ribbon_tab", i)),
+                        Sense::hover(),
+                    )
                 };
                 let active = self.ui.tab == t;
                 let bg = if active {
@@ -436,9 +595,19 @@ impl Editor {
                     Color32::TRANSPARENT
                 };
                 child.painter().rect_filled(r, 4.0, bg);
-                let col = if active { theme::text() } else { theme::text().gamma_multiply(0.75) };
+                let col = if active {
+                    theme::text()
+                } else {
+                    theme::text().gamma_multiply(0.75)
+                };
                 let font = egui::FontId::proportional(13.0);
-                child.painter().text(r.center(), egui::Align2::CENTER_CENTER, t.label(), font, col);
+                child.painter().text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    t.label(),
+                    font,
+                    col,
+                );
                 self.ui_rects.insert(tab_rect_key(t), vis);
                 if resp.clicked() {
                     self.ui.space.pick_tab(self.ui.tab, t);
@@ -464,7 +633,11 @@ impl Editor {
         let popup_id = egui::Id::new("ribbon_tabs_overflow_popup");
         let is_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
         let dots_resp = ui
-            .interact(dots_rect, egui::Id::new("ribbon_tabs_overflow_btn"), Sense::click())
+            .interact(
+                dots_rect,
+                egui::Id::new("ribbon_tabs_overflow_btn"),
+                Sense::click(),
+            )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let dots_bg = if is_open {
             theme::active_tab()
@@ -522,7 +695,10 @@ impl Editor {
                         font.clone(),
                         theme::text(),
                     );
-                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if resp
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
                         self.ui.space.pick_tab(self.ui.tab, t);
                         self.ui.tab = t;
                         ui.close();
@@ -531,9 +707,11 @@ impl Editor {
                 }
                 ui.add_space(2.0);
                 let (sep_r, _) = ui.allocate_exact_size(Vec2::new(116.0, 1.0), Sense::hover());
-                ui.painter().rect_filled(sep_r.shrink2(Vec2::new(4.0, 0.0)), 0.0, theme::divider());
+                ui.painter()
+                    .rect_filled(sep_r.shrink2(Vec2::new(4.0, 0.0)), 0.0, theme::divider());
                 ui.add_space(2.0);
-                let (add_r, add_resp) = ui.allocate_exact_size(Vec2::new(116.0, 26.0), Sense::hover());
+                let (add_r, add_resp) =
+                    ui.allocate_exact_size(Vec2::new(116.0, 26.0), Sense::hover());
                 ui.painter().text(
                     egui::pos2(add_r.min.x + 10.0, add_r.center().y),
                     egui::Align2::LEFT_CENTER,
@@ -678,7 +856,7 @@ impl Editor {
                     p.paused = !p.paused;
                 }
             }
-            
+
             let stop_tip = if self.game.is_multi_window() {
                 "Stop Server & close all Client windows (Shift+F5)"
             } else {
@@ -1077,8 +1255,16 @@ impl Editor {
         });
 
         let row1_rect = row1_resp.response.rect;
-        let gap_l = if right_start - left_end < 60.0 { 4.0 } else { 12.0 };
-        let gap_r = if right_start - left_end < 60.0 { 4.0 } else { 8.0 };
+        let gap_l = if right_start - left_end < 60.0 {
+            4.0
+        } else {
+            12.0
+        };
+        let gap_r = if right_start - left_end < 60.0 {
+            4.0
+        } else {
+            8.0
+        };
         let slot_left = left_end + gap_l;
         let slot_right = (right_start - gap_r).max(slot_left);
         self.paint_ribbon_tabs_studio(ui, row1_rect, slot_left, slot_right);
@@ -1087,7 +1273,11 @@ impl Editor {
     fn device_controls(&mut self, ui: &mut egui::Ui) {
         // Device Simulator (Test > Device Simulator; greyed during Play).
         let (en, on) = self.action_state("device_simulator");
-        let color = if on == Some(true) { theme::accent() } else { theme::text() };
+        let color = if on == Some(true) {
+            theme::accent()
+        } else {
+            theme::text()
+        };
         let resp = top_icon(ui, "device-mobile", color, en).on_hover_text("Device Simulator");
         self.ui_rects.insert("test.device_simulator", resp.rect);
         if en && resp.clicked() {
@@ -1097,7 +1287,11 @@ impl Editor {
         if top_icon(
             ui,
             "device-tablet",
-            if mob_on { theme::accent() } else { theme::text() },
+            if mob_on {
+                theme::accent()
+            } else {
+                theme::text()
+            },
             true,
         )
         .on_hover_text("Toggle Touch / Mobile Studio UI")
@@ -1109,7 +1303,11 @@ impl Editor {
         let fly_resp = top_icon(
             ui,
             "device-gamepad-2",
-            if fly_on || self.mobile_ui.desktop_fly_customize { theme::accent() } else { theme::text() },
+            if fly_on || self.mobile_ui.desktop_fly_customize {
+                theme::accent()
+            } else {
+                theme::text()
+            },
             true,
         )
         .on_hover_text("Movement Gizmos");
@@ -1117,7 +1315,10 @@ impl Editor {
         if rustudio_core::rustudio_settings::touch_device() {
             egui::Popup::menu(&fly_resp).show(|ui| {
                 ui.spacing_mut().interact_size.y = 30.0;
-                if ui.selectable_label(fly_on, "Show Movement Gizmos").clicked() {
+                if ui
+                    .selectable_label(fly_on, "Show Movement Gizmos")
+                    .clicked()
+                {
                     self.ui_action(ui.ctx(), "fly_pad");
                 }
                 if ui.button("Customize Movement Gizmos…").clicked() {
@@ -1131,9 +1332,17 @@ impl Editor {
         }
         if crate::viewport_fullscreen::supported() {
             let (enabled, active) = self.action_state("full_screen");
-            let color = if active == Some(true) { theme::accent() } else { theme::text() };
+            let color = if active == Some(true) {
+                theme::accent()
+            } else {
+                theme::text()
+            };
             let shortcut = self.ui.shortcuts.effective_shortcut("full_screen");
-            let tip = if shortcut.is_empty() { "Viewport Fullscreen".to_owned() } else { format!("Viewport Fullscreen ({shortcut})") };
+            let tip = if shortcut.is_empty() {
+                "Viewport Fullscreen".to_owned()
+            } else {
+                format!("Viewport Fullscreen ({shortcut})")
+            };
             let resp = top_icon(ui, "maximize", color, enabled).on_hover_text(tip);
             self.ui_rects.insert("test.viewport_fullscreen", resp.rect);
             if enabled && resp.clicked() {
@@ -1166,16 +1375,22 @@ impl Editor {
     }
 
     fn extra_controls(&mut self, ui: &mut egui::Ui, compact_collab: bool, compact_extras: bool) {
-        top_icon(ui, "bell", theme::text(), false).on_hover_text("Notifications: not in rustudio yet");
+        top_icon(ui, "bell", theme::text(), false)
+            .on_hover_text("Notifications: not in rustudio yet");
         let tc = match (&self.game.doc.cloud, &self.cloud.status) {
             (Some(o), Some((u, s))) if *u == o.universe_id => s.describe(),
             _ => "Open Collaborate & Live Collaborators".into(),
         };
-        let peer_count = self.live_peer_infos().into_iter().filter(|p| !p.is_self).count();
+        let peer_count = self
+            .live_peer_infos()
+            .into_iter()
+            .filter(|p| !p.is_self)
+            .count();
         let users_resp = top_icon(ui, "users-group", theme::text(), true).on_hover_text(tc);
         if peer_count > 0 {
             let badge_c = egui::pos2(users_resp.rect.max.x - 3.0, users_resp.rect.min.y + 4.0);
-            ui.painter().circle_filled(badge_c, 4.0, egui::Color32::from_rgb(78, 201, 120));
+            ui.painter()
+                .circle_filled(badge_c, 4.0, egui::Color32::from_rgb(78, 201, 120));
         }
         if users_resp.clicked() {
             self.cloud.live_collaborators_open = true;
@@ -1241,11 +1456,24 @@ impl Editor {
             self.ui_rects.insert(tool_key(tool), r);
             self.hud.toolbar_buttons += 1;
         }
-        self.rb(ui, "transform", "Transform", "transform", self.tool == Tool::Transform, act);
+        self.rb(
+            ui,
+            "transform",
+            "Transform",
+            "transform",
+            self.tool == Tool::Transform,
+            act,
+        );
         divider(ui);
         self.movement_mode_button(ui);
         if icons_only(ui) {
-            let snap = ribbon_button(ui, "grid-3x3", "Snapping", self.game.snap_move || self.game.snap_rotate, true);
+            let snap = ribbon_button(
+                ui,
+                "grid-3x3",
+                "Snapping",
+                self.game.snap_move || self.game.snap_rotate,
+                true,
+            );
             egui::Popup::menu(&snap)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show(|ui| self.snap_widget(ui));
@@ -1265,7 +1493,8 @@ impl Editor {
             self.plugins_tab_hidden();
         }
         let scroll_id = egui::Id::new("studio_ribbon_scroll_state");
-        let mut state: RibbonScrollState = ctx.data_mut(|d| d.get_temp(scroll_id).unwrap_or_default());
+        let mut state: RibbonScrollState =
+            ctx.data_mut(|d| d.get_temp(scroll_id).unwrap_or_default());
         if state.last_tab != Some(self.ui.tab) {
             state = RibbonScrollState {
                 last_tab: Some(self.ui.tab),
@@ -1273,8 +1502,13 @@ impl Editor {
             };
         }
 
-        let strip_h = if self.ui.space.icons_only() { ICON_STRIP } else { 50.0 };
-        let strip_rect = Rect::from_min_size(ui.cursor().min, Vec2::new(ui.available_width(), strip_h));
+        let strip_h = if self.ui.space.icons_only() {
+            ICON_STRIP
+        } else {
+            50.0
+        };
+        let strip_rect =
+            Rect::from_min_size(ui.cursor().min, Vec2::new(ui.available_width(), strip_h));
         self.hud.ribbon_rect = Some(strip_rect);
         self.hud.ribbon_layer = Some(ui.layer_id());
 
@@ -1302,7 +1536,8 @@ impl Editor {
             state.drag_accum = Vec2::ZERO;
         }
         if drag_resp.as_ref().is_some_and(|r| r.dragged()) {
-            let (delta, decided) = ui.input(|i| (i.pointer.delta(), i.pointer.is_decidedly_dragging()));
+            let (delta, decided) =
+                ui.input(|i| (i.pointer.delta(), i.pointer.is_decidedly_dragging()));
             if !state.dragging {
                 state.drag_accum += delta;
                 if decided
@@ -1341,7 +1576,11 @@ impl Editor {
             if max_scroll > 1.0 && ui.rect_contains_pointer(strip_rect) {
                 let wheel_delta = ui.input(|i| {
                     let s = i.smooth_scroll_delta;
-                    if s.x.abs() > 0.1 { s.x } else { s.y }
+                    if s.x.abs() > 0.1 {
+                        s.x
+                    } else {
+                        s.y
+                    }
                 });
                 if wheel_delta.abs() > 0.1 {
                     state.scroll_x -= wheel_delta;
@@ -1364,7 +1603,10 @@ impl Editor {
             } else if state.vel_x.abs() > 20.0 {
                 state.scroll_x += state.vel_x * dt;
                 state.vel_x *= (-5.2 * dt).exp();
-                if state.scroll_x <= 0.0 || state.scroll_x >= max_scroll || state.vel_x.abs() <= 20.0 {
+                if state.scroll_x <= 0.0
+                    || state.scroll_x >= max_scroll
+                    || state.vel_x.abs() <= 20.0
+                {
                     state.vel_x = 0.0;
                 } else {
                     ctx.request_repaint();
@@ -1421,7 +1663,14 @@ impl Editor {
                     let am_on = self.action_state("asset_manager").1 == Some(true);
                     self.rb(ui, "folders", "Assets", "asset_manager", am_on, a);
                     divider(ui);
-                    self.rb(ui, "settings", "Settings", "experience_settings", self.cloud.settings_open, a);
+                    self.rb(
+                        ui,
+                        "settings",
+                        "Settings",
+                        "experience_settings",
+                        self.cloud.settings_open,
+                        a,
+                    );
                 }
                 RibbonTab::Model => {
                     self.ribbon_tools(ui, a);
@@ -1430,7 +1679,15 @@ impl Editor {
                     self.rb(ui, "restore", "Reset", "pivot_reset", false, a);
                     divider(ui);
                     self.part_button(ui, a);
-                    let fx = ["ParticleEmitter", "Beam", "Trail", "Fire", "Smoke", "Sparkles", "Highlight"];
+                    let fx = [
+                        "ParticleEmitter",
+                        "Beam",
+                        "Trail",
+                        "Fire",
+                        "Smoke",
+                        "Sparkles",
+                        "Highlight",
+                    ];
                     self.class_menu_button(ui, "sparkles", "Effect", "effect", &fx, a);
                     divider(ui);
                     self.attachment_button(ui, a);
@@ -1438,9 +1695,23 @@ impl Editor {
                     let weld_on = self.action_state("weld").1 == Some(true);
                     let r = self.rb(ui, "link-plus", "Weld", "weld", weld_on, a);
                     self.ui_rects.insert("model.weld", r);
-                    self.rb(ui, "eye", "Details", "constraint_details", self.show_constraint_details, a);
+                    self.rb(
+                        ui,
+                        "eye",
+                        "Details",
+                        "constraint_details",
+                        self.show_constraint_details,
+                        a,
+                    );
                     self.rb(ui, "link", "Welds", "show_welds", self.show_welds, a);
-                    self.rb(ui, "stack-2", "On Top", "draw_constraints_on_top", self.draw_constraints_on_top, a);
+                    self.rb(
+                        ui,
+                        "stack-2",
+                        "On Top",
+                        "draw_constraints_on_top",
+                        self.draw_constraints_on_top,
+                        a,
+                    );
                     divider(ui);
                     self.material_quick_button(ui, a);
                     self.color_quick_button(ui);
@@ -1474,7 +1745,14 @@ impl Editor {
                     self.rb(ui, "checklist", "UGC Validati…", "ugc_validation", false, a);
                     divider(ui);
                     let bee_on = self.action_state("bee_animate").1 == Some(true);
-                    self.rb(ui, "rs-bee-animate", "Clip Editor+", "bee_animate", bee_on, a);
+                    self.rb(
+                        ui,
+                        "rs-bee-animate",
+                        "Clip Editor+",
+                        "bee_animate",
+                        bee_on,
+                        a,
+                    );
                     self.rb(ui, "chart-line", "Graph Editor", "graph_editor", false, a);
                 }
                 RibbonTab::Ui => {
@@ -1483,16 +1761,47 @@ impl Editor {
                     self.rb_class(ui, "typography", "Label", "ui_label", "TextLabel", a);
                     self.rb_class(ui, "forms", "Input", "ui_input", "TextBox", a);
                     let ap = ["UICorner", "UIStroke", "UIGradient", "UIPadding", "UIScale"];
-                    self.class_menu_button(ui, "border-corner-rounded", "Appearance", "ui_appearance", &ap, a);
-                    let la = ["UIListLayout", "UIGridLayout", "UIPageLayout", "UITableLayout", "UIFlexItem"];
+                    self.class_menu_button(
+                        ui,
+                        "border-corner-rounded",
+                        "Appearance",
+                        "ui_appearance",
+                        &ap,
+                        a,
+                    );
+                    let la = [
+                        "UIListLayout",
+                        "UIGridLayout",
+                        "UIPageLayout",
+                        "UITableLayout",
+                        "UIFlexItem",
+                    ];
                     self.class_menu_button(ui, "layout-list", "Layout", "ui_layout", &la, a);
-                    let co = ["UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint"];
-                    self.class_menu_button(ui, "aspect-ratio", "Constraint", "ui_constraint", &co, a);
+                    let co = [
+                        "UIAspectRatioConstraint",
+                        "UISizeConstraint",
+                        "UITextSizeConstraint",
+                    ];
+                    self.class_menu_button(
+                        ui,
+                        "aspect-ratio",
+                        "Constraint",
+                        "ui_constraint",
+                        &co,
+                        a,
+                    );
                     divider(ui);
                     let style_on = self.action_state("style_editor").1 == Some(true);
                     self.rb(ui, "brush", "Style Editor", "style_editor", style_on, a);
                     let slice_on = self.action_state("nine_slice_editor").1 == Some(true);
-                    self.rb(ui, "border-all", "9-Slice", "nine_slice_editor", slice_on, a);
+                    self.rb(
+                        ui,
+                        "border-all",
+                        "9-Slice",
+                        "nine_slice_editor",
+                        slice_on,
+                        a,
+                    );
                     let path_on = self.action_state("path_editor").1 == Some(true);
                     self.rb(ui, "vector-bezier", "Path2D", "path_editor", path_on, a);
                     let tex_on = self.action_state("texture_viewer").1 == Some(true);
@@ -1518,7 +1827,14 @@ impl Editor {
                     self.rb(ui, "eye", "Watch", "watch", false, a);
                     divider(ui);
                     self.rb(ui, "chart-bar", "Analysis", "script_analysis", false, a);
-                    self.rb(ui, "activity", "Script Activity", "script_activity", false, a);
+                    self.rb(
+                        ui,
+                        "activity",
+                        "Script Activity",
+                        "script_activity",
+                        false,
+                        a,
+                    );
                     let bc = self.ui.panels_open.contains("Bytecode");
                     self.rb(ui, "binary", "Bytecode", "panel_bytecode", bc, a);
                 }
@@ -1587,12 +1903,19 @@ impl Editor {
                 );
                 let fade_r = Rect::from_min_max(
                     egui::pos2(solid_r.max.x, strip_rect.min.y),
-                    egui::pos2((solid_r.max.x + fade_w).min(strip_rect.max.x), strip_rect.max.y),
+                    egui::pos2(
+                        (solid_r.max.x + fade_w).min(strip_rect.max.x),
+                        strip_rect.max.y,
+                    ),
                 );
                 p.rect_filled(solid_r, 0.0, panel_bg);
                 paint_left_fade(&p, fade_r, panel_bg);
                 let resp = ui
-                    .interact(solid_r, egui::Id::new("studio_ribbon_scroll_left"), Sense::click())
+                    .interact(
+                        solid_r,
+                        egui::Id::new("studio_ribbon_scroll_left"),
+                        Sense::click(),
+                    )
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 let pill_r = solid_r.shrink2(Vec2::new(2.0, 8.0));
                 if resp.is_pointer_button_down_on() {
@@ -1625,13 +1948,20 @@ impl Editor {
                     strip_rect.max,
                 );
                 let fade_r = Rect::from_min_max(
-                    egui::pos2((solid_r.min.x - fade_w).max(strip_rect.min.x), strip_rect.min.y),
+                    egui::pos2(
+                        (solid_r.min.x - fade_w).max(strip_rect.min.x),
+                        strip_rect.min.y,
+                    ),
                     egui::pos2(solid_r.min.x, strip_rect.max.y),
                 );
                 p.rect_filled(solid_r, 0.0, panel_bg);
                 paint_right_fade(&p, fade_r, panel_bg);
                 let resp = ui
-                    .interact(solid_r, egui::Id::new("studio_ribbon_scroll_right"), Sense::click())
+                    .interact(
+                        solid_r,
+                        egui::Id::new("studio_ribbon_scroll_right"),
+                        Sense::click(),
+                    )
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 let pill_r = solid_r.shrink2(Vec2::new(2.0, 8.0));
                 if resp.is_pointer_button_down_on() {
@@ -1710,17 +2040,38 @@ impl Editor {
             "tool_rotate" if self.builtin_tools.use_roblox(BuiltinTool::Draggers) => {
                 self.builtin_plugin_button("RotateDragger", None, None)
             }
-            "import_3d" => self.builtin_plugin_button("AssetImporter", Some("Mesh Importer"), Some("Import")),
-            "pivot" => self.builtin_plugin_button("PivotEditor", Some("Pivot"), Some("EditPivot")),
-            "pivot_reset" => self.builtin_plugin_button("PivotEditor", Some("Pivot"), Some("ClearPivot")),
-            "attachment" => self.builtin_plugin_button("ConstraintTool", Some("Attachment"), Some("Place")),
-            "weld" => self.builtin_plugin_button("ConstraintTool", Some("WeldConstraint"), Some("Place")),
-            "align" => self.builtin_plugin_button("AlignmentTool", Some("Alignment"), Some("AlignTool")),
-            "avatar_setup" => self.builtin_plugin_button("AvatarCompatibilityPreviewer", Some("AvatarPreviewer"), Some("previewAvatar")),
-            "clip_editor" if self.builtin_tools.use_roblox(BuiltinTool::AnimationEditor) => {
-                self.builtin_plugin_button("AnimationClipEditor", Some("Animations"), Some("Animation Editor"))
+            "import_3d" => {
+                self.builtin_plugin_button("AssetImporter", Some("Mesh Importer"), Some("Import"))
             }
-            "style_editor" => self.builtin_plugin_button("StyleEditor", Some("StyleEditor"), Some("StyleEditorToolbarButton")),
+            "pivot" => self.builtin_plugin_button("PivotEditor", Some("Pivot"), Some("EditPivot")),
+            "pivot_reset" => {
+                self.builtin_plugin_button("PivotEditor", Some("Pivot"), Some("ClearPivot"))
+            }
+            "attachment" => {
+                self.builtin_plugin_button("ConstraintTool", Some("Attachment"), Some("Place"))
+            }
+            "weld" => {
+                self.builtin_plugin_button("ConstraintTool", Some("WeldConstraint"), Some("Place"))
+            }
+            "align" => {
+                self.builtin_plugin_button("AlignmentTool", Some("Alignment"), Some("AlignTool"))
+            }
+            "avatar_setup" => self.builtin_plugin_button(
+                "AvatarCompatibilityPreviewer",
+                Some("AvatarPreviewer"),
+                Some("previewAvatar"),
+            ),
+            "clip_editor" if self.builtin_tools.use_roblox(BuiltinTool::AnimationEditor) => self
+                .builtin_plugin_button(
+                    "AnimationClipEditor",
+                    Some("Animations"),
+                    Some("Animation Editor"),
+                ),
+            "style_editor" => self.builtin_plugin_button(
+                "StyleEditor",
+                Some("StyleEditor"),
+                Some("StyleEditorToolbarButton"),
+            ),
             _ => None,
         }?;
         (!btn.icon.trim().is_empty()).then(|| btn.icon.clone())
@@ -1739,7 +2090,16 @@ impl Editor {
         active: bool,
         enabled: bool,
     ) -> egui::Response {
-        self.rb_icon_impl(ui, fallback_icon, studio_action, plugin_icon, label, active, enabled, false)
+        self.rb_icon_impl(
+            ui,
+            fallback_icon,
+            studio_action,
+            plugin_icon,
+            label,
+            active,
+            enabled,
+            false,
+        )
     }
 
     /// Variant of [`Self::rb_icon`] that shifts the icon slightly left to
@@ -1754,7 +2114,16 @@ impl Editor {
         active: bool,
         enabled: bool,
     ) -> egui::Response {
-        self.rb_icon_impl(ui, fallback_icon, studio_action, plugin_icon, label, active, enabled, true)
+        self.rb_icon_impl(
+            ui,
+            fallback_icon,
+            studio_action,
+            plugin_icon,
+            label,
+            active,
+            enabled,
+            true,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1770,16 +2139,40 @@ impl Editor {
         has_dropdown: bool,
     ) -> egui::Response {
         let font = egui::FontId::proportional(11.5);
-        let tw = ui.fonts_mut(|f| f.layout_no_wrap(label.into(), font.clone(), theme::text()).size().x);
+        let tw = ui.fonts_mut(|f| {
+            f.layout_no_wrap(label.into(), font.clone(), theme::text())
+                .size()
+                .x
+        });
         let min_w = if has_dropdown { 54.0 } else { 48.0 };
         let compact = icons_only(ui);
-        let w = if compact { if has_dropdown { 44.0 } else { 36.0 } } else { (tw + 10.0).max(min_w) };
-        let sense = if enabled { Sense::click() } else { Sense::hover() };
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(w, if compact { ICON_STRIP } else { 50.0 }), sense);
+        let w = if compact {
+            if has_dropdown {
+                44.0
+            } else {
+                36.0
+            }
+        } else {
+            (tw + 10.0).max(min_w)
+        };
+        let sense = if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let (r, resp) =
+            ui.allocate_exact_size(Vec2::new(w, if compact { ICON_STRIP } else { 50.0 }), sense);
         let ctx = ui.ctx().clone();
         let p = ui.painter().clone();
-        let shift_x = if has_dropdown { RIBBON_DROPDOWN_ICON_SHIFT_X } else { 0.0 };
-        let icon_r = Rect::from_center_size(r.center() - Vec2::new(shift_x, if compact { 0.0 } else { 8.0 }), Vec2::splat(if compact { 21.0 } else { 24.0 }));
+        let shift_x = if has_dropdown {
+            RIBBON_DROPDOWN_ICON_SHIFT_X
+        } else {
+            0.0
+        };
+        let icon_r = Rect::from_center_size(
+            r.center() - Vec2::new(shift_x, if compact { 0.0 } else { 8.0 }),
+            Vec2::splat(if compact { 21.0 } else { 24.0 }),
+        );
         if active {
             let active_bg = if theme::is_dark() {
                 theme::active_tab().gamma_multiply(1.5)
@@ -1802,25 +2195,46 @@ impl Editor {
         } else {
             theme::text()
         };
-        let tint = if enabled { Color32::WHITE } else { Color32::WHITE.gamma_multiply(0.45) };
+        let tint = if enabled {
+            Color32::WHITE
+        } else {
+            Color32::WHITE.gamma_multiply(0.45)
+        };
         let painted = studio_action
             .is_some_and(|act| crate::addons::paint_studio_ribbon_icon(&p, icon_r, act, tint))
             || plugin_icon.is_some_and(|uri| self.paint_builtin_icon(&ctx, &p, icon_r, uri, tint));
         if !painted {
             let icon_color = ribbon_icon_color(fallback_icon);
-            let icon_color = if enabled { icon_color } else { icon_color.gamma_multiply(0.55) };
+            let icon_color = if enabled {
+                icon_color
+            } else {
+                icon_color.gamma_multiply(0.55)
+            };
             let icon_r = if fallback_icon == "rs-bee-animate" {
-                Rect::from_center_size(icon_r.center(), Vec2::new(icon_r.height() * 1.5, icon_r.height()))
+                Rect::from_center_size(
+                    icon_r.center(),
+                    Vec2::new(icon_r.height() * 1.5, icon_r.height()),
+                )
             } else {
                 icon_r
             };
             rustudio_engine::ti::paint(&p, icon_r, fallback_icon, icon_color);
         }
         if compact {
-            if resp.long_touched() { egui::Tooltip::for_widget(&resp).show(|ui| { ui.label(label); }); }
+            if resp.long_touched() {
+                egui::Tooltip::for_widget(&resp).show(|ui| {
+                    ui.label(label);
+                });
+            }
             return resp.on_hover_text(label);
         }
-        p.text(egui::pos2(r.center().x, r.max.y - 7.0), egui::Align2::CENTER_CENTER, label, font, col);
+        p.text(
+            egui::pos2(r.center().x, r.max.y - 7.0),
+            egui::Align2::CENTER_CENTER,
+            label,
+            font,
+            col,
+        );
         resp
     }
 
@@ -1857,7 +2271,8 @@ impl Editor {
                 if playing {
                     "Separate: unavailable while playing".to_string()
                 } else {
-                    "Separate: select a Union, Intersection, or NegativePart to separate".to_string()
+                    "Separate: select a Union, Intersection, or NegativePart to separate"
+                        .to_string()
                 }
             }
             "anchor" => "Anchor: select parts first".to_string(),
@@ -1899,7 +2314,9 @@ impl Editor {
             "material" => {
                 if self.builtin_tools.use_roblox(BuiltinTool::MaterialPicker) {
                     format!("{label}: Roblox's built-in plugin is unavailable")
-                } else if !self.native_tool_loaded(crate::plugin_host::builtin_suite::MATERIAL_PICKER_ID) {
+                } else if !self
+                    .native_tool_loaded(crate::plugin_host::builtin_suite::MATERIAL_PICKER_ID)
+                {
                     format!("{label}: disabled in Manage Plugins")
                 } else {
                     "Material: select parts first".to_string()
@@ -1936,7 +2353,9 @@ impl Editor {
                     format!("{label}: disabled in Manage Plugins")
                 }
             }
-            "asset_manager" | "command_bar" | "bee_animate" => format!("{label}: disabled in Manage Plugins"),
+            "asset_manager" | "command_bar" | "bee_animate" => {
+                format!("{label}: disabled in Manage Plugins")
+            }
             "clip_editor" => {
                 if self.builtin_tools.use_roblox(BuiltinTool::AnimationEditor) {
                     format!("{label}: Roblox's built-in plugin is unavailable")
@@ -1957,10 +2376,24 @@ impl Editor {
                     format!("{label}: enable Roblox built-in plugins in Settings")
                 }
             }
-            "pivot" | "pivot_reset" | "align" | "style_editor" | "nine_slice_editor" | "path_editor"
-            | "texture_viewer" | "find_in_place" | "tag_editor" | "audio_discovery" | "material_manager"
-            | "collision_groups" | "wind_direction" | "localization_tools" | "object_browser"
-            | "player_emulator" | "event_emulator" | "force_visualization" => {
+            "pivot"
+            | "pivot_reset"
+            | "align"
+            | "style_editor"
+            | "nine_slice_editor"
+            | "path_editor"
+            | "texture_viewer"
+            | "find_in_place"
+            | "tag_editor"
+            | "audio_discovery"
+            | "material_manager"
+            | "collision_groups"
+            | "wind_direction"
+            | "localization_tools"
+            | "object_browser"
+            | "player_emulator"
+            | "event_emulator"
+            | "force_visualization" => {
                 if let Some(b) = self.bundled_capability_button(action) {
                     if self.viewport_hidden() && !b.clickable_when_viewport_hidden {
                         format!("{label}: switch to the 3D Viewport to use")
@@ -1977,10 +2410,21 @@ impl Editor {
                     format!("{label}: plugin is not loaded (check Manage Plugins)")
                 }
             }
-            "import_model" | "import_3d" | "gui" | "script" | "transform" | "part"
-            | "panel_explorer" | "panel_properties" | "panel_output" | "panel_bytecode"
-            | "experience_settings" | "avatar_settings" | "constraint_details"
-            | "show_welds" | "draw_constraints_on_top" => {
+            "import_model"
+            | "import_3d"
+            | "gui"
+            | "script"
+            | "transform"
+            | "part"
+            | "panel_explorer"
+            | "panel_properties"
+            | "panel_output"
+            | "panel_bytecode"
+            | "experience_settings"
+            | "avatar_settings"
+            | "constraint_details"
+            | "show_welds"
+            | "draw_constraints_on_top" => {
                 if playing {
                     format!("{label}: unavailable while playing")
                 } else {
@@ -1992,10 +2436,26 @@ impl Editor {
     }
 
     /// A ribbon button for an action; disabled ones say so. Returns its rect.
-    pub(crate) fn rb(&mut self, ui: &mut egui::Ui, icon: &str, label: &str, action: &str, active: bool, act: &mut Option<String>) -> Rect {
+    pub(crate) fn rb(
+        &mut self,
+        ui: &mut egui::Ui,
+        icon: &str,
+        label: &str,
+        action: &str,
+        active: bool,
+        act: &mut Option<String>,
+    ) -> Rect {
         let (enabled, _) = self.action_state(action);
         let plugin_icon = self.action_plugin_icon(action);
-        let resp = self.rb_icon(ui, icon, Some(action), plugin_icon.as_deref(), label, active, enabled);
+        let resp = self.rb_icon(
+            ui,
+            icon,
+            Some(action),
+            plugin_icon.as_deref(),
+            label,
+            active,
+            enabled,
+        );
         let rect = resp.rect;
         if enabled {
             if resp.clicked() {
@@ -2037,11 +2497,27 @@ impl Editor {
         }
         let active = self.action_state("import_3d").1 == Some(true);
         let icon_uri = self.action_plugin_icon("import_3d");
-        let resp = self.rb_icon_dropdown(ui, "file-import", Some("import_3d"), icon_uri.as_deref(), "Import", active, true);
+        let resp = self.rb_icon_dropdown(
+            ui,
+            "file-import",
+            Some("import_3d"),
+            icon_uri.as_deref(),
+            "Import",
+            active,
+            true,
+        );
         self.ui_rects.insert("home.import", resp.rect);
         let arrow = ribbon_dropdown_arrow_rect(resp.rect);
-        let ar = ui.interact(arrow.expand2(Vec2::new(3.0, 5.0)), egui::Id::new("import_arrow"), Sense::click());
-        let arrow_col = if ar.hovered() { theme::text() } else { theme::text_dim() };
+        let ar = ui.interact(
+            arrow.expand2(Vec2::new(3.0, 5.0)),
+            egui::Id::new("import_arrow"),
+            Sense::click(),
+        );
+        let arrow_col = if ar.hovered() {
+            theme::text()
+        } else {
+            theme::text_dim()
+        };
         rustudio_engine::ti::paint(ui.painter(), arrow, "chevron-down", arrow_col);
         if resp.clicked() && !ar.hovered() {
             *act = Some("import_3d".into());
@@ -2062,7 +2538,9 @@ impl Editor {
     /// OFF; Studio's ConstraintTool Attachment / Bone placer when ON.
     fn attachment_button(&mut self, ui: &mut egui::Ui, act: &mut Option<String>) {
         if !self.builtin_tools.plugins_enabled
-            || self.builtin_plugin_button("ConstraintTool", Some("Attachment"), Some("Place")).is_none()
+            || self
+                .builtin_plugin_button("ConstraintTool", Some("Attachment"), Some("Place"))
+                .is_none()
         {
             self.rb(ui, "circle-dot", "Attachment", "attachment", false, act);
             return;
@@ -2076,11 +2554,27 @@ impl Editor {
         } else {
             self.action_plugin_icon("attachment")
         };
-        let resp = self.rb_icon_dropdown(ui, "circle-dot", Some("attachment"), icon_uri.as_deref(), "Attachment", active, enabled);
+        let resp = self.rb_icon_dropdown(
+            ui,
+            "circle-dot",
+            Some("attachment"),
+            icon_uri.as_deref(),
+            "Attachment",
+            active,
+            enabled,
+        );
         self.ui_rects.insert("model.attachment", resp.rect);
         let arrow = ribbon_dropdown_arrow_rect(resp.rect);
-        let ar = ui.interact(arrow.expand2(Vec2::new(3.0, 5.0)), egui::Id::new("attachment_arrow"), Sense::click());
-        let arrow_col = if ar.hovered() { theme::text() } else { theme::text_dim() };
+        let ar = ui.interact(
+            arrow.expand2(Vec2::new(3.0, 5.0)),
+            egui::Id::new("attachment_arrow"),
+            Sense::click(),
+        );
+        let arrow_col = if ar.hovered() {
+            theme::text()
+        } else {
+            theme::text_dim()
+        };
         rustudio_engine::ti::paint(ui.painter(), arrow, "chevron-down", arrow_col);
         if enabled && resp.clicked() && !ar.hovered() {
             *act = Some("attachment".into());
@@ -2100,7 +2594,12 @@ impl Editor {
                     let (ir, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
                     let p = ui.painter().clone();
                     if !self.paint_builtin_icon(&ctx, &p, ir, &icon, Color32::WHITE) {
-                        rustudio_engine::ti::paint(&p, ir, "circle-dot", ribbon_icon_color("circle-dot"));
+                        rustudio_engine::ti::paint(
+                            &p,
+                            ir,
+                            "circle-dot",
+                            ribbon_icon_color("circle-dot"),
+                        );
                     }
                     if ui.selectable_label(item_on, label).clicked() {
                         *act = Some(format!("constraint:{tb}"));
@@ -2117,7 +2616,15 @@ impl Editor {
     fn constraint_button(&mut self, ui: &mut egui::Ui, act: &mut Option<String>) {
         let (enabled, active) = self.action_state("constraint");
         if !self.has_roblox_constraint_tool() {
-            let resp = self.rb_icon_dropdown(ui, "link", Some("constraint"), None, "Constraint", active == Some(true), enabled);
+            let resp = self.rb_icon_dropdown(
+                ui,
+                "link",
+                Some("constraint"),
+                None,
+                "Constraint",
+                active == Some(true),
+                enabled,
+            );
             self.ui_rects.insert("model.constraint", resp.rect);
             let arrow = ribbon_dropdown_arrow_rect(resp.rect);
             rustudio_engine::ti::paint(ui.painter(), arrow, "chevron-down", theme::text_dim());
@@ -2135,8 +2642,16 @@ impl Editor {
                         .show(ui, |ui| {
                             let rows = CONSTRAINT_MENU_LEFT.len().max(CONSTRAINT_MENU_RIGHT.len());
                             for row in 0..rows {
-                                constraint_menu_entry(ui, CONSTRAINT_MENU_LEFT.get(row).copied(), act);
-                                constraint_menu_entry(ui, CONSTRAINT_MENU_RIGHT.get(row).copied(), act);
+                                constraint_menu_entry(
+                                    ui,
+                                    CONSTRAINT_MENU_LEFT.get(row).copied(),
+                                    act,
+                                );
+                                constraint_menu_entry(
+                                    ui,
+                                    CONSTRAINT_MENU_RIGHT.get(row).copied(),
+                                    act,
+                                );
                                 ui.end_row();
                             }
                         });
@@ -2159,7 +2674,15 @@ impl Editor {
                 self.builtin_plugin_button("ConstraintTool", Some("HingeConstraint"), Some("Place"))
                     .map(|b| b.icon.clone())
             });
-        let resp = self.rb_icon_dropdown(ui, "link", Some("constraint"), active_icon.as_deref(), "Constraint", active == Some(true), true);
+        let resp = self.rb_icon_dropdown(
+            ui,
+            "link",
+            Some("constraint"),
+            active_icon.as_deref(),
+            "Constraint",
+            active == Some(true),
+            true,
+        );
         self.ui_rects.insert("model.constraint", resp.rect);
         let arrow = ribbon_dropdown_arrow_rect(resp.rect);
         rustudio_engine::ti::paint(ui.painter(), arrow, "chevron-down", theme::text_dim());
@@ -2174,7 +2697,10 @@ impl Editor {
                         ui.separator();
                         continue;
                     };
-                    let Some(btn) = self.builtin_plugin_button("ConstraintTool", Some(tb), Some("Place")).cloned() else {
+                    let Some(btn) = self
+                        .builtin_plugin_button("ConstraintTool", Some(tb), Some("Place"))
+                        .cloned()
+                    else {
                         continue;
                     };
                     ui.horizontal(|ui| {
@@ -2192,7 +2718,15 @@ impl Editor {
             });
     }
 
-    fn rb_class(&mut self, ui: &mut egui::Ui, icon: &str, label: &str, action: &str, class: &str, act: &mut Option<String>) {
+    fn rb_class(
+        &mut self,
+        ui: &mut egui::Ui,
+        icon: &str,
+        label: &str,
+        action: &str,
+        class: &str,
+        act: &mut Option<String>,
+    ) {
         let (enabled, _) = self.action_state(action);
         let resp = ribbon_button_for(ui, icon, Some(action), label, false, enabled);
         if enabled {
@@ -2205,7 +2739,15 @@ impl Editor {
     }
 
     /// A ribbon button whose drop-down inserts one of `classes` into the selection.
-    fn class_menu_button(&mut self, ui: &mut egui::Ui, icon: &str, label: &str, action: &str, classes: &[&str], act: &mut Option<String>) {
+    fn class_menu_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        icon: &str,
+        label: &str,
+        action: &str,
+        classes: &[&str],
+        act: &mut Option<String>,
+    ) {
         let (enabled, _) = self.action_state(action);
         let resp = ribbon_button_for(ui, icon, Some(action), label, false, enabled);
         if !enabled {
@@ -2258,7 +2800,11 @@ impl Editor {
             egui::Id::new(("group_arrow", self.ui.tab)),
             Sense::click(),
         );
-        let arrow_col = if ar.hovered() { theme::text() } else { theme::text_dim() };
+        let arrow_col = if ar.hovered() {
+            theme::text()
+        } else {
+            theme::text_dim()
+        };
         rustudio_engine::ti::paint(ui.painter(), arrow, "chevron-down", arrow_col);
         if enabled && resp.clicked() && !ar.hovered() {
             *act = Some(primary_action.into());
@@ -2293,10 +2839,17 @@ impl Editor {
                     ui.painter(),
                     ir,
                     "box-multiple",
-                    if group_enabled { theme::text() } else { theme::text_dim() },
+                    if group_enabled {
+                        theme::text()
+                    } else {
+                        theme::text_dim()
+                    },
                 );
                 if ui
-                    .add_enabled(group_enabled, egui::Button::selectable(false, "Group as Model"))
+                    .add_enabled(
+                        group_enabled,
+                        egui::Button::selectable(false, "Group as Model"),
+                    )
                     .clicked()
                 {
                     *act = Some("group".into());
@@ -2309,10 +2862,17 @@ impl Editor {
                     ui.painter(),
                     ir,
                     "folder-plus",
-                    if group_folder_enabled { theme::text() } else { theme::text_dim() },
+                    if group_folder_enabled {
+                        theme::text()
+                    } else {
+                        theme::text_dim()
+                    },
                 );
                 if ui
-                    .add_enabled(group_folder_enabled, egui::Button::selectable(false, "Group as Folder"))
+                    .add_enabled(
+                        group_folder_enabled,
+                        egui::Button::selectable(false, "Group as Folder"),
+                    )
                     .clicked()
                 {
                     *act = Some("group_folder".into());
@@ -2326,7 +2886,11 @@ impl Editor {
                     ui.painter(),
                     ir,
                     "folder-minus",
-                    if ungroup_enabled { theme::text() } else { theme::text_dim() },
+                    if ungroup_enabled {
+                        theme::text()
+                    } else {
+                        theme::text_dim()
+                    },
                 );
                 if ui
                     .add_enabled(ungroup_enabled, egui::Button::selectable(false, "Ungroup"))
@@ -2346,17 +2910,33 @@ impl Editor {
     fn lock_button(&mut self, ui: &mut egui::Ui, act: &mut Option<String>) {
         let (enabled, active) = self.action_state("lock_tool");
         let active = active == Some(true);
-        let resp = self.rb_icon_dropdown(ui, "lock", Some("lock_tool"), None, "Lock", active, enabled);
-        let rect_key = if self.ui.tab == RibbonTab::Home { "home.lock" } else { "model.lock" };
+        let resp =
+            self.rb_icon_dropdown(ui, "lock", Some("lock_tool"), None, "Lock", active, enabled);
+        let rect_key = if self.ui.tab == RibbonTab::Home {
+            "home.lock"
+        } else {
+            "model.lock"
+        };
         self.ui_rects.insert(rect_key, resp.rect);
         let arrow = ribbon_dropdown_arrow_rect(resp.rect);
-        let ar = ui.interact(arrow.expand2(Vec2::new(3.0, 5.0)), egui::Id::new(("lock_arrow", self.ui.tab)), Sense::click());
-        let arrow_col = if ar.hovered() { theme::text() } else { theme::text_dim() };
+        let ar = ui.interact(
+            arrow.expand2(Vec2::new(3.0, 5.0)),
+            egui::Id::new(("lock_arrow", self.ui.tab)),
+            Sense::click(),
+        );
+        let arrow_col = if ar.hovered() {
+            theme::text()
+        } else {
+            theme::text_dim()
+        };
         rustudio_engine::ti::paint(ui.painter(), arrow, "chevron-down", arrow_col);
         if enabled && resp.clicked() && !ar.hovered() {
             *act = Some("lock_tool".into());
         }
-        let sc = self.ui.shortcuts.menu_display_shortcut("lock_tool", "Alt+L");
+        let sc = self
+            .ui
+            .shortcuts
+            .menu_display_shortcut("lock_tool", "Alt+L");
         let tip = if !enabled {
             "Lock Tool: unavailable while playing".to_string()
         } else if sc.is_empty() {
@@ -2375,8 +2955,20 @@ impl Editor {
             ui.set_min_width(156.0);
             ui.horizontal(|ui| {
                 let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                rustudio_engine::ti::paint(ui.painter(), ir, "lock", if enabled { theme::text() } else { theme::text_dim() });
-                if ui.add_enabled(enabled, egui::Button::selectable(active, "Lock Tool")).clicked() {
+                rustudio_engine::ti::paint(
+                    ui.painter(),
+                    ir,
+                    "lock",
+                    if enabled {
+                        theme::text()
+                    } else {
+                        theme::text_dim()
+                    },
+                );
+                if ui
+                    .add_enabled(enabled, egui::Button::selectable(active, "Lock Tool"))
+                    .clicked()
+                {
                     *act = Some("lock_tool".into());
                     ui.close();
                 }
@@ -2386,11 +2978,22 @@ impl Editor {
                 rustudio_engine::ti::paint(
                     ui.painter(),
                     ir,
-                    if sel_lock_checked == Some(true) { "lock-open" } else { "lock" },
-                    if sel_lock_enabled { theme::text() } else { theme::text_dim() },
+                    if sel_lock_checked == Some(true) {
+                        "lock-open"
+                    } else {
+                        "lock"
+                    },
+                    if sel_lock_enabled {
+                        theme::text()
+                    } else {
+                        theme::text_dim()
+                    },
                 );
                 if ui
-                    .add_enabled(sel_lock_enabled, egui::Button::selectable(sel_lock_checked == Some(true), sel_lock_label))
+                    .add_enabled(
+                        sel_lock_enabled,
+                        egui::Button::selectable(sel_lock_checked == Some(true), sel_lock_label),
+                    )
                     .clicked()
                 {
                     *act = Some("lock".into());
@@ -2416,8 +3019,16 @@ impl Editor {
         self.ui_rects.insert("insert.part", resp.rect);
         self.hud.toolbar_buttons += 1;
         let arrow = ribbon_dropdown_arrow_rect(resp.rect);
-        let ar = ui.interact(arrow.expand2(Vec2::new(3.0, 5.0)), egui::Id::new("part_arrow"), Sense::click());
-        let arrow_col = if ar.hovered() { theme::text() } else { theme::text_dim() };
+        let ar = ui.interact(
+            arrow.expand2(Vec2::new(3.0, 5.0)),
+            egui::Id::new("part_arrow"),
+            Sense::click(),
+        );
+        let arrow_col = if ar.hovered() {
+            theme::text()
+        } else {
+            theme::text_dim()
+        };
         rustudio_engine::ti::paint(ui.painter(), arrow, "chevron-down", arrow_col);
         if enabled && resp.clicked() && !ar.hovered() {
             *act = Some("part".into());
@@ -2444,13 +3055,33 @@ impl Editor {
     /// Join Surfaces (plugin:GetJoinMode()), then Snap: Use Bounding Boxes
     /// (DraggerService.UseBoundingBoxes) and Snap to Parts (PartSnapEnabled).
     fn movement_mode_button(&mut self, ui: &mut egui::Ui) {
-        let mode = if self.physical_drag { "Physical" } else { "Geometric" };
-        let studio_act = if self.physical_drag { "physical" } else { "geometric" };
-        let resp = ribbon_button_dropdown_for(ui, if self.physical_drag { "atom-2" } else { "geometry" }, Some(studio_act), mode, false, true);
+        let mode = if self.physical_drag {
+            "Physical"
+        } else {
+            "Geometric"
+        };
+        let studio_act = if self.physical_drag {
+            "physical"
+        } else {
+            "geometric"
+        };
+        let resp = ribbon_button_dropdown_for(
+            ui,
+            if self.physical_drag {
+                "atom-2"
+            } else {
+                "geometry"
+            },
+            Some(studio_act),
+            mode,
+            false,
+            true,
+        );
         self.ui_rects.insert("model.geometric", resp.rect);
         let arrow = ribbon_dropdown_arrow_rect(resp.rect);
         rustudio_engine::ti::paint(ui.painter(), arrow, "chevron-down", theme::text_dim());
-        let resp = resp.on_hover_text("Dragger settings: movement mode, collisions, joins and snapping");
+        let resp =
+            resp.on_hover_text("Dragger settings: movement mode, collisions, joins and snapping");
         egui::Popup::menu(&resp)
             .id(egui::Id::new(DRAGGER_MENU_ID))
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -2468,46 +3099,98 @@ impl Editor {
         // Segmented Geometric | Physical toggle.
         let (r, _) = ui.allocate_exact_size(Vec2::new(186.0, 26.0), Sense::hover());
         ui.painter().rect_filled(r, 4.0, theme::panel_dark());
-        ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, theme::divider()), egui::StrokeKind::Inside);
-        for (i, (label, physical)) in [("Geometric", false), ("Physical", true)].into_iter().enumerate() {
-            let half = Rect::from_min_size(r.min + Vec2::new(i as f32 * r.width() / 2.0, 0.0), Vec2::new(r.width() / 2.0, r.height()));
+        ui.painter().rect_stroke(
+            r,
+            4.0,
+            egui::Stroke::new(1.0, theme::divider()),
+            egui::StrokeKind::Inside,
+        );
+        for (i, (label, physical)) in [("Geometric", false), ("Physical", true)]
+            .into_iter()
+            .enumerate()
+        {
+            let half = Rect::from_min_size(
+                r.min + Vec2::new(i as f32 * r.width() / 2.0, 0.0),
+                Vec2::new(r.width() / 2.0, r.height()),
+            );
             let resp = ui.interact(half, egui::Id::new(("dragger_mode", i)), Sense::click());
-            self.ui_rects.insert(if physical { "dragger.physical" } else { "dragger.geometric" }, half);
+            self.ui_rects.insert(
+                if physical {
+                    "dragger.physical"
+                } else {
+                    "dragger.geometric"
+                },
+                half,
+            );
             let on = self.physical_drag == physical;
             if on {
-                ui.painter().rect_filled(half.shrink(2.0), 3.0, if theme::is_dark() { theme::active_tab() } else { theme::select_bg() });
+                ui.painter().rect_filled(
+                    half.shrink(2.0),
+                    3.0,
+                    if theme::is_dark() {
+                        theme::active_tab()
+                    } else {
+                        theme::select_bg()
+                    },
+                );
             } else if resp.hovered() {
-                ui.painter().rect_filled(half.shrink(2.0), 3.0, theme::hover_bg());
+                ui.painter()
+                    .rect_filled(half.shrink(2.0), 3.0, theme::hover_bg());
             }
-            let fg = if on && theme::is_dark() { theme::selection_text() } else { theme::text() };
-            ui.painter().text(half.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(13.0), fg);
+            let fg = if on && theme::is_dark() {
+                theme::selection_text()
+            } else {
+                theme::text()
+            };
+            ui.painter().text(
+                half.center(),
+                egui::Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(13.0),
+                fg,
+            );
             if resp.clicked() {
                 self.physical_drag = physical;
             }
         }
         ui.add_space(2.0);
-        let r = ui.checkbox(&mut self.collisions, "Collisions")
-            .on_hover_text("Physical drags and handle moves / scales stop where parts would overlap");
+        let r = ui
+            .checkbox(&mut self.collisions, "Collisions")
+            .on_hover_text(
+                "Physical drags and handle moves / scales stop where parts would overlap",
+            );
         self.ui_rects.insert("dragger.collisions", r.rect);
-        let r = ui.checkbox(&mut self.join_surfaces, "Join Surfaces")
+        let r = ui
+            .checkbox(&mut self.join_surfaces, "Join Surfaces")
             .on_hover_text("Dropped parts are welded to the parts they touch");
         self.ui_rects.insert("dragger.join", r.rect);
         ui.add_space(2.0);
         head(ui, "Snap");
-        let r = ui.checkbox(&mut self.use_bounding_boxes, "Use Bounding Boxes")
-            .on_hover_text("Drop onto the bounding box of the part under the mouse instead of its shape");
+        let r = ui
+            .checkbox(&mut self.use_bounding_boxes, "Use Bounding Boxes")
+            .on_hover_text(
+                "Drop onto the bounding box of the part under the mouse instead of its shape",
+            );
         self.ui_rects.insert("dragger.bbox", r.rect);
-        let r = ui.checkbox(&mut self.part_snap, "Snap to Parts")
-            .on_hover_text("Snap the dragged selection's edges and centre to the target's (Shift+C)");
+        let r = ui
+            .checkbox(&mut self.part_snap, "Snap to Parts")
+            .on_hover_text(
+                "Snap the dragged selection's edges and centre to the target's (Shift+C)",
+            );
         self.ui_rects.insert("dragger.part_snap", r.rect);
         ui.add_space(2.0);
         head(ui, "Gizmo");
         ui.checkbox(&mut self.game.local_space, "Local Space (Ctrl+L)")
-            .on_hover_text("Align Move, Scale, and Rotate gizmo handles to the selection's local axes");
-        let mut bbox_handles = crate::studio_settings::flag("Studio", "Use Bounding Box Move Handles", false);
+            .on_hover_text(
+                "Align Move, Scale, and Rotate gizmo handles to the selection's local axes",
+            );
+        let mut bbox_handles =
+            crate::studio_settings::flag("Studio", "Use Bounding Box Move Handles", false);
         if ui
             .checkbox(&mut bbox_handles, "Bounding Box Move Handles")
-            .on_hover_text("Place Move arrows outside the selection's bounding box instead of at its center")
+            .on_hover_text(
+                "Place Move arrows outside the selection's bounding box instead of at its center",
+            )
             .changed()
         {
             crate::studio_settings::set(
@@ -2519,7 +3202,9 @@ impl Editor {
         let mut show_meas = crate::studio_settings::flag("Studio", "DraggerShowMeasurement", true);
         if ui
             .checkbox(&mut show_meas, "Numeric Measurements")
-            .on_hover_text("Show live distance, angle, and GUI size/position readouts while dragging gizmos")
+            .on_hover_text(
+                "Show live distance, angle, and GUI size/position readouts while dragging gizmos",
+            )
             .changed()
         {
             crate::studio_settings::set(
@@ -2539,7 +3224,8 @@ impl Editor {
             ui.add_space(6.0);
             ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.game.snap_move, "").on_hover_text("Snap moves to the grid");
+                ui.checkbox(&mut self.game.snap_move, "")
+                    .on_hover_text("Snap moves to the grid");
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                 rustudio_engine::ti::paint(ui.painter(), r, "arrows-move", theme::text_dim());
                 let dv = egui::DragValue::new(&mut self.game.move_inc)
@@ -2552,13 +3238,15 @@ impl Editor {
                     // Quantize drag-scrubbed increments so pointer-delta f32 noise
                     // (e.g. 0.30000001, 1.14732) doesn't poison every subsequent snap.
                     if resp.dragged() {
-                        self.game.move_inc = ((self.game.move_inc as f64 * 100.0).round() / 100.0).clamp(0.01, 512.0) as f32;
+                        self.game.move_inc = ((self.game.move_inc as f64 * 100.0).round() / 100.0)
+                            .clamp(0.01, 512.0) as f32;
                     }
                     self.game.snap_move = true;
                 }
             });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.game.snap_rotate, "").on_hover_text("Snap rotation");
+                ui.checkbox(&mut self.game.snap_rotate, "")
+                    .on_hover_text("Snap rotation");
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                 rustudio_engine::ti::paint(ui.painter(), r, "rotate", theme::text_dim());
                 let dv = egui::DragValue::new(&mut self.game.rotate_inc)
@@ -2569,7 +3257,9 @@ impl Editor {
                 let resp = ui.add(dv);
                 if resp.changed() && self.game.rotate_inc > 0.0 {
                     if resp.dragged() {
-                        self.game.rotate_inc = ((self.game.rotate_inc as f64 * 10.0).round() / 10.0).clamp(0.1, 180.0) as f32;
+                        self.game.rotate_inc = ((self.game.rotate_inc as f64 * 10.0).round() / 10.0)
+                            .clamp(0.1, 180.0)
+                            as f32;
                     }
                     self.game.snap_rotate = true;
                 }
@@ -2589,7 +3279,13 @@ mod tests {
         let quoted: Vec<&str> = src.split('"').collect();
         let mut missing = Vec::new();
         for w in quoted.windows(2) {
-            let calls = ["rb(ui, ", "top_icon(ui, ", "class_menu_button(ui, ", "rb_class(ui, ", "ribbon_button(ui, "];
+            let calls = [
+                "rb(ui, ",
+                "top_icon(ui, ",
+                "class_menu_button(ui, ",
+                "rb_class(ui, ",
+                "ribbon_button(ui, ",
+            ];
             if calls.iter().any(|p| w[0].ends_with(p)) && !rustudio_engine::ti::has(w[1]) {
                 missing.push(w[1]);
             }
@@ -2645,7 +3341,12 @@ mod tests {
             "test.device_simulator",
             "test.fly_pad",
         ];
-        let right_keys = ["assistant.button", "filesync.button", "mcp.button", "account"];
+        let right_keys = [
+            "assistant.button",
+            "filesync.button",
+            "mcp.button",
+            "account",
+        ];
 
         for width in [1440.0_f32, 1220.0, 1140.0, 980.0, 761.0, 560.0] {
             ed.ui_rects.clear();
@@ -2671,7 +3372,12 @@ mod tests {
 
             let tab_rects: Vec<_> = RibbonTab::ALL
                 .into_iter()
-                .map(|t| (t, *ed.ui_rects.get(tab_rect_key(t)).expect("tab rect recorded")))
+                .map(|t| {
+                    (
+                        t,
+                        *ed.ui_rects.get(tab_rect_key(t)).expect("tab rect recorded"),
+                    )
+                })
                 .collect();
             let left_rects: Vec<_> = left_keys
                 .iter()
@@ -2746,9 +3452,15 @@ mod tests {
             }
 
             if width >= 1400.0 {
-                assert!(overflow_r.is_none(), "wide window ({width}) should show + not overflow menu");
+                assert!(
+                    overflow_r.is_none(),
+                    "wide window ({width}) should show + not overflow menu"
+                );
             } else if width <= 960.0 {
-                assert!(overflow_r.is_some(), "narrow window ({width}) should turn + into overflow menu");
+                assert!(
+                    overflow_r.is_some(),
+                    "narrow window ({width}) should turn + into overflow menu"
+                );
             }
             if overflow_r.is_some() {
                 let asst_w = ed.ui_rects["assistant.button"].width();
@@ -2764,8 +3476,8 @@ mod tests {
 
     #[test]
     fn studio_ribbon_drag_scroll_and_overflow_chevrons() {
-        use crate::app::Tool;
         use super::RibbonScrollState;
+        use crate::app::Tool;
 
         let ctx = egui::Context::default();
         rustudio_engine::theme::apply(&ctx);
@@ -2845,9 +3557,21 @@ mod tests {
                 modifiers: egui::Modifiers::NONE,
             }],
         );
-        assert_eq!(ed.tool, Tool::Scale, "tapping a ribbon button should activate it");
-        let after_tap = ctx.data_mut(|d| d.get_temp::<RibbonScrollState>(scroll_id).unwrap_or_default()).scroll_x;
-        assert!(after_tap < 0.5, "tapping a ribbon button must not move scroll ({after_tap})");
+        assert_eq!(
+            ed.tool,
+            Tool::Scale,
+            "tapping a ribbon button should activate it"
+        );
+        let after_tap = ctx
+            .data_mut(|d| {
+                d.get_temp::<RibbonScrollState>(scroll_id)
+                    .unwrap_or_default()
+            })
+            .scroll_x;
+        assert!(
+            after_tap < 0.5,
+            "tapping a ribbon button must not move scroll ({after_tap})"
+        );
 
         // 4. Horizontal drag starting over the Move button scrolls the ribbon WITHOUT activating Move.
         let start = ed.ui_rects["tool.move"].center();
@@ -2885,8 +3609,15 @@ mod tests {
             "horizontal drag should scroll ribbon right, got scroll_x={}",
             state.scroll_x
         );
-        assert_eq!(ed.tool, Tool::Scale, "dragging over Move button must not click it");
-        assert!(ed.ui_rects.get("ribbon.scroll_left").is_some(), "scrolled ribbon should show left chevron");
+        assert_eq!(
+            ed.tool,
+            Tool::Scale,
+            "dragging over Move button must not click it"
+        );
+        assert!(
+            ed.ui_rects.get("ribbon.scroll_left").is_some(),
+            "scrolled ribbon should show left chevron"
+        );
 
         // 5. After fling settles, tapping a button that scrolled into the visible area works without scrolling.
         for _ in 0..45 {
@@ -2898,7 +3629,12 @@ mod tests {
             "Part button should be clearly visible after scrolling ({part_rect:?})"
         );
         let tap = part_rect.center();
-        let before_part_tap = ctx.data_mut(|d| d.get_temp::<RibbonScrollState>(scroll_id).unwrap_or_default()).scroll_x;
+        let before_part_tap = ctx
+            .data_mut(|d| {
+                d.get_temp::<RibbonScrollState>(scroll_id)
+                    .unwrap_or_default()
+            })
+            .scroll_x;
         let rev_before = ed.game.doc.revision;
         run_frame(
             ed,
@@ -2923,8 +3659,16 @@ mod tests {
                 modifiers: egui::Modifiers::NONE,
             }],
         );
-        assert!(ed.game.doc.revision > rev_before, "tapping Part after scrolling should insert a part");
-        let after_part_tap = ctx.data_mut(|d| d.get_temp::<RibbonScrollState>(scroll_id).unwrap_or_default()).scroll_x;
+        assert!(
+            ed.game.doc.revision > rev_before,
+            "tapping Part after scrolling should insert a part"
+        );
+        let after_part_tap = ctx
+            .data_mut(|d| {
+                d.get_temp::<RibbonScrollState>(scroll_id)
+                    .unwrap_or_default()
+            })
+            .scroll_x;
         assert!(
             (after_part_tap - before_part_tap).abs() < 0.5,
             "tapping a visible button after scrolling must not shift scroll ({before_part_tap} -> {after_part_tap})"
@@ -2958,7 +3702,12 @@ mod tests {
         for _ in 0..30 {
             run_frame(ed, 1024.0, vec![]);
         }
-        let scrolled_back = ctx.data_mut(|d| d.get_temp::<RibbonScrollState>(scroll_id).unwrap_or_default()).scroll_x;
+        let scrolled_back = ctx
+            .data_mut(|d| {
+                d.get_temp::<RibbonScrollState>(scroll_id)
+                    .unwrap_or_default()
+            })
+            .scroll_x;
         assert!(
             scrolled_back < 1.0,
             "clicking left overflow chevron should animate scroll back to start, got {scrolled_back}"

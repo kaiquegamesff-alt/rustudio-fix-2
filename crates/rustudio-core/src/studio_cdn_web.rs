@@ -116,7 +116,10 @@ async fn fetch_cors_once(
     Ok((js_sys::Uint8Array::new(&ab).to_vec(), total_len))
 }
 
-async fn fetch_cors(url: &str, range: Option<(u64, u64)>) -> Result<(Vec<u8>, Option<u64>), String> {
+async fn fetch_cors(
+    url: &str,
+    range: Option<(u64, u64)>,
+) -> Result<(Vec<u8>, Option<u64>), String> {
     match fetch_cors_once(url, range).await {
         Ok(res) => Ok(res),
         Err(first_err) => {
@@ -212,8 +215,16 @@ fn extract_one_from_zip_bytes(zip_bytes: &[u8], target_file: &str) -> Result<Vec
             if local_off + 30 > zip_bytes.len() {
                 return Err("short local file header".to_string());
             }
-            let l_name = u16::from_le_bytes(zip_bytes[local_off + 26..local_off + 28].try_into().unwrap()) as usize;
-            let l_extra = u16::from_le_bytes(zip_bytes[local_off + 28..local_off + 30].try_into().unwrap()) as usize;
+            let l_name = u16::from_le_bytes(
+                zip_bytes[local_off + 26..local_off + 28]
+                    .try_into()
+                    .unwrap(),
+            ) as usize;
+            let l_extra = u16::from_le_bytes(
+                zip_bytes[local_off + 28..local_off + 30]
+                    .try_into()
+                    .unwrap(),
+            ) as usize;
             let data_start = local_off + 30 + l_name + l_extra;
             if data_start + comp_size > zip_bytes.len() {
                 return Err("ZIP entry data out of bounds".to_string());
@@ -363,7 +374,8 @@ async fn fetch_many_from_remote_zip(
             let l_name = u16::from_le_bytes(lfh[26..28].try_into().unwrap()) as u64;
             let l_extra = u16::from_le_bytes(lfh[28..30].try_into().unwrap()) as u64;
             let data_start = loc.local_off + 30 + l_name + l_extra;
-            let (raw, _) = fetch_cors(url, Some((data_start, data_start + loc.comp_size - 1))).await?;
+            let (raw, _) =
+                fetch_cors(url, Some((data_start, data_start + loc.comp_size - 1))).await?;
             let out = match loc.method {
                 0 => raw,
                 8 => {
@@ -387,9 +399,14 @@ async fn fetch_many_from_remote_zip(
 
 /// Extracts a single file from a remote ZIP archive using HTTP Range requests,
 /// caching the extracted payload in CacheStorage for instant repeat loads.
-async fn fetch_one_from_remote_zip(url: &str, target_file: &str, cache_key: &str) -> Result<Vec<u8>, String> {
+async fn fetch_one_from_remote_zip(
+    url: &str,
+    target_file: &str,
+    cache_key: &str,
+) -> Result<Vec<u8>, String> {
     let mut res = fetch_many_from_remote_zip(url, &[(target_file, cache_key.to_string())]).await;
-    res.pop().unwrap_or_else(|| Err(format!("{url}: {target_file} missing")))
+    res.pop()
+        .unwrap_or_else(|| Err(format!("{url}: {target_file} missing")))
 }
 
 /// Resolves and memoizes the current public WindowsStudio64 upload version.
@@ -405,7 +422,9 @@ pub async fn studio_version() -> Result<String, String> {
         .and_then(|v| v.as_str())
         .ok_or_else(|| "missing clientVersionUpload".to_string())?;
     if !ver.starts_with("version-")
-        || !ver["version-".len()..].bytes().all(|b| b.is_ascii_alphanumeric())
+        || !ver["version-".len()..]
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric())
     {
         return Err(format!("unexpected Studio version: {ver}"));
     }
@@ -523,7 +542,10 @@ pub async fn load_extra_from_cdn() -> Result<usize, String> {
     const EXTRA_PKGS: &[(&str, &str)] = &[
         ("content-textures2.zip", "content/textures"),
         ("studiocontent-textures.zip", "StudioContent/textures"),
-        ("content-studio_svg_textures.zip", "content/studio_svg_textures"),
+        (
+            "content-studio_svg_textures.zip",
+            "content/studio_svg_textures",
+        ),
         ("extracontent-scripts.zip", "ExtraContent/scripts"),
         ("extracontent-textures.zip", "ExtraContent/textures"),
         ("content-models.zip", "content/models"),

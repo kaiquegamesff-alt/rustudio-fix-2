@@ -133,7 +133,8 @@ impl Preview {
                         .add_enabled(
                             !fragment.source.trim().is_empty()
                                 && fragment.error.is_none()
-                                && rig.is_some() && !self.link.conflict,
+                                && rig.is_some()
+                                && !self.link.conflict,
                             egui::Button::new("Test"),
                         )
                         .on_hover_text("Run this code once in Edit mode")
@@ -306,12 +307,25 @@ impl Preview {
             settings
                 .scripts
                 .retain(|name, f| names.contains(name) && !f.source.trim().is_empty());
-            self.link.edits = self.settings.scripts.keys().chain(settings.scripts.keys())
+            self.link.edits = self
+                .settings
+                .scripts
+                .keys()
+                .chain(settings.scripts.keys())
                 .filter(|name| {
-                    let before = self.settings.scripts.get(*name).map_or("", |f| f.source.as_str());
-                    let after = settings.scripts.get(*name).map_or("", |f| f.source.as_str());
+                    let before = self
+                        .settings
+                        .scripts
+                        .get(*name)
+                        .map_or("", |f| f.source.as_str());
+                    let after = settings
+                        .scripts
+                        .get(*name)
+                        .map_or("", |f| f.source.as_str());
                     before != after
-                }).cloned().collect();
+                })
+                .cloned()
+                .collect();
             self.link.committed = true;
             self.settings = settings;
         }

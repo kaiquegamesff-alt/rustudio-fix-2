@@ -63,13 +63,23 @@ pub enum Leave {
 pub enum Indicator {
     Joining,
     /// Automatic reconnect in progress after a transient disconnect.
-    Reconnecting { attempt: u8, max_attempts: u8, in_flight: bool },
+    Reconnecting {
+        attempt: u8,
+        max_attempts: u8,
+        in_flight: bool,
+    },
     /// `pending`: edits not on the server yet (drafts, commits in flight,
     /// edits that could not be sent).
-    Connected { pending: usize },
+    Connected {
+        pending: usize,
+    },
     /// Play shows another document; the session stays and catches up after.
-    Paused { pending: usize },
-    Ended { reason: String },
+    Paused {
+        pending: usize,
+    },
+    Ended {
+        reason: String,
+    },
 }
 
 /// What the live session holds that the server lacks. Starts from the
@@ -79,17 +89,32 @@ pub enum Indicator {
 fn lacking(doc: &rustudio_core::doc::Document, live: &LiveView) -> Vec<String> {
     let mut out: Vec<String> = live.unsynced.iter().map(|u| u.message.clone()).collect();
     let mut ids: Vec<u64> = live.drafts.ids().collect();
-    ids.extend(live.script_commits.values().map(|(script, _, _, _)| *script));
+    ids.extend(
+        live.script_commits
+            .values()
+            .map(|(script, _, _, _)| *script),
+    );
     ids.sort_unstable();
     ids.dedup();
     let mut found: Vec<(String, String)> = Vec::new();
     for id in ids {
-        let Some(r) = live.model.reference(id) else { continue };
-        let Some(inst) = doc.dom.get_by_ref(r) else { continue };
-        if !matches!(inst.class.as_str(), "Script" | "LocalScript" | "ModuleScript") {
+        let Some(r) = live.model.reference(id) else {
+            continue;
+        };
+        let Some(inst) = doc.dom.get_by_ref(r) else {
+            continue;
+        };
+        if !matches!(
+            inst.class.as_str(),
+            "Script" | "LocalScript" | "ModuleScript"
+        ) {
             continue;
         }
-        let note = if live.script_commits.values().any(|(script, _, _, is_live_auto)| *script == id && !*is_live_auto) {
+        let note = if live
+            .script_commits
+            .values()
+            .any(|(script, _, _, is_live_auto)| *script == id && !*is_live_auto)
+        {
             "script commit not confirmed by the server yet"
         } else if let Some(d) = live.drafts.get(id) {
             if d.rejected {
@@ -105,7 +130,11 @@ fn lacking(doc: &rustudio_core::doc::Document, live: &LiveView) -> Vec<String> {
         found.push((crate::live_sync::path(doc, r), note.to_string()));
     }
     found.sort();
-    out.extend(found.into_iter().map(|(path, note)| format!("{path}: {note}")));
+    out.extend(
+        found
+            .into_iter()
+            .map(|(path, note)| format!("{path}: {note}")),
+    );
     out
 }
 
@@ -149,7 +178,10 @@ pub fn leave_decision(
         return Leave::Free;
     }
     if dirty {
-        Leave::Ask { lacking: Vec::new(), note: String::new() }
+        Leave::Ask {
+            lacking: Vec::new(),
+            note: String::new(),
+        }
     } else {
         Leave::Free
     }
@@ -160,7 +192,8 @@ impl crate::app::Editor {
     fn live_of_this_document(&self) -> Option<&LiveView> {
         let live = self.cloud.live.as_ref()?;
         let id = live.document_id?;
-        (id == self.game.doc.id || self.game.play_saved_doc().is_some_and(|d| d.id == id)).then_some(live)
+        (id == self.game.doc.id || self.game.play_saved_doc().is_some_and(|d| d.id == id))
+            .then_some(live)
     }
 
     /// What leaving the open document (closing, quitting, opening another)
@@ -168,7 +201,11 @@ impl crate::app::Editor {
     pub(crate) fn leave_check(&self) -> Leave {
         let doc = self.game.play_saved_doc().unwrap_or(&self.game.doc);
         let live = self.live_of_this_document().map(|l| lacking(doc, l));
-        let ended = self.cloud.ended_live.as_ref().filter(|e| e.document_id == doc.id);
+        let ended = self
+            .cloud
+            .ended_live
+            .as_ref()
+            .filter(|e| e.document_id == doc.id);
         let edited_since_disconnect =
             ended.is_some_and(|e| doc.place_revision != e.disconnect_revision);
         leave_decision(doc.dirty(), live, ended, edited_since_disconnect)
@@ -189,12 +226,18 @@ impl crate::app::Editor {
             });
         }
         if let Some(live) = self.cloud.live.as_ref() {
-            let Some(id) = live.document_id else { return Some(Indicator::Joining) };
+            let Some(id) = live.document_id else {
+                return Some(Indicator::Joining);
+            };
             if id == self.game.doc.id {
-                return Some(Indicator::Connected { pending: lacking(&self.game.doc, live).len() });
+                return Some(Indicator::Connected {
+                    pending: lacking(&self.game.doc, live).len(),
+                });
             }
             if let Some(doc) = self.game.play_saved_doc().filter(|d| d.id == id) {
-                return Some(Indicator::Paused { pending: lacking(doc, live).len() });
+                return Some(Indicator::Paused {
+                    pending: lacking(doc, live).len(),
+                });
             }
             return None;
         }
@@ -202,25 +245,40 @@ impl crate::app::Editor {
             .ended_live
             .as_ref()
             .filter(|e| e.document_id == doc.id)
-            .map(|e| Indicator::Ended { reason: e.reason.clone() })
+            .map(|e| Indicator::Ended {
+                reason: e.reason.clone(),
+            })
     }
 
     /// True while the floating Team Create connection banner (reconnecting,
     /// disconnected, or reconnected) is visible for the active document.
     pub(crate) fn live_banner_visible(&self) -> bool {
         let doc = self.game.play_saved_doc().unwrap_or(&self.game.doc);
-        if self.cloud.live_reconnect.as_ref().is_some_and(|r| r.doc_id == doc.id) {
+        if self
+            .cloud
+            .live_reconnect
+            .as_ref()
+            .is_some_and(|r| r.doc_id == doc.id)
+        {
             return true;
         }
         if self.cloud.live.is_none()
             && !self.cloud.live_banner_dismissed
-            && self.cloud.ended_live.as_ref().is_some_and(|e| e.document_id == doc.id)
+            && self
+                .cloud
+                .ended_live
+                .as_ref()
+                .is_some_and(|e| e.document_id == doc.id)
         {
             return true;
         }
         if let Some((id, at)) = self.cloud.live_reconnected_at {
             if id == doc.id
-                && self.cloud.live.as_ref().is_some_and(|l| l.document_id == Some(doc.id))
+                && self
+                    .cloud
+                    .live
+                    .as_ref()
+                    .is_some_and(|l| l.document_id == Some(doc.id))
                 && reconnected_banner_opacity(at.elapsed().as_secs_f32()).is_some()
             {
                 return true;
@@ -286,7 +344,11 @@ impl crate::app::Editor {
                 })
         } else if let Some((id, at)) = self.cloud.live_reconnected_at {
             if id == doc_id
-                && self.cloud.live.as_ref().is_some_and(|l| l.document_id == Some(doc_id))
+                && self
+                    .cloud
+                    .live
+                    .as_ref()
+                    .is_some_and(|l| l.document_id == Some(doc_id))
             {
                 let elapsed = at.elapsed().as_secs_f32();
                 match reconnected_banner_opacity(elapsed) {
@@ -314,10 +376,14 @@ impl crate::app::Editor {
         let mobile = rustudio_core::rustudio_settings::mobile_ui();
         let screen = ctx.content_rect();
         let compact = mobile && screen.height() > screen.width();
-        let stack_offset = if self.game.is_play_starting() { 42.0 } else { 0.0 };
+        let stack_offset = if self.game.is_play_starting() {
+            42.0
+        } else {
+            0.0
+        };
 
-        let area = egui::Area::new(egui::Id::new("tc_connection_banner"))
-            .order(egui::Order::Foreground);
+        let area =
+            egui::Area::new(egui::Id::new("tc_connection_banner")).order(egui::Order::Foreground);
         let area = if mobile {
             let insets = crate::android_bridge::safe_insets_for(ctx);
             let base_y = if compact { 90.0 } else { 52.0 };
@@ -328,10 +394,16 @@ impl crate::app::Editor {
             area.fixed_pos(egui::pos2(vp.center().x, vp.min.y + 12.0 + stack_offset))
                 .pivot(egui::Align2::CENTER_TOP)
         } else if let Some(ribbon) = self.hud.ribbon_rect {
-            area.fixed_pos(egui::pos2(screen.center().x, ribbon.max.y + 12.0 + stack_offset))
-                .pivot(egui::Align2::CENTER_TOP)
+            area.fixed_pos(egui::pos2(
+                screen.center().x,
+                ribbon.max.y + 12.0 + stack_offset,
+            ))
+            .pivot(egui::Align2::CENTER_TOP)
         } else {
-            area.anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, screen.top() + 56.0 + stack_offset))
+            area.anchor(
+                egui::Align2::CENTER_TOP,
+                egui::vec2(0.0, screen.top() + 56.0 + stack_offset),
+            )
         };
 
         let pill_frame = |fill: egui::Color32, border: egui::Color32| {
@@ -360,7 +432,12 @@ impl crate::app::Editor {
         let mut dismiss_banner = false;
 
         match banner {
-            Banner::Reconnecting { attempt, max_attempts, in_flight, reason } => {
+            Banner::Reconnecting {
+                attempt,
+                max_attempts,
+                in_flight,
+                reason,
+            } => {
                 ctx.request_repaint_after(std::time::Duration::from_millis(200));
                 let label = if attempt > 0 {
                     format!("Team Create reconnecting ({attempt}/{max_attempts})…")
@@ -422,7 +499,12 @@ impl crate::app::Editor {
                     });
                 });
             }
-            Banner::Disconnected { universe, place, reason, lost_count } => {
+            Banner::Disconnected {
+                universe,
+                place,
+                reason,
+                lost_count,
+            } => {
                 let label = if compact {
                     "Team Create disconnected · local only".to_string()
                 } else if lost_count > 0 {
@@ -488,7 +570,11 @@ impl crate::app::Editor {
                     });
                 });
             }
-            Banner::Reconnected { opacity, fading, remaining_s } => {
+            Banner::Reconnected {
+                opacity,
+                fading,
+                remaining_s,
+            } => {
                 if fading {
                     ctx.request_repaint();
                 } else {
@@ -547,8 +633,16 @@ impl crate::app::Editor {
     /// The status bar's Team Create item (nothing for a document that was
     /// never live).
     pub(crate) fn live_status_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(state) = self.live_indicator() else { return };
-        let pending = |n: usize| if n == 0 { String::new() } else { format!(" · {n} not on the server") };
+        let Some(state) = self.live_indicator() else {
+            return;
+        };
+        let pending = |n: usize| {
+            if n == 0 {
+                String::new()
+            } else {
+                format!(" · {n} not on the server")
+            }
+        };
         let rtt = self.live_rtt_ms();
         let mode_label = if self.live_collab_editing_enabled() {
             "Drafts"
@@ -593,7 +687,8 @@ impl crate::app::Editor {
                 format!("{reason}. Edits since then are only in this window: keep a local copy (Save As), then reconnect"),
             ),
         };
-        ui.label(egui::RichText::new(text).color(color)).on_hover_text(tip);
+        ui.label(egui::RichText::new(text).color(color))
+            .on_hover_text(tip);
         if matches!(state, Indicator::Ended { .. }) {
             let reconnect_target = self
                 .cloud
@@ -625,7 +720,9 @@ impl crate::app::Editor {
     /// Remembers that the shown live session ended, for the indicator and
     /// for leaving the document (what the server may lack).
     pub(super) fn note_live_ended(&mut self, live: &LiveView, reason: &str) {
-        let Some(document_id) = live.document_id else { return };
+        let Some(document_id) = live.document_id else {
+            return;
+        };
         let doc = self
             .game
             .play_saved_doc()
@@ -656,12 +753,22 @@ mod tests {
 
     #[test]
     fn a_synced_live_document_closes_without_asking() {
-        assert_eq!(leave_decision(true, Some(Vec::new()), None, false), Leave::Free);
+        assert_eq!(
+            leave_decision(true, Some(Vec::new()), None, false),
+            Leave::Free
+        );
     }
 
     #[test]
     fn edits_the_server_lacks_are_listed() {
-        let Leave::Ask { lacking, note } = leave_decision(true, Some(vec!["Workspace.Sign.Source: script draft not committed".into()]), None, false) else {
+        let Leave::Ask { lacking, note } = leave_decision(
+            true,
+            Some(vec![
+                "Workspace.Sign.Source: script draft not committed".into()
+            ]),
+            None,
+            false,
+        ) else {
             panic!("must ask")
         };
         assert_eq!(lacking.len(), 1);
@@ -681,7 +788,10 @@ mod tests {
         // Earlier synced edits leave `doc.dirty() == true` in Team Create,
         // but nothing was edited after disconnect and nothing was lost.
         assert_eq!(leave_decision(true, None, Some(&ended), false), Leave::Free);
-        assert_eq!(leave_decision(false, None, Some(&ended), false), Leave::Free);
+        assert_eq!(
+            leave_decision(false, None, Some(&ended), false),
+            Leave::Free
+        );
     }
 
     #[test]
@@ -699,7 +809,10 @@ mod tests {
         };
         assert!(lacking.is_empty());
         assert!(note.contains("disconnected (stream reset)"), "{note}");
-        assert!(!note.contains("listed"), "must not reference an empty list: {note}");
+        assert!(
+            !note.contains("listed"),
+            "must not reference an empty list: {note}"
+        );
         // Once saved locally (`dirty == false`), leaving is free.
         assert_eq!(leave_decision(false, None, Some(&ended), true), Leave::Free);
     }
@@ -731,7 +844,13 @@ mod tests {
 
     #[test]
     fn ordinary_documents_keep_the_unsaved_prompt() {
-        assert_eq!(leave_decision(true, None, None, false), Leave::Ask { lacking: Vec::new(), note: String::new() });
+        assert_eq!(
+            leave_decision(true, None, None, false),
+            Leave::Ask {
+                lacking: Vec::new(),
+                note: String::new()
+            }
+        );
         assert_eq!(leave_decision(false, None, None, false), Leave::Free);
     }
 

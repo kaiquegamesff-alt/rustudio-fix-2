@@ -129,8 +129,8 @@ pub const START_CAMERA_PITCH_DEG: f32 = -24.0;
 // Tools and snapping
 pub const MOVE_SNAP: f32 = 1.0; // studs; the Scale tool snaps to the same increment
 pub const ROTATE_SNAP_DEG: f32 = 45.0; // Studio Home toolbar rotate increment
-// Studio Primitive size storage and ScaleDragger.getMinMaxSizes.
-// The separate 0.05 physics floor never changes the reflected Size.
+                                       // Studio Primitive size storage and ScaleDragger.getMinMaxSizes.
+                                       // The separate 0.05 physics floor never changes the reflected Size.
 pub const MIN_PART_SIZE: f32 = 0.001;
 pub const MAX_PART_SIZE: f32 = 2048.0;
 pub const TRUSS_WIDTH: f32 = 2.0;
@@ -141,12 +141,19 @@ pub const MAX_TRUSS_SIZE: f32 = 512.0;
 /// Otherwise it picks the longest axis *after* clamping, breaking ties X, Y, Z.
 pub fn clamp_part_size(size: glam::Vec3, truss: bool) -> glam::Vec3 {
     use glam::Vec3;
-    if truss && (size.cmpeq(Vec3::splat(TRUSS_WIDTH)).bitmask().count_ones() < 2
-        || size.max_element() > MAX_TRUSS_SIZE)
+    if truss
+        && (size.cmpeq(Vec3::splat(TRUSS_WIDTH)).bitmask().count_ones() < 2
+            || size.max_element() > MAX_TRUSS_SIZE)
     {
         let bounded = size.clamp(Vec3::splat(TRUSS_WIDTH), Vec3::splat(MAX_TRUSS_SIZE));
         let mut result = Vec3::splat(TRUSS_WIDTH);
-        let axis = if bounded.x >= bounded.y.max(bounded.z) { 0 } else if bounded.y >= bounded.z { 1 } else { 2 };
+        let axis = if bounded.x >= bounded.y.max(bounded.z) {
+            0
+        } else if bounded.y >= bounded.z {
+            1
+        } else {
+            2
+        };
         result[axis] = bounded[axis];
         return result;
     }
@@ -188,7 +195,7 @@ pub const SKY_GRADIENT_TOP: [u8; 3] = [129, 195, 225]; // fallback sky (no skybo
 pub const SKY_GRADIENT_HORIZON: [u8; 3] = [154, 204, 217]; // likewise for the horizon (161,200,207)
 pub const MOON_IRRADIANCE_PER_BRIGHTNESS: f32 = 0.03; // night: the moon (−sun direction) lights at this × Brightness × N·L, tinted by ColorShift_Top like the sun (round 26, atmos calibration n0: the floor's top (56,55,91) under Brightness 2.6 needs 0.024–0.044 by channel; walls facing the horizon unchanged)
 pub const MOON_FADE_SUN_Y: f32 = 0.1; // the moon's light fades in as the sun sinks from the horizon to this far below (estimated)
-// Atmosphere (round 26, tools/fidelity atmos calibration: docs/MECHANICS.md "Round 26: sky and lighting")
+                                      // Atmosphere (round 26, tools/fidelity atmos calibration: docs/MECHANICS.md "Round 26: sky and lighting")
 pub const ATMOS_BAND_WEIGHTS: [f32; 3] = [0.208, 0.527, 0.760]; // the haze band at the horizon = Color² × these (before the tone curve), the same by day and night: Color (92,102,138) → (24,65,131) and (200,60,60) → (91,26,36) on screen, both within 1 level
 pub const ATMOS_HAZE_AT_1_2: f32 = 1.05; // band strength at the horizon for Haze 1.2 (Place D's); 1 = the band colour in full
 pub const ATMOS_HAZE_POW: f32 = 3.6; // band strength ∝ Haze^this, capped at 1 (Haze 3 fills the sky to 25°: 0.96 there)
@@ -257,9 +264,10 @@ pub fn setter_clamp(class: &str, prop: &str, v: f32) -> Option<f32> {
         // Humanoid.MaxHealth: below 0 or NaN stores 0 (Studio 0.750, measured:
         // -1 and 0/0 both read back 0).
         ("Humanoid", "MaxHealth") => v.max(0.0),
-        ("Fire" | "Smoke" | "Sparkles" | "Explosion" | "ParticleEmitter" | "Beam" | "Trail", "LocalTransparencyModifier") => {
-            v.clamp(0.0, 1.0)
-        }
+        (
+            "Fire" | "Smoke" | "Sparkles" | "Explosion" | "ParticleEmitter" | "Beam" | "Trail",
+            "LocalTransparencyModifier",
+        ) => v.clamp(0.0, 1.0),
         _ => return None,
     })
 }
@@ -296,8 +304,8 @@ pub const ENV_SPEC_LOD_SPAN: f32 = 5.0; // the sky reflection reads the skybox a
 pub const ENV_DIFFUSE_GAIN: f32 = 1.0; // EnvironmentDiffuseScale × skybox irradiance × this (calibrated against Studio)
 pub const TEXTURE_ANISOTROPY: u16 = 8; // part textures: mipmapped, trilinear, 8× anisotropic, no mip bias. Studio binds material maps with filter 2 and anisotropy 0 = the device default, which a running offline Studio holds at 8; Vulkan's sampler has mipLodBias 0
 pub const LIGHT_TEST_TOLERANCE: u8 = 8; // self-test: lit colours within this many levels (0-255) of Studio's
-// Light grid skylight (lightgrid.rs; Studio measurements "Light grid
-// (skylight)"): read from Studio and a running Studio.
+                                        // Light grid skylight (lightgrid.rs; Studio measurements "Light grid
+                                        // (skylight)"): read from Studio and a running Studio.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 pub const LIGHTGRID_CHUNKS: [usize; 3] = [8, 4, 8]; // chunks (32×16×32 voxels of 4 studs) in Studio's grid: 1024×256×1024 studs
 #[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
@@ -307,11 +315,11 @@ pub const LIGHTGRID_BORDER: f32 = 0.4921875; // the shaders take the grid only w
 pub const LIGHTGRID_MOVES_REFRESH_S: f32 = 1.5; // ...and after parts only moved (characters, enemies) at most this often
 pub const LIGHTGRID_REFRESH_S: f32 = 0.25; // rebuild after a part or terrain edit at most this often (Studio updates the touched chunks over a few frames)
 pub const LIGHTGRID_LOCAL_PATCH_MAX: usize = 16_384; // bound synchronous light accumulation plus filter voxels; larger updates run on a worker
-// Local lights blocked by parts (round 26, lightocc.rs; corpus lightwall-soft
-// / lightwall-real, docs/MECHANICS.md "Round 26"). Studio: Shadows on blocks them
-// (Future: shadow maps, hard; Soft: its 4-stud lighting voxels, which a
-// closed room keeps the light in but an open wall lets it round); Shadows
-// off goes through everything.
+                                                     // Local lights blocked by parts (round 26, lightocc.rs; corpus lightwall-soft
+                                                     // / lightwall-real, docs/MECHANICS.md "Round 26"). Studio: Shadows on blocks them
+                                                     // (Future: shadow maps, hard; Soft: its 4-stud lighting voxels, which a
+                                                     // closed room keeps the light in but an open wall lets it round); Shadows
+                                                     // off goes through everything.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 pub const LIGHTOCC_CELLS_XZ: usize = 128; // voxels per side
 #[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
@@ -330,8 +338,8 @@ pub const LIGHTOCC_DENSITY: f32 = 20.0; // per stud of solid: light let through 
 pub const LIGHTOCC_START_VOXELS: f32 = 1.0; // the march starts this many voxels out along the normal (past the surface's own part)
 pub const LIGHTOCC_LIGHT_SKIP_VOXELS: f32 = 0.5; // and stops this far short of the light (its fitting)
 pub const LIGHTOCC_MAX_STEPS: f32 = 24.0; // samples per light at most (one per voxel up to this)
-// See-through Neon: no fitted constants; shader.wgsl neon_over_scene ports
-// Studio's encoded SrcAlpha blend (checks/laser-tag-parity/render/findings.md).
+                                          // See-through Neon: no fitted constants; shader.wgsl neon_over_scene ports
+                                          // Studio's encoded SrcAlpha blend (checks/laser-tag-parity/render/findings.md).
 
 // Undo
 pub const UNDO_LIMIT: usize = 500;
@@ -361,11 +369,12 @@ pub const FALLEN_PARTS_HEIGHT: f32 = -500.0; // Workspace.FallenPartsDestroyHeig
 // Character (Play)
 pub const WALK_SPEED: f32 = 16.0; // Humanoid.WalkSpeed default
 pub const JUMP_HEIGHT: f32 = 7.2; // Humanoid.JumpHeight default
-// Round 22: Studio's Humanoid floor finder and controller.
+                                  // Round 22: Studio's Humanoid floor finder and controller.
 pub const FLOOR_RAY_SPREAD: f32 = 0.4; // floor rays start at ±0.4 × the root's size; 0.4 × size.y below its centre
 pub const FLOOR_RAY_MIN_SIZE: f32 = 0.05; // root sizes count at least this
 pub const FLOOR_RAYS_ALONG: [f32; 5] = [0.0, 1.0, -1.0, 2.0, -2.0]; // first pass: 5 rays along the root's Z at these × 0.4 × size.z
-pub const FLOOR_RAYS_CORNERS: [(f32, f32); 4] = [(1.0, -1.0), (1.0, 1.0), (-1.0, -1.0), (-1.0, 1.0)]; // second pass when none hit: the corners (x, z) × 0.4 × size
+pub const FLOOR_RAYS_CORNERS: [(f32, f32); 4] =
+    [(1.0, -1.0), (1.0, 1.0), (-1.0, -1.0), (-1.0, 1.0)]; // second pass when none hit: the corners (x, z) × 0.4 × size
 pub const FLOOR_RAY_EXTRA: f32 = 0.3; // ray length += 0.3 × (HipHeight + root size.y): FInt ExtraFloorRaycastDistanceHipHeightPercent = 30
 pub const FLOOR_RAY_HIP_HELD: f32 = 1.5; // ray length += HipHeight × 1.5 while it has a floor
 pub const FLOOR_RAY_HIP_FREE: f32 = 1.1; // … × 1.1 without one
@@ -401,12 +410,12 @@ pub const PLAYER_NAME: &str = "Player"; // offline Studio names the Play player 
 pub const NO_SPAWN_BASE_Y: f32 = 100.0; // with no SpawnLocation a character's spawn point is (0, 100, 0) (REE server.luau Place, measured 0.747: loopback/character_r15 "root at 0.000 103.010")
 pub const SPAWN_LIFT: f32 = 0.01; // a spawned character's lowest point is this far above its spawn point (REE server.luau Place, measured 0.747: character_spawn, character_placement)
 pub const R15_SPAWN_HEIGHT: f32 = 3.0000112056732178; // the default R15 body's root above its lowest point as a server places it (measured 0.747 at spawns of 0, 10, 50, 100, 500 and none: REE server.luau R15_HEIGHT); another model's from its parts' boxes
-// With the web unreachable (RUSTUDIO_OFFLINE=1), as a Roblox 0.747 server and
-// client measured with every web request sent to a closed port (REE
-// loopback/character_appearance_offline, character_join; server.luau
-// R.AppearanceWait): a load that takes the avatar's appearance waits for the
-// avatar request to fail, then the character comes as a blank R15
-// description in the classic colours.
+                                                      // With the web unreachable (RUSTUDIO_OFFLINE=1), as a Roblox 0.747 server and
+                                                      // client measured with every web request sent to a closed port (REE
+                                                      // loopback/character_appearance_offline, character_join; server.luau
+                                                      // R.AppearanceWait): a load that takes the avatar's appearance waits for the
+                                                      // avatar request to fail, then the character comes as a blank R15
+                                                      // description in the classic colours.
 pub const NO_WEB_JOIN_APPEARANCE_FRAMES: u8 = 128; // a joining player's character: CharacterAdded this many frames after PlayerAdded (127 to 129 measured)
 pub const NO_WEB_LOAD_APPEARANCE_FRAMES: u32 = 121; // LoadCharacter / LoadCharacterAsync: CharacterAdded this many frames after the call (121 to 122 measured)
 pub const NO_WEB_REQUEST_S: f64 = 2.0; // a web read fails this long after it was made (GroupService:GetGroupInfoAsync, Players:GetHumanoidDescriptionFromUserIdAsync: 2.0 s measured)
@@ -448,7 +457,7 @@ pub const JUMP_POWER: f32 = 50.0; // Humanoid.JumpPower default (used when UseJu
 #[allow(dead_code)] // used by library.luau __rs_seat (same number)
 pub const SEAT_WELD_MIN_ROOT_HEIGHT: f32 = 0.05; // R6 SeatWeld C1.Y = -(max(root.Size.Y, 0.05) × 0.5 + 0.5); R15 from the rig attachments (library.luau __rs_seat)
 pub const PLAYER_SCRIPTS_DEFAULT_IAS: bool = false; // Workspace.PlayerScriptsUseInputActionSystem Default means the classic PlayerScripts (Roblox's rollout phase 1, 2026; phase 2 — Default = Enabled — not before early 2027; devforum "Input Action System: PlayerScripts rollout" t/4678416). Flip when Roblox does.
-// Server Authority (crates/rustudio-core/src/authority.rs)
+                                                    // Server Authority (crates/rustudio-core/src/authority.rs)
 pub const USE_FIXED_SIMULATION_DEFAULT: bool = false; // Workspace.UseFixedSimulation Default: off. RolloutState Default tracks the engine's rollout phase and fixed simulation is opt-in today (Roblox's RolloutState docs; the Server Authority "Full Release" post). Flip when Roblox does
 pub const NEXT_GEN_REPLICATION_DEFAULT: bool = false; // Workspace.NextGenerationReplication Default: off, for the same reason (opt-in today)
 pub const SIM_HZ: f64 = 60.0; // fixed simulation (UseFixedSimulation, AuthorityMode Server): simulation frames per second. Roblox's docs, Enum.StepFrequency: "the Roblox simulation pipeline runs at 60 Hz"; Studio 0.749: 1/60 s frames, time() = frame / 60
@@ -456,8 +465,8 @@ pub const SIM_MAX_FRAMES_PER_TICK: u32 = 4; // fixed simulation: most simulation
 pub const SIM_STEP_FRAMES: [u32; 6] = [1, 2, 4, 6, 12, 60]; // Enum.StepFrequency Hz60, Hz30, Hz15, Hz10, Hz5, Hz1: simulation frames between BindToSimulation / BindToAnimation calls, due when the frame number is a multiple (Roblox's docs: each "divides that base rate"; Studio 0.749: deltaTime = this / 60, Hz30 at frames 0, 2, 4…)
 pub const SA_PREDICTION_RADIUS_GROWTH: f32 = 5.3; // Server Authority: the automatic prediction radius grows this many studs a second from 0 when the character spawns (measured, Studio 0.749: ~10 studs at 8 s, ~39 at 14 s, ~202 at 46 s)
 pub const SA_PREDICTION_RADIUS_MAX: f32 = 1024.0; // Server Authority: the prediction radius stops growing here (estimate: the default StreamingTargetRadius; the measurement never reached a cap)
-// Server Authority's attribute limits (NextGenerationReplication, the server's SetAttribute;
-// verified 1:1 from Studio binary, ):
+                                                  // Server Authority's attribute limits (NextGenerationReplication, the server's SetAttribute;
+                                                  // verified 1:1 from Studio binary, ):
 pub const SA_ATTR_MAX: usize = 64; // attributes an instance may hold: "Attribute count exceeds 64 attributes"
 pub const SA_ATTR_NAME_MAX: usize = 50; // UTF-8 bytes (0x32) in a name: "Attribute name exceeds 50 character limit (\"name\")"
 pub const SA_ATTR_STRING_MAX: usize = 50; // UTF-8 bytes (0x32) in a string value: "Attribute string value exceeds 50 character limit (\"name\")"
@@ -492,13 +501,13 @@ pub const SA_ATTR_VALUE_BYTES: &[(&str, usize)] = &[
 pub const SA_ATTR_STRING_OVERHEAD: usize = 4;
 pub const SA_ATTR_COLOR_SEQ_KEYPOINT_BYTES: usize = 20; // 0x14
 pub const SA_ATTR_NUMBER_SEQ_KEYPOINT_BYTES: usize = 12; // 0x0c
-// AuroraService client prediction, misprediction & rollback constants
+                                                         // AuroraService client prediction, misprediction & rollback constants
 pub const SA_WORLD_STEPS_PER_SIM_FRAME: u32 = 4; // 240 Hz world steps per 60 Hz sim frame
 pub const SA_MISPREDICT_TOLERANCE: f32 = 0.1; // 100 * 0.001f (iRam_14cafa840 * DAT_148aa58c8)
 pub const SA_MISPREDICT_STEP_WINDOW: u32 = 4; // iRam_14cafa858 (1) * 4 world steps = 1/60 s
 pub const SA_MISPREDICT_ROT_SCALE: f32 = 0.5; // DAT_148a6d730 = 0.5f in |a-b| > (|a|+1)*tol*0.5
-// Studio 0.750, AuroraServerInputBufferSize times
-// AuroraServerInputBufferMaxSizeMultiplier (compiled defaults).
+                                              // Studio 0.750, AuroraServerInputBufferSize times
+                                              // AuroraServerInputBufferMaxSizeMultiplier (compiled defaults).
 pub const SA_SERVER_INPUT_CAPACITY: usize = 4 * 2;
 pub const SA_HISTORY_FRAMES: usize = 128; // predicted state / input history ring buffer depth
 pub const SA_MAX_RESIM_FRAMES: u32 = 30; // cap on forward resimulation steps per rollback (~0.5 s)
@@ -565,12 +574,12 @@ pub const PHYSICS_CARRY_MAX_STEPS: f32 = 3.99999;
 pub const PHYSICS_LENGTH_UNIT: f32 = 5.0; // rapier length scale in studs (sleep thresholds, contact tolerances) (estimated)
 pub const MAX_FRAME_DT: f32 = 1.0 / 15.0; // Play's game step per frame at most (Studio 0.746: PreAnimation dt and DistributedGameTime stop at 0.0667 s however long the frame; waits keep wall time)
 pub const PLAY_STEP_WAIT_MS: f32 = 1000.0 / 15.0; // each display frame waits at most this long for the gameplay step in flight before it shows the last frame again: a Roblox frame draws the state its own DataModel step left; the bound is one MAX_FRAME_DT (estimated: a step this slow is a hitch either way)
-// Wayland frame pacing (src/present_pacing.rs, native_loop.rs): with the
-// compositor's presentation clock, a frame may begin before the one before it
-// is shown, and each refresh starts one frame timed to be ready this far into
-// the refresh. Measured on niri at 165 Hz (RX 7700S): niri latches a commit
-// ~0.5 ms after the vblank and frames of 5 ms ran every other refresh with
-// winit's 1 (103 fps against 201 offscreen).
+                                                  // Wayland frame pacing (src/present_pacing.rs, native_loop.rs): with the
+                                                  // compositor's presentation clock, a frame may begin before the one before it
+                                                  // is shown, and each refresh starts one frame timed to be ready this far into
+                                                  // the refresh. Measured on niri at 165 Hz (RX 7700S): niri latches a commit
+                                                  // ~0.5 ms after the vblank and frames of 5 ms ran every other refresh with
+                                                  // winit's 1 (103 fps against 201 offscreen).
 pub const PRESENT_FRAMES_IN_FLIGHT: u8 = 2; // frame callbacks a window may wait on before its next redraw (winit upstream: 1)
 pub const PRESENT_READY_PHASE: f32 = 0.5; // a paced frame aims to be ready this fraction of the refresh after a vblank: half a refresh of slack either way for frame-time jitter (estimated)
 pub const PRESENT_GPU_MARGIN_MS: f32 = 1.0; // GPU work assumed after a frame's present returns (measured: submit to GPU done p90 0.5-1.3 ms in the synthetic scenes)
@@ -578,9 +587,9 @@ pub const PRESENT_CHAIN_SAMPLES: usize = 32; // recent frames whose redraw time 
 pub const PRESENT_CHAIN_QUANTILE: f32 = 0.75; // the estimate is this quantile of them (estimated)
 pub const PRESENT_SLOT_EARLY_MS: f32 = 0.5; // a redraw this close to its frame start runs at once instead of waiting for it (timer wakeups and a new vblank report move the start by less) (estimated)
 pub const SCRIPT_FRAME_BUDGET_MS: f64 = 6.0; // per side: waiting scripts past this resume next frame (estimated)
-// Replication apply budget (apply_budget.rs), Roblox's client packet budget
-// [verified: matches Roblox, with its DFInt defaults named below; its
-// ClientPacketLimiting fast flag is on].
+                                             // Replication apply budget (apply_budget.rs), Roblox's client packet budget
+                                             // [verified: matches Roblox, with its DFInt defaults named below; its
+                                             // ClientPacketLimiting fast flag is on].
 pub const APPLY_HEALTHY_PERCENT: f64 = 15.0; // a healthy apply step takes this share of the average frame (DFInt ClientPacketHealthyAllocationPercent)
 pub const APPLY_MIN_US: f64 = 1600.0; // ...and at least this long (DFInt ClientPacketMinMicroseconds)
 pub const APPLY_MAX_FRAME_US: f64 = 48_000.0; // a frame counts this long at most in the frame average (DFInt ClientPacketMaxFrameMicroseconds)
@@ -624,7 +633,7 @@ pub const JOURNAL_READER_LAG: usize = 200_000; // journal entries a reader may f
 pub const WATER_COLOR_DEFAULT: [u8; 3] = [12, 84, 92]; // Terrain.WaterColor default
 pub const WATER_TRANSPARENCY_DEFAULT: f32 = 0.3; // Terrain.WaterTransparency default
 pub const WATER_REFLECTANCE_DEFAULT: f32 = 1.0; // Terrain.WaterReflectance default
-// Terrain water. Studio 0.750 updateWater and normal-map binding, see MECHANICS.md.
+                                                // Terrain water. Studio 0.750 updateWater and normal-map binding, see MECHANICS.md.
 pub const WATER_WAVE_SIZE_DEFAULT: f32 = 0.15;
 pub const WATER_WAVE_SPEED_DEFAULT: f32 = 10.0;
 pub const WATER_NORMAL_PERIOD: f64 = 20.0; // studs of accumulated wave travel per loop
@@ -644,9 +653,9 @@ pub const GRASS_HEIGHT_MAX: f32 = 3.8;
 pub const GRASS_HALF_WIDTH_MIN: f32 = 0.1;
 pub const GRASS_HALF_WIDTH_MAX: f32 = 0.3;
 pub const GRASS_LENGTH_DEFAULT: f32 = 0.7; // Terrain.GrassLength when the place doesn't set it
-// Matched Studio quality21 Village: cap290, captured regular fade275..290.
-// Rust has no native automatic-quality controller: retain the existing full-quality
-// default. Nondefault fade writer branches are not established by this capture.
+                                           // Matched Studio quality21 Village: cap290, captured regular fade275..290.
+                                           // Rust has no native automatic-quality controller: retain the existing full-quality
+                                           // default. Nondefault fade writer branches are not established by this capture.
 pub const GRASS_RADIUS: f32 = 290.0;
 pub const GRASS_FADE_LEN: f32 = 15.0;
 pub const GRASS_NEAR_RADIUS: f32 = 64.0;
@@ -881,7 +890,11 @@ pub const GUI_TOPBAR_LEFT_CHAT: f32 = 164.0; // ... with the chat button before 
 /// GuiService.TopbarInset's left edge: where the top bar's free area starts
 /// past Roblox's buttons, with or without the chat button.
 pub fn gui_topbar_left(chat: bool) -> f32 {
-    if chat { GUI_TOPBAR_LEFT_CHAT } else { GUI_TOPBAR_LEFT }
+    if chat {
+        GUI_TOPBAR_LEFT_CHAT
+    } else {
+        GUI_TOPBAR_LEFT
+    }
 }
 // Device Simulator (devices.rs, crates/rustudio-player/src/device_view.rs)
 pub const DEVICE_FIT_PADDING_PX: f32 = 17.0; // Fit to window: free space round a device's frame (body and side buttons), measured on Studio's iPhone 14: 17 px in a 718 px panel upright, the landscape frame's buttons 17-19 px from the panel's edge; a frameless device fills the panel (Xbox One is 1080 high in 718 px)
@@ -995,23 +1008,23 @@ pub fn material_albedo(material: u32) -> [f32; 3] {
 // shaders' SkyGradientTop / Bottom; k drives the sun / moon (Lamp0, Lamp1).
 pub const SKY_LEVEL_COLUMNS: usize = 15;
 pub const SKY_LEVELS: [f32; 255] = [
-    0.0, 0.0, 0.0, 0.0, 0.2, 0.2, 0.2, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1, 0.2, 0.35,
-    3.0, 0.0, 0.0, 0.0, 0.125, 0.125, 0.125, 0.0, 0.0, 0.0, 0.2, 0.2, 0.2, 0.14, 0.35,
-    4.0, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1, 0.21, 0.21, 0.28, 0.21, 0.21, 0.28, 0.12, 0.35,
-    5.0, 0.07, 0.07, 0.1, 0.17, 0.17, 0.2, 0.336667, 0.27, 0.293333, 0.336667, 0.27, 0.293333, 0.1, 0.35,
-    5.5, 0.2, 0.15, 0.01, 0.3, 0.25, 0.11, 0.4, 0.3, 0.3, 0.4, 0.3, 0.3, 0.05, 0.35,
-    6.0, 0.2, 0.15, 0.01, 0.3, 0.25, 0.11, 0.3, 0.2, 0.3, 0.3, 0.2, 0.3, 0.0, 0.35,
-    6.125, 0.4, 0.3625, 0.2575, 0.475, 0.4375, 0.3325, 0.475, 0.4, 0.475, 0.475, 0.4, 0.475, 0.6, 0.6,
-    6.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.75, 0.75,
-    17.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.75, 0.75,
-    17.653846, 0.815385, 0.753846, 0.707693, 0.846154, 0.784616, 0.738462, 0.815385, 0.784616, 0.753846, 0.815385, 0.784616, 0.753846, 0.35, 0.35,
-    17.75, 0.7, 0.6, 0.525, 0.75, 0.65, 0.575, 0.7, 0.65, 0.6, 0.7, 0.65, 0.6, 0.1, 0.35,
-    18.0, 0.4, 0.2, 0.05, 0.5, 0.3, 0.15, 0.4, 0.3, 0.2, 0.4, 0.3, 0.2, 0.1, 0.35,
-    18.333333, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1, 0.3, 0.2, 0.3, 0.3, 0.2, 0.3, 0.1, 0.35,
-    18.375, 0.0, 0.0, 0.0, 0.100735, 0.100735, 0.100735, 0.3, 0.2, 0.3, 0.3, 0.2, 0.3, 0.1, 0.35,
-    18.5, 0.0, 0.0, 0.0, 0.102941, 0.102941, 0.102941, 0.3, 0.2, 0.3, 0.3, 0.2, 0.3, 0.1, 0.35,
-    20.0, 0.0, 0.0, 0.0, 0.129412, 0.129412, 0.129412, 0.3, 0.2, 0.3, 0.3, 0.2, 0.3, 0.127273, 0.35,
-    21.0, 0.0, 0.0, 0.0, 0.147059, 0.147059, 0.147059, 0.0, 0.0, 0.0, 0.2, 0.2, 0.2, 0.145455, 0.35,
+    0.0, 0.0, 0.0, 0.0, 0.2, 0.2, 0.2, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1, 0.2, 0.35, 3.0, 0.0, 0.0, 0.0,
+    0.125, 0.125, 0.125, 0.0, 0.0, 0.0, 0.2, 0.2, 0.2, 0.14, 0.35, 4.0, 0.0, 0.0, 0.0, 0.1, 0.1,
+    0.1, 0.21, 0.21, 0.28, 0.21, 0.21, 0.28, 0.12, 0.35, 5.0, 0.07, 0.07, 0.1, 0.17, 0.17, 0.2,
+    0.336667, 0.27, 0.293333, 0.336667, 0.27, 0.293333, 0.1, 0.35, 5.5, 0.2, 0.15, 0.01, 0.3, 0.25,
+    0.11, 0.4, 0.3, 0.3, 0.4, 0.3, 0.3, 0.05, 0.35, 6.0, 0.2, 0.15, 0.01, 0.3, 0.25, 0.11, 0.3,
+    0.2, 0.3, 0.3, 0.2, 0.3, 0.0, 0.35, 6.125, 0.4, 0.3625, 0.2575, 0.475, 0.4375, 0.3325, 0.475,
+    0.4, 0.475, 0.475, 0.4, 0.475, 0.6, 0.6, 6.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 0.75, 0.75, 17.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.75,
+    0.75, 17.653846, 0.815385, 0.753846, 0.707693, 0.846154, 0.784616, 0.738462, 0.815385,
+    0.784616, 0.753846, 0.815385, 0.784616, 0.753846, 0.35, 0.35, 17.75, 0.7, 0.6, 0.525, 0.75,
+    0.65, 0.575, 0.7, 0.65, 0.6, 0.7, 0.65, 0.6, 0.1, 0.35, 18.0, 0.4, 0.2, 0.05, 0.5, 0.3, 0.15,
+    0.4, 0.3, 0.2, 0.4, 0.3, 0.2, 0.1, 0.35, 18.333333, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1, 0.3, 0.2,
+    0.3, 0.3, 0.2, 0.3, 0.1, 0.35, 18.375, 0.0, 0.0, 0.0, 0.100735, 0.100735, 0.100735, 0.3, 0.2,
+    0.3, 0.3, 0.2, 0.3, 0.1, 0.35, 18.5, 0.0, 0.0, 0.0, 0.102941, 0.102941, 0.102941, 0.3, 0.2,
+    0.3, 0.3, 0.2, 0.3, 0.1, 0.35, 20.0, 0.0, 0.0, 0.0, 0.129412, 0.129412, 0.129412, 0.3, 0.2,
+    0.3, 0.3, 0.2, 0.3, 0.127273, 0.35, 21.0, 0.0, 0.0, 0.0, 0.147059, 0.147059, 0.147059, 0.0,
+    0.0, 0.0, 0.2, 0.2, 0.2, 0.145455, 0.35,
 ];
 // Part lighting from Studio's HQ part shaders (DefaultUnifiedFlatOpaqueFS /
 // TiledFS variant 3) and the cube build.
@@ -1020,7 +1033,7 @@ pub const ENV_ROUGH_SCALE: f32 = 0.911;
 pub const ENV_SPEC_MIP_PER_ROUGHNESS: f32 = 5.0; // prefiltered env cube read at mip roughness × this
 pub const ENV_REFLECT_UP_GAIN: f32 = 1.588235; // spec env × mix(SkyGradientBottom, Top, clamp(R.y × this, 0, 1))
 pub const ENV_INDOOR_FACES: &str = "rbxasset://textures/sky/indoor512_"; // + bk/dn/ft/lf/rt/up .tex: the indoor environment (PrefilteredEnvIndoorTexture; its irradiance × EnvironmentDiffuseScale is AmbientCube[6..11])
-// CB0[28].y in the captured HQ SurfaceAppearance and terrain draws.
+                                                                         // CB0[28].y in the captured HQ SurfaceAppearance and terrain draws.
 pub const ENV_SPEC_FADE: f32 = 1.0 / 1200.0;
 // Screen-space ambient occlusion, as Studio's SSAO passes (
 // SSAODepthDownFS, SSAOFS, SSAOBlurX/YFS, SSAOCompositFS; LinearizeDepthFS;
@@ -1039,8 +1052,8 @@ pub const SSAO_BLUR_DEPTH: f32 = 0.064; // blur taps count while |Δdepth| < cla
 pub const SSAO_BLUR_DEPTH_MIN: f32 = 0.00008;
 pub const SSAO_BLUR_DEPTH_MAX: f32 = 0.008;
 pub const SSAO_UPSAMPLE_DEPTH: f32 = 0.0008; // composite: neighbours within this AO depth of the pixel's (SSAOCompositFS)
-// The sun / moon (Lamp0) and the back light (Lamp1) as Studio builds them
-//.
+                                             // The sun / moon (Lamp0) and the back light (Lamp1) as Studio builds them
+                                             //.
 pub const LAMP0_GAIN: f32 = 0.9; // Lamp0 = this × Brightness × mix(k², k², ColorShift_Top²); k = the sky level (SKY_LEVELS)
 pub const LAMP1_GAIN: f32 = 0.36; // Lamp1 = this × Brightness × mix(k², 0, ColorShift_Bottom²): lights faces turned away from Lamp0
 pub const LAMP_COLOR_MEAN: f32 = 0.3333; // the colour mix's channel mean factor
@@ -1070,7 +1083,7 @@ pub const LSHADOW_UPDATES_MIN: usize = 2; // lights whose shadow faces are broug
 pub const LSHADOW_UPDATES_MAX: usize = 8; // ... at level 21 (linear between): FInt RenderLocalLightUpdatesMax
 pub const LSHADOW_FADE_IN_S: f32 = 0.5; // a newly drawn light's shadow fades in: FInt RenderLocalLightFadeInMs 500
 pub const LSHADOW_ATLAS_USE: f32 = 0.65; // big faces only while the atlas stays this full: Studio's FInt RenderMaxShadowAtlasUsageBeforeDownscale 650 ‰
-// The sun's shadow cascades (sun_shadow.rs; docs/MECHANICS.md "Sun shadow cascades").
+                                         // The sun's shadow cascades (sun_shadow.rs; docs/MECHANICS.md "Sun shadow cascades").
 pub const SUN_CASCADE_SPLITS: [f32; 5] = [1e-5, 20.0, 45.0, 140.0, 600.0]; // view depths the four cascades span
 pub const SUN_CASCADE_TILES: [u32; 4] = [384, 768, 1024, 2048]; // texels across each cascade's tile (a running Studio's atlas matrices)
 pub const SUN_CASCADE_SNAP: f32 = 8.0; // cascades 1..3 sit on a light-space grid of 2 × radius / this
@@ -1098,94 +1111,94 @@ pub const LIGHT_INNER: f32 = 0.71; // light record m1 = Range × 1000 + this: fu
 // added to the normal's xy), noiseScale (Detiled FS), detiled (shader type
 // 21: DefaultUnifiedDetiledFS), studs per tile.
 pub const PART_MATERIAL_PRE2022: [[f32; 6]; 43] = [
-    [10.4, 1.0, 0.5, 0.0, 0.0, 8.0], // Plastic (type 0)
-    [0.0, 1.0, 0.0, 0.0, 0.0, 8.0], // SmoothPlastic (type 0)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Snow (type 21)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Sandstone (type 21)
-    [0.0, 1.0, 0.0, 0.0, 0.0, 8.0], // Neon (type 2)
-    [1.0, 7.0, 0.6, 0.0, 0.0, 5.0], // Wood (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // WoodPlanks (type 6)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0], // Marble (type 6)
-    [1.0, 5.0, 1.0, 0.0, 0.0, 10.0], // Slate (type 7)
-    [1.0, 10.0, 1.0, 0.0, 0.0, 20.0 / 3.0], // Concrete (type 7)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0], // Granite (type 7)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Brick (type 6)
-    [1.0, 6.0, 1.5, 0.0, 0.0, 10.0], // Pebble (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0], // CorrodedMetal (type 7)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 5.0], // DiamondPlate (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0], // Foil (type 8)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 5.0], // Metal (type 4)
-    [0.65, 0.0, 0.0, 0.0, 0.0, 20.0 / 3.0], // Grass (type 6)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0], // Sand (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 20.0 / 3.0], // Fabric (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0], // Ice (type 8)
+    [10.4, 1.0, 0.5, 0.0, 0.0, 8.0],         // Plastic (type 0)
+    [0.0, 1.0, 0.0, 0.0, 0.0, 8.0],          // SmoothPlastic (type 0)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],         // Snow (type 21)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],         // Sandstone (type 21)
+    [0.0, 1.0, 0.0, 0.0, 0.0, 8.0],          // Neon (type 2)
+    [1.0, 7.0, 0.6, 0.0, 0.0, 5.0],          // Wood (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // WoodPlanks (type 6)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0],         // Marble (type 6)
+    [1.0, 5.0, 1.0, 0.0, 0.0, 10.0],         // Slate (type 7)
+    [1.0, 10.0, 1.0, 0.0, 0.0, 20.0 / 3.0],  // Concrete (type 7)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0],         // Granite (type 7)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // Brick (type 6)
+    [1.0, 6.0, 1.5, 0.0, 0.0, 10.0],         // Pebble (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0],         // CorrodedMetal (type 7)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 5.0],          // DiamondPlate (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0],         // Foil (type 8)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 5.0],          // Metal (type 4)
+    [0.65, 0.0, 0.0, 0.0, 0.0, 20.0 / 3.0],  // Grass (type 6)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0],         // Sand (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 20.0 / 3.0],   // Fabric (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 10.0],         // Ice (type 8)
     [1.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 0.0675], // Cobblestone (type 6)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 4.0], // Glass (type 10)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 4.0], // ForceField (type 12)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Mud (type 21)
-    [1.0, 0.0, 0.0, 0.04, 1.0, 8.0], // Limestone (type 21)
-    [1.0, 15.0, 0.15, 0.05, 1.0, 8.0], // Basalt (type 21)
-    [1.0, 0.0, 0.0, 0.05, 1.0, 8.0], // Ground (type 21)
-    [1.0, 0.0, 0.0, 0.05, 1.0, 8.0], // LeafyGrass (type 21)
-    [1.0, 0.0, 0.0, 0.045, 1.0, 8.0], // Rock (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Pavement (type 4)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Glacier (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // CrackedLava (type 9)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Salt (type 7)
-    [1.0, 7.0, 0.6, 0.03, 1.0, 8.0], // Asphalt (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Cardboard (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Carpet (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // CeramicTiles (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // ClayRoofTiles (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // RoofShingles (type 4)
-    [1.0, 0.0, 0.0, 0.0, 1.0, 8.0], // Leather (type 21)
-    [1.0, 0.0, 0.0, 0.0, 1.0, 8.0], // Plaster (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Rubber (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 4.0],          // Glass (type 10)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 4.0],          // ForceField (type 12)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],         // Mud (type 21)
+    [1.0, 0.0, 0.0, 0.04, 1.0, 8.0],         // Limestone (type 21)
+    [1.0, 15.0, 0.15, 0.05, 1.0, 8.0],       // Basalt (type 21)
+    [1.0, 0.0, 0.0, 0.05, 1.0, 8.0],         // Ground (type 21)
+    [1.0, 0.0, 0.0, 0.05, 1.0, 8.0],         // LeafyGrass (type 21)
+    [1.0, 0.0, 0.0, 0.045, 1.0, 8.0],        // Rock (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // Pavement (type 4)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],         // Glacier (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // CrackedLava (type 9)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // Salt (type 7)
+    [1.0, 7.0, 0.6, 0.03, 1.0, 8.0],         // Asphalt (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // Cardboard (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // Carpet (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // CeramicTiles (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // ClayRoofTiles (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // RoofShingles (type 4)
+    [1.0, 0.0, 0.0, 0.0, 1.0, 8.0],          // Leather (type 21)
+    [1.0, 0.0, 0.0, 0.0, 1.0, 8.0],          // Plaster (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],          // Rubber (type 4)
 ];
 pub const PART_MATERIAL_2022: [[f32; 6]; 43] = [
-    [1.0, 1.0, 0.5, 0.0, 0.0, 8.0], // Plastic (type 0)
-    [0.0, 1.0, 0.0, 0.0, 0.0, 8.0], // SmoothPlastic (type 0)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Snow (type 21)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Sandstone (type 21)
-    [0.0, 1.0, 0.0, 0.0, 0.0, 8.0], // Neon (type 2)
-    [1.0, 7.0, 0.1, 0.03, 1.0, 8.0], // Wood (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // WoodPlanks (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Marble (type 4)
-    [1.0, 5.0, 1.0, 0.03, 1.0, 8.0], // Slate (type 21)
-    [1.0, 10.0, 0.1, 0.03, 1.0, 8.0], // Concrete (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Granite (type 7)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Brick (type 4)
-    [1.0, 6.0, 1.5, 0.0, 0.0, 8.0], // Pebble (type 7)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // CorrodedMetal (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // DiamondPlate (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Foil (type 8)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Metal (type 4)
-    [1.0, 0.0, 0.0, 0.02, 1.0, 8.0], // Grass (type 21)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Sand (type 21)
-    [1.0, 0.1, 0.1, 0.0, 0.0, 8.0], // Fabric (type 7)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Ice (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Cobblestone (type 7)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Glass (type 10)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // ForceField (type 12)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Mud (type 21)
-    [1.0, 0.0, 0.0, 0.04, 1.0, 8.0], // Limestone (type 21)
+    [1.0, 1.0, 0.5, 0.0, 0.0, 8.0],    // Plastic (type 0)
+    [0.0, 1.0, 0.0, 0.0, 0.0, 8.0],    // SmoothPlastic (type 0)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],   // Snow (type 21)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],   // Sandstone (type 21)
+    [0.0, 1.0, 0.0, 0.0, 0.0, 8.0],    // Neon (type 2)
+    [1.0, 7.0, 0.1, 0.03, 1.0, 8.0],   // Wood (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // WoodPlanks (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Marble (type 4)
+    [1.0, 5.0, 1.0, 0.03, 1.0, 8.0],   // Slate (type 21)
+    [1.0, 10.0, 0.1, 0.03, 1.0, 8.0],  // Concrete (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Granite (type 7)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Brick (type 4)
+    [1.0, 6.0, 1.5, 0.0, 0.0, 8.0],    // Pebble (type 7)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],   // CorrodedMetal (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // DiamondPlate (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Foil (type 8)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Metal (type 4)
+    [1.0, 0.0, 0.0, 0.02, 1.0, 8.0],   // Grass (type 21)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],   // Sand (type 21)
+    [1.0, 0.1, 0.1, 0.0, 0.0, 8.0],    // Fabric (type 7)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],   // Ice (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Cobblestone (type 7)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Glass (type 10)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // ForceField (type 12)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],   // Mud (type 21)
+    [1.0, 0.0, 0.0, 0.04, 1.0, 8.0],   // Limestone (type 21)
     [1.0, 15.0, 0.15, 0.05, 1.0, 8.0], // Basalt (type 21)
-    [1.0, 0.0, 0.0, 0.05, 1.0, 8.0], // Ground (type 21)
-    [1.0, 0.0, 0.0, 0.05, 1.0, 8.0], // LeafyGrass (type 21)
-    [1.0, 0.0, 0.0, 0.045, 1.0, 8.0], // Rock (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Pavement (type 4)
-    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0], // Glacier (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // CrackedLava (type 9)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Salt (type 7)
-    [1.0, 7.0, 0.6, 0.03, 1.0, 8.0], // Asphalt (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Cardboard (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Carpet (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // CeramicTiles (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // ClayRoofTiles (type 4)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // RoofShingles (type 4)
-    [1.0, 0.0, 0.0, 0.0, 1.0, 8.0], // Leather (type 21)
-    [1.0, 0.0, 0.0, 0.0, 1.0, 8.0], // Plaster (type 21)
-    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0], // Rubber (type 4)
+    [1.0, 0.0, 0.0, 0.05, 1.0, 8.0],   // Ground (type 21)
+    [1.0, 0.0, 0.0, 0.05, 1.0, 8.0],   // LeafyGrass (type 21)
+    [1.0, 0.0, 0.0, 0.045, 1.0, 8.0],  // Rock (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Pavement (type 4)
+    [1.0, 0.0, 0.0, 0.03, 1.0, 8.0],   // Glacier (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // CrackedLava (type 9)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Salt (type 7)
+    [1.0, 7.0, 0.6, 0.03, 1.0, 8.0],   // Asphalt (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Cardboard (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Carpet (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // CeramicTiles (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // ClayRoofTiles (type 4)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // RoofShingles (type 4)
+    [1.0, 0.0, 0.0, 0.0, 1.0, 8.0],    // Leather (type 21)
+    [1.0, 0.0, 0.0, 0.0, 1.0, 8.0],    // Plaster (type 21)
+    [1.0, 0.0, 0.0, 0.0, 0.0, 8.0],    // Rubber (type 4)
 ];
 pub const DETILE_LEVELS: f32 = 8.0; // Detiled FS: k = noise(uv × noiseScale).x × this; copies at uv + sin((3, 7) × floor(k)) and floor(k) + 1, mixed by fract(k)
 pub const DETILE_NOISE: &str = "rbxasset://textures/noise.dds"; // its noise
@@ -1195,94 +1208,352 @@ pub const DETILE_NOISE: &str = "rbxasset://textures/noise.dds"; // its noise
 // texture resolutions use this same constructor. Columns: shader type, then
 // the 20 floats in PartMaterialConsts.
 pub const PART_MATERIAL_FULL_PRE2022: [[f32; 21]; 43] = [
-    [0.0, 10.4, 0.6, 0.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Plastic
-    [0.0, 0.0, 0.4, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], // SmoothPlastic
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Snow
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Sandstone
-    [2.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Neon
-    [4.0, 1.0, 1.0, 0.0, 7.0, 0.6, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Wood
-    [6.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // WoodPlanks
-    [6.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Marble
-    [7.0, 1.0, 1.0, 0.0, 5.0, 1.0, 0.25, 1.0, 1.0, 0.75, 0.0, 0.0, 0.0, 4.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Slate
-    [7.0, 1.0, 1.0, 0.0, 10.0, 1.0, 0.25, 1.0, 1.0, 0.75, 0.0, 0.0, 0.0, 4.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Concrete
-    [7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.25, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Granite
-    [6.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Brick
-    [4.0, 1.0, 1.0, 0.0, 6.0, 1.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Pebble
-    [7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // CorrodedMetal
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // DiamondPlate
-    [8.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.25, 1.0, 0.0, 0.75, 0.0, 0.0, 1.0, 4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Foil
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Metal
-    [6.0, 0.65, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Grass
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Sand
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Fabric
-    [8.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.75, 0.0, 1.0, 1.0, 4.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Ice
-    [6.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Cobblestone
-    [10.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.75, 0.0, 1.0, 1.0, 4.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Glass
-    [12.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.75, 0.0, 1.0, 1.0, 4.0, 1.0, 0.0, 0.0, 0.0, 0.0], // ForceField
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Mud
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.04, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Limestone
-    [21.0, 1.0, 1.0, 0.0, 15.0, 0.15, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Basalt
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Ground
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // LeafyGrass
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.045, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Rock
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Pavement
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Glacier
-    [9.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 0.0], // CrackedLava
-    [7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Salt
-    [21.0, 1.0, 1.0, 0.0, 7.0, 0.6, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Asphalt
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Cardboard
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Carpet
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // CeramicTiles
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // ClayRoofTiles
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // RoofShingles
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Leather
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Plaster
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Rubber
+    [
+        0.0, 10.4, 0.6, 0.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Plastic
+    [
+        0.0, 0.0, 0.4, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // SmoothPlastic
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Snow
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Sandstone
+    [
+        2.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Neon
+    [
+        4.0, 1.0, 1.0, 0.0, 7.0, 0.6, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Wood
+    [
+        6.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // WoodPlanks
+    [
+        6.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Marble
+    [
+        7.0, 1.0, 1.0, 0.0, 5.0, 1.0, 0.25, 1.0, 1.0, 0.75, 0.0, 0.0, 0.0, 4.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Slate
+    [
+        7.0, 1.0, 1.0, 0.0, 10.0, 1.0, 0.25, 1.0, 1.0, 0.75, 0.0, 0.0, 0.0, 4.0, 1.0, 1.0, 1.0,
+        0.0, 0.0, 0.0, 0.0,
+    ], // Concrete
+    [
+        7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.25, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Granite
+    [
+        6.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Brick
+    [
+        4.0, 1.0, 1.0, 0.0, 6.0, 1.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Pebble
+    [
+        7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // CorrodedMetal
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // DiamondPlate
+    [
+        8.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.25, 1.0, 0.0, 0.75, 0.0, 0.0, 1.0, 4.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Foil
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Metal
+    [
+        6.0, 0.65, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Grass
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Sand
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Fabric
+    [
+        8.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.75, 0.0, 1.0, 1.0, 4.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Ice
+    [
+        6.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Cobblestone
+    [
+        10.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.75, 0.0, 1.0, 1.0, 4.0, 1.0,
+        0.0, 0.0, 0.0, 0.0,
+    ], // Glass
+    [
+        12.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.0, 0.75, 0.0, 1.0, 1.0, 4.0, 1.0,
+        0.0, 0.0, 0.0, 0.0,
+    ], // ForceField
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Mud
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.04, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Limestone
+    [
+        21.0, 1.0, 1.0, 0.0, 15.0, 0.15, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0,
+        0.0, 0.0, 0.0, 0.0,
+    ], // Basalt
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Ground
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // LeafyGrass
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.045, 1.0, 1.0, 1.0, 1.0,
+        0.0, 0.0, 0.0, 0.0,
+    ], // Rock
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Pavement
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Glacier
+    [
+        9.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 2.0,
+        2.0, 2.0, 0.0,
+    ], // CrackedLava
+    [
+        7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Salt
+    [
+        21.0, 1.0, 1.0, 0.0, 7.0, 0.6, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Asphalt
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Cardboard
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Carpet
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // CeramicTiles
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // ClayRoofTiles
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // RoofShingles
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Leather
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Plaster
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Rubber
 ];
 pub const PART_MATERIAL_FULL_2022: [[f32; 21]; 43] = [
-    [0.0, 1.0, 0.6, 0.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Plastic
-    [0.0, 0.0, 0.4, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], // SmoothPlastic
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Snow
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Sandstone
-    [2.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Neon
-    [21.0, 1.0, 1.0, 0.0, 7.0, 0.1, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Wood
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // WoodPlanks
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Marble
-    [21.0, 1.0, 1.0, 0.0, 5.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Slate
-    [21.0, 1.0, 1.0, 0.0, 10.0, 0.1, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Concrete
-    [7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.25, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Granite
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Brick
-    [7.0, 1.0, 1.0, 0.0, 6.0, 1.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Pebble
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // CorrodedMetal
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // DiamondPlate
-    [8.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.25, 1.0, 0.0, 0.75, 0.0, 0.0, 1.0, 4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Foil
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Metal
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.02, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Grass
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Sand
-    [7.0, 1.0, 1.0, 0.0, 0.1, 0.1, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Fabric
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Ice
-    [7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Cobblestone
-    [10.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Glass
-    [12.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // ForceField
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Mud
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.04, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Limestone
-    [21.0, 1.0, 1.0, 0.0, 15.0, 0.15, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Basalt
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Ground
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // LeafyGrass
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.045, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Rock
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Pavement
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Glacier
-    [9.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 0.0], // CrackedLava
-    [7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Salt
-    [21.0, 1.0, 1.0, 0.0, 7.0, 0.6, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Asphalt
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Cardboard
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Carpet
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // CeramicTiles
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // ClayRoofTiles
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // RoofShingles
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Leather
-    [21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Plaster
-    [4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], // Rubber
+    [
+        0.0, 1.0, 0.6, 0.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Plastic
+    [
+        0.0, 0.0, 0.4, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // SmoothPlastic
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Snow
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Sandstone
+    [
+        2.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Neon
+    [
+        21.0, 1.0, 1.0, 0.0, 7.0, 0.1, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Wood
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // WoodPlanks
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Marble
+    [
+        21.0, 1.0, 1.0, 0.0, 5.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Slate
+    [
+        21.0, 1.0, 1.0, 0.0, 10.0, 0.1, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0,
+        0.0, 0.0, 0.0, 0.0,
+    ], // Concrete
+    [
+        7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.25, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Granite
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Brick
+    [
+        7.0, 1.0, 1.0, 0.0, 6.0, 1.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Pebble
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // CorrodedMetal
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // DiamondPlate
+    [
+        8.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.25, 1.0, 0.0, 0.75, 0.0, 0.0, 1.0, 4.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Foil
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Metal
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.02, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Grass
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Sand
+    [
+        7.0, 1.0, 1.0, 0.0, 0.1, 0.1, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Fabric
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Ice
+    [
+        7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Cobblestone
+    [
+        10.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Glass
+    [
+        12.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // ForceField
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Mud
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.04, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Limestone
+    [
+        21.0, 1.0, 1.0, 0.0, 15.0, 0.15, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0,
+        0.0, 0.0, 0.0, 0.0,
+    ], // Basalt
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Ground
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.05, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // LeafyGrass
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.045, 1.0, 1.0, 1.0, 1.0,
+        0.0, 0.0, 0.0, 0.0,
+    ], // Rock
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Pavement
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Glacier
+    [
+        9.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 2.0,
+        2.0, 2.0, 0.0,
+    ], // CrackedLava
+    [
+        7.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 0.6, 0.0, 0.0, 0.0, 2.5, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Salt
+    [
+        21.0, 1.0, 1.0, 0.0, 7.0, 0.6, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.03, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Asphalt
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Cardboard
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Carpet
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // CeramicTiles
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // ClayRoofTiles
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // RoofShingles
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Leather
+    [
+        21.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Plaster
+    [
+        4.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,
+    ], // Rubber
 ];
 pub const WANG_INDEX: &str = "rbxasset://textures/wangIndex.dds";
 pub const WANG_CELLS: f32 = 4.0; // WangFS: uv*4, lookup nearest at floor(uv*4) modulo 128; RG index *255/256
@@ -1291,22 +1562,70 @@ pub const MATERIAL_LQ_DIFFUSE_CUTOFF: f32 = 0.6; // LQ hardcodes this instead of
 
 // ; indexed by pointer FNV bits 3..8 / 9..14.
 pub const MATERIAL_UV_RANDOM: [f32; 64] = [
-    0.8273230195045471, 0.526485025882721, 0.9162539839744568, 0.22542600333690643,
-    0.969743013381958, 0.06947600096464157, 0.42392799258232117, 0.794975996017456,
-    0.6293249726295471, 0.7071089744567871, 0.9970800280570984, 0.3712979853153229,
-    0.5371220111846924, 0.6921870112419128, 0.30915001034736633, 0.20761099457740784,
-    0.3472990095615387, 0.6802690029144287, 0.854915976524353, 0.32154199481010437,
-    0.8480449914932251, 0.8254410028457642, 0.6998199820518494, 0.365231990814209,
-    0.391757994890213, 0.9821310043334961, 0.9611260294914246, 0.8547160029411316,
-    0.8471310138702393, 0.42798200249671936, 0.9016919732093811, 0.7058209776878357,
-    0.23047299683094025, 0.36752399802207947, 0.32439300417900085, 0.7975710034370422,
-    0.04854999855160713, 0.24529600143432617, 0.8050749897956848, 0.48486700654029846,
-    0.7406690120697021, 0.37504398822784424, 0.792493999004364, 0.27567800879478455,
-    0.9159319996833801, 0.37617799639701843, 0.6258789896965027, 0.6489499807357788,
-    0.21351100504398346, 0.4549669921398163, 0.17218099534511566, 0.7345719933509827,
-    0.3393700122833252, 0.28091299533843994, 0.053203001618385315, 0.0018820000113919377,
-    0.8266639709472656, 0.5510219931602478, 0.833666980266571, 0.9876109957695007,
-    0.1083500012755394, 0.569212019443512, 0.9478449821472168, 0.20134299993515015,
+    0.8273230195045471,
+    0.526485025882721,
+    0.9162539839744568,
+    0.22542600333690643,
+    0.969743013381958,
+    0.06947600096464157,
+    0.42392799258232117,
+    0.794975996017456,
+    0.6293249726295471,
+    0.7071089744567871,
+    0.9970800280570984,
+    0.3712979853153229,
+    0.5371220111846924,
+    0.6921870112419128,
+    0.30915001034736633,
+    0.20761099457740784,
+    0.3472990095615387,
+    0.6802690029144287,
+    0.854915976524353,
+    0.32154199481010437,
+    0.8480449914932251,
+    0.8254410028457642,
+    0.6998199820518494,
+    0.365231990814209,
+    0.391757994890213,
+    0.9821310043334961,
+    0.9611260294914246,
+    0.8547160029411316,
+    0.8471310138702393,
+    0.42798200249671936,
+    0.9016919732093811,
+    0.7058209776878357,
+    0.23047299683094025,
+    0.36752399802207947,
+    0.32439300417900085,
+    0.7975710034370422,
+    0.04854999855160713,
+    0.24529600143432617,
+    0.8050749897956848,
+    0.48486700654029846,
+    0.7406690120697021,
+    0.37504398822784424,
+    0.792493999004364,
+    0.27567800879478455,
+    0.9159319996833801,
+    0.37617799639701843,
+    0.6258789896965027,
+    0.6489499807357788,
+    0.21351100504398346,
+    0.4549669921398163,
+    0.17218099534511566,
+    0.7345719933509827,
+    0.3393700122833252,
+    0.28091299533843994,
+    0.053203001618385315,
+    0.0018820000113919377,
+    0.8266639709472656,
+    0.5510219931602478,
+    0.833666980266571,
+    0.9876109957695007,
+    0.1083500012755394,
+    0.569212019443512,
+    0.9478449821472168,
+    0.20134299993515015,
 ];
 pub const MATERIAL_UV_FNV_OFFSET: u64 = 0xcbf29ce484222325;
 pub const MATERIAL_UV_FNV_PRIME: u64 = 0x100000001b3;
@@ -1545,7 +1864,13 @@ pub fn air_density_at(base: f32, y: f32) -> f32 {
 /// for a box of `size` and orientation `rot` moving at `v_rel = v_body - v_wind` with
 /// angular velocity `w` in a fluid of density `rho`.
 #[inline]
-pub fn fluid_box_force(size: glam::Vec3, rot: glam::Mat3, v_rel: glam::Vec3, w: glam::Vec3, rho: f32) -> (glam::Vec3, glam::Vec3) {
+pub fn fluid_box_force(
+    size: glam::Vec3,
+    rot: glam::Mat3,
+    v_rel: glam::Vec3,
+    w: glam::Vec3,
+    rho: f32,
+) -> (glam::Vec3, glam::Vec3) {
     if rho <= 0.0 {
         return (glam::Vec3::ZERO, glam::Vec3::ZERO);
     }
@@ -1580,7 +1905,12 @@ pub fn terrain_material_phys(mat: u8) -> (f32, f32, f32, f32) {
         let mut out = [(0.3, 0.5, 1.0, 1.0); 32];
         for m in 0u8..32 {
             let pp = PhysicalProperties::for_material(crate::terrain::material_name(m));
-            out[m as usize] = (pp.friction, pp.elasticity, pp.friction_weight, pp.elasticity_weight);
+            out[m as usize] = (
+                pp.friction,
+                pp.elasticity,
+                pp.friction_weight,
+                pp.elasticity_weight,
+            );
         }
         out
     });
@@ -1593,13 +1923,25 @@ mod tests {
 
     #[test]
     fn service_class_for_name_matches_studio_datamodel() {
-        assert_eq!(service_class_for_name("ContentProvider"), Some("ContentProvider"));
+        assert_eq!(
+            service_class_for_name("ContentProvider"),
+            Some("ContentProvider")
+        );
         assert_eq!(service_class_for_name("BadgeService"), Some("BadgeService"));
-        assert_eq!(service_class_for_name("JointsService"), Some("JointsService"));
+        assert_eq!(
+            service_class_for_name("JointsService"),
+            Some("JointsService")
+        );
         assert_eq!(service_class_for_name("Run Service"), Some("RunService"));
         assert_eq!(service_class_for_name("RunService"), Some("RunService"));
-        assert_eq!(service_class_for_name("Teleport Service"), Some("TeleportService"));
-        assert_eq!(service_class_for_name("Script Context"), Some("ScriptContext"));
+        assert_eq!(
+            service_class_for_name("Teleport Service"),
+            Some("TeleportService")
+        );
+        assert_eq!(
+            service_class_for_name("Script Context"),
+            Some("ScriptContext")
+        );
         // Restricted / Studio-only / on-demand services are excluded.
         assert_eq!(service_class_for_name("CoreGui"), None);
         assert_eq!(service_class_for_name("StudioService"), None);

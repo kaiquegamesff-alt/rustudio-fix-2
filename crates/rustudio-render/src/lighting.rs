@@ -8,10 +8,10 @@ use glam::Vec3;
 use rbx_dom_weak::types::{Ref, Variant};
 
 use crate::camera::Camera;
-use rustudio_core::doc::{self, Document};
-use rustudio_core::mech;
 use crate::render::{mat_cols, Globals, LightRaw};
 use crate::scene::{enum_u32, f32_of, vec3_of, xform_of};
+use rustudio_core::doc::{self, Document};
+use rustudio_core::mech;
 
 /// RUSTUDIO_SHADE_DEBUG: one view (`albedo`), or views by run time
 /// (`light@80,local@85,sun@90`: each from that many seconds after start).
@@ -21,7 +21,10 @@ fn shade_debug() -> Option<String> {
     if !v.contains('@') {
         return Some(v);
     }
-    let t = START.get_or_init(rustudio_core::time::Instant::now).elapsed().as_secs_f32();
+    let t = START
+        .get_or_init(rustudio_core::time::Instant::now)
+        .elapsed()
+        .as_secs_f32();
     let mut cur = None;
     for item in v.split(',') {
         let (m, at) = item.split_once('@')?;
@@ -51,15 +54,21 @@ fn light_overrides() -> &'static Vec<(String, String)> {
 }
 
 fn override_flag(name: &str) -> bool {
-    light_overrides().iter().any(|(k, v)| k == name && v.is_empty())
+    light_overrides()
+        .iter()
+        .any(|(k, v)| k == name && v.is_empty())
 }
 
 fn override_prop(name: &str) -> Option<Variant> {
-    let (_, v) = light_overrides().iter().find(|(k, v)| k == name && !v.is_empty())?;
+    let (_, v) = light_overrides()
+        .iter()
+        .find(|(k, v)| k == name && !v.is_empty())?;
     let parts: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
     match parts[..] {
         [x] => Some(Variant::Float32(x)),
-        [r, g, b] => Some(Variant::Color3uint8(rbx_dom_weak::types::Color3uint8::new(r as u8, g as u8, b as u8))),
+        [r, g, b] => Some(Variant::Color3uint8(rbx_dom_weak::types::Color3uint8::new(
+            r as u8, g as u8, b as u8,
+        ))),
         _ => None,
     }
 }
@@ -82,7 +91,11 @@ pub fn tone_curve_on(d: &Document) -> bool {
 fn light_unit_color(v: Option<Variant>) -> Vec3 {
     let c = match v {
         Some(Variant::Color3(c)) => Vec3::new(c.r, c.g, c.b),
-        v => Vec3::from_array(color_of(v).unwrap_or([255, 255, 255]).map(|x| x as f32 / 255.0)),
+        v => Vec3::from_array(
+            color_of(v)
+                .unwrap_or([255, 255, 255])
+                .map(|x| x as f32 / 255.0),
+        ),
     };
     c.max(Vec3::ZERO).powf(2.2)
 }
@@ -136,8 +149,14 @@ pub fn soft_style(d: &Document) -> bool {
     let Some(l) = d.find_child(d.dom.root_ref(), "Lighting") else {
         return false;
     };
-    let Some(i) = d.dom.get_by_ref(l) else { return false };
-    match enum_u32(i.properties.get(&rbx_dom_weak::ustr("LightingStyle")).cloned()) {
+    let Some(i) = d.dom.get_by_ref(l) else {
+        return false;
+    };
+    match enum_u32(
+        i.properties
+            .get(&rbx_dom_weak::ustr("LightingStyle"))
+            .cloned(),
+    ) {
         Some(style) => style == 1,
         None => rustudio_core::doc::lighting_style_default(i).0 == 1,
     }
@@ -212,7 +231,9 @@ pub fn effects(d: &Document, cam_obj: Option<Ref>) -> Effects {
                     let t = num("Threshold", 2.0);
                     e.bloom = Some(match e.bloom {
                         None => (i.max(0.0), s.max(0.0), t.clamp(0.0, 4.0)),
-                        Some((oi, os, ot)) => ((oi + i).max(0.0), os.max(s), ot.min(t).clamp(0.0, 4.0)),
+                        Some((oi, os, ot)) => {
+                            ((oi + i).max(0.0), os.max(s), ot.min(t).clamp(0.0, 4.0))
+                        }
                     });
                 }
                 "ColorCorrectionEffect" => {
@@ -339,7 +360,8 @@ pub struct FrameLighting {
 pub fn sky_levels(clock: f32, s: f32) -> (Vec3, Vec3, f32) {
     let t = mech::SKY_LEVELS;
     let n = t.len() / mech::SKY_LEVEL_COLUMNS;
-    let row = |i: usize| &t[(i % n) * mech::SKY_LEVEL_COLUMNS..(i % n + 1) * mech::SKY_LEVEL_COLUMNS];
+    let row =
+        |i: usize| &t[(i % n) * mech::SKY_LEVEL_COLUMNS..(i % n + 1) * mech::SKY_LEVEL_COLUMNS];
     let h = clock.rem_euclid(24.0);
     let mut i = n - 1;
     for k in 0..n {
@@ -349,7 +371,11 @@ pub fn sky_levels(clock: f32, s: f32) -> (Vec3, Vec3, f32) {
     }
     let (a, b) = (row(i), row(i + 1));
     let tb = if i + 1 >= n { b[0] + 24.0 } else { b[0] };
-    let f = if tb > a[0] { ((h - a[0]) / (tb - a[0])).clamp(0.0, 1.0) } else { 0.0 };
+    let f = if tb > a[0] {
+        ((h - a[0]) / (tb - a[0])).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let v = |j: usize| a[j] + (b[j] - a[j]) * f;
     let v3 = |j: usize| Vec3::new(v(j), v(j + 1), v(j + 2));
     let s = s.clamp(0.0, 1.0);
@@ -376,9 +402,16 @@ pub fn clock_hours(clock: Option<Variant>, time_of_day: Option<Variant>) -> f32 
 /// Studio 0.750 clamps these at render time, leaving the Lighting properties
 /// intact. Clamp the end first so even a very large start leaves a finite span.
 pub(crate) fn legacy_fog_range(d: &Document, lighting: Option<Ref>) -> (f32, f32) {
-    let get = |name: &str| f32_of(override_prop(name).or_else(|| lighting.and_then(|l| d.visual_prop(l, name))));
-    let end = get("FogEnd").unwrap_or(mech::FOG_END_MAX).min(mech::FOG_END_MAX);
-    let start = get("FogStart").unwrap_or(0.0).max(0.0).min(end - mech::FOG_MIN_SPAN);
+    let get = |name: &str| {
+        f32_of(override_prop(name).or_else(|| lighting.and_then(|l| d.visual_prop(l, name))))
+    };
+    let end = get("FogEnd")
+        .unwrap_or(mech::FOG_END_MAX)
+        .min(mech::FOG_END_MAX);
+    let start = get("FogStart")
+        .unwrap_or(0.0)
+        .max(0.0)
+        .min(end - mech::FOG_MIN_SPAN);
     (start, end)
 }
 
@@ -401,7 +434,8 @@ pub fn globals(
     indoor_irr: &[Vec3; 6],
 ) -> FrameLighting {
     let lighting = d.find_child(d.dom.root_ref(), "Lighting");
-    let get = |name: &str| override_prop(name).or_else(|| lighting.and_then(|l| d.visual_prop(l, name)));
+    let get =
+        |name: &str| override_prop(name).or_else(|| lighting.and_then(|l| d.visual_prop(l, name)));
     let clock = clock_hours(get("ClockTime"), get("TimeOfDay"));
     let lat = f32_of(get("GeographicLatitude")).unwrap_or(mech::GEOGRAPHIC_LATITUDE);
     let brightness = f32_of(get("Brightness")).unwrap_or(mech::LIGHT_BRIGHTNESS);
@@ -451,7 +485,11 @@ pub fn globals(
         moon_direction(sun)
     };
     let light_irr = ((lamp0.x + lamp0.y + lamp0.z) / 3.0).max(0.0);
-    let sun_color = if light_irr > 1e-6 { lamp0 / light_irr } else { Vec3::ONE };
+    let sun_color = if light_irr > 1e-6 {
+        lamp0 / light_irr
+    } else {
+        Vec3::ONE
+    };
     let day = ((sun.y - mech::SKY_NIGHT_SUN_Y) / (mech::SKY_DAY_SUN_Y - mech::SKY_NIGHT_SUN_Y))
         .clamp(0.0, 1.0);
     // Outdoors a point gets the larger of Ambient and OutdoorAmbient, at
@@ -462,7 +500,8 @@ pub fn globals(
     let mean_irradiance = |irr: &[Vec3; 6]| irr.iter().copied().sum::<Vec3>() / 6.0;
     let indoor_diffuse = mean_irradiance(indoor_irr) * env_diffuse;
     let outdoor_diffuse = mean_irradiance(sky_irr) * (0.5 * env_diffuse) * (c0 * c0 + c1 * c1);
-    let low_gloss = (18.0 / (std::f32::consts::PI * mech::ENV_SPEC_ROUGHNESS.powi(2))).clamp(1.0, 255.0);
+    let low_gloss =
+        (18.0 / (std::f32::consts::PI * mech::ENV_SPEC_ROUGHNESS.powi(2))).clamp(1.0, 255.0);
 
     let cam_obj = d
         .workspace()
@@ -473,7 +512,11 @@ pub fn globals(
     let mut fx = effects(d, cam_obj);
     if override_flag("nopost") {
         fx.cc = None;
-        fx.bloom = Some((0.0, mech::DEFAULT_GLOW_SIZE_PX, mech::DEFAULT_GLOW_THRESHOLD));
+        fx.bloom = Some((
+            0.0,
+            mech::DEFAULT_GLOW_SIZE_PX,
+            mech::DEFAULT_GLOW_THRESHOLD,
+        ));
         fx.blur = 0.0;
         fx.dof = None;
         fx.sun_rays = None;
@@ -535,7 +578,19 @@ pub fn globals(
     let (ccb, ccc, ccs, cct) = fx.cc.unwrap_or((0.0, 0.0, 0.0, Vec3::ONE));
     // Light debug views read raw: no curve, colour correction or bloom,
     // so the screen is sqrt(light / 4).
-    let raw_debug = matches!(shade_debug().as_deref(), Some("light" | "local" | "sun" | "ambient" | "albedo" | "shadowmap" | "voxel-sun" | "sky-raw"));
+    let raw_debug = matches!(
+        shade_debug().as_deref(),
+        Some(
+            "light"
+                | "local"
+                | "sun"
+                | "ambient"
+                | "albedo"
+                | "shadowmap"
+                | "voxel-sun"
+                | "sky-raw"
+        )
+    );
     let no_tone = no_tone || raw_debug;
     let bloom_i = if raw_debug { 0.0 } else { bloom_i };
     let fx_cc_on = fx.cc.is_some() && !raw_debug;
@@ -545,7 +600,8 @@ pub fn globals(
     // astronomical sun direction (`sun`, not `light_dir` which flips to the
     // moon at night) with angular diameter `Sky.SunAngularSize`.
     let sun_u = sun.normalize_or_zero();
-    let show_sun = celestial_shown && sun_angular_size > 0.0 && !sun_tex_id.is_empty() && !raw_debug;
+    let show_sun =
+        celestial_shown && sun_angular_size > 0.0 && !sun_tex_id.is_empty() && !raw_debug;
     let sun_half_rad = (sun_angular_size * 0.5).to_radians();
     let sun_disc_lin = if atmos.is_some() {
         // AdvSky: uniform CPU horizonFade and sunColor = lamp_mix(k, k, ColorShift_Top²)
@@ -575,7 +631,8 @@ pub fn globals(
     // sprite brightness = clamp((moon.y + 0.1) * 10, 0, 1) * 0.8, default
     // MoonAngularSize = 11 degrees, MoonTextureId = "rbxasset://sky/moon.jpg").
     let moon_u = Vec3::new(-sun_u.x, -sun_u.y, sun_u.z).normalize_or_zero();
-    let show_moon = celestial_shown && moon_angular_size > 0.0 && !moon_tex_id.is_empty() && !raw_debug;
+    let show_moon =
+        celestial_shown && moon_angular_size > 0.0 && !moon_tex_id.is_empty() && !raw_debug;
     let moon_v = ((moon_u.y + 0.1) * 10.0).clamp(0.0, 1.0) * 0.8;
     let moon_disc_lin = Vec3::splat(moon_v * moon_v);
     let moon_tan_half = if show_moon && moon_v > 0.0 {
@@ -600,7 +657,9 @@ pub fn globals(
         ambient: ambient.extend(1.0).to_array(),
         outdoor: outdoor_extra.extend(1.0).to_array(),
         low_ambient: (ambient + indoor_diffuse).extend(low_gloss).to_array(),
-        low_outdoor: (outdoor_extra + outdoor_diffuse - indoor_diffuse).extend(0.0).to_array(),
+        low_outdoor: (outdoor_extra + outdoor_diffuse - indoor_diffuse)
+            .extend(0.0)
+            .to_array(),
         sun_disc: sun_u.extend(sun_tan_half).to_array(),
         sun_disc_color: sun_disc_lin.extend(0.0).to_array(),
         moon_disc: moon_u.extend(moon_tan_half).to_array(),
@@ -671,7 +730,12 @@ pub fn globals(
             let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
             // (Off for an orthographic camera: the AO reconstructs a
             // perspective view.)
-            [0.5 * f / aspect, 0.5 * f, mech::NEAR, if cam.ortho.is_some() { 0.0 } else { 1.0 }]
+            [
+                0.5 * f / aspect,
+                0.5 * f,
+                mech::NEAR,
+                if cam.ortho.is_some() { 0.0 } else { 1.0 },
+            ]
         },
         // Kept for layout compatibility; sky dimming uses sky_grad (c0/c1) in
         // sky_level for both default and custom skies, matching Studio.
@@ -708,23 +772,42 @@ pub fn globals(
                 "medium" => 1.0,
                 _ => 2.0,
             },
-            if std::env::var_os("RUSTUDIO_PROBE_FLAT").is_some() || std::env::var_os("RUSTUDIO_PROBE_FLAT_PARTS").is_some() { 1.0 } else { 0.0 },
-            if std::env::var_os("RUSTUDIO_PROBE_FLAT_TERRAIN").is_some() { 1.0 } else { 0.0 },
+            if std::env::var_os("RUSTUDIO_PROBE_FLAT").is_some()
+                || std::env::var_os("RUSTUDIO_PROBE_FLAT_PARTS").is_some()
+            {
+                1.0
+            } else {
+                0.0
+            },
+            if std::env::var_os("RUSTUDIO_PROBE_FLAT_TERRAIN").is_some() {
+                1.0
+            } else {
+                0.0
+            },
             0.0,
         ],
-
     };
     if std::env::var_os("RUSTUDIO_GLOBALS_DEBUG").is_some() {
-        static LAST: std::sync::Mutex<Vec<(u32, rustudio_core::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+        static LAST: std::sync::Mutex<Vec<(u32, rustudio_core::time::Instant)>> =
+            std::sync::Mutex::new(Vec::new());
         let mut last = LAST.lock().unwrap();
         let key = (clock * 100.0) as u32 ^ (tech << 24);
         let due = match last.iter_mut().find(|e| e.0 == key) {
             Some(e) if e.1.elapsed().as_secs_f32() < 5.0 => false,
-            Some(e) => { e.1 = rustudio_core::time::Instant::now(); true }
-            None => { last.push((key, rustudio_core::time::Instant::now())); true }
+            Some(e) => {
+                e.1 = rustudio_core::time::Instant::now();
+                true
+            }
+            None => {
+                last.push((key, rustudio_core::time::Instant::now()));
+                true
+            }
         };
         if due {
-            eprintln!("ATMOS| irr {:?} cube {:?} c0 {:?} c1 {:?}", sky_irr, globals.atmos_cube, c0, c1);
+            eprintln!(
+                "ATMOS| irr {:?} cube {:?} c0 {:?} c1 {:?}",
+                sky_irr, globals.atmos_cube, c0, c1
+            );
             let gl = &globals;
             eprintln!(
                 "GLOBALS| tech {tech} clock {clock} sun_dir {:?} sun_color {:?} ambient {:?} outdoor {:?} params {:?} env_spec {:?} lamp1 {:?} env {:?} env_indoor {:?} sky_grad {:?} bloom {:?} lightgrid {:?} fog {:?} cc {:?}",
@@ -744,7 +827,11 @@ pub fn globals(
     let tan_x = tan_y * aspect;
     let sun_u = sun.normalize_or_zero();
     let cam_fwd = cam.forward();
-    let sun_view = Vec3::new(sun_u.dot(cam.right()), sun_u.dot(cam.up()), -sun_u.dot(cam_fwd));
+    let sun_view = Vec3::new(
+        sun_u.dot(cam.right()),
+        sun_u.dot(cam.up()),
+        -sun_u.dot(cam_fwd),
+    );
     let sun_ndc = if sun_view.z < -1e-4 {
         [
             sun_view.x / (-sun_view.z * tan_x),
@@ -766,7 +853,11 @@ pub fn globals(
         bloom_size,
         bloom_threshold: bloom_thr,
         blur_size: if raw_debug { 0.0 } else { fx.blur },
-        dof: if raw_debug { [0.0; 4] } else { fx.dof.unwrap_or([0.0; 4]) },
+        dof: if raw_debug {
+            [0.0; 4]
+        } else {
+            fx.dof.unwrap_or([0.0; 4])
+        },
         cc_enabled: fx_cc_on,
         cc_brightness: ccb,
         cc_contrast: ccc,
@@ -792,7 +883,9 @@ pub fn globals(
         sun: light_dir,
         sun_true: sun,
         shadows: shadows && light_irr > 0.0,
-        shadow_softness: f32_of(get("ShadowSoftness")).unwrap_or(mech::SHADOW_SOFTNESS).clamp(0.0, mech::SHADOW_SOFTNESS_MAX),
+        shadow_softness: f32_of(get("ShadowSoftness"))
+            .unwrap_or(mech::SHADOW_SOFTNESS)
+            .clamp(0.0, mech::SHADOW_SOFTNESS_MAX),
     }
 }
 
@@ -832,9 +925,12 @@ impl CachedLight {
 }
 
 fn is_light(d: &Document, r: Ref) -> bool {
-    d.dom
-        .get_by_ref(r)
-        .is_some_and(|i| matches!(i.class.as_str(), "PointLight" | "SpotLight" | "SurfaceLight"))
+    d.dom.get_by_ref(r).is_some_and(|i| {
+        matches!(
+            i.class.as_str(),
+            "PointLight" | "SpotLight" | "SurfaceLight"
+        )
+    })
 }
 
 impl LightCache {
@@ -842,7 +938,12 @@ impl LightCache {
     /// using the live light list collected during `Scene::rekey_and_diff`, so
     /// `gather` keeps shadow-atlas slots and picks up newly spawned lights
     /// with zero extra Workspace scan.
-    pub fn rekey(&mut self, d: &mut Document, old_to_new: &rustc_hash::FxHashMap<Ref, Ref>, live_lights: Vec<Ref>) {
+    pub fn rekey(
+        &mut self,
+        d: &mut Document,
+        old_to_new: &rustc_hash::FxHashMap<Ref, Ref>,
+        live_lights: Vec<Ref>,
+    ) {
         if self.doc_id == 0 || old_to_new.is_empty() {
             return;
         }
@@ -902,7 +1003,9 @@ impl LightCache {
                             if self.set.contains(&r) {
                                 if name == "Brightness" {
                                     if let Some(Some(light)) = self.records.get_mut(&r) {
-                                        light.set_brightness(f32_of(d.prop_key(r, name)).unwrap_or(1.0));
+                                        light.set_brightness(
+                                            f32_of(d.prop_key(r, name)).unwrap_or(1.0),
+                                        );
                                     }
                                 } else {
                                     self.records.remove(&r);
@@ -958,7 +1061,9 @@ impl LightCache {
         self.refresh(d);
         let mut out = std::collections::HashSet::new();
         for &l in &self.lights {
-            let Some(mut h) = d.dom.get_by_ref(l).map(|i| i.parent()) else { continue };
+            let Some(mut h) = d.dom.get_by_ref(l).map(|i| i.parent()) else {
+                continue;
+            };
             while d.class_of(h).is_some_and(|c| doc::is_a(&c, "Attachment")) {
                 match d.dom.get_by_ref(h) {
                     Some(i) => h = i.parent(),
@@ -1018,7 +1123,11 @@ impl LightCache {
             if !soft && !planes(centre, raw.pos_range[3] + (a * a + b * b).sqrt()) {
                 continue;
             }
-            let dist = if soft { 0.0 } else { (centre - cam.pos).length() };
+            let dist = if soft {
+                0.0
+            } else {
+                (centre - cam.pos).length()
+            };
             out.push((dist, raw, l));
         }
         rustudio_core::bench::add("lt_records_rebuilt", 0.0, rebuilt);
@@ -1031,7 +1140,8 @@ impl LightCache {
         // Future clustered lights). Sorting by effective distance to the light's
         // influence sphere ensures large-range SurfaceLights reaching the view
         // aren't starved by distant small-range lights.
-        if !soft && !(cfg!(target_arch = "wasm32") && rustudio_core::rustudio_settings::mobile_ui()) {
+        if !soft && !(cfg!(target_arch = "wasm32") && rustudio_core::rustudio_settings::mobile_ui())
+        {
             let mut order: Vec<(f32, f32, usize)> = out
                 .iter()
                 .enumerate()
@@ -1076,9 +1186,20 @@ impl LightCache {
 
 /// Shadow atlas slots for `chosen` (nearest first): a light that had a slot
 /// keeps it, the others take the lowest free ones.
-fn sticky_slots(prev: &rustc_hash::FxHashMap<Ref, usize>, chosen: &[Ref]) -> rustc_hash::FxHashMap<Ref, usize> {
-    let mut out: rustc_hash::FxHashMap<Ref, usize> = chosen.iter().filter_map(|r| prev.get(r).map(|&s| (*r, s))).collect();
-    let mut taken = vec![false; chosen.len().max(out.values().map(|s| s + 1).max().unwrap_or(0))];
+fn sticky_slots(
+    prev: &rustc_hash::FxHashMap<Ref, usize>,
+    chosen: &[Ref],
+) -> rustc_hash::FxHashMap<Ref, usize> {
+    let mut out: rustc_hash::FxHashMap<Ref, usize> = chosen
+        .iter()
+        .filter_map(|r| prev.get(r).map(|&s| (*r, s)))
+        .collect();
+    let mut taken = vec![
+        false;
+        chosen
+            .len()
+            .max(out.values().map(|s| s + 1).max().unwrap_or(0))
+    ];
     for &s in out.values() {
         taken[s] = true;
     }
@@ -1096,15 +1217,32 @@ fn sticky_slots(prev: &rustc_hash::FxHashMap<Ref, usize>, chosen: &[Ref]) -> rus
 fn appearance_only(name: &str) -> bool {
     matches!(
         name,
-        "Color" | "BrickColor" | "Color3uint8" | "Material" | "MaterialVariant" | "Transparency"
-            | "LocalTransparencyModifier" | "Reflectance" | "CastShadow" | "Name" | "CanCollide"
-            | "CanTouch" | "CanQuery" | "Anchored" | "Massless" | "AssemblyLinearVelocity"
-            | "AssemblyAngularVelocity" | "Velocity" | "RotVelocity"
+        "Color"
+            | "BrickColor"
+            | "Color3uint8"
+            | "Material"
+            | "MaterialVariant"
+            | "Transparency"
+            | "LocalTransparencyModifier"
+            | "Reflectance"
+            | "CastShadow"
+            | "Name"
+            | "CanCollide"
+            | "CanTouch"
+            | "CanQuery"
+            | "Anchored"
+            | "Massless"
+            | "AssemblyLinearVelocity"
+            | "AssemblyAngularVelocity"
+            | "Velocity"
+            | "RotVelocity"
     )
 }
 
 fn prepare_light(d: &Document, l: Ref, soft: bool) -> Option<CachedLight> {
-    let Some(class) = d.class_of(l) else { return None };
+    let Some(class) = d.class_of(l) else {
+        return None;
+    };
     if !boolp(d, l, "Enabled", true) {
         return None;
     }
@@ -1132,7 +1270,9 @@ fn prepare_light(d: &Document, l: Ref, soft: bool) -> Option<CachedLight> {
             vec3_of(d.prop(host, "Size")).unwrap_or(Vec3::ONE),
         )
     } else if doc::is_a(&hclass, "Attachment") {
-        let Some(xf) = rustudio_core::attachment::world(d, host, true) else { return None };
+        let Some(xf) = rustudio_core::attachment::world(d, host, true) else {
+            return None;
+        };
         (xf.pos, xf.rot, Vec3::ZERO)
     } else {
         return None;
@@ -1144,7 +1284,11 @@ fn prepare_light(d: &Document, l: Ref, soft: bool) -> Option<CachedLight> {
         // then square byte/255 before accumulating voxel radiance.
         let c = match source_color {
             Some(Variant::Color3(c)) => Vec3::new(c.r, c.g, c.b),
-            v => Vec3::from_array(color_of(v).unwrap_or([255, 255, 255]).map(|x| x as f32 / 255.0)),
+            v => Vec3::from_array(
+                color_of(v)
+                    .unwrap_or([255, 255, 255])
+                    .map(|x| x as f32 / 255.0),
+            ),
         };
         let c = (c * 256.0).round().clamp(Vec3::ZERO, Vec3::splat(255.0)) / 255.0;
         c * c
@@ -1166,7 +1310,9 @@ fn prepare_light(d: &Document, l: Ref, soft: bool) -> Option<CachedLight> {
             // coefficients at Studio, full angle in degrees.
             let a = angle * angle;
             1.0 - ((3.8077018e-5 - (2.4119384e-10 - a * 5.733313e-16) * a) * a + 1e-15)
-        } else { (angle.to_radians() * 0.5).cos() }
+        } else {
+            (angle.to_radians() * 0.5).cos()
+        }
     };
     let (kind, dir, cos_cut, centre, half) = match class.as_str() {
         "SpotLight" => {
@@ -1174,13 +1320,7 @@ fn prepare_light(d: &Document, l: Ref, soft: bool) -> Option<CachedLight> {
             let angle = f32_of(d.prop(l, "Angle"))
                 .unwrap_or(90.0)
                 .clamp(0.0, mech::LIGHT_MAX_ANGLE);
-            (
-                1.0,
-                rot * n,
-                cutoff(angle),
-                pos,
-                [0.0, 0.0],
-            )
+            (1.0, rot * n, cutoff(angle), pos, [0.0, 0.0])
         }
         "SurfaceLight" => {
             let fid = enum_u32(d.prop(l, "Face")).unwrap_or(5);
@@ -1194,19 +1334,15 @@ fn prepare_light(d: &Document, l: Ref, soft: bool) -> Option<CachedLight> {
             let rest = h * (Vec3::ONE - along);
             let mut ext = [rest.x, rest.y, rest.z];
             ext.sort_by(|a, b| b.total_cmp(a));
-            (
-                2.0,
-                rot * n,
-                cutoff(angle),
-                centre,
-                [ext[0], ext[1]],
-            )
+            (2.0, rot * n, cutoff(angle), centre, [ext[0], ext[1]])
         }
         _ => (0.0, Vec3::Y, -1.0, pos, [0.0, 0.0]),
     };
     let fid = enum_u32(d.prop(l, "Face")).unwrap_or(5) % 3;
     let (u, v) = match fid {
-        0 => (Vec3::Y, Vec3::Z), 1 => (Vec3::X, Vec3::Z), _ => (Vec3::X, Vec3::Y),
+        0 => (Vec3::Y, Vec3::Z),
+        1 => (Vec3::X, Vec3::Z),
+        _ => (Vec3::X, Vec3::Y),
     };
     let mut light = CachedLight {
         raw: LightRaw {
@@ -1217,7 +1353,16 @@ fn prepare_light(d: &Document, l: Ref, soft: bool) -> Option<CachedLight> {
             dir: dir.normalize_or_zero().extend(cos_cut).to_array(),
             // z: Shadows on, parts block it (round 26, lightocc.rs).
             // w: its shadow-map slot (set below; −1 none).
-            extra: [half[0], half[1], if boolp(d, l, "Shadows", false) { 1.0 } else { 0.0 }, -1.0],
+            extra: [
+                half[0],
+                half[1],
+                if boolp(d, l, "Shadows", false) {
+                    1.0
+                } else {
+                    0.0
+                },
+                -1.0,
+            ],
         },
         unit_color,
         brightness,
@@ -1384,8 +1529,8 @@ pub fn sky_irradiance(faces: &[Vec<u8>; 6], size: u32) -> [Vec3; 6] {
             let cx = ((2 * x + 1) * size) / (2 * cells);
             let u = (2 * x + 1) as f32 * du - 1.0;
             // The six faces share the same solid angle at this cell.
-            let dw = area(u + du, v + du) - area(u - du, v + du)
-                - area(u + du, v - du) + area(u - du, v - du);
+            let dw = area(u + du, v + du) - area(u - du, v + du) - area(u + du, v - du)
+                + area(u - du, v - du);
             let o = ((cy * size + cx) * 4) as usize;
             for (f, px) in faces.iter().enumerate() {
                 // Face texel → direction (wgpu / D3D cube convention).
@@ -1411,7 +1556,6 @@ pub fn sky_irradiance(faces: &[Vec<u8>; 6], size: u32) -> [Vec3; 6] {
     }
     sum.map(|s| s / std::f32::consts::PI)
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -1439,17 +1583,38 @@ mod tests {
         let root = d.dom.root_ref();
         let ws = d.insert(root, InstanceBuilder::new("Workspace"));
         let at = |x: f32| CFrame::new(Vector3::new(x, 2.0, 0.0), Matrix3::identity());
-        let part = d.insert(ws, InstanceBuilder::new("Part")
-            .with_property("Size", Vector3::new(4.0, 2.0, 1.0))
-            .with_property("CFrame", at(0.0)));
-        let other = d.insert(ws, InstanceBuilder::new("Part")
-            .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
-            .with_property("CFrame", at(30.0)));
-        let point = d.insert(part, InstanceBuilder::new("PointLight").with_property("Range", 12.0f32));
-        let att = d.insert(part, InstanceBuilder::new("Attachment")
-            .with_property("CFrame", CFrame::new(Vector3::new(1.0, 0.5, 0.0), Matrix3::identity())));
-        d.insert(att, InstanceBuilder::new("SpotLight").with_property("Brightness", 3.0f32));
-        d.insert(part, InstanceBuilder::new("SurfaceLight").with_property("Face", rbx_dom_weak::types::Enum::from_u32(1)));
+        let part = d.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_property("Size", Vector3::new(4.0, 2.0, 1.0))
+                .with_property("CFrame", at(0.0)),
+        );
+        let other = d.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
+                .with_property("CFrame", at(30.0)),
+        );
+        let point = d.insert(
+            part,
+            InstanceBuilder::new("PointLight").with_property("Range", 12.0f32),
+        );
+        let att = d.insert(
+            part,
+            InstanceBuilder::new("Attachment").with_property(
+                "CFrame",
+                CFrame::new(Vector3::new(1.0, 0.5, 0.0), Matrix3::identity()),
+            ),
+        );
+        d.insert(
+            att,
+            InstanceBuilder::new("SpotLight").with_property("Brightness", 3.0f32),
+        );
+        d.insert(
+            part,
+            InstanceBuilder::new("SurfaceLight")
+                .with_property("Face", rbx_dom_weak::types::Enum::from_u32(1)),
+        );
         let cam = Camera::default();
         let all = |_: Vec3, _: f32| true;
         for voxel in [false, true] {
@@ -1457,7 +1622,11 @@ mod tests {
             let mut check = |d: &mut Document, what: &str| {
                 let a = kept.gather(d, &cam, &all, voxel);
                 let b = LightCache::default().gather(d, &cam, &all, voxel);
-                assert_eq!(bytemuck::cast_slice::<_, u8>(&a), bytemuck::cast_slice::<_, u8>(&b), "{what} voxel {voxel}");
+                assert_eq!(
+                    bytemuck::cast_slice::<_, u8>(&a),
+                    bytemuck::cast_slice::<_, u8>(&b),
+                    "{what} voxel {voxel}"
+                );
                 a.len()
             };
             assert_eq!(check(&mut d, "start"), 3);
@@ -1466,16 +1635,39 @@ mod tests {
             d.set_prop_live(point, ustr("Brightness"), Variant::Float32(0.0));
             assert_eq!(check(&mut d, "dark"), 2);
             d.set_prop_live(point, ustr("Brightness"), Variant::Float32(1.0));
-            d.set_prop_live(point, ustr("Color"), Variant::Color3(rbx_dom_weak::types::Color3::new(1.0, 0.5, 0.0)));
+            d.set_prop_live(
+                point,
+                ustr("Color"),
+                Variant::Color3(rbx_dom_weak::types::Color3::new(1.0, 0.5, 0.0)),
+            );
             check(&mut d, "light colour");
-            d.set_prop_live(part, ustr("Color"), Variant::Color3(rbx_dom_weak::types::Color3::new(0.0, 0.5, 0.0)));
+            d.set_prop_live(
+                part,
+                ustr("Color"),
+                Variant::Color3(rbx_dom_weak::types::Color3::new(0.0, 0.5, 0.0)),
+            );
             check(&mut d, "part colour");
             d.set_prop_live(part, ustr("CFrame"), Variant::CFrame(at(5.0)));
             check(&mut d, "part moved");
-            d.set_prop_live(part, ustr("Size"), Variant::Vector3(Vector3::new(6.0, 1.0, 1.0)));
+            d.set_prop_live(
+                part,
+                ustr("Size"),
+                Variant::Vector3(Vector3::new(6.0, 1.0, 1.0)),
+            );
             check(&mut d, "part resized");
-            d.set_prop_live(att, ustr("Position"), Variant::Vector3(Vector3::new(0.0, 3.0, 0.0)));
-            d.set_prop_live(att, ustr("CFrame"), Variant::CFrame(CFrame::new(Vector3::new(0.0, 3.0, 0.0), Matrix3::identity())));
+            d.set_prop_live(
+                att,
+                ustr("Position"),
+                Variant::Vector3(Vector3::new(0.0, 3.0, 0.0)),
+            );
+            d.set_prop_live(
+                att,
+                ustr("CFrame"),
+                Variant::CFrame(CFrame::new(
+                    Vector3::new(0.0, 3.0, 0.0),
+                    Matrix3::identity(),
+                )),
+            );
             check(&mut d, "attachment moved");
             d.reparent(&[att], other);
             check(&mut d, "reparented");
@@ -1488,18 +1680,37 @@ mod tests {
 
     #[test]
     fn renamed_sky_and_camera_effects() {
-        let dom = WeakDom::new(InstanceBuilder::new("DataModel").with_child(
-            InstanceBuilder::new("Lighting").with_name("Lighting")
-                .with_child(InstanceBuilder::new("Sky").with_name("FactorySky")
-                    .with_property("SkyboxBk", rbx_dom_weak::types::ContentId::from("rbxassetid://123")))
-                .with_child(InstanceBuilder::new("DepthOfFieldEffect")
-                    .with_property("FocusDistance", 4.72f32)
-                    .with_property("FarIntensity", 0.567f32)
-                    .with_property("NearIntensity", 0.0f32)
-                    .with_property("InFocusRadius", 0.0f32))
-                .with_child(InstanceBuilder::new("DepthOfFieldEffect").with_property("Enabled", false).with_property("FocusDistance", 999.0f32))));
+        let dom = WeakDom::new(
+            InstanceBuilder::new("DataModel").with_child(
+                InstanceBuilder::new("Lighting")
+                    .with_name("Lighting")
+                    .with_child(
+                        InstanceBuilder::new("Sky")
+                            .with_name("FactorySky")
+                            .with_property(
+                                "SkyboxBk",
+                                rbx_dom_weak::types::ContentId::from("rbxassetid://123"),
+                            ),
+                    )
+                    .with_child(
+                        InstanceBuilder::new("DepthOfFieldEffect")
+                            .with_property("FocusDistance", 4.72f32)
+                            .with_property("FarIntensity", 0.567f32)
+                            .with_property("NearIntensity", 0.0f32)
+                            .with_property("InFocusRadius", 0.0f32),
+                    )
+                    .with_child(
+                        InstanceBuilder::new("DepthOfFieldEffect")
+                            .with_property("Enabled", false)
+                            .with_property("FocusDistance", 999.0f32),
+                    ),
+            ),
+        );
         let d = Document::from_play_dom(dom, "effects".into());
-        assert!(soft_style(&d), "live documents bypass file-load lighting migration");
+        assert!(
+            soft_style(&d),
+            "live documents bypass file-load lighting migration"
+        );
         assert_eq!(sky_faces(&d)[0], "rbxassetid://123");
         assert_eq!(effects(&d, None).dof, Some([4.72, 0.0, 0.0, 0.567]));
     }
@@ -1615,7 +1826,8 @@ mod tests {
                                         .with_property("Spread", 0.9f32),
                                 )
                                 .with_child(
-                                    InstanceBuilder::new("BlurEffect").with_property("Size", 20.0f32),
+                                    InstanceBuilder::new("BlurEffect")
+                                        .with_property("Size", 20.0f32),
                                 )
                                 .with_child(
                                     InstanceBuilder::new("ColorCorrectionEffect")
@@ -1667,14 +1879,23 @@ mod tests {
     /// covers the frames themselves; this is the light that reads them).
     #[test]
     fn bone_light_uses_transformed_frame() {
-        use rustudio_core::math::Xform;
         use glam::Mat3;
         use rbx_dom_weak::InstanceBuilder;
+        use rustudio_core::math::Xform;
         let cf = |p: Vec3, r: Mat3| Variant::CFrame(Xform { pos: p, rot: r }.to_cframe());
         let mut d = Document::new_place();
         let ws = d.find_child(d.dom.root_ref(), "Workspace").unwrap();
-        let p = d.insert(ws, InstanceBuilder::new("Part").with_property("CFrame", cf(Vec3::new(10., 0., 0.), Mat3::IDENTITY)));
-        let b = d.insert(p, InstanceBuilder::new("Bone").with_property("CFrame", cf(Vec3::Y, Mat3::IDENTITY)).with_property("Transform", cf(Vec3::X, Mat3::IDENTITY)));
+        let p = d.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_property("CFrame", cf(Vec3::new(10., 0., 0.), Mat3::IDENTITY)),
+        );
+        let b = d.insert(
+            p,
+            InstanceBuilder::new("Bone")
+                .with_property("CFrame", cf(Vec3::Y, Mat3::IDENTITY))
+                .with_property("Transform", cf(Vec3::X, Mat3::IDENTITY)),
+        );
         d.insert(b, InstanceBuilder::new("PointLight"));
         let mut cache = LightCache::default();
         assert!(cache.hosts(&mut d).contains(&p));
@@ -1788,7 +2009,10 @@ mod tests {
         let fl_sunset = eval(&d_sunset);
         assert!(fl_sunset.globals.sun_disc[3] > 0.0);
         let sc = fl_sunset.globals.sun_disc_color;
-        assert!(sc[0] > 0.0 && sc[0] < fl_base.globals.sun_disc_color[0], "expected dimmed sunset sun, got {sc:?}");
+        assert!(
+            sc[0] > 0.0 && sc[0] < fl_base.globals.sun_disc_color[0],
+            "expected dimmed sunset sun, got {sc:?}"
+        );
 
         // Midnight (0:00): sun is well below horizon so sun disc is hidden even though
         // `sun_dir` flips to the moon direction.
@@ -1799,13 +2023,22 @@ mod tests {
                 .with_property("GeographicLatitude", Variant::Float32(0.0)),
         );
         let fl_night = eval(&d_night);
-        assert!(fl_night.globals.sun_dir[1] > 0.0, "moon light direction points above horizon");
-        assert_eq!(fl_night.globals.sun_disc[3], 0.0, "sun disc must not appear at moon position");
+        assert!(
+            fl_night.globals.sun_dir[1] > 0.0,
+            "moon light direction points above horizon"
+        );
+        assert_eq!(
+            fl_night.globals.sun_disc[3], 0.0,
+            "sun disc must not appear at moon position"
+        );
 
         // Moon disc: hidden at noon (below horizon), visible at midnight at
         // GetMoonDirection = (-sun.x, -sun.y, sun.z) with default 11 deg diameter
         // and 0.8^2 = 0.64 linear color, and respects CelestialBodiesShown / MoonTextureId.
-        assert_eq!(fl_default.globals.moon_disc[3], 0.0, "moon must be hidden below horizon at noon");
+        assert_eq!(
+            fl_default.globals.moon_disc[3], 0.0,
+            "moon must be hidden below horizon at noon"
+        );
         assert_eq!(fl_default.postfx.moon_texture_token, 0);
         let (m_shown, m_ang, m_tex) = sky_moon_props(&d_night);
         assert!(m_shown);
@@ -1817,7 +2050,10 @@ mod tests {
             fl_night.globals.moon_disc
         );
         assert!((fl_night.globals.moon_disc_color[0] - 0.64).abs() < 1e-4);
-        assert!(fl_night.globals.moon_disc[1] > 0.5, "moon must be above horizon at midnight");
+        assert!(
+            fl_night.globals.moon_disc[1] > 0.5,
+            "moon must be above horizon at midnight"
+        );
         assert!(fl_night.postfx.moon_texture_token > 0);
         assert_eq!(fl_hidden.globals.moon_disc[3], 0.0);
         assert_eq!(fl_hidden.postfx.moon_texture_token, 0);
@@ -1868,7 +2104,10 @@ mod tests {
             "midnight moon Z must stay positive at lat=34, got {:?}",
             fl_midnight.globals.sun_dir
         );
-        assert!(fl_midnight.globals.sun_dir[3] > 0.0, "moonlight irradiance must be active at midnight");
+        assert!(
+            fl_midnight.globals.sun_dir[3] > 0.0,
+            "moonlight irradiance must be active at midnight"
+        );
 
         // Daytime (14:00, lat=34°) still uses sun_direction directly.
         let fl_day = eval(&build(14.0, 34.0));
@@ -1978,7 +2217,11 @@ mod tests {
         // for both default sky512_* and custom skies, and uses c0/c1 sky_level (sky_rot.w = 1).
         assert_eq!(fl.globals.sky_rot[3], 1.0);
         assert_eq!(fl.globals.sky_tint[3], 0.0);
-        assert!(fl.globals.atmos_cube[0][2] > 0.65, "haze blue was {}", fl.globals.atmos_cube[0][2]);
+        assert!(
+            fl.globals.atmos_cube[0][2] > 0.65,
+            "haze blue was {}",
+            fl.globals.atmos_cube[0][2]
+        );
     }
 
     #[test]
@@ -1986,7 +2229,10 @@ mod tests {
         for size in [64, 127, 512, 900] {
             let faces = std::array::from_fn(|_| vec![255u8; (size * size * 4) as usize]);
             for (axis, v) in sky_irradiance(&faces, size).iter().enumerate() {
-                assert!((*v - Vec3::ONE).abs().max_element() < 0.001, "{size}px axis {axis} = {v:?}");
+                assert!(
+                    (*v - Vec3::ONE).abs().max_element() < 0.001,
+                    "{size}px axis {axis} = {v:?}"
+                );
             }
         }
     }
@@ -2001,10 +2247,22 @@ mod clock_tests {
         // A live Team Create Lighting carries only TimeOfDay.
         let h = clock_hours(None, Some(Variant::String("02:48:00".into())));
         assert!((h - 2.8).abs() < 1e-4, "{h}");
-        assert_eq!(clock_hours(Some(Variant::Float32(7.75)), Some(Variant::String("02:48:00".into()))), 7.75);
+        assert_eq!(
+            clock_hours(
+                Some(Variant::Float32(7.75)),
+                Some(Variant::String("02:48:00".into()))
+            ),
+            7.75
+        );
         assert_eq!(clock_hours(None, None), mech::CLOCK_TIME);
         // The sun is below the horizon at 02:48, above it at 14:00 (latitude 60).
-        assert!(sun_direction(clock_hours(None, Some(Variant::String("02:48:00".into()))), 60.0).y < 0.0);
+        assert!(
+            sun_direction(
+                clock_hours(None, Some(Variant::String("02:48:00".into()))),
+                60.0
+            )
+            .y < 0.0
+        );
         assert!(sun_direction(clock_hours(None, None), 60.0).y > 0.0);
     }
 }
@@ -2017,7 +2275,10 @@ mod light_color_tests {
     fn light_color_stays_float() {
         use rbx_dom_weak::types::{Color3, Color3uint8};
         let c = light_unit_color(Some(Variant::Color3(Color3::new(0.5021, 2.0, -0.5))));
-        assert!((c.x - 0.5021f32.powf(2.2)).abs() < 1e-6, "no rounding to u8: {c}");
+        assert!(
+            (c.x - 0.5021f32.powf(2.2)).abs() < 1e-6,
+            "no rounding to u8: {c}"
+        );
         assert!((c.y - 2.0f32.powf(2.2)).abs() < 1e-4, "no clamp to 1: {c}");
         assert_eq!(c.z, 0.0, "negative channels clamp to 0");
         assert_eq!(

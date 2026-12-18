@@ -13,8 +13,8 @@ use glam::Vec3;
 
 use super::body::{BodySet, NONE};
 use super::contact::ContactStore;
-use super::island::Islands;
 use super::dual::{BodyRec, DualBatch, LevelCfg};
+use super::island::Islands;
 use super::joints::JointList;
 use super::Config;
 
@@ -77,7 +77,18 @@ impl RowBuffer {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn push(&mut self, kind: RowKind, a: u32, b: u32, ja: (Vec3, Vec3), jb: (Vec3, Vec3), bounds: (f32, f32), target: f32, weight: f32, src: (u32, u8)) {
+    pub fn push(
+        &mut self,
+        kind: RowKind,
+        a: u32,
+        b: u32,
+        ja: (Vec3, Vec3),
+        jb: (Vec3, Vec3),
+        bounds: (f32, f32),
+        target: f32,
+        weight: f32,
+        src: (u32, u8),
+    ) {
         self.kind.push(kind);
         self.a.push(a);
         self.b.push(b);
@@ -127,7 +138,11 @@ impl LocalIndex {
 
     #[inline]
     pub fn of(&self, slot: u32) -> u32 {
-        if slot == NONE { NONE } else { self.local[slot as usize] }
+        if slot == NONE {
+            NONE
+        } else {
+            self.local[slot as usize]
+        }
     }
 }
 
@@ -154,7 +169,11 @@ pub struct DualRow {
 /// Studio: the sticking basis of a contact normal (DUALROWS §2 step 9).
 #[inline]
 pub fn tangent_basis(n: Vec3) -> (Vec3, Vec3) {
-    let t = if n.x.abs() < n.y.abs() || n.x.abs() < n.z.abs() { Vec3::new(0.0, n.z, -n.y) } else { Vec3::new(-n.y, n.x, 0.0) };
+    let t = if n.x.abs() < n.y.abs() || n.x.abs() < n.z.abs() {
+        Vec3::new(0.0, n.z, -n.y)
+    } else {
+        Vec3::new(-n.y, n.x, 0.0)
+    };
     let t1 = t * (1.0 / t.length());
     (t1, n.cross(t1))
 }
@@ -177,7 +196,17 @@ fn set_j(row: &mut DualRow, d: Vec3, ra: Vec3, rb: Vec3) {
 /// scratch rows `rows` (row 0 normal, rows 1, 2 friction). `p` = the point on A,
 /// `n` from A into B, `sep` < 0 penetrating, μ / e the connector's.
 #[allow(clippy::too_many_arguments)]
-pub fn contact_rows_dual(rows: &mut [DualRow], p: Vec3, n: Vec3, sep: f32, mu: f32, e: f32, ra: &BodyRec, rb: &BodyRec, cfg: &LevelCfg) {
+pub fn contact_rows_dual(
+    rows: &mut [DualRow],
+    p: Vec3,
+    n: Vec3,
+    sep: f32,
+    mu: f32,
+    e: f32,
+    ra: &BodyRec,
+    rb: &BodyRec,
+    cfg: &LevelCfg,
+) {
     // Step 1: |n|² ≤ 0.8 = inactive connector: placeholders, every b/e/lo/hi 0. Only
     // active connectors reach here (contact.rs).
     // Step 2: conn == 0 for FeaturePoly / Bullet → P = p + n·sep·0.5.
@@ -241,14 +270,34 @@ pub fn contact_rows_dual(rows: &mut [DualRow], p: Vec3, n: Vec3, sep: f32, mu: f
 /// key, pair, rows, bilateral mask conn, floors, ConnSrc::Joint(j))`.
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
-pub fn build_joint_rows_dual(i: usize, islands: &Islands, joints: &JointList, bodies: &BodySet, local: &LocalIndex, nonsim: &mut [u32], cfg: &LevelCfg, batch: &mut DualBatch, state: &mut Vec<(u32, super::joints::Kind)>, gs: &mut Vec<glam::Vec3>) {
+pub fn build_joint_rows_dual(
+    i: usize,
+    islands: &Islands,
+    joints: &JointList,
+    bodies: &BodySet,
+    local: &LocalIndex,
+    nonsim: &mut [u32],
+    cfg: &LevelCfg,
+    batch: &mut DualBatch,
+    state: &mut Vec<(u32, super::joints::Kind)>,
+    gs: &mut Vec<glam::Vec3>,
+) {
     joints.build_dual(i, islands, bodies, local, nonsim, cfg, batch, state, gs);
 }
 
 /// Next-gen path: the rows of island `i`'s contacts (the primal rows, connector
 /// slot 11 = Studio, built per connector by Studio).
 #[allow(clippy::too_many_arguments)]
-pub fn build_contact_rows_primal(i: usize, islands: &Islands, store: &mut ContactStore, bodies: &BodySet, local: &LocalIndex, cfg: &Config, h: f32, rows: &mut RowBuffer) {
+pub fn build_contact_rows_primal(
+    i: usize,
+    islands: &Islands,
+    store: &mut ContactStore,
+    bodies: &BodySet,
+    local: &LocalIndex,
+    cfg: &Config,
+    h: f32,
+    rows: &mut RowBuffer,
+) {
     let _ = (store, bodies, local, cfg, h, &rows);
     if islands.manifolds(i).is_empty() {
         return;
@@ -258,7 +307,16 @@ pub fn build_contact_rows_primal(i: usize, islands: &Islands, store: &mut Contac
 
 /// Next-gen path: joint / constraint rows of slot 11 (JOINT lane).
 #[allow(clippy::too_many_arguments)]
-pub fn build_joint_rows_primal(i: usize, islands: &Islands, joints: &JointList, bodies: &BodySet, local: &LocalIndex, cfg: &Config, h: f32, rows: &mut RowBuffer) {
+pub fn build_joint_rows_primal(
+    i: usize,
+    islands: &Islands,
+    joints: &JointList,
+    bodies: &BodySet,
+    local: &LocalIndex,
+    cfg: &Config,
+    h: f32,
+    rows: &mut RowBuffer,
+) {
     let _ = (joints, bodies, local, cfg, h, &rows);
     if islands.joint_ids(i).is_empty() {
         return;

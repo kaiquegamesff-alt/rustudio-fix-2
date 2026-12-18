@@ -32,7 +32,11 @@ pub fn velpt(v: Vec3, w: Vec3, r: Vec3) -> Vec3 {
 #[inline]
 fn clamp(x: f32, lo: f32, hi: f32) -> f32 {
     let x = if hi <= x { hi } else { x };
-    if x <= lo { lo } else { x }
+    if x <= lo {
+        lo
+    } else {
+        x
+    }
 }
 
 /// The substep integrator Studio(h, K, D, &x, &v, m) (JOINT D3.9, transcribed
@@ -61,7 +65,11 @@ pub fn substep(h: f32, k: f32, d: f32, x0: f32, v0: f32, m: i32) -> f32 {
 
 /// Studio, the 3-vector twin (AchievePosition, LinearSpring): per component.
 pub fn substep3(h: f32, k: f32, d: f32, x: Vec3, v: Vec3, m: i32) -> Vec3 {
-    Vec3::new(substep(h, k, d, x.x, v.x, m), substep(h, k, d, x.y, v.y, m), substep(h, k, d, x.z, v.z, m))
+    Vec3::new(
+        substep(h, k, d, x.x, v.x, m),
+        substep(h, k, d, x.y, v.y, m),
+        substep(h, k, d, x.z, v.z, m),
+    )
 }
 
 /// Two unit perpendiculars of a unit direction: Studio is in Studio (JOINT
@@ -77,9 +85,17 @@ pub fn perps(n: Vec3) -> (Vec3, Vec3) {
 /// |n.x| ≥ |n.z|, else (0, n.z, −n.y); s1 normalised; s2 = n × s1.
 pub fn perp_pair_b(n: Vec3) -> (Vec3, Vec3) {
     let n = n.normalize_or_zero();
-    let s1 = if n.x.abs() >= n.y.abs() && n.x.abs() >= n.z.abs() { Vec3::new(-n.y, n.x, 0.0) } else { Vec3::new(0.0, n.z, -n.y) };
+    let s1 = if n.x.abs() >= n.y.abs() && n.x.abs() >= n.z.abs() {
+        Vec3::new(-n.y, n.x, 0.0)
+    } else {
+        Vec3::new(0.0, n.z, -n.y)
+    };
     let s1 = s1.normalize_or_zero();
-    let s2 = Vec3::new(n.y * s1.z - n.z * s1.y, s1.x * n.z - n.x * s1.z, n.x * s1.y - s1.x * n.y);
+    let s2 = Vec3::new(
+        n.y * s1.z - n.z * s1.y,
+        s1.x * n.z - n.x * s1.z,
+        n.x * s1.y - s1.x * n.y,
+    );
     (s1, s2)
 }
 
@@ -87,7 +103,11 @@ pub fn perp_pair_b(n: Vec3) -> (Vec3, Vec3) {
 // D3.1 BallInSocket — Studio (3 rows, mask 7)
 pub fn ball_in_socket(rows: &mut [DualRow], cx: &Ctx, p_a: Vec3, p_b: Vec3, use_com_a: bool) {
     // 1. pA = conn ? cA : R_A·() + p_A; pB = R_B·() + p_B
-    let pa = if use_com_a { cx.ra.com } else { cx.pa.point(p_a) };
+    let pa = if use_com_a {
+        cx.ra.com
+    } else {
+        cx.pa.point(p_a)
+    };
     let pb = cx.pb.point(p_b);
     // 2. lever point at the midpoint when cfg (live 1)
     let (qa, qb) = if cx.cfg.midpoint_lever {
@@ -103,7 +123,11 @@ pub fn ball_in_socket(rows: &mut [DualRow], cx: &Ctx, p_a: Vec3, p_b: Vec3, use_
     // 5. e = L > 0 ? d·(min(L·cfg, cfg)/L) : 0
     let d = pb - pa;
     let l = d.length();
-    let e = if l > 0.0 { d * ((l * cx.cfg.lin_frac).min(cx.cfg.max_lin) / l) } else { Vec3::ZERO };
+    let e = if l > 0.0 {
+        d * ((l * cx.cfg.lin_frac).min(cx.cfg.max_lin) / l)
+    } else {
+        Vec3::ZERO
+    };
     for i in 0..3 {
         let ei = AXES[i];
         // 3. Ja = (e_i, rA × e_i); Jb = (−e_i, −(rB × e_i))
@@ -117,7 +141,11 @@ pub fn ball_in_socket(rows: &mut [DualRow], cx: &Ctx, p_a: Vec3, p_b: Vec3, use_
     // (Studio), p9[1] += G(rB) (Studio).
     if cx.cfg.warm_start {
         let h2 = cx.h * cx.h;
-        let f = Vec3::new(cx.lam0[0] as f32 * h2, cx.lam0[1] as f32 * h2, cx.lam0[2] as f32 * h2);
+        let f = Vec3::new(
+            cx.lam0[0] as f32 * h2,
+            cx.lam0[1] as f32 * h2,
+            cx.lam0[2] as f32 * h2,
+        );
         cx.gs_add(0, gs_block(ra, f), false);
         cx.gs_add(1, gs_block(rb, f), true);
     }
@@ -141,7 +169,7 @@ pub struct Align2Axes {
     pub axis_b: Vec3,
     pub s1_b: Vec3,
     pub s2_b: Vec3,
-    pub s1_w: Vec3,    //  (world, last build)
+    pub s1_w: Vec3, //  (world, last build)
     pub s2_w: Vec3,
     pub servo: bool,
     pub max_torque: f32,
@@ -152,7 +180,19 @@ pub struct Align2Axes {
 
 impl Align2Axes {
     pub fn new(axis_a: Vec3, axis_b: Vec3, s1_b: Vec3, s2_b: Vec3) -> Self {
-        Align2Axes { axis_a, axis_b, s1_b, s2_b, s1_w: Vec3::ZERO, s2_w: Vec3::ZERO, servo: false, max_torque: 0.0, max_speed: 0.0, k: 0.0, d: 0.0 }
+        Align2Axes {
+            axis_a,
+            axis_b,
+            s1_b,
+            s2_b,
+            s1_w: Vec3::ZERO,
+            s2_w: Vec3::ZERO,
+            servo: false,
+            max_torque: 0.0,
+            max_speed: 0.0,
+            k: 0.0,
+            d: 0.0,
+        }
     }
 }
 
@@ -174,8 +214,12 @@ fn reproject(rows: &mut [DualRow], s1_old: Vec3, s2_old: Vec3, s1: Vec3, s2: Vec
 
 fn hinge_friction(rows: &mut [DualRow], cx: &Ctx) {
     // step 5: friction bounds of row 2 from this solve's (re-projected) warm starts
-    let hv = ((rows[0].lambda[0] * rows[0].lambda[0] + rows[1].lambda[0] * rows[1].lambda[0]).sqrt() as f32) * cx.cfg.fric_v;
-    let hp = ((rows[0].lambda[1] * rows[0].lambda[1] + rows[1].lambda[1] * rows[1].lambda[1]).sqrt() as f32) * cx.cfg.fric_p;
+    let hv = ((rows[0].lambda[0] * rows[0].lambda[0] + rows[1].lambda[0] * rows[1].lambda[0]).sqrt()
+        as f32)
+        * cx.cfg.fric_v;
+    let hp = ((rows[0].lambda[1] * rows[0].lambda[1] + rows[1].lambda[1] * rows[1].lambda[1]).sqrt()
+        as f32)
+        * cx.cfg.fric_p;
     rows[2].hi = [hv, hp];
     rows[2].lo = [-hv, -hp];
 }
@@ -187,7 +231,11 @@ fn align_error(wa: Vec3, wb: Vec3, s1: Vec3, cx: &Ctx) -> Vec3 {
     let a = rad(cx.cfg.max_ang);
     if wa.dot(wb) < a.cos() {
         let n = c.length();
-        c = if n > 1e-5 { c * (a.sin() / n) } else { s1 * a.sin() };
+        c = if n > 1e-5 {
+            c * (a.sin() / n)
+        } else {
+            s1 * a.sin()
+        };
     }
     c
 }
@@ -277,11 +325,11 @@ pub fn align2axes(rows: &mut [DualRow], cx: &Ctx, c: &mut Align2Axes) {
 // D3.3 / §4.2 AngularVelocity (motor) — Studio (1 row)
 #[derive(Clone)]
 pub struct Motor {
-    pub axis_a: Vec3,    //  (init (1,0,0))
+    pub axis_a: Vec3, //  (init (1,0,0))
     pub max_torque: f32,
     pub target: f32,
-    pub max_acc: f32,    //  (init +∞)
-    pub acc_cap: f32,    //  = 500000
+    pub max_acc: f32, //  (init +∞)
+    pub acc_cap: f32, //  = 500000
 }
 
 pub fn motor(rows: &mut [DualRow], cx: &Ctx, m: &Motor) {
@@ -385,7 +433,7 @@ pub fn servo(rows: &mut [DualRow], cx: &Ctx, s: &Servo) {
 pub struct Cone {
     pub axis_a: Vec3,
     pub axis_b: Vec3,
-    pub alpha: f32,        //  (init π)
+    pub alpha: f32, //  (init π)
     pub restitution: f32,
 }
 
@@ -404,7 +452,12 @@ pub fn cone(rows: &mut [DualRow], cx: &Ctx, c: &Cone) {
     let theta = s.atan2(cs);
     rows[0].set_j(Vec3::ZERO, u, Vec3::ZERO, -u);
     let b = c.restitution * (cx.rb.w_ref - cx.ra.w_ref).dot(u) + (cx.rb.w - cx.ra.w).dot(u);
-    let e = clamp(theta - c.alpha - rad(cx.cfg.cone_slop), 0.0, rad(cx.cfg.cone_max)).sin();
+    let e = clamp(
+        theta - c.alpha - rad(cx.cfg.cone_slop),
+        0.0,
+        rad(cx.cfg.cone_max),
+    )
+    .sin();
     rows[0].rhs = [b, e];
     rows[0].lo = [0.0, 0.0];
 }
@@ -484,7 +537,11 @@ pub fn torsion(rows: &mut [DualRow], cx: &Ctx, t: &Torsion) {
     // θ = angle(wA, wB) (Studio, in Studio: atan2(|wA×wB|, wA·wB))
     let theta = nl.atan2(wa.dot(wb));
     rows[0].set_j(Vec3::ZERO, u, Vec3::ZERO, -u);
-    let tau = clamp(t.d * (cx.rb.w_ref - cx.ra.w_ref).dot(u) + t.k * theta.min(t.max_angle), -t.max_torque, t.max_torque);
+    let tau = clamp(
+        t.d * (cx.rb.w_ref - cx.ra.w_ref).dot(u) + t.k * theta.min(t.max_angle),
+        -t.max_torque,
+        t.max_torque,
+    );
     let th = tau * cx.h;
     rows[0].rhs = [0.0, 0.0];
     rows[0].lo = [th, 0.0];
@@ -498,14 +555,14 @@ pub fn torsion(rows: &mut [DualRow], cx: &Ctx, t: &Torsion) {
 pub struct Winch {
     pub p_a: Vec3,
     pub p_b: Vec3,
-    pub cur_len: f32,    //  (written by the row build)
-    pub act_len: f32,    //  ℓ: the row acts while L ≥ ℓ (Length; moved by the callback)
-    pub prev_len: f32,   //  ℓ of the previous callback
-    pub target: f32,     //  WinchTarget
-    pub max_speed: f32,  //  WinchSpeed
-    pub max_force: f32,  //  WinchForce (clampF)
-    pub k: f32,          //  0.25·R²
-    pub d: f32,          //  R
+    pub cur_len: f32,   //  (written by the row build)
+    pub act_len: f32,   //  ℓ: the row acts while L ≥ ℓ (Length; moved by the callback)
+    pub prev_len: f32,  //  ℓ of the previous callback
+    pub target: f32,    //  WinchTarget
+    pub max_speed: f32, //  WinchSpeed
+    pub max_force: f32, //  WinchForce (clampF)
+    pub k: f32,         //  0.25·R²
+    pub d: f32,         //  R
     /// The rope's Length as last applied (slot 0 writes ℓ only when it changes).
     pub length: f32,
 }
@@ -530,7 +587,11 @@ pub fn winch(rows: &mut [DualRow], cx: &Ctx, c: &mut Winch) {
     rows[0].set_j(n, ra.cross(n), -n, -(rb.cross(n)));
     // 4. u = (velpt_ref(B) − velpt_ref(A))·n;  t = h·((L − Lt)·K − u·D) + u, clamp ±speed
     let u = (velpt(cx.rb.v_ref, cx.rb.w_ref, rb) - velpt(cx.ra.v_ref, cx.ra.w_ref, ra)).dot(n);
-    let t = clamp(h * ((l - c.target) * c.k - u * c.d) + u, -c.max_speed, c.max_speed);
+    let t = clamp(
+        h * ((l - c.target) * c.k - u * c.d) + u,
+        -c.max_speed,
+        c.max_speed,
+    );
     // 5. b = t + (velpt(B) − velpt(A))·n;  e = 0;  lo_v = 0, hi_v = h·F;  p lane 0
     let jv = (velpt(cx.rb.v, cx.rb.w, rb) - velpt(cx.ra.v, cx.ra.w, ra)).dot(n);
     rows[0].rhs = [t + jv, 0.0];
@@ -543,7 +604,11 @@ pub fn winch(rows: &mut [DualRow], cx: &Ctx, c: &mut Winch) {
 /// ℓ drops 5/240 per solve at level 1 and at level 4 alike).
 pub fn winch_step(c: &mut Winch, dt: f32) {
     let l = c.act_len;
-    let s = clamp(((c.target - l) * c.k - ((l - c.prev_len) / dt) * c.d) * dt, -c.max_speed, c.max_speed);
+    let s = clamp(
+        ((c.target - l) * c.k - ((l - c.prev_len) / dt) * c.d) * dt,
+        -c.max_speed,
+        c.max_speed,
+    );
     c.prev_len = l;
     let l2 = l + s * dt;
     c.act_len = if c.cur_len < l { l2 } else { l2.min(c.cur_len) };
@@ -577,9 +642,14 @@ pub fn inside_sphere(rows: &mut [DualRow], cx: &Ctx, s: &Sphere) {
     let dv = velpt(cx.rb.v, cx.rb.w, rb) - velpt(cx.ra.v, cx.ra.w, ra);
     if (lmin - lmax).abs() >= 0.01 || lmax <= 0.01 {
         // 3. a range
-        let (e_len, n) = if l >= lmin { (lmax - l, d / l) } else { (l - lmin, -d / l) };
+        let (e_len, n) = if l >= lmin {
+            (lmax - l, d / l)
+        } else {
+            (l - lmin, -d / l)
+        };
         rows[0].set_j(n, ra.cross(n), -n, n.cross(rb));
-        let mut u = (velpt(cx.rb.v_ref, cx.rb.w_ref, rb) - velpt(cx.ra.v_ref, cx.ra.w_ref, ra)).dot(n);
+        let mut u =
+            (velpt(cx.rb.v_ref, cx.rb.w_ref, rb) - velpt(cx.ra.v_ref, cx.ra.w_ref, ra)).dot(n);
         if u < cx.cfg.restitution_threshold {
             u = 0.0;
         }
@@ -602,7 +672,7 @@ pub struct Rod {
     pub p_a: Vec3,
     pub p_b: Vec3,
     pub length: f32,
-    pub dir: Vec3,     //  (kept when L < eps)
+    pub dir: Vec3, //  (kept when L < eps)
 }
 
 pub fn fixed_distance(rows: &mut [DualRow], cx: &Ctx, r: &mut Rod) {
@@ -620,7 +690,11 @@ pub fn fixed_distance(rows: &mut [DualRow], cx: &Ctx, r: &mut Rod) {
     rows[0].set_j(n, ra.cross(n), -n, -(rb.cross(n)));
     let jv = rows[0].jdotv(cx);
     // e = clamp((Length − L)·cfg, ±cfg), negated at
-    let e = -clamp((r.length - l) * cx.cfg.lin_frac, -cx.cfg.max_lin, cx.cfg.max_lin);
+    let e = -clamp(
+        (r.length - l) * cx.cfg.lin_frac,
+        -cx.cfg.max_lin,
+        cx.cfg.max_lin,
+    );
     rows[0].rhs = [-jv, e];
 }
 
@@ -780,7 +854,11 @@ pub fn twist(rows: &mut [DualRow], cx: &Ctx, t: &Twist) {
     }
     let slop = rad(cx.cfg.cone_slop);
     let cap = rad(cx.cfg.cone_max);
-    let (ep, u) = if theta <= lo { (clamp((lo - theta) - slop, 0.0, cap), -wb) } else { (clamp((theta - hi) - slop, 0.0, cap), wb) };
+    let (ep, u) = if theta <= lo {
+        (clamp((lo - theta) - slop, 0.0, cap), -wb)
+    } else {
+        (clamp((theta - hi) - slop, 0.0, cap), wb)
+    };
     rows[0].set_j(Vec3::ZERO, u, Vec3::ZERO, -u);
     let b = t.restitution * (cx.rb.w_ref - cx.ra.w_ref).dot(u) + (cx.rb.w - cx.ra.w).dot(u);
     rows[0].rhs = [b, ep.sin()];
@@ -840,18 +918,18 @@ pub fn positional_cones(rows: &mut [DualRow], cx: &Ctx, c: &PosCones) {
 pub struct Achieve {
     pub p_a: Vec3,
     pub p_b: Vec3,
-    pub dir: Vec3,         //  (kept)
+    pub dir: Vec3, //  (kept)
     pub t1: Vec3,
     pub t2: Vec3,
     pub at_com: bool,      //  bit 0
     pub anim_spring: bool, // : AnimationConstraint IsKinematic=false soft spring
     pub max_force: [f32; 3],
     pub max_speed: f32,
-    pub k: f32,            //  (or LinearStrength when anim_spring)
-    pub d: f32,            //  (or LinearDamping when anim_spring)
+    pub k: f32, //  (or LinearStrength when anim_spring)
+    pub d: f32, //  (or LinearDamping when anim_spring)
     pub line: bool,
-    pub basis: Mat3,       //  (columns a0, a1, a2)
-    pub frame: u8,         // : 0 A, 1 B, 2 world
+    pub basis: Mat3, //  (columns a0, a1, a2)
+    pub frame: u8,   // : 0 A, 1 B, 2 world
 }
 
 pub fn frame_basis(frame: u8, cx: &Ctx, b: &Mat3) -> Mat3 {
@@ -865,7 +943,11 @@ pub fn frame_basis(frame: u8, cx: &Ctx, b: &Mat3) -> Mat3 {
 
 pub fn achieve_position(rows: &mut [DualRow], cx: &Ctx, c: &mut Achieve) {
     let h = cx.h;
-    let pa = if c.at_com { cx.ra.com } else { cx.pa.point(c.p_a) };
+    let pa = if c.at_com {
+        cx.ra.com
+    } else {
+        cx.pa.point(c.p_a)
+    };
     let pb = cx.pb.point(c.p_b);
     let ra = pa - cx.ra.com;
     let rb = pb - cx.rb.com;
@@ -917,7 +999,11 @@ pub fn achieve_position(rows: &mut [DualRow], cx: &Ctx, c: &mut Achieve) {
         } else {
             (d * c.k + vr * c.d) * h - vr
         };
-        Vec3::new(clamp(raw.x, -c.max_speed, c.max_speed), clamp(raw.y, -c.max_speed, c.max_speed), clamp(raw.z, -c.max_speed, c.max_speed)) * s
+        Vec3::new(
+            clamp(raw.x, -c.max_speed, c.max_speed),
+            clamp(raw.y, -c.max_speed, c.max_speed),
+            clamp(raw.z, -c.max_speed, c.max_speed),
+        ) * s
     } else {
         let n = c.dir;
         let rho = (-vr.dot(n)).max(0.0);
@@ -930,7 +1016,11 @@ pub fn achieve_position(rows: &mut [DualRow], cx: &Ctx, c: &mut Achieve) {
         n * (clamp(q, -c.max_speed, c.max_speed) * s)
     };
     // 8. position pass only when arrived
-    let z = if l < 0.01 && vr.length() * h < 0.01 { 1.0 } else { 0.0 };
+    let z = if l < 0.01 && vr.length() * h < 0.01 {
+        1.0
+    } else {
+        0.0
+    };
     for k in 0..3 {
         let a = m.col(k);
         // 5. Ja = (a, rA × a); Jb = (−a, −(rB × a))
@@ -944,7 +1034,11 @@ pub fn achieve_position(rows: &mut [DualRow], cx: &Ctx, c: &mut Achieve) {
 
 #[inline]
 fn nan0(x: f32) -> f32 {
-    if x.is_nan() { 0.0 } else { x }
+    if x.is_nan() {
+        0.0
+    } else {
+        x
+    }
 }
 
 // ---------------------------------------------------------------------------------
@@ -959,9 +1053,9 @@ pub struct Orient {
     pub anim_spring: bool, // AnimationConstraint IsKinematic=false soft spring
     pub max_torque: f32,
     pub max_speed: f32,
-    pub k: f32,     //  (or AngularStrength when anim_spring)
-    pub d: f32,     //  (or AngularDamping when anim_spring)
-    pub u: Vec3,    //  (kept)
+    pub k: f32,  //  (or AngularStrength when anim_spring)
+    pub d: f32,  //  (or AngularDamping when anim_spring)
+    pub u: Vec3, //  (kept)
     pub t1: Vec3,
     pub t2: Vec3,
 }
@@ -971,7 +1065,11 @@ pub struct Orient {
 fn axis_of_half_turn(rr: &Mat3) -> Vec3 {
     let m = *rr + Mat3::IDENTITY;
     let c = [m.x_axis, m.y_axis, m.z_axis];
-    let best = c.iter().copied().max_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap();
+    let best = c
+        .iter()
+        .copied()
+        .max_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
+        .unwrap();
     best.normalize_or_zero()
 }
 
@@ -988,7 +1086,11 @@ pub fn orientation(rows: &mut [DualRow], cx: &Ctx, o: &mut Orient) {
     let rr = mb * ma.transpose();
     // row-major Rr[k]: Rr[1] = (0,1), Rr[2] = (0,2), Rr[3] = (1,0), Rr[5] = (1,2), Rr[6] = (2,0), Rr[7] = (2,1)
     let at = |r: usize, c: usize| rr.col(c)[r];
-    let v = Vec3::new(at(2, 1) - at(1, 2), at(0, 2) - at(2, 0), at(1, 0) - at(0, 1)) * 0.5;
+    let v = Vec3::new(
+        at(2, 1) - at(1, 2),
+        at(0, 2) - at(2, 0),
+        at(1, 0) - at(0, 1),
+    ) * 0.5;
     let s = v.length();
     let c = 0.5 * (at(0, 0) + at(1, 1) + at(2, 2) - 1.0);
     let theta = s.atan2(c.min(1.0));
@@ -1028,7 +1130,11 @@ pub fn orientation(rows: &mut [DualRow], cx: &Ctx, o: &mut Orient) {
         let e = if theta <= lim {
             v * cx.cfg.orient_frac
         } else {
-            let ax = if s <= 0.001 { axis_of_half_turn(&rr) } else { v / s };
+            let ax = if s <= 0.001 {
+                axis_of_half_turn(&rr)
+            } else {
+                v / s
+            };
             ax * lim.sin()
         };
         for i in 0..3 {
@@ -1040,7 +1146,11 @@ pub fn orientation(rows: &mut [DualRow], cx: &Ctx, o: &mut Orient) {
     }
     // 4. servo
     if theta >= 1.745e-4 {
-        let u = if s <= 0.001 { axis_of_half_turn(&rr) } else { v / s };
+        let u = if s <= 0.001 {
+            axis_of_half_turn(&rr)
+        } else {
+            v / s
+        };
         o.u = u;
         let (t1, t2) = perps(u);
         o.t1 = t1;
@@ -1171,7 +1281,14 @@ pub fn body_angular_velocity(rows: &mut [DualRow], cx: &Ctx, c: &BodyAngVel) {
             Some(g) => cx.pa.r * g.part_rot,
             None => cx.pa.r,
         };
-        (m, if c.use_current { cx.rb.w - cx.ra.w } else { cx.rb.w_ref - cx.ra.w_ref })
+        (
+            m,
+            if c.use_current {
+                cx.rb.w - cx.ra.w
+            } else {
+                cx.rb.w_ref - cx.ra.w_ref
+            },
+        )
     } else {
         (frame_basis(c.frame, cx, &c.basis), cx.rb.w - cx.ra.w)
     };
@@ -1185,9 +1302,20 @@ pub fn body_angular_velocity(rows: &mut [DualRow], cx: &Ctx, c: &BodyAngVel) {
 }
 
 // D3.18 LegacyGyroAngularVelocity (BodyAngularVelocity) — Studio (3 rows, world axes)
-pub fn legacy_gyro(rows: &mut [DualRow], cx: &Ctx, target: Vec3, hi: Vec3, lo: Vec3, use_current: bool) {
+pub fn legacy_gyro(
+    rows: &mut [DualRow],
+    cx: &Ctx,
+    target: Vec3,
+    hi: Vec3,
+    lo: Vec3,
+    use_current: bool,
+) {
     let h = cx.h;
-    let rel = if use_current { cx.rb.w - cx.ra.w } else { cx.rb.w_ref - cx.ra.w_ref };
+    let rel = if use_current {
+        cx.rb.w - cx.ra.w
+    } else {
+        cx.rb.w_ref - cx.ra.w_ref
+    };
     for i in 0..3 {
         let ei = AXES[i];
         rows[i].set_j(Vec3::ZERO, ei, Vec3::ZERO, -ei);
@@ -1198,7 +1326,15 @@ pub fn legacy_gyro(rows: &mut [DualRow], cx: &Ctx, target: Vec3, hi: Vec3, lo: V
 }
 
 // D3.19 LinearSpring (BodyPosition) — Studio (3 rows, world axes)
-pub fn linear_spring(rows: &mut [DualRow], cx: &Ctx, p_a: Vec3, p_b: Vec3, max_force: Vec3, k: f32, d: f32) {
+pub fn linear_spring(
+    rows: &mut [DualRow],
+    cx: &Ctx,
+    p_a: Vec3,
+    p_b: Vec3,
+    max_force: Vec3,
+    k: f32,
+    d: f32,
+) {
     let h = cx.h;
     let pa = cx.pa.point(p_a);
     let pb = cx.pb.point(p_b);
@@ -1264,7 +1400,15 @@ pub fn body_position(rows: &mut [DualRow], cx: &Ctx, c: &LinearSpring) {
     let part_w = cx.pa.point(c.part);
     let pa_local = cx.pa.r.transpose() * (cx.ra.com - cx.pa.p);
     let pb = c.target + cx.ra.com - part_w;
-    linear_spring(rows, cx, pa_local, cx.pb.r.transpose() * (pb - cx.pb.p), c.max_force, c.k, c.d);
+    linear_spring(
+        rows,
+        cx,
+        pa_local,
+        cx.pb.r.transpose() * (pb - cx.pb.p),
+        c.max_force,
+        c.k,
+        c.d,
+    );
 }
 
 // D3.20 ConstraintLinearVelocity (BodyVelocity) — Studio (3 rows, centre of mass)
@@ -1282,9 +1426,9 @@ pub fn constraint_linear_velocity(rows: &mut [DualRow], cx: &Ctx, max_force: Vec
 // D3.21 SingleAxisLinearVelocity — Studio (1 row)
 #[derive(Clone)]
 pub struct SingleLinVel {
-    pub p_a: Vec3,       //  (world point if )
+    pub p_a: Vec3, //  (world point if )
     pub p_b: Vec3,
-    pub axis_a: Vec3,    //  (in A, or world)
+    pub axis_a: Vec3, //  (in A, or world)
     pub axis_b: Vec3,
     pub max_force: f32,
     pub max_acc: f32,
@@ -1301,7 +1445,11 @@ pub fn single_axis_linear_velocity(rows: &mut [DualRow], cx: &Ctx, c: &SingleLin
         1 => cx.pb.rot(c.axis_b),
         _ => c.axis_a,
     };
-    let pa = if c.world_point { c.p_a } else { cx.pa.point(c.p_a) };
+    let pa = if c.world_point {
+        c.p_a
+    } else {
+        cx.pa.point(c.p_a)
+    };
     let pb = cx.pb.point(c.p_b);
     let q = pa + w * (pb - pa).dot(w);
     let ra = pa - cx.ra.com;
@@ -1322,13 +1470,13 @@ pub fn single_axis_linear_velocity(rows: &mut [DualRow], cx: &Ctx, c: &SingleLin
 // D3.23 TripleAxisLinearVelocity — Studio (3 rows; LinearVelocity Vector mode)
 #[derive(Clone)]
 pub struct TripleLinVel {
-    pub basis: Mat3,     //  (columns m_k)
+    pub basis: Mat3, //  (columns m_k)
     pub p_a: Vec3,
     pub p_b: Vec3,
     pub max_force: Vec3,
-    pub target: Vec3,    //  (in the frame)
-    pub frame: u8,       //  (0 A, 1 B, 2 world)
-    pub bits: u8,        // : bit 0 force-limited, bit 1 magnitude mode
+    pub target: Vec3, //  (in the frame)
+    pub frame: u8,    //  (0 A, 1 B, 2 world)
+    pub bits: u8,     // : bit 0 force-limited, bit 1 magnitude mode
 }
 
 pub fn triple_axis_linear_velocity(rows: &mut [DualRow], cx: &Ctx, c: &TripleLinVel) {
@@ -1368,11 +1516,11 @@ pub fn triple_axis_linear_velocity(rows: &mut [DualRow], cx: &Ctx, c: &TripleLin
 pub struct DoubleLinVel {
     pub p_a: Vec3,
     pub p_b: Vec3,
-    pub axes: [Vec3; 2],    //  / (in the frame; Studio normalises)
+    pub axes: [Vec3; 2],     //  / (in the frame; Studio normalises)
     pub max_force: [f32; 2], //  /
-    pub target: [f32; 2],   //  /
-    pub frame: u8,          //  (0 A, 1 B, 2 world)
-    pub bits: u8,           // : bit 0 force-limited, bit 1 magnitude mode
+    pub target: [f32; 2],    //  /
+    pub frame: u8,           //  (0 A, 1 B, 2 world)
+    pub bits: u8,            // : bit 0 force-limited, bit 1 magnitude mode
     /// the Plane wrapper's world tangents ( primary, secondary)
     pub world_p: Vec3,
     pub world_s: Vec3,
@@ -1380,7 +1528,17 @@ pub struct DoubleLinVel {
 
 impl DoubleLinVel {
     pub fn new() -> Self {
-        DoubleLinVel { p_a: Vec3::ZERO, p_b: Vec3::ZERO, axes: [Vec3::X, Vec3::Y], max_force: [0.0; 2], target: [0.0; 2], frame: 2, bits: 0, world_p: Vec3::X, world_s: Vec3::Y }
+        DoubleLinVel {
+            p_a: Vec3::ZERO,
+            p_b: Vec3::ZERO,
+            axes: [Vec3::X, Vec3::Y],
+            max_force: [0.0; 2],
+            target: [0.0; 2],
+            frame: 2,
+            bits: 0,
+            world_p: Vec3::X,
+            world_s: Vec3::Y,
+        }
     }
 
     /// PrimaryTangentAxis (Studio → Studio) then SecondaryTangentAxis (Studio →
@@ -1415,7 +1573,18 @@ impl DoubleLinVel {
 }
 
 // D3.22 / D3.23 Double / Triple-axis LinearVelocity — Studio / Studio
-pub fn multi_axis_linear_velocity(rows: &mut [DualRow], cx: &Ctx, p_a: Vec3, p_b: Vec3, axes: &[Vec3], frame: u8, max_force: &[f32], target: &[f32], force_limited: bool, triple: bool) {
+pub fn multi_axis_linear_velocity(
+    rows: &mut [DualRow],
+    cx: &Ctx,
+    p_a: Vec3,
+    p_b: Vec3,
+    axes: &[Vec3],
+    frame: u8,
+    max_force: &[f32],
+    target: &[f32],
+    force_limited: bool,
+    triple: bool,
+) {
     let h = cx.h;
     let pa = cx.pa.point(p_a);
     let ra = pa - cx.ra.com;
@@ -1560,7 +1729,12 @@ fn align_axis_to_chord_jacobian(
         let jang_b0 = rb.cross(u_p) * inv_qw - g_ang_b * du;
         let jang_b1 = rb.cross(w_p) * inv_qw - g_ang_b * dw;
 
-        ([jlin0, jlin1], [jang_a0, jang_a1], [jang_b0, jang_b1], [du * inv_qw, dw * inv_qw])
+        (
+            [jlin0, jlin1],
+            [jang_a0, jang_a1],
+            [jang_b0, jang_b1],
+            [du * inv_qw, dw * inv_qw],
+        )
     } else {
         let n = if s < 1e-4 { u_collinear() } else { n_raw / s };
         let q_w = ((c + 1.0).max(0.0) * 0.5).sqrt().clamp(QW_MIN, 1.0);
@@ -1584,7 +1758,12 @@ fn align_axis_to_chord_jacobian(
         let jang_b1 = rb.cross(q2);
 
         let err = q_s * C_ERR_SCALE;
-        ([jlin0, jlin1], [jang_a0, jang_a1], [jang_b0, jang_b1], [err, err])
+        (
+            [jlin0, jlin1],
+            [jang_a0, jang_a1],
+            [jang_b0, jang_b1],
+            [err, err],
+        )
     }
 }
 
@@ -1602,10 +1781,19 @@ pub fn align_axis_to_chord(rows: &mut [DualRow], cx: &Ctx, c: &AlignAxisToChord)
 
     if !c.servo {
         let b_w = if l >= 1e-4 { chord / l } else { a_w };
-        let arm_min = ra.length_squared().max(rb.length_squared()).sqrt() * (LEVER_RATIO_F64 as f32);
+        let arm_min =
+            ra.length_squared().max(rb.length_squared()).sqrt() * (LEVER_RATIO_F64 as f32);
         let l_c = l.max(1e-4).max(arm_min);
         let inv_l = 1.0 / l_c;
-        let (jlin, jang_a, jang_b, err) = align_axis_to_chord_jacobian(a_w, b_w, inv_l, ra * inv_l, rb * inv_l, cx.pa.r, c.axis_a);
+        let (jlin, jang_a, jang_b, err) = align_axis_to_chord_jacobian(
+            a_w,
+            b_w,
+            inv_l,
+            ra * inv_l,
+            rb * inv_l,
+            cx.pa.r,
+            c.axis_a,
+        );
         for k in 0..2 {
             rows[k].set_j(-jlin[k], jang_a[k], jlin[k], jang_b[k]);
             let jv = rows[k].jdotv(cx);
@@ -1623,7 +1811,8 @@ pub fn align_axis_to_chord(rows: &mut [DualRow], cx: &Ctx, c: &AlignAxisToChord)
     }
     let b_w = chord / l;
     let inv_l = 1.0 / l_c;
-    let (jlin, jang_a, jang_b, err) = align_axis_to_chord_jacobian(a_w, b_w, inv_l, ra, rb, cx.pa.r, c.axis_a);
+    let (jlin, jang_a, jang_b, err) =
+        align_axis_to_chord_jacobian(a_w, b_w, inv_l, ra, rb, cx.pa.r, c.axis_a);
     let h = cx.h;
     let mt = h * c.max_torque;
     for k in 0..2 {

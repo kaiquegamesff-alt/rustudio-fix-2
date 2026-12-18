@@ -19,7 +19,9 @@ use egui::{Color32, FontId, Mesh, Pos2, Rect, Shape, Stroke, Vec2};
 use crate::game::Game;
 
 /// Animate's own emotes, for avatars with none equipped.
-const BUILT_IN: &[&str] = &["wave", "point", "cheer", "laugh", "dance", "dance2", "dance3"];
+const BUILT_IN: &[&str] = &[
+    "wave", "point", "cheer", "laugh", "dance", "dance2", "dance3",
+];
 
 const SLOT_COUNT: usize = 8;
 const WEDGE_ANGLE: f32 = TAU / SLOT_COUNT as f32;
@@ -294,9 +296,8 @@ fn paint_emote_toast(painter: &egui::Painter, rect: Rect, text: &str, alpha: f32
     let half = icon_box * 0.46;
     let tilt = -0.22f32; // ~-12.6 degrees
     let (sin_t, cos_t) = tilt.sin_cos();
-    let rot = |x: f32, y: f32| {
-        badge_center + Vec2::new(x * cos_t - y * sin_t, x * sin_t + y * cos_t)
-    };
+    let rot =
+        |x: f32, y: f32| badge_center + Vec2::new(x * cos_t - y * sin_t, x * sin_t + y * cos_t);
     let corners = vec![
         rot(-half, -half),
         rot(half, -half),
@@ -328,7 +329,9 @@ impl Game {
     /// wheel while it's open. Returns `true` when the open wheel consumed
     /// pointer input so world clicks don't pass through.
     pub fn emote_wheel(&mut self, ui: &mut egui::Ui, rect: Rect, slots: &mut Vec<usize>) -> bool {
-        let Ok(mut w) = wheel().lock() else { return false };
+        let Ok(mut w) = wheel().lock() else {
+            return false;
+        };
         if self.play.is_none() {
             w.open = false;
             w.toast = None;
@@ -340,7 +343,10 @@ impl Game {
 
         // Drain any emote error notice emitted by Lua (e.g. "You can't use Emotes right now.").
         if let Some(msg) = rustudio_engine::gui::share().emote_notice.take() {
-            w.toast = Some(Toast { text: msg, started_at: now });
+            w.toast = Some(Toast {
+                text: msg,
+                started_at: now,
+            });
         }
 
         let painter = ui.painter_at(rect).with_layer_id(egui::LayerId::new(
@@ -376,7 +382,8 @@ impl Game {
         }
 
         // Build the 8-slot array: Option<(display_label, emote_name_for_/e, asset_id)>.
-        let mut slot_items: [Option<(String, String, Option<u64>)>; SLOT_COUNT] = Default::default();
+        let mut slot_items: [Option<(String, String, Option<u64>)>; SLOT_COUNT] =
+            Default::default();
         let mut any_equipped = false;
         if let Some(look) = self.account.avatar() {
             let mut eq: Vec<_> = look.emotes.iter().filter(|e| e.2 > 0).cloned().collect();
@@ -479,13 +486,20 @@ impl Game {
             let a = -FRAC_PI_2 + (k as f32 - 0.5) * WEDGE_ANGLE;
             let dir = Vec2::new(a.cos(), a.sin());
             painter.line_segment(
-                [center + dir * (r_inner + 1.0), center + dir * (r_outer - 1.0)],
+                [
+                    center + dir * (r_inner + 1.0),
+                    center + dir * (r_outer - 1.0),
+                ],
                 divider_stroke,
             );
         }
 
         // 4. Inner center hub circle.
-        painter.circle_filled(center, r_inner, Color32::from_rgba_unmultiplied(18, 20, 23, 236));
+        painter.circle_filled(
+            center,
+            r_inner,
+            Color32::from_rgba_unmultiplied(18, 20, 23, 236),
+        );
         painter.circle_stroke(
             center,
             r_inner,
@@ -561,9 +575,15 @@ impl Game {
         let (hub_text, hub_col) = match hovered_slot {
             Some(k) => match &slot_items[k] {
                 Some((label, _, _)) => (label.clone(), Color32::WHITE),
-                None => ("Empty".to_string(), Color32::from_rgba_unmultiplied(190, 196, 204, 175)),
+                None => (
+                    "Empty".to_string(),
+                    Color32::from_rgba_unmultiplied(190, 196, 204, 175),
+                ),
             },
-            None => ("Emotes".to_string(), Color32::from_rgba_unmultiplied(240, 243, 247, 235)),
+            None => (
+                "Emotes".to_string(),
+                Color32::from_rgba_unmultiplied(240, 243, 247, 235),
+            ),
         };
         let hub_font = FontId::proportional((r_inner * 0.21).clamp(14.0, 20.0));
         let mut job = egui::text::LayoutJob::simple(hub_text, hub_font, hub_col, r_inner * 1.52);
@@ -623,20 +643,50 @@ mod tests {
 
         // Inside hub or outside wheel -> None.
         assert_eq!(hit_wedge(center, center, r_inner, r_outer), None);
-        assert_eq!(hit_wedge(center + Vec2::new(0.0, -50.0), center, r_inner, r_outer), None);
-        assert_eq!(hit_wedge(center + Vec2::new(0.0, -200.0), center, r_inner, r_outer), None);
+        assert_eq!(
+            hit_wedge(center + Vec2::new(0.0, -50.0), center, r_inner, r_outer),
+            None
+        );
+        assert_eq!(
+            hit_wedge(center + Vec2::new(0.0, -200.0), center, r_inner, r_outer),
+            None
+        );
 
         // Slot 1 (idx 0) = top, Slot 3 (idx 2) = right, Slot 5 (idx 4) = bottom, Slot 7 (idx 6) = left.
-        assert_eq!(hit_wedge(center + Vec2::new(0.0, -mid), center, r_inner, r_outer), Some(0));
-        assert_eq!(hit_wedge(center + Vec2::new(mid, 0.0), center, r_inner, r_outer), Some(2));
-        assert_eq!(hit_wedge(center + Vec2::new(0.0, mid), center, r_inner, r_outer), Some(4));
-        assert_eq!(hit_wedge(center + Vec2::new(-mid, 0.0), center, r_inner, r_outer), Some(6));
+        assert_eq!(
+            hit_wedge(center + Vec2::new(0.0, -mid), center, r_inner, r_outer),
+            Some(0)
+        );
+        assert_eq!(
+            hit_wedge(center + Vec2::new(mid, 0.0), center, r_inner, r_outer),
+            Some(2)
+        );
+        assert_eq!(
+            hit_wedge(center + Vec2::new(0.0, mid), center, r_inner, r_outer),
+            Some(4)
+        );
+        assert_eq!(
+            hit_wedge(center + Vec2::new(-mid, 0.0), center, r_inner, r_outer),
+            Some(6)
+        );
 
         // Diagonals: Slot 2 (top-right), Slot 4 (bottom-right), Slot 6 (bottom-left), Slot 8 (top-left).
         let diag = mid * std::f32::consts::FRAC_1_SQRT_2;
-        assert_eq!(hit_wedge(center + Vec2::new(diag, -diag), center, r_inner, r_outer), Some(1));
-        assert_eq!(hit_wedge(center + Vec2::new(diag, diag), center, r_inner, r_outer), Some(3));
-        assert_eq!(hit_wedge(center + Vec2::new(-diag, diag), center, r_inner, r_outer), Some(5));
-        assert_eq!(hit_wedge(center + Vec2::new(-diag, -diag), center, r_inner, r_outer), Some(7));
+        assert_eq!(
+            hit_wedge(center + Vec2::new(diag, -diag), center, r_inner, r_outer),
+            Some(1)
+        );
+        assert_eq!(
+            hit_wedge(center + Vec2::new(diag, diag), center, r_inner, r_outer),
+            Some(3)
+        );
+        assert_eq!(
+            hit_wedge(center + Vec2::new(-diag, diag), center, r_inner, r_outer),
+            Some(5)
+        );
+        assert_eq!(
+            hit_wedge(center + Vec2::new(-diag, -diag), center, r_inner, r_outer),
+            Some(7)
+        );
     }
 }

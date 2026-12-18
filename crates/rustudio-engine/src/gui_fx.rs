@@ -61,9 +61,11 @@ impl Emitter {
 
 fn nseq(d: &Document, r: Ref, k: &str, dflt: f32) -> Vec<(f32, f32, f32)> {
     match d.prop(r, k) {
-        Some(Variant::NumberSequence(s)) if !s.keypoints.is_empty() => {
-            s.keypoints.iter().map(|k| (k.time, k.value, k.envelope)).collect()
-        }
+        Some(Variant::NumberSequence(s)) if !s.keypoints.is_empty() => s
+            .keypoints
+            .iter()
+            .map(|k| (k.time, k.value, k.envelope))
+            .collect(),
         Some(v) => vec![(0.0, f32_of(Some(v)).unwrap_or(dflt), 0.0)],
         None => vec![(0.0, dflt, 0.0)],
     }
@@ -85,9 +87,11 @@ fn nseq_at(k: &[(f32, f32, f32)], t: f32, e: f32) -> f32 {
 
 fn cseq(d: &Document, r: Ref) -> Vec<(f32, [f32; 3])> {
     match d.prop(r, "Color") {
-        Some(Variant::ColorSequence(s)) if !s.keypoints.is_empty() => {
-            s.keypoints.iter().map(|k| (k.time, [k.color.r, k.color.g, k.color.b])).collect()
-        }
+        Some(Variant::ColorSequence(s)) if !s.keypoints.is_empty() => s
+            .keypoints
+            .iter()
+            .map(|k| (k.time, [k.color.r, k.color.g, k.color.b]))
+            .collect(),
         Some(Variant::Color3(c)) => vec![(0.0, [c.r, c.g, c.b])],
         _ => vec![(0.0, [1.0; 3])],
     }
@@ -101,7 +105,11 @@ fn cseq_at(k: &[(f32, [f32; 3])], t: f32) -> [f32; 3] {
         if t <= k[i].0 {
             let f = (t - k[i - 1].0) / (k[i].0 - k[i - 1].0).max(1e-6);
             let (a, b) = (k[i - 1].1, k[i].1);
-            return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+            return [
+                a[0] + (b[0] - a[0]) * f,
+                a[1] + (b[1] - a[1]) * f,
+                a[2] + (b[2] - a[2]) * f,
+            ];
         }
     }
     k[k.len() - 1].1
@@ -165,10 +173,26 @@ fn rounded_n_radii(rect: Rect, radii: [f32; 4], n: usize) -> Vec<Pos2> {
     let r = clamp_corner_radii(rect, radii);
     let mut pts = Vec::with_capacity(4 * (n + 1));
     for (c, rad, start) in [
-        (Pos2::new(rect.left() + r[0], rect.top() + r[0]), r[0], 180.0f32),
-        (Pos2::new(rect.right() - r[1], rect.top() + r[1]), r[1], 270.0),
-        (Pos2::new(rect.right() - r[2], rect.bottom() - r[2]), r[2], 0.0),
-        (Pos2::new(rect.left() + r[3], rect.bottom() - r[3]), r[3], 90.0),
+        (
+            Pos2::new(rect.left() + r[0], rect.top() + r[0]),
+            r[0],
+            180.0f32,
+        ),
+        (
+            Pos2::new(rect.right() - r[1], rect.top() + r[1]),
+            r[1],
+            270.0,
+        ),
+        (
+            Pos2::new(rect.right() - r[2], rect.bottom() - r[2]),
+            r[2],
+            0.0,
+        ),
+        (
+            Pos2::new(rect.left() + r[3], rect.bottom() - r[3]),
+            r[3],
+            90.0,
+        ),
     ] {
         for k in 0..=n {
             let a = (start + 90.0 * k as f32 / n as f32).to_radians();
@@ -234,7 +258,9 @@ fn subtract_convex_from_mesh(m: Mesh, hole: &[Pos2]) -> Mesh {
             m.vertices.get(tri[0] as usize),
             m.vertices.get(tri[1] as usize),
             m.vertices.get(tri[2] as usize),
-        ) else { continue };
+        ) else {
+            continue;
+        };
         let mut tb = Rect::from_two_pos(va.pos, vb.pos);
         tb.extend_with(vc.pos);
         if !tb.intersects(hole_bounds) {
@@ -290,7 +316,8 @@ fn subtract_convex_from_mesh(m: Mesh, hole: &[Pos2]) -> Mesh {
             let n = poly.len() as u32;
             out.vertices.extend_from_slice(poly);
             for k in 1..n - 1 {
-                out.indices.extend_from_slice(&[base, base + k, base + k + 1]);
+                out.indices
+                    .extend_from_slice(&[base, base + k, base + k + 1]);
             }
         }
     }
@@ -307,7 +334,9 @@ impl Walk<'_, '_> {
             .filter(|c| d.class_of(*c).is_some_and(|k| k == "ParticleEmitter2D"))
             .collect();
         // (particles move every frame)
-        if !emitters.is_empty() { self.gui.no_cache = Some("particles2d"); }
+        if !emitters.is_empty() {
+            self.gui.no_cache = Some("particles2d");
+        }
         for em in emitters {
             self.emitter(em, rect, me);
         }
@@ -360,7 +389,10 @@ impl Walk<'_, '_> {
             let mut p = if point {
                 Vec2::new(rect.center().x, rect.center().y)
             } else {
-                Vec2::new(rect.min.x + e.rand() * rect.width(), rect.min.y + e.rand() * rect.height())
+                Vec2::new(
+                    rect.min.x + e.rand() * rect.width(),
+                    rect.min.y + e.rand() * rect.height(),
+                )
             };
             p += offset + Vec2::new((e.rand() - 0.5) * espread.x, (e.rand() - 0.5) * espread.y);
             if locked {
@@ -377,7 +409,11 @@ impl Walk<'_, '_> {
                 rot: rotation.0 + e.rand() * (rotation.1 - rotation.0),
                 spin: rotspeed.0 + e.rand() * (rotspeed.1 - rotspeed.0),
                 env: e.rand() * 2.0 - 1.0,
-                frame0: if start_random { (e.rand() * frames).floor() } else { 0.0 },
+                frame0: if start_random {
+                    (e.rand() * frames).floor()
+                } else {
+                    0.0
+                },
                 fps: fps_r.0 + e.rand() * (fps_r.1 - fps_r.0),
             };
             e.parts.push(part);
@@ -434,7 +470,11 @@ impl Walk<'_, '_> {
                     2 => {
                         let period = (2.0 * frames - 2.0).max(1.0);
                         let m = n % period;
-                        if m < frames { m } else { period - m }
+                        if m < frames {
+                            m
+                        } else {
+                            period - m
+                        }
                     }
                     3 => p.frame0,
                     _ => n % frames,
@@ -445,10 +485,14 @@ impl Walk<'_, '_> {
             };
             let (col_i, row_i) = (frame as u32 % fx, frame as u32 / fx);
             let uv0 = egui::pos2(col_i as f32 / fx as f32, row_i as f32 / fy as f32);
-            let uv1 = egui::pos2((col_i + 1) as f32 / fx as f32, (row_i + 1) as f32 / fy as f32);
+            let uv1 = egui::pos2(
+                (col_i + 1) as f32 / fx as f32,
+                (row_i + 1) as f32 / fy as f32,
+            );
             let centre = if locked { p.pos + origin } else { p.pos };
             let (sn, cs) = p.rot.to_radians().sin_cos();
-            let corner = |x: f32, y: f32| egui::pos2(centre.x + x * cs - y * sn, centre.y + x * sn + y * cs);
+            let corner =
+                |x: f32, y: f32| egui::pos2(centre.x + x * cs - y * sn, centre.y + x * sn + y * cs);
             let base = mesh.vertices.len() as u32;
             for (pos, uv) in [
                 (corner(-w, -h), uv0),
@@ -456,9 +500,18 @@ impl Walk<'_, '_> {
                 (corner(w, h), uv1),
                 (corner(-w, h), egui::pos2(uv0.x, uv1.y)),
             ] {
-                mesh.vertices.push(Vertex { pos, uv: if tex.is_some() { uv } else { egui::epaint::WHITE_UV }, color: col });
+                mesh.vertices.push(Vertex {
+                    pos,
+                    uv: if tex.is_some() {
+                        uv
+                    } else {
+                        egui::epaint::WHITE_UV
+                    },
+                    color: col,
+                });
             }
-            mesh.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            mesh.indices
+                .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         }
         if !mesh.indices.is_empty() {
             let mut at = *me;
@@ -500,9 +553,15 @@ impl Walk<'_, '_> {
             let br = udim(d, sh, "BlurRadius");
             let blur = (br[0] * short + br[1] * me.scale).clamp(0.0, 1000.0);
             let o = udim2(d, sh, "Offset");
-            let offset = egui::vec2(o[0] * rect.width() + o[1] * me.scale, o[2] * rect.height() + o[3] * me.scale);
+            let offset = egui::vec2(
+                o[0] * rect.width() + o[1] * me.scale,
+                o[2] * rect.height() + o[3] * me.scale,
+            );
             let sp = udim2(d, sh, "Spread");
-            let spread = egui::vec2(sp[0] * rect.width() + sp[1] * me.scale, sp[2] * rect.height() + sp[3] * me.scale);
+            let spread = egui::vec2(
+                sp[0] * rect.width() + sp[1] * me.scale,
+                sp[2] * rect.height() + sp[3] * me.scale,
+            );
             let base = rect.translate(offset).expand2(spread);
             if base.width() <= 0.0 || base.height() <= 0.0 {
                 continue;
@@ -552,14 +611,25 @@ impl Walk<'_, '_> {
                 let v0 = mesh.vertices.len() as u32;
                 for (pts, e) in &polys {
                     for p in pts {
-                        mesh.vertices.push(Vertex { pos: *p, uv: egui::epaint::WHITE_UV, color: paint_ring(*p, *e) });
+                        mesh.vertices.push(Vertex {
+                            pos: *p,
+                            uv: egui::epaint::WHITE_UV,
+                            color: paint_ring(*p, *e),
+                        });
                     }
                 }
                 for k in 0..steps as u32 {
                     let (ia, ib) = (v0 + k * n, v0 + (k + 1) * n);
                     for i in 0..n {
                         let j = (i + 1) % n;
-                        mesh.indices.extend_from_slice(&[ia + i, ib + i, ib + j, ia + i, ib + j, ia + j]);
+                        mesh.indices.extend_from_slice(&[
+                            ia + i,
+                            ib + i,
+                            ib + j,
+                            ia + i,
+                            ib + j,
+                            ia + j,
+                        ]);
                     }
                 }
             }
@@ -569,7 +639,10 @@ impl Walk<'_, '_> {
             if let Some(gr) = &grad {
                 let col_fn = |p: Pos2| {
                     let (gc, gt) = gr.at(p);
-                    rgba([ct[0] * gc[0], ct[1] * gc[1], ct[2] * gc[2]], a * (1.0 - gt))
+                    rgba(
+                        [ct[0] * gc[0], ct[1] * gc[1], ct[2] * gc[2]],
+                        a * (1.0 - gt),
+                    )
                 };
                 mesh = gr.mesh(mesh, &col_fn);
             }
@@ -607,25 +680,48 @@ impl Walk<'_, '_> {
             let br = udim(d, sh, "BlurRadius");
             let blur = (br[0] * short + br[1] * me.scale).clamp(0.0, 1000.0);
             let o = udim2(d, sh, "Offset");
-            let offset = egui::vec2(o[0] * rect.width() + o[1] * me.scale, o[2] * rect.height() + o[3] * me.scale);
+            let offset = egui::vec2(
+                o[0] * rect.width() + o[1] * me.scale,
+                o[2] * rect.height() + o[3] * me.scale,
+            );
             let sp = udim2(d, sh, "Spread");
-            let spread = egui::vec2(sp[0] * rect.width() + sp[1] * me.scale, sp[2] * rect.height() + sp[3] * me.scale);
+            let spread = egui::vec2(
+                sp[0] * rect.width() + sp[1] * me.scale,
+                sp[2] * rect.height() + sp[3] * me.scale,
+            );
             let grad = child_of_class(d, sh, "UIGradient").map(|g| Grad::new(d, g, rect));
             let hole_rect = rect.translate(offset).shrink2(spread);
             let spread_max = spread.x.max(spread.y);
             let hole_radii = corner.map(|r| shadow_corner_radius(r, -spread_max));
             let half = blur * 0.5;
-            let solid_col = if grad.is_some() { Color32::WHITE } else { rgba(ct, a) };
+            let solid_col = if grad.is_some() {
+                Color32::WHITE
+            } else {
+                rgba(ct, a)
+            };
             let mut mesh = Mesh::default();
             if hole_rect.width() <= 0.0 || hole_rect.height() <= 0.0 {
-                mesh.append(fill_rounded_aa_mesh_radii(rect, corner, 0.0, None, egui::TextureId::default(), &|_| solid_col, false));
+                mesh.append(fill_rounded_aa_mesh_radii(
+                    rect,
+                    corner,
+                    0.0,
+                    None,
+                    egui::TextureId::default(),
+                    &|_| solid_col,
+                    false,
+                ));
             } else {
                 // Full shadow outside `hole_rect.expand(half)`, clipped to `rect`.
                 let outer_hole_r = hole_rect.expand(half);
                 let outer_hole_rad = hole_radii.map(|rad| (rad + half).max(0.0));
                 let outer_hole_pts = rounded_n_radii(outer_hole_r, outer_hole_rad, 6);
                 let base_quad = fill_mesh(
-                    &[rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom()],
+                    &[
+                        rect.left_top(),
+                        rect.right_top(),
+                        rect.right_bottom(),
+                        rect.left_bottom(),
+                    ],
                     &|_| solid_col,
                 );
                 mesh.append(subtract_convex_from_mesh(base_quad, &outer_hole_pts));
@@ -658,14 +754,25 @@ impl Walk<'_, '_> {
                     let v0 = mesh.vertices.len() as u32;
                     for (pts, col) in &polys {
                         for p in pts {
-                            mesh.vertices.push(Vertex { pos: *p, uv: egui::epaint::WHITE_UV, color: *col });
+                            mesh.vertices.push(Vertex {
+                                pos: *p,
+                                uv: egui::epaint::WHITE_UV,
+                                color: *col,
+                            });
                         }
                     }
                     for k in 0..steps as u32 {
                         let (ia, ib) = (v0 + k * n, v0 + (k + 1) * n);
                         for i in 0..n {
                             let j = (i + 1) % n;
-                            mesh.indices.extend_from_slice(&[ia + i, ib + i, ib + j, ia + i, ib + j, ia + j]);
+                            mesh.indices.extend_from_slice(&[
+                                ia + i,
+                                ib + i,
+                                ib + j,
+                                ia + i,
+                                ib + j,
+                                ia + j,
+                            ]);
                         }
                     }
                 }
@@ -674,7 +781,10 @@ impl Walk<'_, '_> {
             if let Some(gr) = &grad {
                 let col_fn = |p: Pos2| {
                     let (gc, gt) = gr.at(p);
-                    rgba([ct[0] * gc[0], ct[1] * gc[1], ct[2] * gc[2]], a * (1.0 - gt))
+                    rgba(
+                        [ct[0] * gc[0], ct[1] * gc[1], ct[2] * gc[2]],
+                        a * (1.0 - gt),
+                    )
                 };
                 mesh = gr.mesh(mesh, &col_fn);
             }
@@ -733,7 +843,10 @@ impl Walk<'_, '_> {
                         rgba(ct, a * (orig.a() as f32 / 255.0))
                     }),
                 };
-                self.push_item(Shape::Text(egui::epaint::TextShape::new(base_pos, g, sc)), me);
+                self.push_item(
+                    Shape::Text(egui::epaint::TextShape::new(base_pos, g, sc)),
+                    me,
+                );
             } else {
                 // Soft multi-tap blur disc matching Gaussian spread of BlurRadius.
                 let r = (blur * 0.45).min(24.0);
@@ -762,23 +875,47 @@ impl Walk<'_, '_> {
 
     /// Emit just the mask. The renderer samples the backdrop after z-sort,
     /// canvas transforms and clipping, immediately before drawing this mesh.
-    pub(super) fn blur(&mut self, host: Ref, rect: Rect, me: &Down, radii: [f32; 4], gradient: Option<Ref>) {
+    pub(super) fn blur(
+        &mut self,
+        host: Ref,
+        rect: Rect,
+        me: &Down,
+        radii: [f32; 4],
+        gradient: Option<Ref>,
+    ) {
         use rustudio_core::beta;
         if self.screen.is_none() || !rect.is_positive() || !beta::enabled(&beta::UI_BLUR) {
             return;
         }
         let d = self.input.doc;
-        let Some(b) = child_of_class(d, host, "UIBlur") else { return };
+        let Some(b) = child_of_class(d, host, "UIBlur") else {
+            return;
+        };
         let alpha = (1. - num(d, b, "Transparency", 0.)).clamp(0., 1.) * me.alpha;
-        if alpha <= 0. || !blur_supported(d, host) { return; }
-        let Some(rs) = self.input.render_state else { return };
+        if alpha <= 0. || !blur_supported(d, host) {
+            return;
+        }
+        let Some(rs) = self.input.render_state else {
+            return;
+        };
         let strength = enum_u32(eff_prop(d, b, "Strength")).unwrap_or(2);
         let texture = rustudio_render::ui_blur::marker(rs, super::share().blur_detail, strength);
         let tint = color(d, b, "Color", [1.; 3]);
-        let base = if gradient.is_some() { Color32::WHITE } else { rgba(tint, alpha) };
+        let base = if gradient.is_some() {
+            Color32::WHITE
+        } else {
+            rgba(tint, alpha)
+        };
         let feather = 1. / self.ctx.pixels_per_point().max(1e-3);
-        let mut mesh = fill_rounded_aa_mesh_radii(rect, clamp_corner_radii(rect, radii),
-            feather, None, texture, &|_| base, true);
+        let mut mesh = fill_rounded_aa_mesh_radii(
+            rect,
+            clamp_corner_radii(rect, radii),
+            feather,
+            None,
+            texture,
+            &|_| base,
+            true,
+        );
         if let Some(g) = gradient {
             mesh = Grad::new(d, g, rect).modulate_mesh(mesh, tint, alpha);
         }
@@ -797,7 +934,8 @@ impl Walk<'_, '_> {
         tint_mul: [f32; 3],
     ) -> bool {
         let Some((tex, size)) =
-            self.gui.texture(self.ctx, self.input.store, self.input.doc_dir, file)
+            self.gui
+                .texture(self.ctx, self.input.store, self.input.doc_dir, file)
         else {
             return false;
         };
@@ -824,17 +962,13 @@ impl Walk<'_, '_> {
         let mut mesh = egui::epaint::Mesh::with_texture(tex);
         for j in 0..3 {
             for i in 0..3 {
-                let r = Rect::from_min_max(
-                    egui::pos2(xs[i], ys[j]),
-                    egui::pos2(xs[i + 1], ys[j + 1]),
-                );
+                let r =
+                    Rect::from_min_max(egui::pos2(xs[i], ys[j]), egui::pos2(xs[i + 1], ys[j + 1]));
                 if r.width() <= 0.0 || r.height() <= 0.0 {
                     continue;
                 }
-                let uv = Rect::from_min_max(
-                    egui::pos2(us[i], vs[j]),
-                    egui::pos2(us[i + 1], vs[j + 1]),
-                );
+                let uv =
+                    Rect::from_min_max(egui::pos2(us[i], vs[j]), egui::pos2(us[i + 1], vs[j + 1]));
                 mesh.add_rect_with_uv(r, uv, col);
             }
         }
@@ -846,18 +980,58 @@ impl Walk<'_, '_> {
     /// ChatGreen (4) / ChatRed (5) / DropShadow (6): 9-sliced built-in UI textures.
     pub(super) fn styled_frame(&mut self, style: u32, rect: Rect, me: &Down) {
         let (file, corner_px, fallback_col, fallback_alpha, fallback_r) = match style {
-            2 => ("rbxasset://textures/ui/blackBkg_square.png", 7.0, [0.0, 0.0, 0.0], 179.0 / 255.0, 0.0),
-            3 => ("rbxasset://textures/ui/blackBkg_round.png", 7.0, [0.0, 0.0, 0.0], 179.0 / 255.0, 8.0),
-            4 => ("rbxasset://textures/ui/dialog_green.png", 10.0, [0.18, 0.55, 0.25], 0.90, 6.0),
-            5 => ("rbxasset://textures/ui/dialog_red.png", 10.0, [0.65, 0.18, 0.18], 0.90, 6.0),
-            6 => ("rbxasset://textures/ui/newBkg_square.png", 10.0, [50.0 / 255.0; 3], 179.0 / 255.0, 0.0),
-            _ => ("rbxasset://textures/ui/dialog_blue.png", 10.0, [0.16, 0.42, 0.72], 0.90, 6.0),
+            2 => (
+                "rbxasset://textures/ui/blackBkg_square.png",
+                7.0,
+                [0.0, 0.0, 0.0],
+                179.0 / 255.0,
+                0.0,
+            ),
+            3 => (
+                "rbxasset://textures/ui/blackBkg_round.png",
+                7.0,
+                [0.0, 0.0, 0.0],
+                179.0 / 255.0,
+                8.0,
+            ),
+            4 => (
+                "rbxasset://textures/ui/dialog_green.png",
+                10.0,
+                [0.18, 0.55, 0.25],
+                0.90,
+                6.0,
+            ),
+            5 => (
+                "rbxasset://textures/ui/dialog_red.png",
+                10.0,
+                [0.65, 0.18, 0.18],
+                0.90,
+                6.0,
+            ),
+            6 => (
+                "rbxasset://textures/ui/newBkg_square.png",
+                10.0,
+                [50.0 / 255.0; 3],
+                179.0 / 255.0,
+                0.0,
+            ),
+            _ => (
+                "rbxasset://textures/ui/dialog_blue.png",
+                10.0,
+                [0.16, 0.42, 0.72],
+                0.90,
+                6.0,
+            ),
         };
         if self.nine_slice_texture(file, corner_px, rect, me, [1.0, 1.0, 1.0]) {
             return;
         }
         // Fallback when Studio UI textures aren't present on disk (e.g. headless tests).
-        let draw_rect = if style == 6 { rect.shrink(6.0 * me.scale) } else { rect };
+        let draw_rect = if style == 6 {
+            rect.shrink(6.0 * me.scale)
+        } else {
+            rect
+        };
         if draw_rect.width() <= 0.0 || draw_rect.height() <= 0.0 {
             return;
         }
@@ -965,12 +1139,20 @@ impl Walk<'_, '_> {
                     "rbxasset://textures/ui/btn_newWhite.png"
                 },
                 7.0,
-                if !active { [132.0 / 255.0; 3] } else { [0.95, 0.95, 0.95] },
+                if !active {
+                    [132.0 / 255.0; 3]
+                } else {
+                    [0.95, 0.95, 0.95]
+                },
                 4.0,
             ),
             _ => return,
         };
-        let mul = if pressed { [0.85, 0.85, 0.85] } else { [1.0, 1.0, 1.0] };
+        let mul = if pressed {
+            [0.85, 0.85, 0.85]
+        } else {
+            [1.0, 1.0, 1.0]
+        };
         if self.nine_slice_texture(file, corner_px, rect, me, mul) {
             return;
         }
@@ -1023,7 +1205,11 @@ impl Walk<'_, '_> {
             }
             let closed = boolp(d, p2d, "Closed", false);
             let col3 = color(d, p2d, "Color3", [0.0, 0.0, 0.0]);
-            let ct = [col3[0] * me.tint[0], col3[1] * me.tint[1], col3[2] * me.tint[2]];
+            let ct = [
+                col3[0] * me.tint[0],
+                col3[1] * me.tint[1],
+                col3[2] * me.tint[2],
+            ];
             let grad = child_of_class(d, p2d, "UIGradient").map(|g| Grad::new(d, g, rect));
 
             let resolve_pos = |u: [f32; 4]| {
@@ -1038,7 +1224,11 @@ impl Walk<'_, '_> {
                     u[2] * rect.height() + u[3] * me.scale,
                 )
             };
-            let seg_count = if closed { pts_data.len() } else { pts_data.len() - 1 };
+            let seg_count = if closed {
+                pts_data.len()
+            } else {
+                pts_data.len() - 1
+            };
             let mut poly: Vec<Pos2> = Vec::with_capacity(seg_count * 16);
             for i in 0..seg_count {
                 let p0 = &pts_data[i];
@@ -1065,12 +1255,19 @@ impl Walk<'_, '_> {
             if poly.len() < 2 {
                 continue;
             }
-            let base_col = if grad.is_some() { Color32::WHITE } else { rgba(ct, a) };
+            let base_col = if grad.is_some() {
+                Color32::WHITE
+            } else {
+                rgba(ct, a)
+            };
             let mut mesh = tessellate_polyline_aa(&poly, closed, thickness, feather, base_col);
             if let Some(gr) = &grad {
                 let col_fn = |p: Pos2| {
                     let (gc, gt) = gr.at(p);
-                    rgba([ct[0] * gc[0], ct[1] * gc[1], ct[2] * gc[2]], a * (1.0 - gt))
+                    rgba(
+                        [ct[0] * gc[0], ct[1] * gc[1], ct[2] * gc[2]],
+                        a * (1.0 - gt),
+                    )
                 };
                 mesh = gr.mesh(mesh, &col_fn);
             }
@@ -1131,7 +1328,9 @@ impl Walk<'_, '_> {
                 shape: it.shape.clone(),
             }]);
             for cp in prims {
-                let egui::epaint::Primitive::Mesh(mut m) = cp.primitive else { continue };
+                let egui::epaint::Primitive::Mesh(mut m) = cp.primitive else {
+                    continue;
+                };
                 if !it.aff.is_id() {
                     for v in &mut m.vertices {
                         v.pos = it.aff.apply(v.pos);
@@ -1206,7 +1405,10 @@ impl Walk<'_, '_> {
                         let gr = Grad::new(d, g, rect);
                         let col_fn = |p: Pos2| {
                             let (gc, gt) = gr.at(p);
-                            rgba([tint[0] * gc[0], tint[1] * gc[1], tint[2] * gc[2]], a * (1.0 - gt))
+                            rgba(
+                                [tint[0] * gc[0], tint[1] * gc[1], tint[2] * gc[2]],
+                                a * (1.0 - gt),
+                            )
                         };
                         gr.mesh(quad_mesh(rect, uv, tex_id, &|_| Color32::WHITE, 1), &col_fn)
                     }
@@ -1341,7 +1543,10 @@ impl Walk<'_, '_> {
                 let gr = Grad::new(d, g, rect);
                 let col_fn = |p: Pos2| {
                     let (gc, gt) = gr.at(p);
-                    rgba([tint[0] * gc[0], tint[1] * gc[1], tint[2] * gc[2]], a * (1.0 - gt))
+                    rgba(
+                        [tint[0] * gc[0], tint[1] * gc[1], tint[2] * gc[2]],
+                        a * (1.0 - gt),
+                    )
                 };
                 gr.mesh(quad_mesh(rect, uv, tex_id, &|_| Color32::WHITE, 1), &col_fn)
             }
@@ -1352,7 +1557,16 @@ impl Walk<'_, '_> {
 
     fn push_item(&mut self, shape: Shape, dn: &Down) {
         self.seq += 1;
-        self.items.push(Item { shape, clip: dn.clip, rot_clips: self.gui.rot_clips_arc.clone(), aff: dn.aff, z: dn.z, seq: self.seq, by: self.cur, tess: Default::default() });
+        self.items.push(Item {
+            shape,
+            clip: dn.clip,
+            rot_clips: self.gui.rot_clips_arc.clone(),
+            aff: dn.aff,
+            z: dn.z,
+            seq: self.seq,
+            by: self.cur,
+            tess: Default::default(),
+        });
     }
 }
 
@@ -1416,7 +1630,11 @@ fn tessellate_polyline_aa(
     let half = thickness * 0.5;
     let f = feather.max(0.0);
     let (inner_r, outer_r, draw_col) = if f > 0.0 && thickness < f {
-        (0.0, f * 0.5, col.gamma_multiply((thickness / f).clamp(0.0, 1.0)))
+        (
+            0.0,
+            f * 0.5,
+            col.gamma_multiply((thickness / f).clamp(0.0, 1.0)),
+        )
     } else {
         ((half - f * 0.5).max(0.0), half + f * 0.5, col)
     };
@@ -1439,10 +1657,18 @@ fn tessellate_polyline_aa(
                 (outer_r, Color32::TRANSPARENT),
             ];
             for &(off, c) in &offsets {
-                m.vertices.push(Vertex { pos: a + n * off, uv: egui::epaint::WHITE_UV, color: c });
+                m.vertices.push(Vertex {
+                    pos: a + n * off,
+                    uv: egui::epaint::WHITE_UV,
+                    color: c,
+                });
             }
             for &(off, c) in &offsets {
-                m.vertices.push(Vertex { pos: b + n * off, uv: egui::epaint::WHITE_UV, color: c });
+                m.vertices.push(Vertex {
+                    pos: b + n * off,
+                    uv: egui::epaint::WHITE_UV,
+                    color: c,
+                });
             }
             for k in 0..3u32 {
                 let a0 = base + k;
@@ -1453,12 +1679,29 @@ fn tessellate_polyline_aa(
             }
         } else {
             m.vertices.extend_from_slice(&[
-                Vertex { pos: a - n * half, uv: egui::epaint::WHITE_UV, color: draw_col },
-                Vertex { pos: a + n * half, uv: egui::epaint::WHITE_UV, color: draw_col },
-                Vertex { pos: b + n * half, uv: egui::epaint::WHITE_UV, color: draw_col },
-                Vertex { pos: b - n * half, uv: egui::epaint::WHITE_UV, color: draw_col },
+                Vertex {
+                    pos: a - n * half,
+                    uv: egui::epaint::WHITE_UV,
+                    color: draw_col,
+                },
+                Vertex {
+                    pos: a + n * half,
+                    uv: egui::epaint::WHITE_UV,
+                    color: draw_col,
+                },
+                Vertex {
+                    pos: b + n * half,
+                    uv: egui::epaint::WHITE_UV,
+                    color: draw_col,
+                },
+                Vertex {
+                    pos: b - n * half,
+                    uv: egui::epaint::WHITE_UV,
+                    color: draw_col,
+                },
             ]);
-            m.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            m.indices
+                .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         }
     }
     // Round joins & caps at vertices when thickness > 1.5 px so curves look smooth.
@@ -1467,13 +1710,25 @@ fn tessellate_polyline_aa(
         let step_ang = std::f32::consts::TAU / cap_steps as f32;
         for &p in pts {
             let center_i = m.vertices.len() as u32;
-            m.vertices.push(Vertex { pos: p, uv: egui::epaint::WHITE_UV, color: draw_col });
+            m.vertices.push(Vertex {
+                pos: p,
+                uv: egui::epaint::WHITE_UV,
+                color: draw_col,
+            });
             let ring_base = m.vertices.len() as u32;
             for k in 0..cap_steps {
                 let a = k as f32 * step_ang;
                 let u = egui::vec2(a.cos(), a.sin());
-                m.vertices.push(Vertex { pos: p + u * inner_r, uv: egui::epaint::WHITE_UV, color: draw_col });
-                m.vertices.push(Vertex { pos: p + u * outer_r, uv: egui::epaint::WHITE_UV, color: Color32::TRANSPARENT });
+                m.vertices.push(Vertex {
+                    pos: p + u * inner_r,
+                    uv: egui::epaint::WHITE_UV,
+                    color: draw_col,
+                });
+                m.vertices.push(Vertex {
+                    pos: p + u * outer_r,
+                    uv: egui::epaint::WHITE_UV,
+                    color: Color32::TRANSPARENT,
+                });
             }
             let cs = cap_steps as u32;
             for k in 0..cs {
@@ -1481,7 +1736,8 @@ fn tessellate_polyline_aa(
                 let i0 = ring_base + k * 2;
                 let i1 = ring_base + kn * 2;
                 m.indices.extend_from_slice(&[center_i, i0, i1]);
-                m.indices.extend_from_slice(&[i0, i0 + 1, i1 + 1, i0, i1 + 1, i1]);
+                m.indices
+                    .extend_from_slice(&[i0, i0 + 1, i1 + 1, i0, i1 + 1, i1]);
             }
         }
     }
@@ -1531,7 +1787,9 @@ fn rasterize_mesh_premul(
             m.vertices.get(tri[0] as usize),
             m.vertices.get(tri[1] as usize),
             m.vertices.get(tri[2] as usize),
-        ) else { continue };
+        ) else {
+            continue;
+        };
         let p0 = to_px(v0.pos);
         let p1 = to_px(v1.pos);
         let p2 = to_px(v2.pos);

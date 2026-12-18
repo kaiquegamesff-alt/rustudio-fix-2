@@ -26,7 +26,9 @@ use rbx_dom_weak::types::{Ref, Variant};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use rustudio_core::attachment::in_part;
-use rustudio_core::body::{attachment_part, is_rigid_joint_inst, joint_enabled, joint_frames, joint_parts};
+use rustudio_core::body::{
+    attachment_part, is_rigid_joint_inst, joint_enabled, joint_frames, joint_parts,
+};
 use rustudio_core::collision_groups;
 use rustudio_core::doc::{self, enum_u32, Document};
 use rustudio_core::math::Xform;
@@ -47,11 +49,17 @@ use crate::solver::rows::contact_rows_dual;
 /// Position-lane mass exponent (DUAL §0.5, matches `solver::dual::POSITION_MASS_EXPONENT`).
 const POSITION_MASS_EXPONENT: f32 = 0.3;
 
-const XF_ID: Xform = Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY };
+const XF_ID: Xform = Xform {
+    pos: Vec3::ZERO,
+    rot: Mat3::IDENTITY,
+};
 
 #[inline]
 fn xf_mul(a: &Xform, b: &Xform) -> Xform {
-    Xform { pos: a.apply(b.pos), rot: a.rot * b.rot }
+    Xform {
+        pos: a.apply(b.pos),
+        rot: a.rot * b.rot,
+    }
 }
 
 fn cframe_of(doc: &Document, r: Ref) -> Xform {
@@ -114,13 +122,21 @@ impl PartGeom {
         }
         let (class, mesh, radius) = match self.kind {
             query_shapes::BOX => (narrow::CLASS_BLOCK, narrow::MESH_BLOCK, 0.0),
-            query_shapes::BALL => (narrow::CLASS_BALL, narrow::MESH_BLOCK, (self.size * 0.5).min_element().max(0.025)),
+            query_shapes::BALL => (
+                narrow::CLASS_BALL,
+                narrow::MESH_BLOCK,
+                (self.size * 0.5).min_element().max(0.025),
+            ),
             query_shapes::WEDGE => (narrow::CLASS_POLY, narrow::MESH_WEDGE, 0.0),
             query_shapes::CORNER_WEDGE => (narrow::CLASS_POLY, narrow::MESH_CORNER, 0.0),
             _ => return None,
         };
         let q = Quat::from_mat3(&xf.rot).normalize();
-        let h = Vec3::new(self.size.x.max(0.05) * 0.5, self.size.y.max(0.05) * 0.5, self.size.z.max(0.05) * 0.5);
+        let h = Vec3::new(
+            self.size.x.max(0.05) * 0.5,
+            self.size.y.max(0.05) * 0.5,
+            self.size.z.max(0.05) * 0.5,
+        );
         Some(narrow::Shape {
             class,
             mesh,
@@ -185,7 +201,9 @@ struct UnionFind {
 
 impl UnionFind {
     fn new(n: usize) -> Self {
-        Self { parent: (0..n).collect() }
+        Self {
+            parent: (0..n).collect(),
+        }
     }
     fn find(&mut self, mut x: usize) -> usize {
         while self.parent[x] != x {
@@ -237,7 +255,8 @@ fn build_parry_shape(kind: u8, size: Vec3) -> (rp::SharedShape, Mat3) {
             .map(|p| rv(Vec3::from(*p) * h))
             .collect();
             (
-                rp::SharedShape::convex_hull(&pts).unwrap_or_else(|| rp::SharedShape::cuboid(h.x, h.y, h.z)),
+                rp::SharedShape::convex_hull(&pts)
+                    .unwrap_or_else(|| rp::SharedShape::cuboid(h.x, h.y, h.z)),
                 Mat3::IDENTITY,
             )
         }
@@ -253,7 +272,8 @@ fn build_parry_shape(kind: u8, size: Vec3) -> (rp::SharedShape, Mat3) {
             .map(|p| rv(Vec3::from(*p) * h))
             .collect();
             (
-                rp::SharedShape::convex_hull(&pts).unwrap_or_else(|| rp::SharedShape::cuboid(h.x, h.y, h.z)),
+                rp::SharedShape::convex_hull(&pts)
+                    .unwrap_or_else(|| rp::SharedShape::cuboid(h.x, h.y, h.z)),
                 Mat3::IDENTITY,
             )
         }
@@ -266,7 +286,9 @@ fn part_mesh_pieces(doc: &Document, r: Ref, size: Vec3) -> Vec<rp::SharedShape> 
         return Vec::new();
     };
     let init = match doc.prop(r, "InitialSize") {
-        Some(Variant::Vector3(v)) if v.x > 1e-4 && v.y > 1e-4 && v.z > 1e-4 => Vec3::new(v.x, v.y, v.z),
+        Some(Variant::Vector3(v)) if v.x > 1e-4 && v.y > 1e-4 && v.z > 1e-4 => {
+            Vec3::new(v.x, v.y, v.z)
+        }
         _ => size.max(Vec3::splat(1e-4)),
     };
     let scale = size / init;
@@ -276,7 +298,9 @@ fn part_mesh_pieces(doc: &Document, r: Ref, size: Vec3) -> Vec<rp::SharedShape> 
 }
 
 fn part_density(doc: &Document, r: Ref) -> f32 {
-    if let Some(Variant::PhysicalProperties(rbx_dom_weak::types::PhysicalProperties::Custom(p))) = doc.prop(r, "CustomPhysicalProperties") {
+    if let Some(Variant::PhysicalProperties(rbx_dom_weak::types::PhysicalProperties::Custom(p))) =
+        doc.prop(r, "CustomPhysicalProperties")
+    {
         if p.density().is_finite() && p.density() > 0.0 {
             return p.density();
         }
@@ -396,7 +420,9 @@ impl IkDragger {
         if let Some(ws) = doc.workspace() {
             let mut stack = vec![ws];
             while let Some(r) = stack.pop() {
-                let Some(inst) = doc.dom.get_by_ref(r) else { continue };
+                let Some(inst) = doc.dom.get_by_ref(r) else {
+                    continue;
+                };
                 let class = inst.class.as_str();
                 if doc::is_a(class, "BasePart") && class != "Terrain" {
                     let idx = all_parts.len();
@@ -483,7 +509,8 @@ impl IkDragger {
         let mut orig_cframes: FxHashMap<Ref, Xform> = FxHashMap::default();
 
         // Build placeholder parts array first so indices match `all_parts`.
-        let mut raw_parts: Vec<(Ref, Xform, Vec3, u8, bool, bool, bool, (u32, u32), f32)> = Vec::with_capacity(all_parts.len());
+        let mut raw_parts: Vec<(Ref, Xform, Vec3, u8, bool, bool, bool, (u32, u32), f32)> =
+            Vec::with_capacity(all_parts.len());
         for &r in &all_parts {
             let cf = cframe_of(doc, r);
             let size = size_of(doc, r).max(Vec3::splat(0.05));
@@ -499,7 +526,17 @@ impl IkDragger {
             let group_bits = groups.bits(&gname);
             let density = part_density(doc, r);
             orig_cframes.insert(r, cf);
-            raw_parts.push((r, cf, size, kind, anchored, can_collide, massless, group_bits, density));
+            raw_parts.push((
+                r,
+                cf,
+                size,
+                kind,
+                anchored,
+                can_collide,
+                massless,
+                group_bits,
+                density,
+            ));
         }
 
         // Compute mass, CoM, and inertia per assembly.
@@ -530,7 +567,10 @@ impl IkDragger {
                 let sum: Vec3 = plist.iter().map(|&pi| raw_parts[pi].1.pos).sum();
                 sum / (plist.len().max(1) as f32)
             };
-            let pose = Xform { pos: com_world, rot: Mat3::IDENTITY };
+            let pose = Xform {
+                pos: com_world,
+                rot: Mat3::IDENTITY,
+            };
             let (inv_mass, inv_inertia_local) = if anchored {
                 (0.0, Mat3::ZERO)
             } else if total_mass <= 1e-6 {
@@ -556,7 +596,11 @@ impl IkDragger {
                 inertia.y_axis.y = inertia.y_axis.y.max(eps);
                 inertia.z_axis.z = inertia.z_axis.z.max(eps);
                 let inv_i = inertia.inverse();
-                let inv_i = if inv_i.is_finite() { inv_i } else { Mat3::from_diagonal(Vec3::splat(1.0 / total_mass)) };
+                let inv_i = if inv_i.is_finite() {
+                    inv_i
+                } else {
+                    Mat3::from_diagonal(Vec3::splat(1.0 / total_mass))
+                };
                 (1.0 / total_mass, inv_i)
             };
             assemblies.push(Assembly {
@@ -571,11 +615,17 @@ impl IkDragger {
         }
 
         // Build PartGeom entries.
-        for (pi, (r, cf, size, kind, _, can_collide, _, group_bits, _)) in raw_parts.into_iter().enumerate() {
+        for (pi, (r, cf, size, kind, _, can_collide, _, group_bits, _)) in
+            raw_parts.into_iter().enumerate()
+        {
             let asm_id = part_to_asm[pi];
             let asm_pose = assemblies[asm_id].pose;
             let rel = xf_mul(&asm_pose.inverse(), &cf);
-            let mesh_pieces = if can_collide { part_mesh_pieces(doc, r, size) } else { Vec::new() };
+            let mesh_pieces = if can_collide {
+                part_mesh_pieces(doc, r, size)
+            } else {
+                Vec::new()
+            };
             let (parry_shape, parry_off) = build_parry_shape(kind, size);
             parts.push(PartGeom {
                 r,
@@ -596,7 +646,14 @@ impl IkDragger {
         let mut constraints: Vec<IkConstraint> = Vec::new();
         let mut next_key = 1u64;
         for cr in constraint_refs {
-            if let Some(ikc) = build_ik_constraint(doc, cr, &part_index, &part_to_asm, &assemblies, &mut next_key) {
+            if let Some(ikc) = build_ik_constraint(
+                doc,
+                cr,
+                &part_index,
+                &part_to_asm,
+                &assemblies,
+                &mut next_key,
+            ) {
                 if ikc.asm_a != NONE && ikc.asm_b != NONE {
                     mech_uf.union(ikc.asm_a as usize, ikc.asm_b as usize);
                 }
@@ -608,7 +665,10 @@ impl IkDragger {
         }
 
         let dragged_asm = first_sel_part.map(|pi| part_to_asm[pi]).unwrap_or(0);
-        let orig_handle = Xform { pos: custom_center, rot: Mat3::IDENTITY };
+        let orig_handle = Xform {
+            pos: custom_center,
+            rot: Mat3::IDENTITY,
+        };
         let handle_rel = if let Some(asm) = assemblies.get(dragged_asm) {
             xf_mul(&asm.pose.inverse(), &orig_handle)
         } else {
@@ -640,7 +700,9 @@ impl IkDragger {
     }
 
     pub fn is_anchored(&self) -> bool {
-        self.assemblies.get(self.dragged_asm).map_or(true, |a| a.anchored)
+        self.assemblies
+            .get(self.dragged_asm)
+            .map_or(true, |a| a.anchored)
     }
 
     pub fn original_cframes(&self) -> &FxHashMap<Ref, Xform> {
@@ -665,8 +727,13 @@ impl IkDragger {
         joints.orient_max = base.orient_max;
         joints.orient_frac = base.orient_frac;
         self.solve_iterations(
-            xf_mul(&target_delta, &self.orig_handle), translate_stiffness,
-            rotate_stiffness, false, IK_STEP_ITERS, cfg, joints,
+            xf_mul(&target_delta, &self.orig_handle),
+            translate_stiffness,
+            rotate_stiffness,
+            false,
+            IK_STEP_ITERS,
+            cfg,
+            joints,
         );
         self.collect_moved_parts()
     }
@@ -717,7 +784,15 @@ impl IkDragger {
                         pos: cur_handle.pos.lerp(final_target.pos, t),
                         rot: Mat3::from_quat(q0.slerp(q1, t)),
                     };
-                    self.solve_iterations(step_cf, translate_stiffness, rotate_stiffness, true, 2, ik_level_cfg(), ik_joint_cfg(step_cap * 1.5, 15.0));
+                    self.solve_iterations(
+                        step_cf,
+                        translate_stiffness,
+                        rotate_stiffness,
+                        true,
+                        2,
+                        ik_level_cfg(),
+                        ik_joint_cfg(step_cap * 1.5, 15.0),
+                    );
                     let now_cf = xf_mul(&self.assemblies[self.dragged_asm].pose, &self.handle_rel);
                     let now_rot = Quat::from_mat3(&now_cf.rot).normalize();
                     if (now_cf.pos - prev_pos).length() < 1e-3
@@ -736,10 +811,26 @@ impl IkDragger {
                 }
             }
             // Final settling iterations at full `final_target` (Studio's 16 outer iterations).
-            self.solve_iterations(final_target, translate_stiffness, rotate_stiffness, true, IK_STEP_ITERS, ik_level_cfg(), ik_joint_cfg(step_cap * 1.5, 15.0));
+            self.solve_iterations(
+                final_target,
+                translate_stiffness,
+                rotate_stiffness,
+                true,
+                IK_STEP_ITERS,
+                ik_level_cfg(),
+                ik_joint_cfg(step_cap * 1.5, 15.0),
+            );
         } else {
             // No collisions: Studio's exact 16 outer iterations with unbounded linear step.
-            self.solve_iterations(final_target, translate_stiffness, rotate_stiffness, false, IK_STEP_ITERS, ik_level_cfg(), ik_joint_cfg(f32::INFINITY, 15.0));
+            self.solve_iterations(
+                final_target,
+                translate_stiffness,
+                rotate_stiffness,
+                false,
+                IK_STEP_ITERS,
+                ik_level_cfg(),
+                ik_joint_cfg(f32::INFINITY, 15.0),
+            );
         }
 
         let achieved_handle = xf_mul(&self.assemblies[self.dragged_asm].pose, &self.handle_rel);
@@ -761,8 +852,16 @@ impl IkDragger {
     ) {
         let pos_active = translate_stiffness.is_finite() && translate_stiffness > 0.0;
         let rot_active = rotate_stiffness.is_finite() && rotate_stiffness > 0.0;
-        let c_pos = if pos_active { 1.0 / translate_stiffness.clamp(1e-4, 1.0) - 1.0 } else { 0.0 };
-        let c_rot = if rot_active { 1.0 / rotate_stiffness.clamp(1e-4, 1.0) - 1.0 } else { 0.0 };
+        let c_pos = if pos_active {
+            1.0 / translate_stiffness.clamp(1e-4, 1.0) - 1.0
+        } else {
+            0.0
+        };
+        let c_rot = if rot_active {
+            1.0 / rotate_stiffness.clamp(1e-4, 1.0) - 1.0
+        } else {
+            0.0
+        };
 
         let mut contacts: Vec<IkContact> = Vec::new();
         let mut active_asms: Vec<usize> = Vec::new();
@@ -805,30 +904,71 @@ impl IkDragger {
                 let im = asm.inv_mass;
                 let im_p = im.powf(POSITION_MASS_EXPONENT);
                 let iw = asm.pose.rot * asm.inv_inertia_local * asm.pose.rot.transpose();
-                let k_p = if im > 0.0 { (im_p / im) * cfg.ang_factor } else { 0.0 };
-                let mass_rec = MassRec { im, im_p, iw, iw_p: iw * k_p };
+                let k_p = if im > 0.0 {
+                    (im_p / im) * cfg.ang_factor
+                } else {
+                    0.0
+                };
+                let mass_rec = MassRec {
+                    im,
+                    im_p,
+                    iw,
+                    iw_p: iw * k_p,
+                };
                 self.batch.add_body(rec, mass_rec, true);
             }
 
             let mut key = 1u64;
             let dragged_pose = self.assemblies[self.dragged_asm].pose;
-            let pa_drag = Pose { r: dragged_pose.rot, p: dragged_pose.pos };
-            let ra_drag = Rec { com: dragged_pose.pos, ..Default::default() };
+            let pa_drag = Pose {
+                r: dragged_pose.rot,
+                p: dragged_pose.pos,
+            };
+            let ra_drag = Rec {
+                com: dragged_pose.pos,
+                ..Default::default()
+            };
             let rb_world = Rec::default();
             let pb_world = Pose::IDENTITY;
 
             // 1. PosIK (`BallInSocket`, 3 bilateral rows)
             if pos_active {
-                let cx = Ctx { ra: &ra_drag, rb: &rb_world, pa: &pa_drag, pb: &pb_world, cfg: &jcfg, h: cfg.dt, gs: None, lam0: [0.0; MAX_ROWS] };
+                let cx = Ctx {
+                    ra: &ra_drag,
+                    rb: &rb_world,
+                    pa: &pa_drag,
+                    pb: &pb_world,
+                    cfg: &jcfg,
+                    h: cfg.dt,
+                    gs: None,
+                    lam0: [0.0; MAX_ROWS],
+                };
                 let rows = self.batch.begin(&[(0.0, 0.0, 1.0, 1.0); 3], &cfg);
                 dual_rows::ball_in_socket(rows, &cx, self.handle_rel.pos, target_cf.pos, false);
-                self.batch.commit(ctype::JOINT, key, [dragged_local, NONE], 3, 0b111, [c_pos, c_pos], ConnSrc::Joint(0));
+                self.batch.commit(
+                    ctype::JOINT,
+                    key,
+                    [dragged_local, NONE],
+                    3,
+                    0b111,
+                    [c_pos, c_pos],
+                    ConnSrc::Joint(0),
+                );
                 key += 1;
             }
 
             // 2. RotIK (`Orientation`, 3 bilateral rows)
             if rot_active {
-                let cx = Ctx { ra: &ra_drag, rb: &rb_world, pa: &pa_drag, pb: &pb_world, cfg: &jcfg, h: cfg.dt, gs: None, lam0: [0.0; MAX_ROWS] };
+                let cx = Ctx {
+                    ra: &ra_drag,
+                    rb: &rb_world,
+                    pa: &pa_drag,
+                    pb: &pb_world,
+                    cfg: &jcfg,
+                    h: cfg.dt,
+                    gs: None,
+                    lam0: [0.0; MAX_ROWS],
+                };
                 let mut orient = Orient {
                     a1: self.handle_rel.rot.x_axis,
                     a2: self.handle_rel.rot.y_axis,
@@ -846,14 +986,30 @@ impl IkDragger {
                 };
                 let rows = self.batch.begin(&[(0.0, 0.0, 1.0, 1.0); 3], &cfg);
                 dual_rows::orientation(rows, &cx, &mut orient);
-                self.batch.commit(ctype::JOINT, key, [dragged_local, NONE], 3, 0b111, [c_rot, c_rot], ConnSrc::Joint(1));
+                self.batch.commit(
+                    ctype::JOINT,
+                    key,
+                    [dragged_local, NONE],
+                    3,
+                    0b111,
+                    [c_rot, c_rot],
+                    ConnSrc::Joint(1),
+                );
                 key += 1;
             }
 
             // 3. Geometric & limit constraints on active assemblies.
             for (ci, c) in self.constraints.iter_mut().enumerate() {
-                let la = if c.asm_a == NONE { NONE } else { asm_to_local[c.asm_a as usize] };
-                let lb = if c.asm_b == NONE { NONE } else { asm_to_local[c.asm_b as usize] };
+                let la = if c.asm_a == NONE {
+                    NONE
+                } else {
+                    asm_to_local[c.asm_a as usize]
+                };
+                let lb = if c.asm_b == NONE {
+                    NONE
+                } else {
+                    asm_to_local[c.asm_b as usize]
+                };
                 if la == NONE && lb == NONE {
                     continue;
                 }
@@ -861,15 +1017,36 @@ impl IkDragger {
                     (Rec::default(), Pose::IDENTITY)
                 } else {
                     let p = self.assemblies[c.asm_a as usize].pose;
-                    (Rec { com: p.pos, ..Default::default() }, Pose { r: p.rot, p: p.pos })
+                    (
+                        Rec {
+                            com: p.pos,
+                            ..Default::default()
+                        },
+                        Pose { r: p.rot, p: p.pos },
+                    )
                 };
                 let (rb, pb) = if c.asm_b == NONE {
                     (Rec::default(), Pose::IDENTITY)
                 } else {
                     let p = self.assemblies[c.asm_b as usize].pose;
-                    (Rec { com: p.pos, ..Default::default() }, Pose { r: p.rot, p: p.pos })
+                    (
+                        Rec {
+                            com: p.pos,
+                            ..Default::default()
+                        },
+                        Pose { r: p.rot, p: p.pos },
+                    )
                 };
-                let cx = Ctx { ra: &ra, rb: &rb, pa: &pa, pb: &pb, cfg: &jcfg, h: cfg.dt, gs: None, lam0: [0.0; MAX_ROWS] };
+                let cx = Ctx {
+                    ra: &ra,
+                    rb: &rb,
+                    pa: &pa,
+                    pb: &pb,
+                    cfg: &jcfg,
+                    h: cfg.dt,
+                    gs: None,
+                    lam0: [0.0; MAX_ROWS],
+                };
                 for (k, conn) in c.inst.conns.iter_mut().enumerate() {
                     if c.inst.active & (1 << k) == 0 || !connector_is_ik_geometric(&conn.kind) {
                         continue;
@@ -893,8 +1070,16 @@ impl IkDragger {
 
             // 4. Contact rows.
             for (ci, ct) in contacts.iter().enumerate() {
-                let la = if ct.asm_a == NONE { NONE } else { asm_to_local[ct.asm_a as usize] };
-                let lb = if ct.asm_b == NONE { NONE } else { asm_to_local[ct.asm_b as usize] };
+                let la = if ct.asm_a == NONE {
+                    NONE
+                } else {
+                    asm_to_local[ct.asm_a as usize]
+                };
+                let lb = if ct.asm_b == NONE {
+                    NONE
+                } else {
+                    asm_to_local[ct.asm_b as usize]
+                };
                 if la == NONE && lb == NONE {
                     continue;
                 }
@@ -904,7 +1089,15 @@ impl IkDragger {
                 // Zero tangential friction in IK position lane keeps sliding crisp and
                 // matches Studio's clean wall-stop without artificial drag drift.
                 contact_rows_dual(rows, ct.p, ct.n, ct.sep, 0.0, 0.0, &ra, &rb, &cfg);
-                self.batch.commit(ctype::CONTACT, key, [la, lb], 3, 0, [0.0, 0.0], ConnSrc::Contact(ci as u32));
+                self.batch.commit(
+                    ctype::CONTACT,
+                    key,
+                    [la, lb],
+                    3,
+                    0,
+                    [0.0, 0.0],
+                    ConnSrc::Contact(ci as u32),
+                );
                 key += 1;
             }
 
@@ -982,10 +1175,18 @@ impl IkDragger {
                         continue;
                     }
                     let (lo_b, hi_b) = aabbs[j];
-                    if hi_a.x < lo_b.x || lo_a.x > hi_b.x || hi_a.y < lo_b.y || lo_a.y > hi_b.y || hi_a.z < lo_b.z || lo_a.z > hi_b.z {
+                    if hi_a.x < lo_b.x
+                        || lo_a.x > hi_b.x
+                        || hi_a.y < lo_b.y
+                        || lo_a.y > hi_b.y
+                        || hi_a.z < lo_b.z
+                        || lo_a.z > hi_b.z
+                    {
                         continue;
                     }
-                    if (pa.group_bits.0 & pb.group_bits.1) == 0 || (pb.group_bits.0 & pa.group_bits.1) == 0 {
+                    if (pa.group_bits.0 & pb.group_bits.1) == 0
+                        || (pb.group_bits.0 & pa.group_bits.1) == 0
+                    {
                         continue;
                     }
                     if self.no_collide.contains(&(pa.r, pb.r)) {
@@ -993,8 +1194,16 @@ impl IkDragger {
                     }
 
                     let before = out.len();
-                    let asm_a_id = if self.assemblies[pa.asm].anchored { NONE } else { pa.asm as u32 };
-                    let asm_b_id = if self.assemblies[pb.asm].anchored { NONE } else { pb.asm as u32 };
+                    let asm_a_id = if self.assemblies[pa.asm].anchored {
+                        NONE
+                    } else {
+                        pa.asm as u32
+                    };
+                    let asm_b_id = if self.assemblies[pb.asm].anchored {
+                        NONE
+                    } else {
+                        pb.asm as u32
+                    };
                     generate_pair_contacts(pa, &xfs[i], asm_a_id, pb, &xfs[j], asm_b_id, out);
 
                     // `IncludeContactedMechanisms`: if we touched an inactive unanchored mechanism,
@@ -1040,24 +1249,49 @@ impl IkDragger {
                         let verts = terrain::chunk_triangles(vox, key, &|_| false);
                         verts
                             .chunks_exact(3)
-                            .map(|c| [Vec3::from(c[0].pos), Vec3::from(c[1].pos), Vec3::from(c[2].pos)])
+                            .map(|c| {
+                                [
+                                    Vec3::from(c[0].pos),
+                                    Vec3::from(c[1].pos),
+                                    Vec3::from(c[2].pos),
+                                ]
+                            })
                             .collect()
                     });
                     for tri in tris.iter() {
                         let tlo = tri[0].min(tri[1]).min(tri[2]);
                         let thi = tri[0].max(tri[1]).max(tri[2]);
-                        if hi.x < tlo.x || lo.x > thi.x || hi.y < tlo.y || lo.y > thi.y || hi.z < tlo.z || lo.z > thi.z {
+                        if hi.x < tlo.x
+                            || lo.x > thi.x
+                            || hi.y < tlo.y
+                            || lo.y > thi.y
+                            || hi.z < tlo.z
+                            || lo.z > thi.z
+                        {
                             continue;
                         }
                         let tn = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalize_or_zero();
                         if tn == Vec3::ZERO {
                             continue;
                         }
-                        let tshape = parry::shape::Triangle::new(rv(tri[0]), rv(tri[1]), rv(tri[2]));
-                        if let Ok(Some(c)) = parry::query::contact(&pose_a, &*pa.parry_shape, &rp::Pose::IDENTITY, &tshape, IK_CONTACT_MARGIN) {
+                        let tshape =
+                            parry::shape::Triangle::new(rv(tri[0]), rv(tri[1]), rv(tri[2]));
+                        if let Ok(Some(c)) = parry::query::contact(
+                            &pose_a,
+                            &*pa.parry_shape,
+                            &rp::Pose::IDENTITY,
+                            &tshape,
+                            IK_CONTACT_MARGIN,
+                        ) {
                             let n = gv(c.normal1).normalize_or_zero();
                             if n != Vec3::ZERO && tn.dot(-n) > 0.0 && c.dist < IK_CONTACT_MARGIN {
-                                out.push(IkContact { asm_a, asm_b: NONE, p: gv(c.point1), n, sep: c.dist });
+                                out.push(IkContact {
+                                    asm_a,
+                                    asm_b: NONE,
+                                    p: gv(c.point1),
+                                    n,
+                                    sep: c.dist,
+                                });
                             }
                         }
                     }
@@ -1099,11 +1333,29 @@ fn generate_pair_contacts(
             let mut st = narrow::PairState::default();
             let mut temps = narrow::Temps::default();
             narrow::collide(ga, gb, &mut st, -IK_CONTACT_MARGIN, &mut temps);
-            for t in temps.t.iter().filter(|t| t.n != Vec3::ZERO && t.sep < IK_CONTACT_MARGIN) {
-                let p = if t.row_at_p { t.p - t.n * (t.sep * 0.5) } else { t.p };
+            for t in temps
+                .t
+                .iter()
+                .filter(|t| t.n != Vec3::ZERO && t.sep < IK_CONTACT_MARGIN)
+            {
+                let p = if t.row_at_p {
+                    t.p - t.n * (t.sep * 0.5)
+                } else {
+                    t.p
+                };
                 let a_is_pa = t.a_first == first_a;
-                let (ca, cb) = if a_is_pa { (asm_a, asm_b) } else { (asm_b, asm_a) };
-                out.push(IkContact { asm_a: ca, asm_b: cb, p, n: t.n, sep: t.sep });
+                let (ca, cb) = if a_is_pa {
+                    (asm_a, asm_b)
+                } else {
+                    (asm_b, asm_a)
+                };
+                out.push(IkContact {
+                    asm_a: ca,
+                    asm_b: cb,
+                    p,
+                    n: t.n,
+                    sep: t.sep,
+                });
             }
             return;
         }
@@ -1115,22 +1367,38 @@ fn generate_pair_contacts(
     } else {
         &pa.mesh_pieces
     };
-    let off_a = if pa.mesh_pieces.is_empty() { pa.parry_off } else { Mat3::IDENTITY };
+    let off_a = if pa.mesh_pieces.is_empty() {
+        pa.parry_off
+    } else {
+        Mat3::IDENTITY
+    };
     let shapes_b: &[rp::SharedShape] = if pb.mesh_pieces.is_empty() {
         std::slice::from_ref(&pb.parry_shape)
     } else {
         &pb.mesh_pieces
     };
-    let off_b = if pb.mesh_pieces.is_empty() { pb.parry_off } else { Mat3::IDENTITY };
+    let off_b = if pb.mesh_pieces.is_empty() {
+        pb.parry_off
+    } else {
+        Mat3::IDENTITY
+    };
     let pose_a = parry_pose(xfa, off_a);
     let pose_b = parry_pose(xfb, off_b);
 
     for sa in shapes_a {
         for sb in shapes_b {
-            if let Ok(Some(c)) = parry::query::contact(&pose_a, &**sa, &pose_b, &**sb, IK_CONTACT_MARGIN) {
+            if let Ok(Some(c)) =
+                parry::query::contact(&pose_a, &**sa, &pose_b, &**sb, IK_CONTACT_MARGIN)
+            {
                 let n = gv(c.normal1).normalize_or_zero();
                 if n != Vec3::ZERO && c.dist < IK_CONTACT_MARGIN {
-                    out.push(IkContact { asm_a, asm_b, p: gv(c.point1), n, sep: c.dist });
+                    out.push(IkContact {
+                        asm_a,
+                        asm_b,
+                        p: gv(c.point1),
+                        n,
+                        sep: c.dist,
+                    });
                 }
             }
         }
@@ -1146,22 +1414,25 @@ fn build_ik_constraint(
     next_key: &mut u64,
 ) -> Option<IkConstraint> {
     let class = doc.class_of(r)?;
-    let (p0, c0_in_part, p1, c1_in_part) = if matches!(class.as_str(), "Rotate" | "RotateV" | "RotateP") {
-        let (p0, p1, c0, c1) = joint_frames(doc, r)?;
-        (p0, c0, p1, c1)
-    } else {
-        let a0 = match doc.prop(r, "Attachment0") {
-            Some(Variant::Ref(a)) if a.is_some() => a,
-            _ => return None,
+    let (p0, c0_in_part, p1, c1_in_part) =
+        if matches!(class.as_str(), "Rotate" | "RotateV" | "RotateP") {
+            let (p0, p1, c0, c1) = joint_frames(doc, r)?;
+            (p0, c0, p1, c1)
+        } else {
+            let a0 = match doc.prop(r, "Attachment0") {
+                Some(Variant::Ref(a)) if a.is_some() => a,
+                _ => return None,
+            };
+            let a1 = match doc.prop(r, "Attachment1") {
+                Some(Variant::Ref(a)) if a.is_some() => a,
+                _ => return None,
+            };
+            let (p0, c0) =
+                in_part(doc, a0, true).or_else(|| Some((attachment_part(doc, a0)?, XF_ID)))?;
+            let (p1, c1) =
+                in_part(doc, a1, true).or_else(|| Some((attachment_part(doc, a1)?, XF_ID)))?;
+            (p0, c0, p1, c1)
         };
-        let a1 = match doc.prop(r, "Attachment1") {
-            Some(Variant::Ref(a)) if a.is_some() => a,
-            _ => return None,
-        };
-        let (p0, c0) = in_part(doc, a0, true).or_else(|| Some((attachment_part(doc, a0)?, XF_ID)))?;
-        let (p1, c1) = in_part(doc, a1, true).or_else(|| Some((attachment_part(doc, a1)?, XF_ID)))?;
-        (p0, c0, p1, c1)
-    };
 
     let &pi0 = part_index.get(&p0)?;
     let &pi1 = part_index.get(&p1)?;
@@ -1179,10 +1450,22 @@ fn build_ik_constraint(
         let world_att = xf_mul(&part_cf, &c_in_part);
         let asm = &assemblies[asm_id];
         if asm.anchored {
-            (NONE, End { body: None, pos: world_att.pos, rot: world_att.rot, mass: 0.0 })
+            (
+                NONE,
+                End {
+                    body: None,
+                    pos: world_att.pos,
+                    rot: world_att.rot,
+                    mass: 0.0,
+                },
+            )
         } else {
             let local_att = xf_mul(&asm.pose.inverse(), &world_att);
-            let m = if asm.inv_mass > 0.0 { 1.0 / asm.inv_mass } else { 1.0 };
+            let m = if asm.inv_mass > 0.0 {
+                1.0 / asm.inv_mass
+            } else {
+                1.0
+            };
             (
                 asm_id as u32,
                 End {
@@ -1224,40 +1507,42 @@ fn build_ik_constraint(
             limits: on("LimitsEnabled"),
             twist_limits: on("TwistLimitsEnabled"),
         },
-        "PrismaticConstraint" | "CylindricalConstraint" | "SlidingBallConstraint" => Class::Sliding {
-            variant: match class.as_str() {
-                "PrismaticConstraint" => 0,
-                "CylindricalConstraint" => 1,
-                _ => 2,
-            },
-            actuator: 0,
-            lin_resp: 45.0,
-            lower: n("LowerLimit", 0.0),
-            upper: n("UpperLimit", 5.0),
-            motor_max_acc: f32::INFINITY,
-            motor_max_force: 0.0,
-            restitution: 0.0,
-            servo_max_force: 0.0,
-            speed: 0.0,
-            target: 0.0,
-            velocity: 0.0,
-            limits: on("LimitsEnabled"),
-            ang: (class == "CylindricalConstraint").then(|| CylAngular {
+        "PrismaticConstraint" | "CylindricalConstraint" | "SlidingBallConstraint" => {
+            Class::Sliding {
+                variant: match class.as_str() {
+                    "PrismaticConstraint" => 0,
+                    "CylindricalConstraint" => 1,
+                    _ => 2,
+                },
                 actuator: 0,
-                resp: 45.0,
-                restitution: 0.0,
-                speed: 0.0,
-                velocity: 0.0,
-                lower: n("LowerAngle", -45.0),
-                upper: n("UpperAngle", 45.0),
+                lin_resp: 45.0,
+                lower: n("LowerLimit", 0.0),
+                upper: n("UpperLimit", 5.0),
                 motor_max_acc: f32::INFINITY,
-                motor_max_torque: 0.0,
-                servo_max_torque: 0.0,
+                motor_max_force: 0.0,
+                restitution: 0.0,
+                servo_max_force: 0.0,
+                speed: 0.0,
                 target: 0.0,
-                inclination: n("InclinationAngle", 0.0),
-                limits: on("AngularLimitsEnabled"),
-            }),
-        },
+                velocity: 0.0,
+                limits: on("LimitsEnabled"),
+                ang: (class == "CylindricalConstraint").then(|| CylAngular {
+                    actuator: 0,
+                    resp: 45.0,
+                    restitution: 0.0,
+                    speed: 0.0,
+                    velocity: 0.0,
+                    lower: n("LowerAngle", -45.0),
+                    upper: n("UpperAngle", 45.0),
+                    motor_max_acc: f32::INFINITY,
+                    motor_max_torque: 0.0,
+                    servo_max_torque: 0.0,
+                    target: 0.0,
+                    inclination: n("InclinationAngle", 0.0),
+                    limits: on("AngularLimitsEnabled"),
+                }),
+            }
+        }
         "UniversalConstraint" => Class::Universal {
             max_angle: n("MaxAngle", 45.0),
             restitution: 0.0,
@@ -1306,14 +1591,23 @@ fn build_ik_constraint(
                 limits: true,
             }
         }
-        "Rotate" | "RotateV" | "RotateP" => Class::Rotate { driven: false, target_ang_vel: 0.0, max_torque: 0.0 },
+        "Rotate" | "RotateV" | "RotateP" => Class::Rotate {
+            driven: false,
+            target_ang_vel: 0.0,
+            max_torque: 0.0,
+        },
         _ => return None,
     };
 
     // Suppress unused warning on enum_u32 if not needed directly.
     let _ = enum_u32;
 
-    let desc = Desc { class: sclass, a: end_a, b: end_b, in_world: true };
+    let desc = Desc {
+        class: sclass,
+        a: end_a,
+        b: end_b,
+        in_world: true,
+    };
     let inst = Inst::new(&desc, next_key);
     Some(IkConstraint { asm_a, asm_b, inst })
 }
@@ -1334,15 +1628,28 @@ mod tests {
         // Remove Baseplate so tests control their exact scene.
         let children: Vec<Ref> = doc.dom.get_by_ref(ws).unwrap().children().to_vec();
         for c in children {
-            if doc.class_of(c).is_some_and(|k| doc::is_a(&k, "BasePart") && k != "Terrain") {
+            if doc
+                .class_of(c)
+                .is_some_and(|k| doc::is_a(&k, "BasePart") && k != "Terrain")
+            {
                 doc.dom.destroy(c);
             }
         }
         (doc, ws)
     }
 
-    fn add_part(doc: &mut Document, parent: Ref, name: &str, pos: Vec3, size: Vec3, anchored: bool) -> Ref {
-        let r = doc.dom.insert(parent, rustudio_core::doc::new_part(name, 1, pos, size, [163, 162, 165]));
+    fn add_part(
+        doc: &mut Document,
+        parent: Ref,
+        name: &str,
+        pos: Vec3,
+        size: Vec3,
+        anchored: bool,
+    ) -> Ref {
+        let r = doc.dom.insert(
+            parent,
+            rustudio_core::doc::new_part(name, 1, pos, size, [163, 162, 165]),
+        );
         doc.set_prop_live(r, Ustr::from("Anchored"), Variant::Bool(anchored));
         r
     }
@@ -1351,39 +1658,82 @@ mod tests {
         let cf = CFrame::new(Vector3::new(pos.x, pos.y, pos.z), Matrix3::identity());
         doc.dom.insert(
             parent,
-            InstanceBuilder::new("Attachment").with_name(name).with_property("CFrame", Variant::CFrame(cf)),
+            InstanceBuilder::new("Attachment")
+                .with_name(name)
+                .with_property("CFrame", Variant::CFrame(cf)),
         )
     }
 
     #[test]
     fn free_move_and_rotate_reach_target() {
         let (mut doc, ws) = make_doc();
-        let p = add_part(&mut doc, ws, "P", Vec3::new(0.0, 2.0, 0.0), Vec3::new(2.0, 2.0, 2.0), false);
+        let p = add_part(
+            &mut doc,
+            ws,
+            "P",
+            Vec3::new(0.0, 2.0, 0.0),
+            Vec3::new(2.0, 2.0, 2.0),
+            false,
+        );
         let mut ik = IkDragger::new(&doc, &[p], Vec3::new(0.0, 2.0, 0.0));
         assert!(!ik.is_anchored());
 
         // Translate by (+5, +3, -2)
-        let target = Xform { pos: Vec3::new(5.0, 3.0, -2.0), rot: Mat3::IDENTITY };
-        let (achieved, moved) = ik.move_to(target, IK_MOVE_TRANSLATE_STIFFNESS, IK_MOVE_ROTATE_STIFFNESS, false);
+        let target = Xform {
+            pos: Vec3::new(5.0, 3.0, -2.0),
+            rot: Mat3::IDENTITY,
+        };
+        let (achieved, moved) = ik.move_to(
+            target,
+            IK_MOVE_TRANSLATE_STIFFNESS,
+            IK_MOVE_ROTATE_STIFFNESS,
+            false,
+        );
         assert_eq!(moved.len(), 1);
-        assert!((achieved.pos - target.pos).length() < 1e-2, "achieved {:?}", achieved.pos);
+        assert!(
+            (achieved.pos - target.pos).length() < 1e-2,
+            "achieved {:?}",
+            achieved.pos
+        );
 
         // Rotate by 90 deg around Y
-        let rot_target = Xform { pos: Vec3::new(5.0, 3.0, -2.0), rot: Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2) };
-        let (achieved_r, _) = ik.move_to(rot_target, IK_ROTATE_TRANSLATE_STIFFNESS, IK_ROTATE_ROTATE_STIFFNESS, false);
+        let rot_target = Xform {
+            pos: Vec3::new(5.0, 3.0, -2.0),
+            rot: Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        };
+        let (achieved_r, _) = ik.move_to(
+            rot_target,
+            IK_ROTATE_TRANSLATE_STIFFNESS,
+            IK_ROTATE_ROTATE_STIFFNESS,
+            false,
+        );
         let q_got = Quat::from_mat3(&achieved_r.rot).normalize();
         let q_want = Quat::from_mat3(&rot_target.rot).normalize();
-        assert!(q_got.angle_between(q_want) < 0.02, "rot err {}", q_got.angle_between(q_want));
+        assert!(
+            q_got.angle_between(q_want) < 0.02,
+            "rot err {}",
+            q_got.angle_between(q_want)
+        );
     }
 
     #[test]
     fn anchored_part_does_not_move() {
         let (mut doc, ws) = make_doc();
-        let p = add_part(&mut doc, ws, "P", Vec3::new(0.0, 2.0, 0.0), Vec3::new(2.0, 2.0, 2.0), true);
+        let p = add_part(
+            &mut doc,
+            ws,
+            "P",
+            Vec3::new(0.0, 2.0, 0.0),
+            Vec3::new(2.0, 2.0, 2.0),
+            true,
+        );
         let mut ik = IkDragger::new(&doc, &[p], Vec3::new(0.0, 2.0, 0.0));
         assert!(ik.is_anchored());
         let (achieved, moved) = ik.move_to(
-            Xform { pos: Vec3::new(10.0, 0.0, 0.0), rot: Mat3::IDENTITY },
+            Xform {
+                pos: Vec3::new(10.0, 0.0, 0.0),
+                rot: Mat3::IDENTITY,
+            },
             IK_MOVE_TRANSLATE_STIFFNESS,
             IK_MOVE_ROTATE_STIFFNESS,
             false,
@@ -1395,64 +1745,147 @@ mod tests {
     #[test]
     fn wall_collision_stops_part_and_collisions_off_passes_through() {
         let (mut doc, ws) = make_doc();
-        let probe = add_part(&mut doc, ws, "Probe", Vec3::new(0.0, 2.0, 0.0), Vec3::new(2.0, 4.0, 6.0), false);
-        let _wall = add_part(&mut doc, ws, "Wall", Vec3::new(5.0, 4.0, 0.0), Vec3::new(2.0, 8.0, 8.0), true);
+        let probe = add_part(
+            &mut doc,
+            ws,
+            "Probe",
+            Vec3::new(0.0, 2.0, 0.0),
+            Vec3::new(2.0, 4.0, 6.0),
+            false,
+        );
+        let _wall = add_part(
+            &mut doc,
+            ws,
+            "Wall",
+            Vec3::new(5.0, 4.0, 0.0),
+            Vec3::new(2.0, 8.0, 8.0),
+            true,
+        );
 
         // Collisions ON: probe (half-x=1) stops at wall left face (x=4) -> center x=3.0.
         let mut ik = IkDragger::new(&doc, &[probe], Vec3::new(0.0, 2.0, 0.0));
         let (_, moved) = ik.move_to(
-            Xform { pos: Vec3::new(8.0, 0.0, 0.0), rot: Mat3::IDENTITY },
+            Xform {
+                pos: Vec3::new(8.0, 0.0, 0.0),
+                rot: Mat3::IDENTITY,
+            },
             IK_MOVE_TRANSLATE_STIFFNESS,
             IK_MOVE_ROTATE_STIFFNESS,
             true,
         );
         let got = moved.iter().find(|(r, _)| *r == probe).unwrap().1.pos;
-        assert!((got.x - 3.0).abs() < 0.05, "expected stop near x=3.0, got {got:?}");
+        assert!(
+            (got.x - 3.0).abs() < 0.05,
+            "expected stop near x=3.0, got {got:?}"
+        );
         assert!((got.y - 2.0).abs() < 0.05, "got {got:?}");
         assert!(got.z.abs() < 0.05, "got {got:?}");
 
         // Collisions OFF: passes right through to x=8.0.
         let mut ik_free = IkDragger::new(&doc, &[probe], Vec3::new(0.0, 2.0, 0.0));
         let (_, moved_free) = ik_free.move_to(
-            Xform { pos: Vec3::new(8.0, 0.0, 0.0), rot: Mat3::IDENTITY },
+            Xform {
+                pos: Vec3::new(8.0, 0.0, 0.0),
+                rot: Mat3::IDENTITY,
+            },
             IK_MOVE_TRANSLATE_STIFFNESS,
             IK_MOVE_ROTATE_STIFFNESS,
             false,
         );
         let got_free = moved_free.iter().find(|(r, _)| *r == probe).unwrap().1.pos;
-        assert!((got_free.x - 8.0).abs() < 0.05, "expected x=8.0, got {got_free:?}");
+        assert!(
+            (got_free.x - 8.0).abs() < 0.05,
+            "expected x=8.0, got {got_free:?}"
+        );
     }
 
     #[test]
     fn pushing_unanchored_part_moves_contacted_mechanism() {
         let (mut doc, ws) = make_doc();
-        let pusher = add_part(&mut doc, ws, "Pusher", Vec3::new(0.0, 2.0, 0.0), Vec3::new(2.0, 2.0, 2.0), false);
-        let crate_part = add_part(&mut doc, ws, "Crate", Vec3::new(4.0, 2.0, 0.0), Vec3::new(2.0, 2.0, 2.0), false);
+        let pusher = add_part(
+            &mut doc,
+            ws,
+            "Pusher",
+            Vec3::new(0.0, 2.0, 0.0),
+            Vec3::new(2.0, 2.0, 2.0),
+            false,
+        );
+        let crate_part = add_part(
+            &mut doc,
+            ws,
+            "Crate",
+            Vec3::new(4.0, 2.0, 0.0),
+            Vec3::new(2.0, 2.0, 2.0),
+            false,
+        );
 
         let mut ik = IkDragger::new(&doc, &[pusher], Vec3::new(0.0, 2.0, 0.0));
         let (_, moved) = ik.move_to(
-            Xform { pos: Vec3::new(6.0, 0.0, 0.0), rot: Mat3::IDENTITY },
+            Xform {
+                pos: Vec3::new(6.0, 0.0, 0.0),
+                rot: Mat3::IDENTITY,
+            },
             IK_MOVE_TRANSLATE_STIFFNESS,
             IK_MOVE_ROTATE_STIFFNESS,
             true,
         );
         let pusher_x = moved.iter().find(|(r, _)| *r == pusher).unwrap().1.pos.x;
-        let crate_x = moved.iter().find(|(r, _)| *r == crate_part).expect("crate should be pushed").1.pos.x;
-        assert!(crate_x > 5.5, "crate should be pushed forward, got crate_x={crate_x}, pusher_x={pusher_x}");
-        assert!(crate_x - pusher_x >= 1.9, "parts should not interpenetrate: pusher={pusher_x}, crate={crate_x}");
+        let crate_x = moved
+            .iter()
+            .find(|(r, _)| *r == crate_part)
+            .expect("crate should be pushed")
+            .1
+            .pos
+            .x;
+        assert!(
+            crate_x > 5.5,
+            "crate should be pushed forward, got crate_x={crate_x}, pusher_x={pusher_x}"
+        );
+        assert!(
+            crate_x - pusher_x >= 1.9,
+            "parts should not interpenetrate: pusher={pusher_x}, crate={crate_x}"
+        );
     }
 
     #[test]
     fn hinge_constraint_keeps_pivot_fixed_while_rotating() {
         let (mut doc, ws) = make_doc();
-        let post = add_part(&mut doc, ws, "Post", Vec3::new(0.0, 2.0, 0.0), Vec3::new(1.0, 4.0, 1.0), true);
-        let door = add_part(&mut doc, ws, "Door", Vec3::new(2.5, 2.0, 0.0), Vec3::new(4.0, 4.0, 0.5), false);
+        let post = add_part(
+            &mut doc,
+            ws,
+            "Post",
+            Vec3::new(0.0, 2.0, 0.0),
+            Vec3::new(1.0, 4.0, 1.0),
+            true,
+        );
+        let door = add_part(
+            &mut doc,
+            ws,
+            "Door",
+            Vec3::new(2.5, 2.0, 0.0),
+            Vec3::new(4.0, 4.0, 0.5),
+            false,
+        );
         // Hinge axis along Y (Attachment X axis rotated to Y).
         let rot_to_y = Mat3::from_rotation_z(std::f32::consts::FRAC_PI_2);
-        let cf0 = Xform { pos: Vec3::new(0.5, 0.0, 0.0), rot: rot_to_y }.to_cframe();
-        let cf1 = Xform { pos: Vec3::new(-2.0, 0.0, 0.0), rot: rot_to_y }.to_cframe();
-        let a0 = doc.dom.insert(post, InstanceBuilder::new("Attachment").with_property("CFrame", Variant::CFrame(cf0)));
-        let a1 = doc.dom.insert(door, InstanceBuilder::new("Attachment").with_property("CFrame", Variant::CFrame(cf1)));
+        let cf0 = Xform {
+            pos: Vec3::new(0.5, 0.0, 0.0),
+            rot: rot_to_y,
+        }
+        .to_cframe();
+        let cf1 = Xform {
+            pos: Vec3::new(-2.0, 0.0, 0.0),
+            rot: rot_to_y,
+        }
+        .to_cframe();
+        let a0 = doc.dom.insert(
+            post,
+            InstanceBuilder::new("Attachment").with_property("CFrame", Variant::CFrame(cf0)),
+        );
+        let a1 = doc.dom.insert(
+            door,
+            InstanceBuilder::new("Attachment").with_property("CFrame", Variant::CFrame(cf1)),
+        );
         doc.dom.insert(
             post,
             InstanceBuilder::new("HingeConstraint")
@@ -1464,22 +1897,46 @@ mod tests {
         let mut ik = IkDragger::new(&doc, &[door], Vec3::new(2.5, 2.0, 0.0));
         // Pull door toward +Z: it should swing around the hinge at (0.5, 2.0, 0.0)!
         let (_, moved) = ik.move_to(
-            Xform { pos: Vec3::new(-2.0, 0.0, 2.0), rot: Mat3::IDENTITY },
+            Xform {
+                pos: Vec3::new(-2.0, 0.0, 2.0),
+                rot: Mat3::IDENTITY,
+            },
             IK_MOVE_TRANSLATE_STIFFNESS,
             IK_MOVE_ROTATE_STIFFNESS,
             false,
         );
         let door_cf = moved.iter().find(|(r, _)| *r == door).unwrap().1;
         let hinge_pt = door_cf.pos + door_cf.rot * Vec3::new(-2.0, 0.0, 0.0);
-        assert!((hinge_pt - Vec3::new(0.5, 2.0, 0.0)).length() < 0.05, "hinge detached: {hinge_pt:?}");
-        assert!(door_cf.pos.z > 0.5, "door should have swung into +Z: {:?}", door_cf.pos);
+        assert!(
+            (hinge_pt - Vec3::new(0.5, 2.0, 0.0)).length() < 0.05,
+            "hinge detached: {hinge_pt:?}"
+        );
+        assert!(
+            door_cf.pos.z > 0.5,
+            "door should have swung into +Z: {:?}",
+            door_cf.pos
+        );
     }
 
     #[test]
     fn prismatic_constraint_locks_part_to_rail() {
         let (mut doc, ws) = make_doc();
-        let rail = add_part(&mut doc, ws, "Rail", Vec3::new(0.0, 2.0, 0.0), Vec3::new(10.0, 1.0, 1.0), true);
-        let slider = add_part(&mut doc, ws, "Slider", Vec3::new(0.0, 2.0, 0.0), Vec3::new(2.0, 2.0, 2.0), false);
+        let rail = add_part(
+            &mut doc,
+            ws,
+            "Rail",
+            Vec3::new(0.0, 2.0, 0.0),
+            Vec3::new(10.0, 1.0, 1.0),
+            true,
+        );
+        let slider = add_part(
+            &mut doc,
+            ws,
+            "Slider",
+            Vec3::new(0.0, 2.0, 0.0),
+            Vec3::new(2.0, 2.0, 2.0),
+            false,
+        );
         let a0 = add_attachment(&mut doc, rail, "A0", Vec3::ZERO);
         let a1 = add_attachment(&mut doc, slider, "A1", Vec3::ZERO);
         doc.dom.insert(
@@ -1493,13 +1950,19 @@ mod tests {
         let mut ik = IkDragger::new(&doc, &[slider], Vec3::new(0.0, 2.0, 0.0));
         // Pull diagonally (+4, +3, +3): slider must slide along X only (Y=2, Z=0).
         let (_, moved) = ik.move_to(
-            Xform { pos: Vec3::new(4.0, 3.0, 3.0), rot: Mat3::IDENTITY },
+            Xform {
+                pos: Vec3::new(4.0, 3.0, 3.0),
+                rot: Mat3::IDENTITY,
+            },
             IK_MOVE_TRANSLATE_STIFFNESS,
             IK_MOVE_ROTATE_STIFFNESS,
             false,
         );
         let got = moved.iter().find(|(r, _)| *r == slider).unwrap().1.pos;
-        assert!((got.x - 4.0).abs() < 0.1, "slider should move along X: {got:?}");
+        assert!(
+            (got.x - 4.0).abs() < 0.1,
+            "slider should move along X: {got:?}"
+        );
         assert!((got.y - 2.0).abs() < 0.05, "slider left rail Y: {got:?}");
         assert!(got.z.abs() < 0.05, "slider left rail Z: {got:?}");
     }

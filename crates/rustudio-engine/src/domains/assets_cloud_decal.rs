@@ -1,7 +1,7 @@
 //! Studio's local EditableImage -> Decal builder; no asset upload is involved.
 //! Native helper, runtime probes in parity notes.
 use super::*;
-pub fn install(lua:&Lua)->mlua::Result<()>{
+pub fn install(lua: &Lua) -> mlua::Result<()> {
     lua.globals().set("__ac_create_decal",lua.create_function(|lua,maps:mlua::Table|{
         let result=(|| ->mlua::Result<Value>{
         let mut content=Vec::new();
@@ -23,7 +23,8 @@ pub fn install(lua:&Lua)->mlua::Result<()>{
         })();
         Ok(match result{Ok(value)=>(value,None),Err(e)=>(Value::Nil,Some(crate::runtime::describe_error(&e)))})
     })?)?;
-    lua.load(r#"
+    lua.load(
+        r#"
 local M=__rs_lua_methods
 local function dictionary(content)
     if content==nil then error('Argument 1 missing or nil',3) end
@@ -41,5 +42,8 @@ M.CreateTextureAsync=function(self,content)
     task.wait()
     error('AssetService::CreateTextureAsync is not yet enabled',0)
 end
-"#).set_name("=rustudio.assets_cloud.decal").exec()
+"#,
+    )
+    .set_name("=rustudio.assets_cloud.decal")
+    .exec()
 }

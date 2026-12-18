@@ -59,7 +59,12 @@ impl Xform {
     /// `0 / ±1` to exact integers, eliminating trig noise (e.g. `cos(90°) = -4.37e-8`).
     #[inline]
     pub fn round_rotation_if_exact(m: Mat3) -> Mat3 {
-        let close = |v: Vec3| (v - Vec3::new(v.x.round(), v.y.round(), v.z.round())).abs().max_element() < 1e-6;
+        let close = |v: Vec3| {
+            (v - Vec3::new(v.x.round(), v.y.round(), v.z.round()))
+                .abs()
+                .max_element()
+                < 1e-6
+        };
         if close(m.x_axis) && close(m.y_axis) && close(m.z_axis) {
             let r = |v: Vec3| Vec3::new(v.x.round(), v.y.round(), v.z.round());
             Mat3::from_cols(r(m.x_axis), r(m.y_axis), r(m.z_axis))
@@ -103,7 +108,11 @@ impl Xform {
     pub fn orientation_deg(&self) -> Vec3 {
         let (x, y, z) = cf32::to_euler("YXZ", &cf32::rot_of(&self.rot));
         let clean = |a: f32| if a == 0.0 { 0.0 } else { a };
-        Vec3::new(clean(x.to_degrees()), clean(y.to_degrees()), clean(z.to_degrees()))
+        Vec3::new(
+            clean(x.to_degrees()),
+            clean(y.to_degrees()),
+            clean(z.to_degrees()),
+        )
     }
 
     pub fn from_orientation_deg(pos: Vec3, deg: Vec3) -> Self {
@@ -121,7 +130,11 @@ impl Xform {
     pub fn rotation_deg(&self) -> Vec3 {
         let (x, y, z) = cf32::to_euler("XYZ", &cf32::rot_of(&self.rot));
         let clean = |a: f32| if a == 0.0 { 0.0 } else { a };
-        Vec3::new(clean(x.to_degrees()), clean(y.to_degrees()), clean(z.to_degrees()))
+        Vec3::new(
+            clean(x.to_degrees()),
+            clean(y.to_degrees()),
+            clean(z.to_degrees()),
+        )
     }
 
     pub fn from_rotation_deg(pos: Vec3, deg: Vec3) -> Self {
@@ -201,7 +214,11 @@ pub mod cf32 {
 
     #[inline]
     fn ftz(x: f32) -> f32 {
-        if x.abs() < f32::MIN_POSITIVE { 0.0_f32.copysign(x) } else { x }
+        if x.abs() < f32::MIN_POSITIVE {
+            0.0_f32.copysign(x)
+        } else {
+            x
+        }
     }
 
     #[inline]
@@ -251,7 +268,11 @@ pub mod cf32 {
 
     #[inline]
     pub fn mat_t_vec(r: &Rot, v: V3) -> V3 {
-        [dot3(column(r, 0), v), dot3(column(r, 1), v), dot3(column(r, 2), v)]
+        [
+            dot3(column(r, 0), v),
+            dot3(column(r, 1), v),
+            dot3(column(r, 2), v),
+        ]
     }
 
     #[inline]
@@ -322,7 +343,10 @@ pub mod cf32 {
             elementary(axis, crate::crt32::sin(angle), crate::crt32::cos(angle))
         };
         let axes = order.as_bytes();
-        let product = sparse_mul(&sparse_mul(&factor(axes[0]), &factor(axes[1])), &factor(axes[2]));
+        let product = sparse_mul(
+            &sparse_mul(&factor(axes[0]), &factor(axes[1])),
+            &factor(axes[2]),
+        );
         product.map(|row| row.map(term_value))
     }
 
@@ -472,7 +496,11 @@ pub mod cf32 {
             up = [1.0, 0.0, 0.0];
             d = dot3(look, up);
         }
-        let u = unit3([up[0] - look[0] * d, up[1] - look[1] * d, up[2] - look[2] * d]);
+        let u = unit3([
+            up[0] - look[0] * d,
+            up[1] - look[1] * d,
+            up[2] - look[2] * d,
+        ]);
         let z = [-look[0], -look[1], -look[2]];
         let c = cross3(z, u);
         let x = unit3([-c[0], -c[1], -c[2]]);
@@ -499,7 +527,12 @@ pub mod cf32 {
         if trace > 0.0 {
             let s = (trace + 1.0).sqrt();
             let k = 0.5 / s;
-            return [(r[2][1] - r[1][2]) * k, (r[0][2] - r[2][0]) * k, (r[1][0] - r[0][1]) * k, s * 0.5];
+            return [
+                (r[2][1] - r[1][2]) * k,
+                (r[0][2] - r[2][0]) * k,
+                (r[1][0] - r[0][1]) * k,
+                s * 0.5,
+            ];
         }
         let mut i = if r[1][1] > r[0][0] { 1 } else { 0 };
         if r[2][2] > r[i][i] {
@@ -524,7 +557,11 @@ pub mod cf32 {
 
     pub fn rot_from_quat(q: Quat) -> Rot {
         let d = quat_dot(q, q);
-        let k = if d < f32::MIN_POSITIVE { f32::INFINITY } else { 1.0 / d.sqrt() };
+        let k = if d < f32::MIN_POSITIVE {
+            f32::INFINITY
+        } else {
+            1.0 / d.sqrt()
+        };
         let [x, y, z, w] = q.map(|c| c * k);
         let (x2, y2, z2) = (x + x, y + y, z + z);
         let (xx, xy, xz) = (x * x2, x * y2, x * z2);
@@ -541,14 +578,22 @@ pub mod cf32 {
         let length = ftz(dot3(a, a) * dot3(b, b)).sqrt();
         let w = ftz(length + dot3(a, b));
         let q = if w < 1e-5 * length {
-            let axis = if a[0].abs() <= a[1].abs() { [0.0, -a[2], a[1]] } else { [-a[2], 0.0, a[0]] };
+            let axis = if a[0].abs() <= a[1].abs() {
+                [0.0, -a[2], a[1]]
+            } else {
+                [-a[2], 0.0, a[0]]
+            };
             [axis[0], axis[1], axis[2], 0.0]
         } else {
             let c = cross3(a, b);
             [c[0], c[1], c[2], w]
         };
         let qd = quat_dot(q, q);
-        let k = if qd < f32::MIN_POSITIVE { f32::INFINITY } else { 1.0 / qd.sqrt() };
+        let k = if qd < f32::MIN_POSITIVE {
+            f32::INFINITY
+        } else {
+            1.0 / qd.sqrt()
+        };
         rot_from_quat(q.map(|c| c * k))
     }
 
@@ -596,7 +641,11 @@ pub mod cf32 {
                 continue;
             }
             let scale = x.abs() + 1.0;
-            let tol = if scale.is_infinite() { eps } else { eps * scale };
+            let tol = if scale.is_infinite() {
+                eps
+            } else {
+                eps * scale
+            };
             if !((x - y).abs() <= tol) {
                 return false;
             }
@@ -642,18 +691,28 @@ pub mod cf32 {
         } else {
             IDENTITY
         };
-        Xform { pos: xf.pos, rot: mat3_of(rot) }
+        Xform {
+            pos: xf.pos,
+            rot: mat3_of(rot),
+        }
     }
 
     /// Joint C0/C1 storage: orthonormalized past 5e-7; keeps NaN on degenerate input.
     pub fn stored_joint(xf: Xform) -> Xform {
         let normal = orthonormalized_within(rot_of(&xf.rot), 5e-7);
-        Xform { pos: xf.pos, rot: mat3_of(normal) }
+        Xform {
+            pos: xf.pos,
+            rot: mat3_of(normal),
+        }
     }
 
     fn unit_f32(v: Vec3) -> Vec3 {
         let len = v.dot(v);
-        if len > 0.0 { v * (1.0 / len.sqrt()) } else { v }
+        if len > 0.0 {
+            v * (1.0 / len.sqrt())
+        } else {
+            v
+        }
     }
 
     fn unit_twice(v: Vec3) -> Vec3 {
@@ -663,7 +722,10 @@ pub mod cf32 {
     fn axes_frame(x: Vec3, y: Vec3, pos: Vec3) -> Xform {
         let along = x.dot(y);
         let y = unit_twice(y - along * x);
-        Xform { pos, rot: Mat3::from_cols(x, y, x.cross(y)) }
+        Xform {
+            pos,
+            rot: Mat3::from_cols(x, y, x.cross(y)),
+        }
     }
 
     /// Attachment / Bone CFrame storage (adapted from roblox-engine-emulator).
@@ -671,16 +733,23 @@ pub mod cf32 {
     /// (adapted from roblox-engine-emulator).
     pub fn stored_attachment_flags(held: Xform, written: Xform) -> (Xform, bool, bool) {
         const AXIS_MIN: f32 = 1e-4;
-        let moved = Xform { pos: written.pos, rot: held.rot };
+        let moved = Xform {
+            pos: written.pos,
+            rot: held.rot,
+        };
         let axis = written.rot.x_axis;
-        let (turned, against, axis_taken) = if axis.length() < AXIS_MIN || axis == moved.rot.x_axis {
+        let (turned, against, axis_taken) = if axis.length() < AXIS_MIN || axis == moved.rot.x_axis
+        {
             (moved, moved.rot.x_axis, false)
         } else {
             let x = unit_twice(axis);
             let old_y = moved.rot.y_axis;
             let t = if x.cross(old_y).length() < AXIS_MIN {
                 let y = unit_twice(moved.rot.z_axis.cross(x) + Vec3::ZERO);
-                Xform { pos: moved.pos, rot: Mat3::from_cols(x, y, x.cross(y)) }
+                Xform {
+                    pos: moved.pos,
+                    rot: Mat3::from_cols(x, y, x.cross(y)),
+                }
             } else {
                 axes_frame(x, old_y, moved.pos)
             };
@@ -691,7 +760,11 @@ pub mod cf32 {
         if against.cross(secondary).length() < AXIS_MIN || secondary == turned.rot.y_axis {
             return (turned, axis_taken, false);
         }
-        (axes_frame(turned.rot.x_axis, secondary, turned.pos), axis_taken, true)
+        (
+            axes_frame(turned.rot.x_axis, secondary, turned.pos),
+            axis_taken,
+            true,
+        )
     }
 
     /// Attachment / Bone CFrame storage (adapted from roblox-engine-emulator).
@@ -726,7 +799,11 @@ pub mod cf32 {
         let local_p = mat_vec(&t, [wp.x, wp.y, wp.z]);
         let rot = mat_mul(&t, &wr);
         Xform {
-            pos: Vec3::new(local_p[0] + inv_p[0], local_p[1] + inv_p[1], local_p[2] + inv_p[2]),
+            pos: Vec3::new(
+                local_p[0] + inv_p[0],
+                local_p[1] + inv_p[1],
+                local_p[2] + inv_p[2],
+            ),
             rot: mat3_of(rot),
         }
     }
@@ -748,7 +825,10 @@ pub mod cf32 {
         let old_y = held.rot.y_axis;
         if x.cross(old_y).length() < AXIS_MIN {
             let y = unit_twice(held.rot.z_axis.cross(x) + Vec3::ZERO);
-            Xform { pos: held.pos, rot: Mat3::from_cols(x, y, x.cross(y)) }
+            Xform {
+                pos: held.pos,
+                rot: Mat3::from_cols(x, y, x.cross(y)),
+            }
         } else {
             axes_frame(x, old_y, held.pos)
         }
@@ -776,9 +856,17 @@ pub mod cf32 {
         let d = v - x;
         let (rn, gn, bn) = ((v - r) / d, (v - g) / d, (v - b) / d);
         let h = if r == v {
-            if g == x { 5.0 + bn } else { 1.0 - gn }
+            if g == x {
+                5.0 + bn
+            } else {
+                1.0 - gn
+            }
         } else if g == v {
-            if b == x { 1.0 + rn } else { 3.0 - bn }
+            if b == x {
+                1.0 + rn
+            } else {
+                3.0 - bn
+            }
         } else if r == x {
             3.0 + gn
         } else {
@@ -929,7 +1017,10 @@ mod tests {
     #[test]
     fn relative_xform_and_ray_math_stay_exact_far_from_origin() {
         let base = Vec3::new(100_000.0, 50_000.0, -100_000.0);
-        let parent = Xform { pos: base, rot: Mat3::from_rotation_y(0.7) };
+        let parent = Xform {
+            pos: base,
+            rot: Mat3::from_rotation_y(0.7),
+        };
         let child_local = Xform {
             pos: Vec3::new(1.25, -0.5, 2.75),
             rot: Mat3::from_rotation_x(0.4),
@@ -943,14 +1034,23 @@ mod tests {
             child_local.pos
         );
         // Apply 90° rotation about `base` to a part 2 studs away: no world-origin cancellation.
-        let part = Xform { pos: base + Vec3::new(2.0, 0.0, 0.0), rot: Mat3::IDENTITY };
-        let rot90 = Xform::round_rotation_if_exact(Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2));
+        let part = Xform {
+            pos: base + Vec3::new(2.0, 0.0, 0.0),
+            rot: Mat3::IDENTITY,
+        };
+        let rot90 =
+            Xform::round_rotation_if_exact(Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2));
         assert_eq!(rot90.x_axis, Vec3::new(0.0, 0.0, -1.0));
         assert_eq!(rot90.y_axis, Vec3::Y);
         assert_eq!(rot90.z_axis, Vec3::new(1.0, 0.0, 0.0));
         let turned = part.apply_about(base, base, rot90);
         let want = base + Vec3::new(0.0, 0.0, -2.0);
-        assert!((turned.pos - want).length() < 1e-4, "apply_about drift: {:?} vs {:?}", turned.pos, want);
+        assert!(
+            (turned.pos - want).length() < 1e-4,
+            "apply_about drift: {:?} vs {:?}",
+            turned.pos,
+            want
+        );
 
         // Closest point on axis at 100k studs stays exact in f64.
         let ray = Ray {

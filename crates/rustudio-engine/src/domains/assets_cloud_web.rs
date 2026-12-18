@@ -2,38 +2,55 @@
 use super::*;
 #[path = "assets_cloud_load.rs"]
 pub(crate) mod load;
-use std::sync::mpsc::{self, Receiver, TryRecvError};
 #[cfg(not(target_arch = "wasm32"))]
 use rustudio_account::assets_cloud::Read;
-enum Reply { Json(String), Asset(Vec<u8>,u64) }
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+enum Reply {
+    Json(String),
+    Asset(Vec<u8>, u64),
+}
 #[derive(Default)]
-struct Jobs { next: u64, pending: HashMap<u64, Receiver<Result<Reply,String>>> }
-pub const LUA_METHODS: &[(&str,&str)] = &[
-    ("CheckUploadCaptureStatusAsync","CaptureService"),
-    ("GetBundleDetailsAsync","AssetService"),
-    ("SearchAudio","AssetService"),("SearchAudioAsync","AssetService"),
-    ("GetAudioMetadataAsync","AssetService"),
-    ("GetGamePlacesAsync","AssetService"),
-    ("GetLatestAssetVersionAsync","InsertService"),
-    ("LoadAssetVersion","InsertService"),("LoadAsset","InsertService"),("LoadAssetAsync","AssetService"),
-    ("CreatePlaceInPlayerInventoryAsync","AssetService"),
-    ("GetFreeModels","InsertService"),("GetFreeModelsAsync","InsertService"),
-    ("GetFreeDecals","InsertService"),("GetFreeDecalsAsync","InsertService"),
-    ("GetBaseSets","InsertService"),("GetUserSets","InsertService"),
-    ("GetCollection","InsertService"),("GetBaseCategories","InsertService"),("GetUserCategories","InsertService"),
-    ("GetAssetIdsForPackage","AssetService"),
-    ("GetAssetIdsForPackageAsync","AssetService"),
-    ("GetObjects","DataModel"),
-    ("GetObjectsAsync","DataModel"),
-    ("GetObjectsAllOrNone","DataModel"),
-    ("GetObjectsList","DataModel"),
-    ("InsertObjectsAndJoinIfLegacyAsync","DataModel"),
+struct Jobs {
+    next: u64,
+    pending: HashMap<u64, Receiver<Result<Reply, String>>>,
+}
+pub const LUA_METHODS: &[(&str, &str)] = &[
+    ("CheckUploadCaptureStatusAsync", "CaptureService"),
+    ("GetBundleDetailsAsync", "AssetService"),
+    ("SearchAudio", "AssetService"),
+    ("SearchAudioAsync", "AssetService"),
+    ("GetAudioMetadataAsync", "AssetService"),
+    ("GetGamePlacesAsync", "AssetService"),
+    ("GetLatestAssetVersionAsync", "InsertService"),
+    ("LoadAssetVersion", "InsertService"),
+    ("LoadAsset", "InsertService"),
+    ("LoadAssetAsync", "AssetService"),
+    ("CreatePlaceInPlayerInventoryAsync", "AssetService"),
+    ("GetFreeModels", "InsertService"),
+    ("GetFreeModelsAsync", "InsertService"),
+    ("GetFreeDecals", "InsertService"),
+    ("GetFreeDecalsAsync", "InsertService"),
+    ("GetBaseSets", "InsertService"),
+    ("GetUserSets", "InsertService"),
+    ("GetCollection", "InsertService"),
+    ("GetBaseCategories", "InsertService"),
+    ("GetUserCategories", "InsertService"),
+    ("GetAssetIdsForPackage", "AssetService"),
+    ("GetAssetIdsForPackageAsync", "AssetService"),
+    ("GetObjects", "DataModel"),
+    ("GetObjectsAsync", "DataModel"),
+    ("GetObjectsAllOrNone", "DataModel"),
+    ("GetObjectsList", "DataModel"),
+    ("InsertObjectsAndJoinIfLegacyAsync", "DataModel"),
 ];
 /// An asset load's error as Studio gives it ("Request asset was not
 /// found"), tagged with the id for the Output warning Studio prints
 /// (`ContentId: rbxassetid://1 failed due to: …`): see `__ac_web_poll`.
 fn studio_asset_error(id: u64, e: &str) -> String {
-    let msg = e.rsplit_once("asset delivery: ").map(|(_, m)| m).unwrap_or(e);
+    let msg = e
+        .rsplit_once("asset delivery: ")
+        .map(|(_, m)| m)
+        .unwrap_or(e);
     let msg = match msg.rfind(" (HTTP ") {
         Some(i) if msg.ends_with(')') => &msg[..i],
         _ => msg,
@@ -245,43 +262,69 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         Ok(token)
         }
     })?;
-    lua.globals().set("__ac_web_begin",crate::cmeta::wrap(lua,begin,false)?)?;
-    let poll = lua.create_function(|lua,id:u64| {
-        let mut jobs=lua.app_data_mut::<Jobs>().unwrap();
-        let rx=jobs.pending.get(&id).ok_or_else(||rt_err("Unknown asset request"))?;
-        let result=match rx.try_recv(){Err(TryRecvError::Empty)=>return Ok((false,Value::Nil,None)),Err(_)=>Err("Asset worker disconnected".into()),Ok(v)=>v};
-        jobs.pending.remove(&id);drop(jobs);
+    lua.globals()
+        .set("__ac_web_begin", crate::cmeta::wrap(lua, begin, false)?)?;
+    let poll = lua.create_function(|lua, id: u64| {
+        let mut jobs = lua.app_data_mut::<Jobs>().unwrap();
+        let rx = jobs
+            .pending
+            .get(&id)
+            .ok_or_else(|| rt_err("Unknown asset request"))?;
+        let result = match rx.try_recv() {
+            Err(TryRecvError::Empty) => return Ok((false, Value::Nil, None)),
+            Err(_) => Err("Asset worker disconnected".into()),
+            Ok(v) => v,
+        };
+        jobs.pending.remove(&id);
+        drop(jobs);
         Ok(match result {
-            Ok(Reply::Json(v))=>(true,Value::String(lua.create_string(v)?),None),
-            Ok(Reply::Asset(bytes,id))=>{
+            Ok(Reply::Json(v)) => (true, Value::String(lua.create_string(v)?), None),
+            Ok(Reply::Asset(bytes, id)) => {
                 if rustudio_core::fbx::is_fbx(&bytes) {
-                    let r=crate::runtime::ext::load_fbx(lua,id,&bytes)?;
-                    return Ok((true,inst_value(lua,r)?,None));
+                    let r = crate::runtime::ext::load_fbx(lua, id, &bytes)?;
+                    return Ok((true, inst_value(lua, r)?, None));
                 }
-                let mut tmp=rustudio_core::doc::Document::decode(load::model_bytes(&bytes)).map_err(|e|rt_err(format!("Asset {id} could not be decoded: {e}")))?;
+                let mut tmp = rustudio_core::doc::Document::decode(load::model_bytes(&bytes))
+                    .map_err(|e| rt_err(format!("Asset {id} could not be decoded: {e}")))?;
                 let roots = rustudio_core::doc::prune_model_dom(&mut tmp, false);
-                let r=crate::runtime::ext::create_any(lua,"Model")?;
-                let mut w=world(lua)?;
-                for child in roots{tmp.transfer(child,&mut w.dm().dom,r);}
-                drop(w);
-                super::scene::scan_access(lua,r)?;
-                (true,inst_value(lua,r)?,None)
-            },
-            Err(e)=>match e.strip_prefix('\u{1}').and_then(|r|r.split_once('\u{1}')) {
-                Some((id,msg))=>{
-                    world(lua)?.output.push((rustudio_core::log::Level::Warn,format!("ContentId: rbxassetid://{id} failed due to: {msg}")));
-                    (true,Value::Nil,Some(msg.to_string()))
+                let r = crate::runtime::ext::create_any(lua, "Model")?;
+                let mut w = world(lua)?;
+                for child in roots {
+                    tmp.transfer(child, &mut w.dm().dom, r);
                 }
-                None=>(true,Value::Nil,Some(e)),
+                drop(w);
+                super::scene::scan_access(lua, r)?;
+                (true, inst_value(lua, r)?, None)
+            }
+            Err(e) => match e.strip_prefix('\u{1}').and_then(|r| r.split_once('\u{1}')) {
+                Some((id, msg)) => {
+                    world(lua)?.output.push((
+                        rustudio_core::log::Level::Warn,
+                        format!("ContentId: rbxassetid://{id} failed due to: {msg}"),
+                    ));
+                    (true, Value::Nil, Some(msg.to_string()))
+                }
+                None => (true, Value::Nil, Some(e)),
             },
         })
     })?;
-    lua.globals().set("__ac_web_poll",crate::cmeta::wrap(lua,poll,false)?)?;
-    lua.globals().set("__ac_pages",lua.create_function(|lua,(class,pages):(String,mlua::Table)| {
-        let r=crate::runtime::ext::create_any(lua,&class)?;
-        super::super::pages::register_list(lua,r,pages.sequence_values::<mlua::Table>().collect::<mlua::Result<Vec<_>>>()?,None)?;
-        inst_value(lua,r)
-    })?)?;
+    lua.globals()
+        .set("__ac_web_poll", crate::cmeta::wrap(lua, poll, false)?)?;
+    lua.globals().set(
+        "__ac_pages",
+        lua.create_function(|lua, (class, pages): (String, mlua::Table)| {
+            let r = crate::runtime::ext::create_any(lua, &class)?;
+            super::super::pages::register_list(
+                lua,
+                r,
+                pages
+                    .sequence_values::<mlua::Table>()
+                    .collect::<mlua::Result<Vec<_>>>()?,
+                None,
+            )?;
+            inst_value(lua, r)
+        })?,
+    )?;
     lua.load(r#"
 local M=__rs_lua_methods
 local function fetch(name,...)

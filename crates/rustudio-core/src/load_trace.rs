@@ -5,9 +5,9 @@
 //! frame, Play's DataModels, every frame over 100 ms with its biggest bench
 //! sections, and the asset queues each time they change.
 
+use crate::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use crate::time::{Instant, SystemTime, UNIX_EPOCH};
 
 static WEB_PERF: AtomicBool = AtomicBool::new(false);
 
@@ -26,14 +26,20 @@ pub fn on() -> bool {
 }
 
 fn epoch() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
 }
 
 /// The first process's start (seconds since the epoch).
 fn t0() -> f64 {
     static T0: OnceLock<f64> = OnceLock::new();
     *T0.get_or_init(|| {
-        std::env::var("RUSTUDIO_LOAD_T0").ok().and_then(|s| s.parse().ok()).unwrap_or_else(epoch)
+        std::env::var("RUSTUDIO_LOAD_T0")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or_else(epoch)
     })
 }
 
@@ -45,8 +51,15 @@ pub fn init() {
     let t = t0();
     // SAFETY: set before any other thread starts (first thing in main).
     std::env::set_var("RUSTUDIO_LOAD_T0", format!("{t:.6}"));
-    let who = if std::env::var_os("RUSTUDIO_HEADLESS_CHILD").is_some() { "child" } else { "main" };
-    mark(&format!("process start ({who}, pid {})", std::process::id()));
+    let who = if std::env::var_os("RUSTUDIO_HEADLESS_CHILD").is_some() {
+        "child"
+    } else {
+        "main"
+    };
+    mark(&format!(
+        "process start ({who}, pid {})",
+        std::process::id()
+    ));
 }
 
 pub fn mark(what: &str) {
@@ -63,7 +76,11 @@ pub fn mark(what: &str) {
 /// Play's start below) without the full trace.
 pub fn startup_trace() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| cfg!(any(target_os = "android", target_os = "ios")) || cfg!(target_arch = "wasm32") || std::env::var_os("RUSTUDIO_STARTUP_TRACE").is_some())
+    *ON.get_or_init(|| {
+        cfg!(any(target_os = "android", target_os = "ios"))
+            || cfg!(target_arch = "wasm32")
+            || std::env::var_os("RUSTUDIO_STARTUP_TRACE").is_some()
+    })
 }
 
 /// Play's start under way: when it was asked, when the last step ended,
@@ -118,7 +135,9 @@ fn compile_summary() -> String {
 /// DataModels run: how long each step took, and the scripts compiled by
 /// then.
 fn play_step(what: &str) {
-    let Some(step) = what.strip_prefix("play: ") else { return };
+    let Some(step) = what.strip_prefix("play: ") else {
+        return;
+    };
     let now = Instant::now();
     let mut g = PLAY_START.lock().unwrap_or_else(|e| e.into_inner());
     if step == "start asked" {
@@ -127,13 +146,19 @@ fn play_step(what: &str) {
         PLAY_LATER_DONE.store(false, Ordering::Relaxed);
         return;
     }
-    let Some((t0, last, steps)) = g.as_mut() else { return };
+    let Some((t0, last, steps)) = g.as_mut() else {
+        return;
+    };
     steps.push((step.to_string(), now.duration_since(*last).as_millis()));
     *last = now;
     if step == "DataModels running" {
         let total = now.duration_since(*t0).as_millis();
         let list: Vec<String> = steps.iter().map(|(s, ms)| format!("{s} {ms}")).collect();
-        let msg = format!("[startup] Play started in {total} ms: {}{}", list.join(", "), compile_summary());
+        let msg = format!(
+            "[startup] Play started in {total} ms: {}{}",
+            list.join(", "),
+            compile_summary()
+        );
         #[cfg(target_arch = "wasm32")]
         log::info!("{msg}");
         #[cfg(not(target_arch = "wasm32"))]
@@ -175,7 +200,11 @@ pub fn frame(frame_no: u64, ms: f64) {
         static WIN: Mutex<Option<Win>> = Mutex::new(None);
         let mut g = WIN.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        let w = g.get_or_insert_with(|| Win { t0: now, frames: 0, snap: crate::bench::totals() });
+        let w = g.get_or_insert_with(|| Win {
+            t0: now,
+            frames: 0,
+            snap: crate::bench::totals(),
+        });
         w.frames += 1;
         let elapsed = now.duration_since(w.t0).as_secs_f64();
         if elapsed >= 2.0 {
@@ -185,12 +214,30 @@ pub fn frame(frame_no: u64, ms: f64) {
             let avg_ms = (elapsed * 1000.0) / f;
             let mut grew: Vec<(&str, f64)> = after
                 .iter()
-                .map(|(k, v)| (*k, (v - w.snap.iter().find(|(b, _)| b == k).map(|b| b.1).unwrap_or(0.0)) / f))
+                .map(|(k, v)| {
+                    (
+                        *k,
+                        (v - w
+                            .snap
+                            .iter()
+                            .find(|(b, _)| b == k)
+                            .map(|b| b.1)
+                            .unwrap_or(0.0))
+                            / f,
+                    )
+                })
                 .filter(|(k, d)| *d > 0.5 && !k.starts_with("count:"))
                 .collect();
             grew.sort_by(|a, b| b.1.total_cmp(&a.1));
-            let top: Vec<String> = grew.iter().take(18).map(|(k, d)| format!("{k}={d:.1}")).collect();
-            log::info!("[perf] f={frame_no} {fps:.1} fps ({avg_ms:.1} ms/f) | {}", top.join(" "));
+            let top: Vec<String> = grew
+                .iter()
+                .take(18)
+                .map(|(k, d)| format!("{k}={d:.1}"))
+                .collect();
+            log::info!(
+                "[perf] f={frame_no} {fps:.1} fps ({avg_ms:.1} ms/f) | {}",
+                top.join(" ")
+            );
             w.t0 = now;
             w.frames = 0;
             w.snap = after;
@@ -212,12 +259,28 @@ pub fn frame(frame_no: u64, ms: f64) {
     }
     let mut grew: Vec<(&str, f64)> = after
         .iter()
-        .map(|(k, v)| (*k, v - before.iter().find(|(b, _)| b == k).map(|b| b.1).unwrap_or(0.0)))
+        .map(|(k, v)| {
+            (
+                *k,
+                v - before
+                    .iter()
+                    .find(|(b, _)| b == k)
+                    .map(|b| b.1)
+                    .unwrap_or(0.0),
+            )
+        })
         .filter(|(_, d)| *d > 5.0)
         .collect();
     grew.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let top: Vec<String> = grew.iter().take(8).map(|(k, d)| format!("{k}={d:.0}")).collect();
-    mark(&format!("slow frame {frame_no}: {ms:.0} ms | {}", top.join(" ")));
+    let top: Vec<String> = grew
+        .iter()
+        .take(8)
+        .map(|(k, d)| format!("{k}={d:.0}"))
+        .collect();
+    mark(&format!(
+        "slow frame {frame_no}: {ms:.0} ms | {}",
+        top.join(" ")
+    ));
 }
 
 /// The asset queues, printed when they change (at most every 250 ms).
@@ -225,12 +288,15 @@ pub fn assets(meshes: usize, textures_pending: usize, textures: usize) {
     if !on() {
         return;
     }
-    static LAST: Mutex<(usize, usize, usize, f64)> = Mutex::new((usize::MAX, usize::MAX, usize::MAX, 0.0));
+    static LAST: Mutex<(usize, usize, usize, f64)> =
+        Mutex::new((usize::MAX, usize::MAX, usize::MAX, 0.0));
     let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
     let now = epoch();
     if (l.0, l.1, l.2) != (meshes, textures_pending, textures) && now - l.3 >= 0.25 {
         *l = (meshes, textures_pending, textures, now);
-        mark(&format!("assets: meshes {meshes}, textures {textures} (+{textures_pending} decoding)"));
+        mark(&format!(
+            "assets: meshes {meshes}, textures {textures} (+{textures_pending} decoding)"
+        ));
     }
 }
 

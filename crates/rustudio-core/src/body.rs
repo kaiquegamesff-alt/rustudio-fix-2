@@ -62,7 +62,9 @@ pub fn is_rigid_joint(class: &str) -> bool {
 /// Unlike [`is_rigid_joint`], checks `AnimationConstraint.IsKinematic == true`
 /// (in Studio `AnimationConstraint.IsKinematic` defaults to `false`).
 pub fn is_rigid_joint_inst(doc: &Document, j: Ref) -> bool {
-    let Some(class) = doc.class_of(j) else { return false };
+    let Some(class) = doc.class_of(j) else {
+        return false;
+    };
     if class == "AnimationConstraint" {
         return matches!(doc.prop(j, "IsKinematic"), Some(Variant::Bool(true)));
     }
@@ -74,7 +76,9 @@ pub fn is_rigid_joint_inst(doc: &Document, j: Ref) -> bool {
 /// (Studio saves 3 for an enabled weld and 0 for a disabled one; the live
 /// wire sends 1), so bit 0 is Enabled. A script's write lands in `Enabled`.
 pub fn joint_enabled(doc: &Document, j: Ref) -> bool {
-    let Some(i) = doc.dom.get_by_ref(j) else { return false };
+    let Some(i) = doc.dom.get_by_ref(j) else {
+        return false;
+    };
     match i.properties.get(&crate::ukey!("Enabled")) {
         Some(Variant::Bool(b)) => return *b,
         _ => {}
@@ -101,9 +105,8 @@ pub fn redundant_manual_weld(
         && doc.class_of(joint).is_some_and(|c| c == "ManualWeld")
         && incident.iter().any(|&j| {
             doc.class_of(j).is_some_and(|c| c == "Weld")
-                && joint_parts(doc, j).is_some_and(|(a, b)| {
-                    (a == child && reached(b)) || (b == child && reached(a))
-                })
+                && joint_parts(doc, j)
+                    .is_some_and(|(a, b)| (a == child && reached(b)) || (b == child && reached(a)))
         })
 }
 
@@ -154,24 +157,38 @@ pub fn joint_frames(doc: &Document, r: Ref) -> Option<(Ref, Ref, Xform, Xform)> 
 }
 
 /// Resolve joint frames when the joint instance is already available.
-pub fn joint_frames_for(doc: &Document, i: &rbx_dom_weak::Instance) -> Option<(Ref, Ref, Xform, Xform)> {
+pub fn joint_frames_for(
+    doc: &Document,
+    i: &rbx_dom_weak::Instance,
+) -> Option<(Ref, Ref, Xform, Xform)> {
     let refp = |k: rbx_dom_weak::Ustr| match i.properties.get(&k) {
         Some(Variant::Ref(x)) if x.is_some() && doc.dom.get_by_ref(*x).is_some() => Some(*x),
         _ => None,
     };
     let cf_of = |x: &rbx_dom_weak::Instance, k: rbx_dom_weak::Ustr| match x.properties.get(&k) {
         Some(Variant::CFrame(c)) => Xform::from_cframe(c),
-        _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+        _ => Xform {
+            pos: Vec3::ZERO,
+            rot: Mat3::IDENTITY,
+        },
     };
     if matches!(i.class.as_str(), "AnimationConstraint" | "RigidConstraint") {
-        if let (Some(a0), Some(a1)) = (refp(crate::ukey!("Attachment0")), refp(crate::ukey!("Attachment1"))) {
+        if let (Some(a0), Some(a1)) = (
+            refp(crate::ukey!("Attachment0")),
+            refp(crate::ukey!("Attachment1")),
+        ) {
             let (p0, c0) = crate::attachment::in_part(doc, a0, true)?;
             let (p1, c1) = crate::attachment::in_part(doc, a1, true)?;
             return Some((p0, p1, c0, c1));
         }
         return None;
     }
-    Some((refp(crate::ukey!("Part0"))?, refp(crate::ukey!("Part1"))?, cf_of(i, crate::ukey!("C0")), cf_of(i, crate::ukey!("C1"))))
+    Some((
+        refp(crate::ukey!("Part0"))?,
+        refp(crate::ukey!("Part1"))?,
+        cf_of(i, crate::ukey!("C0")),
+        cf_of(i, crate::ukey!("C1")),
+    ))
 }
 
 /// Humanoid states this simulation produces (Enum.HumanoidStateType names).

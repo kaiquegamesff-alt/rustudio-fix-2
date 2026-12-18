@@ -28,8 +28,8 @@ impl Rates {
         };
         // Studio sign-extends the 32-bit threshold before an unsigned
         // comparison. In particular, -1 keeps the low tier on every device.
-        let threshold = setting("SimEditableMemoryBudgetThreshold")
-            .clamp(i32::MIN as i64, i32::MAX as i64);
+        let threshold =
+            setting("SimEditableMemoryBudgetThreshold").clamp(i32::MIN as i64, i32::MAX as i64);
         let high = ram_mib > threshold as u64;
         let revised = flag("EditableMeshFixedSizeTriangleCost");
         Self {
@@ -132,8 +132,8 @@ fn ram_mib() -> u64 {
             .ok()
             .and_then(|s| rustudio_render::gpu_caps::parse_meminfo_total_bytes(&s));
         #[cfg(target_os = "android")]
-        let bytes = android_physical_bytes()
-            .or_else(rustudio_render::gpu_caps::android_total_ram_bytes);
+        let bytes =
+            android_physical_bytes().or_else(rustudio_render::gpu_caps::android_total_ram_bytes);
         #[cfg(target_os = "ios")]
         let bytes = rustudio_core::platform::ios_total_ram_bytes();
         #[cfg(all(target_vendor = "apple", not(target_os = "ios")))]
@@ -236,10 +236,14 @@ impl Budget {
     // then reports failure through the async method's error callback.
     pub(super) fn admit_wrap(lua: &Lua, triangles: usize) -> mlua::Result<u64> {
         let mut w = world(lua)?;
-        let Some(rates) = Self::rates(&mut w) else { return Ok(0) };
+        let Some(rates) = Self::rates(&mut w) else {
+            return Ok(0);
+        };
         let bytes = triangles as u64 * rates.triangle;
         if !Self::fits(&mut w, rates.max, bytes) {
-            return Err(rt_err("Can't create EditableMesh, not enough memory budget!"));
+            return Err(rt_err(
+                "Can't create EditableMesh, not enough memory budget!",
+            ));
         }
         Ok(bytes)
     }
@@ -247,9 +251,15 @@ impl Budget {
     // Prune changed projections on demand before declining an allocation.
     // Ordinary allocations and frame updates need no invalidation scan.
     fn fits(w: &mut World, limit: u64, bytes: u64) -> bool {
-        if bytes > limit.saturating_sub(w.editable_budget.used) && !w.editable_budget.projections.is_empty() {
-            let stale: Vec<_> = w.editable_budget.projections.iter()
-                .filter_map(|(&r, p)| (!p.valid(w.d(), r)).then_some(r)).collect();
+        if bytes > limit.saturating_sub(w.editable_budget.used)
+            && !w.editable_budget.projections.is_empty()
+        {
+            let stale: Vec<_> = w
+                .editable_budget
+                .projections
+                .iter()
+                .filter_map(|(&r, p)| (!p.valid(w.d(), r)).then_some(r))
+                .collect();
             for r in stale {
                 w.editable_budget.discard_projection(r);
             }
@@ -403,11 +413,16 @@ mod tests {
             assert_ne!(before, after);
             assert!(rustudio_core::assets::generated(&before).is_none());
             assert_eq!(world(&rt.lua).unwrap().editable_budget.used, limit);
-            rt.lua.load(r#"
+            rt.lua
+                .load(
+                    r#"
                 result:Destroy()
                 result:Destroy()
                 deformer:CreateEditableMeshAsync()
-            "#).exec().unwrap();
+            "#,
+                )
+                .exec()
+                .unwrap();
             assert_eq!(world(&rt.lua).unwrap().editable_budget.used, limit);
             sweep(&rt);
             assert_eq!(world(&rt.lua).unwrap().editable_budget.used, base);
@@ -467,9 +482,20 @@ mod tests {
         });
         let used = || world(&rt.lua).unwrap().editable_budget.used;
         let base = used();
-        let limit = |max| world(&rt.lua).unwrap().editable_budget.rates.as_mut().unwrap().max = max;
+        let limit = |max| {
+            world(&rt.lua)
+                .unwrap()
+                .editable_budget
+                .rates
+                .as_mut()
+                .unwrap()
+                .max = max
+        };
         limit(base + 63);
-        rt.lua.load(r#"rejects("memory budget exceeded")"#).exec().unwrap();
+        rt.lua
+            .load(r#"rejects("memory budget exceeded")"#)
+            .exec()
+            .unwrap();
         assert_eq!(used(), base);
         limit(base + 64);
         rt.lua.load(r#"
@@ -490,7 +516,9 @@ mod tests {
             rejects("memory budget exceeded")
         "#).exec().unwrap();
         assert_eq!(used(), base + 64);
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             result:Destroy()
             transfer.ReferenceCageMeshContent = target.CageMeshContent
             check():Destroy()
@@ -506,7 +534,10 @@ mod tests {
             transfer.UVMinBound = Vector2.one
             rejects("TextureCageProjection failed to produce any output images.")
             assert(buffer.readu8(texture:ReadPixelsBuffer(Vector2.zero, texture.Size), 0) == 0)
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         assert_eq!(used(), base);
         drop(rt.leave());
     }
@@ -565,7 +596,15 @@ mod tests {
         let used = || world(&rt.lua).unwrap().editable_budget.used;
         let base = used();
         let full = base + 2 * mech::EDITABLE_TRIANGLE_BYTES;
-        let limit = |max| world(&rt.lua).unwrap().editable_budget.rates.as_mut().unwrap().max = max;
+        let limit = |max| {
+            world(&rt.lua)
+                .unwrap()
+                .editable_budget
+                .rates
+                .as_mut()
+                .unwrap()
+                .max = max
+        };
         limit(full - 1);
         rt.lua.load(r#"
             local valid, message = pcall(sample_nil)
@@ -582,20 +621,30 @@ mod tests {
         rt.lua.load("prepare()").exec().unwrap();
         let triangles = || transfer::cached(&mut world(&rt.lua).unwrap(), transfer).unwrap();
         let first = triangles();
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             prepare()
             draw()
             assert(count_red() == 16)
             sample()
             assert(count_red() == 64)
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         assert!(Arc::ptr_eq(&first, &triangles()));
         assert_eq!(used(), full);
-        rt.lua.load(r#"
+        rt.lua
+            .load(
+                r#"
             transfer.UVMaxBound = Vector2.one * 2
             assert(not pcall(draw))
             prepare()
-        "#).exec().unwrap();
+        "#,
+            )
+            .exec()
+            .unwrap();
         assert!(!Arc::ptr_eq(&first, &triangles()));
         assert_eq!(used(), full);
         rt.lua.load(r#"
@@ -610,7 +659,11 @@ mod tests {
         "#).exec().unwrap();
         sweep(&rt);
         assert_eq!(used(), base);
-        assert!(world(&rt.lua).unwrap().editable_budget.projections.is_empty());
+        assert!(world(&rt.lua)
+            .unwrap()
+            .editable_budget
+            .projections
+            .is_empty());
     }
 
     #[test]
@@ -618,7 +671,10 @@ mod tests {
         for mode in [RunMode::Edit, RunMode::Run] {
             let rt = session(mode, Side::Server);
             wrap_setup(&rt);
-            rt.lua.globals().set("editing", mode == RunMode::Edit).unwrap();
+            rt.lua
+                .globals()
+                .set("editing", mode == RunMode::Edit)
+                .unwrap();
             rt.lua.load(r#"
                 local m = assert(deformer:CreateEditableMeshAsync())
                 assert(m.FixedSize)
@@ -715,14 +771,17 @@ mod tests {
 
     #[test]
     fn editable_budget_signed_threshold_and_place_flags() {
-        let flags = Flags::parse(br#"{
+        let flags = Flags::parse(
+            br#"{
             "DFIntSimEditableMemoryBudgetThreshold": -1,
             "DFIntSimEditableMemoryBudgetThreshold_PlaceFilter": "2048;17",
             "DFIntSimEditableMemoryBudgetLow": 123,
             "DFIntSimEditableMemoryBudgetHigh": 456,
             "FIntDebugFakeTotalMemoryAvailableMB": 0,
             "FIntDebugFakeTotalMemoryAvailableMB_PlaceFilter": "2049;17"
-        }"#).unwrap();
+        }"#,
+        )
+        .unwrap();
         let limit = |place, memory| Rates::new(Some(&flags), place, memory).max;
         assert_eq!(limit(0, 8192), 123);
         assert_eq!(limit(17, 2048), 123);
@@ -730,10 +789,13 @@ mod tests {
         assert_eq!(android_memory_override(None, 17), None);
         assert_eq!(android_memory_override(Some(&flags), 0), None);
         assert_eq!(android_memory_override(Some(&flags), 17), Some(2049));
-        let large = Flags::parse(br#"{
+        let large = Flags::parse(
+            br#"{
             "DFIntSimEditableMemoryBudgetThreshold": 4294967296,
             "FIntDebugFakeTotalMemoryAvailableMB": 4294967297
-        }"#).unwrap();
+        }"#,
+        )
+        .unwrap();
         assert_eq!(Rates::new(Some(&large), 0, 8192).max, 25 << 20);
         assert_eq!(android_memory_override(Some(&large), 0), None);
     }

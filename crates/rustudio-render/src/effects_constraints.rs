@@ -6,51 +6,64 @@ use super::*;
 /// trims vertical ends when horizontal span / length <.05.
 fn rope_points(a: Vec3, b: Vec3, length: f32) -> Vec<Vec3> {
     let distance = a.distance(b);
-    if !length.is_finite() || length <= distance { return vec![a, b]; }
-    let horizontal = Vec3::new(b.x-a.x, 0.0, b.z-a.z);
+    if !length.is_finite() || length <= distance {
+        return vec![a, b];
+    }
+    let horizontal = Vec3::new(b.x - a.x, 0.0, b.z - a.z);
     let h = horizontal.length();
-    let dy = (b.y-a.y).abs();
+    let dy = (b.y - a.y).abs();
     let mut drop0 = 0.0;
     let mut drop1 = 0.0;
     if h <= (length * length - dy * dy).sqrt() * 0.05 {
-        if h <= (length-dy)*0.05 {
-            drop1 = ((length-dy)-h/0.05)*0.5;
-            drop0 = drop1+dy;
+        if h <= (length - dy) * 0.05 {
+            drop1 = ((length - dy) - h / 0.05) * 0.5;
+            drop0 = drop1 + dy;
         } else {
-            drop0 = ((dy+length)-h*h/((length-dy)*0.0025))*0.5;
+            drop0 = ((dy + length) - h * h / ((length - dy) * 0.0025)) * 0.5;
         }
-        if a.y < b.y { std::mem::swap(&mut drop0, &mut drop1); }
+        if a.y < b.y {
+            std::mem::swap(&mut drop0, &mut drop1);
+        }
     }
-    let start = a-Vec3::Y*drop0;
-    let end = b-Vec3::Y*drop1;
-    let remaining = length-drop0-drop1;
+    let start = a - Vec3::Y * drop0;
+    let end = b - Vec3::Y * drop1;
+    let remaining = length - drop0 - drop1;
     let mut points = vec![a];
-    if drop0 > 0.0 { points.push(start); }
+    if drop0 > 0.0 {
+        points.push(start);
+    }
     if remaining <= 0.05 || h < 1e-6 {
-        points.push((start+end)*0.5);
+        points.push((start + end) * 0.5);
     } else {
         // Solve sinh(u)/u = sqrt(L²-dy²)/h. Studio uses a
         // three-step approximation; bisection is stable here.
-        let v = (end.y-start.y) as f64;
+        let v = (end.y - start.y) as f64;
         let l = remaining as f64;
         let h64 = h as f64;
-        let ratio = ((l*l-v*v).max(h64*h64)).sqrt()/h64;
+        let ratio = ((l * l - v * v).max(h64 * h64)).sqrt() / h64;
         let (mut lo, mut hi) = (0.0f64, 30.0f64);
         for _ in 0..60 {
-            let u = (lo+hi)*0.5;
-            if u.sinh()/u < ratio { lo=u; } else { hi=u; }
+            let u = (lo + hi) * 0.5;
+            if u.sinh() / u < ratio {
+                lo = u;
+            } else {
+                hi = u;
+            }
         }
-        let scale = h64/(lo+hi).max(1e-9);
-        let x0 = h64*0.5-scale*(v/l).atanh();
-        let base = (x0/scale).cosh();
+        let scale = h64 / (lo + hi).max(1e-9);
+        let x0 = h64 * 0.5 - scale * (v / l).atanh();
+        let base = (x0 / scale).cosh();
         for i in 1..=64 {
-            let t = i as f32/64.0;
-            let y = scale*(((h64*t as f64-x0)/scale).cosh()-base);
-            points.push(start+horizontal*t+Vec3::Y*y as f32);
+            let t = i as f32 / 64.0;
+            let y = scale * (((h64 * t as f64 - x0) / scale).cosh() - base);
+            points.push(start + horizontal * t + Vec3::Y * y as f32);
         }
     }
-    if drop1 > 0.0 || points.len() < 3 { points.push(b); }
-    else if let Some(last) = points.last_mut() { *last = b; }
+    if drop1 > 0.0 || points.len() < 3 {
+        points.push(b);
+    } else if let Some(last) = points.last_mut() {
+        *last = b;
+    }
     points
 }
 
@@ -138,7 +151,9 @@ fn torsion_spring_points(xf0: Xform, coils: f32, radius: f32) -> Option<Vec<Vec3
 
 pub(super) fn draw(d: &Document, r: Ref, view: &View) -> Option<Draw> {
     // Visible is independent of Enabled: disabling physics retains geometry.
-    if !flag(d, r, "Visible", false) { return None; }
+    if !flag(d, r, "Visible", false) {
+        return None;
+    }
     let xf0 = attachment_world(d, reference(d, r, "Attachment0")?)?;
     let xf1 = attachment_world(d, reference(d, r, "Attachment1")?)?;
     let (a, b) = (xf0.pos, xf1.pos);
@@ -153,8 +168,12 @@ pub(super) fn draw(d: &Document, r: Ref, view: &View) -> Option<Draw> {
             );
             rope_points(a, b, eff_len)
         }
-        "SpringConstraint" => spring_points(xf0, b, num(d, r, "Coils", 8.0), num(d, r, "Radius", 0.4))?,
-        "TorsionSpringConstraint" => torsion_spring_points(xf0, num(d, r, "Coils", 8.0), num(d, r, "Radius", 0.4))?,
+        "SpringConstraint" => {
+            spring_points(xf0, b, num(d, r, "Coils", 8.0), num(d, r, "Radius", 0.4))?
+        }
+        "TorsionSpringConstraint" => {
+            torsion_spring_points(xf0, num(d, r, "Coils", 8.0), num(d, r, "Radius", 0.4))?
+        }
         _ => vec![a, b],
     };
     let half = match class.as_str() {
@@ -164,24 +183,51 @@ pub(super) fn draw(d: &Document, r: Ref, view: &View) -> Option<Draw> {
         }
         _ => num(d, r, "Thickness", 0.1).max(0.0) * 0.5,
     };
-    if half == 0.0 { return None; }
-    let rows: Vec<_> = points.iter().enumerate().map(|(i, &p)| {
-        let prev = points[i.saturating_sub(1)];
-        let next = points[(i + 1).min(points.len() - 1)];
-        let tangent = (next - prev).normalize_or_zero();
-        let side = tangent.cross(view.pos - p).normalize_or_zero();
-        let side = if side == Vec3::ZERO { view.right } else { side };
-        (p, side * half, i as f32 / (points.len() - 1) as f32, 0.0)
-    }).collect();
+    if half == 0.0 {
+        return None;
+    }
+    let rows: Vec<_> = points
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| {
+            let prev = points[i.saturating_sub(1)];
+            let next = points[(i + 1).min(points.len() - 1)];
+            let tangent = (next - prev).normalize_or_zero();
+            let side = tangent.cross(view.pos - p).normalize_or_zero();
+            let side = if side == Vec3::ZERO { view.right } else { side };
+            (p, side * half, i as f32 / (points.len() - 1) as f32, 0.0)
+        })
+        .collect();
     let rgb = match d.prop(r, "Color") {
-        Some(Variant::BrickColor(c)) => Vec3::from_array(crate::scene::brick_rgb(c).map(|x| x as f32 / 255.0)),
+        Some(Variant::BrickColor(c)) => {
+            Vec3::from_array(crate::scene::brick_rgb(c).map(|x| x as f32 / 255.0))
+        }
         _ => Vec3::splat(0.64),
     };
     // Constraint strips retain their farthest-point order.
-    let depth = points.iter().map(|p| (*p - view.pos).dot(view.forward)).fold(0.0, f32::max);
-    strip(depth, &rows, &CSeq(vec![(0.0, rgb)]), &Seq::read(None, 0.0), 0.0,
-        &Look { influence: 1.0, brightness: 1.0, emission: 0.0, alpha: 1.0 },
-        0.0, false, &[], 0.0, view, (TextureId::Managed(0), false))
+    let depth = points
+        .iter()
+        .map(|p| (*p - view.pos).dot(view.forward))
+        .fold(0.0, f32::max);
+    strip(
+        depth,
+        &rows,
+        &CSeq(vec![(0.0, rgb)]),
+        &Seq::read(None, 0.0),
+        0.0,
+        &Look {
+            influence: 1.0,
+            brightness: 1.0,
+            emission: 0.0,
+            alpha: 1.0,
+        },
+        0.0,
+        false,
+        &[],
+        0.0,
+        view,
+        (TextureId::Managed(0), false),
+    )
 }
 
 #[cfg(test)]
@@ -205,14 +251,25 @@ mod tests {
         assert_eq!(rope_effective_length(6.0, 12.0, false, 3.0), 12.0);
         // Winch target shorter than current distance pulls taut at live distance.
         assert_eq!(rope_effective_length(6.0, 12.0, true, 3.0), 6.0);
-        assert_eq!(rope_points(Vec3::ZERO, Vec3::X * 6.0, rope_effective_length(6.0, 12.0, true, 3.0)).len(), 2);
+        assert_eq!(
+            rope_points(
+                Vec3::ZERO,
+                Vec3::X * 6.0,
+                rope_effective_length(6.0, 12.0, true, 3.0)
+            )
+            .len(),
+            2
+        );
         // Winch target longer than current distance uses WinchTarget instead of static Length.
         assert_eq!(rope_effective_length(6.0, 12.0, true, 8.0), 8.0);
     }
 
     #[test]
     fn spring_basis_tracks_attachment0_without_flip() {
-        let xf0 = Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY };
+        let xf0 = Xform {
+            pos: Vec3::ZERO,
+            rot: glam::Mat3::IDENTITY,
+        };
         let mut prev_u = None;
         for step in 0..=36 {
             let angle = (step as f32 / 36.0) * std::f32::consts::TAU;
@@ -222,7 +279,10 @@ mod tests {
             assert!(v.dot(axis).abs() < 1e-5);
             assert!(u.dot(v).abs() < 1e-5);
             if let Some(pu) = prev_u {
-                assert!(u.dot(pu) > 0.9, "discontinuous flip at step {step}: {pu:?} -> {u:?}");
+                assert!(
+                    u.dot(pu) > 0.9,
+                    "discontinuous flip at step {step}: {pu:?} -> {u:?}"
+                );
             }
             prev_u = Some(u);
         }
@@ -231,13 +291,19 @@ mod tests {
     #[test]
     fn torsion_spring_spiral_lies_in_secondary_axis_plane() {
         let rot = glam::Mat3::from_rotation_z(0.6);
-        let xf0 = Xform { pos: Vec3::new(1.0, 2.0, 3.0), rot };
+        let xf0 = Xform {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot,
+        };
         let pts = torsion_spring_points(xf0, 3.0, 1.0).expect("spiral");
         assert!(pts.len() >= 73);
         let axis = rot.y_axis;
         for p in &pts {
             let rel = *p - xf0.pos;
-            assert!(rel.dot(axis).abs() < 1e-5, "point left torsion plane: {rel:?}");
+            assert!(
+                rel.dot(axis).abs() < 1e-5,
+                "point left torsion plane: {rel:?}"
+            );
         }
         assert!(((pts[0] - xf0.pos).length() - 0.2).abs() < 1e-4);
         assert!(((pts.last().unwrap() - xf0.pos).length() - 1.0).abs() < 1e-4);

@@ -6,7 +6,9 @@ use rustudio_net::replicator::{split_stream, Decoder};
 fn main() {
     let mut args = std::env::args().skip(1);
     let path = args.next().expect("usage: tc_types STREAM.bin TYPE...");
-    let want: Vec<u8> = args.map(|a| u8::from_str_radix(a.trim_start_matches("0x"), 16).unwrap()).collect();
+    let want: Vec<u8> = args
+        .map(|a| u8::from_str_radix(a.trim_start_matches("0x"), 16).unwrap())
+        .collect();
     let bytes = std::fs::read(&path).expect("read stream");
     let (_, _, msgs) = split_stream(&bytes).expect("not an rbx-rtcio stream");
     let mut dec = Decoder::new();

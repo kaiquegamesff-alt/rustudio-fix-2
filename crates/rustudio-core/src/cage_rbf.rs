@@ -198,7 +198,10 @@ impl Rbf {
                 a[i * dim + j] = centres[i].distance(centres[j]) as f64;
             }
             let c = centres[i];
-            for (k, v) in [1.0, c.x as f64, c.y as f64, c.z as f64].into_iter().enumerate() {
+            for (k, v) in [1.0, c.x as f64, c.y as f64, c.z as f64]
+                .into_iter()
+                .enumerate()
+            {
                 a[i * dim + n + k] = v;
                 a[(n + k) * dim + i] = v;
             }
@@ -209,14 +212,19 @@ impl Rbf {
             for j in 0..n {
                 rhs[j * m + x] = p.distance(centres[j]) as f64;
             }
-            for (k, v) in [1.0, p.x as f64, p.y as f64, p.z as f64].into_iter().enumerate() {
+            for (k, v) in [1.0, p.x as f64, p.y as f64, p.z as f64]
+                .into_iter()
+                .enumerate()
+            {
                 rhs[(n + k) * m + x] = v;
             }
         }
         if !solve(&mut a, dim, &mut rhs, m) {
             return None;
         }
-        let weights = (0..m).map(|x| (0..n).map(|j| rhs[j * m + x] as f32).collect()).collect();
+        let weights = (0..m)
+            .map(|x| (0..n).map(|j| rhs[j * m + x] as f32).collect())
+            .collect();
         Some(Rbf {
             centre_vertex: sel.iter().map(|i| welded[*i].1).collect(),
             centres,
@@ -256,7 +264,12 @@ pub fn fit_points(rest: &[Vec3], goal: &[Vec3], points: &[Vec3]) -> Option<Vec<V
 /// [`fit_points`] with the centres chosen near `mesh` (the deformed mesh's
 /// vertices) while `points` may be anywhere (WrapDeformer's
 /// GetDeformedCFrameAsync evaluates the part mesh's field at one point).
-pub fn fit_points_near(rest: &[Vec3], goal: &[Vec3], mesh: &[Vec3], points: &[Vec3]) -> Option<Vec<Vec3>> {
+pub fn fit_points_near(
+    rest: &[Vec3],
+    goal: &[Vec3],
+    mesh: &[Vec3],
+    points: &[Vec3],
+) -> Option<Vec<Vec3>> {
     let welded = weld(rest);
     if welded.len() < 4 || goal.len() < rest.len() {
         return None;
@@ -272,7 +285,10 @@ pub fn fit_points_near(rest: &[Vec3], goal: &[Vec3], mesh: &[Vec3], points: &[Ve
     let sel: Vec<usize> = (0..welded.len()).filter(|i| used[*i]).collect();
     let n = sel.len();
     let c: Vec<Vec3> = sel.iter().map(|i| welded[*i].0).collect();
-    let d: Vec<Vec3> = sel.iter().map(|i| goal[welded[*i].1] - welded[*i].0).collect();
+    let d: Vec<Vec3> = sel
+        .iter()
+        .map(|i| goal[welded[*i].1] - welded[*i].0)
+        .collect();
     let dim = n + 4;
     let mut a = vec![0f64; dim * dim];
     let mut rhs = vec![0f64; dim * 3];
@@ -280,7 +296,10 @@ pub fn fit_points_near(rest: &[Vec3], goal: &[Vec3], mesh: &[Vec3], points: &[Ve
         for j in 0..n {
             a[i * dim + j] = c[i].distance(c[j]) as f64;
         }
-        for (k, v) in [1.0, c[i].x as f64, c[i].y as f64, c[i].z as f64].into_iter().enumerate() {
+        for (k, v) in [1.0, c[i].x as f64, c[i].y as f64, c[i].z as f64]
+            .into_iter()
+            .enumerate()
+        {
             a[i * dim + n + k] = v;
             a[(n + k) * dim + i] = v;
         }
@@ -296,7 +315,10 @@ pub fn fit_points_near(rest: &[Vec3], goal: &[Vec3], mesh: &[Vec3], points: &[Ve
         points
             .iter()
             .map(|p| {
-                let mut s = co(n) + co(n + 1) * p.x as f64 + co(n + 2) * p.y as f64 + co(n + 3) * p.z as f64;
+                let mut s = co(n)
+                    + co(n + 1) * p.x as f64
+                    + co(n + 2) * p.y as f64
+                    + co(n + 3) * p.z as f64;
                 for j in 0..n {
                     s += co(j) * p.distance(c[j]) as f64;
                 }
@@ -342,7 +364,11 @@ mod tests {
         let m = glam::Mat3::from_rotation_z(0.6) * 1.3;
         let moved: Vec<Vec3> = c.iter().map(|p| m * *p + Vec3::X).collect();
         for (a, b) in r.deform(&pts, &moved).iter().zip(&pts) {
-            assert!(a.distance(m * *b + Vec3::X) < 1e-4, "{a} vs {}", m * *b + Vec3::X);
+            assert!(
+                a.distance(m * *b + Vec3::X) < 1e-4,
+                "{a} vs {}",
+                m * *b + Vec3::X
+            );
         }
     }
 
@@ -350,7 +376,10 @@ mod tests {
     fn fit_points_matches_rbf() {
         let c = cube();
         let pts = vec![Vec3::new(0.2, 0.3, -0.1), Vec3::new(0.9, -0.5, 0.4)];
-        let goal: Vec<Vec3> = c.iter().map(|p| *p + Vec3::new(p.y * 0.2, 0.0, p.x * p.x * 0.1)).collect();
+        let goal: Vec<Vec3> = c
+            .iter()
+            .map(|p| *p + Vec3::new(p.y * 0.2, 0.0, p.x * p.x * 0.1))
+            .collect();
         let a = Rbf::new(&c, &pts).unwrap().deform(&pts, &goal);
         let b = fit_points(&c, &goal, &pts).unwrap();
         for (x, y) in a.iter().zip(&b) {
@@ -437,7 +466,10 @@ mod tests {
             for j in 0..n {
                 a[i * dim + j] = c[i].distance(c[j]) as f64;
             }
-            for (k, v) in [1.0, c[i].x as f64, c[i].y as f64, c[i].z as f64].into_iter().enumerate() {
+            for (k, v) in [1.0, c[i].x as f64, c[i].y as f64, c[i].z as f64]
+                .into_iter()
+                .enumerate()
+            {
                 a[i * dim + n + k] = v;
                 a[(n + k) * dim + i] = v;
             }
@@ -448,7 +480,10 @@ mod tests {
         let (mut a2, mut rhs2) = (a.clone(), rhs.clone());
         assert!(solve(&mut a, dim, &mut rhs, 3));
         assert!(solve_plain(&mut a2, dim, &mut rhs2, 3));
-        assert!(rhs.iter().zip(&rhs2).all(|(x, y)| x.to_bits() == y.to_bits()));
+        assert!(rhs
+            .iter()
+            .zip(&rhs2)
+            .all(|(x, y)| x.to_bits() == y.to_bits()));
         assert!(a.iter().zip(&a2).all(|(x, y)| x.to_bits() == y.to_bits()));
     }
 }

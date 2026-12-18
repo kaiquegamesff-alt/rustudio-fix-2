@@ -76,8 +76,16 @@ pub struct DeferredStub {
 /// What a deferred `Ref` in the ribbon / shortcuts maps back to.
 #[derive(Clone, Debug)]
 pub enum DeferredTarget {
-    Button { plugin: PluginId, toolbar: String, id: String, event: &'static str },
-    Action { plugin: PluginId, id: String },
+    Button {
+        plugin: PluginId,
+        toolbar: String,
+        id: String,
+        event: &'static str,
+    },
+    Action {
+        plugin: PluginId,
+        id: String,
+    },
 }
 
 impl DeferredStub {
@@ -130,7 +138,12 @@ impl DeferredStub {
             })
             .collect();
 
-        DeferredStub { plugin, manifest, groups, actions }
+        DeferredStub {
+            plugin,
+            manifest,
+            groups,
+            actions,
+        }
     }
 
     pub fn find_ref(&self, r: Ref, event: &'static str) -> Option<DeferredTarget> {
@@ -202,8 +215,14 @@ pub fn manifest_for_path(path: &Path) -> Option<&'static LazyManifest> {
 /// via `Ribbon.rbxm` and C++ `PluginUIRelayGuard`. Returning that URI here lets
 /// both deferred stubs and materialized built-ins render Studio's real icons
 /// with zero blank diamond placeholders.
-pub fn builtin_default_icon(plugin_name: &str, toolbar: &str, button_id: &str) -> Option<&'static str> {
-    let stem = plugin_name.strip_prefix("builtin_")?.trim_end_matches(".rbxm");
+pub fn builtin_default_icon(
+    plugin_name: &str,
+    toolbar: &str,
+    button_id: &str,
+) -> Option<&'static str> {
+    let stem = plugin_name
+        .strip_prefix("builtin_")?
+        .trim_end_matches(".rbxm");
     Some(match (stem, toolbar, button_id) {
         ("AlignmentTool", _, _) => "rbxasset://studio_svg_textures/Shared/Ribbon/Dark/Medium/RibbonAlignTool.png",
         ("AnimationClipEditor", _, _) => "rbxasset://studio_svg_textures/Shared/Ribbon/Dark/Medium/RibbonAnimation.png",
@@ -284,10 +303,8 @@ pub const CONSTRAINT_MENU_ITEMS: &[Option<(&'static str, &'static str)>] = &[
 ];
 
 /// Studio 0.748 Model > Attachment dropdown entries (`(ConstraintTool toolbar, display label)`).
-pub const ATTACHMENT_MENU_ITEMS: &[(&'static str, &'static str)] = &[
-    ("Attachment", "Attachment"),
-    ("Bone", "Bone"),
-];
+pub const ATTACHMENT_MENU_ITEMS: &[(&'static str, &'static str)] =
+    &[("Attachment", "Attachment"), ("Bone", "Bone")];
 
 /// All deferred manifests (exposed for tests validating icon/routing coverage).
 pub fn all_manifests() -> &'static [LazyManifest] {
@@ -302,11 +319,26 @@ const fn btn(
     icon: &'static str,
     clickable_when_viewport_hidden: bool,
 ) -> LazyButton {
-    LazyButton { toolbar, id, label, tooltip, icon, enabled: true, clickable_when_viewport_hidden }
+    LazyButton {
+        toolbar,
+        id,
+        label,
+        tooltip,
+        icon,
+        enabled: true,
+        clickable_when_viewport_hidden,
+    }
 }
 
 const fn constraint_btn(toolbar: &'static str) -> LazyButton {
-    btn(toolbar, "Place", "Place", "Create an Attachment.", "", false)
+    btn(
+        toolbar,
+        "Place",
+        "Place",
+        "Create an Attachment.",
+        "",
+        false,
+    )
 }
 
 /// Deferred manifests for 55 of Studio 0.748's 58 `BuiltInPlugins` `.rbxm` files.
@@ -409,7 +441,14 @@ const MANIFESTS: &[LazyManifest] = &[
     },
     LazyManifest {
         stem: "DraftsWidget",
-        buttons: &[btn("draftsToolbar", "draftsButton", "draftsButton", "View Drafts", "", true)],
+        buttons: &[btn(
+            "draftsToolbar",
+            "draftsButton",
+            "draftsButton",
+            "View Drafts",
+            "",
+            true,
+        )],
         actions: &[],
         wake: &[],
         studio_deny_listed: false,
@@ -444,7 +483,14 @@ const MANIFESTS: &[LazyManifest] = &[
     },
     LazyManifest {
         stem: "MaterialManager",
-        buttons: &[btn("Edit", "MaterialManager", "MaterialManager", "", "", true)],
+        buttons: &[btn(
+            "Edit",
+            "MaterialManager",
+            "MaterialManager",
+            "",
+            "",
+            true,
+        )],
         actions: &[],
         wake: &[],
         studio_deny_listed: false,
@@ -510,7 +556,14 @@ const MANIFESTS: &[LazyManifest] = &[
     },
     LazyManifest {
         stem: "RotateDragger",
-        buttons: &[btn("Home", "Rotate", "Rotate", "Rotate an Object", "", false)],
+        buttons: &[btn(
+            "Home",
+            "Rotate",
+            "Rotate",
+            "Rotate an Object",
+            "",
+            false,
+        )],
         actions: &[],
         wake: &[],
         studio_deny_listed: false,
@@ -524,7 +577,14 @@ const MANIFESTS: &[LazyManifest] = &[
     },
     LazyManifest {
         stem: "SelectDragger",
-        buttons: &[btn("Home", "Select", "Select", "Select an Object", "", false)],
+        buttons: &[btn(
+            "Home",
+            "Select",
+            "Select",
+            "Select an Object",
+            "",
+            false,
+        )],
         actions: &[],
         wake: &[],
         studio_deny_listed: false,
@@ -545,7 +605,14 @@ const MANIFESTS: &[LazyManifest] = &[
     },
     LazyManifest {
         stem: "TagEditor",
-        buttons: &[btn("tagEditorToolbar", "TagEditor", "TagEditor", "", "", true)],
+        buttons: &[btn(
+            "tagEditorToolbar",
+            "TagEditor",
+            "TagEditor",
+            "",
+            "",
+            true,
+        )],
         actions: &[],
         wake: &[],
         studio_deny_listed: false,
@@ -594,26 +661,46 @@ const MANIFESTS: &[LazyManifest] = &[
     },
     LazyManifest {
         stem: "WindControl",
-        buttons: &[btn("windControl", "WindControl", "WindControl", "", "", false)],
+        buttons: &[btn(
+            "windControl",
+            "WindControl",
+            "WindControl",
+            "",
+            "",
+            false,
+        )],
         actions: &[],
         wake: &[],
         studio_deny_listed: false,
     },
     LazyManifest {
         stem: "TerrainPaletteEditor",
-        buttons: &[btn("terrainPalette", "TerrainPalette", "Terrain Palette", "Edit Terrain MaterialColors", "", true)],
+        buttons: &[btn(
+            "terrainPalette",
+            "TerrainPalette",
+            "Terrain Palette",
+            "Edit Terrain MaterialColors",
+            "",
+            true,
+        )],
         actions: &[],
         wake: &[],
         studio_deny_listed: false,
     },
     LazyManifest {
         stem: "LightGuides",
-        buttons: &[btn("lightGuides", "LightGuides", "Light Guides", "Show 3D range and cone guides for selected lights", "", true)],
+        buttons: &[btn(
+            "lightGuides",
+            "LightGuides",
+            "Light Guides",
+            "Show 3D range and cone guides for selected lights",
+            "",
+            true,
+        )],
         actions: &[],
         wake: &[WakeOn::SelectionClass("Light")],
         studio_deny_listed: false,
     },
-    
     // --- Action / selection / signal-triggered plugins (22) ---
     LazyManifest {
         stem: "PathEditor",
@@ -661,7 +748,10 @@ const MANIFESTS: &[LazyManifest] = &[
         stem: "PublishPlaceAs",
         buttons: &[],
         actions: &[],
-        wake: &[WakeOn::Signal("StudioPublishService", "OnSaveOrPublishPlaceToRoblox")],
+        wake: &[WakeOn::Signal(
+            "StudioPublishService",
+            "OnSaveOrPublishPlaceToRoblox",
+        )],
         studio_deny_listed: false,
     },
     LazyManifest {

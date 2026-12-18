@@ -129,7 +129,9 @@ const BUILT_IN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/api-dump.json.
 fn built_in() -> Option<String> {
     use std::io::Read as _;
     let mut out = String::new();
-    flate2::read::GzDecoder::new(BUILT_IN).read_to_string(&mut out).ok()?;
+    flate2::read::GzDecoder::new(BUILT_IN)
+        .read_to_string(&mut out)
+        .ok()?;
     Some(out)
 }
 
@@ -175,7 +177,12 @@ pub fn parse(text: &str) -> Option<Api> {
             service: tags.contains(&"Service"),
             ..Default::default()
         };
-        for m in c.get("Members").and_then(|m| m.as_array()).into_iter().flatten() {
+        for m in c
+            .get("Members")
+            .and_then(|m| m.as_array())
+            .into_iter()
+            .flatten()
+        {
             let Some(mname) = m.get("Name").and_then(|n| n.as_str()) else {
                 continue;
             };
@@ -257,12 +264,19 @@ pub fn parse(text: &str) -> Option<Api> {
                         })
                         .unwrap_or_default(),
                     return_type: m.get("ReturnType").and_then(|rt| {
-                        let obj = if rt.is_array() { rt.as_array()?.first()? } else { rt };
+                        let obj = if rt.is_array() {
+                            rt.as_array()?.first()?
+                        } else {
+                            rt
+                        };
                         let cat = obj.get("Category").and_then(|c| c.as_str())?;
                         let name = obj.get("Name").and_then(|n| n.as_str())?;
                         Some((cat.to_string(), name.to_string()))
                     }),
-                    simulation_access: m.get("SimulationAccess").and_then(|b| b.as_bool()).unwrap_or(false),
+                    simulation_access: m
+                        .get("SimulationAccess")
+                        .and_then(|b| b.as_bool())
+                        .unwrap_or(false),
                     thread_safety: match m.get("ThreadSafety").and_then(|t| t.as_str()) {
                         Some("Safe") => ThreadSafety::Safe,
                         Some("ReadSafe") => ThreadSafety::ReadSafe,
@@ -279,7 +293,12 @@ pub fn parse(text: &str) -> Option<Api> {
                                     let category = vt.get("Category")?.as_str()?.to_string();
                                     let type_name = vt.get("Name")?.as_str()?.to_string();
                                     let optional = p.get("Default").is_some();
-                                    Some(Param { name, category, type_name, optional })
+                                    Some(Param {
+                                        name,
+                                        category,
+                                        type_name,
+                                        optional,
+                                    })
                                 })
                                 .collect()
                         })
@@ -290,20 +309,38 @@ pub fn parse(text: &str) -> Option<Api> {
         api.class_order.push(name.clone());
         api.classes.insert(name, class);
     }
-    for e in v.get("Enums").and_then(|e| e.as_array()).into_iter().flatten() {
+    for e in v
+        .get("Enums")
+        .and_then(|e| e.as_array())
+        .into_iter()
+        .flatten()
+    {
         let Some(en) = e.get("Name").and_then(|n| n.as_str()) else {
             continue;
         };
         // An enum with no items still exists (AudioCaptureMode in 0.744).
         api.enums.entry(en.to_string()).or_default();
-        for it in e.get("Items").and_then(|i| i.as_array()).into_iter().flatten() {
+        for it in e
+            .get("Items")
+            .and_then(|i| i.as_array())
+            .into_iter()
+            .flatten()
+        {
             let Some(name) = it.get("Name").and_then(|n| n.as_str()) else {
                 continue;
             };
             if let Some(v) = it.get("Value").and_then(|v| v.as_u64()) {
-                api.enums.entry(en.to_string()).or_default().push((name.to_string(), v as u32));
+                api.enums
+                    .entry(en.to_string())
+                    .or_default()
+                    .push((name.to_string(), v as u32));
             }
-            for old in it.get("LegacyNames").and_then(|l| l.as_array()).into_iter().flatten() {
+            for old in it
+                .get("LegacyNames")
+                .and_then(|l| l.as_array())
+                .into_iter()
+                .flatten()
+            {
                 if let Some(old) = old.as_str() {
                     api.legacy_enum_items
                         .insert((en.to_string(), old.to_string()), name.to_string());
@@ -335,7 +372,11 @@ impl Api {
 
     /// `lookup` with the member's name as the dump spells it: (declaring
     /// class, member name, member), all borrowed from the parsed dump.
-    pub fn lookup_entry<'a>(&'a self, class: &str, name: &str) -> Option<(&'a str, &'a str, &'a Member)> {
+    pub fn lookup_entry<'a>(
+        &'a self,
+        class: &str,
+        name: &str,
+    ) -> Option<(&'a str, &'a str, &'a Member)> {
         let mut cur = Some(class);
         let mut guard = 0;
         while let Some(c) = cur {
@@ -422,8 +463,18 @@ mod tests {
     fn simulation_access_and_thread_safety() {
         let Some(api) = super::get() else { return };
         use super::ThreadSafety::*;
-        let sa = |c: &str, m: &str| api.lookup(c, m).unwrap_or_else(|| panic!("{c}.{m}")).1.simulation_access;
-        let ts = |c: &str, m: &str| api.lookup(c, m).unwrap_or_else(|| panic!("{c}.{m}")).1.thread_safety;
+        let sa = |c: &str, m: &str| {
+            api.lookup(c, m)
+                .unwrap_or_else(|| panic!("{c}.{m}"))
+                .1
+                .simulation_access
+        };
+        let ts = |c: &str, m: &str| {
+            api.lookup(c, m)
+                .unwrap_or_else(|| panic!("{c}.{m}"))
+                .1
+                .thread_safety
+        };
         for (c, m) in [
             ("Part", "CFrame"),
             ("Part", "FindFirstChild"),
@@ -434,7 +485,12 @@ mod tests {
         ] {
             assert!(sa(c, m), "{c}.{m}");
         }
-        for (c, m) in [("Part", "Color"), ("Part", "Destroy"), ("Player", "Character"), ("Part", "FindFirstChildOfClass")] {
+        for (c, m) in [
+            ("Part", "Color"),
+            ("Part", "Destroy"),
+            ("Player", "Character"),
+            ("Part", "FindFirstChildOfClass"),
+        ] {
             assert!(!sa(c, m), "{c}.{m}");
         }
         for (c, m) in [
@@ -458,10 +514,18 @@ mod tests {
         }
         assert_eq!(api.lookup("Part", "Color").unwrap().0, "BasePart");
         assert_eq!(api.lookup("Part", "Name").unwrap().0, "Instance");
-        assert_eq!(api.lookup("PrismaticConstraint", "Velocity").unwrap().0, "SlidingBallConstraint");
+        assert_eq!(
+            api.lookup("PrismaticConstraint", "Velocity").unwrap().0,
+            "SlidingBallConstraint"
+        );
         assert_eq!(api.lookup("Part", "IsA").unwrap().0, "Object");
         // 450 members of the API dump carry SimulationAccess.
-        let n: usize = api.classes.values().flat_map(|c| c.members.values()).filter(|m| m.simulation_access).count();
+        let n: usize = api
+            .classes
+            .values()
+            .flat_map(|c| c.members.values())
+            .filter(|m| m.simulation_access)
+            .count();
         assert_eq!(n, 450);
     }
 
@@ -473,7 +537,10 @@ mod tests {
         // 0.744's: Font.GothamMedium = 18, LegacyNames GothamSemibold,
         // MontserratMedium]
         let key = ("Font".to_string(), "GothamSemibold".to_string());
-        assert_eq!(api.legacy_enum_items.get(&key).map(String::as_str), Some("GothamMedium"));
+        assert_eq!(
+            api.legacy_enum_items.get(&key).map(String::as_str),
+            Some("GothamMedium")
+        );
         assert!(api.lookup("ModuleScript", "Source").is_some());
         assert!(api.lookup("ModuleScript", "source").is_none());
     }

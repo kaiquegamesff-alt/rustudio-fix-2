@@ -52,12 +52,18 @@ const R_FALLBACK: f32 = 1.0;
 /// RUSTUDIO_SOLVER_SLEEP_R: one r for every body (diagnostic; overrides Studio's).
 pub fn r_override() -> Option<f32> {
     static R: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *R.get_or_init(|| std::env::var("RUSTUDIO_SOLVER_SLEEP_R").ok().and_then(|x| x.parse().ok()))
+    *R.get_or_init(|| {
+        std::env::var("RUSTUDIO_SOLVER_SLEEP_R")
+            .ok()
+            .and_then(|x| x.parse().ok())
+    })
 }
 
 /// r of a body: the override, else its assembly's, else the fallback.
 pub fn r_of(b: &BodySet, s: usize) -> f32 {
-    r_override().or_else(|| b.char_len.get(&b.handle[s]).copied()).unwrap_or(R_FALLBACK)
+    r_override()
+        .or_else(|| b.char_len.get(&b.handle[s]).copied())
+        .unwrap_or(R_FALLBACK)
 }
 
 pub const AWAKE: u8 = 3;
@@ -80,7 +86,15 @@ pub struct Hist {
 impl Default for Hist {
     /// The constructor Studio: s = 0, q̄ = identity, countdown 15.
     fn default() -> Self {
-        Hist { s: [Vec3::ZERO; 2], idx: 0, qbar: Quat::IDENTITY, skip: 0, countdown: BUFFER, var: 0.0, ang: 0.0 }
+        Hist {
+            s: [Vec3::ZERO; 2],
+            idx: 0,
+            qbar: Quat::IDENTITY,
+            skip: 0,
+            countdown: BUFFER,
+            var: 0.0,
+            ang: 0.0,
+        }
     }
 }
 
@@ -88,7 +102,12 @@ impl Hist {
     /// Reset Studio(H, pose): s0 = s1 = CoM, q̄ = normalize(quat(R)), skip 0,
     /// countdown 15, var = ang = 0.
     pub fn reset(&mut self, com: Vec3, rot: Quat) {
-        *self = Hist { s: [com; 2], idx: 0, qbar: rot.normalize(), ..Default::default() };
+        *self = Hist {
+            s: [com; 2],
+            idx: 0,
+            qbar: rot.normalize(),
+            ..Default::default()
+        };
     }
 
     /// Studio (§4.1): one counted world step; true when the
@@ -107,14 +126,21 @@ impl Hist {
     fn update(&mut self, cur: Vec3, rot: Quat, r: f32) {
         let q = rot.normalize();
         let m = (cur + self.s[0] + self.s[1]) * (1.0 / 3.0);
-        let d = (self.s[0] - m).length_squared().max((cur - m).length_squared()).max((self.s[1] - m).length_squared());
+        let d = (self.s[0] - m)
+            .length_squared()
+            .max((cur - m).length_squared())
+            .max((self.s[1] - m).length_squared());
         self.s[self.idx as usize] = cur;
         self.idx = 1 - self.idx;
         let k = (BUFFER - 1) as f32 * (1.0 / 3.0);
         self.var = (k * k) * d;
         // 6: q̄ = normalize(blend(q, q̄, w)) — Studio read as a normalised lerp toward
         // q̄ by w (SLEEP §4.2 "slerp/nlerp"); with r = 0 step 8 never reads it.
-        let qb = if q.dot(self.qbar) < 0.0 { -self.qbar } else { self.qbar };
+        let qb = if q.dot(self.qbar) < 0.0 {
+            -self.qbar
+        } else {
+            self.qbar
+        };
         self.qbar = (q * (1.0 - ANG_W) + qb * ANG_W).normalize();
         // 7: θ = angle between q and q̄.
         let dq = self.qbar.conjugate() * q;
@@ -188,9 +214,17 @@ impl Sleep {
     /// rapier also wakes bodies on its own (its narrow phase wakes both sides of a pair
     /// that starts touching): only a changed velocity or pose counts as a write; any
     /// other rapier wake is undone (`resleep`).
-    pub fn gather(&mut self, rapier_sleeping: bool, v: Vec3, w: Vec3, pos: Vec3, rot: Quat) -> bool {
+    pub fn gather(
+        &mut self,
+        rapier_sleeping: bool,
+        v: Vec3,
+        w: Vec3,
+        pos: Vec3,
+        rot: Quat,
+    ) -> bool {
         if self.state == ASLEEP_OUT && !rapier_sleeping {
-            if v != Vec3::ZERO || w != Vec3::ZERO || pos != self.sleep_pos || rot != self.sleep_rot {
+            if v != Vec3::ZERO || w != Vec3::ZERO || pos != self.sleep_pos || rot != self.sleep_rot
+            {
                 self.poked = true;
             } else {
                 self.resleep = true;
@@ -202,7 +236,19 @@ impl Sleep {
     /// §3 + §4, after an integrated body's write-back (Studio then Studio).
     /// `v0, w0` = the velocity at the solve's start, `v, w` = after it; `pose` the new
     /// one; `tick_byte` = the world phase; `level` = body.
-    pub fn after_solve(&mut self, v0: Vec3, w0: Vec3, v: Vec3, w: Vec3, com: Vec3, rot: Quat, tick_byte: u8, level: u8, max_level: u8, r: f32) {
+    pub fn after_solve(
+        &mut self,
+        v0: Vec3,
+        w0: Vec3,
+        v: Vec3,
+        w: Vec3,
+        com: Vec3,
+        rot: Quat,
+        tick_byte: u8,
+        level: u8,
+        max_level: u8,
+        r: f32,
+    ) {
         // §3 step 1: ā = 0.1·Δ + 0.9·ā (per component, in that order).
         self.abar_w = (w - w0) * 0.1 + self.abar_w * 0.9;
         self.abar_v = (v - v0) * 0.1 + self.abar_v * 0.9;
@@ -221,7 +267,8 @@ impl Sleep {
         let tol = F * F;
         let h = self.hist.tick(com, rot, r, tol);
         let l2 = (level as f32) * (level as f32);
-        self.eligible = h && self.act_v <= l2 * 1e-6 && r * r * self.act_w <= l2 * K_ANG * K_ANG * 1e-6;
+        self.eligible =
+            h && self.act_v <= l2 * 1e-6 && r * r * self.act_w <= l2 * K_ANG * K_ANG * 1e-6;
     }
 
     /// Studio (STEP §4.2a step 2): an asleep body of a solved island feeds the
@@ -372,7 +419,10 @@ impl SleepStage {
         // the heavy one later back to rest with the weight on it). The port wakes an asleep
         // floor body with depth 0 when a Humanoid's reaction lands on it.
         for s in 0..b.len() as u32 {
-            if dynamic(b, s) && std::mem::take(&mut st_mut(b, s as usize).floor_wake) && matches!(st(b, s as usize).state, ASLEEP_IN | ASLEEP_OUT) {
+            if dynamic(b, s)
+                && std::mem::take(&mut st_mut(b, s as usize).floor_wake)
+                && matches!(st(b, s as usize).state, ASLEEP_IN | ASLEEP_OUT)
+            {
                 self.wake_spread(b, w, s, 0, phase, false);
             }
         }
@@ -444,7 +494,11 @@ impl SleepStage {
                     if !pair.has_any_active_contact() {
                         continue;
                     }
-                    let other = if pair.collider1 == c { pair.collider2 } else { pair.collider1 };
+                    let other = if pair.collider1 == c {
+                        pair.collider2
+                    } else {
+                        pair.collider1
+                    };
                     hit.extend(w.colliders.get(other).and_then(|o| o.parent()));
                 }
             }
@@ -456,11 +510,22 @@ impl SleepStage {
                 if !dynamic(b, s) || st(b, s as usize).state == AWAKE {
                     continue;
                 }
-                let Some(body) = w.rb.get(b.handle[s as usize]) else { continue };
-                let reaches = body.colliders().iter().filter_map(|c| w.colliders.get(*c)).any(|c| {
-                    let a = c.compute_aabb();
-                    a.mins.x <= hi.x && a.maxs.x >= lo.x && a.mins.y <= hi.y && a.maxs.y >= lo.y && a.mins.z <= hi.z && a.maxs.z >= lo.z
-                });
+                let Some(body) = w.rb.get(b.handle[s as usize]) else {
+                    continue;
+                };
+                let reaches = body
+                    .colliders()
+                    .iter()
+                    .filter_map(|c| w.colliders.get(*c))
+                    .any(|c| {
+                        let a = c.compute_aabb();
+                        a.mins.x <= hi.x
+                            && a.maxs.x >= lo.x
+                            && a.mins.y <= hi.y
+                            && a.maxs.y >= lo.y
+                            && a.mins.z <= hi.z
+                            && a.maxs.z >= lo.z
+                    });
                 if reaches {
                     hit.push(b.handle[s as usize]);
                 }
@@ -468,7 +533,11 @@ impl SleepStage {
         }
         for h in hit {
             let s = b.slot(h);
-            if s == NONE || b.handle[s as usize] != h || !dynamic(b, s) || st(b, s as usize).state == AWAKE {
+            if s == NONE
+                || b.handle[s as usize] != h
+                || !dynamic(b, s)
+                || st(b, s as usize).state == AWAKE
+            {
                 continue;
             }
             if std::env::var_os("RUSTUDIO_SOLVER_SLEEP_TRACE").is_some() {
@@ -481,7 +550,15 @@ impl SleepStage {
     /// Studio: wake `s`, then for each active contact of it: an awake
     /// partner is touched, an asleep one within depth is woken with
     /// depth − 1.
-    fn wake_spread(&mut self, b: &mut BodySet, w: &World, s0: u32, depth: i32, phase: u8, keep_rapier_v: bool) {
+    fn wake_spread(
+        &mut self,
+        b: &mut BodySet,
+        w: &World,
+        s0: u32,
+        depth: i32,
+        phase: u8,
+        keep_rapier_v: bool,
+    ) {
         self.bfs.clear();
         self.bfs.push((s0, depth));
         let mut k = 0;
@@ -489,7 +566,13 @@ impl SleepStage {
             let (s, d) = self.bfs[k];
             k += 1;
             if st(b, s as usize).state != AWAKE {
-                wake(b, s as usize, phase, keep_rapier_v && s == s0, &mut self.changed);
+                wake(
+                    b,
+                    s as usize,
+                    phase,
+                    keep_rapier_v && s == s0,
+                    &mut self.changed,
+                );
             }
             if d < 0 {
                 continue;
@@ -504,7 +587,9 @@ impl SleepStage {
                     continue;
                 }
                 let other = if m.body1 == Some(h) { m.body2 } else { m.body1 };
-                let Some(o) = other.map(|o| b.slot(o)) else { continue };
+                let Some(o) = other.map(|o| b.slot(o)) else {
+                    continue;
+                };
                 if !dynamic(b, o) || o == s {
                     continue;
                 }
@@ -536,7 +621,11 @@ impl SleepStage {
             }
             let (a, c) = (l.a[m], l.b[m]);
             for (x, y) in [(a, c), (c, a)] {
-                if dynamic(b, x) && dynamic(b, y) && matches!(st(b, x as usize).state, AWAKE | ASLEEP_IN) && st(b, y as usize).state == ASLEEP_OUT {
+                if dynamic(b, x)
+                    && dynamic(b, y)
+                    && matches!(st(b, x as usize).state, AWAKE | ASLEEP_IN)
+                    && st(b, y as usize).state == ASLEEP_OUT
+                {
                     self.wake.push(y);
                 }
             }
@@ -548,7 +637,8 @@ impl SleepStage {
         // to the world and the car never moved; the partner comes back with it
         // [inferred from the neighbour test's rule, as the contact case above;
         // not read from Studio].
-        let sl = |h: Option<rapier3d::prelude::RigidBodyHandle>| h.map(|h| b.slot(h)).unwrap_or(NONE);
+        let sl =
+            |h: Option<rapier3d::prelude::RigidBodyHandle>| h.map(|h| b.slot(h)).unwrap_or(NONE);
         for inst in w.joints.insts.iter().flatten() {
             if !inst.in_world {
                 continue;
@@ -599,7 +689,10 @@ impl SleepStage {
         // Step 3, Studio (§6): state-4 retest every maxLevel ticks.
         if phase % max_level == 0 {
             for s in 0..b.len() as u32 {
-                if !dynamic(b, s) || st(b, s as usize).state != ASLEEP_IN || b.flags[s as usize] & flag::FROZEN != 0 {
+                if !dynamic(b, s)
+                    || st(b, s as usize).state != ASLEEP_IN
+                    || b.flags[s as usize] & flag::FROZEN != 0
+                {
                     continue;
                 }
                 let lv = b.persist[pidx(b, s as usize)].level.max(1);
@@ -624,7 +717,13 @@ impl SleepStage {
         }
         // Step 4, Studio: the work lists in order C (→ 2), C (→ 4), C (→ 5).
         for i in 0..self.wake.len() {
-            to_state(b, self.wake[i] as usize, WAKE_PENDING, phase, &mut self.changed);
+            to_state(
+                b,
+                self.wake[i] as usize,
+                WAKE_PENDING,
+                phase,
+                &mut self.changed,
+            );
         }
         for i in 0..self.to4.len() {
             to_state(b, self.to4[i] as usize, ASLEEP_IN, phase, &mut self.changed);
@@ -643,7 +742,8 @@ impl SleepStage {
                 }
             }
         }
-        self.any_asleep = (0..b.len()).any(|s| b.flags[s] & flag::DYNAMIC != 0 && st(b, s).state != AWAKE);
+        self.any_asleep =
+            (0..b.len()).any(|s| b.flags[s] & flag::DYNAMIC != 0 && st(b, s).state != AWAKE);
     }
 
     /// §4.3: every awake assembly not integrated this World::step counts one history
@@ -667,9 +767,12 @@ impl SleepStage {
 /// Studio: the assembly has a contact with an active connector ( & 2).
 fn active_contact(b: &BodySet, w: &World, s: u32) -> bool {
     let h = b.handle[s as usize];
-    w.contacts.slots.iter().any(|m| m.stamp != 0 && (m.body1 == Some(h) || m.body2 == Some(h)) && m.conns[..m.n as usize].iter().any(|c| c.active))
+    w.contacts.slots.iter().any(|m| {
+        m.stamp != 0
+            && (m.body1 == Some(h) || m.body2 == Some(h))
+            && m.conns[..m.n as usize].iter().any(|c| c.active)
+    })
 }
-
 
 /// Studio(C, a) → 3 / 4 / 5 (SLEEP §2.1). Edges: the broad-phase contact pairs of
 /// the assembly's parts (Contact objects) and its constraint connectors.
@@ -704,8 +807,14 @@ fn neighbour_test(b: &BodySet, w: &World, s: u32) -> u8 {
                 if !pair.has_any_active_contact() {
                     continue;
                 }
-                let oc = if pair.collider1 == ch { pair.collider2 } else { pair.collider1 };
-                let Some(other_col) = w.colliders.get(oc) else { continue };
+                let oc = if pair.collider1 == ch {
+                    pair.collider2
+                } else {
+                    pair.collider1
+                };
+                let Some(other_col) = w.colliders.get(oc) else {
+                    continue;
+                };
                 if other_col.is_sensor() {
                     continue;
                 }
@@ -740,7 +849,10 @@ fn neighbour_test(b: &BodySet, w: &World, s: u32) -> u8 {
     let pose = |h: rapier3d::prelude::RigidBodyHandle| {
         w.rb.get(h).map(|r| {
             let p = r.position();
-            (glam::Mat3::from_quat(super::body::q(p.rotation)), super::body::v(p.translation))
+            (
+                glam::Mat3::from_quat(super::body::q(p.rotation)),
+                super::body::v(p.translation),
+            )
         })
     };
     let sl = |h: Option<rapier3d::prelude::RigidBodyHandle>| h.map(|h| b.slot(h)).unwrap_or(NONE);
@@ -830,7 +942,12 @@ fn lab_wake() -> bool {
 fn trace(b: &BodySet, s: usize, old: u8, new: u8) {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *T.get_or_init(|| std::env::var_os("RUSTUDIO_SOLVER_SLEEP_TRACE").is_some()) {
-        eprintln!("sleep slot {s} {old} -> {new} v {:?} m {:.3} pos {:?}", b.linvel[s], 1.0 / b.inv_mass[s], b.pos[s]);
+        eprintln!(
+            "sleep slot {s} {old} -> {new} v {:?} m {:.3} pos {:?}",
+            b.linvel[s],
+            1.0 / b.inv_mass[s],
+            b.pos[s]
+        );
     }
 }
 
@@ -878,7 +995,9 @@ fn restore(b: &mut BodySet, s: usize, phase: u8) {
 pub fn sync_rapier(b: &BodySet, changed: &[u32], rb: &mut rapier3d::prelude::RigidBodySet) {
     for &s in changed {
         let s = s as usize;
-        let Some(r) = rb.get_mut(b.handle[s]) else { continue };
+        let Some(r) = rb.get_mut(b.handle[s]) else {
+            continue;
+        };
         if st(b, s).state == ASLEEP_OUT {
             r.sleep();
         } else if r.is_sleeping() {
@@ -932,9 +1051,11 @@ mod tests {
         // Two unit spheres at (0, 0, 0) and (1.5, 1.5, 0): AABBs overlap
         // ([-1,1]^2 vs [0.5,2.5]^2), but center distance is sqrt(4.5) > 2.0
         // so there is NO active contact.
-        let body_a = pw.insert_body(RigidBodyBuilder::dynamic().translation(Vector::new(0.0, 0.0, 0.0)));
+        let body_a =
+            pw.insert_body(RigidBodyBuilder::dynamic().translation(Vector::new(0.0, 0.0, 0.0)));
         let col_a = pw.insert_collider(ColliderBuilder::ball(1.0), Some(body_a));
-        let body_b = pw.insert_body(RigidBodyBuilder::dynamic().translation(Vector::new(1.5, 1.5, 0.0)));
+        let body_b =
+            pw.insert_body(RigidBodyBuilder::dynamic().translation(Vector::new(1.5, 1.5, 0.0)));
         let _col_b = pw.insert_collider(ColliderBuilder::ball(1.0), Some(body_b));
         pw.detect_collisions(&(), &());
 
@@ -962,10 +1083,17 @@ mod tests {
             colliders: &pw.colliders,
             np: &pw.narrow_phase,
         };
-        assert_eq!(neighbour_test(&b, &w, sa), ASLEEP_OUT, "AABB overlap without active contact must not block sleep");
+        assert_eq!(
+            neighbour_test(&b, &w, sa),
+            ASLEEP_OUT,
+            "AABB overlap without active contact must not block sleep"
+        );
 
         // Now move B to actually touch A (distance 1.5 < 2.0): solid contact MUST block sleep.
-        pw.bodies.get_mut(body_b).unwrap().set_translation(Vector::new(1.5, 0.0, 0.0), true);
+        pw.bodies
+            .get_mut(body_b)
+            .unwrap()
+            .set_translation(Vector::new(1.5, 0.0, 0.0), true);
         pw.detect_collisions(&(), &());
         let w = World {
             contacts: &contacts,
@@ -974,7 +1102,11 @@ mod tests {
             colliders: &pw.colliders,
             np: &pw.narrow_phase,
         };
-        assert_eq!(neighbour_test(&b, &w, sa), AWAKE, "real active contact with moving neighbour must block sleep");
+        assert_eq!(
+            neighbour_test(&b, &w, sa),
+            AWAKE,
+            "real active contact with moving neighbour must block sleep"
+        );
 
         // Make A a sensor (CanCollide = false): overlapping sensor must NOT block sleep.
         pw.colliders.get_mut(col_a).unwrap().set_sensor(true);
@@ -986,6 +1118,10 @@ mod tests {
             colliders: &pw.colliders,
             np: &pw.narrow_phase,
         };
-        assert_eq!(neighbour_test(&b, &w, sa), ASLEEP_OUT, "sensor overlap must not block sleep");
+        assert_eq!(
+            neighbour_test(&b, &w, sa),
+            ASLEEP_OUT,
+            "sensor overlap must not block sleep"
+        );
     }
 }

@@ -65,7 +65,11 @@ fn status_color(s: Status) -> Color32 {
 }
 
 fn plural(n: usize) -> &'static str {
-    if n == 1 { "" } else { "s" }
+    if n == 1 {
+        ""
+    } else {
+        "s"
+    }
 }
 
 fn letter(kind: &str) -> (&'static str, Color32) {
@@ -100,7 +104,11 @@ fn open_in_file_manager(dir: &std::path::Path) {
 
 fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     let dark = theme::is_dark();
-    let fill = if dark { theme::panel_dark() } else { theme::faint_bg() };
+    let fill = if dark {
+        theme::panel_dark()
+    } else {
+        theme::faint_bg()
+    };
     let border = theme::divider().gamma_multiply(if dark { 0.85 } else { 0.95 });
     egui::Frame::new()
         .fill(fill)
@@ -117,7 +125,10 @@ fn tinted_card(ui: &mut egui::Ui, tint: Color32, body: impl FnOnce(&mut egui::Ui
     let dark = theme::is_dark();
     egui::Frame::new()
         .fill(tint.gamma_multiply(if dark { 0.13 } else { 0.08 }))
-        .stroke(Stroke::new(1.0, tint.gamma_multiply(if dark { 0.42 } else { 0.35 })))
+        .stroke(Stroke::new(
+            1.0,
+            tint.gamma_multiply(if dark { 0.42 } else { 0.35 }),
+        ))
         .corner_radius(CornerRadius::same(8))
         .inner_margin(Margin::symmetric(11, 9))
         .show(ui, |ui| {
@@ -130,7 +141,10 @@ fn status_pill(ui: &mut egui::Ui, text: &str, col: Color32) {
     let dark = theme::is_dark();
     egui::Frame::new()
         .fill(col.gamma_multiply(if dark { 0.16 } else { 0.12 }))
-        .stroke(Stroke::new(1.0, col.gamma_multiply(if dark { 0.35 } else { 0.30 })))
+        .stroke(Stroke::new(
+            1.0,
+            col.gamma_multiply(if dark { 0.35 } else { 0.30 }),
+        ))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(Margin::symmetric(7, 2))
         .show(ui, |ui| {
@@ -171,7 +185,11 @@ fn pill_toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     let r = rect.height() * 0.5;
     let accent = theme::accent();
     let mut bg = if *on {
-        if resp.hovered() && enabled { accent.gamma_multiply(1.1) } else { accent }
+        if resp.hovered() && enabled {
+            accent.gamma_multiply(1.1)
+        } else {
+            accent
+        }
     } else if resp.hovered() && enabled {
         theme::hover_bg().gamma_multiply(1.3)
     } else {
@@ -199,7 +217,11 @@ fn setting_split_row(
     let total_w = ui.available_width();
     let gap = 12.0;
     let text_w = (total_w - ctrl_w - gap).max(60.0);
-    let title_col = if enabled { theme::text() } else { theme::text_dim() };
+    let title_col = if enabled {
+        theme::text()
+    } else {
+        theme::text_dim()
+    };
     let sub_col = theme::text_dim().gamma_multiply(if enabled { 1.0 } else { 0.65 });
 
     ui.horizontal(|ui| {
@@ -213,7 +235,9 @@ fn setting_split_row(
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.add(egui::Label::new(RichText::new(title).size(12.5).color(title_col)).wrap());
                 if !subtitle.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(subtitle).size(11.0).color(sub_col)).wrap());
+                    ui.add(
+                        egui::Label::new(RichText::new(subtitle).size(11.0).color(sub_col)).wrap(),
+                    );
                 }
             },
         );
@@ -223,12 +247,7 @@ fn setting_split_row(
     });
 }
 
-fn toggle_setting(
-    ui: &mut egui::Ui,
-    title: &str,
-    subtitle: &str,
-    value: &mut bool,
-) -> bool {
+fn toggle_setting(ui: &mut egui::Ui, title: &str, subtitle: &str, value: &mut bool) -> bool {
     let mut changed = false;
     setting_split_row(ui, 36.0, title, subtitle, |ui| {
         changed = pill_toggle(ui, value).changed();
@@ -253,7 +272,10 @@ fn combo_setting<T: Copy + PartialEq>(
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.add(egui::Label::new(RichText::new(title).size(12.5).color(theme::text())).wrap());
         if !subtitle.is_empty() {
-            ui.add(egui::Label::new(RichText::new(subtitle).size(11.0).color(theme::text_dim())).wrap());
+            ui.add(
+                egui::Label::new(RichText::new(subtitle).size(11.0).color(theme::text_dim()))
+                    .wrap(),
+            );
         }
         ui.add_space(3.0);
         egui::ComboBox::from_id_salt(id)
@@ -289,7 +311,11 @@ fn number_setting(
     let ctrl_w = if suffix.is_empty() { 64.0 } else { 112.0 };
     if ui.available_width() < 260.0 {
         let enabled = ui.is_enabled();
-        let title_col = if enabled { theme::text() } else { theme::text_dim() };
+        let title_col = if enabled {
+            theme::text()
+        } else {
+            theme::text_dim()
+        };
         let sub_col = theme::text_dim().gamma_multiply(if enabled { 1.0 } else { 0.65 });
         ui.add(egui::Label::new(RichText::new(title).size(12.5).color(title_col)).wrap());
         if !subtitle.is_empty() {
@@ -315,9 +341,16 @@ fn number_setting(
 fn icon_btn(ui: &mut egui::Ui, icon: &str, tip: &str, tint: Option<Color32>) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(r, CornerRadius::same(5), theme::hover_bg());
+        ui.painter()
+            .rect_filled(r, CornerRadius::same(5), theme::hover_bg());
     }
-    let col = tint.unwrap_or_else(|| if resp.hovered() { theme::text() } else { theme::text_dim() });
+    let col = tint.unwrap_or_else(|| {
+        if resp.hovered() {
+            theme::text()
+        } else {
+            theme::text_dim()
+        }
+    });
     ti::paint(ui.painter(), r.shrink(4.5), icon, col);
     resp.on_hover_text(tip)
 }
@@ -343,7 +376,11 @@ fn secondary_btn(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let dark = theme::is_dark();
     ui.add(
         egui::Button::new(RichText::new(label).size(12.0).color(theme::text()))
-            .fill(if dark { theme::panel_alt() } else { theme::panel() })
+            .fill(if dark {
+                theme::panel_alt()
+            } else {
+                theme::panel()
+            })
             .stroke(Stroke::new(1.0, theme::divider()))
             .corner_radius(CornerRadius::same(6))
             .min_size(Vec2::new(0.0, 26.0)),
@@ -352,11 +389,9 @@ fn secondary_btn(ui: &mut egui::Ui, label: &str) -> egui::Response {
 
 fn icon_chip_btn(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response {
     let dark = theme::is_dark();
-    let galley = ui.painter().layout_no_wrap(
-        label.to_string(),
-        FontId::proportional(12.0),
-        theme::text(),
-    );
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_string(), FontId::proportional(12.0), theme::text());
     let w = galley.size().x + 30.0;
     let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
     let bg = if resp.hovered() {
@@ -397,7 +432,11 @@ fn segmented_choice<T: Copy + PartialEq>(
     ui.painter().rect_filled(
         track,
         CornerRadius::same(6),
-        if dark { theme::bg() } else { theme::panel_alt() },
+        if dark {
+            theme::bg()
+        } else {
+            theme::panel_alt()
+        },
     );
     ui.painter().rect_stroke(
         track,
@@ -418,7 +457,11 @@ fn segmented_choice<T: Copy + PartialEq>(
             ui.painter().rect_filled(
                 seg,
                 CornerRadius::same(4),
-                if dark { theme::panel_alt() } else { theme::panel() },
+                if dark {
+                    theme::panel_alt()
+                } else {
+                    theme::panel()
+                },
             );
             ui.painter().rect_stroke(
                 seg,
@@ -427,8 +470,11 @@ fn segmented_choice<T: Copy + PartialEq>(
                 StrokeKind::Inside,
             );
         } else if resp.hovered() {
-            ui.painter()
-                .rect_filled(seg, CornerRadius::same(4), theme::hover_bg().gamma_multiply(0.6));
+            ui.painter().rect_filled(
+                seg,
+                CornerRadius::same(4),
+                theme::hover_bg().gamma_multiply(0.6),
+            );
         }
         let col = if active || resp.hovered() {
             theme::text()
@@ -455,7 +501,12 @@ fn section_title(ui: &mut egui::Ui, icon: &str, title: &str) {
         ui.spacing_mut().item_spacing.x = 6.0;
         let (ir, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
         ti::paint(ui.painter(), ir, icon, theme::text_dim());
-        ui.label(RichText::new(title).size(12.5).strong().color(theme::text()));
+        ui.label(
+            RichText::new(title)
+                .size(12.5)
+                .strong()
+                .color(theme::text()),
+        );
     });
 }
 
@@ -492,7 +543,10 @@ impl Editor {
         if let (None, Some(p)) = (&fs.att, &self.project) {
             return (
                 col,
-                format!("{} · opened as a project folder: its files sync with the place", p.name),
+                format!(
+                    "{} · opened as a project folder: its files sync with the place",
+                    p.name
+                ),
             );
         }
         let Some(a) = &fs.att else {
@@ -533,7 +587,11 @@ impl Editor {
             return "Project Folder".into();
         }
         let Some(a) = &fs.att else {
-            return if fs.error.is_some() { "Error".into() } else { "Off".into() };
+            return if fs.error.is_some() {
+                "Error".into()
+            } else {
+                "Off".into()
+            };
         };
         let conflicts = fs.commits.iter().filter(|c| c.conflict).count();
         if conflicts > 0 {
@@ -638,7 +696,12 @@ impl Editor {
 
     /// Measured width of [`Self::file_sync_top_button`].
     pub fn file_sync_top_button_width(&self, ui: &egui::Ui, compact: bool) -> f32 {
-        let waiting = self.file_sync.pending.as_ref().map(|p| p.lines.len()).unwrap_or(0);
+        let waiting = self
+            .file_sync
+            .pending
+            .as_ref()
+            .map(|p| p.lines.len())
+            .unwrap_or(0);
         if compact {
             if waiting > 0 {
                 let g = ui.painter().layout_no_wrap(
@@ -672,7 +735,12 @@ impl Editor {
                 .saturating_sub(self.file_sync.last_panel_frame)
                 <= 1;
         let (col, text) = self.file_sync_status_text();
-        let waiting = self.file_sync.pending.as_ref().map(|p| p.lines.len()).unwrap_or(0);
+        let waiting = self
+            .file_sync
+            .pending
+            .as_ref()
+            .map(|p| p.lines.len())
+            .unwrap_or(0);
 
         if compact {
             let count_galley = (waiting > 0).then(|| {
@@ -682,7 +750,9 @@ impl Editor {
                     theme::text(),
                 )
             });
-            let w = count_galley.as_ref().map_or(24.0, |g| 26.0 + g.size().x + 4.0);
+            let w = count_galley
+                .as_ref()
+                .map_or(24.0, |g| 26.0 + g.size().x + 4.0);
             let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 24.0), Sense::click());
             let bg = if open {
                 theme::active_tab()
@@ -692,8 +762,12 @@ impl Editor {
                 Color32::TRANSPARENT
             };
             ui.painter().rect_filled(r, 4.0, bg);
-            ui.painter()
-                .rect_stroke(r, 4.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                r,
+                4.0,
+                Stroke::new(1.0, theme::divider()),
+                StrokeKind::Inside,
+            );
             let icon_cx = if count_galley.is_some() {
                 r.min.x + 12.0
             } else {
@@ -738,8 +812,12 @@ impl Editor {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(r, 4.0, bg);
-        ui.painter()
-            .rect_stroke(r, 4.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            r,
+            4.0,
+            Stroke::new(1.0, theme::divider()),
+            StrokeKind::Inside,
+        );
         ui.painter()
             .circle_filled(Pos2::new(r.min.x + 10.0, r.center().y), 4.0, col);
         ui.painter().galley(
@@ -1108,7 +1186,12 @@ impl Editor {
 
     fn file_sync_tab_bar(&mut self, ui: &mut egui::Ui) {
         let dark = theme::is_dark();
-        let pending_n = self.file_sync.pending.as_ref().map(|p| p.lines.len()).unwrap_or(0);
+        let pending_n = self
+            .file_sync
+            .pending
+            .as_ref()
+            .map(|p| p.lines.len())
+            .unwrap_or(0);
         let conflict_n = self.file_sync.commits.iter().filter(|c| c.conflict).count();
         let sync_badge = pending_n + conflict_n;
         let map_count = self
@@ -1133,7 +1216,11 @@ impl Editor {
 
         let mut active_tab = self.file_sync.tab;
         egui::Frame::NONE
-            .fill(if dark { theme::panel_dark() } else { theme::faint_bg() })
+            .fill(if dark {
+                theme::panel_dark()
+            } else {
+                theme::faint_bg()
+            })
             .inner_margin(Margin::symmetric(8, 6))
             .show(ui, |ui| {
                 let total_w = ui.available_width();
@@ -1143,7 +1230,11 @@ impl Editor {
                 ui.painter().rect_filled(
                     track,
                     CornerRadius::same(7),
-                    if dark { theme::bg() } else { theme::panel_alt() },
+                    if dark {
+                        theme::bg()
+                    } else {
+                        theme::panel_alt()
+                    },
                 );
                 ui.painter().rect_stroke(
                     track,
@@ -1161,13 +1252,18 @@ impl Editor {
                         Pos2::new(inner.min.x + seg_w * idx as f32, inner.min.y),
                         Vec2::new(seg_w, inner.height()),
                     );
-                    let resp = ui.interact(seg, egui::Id::new(("fs_nav_tab", t as u8)), Sense::click());
+                    let resp =
+                        ui.interact(seg, egui::Id::new(("fs_nav_tab", t as u8)), Sense::click());
                     let on = active_tab == t;
                     if on {
                         ui.painter().rect_filled(
                             seg,
                             CornerRadius::same(5),
-                            if dark { theme::panel_alt() } else { theme::panel() },
+                            if dark {
+                                theme::panel_alt()
+                            } else {
+                                theme::panel()
+                            },
                         );
                         ui.painter().rect_stroke(
                             seg,
@@ -1191,7 +1287,11 @@ impl Editor {
                     let badge_text = match t {
                         Tab::Sync if sync_badge > 0 => Some((
                             sync_badge.to_string(),
-                            if conflict_n > 0 { theme::error() } else { theme::warn() },
+                            if conflict_n > 0 {
+                                theme::error()
+                            } else {
+                                theme::warn()
+                            },
                         )),
                         Tab::Mapping if map_count > 0 && total_w >= 330.0 => {
                             Some((map_count.to_string(), theme::text_dim()))
@@ -1207,16 +1307,17 @@ impl Editor {
                     let icon_w = if show_icons { 16.0 } else { 0.0 };
                     let badge_g = badge_text.as_ref().map(|(s, c)| {
                         (
-                            ui.painter().layout_no_wrap(
-                                s.clone(),
-                                FontId::proportional(10.0),
-                                *c,
-                            ),
+                            ui.painter()
+                                .layout_no_wrap(s.clone(), FontId::proportional(10.0), *c),
                             *c,
                         )
                     });
                     let badge_w = badge_g.as_ref().map_or(0.0, |(g, _)| g.size().x + 12.0);
-                    let dot_w = if t == Tab::Log && has_log_err { 9.0 } else { 0.0 };
+                    let dot_w = if t == Tab::Log && has_log_err {
+                        9.0
+                    } else {
+                        0.0
+                    };
                     let content_w = icon_w + label_g.size().x + badge_w + dot_w;
                     let mut cx = (seg.center().x - content_w * 0.5).max(seg.min.x + 4.0);
                     let p = ui.painter_at(seg);
@@ -1226,12 +1327,7 @@ impl Editor {
                             Pos2::new(cx + 6.0, seg.center().y),
                             Vec2::splat(13.0),
                         );
-                        ti::paint(
-                            &p,
-                            ir,
-                            icon,
-                            if on { theme::accent() } else { col },
-                        );
+                        ti::paint(&p, ir, icon, if on { theme::accent() } else { col });
                         cx += icon_w;
                     }
                     p.galley(
@@ -1301,15 +1397,17 @@ impl Editor {
     }
 
     fn file_sync_project_folder_overview(&mut self, ui: &mut egui::Ui) {
-        let Some((name, root, synced_count, sourcemap_on, mapped_count)) = self.project.as_ref().map(|p| {
-            (
-                p.name.clone(),
-                p.root.clone(),
-                p.map.len(),
-                p.config.sourcemap,
-                p.mapped.len(),
-            )
-        }) else {
+        let Some((name, root, synced_count, sourcemap_on, mapped_count)) =
+            self.project.as_ref().map(|p| {
+                (
+                    p.name.clone(),
+                    p.root.clone(),
+                    p.map.len(),
+                    p.config.sourcemap,
+                    p.mapped.len(),
+                )
+            })
+        else {
             return;
         };
 
@@ -1345,17 +1443,22 @@ impl Editor {
             section_title(ui, "folder-symlink", &name);
             ui.add_space(6.0);
             ui.columns(2, |cols| {
-                stat_tile(&mut cols[0], "Synced Instances", &synced_count.to_string(), None);
-                stat_tile(&mut cols[1], "Mapped Paths", &mapped_count.to_string(), None);
+                stat_tile(
+                    &mut cols[0],
+                    "Synced Instances",
+                    &synced_count.to_string(),
+                    None,
+                );
+                stat_tile(
+                    &mut cols[1],
+                    "Mapped Paths",
+                    &mapped_count.to_string(),
+                    None,
+                );
             });
             ui.add_space(6.0);
             ui.columns(2, |cols| {
-                stat_tile(
-                    &mut cols[0],
-                    "Sync Mode",
-                    "Two-Way (Direct)",
-                    Some(GREEN),
-                );
+                stat_tile(&mut cols[0], "Sync Mode", "Two-Way (Direct)", Some(GREEN));
                 stat_tile(
                     &mut cols[1],
                     "Sourcemap",
@@ -1397,11 +1500,18 @@ impl Editor {
                 a.mappings.iter().filter(|m| m.has).count(),
                 a.mappings.len(),
                 a.st.map.len(),
-                a.last_sync.as_ref().map(|(at, what)| (ago(*at), what.clone())),
+                a.last_sync
+                    .as_ref()
+                    .map(|(at, what)| (ago(*at), what.clone())),
                 a.deferred.is_some(),
-                self.file_sync.commits.iter().filter(|c| !c.conflict).count(),
+                self.file_sync
+                    .commits
+                    .iter()
+                    .filter(|c| !c.conflict)
+                    .count(),
             )
-        }) else {
+        })
+        else {
             return;
         };
 
@@ -1412,7 +1522,10 @@ impl Editor {
             (
                 theme::warn(),
                 "cloud",
-                format!("Committing {commits_in_flight} script{}…", plural(commits_in_flight)),
+                format!(
+                    "Committing {commits_in_flight} script{}…",
+                    plural(commits_in_flight)
+                ),
                 "Waiting for the Team Create server to confirm draft commits.".to_string(),
             )
         } else if deferred {
@@ -1437,7 +1550,12 @@ impl Editor {
                 ti::paint(ui.painter(), ir, hero_icon, hero_col);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(RichText::new(hero_title).size(13.0).strong().color(theme::text()));
+                    ui.label(
+                        RichText::new(hero_title)
+                            .size(13.0)
+                            .strong()
+                            .color(theme::text()),
+                    );
                     ui.add(
                         egui::Label::new(
                             RichText::new(hero_sub).size(11.5).color(theme::text_dim()),
@@ -1462,22 +1580,41 @@ impl Editor {
                     &format!("{present} / {total_map} in place"),
                     None,
                 );
-                stat_tile(&mut cols[1], "Tracked Instances", &tracked.to_string(), None);
+                stat_tile(
+                    &mut cols[1],
+                    "Tracked Instances",
+                    &tracked.to_string(),
+                    None,
+                );
             });
             ui.add_space(6.0);
             ui.columns(2, |cols| {
                 stat_tile(
                     &mut cols[0],
                     "Direction",
-                    if two_way { "Two-Way" } else { "Files → Place" },
-                    Some(if two_way { theme::accent() } else { theme::text() }),
+                    if two_way {
+                        "Two-Way"
+                    } else {
+                        "Files → Place"
+                    },
+                    Some(if two_way {
+                        theme::accent()
+                    } else {
+                        theme::text()
+                    }),
                 );
                 stat_tile(
                     &mut cols[1],
                     if live { "Target (Live)" } else { "Last Sync" },
                     &match &last_sync {
                         Some((when, _)) => when.clone(),
-                        None => if live { "Team Create".into() } else { "At attach".into() },
+                        None => {
+                            if live {
+                                "Team Create".into()
+                            } else {
+                                "At attach".into()
+                            }
+                        }
                     },
                     if live { Some(LIVE) } else { None },
                 );
@@ -1507,7 +1644,15 @@ impl Editor {
             .rev()
             .filter(|e| e.level <= self.file_sync.settings.log_level)
             .take(5)
-            .map(|e| (e.at.clone(), e.text.clone(), e.status.clone(), e.level, e.ok))
+            .map(|e| {
+                (
+                    e.at.clone(),
+                    e.text.clone(),
+                    e.status.clone(),
+                    e.level,
+                    e.ok,
+                )
+            })
             .collect();
 
         if !recent_logs.is_empty() {
@@ -1555,15 +1700,13 @@ impl Editor {
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if let Some(st) = status {
-                                ui.label(
-                                    RichText::new(st)
-                                        .size(10.5)
-                                        .color(if *ok == Some(false) {
-                                            theme::error()
-                                        } else {
-                                            theme::text_dim()
-                                        }),
-                                );
+                                ui.label(RichText::new(st).size(10.5).color(
+                                    if *ok == Some(false) {
+                                        theme::error()
+                                    } else {
+                                        theme::text_dim()
+                                    },
+                                ));
                             }
                             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                                 ui.add(
@@ -1672,7 +1815,8 @@ impl Editor {
                 })
                 .collect();
             (
-                p.reason.text(p.lines.len(), self.file_sync.settings.threshold),
+                p.reason
+                    .text(p.lines.len(), self.file_sync.settings.threshold),
                 p.counts,
                 lines,
             )
@@ -1788,7 +1932,8 @@ impl Editor {
             ui.spacing_mut().item_spacing.y = 2.0;
             for l in &lines {
                 let script = l.prop.as_deref() == Some("Source");
-                let open = script && (self.file_sync.unfolded.contains(&l.path) || lines.len() == 1);
+                let open =
+                    script && (self.file_sync.unfolded.contains(&l.path) || lines.len() == 1);
                 let (rect, resp) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::click());
                 let painter = ui.painter_at(rect);
@@ -1805,7 +1950,11 @@ impl Editor {
                     ti::paint(
                         &painter,
                         tri,
-                        if open { "chevron-down" } else { "chevron-right" },
+                        if open {
+                            "chevron-down"
+                        } else {
+                            "chevron-right"
+                        },
                         theme::text_dim(),
                     );
                 }
@@ -2084,7 +2233,11 @@ impl Editor {
                 if ui
                     .add(
                         egui::Button::new(RichText::new("Browse…").size(12.0).color(theme::text()))
-                            .fill(if dark { theme::panel_alt() } else { theme::panel() })
+                            .fill(if dark {
+                                theme::panel_alt()
+                            } else {
+                                theme::panel()
+                            })
                             .stroke(Stroke::new(1.0, theme::divider()))
                             .corner_radius(CornerRadius::same(5))
                             .min_size(Vec2::new(browse_w, 24.0)),
@@ -2104,7 +2257,12 @@ impl Editor {
             }
 
             // On Attach segmented control
-            ui.label(RichText::new("On Attach").size(11.5).strong().color(theme::text_dim()));
+            ui.label(
+                RichText::new("On Attach")
+                    .size(11.5)
+                    .strong()
+                    .color(theme::text_dim()),
+            );
             let mut initial = self.file_sync.settings.initial;
             if segmented_choice(
                 ui,
@@ -2171,7 +2329,11 @@ impl Editor {
                     let path_str = p.display().to_string();
                     let (r, resp) = ui.allocate_exact_size(
                         Vec2::new(ui.available_width(), 34.0),
-                        if blocked.is_none() { Sense::click() } else { Sense::hover() },
+                        if blocked.is_none() {
+                            Sense::click()
+                        } else {
+                            Sense::hover()
+                        },
                     );
                     let painter = ui.painter_at(r);
                     if resp.hovered() && blocked.is_none() {
@@ -2214,9 +2376,7 @@ impl Editor {
                             theme::text_dim()
                         },
                     );
-                    if resp
-                        .on_hover_text(format!("Attach {path_str}"))
-                        .clicked()
+                    if resp.on_hover_text(format!("Attach {path_str}")).clicked()
                         && blocked.is_none()
                     {
                         do_attach = Some(p.clone());
@@ -2268,7 +2428,8 @@ impl Editor {
             {
                 d = d.set_directory(dir);
             }
-            self.dialogs.start(Purpose::FileSyncProject, d, Kind::PickFile);
+            self.dialogs
+                .start(Purpose::FileSyncProject, d, Kind::PickFile);
         }
     }
 
@@ -2348,7 +2509,8 @@ impl Editor {
         ui.horizontal(|ui| {
             let has_q = !self.file_sync.mapping_filter.is_empty();
             let clear_w = if has_q { 24.0 } else { 0.0 };
-            let field_w = (ui.available_width() - clear_w - if has_q { 4.0 } else { 0.0 }).max(80.0);
+            let field_w =
+                (ui.available_width() - clear_w - if has_q { 4.0 } else { 0.0 }).max(80.0);
             ui.add(
                 egui::TextEdit::singleline(&mut self.file_sync.mapping_filter)
                     .hint_text("Filter mapped paths or files…")
@@ -2360,7 +2522,9 @@ impl Editor {
         });
 
         let needle = self.file_sync.mapping_filter.trim().to_lowercase();
-        let Some(a) = self.file_sync.att.as_ref() else { return };
+        let Some(a) = self.file_sync.att.as_ref() else {
+            return;
+        };
         let total_paths = a.mappings.len();
         let in_place = a.mappings.iter().filter(|m| m.has).count();
         let missing = total_paths.saturating_sub(in_place);
@@ -2373,7 +2537,11 @@ impl Editor {
             if missing > 0 {
                 stat_pill(ui, &format!("{missing} missing"), theme::warn());
             }
-            stat_pill(ui, &format!("{total_files} file{}", plural(total_files)), theme::accent());
+            stat_pill(
+                ui,
+                &format!("{total_files} file{}", plural(total_files)),
+                theme::accent(),
+            );
         });
 
         // Group mappings by top-level service
@@ -2423,13 +2591,23 @@ impl Editor {
                 }
                 ti::paint(
                     &hp,
-                    Rect::from_center_size(Pos2::new(hr.min.x + 8.0, hr.center().y), Vec2::splat(13.0)),
-                    if folded { "chevron-right" } else { "chevron-down" },
+                    Rect::from_center_size(
+                        Pos2::new(hr.min.x + 8.0, hr.center().y),
+                        Vec2::splat(13.0),
+                    ),
+                    if folded {
+                        "chevron-right"
+                    } else {
+                        "chevron-down"
+                    },
                     theme::text_dim(),
                 );
                 crate::icons::paint_class_icon(
                     &hp,
-                    Rect::from_center_size(Pos2::new(hr.min.x + 25.0, hr.center().y), Vec2::splat(16.0)),
+                    Rect::from_center_size(
+                        Pos2::new(hr.min.x + 25.0, hr.center().y),
+                        Vec2::splat(16.0),
+                    ),
                     &service,
                 );
                 hp.text(
@@ -2461,7 +2639,11 @@ impl Editor {
                         let depth = rest.matches('.').count();
                         let (rect, resp) = ui.allocate_exact_size(
                             Vec2::new(ui.available_width(), 25.0),
-                            if m.has { Sense::click() } else { Sense::hover() },
+                            if m.has {
+                                Sense::click()
+                            } else {
+                                Sense::hover()
+                            },
                         );
                         let painter = ui.painter_at(rect);
                         if resp.hovered() {
@@ -2480,9 +2662,17 @@ impl Editor {
                             .text(
                                 Pos2::new(x0 + 22.0, rect.center().y),
                                 egui::Align2::LEFT_CENTER,
-                                if rest.is_empty() { &service } else { leaf(rest) },
+                                if rest.is_empty() {
+                                    &service
+                                } else {
+                                    leaf(rest)
+                                },
                                 FontId::proportional(12.0),
-                                if m.has { theme::text() } else { theme::text_dim() },
+                                if m.has {
+                                    theme::text()
+                                } else {
+                                    theme::text_dim()
+                                },
                             )
                             .max
                             .x;
@@ -2632,7 +2822,12 @@ impl Editor {
             let on = s.two_way;
             ui.add_enabled_ui(on, |ui| {
                 egui::Frame::NONE
-                    .inner_margin(Margin { left: 10, right: 0, top: 0, bottom: 0 })
+                    .inner_margin(Margin {
+                        left: 10,
+                        right: 0,
+                        top: 0,
+                        bottom: 0,
+                    })
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.spacing_mut().item_spacing.y = 8.0;
@@ -2709,7 +2904,11 @@ impl Editor {
                 10..=100_000,
                 "lines",
             );
-            ui.label(RichText::new("Log Verbosity").size(12.5).color(theme::text()));
+            ui.label(
+                RichText::new("Log Verbosity")
+                    .size(12.5)
+                    .color(theme::text()),
+            );
             segmented_choice(
                 ui,
                 "fs_set_log_level",
@@ -2965,7 +3164,10 @@ mod tests {
         ed.open_export_dialog();
         assert_eq!(ed.file_sync.tab, Tab::Sync);
         assert!(ed.project_export.is_some());
-        assert_eq!(ed.ui.panel_requests.last(), Some(&(DockTab::FileSync, Some(true))));
+        assert_eq!(
+            ed.ui.panel_requests.last(),
+            Some(&(DockTab::FileSync, Some(true)))
+        );
         render_panel(&ctx, ed, 320.0);
         ed.project_export = None;
 
@@ -3005,7 +3207,10 @@ mod tests {
         assert_eq!(ed.file_sync.tab, Tab::Settings);
         assert_eq!(ed.file_sync.settings_subtab, SettingsSubtab::Project);
         assert!(ed.project_settings.is_some());
-        assert_eq!(ed.ui.panel_requests.last(), Some(&(DockTab::FileSync, Some(true))));
+        assert_eq!(
+            ed.ui.panel_requests.last(),
+            Some(&(DockTab::FileSync, Some(true)))
+        );
         render_panel(&ctx, ed, 360.0);
 
         ed.file_sync.tab = Tab::Log;

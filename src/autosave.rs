@@ -348,7 +348,8 @@ impl AutoSaveState {
             self.active_entry = Some(meta);
         }
 
-        self.pending_recoveries.retain(|e| e.data_path != entry.data_path);
+        self.pending_recoveries
+            .retain(|e| e.data_path != entry.data_path);
         if self.pending_recoveries.is_empty() {
             self.recovery_prompt_open = false;
         }
@@ -394,7 +395,9 @@ pub fn autosave_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("RUSTUDIO_AUTOSAVE_DIR").filter(|v| !v.is_empty()) {
         return PathBuf::from(dir);
     }
-    rustudio_core::paths::state().join("rustudio").join("AutoSaves")
+    rustudio_core::paths::state()
+        .join("rustudio")
+        .join("AutoSaves")
 }
 
 /// Effective autosave interval from Studio Settings (or `RUSTUDIO_AUTOSAVE_INTERVAL_SECS` override).
@@ -636,7 +639,8 @@ impl Editor {
         let Some((snapshot, meta, data_path, m_path)) = self.prepare_autosave_snapshot() else {
             return;
         };
-        if let Ok(updated_meta) = write_autosave_save_snapshot(snapshot, meta, &data_path, &m_path) {
+        if let Ok(updated_meta) = write_autosave_save_snapshot(snapshot, meta, &data_path, &m_path)
+        {
             self.autosave.tracked_doc_id = Some(doc_id);
             self.autosave.last_autosaved_rev = Some(doc_rev);
             self.autosave.last_autosave_at = Some(Instant::now());
@@ -649,7 +653,12 @@ impl Editor {
     #[cfg(not(target_arch = "wasm32"))]
     fn prepare_autosave_snapshot(
         &mut self,
-    ) -> Option<(rustudio_core::doc::SaveSnapshot, RecoveryMeta, PathBuf, PathBuf)> {
+    ) -> Option<(
+        rustudio_core::doc::SaveSnapshot,
+        RecoveryMeta,
+        PathBuf,
+        PathBuf,
+    )> {
         self.game.sync_camera_to_doc();
         let snapshot = self.with_restored_anim_pose(|ed| ed.game.doc.save_snapshot_async());
         let doc = &self.game.doc;
@@ -716,7 +725,8 @@ impl Editor {
         let spawned = std::thread::Builder::new()
             .name("rustudio-autosave".into())
             .spawn(move || {
-                let res = write_autosave_save_snapshot(snapshot, meta.clone(), &dp_clone, &mp_clone);
+                let res =
+                    write_autosave_save_snapshot(snapshot, meta.clone(), &dp_clone, &mp_clone);
                 let outcome = match res {
                     Ok(updated_meta) => JobOutcome {
                         doc_id,
@@ -1378,7 +1388,9 @@ impl Editor {
             self.autosave.browser_open = false;
         }
         if open_settings_clicked {
-            self.ui.studio_settings.open_at("Studio?Auto-Recovery", false);
+            self.ui
+                .studio_settings
+                .open_at("Studio?Auto-Recovery", false);
         }
         if open_dir_clicked {
             if let Err(err) = open_folder(&self.autosave.root) {
@@ -1577,9 +1589,7 @@ fn paint_recovery_card(
                             let src = entry.source_summary();
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(&src)
-                                        .size(11.5)
-                                        .color(theme::text_dim()),
+                                    RichText::new(&src).size(11.5).color(theme::text_dim()),
                                 )
                                 .truncate(),
                             )
@@ -1596,9 +1606,7 @@ fn paint_recovery_card(
                             }
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(meta_line)
-                                        .size(11.0)
-                                        .color(theme::text_dim()),
+                                    RichText::new(meta_line).size(11.0).color(theme::text_dim()),
                                 )
                                 .truncate(),
                             );
@@ -1734,7 +1742,10 @@ pub fn write_autosave_snapshot(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn encode_recovery(dom: &rbx_dom_weak::WeakDom, roots: &[rbx_dom_weak::types::Ref]) -> Result<Vec<u8>, String> {
+fn encode_recovery(
+    dom: &rbx_dom_weak::WeakDom,
+    roots: &[rbx_dom_weak::types::Ref],
+) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     rustudio_core::doc::local_to_writer(dom, roots, false, &mut bytes)
         .map_err(|e| format!("encode error: {e}"))?;
@@ -1754,8 +1765,8 @@ fn write_autosave_bytes(
     // Commit the data file FIRST, then the metadata sidecar, so a power failure
     // never leaves metadata referencing a missing/unwritten recovery file.
     atomic_write_file(data_path, bytes)?;
-    let meta_bytes = serde_json::to_vec_pretty(&meta)
-        .map_err(|e| format!("serialize metadata: {e}"))?;
+    let meta_bytes =
+        serde_json::to_vec_pretty(&meta).map_err(|e| format!("serialize metadata: {e}"))?;
     atomic_write_file(m_path, &meta_bytes)?;
     Ok(meta)
 }
@@ -1767,8 +1778,7 @@ pub(crate) fn atomic_write_file(path: &Path, bytes: &[u8]) -> Result<(), String>
     let parent = path
         .parent()
         .ok_or_else(|| format!("invalid path: {}", path.display()))?;
-    std::fs::create_dir_all(parent)
-        .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+    std::fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
 
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
@@ -1870,7 +1880,9 @@ fn clean_stale_temps(dir: &Path) {
             .split('-')
             .next()
             .and_then(|p| p.parse::<u32>().ok())
-            .is_some_and(|pid| pid != std::process::id() && !rustudio_core::platform::process_alive(pid));
+            .is_some_and(|pid| {
+                pid != std::process::id() && !rustudio_core::platform::process_alive(pid)
+            });
         let old = entry
             .metadata()
             .and_then(|m| m.modified())
@@ -1902,7 +1914,9 @@ pub fn scan_and_clean_dir(root: &Path, current_active_id: Option<&str>) -> Vec<R
             if mp.extension().and_then(|e| e.to_str()) != Some("json") {
                 continue;
             }
-            let Ok(raw) = std::fs::read(&mp) else { continue };
+            let Ok(raw) = std::fs::read(&mp) else {
+                continue;
+            };
             let Ok(meta) = serde_json::from_slice::<RecoveryMeta>(&raw) else {
                 // Corrupt metadata file: leave data files alone, drop broken json.
                 let _ = std::fs::remove_file(&mp);
@@ -1927,7 +1941,8 @@ pub fn scan_and_clean_dir(root: &Path, current_active_id: Option<&str>) -> Vec<R
                 continue;
             }
             let is_current_session = current_active_id == Some(meta.id.as_str());
-            let owner_alive = is_current_session || rustudio_core::platform::process_alive(meta.pid);
+            let owner_alive =
+                is_current_session || rustudio_core::platform::process_alive(meta.pid);
 
             // Prune expired dismissed entries whose owner is dead.
             if meta.dismissed
@@ -2145,7 +2160,8 @@ mod tests {
         };
         let dp = dir.join(&meta.file_name);
         let mp = meta_path(&dir, &meta.id);
-        let written = write_autosave_snapshot(&dom, &roots, meta, &dp, &mp).expect("write snapshot");
+        let written =
+            write_autosave_snapshot(&dom, &roots, meta, &dp, &mp).expect("write snapshot");
         assert!(written.byte_size > 0);
         assert!(dp.is_file());
         assert!(mp.is_file());
@@ -2317,8 +2333,7 @@ mod tests {
         assert!(mp.exists());
 
         // Adopted metadata now belongs to the current PID.
-        let reread: RecoveryMeta =
-            serde_json::from_slice(&std::fs::read(&mp).unwrap()).unwrap();
+        let reread: RecoveryMeta = serde_json::from_slice(&std::fs::read(&mp).unwrap()).unwrap();
         assert_eq!(reread.pid, std::process::id());
 
         // Manual save cleans up the recovery files.

@@ -23,8 +23,8 @@ use mlua::{Lua, MultiValue, Value};
 use rbx_dom_weak::types::{Ref, Variant};
 use rbx_dom_weak::ustr;
 
-use rustudio_core::log::Level;
 use crate::runtime::*;
+use rustudio_core::log::Level;
 
 use std::sync::Arc;
 
@@ -140,11 +140,17 @@ fn set_bool(lua: &Lua, r: Ref, k: &str, v: bool) -> mlua::Result<()> {
     store_prop(lua, r, k, Variant::Bool(v))
 }
 
-pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    class: &str,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let none = || Ok(MultiValue::new());
     let r = match (class, name) {
         ("Sound", "play" | "stop" | "pause" | "resume") => {
-            use crate::runtime::ext::{SoundCmd, sound};
+            use crate::runtime::ext::{sound, SoundCmd};
             let command = match name {
                 "play" => SoundCmd::Play,
                 "stop" => SoundCmd::Stop,
@@ -155,23 +161,36 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
         }
         // ------------------------------------------------ text to speech
         ("AudioTextToSpeech", "LoadAsync") => (|| {
-            world(lua)?.output.push((Level::Error, "Failed to load text to speech".into()));
+            world(lua)?
+                .output
+                .push((Level::Error, "Failed to load text to speech".into()));
             Ok(one(enum_item(lua, "AssetFetchStatus", "Failure")?))
         })(),
-        ("AudioTextToSpeech", "Play") => set_bool(lua, this, "IsPlaying", true).and_then(|_| none()),
-        ("AudioTextToSpeech", "Pause") => set_bool(lua, this, "IsPlaying", false).and_then(|_| none()),
+        ("AudioTextToSpeech", "Play") => {
+            set_bool(lua, this, "IsPlaying", true).and_then(|_| none())
+        }
+        ("AudioTextToSpeech", "Pause") => {
+            set_bool(lua, this, "IsPlaying", false).and_then(|_| none())
+        }
         ("AudioTextToSpeech", "Unload") => none(),
-        ("AudioTextToSpeech", "GetWaveformAsync") => lua.create_table().map(|t| one(Value::Table(t))),
+        ("AudioTextToSpeech", "GetWaveformAsync") => {
+            lua.create_table().map(|t| one(Value::Table(t)))
+        }
         // ------------------------------------------------------ recorder
         ("AudioRecorder", "Clear" | "Stop") => none(),
-        ("AudioRecorder", "GetTemporaryContent") => {
-            variant_to_lua(lua, &Variant::Content(rbx_dom_weak::types::Content::none()), None).map(one)
-        }
+        ("AudioRecorder", "GetTemporaryContent") => variant_to_lua(
+            lua,
+            &Variant::Content(rbx_dom_weak::types::Content::none()),
+            None,
+        )
+        .map(one),
         ("AudioRecorder", "CanRecordAsync" | "GetUnrecordableInstancesAsync" | "RecordAsync") => {
             Err(rt_err("AudioRecorder is not enabled yet"))
         }
         // --------------------------------------------------------- video
-        ("VideoPlayer" | "VideoFrame", "LoadAsync" | "Play" | "Pause" | "Unload") => video_call(lua, this, class, name),
+        ("VideoPlayer" | "VideoFrame", "LoadAsync" | "Play" | "Pause" | "Unload") => {
+            video_call(lua, this, class, name)
+        }
         ("VideoService", "CreateVideoSamplerAsync") => (|| {
             let client = world(lua)?.side == Side::Client;
             if !client {
@@ -186,7 +205,8 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
                     })
                     .unwrap_or_default(),
             };
-            let (info, track) = load_video(lua, &id).map_err(|e| rt_err(format!("Unable to create VideoSampler: {e}")))?;
+            let (info, track) = load_video(lua, &id)
+                .map_err(|e| rt_err(format!("Unable to create VideoSampler: {e}")))?;
             let _ = info;
             // Options.Size (Enum.VideoSampleSize): the sample's larger side.
             // Studio's exact sizes aren't documented (sampling crashes Studio
@@ -194,31 +214,54 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
             let max = match arg(args, 2) {
                 Value::Table(t) => match t.get::<Value>("Size")? {
                     v @ Value::UserData(_) => match opt_ud::<crate::ltypes::LEnumItem>(&v) {
-                        Some(e) if e.enum_type == "VideoSampleSize" => [480, 960, 1440, 1920][(e.value as usize).min(3)],
-                        _ => return Err(rt_err("Unable to create VideoSampler: Size must be a VideoSampleSize")),
+                        Some(e) if e.enum_type == "VideoSampleSize" => {
+                            [480, 960, 1440, 1920][(e.value as usize).min(3)]
+                        }
+                        _ => {
+                            return Err(rt_err(
+                                "Unable to create VideoSampler: Size must be a VideoSampleSize",
+                            ))
+                        }
                     },
                     Value::Nil => 480,
-                    _ => return Err(rt_err("Unable to create VideoSampler: Size must be a VideoSampleSize")),
+                    _ => {
+                        return Err(rt_err(
+                            "Unable to create VideoSampler: Size must be a VideoSampleSize",
+                        ))
+                    }
                 },
                 _ => 480,
             };
             let r = crate::runtime::ext::create_any(lua, "VideoSampler")?;
-            misc(lua)?.misc.samplers.insert(r, Sampler { track, content: id, max, dec: None });
+            misc(lua)?.misc.samplers.insert(
+                r,
+                Sampler {
+                    track,
+                    content: id,
+                    max,
+                    dec: None,
+                },
+            );
             Ok(one(inst_value(lua, r)?))
         })(),
         ("VideoCaptureService", "ClearMockInput" | "SetMockInputAsync") => Err(rt_err(format!(
             "The current thread cannot call '{name}' (lacking capability InternalTest)"
         ))),
         // --------------------------------------------------------- voice
-        ("VoiceChatInternal", "GetAudioProcessingSettings" | "GetMicDevices" | "Leave" | "SetMicDevice") => none(),
-        ("VoiceChatInternal", "GetParticipants") => lua.create_table().map(|t| one(Value::Table(t))),
+        (
+            "VoiceChatInternal",
+            "GetAudioProcessingSettings" | "GetMicDevices" | "Leave" | "SetMicDevice",
+        ) => none(),
+        ("VoiceChatInternal", "GetParticipants") => {
+            lua.create_table().map(|t| one(Value::Table(t)))
+        }
         ("VoiceChatInternal", "GetVoiceChatApiVersion") => Ok(one(Value::Integer(0))),
         ("VoiceChatInternal", "GetVoiceChatAvailable") => Ok(one(Value::Integer(-1))),
         ("VoiceChatInternal", "JoinByGroupId") => Ok(one(Value::Boolean(true))),
         (
             "VoiceChatInternal",
-            "IsPublishPaused" | "IsSubscribePaused" | "JoinByGroupIdToken" | "PublishPause" | "SubscribePause"
-            | "SubscribePauseAll",
+            "IsPublishPaused" | "IsSubscribePaused" | "JoinByGroupIdToken" | "PublishPause"
+            | "SubscribePause" | "SubscribePauseAll",
         ) => Ok(one(Value::Boolean(false))),
         ("VoiceChatInternal" | "VoiceChatService", "IsVoiceEnabledForUserIdAsync") => (|| {
             let uid = crate::ltypes::num(&arg(args, 1)).unwrap_or(0.0) as i64;
@@ -258,17 +301,23 @@ pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) ->
                         "VoiceChatService:IsVoiceEnabledForUserIdAsync() the player must be connected to the current server",
                     ));
                 }
-                return voice_enabled(lua, uid).map(|b| one(Value::Boolean(b))).map_err(rt_err);
+                return voice_enabled(lua, uid)
+                    .map(|b| one(Value::Boolean(b)))
+                    .map_err(rt_err);
             }
             if me != Some(uid) {
                 return Err(rt_err(
                     "VoiceChatService:IsVoiceEnabledForUserIdAsync() cannot access eligibility info for other users",
                 ));
             }
-            voice_enabled(lua, uid).map(|b| one(Value::Boolean(b))).map_err(rt_err)
+            voice_enabled(lua, uid)
+                .map(|b| one(Value::Boolean(b)))
+                .map_err(rt_err)
         })(),
         ("VideoSampler", "GetSamplesAtTimesAsync") => samples(lua, this, args),
-        ("VoiceChatService", "GetChatGroupsAsync") => Err(rt_err("VoiceChatService:GetChatGroupsAsync is disabled.")),
+        ("VoiceChatService", "GetChatGroupsAsync") => {
+            Err(rt_err("VoiceChatService:GetChatGroupsAsync is disabled."))
+        }
         _ => return None,
     };
     Some(r)
@@ -291,25 +340,39 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
             Some(Value::Boolean(pb(world(lua)?.d(), r, "IsPlaying", false)))
         }
         ("AudioSpeechToText", "VoiceDetected") => Some(Value::Boolean(false)),
-        ("AudioRecorder", "TimeLength") | ("VideoCapture", "TimeLength") => Some(Value::Number(0.0)),
+        ("AudioRecorder", "TimeLength") | ("VideoCapture", "TimeLength") => {
+            Some(Value::Number(0.0))
+        }
         ("VideoDeviceInput", "IsReady") => Some(Value::Boolean(false)),
         ("VideoSampler", "TimeLength" | "VideoContent") => {
             let m = misc(lua)?;
             let s = m.misc.samplers.get(&r);
-            let (len, content) = (s.map_or(0.0, |s| s.track.len), s.map(|s| s.content.clone()).unwrap_or_default());
+            let (len, content) = (
+                s.map_or(0.0, |s| s.track.len),
+                s.map(|s| s.content.clone()).unwrap_or_default(),
+            );
             drop(m);
             Some(if key == "TimeLength" {
                 Value::Number(len)
             } else {
-                let c = if content.is_empty() { rbx_dom_weak::types::Content::none() } else { rbx_dom_weak::types::Content::from(content) };
+                let c = if content.is_empty() {
+                    rbx_dom_weak::types::Content::none()
+                } else {
+                    rbx_dom_weak::types::Content::from(content)
+                };
                 variant_to_lua(lua, &Variant::Content(c), None)?
             })
         }
         ("VoiceChatInternal", "VoiceChatState") => {
             return Err(rt_err("VoiceChatInternal API security check failed"))
         }
-        ("VideoPlayer" | "VideoFrame", "IsLoaded" | "IsPlaying" | "Playing" | "Resolution" | "TimeLength" | "TimePosition") => {
-            if (class, key) == ("VideoPlayer", "Playing") || (class, key) == ("VideoFrame", "IsPlaying") {
+        (
+            "VideoPlayer" | "VideoFrame",
+            "IsLoaded" | "IsPlaying" | "Playing" | "Resolution" | "TimeLength" | "TimePosition",
+        ) => {
+            if (class, key) == ("VideoPlayer", "Playing")
+                || (class, key) == ("VideoFrame", "IsPlaying")
+            {
                 return Ok(None);
             }
             let m = misc(lua)?;
@@ -327,7 +390,11 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
                 _ => {
                     let pos = v.map(|v| v.pos);
                     drop(m);
-                    Value::Number(pos.unwrap_or_else(|| world(lua).map(|w| pd(w.d(), r, "TimePosition", 0.0)).unwrap_or(0.0)))
+                    Value::Number(pos.unwrap_or_else(|| {
+                        world(lua)
+                            .map(|w| pd(w.d(), r, "TimePosition", 0.0))
+                            .unwrap_or(0.0)
+                    }))
                 }
             })
         }
@@ -336,7 +403,11 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
 }
 
 fn vec2(lua: &Lua, x: f32, y: f32) -> mlua::Result<Value> {
-    variant_to_lua(lua, &Variant::Vector2(rbx_dom_weak::types::Vector2::new(x, y)), None)
+    variant_to_lua(
+        lua,
+        &Variant::Vector2(rbx_dom_weak::types::Vector2::new(x, y)),
+        None,
+    )
 }
 
 pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlua::Result<bool> {
@@ -352,7 +423,10 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
                 let mut m = misc(lua)?;
                 let v = m.misc.videos.entry(r).or_default();
                 if v.content != id {
-                    *v = VideoState { content: id, ..Default::default() };
+                    *v = VideoState {
+                        content: id,
+                        ..Default::default()
+                    };
                 }
                 v.pos = n.max(0.0);
                 v.next_sample = None;
@@ -364,14 +438,21 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
 }
 
 pub fn write_acts(class: &str, key: &str) -> bool {
-    matches!((class, key), ("VideoFrame", "Playing") | ("VideoPlayer" | "VideoFrame", "TimePosition"))
+    matches!(
+        (class, key),
+        ("VideoFrame", "Playing") | ("VideoPlayer" | "VideoFrame", "TimePosition")
+    )
 }
 
 fn content_of(lua: &Lua, r: Ref, class: &str) -> mlua::Result<String> {
     let w = world(lua)?;
     let d = w.d();
     let c = pstr(d, r, "VideoContent");
-    Ok(if c.is_empty() && class == "VideoFrame" { pstr(d, r, "Video") } else { c })
+    Ok(if c.is_empty() && class == "VideoFrame" {
+        pstr(d, r, "Video")
+    } else {
+        c
+    })
 }
 
 /// The signed-in user's voice eligibility, as Studio asks for it: GET
@@ -386,42 +467,49 @@ fn voice_enabled(lua: &Lua, uid: i64) -> Result<bool, String> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    static CACHE: std::sync::Mutex<Option<HashMap<i64, bool>>> = std::sync::Mutex::new(None);
-    if let Some(v) = CACHE.lock().ok().and_then(|c| c.as_ref()?.get(&uid).copied()) {
-        return Ok(v);
-    }
-    let reply = outside_budget(lua, || -> Result<(u16, String), String> {
-        if !rustudio_core::assets::wait_for_session(std::time::Duration::from_secs(20)) {
-            return Err("HTTP 401 (Unauthorized)".into());
+        static CACHE: std::sync::Mutex<Option<HashMap<i64, bool>>> = std::sync::Mutex::new(None);
+        if let Some(v) = CACHE
+            .lock()
+            .ok()
+            .and_then(|c| c.as_ref()?.get(&uid).copied())
+        {
+            return Ok(v);
         }
-        let shared = rustudio_core::assets::session_client().ok_or("HTTP 401 (Unauthorized)")?;
-        let guard = shared.lock().map_err(|_| "account busy".to_string())?;
-        let c = guard.as_ref().ok_or("HTTP 401 (Unauthorized)")?;
-        c.session.get("https://voice.roblox.com/v1/settings").map_err(|e| e.to_string())
-    })?;
-    let (status, body) = reply;
-    if status != 200 {
-        let reason = match status {
-            400 => "Bad Request",
-            401 => "Unauthorized",
-            403 => "Forbidden",
-            404 => "Not Found",
-            429 => "Too Many Requests",
-            500 => "Internal Server Error",
-            503 => "Service Unavailable",
-            _ => "Error",
-        };
-        return Err(format!("HTTP {status} ({reason})"));
-    }
-    let v: serde_json::Value = serde_json::from_str(&body)
+        let reply = outside_budget(lua, || -> Result<(u16, String), String> {
+            if !rustudio_core::assets::wait_for_session(std::time::Duration::from_secs(20)) {
+                return Err("HTTP 401 (Unauthorized)".into());
+            }
+            let shared =
+                rustudio_core::assets::session_client().ok_or("HTTP 401 (Unauthorized)")?;
+            let guard = shared.lock().map_err(|_| "account busy".to_string())?;
+            let c = guard.as_ref().ok_or("HTTP 401 (Unauthorized)")?;
+            c.session
+                .get("https://voice.roblox.com/v1/settings")
+                .map_err(|e| e.to_string())
+        })?;
+        let (status, body) = reply;
+        if status != 200 {
+            let reason = match status {
+                400 => "Bad Request",
+                401 => "Unauthorized",
+                403 => "Forbidden",
+                404 => "Not Found",
+                429 => "Too Many Requests",
+                500 => "Internal Server Error",
+                503 => "Service Unavailable",
+                _ => "Error",
+            };
+            return Err(format!("HTTP {status} ({reason})"));
+        }
+        let v: serde_json::Value = serde_json::from_str(&body)
         .map_err(|_| "VoiceChatExtension:IsVoiceEnabledForUserIdAsync() voice settings returned invalid response.".to_string())?;
-    let on = v["isVoiceEnabled"]
+        let on = v["isVoiceEnabled"]
         .as_bool()
         .ok_or("VoiceChatExtension:IsVoiceEnabledForUserIdAsync() voice settings returned invalid response.")?;
-    if let Ok(mut c) = CACHE.lock() {
-        c.get_or_insert_with(HashMap::new).insert(uid, on);
-    }
-    Ok(on)
+        if let Ok(mut c) = CACHE.lock() {
+            c.get_or_insert_with(HashMap::new).insert(uid, on);
+        }
+        Ok(on)
     }
 }
 
@@ -432,7 +520,14 @@ fn load_video(lua: &Lua, id: &str) -> Result<(VideoInfo, Arc<Track>), String> {
     }
     let bytes = outside_budget(lua, || rustudio_core::assets::script_content_blocking(id))?;
     let t = vid::demux(bytes).ok_or_else(|| "not a WebM video".to_string())?;
-    Ok((VideoInfo { len: t.len, w: t.w as f32, h: t.h as f32 }, Arc::new(t)))
+    Ok((
+        VideoInfo {
+            len: t.len,
+            w: t.w as f32,
+            h: t.h as f32,
+        },
+        Arc::new(t),
+    ))
 }
 
 /// VideoSampler:GetSamplesAtTimesAsync: per time, {Time, Image} (an
@@ -441,7 +536,9 @@ fn samples(lua: &Lua, r: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
     let Value::Table(times) = arg(args, 1) else {
         return Err(rt_err("Unable to cast value to Array"));
     };
-    let ts: Vec<Value> = times.sequence_values::<Value>().collect::<mlua::Result<_>>()?;
+    let ts: Vec<Value> = times
+        .sequence_values::<Value>()
+        .collect::<mlua::Result<_>>()?;
     let out = lua.create_table()?;
     for (i, v) in ts.into_iter().enumerate() {
         let Some(t) = (match v {
@@ -453,7 +550,9 @@ fn samples(lua: &Lua, r: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
         };
         let frame = {
             let mut m = misc(lua)?;
-            let Some(s) = m.misc.samplers.get_mut(&r) else { continue };
+            let Some(s) = m.misc.samplers.get_mut(&r) else {
+                continue;
+            };
             if !(0.0..=s.track.len).contains(&t) {
                 continue;
             }
@@ -461,21 +560,39 @@ fn samples(lua: &Lua, r: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
                 s.dec = Decoder::new(s.track.clone());
             }
             let max = s.max;
-            let f = s.dec.as_mut().and_then(|d| d.frame_at(t)).map(|f| (f.t, vid::fit(f, max)));
+            let f = s
+                .dec
+                .as_mut()
+                .and_then(|d| d.frame_at(t))
+                .map(|f| (f.t, vid::fit(f, max)));
             m.misc.sample_seq += 1;
             f.map(|f| (f, m.misc.sample_seq))
         };
-        let Some(((ft, (w, h, px)), n)) = frame else { continue };
-        let Some(img) = image::RgbaImage::from_raw(w, h, px) else { continue };
+        let Some(((ft, (w, h, px)), n)) = frame else {
+            continue;
+        };
+        let Some(img) = image::RgbaImage::from_raw(w, h, px) else {
+            continue;
+        };
         let mut png = Vec::new();
-        if img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).is_err() {
+        if img
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .is_err()
+        {
             continue;
         }
         let id = format!("{}video/{n}.png", crate::runtime::editable::OPAQUE_PREFIX);
         rustudio_core::assets::register_generated(&id, png);
         let e = lua.create_table()?;
         e.set("Time", ft)?;
-        e.set("Image", variant_to_lua(lua, &Variant::Content(rbx_dom_weak::types::Content::from(id)), None)?)?;
+        e.set(
+            "Image",
+            variant_to_lua(
+                lua,
+                &Variant::Content(rbx_dom_weak::types::Content::from(id)),
+                None,
+            )?,
+        )?;
         out.raw_set(i + 1, e)?;
     }
     Ok(one(Value::Table(out)))
@@ -487,7 +604,10 @@ fn video_call(lua: &Lua, r: Ref, class: &str, name: &str) -> mlua::Result<MultiV
         let mut m = misc(lua)?;
         let v = m.misc.videos.entry(r).or_default();
         if v.content != id {
-            *v = VideoState { content: id.clone(), ..Default::default() };
+            *v = VideoState {
+                content: id.clone(),
+                ..Default::default()
+            };
         }
     }
     let frame = class == "VideoFrame";
@@ -528,7 +648,11 @@ fn video_call(lua: &Lua, r: Ref, class: &str, name: &str) -> mlua::Result<MultiV
         "Play" | "Pause" => {
             let on = name == "Play";
             if !frame && on {
-                let needs = misc(lua)?.misc.videos.get(&r).is_some_and(|v| v.info.is_none() && !v.tried);
+                let needs = misc(lua)?
+                    .misc
+                    .videos
+                    .get(&r)
+                    .is_some_and(|v| v.info.is_none() && !v.tried);
                 if needs && !id.trim().is_empty() {
                     if let Ok((info, track)) = load_video(lua, &id) {
                         let mut m = misc(lua)?;
@@ -542,7 +666,11 @@ fn video_call(lua: &Lua, r: Ref, class: &str, name: &str) -> mlua::Result<MultiV
             if frame && on {
                 // VideoFrame loads its video on Play; no video: nothing happens
                 // (Studio fires no Played and Playing stays false).
-                let needs = misc(lua)?.misc.videos.get(&r).is_some_and(|v| v.info.is_none());
+                let needs = misc(lua)?
+                    .misc
+                    .videos
+                    .get(&r)
+                    .is_some_and(|v| v.info.is_none());
                 if needs {
                     if id.trim().is_empty() {
                         return Ok(MultiValue::new());
@@ -560,8 +688,12 @@ fn video_call(lua: &Lua, r: Ref, class: &str, name: &str) -> mlua::Result<MultiV
                         }
                         Err(e) => {
                             let mut w = world(lua)?;
-                            w.output.push((Level::Warn, format!("ContentId: {id} failed due to: {e}")));
-                            w.output.push((Level::Error, format!("Failed to load video {id}: Request failed")));
+                            w.output
+                                .push((Level::Warn, format!("ContentId: {id} failed due to: {e}")));
+                            w.output.push((
+                                Level::Error,
+                                format!("Failed to load video {id}: Request failed"),
+                            ));
                             return Ok(MultiValue::new());
                         }
                     }
@@ -599,7 +731,9 @@ pub fn prepare_videos(lua: &Lua) -> mlua::Result<bool> {
         let (want, have, failed) = {
             let w = world(lua)?;
             let d = w.d();
-            let Some(i) = d.dom.get_by_ref(*r) else { continue };
+            let Some(i) = d.dom.get_by_ref(*r) else {
+                continue;
+            };
             let mut m = misc(lua)?;
             // Compare the borrowed URI so an unchanged frame never allocates
             // content strings on the mixer path.
@@ -618,7 +752,11 @@ pub fn prepare_videos(lua: &Lua) -> mlua::Result<bool> {
                 vid::set_surface(*r, None);
             }
             let v = m.misc.videos.get(r);
-            (pb(d, *r, "Playing", false), v.is_some_and(|v| v.playing), v.is_some_and(|v| v.info.is_none() && v.tried))
+            (
+                pb(d, *r, "Playing", false),
+                v.is_some_and(|v| v.playing),
+                v.is_some_and(|v| v.info.is_none() && v.tried),
+            )
         };
         if want != have && !(want && failed) {
             video_call(lua, *r, "VideoFrame", if want { "Play" } else { "Pause" })?;
@@ -632,17 +770,20 @@ pub fn prepare_videos(lua: &Lua) -> mlua::Result<bool> {
         return Ok(false);
     }
     let w = world(lua)?;
-    Ok((w.side == Side::Client || !w.has_peer) && m.misc.videos.iter().any(|(&r, v)| {
-        v.playing && v.track.as_ref().is_some_and(|t| t.audio.is_some())
-            && w.d().class_of(r).as_deref() == Some("VideoFrame") && super::in_dm(w.d(), r)
-    }))
+    Ok((w.side == Side::Client || !w.has_peer)
+        && m.misc.videos.iter().any(|(&r, v)| {
+            v.playing
+                && v.track.as_ref().is_some_and(|t| t.audio.is_some())
+                && w.d().class_of(r).as_deref() == Some("VideoFrame")
+                && super::in_dm(w.d(), r)
+        }))
 }
 
 /// Studio only spatializes a SurfaceGuiBase whose direct parent is a part
 ///. A ScreenGui or a SurfaceGui using only Adornee stays stereo.
 fn frame_gains(w: &World, r: Ref) -> (f32, f32) {
-    use rustudio_core::doc::{is_a, xform_of};
     use super::{pe, pf, pref};
+    use rustudio_core::doc::{is_a, xform_of};
     let d = w.d();
     let vol = pf(d, r, "Volume", 1.0).clamp(0.0, 10.0);
     if !vol.is_finite() || vol == 0.0 {
@@ -658,9 +799,12 @@ fn frame_gains(w: &World, r: Ref) -> (f32, f32) {
             break;
         }
         let Some(part) = xform_of(d, cur) else { break };
-        let camera = d.workspace().and_then(|ws| pref(d, ws, "CurrentCamera").or_else(|| d.find_child(ws, "Camera")))
+        let camera = d
+            .workspace()
+            .and_then(|ws| pref(d, ws, "CurrentCamera").or_else(|| d.find_child(ws, "Camera")))
             .and_then(|camera| xform_of(d, camera));
-        let (mut pos, mut right) = camera.map_or((glam::Vec3::ZERO, glam::Vec3::X), |c| (c.pos, c.rot.x_axis));
+        let (mut pos, mut right) =
+            camera.map_or((glam::Vec3::ZERO, glam::Vec3::X), |c| (c.pos, c.rot.x_axis));
         if let Some((mode, cf, target)) = w.input.sound_listener {
             if let Some(listener) = cf.or_else(|| target.and_then(|t| xform_of(d, t))) {
                 pos = listener.pos;
@@ -671,11 +815,17 @@ fn frame_gains(w: &World, r: Ref) -> (f32, f32) {
         }
         let delta = part.pos - pos;
         let distance = delta.length();
-        let scale = d.find_child(d.dom.root_ref(), "SoundService").map_or(1.0, |s| pf(d, s, "RolloffScale", 1.0));
-        let gain = vol * crate::audio_dsp::rolloff(
-            pe(d, r, "RollOffMode", 0), distance, pf(d, r, "RollOffMinDistance", 1.0),
-            pf(d, r, "RollOffMaxDistance", 10000.0), scale,
-        );
+        let scale = d
+            .find_child(d.dom.root_ref(), "SoundService")
+            .map_or(1.0, |s| pf(d, s, "RolloffScale", 1.0));
+        let gain = vol
+            * crate::audio_dsp::rolloff(
+                pe(d, r, "RollOffMode", 0),
+                distance,
+                pf(d, r, "RollOffMinDistance", 1.0),
+                pf(d, r, "RollOffMaxDistance", 10000.0),
+                scale,
+            );
         let (left, right) = super::dsp::pan(delta.dot(right), distance);
         return (gain * left, gain * right);
     }
@@ -696,9 +846,13 @@ pub fn mix_video_frames(lua: &Lua, drop: usize, stereo: &mut [f32]) -> mlua::Res
         if !v.playing || d.class_of(r).as_deref() != Some("VideoFrame") || !super::in_dm(d, r) {
             continue;
         }
-        let Some(track) = v.track.as_ref() else { continue };
+        let Some(track) = v.track.as_ref() else {
+            continue;
+        };
         let Some(pcm) = &track.audio else { continue };
-        let Some(left) = pcm.chans.first() else { continue };
+        let Some(left) = pcm.chans.first() else {
+            continue;
+        };
         let right = pcm.chans.get(1).unwrap_or(left);
         let period = (track.len * pcm.rate as f64).round() as usize;
         if period == 0 {
@@ -754,13 +908,28 @@ pub fn advance_videos(lua: &Lua, dt: f64) -> mlua::Result<()> {
                 continue;
             }
             let class = super::class_of(d, r);
-            let looped = pb(d, r, if class == "VideoFrame" { "Looped" } else { "Looping" }, false);
-            let speed = if class == "VideoPlayer" { pd(d, r, "PlaybackSpeed", 1.0) } else { 1.0 };
+            let looped = pb(
+                d,
+                r,
+                if class == "VideoFrame" {
+                    "Looped"
+                } else {
+                    "Looping"
+                },
+                false,
+            );
+            let speed = if class == "VideoPlayer" {
+                pd(d, r, "PlaybackSpeed", 1.0)
+            } else {
+                1.0
+            };
             (class, looped, speed)
         };
         let ev = {
             let mut m = misc(lua)?;
-            let Some(v) = m.misc.videos.get_mut(&r) else { continue };
+            let Some(v) = m.misc.videos.get_mut(&r) else {
+                continue;
+            };
             let Some(info) = v.info else { continue };
             if !v.playing || info.len <= 0.0 {
                 continue;
@@ -788,7 +957,11 @@ pub fn advance_videos(lua: &Lua, dt: f64) -> mlua::Result<()> {
             Some(false) => {
                 set_bool(lua, r, if frame { "Playing" } else { "IsPlaying" }, false)?;
                 let id = Value::String(lua.create_string(content_of(lua, r, &class)?)?);
-                world(lua)?.fire(r, if frame { "Ended" } else { "DidEnd" }, if frame { vec![id] } else { vec![] });
+                world(lua)?.fire(
+                    r,
+                    if frame { "Ended" } else { "DidEnd" },
+                    if frame { vec![id] } else { vec![] },
+                );
             }
             None => {}
         }
@@ -826,7 +999,12 @@ fn show_frames(lua: &Lua) -> mlua::Result<()> {
         }
     }
     // VideoDisplay: the VideoPlayer wired into its Input.
-    let displays: Vec<Ref> = misc(lua)?.nodes.iter().filter(|(_, c)| c == "VideoDisplay").map(|(r, _)| *r).collect();
+    let displays: Vec<Ref> = misc(lua)?
+        .nodes
+        .iter()
+        .filter(|(_, c)| c == "VideoDisplay")
+        .map(|(r, _)| *r)
+        .collect();
     for d in displays {
         let src = super::wired_source(lua, d, "Input")?;
         vid::set_surface(d, src.and_then(|s| keys.get(&s).copied()));
@@ -853,16 +1031,35 @@ mod tests {
     // A four-sample clip with known channel values, independent of libopus,
     // audio hardware or the wall clock. Exercise the public playback methods.
     fn frame(lua: &Lua, name: &str, chans: Vec<Vec<f32>>) {
-        let v: Value = lua.load(format!("{name} = Instance.new('VideoFrame', workspace) return {name}")).eval().unwrap();
+        let v: Value = lua
+            .load(format!(
+                "{name} = Instance.new('VideoFrame', workspace) return {name}"
+            ))
+            .eval()
+            .unwrap();
         let r = opt_inst(&v).unwrap();
         let len = 4.0 / 48000.0;
         let track = Track {
             audio: Some(Arc::new(Pcm { rate: 48000, chans })),
-            bytes: Arc::new(Vec::new()), codec: vid::Codec::Other, w: 1, h: 1, len, packets: Vec::new(),
+            bytes: Arc::new(Vec::new()),
+            codec: vid::Codec::Other,
+            w: 1,
+            h: 1,
+            len,
+            packets: Vec::new(),
         };
-        misc(lua).unwrap().misc.videos.insert(r, VideoState {
-            info: Some(VideoInfo { len, w: 1.0, h: 1.0 }), track: Some(Arc::new(track)), ..Default::default()
-        });
+        misc(lua).unwrap().misc.videos.insert(
+            r,
+            VideoState {
+                info: Some(VideoInfo {
+                    len,
+                    w: 1.0,
+                    h: 1.0,
+                }),
+                track: Some(Arc::new(track)),
+                ..Default::default()
+            },
+        );
         lua.load(format!("{name}:Play()")).exec().unwrap();
     }
 
@@ -877,7 +1074,11 @@ mod tests {
         let rt = client();
         let lua = &rt.lua;
         let run = |s: &str| lua.load(s).exec().unwrap();
-        frame(lua, "v", vec![vec![1.0, 2.0, 3.0, 4.0], vec![-1.0, -2.0, -3.0, -4.0]]);
+        frame(
+            lua,
+            "v",
+            vec![vec![1.0, 2.0, 3.0, 4.0], vec![-1.0, -2.0, -3.0, -4.0]],
+        );
         assert!(prepare_videos(lua).unwrap());
         run(r#"
             assert(v.Volume == 1, v.Volume)
@@ -899,7 +1100,10 @@ mod tests {
         run("v.Playing = true v.Volume = 1");
         assert_eq!(block(lua, 1), [3.0, -3.0]);
         run("v.TimePosition = 1/48000 v.Looped = true");
-        assert_eq!(block(lua, 5), [2.0,-2.0,3.0,-3.0,4.0,-4.0,1.0,-1.0,2.0,-2.0]);
+        assert_eq!(
+            block(lua, 5),
+            [2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 1.0, -1.0, 2.0, -2.0]
+        );
         advance_videos(lua, 5.0 / 48000.0).unwrap();
         rt.dispatch();
         run("assert(loops == 1 and v.Playing) v.Looped = false");
@@ -919,7 +1123,8 @@ mod tests {
         let mut mixed = [0.125; 2];
         mix_video_frames(lua, 0, &mut mixed).unwrap();
         assert_eq!(mixed, [0.875; 2]);
-        lua.load(r#"
+        lua.load(
+            r#"
             other.Parent = nil
             part = Instance.new("Part", workspace)
             part.Position = Vector3.new(20, 0, 0)
@@ -927,12 +1132,22 @@ mod tests {
             v.Parent = Instance.new("Frame", gui)
             v.RollOffMaxDistance = 10
             game:GetService("SoundService"):SetListener(Enum.ListenerType.CFrame, CFrame.identity)
-        "#).exec().unwrap();
+        "#,
+        )
+        .exec()
+        .unwrap();
         assert_eq!(block(lua, 1), [0.0; 2]);
-        lua.load("part.Position = Vector3.new(8, 0, 0) v.RollOffMinDistance = 8").exec().unwrap();
+        lua.load("part.Position = Vector3.new(8, 0, 0) v.RollOffMinDistance = 8")
+            .exec()
+            .unwrap();
         let pan = block(lua, 1);
-        assert!(pan[0].abs() < 1e-6 && (pan[1] - 0.25).abs() < 1e-6, "{pan:?}");
-        lua.load("gui.Parent = workspace gui.Adornee = part").exec().unwrap();
+        assert!(
+            pan[0].abs() < 1e-6 && (pan[1] - 0.25).abs() < 1e-6,
+            "{pan:?}"
+        );
+        lua.load("gui.Parent = workspace gui.Adornee = part")
+            .exec()
+            .unwrap();
         assert_eq!(block(lua, 1), [0.25; 2]);
         world(lua).unwrap().side = Side::Server;
         lua.load("v.TimePosition = 0").exec().unwrap();
@@ -944,20 +1159,27 @@ mod tests {
     fn video_frame_opus_fixture_without_wires() {
         // Same optional local VP9/Opus test clip as media_video.rs.
         let path = rustudio_core::paths::data().join("rustudio/assets/8000000000099010.webm");
-        let Ok(bytes) = std::fs::read(path) else { return };
+        let Ok(bytes) = std::fs::read(path) else {
+            return;
+        };
         if vid::demux(Arc::new(bytes.clone())).is_none_or(|t| t.audio.is_none()) {
             return;
         }
         let rt = client();
         let id = "rbxtemp://rustudio/video-frame-opus-fixture";
         rustudio_core::assets::register_generated(id, bytes);
-        let result = rt.lua.load(format!(r#"
+        let result = rt
+            .lua
+            .load(format!(
+                r#"
             v = Instance.new("VideoFrame", workspace)
             v.Video = "{id}"
             v.TimePosition = 1
             v:Play()
             assert(v.IsLoaded and v.Playing and v.TimePosition == 1)
-        "#)).exec();
+        "#
+            ))
+            .exec();
         rustudio_core::assets::unregister_generated(id);
         result.unwrap();
         assert!(prepare_videos(&rt.lua).unwrap());
@@ -966,4 +1188,3 @@ mod tests {
         assert!((0.08..0.10).contains(&rms), "{rms}");
     }
 }
-

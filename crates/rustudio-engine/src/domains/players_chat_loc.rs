@@ -25,7 +25,13 @@ type Bytes = Vec<u8>;
 /// A locale id as Roblox keeps it: ASCII letters lower-cased and `_` made `-`.
 pub fn normalize_locale(text: &[u8]) -> Bytes {
     text.iter()
-        .map(|&b| if b == b'_' { b'-' } else { b.to_ascii_lowercase() })
+        .map(|&b| {
+            if b == b'_' {
+                b'-'
+            } else {
+                b.to_ascii_lowercase()
+            }
+        })
         .collect()
 }
 
@@ -61,14 +67,20 @@ impl Entry {
     }
 
     fn set_value(&mut self, locale: Bytes, text: Bytes) {
-        match self.values.binary_search_by(|(held, _)| held.as_slice().cmp(&locale)) {
+        match self
+            .values
+            .binary_search_by(|(held, _)| held.as_slice().cmp(&locale))
+        {
             Ok(at) => self.values[at].1 = text,
             Err(at) => self.values.insert(at, (locale, text)),
         }
     }
 
     fn remove_value(&mut self, locale: &[u8]) {
-        if let Ok(at) = self.values.binary_search_by(|(held, _)| held.as_slice().cmp(locale)) {
+        if let Ok(at) = self
+            .values
+            .binary_search_by(|(held, _)| held.as_slice().cmp(locale))
+        {
             self.values.remove(at);
         }
     }
@@ -124,7 +136,10 @@ impl Entries {
         if !key.is_empty() {
             return self.find_key(key);
         }
-        let g = self.groups.iter().position(|group| group.source == source)?;
+        let g = self
+            .groups
+            .iter()
+            .position(|group| group.source == source)?;
         let p = self.groups[g]
             .entries
             .iter()
@@ -133,7 +148,11 @@ impl Entries {
     }
 
     fn insert(&mut self, entry: Entry) -> At {
-        let g = match self.groups.iter().position(|group| group.source == entry.source) {
+        let g = match self
+            .groups
+            .iter()
+            .position(|group| group.source == entry.source)
+        {
             Some(g) => g,
             None => {
                 self.groups.push(Group {
@@ -182,7 +201,10 @@ struct Builder {
 impl Builder {
     fn add(&mut self, entry: Entry, index: usize) -> Result<(), String> {
         if entry.key.is_empty() {
-            if !self.free.insert((entry.source.clone(), entry.context.clone())) {
+            if !self
+                .free
+                .insert((entry.source.clone(), entry.context.clone()))
+            {
                 return Ok(());
             }
         } else if !self.keys.insert(entry.key.clone()) {
@@ -193,13 +215,16 @@ impl Builder {
                 lossy(&entry.context)
             ));
         }
-        let group = *self.by_source.entry(entry.source.clone()).or_insert_with(|| {
-            self.groups.push(Group {
-                source: entry.source.clone(),
-                entries: Vec::new(),
+        let group = *self
+            .by_source
+            .entry(entry.source.clone())
+            .or_insert_with(|| {
+                self.groups.push(Group {
+                    source: entry.source.clone(),
+                    entries: Vec::new(),
+                });
+                self.groups.len() - 1
             });
-            self.groups.len() - 1
-        });
         self.groups[group].entries.push(entry);
         Ok(())
     }
@@ -208,7 +233,9 @@ impl Builder {
         for group in &mut self.groups {
             group.entries.sort_by(|a, b| a.order().cmp(&b.order()));
         }
-        Entries { groups: self.groups }
+        Entries {
+            groups: self.groups,
+        }
     }
 }
 
@@ -261,17 +288,26 @@ fn state(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, LocState>> {
     if lua.app_data_ref::<LocState>().is_none() {
         lua.set_app_data(LocState::default());
     }
-    lua.app_data_mut::<LocState>().ok_or_else(|| rt_err("localization state"))
+    lua.app_data_mut::<LocState>()
+        .ok_or_else(|| rt_err("localization state"))
 }
 
 // --------------------------------------------------------- JSON contents
 
 fn source_text(text: &[u8]) -> &[u8] {
-    if text == b"{}" { b"" } else { text }
+    if text == b"{}" {
+        b""
+    } else {
+        text
+    }
 }
 
 fn shown(text: &[u8]) -> &[u8] {
-    if text == b"{}" { b"" } else { text }
+    if text == b"{}" {
+        b""
+    } else {
+        text
+    }
 }
 
 fn json_string(out: &mut Bytes, text: &[u8]) {
@@ -333,7 +369,13 @@ fn parse_json(text: &[u8]) -> Result<serde_json::Value, &'static str> {
     }
     let mut stream = serde_json::Deserializer::from_slice(text).into_iter::<serde_json::Value>();
     match stream.next() {
-        Some(Ok(value)) if text[stream.byte_offset()..].iter().all(u8::is_ascii_whitespace) => Ok(value),
+        Some(Ok(value))
+            if text[stream.byte_offset()..]
+                .iter()
+                .all(u8::is_ascii_whitespace) =>
+        {
+            Ok(value)
+        }
         Some(Ok(_)) => Err("The document root must not be followed by other values."),
         _ => Err("Unspecific syntax error."),
     }
@@ -476,10 +518,14 @@ fn parse_template(text: &[u8]) -> Result<Vec<Piece>, TemplateError> {
             }
             b'{' => {
                 if at + 1 == text.len() {
-                    return Err(Plain("Incomplete parameter or unescaped '{' at end of string."));
+                    return Err(Plain(
+                        "Incomplete parameter or unescaped '{' at end of string.",
+                    ));
                 }
                 let Some(length) = text[at + 1..].iter().position(|&b| b == b'}') else {
-                    return Err(Quoted("Incomplete parameter token at end of string.".into()));
+                    return Err(Quoted(
+                        "Incomplete parameter token at end of string.".into(),
+                    ));
                 };
                 let close = at + 1 + length;
                 let token = &text[at + 1..close];
@@ -490,10 +536,15 @@ fn parse_template(text: &[u8]) -> Result<Vec<Piece>, TemplateError> {
                     Some(colon) => {
                         let (name, format) = (&token[..colon], &token[colon + 1..]);
                         if name.is_empty() {
-                            return Err(Quoted(format!("Empty parameter name at [{}]", at + 1 + colon)));
+                            return Err(Quoted(format!(
+                                "Empty parameter name at [{}]",
+                                at + 1 + colon
+                            )));
                         }
                         if format.is_empty() {
-                            return Err(Quoted(format!("Empty parameter format specifier at [{close}]")));
+                            return Err(Quoted(format!(
+                                "Empty parameter format specifier at [{close}]"
+                            )));
                         }
                         (name, Some(format))
                     }
@@ -502,11 +553,14 @@ fn parse_template(text: &[u8]) -> Result<Vec<Piece>, TemplateError> {
                 let shown_name = || lossy(name).into_owned();
                 let param = if name[0].is_ascii_digit() {
                     if !name.iter().all(u8::is_ascii_digit) {
-                        return Err(Quoted(format!("Invalid parameter index \"{}\".", shown_name())));
+                        return Err(Quoted(format!(
+                            "Invalid parameter index \"{}\".",
+                            shown_name()
+                        )));
                     }
-                    let index = name
-                        .iter()
-                        .fold(0usize, |sum, &d| sum.saturating_mul(10).saturating_add((d - b'0') as usize));
+                    let index = name.iter().fold(0usize, |sum, &d| {
+                        sum.saturating_mul(10).saturating_add((d - b'0') as usize)
+                    });
                     if index == 0 {
                         return Err(Quoted(format!(
                             "Parameter index \"{}\" out of range. Parameter indexes must be > 0.",
@@ -524,8 +578,9 @@ fn parse_template(text: &[u8]) -> Result<Vec<Piece>, TemplateError> {
                     Param::Name(name.to_vec())
                 };
                 let format = match format {
-                    Some(fmt) => Format::named(fmt)
-                        .ok_or_else(|| Quoted(format!("Unknown format specifier \"{}\"", lossy(fmt))))?,
+                    Some(fmt) => Format::named(fmt).ok_or_else(|| {
+                        Quoted(format!("Unknown format specifier \"{}\"", lossy(fmt)))
+                    })?,
                     None => Format::Default,
                 };
                 let is_numbered = matches!(param, Param::Index(_));
@@ -554,7 +609,11 @@ fn parse_template(text: &[u8]) -> Result<Vec<Piece>, TemplateError> {
                 literal.push(b'}');
                 at += 2;
             }
-            b'}' => return Err(Plain("Unescaped '}' at end of string, not part of a parameter token.")),
+            b'}' => {
+                return Err(Plain(
+                    "Unescaped '}' at end of string, not part of a parameter token.",
+                ))
+            }
             byte => {
                 literal.push(byte);
                 at += 1;
@@ -620,26 +679,178 @@ mod formats {
     };
 
     const LOCALES: &[(&str, Pattern)] = &[
-        ("en-us", Pattern { group: ",", decimal: ".", date: "M/d/yyyy", time: "h:mm tt" }),
-        ("en-gb", Pattern { group: ",", decimal: ".", date: "dd/MM/yyyy", time: "HH:mm" }),
-        ("en-au", Pattern { group: ",", decimal: ".", date: "dd/MM/yyyy", time: "h:mm tt" }),
-        ("en-ca", Pattern { group: ",", decimal: ".", date: "yyyy-MM-dd", time: "h:mm tt" }),
-        ("es-es", Pattern { group: ".", decimal: ",", date: "dd/MM/yyyy", time: "HH:mm" }),
-        ("es-mx", Pattern { group: ",", decimal: ".", date: "dd/MM/yyyy", time: "h:mm tt" }),
-        ("pt-br", Pattern { group: ".", decimal: ",", date: "dd/MM/yyyy", time: "HH:mm" }),
-        ("pt-pt", Pattern { group: NBSP, decimal: ",", date: "dd/MM/yyyy", time: "HH:mm" }),
-        ("it-it", Pattern { group: ".", decimal: ",", date: "dd/MM/yyyy", time: "HH:mm" }),
-        ("fr-fr", Pattern { group: NBSP, decimal: ",", date: "dd/MM/yyyy", time: "HH:mm" }),
-        ("fr-ca", Pattern { group: NBSP, decimal: ",", date: "yyyy-MM-dd", time: "HH:mm" }),
-        ("de-de", Pattern { group: ".", decimal: ",", date: "dd.MM.yyyy", time: "HH:mm" }),
-        ("ru-ru", Pattern { group: NBSP, decimal: ",", date: "dd.MM.yyyy", time: "HH:mm" }),
-        ("ja-jp", Pattern { group: ",", decimal: ".", date: "yyyy/MM/dd", time: "HH:mm" }),
-        ("zh-cn", Pattern { group: ",", decimal: ".", date: "yyyy/M/d", time: "HH:mm" }),
-        ("zh-tw", Pattern { group: ",", decimal: ".", date: "yyyy/M/d", time: "HH:mm" }),
-        ("zh-hk", Pattern { group: ",", decimal: ".", date: "d/M/yyyy", time: "HH:mm" }),
-        ("zh-sg", Pattern { group: ",", decimal: ".", date: "d/M/yyyy", time: "HH:mm" }),
+        (
+            "en-us",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "M/d/yyyy",
+                time: "h:mm tt",
+            },
+        ),
+        (
+            "en-gb",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "dd/MM/yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "en-au",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "dd/MM/yyyy",
+                time: "h:mm tt",
+            },
+        ),
+        (
+            "en-ca",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "yyyy-MM-dd",
+                time: "h:mm tt",
+            },
+        ),
+        (
+            "es-es",
+            Pattern {
+                group: ".",
+                decimal: ",",
+                date: "dd/MM/yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "es-mx",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "dd/MM/yyyy",
+                time: "h:mm tt",
+            },
+        ),
+        (
+            "pt-br",
+            Pattern {
+                group: ".",
+                decimal: ",",
+                date: "dd/MM/yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "pt-pt",
+            Pattern {
+                group: NBSP,
+                decimal: ",",
+                date: "dd/MM/yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "it-it",
+            Pattern {
+                group: ".",
+                decimal: ",",
+                date: "dd/MM/yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "fr-fr",
+            Pattern {
+                group: NBSP,
+                decimal: ",",
+                date: "dd/MM/yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "fr-ca",
+            Pattern {
+                group: NBSP,
+                decimal: ",",
+                date: "yyyy-MM-dd",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "de-de",
+            Pattern {
+                group: ".",
+                decimal: ",",
+                date: "dd.MM.yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "ru-ru",
+            Pattern {
+                group: NBSP,
+                decimal: ",",
+                date: "dd.MM.yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "ja-jp",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "yyyy/MM/dd",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "zh-cn",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "yyyy/M/d",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "zh-tw",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "yyyy/M/d",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "zh-hk",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "d/M/yyyy",
+                time: "HH:mm",
+            },
+        ),
+        (
+            "zh-sg",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "d/M/yyyy",
+                time: "HH:mm",
+            },
+        ),
         ("zh-cjv", DEFAULT),
-        ("ar-001", Pattern { group: ",", decimal: ".", date: "d/M/yyyy", time: "HH:mm tt" }),
+        (
+            "ar-001",
+            Pattern {
+                group: ",",
+                decimal: ".",
+                date: "d/M/yyyy",
+                time: "HH:mm tt",
+            },
+        ),
     ];
 
     const LANGUAGES: &[(&str, &str)] = &[
@@ -656,7 +867,12 @@ mod formats {
     ];
 
     fn pattern(locale: &[u8]) -> &'static Pattern {
-        let exact = |id: &[u8]| LOCALES.iter().find(|(n, _)| n.as_bytes() == id).map(|(_, p)| p);
+        let exact = |id: &[u8]| {
+            LOCALES
+                .iter()
+                .find(|(n, _)| n.as_bytes() == id)
+                .map(|(_, p)| p)
+        };
         if let Some(p) = exact(locale) {
             return p;
         }
@@ -764,14 +980,21 @@ mod formats {
         };
         let shape = b"dddd-dd-ddTdd:dd:ddZ";
         if text.len() != shape.len()
-            || !text
-                .iter()
-                .zip(shape)
-                .all(|(&b, &w)| if w == b'd' { b.is_ascii_digit() } else { b == w })
+            || !text.iter().zip(shape).all(|(&b, &w)| {
+                if w == b'd' {
+                    b.is_ascii_digit()
+                } else {
+                    b == w
+                }
+            })
         {
             return Err(form());
         }
-        let field = |a: usize, b: usize| text[a..b].iter().fold(0i64, |s, &d| s * 10 + (d - b'0') as i64);
+        let field = |a: usize, b: usize| {
+            text[a..b]
+                .iter()
+                .fold(0i64, |s, &d| s * 10 + (d - b'0') as i64)
+        };
         let m = Moment {
             year: field(0, 4),
             month: field(5, 7),
@@ -840,8 +1063,12 @@ mod formats {
             second,
         } = m;
         match fmt {
-            Format::DateTime => return format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}"),
-            Format::Iso8601 => return format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z"),
+            Format::DateTime => {
+                return format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
+            }
+            Format::Iso8601 => {
+                return format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+            }
             _ => {}
         }
         let local = match chrono::Local.timestamp_opt(epoch(&m), 0) {
@@ -859,7 +1086,11 @@ mod formats {
         match fmt {
             Format::ShortDate => written(pat.date, &fields),
             Format::ShortTime => written(pat.time, &fields),
-            _ => format!("{} {}", written(pat.date, &fields), written(pat.time, &fields)),
+            _ => format!(
+                "{} {}",
+                written(pat.date, &fields),
+                written(pat.time, &fields)
+            ),
         }
     }
 }
@@ -876,7 +1107,11 @@ fn lua_key_bytes(lua: &Lua, v: &Value) -> mlua::Result<Bytes> {
         Value::String(s) => Ok(s.as_bytes().to_vec()),
         Value::Integer(n) => Ok(n.to_string().into_bytes()),
         Value::Number(n) => Ok(n.to_string().into_bytes()),
-        Value::Boolean(b) => Ok(if *b { b"true".to_vec() } else { b"false".to_vec() }),
+        Value::Boolean(b) => Ok(if *b {
+            b"true".to_vec()
+        } else {
+            b"false".to_vec()
+        }),
         other => Ok(lua
             .coerce_string(other.clone())?
             .map(|s| s.as_bytes().to_vec())
@@ -916,13 +1151,20 @@ impl Arguments {
             if items.is_empty() {
                 format!("Parameter index \"{index}\" was out of range of empty array")
             } else {
-                format!("Parameter index \"{index}\" was out of range [1-{}]", items.len())
+                format!(
+                    "Parameter index \"{index}\" was out of range [1-{}]",
+                    items.len()
+                )
             }
         };
         match (self, param) {
             (Arguments::None, _) => Err("Found parameter token, but had no parameters".into()),
-            (Arguments::NotTable, _) => Err("Found parameter token but parameters was not a table".into()),
-            (Arguments::Array(items), Param::Index(idx)) => items.get(idx - 1).ok_or_else(|| range(*idx, items)),
+            (Arguments::NotTable, _) => {
+                Err("Found parameter token but parameters was not a table".into())
+            }
+            (Arguments::Array(items), Param::Index(idx)) => {
+                items.get(idx - 1).ok_or_else(|| range(*idx, items))
+            }
             (Arguments::Array(items), Param::Name(_)) => Err(range(0, items)),
             (Arguments::Named(_), Param::Index(_)) => {
                 Err("Expected array table, but table contained named arguments.".into())
@@ -945,9 +1187,17 @@ fn cast_param_text(lua: &Lua, v: &Value) -> Result<Bytes, String> {
         Value::String(s) => Ok(s.as_bytes().to_vec()),
         Value::Integer(n) => Ok(n.to_string().into_bytes()),
         Value::Number(n) if n.is_nan() => Ok(b"NAN".to_vec()),
-        Value::Number(n) if n.is_infinite() => Ok(if *n < 0.0 { b"-INF".to_vec() } else { b"INF".to_vec() }),
+        Value::Number(n) if n.is_infinite() => Ok(if *n < 0.0 {
+            b"-INF".to_vec()
+        } else {
+            b"INF".to_vec()
+        }),
         Value::Number(n) => Ok(crate::ltypes::fmt_g(*n, 20).into_bytes()),
-        Value::Boolean(b) => Ok(if *b { b"true".to_vec() } else { b"false".to_vec() }),
+        Value::Boolean(b) => Ok(if *b {
+            b"true".to_vec()
+        } else {
+            b"false".to_vec()
+        }),
         Value::Nil => Ok(b"nil".to_vec()),
         Value::Table(_) => Ok(b"{}".to_vec()),
         other => {
@@ -961,7 +1211,10 @@ fn cast_param_text(lua: &Lua, v: &Value) -> Result<Bytes, String> {
                     _ => None,
                 }
             } else {
-                lua.globals().get::<mlua::Function>("tostring").and_then(|f| f.call::<Value>(other.clone())).ok()
+                lua.globals()
+                    .get::<mlua::Function>("tostring")
+                    .and_then(|f| f.call::<Value>(other.clone()))
+                    .ok()
             };
             Ok(match shown {
                 Some(Value::String(s)) => s.as_bytes().to_vec(),
@@ -982,14 +1235,24 @@ fn format_value(
     Ok(match fmt {
         Format::Default => match value {
             Value::String(s) => s.as_bytes().to_vec(),
-            Value::Number(_) | Value::Integer(_) => fixed(numeric(value).unwrap_or(0.0), 2).into_bytes(),
-            Value::Boolean(b) => if *b { b"1".to_vec() } else { b"0".to_vec() },
+            Value::Number(_) | Value::Integer(_) => {
+                fixed(numeric(value).unwrap_or(0.0), 2).into_bytes()
+            }
+            Value::Boolean(b) => {
+                if *b {
+                    b"1".to_vec()
+                } else {
+                    b"0".to_vec()
+                }
+            }
             Value::Nil => b"nil".to_vec(),
             other => cast_param_text(lua, other)?,
         },
         Format::Int => fixed(numeric(value).ok_or_else(|| needs_num("int"))?, 0).into_bytes(),
         Format::Fixed => fixed(numeric(value).ok_or_else(|| needs_num("fixed"))?, 2).into_bytes(),
-        Format::Num => formats::number(locale, numeric(value).ok_or_else(|| needs_num("num"))?).into_bytes(),
+        Format::Num => {
+            formats::number(locale, numeric(value).ok_or_else(|| needs_num("num"))?).into_bytes()
+        }
         Format::Hex | Format::HexUpper => {
             let number = numeric(value).ok_or_else(|| needs_num("hex/HEX"))?;
             if number.is_nan() {
@@ -1185,7 +1448,8 @@ fn entries_from_lua(lua: &Lua, v: &Value) -> mlua::Result<Entries> {
             Value::Table(f) if f.raw_len() == 0 && !is_table_empty(&f) => f,
             _ => return Err(rt_err(format!("Entry at index {index} was not a table."))),
         };
-        let invalid = |msg: String| format!("Entry at index {index} had invalid Key/Source/Context: {msg}");
+        let invalid =
+            |msg: String| format!("Entry at index {index} had invalid Key/Source/Context: {msg}");
         let field = |name: &str| -> mlua::Result<Option<Bytes>> {
             match fields.raw_get::<Value>(name)? {
                 Value::Nil => Ok(Some(Vec::new())),
@@ -1214,12 +1478,23 @@ fn entries_from_lua(lua: &Lua, v: &Value) -> mlua::Result<Entries> {
             return Err(rt_err(invalid(problem.text(source))));
         }
         let mut entry = Entry::new(key, source, context);
-        entry.example = field("Example")?
-            .ok_or_else(|| rt_err(format!("Entry at index {index} \"Example\" was not a string.")))?;
+        entry.example = field("Example")?.ok_or_else(|| {
+            rt_err(format!(
+                "Entry at index {index} \"Example\" was not a string."
+            ))
+        })?;
         let values = match fields.raw_get::<Value>("Values")? {
-            Value::Nil => return Err(rt_err(format!("Entry at index {index} had was missing \"Values\"."))),
+            Value::Nil => {
+                return Err(rt_err(format!(
+                    "Entry at index {index} had was missing \"Values\"."
+                )))
+            }
             Value::Table(vals) if vals.raw_len() == 0 => vals,
-            _ => return Err(rt_err(format!("Entry at index {index} [\"Values\"] was not a table."))),
+            _ => {
+                return Err(rt_err(format!(
+                    "Entry at index {index} [\"Values\"] was not a table."
+                )))
+            }
         };
         let mut pairs = Vec::new();
         for pair in values.pairs::<Value, Value>() {
@@ -1250,13 +1525,21 @@ fn entries_from_lua(lua: &Lua, v: &Value) -> mlua::Result<Entries> {
 fn tables_for(lua: &Lua, t: &Translator) -> mlua::Result<Vec<Ref>> {
     let w = world(lua)?;
     let d = w.d();
-    let is_table = |r: Ref| d.dom.get_by_ref(r).is_some_and(|i| i.class == "LocalizationTable");
+    let is_table = |r: Ref| {
+        d.dom
+            .get_by_ref(r)
+            .is_some_and(|i| i.class == "LocalizationTable")
+    };
     if let Some(table) = t.table {
         let mut chain = Vec::new();
         let mut cur = is_table(table).then_some(table);
         while let Some(r) = cur {
             chain.push(r);
-            let p = d.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or(Ref::none());
+            let p = d
+                .dom
+                .get_by_ref(r)
+                .map(|i| i.parent())
+                .unwrap_or(Ref::none());
             cur = (p.is_some() && is_table(p)).then_some(p);
         }
         return Ok(chain);
@@ -1304,7 +1587,9 @@ fn translation<'a>(entry: &'a Entry, locale: &[u8]) -> Option<&'a [u8]> {
         return Some(t);
     }
     let lang = language(locale);
-    if lang.is_empty() || (lang == b"zh" && !matches!(locale, b"zh-cn" | b"zh-tw" | b"zh-hk" | b"zh-sg")) {
+    if lang.is_empty()
+        || (lang == b"zh" && !matches!(locale, b"zh-cn" | b"zh-tw" | b"zh-hk" | b"zh-sg"))
+    {
         return None;
     }
     if let Some(t) = found(lang) {
@@ -1325,7 +1610,10 @@ fn translation<'a>(entry: &'a Entry, locale: &[u8]) -> Option<&'a [u8]> {
         .values
         .iter()
         .find(|(held, text)| {
-            !text.is_empty() && held.len() > lang.len() && held.starts_with(lang) && held[lang.len()] == b'-'
+            !text.is_empty()
+                && held.len() > lang.len()
+                && held.starts_with(lang)
+                && held[lang.len()] == b'-'
         })
         .map(|(_, text)| text.as_slice())
 }
@@ -1335,7 +1623,10 @@ fn reads_source(locale: &[u8], source_loc: &[u8]) -> bool {
 }
 
 fn source_locale_of(lua: &Lua, r: Ref) -> Bytes {
-    match world(lua).ok().and_then(|w| w.d().prop(r, "SourceLocaleId")) {
+    match world(lua)
+        .ok()
+        .and_then(|w| w.d().prop(r, "SourceLocaleId"))
+    {
         Some(Variant::String(s)) => normalize_locale(s.as_bytes()),
         _ => b"en-us".to_vec(),
     }
@@ -1349,10 +1640,18 @@ fn context_score(context: &[u8], path: &[u8]) -> (usize, usize) {
         .rsplit(|&b| b == b'.')
         .zip(path.rsplit(|&b| b == b'.'))
         .take_while(|(a, b)| a.eq_ignore_ascii_case(b))
-        .fold((0, 0), |(names, exact), (a, b)| (names + 1, exact + usize::from(a == b)))
+        .fold((0, 0), |(names, exact), (a, b)| {
+            (names + 1, exact + usize::from(a == b))
+        })
 }
 
-fn translate_text(lua: &Lua, tables: &[Ref], text: &[u8], path: &[u8], locale: &[u8]) -> mlua::Result<Bytes> {
+fn translate_text(
+    lua: &Lua,
+    tables: &[Ref],
+    text: &[u8],
+    path: &[u8],
+    locale: &[u8],
+) -> mlua::Result<Bytes> {
     if text.is_empty() {
         return Ok(Vec::new());
     }
@@ -1364,7 +1663,9 @@ fn translate_text(lua: &Lua, tables: &[Ref], text: &[u8], path: &[u8], locale: &
                 if let Some(&g) = c.by_source.get(text) {
                     let mut best: Option<((usize, usize), &[u8])> = None;
                     for entry in &c.entries.groups[g].entries {
-                        if let Some(v) = translation(entry, locale).filter(|v| parse_template(v).is_ok()) {
+                        if let Some(v) =
+                            translation(entry, locale).filter(|v| parse_template(v).is_ok())
+                        {
                             let score = context_score(&entry.context, path);
                             if best.is_none_or(|(held, _)| score >= held) {
                                 best = Some((score, v));
@@ -1409,13 +1710,21 @@ pub fn new_translator(lua: &Lua, table: Option<Ref>, locale: &str) -> mlua::Resu
     inst_value(lua, r)
 }
 
-fn find_or_make(entries: &mut Entries, key: &[u8], source: &[u8], context: &[u8]) -> Result<At, (String, bool)> {
+fn find_or_make(
+    entries: &mut Entries,
+    key: &[u8],
+    source: &[u8],
+    context: &[u8],
+) -> Result<At, (String, bool)> {
     if let Some(at) = entries.find(key, source, context) {
         return Ok(at);
     }
     let source = source_text(source);
     if key.is_empty() && source.is_empty() {
-        return Err(("Cannot create entry with empty source text and no key.".into(), false));
+        return Err((
+            "Cannot create entry with empty source text and no key.".into(),
+            false,
+        ));
     }
     parse_template(source).map_err(|p| (p.text(source), false))?;
     Ok(entries.insert(Entry::new(key, source, context)))
@@ -1435,7 +1744,10 @@ fn modify(
         .find(&changed.key, &changed.source, &changed.context)
         .is_some_and(|other| other != at)
     {
-        return Err(("The modified entry would conflict with an existing entry.".into(), true));
+        return Err((
+            "The modified entry would conflict with an existing entry.".into(),
+            true,
+        ));
     }
     if entries.refile(at, edit).is_err() {
         return Err(("Failed to add entry to index after modifying.".into(), true));
@@ -1451,7 +1763,11 @@ pub fn auto_localize(d: &Document, r: Ref, source: &str) -> Option<String> {
         return None;
     }
     let svc = d.find_child(d.dom.root_ref(), "LocalizationService")?;
-    let is_table = |x: Ref| d.dom.get_by_ref(x).is_some_and(|i| i.class == "LocalizationTable");
+    let is_table = |x: Ref| {
+        d.dom
+            .get_by_ref(x)
+            .is_some_and(|i| i.class == "LocalizationTable")
+    };
     // Walk ancestors for `AutoLocalize == false` and optional `RootLocalizationTable`.
     let mut root_table: Option<Ref> = None;
     let mut cur = r;
@@ -1469,7 +1785,9 @@ pub fn auto_localize(d: &Document, r: Ref, source: &str) -> Option<String> {
                 }
             }
         }
-        let Some(p) = d.dom.get_by_ref(cur).map(|i| i.parent()) else { break };
+        let Some(p) = d.dom.get_by_ref(cur).map(|i| i.parent()) else {
+            break;
+        };
         cur = p;
     }
     // Collect candidate tables (RootLocalizationTable chain or LocalizationService children).
@@ -1478,11 +1796,21 @@ pub fn auto_localize(d: &Document, r: Ref, source: &str) -> Option<String> {
         let mut c = Some(t);
         while let Some(x) = c {
             tables.push(x);
-            let p = d.dom.get_by_ref(x).map(|i| i.parent()).unwrap_or(Ref::none());
+            let p = d
+                .dom
+                .get_by_ref(x)
+                .map(|i| i.parent())
+                .unwrap_or(Ref::none());
             c = (p.is_some() && is_table(p)).then_some(p);
         }
     } else if let Some(si) = d.dom.get_by_ref(svc) {
-        let mut stack: Vec<Ref> = si.children().iter().rev().copied().filter(|&c| is_table(c)).collect();
+        let mut stack: Vec<Ref> = si
+            .children()
+            .iter()
+            .rev()
+            .copied()
+            .filter(|&c| is_table(c))
+            .collect();
         while let Some(t) = stack.pop() {
             tables.push(t);
             if let Some(ti) = d.dom.get_by_ref(t) {
@@ -1500,8 +1828,9 @@ pub fn auto_localize(d: &Document, r: Ref, source: &str) -> Option<String> {
     let locale = locale_str.as_bytes();
     let src_bytes = source.as_bytes();
 
-    static GUI_LOC_CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<(u64, Ref), (u64, CachedTable)>>> =
-        std::sync::OnceLock::new();
+    static GUI_LOC_CACHE: std::sync::OnceLock<
+        std::sync::Mutex<HashMap<(u64, Ref), (u64, CachedTable)>>,
+    > = std::sync::OnceLock::new();
     let mut cache = GUI_LOC_CACHE
         .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
         .lock()
@@ -1528,7 +1857,8 @@ pub fn auto_localize(d: &Document, r: Ref, source: &str) -> Option<String> {
             }
             std::collections::hash_map::Entry::Vacant(v) => {
                 let entries = parse_bytes(raw.as_bytes()).unwrap_or_default();
-                &v.insert((sig, CachedTable::from_entries(0, String::new(), entries))).1
+                &v.insert((sig, CachedTable::from_entries(0, String::new(), entries)))
+                    .1
             }
         };
         if let Some(&g) = cached.by_source.get(src_bytes) {
@@ -1572,7 +1902,12 @@ pub const METHODS: &[(&str, &str)] = &[
     ("GetCorescriptLocalizations", "LocalizationService"),
 ];
 
-pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     if !METHODS.iter().any(|(m, _)| *m == name) {
         return None;
     }
@@ -1790,7 +2125,11 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                     locale: "en-us".into(),
                 });
             if world(lua)?.destroyed.contains(&this) {
-                return Err(rt_err(format!("Key {} not found for locale {}", lossy(&key), t.locale)));
+                return Err(rt_err(format!(
+                    "Key {} not found for locale {}",
+                    lossy(&key),
+                    t.locale
+                )));
             }
             let wanted = normalize_locale(t.locale.as_bytes());
             let tables = tables_for(lua, &t)?;
@@ -1825,10 +2164,16 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                 }
             }
             let Some(text) = matched else {
-                return Err(rt_err(format!("Key {} not found for locale {}", lossy(&key), t.locale)));
+                return Err(rt_err(format!(
+                    "Key {} not found for locale {}",
+                    lossy(&key),
+                    t.locale
+                )));
             };
             let pieces = parse_template(&text).map_err(|p| rt_err(p.message()))?;
-            let translate = |input: &[u8]| translate_text(lua, &tables, input, b"", &wanted).unwrap_or_else(|_| input.to_vec());
+            let translate = |input: &[u8]| {
+                translate_text(lua, &tables, input, b"", &wanted).unwrap_or_else(|_| input.to_vec())
+            };
             let written = render(lua, &pieces, &given, &wanted, &translate).map_err(rt_err)?;
             one(Value::String(lua.create_string(written)?))
         }
@@ -1938,7 +2283,10 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
         let v = match value {
             Value::Nil => Ref::none(),
             v => opt_inst(v).ok_or_else(|| {
-                rt_err(format!("Unable to assign property Root. Instance expected, got {}", crate::cmeta::type_name(v)))
+                rt_err(format!(
+                    "Unable to assign property Root. Instance expected, got {}",
+                    crate::cmeta::type_name(v)
+                ))
             })?,
         };
         store_prop(lua, r, "Root", Variant::Ref(v))?;
@@ -1974,7 +2322,10 @@ mod tests {
             serialize(&e),
             r#"[{"source":"Play","values":{"es":"Juega"}},{"key":"g","context":"c","source":"Hi","values":{"es":"Hola"}}]"#
         );
-        assert_eq!(parse("xx").unwrap_err(), "JSON parse error: Unspecific syntax error.");
+        assert_eq!(
+            parse("xx").unwrap_err(),
+            "JSON parse error: Unspecific syntax error."
+        );
     }
 
     #[test]
@@ -1982,10 +2333,16 @@ mod tests {
         let lua = Lua::new();
         let named = lua.create_table().unwrap();
         named.set("name", "Bob").unwrap();
-        assert_eq!(format(&lua, "Hola {name}", &Value::Table(named.clone())).unwrap(), "Hola Bob");
+        assert_eq!(
+            format(&lua, "Hola {name}", &Value::Table(named.clone())).unwrap(),
+            "Hola Bob"
+        );
         let pos = lua.create_table().unwrap();
         pos.raw_push("Al").unwrap();
-        assert_eq!(format(&lua, "Salut {1}", &Value::Table(pos)).unwrap(), "Salut Al");
+        assert_eq!(
+            format(&lua, "Salut {1}", &Value::Table(pos)).unwrap(),
+            "Salut Al"
+        );
         assert_eq!(
             format(&lua, "Salut {1}", &Value::Table(named)).unwrap_err(),
             "Expected array table, but table contained named arguments."

@@ -59,7 +59,15 @@ pub fn is_roblox_domain(url: &str) -> bool {
 pub fn restricted_header(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     n.starts_with("roblox-")
-        || matches!(n.as_str(), "user-agent" | "content-length" | "host" | "connection" | "accept-encoding" | "x-forwarded-for")
+        || matches!(
+            n.as_str(),
+            "user-agent"
+                | "content-length"
+                | "host"
+                | "connection"
+                | "accept-encoding"
+                | "x-forwarded-for"
+        )
 }
 
 /// The script's headers plus what Studio adds to every request (seen at
@@ -76,8 +84,13 @@ pub fn studio_headers(mut h: Vec<(String, String)>, place_id: i64) -> Vec<(Strin
     }
     h.push(("Roblox-Id".into(), place_id.to_string()));
     let r = |n: usize| -> String {
-        let mut x = rustudio_core::time::SystemTime::now().duration_since(rustudio_core::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0) as u64
-            ^ NEXT.load(Ordering::Relaxed).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut x = rustudio_core::time::SystemTime::now()
+            .duration_since(rustudio_core::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0) as u64
+            ^ NEXT
+                .load(Ordering::Relaxed)
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15);
         (0..n)
             .map(|i| {
                 x ^= x << 13;
@@ -103,17 +116,20 @@ pub fn start(req: Request) -> u64 {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    std::thread::Builder::new()
-        .name("rustudio-http".into())
-        .spawn(move || {
-            let r = {
-                let _p = rustudio_core::profiler::scope("http_request", rustudio_core::profiler::Cat::Network);
-                run(req)
-            };
-            done().lock().unwrap().insert(id, r);
-        })
-        .ok();
-    id
+        std::thread::Builder::new()
+            .name("rustudio-http".into())
+            .spawn(move || {
+                let r = {
+                    let _p = rustudio_core::profiler::scope(
+                        "http_request",
+                        rustudio_core::profiler::Cat::Network,
+                    );
+                    run(req)
+                };
+                done().lock().unwrap().insert(id, r);
+            })
+            .ok();
+        id
     }
 }
 
@@ -133,7 +149,9 @@ fn local_test_user_response(req: &Request) -> Option<Response> {
     let rest = req.url.split_once("://").map(|(_, r)| r)?;
     let (host_port, path_and_query) = rest.split_once('/')?;
     let host = host_port.split(':').next()?.to_ascii_lowercase();
-    let (path, query) = path_and_query.split_once('?').unwrap_or((path_and_query, ""));
+    let (path, query) = path_and_query
+        .split_once('?')
+        .unwrap_or((path_and_query, ""));
 
     // GET https://friends.roblox.com/v1/users/{uid}/friends/statuses?userIds=...
     if host == "friends.roblox.com"
@@ -249,17 +267,20 @@ pub fn start_internal(req: Request) -> u64 {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-    std::thread::Builder::new()
-        .name("rustudio-http-internal".into())
-        .spawn(move || {
-            let r = {
-                let _p = rustudio_core::profiler::scope("http_internal", rustudio_core::profiler::Cat::Network);
-                run_internal(req)
-            };
-            done().lock().unwrap().insert(id, r);
-        })
-        .ok();
-    id
+        std::thread::Builder::new()
+            .name("rustudio-http-internal".into())
+            .spawn(move || {
+                let r = {
+                    let _p = rustudio_core::profiler::scope(
+                        "http_internal",
+                        rustudio_core::profiler::Cat::Network,
+                    );
+                    run_internal(req)
+                };
+                done().lock().unwrap().insert(id, r);
+            })
+            .ok();
+        id
     }
 }
 
@@ -347,8 +368,8 @@ async fn run_wasm(req: Request, internal: bool) -> Result<Response, String> {
     let val = wasm_bindgen_futures::JsFuture::from(promise)
         .await
         .map_err(|_| "HttpError: ConnectFail".to_string())?;
-    let resp: web_sys::Response = wasm_bindgen::JsCast::dyn_into(val)
-        .map_err(|_| "HttpError: ConnectFail".to_string())?;
+    let resp: web_sys::Response =
+        wasm_bindgen::JsCast::dyn_into(val).map_err(|_| "HttpError: ConnectFail".to_string())?;
     let status = resp.status();
     let ab = wasm_bindgen_futures::JsFuture::from(
         resp.array_buffer()
@@ -392,13 +413,21 @@ fn run_internal(req: Request) -> Result<Response, String> {
     let url = req.url.clone();
     let res = if is_roblox_domain(&req.url) {
         let _ = rustudio_core::assets::wait_for_session(Duration::from_secs(10));
-        let session = rustudio_core::assets::session_client()
-            .and_then(|c| c.lock().ok().and_then(|g| g.as_ref().map(|c| c.session.downloader())));
+        let session = rustudio_core::assets::session_client().and_then(|c| {
+            c.lock()
+                .ok()
+                .and_then(|g| g.as_ref().map(|c| c.session.downloader()))
+        });
         if let Some(s) = session {
             let (status, status_message, headers, body) = s
                 .raw_request(&req.method, &req.url, &req.headers, req.body.as_deref())
                 .map_err(|e| format!("HttpError: ConnectFail ({e})"))?;
-            Ok(Response { status, status_message, headers, body })
+            Ok(Response {
+                status,
+                status_message,
+                headers,
+                body,
+            })
         } else {
             run(req)
         }
@@ -409,7 +438,12 @@ fn run_internal(req: Request) -> Result<Response, String> {
         match &res {
             Ok(r) => {
                 let preview: String = String::from_utf8_lossy(&r.body).chars().take(180).collect();
-                eprintln!("[HTTP-INT] {method} {url} -> {} ({}B) {}", r.status, r.body.len(), preview);
+                eprintln!(
+                    "[HTTP-INT] {method} {url} -> {} ({}B) {}",
+                    r.status,
+                    r.body.len(),
+                    preview
+                );
             }
             Err(e) => eprintln!("[HTTP-INT] {method} {url} -> ERR {e}"),
         }
@@ -431,10 +465,14 @@ fn run(req: Request) -> Result<Response, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
-        .user_agent("RobloxStudio/WinInet RobloxApp/0.746.0.7461269 (GlobalDist; RobloxDirectDownload)")
+        .user_agent(
+            "RobloxStudio/WinInet RobloxApp/0.746.0.7461269 (GlobalDist; RobloxDirectDownload)",
+        )
         .build()
         .into();
-    let mut b = ureq::http::Request::builder().method(req.method.as_str()).uri(&req.url);
+    let mut b = ureq::http::Request::builder()
+        .method(req.method.as_str())
+        .uri(&req.url);
     for (k, v) in &req.headers {
         b = b.header(k.as_str(), v.as_str());
     }
@@ -454,7 +492,12 @@ fn run(req: Request) -> Result<Response, String> {
     let headers = resp
         .headers()
         .iter()
-        .map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
+        .map(|(k, v)| {
+            (
+                k.as_str().to_string(),
+                String::from_utf8_lossy(v.as_bytes()).into_owned(),
+            )
+        })
         .collect();
     let body = resp
         .body_mut()
@@ -464,7 +507,11 @@ fn run(req: Request) -> Result<Response, String> {
         .map_err(describe)?;
     Ok(Response {
         status: status.as_u16(),
-        status_message: if https { String::new() } else { status.canonical_reason().unwrap_or("").to_string() },
+        status_message: if https {
+            String::new()
+        } else {
+            status.canonical_reason().unwrap_or("").to_string()
+        },
         headers,
         body,
     })
@@ -477,9 +524,14 @@ pub(super) fn describe(e: ureq::Error) -> String {
         ureq::Error::HostNotFound => "HttpError: DnsResolve".into(),
         ureq::Error::Timeout(_) => "HttpError: Timedout".into(),
         ureq::Error::ConnectionFailed => "HttpError: ConnectFail".into(),
-        ureq::Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => "HttpError: ConnectFail".into(),
+        ureq::Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
+            "HttpError: ConnectFail".into()
+        }
         // getaddrinfo failures come back as plain io errors.
-        ureq::Error::Io(e) if e.to_string().contains("lookup address") || e.to_string().contains("Name or service not known") => {
+        ureq::Error::Io(e)
+            if e.to_string().contains("lookup address")
+                || e.to_string().contains("Name or service not known") =>
+        {
             "HttpError: DnsResolve".into()
         }
         ureq::Error::Tls(_) | ureq::Error::Rustls(_) => "HttpError: SslConnectFail".into(),
@@ -496,7 +548,11 @@ mod tests {
         assert!(is_roblox_domain("https://users.roblox.com/v1/users/1"));
         assert!(is_roblox_domain("https://www.ROBLOX.com"));
         assert!(!is_roblox_domain("https://tr.rbxcdn.com/"));
-        assert!(restricted_header("roblox-place-id") && restricted_header("Host") && !restricted_header("Cookie"));
+        assert!(
+            restricted_header("roblox-place-id")
+                && restricted_header("Host")
+                && !restricted_header("Cookie")
+        );
         assert!(!is_roblox_domain("https://roproxy.com/x"));
         assert!(!is_roblox_domain("https://example.com/roblox.com"));
     }

@@ -8,7 +8,10 @@ pub fn client_configuration() -> PropValue {
 
 /// `LiveScriptingService.BeginEdit(id, guid)`
 pub fn begin_edit(session_id: i64, script_guid: &str) -> Vec<PropValue> {
-    vec![PropValue::Int(session_id), PropValue::String(script_guid.into())]
+    vec![
+        PropValue::Int(session_id),
+        PropValue::String(script_guid.into()),
+    ]
 }
 
 /// `LiveScriptingService.EndEdit(id)`
@@ -52,7 +55,10 @@ pub fn remote_cursor_update(script_guid: &str, payload_json: String) -> Vec<Prop
 /// `CollaboratorsService.CollaboratorStatusUpdateRequestedSignal(collaboratorId, newStatus)`
 /// (`0=None, 1=Editing3D, 2=Scripting, 3=PrivateScripting`).
 pub fn collaborator_status_request(collaborator_id: i64, status_enum: u32) -> Vec<PropValue> {
-    vec![PropValue::Int64(collaborator_id), PropValue::Enum(status_enum)]
+    vec![
+        PropValue::Int64(collaborator_id),
+        PropValue::Enum(status_enum),
+    ]
 }
 
 /// Atom positions are zero: replacing the whole draft avoids splitting Unicode.

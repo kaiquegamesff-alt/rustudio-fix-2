@@ -68,12 +68,37 @@ pub struct UiItem {
 #[derive(Clone, Debug, PartialEq)]
 pub enum UiKind {
     Mouse,
-    Toolbar { name: String },
-    Button { toolbar: Ref, id: String, tooltip: String, icon: String, text: String },
-    Action { id: String, text: String, status_tip: String, icon: String, allow_binding: bool },
-    Menu { id: String, title: String, icon: String },
-    DockWidget { id: String, info: DockInfo },
-    QWidget { id: String, float_x: f64, float_y: f64 },
+    Toolbar {
+        name: String,
+    },
+    Button {
+        toolbar: Ref,
+        id: String,
+        tooltip: String,
+        icon: String,
+        text: String,
+    },
+    Action {
+        id: String,
+        text: String,
+        status_tip: String,
+        icon: String,
+        allow_binding: bool,
+    },
+    Menu {
+        id: String,
+        title: String,
+        icon: String,
+    },
+    DockWidget {
+        id: String,
+        info: DockInfo,
+    },
+    QWidget {
+        id: String,
+        float_x: f64,
+        float_y: f64,
+    },
 }
 
 /// DockWidgetPluginGuiInfo.new's fields.
@@ -140,9 +165,14 @@ pub struct PluginVm {
 /// Something a plugin asked of the editor; the host passes these on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EditorRequest {
-    OpenScript { script: Ref, line: i64 },
+    OpenScript {
+        script: Ref,
+        line: i64,
+    },
     OpenWikiPage(String),
-    SelectRibbonTool { tool: String },
+    SelectRibbonTool {
+        tool: String,
+    },
     StartPlaytest {
         mode: RunMode,
         args: String,
@@ -162,7 +192,9 @@ impl PluginVm {
     }
     /// The plugin an owned object (or the root itself) belongs to.
     pub fn owner_of(&self, r: Ref) -> Option<&VmPlugin> {
-        self.plugins.iter().find(|p| p.root == r || p.owned.contains(&r) || p.mouse == Some(r))
+        self.plugins
+            .iter()
+            .find(|p| p.root == r || p.owned.contains(&r) || p.mouse == Some(r))
     }
 
     /// Finds the plugin that owns a script by the VM's load manifest.
@@ -223,7 +255,10 @@ pub fn plugin_root_of(lua: &Lua, r: Ref) -> Option<Ref> {
 /// The runtime's compile hook: a Script / LocalScript inside a loaded
 /// plugin also gets the `plugin` global (ModuleScripts don't: measured).
 pub fn script_env(lua: &Lua, r: Ref, env: &Table) -> mlua::Result<()> {
-    if lua.app_data_ref::<PluginVm>().is_none_or(|v| v.plugins.is_empty()) {
+    if lua
+        .app_data_ref::<PluginVm>()
+        .is_none_or(|v| v.plugins.is_empty())
+    {
         return Ok(());
     }
     let is_script = world(lua)?
@@ -234,7 +269,11 @@ pub fn script_env(lua: &Lua, r: Ref, env: &Table) -> mlua::Result<()> {
         // A plugin's ModuleScripts share its _G and shared, even though
         // they don't receive the plugin instance. Use the load manifest:
         // requiring a place module must never give it plugin globals.
-        if lua.app_data_ref::<PluginVm>().and_then(|v| v.plugin_root_for_script(r)).is_some() {
+        if lua
+            .app_data_ref::<PluginVm>()
+            .and_then(|v| v.plugin_root_for_script(r))
+            .is_some()
+        {
             rustudio_engine::globals_parity::use_privileged_globals(lua, env)?;
         }
         return Ok(());
@@ -248,8 +287,12 @@ pub fn script_env(lua: &Lua, r: Ref, env: &Table) -> mlua::Result<()> {
 /// printidentity's asset id for the running plugin thread: the plugin of
 /// the nearest Lua function's `script` (-2, a local plugin's, otherwise).
 pub fn running_asset_id(lua: &Lua) -> i64 {
-    let Some(script) = rustudio_engine::runtime::running_script(lua) else { return -2 };
-    let Some(root) = plugin_root_of(lua, script) else { return -2 };
+    let Some(script) = rustudio_engine::runtime::running_script(lua) else {
+        return -2;
+    };
+    let Some(root) = plugin_root_of(lua, script) else {
+        return -2;
+    };
     lua.app_data_ref::<PluginVm>()
         .and_then(|v| v.by_root(root).map(|p| p.asset_id))
         .unwrap_or(-2)
@@ -271,7 +314,12 @@ pub fn todo(lua: &Lua, what: &str) {
 
 /// Makes a plugin-owned object (Parent nil, Name "Instance" as Studio's
 /// are: measured for PluginMouse and PluginToolbar) and records it.
-pub fn make_owned(lua: &Lua, owner: Ref, class: &str, props: Vec<(&str, Variant)>) -> mlua::Result<Ref> {
+pub fn make_owned(
+    lua: &Lua,
+    owner: Ref,
+    class: &str,
+    props: Vec<(&str, Variant)>,
+) -> mlua::Result<Ref> {
     let r = {
         let mut w = world(lua)?;
         let mut b = InstanceBuilder::new(class).with_name("Instance");
@@ -291,11 +339,17 @@ pub fn make_owned(lua: &Lua, owner: Ref, class: &str, props: Vec<(&str, Variant)
 /// Records a UI object for the UI.
 pub fn record_ui(lua: &Lua, owner: Ref, r: Ref, kind: UiKind) {
     if let Some(mut v) = vm(lua) {
-        let Some(id) = v.by_root(owner).map(|p| p.id) else { return };
+        let Some(id) = v.by_root(owner).map(|p| p.id) else {
+            return;
+        };
         if std::env::var_os("RUSTUDIO_PLUGIN_TRACE").is_some() {
             eprintln!("[plugin-trace] record_ui plugin={id:?} ref={r:?} kind={kind:?}");
         }
-        v.ui.push(UiItem { plugin: id, r, kind });
+        v.ui.push(UiItem {
+            plugin: id,
+            r,
+            kind,
+        });
         v.ui_rev = v.ui_rev.wrapping_add(1);
     }
 }
@@ -317,7 +371,9 @@ fn clone_subtree_with_bytecode(
     dst_parent: Ref,
     dst_bc: &mut HashMap<Ref, Bytecode>,
 ) {
-    let Some(i) = src_dom.get_by_ref(src) else { return };
+    let Some(i) = src_dom.get_by_ref(src) else {
+        return;
+    };
     let mut b = InstanceBuilder::new(i.class).with_name(i.name.as_str());
     for (k, v) in &i.properties {
         b = b.with_property(*k, v.clone());
@@ -355,7 +411,10 @@ pub fn load(rt: &Runtime, spec: &LoadSpec) -> Result<Ref, String> {
         &spec.settings_key,
         spec.identity,
         spec.is_builtin,
-        ModelTransfer::Clone { tree: &spec.tree, bytecode: &spec.bytecode },
+        ModelTransfer::Clone {
+            tree: &spec.tree,
+            bytecode: &spec.bytecode,
+        },
     )
 }
 
@@ -373,7 +432,16 @@ pub fn load_owned(
     dom: WeakDom,
     bytecode: HashMap<Ref, Bytecode>,
 ) -> Result<Ref, String> {
-    load_inner(rt, id, name, asset_id, settings_key, identity, is_builtin, ModelTransfer::Move { dom, bytecode })
+    load_inner(
+        rt,
+        id,
+        name,
+        asset_id,
+        settings_key,
+        identity,
+        is_builtin,
+        ModelTransfer::Move { dom, bytecode },
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -394,7 +462,9 @@ fn load_inner(
         let mut bc_out = HashMap::new();
         let root = {
             let d = w.dm();
-            let root = d.dom.insert(Ref::none(), InstanceBuilder::new("Plugin").with_name(name));
+            let root = d
+                .dom
+                .insert(Ref::none(), InstanceBuilder::new("Plugin").with_name(name));
             match transfer {
                 ModelTransfer::Clone { tree, bytecode } => {
                     let tops = tree.root().children().to_vec();
@@ -406,7 +476,14 @@ fn load_inner(
                     } else {
                         bc_out.reserve(bytecode.len());
                         for top in tops {
-                            clone_subtree_with_bytecode(tree, bytecode, top, &mut d.dom, root, &mut bc_out);
+                            clone_subtree_with_bytecode(
+                                tree,
+                                bytecode,
+                                top,
+                                &mut d.dom,
+                                root,
+                                &mut bc_out,
+                            );
                         }
                     }
                 }
@@ -526,9 +603,16 @@ pub fn start_later(rt: &Runtime) {
 /// value of it remains.
 pub fn unload(rt: &Runtime, id: PluginId) {
     let lua = &rt.lua;
-    let Some(p) = vm(lua).and_then(|v| v.by_id(id).cloned()) else { return };
+    let Some(p) = vm(lua).and_then(|v| v.by_id(id).cloned()) else {
+        return;
+    };
     // A plugin that parented itself somewhere is taken out first.
-    if world(lua).is_ok_and(|w| w.d().dom.get_by_ref(p.root).is_some_and(|i| i.parent().is_some())) {
+    if world(lua).is_ok_and(|w| {
+        w.d()
+            .dom
+            .get_by_ref(p.root)
+            .is_some_and(|i| i.parent().is_some())
+    }) {
         rt.apply_parent(p.root, Ref::none());
     }
     rt.fire_bare(p.root, "Unloading", vec![]);
@@ -570,7 +654,12 @@ pub fn unload(rt: &Runtime, id: PluginId) {
     // Its WebStreamClients' connections end with it.
     rustudio_engine::runtime::domains::services::close_streams_of(lua, &code);
     for r in p.owned.iter().chain(p.mouse.iter()) {
-        let parented = world(lua).is_ok_and(|w| w.d().dom.get_by_ref(*r).is_some_and(|i| i.parent().is_some()));
+        let parented = world(lua).is_ok_and(|w| {
+            w.d()
+                .dom
+                .get_by_ref(*r)
+                .is_some_and(|i| i.parent().is_some())
+        });
         if parented {
             rt.apply_parent(*r, Ref::none());
         }
@@ -579,7 +668,12 @@ pub fn unload(rt: &Runtime, id: PluginId) {
         for r in &code {
             w.core_scripts.modules.remove(r);
         }
-        for r in p.owned.iter().chain(p.mouse.iter()).chain(std::iter::once(&p.root)) {
+        for r in p
+            .owned
+            .iter()
+            .chain(p.mouse.iter())
+            .chain(std::iter::once(&p.root))
+        {
             if w.d().dom.get_by_ref(*r).is_some() {
                 w.orphans.insert(*r);
             }
@@ -600,7 +694,11 @@ pub fn pinned(lua: &Lua) -> HashSet<Ref> {
         .map(|v| {
             v.plugins
                 .iter()
-                .flat_map(|p| std::iter::once(p.root).chain(p.owned.iter().copied()).chain(p.mouse))
+                .flat_map(|p| {
+                    std::iter::once(p.root)
+                        .chain(p.owned.iter().copied())
+                        .chain(p.mouse)
+                })
                 .collect()
         })
         .unwrap_or_default()

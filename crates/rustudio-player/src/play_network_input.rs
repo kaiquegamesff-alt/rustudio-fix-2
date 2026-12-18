@@ -34,13 +34,17 @@ pub(super) fn schemas(game: &mut Game, sent: &mut HashMap<Ref, usize>) -> Schema
     let player = s.player;
     game.with_side(Side::Server, |rt, _, map| {
         let mut schemas = controls::export_schemas(&rt.lua);
-        let Some(w) = rt.world_mut() else { return Vec::new() };
+        let Some(w) = rt.world_mut() else {
+            return Vec::new();
+        };
         sent.retain(|r, _| map.c2s.get(r).is_some_and(|cs| owned(w.d(), *cs, player)));
         schemas.retain_mut(|(id, fields)| {
             if !owned(w.d(), *id, player) {
                 return false;
             }
-            let Some(&wire) = map.s2c.get(id) else { return false };
+            let Some(&wire) = map.s2c.get(id) else {
+                return false;
+            };
             if sent.insert(wire, fields.len()) == Some(fields.len()) {
                 return false;
             }
@@ -69,12 +73,16 @@ pub(super) fn import(rt: &Runtime, map: &RepMap, mut schemas: Schemas) {
 
 fn to_wire(input: &mut InputFrame, refs: &rustudio_core::RefMap) {
     input.actions.retain_mut(|(id, _)| {
-        let Some(&wire) = refs.get(id) else { return false };
+        let Some(&wire) = refs.get(id) else {
+            return false;
+        };
         *id = wire;
         true
     });
     input.control.retain_mut(|(id, fields)| {
-        let Some(&wire) = refs.get(id) else { return false };
+        let Some(&wire) = refs.get(id) else {
+            return false;
+        };
         *id = wire;
         for (_, val) in fields {
             map_instance(val, refs);
@@ -178,7 +186,10 @@ fn valid_action(doc: &Document, r: Ref, value: &ActionValue, player: Ref) -> boo
         return false;
     }
     let kind = doc::enum_u32(doc.prop(r, "Type")).unwrap_or(0);
-    match (doc::enum_item_name("InputActionType", kind).as_deref(), value) {
+    match (
+        doc::enum_item_name("InputActionType", kind).as_deref(),
+        value,
+    ) {
         (Some("Bool"), ActionValue::Bool(_)) => true,
         (Some("Direction1D"), ActionValue::Num(x)) => (*x as f32).is_finite(),
         (Some("Direction2D" | "ViewportPosition"), ActionValue::V2(v)) => v.is_finite(),
@@ -190,7 +201,9 @@ fn valid_action(doc: &Document, r: Ref, value: &ActionValue, player: Ref) -> boo
 /// Check ownership against the real server document at consumption time.
 /// An object may have changed owner or streamed out while in flight.
 pub(in crate::play) fn consume(game: &mut Game) -> bool {
-    let Some(s) = game.play.as_mut() else { return false };
+    let Some(s) = game.play.as_mut() else {
+        return false;
+    };
     let Some(peer) = s
         .client
         .as_mut()
@@ -209,11 +222,16 @@ pub(in crate::play) fn consume(game: &mut Game) -> bool {
     }
     let refs = &s.map.c2s;
     let mut seen = HashSet::new();
-    input
-        .actions
-        .retain(|(id, v)| seen.insert(*id) && refs.get(id).is_some_and(|r| valid_action(&game.doc, *r, v, player)));
+    input.actions.retain(|(id, v)| {
+        seen.insert(*id)
+            && refs
+                .get(id)
+                .is_some_and(|r| valid_action(&game.doc, *r, v, player))
+    });
     input.control.retain_mut(|(id, fields)| {
-        let Some(&cs) = refs.get(id) else { return false };
+        let Some(&cs) = refs.get(id) else {
+            return false;
+        };
         if !seen.insert(*id) || !owned(&game.doc, cs, player) {
             return false;
         }
@@ -238,7 +256,10 @@ pub(in crate::play) fn consume(game: &mut Game) -> bool {
             if let Some(mut w) = rt.world_mut() {
                 w.output.push((
                     Level::Warn,
-                    format!("Play input: {}", rustudio_engine::runtime::describe_error(&e)),
+                    format!(
+                        "Play input: {}",
+                        rustudio_engine::runtime::describe_error(&e)
+                    ),
                 ));
             }
         }
@@ -296,8 +317,9 @@ mod tests {
         for _ in 0..45 {
             tick(&mut host);
         }
-        let server =
-            |host: &mut Game, code: &str| assert_eq!(host.run_luau_as(Side::Server, code, GAME), None, "{code}");
+        let server = |host: &mut Game, code: &str| {
+            assert_eq!(host.run_luau_as(Side::Server, code, GAME), None, "{code}")
+        };
         server(
             &mut host,
             r#"
@@ -338,10 +360,15 @@ mod tests {
         let s = host.play.as_mut().unwrap();
         let player = s.map.s2c[&s.player];
         let doc = s.other_doc.as_mut().unwrap();
-        let other_cs = doc.find_named(doc.workspace().unwrap(), "ProbePlayer2").unwrap();
+        let other_cs = doc
+            .find_named(doc.workspace().unwrap(), "ProbePlayer2")
+            .unwrap();
         assert!(!sent.contains_key(&other_cs));
         let other = doc
-            .find_named(doc.find_child(doc.dom.root_ref(), "Players").unwrap(), "Player2")
+            .find_named(
+                doc.find_child(doc.dom.root_ref(), "Players").unwrap(),
+                "Player2",
+            )
             .unwrap();
         let other_action = doc.find_named(other, "Use").unwrap();
         let mut publisher = wire::Publisher::default();
@@ -363,12 +390,18 @@ mod tests {
         let mut guest = Game::new(None);
         let packet: Update = decode(&encode(&snapshot).unwrap()).unwrap();
         let (title, player) = packet.welcome.unwrap();
-        Guest::join(&mut guest, wire::bootstrap(title, packet.changes).unwrap(), player).unwrap();
+        Guest::join(
+            &mut guest,
+            wire::bootstrap(title, packet.changes).unwrap(),
+            player,
+        )
+        .unwrap();
         guest
             .with_side(Side::Client, |rt, _, map| import(rt, map, packet.schemas))
             .unwrap();
-        let run =
-            |guest: &mut Game, code: &str| assert_eq!(guest.run_luau_as_active_client(code, GAME), None, "{code}");
+        let run = |guest: &mut Game, code: &str| {
+            assert_eq!(guest.run_luau_as_active_client(code, GAME), None, "{code}")
+        };
         run(
             &mut guest,
             r#"
@@ -416,8 +449,12 @@ mod tests {
         }
         assert_eq!(s.sa_client_inputs.len(), 2);
         let wire_root = s.map.c2s[&root];
-        batch[0].actions.push((other_action, ActionValue::Bool(true)));
-        batch[0].control.push((other_cs, vec![("Count".into(), Val::Num(5.))]));
+        batch[0]
+            .actions
+            .push((other_action, ActionValue::Bool(true)));
+        batch[0]
+            .control
+            .push((other_cs, vec![("Count".into(), Val::Num(5.))]));
         let (_, fields) = batch[1]
             .control
             .iter_mut()
@@ -452,7 +489,9 @@ mod tests {
         host.server_front();
         host.swap_client(0);
         let mut targets = sync::Targets::default();
-        targets.subscribe(vec![wire_root], host.play.as_ref().unwrap()).unwrap();
+        targets
+            .subscribe(vec![wire_root], host.play.as_ref().unwrap())
+            .unwrap();
         let ack = targets.capture(&mut host).unwrap();
         host.shown_front();
         let packet: sync::Ack = decode(&encode(&ack).unwrap()).unwrap();
@@ -472,12 +511,19 @@ mod tests {
         host.server_front();
         host.swap_client(0);
         assert_eq!(
-            host.client_world().unwrap().play_peer.as_ref().unwrap().consumed_input,
+            host.client_world()
+                .unwrap()
+                .play_peer
+                .as_ref()
+                .unwrap()
+                .consumed_input,
             Some(1)
         );
         let owner = host.play.as_ref().unwrap().player;
         let controls = host
-            .with_side(Side::Server, |rt, _, _| controls::owned_fields(&rt.lua, owner))
+            .with_side(Side::Server, |rt, _, _| {
+                controls::owned_fields(&rt.lua, owner)
+            })
             .unwrap();
         assert!(controls
             .iter()

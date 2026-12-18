@@ -18,7 +18,12 @@ fn main() {
     let s = rustudio_account::Session::validate(cookie).expect("session");
     println!("signed in as {}", s.profile.name);
     let mm = Matchmaker::new(&s);
-    let r = match mm.join(universe, place, LiveJoinConsent::user_requested_live_join(), PollBudget::default()) {
+    let r = match mm.join(
+        universe,
+        place,
+        LiveJoinConsent::user_requested_live_join(),
+        PollBudget::default(),
+    ) {
         Ok(r) => r,
         Err(e) => {
             println!("join failed: {e}");
@@ -43,9 +48,23 @@ fn main() {
 }
 
 const PUBLIC: &[&str] = &[
-    "MachineAddress", "ServerPort", "NetStackPort", "UdmuxEndpoints", "ServerConnections", "Address", "Port",
-    "DirectServerReturn", "PlaceId", "UniverseId", "DataCenterId", "UserName", "RccVersion", "IsUnknownOrUnder13",
-    "UserId", "GameId", "SessionId",
+    "MachineAddress",
+    "ServerPort",
+    "NetStackPort",
+    "UdmuxEndpoints",
+    "ServerConnections",
+    "Address",
+    "Port",
+    "DirectServerReturn",
+    "PlaceId",
+    "UniverseId",
+    "DataCenterId",
+    "UserName",
+    "RccVersion",
+    "IsUnknownOrUnder13",
+    "UserId",
+    "GameId",
+    "SessionId",
 ];
 
 fn describe(v: &serde_json::Value, depth: usize) {
@@ -60,7 +79,12 @@ fn describe(v: &serde_json::Value, depth: usize) {
                     }
                     serde_json::Value::String(s) if !PUBLIC.contains(&k.as_str()) => {
                         let b64 = b64len(s);
-                        println!("{pad}{k}: string len {}{}", s.len(), b64.map(|n| format!(" (base64 -> {n} bytes)")).unwrap_or_default());
+                        println!(
+                            "{pad}{k}: string len {}{}",
+                            s.len(),
+                            b64.map(|n| format!(" (base64 -> {n} bytes)"))
+                                .unwrap_or_default()
+                        );
                     }
                     other => println!("{pad}{k}: {other}"),
                 }
@@ -78,7 +102,11 @@ fn describe(v: &serde_json::Value, depth: usize) {
 
 fn b64len(s: &str) -> Option<usize> {
     let t = s.trim_end_matches('=');
-    if t.is_empty() || !t.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'+' || c == b'/') {
+    if t.is_empty()
+        || !t
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'+' || c == b'/')
+    {
         return None;
     }
     Some(t.len() * 3 / 4)

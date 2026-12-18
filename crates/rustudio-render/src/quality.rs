@@ -95,7 +95,11 @@ impl Profile {
             // stepping across L6 <-> L7 never tears down and rebuilds every
             // grass chunk on the main thread (which caused ~10s oscillation
             // spikes and visible grass popping on terrain places like Castle).
-            if rustudio_core::rustudio_settings::mobile_ui() { 1 } else { 0 }
+            if rustudio_core::rustudio_settings::mobile_ui() {
+                1
+            } else {
+                0
+            }
         } else if self.0 <= 6 {
             1
         } else {
@@ -124,7 +128,11 @@ impl Profile {
     /// Automatic quality at L10 (`max_auto_level`), so mobile enables clouds
     /// from L7+ while keeping struggling/low-end devices at L1..6 cloud-free.
     fn clouds_min_level(mobile_native: bool) -> u8 {
-        if mobile_native { 7 } else { 11 }
+        if mobile_native {
+            7
+        } else {
+            11
+        }
     }
     pub fn depth_of_field(self) -> bool {
         self.post_fx_tier() >= 3
@@ -224,7 +232,11 @@ const AUTO_QUALITY_KEY: &str = "auto_quality_level";
 
 fn max_auto_level() -> u8 {
     if cfg!(target_arch = "wasm32") {
-        if rustudio_core::rustudio_settings::mobile_ui() { 3 } else { 13 }
+        if rustudio_core::rustudio_settings::mobile_ui() {
+            3
+        } else {
+            13
+        }
     } else if cfg!(any(target_os = "ios", target_os = "android")) {
         10
     } else {
@@ -241,7 +253,11 @@ const WEAK_START_LEVEL: u8 = 1;
 impl Default for Automatic {
     fn default() -> Self {
         Self {
-            level: if rustudio_core::rustudio_settings::weak_gpu() { WEAK_START_LEVEL } else { START_LEVEL },
+            level: if rustudio_core::rustudio_settings::weak_gpu() {
+                WEAK_START_LEVEL
+            } else {
+                START_LEVEL
+            },
             times: History::default(),
             averages: History::default(),
             render_times: History::default(),
@@ -267,7 +283,10 @@ impl Automatic {
         let max_level = max_auto_level();
         if let Some(saved) = rustudio_core::rustudio_settings::saved_value(AUTO_QUALITY_KEY) {
             let saved_gpu = saved.get("gpu").and_then(|v| v.as_str());
-            let saved_level = saved.get("level").and_then(|v| v.as_u64()).and_then(|v| u8::try_from(v).ok());
+            let saved_level = saved
+                .get("level")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| u8::try_from(v).ok());
             if saved_gpu == Some(gpu_name) {
                 if let Some(level) = saved_level.filter(|l| (1..=MAX_LEVEL).contains(l)) {
                     me.level = level.clamp(1, max_level);
@@ -311,7 +330,11 @@ impl Automatic {
         let row = usize::from(self.level - 1);
         let render_average = self.render_times.mean();
         let render_bound = render_average > average * 0.625;
-        let fast_drop_ms = if cfg!(any(target_os = "ios", target_os = "android")) { 38.0 } else { 60.0 };
+        let fast_drop_ms = if cfg!(any(target_os = "ios", target_os = "android")) {
+            38.0
+        } else {
+            60.0
+        };
         if self.level > 1 && average > fast_drop_ms && render_bound {
             self.over_budget = self.over_budget.saturating_add(1);
             if self.over_budget == 5 {
@@ -338,15 +361,18 @@ impl Automatic {
         } else {
             TARGET_MS[(row + 1).min(MAX_LEVEL as usize - 1)]
         };
-        if self.down_delay == 0
-            && self.level > 1
-            && average > target_ms + 2.0
-            && render_bound
-        {
+        if self.down_delay == 0 && self.level > 1 && average > target_ms + 2.0 && render_bound {
             self.step(false, false);
         } else if self.up_delay == 0
             && self.level < max_level
-            && render_average < (next_target_ms * 0.8 - self.step_hill[row + 1]).max(if cfg!(any(target_os = "ios", target_os = "android")) { 14.5 } else { 17.5 })
+            && render_average
+                < (next_target_ms * 0.8 - self.step_hill[row + 1]).max(
+                    if cfg!(any(target_os = "ios", target_os = "android")) {
+                        14.5
+                    } else {
+                        17.5
+                    },
+                )
         {
             self.step(true, false);
         }
@@ -358,7 +384,9 @@ impl Automatic {
             let next = if up { self.level + 1 } else { self.level - 1 };
             eprintln!(
                 "render quality {} -> {next} (frame {:.2} ms, render {:.2} ms, fast={fast})",
-                self.level, self.times.mean(), self.render_times.mean(),
+                self.level,
+                self.times.mean(),
+                self.render_times.mean(),
             );
         }
         self.level = if up { self.level + 1 } else { self.level - 1 };
@@ -366,7 +394,11 @@ impl Automatic {
         self.averages = History::default();
         self.render_times = History::default();
         self.over_budget = 0;
-        self.down_delay = if cfg!(any(target_os = "ios", target_os = "android")) { 30 } else { 100 };
+        self.down_delay = if cfg!(any(target_os = "ios", target_os = "android")) {
+            30
+        } else {
+            100
+        };
         self.up_delay = if up { 150 } else { 150 * self.backoff };
         if self.level > 1 {
             if up == self.last_up || self.backoff >= 10 {
@@ -444,7 +476,10 @@ mod tests {
         assert!(!Profile(1).clouds());
         assert_eq!(Profile::clouds_min_level(false), 11);
         assert_eq!(Profile::clouds_min_level(true), 7);
-        assert!(Profile::clouds_min_level(true) <= 10, "mobile auto quality cap must allow clouds");
+        assert!(
+            Profile::clouds_min_level(true) <= 10,
+            "mobile auto quality cap must allow clouds"
+        );
         assert_eq!(Profile(21).distance(), 100000.0);
         assert!(Profile(21).ssao());
         assert_eq!(
@@ -458,7 +493,10 @@ mod tests {
         // At 1080p, diameter cutoff interpolates linearly from 8.0 px (L0) to
         // 1.0 px (L21), with radius = half diameter.
         assert!((Profile::at(21).lod_radius_pixels(1080) - 0.5).abs() < 1e-5);
-        assert!((Profile::at(8).lod_radius_pixels(1080) - (0.5 * (8.0 - 7.0 * 8.0 / 21.0))).abs() < 1e-5);
+        assert!(
+            (Profile::at(8).lod_radius_pixels(1080) - (0.5 * (8.0 - 7.0 * 8.0 / 21.0))).abs()
+                < 1e-5
+        );
         assert!((Profile::at(1).lod_radius_pixels(1080) - (0.5 * (8.0 - 7.0 / 21.0))).abs() < 1e-5);
     }
 
@@ -483,13 +521,23 @@ mod tests {
     #[test]
     fn particle_overdraw_budget_scales_monotonically_with_quality() {
         let mut prev = Profile::at(1).particle_overdraw_budget();
-        assert!(prev >= 16.0 && prev <= 40.0, "L1 overdraw budget out of range: {prev}");
+        assert!(
+            prev >= 16.0 && prev <= 40.0,
+            "L1 overdraw budget out of range: {prev}"
+        );
         for lvl in 2..=21 {
             let cur = Profile::at(lvl).particle_overdraw_budget();
-            assert!(cur >= prev, "L{lvl} overdraw budget {cur} < L{} {prev}", lvl - 1);
+            assert!(
+                cur >= prev,
+                "L{lvl} overdraw budget {cur} < L{} {prev}",
+                lvl - 1
+            );
             prev = cur;
         }
-        assert!(prev <= 160.0, "L21 overdraw budget should stay bounded: {prev}");
+        assert!(
+            prev <= 160.0,
+            "L21 overdraw budget should stay bounded: {prev}"
+        );
         assert!(default_particle_overdraw_budget() >= Profile::at(1).particle_overdraw_budget());
     }
 

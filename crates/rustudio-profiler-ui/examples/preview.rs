@@ -17,7 +17,9 @@ struct App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show_inside(ui, |ui| self.w.show(ui));
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show_inside(ui, |ui| self.w.show(ui));
         self.frame += 1;
         if self.frame == 8 && !self.asked {
             self.asked = true;
@@ -30,7 +32,12 @@ impl eframe::App for App {
             })
         });
         if let Some(img) = shot {
-            let buf = image::RgbaImage::from_raw(img.size[0] as u32, img.size[1] as u32, img.as_raw().to_vec()).expect("image");
+            let buf = image::RgbaImage::from_raw(
+                img.size[0] as u32,
+                img.size[1] as u32,
+                img.as_raw().to_vec(),
+            )
+            .expect("image");
             buf.save(&self.out).expect("save");
             println!("wrote {}", self.out.display());
             std::process::exit(0);
@@ -55,11 +62,16 @@ fn main() {
     let customize = args.iter().any(|a| a == "customize");
     let size = args
         .iter()
-        .find_map(|a| a.split_once('x').and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?])))
+        .find_map(|a| {
+            a.split_once('x')
+                .and_then(|(w, h)| Some([w.parse::<f32>().ok()?, h.parse::<f32>().ok()?]))
+        })
         .unwrap_or([1440.0, 900.0]);
     let opts = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
-        viewport: egui::ViewportBuilder::default().with_inner_size(size).with_title("profiler preview"),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size(size)
+            .with_title("profiler preview"),
         ..Default::default()
     };
     eframe::run_native(
@@ -73,7 +85,12 @@ fn main() {
             w.prefs.tab = tab;
             w.open_file(&cap);
             w.preview_setup(sel.as_deref(), pin, customize);
-            Ok(Box::new(App { w, out, frame: 0, asked: false }))
+            Ok(Box::new(App {
+                w,
+                out,
+                frame: 0,
+                asked: false,
+            }))
         }),
     )
     .expect("eframe");

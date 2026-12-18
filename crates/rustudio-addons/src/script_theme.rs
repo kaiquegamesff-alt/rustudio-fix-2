@@ -324,14 +324,26 @@ impl ScriptTheme {
         apply_tok("plain", &t.plain, &mut theme.tokens.plain);
         apply_tok("keyword", &t.keyword, &mut theme.tokens.keyword);
         apply_tok("bool_nil", &t.bool_nil, &mut theme.tokens.bool_nil);
-        apply_tok("type_keyword", &t.type_keyword, &mut theme.tokens.type_keyword);
+        apply_tok(
+            "type_keyword",
+            &t.type_keyword,
+            &mut theme.tokens.type_keyword,
+        );
         apply_tok("global", &t.global, &mut theme.tokens.global);
-        apply_tok("function_call", &t.function_call, &mut theme.tokens.function_call);
+        apply_tok(
+            "function_call",
+            &t.function_call,
+            &mut theme.tokens.function_call,
+        );
         apply_tok("method_call", &t.method_call, &mut theme.tokens.method_call);
         apply_tok("property", &t.property, &mut theme.tokens.property);
         apply_tok("self_var", &t.self_var, &mut theme.tokens.self_var);
         apply_tok("string", &t.string, &mut theme.tokens.string);
-        apply_tok("string_escape", &t.string_escape, &mut theme.tokens.string_escape);
+        apply_tok(
+            "string_escape",
+            &t.string_escape,
+            &mut theme.tokens.string_escape,
+        );
         apply_tok("number", &t.number, &mut theme.tokens.number);
         apply_tok("comment", &t.comment, &mut theme.tokens.comment);
         apply_tok("operator", &t.operator, &mut theme.tokens.operator);
@@ -342,21 +354,37 @@ impl ScriptTheme {
             &mut theme.tokens.type_annotation,
         );
 
-        let mut apply_col = |section: &str, field: &str, raw_val: &Option<String>, dst: &mut Rgba| {
-            if let Some(s) = raw_val {
-                match Rgba::parse_hex(s) {
-                    Ok(c) => *dst = c,
-                    Err(e) => {
-                        warnings.push(format!("{section}.{field}: {e} (using base fallback)"))
+        let mut apply_col =
+            |section: &str, field: &str, raw_val: &Option<String>, dst: &mut Rgba| {
+                if let Some(s) = raw_val {
+                    match Rgba::parse_hex(s) {
+                        Ok(c) => *dst = c,
+                        Err(e) => {
+                            warnings.push(format!("{section}.{field}: {e} (using base fallback)"))
+                        }
                     }
                 }
-            }
-        };
+            };
 
         let ch = &raw.chrome;
-        apply_col("chrome", "background", &ch.background, &mut theme.chrome.background);
-        apply_col("chrome", "gutter_bg", &ch.gutter_bg, &mut theme.chrome.gutter_bg);
-        apply_col("chrome", "gutter_fg", &ch.gutter_fg, &mut theme.chrome.gutter_fg);
+        apply_col(
+            "chrome",
+            "background",
+            &ch.background,
+            &mut theme.chrome.background,
+        );
+        apply_col(
+            "chrome",
+            "gutter_bg",
+            &ch.gutter_bg,
+            &mut theme.chrome.gutter_bg,
+        );
+        apply_col(
+            "chrome",
+            "gutter_fg",
+            &ch.gutter_fg,
+            &mut theme.chrome.gutter_fg,
+        );
         apply_col(
             "chrome",
             "gutter_active_fg",
@@ -369,7 +397,12 @@ impl ScriptTheme {
             &ch.active_line_bg,
             &mut theme.chrome.active_line_bg,
         );
-        apply_col("chrome", "indent_guide", &ch.indent_guide, &mut theme.chrome.indent_guide);
+        apply_col(
+            "chrome",
+            "indent_guide",
+            &ch.indent_guide,
+            &mut theme.chrome.indent_guide,
+        );
         apply_col(
             "chrome",
             "indent_guide_active",
@@ -406,9 +439,24 @@ impl ScriptTheme {
             &ch.diag_warn_bg,
             &mut theme.chrome.diag_warn_bg,
         );
-        apply_col("chrome", "diff_added", &ch.diff_added, &mut theme.chrome.diff_added);
-        apply_col("chrome", "diff_modified", &ch.diff_modified, &mut theme.chrome.diff_modified);
-        apply_col("chrome", "diff_removed", &ch.diff_removed, &mut theme.chrome.diff_removed);
+        apply_col(
+            "chrome",
+            "diff_added",
+            &ch.diff_added,
+            &mut theme.chrome.diff_added,
+        );
+        apply_col(
+            "chrome",
+            "diff_modified",
+            &ch.diff_modified,
+            &mut theme.chrome.diff_modified,
+        );
+        apply_col(
+            "chrome",
+            "diff_removed",
+            &ch.diff_removed,
+            &mut theme.chrome.diff_removed,
+        );
         apply_col(
             "chrome",
             "overview_thumb",
@@ -423,7 +471,12 @@ impl ScriptTheme {
         );
 
         let ac = &raw.autocomplete;
-        apply_col("autocomplete", "menu_bg", &ac.menu_bg, &mut theme.autocomplete.menu_bg);
+        apply_col(
+            "autocomplete",
+            "menu_bg",
+            &ac.menu_bg,
+            &mut theme.autocomplete.menu_bg,
+        );
         apply_col(
             "autocomplete",
             "selected_bg",
@@ -842,7 +895,8 @@ kind_snippet = "#94e2d5"
         original.autocomplete.selected_bg = Rgba::rgb(0x4b, 0x18, 0x26);
 
         let toml_src = original.to_toml();
-        let (parsed, warnings) = ScriptTheme::parse_toml(&toml_src, "fallback", "Fallback").unwrap();
+        let (parsed, warnings) =
+            ScriptTheme::parse_toml(&toml_src, "fallback", "Fallback").unwrap();
         assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
         assert_eq!(parsed, original);
     }

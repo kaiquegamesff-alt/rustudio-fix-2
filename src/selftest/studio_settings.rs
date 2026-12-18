@@ -44,7 +44,11 @@ impl SelfTest {
     }
 
     /// One frame of the regression; Some(result) when it's done.
-    pub(super) fn studio_settings_regression(&mut self, ed: &mut Editor, phase: &str) -> Option<Value> {
+    pub(super) fn studio_settings_regression(
+        &mut self,
+        ed: &mut Editor,
+        phase: &str,
+    ) -> Option<Value> {
         let f = self.frame;
         let mut notes = Vec::new();
         if phase == "write" {
@@ -53,14 +57,27 @@ impl SelfTest {
                 // its click (a window smaller than asked for, as on a
                 // Windows host with an 800x600 desktop, cuts the page).
                 3 => ed.ui_action(&egui::Context::default(), "studio_settings_fill:Studio"),
-                4 => ed.ui.studio_settings.reveal = Some(row("Studio", "Camera Zoom to Mouse Position")),
-                6 => self.click_hit(ed, Hit::Value(row("Studio", "Camera Zoom to Mouse Position")), &mut notes),
+                4 => {
+                    ed.ui.studio_settings.reveal =
+                        Some(row("Studio", "Camera Zoom to Mouse Position"))
+                }
+                6 => self.click_hit(
+                    ed,
+                    Hit::Value(row("Studio", "Camera Zoom to Mouse Position")),
+                    &mut notes,
+                ),
                 7 => ed.ui.studio_settings.reveal = Some(row("Studio", "Camera Speed")),
                 9 => self.click_hit(ed, Hit::Value(row("Studio", "Camera Speed")), &mut notes),
                 12 => self.type_value("3"),
                 16 => self.click_hit(ed, Hit::Page(1), &mut notes),
-                17 => ed.ui.studio_settings.reveal = Some(row("Studio", "Selection Line Thickness")),
-                19 => self.click_hit(ed, Hit::Value(row("Studio", "Selection Line Thickness")), &mut notes),
+                17 => {
+                    ed.ui.studio_settings.reveal = Some(row("Studio", "Selection Line Thickness"))
+                }
+                19 => self.click_hit(
+                    ed,
+                    Hit::Value(row("Studio", "Selection Line Thickness")),
+                    &mut notes,
+                ),
                 22 => self.type_value("4"),
                 26 => {
                     // settings().Studio["Maximum Output Lines"] = 100 / the
@@ -78,16 +95,21 @@ impl SelfTest {
                         "Selection Line Thickness": format!("{:?}", ss::get("Studio", "Selection Line Thickness")),
                     });
                     let ok = !open
-                        && ss::get("Studio", "Camera Zoom to Mouse Position") == Some(Val::Bool(false))
+                        && ss::get("Studio", "Camera Zoom to Mouse Position")
+                            == Some(Val::Bool(false))
                         && ss::get("Studio", "Camera Speed") == Some(Val::Num(3.0))
                         && ss::get("Studio", "Selection Line Thickness") == Some(Val::Num(4.0));
                     ss::flush();
-                    return Some(json!({"test": "studio_settings_write", "passed": ok, "values": got, "notes": notes}));
+                    return Some(
+                        json!({"test": "studio_settings_write", "passed": ok, "values": got, "notes": notes}),
+                    );
                 }
                 _ => {}
             }
             if !notes.is_empty() {
-                return Some(json!({"test": "studio_settings_write", "passed": false, "notes": notes}));
+                return Some(
+                    json!({"test": "studio_settings_write", "passed": false, "notes": notes}),
+                );
             }
             return None;
         }
@@ -113,7 +135,13 @@ impl SelfTest {
         // the default 1.5.
         let mut cam = rustudio_render::camera::Camera::default();
         let start = cam.pos;
-        cam.fly(Vec3::new(0.0, 0.0, 1.0), 1.0, false, 1.0, &ss::camera_prefs());
+        cam.fly(
+            Vec3::new(0.0, 0.0, 1.0),
+            1.0,
+            false,
+            1.0,
+            &ss::camera_prefs(),
+        );
         let flown = (cam.pos - start).length();
         let fly_ok = (flown - rustudio_core::mech::FLY_SPEED * 2.0).abs() < 0.01;
         // The wheel with Scroll Towards Cursor Position off: straight ahead,
@@ -123,7 +151,8 @@ impl SelfTest {
         let fwd = cam.forward();
         cam.zoom_toward(Vec3::X, 1.0, false, &ss::camera_prefs());
         let moved = cam.pos - start;
-        let wheel_ok = (moved.normalize().dot(fwd) - 1.0).abs() < 1e-4 && (moved.length() - rustudio_core::mech::WHEEL_STEP).abs() < 0.01;
+        let wheel_ok = (moved.normalize().dot(fwd) - 1.0).abs() < 1e-4
+            && (moved.length() - rustudio_core::mech::WHEEL_STEP).abs() < 0.01;
         // Selection outline: thickness 4 is twice the default 2.
         let outline = ss::selection_outline_px();
         let outline_ok = (outline - rustudio_core::mech::SELECTION_OUTLINE_PX * 2.0).abs() < 1e-4;

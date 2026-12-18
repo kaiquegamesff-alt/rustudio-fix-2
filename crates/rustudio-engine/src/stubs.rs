@@ -33,13 +33,14 @@ pub const REAL_CALLBACKS: &[&str] = &[
 ];
 
 /// The stubs by member name, in table order.
-static BY_MEMBER: std::sync::LazyLock<HashMap<&'static str, Vec<&'static Stub>>> = std::sync::LazyLock::new(|| {
-    let mut t: HashMap<&'static str, Vec<&'static Stub>> = HashMap::new();
-    for s in STUBS.iter() {
-        t.entry(s.member).or_default().push(s);
-    }
-    t
-});
+static BY_MEMBER: std::sync::LazyLock<HashMap<&'static str, Vec<&'static Stub>>> =
+    std::sync::LazyLock::new(|| {
+        let mut t: HashMap<&'static str, Vec<&'static Stub>> = HashMap::new();
+        for s in STUBS.iter() {
+            t.entry(s.member).or_default().push(s);
+        }
+        t
+    });
 
 /// The stub for `member` on an instance of `class` (declared there or on a
 /// superclass; of two for one class, the later). A member no stub has (a
@@ -95,34 +96,202 @@ static EXTRA_STUBS: &[Stub] = &[
         default: "nil",
         read_only: false,
     },
-    Stub { class: "HapticEffect", member: "GetWaveformKeys", kind: Kind::Function, default: "{}", read_only: false },
-    Stub { class: "SocialService", member: "PromptRateExperienceAsync", kind: Kind::Function, default: "nil", read_only: false },
-    Stub { class: "Terrain", member: "Decoration", kind: Kind::Property, default: "false", read_only: false },
-    Stub { class: "Terrain", member: "GrassLength", kind: Kind::Property, default: "0.7", read_only: false },
-    Stub { class: "GeometryService", member: "NegateAsync", kind: Kind::Function, default: "{}", read_only: false },
-    Stub { class: "GeometryService", member: "SeparateAsync", kind: Kind::Function, default: "{}", read_only: false },
-    Stub { class: "TextDocument", member: "ReadAsync", kind: Kind::Function, default: "\"\"", read_only: false },
-    Stub { class: "Workspace", member: "ApplyRecommendedStreamingSettings", kind: Kind::Function, default: "", read_only: false },
-    Stub { class: "Workspace", member: "ZoomToExtents", kind: Kind::Function, default: "", read_only: false },
-    Stub { class: "WorldRoot", member: "IKMoveTo", kind: Kind::Function, default: "", read_only: false },
-    Stub { class: "SoundService", member: "OpenAttenuationCurveEditor", kind: Kind::Function, default: "", read_only: false },
-    Stub { class: "SoundService", member: "OpenDirectionalCurveEditor", kind: Kind::Function, default: "", read_only: false },
-    Stub { class: "StudioTestService", member: "ExecuteMultiplayerTestAsync", kind: Kind::Function, default: "nil", read_only: false },
-    Stub { class: "StudioTestService", member: "ExecutePlayModeAsync", kind: Kind::Function, default: "nil", read_only: false },
-    Stub { class: "StudioTestService", member: "ExecuteRunModeAsync", kind: Kind::Function, default: "nil", read_only: false },
-    Stub { class: "TestService", member: "Run", kind: Kind::Function, default: "", read_only: false },
-    Stub { class: "TestService", member: "RunAsync", kind: Kind::Function, default: "", read_only: false },
-    Stub { class: "FluidForceSensor", member: "BuoyancyForce", kind: Kind::Property, default: "Vector3.zero", read_only: true },
-    Stub { class: "FluidForceSensor", member: "BuoyancyTorque", kind: Kind::Property, default: "Vector3.zero", read_only: true },
-    Stub { class: "PhysicsActivitySensor", member: "Active", kind: Kind::Property, default: "true", read_only: true },
-    Stub { class: "TerrainRegion", member: "SizeInCells", kind: Kind::Property, default: "Vector3.new(1, 1, 1)", read_only: true },
-    Stub { class: "Players", member: "PreferredPlayers", kind: Kind::Property, default: "1", read_only: false },
-    Stub { class: "Lighting", member: "LightingStyle", kind: Kind::Property, default: "Enum.LightingStyle.Realistic", read_only: false },
-    Stub { class: "Lighting", member: "PrioritizeLightingQuality", kind: Kind::Property, default: "true", read_only: false },
-    Stub { class: "VRService", member: "ThirdPersonFollowCamEnabled", kind: Kind::Property, default: "true", read_only: false },
-    Stub { class: "TestService", member: "Enabled", kind: Kind::Property, default: "true", read_only: false },
-    Stub { class: "Terrain", member: "ResizeableFaces", kind: Kind::Property, default: "Faces.new()", read_only: true },
-    Stub { class: "TriangleMeshPart", member: "CollisionFidelity", kind: Kind::Property, default: "Enum.CollisionFidelity.Box", read_only: false },
+    Stub {
+        class: "HapticEffect",
+        member: "GetWaveformKeys",
+        kind: Kind::Function,
+        default: "{}",
+        read_only: false,
+    },
+    Stub {
+        class: "SocialService",
+        member: "PromptRateExperienceAsync",
+        kind: Kind::Function,
+        default: "nil",
+        read_only: false,
+    },
+    Stub {
+        class: "Terrain",
+        member: "Decoration",
+        kind: Kind::Property,
+        default: "false",
+        read_only: false,
+    },
+    Stub {
+        class: "Terrain",
+        member: "GrassLength",
+        kind: Kind::Property,
+        default: "0.7",
+        read_only: false,
+    },
+    Stub {
+        class: "GeometryService",
+        member: "NegateAsync",
+        kind: Kind::Function,
+        default: "{}",
+        read_only: false,
+    },
+    Stub {
+        class: "GeometryService",
+        member: "SeparateAsync",
+        kind: Kind::Function,
+        default: "{}",
+        read_only: false,
+    },
+    Stub {
+        class: "TextDocument",
+        member: "ReadAsync",
+        kind: Kind::Function,
+        default: "\"\"",
+        read_only: false,
+    },
+    Stub {
+        class: "Workspace",
+        member: "ApplyRecommendedStreamingSettings",
+        kind: Kind::Function,
+        default: "",
+        read_only: false,
+    },
+    Stub {
+        class: "Workspace",
+        member: "ZoomToExtents",
+        kind: Kind::Function,
+        default: "",
+        read_only: false,
+    },
+    Stub {
+        class: "WorldRoot",
+        member: "IKMoveTo",
+        kind: Kind::Function,
+        default: "",
+        read_only: false,
+    },
+    Stub {
+        class: "SoundService",
+        member: "OpenAttenuationCurveEditor",
+        kind: Kind::Function,
+        default: "",
+        read_only: false,
+    },
+    Stub {
+        class: "SoundService",
+        member: "OpenDirectionalCurveEditor",
+        kind: Kind::Function,
+        default: "",
+        read_only: false,
+    },
+    Stub {
+        class: "StudioTestService",
+        member: "ExecuteMultiplayerTestAsync",
+        kind: Kind::Function,
+        default: "nil",
+        read_only: false,
+    },
+    Stub {
+        class: "StudioTestService",
+        member: "ExecutePlayModeAsync",
+        kind: Kind::Function,
+        default: "nil",
+        read_only: false,
+    },
+    Stub {
+        class: "StudioTestService",
+        member: "ExecuteRunModeAsync",
+        kind: Kind::Function,
+        default: "nil",
+        read_only: false,
+    },
+    Stub {
+        class: "TestService",
+        member: "Run",
+        kind: Kind::Function,
+        default: "",
+        read_only: false,
+    },
+    Stub {
+        class: "TestService",
+        member: "RunAsync",
+        kind: Kind::Function,
+        default: "",
+        read_only: false,
+    },
+    Stub {
+        class: "FluidForceSensor",
+        member: "BuoyancyForce",
+        kind: Kind::Property,
+        default: "Vector3.zero",
+        read_only: true,
+    },
+    Stub {
+        class: "FluidForceSensor",
+        member: "BuoyancyTorque",
+        kind: Kind::Property,
+        default: "Vector3.zero",
+        read_only: true,
+    },
+    Stub {
+        class: "PhysicsActivitySensor",
+        member: "Active",
+        kind: Kind::Property,
+        default: "true",
+        read_only: true,
+    },
+    Stub {
+        class: "TerrainRegion",
+        member: "SizeInCells",
+        kind: Kind::Property,
+        default: "Vector3.new(1, 1, 1)",
+        read_only: true,
+    },
+    Stub {
+        class: "Players",
+        member: "PreferredPlayers",
+        kind: Kind::Property,
+        default: "1",
+        read_only: false,
+    },
+    Stub {
+        class: "Lighting",
+        member: "LightingStyle",
+        kind: Kind::Property,
+        default: "Enum.LightingStyle.Realistic",
+        read_only: false,
+    },
+    Stub {
+        class: "Lighting",
+        member: "PrioritizeLightingQuality",
+        kind: Kind::Property,
+        default: "true",
+        read_only: false,
+    },
+    Stub {
+        class: "VRService",
+        member: "ThirdPersonFollowCamEnabled",
+        kind: Kind::Property,
+        default: "true",
+        read_only: false,
+    },
+    Stub {
+        class: "TestService",
+        member: "Enabled",
+        kind: Kind::Property,
+        default: "true",
+        read_only: false,
+    },
+    Stub {
+        class: "Terrain",
+        member: "ResizeableFaces",
+        kind: Kind::Property,
+        default: "Faces.new()",
+        read_only: true,
+    },
+    Stub {
+        class: "TriangleMeshPart",
+        member: "CollisionFidelity",
+        kind: Kind::Property,
+        default: "Enum.CollisionFidelity.Box",
+        read_only: false,
+    },
 ];
 
 pub fn lookup(class: &str, member: &str) -> Option<&'static Stub> {
@@ -139,7 +308,9 @@ pub fn lookup(class: &str, member: &str) -> Option<&'static Stub> {
         if let Some(s) = stubs.iter().rev().find(|s| s.class == c) {
             return Some(s);
         }
-        cur = api.and_then(|a| a.classes.get(c)).and_then(|i| i.superclass.as_deref());
+        cur = api
+            .and_then(|a| a.classes.get(c))
+            .and_then(|i| i.superclass.as_deref());
     }
     None
 }
@@ -187,7 +358,9 @@ pub fn copy_written(lua: &Lua, from: Ref, to: Ref) -> mlua::Result<()> {
         std::iter::once((from, to)).chain(pairs).collect()
     };
     for (o, c) in pairs {
-        let Some(t) = st.get::<Option<Table>>(slot(o))? else { continue };
+        let Some(t) = st.get::<Option<Table>>(slot(o))? else {
+            continue;
+        };
         let copy = lua.create_table()?;
         for kv in t.pairs::<Value, Value>() {
             let (k, v) = kv?;
@@ -248,7 +421,10 @@ fn warn_stub_once(lua: &Lua, s: &'static Stub) {
         if let Ok(mut w) = world(lua) {
             w.output.push((
                 Level::Warn,
-                format!("rustudio: {}.{} is a stub (it does nothing here)", s.class, s.member),
+                format!(
+                    "rustudio: {}.{} is a stub (it does nothing here)",
+                    s.class, s.member
+                ),
             ));
         }
     }
@@ -332,9 +508,9 @@ pub fn index(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Option<V
                             "GetDebugId" => Ok(MultiValue::from_iter([Value::String(
                                 lua.create_string(format!("{this:?}"))?,
                             )])),
-                            "GetJobsInfo" => Ok(MultiValue::from_iter([Value::Table(
-                                lua.create_table()?,
-                            )])),
+                            "GetJobsInfo" => {
+                                Ok(MultiValue::from_iter([Value::Table(lua.create_table()?)]))
+                            }
                             _ => Ok(MultiValue::new()),
                         }
                     });
@@ -517,7 +693,10 @@ fn space_byte(b: u8) -> bool {
 /// How many bytes at `text`'s start C's `strtod` reads as a number (whitespace
 /// prefix included); 0 for none.
 fn strtod_len(text: &[u8]) -> usize {
-    let mut at = text.iter().position(|&b| !space_byte(b)).unwrap_or(text.len());
+    let mut at = text
+        .iter()
+        .position(|&b| !space_byte(b))
+        .unwrap_or(text.len());
     if matches!(text.get(at), Some(b'+' | b'-')) {
         at += 1;
     }
@@ -550,7 +729,10 @@ fn strtod_len(text: &[u8]) -> usize {
         if digits == 0 {
             return 0;
         }
-        if rest.get(end).is_some_and(|b| b.eq_ignore_ascii_case(&exponent)) {
+        if rest
+            .get(end)
+            .is_some_and(|b| b.eq_ignore_ascii_case(&exponent))
+        {
             let signed = end + 1 + usize::from(matches!(rest.get(end + 1), Some(b'+' | b'-')));
             let power = rest[signed.min(rest.len())..]
                 .iter()
@@ -596,8 +778,14 @@ fn whole_decimal_ok(v: &Value, allow_user: bool) -> bool {
         Value::UserData(u) if allow_user && domains::web_social::user::is_user(u) => true,
         Value::String(s) => {
             let bytes = s.as_bytes();
-            let start = bytes.iter().position(|&b| !space_byte(b)).unwrap_or(bytes.len());
-            let end = bytes.iter().rposition(|&b| !space_byte(b)).map_or(start, |l| l + 1);
+            let start = bytes
+                .iter()
+                .position(|&b| !space_byte(b))
+                .unwrap_or(bytes.len());
+            let end = bytes
+                .iter()
+                .rposition(|&b| !space_byte(b))
+                .map_or(start, |l| l + 1);
             let trimmed = &bytes[start..end];
             let digits = trimmed.strip_prefix(b"-").unwrap_or(trimmed);
             !digits.is_empty()
@@ -617,13 +805,33 @@ fn is_yielding_method(class: &str, member: &str) -> bool {
     }
     matches!(
         (class, member),
-        ("InsertService", "GetFreeDecals" | "GetFreeModels" | "LoadAsset" | "LoadAssetVersion" | "GetCollection" | "GetBaseSets" | "GetUserSets")
-            | ("StarterGui", "GetCore")
-            | ("MarketplaceService", "GetProductInfo" | "PlayerOwnsAsset" | "PlayerOwnsBundle")
-            | ("AssetService", "GetAssetIdsForPackage" | "GetCreatorAssetID" | "SearchAudio")
+        (
+            "InsertService",
+            "GetFreeDecals"
+                | "GetFreeModels"
+                | "LoadAsset"
+                | "LoadAssetVersion"
+                | "GetCollection"
+                | "GetBaseSets"
+                | "GetUserSets"
+        ) | ("StarterGui", "GetCore")
+            | (
+                "MarketplaceService",
+                "GetProductInfo" | "PlayerOwnsAsset" | "PlayerOwnsBundle"
+            )
+            | (
+                "AssetService",
+                "GetAssetIdsForPackage" | "GetCreatorAssetID" | "SearchAudio"
+            )
             | ("AnimationClipProvider", "GetAnimations")
             | ("Humanoid", "ApplyDescription" | "ApplyDescriptionReset")
-            | ("Players", "CreateHumanoidModelFromDescription" | "CreateHumanoidModelFromUserId" | "GetHumanoidDescriptionFromOutfitId" | "GetHumanoidDescriptionFromUserId")
+            | (
+                "Players",
+                "CreateHumanoidModelFromDescription"
+                    | "CreateHumanoidModelFromUserId"
+                    | "GetHumanoidDescriptionFromOutfitId"
+                    | "GetHumanoidDescriptionFromUserId"
+            )
             | ("Instance", "WaitForChild")
     )
 }
@@ -634,95 +842,565 @@ fn should_full_prevalidate(class: &str, member: &str) -> bool {
     matches!(
         (class, member),
         ("AdGui", "GetGuiObjectsAtPosition")
-            | ("Actor", "BindToMessage" | "BindToMessageParallel" | "SendMessage")
-            | ("AdService", "CreateAdRewardFromDevProductId" | "GetAdAvailabilityNowAsync" | "GetCampaignEligibilityAsync" | "RegisterAdOpportunityAsync" | "RegisterDisclosureButton" | "RegisterImpressionSource" | "ShowRewardedVideoAdAsync" | "UnregisterAdOpportunity")
-            | ("AlignOrientation", "GetDebugAppliedForce" | "GetDebugAppliedTorque")
-            | ("AnalyticsService", "FireCustomEvent" | "FireEvent" | "FireInGameEconomyEvent" | "FireLogEvent" | "FirePlayerProgressionEvent" | "GetPlayerSegmentsAsync")
+            | (
+                "Actor",
+                "BindToMessage" | "BindToMessageParallel" | "SendMessage"
+            )
+            | (
+                "AdService",
+                "CreateAdRewardFromDevProductId"
+                    | "GetAdAvailabilityNowAsync"
+                    | "GetCampaignEligibilityAsync"
+                    | "RegisterAdOpportunityAsync"
+                    | "RegisterDisclosureButton"
+                    | "RegisterImpressionSource"
+                    | "ShowRewardedVideoAdAsync"
+                    | "UnregisterAdOpportunity"
+            )
+            | (
+                "AlignOrientation",
+                "GetDebugAppliedForce" | "GetDebugAppliedTorque"
+            )
+            | (
+                "AnalyticsService",
+                "FireCustomEvent"
+                    | "FireEvent"
+                    | "FireInGameEconomyEvent"
+                    | "FireLogEvent"
+                    | "FirePlayerProgressionEvent"
+                    | "GetPlayerSegmentsAsync"
+            )
             | ("AnimationController", "LoadAnimation")
-            | ("AnimationTrack", "AdjustSpeed" | "AdjustWeight" | "GetTargetInstance" | "Play" | "SetTargetInstance" | "Stop")
+            | (
+                "AnimationTrack",
+                "AdjustSpeed"
+                    | "AdjustWeight"
+                    | "GetTargetInstance"
+                    | "Play"
+                    | "SetTargetInstance"
+                    | "Stop"
+            )
             | ("Animator", "LoadAnimation")
-            | ("AssetService", "ComposeDecalAsync" | "CreateAssetAsync" | "CreateAssetVersionAsync" | "CreateDataModelContentAsync" | "CreateDecalAsync" | "CreateEditableImage" | "CreateEditableImageAsync" | "CreateEditableMesh" | "CreateMeshPartAsync" | "CreatePlaceAsync" | "CreatePlaceInPlayerInventoryAsync" | "CreateSurfaceAppearanceAsync" | "CreateTextureAsync" | "GetAssetIdsForPackage" | "GetAssetIdsForPackageAsync" | "GetAudioMetadataAsync" | "GetBundleDetailsAsync" | "GetCreatorAssetID" | "GetLatestVersionUriAsync" | "LoadAssetAsync" | "PromptCreatePlatformContentAsync" | "PromptImportAnimationClipFromVideoAsync" | "SearchAudio" | "SearchAudioAsync")
+            | (
+                "AssetService",
+                "ComposeDecalAsync"
+                    | "CreateAssetAsync"
+                    | "CreateAssetVersionAsync"
+                    | "CreateDataModelContentAsync"
+                    | "CreateDecalAsync"
+                    | "CreateEditableImage"
+                    | "CreateEditableImageAsync"
+                    | "CreateEditableMesh"
+                    | "CreateMeshPartAsync"
+                    | "CreatePlaceAsync"
+                    | "CreatePlaceInPlayerInventoryAsync"
+                    | "CreateSurfaceAppearanceAsync"
+                    | "CreateTextureAsync"
+                    | "GetAssetIdsForPackage"
+                    | "GetAssetIdsForPackageAsync"
+                    | "GetAudioMetadataAsync"
+                    | "GetBundleDetailsAsync"
+                    | "GetCreatorAssetID"
+                    | "GetLatestVersionUriAsync"
+                    | "LoadAssetAsync"
+                    | "PromptCreatePlatformContentAsync"
+                    | "PromptImportAnimationClipFromVideoAsync"
+                    | "SearchAudio"
+                    | "SearchAudioAsync"
+            )
             | ("AudioDeviceInput", "SetUserIdAccessList")
             | ("AudioEmitter", "GetAudibilityFor")
             | ("AudioFilter", "GetGainAt")
             | ("AudioListener", "GetAudibilityFor")
-            | ("AudioPlayer", "Cancel" | "GetWaveformAsync" | "Play" | "Stop")
+            | (
+                "AudioPlayer",
+                "Cancel" | "GetWaveformAsync" | "Play" | "Stop"
+            )
             | ("AudioTextToSpeech", "GetWaveformAsync")
-            | ("AvatarCreationService", "AutoSetupAvatarAsync" | "GenerateAvatar2DPreviewAsync" | "GenerateAvatarAsync" | "GetBatchTokenDetailsAsync" | "LoadAvatar2DPreviewAsync" | "LoadGeneratedAvatarAsync" | "PrepareAvatarForPreviewAsync" | "PromptCreateAvatarAssetAsync" | "PromptCreateAvatarAsync" | "PromptCreateMakeupAsync" | "PromptSelectAvatarGenerationImageAsync" | "RequestAvatarGenerationSessionAsync" | "ValidateUGCAccessoryAsync" | "ValidateUGCBodyPartAsync" | "ValidateUGCFullBodyAsync")
-            | ("AvatarEditorService", "CheckApplyDefaultClothing" | "CheckApplyDefaultClothingAsync" | "ConformToAvatarRules" | "ConformToAvatarRulesAsync" | "GetAccessoryType" | "GetBatchItemDetails" | "GetBatchItemDetailsAsync" | "GetBundlesByAssetIdAsync" | "GetFavorite" | "GetFavoriteAsync" | "GetItemDetails" | "GetItemDetailsAsync" | "GetOutfitDetails" | "GetOutfitDetailsAsync" | "GetRecommendedAssets" | "GetRecommendedAssetsAsync" | "GetRecommendedBundles" | "GetRecommendedBundlesAsync" | "PromptCreateOutfit" | "PromptDeleteOutfit" | "PromptRenameOutfit" | "PromptSaveAvatar" | "PromptSetFavorite" | "PromptUpdateOutfit" | "SearchCatalog" | "SearchCatalogAsync")
-            | ("BadgeService", "AwardBadge" | "AwardBadgeAsync" | "CheckUserBadgesAsync" | "GetBadgeInfoAsync" | "GetUserBadgesAsync" | "IsDisabled" | "IsLegal" | "UserHasBadge" | "UserHasBadgeAsync")
-            | ("BasePart", "ApplyAngularImpulse" | "ApplyImpulse" | "ApplyImpulseAtPosition" | "BindToCollisionSummaries" | "CanCollideWith" | "IntersectAsync" | "Resize" | "SubtractAsync" | "UnionAsync")
-            | ("CaptureService", "CaptureScreenshot" | "PromptSaveCapturesToGallery" | "PromptShareCapture" | "StartVideoCaptureAsync" | "TakeScreenshotCaptureAsync")
+            | (
+                "AvatarCreationService",
+                "AutoSetupAvatarAsync"
+                    | "GenerateAvatar2DPreviewAsync"
+                    | "GenerateAvatarAsync"
+                    | "GetBatchTokenDetailsAsync"
+                    | "LoadAvatar2DPreviewAsync"
+                    | "LoadGeneratedAvatarAsync"
+                    | "PrepareAvatarForPreviewAsync"
+                    | "PromptCreateAvatarAssetAsync"
+                    | "PromptCreateAvatarAsync"
+                    | "PromptCreateMakeupAsync"
+                    | "PromptSelectAvatarGenerationImageAsync"
+                    | "RequestAvatarGenerationSessionAsync"
+                    | "ValidateUGCAccessoryAsync"
+                    | "ValidateUGCBodyPartAsync"
+                    | "ValidateUGCFullBodyAsync"
+            )
+            | (
+                "AvatarEditorService",
+                "CheckApplyDefaultClothing"
+                    | "CheckApplyDefaultClothingAsync"
+                    | "ConformToAvatarRules"
+                    | "ConformToAvatarRulesAsync"
+                    | "GetAccessoryType"
+                    | "GetBatchItemDetails"
+                    | "GetBatchItemDetailsAsync"
+                    | "GetBundlesByAssetIdAsync"
+                    | "GetFavorite"
+                    | "GetFavoriteAsync"
+                    | "GetItemDetails"
+                    | "GetItemDetailsAsync"
+                    | "GetOutfitDetails"
+                    | "GetOutfitDetailsAsync"
+                    | "GetRecommendedAssets"
+                    | "GetRecommendedAssetsAsync"
+                    | "GetRecommendedBundles"
+                    | "GetRecommendedBundlesAsync"
+                    | "PromptCreateOutfit"
+                    | "PromptDeleteOutfit"
+                    | "PromptRenameOutfit"
+                    | "PromptSaveAvatar"
+                    | "PromptSetFavorite"
+                    | "PromptUpdateOutfit"
+                    | "SearchCatalog"
+                    | "SearchCatalogAsync"
+            )
+            | (
+                "BadgeService",
+                "AwardBadge"
+                    | "AwardBadgeAsync"
+                    | "CheckUserBadgesAsync"
+                    | "GetBadgeInfoAsync"
+                    | "GetUserBadgesAsync"
+                    | "IsDisabled"
+                    | "IsLegal"
+                    | "UserHasBadge"
+                    | "UserHasBadgeAsync"
+            )
+            | (
+                "BasePart",
+                "ApplyAngularImpulse"
+                    | "ApplyImpulse"
+                    | "ApplyImpulseAtPosition"
+                    | "BindToCollisionSummaries"
+                    | "CanCollideWith"
+                    | "IntersectAsync"
+                    | "Resize"
+                    | "SubtractAsync"
+                    | "UnionAsync"
+            )
+            | (
+                "CaptureService",
+                "CaptureScreenshot"
+                    | "PromptSaveCapturesToGallery"
+                    | "PromptShareCapture"
+                    | "StartVideoCaptureAsync"
+                    | "TakeScreenshotCaptureAsync"
+            )
             | ("ChangeHistoryService", "FinishRecording")
-            | ("Chat", "CanUserChatAsync" | "CanUsersChatAsync" | "FilterStringAsync" | "FilterStringForBroadcast" | "FilterStringForPlayerAsync" | "InvokeChatCallback" | "RegisterChatCallback" | "SetBubbleChatSettings")
+            | (
+                "Chat",
+                "CanUserChatAsync"
+                    | "CanUsersChatAsync"
+                    | "FilterStringAsync"
+                    | "FilterStringForBroadcast"
+                    | "FilterStringForPlayerAsync"
+                    | "InvokeChatCallback"
+                    | "RegisterChatCallback"
+                    | "SetBubbleChatSettings"
+            )
             | ("CollectionService", "GetCollections")
-            | ("ConfigService", "GetConfigForPlayerAsync" | "SetTestingValue")
+            | (
+                "ConfigService",
+                "GetConfigForPlayerAsync" | "SetTestingValue"
+            )
             | ("ContentProvider", "PreloadAsync")
-            | ("ControlState", "AddBoolField" | "AddCFrameField" | "AddIntField" | "AddNumberField" | "AddUnitVector3Field" | "AddVector2Field" | "AddVector3Field" | "SetField" | "UpdateFields")
-            | ("CornerWedgePart", "BindToCollisionSummaries" | "IntersectAsync" | "SubtractAsync")
+            | (
+                "ControlState",
+                "AddBoolField"
+                    | "AddCFrameField"
+                    | "AddIntField"
+                    | "AddNumberField"
+                    | "AddUnitVector3Field"
+                    | "AddVector2Field"
+                    | "AddVector3Field"
+                    | "SetField"
+                    | "UpdateFields"
+            )
+            | (
+                "CornerWedgePart",
+                "BindToCollisionSummaries" | "IntersectAsync" | "SubtractAsync"
+            )
             | ("DataModel", "BindToClose")
             | ("Debris", "AddItem")
-            | ("DragDetector", "AddConstraintFunction" | "SetDragStyleFunction" | "SetPermissionPolicyFunction")
+            | (
+                "DragDetector",
+                "AddConstraintFunction" | "SetDragStyleFunction" | "SetPermissionPolicyFunction"
+            )
             | ("Dragger", "MouseDown" | "MouseMove")
-            | ("EditableImage", "DrawCircle" | "DrawImage" | "DrawImageProjected" | "DrawImageTransformed" | "DrawLine" | "DrawRectangle" | "SampleImageProjected")
-            | ("EditableMesh", "AddColor" | "AddNormal" | "AddTriangle" | "AddUV" | "AddVertex" | "GetAdjacentFaces" | "GetAdjacentVertices" | "GetBoneCFrame" | "GetBoneIsVirtual" | "GetBoneName" | "GetBoneParent" | "GetColor" | "GetColorAlpha" | "GetNormal" | "GetPosition" | "GetUV" | "GetVertexBoneWeights" | "GetVertexBones" | "GetVertexFaceColor" | "GetVertexFaceNormal" | "GetVertexFaceUV" | "RemoveBone" | "RemoveFace" | "ResetNormal" | "SetBoneCFrame" | "SetBoneIsVirtual" | "SetBoneName" | "SetBoneParent" | "SetColor" | "SetColorAlpha" | "SetFacsBonePose" | "SetNormal" | "SetPosition" | "SetUV" | "SetVertexBoneWeights" | "SetVertexBones" | "SetVertexFaceColor" | "SetVertexFaceNormal" | "SetVertexFaceUV")
-            | ("EncodingService", "CompressBuffer" | "DecompressBuffer" | "GetDecompressedBufferSize")
+            | (
+                "EditableImage",
+                "DrawCircle"
+                    | "DrawImage"
+                    | "DrawImageProjected"
+                    | "DrawImageTransformed"
+                    | "DrawLine"
+                    | "DrawRectangle"
+                    | "SampleImageProjected"
+            )
+            | (
+                "EditableMesh",
+                "AddColor"
+                    | "AddNormal"
+                    | "AddTriangle"
+                    | "AddUV"
+                    | "AddVertex"
+                    | "GetAdjacentFaces"
+                    | "GetAdjacentVertices"
+                    | "GetBoneCFrame"
+                    | "GetBoneIsVirtual"
+                    | "GetBoneName"
+                    | "GetBoneParent"
+                    | "GetColor"
+                    | "GetColorAlpha"
+                    | "GetNormal"
+                    | "GetPosition"
+                    | "GetUV"
+                    | "GetVertexBoneWeights"
+                    | "GetVertexBones"
+                    | "GetVertexFaceColor"
+                    | "GetVertexFaceNormal"
+                    | "GetVertexFaceUV"
+                    | "RemoveBone"
+                    | "RemoveFace"
+                    | "ResetNormal"
+                    | "SetBoneCFrame"
+                    | "SetBoneIsVirtual"
+                    | "SetBoneName"
+                    | "SetBoneParent"
+                    | "SetColor"
+                    | "SetColorAlpha"
+                    | "SetFacsBonePose"
+                    | "SetNormal"
+                    | "SetPosition"
+                    | "SetUV"
+                    | "SetVertexBoneWeights"
+                    | "SetVertexBones"
+                    | "SetVertexFaceColor"
+                    | "SetVertexFaceNormal"
+                    | "SetVertexFaceUV"
+            )
+            | (
+                "EncodingService",
+                "CompressBuffer" | "DecompressBuffer" | "GetDecompressedBufferSize"
+            )
             | ("FluidForceSensor", "EvaluateAsync")
             | ("GamePassService", "PlayerHasPass")
             | ("GenerationService", "SegmentMeshAsync")
-            | ("GeometryService", "BakeToMeshAsync" | "CalculateConstraintsToPreserve" | "FragmentAsync" | "GenerateFragmentSites" | "IntersectAsync" | "SplitApartAsync" | "SubtractAsync" | "SweepPartAsync" | "UnionAsync")
-            | ("GroupService", "GetAlliesAsync" | "GetEnemiesAsync" | "GetGroupInfoAsync" | "GetGroupsAsync" | "GetRolesInGroupAsync" | "PromptJoinAsync")
-            | ("GuiService", "AddSelectionParent" | "InspectPlayerFromUserId" | "Select" | "SendNotification" | "SetEmotesMenuOpen" | "SetGameplayPausedNotificationEnabled" | "SetInspectMenuEnabled")
+            | (
+                "GeometryService",
+                "BakeToMeshAsync"
+                    | "CalculateConstraintsToPreserve"
+                    | "FragmentAsync"
+                    | "GenerateFragmentSites"
+                    | "IntersectAsync"
+                    | "SplitApartAsync"
+                    | "SubtractAsync"
+                    | "SweepPartAsync"
+                    | "UnionAsync"
+            )
+            | (
+                "GroupService",
+                "GetAlliesAsync"
+                    | "GetEnemiesAsync"
+                    | "GetGroupInfoAsync"
+                    | "GetGroupsAsync"
+                    | "GetRolesInGroupAsync"
+                    | "PromptJoinAsync"
+            )
+            | (
+                "GuiService",
+                "AddSelectionParent"
+                    | "InspectPlayerFromUserId"
+                    | "Select"
+                    | "SendNotification"
+                    | "SetEmotesMenuOpen"
+                    | "SetGameplayPausedNotificationEnabled"
+                    | "SetInspectMenuEnabled"
+            )
             | ("HapticEffect", "SetWaveformKeys")
-            | ("HapticService", "GetMotor" | "IsMotorSupported" | "IsVibrationSupported" | "SetMotor")
+            | (
+                "HapticService",
+                "GetMotor" | "IsMotorSupported" | "IsVibrationSupported" | "SetMotor"
+            )
             | ("HttpRbxApiService", "RequestLimitedAsync")
             | ("HttpService", "GenerateGUID")
-            | ("Humanoid", "AddAccessory" | "AddCustomStatus" | "ApplyDescription" | "ApplyDescriptionAsync" | "ApplyDescriptionReset" | "ApplyDescriptionResetAsync" | "EquipTool" | "GetBodyPartR15" | "GetLimb" | "HasStatus" | "LoadAnimation" | "Move" | "ReplaceBodyPartR15")
-            | ("InsertService", "CreateMeshPartAsync" | "GetCollection" | "GetFreeDecals" | "GetFreeDecalsAsync" | "GetFreeModels" | "GetFreeModelsAsync" | "GetLatestAssetVersionAsync" | "GetUserCategories" | "GetUserSets" | "LoadAsset" | "LoadAssetVersion")
-            | ("JointsService", "SetJoinAfterMoveInstance" | "SetJoinAfterMoveTarget")
+            | (
+                "Humanoid",
+                "AddAccessory"
+                    | "AddCustomStatus"
+                    | "ApplyDescription"
+                    | "ApplyDescriptionAsync"
+                    | "ApplyDescriptionReset"
+                    | "ApplyDescriptionResetAsync"
+                    | "EquipTool"
+                    | "GetBodyPartR15"
+                    | "GetLimb"
+                    | "HasStatus"
+                    | "LoadAnimation"
+                    | "Move"
+                    | "ReplaceBodyPartR15"
+            )
+            | (
+                "InsertService",
+                "CreateMeshPartAsync"
+                    | "GetCollection"
+                    | "GetFreeDecals"
+                    | "GetFreeDecalsAsync"
+                    | "GetFreeModels"
+                    | "GetFreeModelsAsync"
+                    | "GetLatestAssetVersionAsync"
+                    | "GetUserCategories"
+                    | "GetUserSets"
+                    | "LoadAsset"
+                    | "LoadAssetVersion"
+            )
+            | (
+                "JointsService",
+                "SetJoinAfterMoveInstance" | "SetJoinAfterMoveTarget"
+            )
             | ("Lighting", "SetMinutesAfterMidnight")
-            | ("MarketplaceService", "BindReceiptHandler" | "CanUsersTransferRobuxAsync" | "GetPassOwnershipAsync" | "GetProductInfo" | "GetProductInfoAsync" | "GetRobloxSubscriptionDetailsAsync" | "GetUsersPriceLevelsAsync" | "OpenShop" | "PlayerOwnsAsset" | "PlayerOwnsAssetAsync" | "PlayerOwnsBundle" | "PlayerOwnsBundleAsync" | "PromptBundlePurchase" | "PromptGamePassPurchase" | "PromptPremiumPurchase" | "PromptProductPurchase" | "PromptPurchase" | "PromptRobloxSubscriptionPurchase" | "PromptVIPServerPurchase" | "RankProductsAsync" | "RecommendTopProductsAsync" | "UserOwnsGamePassAsync")
-            | ("MatchmakingService", "InitializeServerAttributesForStudio" | "SetServerAttribute")
+            | (
+                "MarketplaceService",
+                "BindReceiptHandler"
+                    | "CanUsersTransferRobuxAsync"
+                    | "GetPassOwnershipAsync"
+                    | "GetProductInfo"
+                    | "GetProductInfoAsync"
+                    | "GetRobloxSubscriptionDetailsAsync"
+                    | "GetUsersPriceLevelsAsync"
+                    | "OpenShop"
+                    | "PlayerOwnsAsset"
+                    | "PlayerOwnsAssetAsync"
+                    | "PlayerOwnsBundle"
+                    | "PlayerOwnsBundleAsync"
+                    | "PromptBundlePurchase"
+                    | "PromptGamePassPurchase"
+                    | "PromptPremiumPurchase"
+                    | "PromptProductPurchase"
+                    | "PromptPurchase"
+                    | "PromptRobloxSubscriptionPurchase"
+                    | "PromptVIPServerPurchase"
+                    | "RankProductsAsync"
+                    | "RecommendTopProductsAsync"
+                    | "UserOwnsGamePassAsync"
+            )
+            | (
+                "MatchmakingService",
+                "InitializeServerAttributesForStudio" | "SetServerAttribute"
+            )
             | ("MicroProfilerService", "GetDataSize")
-            | ("ModerationService", "BindReviewableContentEventProcessor" | "BindViolationProcessor" | "CreateReviewableContentKey" | "MockViolationCallbackAsync")
+            | (
+                "ModerationService",
+                "BindReviewableContentEventProcessor"
+                    | "BindViolationProcessor"
+                    | "CreateReviewableContentKey"
+                    | "MockViolationCallbackAsync"
+            )
             | ("Model", "MoveTo" | "ScaleTo" | "TranslateBy")
             | ("OpenCloudService", "InvokeAsync")
             | ("PartOperation", "SubstituteGeometry")
             | ("ParticleEmitter", "Emit")
-            | ("Path2D", "GetControlPoint" | "GetPositionOnCurve" | "GetPositionOnCurveArcLength" | "GetTangentOnCurve" | "GetTangentOnCurveArcLength" | "InsertControlPoint" | "RemoveControlPoint" | "UpdateControlPoint")
+            | (
+                "Path2D",
+                "GetControlPoint"
+                    | "GetPositionOnCurve"
+                    | "GetPositionOnCurveArcLength"
+                    | "GetTangentOnCurve"
+                    | "GetTangentOnCurveArcLength"
+                    | "InsertControlPoint"
+                    | "RemoveControlPoint"
+                    | "UpdateControlPoint"
+            )
             | ("PhysicsService", "CollisionGroupContainsPart")
-            | ("Players", "BanAsync" | "CreateHumanoidModelFromDescription" | "CreateHumanoidModelFromDescriptionAsync" | "CreateHumanoidModelFromUserId" | "CreateHumanoidModelFromUserIdAsync" | "GetBanHistoryAsync" | "GetCharacterAppearanceAsync" | "GetCharacterAppearanceInfoAsync" | "GetFriendsAsync" | "GetHumanoidDescriptionFromOutfitId" | "GetHumanoidDescriptionFromOutfitIdAsync" | "GetHumanoidDescriptionFromUserId" | "GetHumanoidDescriptionFromUserIdAsync" | "GetNameFromUserIdAsync" | "GetProfileConfigurationFromUserIdAsync" | "GetUserThumbnailAsync" | "UnbanAsync")
-            | ("PointsService", "AwardPoints" | "GetGamePointBalance" | "GetPointBalance")
+            | (
+                "Players",
+                "BanAsync"
+                    | "CreateHumanoidModelFromDescription"
+                    | "CreateHumanoidModelFromDescriptionAsync"
+                    | "CreateHumanoidModelFromUserId"
+                    | "CreateHumanoidModelFromUserIdAsync"
+                    | "GetBanHistoryAsync"
+                    | "GetCharacterAppearanceAsync"
+                    | "GetCharacterAppearanceInfoAsync"
+                    | "GetFriendsAsync"
+                    | "GetHumanoidDescriptionFromOutfitId"
+                    | "GetHumanoidDescriptionFromOutfitIdAsync"
+                    | "GetHumanoidDescriptionFromUserId"
+                    | "GetHumanoidDescriptionFromUserIdAsync"
+                    | "GetNameFromUserIdAsync"
+                    | "GetProfileConfigurationFromUserIdAsync"
+                    | "GetUserThumbnailAsync"
+                    | "UnbanAsync"
+            )
+            | (
+                "PointsService",
+                "AwardPoints" | "GetGamePointBalance" | "GetPointBalance"
+            )
             | ("PolicyService", "GetPolicyInfoForPlayerAsync")
-            | ("RecommendationService", "GenerateItemListAsync" | "LogActionEvent" | "LogImpressionEvent" | "RegisterItemAsync" | "UpdateItemAsync")
-            | ("RunService", "BindToAnimation" | "BindToAnimationParallel" | "BindToRenderStep" | "BindToSimulation" | "BindToSimulationParallel" | "GetPredictionStatus" | "SetPredictionMode")
+            | (
+                "RecommendationService",
+                "GenerateItemListAsync"
+                    | "LogActionEvent"
+                    | "LogImpressionEvent"
+                    | "RegisterItemAsync"
+                    | "UpdateItemAsync"
+            )
+            | (
+                "RunService",
+                "BindToAnimation"
+                    | "BindToAnimationParallel"
+                    | "BindToRenderStep"
+                    | "BindToSimulation"
+                    | "BindToSimulationParallel"
+                    | "GetPredictionStatus"
+                    | "SetPredictionMode"
+            )
             | ("Seat", "Sit")
             | ("SkateboardPlatform", "ApplySpecificImpulse")
-            | ("SocialService", "CanSendCallInviteAsync" | "CanSendGameInviteAsync" | "PromptGameInvite" | "PromptLinkSharing" | "PromptLinkSharingAsync")
+            | (
+                "SocialService",
+                "CanSendCallInviteAsync"
+                    | "CanSendGameInviteAsync"
+                    | "PromptGameInvite"
+                    | "PromptLinkSharing"
+                    | "PromptLinkSharingAsync"
+            )
             | ("SoundService", "PlayLocalSound")
             | ("StudioTestService", "AddPlayers")
             | ("StyleQuery", "SetConditions")
-            | ("StyleRule", "InsertStyleRule" | "SetProperties" | "SetPropertyTransitions" | "SetStyleRules")
+            | (
+                "StyleRule",
+                "InsertStyleRule" | "SetProperties" | "SetPropertyTransitions" | "SetStyleRules"
+            )
             | ("StyleSheet", "SetDerives")
-            | ("TeleportService", "GetPlayerPlaceInstanceAsync" | "PromptExperienceDetailsAsync" | "ReserveServer" | "ReserveServerAsync" | "SetTeleportGui" | "Teleport" | "TeleportAsync" | "TeleportPartyAsync" | "TeleportToPlaceInstance" | "TeleportToPrivateServer" | "TeleportToSpawnByName")
-            | ("Terrain", "AutowedgeCell" | "AutowedgeCells" | "CellCenterToWorld" | "CellCornerToWorld" | "CopyRegion" | "FillBall" | "FillBlock" | "FillCylinder" | "FillRegion" | "FillWedge" | "GetCell" | "GetMaterialColor" | "GetMaterialSlot" | "GetWaterCell" | "PasteRegion" | "ReplaceMaterial" | "ResetMaterialSlot" | "SetCell" | "SetCells" | "SetMaterialColor" | "SetMaterialSlot" | "SetWaterCell" | "WorldToCell" | "WorldToCellPreferEmpty" | "WorldToCellPreferSolid")
-            | ("TestService", "Check" | "Checkpoint" | "Error" | "Fail" | "Message" | "RegisterSuite" | "RegisterTest" | "Require" | "Warn")
+            | (
+                "TeleportService",
+                "GetPlayerPlaceInstanceAsync"
+                    | "PromptExperienceDetailsAsync"
+                    | "ReserveServer"
+                    | "ReserveServerAsync"
+                    | "SetTeleportGui"
+                    | "Teleport"
+                    | "TeleportAsync"
+                    | "TeleportPartyAsync"
+                    | "TeleportToPlaceInstance"
+                    | "TeleportToPrivateServer"
+                    | "TeleportToSpawnByName"
+            )
+            | (
+                "Terrain",
+                "AutowedgeCell"
+                    | "AutowedgeCells"
+                    | "CellCenterToWorld"
+                    | "CellCornerToWorld"
+                    | "CopyRegion"
+                    | "FillBall"
+                    | "FillBlock"
+                    | "FillCylinder"
+                    | "FillRegion"
+                    | "FillWedge"
+                    | "GetCell"
+                    | "GetMaterialColor"
+                    | "GetMaterialSlot"
+                    | "GetWaterCell"
+                    | "PasteRegion"
+                    | "ReplaceMaterial"
+                    | "ResetMaterialSlot"
+                    | "SetCell"
+                    | "SetCells"
+                    | "SetMaterialColor"
+                    | "SetMaterialSlot"
+                    | "SetWaterCell"
+                    | "WorldToCell"
+                    | "WorldToCellPreferEmpty"
+                    | "WorldToCellPreferSolid"
+            )
+            | (
+                "TestService",
+                "Check"
+                    | "Checkpoint"
+                    | "Error"
+                    | "Fail"
+                    | "Message"
+                    | "RegisterSuite"
+                    | "RegisterTest"
+                    | "Require"
+                    | "Warn"
+            )
             | ("TextChannel", "AddUserAsync" | "SetDirectChatRequester")
-            | ("TextChatService", "CanUserChatAsync" | "CanUsersChatAsync" | "CanUsersDirectChatAsync" | "GetChatGroupsAsync")
+            | (
+                "TextChatService",
+                "CanUserChatAsync"
+                    | "CanUsersChatAsync"
+                    | "CanUsersDirectChatAsync"
+                    | "GetChatGroupsAsync"
+            )
             | ("TextGenerator", "GenerateTextAsync")
-            | ("TextService", "FilterAndTranslateStringAsync" | "FilterStringAsync" | "GetTextSize" | "GetTextSizeOffsetAsync")
+            | (
+                "TextService",
+                "FilterAndTranslateStringAsync"
+                    | "FilterStringAsync"
+                    | "GetTextSize"
+                    | "GetTextSizeOffsetAsync"
+            )
             | ("TweenService", "GetValue" | "SmoothDamp")
-            | ("UIDragDetector", "AddConstraintFunction" | "SetDragStyleFunction")
+            | (
+                "UIDragDetector",
+                "AddConstraintFunction" | "SetDragStyleFunction"
+            )
             | ("UIPageLayout", "JumpTo" | "JumpToIndex")
-            | ("UserInputService", "GamepadSupports" | "GetGamepadConnected" | "GetGamepadState" | "GetImageForKeyCode" | "GetStringForKeyCode" | "GetSupportedGamepadKeyCodes" | "GetUserCFrame" | "IsGamepadButtonDown" | "IsKeyDown" | "IsMouseButtonPressed" | "IsNavigationGamepad" | "SetNavigationGamepad")
-            | ("UserService", "GetUserFromGlobalUserIdAsync" | "GetUserInfosByUserIdsAsync")
-            | ("VRService", "GetTouchpadMode" | "GetUserCFrame" | "GetUserCFrameEnabled" | "RequestNavigation" | "SetTouchpadMode")
+            | (
+                "UserInputService",
+                "GamepadSupports"
+                    | "GetGamepadConnected"
+                    | "GetGamepadState"
+                    | "GetImageForKeyCode"
+                    | "GetStringForKeyCode"
+                    | "GetSupportedGamepadKeyCodes"
+                    | "GetUserCFrame"
+                    | "IsGamepadButtonDown"
+                    | "IsKeyDown"
+                    | "IsMouseButtonPressed"
+                    | "IsNavigationGamepad"
+                    | "SetNavigationGamepad"
+            )
+            | (
+                "UserService",
+                "GetUserFromGlobalUserIdAsync" | "GetUserInfosByUserIdsAsync"
+            )
+            | (
+                "VRService",
+                "GetTouchpadMode"
+                    | "GetUserCFrame"
+                    | "GetUserCFrameEnabled"
+                    | "RequestNavigation"
+                    | "SetTouchpadMode"
+            )
             | ("VehicleSeat", "Sit")
             | ("VideoService", "CreateVideoSamplerAsync")
-            | ("VoiceChatService", "GetChatGroupsAsync" | "IsVoiceEnabledForUserIdAsync")
+            | (
+                "VoiceChatService",
+                "GetChatGroupsAsync" | "IsVoiceEnabledForUserIdAsync"
+            )
             | ("WireframeHandleAdornment", "AddText")
-            | ("WrapDeformer", "GetDeformedCFrameAsync" | "SetCageMeshContent")
-            | ("WrapTarget", "CreateTextureInCageSpaceAsync" | "CreateTextureInTargetSpaceAsync")
+            | (
+                "WrapDeformer",
+                "GetDeformedCFrameAsync" | "SetCageMeshContent"
+            )
+            | (
+                "WrapTarget",
+                "CreateTextureInCageSpaceAsync" | "CreateTextureInTargetSpaceAsync"
+            )
     )
 }
 
@@ -752,7 +1430,9 @@ fn datatype_error_name(ty: &str) -> &str {
 fn datatype_matches(lua: &Lua, v: &Value, ty: &str) -> bool {
     match (v, ty) {
         (Value::Vector(_), "Vector3") => true,
-        (Value::String(s), "Vector2") => s.as_bytes().split(|&b| matches!(b, b',' | b';')).count() >= 2,
+        (Value::String(s), "Vector2") => {
+            s.as_bytes().split(|&b| matches!(b, b',' | b';')).count() >= 2
+        }
         (Value::String(s), "Vector3" | "Vector3int16" | "Vector3Int16") => {
             s.as_bytes().split(|&b| matches!(b, b',' | b';')).count() >= 3
         }
@@ -781,8 +1461,12 @@ fn datatype_matches(lua: &Lua, v: &Value, ty: &str) -> bool {
             "ColorSequence" => u.is::<LColorSequence>(),
             "TweenInfo" => u.is::<LTweenInfo>(),
             "Font" => u.is::<LFont>(),
-            "RaycastParams" => u.is::<LRaycastParams>() || crate::cmeta::lua_typeof(lua, v) == "RaycastParams",
-            "OverlapParams" => u.is::<LOverlapParams>() || crate::cmeta::lua_typeof(lua, v) == "OverlapParams",
+            "RaycastParams" => {
+                u.is::<LRaycastParams>() || crate::cmeta::lua_typeof(lua, v) == "RaycastParams"
+            }
+            "OverlapParams" => {
+                u.is::<LOverlapParams>() || crate::cmeta::lua_typeof(lua, v) == "OverlapParams"
+            }
             "CatalogSearchParams" => crate::cmeta::lua_typeof(lua, v) == "CatalogSearchParams",
             "SharedTable" => u.is::<crate::sharedtable::LSharedTable>(),
             "Content" => u.is::<editable::LContent>(),
@@ -868,7 +1552,11 @@ pub fn prevalidate_method_args(
                 Some(_) => true,
             }
     });
-    let res = if needs_str { validate_method_args(lua, owner_class, member, args)? } else { None };
+    let res = if needs_str {
+        validate_method_args(lua, owner_class, member, args)?
+    } else {
+        None
+    };
     if let Some(msg) = client_side_refusal(lua, owner_class, member) {
         return Err(rt_err(msg));
     }
@@ -958,7 +1646,10 @@ pub fn validate_method_args(
         let v5 = args.get(5);
         if let Some(v) = v5.filter(|v| !v.is_nil()) {
             if !matches!(v, Value::Table(t) if t.raw_len() == 0) {
-                return Err(rt_err(format!("Unable to cast {} to Dictionary", cast_value_name(lua, v))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Dictionary",
+                    cast_value_name(lua, v)
+                )));
             }
         }
         if args.get(2).is_none_or(Value::is_nil) {
@@ -968,7 +1659,10 @@ pub fn validate_method_args(
             None | Some(Value::Nil) => return Err(rt_err("Argument 1 missing or nil")),
             Some(Value::Table(t)) if t.raw_len() == 0 => return Ok(None),
             Some(other) => {
-                return Err(rt_err(format!("Unable to cast {} to Dictionary", cast_value_name(lua, other))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Dictionary",
+                    cast_value_name(lua, other)
+                )));
             }
         }
     }
@@ -978,21 +1672,29 @@ pub fn validate_method_args(
             Some(Value::String(_)) => return Ok(None),
             Some(v) if opt_ud::<editable::LContent>(v).is_some() => return Ok(None),
             Some(other) => {
-                return Err(rt_err(format!("Unable to cast {} to Content", cast_value_name(lua, other))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Content",
+                    cast_value_name(lua, other)
+                )));
             }
         }
     }
     if class == "GeometryService" && member == "BakeToMeshAsync" {
         if let Some(v2) = args.get(2).filter(|v| !v.is_nil()) {
             if !matches!(v2, Value::Table(t) if t.raw_len() == 0) {
-                return Err(rt_err(format!("Unable to cast {} to Dictionary", cast_value_name(lua, v2))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Dictionary",
+                    cast_value_name(lua, v2)
+                )));
             }
         }
         match args.get(1) {
             None | Some(Value::Nil) => return Err(rt_err("Argument 1 missing or nil")),
             Some(v) if opt_inst(v).is_some() => return Ok(None),
             Some(v) if is_null_cast(lua, v) => {
-                return Err(rt_err("Argument 1 is invalid: expected 'Instance' instance type"));
+                return Err(rt_err(
+                    "Argument 1 is invalid: expected 'Instance' instance type",
+                ));
             }
             Some(_) => return Err(rt_err("Unable to cast value to Object")),
         }
@@ -1000,33 +1702,63 @@ pub fn validate_method_args(
     if class == "GeometryService" && member == "SplitApartAsync" {
         if let Some(v2) = args.get(2).filter(|v| !v.is_nil()) {
             if !matches!(v2, Value::Table(t) if t.raw_len() == 0) {
-                return Err(rt_err(format!("Unable to cast {} to Dictionary", cast_value_name(lua, v2))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Dictionary",
+                    cast_value_name(lua, v2)
+                )));
             }
         }
         match args.get(1) {
             None | Some(Value::Nil) => return Err(rt_err("Argument 1 missing or nil")),
             Some(Value::Table(t)) if t.raw_len() > 0 || t.is_empty() => return Ok(None),
             Some(other) => {
-                return Err(rt_err(format!("Unable to cast {} to Array", cast_value_name(lua, other))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Array",
+                    cast_value_name(lua, other)
+                )));
             }
         }
     }
-    if class == "RunService" && matches!(member, "BindToAnimationParallel" | "BindToSimulationParallel") {
+    if class == "RunService"
+        && matches!(
+            member,
+            "BindToAnimationParallel" | "BindToSimulationParallel"
+        )
+    {
         if let Some(v3) = args.get(3).filter(|v| !v.is_nil()) {
             if !number_cast_ok(v3, true) {
-                return Err(rt_err(format!("Unable to cast {} to int", cast_value_name(lua, v3))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to int",
+                    cast_value_name(lua, v3)
+                )));
             }
         }
         if let Some(v2) = args.get(2).filter(|v| !v.is_nil()) {
             let ok = match v2 {
-                Value::UserData(u) => u.borrow::<LEnumItem>().is_ok_and(|e| e.enum_type == "StepFrequency"),
-                Value::String(s) => LEnumItem::from_name("StepFrequency", &s.to_string_lossy()).is_some(),
-                Value::Integer(n) => *n >= 0 && i64::from(*n) <= u32::MAX as i64 && LEnumItem::from_value("StepFrequency", *n as u32).is_some(),
-                Value::Number(n) => n.is_finite() && *n >= 0.0 && *n <= u32::MAX as f64 && LEnumItem::from_value("StepFrequency", n.trunc() as u32).is_some(),
+                Value::UserData(u) => u
+                    .borrow::<LEnumItem>()
+                    .is_ok_and(|e| e.enum_type == "StepFrequency"),
+                Value::String(s) => {
+                    LEnumItem::from_name("StepFrequency", &s.to_string_lossy()).is_some()
+                }
+                Value::Integer(n) => {
+                    *n >= 0
+                        && i64::from(*n) <= u32::MAX as i64
+                        && LEnumItem::from_value("StepFrequency", *n as u32).is_some()
+                }
+                Value::Number(n) => {
+                    n.is_finite()
+                        && *n >= 0.0
+                        && *n <= u32::MAX as f64
+                        && LEnumItem::from_value("StepFrequency", n.trunc() as u32).is_some()
+                }
                 _ => false,
             };
             if !ok {
-                return Err(rt_err(format!("Unable to cast {} to StepFrequency", cast_value_name(lua, v2))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to StepFrequency",
+                    cast_value_name(lua, v2)
+                )));
             }
         }
         match args.get(1) {
@@ -1034,7 +1766,10 @@ pub fn validate_method_args(
             Some(Value::Function(_)) => return Ok(None),
             Some(other) if is_null_cast(lua, other) => return Ok(None),
             Some(other) => {
-                return Err(rt_err(format!("Unable to cast {} to Function", cast_value_name(lua, other))));
+                return Err(rt_err(format!(
+                    "Unable to cast {} to Function",
+                    cast_value_name(lua, other)
+                )));
             }
         }
     }
@@ -1059,7 +1794,11 @@ pub fn validate_method_args(
             }
         }
     }
-    let check_len = if has_tuple { m.params.len() - 1 } else { m.params.len() };
+    let check_len = if has_tuple {
+        m.params.len() - 1
+    } else {
+        m.params.len()
+    };
     for (i, param) in m.params[..check_len].iter().enumerate().rev() {
         let pos = i + 1;
         let v = args.get(pos);
@@ -1134,7 +1873,10 @@ pub fn validate_method_args(
         }
         if matches!(cat, "DataType" | "Group") && matches!(ty, "Objects" | "Instances") && !yields {
             let Value::Table(list) = v else {
-                return Err(rt_err(format!("Expected table argument, got {}", lua_basic_type(v))));
+                return Err(rt_err(format!(
+                    "Expected table argument, got {}",
+                    lua_basic_type(v)
+                )));
             };
             check_objects_list(lua, list, height + 1)?;
             continue;
@@ -1143,12 +1885,18 @@ pub fn validate_method_args(
         match (cat, ty) {
             ("Primitive", "int64") => {
                 if !whole_decimal_ok(v, false) {
-                    return Err(rt_err(format!("Unable to cast {} to int64", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to int64",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("DataType", "User") => {
                 if !whole_decimal_ok(v, true) {
-                    return Err(rt_err(format!("Unable to cast {} to User", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to User",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("Primitive", "int" | "int32" | "uint") => {
@@ -1158,12 +1906,18 @@ pub fn validate_method_args(
                     number_cast_ok(v, true)
                 };
                 if !ok {
-                    return Err(rt_err(format!("Unable to cast {} to {ty}", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to {ty}",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("Primitive", "float" | "double") => {
                 if !number_cast_ok(v, false) {
-                    return Err(rt_err(format!("Unable to cast {} to {ty}", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to {ty}",
+                        cast_value_name(lua, v)
+                    )));
                 }
                 let coerced_num = match v {
                     Value::Boolean(b) => Some(if *b { 1.0 } else { 0.0 }),
@@ -1187,12 +1941,18 @@ pub fn validate_method_args(
                     _ => false,
                 };
                 if !ok {
-                    return Err(rt_err(format!("Unable to cast {} to bool", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to bool",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("DataType", "ContentId" | "BinaryString" | "ProtectedString") => {
                 if !matches!(v, Value::String(_)) {
-                    return Err(rt_err(format!("Unable to cast {} to {ty}", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to {ty}",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("DataType", "Content") => {
@@ -1202,7 +1962,10 @@ pub fn validate_method_args(
                     _ => opt_ud::<editable::LContent>(v).is_some(),
                 };
                 if !ok {
-                    return Err(rt_err(format!("Unable to cast {} to Content", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to Content",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("DataType" | "Primitive", "Buffer" | "buffer") => {
@@ -1218,12 +1981,15 @@ pub fn validate_method_args(
                 if yields {
                     let right = inst_ref.is_some_and(|r| {
                         world(lua).ok().is_some_and(|w| {
-                            w.d().class_of(r)
-                                .is_some_and(|c| doc::is_a(&c, want_class))
+                            w.d().class_of(r).is_some_and(|c| doc::is_a(&c, want_class))
                         })
                     });
                     if !right {
-                        let kind = if want_class == "Object" { "object" } else { "instance" };
+                        let kind = if want_class == "Object" {
+                            "object"
+                        } else {
+                            "instance"
+                        };
                         return Err(rt_err(format!(
                             "Argument {pos} is invalid: expected '{want_class}' {kind} type"
                         )));
@@ -1238,7 +2004,9 @@ pub fn validate_method_args(
                         loose || LEnumItem::from_name(en, &s.to_string_lossy()).is_some()
                     }
                     Value::Integer(n) => {
-                        *n >= 0 && i64::from(*n) <= u32::MAX as i64 && LEnumItem::from_value(en, *n as u32).is_some()
+                        *n >= 0
+                            && i64::from(*n) <= u32::MAX as i64
+                            && LEnumItem::from_value(en, *n as u32).is_some()
                     }
                     Value::Number(n) => {
                         n.is_finite()
@@ -1249,18 +2017,27 @@ pub fn validate_method_args(
                     _ => false,
                 };
                 if !ok {
-                    return Err(rt_err(format!("Unable to cast {} to {en}", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to {en}",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("DataType", "Function") => {
                 if !matches!(v, Value::Function(_)) && !is_null_cast(lua, v) {
-                    return Err(rt_err(format!("Unable to cast {} to Function", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to Function",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("DataType" | "Group", "Array" | "ValueArray") => {
                 let ok = matches!(v, Value::Table(t) if t.raw_len() > 0 || t.is_empty());
                 if !ok {
-                    return Err(rt_err(format!("Unable to cast {} to Array", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to Array",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("DataType" | "Group", "Objects" | "Instances") => match v {
@@ -1272,7 +2049,10 @@ pub fn validate_method_args(
             ("DataType" | "Group", "Dictionary" | "ValueTable") => {
                 let ok = matches!(v, Value::Table(t) if t.raw_len() == 0);
                 if !ok {
-                    return Err(rt_err(format!("Unable to cast {} to Dictionary", cast_value_name(lua, v))));
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to Dictionary",
+                        cast_value_name(lua, v)
+                    )));
                 }
             }
             ("DataType", dt) => {

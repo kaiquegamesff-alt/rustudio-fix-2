@@ -89,7 +89,9 @@ fn canonical_ids(caps: &BTreeSet<Capability>) -> Vec<String> {
 }
 
 fn parse_stored_caps(ids: &[String]) -> BTreeSet<Capability> {
-    ids.iter().filter_map(|raw| Capability::parse(raw)).collect()
+    ids.iter()
+        .filter_map(|raw| Capability::parse(raw))
+        .collect()
 }
 
 impl PermissionStore {
@@ -177,9 +179,7 @@ pub fn permissions_file() -> PathBuf {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn load_store() -> PermissionStore {
-    if rustudio_core::deterministic()
-        && std::env::var_os("RUSTUDIO_ADDON_PERMISSIONS").is_none()
-    {
+    if rustudio_core::deterministic() && std::env::var_os("RUSTUDIO_ADDON_PERMISSIONS").is_none() {
         return PermissionStore::default();
     }
     std::fs::read_to_string(permissions_file())
@@ -199,9 +199,7 @@ fn load_store() -> PermissionStore {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn save_store(store: &PermissionStore) {
-    if rustudio_core::deterministic()
-        && std::env::var_os("RUSTUDIO_ADDON_PERMISSIONS").is_none()
-    {
+    if rustudio_core::deterministic() && std::env::var_os("RUSTUDIO_ADDON_PERMISSIONS").is_none() {
         return;
     }
     let path = permissions_file();
@@ -321,7 +319,12 @@ pub fn draw_permission_review_card(
                 } else {
                     "Permission Review Required"
                 };
-                ui.label(RichText::new(heading).strong().size(12.5).color(theme::warn()));
+                ui.label(
+                    RichText::new(heading)
+                        .strong()
+                        .size(12.5)
+                        .color(theme::warn()),
+                );
             });
             ui.add_space(4.0);
             let intro = if is_upgrade {
@@ -353,7 +356,9 @@ pub fn draw_permission_review_card(
                     decision = Some(PromptDecision::Allow);
                 }
                 if ui
-                    .add(egui::Button::new(RichText::new("Deny").color(theme::error())))
+                    .add(egui::Button::new(
+                        RichText::new("Deny").color(theme::error()),
+                    ))
                     .clicked()
                 {
                     decision = Some(PromptDecision::Deny);
@@ -492,7 +497,11 @@ fn draw_capability_rows(
                         ui.label(RichText::new("NEW").small().strong().color(theme::warn()));
                     }
                 });
-                ui.label(RichText::new(cap.description()).small().color(theme::text_dim()));
+                ui.label(
+                    RichText::new(cap.description())
+                        .small()
+                        .color(theme::text_dim()),
+                );
             });
         ui.add_space(3.0);
     }

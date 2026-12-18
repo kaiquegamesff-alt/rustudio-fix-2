@@ -42,7 +42,8 @@ pub fn corners(
 pub fn indexed(verts: &[Vertex], max_unique: usize) -> Option<(Vec<Vertex>, Vec<u32>)> {
     use std::collections::hash_map::Entry;
 
-    let mut seen = std::collections::HashMap::<&[u8], u32>::with_capacity(verts.len().min(max_unique));
+    let mut seen =
+        std::collections::HashMap::<&[u8], u32>::with_capacity(verts.len().min(max_unique));
     let mut unique: Vec<Vertex> = Vec::new();
     let mut index = Vec::with_capacity(verts.len());
     for v in verts {
@@ -103,15 +104,30 @@ impl Prepared {
             }
             _ => None,
         };
-        let indexed = (count >= 48).then(|| indexed(&corners, count - count.div_ceil(4))).flatten();
-        let corners = if indexed.is_some() { Vec::new() } else { corners };
-        Prepared { corners, indexed, count, bounds, lods, lod0_bounds }
+        let indexed = (count >= 48)
+            .then(|| indexed(&corners, count - count.div_ceil(4)))
+            .flatten();
+        let corners = if indexed.is_some() {
+            Vec::new()
+        } else {
+            corners
+        };
+        Prepared {
+            corners,
+            indexed,
+            count,
+            bounds,
+            lods,
+            lod0_bounds,
+        }
     }
 
     /// The corners in order (rebuilt from the index when shared).
     pub fn corner_list(&self) -> std::borrow::Cow<'_, [Vertex]> {
         match &self.indexed {
-            Some((unique, index)) => std::borrow::Cow::Owned(index.iter().map(|i| unique[*i as usize]).collect()),
+            Some((unique, index)) => {
+                std::borrow::Cow::Owned(index.iter().map(|i| unique[*i as usize]).collect())
+            }
             None => std::borrow::Cow::Borrowed(&self.corners),
         }
     }
@@ -135,8 +151,21 @@ mod tests {
         let mut v = Vec::new();
         for q in 0..n {
             let x = q as f32;
-            let c = |dx: f32, y: f32| Vertex { pos: [x + dx, y, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0; 2], projection: [0.0; 4], color: [0.0; 4] };
-            v.extend([c(0.0, 0.0), c(1.0, 0.0), c(1.0, 1.0), c(0.0, 0.0), c(1.0, 1.0), c(0.0, 1.0)]);
+            let c = |dx: f32, y: f32| Vertex {
+                pos: [x + dx, y, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [0.0; 2],
+                projection: [0.0; 4],
+                color: [0.0; 4],
+            };
+            v.extend([
+                c(0.0, 0.0),
+                c(1.0, 0.0),
+                c(1.0, 1.0),
+                c(0.0, 0.0),
+                c(1.0, 1.0),
+                c(0.0, 1.0),
+            ]);
         }
         v
     }
@@ -146,21 +175,33 @@ mod tests {
         let corners = quad_strip(10);
         let p = Prepared::new(corners.clone(), Default::default());
         assert_eq!(p.count, 60);
-        let (unique, index) = p.indexed.as_ref().expect("shared: 22 of 60 corners are unique");
+        let (unique, index) = p
+            .indexed
+            .as_ref()
+            .expect("shared: 22 of 60 corners are unique");
         assert_eq!(unique.len(), 22);
         assert_eq!(index.len(), 60);
         assert!(p.corners.is_empty());
         assert_eq!(p.corner_list().as_ref(), corners.as_slice());
-        assert_eq!(p.bounds, Some((glam::Vec3::ZERO, glam::Vec3::new(10.0, 1.0, 0.0))));
+        assert_eq!(
+            p.bounds,
+            Some((glam::Vec3::ZERO, glam::Vec3::new(10.0, 1.0, 0.0)))
+        );
     }
 
     #[test]
     fn prepared_keeps_small_meshes_and_measures_lod0() {
         let corners = quad_strip(2);
-        let lods = crate::mesh::MeshLods { face_offsets: vec![0, 2, 4], ..Default::default() };
+        let lods = crate::mesh::MeshLods {
+            face_offsets: vec![0, 2, 4],
+            ..Default::default()
+        };
         let p = Prepared::new(corners.clone(), lods);
         assert!(p.indexed.is_none());
         assert_eq!(p.corners, corners);
-        assert_eq!(p.lod0_bounds, Some((glam::Vec3::ZERO, glam::Vec3::new(1.0, 1.0, 0.0))));
+        assert_eq!(
+            p.lod0_bounds,
+            Some((glam::Vec3::ZERO, glam::Vec3::new(1.0, 1.0, 0.0)))
+        );
     }
 }

@@ -53,29 +53,52 @@ pub fn window(ctx: &egui::Context, dpi: &mut f32) -> Outcome {
             let (lo, hi, _) = mech::DEVICE_CALIBRATE_DPI;
             let max_w = card_px(hi) / ppp;
             let h = mech::DEVICE_CARD_INCHES[1] / mech::DEVICE_CARD_INCHES[0] * max_w;
-            let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), h.min(260.0) + 20.0), egui::Sense::hover());
+            let (area, _) = ui.allocate_exact_size(
+                vec2(ui.available_width(), h.min(260.0) + 20.0),
+                egui::Sense::hover(),
+            );
             let w = card_px(*dpi) / ppp;
             let ch = w * mech::DEVICE_CARD_INCHES[1] / mech::DEVICE_CARD_INCHES[0];
-            let card = Rect::from_min_size(pos2(area.min.x + 20.0, area.center().y - ch / 2.0), vec2(w, ch));
+            let card = Rect::from_min_size(
+                pos2(area.min.x + 20.0, area.center().y - ch / 2.0),
+                vec2(w, ch),
+            );
             let p = ui.painter_at(area);
             for x in [card.min.x, card.max.x] {
                 let mut y = area.min.y;
                 while y < area.max.y {
-                    p.vline(x, y..=(y + 4.0).min(area.max.y), Stroke::new(1.0, theme::text_dim()));
+                    p.vline(
+                        x,
+                        y..=(y + 4.0).min(area.max.y),
+                        Stroke::new(1.0, theme::text_dim()),
+                    );
                     y += 8.0;
                 }
             }
             p.rect_filled(card, 8.0 * w / 323.0, Color32::from_rgb(70, 110, 190));
-            let photo = Rect::from_min_size(card.min + vec2(w * 0.07, ch * 0.18), vec2(w * 0.26, ch * 0.55));
+            let photo = Rect::from_min_size(
+                card.min + vec2(w * 0.07, ch * 0.18),
+                vec2(w * 0.26, ch * 0.55),
+            );
             p.rect_filled(photo, 4.0, Color32::from_rgb(200, 210, 230));
             for i in 0..3 {
                 let y = card.min.y + ch * (0.25 + 0.17 * i as f32);
-                p.rect_filled(Rect::from_min_size(pos2(card.min.x + w * 0.42, y), vec2(w * (0.45 - 0.08 * i as f32), ch * 0.07)), 2.0, Color32::from_rgb(200, 210, 230));
+                p.rect_filled(
+                    Rect::from_min_size(
+                        pos2(card.min.x + w * 0.42, y),
+                        vec2(w * (0.45 - 0.08 * i as f32), ch * 0.07),
+                    ),
+                    2.0,
+                    Color32::from_rgb(200, 210, 230),
+                );
             }
             ui.add_space(6.0);
             let mut t = slider_t(*dpi);
             ui.spacing_mut().slider_width = ui.available_width() - 10.0;
-            if ui.add(egui::Slider::new(&mut t, 0.0..=1.0).show_value(false)).changed() {
+            if ui
+                .add(egui::Slider::new(&mut t, 0.0..=1.0).show_value(false))
+                .changed()
+            {
                 *dpi = slider_dpi(t);
             }
             let _ = (lo, hi);

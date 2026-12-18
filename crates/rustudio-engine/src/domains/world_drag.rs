@@ -45,10 +45,10 @@ use mlua::{Lua, Value};
 use rbx_dom_weak::types::{Ref, Variant};
 
 use super::util::*;
-use rustudio_core::doc;
 use crate::ltypes::*;
-use rustudio_core::math::Xform;
 use crate::runtime::*;
+use rustudio_core::doc;
+use rustudio_core::math::Xform;
 
 /// One drag in progress (per document: the server's).
 #[derive(Clone)]
@@ -72,7 +72,10 @@ thread_local! {
     static DRAGS: RefCell<HashMap<u64, Drag>> = RefCell::new(HashMap::new());
 }
 
-const IDENT: Xform = Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY };
+const IDENT: Xform = Xform {
+    pos: Vec3::ZERO,
+    rot: Mat3::IDENTITY,
+};
 
 /// The DragDetector a press on `part` reaches: a child of the part or of a
 /// Model / folder above it (below Workspace), enabled.
@@ -81,7 +84,12 @@ pub fn detector_for(d: &doc::Document, part: Ref) -> Option<Ref> {
     let mut cur = part;
     while cur.is_some() && cur != ws {
         let inst = d.dom.get_by_ref(cur)?;
-        if let Some(c) = inst.children().iter().copied().find(|c| d.class_of(*c).is_some_and(|k| k == "DragDetector")) {
+        if let Some(c) = inst
+            .children()
+            .iter()
+            .copied()
+            .find(|c| d.class_of(*c).is_some_and(|k| k == "DragDetector"))
+        {
             return boolp(d, c, "Enabled", true).then_some(c);
         }
         cur = inst.parent();
@@ -92,14 +100,24 @@ pub fn detector_for(d: &doc::Document, part: Ref) -> Option<Ref> {
 /// The hit frame Studio passes: the hit point, Y along the surface normal.
 pub fn hit_frame(hit: Vec3, normal: Vec3) -> Xform {
     let n = normal.normalize_or(Vec3::Y);
-    let q = if n.dot(Vec3::Y) < -0.9999 { Quat::from_rotation_x(std::f32::consts::PI) } else { Quat::from_rotation_arc(Vec3::Y, n) };
-    Xform { pos: hit, rot: Mat3::from_quat(q) }
+    let q = if n.dot(Vec3::Y) < -0.9999 {
+        Quat::from_rotation_x(std::f32::consts::PI)
+    } else {
+        Quat::from_rotation_arc(Vec3::Y, n)
+    };
+    Xform {
+        pos: hit,
+        rot: Mat3::from_quat(q),
+    }
 }
 
 /// Studio's cursor ray: from 0.1 stud in front of the eye, 2048 long.
 pub fn cursor_ray(origin: Vec3, dir: Vec3) -> LRay {
     let d = dir.normalize_or(Vec3::NEG_Z);
-    LRay { origin: origin + d * 0.1, direction: d * 2048.0 }
+    LRay {
+        origin: origin + d * 0.1,
+        direction: d * 2048.0,
+    }
 }
 
 fn ray_value(lua: &Lua, r: &LRay) -> mlua::Result<Value> {
@@ -120,9 +138,23 @@ pub fn event_args(
     Ok(match ev {
         "DragStart" => {
             let (hf, part) = hit.unwrap_or((IDENT, Ref::none()));
-            vec![p, ray_value(lua, ray)?, cframe(lua, view)?, cframe(lua, hf)?, inst_value(lua, part)?, Value::Nil, Value::Boolean(mode)]
+            vec![
+                p,
+                ray_value(lua, ray)?,
+                cframe(lua, view)?,
+                cframe(lua, hf)?,
+                inst_value(lua, part)?,
+                Value::Nil,
+                Value::Boolean(mode),
+            ]
         }
-        "DragContinue" => vec![p, ray_value(lua, ray)?, cframe(lua, view)?, Value::Nil, Value::Boolean(mode)],
+        "DragContinue" => vec![
+            p,
+            ray_value(lua, ray)?,
+            cframe(lua, view)?,
+            Value::Nil,
+            Value::Boolean(mode),
+        ],
         _ => vec![p],
     })
 }
@@ -135,7 +167,12 @@ fn enum_or(d: &doc::Document, r: Ref, k: &str, def: u32) -> u32 {
 pub fn reference_frame(w: &World, det: Ref) -> Xform {
     let d = w.d();
     match refp(d, det, "ReferenceInstance") {
-        Some(r) if d.class_of(r).is_some_and(|c| c == "Attachment" || c == "Bone") => attachment_world(d, r).unwrap_or(IDENT),
+        Some(r)
+            if d.class_of(r)
+                .is_some_and(|c| c == "Attachment" || c == "Bone") =>
+        {
+            attachment_world(d, r).unwrap_or(IDENT)
+        }
         Some(r) if is_part(d, r) => xf(d, r, "CFrame").unwrap_or(IDENT),
         Some(r) if d.class_of(r).is_some_and(|c| doc::is_a(&c, "PVInstance")) => model_pivot(w, r),
         _ => IDENT,
@@ -144,18 +181,30 @@ pub fn reference_frame(w: &World, det: Ref) -> Xform {
 
 /// Axis and SecondaryAxis in the reference frame, from Orientation (YXZ).
 fn axes(d: &doc::Document, det: Ref) -> (Vec3, Vec3) {
-    let o = v3p(d, det, "Orientation").unwrap_or(Vec3::new(0.0, 180.0, 90.0)) * (std::f32::consts::PI / 180.0);
+    let o = v3p(d, det, "Orientation").unwrap_or(Vec3::new(0.0, 180.0, 90.0))
+        * (std::f32::consts::PI / 180.0);
     let r = Mat3::from_rotation_y(o.y) * Mat3::from_rotation_x(o.x) * Mat3::from_rotation_z(o.z);
     (r * Vec3::X, r * Vec3::Y)
 }
 
 /// Server: a press on `part` (hit at `hit`, surface `normal`) starts a drag
 /// if a DragDetector takes it. Returns the detector.
-pub fn start(lua: &Lua, part: Ref, player: Ref, ray: &LRay, view: Xform, hit: Vec3, normal: Vec3, mode: bool) -> mlua::Result<Option<Ref>> {
+pub fn start(
+    lua: &Lua,
+    part: Ref,
+    player: Ref,
+    ray: &LRay,
+    view: Xform,
+    hit: Vec3,
+    normal: Vec3,
+    mode: bool,
+) -> mlua::Result<Option<Ref>> {
     let (det, policy) = {
         let w = world(lua)?;
         let d = w.d();
-        let Some(det) = detector_for(d, part) else { return Ok(None) };
+        let Some(det) = detector_for(d, part) else {
+            return Ok(None);
+        };
         (det, enum_or(d, det, "PermissionPolicy", 1))
     };
     match policy {
@@ -164,7 +213,10 @@ pub fn start(lua: &Lua, part: Ref, player: Ref, ray: &LRay, view: Xform, hit: Ve
             let id = world(lua)?.d().id;
             let f = super::misc::drag_fn(id, det, "SetPermissionPolicyFunction");
             let ok = match f {
-                Some(f) => f.call::<Value>((inst_value(lua, player)?, inst_value(lua, part)?)).map(|v| v.as_boolean() == Some(true)).unwrap_or(false),
+                Some(f) => f
+                    .call::<Value>((inst_value(lua, player)?, inst_value(lua, part)?))
+                    .map(|v| v.as_boolean() == Some(true))
+                    .unwrap_or(false),
                 None => false,
             };
             if !ok {
@@ -176,9 +228,24 @@ pub fn start(lua: &Lua, part: Ref, player: Ref, ray: &LRay, view: Xform, hit: Ve
     let (drag, unanchored_geo) = {
         let w = world(lua)?;
         let d = w.d();
-        let parent = d.dom.get_by_ref(det).map(|i| i.parent()).unwrap_or_else(Ref::none);
-        let pivot_inst = if d.class_of(parent).is_some_and(|c| doc::is_a(&c, "PVInstance")) { parent } else { part };
-        let start_pivot = if is_part(d, pivot_inst) { part_pivot(d, pivot_inst).unwrap_or(IDENT) } else { model_pivot(&w, pivot_inst) };
+        let parent = d
+            .dom
+            .get_by_ref(det)
+            .map(|i| i.parent())
+            .unwrap_or_else(Ref::none);
+        let pivot_inst = if d
+            .class_of(parent)
+            .is_some_and(|c| doc::is_a(&c, "PVInstance"))
+        {
+            parent
+        } else {
+            part
+        };
+        let start_pivot = if is_part(d, pivot_inst) {
+            part_pivot(d, pivot_inst).unwrap_or(IDENT)
+        } else {
+            model_pivot(&w, pivot_inst)
+        };
         let response = enum_or(d, det, "ResponseStyle", 1);
         let anchored = boolp(d, part, "Anchored", false);
         let physical = response == 1 && !anchored;
@@ -209,7 +276,15 @@ pub fn start(lua: &Lua, part: Ref, player: Ref, ray: &LRay, view: Xform, hit: Ve
     // Studio runs the motion (style function, constraint functions) for the
     // press itself: DragFrame is set when DragStart fires.
     apply_motion(lua, ray, view, mode)?;
-    let args = event_args(lua, "DragStart", player, ray, view, Some((hit_frame(hit, normal), part)), mode)?;
+    let args = event_args(
+        lua,
+        "DragStart",
+        player,
+        ray,
+        view,
+        Some((hit_frame(hit, normal), part)),
+        mode,
+    )?;
     world(lua)?.fire(det, "DragStart", args);
     Ok(Some(det))
 }
@@ -253,7 +328,9 @@ fn trackball(o: Vec3, d: Vec3, c: Vec3, r: f32) -> Vec3 {
 /// Server: the cursor moved. Computes the new DragFrame, moves, fires.
 pub fn motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<()> {
     let id = world(lua)?.d().id;
-    let Some(dr) = DRAGS.with(|m| m.borrow().get(&id).cloned()) else { return Ok(()) };
+    let Some(dr) = DRAGS.with(|m| m.borrow().get(&id).cloned()) else {
+        return Ok(());
+    };
     if !apply_motion(lua, ray, view, mode)? {
         return Ok(());
     }
@@ -266,7 +343,9 @@ pub fn motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<()
 /// a Scriptable detector has no style function (no motion, no event).
 fn apply_motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<bool> {
     let id = world(lua)?.d().id;
-    let Some(dr) = DRAGS.with(|m| m.borrow().get(&id).cloned()) else { return Ok(false) };
+    let Some(dr) = DRAGS.with(|m| m.borrow().get(&id).cloned()) else {
+        return Ok(false);
+    };
     let o = ray.origin;
     let dir = ray.direction.normalize_or(Vec3::NEG_Z);
     let (style, s) = {
@@ -288,31 +367,53 @@ fn apply_motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<
             (2, true) | (3, false) => 0,
             (s, _) => s,
         };
-        let s = (axis, enum_or(d, dr.det, "ResponseStyle", 1), xf(d, dr.det, "DragFrame").unwrap_or(IDENT));
+        let s = (
+            axis,
+            enum_or(d, dr.det, "ResponseStyle", 1),
+            xf(d, dr.det, "DragFrame").unwrap_or(IDENT),
+        );
         (style, s)
     };
     let (axis, response, _) = s;
     // Proposed DragFrame (in world terms: translation, or rotation about the pivot).
     let proposed: Option<Xform> = match style {
-        0 => Some(Xform { pos: axis * line_point(o, dir, dr.hit, axis), rot: Mat3::IDENTITY }),
-        1 => plane_hit(o, dir, dr.hit, axis).map(|p| Xform { pos: p - dr.hit, rot: Mat3::IDENTITY }),
+        0 => Some(Xform {
+            pos: axis * line_point(o, dir, dr.hit, axis),
+            rot: Mat3::IDENTITY,
+        }),
+        1 => plane_hit(o, dir, dr.hit, axis).map(|p| Xform {
+            pos: p - dr.hit,
+            rot: Mat3::IDENTITY,
+        }),
         4 => {
             let n = -view.rot.z_axis;
-            plane_hit(o, dir, dr.hit, n).map(|p| Xform { pos: p - dr.hit, rot: Mat3::IDENTITY })
+            plane_hit(o, dir, dr.hit, n).map(|p| Xform {
+                pos: p - dr.hit,
+                rot: Mat3::IDENTITY,
+            })
         }
         5 => plane_hit(o, dir, dr.hit, axis).map(|p| {
             let c = dr.start_pivot.pos;
             let flat = |v: Vec3| v - axis * axis.dot(v);
             let (r0, r1) = (flat(dr.hit - c), flat(p - c));
             let ang = r0.cross(r1).dot(axis).atan2(r0.dot(r1));
-            Xform { pos: Vec3::ZERO, rot: Mat3::from_axis_angle(axis, ang) }
+            Xform {
+                pos: Vec3::ZERO,
+                rot: Mat3::from_axis_angle(axis, ang),
+            }
         }),
         6 => {
             let c = dr.start_pivot.pos;
             let r = (dr.hit - c).length().max(1e-3);
             let a = trackball(o, dir, c, r);
-            let q = Quat::from_rotation_arc((dr.hit - c).normalize_or(Vec3::Y), a.normalize_or(Vec3::Y));
-            Some(Xform { pos: Vec3::ZERO, rot: Mat3::from_quat(q) })
+            let q = Quat::from_rotation_arc(
+                (dr.hit - c).normalize_or(Vec3::Y),
+                a.normalize_or(Vec3::Y),
+            );
+            Some(Xform {
+                pos: Vec3::ZERO,
+                rot: Mat3::from_quat(q),
+            })
         }
         7 => {
             let f = super::misc::drag_fn(id, dr.det, "SetDragStyleFunction");
@@ -323,7 +424,10 @@ fn apply_motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<
             let v: Value = f.call(ray_value(lua, ray)?)?;
             ud::<LCFrame>(&v).map(|c| {
                 let goal = c.0;
-                Xform { pos: goal.pos - dr.start_pivot.pos, rot: goal.rot * dr.start_pivot.rot.transpose() }
+                Xform {
+                    pos: goal.pos - dr.start_pivot.pos,
+                    rot: goal.rot * dr.start_pivot.rot.transpose(),
+                }
             })
         }
         _ => None,
@@ -343,7 +447,10 @@ fn apply_motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<
             }
         }
         frame.pos = dr.reference.rot * c;
-        let (amin, amax) = (f32p(d, dr.det, "MinDragAngle", 0.0), f32p(d, dr.det, "MaxDragAngle", 0.0));
+        let (amin, amax) = (
+            f32p(d, dr.det, "MinDragAngle", 0.0),
+            f32p(d, dr.det, "MaxDragAngle", 0.0),
+        );
         if amin != amax {
             let (ax, ang) = Quat::from_mat3(&frame.rot).to_axis_angle();
             let sign = if ax.dot(axis) < 0.0 { -1.0 } else { 1.0 };
@@ -364,7 +471,10 @@ fn apply_motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<
         }
     });
     store_prop(lua, dr.det, "DragFrame", Variant::CFrame(frame.to_cframe()))?;
-    let goal = Xform { pos: dr.start_pivot.pos + frame.pos, rot: frame.rot * dr.start_pivot.rot };
+    let goal = Xform {
+        pos: dr.start_pivot.pos + frame.pos,
+        rot: frame.rot * dr.start_pivot.rot,
+    };
     match response {
         2 => {}
         1 if dr.physical => {
@@ -388,7 +498,8 @@ fn apply_motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<
                 Some(rustudio_physics::physics::live::DragGoal {
                     grab_local: dr.part_start.inverse().apply(dr.hit),
                     goal: delta.apply(dr.hit),
-                    goal_rot: rotate.then(|| Quat::from_mat3(&(delta.rot * dr.part_start.rot)).normalize()),
+                    goal_rot: rotate
+                        .then(|| Quat::from_mat3(&(delta.rot * dr.part_start.rot)).normalize()),
                     max_force: mf,
                     max_torque: mt,
                     responsiveness: resp,
@@ -404,7 +515,9 @@ fn apply_motion(lua: &Lua, ray: &LRay, view: Xform, mode: bool) -> mlua::Result<
 /// Server: the button was released (or the detector went away).
 pub fn end(lua: &Lua) -> mlua::Result<()> {
     let id = world(lua)?.d().id;
-    let Some(dr) = DRAGS.with(|m| m.borrow_mut().remove(&id)) else { return Ok(()) };
+    let Some(dr) = DRAGS.with(|m| m.borrow_mut().remove(&id)) else {
+        return Ok(());
+    };
     rustudio_physics::physics::live::set_drag(id, dr.part, None);
     let exists = world(lua)?.d().exists(dr.part);
     if let (Some(was), true) = (dr.restore_anchor, exists) {
@@ -427,14 +540,20 @@ pub fn active(lua: &Lua) -> Option<Ref> {
 /// the pivot is now (new start pivot and reference, DragFrame identity).
 pub fn restart(lua: &Lua, det: Ref) -> mlua::Result<()> {
     let id = world(lua)?.d().id;
-    let Some(mut dr) = DRAGS.with(|m| m.borrow().get(&id).cloned()) else { return Ok(()) };
+    let Some(mut dr) = DRAGS.with(|m| m.borrow().get(&id).cloned()) else {
+        return Ok(());
+    };
     if dr.det != det {
         return Ok(());
     }
     {
         let w = world(lua)?;
         let d = w.d();
-        let now = if is_part(d, dr.pivot_inst) { part_pivot(d, dr.pivot_inst).unwrap_or(IDENT) } else { model_pivot(&w, dr.pivot_inst) };
+        let now = if is_part(d, dr.pivot_inst) {
+            part_pivot(d, dr.pivot_inst).unwrap_or(IDENT)
+        } else {
+            model_pivot(&w, dr.pivot_inst)
+        };
         dr.hit = now.apply(dr.start_pivot.inverse().apply(dr.hit));
         dr.start_pivot = now;
         dr.reference = reference_frame(&w, det);
@@ -461,7 +580,9 @@ mod tests {
         let root = d.dom.root_ref();
         let ws = d.workspace().unwrap();
         let players = d.find_child(root, "Players").unwrap();
-        let player = d.dom.insert(players, InstanceBuilder::new("Player").with_name("P1"));
+        let player = d
+            .dom
+            .insert(players, InstanceBuilder::new("Player").with_name("P1"));
         let part = d.dom.insert(
             ws,
             InstanceBuilder::new("Part")
@@ -469,11 +590,20 @@ mod tests {
                 .with_property("Anchored", true)
                 .with_property(
                     "CFrame",
-                    Xform { pos: Vec3::new(0.0, 5.0, 0.0), rot: Mat3::IDENTITY }.to_cframe(),
+                    Xform {
+                        pos: Vec3::new(0.0, 5.0, 0.0),
+                        rot: Mat3::IDENTITY,
+                    }
+                    .to_cframe(),
                 ),
         );
-        let det = d.dom.insert(part, InstanceBuilder::new("DragDetector").with_name("DragDetector"));
-        let other = d.dom.insert(ws, InstanceBuilder::new("Part").with_name("Plain"));
+        let det = d.dom.insert(
+            part,
+            InstanceBuilder::new("DragDetector").with_name("DragDetector"),
+        );
+        let other = d
+            .dom
+            .insert(ws, InstanceBuilder::new("Part").with_name("Plain"));
         let sss = d.find_child(root, "ServerScriptService").unwrap();
         let s = d.dom.insert(
             sss,
@@ -508,9 +638,15 @@ det.DragEnd:Connect(function() print("end2") end)
         let hit = Vec3::new(0.0, 5.6, 0.0);
         motion(lua, &ray(hit), view, false).unwrap();
         end(lua).unwrap();
-        assert_eq!(start(lua, other, player, &ray(hit), view, hit, Vec3::Y, false).unwrap(), None);
+        assert_eq!(
+            start(lua, other, player, &ray(hit), view, hit, Vec3::Y, false).unwrap(),
+            None
+        );
         rt.step(1.0 / 60.0);
-        assert_eq!(start(lua, part, player, &ray(hit), view, hit, Vec3::Y, false).unwrap(), Some(det));
+        assert_eq!(
+            start(lua, part, player, &ray(hit), view, hit, Vec3::Y, false).unwrap(),
+            Some(det)
+        );
         rt.step(1.0 / 60.0);
         motion(lua, &ray(hit + Vec3::X), view, false).unwrap();
         rt.step(1.0 / 60.0);
@@ -531,14 +667,26 @@ det.DragEnd:Connect(function() print("end2") end)
             .map(|(_, t)| t.split("  —  ").next().unwrap_or_default().to_string())
             .collect();
         let count = |line: &str| out.iter().filter(|o| o.as_str() == line).count();
-        assert_eq!(count("start true Ray CFrame CFrame true true boolean true"), 1, "{out:?}");
+        assert_eq!(
+            count("start true Ray CFrame CFrame true true boolean true"),
+            1,
+            "{out:?}"
+        );
         assert_eq!(count("start2"), 1, "{out:?}");
-        assert_eq!(count("continue true Ray CFrame true boolean true"), 2, "{out:?}");
+        assert_eq!(
+            count("continue true Ray CFrame true boolean true"),
+            2,
+            "{out:?}"
+        );
         assert_eq!(count("continue2"), 2, "{out:?}");
         assert_eq!(count("end true true"), 1, "{out:?}");
         assert_eq!(count("end2"), 1, "{out:?}");
         assert_eq!(
-            out.iter().filter(|o| o.starts_with("start") || o.starts_with("continue") || o.starts_with("end")).count(),
+            out.iter()
+                .filter(|o| o.starts_with("start")
+                    || o.starts_with("continue")
+                    || o.starts_with("end"))
+                .count(),
             8,
             "{out:?}"
         );

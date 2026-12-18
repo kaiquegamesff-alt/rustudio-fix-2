@@ -9,12 +9,22 @@ use rbx_dom_weak::types::{Ref, Variant};
 use rustudio_core::doc::Document;
 
 /// Per-instance ids Studio makes fresh on every load or save.
-const VOLATILE: &[&str] = &["UniqueId", "HistoryId", "SourceAssetId", "Capabilities", "DefinesCapabilities"];
+const VOLATILE: &[&str] = &[
+    "UniqueId",
+    "HistoryId",
+    "SourceAssetId",
+    "Capabilities",
+    "DefinesCapabilities",
+];
 
 fn f(x: f64) -> String {
     let s = format!("{:.4}", x);
     let s = s.trim_end_matches('0').trim_end_matches('.').to_string();
-    if s == "-0" { "0".into() } else { s }
+    if s == "-0" {
+        "0".into()
+    } else {
+        s
+    }
 }
 
 /// A comparable spelling of a value: floats to 4 places, both colour types
@@ -30,13 +40,20 @@ pub fn norm(doc: &Document, v: &Variant) -> String {
         Variant::String(s) => format!("{s:?}"),
         Variant::Enum(e) => format!("enum {}", e.to_u32()),
         Variant::EnumItem(e) => format!("enum {}", e.value),
-        Variant::Color3(c) => format!("rgb {} {} {}", f((c.r as f64 * 255.0).round()), f((c.g as f64 * 255.0).round()), f((c.b as f64 * 255.0).round())),
+        Variant::Color3(c) => format!(
+            "rgb {} {} {}",
+            f((c.r as f64 * 255.0).round()),
+            f((c.g as f64 * 255.0).round()),
+            f((c.b as f64 * 255.0).round())
+        ),
         Variant::Color3uint8(c) => format!("rgb {} {} {}", c.r, c.g, c.b),
         Variant::Vector3(p) => format!("v3 {} {} {}", f(p.x as f64), f(p.y as f64), f(p.z as f64)),
         Variant::Vector2(p) => format!("v2 {} {}", f(p.x as f64), f(p.y as f64)),
         Variant::CFrame(c) => {
             let o = c.orientation;
-            let m = [o.x.x, o.x.y, o.x.z, o.y.x, o.y.y, o.y.z, o.z.x, o.z.y, o.z.z];
+            let m = [
+                o.x.x, o.x.y, o.x.z, o.y.x, o.y.y, o.y.z, o.z.x, o.z.y, o.z.z,
+            ];
             format!(
                 "cf {} {} {} | {}",
                 f(c.position.x as f64),
@@ -65,22 +82,49 @@ pub fn norm(doc: &Document, v: &Variant) -> String {
         Variant::Tags(t) => format!("tags {:?}", t.iter().collect::<Vec<_>>()),
         Variant::Attributes(a) => format!("attrs {}", a.len()),
         Variant::UDim(u) => format!("udim {} {}", f(u.scale as f64), u.offset),
-        Variant::UDim2(u) => format!("udim2 {} {} {} {}", f(u.x.scale as f64), u.x.offset, f(u.y.scale as f64), u.y.offset),
+        Variant::UDim2(u) => format!(
+            "udim2 {} {} {} {}",
+            f(u.x.scale as f64),
+            u.x.offset,
+            f(u.y.scale as f64),
+            u.y.offset
+        ),
         Variant::NumberSequence(s) => format!(
             "nseq {}",
-            s.keypoints.iter().map(|k| format!("{} {} {}", f(k.time as f64), f(k.value as f64), f(k.envelope as f64))).collect::<Vec<_>>().join(", ")
+            s.keypoints
+                .iter()
+                .map(|k| format!(
+                    "{} {} {}",
+                    f(k.time as f64),
+                    f(k.value as f64),
+                    f(k.envelope as f64)
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         Variant::ColorSequence(s) => format!(
             "cseq {}",
             s.keypoints
                 .iter()
-                .map(|k| format!("{} {} {} {}", f(k.time as f64), f(k.color.r as f64), f(k.color.g as f64), f(k.color.b as f64)))
+                .map(|k| format!(
+                    "{} {} {} {}",
+                    f(k.time as f64),
+                    f(k.color.r as f64),
+                    f(k.color.g as f64),
+                    f(k.color.b as f64)
+                ))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
         Variant::PhysicalProperties(p) => format!("{p:?}"),
         Variant::Font(ft) => format!("font {:?} {:?} {:?}", ft.family, ft.weight, ft.style),
-        Variant::Rect(r) => format!("rect {} {} {} {}", f(r.min.x as f64), f(r.min.y as f64), f(r.max.x as f64), f(r.max.y as f64)),
+        Variant::Rect(r) => format!(
+            "rect {} {} {} {}",
+            f(r.min.x as f64),
+            f(r.min.y as f64),
+            f(r.max.x as f64),
+            f(r.max.y as f64)
+        ),
         Variant::MaterialColors(m) => {
             let b = m.encode();
             format!("bytes {} {:016x}", b.len(), fnv(&b))
@@ -90,7 +134,9 @@ pub fn norm(doc: &Document, v: &Variant) -> String {
 }
 
 fn fnv(b: &[u8]) -> u64 {
-    b.iter().fold(0xcbf29ce484222325u64, |h, x| (h ^ *x as u64).wrapping_mul(0x100000001b3))
+    b.iter().fold(0xcbf29ce484222325u64, |h, x| {
+        (h ^ *x as u64).wrapping_mul(0x100000001b3)
+    })
 }
 
 /// Every instance under `root` by its path of `Class:Name` steps (a
@@ -98,15 +144,23 @@ fn fnv(b: &[u8]) -> u64 {
 pub fn paths(doc: &Document) -> Vec<(String, Ref)> {
     let mut out = Vec::new();
     fn walk(doc: &Document, r: Ref, path: &str, out: &mut Vec<(String, Ref)>) {
-        let Some(i) = doc.dom.get_by_ref(r) else { return };
+        let Some(i) = doc.dom.get_by_ref(r) else {
+            return;
+        };
         let mut seen: HashMap<String, usize> = HashMap::new();
         for c in i.children() {
-            let Some(ci) = doc.dom.get_by_ref(*c) else { continue };
+            let Some(ci) = doc.dom.get_by_ref(*c) else {
+                continue;
+            };
             let step = format!("{}:{}", ci.class, ci.name);
             let n = seen.entry(step.clone()).or_default();
             let step = if *n == 0 { step } else { format!("{step}#{n}") };
             *n += 1;
-            let p = if path.is_empty() { step } else { format!("{path}/{step}") };
+            let p = if path.is_empty() {
+                step
+            } else {
+                format!("{path}/{step}")
+            };
             out.push((p.clone(), *c));
             walk(doc, *c, &p, out);
         }
@@ -123,7 +177,12 @@ pub type Diff = (String, String, String, String);
 /// (property "<instance>") and properties whose values differ. Also counts
 /// the properties compared.
 pub fn diff(studio: &Document, ours: &Document, only: &[&str]) -> (Vec<Diff>, usize) {
-    let keep = |p: &str| only.is_empty() || only.iter().any(|o| p == *o || p.starts_with(&format!("{o}/")));
+    let keep = |p: &str| {
+        only.is_empty()
+            || only
+                .iter()
+                .any(|o| p == *o || p.starts_with(&format!("{o}/")))
+    };
     let sp = paths(studio);
     let op: HashMap<String, Ref> = paths(ours).into_iter().collect();
     let sset: HashMap<&str, Ref> = sp.iter().map(|(p, r)| (p.as_str(), *r)).collect();
@@ -134,7 +193,12 @@ pub fn diff(studio: &Document, ours: &Document, only: &[&str]) -> (Vec<Diff>, us
             continue;
         }
         let Some(&or) = op.get(p) else {
-            out.push((p.clone(), "<instance>".into(), "present".into(), "missing".into()));
+            out.push((
+                p.clone(),
+                "<instance>".into(),
+                "present".into(),
+                "missing".into(),
+            ));
             continue;
         };
         let si = studio.dom.get_by_ref(*sr).unwrap();
@@ -154,13 +218,19 @@ pub fn diff(studio: &Document, ours: &Document, only: &[&str]) -> (Vec<Diff>, us
                 continue;
             }
             let sv = norm(studio, svar);
-            let ov = ovar.map(|v| norm(ours, &v)).unwrap_or_else(|| "<none>".into());
+            let ov = ovar
+                .map(|v| norm(ours, &v))
+                .unwrap_or_else(|| "<none>".into());
             if !same(&sv, &ov) {
                 out.push((p.clone(), name, sv, ov));
             }
         }
     }
-    let mut extra: Vec<_> = op.keys().filter(|p| keep(p) && !sset.contains_key(p.as_str())).cloned().collect();
+    let mut extra: Vec<_> = op
+        .keys()
+        .filter(|p| keep(p) && !sset.contains_key(p.as_str()))
+        .cloned()
+        .collect();
     extra.sort();
     for p in extra {
         out.push((p, "<instance>".into(), "missing".into(), "present".into()));
@@ -171,7 +241,9 @@ pub fn diff(studio: &Document, ours: &Document, only: &[&str]) -> (Vec<Diff>, us
 /// Values that are the same thing written two ways: an unset reference or
 /// empty blob, tag list or attribute set and a missing property.
 fn same(a: &str, b: &str) -> bool {
-    let empty = |x: &str| matches!(x, "<none>" | "ref null" | "tags []" | "attrs 0") || x.starts_with("bytes 0 ");
+    let empty = |x: &str| {
+        matches!(x, "<none>" | "ref null" | "tags []" | "attrs 0") || x.starts_with("bytes 0 ")
+    };
     a == b || (empty(a) && empty(b))
 }
 
@@ -189,7 +261,10 @@ fn voxel_diff(studio: &Variant, ours: Option<&Variant>) -> Option<String> {
     let lo_hi = match (ab, bb) {
         (None, None) => return None,
         (Some(x), None) | (None, Some(x)) => x,
-        (Some(x), Some(y)) => ([0, 1, 2].map(|i| x.0[i].min(y.0[i])), [0, 1, 2].map(|i| x.1[i].max(y.1[i]))),
+        (Some(x), Some(y)) => (
+            [0, 1, 2].map(|i| x.0[i].min(y.0[i])),
+            [0, 1, 2].map(|i| x.1[i].max(y.1[i])),
+        ),
     };
     let (mut bad, mut first) = (0usize, None);
     for x in lo_hi.0[0]..=lo_hi.1[0] {
@@ -220,7 +295,9 @@ fn voxel_diff(studio: &Variant, ours: Option<&Variant>) -> Option<String> {
 /// was made).
 pub fn voxel_layers(bytes: &[u8]) -> Vec<(i32, Vec<((u8, u8, u16), usize)>)> {
     let v = rustudio_core::terrain::Voxels::decode(bytes).unwrap();
-    let Some((lo, hi)) = v.bounds() else { return Vec::new() };
+    let Some((lo, hi)) = v.bounds() else {
+        return Vec::new();
+    };
     (lo[1]..=hi[1])
         .map(|y| {
             let mut m: HashMap<(u8, u8, u16), usize> = HashMap::new();
@@ -243,7 +320,11 @@ pub fn voxel_layers(bytes: &[u8]) -> Vec<(i32, Vec<((u8, u8, u16), usize)>)> {
 fn lit(v: &Variant, path_of: &dyn Fn(Ref) -> Option<String>) -> Option<String> {
     let fl = |x: f32| {
         let s = format!("{x:?}");
-        if s.contains('.') || s.contains('e') || s.contains("inf") || s.contains("NaN") { s } else { format!("{s}.0") }
+        if s.contains('.') || s.contains('e') || s.contains("inf") || s.contains("NaN") {
+            s
+        } else {
+            format!("{s}.0")
+        }
     };
     let bytes = |b: &[u8]| {
         let mut s = String::from("b\"");
@@ -260,8 +341,24 @@ fn lit(v: &Variant, path_of: &dyn Fn(Ref) -> Option<String>) -> Option<String> {
     };
     let cf = |c: &rbx_dom_weak::types::CFrame| {
         let o = c.orientation;
-        let m = [c.position.x, c.position.y, c.position.z, o.x.x, o.x.y, o.x.z, o.y.x, o.y.y, o.y.z, o.z.x, o.z.y, o.z.z];
-        format!("[{}]", m.iter().map(|x| fl(*x)).collect::<Vec<_>>().join(", "))
+        let m = [
+            c.position.x,
+            c.position.y,
+            c.position.z,
+            o.x.x,
+            o.x.y,
+            o.x.z,
+            o.y.x,
+            o.y.y,
+            o.y.z,
+            o.z.x,
+            o.z.y,
+            o.z.z,
+        ];
+        format!(
+            "[{}]",
+            m.iter().map(|x| fl(*x)).collect::<Vec<_>>().join(", ")
+        )
     };
     Some(match v {
         Variant::Bool(b) => format!("B({b})"),
@@ -286,23 +383,52 @@ fn lit(v: &Variant, path_of: &dyn Fn(Ref) -> Option<String>) -> Option<String> {
         Variant::BinaryString(b) => format!("Bin({})", bytes(b.as_ref())),
         Variant::SharedString(s) => format!("Shared({})", bytes(s.data())),
         Variant::UDim(u) => format!("Ud({}, {})", fl(u.scale), u.offset),
-        Variant::UDim2(u) => format!("Ud2({}, {}, {}, {})", fl(u.x.scale), u.x.offset, fl(u.y.scale), u.y.offset),
+        Variant::UDim2(u) => format!(
+            "Ud2({}, {}, {}, {})",
+            fl(u.x.scale),
+            u.x.offset,
+            fl(u.y.scale),
+            u.y.offset
+        ),
         Variant::NumberSequence(s) => format!(
             "NSeq(&[{}])",
-            s.keypoints.iter().map(|k| format!("[{}, {}, {}]", fl(k.time), fl(k.value), fl(k.envelope))).collect::<Vec<_>>().join(", ")
+            s.keypoints
+                .iter()
+                .map(|k| format!("[{}, {}, {}]", fl(k.time), fl(k.value), fl(k.envelope)))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         Variant::ColorSequence(s) => format!(
             "CSeq(&[{}])",
             s.keypoints
                 .iter()
-                .map(|k| format!("[{}, {}, {}, {}]", fl(k.time), fl(k.color.r), fl(k.color.g), fl(k.color.b)))
+                .map(|k| format!(
+                    "[{}, {}, {}, {}]",
+                    fl(k.time),
+                    fl(k.color.r),
+                    fl(k.color.g),
+                    fl(k.color.b)
+                ))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        Variant::Font(ft) => format!("Font({:?}, {}, {})", ft.family, ft.weight.as_u16(), ft.style.as_u8()),
-        Variant::Rect(r) => format!("Rect({}, {}, {}, {})", fl(r.min.x), fl(r.min.y), fl(r.max.x), fl(r.max.y)),
+        Variant::Font(ft) => format!(
+            "Font({:?}, {}, {})",
+            ft.family,
+            ft.weight.as_u16(),
+            ft.style.as_u8()
+        ),
+        Variant::Rect(r) => format!(
+            "Rect({}, {}, {}, {})",
+            fl(r.min.x),
+            fl(r.min.y),
+            fl(r.max.x),
+            fl(r.max.y)
+        ),
         Variant::NumberRange(r) => format!("Range({}, {})", fl(r.min), fl(r.max)),
-        Variant::PhysicalProperties(rbx_dom_weak::types::PhysicalProperties::Default) => "DefaultPhysics".into(),
+        Variant::PhysicalProperties(rbx_dom_weak::types::PhysicalProperties::Default) => {
+            "DefaultPhysics".into()
+        }
         Variant::Ref(r) => match path_of(*r) {
             Some(p) => format!("Ref({p:?})"),
             None => "NoRef".into(),
@@ -314,7 +440,13 @@ fn lit(v: &Variant, path_of: &dyn Fn(Ref) -> Option<String>) -> Option<String> {
             }
             format!("Attrs(&[{}])", items.join(", "))
         }
-        Variant::Tags(t) => format!("Tags(&[{}])", t.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(", ")),
+        Variant::Tags(t) => format!(
+            "Tags(&[{}])",
+            t.iter()
+                .map(|s| format!("{s:?}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         Variant::MaterialColors(m) => format!("Bin({})", bytes(&m.encode())),
         _ => return None,
     })
@@ -322,7 +454,12 @@ fn lit(v: &Variant, path_of: &dyn Fn(Ref) -> Option<String>) -> Option<String> {
 
 /// The properties of a Studio instance that rustudio's class defaults
 /// don't already give, as (name, literal), sorted by name.
-fn table_props(studio: &Document, r: Ref, scratch: &mut Document, path_of: &dyn Fn(Ref) -> Option<String>) -> Vec<(String, String)> {
+fn table_props(
+    studio: &Document,
+    r: Ref,
+    scratch: &mut Document,
+    path_of: &dyn Fn(Ref) -> Option<String>,
+) -> Vec<(String, String)> {
     let i = studio.dom.get_by_ref(r).unwrap();
     let root = scratch.dom.root_ref();
     let fresh = scratch.insert(root, rbx_dom_weak::InstanceBuilder::new(i.class));
@@ -335,7 +472,10 @@ fn table_props(studio: &Document, r: Ref, scratch: &mut Document, path_of: &dyn 
         }
         let v = &i.properties[&rbx_dom_weak::ustr(&name)];
         let sv = norm(studio, v);
-        let dv = scratch.prop(fresh, &name).map(|d| norm(scratch, &d)).unwrap_or_else(|| "<none>".into());
+        let dv = scratch
+            .prop(fresh, &name)
+            .map(|d| norm(scratch, &d))
+            .unwrap_or_else(|| "<none>".into());
         if name != "Name" && same(&sv, &dv) {
             continue;
         }
@@ -352,20 +492,39 @@ fn table_props(studio: &Document, r: Ref, scratch: &mut Document, path_of: &dyn 
 pub fn table(studio: &Document) -> Vec<(String, String, Vec<(String, String)>)> {
     let mut by_ref: HashMap<Ref, String> = HashMap::new();
     let mut order = Vec::new();
-    fn walk(doc: &Document, r: Ref, path: &str, by_ref: &mut HashMap<Ref, String>, order: &mut Vec<Ref>) {
+    fn walk(
+        doc: &Document,
+        r: Ref,
+        path: &str,
+        by_ref: &mut HashMap<Ref, String>,
+        order: &mut Vec<Ref>,
+    ) {
         let kids = doc.dom.get_by_ref(r).unwrap().children().to_vec();
         let mut count: HashMap<&str, usize> = HashMap::new();
         for c in &kids {
-            *count.entry(doc.dom.get_by_ref(*c).unwrap().name.as_str()).or_default() += 1;
+            *count
+                .entry(doc.dom.get_by_ref(*c).unwrap().name.as_str())
+                .or_default() += 1;
         }
         let mut seen = std::collections::HashSet::new();
         for c in kids.iter().copied() {
             let i = doc.dom.get_by_ref(c).unwrap();
             // Names shared by siblings (three services are all "Instance")
             // take their class: Name@Class.
-            let step = if count[i.name.as_str()] > 1 { format!("{}@{}", i.name, i.class) } else { i.name.clone() };
-            assert!(seen.insert(step.clone()), "two children {step} under {path}");
-            let p = if path.is_empty() { step } else { format!("{path}/{step}") };
+            let step = if count[i.name.as_str()] > 1 {
+                format!("{}@{}", i.name, i.class)
+            } else {
+                i.name.clone()
+            };
+            assert!(
+                seen.insert(step.clone()),
+                "two children {step} under {path}"
+            );
+            let p = if path.is_empty() {
+                step
+            } else {
+                format!("{path}/{step}")
+            };
             by_ref.insert(c, p.clone());
             order.push(c);
             walk(doc, c, &p, by_ref, order);
@@ -378,13 +537,20 @@ pub fn table(studio: &Document) -> Vec<(String, String, Vec<(String, String)>)> 
         .iter()
         .map(|r| {
             let class = studio.dom.get_by_ref(*r).unwrap().class.to_string();
-            (by_ref[r].clone(), class, table_props(studio, *r, &mut scratch, &path_of))
+            (
+                by_ref[r].clone(),
+                class,
+                table_props(studio, *r, &mut scratch, &path_of),
+            )
         })
         .collect()
 }
 
 fn props_src(props: &[(String, String)]) -> String {
-    props.iter().map(|(k, v)| format!("        ({k:?}, {v}),\n")).collect()
+    props
+        .iter()
+        .map(|(k, v)| format!("        ({k:?}, {v}),\n"))
+        .collect()
 }
 
 /// Rust source for the built-in templates: Baseplate whole, the others as
@@ -400,24 +566,50 @@ pub fn generate(base: &Document, others: &[(&str, &Document)]) -> String {
     s.push_str("use super::templates::{Inst, Patch, V::*};\n\n");
     s.push_str("pub(super) static BASEPLATE: &[Inst] = &[\n");
     for (p, c, props) in &bt {
-        s.push_str(&format!("    Inst {{ path: {p:?}, class: {c:?}, props: &[\n{}    ] }},\n", props_src(props)));
+        s.push_str(&format!(
+            "    Inst {{ path: {p:?}, class: {c:?}, props: &[\n{}    ] }},\n",
+            props_src(props)
+        ));
     }
     s.push_str("];\n");
-    let bmap: HashMap<&str, (&str, &Vec<(String, String)>)> = bt.iter().map(|(p, c, v)| (p.as_str(), (c.as_str(), v))).collect();
+    let bmap: HashMap<&str, (&str, &Vec<(String, String)>)> = bt
+        .iter()
+        .map(|(p, c, v)| (p.as_str(), (c.as_str(), v)))
+        .collect();
     for (name, doc) in others {
         let ot = table(doc);
-        let omap: HashMap<&str, &Vec<(String, String)>> = ot.iter().map(|(p, _, v)| (p.as_str(), v)).collect();
-        let remove: Vec<&str> = bt.iter().map(|(p, _, _)| p.as_str()).filter(|p| !omap.contains_key(p)).collect();
+        let omap: HashMap<&str, &Vec<(String, String)>> =
+            ot.iter().map(|(p, _, v)| (p.as_str(), v)).collect();
+        let remove: Vec<&str> = bt
+            .iter()
+            .map(|(p, _, _)| p.as_str())
+            .filter(|p| !omap.contains_key(p))
+            .collect();
         // Only the top of each removed subtree.
-        let remove: Vec<&str> = remove.iter().copied().filter(|p| !remove.iter().any(|q| p.starts_with(&format!("{q}/")))).collect();
+        let remove: Vec<&str> = remove
+            .iter()
+            .copied()
+            .filter(|p| !remove.iter().any(|q| p.starts_with(&format!("{q}/"))))
+            .collect();
         let mut add = String::new();
         let mut set = String::new();
         for (p, c, props) in &ot {
             match bmap.get(p.as_str()) {
-                None => add.push_str(&format!("        Inst {{ path: {p:?}, class: {c:?}, props: &[\n{}        ] }},\n", props_src(props).replace("\n        (", "\n            (").replacen("        (", "            (", 1))),
+                None => add.push_str(&format!(
+                    "        Inst {{ path: {p:?}, class: {c:?}, props: &[\n{}        ] }},\n",
+                    props_src(props)
+                        .replace("\n        (", "\n            (")
+                        .replacen("        (", "            (", 1)
+                )),
                 Some((_, bprops)) => {
-                    let bm: HashMap<&str, &str> = bprops.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-                    let om: HashMap<&str, &str> = props.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+                    let bm: HashMap<&str, &str> = bprops
+                        .iter()
+                        .map(|(k, v)| (k.as_str(), v.as_str()))
+                        .collect();
+                    let om: HashMap<&str, &str> = props
+                        .iter()
+                        .map(|(k, v)| (k.as_str(), v.as_str()))
+                        .collect();
                     for (k, v) in props {
                         if bm.get(k.as_str()) != Some(&v.as_str()) {
                             set.push_str(&format!("        ({p:?}, {k:?}, {v}),\n"));

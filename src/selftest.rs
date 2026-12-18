@@ -11,38 +11,38 @@ use rbx_dom_weak::InstanceBuilder;
 use serde_json::json;
 
 use crate::app::{Editor, Tool};
-use rustudio_core::doc::Document;
 use crate::viewport::Handle;
+use rustudio_core::doc::Document;
 
-mod duplicate_drag;
-mod drag_parity;
-mod movement_r6;
 mod account;
-mod cloud;
 mod anim;
 mod avatar;
 mod bloom;
+mod client_velocity;
+mod cloud;
 mod collision;
+mod drag_parity;
+mod duplicate_drag;
 mod fidelity;
+mod gc;
+mod gui_modal;
+mod hud_resize;
 mod light;
 mod material;
-mod union_density;
 mod mesh_density;
+mod movement_r6;
 mod packs;
-mod player;
-mod client_velocity;
-mod gui_modal;
 mod pause_menu;
-mod hud_resize;
+mod player;
 mod popout;
 mod project;
+mod sound;
+mod studio_settings;
+mod terrain_ed;
 mod ui;
 mod ui2;
 mod ui3;
-mod terrain_ed;
-mod sound;
-mod gc;
-mod studio_settings;
+mod union_density;
 
 struct Step {
     step: &'static str,
@@ -258,8 +258,13 @@ impl SelfTest {
 
     // CoreGui and plugin widgets belong to the editor session.
     fn place_count(doc: &Document, class: &str) -> usize {
-        doc.dom.descendants().filter(|i| rustudio_core::doc::is_a(&i.class, class)
-            && !rustudio_core::doc::in_unsaved_service(doc, i.referent())).count()
+        doc.dom
+            .descendants()
+            .filter(|i| {
+                rustudio_core::doc::is_a(&i.class, class)
+                    && !rustudio_core::doc::in_unsaved_service(doc, i.referent())
+            })
+            .count()
     }
 
     fn part_pos(ed: &Editor, r: Ref) -> Option<Vec3> {
@@ -270,7 +275,9 @@ impl SelfTest {
     pub fn tick(&mut self, ed: &mut Editor, _ctx: &egui::Context) -> bool {
         self.frame += 1;
         if std::env::var_os("RUSTUDIO_DRAG_PARITY_REGRESSION").is_some() {
-            if self.frame < 3 { return false; }
+            if self.frame < 3 {
+                return false;
+            }
             let (cases, bad) = ed.regression_drag_parity();
             std::fs::write(&self.out, json!({"test": "drag_parity", "passed": bad.is_empty(), "cases": cases, "failures": bad}).to_string()).unwrap();
             return true;
@@ -285,9 +292,15 @@ impl SelfTest {
             };
         }
         if std::env::var_os("RUSTUDIO_DUPLICATE_DRAG_REGRESSION").is_some() {
-            if self.frame < 3 { return false; }
+            if self.frame < 3 {
+                return false;
+            }
             let cases = ed.regression_duplicate_during_drag();
-            std::fs::write(&self.out, format!("{{\"test\":\"duplicate_during_drag\",\"passed\":true,\"cases\":{cases}}}")).unwrap();
+            std::fs::write(
+                &self.out,
+                format!("{{\"test\":\"duplicate_during_drag\",\"passed\":true,\"cases\":{cases}}}"),
+            )
+            .unwrap();
             return true;
         }
         let (t0, last) = *self.clock.get_or_insert((std::time::Instant::now(), 0.0));
@@ -315,7 +328,11 @@ impl SelfTest {
         // Start the movement clock on the ground. Deferred joins and loading
         // the player scripts can take longer than the original ten frames.
         if matches!(self.frame, 310 | 690) {
-            let ready = ed.game.play.as_ref().and_then(|p| p.character.as_ref())
+            let ready = ed
+                .game
+                .play
+                .as_ref()
+                .and_then(|p| p.character.as_ref())
                 .is_some_and(|c| c.body.grounded);
             if !ready && self.spawn_wait < 600 {
                 self.spawn_wait += 1;
@@ -444,7 +461,8 @@ impl SelfTest {
                     .unwrap_or(self.part_start);
                 self.part_moved = now;
                 let d = now - self.part_start;
-                let snapped = (d.x / ed.game.move_inc - (d.x / ed.game.move_inc).round()).abs() < 1e-3;
+                let snapped =
+                    (d.x / ed.game.move_inc - (d.x / ed.game.move_inc).round()).abs() < 1e-3;
                 let ok_part = d.x >= 1.0 && d.y.abs() < 1e-3 && d.z.abs() < 1e-3 && snapped;
                 let ok_cam = self.cam_moved > 1.0;
                 self.steps.push(Step {
@@ -496,7 +514,8 @@ impl SelfTest {
                 // Save and reload through the real file format.
                 let path = std::env::temp_dir().join("rustudio-selftest.rbxl");
                 let before = Self::place_count(&ed.game.doc, "BasePart");
-                let roundtrip = ed.game
+                let roundtrip = ed
+                    .game
                     .doc
                     .encode_all(false)
                     .and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string()))
@@ -599,8 +618,9 @@ impl SelfTest {
                     .map(|x| x.orientation_deg().y)
                     .unwrap_or(0.0);
                 self.turned = ((after - self.orient_before + 540.0) % 360.0) - 180.0;
-                let on_step = (self.turned / ed.game.rotate_inc - (self.turned / ed.game.rotate_inc).round())
-                    .abs()
+                let on_step = (self.turned / ed.game.rotate_inc
+                    - (self.turned / ed.game.rotate_inc).round())
+                .abs()
                     < 1e-2;
                 if self.turned.abs() < 1.0 || !on_step {
                     self.notes
@@ -625,7 +645,9 @@ impl SelfTest {
                         }
                     })
                     .map(|(_, p)| *p);
-                let xf = self.part.and_then(|r| rustudio_render::scene::xform_of(&ed.game.doc, r));
+                let xf = self
+                    .part
+                    .and_then(|r| rustudio_render::scene::xform_of(&ed.game.doc, r));
                 match (handle, xf) {
                     (Some(p), Some(xf)) => {
                         let a = ed.game.cam.project(vp, xf.pos);
@@ -716,7 +738,15 @@ impl SelfTest {
         self.finished = true;
         let movement_dir = self.out.with_extension("movement-r6");
         let movement = movement_r6::run(&movement_dir);
-        self.steps.push(Step { step: "movement-r6-traces", passed: movement.is_ok(), detail: format!("{}; {}", movement_dir.display(), movement.unwrap_or_else(|e|e)) });
+        self.steps.push(Step {
+            step: "movement-r6-traces",
+            passed: movement.is_ok(),
+            detail: format!(
+                "{}; {}",
+                movement_dir.display(),
+                movement.unwrap_or_else(|e| e)
+            ),
+        });
         let body = json!({
             "version": 1,
             "steps": self.steps.iter().map(|s| json!({"step": s.step, "passed": s.passed, "detail": s.detail})).collect::<Vec<_>>(),
@@ -811,7 +841,8 @@ impl SelfTest {
                         l.yaw_deg, l.turn_right, l.pitch_drop
                     ),
                 });
-                let tail: Vec<&str> = ed.game
+                let tail: Vec<&str> = ed
+                    .game
                     .cursor_log
                     .iter()
                     .rev()
@@ -856,10 +887,12 @@ impl SelfTest {
                         InstanceBuilder::new("Folder").with_name(format!("Filler{i:02}")),
                     );
                 }
-                let fa = ed.game
+                let fa = ed
+                    .game
                     .doc
                     .insert(ws, InstanceBuilder::new("Folder").with_name("FolderA"));
-                let ma = ed.game
+                let ma = ed
+                    .game
                     .doc
                     .insert(fa, InstanceBuilder::new("Model").with_name("ModelA"));
                 let pa = ed.game.doc.insert(
@@ -872,7 +905,8 @@ impl SelfTest {
                         [200, 80, 80],
                     ),
                 );
-                let fb = ed.game
+                let fb = ed
+                    .game
                     .doc
                     .insert(ws, InstanceBuilder::new("Folder").with_name("FolderB"));
                 let pb = ed.game.doc.insert(
@@ -900,7 +934,8 @@ impl SelfTest {
                 ed.explorer.expanded.clear();
             }
             193 => {
-                let p = ed.game
+                let p = ed
+                    .game
                     .cam
                     .project(vp, Vec3::new(-5.0, 3.0, -20.0))
                     .unwrap_or(vp.center());
@@ -921,7 +956,8 @@ impl SelfTest {
                     && e.expanded.contains(&r.ws)
                     && e.expanded.contains(&r.fa)
                     && e.visible.contains(&r.ma);
-                let p = ed.game
+                let p = ed
+                    .game
                     .cam
                     .project(vp, Vec3::new(5.0, 3.0, -20.0))
                     .unwrap_or(vp.center());
@@ -1029,8 +1065,13 @@ impl SelfTest {
             // ---- Luau runtime under Run (F8) ----
             230 => {
                 let root = ed.game.doc.dom.root_ref();
-                let rs = ed.game.doc.find_child(root, "ReplicatedStorage").unwrap_or(root);
-                let sss = ed.game
+                let rs = ed
+                    .game
+                    .doc
+                    .find_child(root, "ReplicatedStorage")
+                    .unwrap_or(root);
+                let sss = ed
+                    .game
                     .doc
                     .find_child(root, "ServerScriptService")
                     .unwrap_or(root);
@@ -1064,7 +1105,8 @@ impl SelfTest {
                     ),
                 );
                 let _ = lava;
-                if let Some(sps) = ed.game
+                if let Some(sps) = ed
+                    .game
                     .doc
                     .find_child(root, "StarterPlayer")
                     .and_then(|sp| ed.game.doc.find_child(sp, "StarterPlayerScripts"))
@@ -1086,13 +1128,15 @@ impl SelfTest {
                     .map(|l| l.text.clone())
                     .collect();
                 let has = |needle: &str| out.iter().any(|l| l.contains(needle));
-                let faller_y = ed.game
+                let faller_y = ed
+                    .game
                     .doc
                     .workspace()
                     .and_then(|ws| ed.game.doc.find_named(ws, "Faller"))
                     .and_then(|r| rustudio_render::scene::xform_of(&ed.game.doc, r))
                     .map(|x| x.pos.y);
-                let script_part = ed.game
+                let script_part = ed
+                    .game
                     .doc
                     .workspace()
                     .and_then(|ws| ed.game.doc.find_named(ws, "ScriptPart"))
@@ -1131,7 +1175,8 @@ impl SelfTest {
             304 => {
                 let restored = !ed.game.is_playing()
                     && ed.game.doc.exists(self.probe)
-                    && ed.game
+                    && ed
+                        .game
                         .doc
                         .workspace()
                         .and_then(|ws| ed.game.doc.find_named(ws, "ScriptPart"))
@@ -1150,7 +1195,8 @@ impl SelfTest {
             }
             // ---- Play (F5): character, walking, jumping, touch scripts ----
             310 => {
-                self.char_start = ed.game
+                self.char_start = ed
+                    .game
                     .play
                     .as_ref()
                     .and_then(|p| p.character.as_ref())
@@ -1159,7 +1205,8 @@ impl SelfTest {
             }
             370 => self.queue.push(key(Key::W, false, Modifiers::NONE)),
             374 => {
-                let pos = ed.game
+                let pos = ed
+                    .game
                     .play
                     .as_ref()
                     .and_then(|p| p.character.as_ref())
@@ -1472,11 +1519,14 @@ impl SelfTest {
                     child(ed, "ReplicatedStorage"),
                     child(ed, "ServerScriptService"),
                 );
-                ed.game.doc
+                ed.game
+                    .doc
                     .insert(ss, InstanceBuilder::new("Folder").with_name("Secret"));
-                ed.game.doc
+                ed.game
+                    .doc
                     .insert(rs, InstanceBuilder::new("RemoteEvent").with_name("Ping"));
-                ed.game.doc
+                ed.game
+                    .doc
                     .insert(rs, InstanceBuilder::new("RemoteFunction").with_name("Ask"));
                 ed.game.doc.insert(
                     sss,
@@ -1484,7 +1534,8 @@ impl SelfTest {
                         .with_name("Srv")
                         .with_property("Source", SRV_SRC.to_string()),
                 );
-                if let Some(sps) = ed.game
+                if let Some(sps) = ed
+                    .game
                     .doc
                     .find_child(root, "StarterPlayer")
                     .and_then(|sp| ed.game.doc.find_child(sp, "StarterPlayerScripts"))
@@ -1496,7 +1547,8 @@ impl SelfTest {
                             .with_property("Source", CLI_SRC.to_string()),
                     );
                 }
-                if let Some(scs) = ed.game
+                if let Some(scs) = ed
+                    .game
                     .doc
                     .find_child(root, "StarterPlayer")
                     .and_then(|sp| ed.game.doc.find_child(sp, "StarterCharacterScripts"))
@@ -1517,12 +1569,16 @@ impl SelfTest {
             // Walk, then jump, while the remotes do their work.
             690 => self.queue.push(key(Key::W, true, Modifiers::NONE)),
             691..=730 => {
-                if let (Some(ch), Some(server)) = (ed.game.play.as_ref().and_then(|p| p.character.as_ref()), ed.game.play_other_doc()) {
+                if let (Some(ch), Some(server)) = (
+                    ed.game.play.as_ref().and_then(|p| p.character.as_ref()),
+                    ed.game.play_other_doc(),
+                ) {
                     let leg = server.find_named(ch.model, "LeftUpperLeg");
                     let root = rustudio_render::scene::xform_of(server, ch.rig.root);
-                    if let (Some(leg), Some(root)) =
-                        (leg.and_then(|l| rustudio_render::scene::xform_of(server, l)), root)
-                    {
+                    if let (Some(leg), Some(root)) = (
+                        leg.and_then(|l| rustudio_render::scene::xform_of(server, l)),
+                        root,
+                    ) {
                         let rel = root.rot.transpose() * leg.rot;
                         // The sequence swings around X from +0.6 to -0.6 radians.
                         let angle = rel.y_axis.z.atan2(rel.y_axis.y);
@@ -1634,8 +1690,13 @@ impl SelfTest {
             }
             791 => self.release(self.m3.click, PointerButton::Primary, Modifiers::NONE),
             795 => {
-                let viewing_client = ed.game.play.as_ref().is_some_and(|p| p.showing == Side::Client)
-                    && ed.game
+                let viewing_client = ed
+                    .game
+                    .play
+                    .as_ref()
+                    .is_some_and(|p| p.showing == Side::Client)
+                    && ed
+                        .game
                         .doc
                         .workspace()
                         .and_then(|w| ed.game.doc.find_named(w, "ClientOnly"))
@@ -1947,8 +2008,8 @@ tool.Activated:Connect(function() print("activated " .. tool.Name) end)
 
 impl SelfTest {
     fn tick_r4(&mut self, f: u64, ed: &mut Editor) -> bool {
-        use rustudio_core::doc::new_part;
         use rbx_dom_weak::types::{ContentId, Enum};
+        use rustudio_core::doc::new_part;
         let has = |ed: &Editor, mark: usize, needle: &str| {
             ed.game.log[mark.min(ed.game.log.len())..]
                 .iter()
@@ -2029,8 +2090,13 @@ impl SelfTest {
                 ed.set_document(Document::new_place());
                 let root = ed.game.doc.dom.root_ref();
                 let ws = ed.game.doc.workspace().expect("workspace");
-                let sss = ed.game.doc.find_child(root, "ServerScriptService").expect("sss");
-                let pack = ed.game
+                let sss = ed
+                    .game
+                    .doc
+                    .find_child(root, "ServerScriptService")
+                    .expect("sss");
+                let pack = ed
+                    .game
                     .doc
                     .find_child(root, "StarterPack")
                     .expect("starter pack");
@@ -2087,7 +2153,8 @@ impl SelfTest {
             }
             3 => {
                 let t = f - self.r4.started;
-                let button = ed.game
+                let button = ed
+                    .game
                     .doc
                     .workspace()
                     .and_then(|ws| ed.game.doc.find_named(ws, "Button"));
@@ -2130,16 +2197,23 @@ impl SelfTest {
                     .copied()
                     .filter(|w| has(ed, self.r4.mark, w))
                     .collect();
-                let hits_ok = ed.game.log[self.r4.mark.min(ed.game.log.len())..].iter().any(|l| {
-                    l.text.contains("explosion hits") && !l.text.contains("explosion hits 0")
-                });
+                let hits_ok = ed.game.log[self.r4.mark.min(ed.game.log.len())..]
+                    .iter()
+                    .any(|l| {
+                        l.text.contains("explosion hits") && !l.text.contains("explosion hits 0")
+                    });
                 if (found.len() == want.len() && t > 40) || t > 1200 {
                     let missing: Vec<&str> = want
                         .iter()
                         .copied()
                         .filter(|w| !found.contains(w))
                         .collect();
-                    let slots = ed.game.play.as_ref().map(|s| s.game.slots.len()).unwrap_or(0);
+                    let slots = ed
+                        .game
+                        .play
+                        .as_ref()
+                        .map(|s| s.game.slots.len())
+                        .unwrap_or(0);
                     ed.stop_play();
                     self.steps.push(Step {
                         step: "game-api",
@@ -2208,11 +2282,14 @@ impl SelfTest {
                 let place = std::env::var_os("RUSTUDIO_PERF_PLACE")
                     .map(PathBuf::from)
                     .unwrap_or_else(|| {
-                        [rustudio_core::mech::PERF_PLACE, rustudio_core::mech::PERF_PLACE_FALLBACK]
-                            .iter()
-                            .map(PathBuf::from)
-                            .find(|p| p.exists())
-                            .unwrap_or_else(|| PathBuf::from(rustudio_core::mech::PERF_PLACE))
+                        [
+                            rustudio_core::mech::PERF_PLACE,
+                            rustudio_core::mech::PERF_PLACE_FALLBACK,
+                        ]
+                        .iter()
+                        .map(PathBuf::from)
+                        .find(|p| p.exists())
+                        .unwrap_or_else(|| PathBuf::from(rustudio_core::mech::PERF_PLACE))
                     });
                 if !place.exists() {
                     self.steps.push(Step {
@@ -2325,8 +2402,8 @@ const FBX_ASSET_ID: u64 = 9_000_000_000_000_001;
 
 impl SelfTest {
     fn tick_r6(&mut self, f: u64, ed: &mut Editor) -> bool {
-        use rustudio_core::doc::new_part;
         use rbx_dom_weak::types::{Color3, ContentId, Enum, UDim, UDim2, Variant, Vector2};
+        use rustudio_core::doc::new_part;
         let has = |ed: &Editor, mark: usize, needle: &str| {
             ed.game.log[mark.min(ed.game.log.len())..]
                 .iter()
@@ -2371,12 +2448,18 @@ impl SelfTest {
                 ed.set_document(Document::new_place());
                 let root = ed.game.doc.dom.root_ref();
                 let ws = ed.game.doc.workspace().expect("workspace");
-                let sg = ed.game.doc.find_child(root, "StarterGui").expect("starter gui");
-                let sp = ed.game
+                let sg = ed
+                    .game
+                    .doc
+                    .find_child(root, "StarterGui")
+                    .expect("starter gui");
+                let sp = ed
+                    .game
                     .doc
                     .find_child(root, "StarterPlayer")
                     .expect("starter player");
-                let sps = ed.game
+                let sps = ed
+                    .game
                     .doc
                     .find_child(sp, "StarterPlayerScripts")
                     .unwrap_or_else(|| {
@@ -2530,8 +2613,8 @@ impl SelfTest {
                     }
                 }
                 62 => {
-                    if let Some(p) =
-                        gui_obj(ed, &["Hud", "Panel", "Go"]).and_then(|g| ed.game.gui.screen_center(g))
+                    if let Some(p) = gui_obj(ed, &["Hud", "Panel", "Go"])
+                        .and_then(|g| ed.game.gui.screen_center(g))
                     {
                         click(&mut self.queue, p, false);
                     }
@@ -2549,8 +2632,8 @@ impl SelfTest {
                     self.queue.push(key(Key::Enter, false, Modifiers::NONE));
                 }
                 80 | 82 => {
-                    if let Some(p) =
-                        gui_obj(ed, &["BoardGui", "Press"]).and_then(|g| ed.game.gui.screen_center(g))
+                    if let Some(p) = gui_obj(ed, &["BoardGui", "Press"])
+                        .and_then(|g| ed.game.gui.screen_center(g))
                     {
                         click(&mut self.queue, p, t == 80);
                     } else if t == 80 {
@@ -2601,7 +2684,11 @@ impl SelfTest {
                 std::env::set_var("RUSTUDIO_LOCAL_ASSETS", &dir);
                 ed.set_document(Document::new_place());
                 let root = ed.game.doc.dom.root_ref();
-                let sss = ed.game.doc.find_child(root, "ServerScriptService").expect("sss");
+                let sss = ed
+                    .game
+                    .doc
+                    .find_child(root, "ServerScriptService")
+                    .expect("sss");
                 let src = format!(
                     r#"local m = game:GetService("InsertService"):LoadAsset({FBX_ASSET_ID})
 m.Parent = workspace
@@ -2662,11 +2749,13 @@ end"#
                         );
                     }
                 }
-                let sp = ed.game
+                let sp = ed
+                    .game
                     .doc
                     .find_child(root, "StarterPlayer")
                     .expect("starter player");
-                let sps = ed.game
+                let sps = ed
+                    .game
                     .doc
                     .find_child(sp, "StarterPlayerScripts")
                     .unwrap_or_else(|| {

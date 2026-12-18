@@ -4,40 +4,58 @@
 use super::*;
 
 pub fn install(lua: &Lua) -> mlua::Result<()> {
-    let ctx=lua.create_table()?;
+    let ctx = lua.create_table()?;
     // Measured in the signed-in Studio client (CoreScript flag).
     ctx.set("disable_background_dismiss", true)?;
-    ctx.set("client",lua.create_function(|lua,()|Ok(world(lua)?.side==Side::Client))?)?;
-    ctx.set("emit",lua.create_function(|lua,(value,name):(Value,String)| {
-        let r=opt_inst(&value).ok_or_else(||rt_err("Service expected"))?;
-        world(lua)?.fire(r,&name,vec![]);Ok(())
-    })?)?;
-    ctx.set("log",lua.create_function(|lua,message:String| {
-        world(lua)?.output.push((Level::Error,message));Ok(())
-    })?)?;
-    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    ctx.set("begin",lua.create_function(|lua,(kind,user,universe):(String,u64,u64)| {
-        http::background(lua,move |session,scope| {
-            use rustudio_account::web_social::{NotificationAction,Read};
-            let result=match kind.as_str() {
-                "prompt"=>NotificationAction::Prompt {universe}.execute(&session),
-                "follow"=>NotificationAction::Follow {user,universe}.execute(&session),
-                "name"=>Read::ExperienceDetails(universe).fetch_in(&session,&scope),
-                _=>return Err("Unknown notification request".into()),
-            };
-            result.map_err(|e|e.to_string())
-        })
-    })?)?;
-    let module:Table=lua.load(SOURCE).set_name("=rustudio.web_social.prompts").call(ctx)?;
-    let methods:Table=module.get("methods")?;
-    let target:Table=lua.globals().get("__rs_lua_methods")?;
-    for entry in methods.pairs::<String,mlua::Function>() {
-        let (name,value)=entry?;target.set(name,value)?;
+    ctx.set(
+        "client",
+        lua.create_function(|lua, ()| Ok(world(lua)?.side == Side::Client))?,
+    )?;
+    ctx.set(
+        "emit",
+        lua.create_function(|lua, (value, name): (Value, String)| {
+            let r = opt_inst(&value).ok_or_else(|| rt_err("Service expected"))?;
+            world(lua)?.fire(r, &name, vec![]);
+            Ok(())
+        })?,
+    )?;
+    ctx.set(
+        "log",
+        lua.create_function(|lua, message: String| {
+            world(lua)?.output.push((Level::Error, message));
+            Ok(())
+        })?,
+    )?;
+    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    ctx.set(
+        "begin",
+        lua.create_function(|lua, (kind, user, universe): (String, u64, u64)| {
+            http::background(lua, move |session, scope| {
+                use rustudio_account::web_social::{NotificationAction, Read};
+                let result = match kind.as_str() {
+                    "prompt" => NotificationAction::Prompt { universe }.execute(&session),
+                    "follow" => NotificationAction::Follow { user, universe }.execute(&session),
+                    "name" => Read::ExperienceDetails(universe).fetch_in(&session, &scope),
+                    _ => return Err("Unknown notification request".into()),
+                };
+                result.map_err(|e| e.to_string())
+            })
+        })?,
+    )?;
+    let module: Table = lua
+        .load(SOURCE)
+        .set_name("=rustudio.web_social.prompts")
+        .call(ctx)?;
+    let methods: Table = module.get("methods")?;
+    let target: Table = lua.globals().get("__rs_lua_methods")?;
+    for entry in methods.pairs::<String, mlua::Function>() {
+        let (name, value) = entry?;
+        target.set(name, value)?;
     }
-    lua.set_named_registry_value("web_social.prompts",module)
+    lua.set_named_registry_value("web_social.prompts", module)
 }
 
-pub const SOURCE:&str=r#"
+pub const SOURCE: &str = r#"
 local ctx=...
 local module={methods={}}
 local active;local serial=0;local names={}
@@ -165,7 +183,8 @@ mod tests {
     use super::*;
     #[test]
     fn notification_cancel_replacement_and_follow_order() -> mlua::Result<()> {
-        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
+        let lua = Lua::new();
+        lua.globals().set("source", SOURCE)?;
         lua.load(r#"
 local tasks={};local log={};local requests={};local shown={};local next_request=0
 local id=0;local client=true;local follow_error;local prompt_error;local prompt_response={canPrompt=true};local destroyed=0

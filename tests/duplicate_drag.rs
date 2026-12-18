@@ -17,5 +17,8 @@ fn duplicate_during_drag_moves_the_selection() {
     let json = std::fs::read_to_string(&out).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
     assert!(status.success(), "self-test exited with {status}");
-    assert!(json.contains("\"passed\":true"), "self-test result: {json:?}");
+    assert!(
+        json.contains("\"passed\":true"),
+        "self-test result: {json:?}"
+    );
 }

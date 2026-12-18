@@ -1,9 +1,9 @@
 //! Prepared WrapTextureTransfer projection data, shared by both projected
 //! image methods. Studio 0.750 evidence in checks/parity/wrap-transfer.md.
 use super::*;
-use project::{Triangle, mesh_tris};
+use project::{mesh_tris, Triangle};
 use rustudio_core::{
-    math::{Xform, v3},
+    math::{v3, Xform},
     mesh_bvh::MeshBvh,
 };
 
@@ -215,7 +215,11 @@ fn build(key: &Inputs, optional: bool, partial: bool) -> Result<Vec<Triangle>, &
             uv[i] = mapped;
             count += usize::from(covered);
         }
-        if partial { count > 0 } else { count == 3 }
+        if partial {
+            count > 0
+        } else {
+            count == 3
+        }
     });
     if tris.is_empty() {
         return Err(EMPTY);

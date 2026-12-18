@@ -82,7 +82,10 @@ fn paste_text_into_edit(
         .char_range()
         .map(|r| {
             let [a, b] = r.sorted_cursors();
-            (usize::from(a.index).min(total_chars), usize::from(b.index).min(total_chars))
+            (
+                usize::from(a.index).min(total_chars),
+                usize::from(b.index).min(total_chars),
+            )
         })
         .unwrap_or((total_chars, total_chars));
     let start_b = char_to_byte_idx(text, start_c);
@@ -91,9 +94,9 @@ fn paste_text_into_edit(
     let new_cursor = start_c + normalized.chars().count();
     state
         .cursor
-        .set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(
-            new_cursor,
-        ))));
+        .set_char_range(Some(egui::text::CCursorRange::one(
+            egui::text::CCursor::new(new_cursor),
+        )));
     egui::TextEdit::store_state(ctx, edit_id, state);
     ctx.memory_mut(|m| m.request_focus(edit_id));
     true
@@ -133,8 +136,8 @@ fn assistant_text_edit_long_press_menu(
         st.open_at = Some(anchor);
         st.hold = None;
     } else if primary_down {
-        let inside = resp.is_pointer_button_down_on()
-            || press_origin.is_some_and(|o| resp.rect.contains(o));
+        let inside =
+            resp.is_pointer_button_down_on() || press_origin.is_some_and(|o| resp.rect.contains(o));
         if inside {
             match st.hold {
                 Some((started, origin, fired)) => {
@@ -152,7 +155,9 @@ fn assistant_text_edit_long_press_menu(
                     }
                 }
                 None => {
-                    if let Some(origin) = press_origin.or(cur_pos).filter(|o| resp.rect.contains(*o)) {
+                    if let Some(origin) =
+                        press_origin.or(cur_pos).filter(|o| resp.rect.contains(*o))
+                    {
                         st.hold = Some((now, origin, false));
                         ctx.request_repaint_after(std::time::Duration::from_millis(40));
                     }
@@ -171,8 +176,14 @@ fn assistant_text_edit_long_press_menu(
         let pill_h = 34.0;
         let est_w = if text.is_empty() { 82.0 } else { 236.0 };
         let pos = Pos2::new(
-            (anchor.x - est_w * 0.5).clamp(screen.min.x + 8.0, (screen.max.x - est_w - 8.0).max(screen.min.x + 8.0)),
-            (anchor.y - pill_h - 14.0).clamp(screen.min.y + 8.0, (screen.max.y - pill_h - 8.0).max(screen.min.y + 8.0)),
+            (anchor.x - est_w * 0.5).clamp(
+                screen.min.x + 8.0,
+                (screen.max.x - est_w - 8.0).max(screen.min.x + 8.0),
+            ),
+            (anchor.y - pill_h - 14.0).clamp(
+                screen.min.y + 8.0,
+                (screen.max.y - pill_h - 8.0).max(screen.min.y + 8.0),
+            ),
         );
 
         let mut close_menu = esc;
@@ -205,7 +216,8 @@ fn assistant_text_edit_long_press_menu(
                                 .clicked()
                             {
                                 if let Some(clip) = crate::android_bridge::clipboard_get() {
-                                    if paste_text_into_edit(ctx, resp.id, text, &clip, single_line) {
+                                    if paste_text_into_edit(ctx, resp.id, text, &clip, single_line)
+                                    {
                                         modified = true;
                                         crate::android_bridge::haptic(
                                             crate::android_bridge::HapticKind::Tick,
@@ -260,8 +272,8 @@ fn assistant_text_edit_long_press_menu(
                                     .clicked()
                                 {
                                     let total = text.chars().count();
-                                    let mut edit_st =
-                                        egui::TextEdit::load_state(ctx, resp.id).unwrap_or_default();
+                                    let mut edit_st = egui::TextEdit::load_state(ctx, resp.id)
+                                        .unwrap_or_default();
                                     let (sc, ec) = edit_st
                                         .cursor
                                         .char_range()
@@ -300,8 +312,8 @@ fn assistant_text_edit_long_press_menu(
                                     )
                                     .clicked()
                                 {
-                                    let mut edit_st =
-                                        egui::TextEdit::load_state(ctx, resp.id).unwrap_or_default();
+                                    let mut edit_st = egui::TextEdit::load_state(ctx, resp.id)
+                                        .unwrap_or_default();
                                     let chars = text.chars().count();
                                     edit_st.cursor.set_char_range(Some(
                                         egui::text::CCursorRange::two(
@@ -390,10 +402,12 @@ fn render_selectable_message_box(ui: &mut egui::Ui, msg_key: &str, text: &str) {
             if select_all {
                 let mut state = egui::TextEdit::load_state(ui.ctx(), select_id).unwrap_or_default();
                 let chars = text.chars().count();
-                state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                    egui::text::CCursor::new(0),
-                    egui::text::CCursor::new(chars),
-                )));
+                state
+                    .cursor
+                    .set_char_range(Some(egui::text::CCursorRange::two(
+                        egui::text::CCursor::new(0),
+                        egui::text::CCursor::new(chars),
+                    )));
                 egui::TextEdit::store_state(ui.ctx(), select_id, state);
                 ui.ctx().memory_mut(|m| m.request_focus(select_id));
             }
@@ -442,11 +456,11 @@ fn render_message_actions(ui: &mut egui::Ui, msg_key: &str, text: &str, align_ri
         let copy_lbl = if copied { "Copied" } else { "Copy" };
         if ui
             .add(
-                egui::Button::new(
-                    RichText::new(copy_lbl)
-                        .size(10.5)
-                        .color(if copied { OK_GREEN } else { text_faint() }),
-                )
+                egui::Button::new(RichText::new(copy_lbl).size(10.5).color(if copied {
+                    OK_GREEN
+                } else {
+                    text_faint()
+                }))
                 .fill(Color32::TRANSPARENT)
                 .stroke(Stroke::NONE)
                 .corner_radius(CornerRadius::same(4)),
@@ -482,7 +496,11 @@ fn render_message_actions(ui: &mut egui::Ui, msg_key: &str, text: &str, align_ri
 fn ensure_assistant_ime_output(ctx: &egui::Context, rect: Rect, clip: Rect) {
     let clipped = if rect.is_positive() {
         let inter = rect.intersect(clip);
-        if inter.is_positive() { inter } else { rect }
+        if inter.is_positive() {
+            inter
+        } else {
+            rect
+        }
     } else {
         clip
     };
@@ -503,26 +521,68 @@ fn ensure_assistant_ime_output(ctx: &egui::Context, rect: Rect, clip: Rect) {
     });
 }
 #[inline]
-fn canvas_bg() -> Color32 { theme::panel() }
-#[inline] fn border_subtle() -> Color32 { theme::divider() }
-#[inline] fn composer_bg() -> Color32 { theme::panel_dark() }
-#[inline] fn composer_border() -> Color32 { theme::divider() }
-#[inline] fn composer_border_focus() -> Color32 { theme::accent() }
-#[inline] fn pill_bg() -> Color32 { theme::panel_alt() }
-#[inline] fn pill_hover() -> Color32 { theme::hover_bg() }
-#[inline] fn user_bubble_bg() -> Color32 { theme::panel_alt() }
-#[inline] fn code_bg() -> Color32 { theme::bg() }
-#[inline] fn code_header_bg() -> Color32 { theme::panel_dark() }
-#[inline] fn text_bright() -> Color32 { theme::text() }
-#[inline] fn text_muted() -> Color32 { theme::text_dim() }
-#[inline] fn text_faint() -> Color32 { theme::text_dim() }
+fn canvas_bg() -> Color32 {
+    theme::panel()
+}
+#[inline]
+fn border_subtle() -> Color32 {
+    theme::divider()
+}
+#[inline]
+fn composer_bg() -> Color32 {
+    theme::panel_dark()
+}
+#[inline]
+fn composer_border() -> Color32 {
+    theme::divider()
+}
+#[inline]
+fn composer_border_focus() -> Color32 {
+    theme::accent()
+}
+#[inline]
+fn pill_bg() -> Color32 {
+    theme::panel_alt()
+}
+#[inline]
+fn pill_hover() -> Color32 {
+    theme::hover_bg()
+}
+#[inline]
+fn user_bubble_bg() -> Color32 {
+    theme::panel_alt()
+}
+#[inline]
+fn code_bg() -> Color32 {
+    theme::bg()
+}
+#[inline]
+fn code_header_bg() -> Color32 {
+    theme::panel_dark()
+}
+#[inline]
+fn text_bright() -> Color32 {
+    theme::text()
+}
+#[inline]
+fn text_muted() -> Color32 {
+    theme::text_dim()
+}
+#[inline]
+fn text_faint() -> Color32 {
+    theme::text_dim()
+}
 
 impl Editor {
     fn assistant_status_dot(&self) -> (Color32, String) {
         if let Some(retry) = &self.assistant.pending_retry {
             return (
                 theme::warn(),
-                format!("Retrying ({}/{})…", retry.attempt, super::MAX_TRANSIENT_RETRIES),
+                format!(
+                    "Retrying ({}/{})…",
+                    retry.attempt,
+                    super::MAX_TRANSIENT_RETRIES
+                ),
             );
         }
         if self.assistant.is_busy() {
@@ -549,9 +609,11 @@ impl Editor {
         if compact {
             return 24.0;
         }
-        let galley = ui
-            .painter()
-            .layout_no_wrap("Assistant".into(), FontId::proportional(13.0), theme::text());
+        let galley = ui.painter().layout_no_wrap(
+            "Assistant".into(),
+            FontId::proportional(13.0),
+            theme::text(),
+        );
         galley.size().x + 28.0
     }
 
@@ -560,13 +622,13 @@ impl Editor {
         let open = self.ui.panels_open.contains("AI Assistant");
         let (col, tip) = self.assistant_status_dot();
         let galley = (!compact).then(|| {
-            ui.painter()
-                .layout_no_wrap("Assistant".into(), FontId::proportional(13.0), theme::text())
+            ui.painter().layout_no_wrap(
+                "Assistant".into(),
+                FontId::proportional(13.0),
+                theme::text(),
+            )
         });
-        let size = Vec2::new(
-            galley.as_ref().map_or(24.0, |g| g.size().x + 28.0),
-            24.0,
-        );
+        let size = Vec2::new(galley.as_ref().map_or(24.0, |g| g.size().x + 28.0), 24.0);
         let (r, resp) = ui.allocate_exact_size(size, Sense::click());
         let bg = if open {
             theme::active_tab()
@@ -576,8 +638,12 @@ impl Editor {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(r, 4.0, bg);
-        ui.painter()
-            .rect_stroke(r, 4.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            r,
+            4.0,
+            Stroke::new(1.0, theme::divider()),
+            StrokeKind::Inside,
+        );
         let icon_center = if compact {
             r.center()
         } else {
@@ -711,7 +777,8 @@ impl Editor {
                         .show(ui, |ui| {
                             ui.set_width((ui.available_width()).max(80.0));
                             ui.horizontal(|ui| {
-                                let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                                let (ir, _) =
+                                    ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                                 ti::paint(ui.painter(), ir, "alert-circle", theme::error());
                                 ui.add_space(4.0);
                                 let controls_w = if can_retry { 78.0 } else { 26.0 };
@@ -724,7 +791,9 @@ impl Editor {
                                     );
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                                    if icon_btn(ui, "x", 13.0, 20.0, text_muted(), "Dismiss").clicked() {
+                                    if icon_btn(ui, "x", 13.0, 20.0, text_muted(), "Dismiss")
+                                        .clicked()
+                                    {
                                         dismiss = true;
                                     }
                                     if can_retry {
@@ -790,20 +859,19 @@ impl Editor {
         // bottom action row (Send / Stop, Agent, model picker) below the clip edge.
         let max_lines = if compact_ime { 2 } else { 5 };
         let input_font = FontId::proportional(13.0);
-        let row_h = ui.fonts_mut(|f| f.row_height(&input_font))
-            + ui.spacing().extra_text_line_spacing;
+        let row_h =
+            ui.fonts_mut(|f| f.row_height(&input_font)) + ui.spacing().extra_text_line_spacing;
         let item_spacing_y = ui.spacing().item_spacing.y;
         let outer_pad_h = if compact_ime { 4.0 } else { 12.0 };
         let card_pad_h = if compact_ime { 12.0 } else { 18.0 };
         let card_chrome_h = card_pad_h + item_spacing_y * 2.0 + 6.0 + 28.0 + 2.0;
         let hide_footer_caption = compact_ime || ime_open;
-        let has_footer_caption =
-            !hide_footer_caption && self.assistant_footer_caption().is_some();
+        let has_footer_caption = !hide_footer_caption && self.assistant_footer_caption().is_some();
         let caption_h = if has_footer_caption { 22.0 } else { 0.0 };
         let non_input_footer_h = item_spacing_y + outer_pad_h + card_chrome_h + caption_h;
         let avail_h = ui.available_height();
-        let max_input_h = ((max_lines as f32) * row_h)
-            .min((avail_h - non_input_footer_h).max(row_h));
+        let max_input_h =
+            ((max_lines as f32) * row_h).min((avail_h - non_input_footer_h).max(row_h));
         let input_wrap_w = (panel_rect.width() - if compact_ime { 34.0 } else { 46.0 }).max(80.0);
         let composer_input_h = estimate_composer_input_height(
             ui,
@@ -824,7 +892,7 @@ impl Editor {
 
         // ── 5. Scrollable message canvas ─────────────────────────────────────
         if transcript_h >= 24.0 {
-        egui::ScrollArea::vertical()
+            egui::ScrollArea::vertical()
             .id_salt(("assistant_transcript_scroll", &self.assistant.active_thread_id))
             .min_scrolled_height(transcript_h)
             .max_height(transcript_h)
@@ -1081,7 +1149,13 @@ impl Editor {
         }
 
         // ── 6. Unified rounded bottom composer (Studio-style) ────────────────
-        self.assistant_composer_ui(ui, panel_rect.width(), compact_ime, composer_input_h, &mut send_prompt);
+        self.assistant_composer_ui(
+            ui,
+            panel_rect.width(),
+            compact_ime,
+            composer_input_h,
+            &mut send_prompt,
+        );
 
         // Apply deferred actions cleanly outside borrows
         if let Some((mi, ti, allow, always)) = tool_decision {
@@ -1186,18 +1260,27 @@ impl Editor {
                         } else {
                             "New chat".into()
                         };
-                        let (r, resp) = ui.allocate_exact_size(Vec2::new(W - 26.0, 26.0), Sense::click());
+                        let (r, resp) =
+                            ui.allocate_exact_size(Vec2::new(W - 26.0, 26.0), Sense::click());
                         if selected || resp.hovered() {
                             ui.painter().rect_filled(
                                 r,
                                 5.0,
-                                if selected { pill_bg() } else { theme::hover_bg() },
+                                if selected {
+                                    pill_bg()
+                                } else {
+                                    theme::hover_bg()
+                                },
                             );
                         }
                         let g = ui.painter().layout_no_wrap(
                             label,
                             FontId::proportional(12.5),
-                            if selected { text_bright() } else { theme::text() },
+                            if selected {
+                                text_bright()
+                            } else {
+                                theme::text()
+                            },
                         );
                         ui.painter().galley(
                             Pos2::new(r.min.x + 8.0, r.center().y - g.size().y / 2.0),
@@ -1208,7 +1291,8 @@ impl Editor {
                             pick_thread = Some(id.clone());
                             ui.close();
                         }
-                        if icon_btn(ui, "trash", 13.0, 22.0, text_faint(), "Delete chat").clicked() {
+                        if icon_btn(ui, "trash", 13.0, 22.0, text_faint(), "Delete chat").clicked()
+                        {
                             delete_thread = Some(id.clone());
                         }
                     });
@@ -1262,8 +1346,7 @@ impl Editor {
                                 );
                             });
                         });
-                        let (bar_r, _) =
-                            ui.allocate_exact_size(Vec2::new(W, 4.0), Sense::hover());
+                        let (bar_r, _) = ui.allocate_exact_size(Vec2::new(W, 4.0), Sense::hover());
                         ui.painter().rect_filled(bar_r, 2.0, pill_bg());
                         let fill_w = bar_r.width() * used_frac;
                         if fill_w > 0.0 {
@@ -1304,7 +1387,8 @@ impl Editor {
                             ui.label(
                                 RichText::new(format!(
                                     "Subscription: {} / {} left",
-                                    q.subscription_credit_remaining, q.subscription_credit_allowance
+                                    q.subscription_credit_remaining,
+                                    q.subscription_credit_allowance
                                 ))
                                 .size(10.5)
                                 .color(text_faint()),
@@ -2439,7 +2523,13 @@ fn render_plan_card(
                                 ui.set_width(body_w);
                                 ui.set_max_width(body_w);
                                 if !plan.summary.is_empty() {
-                                    render_markdown_styled(ui, &plan.summary, 12.0, text_muted(), 1);
+                                    render_markdown_styled(
+                                        ui,
+                                        &plan.summary,
+                                        12.0,
+                                        text_muted(),
+                                        1,
+                                    );
                                 }
                                 if !plan.items.is_empty() {
                                     if !plan.summary.is_empty() {
@@ -2591,7 +2681,10 @@ fn render_user_bubble(ui: &mut egui::Ui, text: &str, attachment_labels: &[String
                                     .and_then(|e| e.to_str())
                                     .map(|e| e.to_ascii_lowercase())
                                     .unwrap_or_default();
-                                let icon = if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp") {
+                                let icon = if matches!(
+                                    ext.as_str(),
+                                    "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp"
+                                ) {
                                     "photo"
                                 } else {
                                     "file-text"
@@ -2605,10 +2698,14 @@ fn render_user_bubble(ui: &mut egui::Ui, text: &str, attachment_labels: &[String
                                     Vec2::new((g.size().x + 24.0).min(text_w), 20.0),
                                     Sense::hover(),
                                 );
-                                ui.painter().rect_filled(r, 6.0, Color32::from_white_alpha(20));
+                                ui.painter()
+                                    .rect_filled(r, 6.0, Color32::from_white_alpha(20));
                                 ti::paint(
                                     ui.painter(),
-                                    Rect::from_center_size(Pos2::new(r.min.x + 10.0, r.center().y), Vec2::splat(11.0)),
+                                    Rect::from_center_size(
+                                        Pos2::new(r.min.x + 10.0, r.center().y),
+                                        Vec2::splat(11.0),
+                                    ),
                                     icon,
                                     theme::select(),
                                 );
@@ -2622,7 +2719,8 @@ fn render_user_bubble(ui: &mut egui::Ui, text: &str, attachment_labels: &[String
                         ui.add_space(4.0);
                     }
                     ui.add(
-                        egui::Label::new(RichText::new(text).font(font).color(text_bright())).wrap(),
+                        egui::Label::new(RichText::new(text).font(font).color(text_bright()))
+                            .wrap(),
                     );
                 });
             });
@@ -2813,8 +2911,7 @@ fn render_activity_group(
     let row_w = ui.available_width().max(80.0);
     let (hdr_r, hdr_resp) = ui.allocate_exact_size(Vec2::new(row_w, 24.0), Sense::click());
     if hdr_resp.hovered() {
-        ui.painter()
-            .rect_filled(hdr_r, 6.0, theme::panel_dark());
+        ui.painter().rect_filled(hdr_r, 6.0, theme::panel_dark());
     }
     let chev_r = Rect::from_center_size(
         Pos2::new(hdr_r.min.x + 10.0, hdr_r.center().y),
@@ -2833,10 +2930,8 @@ fn render_activity_group(
 
     let mut text_x = hdr_r.min.x + 22.0;
     if any_running {
-        let sp_r = Rect::from_center_size(
-            Pos2::new(text_x + 6.0, hdr_r.center().y),
-            Vec2::splat(12.0),
-        );
+        let sp_r =
+            Rect::from_center_size(Pos2::new(text_x + 6.0, hdr_r.center().y), Vec2::splat(12.0));
         paint_compact_spinner(ui, sp_r, text_muted());
         text_x += 18.0;
     }
@@ -2952,8 +3047,7 @@ fn render_thinking_block(
     let row_w = ui.available_width().max(80.0);
     let (row_r, resp) = ui.allocate_exact_size(Vec2::new(row_w, 24.0), Sense::click());
     if resp.hovered() || *expanded {
-        ui.painter()
-            .rect_filled(row_r, 6.0, theme::panel_dark());
+        ui.painter().rect_filled(row_r, 6.0, theme::panel_dark());
     }
     let chev = if *expanded {
         "chevron-down"
@@ -3056,7 +3150,14 @@ fn render_tool_row(
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if pill_button(ui, "Allow", theme::accent(), theme::text_on(theme::accent())).clicked() {
+                    if pill_button(
+                        ui,
+                        "Allow",
+                        theme::accent(),
+                        theme::text_on(theme::accent()),
+                    )
+                    .clicked()
+                    {
                         decision = Some((true, false));
                     }
                     if pill_button(ui, "Always allow", pill_bg(), theme::text()).clicked() {
@@ -3078,7 +3179,10 @@ fn render_tool_row(
         ui.painter().rect_filled(row_r, 6.0, theme::panel_dark());
     }
 
-    let icon_r = Rect::from_center_size(Pos2::new(row_r.min.x + 12.0, row_r.center().y), Vec2::splat(13.0));
+    let icon_r = Rect::from_center_size(
+        Pos2::new(row_r.min.x + 12.0, row_r.center().y),
+        Vec2::splat(13.0),
+    );
     match tc.status {
         ToolCallStatus::Running => {
             if show_spinner {
@@ -3173,7 +3277,11 @@ fn render_tool_row(
                             ui.separator();
                             ui.add_space(2.0);
                         }
-                        let col = if tc.is_error { theme::error() } else { text_muted() };
+                        let col = if tc.is_error {
+                            theme::error()
+                        } else {
+                            text_muted()
+                        };
                         ui.label(
                             RichText::new(truncate_label(&tc.output_preview, 1200))
                                 .font(FontId::monospace(10.5))
@@ -3191,15 +3299,10 @@ fn tool_icon(name: &str) -> &'static str {
     match name {
         "execute_luau" | "run_luau" | "read_output" | "get_console_output" => "terminal",
         "multi_edit" | "script_read" | "get_source" | "set_source" => "code",
-        "search_game_tree"
-        | "inspect_instance"
-        | "script_search"
-        | "script_grep"
-        | "search_asset"
-        | "get_tree"
-        | "get_properties"
-        | "grep_scripts"
-        | "session_info" => "search",
+        "search_game_tree" | "inspect_instance" | "script_search" | "script_grep"
+        | "search_asset" | "get_tree" | "get_properties" | "grep_scripts" | "session_info" => {
+            "search"
+        }
         "screen_capture" | "screenshot" | "set_camera" => "photo",
         "start_stop_play" | "play" | "stop" | "send_input" => "player-play-filled",
         "insert_asset" | "insert_model" | "create_instance" | "clone_instance" => "package",
@@ -3226,10 +3329,20 @@ fn tool_human_title(tc: &ToolCallRecord) -> String {
         .filter(|s| !s.is_empty());
 
     match tc.name.as_str() {
-        "execute_luau" | "run_luau" => if running { "Running Luau…" } else { "Ran Luau" }.into(),
+        "execute_luau" | "run_luau" => if running {
+            "Running Luau…"
+        } else {
+            "Ran Luau"
+        }
+        .into(),
         "multi_edit" | "set_source" => match target {
             Some(p) => format!("{} {p}", if running { "Editing" } else { "Edited" }),
-            None => if running { "Editing script…" } else { "Edited script" }.into(),
+            None => if running {
+                "Editing script…"
+            } else {
+                "Edited script"
+            }
+            .into(),
         },
         "script_read" | "get_source" => match target {
             Some(p) => format!("{} {p}", if running { "Reading" } else { "Read" }),
@@ -3237,7 +3350,12 @@ fn tool_human_title(tc: &ToolCallRecord) -> String {
         },
         "search_game_tree" | "get_tree" => match target {
             Some(p) => format!("{} {p}", if running { "Exploring" } else { "Explored" }),
-            None => if running { "Exploring place…" } else { "Explored place" }.into(),
+            None => if running {
+                "Exploring place…"
+            } else {
+                "Explored place"
+            }
+            .into(),
         },
         "inspect_instance" | "get_properties" => match target {
             Some(p) => format!("{} {p}", if running { "Inspecting" } else { "Inspected" }),
@@ -3248,7 +3366,11 @@ fn tool_human_title(tc: &ToolCallRecord) -> String {
             None => "Updated properties".into(),
         },
         "create_instance" => {
-            let cls = tc.input.get("class").and_then(|v| v.as_str()).unwrap_or("Instance");
+            let cls = tc
+                .input
+                .get("class")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Instance");
             format!("{} {cls}", if running { "Creating" } else { "Created" })
         }
         "clone_instance" => match target {
@@ -3259,32 +3381,67 @@ fn tool_human_title(tc: &ToolCallRecord) -> String {
             Some(p) => format!("{} {p}", if running { "Moving" } else { "Moved" }),
             None => "Moved instance".into(),
         },
-        "delete_instances" => if running { "Deleting instances…" } else { "Deleted instances" }.into(),
+        "delete_instances" => if running {
+            "Deleting instances…"
+        } else {
+            "Deleted instances"
+        }
+        .into(),
         "script_search" | "script_grep" | "grep_scripts" => match target {
             Some(q) => format!("{} \"{q}\"", if running { "Searching" } else { "Searched" }),
             None => "Searched scripts".into(),
         },
         "get_studio_state" | "session_info" => "Checked Studio state".into(),
         "get_console_output" | "read_output" => "Checked Output console".into(),
-        "screen_capture" | "screenshot" => {
-            if running { "Capturing viewport…" } else { "Captured viewport" }.into()
+        "screen_capture" | "screenshot" => if running {
+            "Capturing viewport…"
+        } else {
+            "Captured viewport"
         }
+        .into(),
         "set_camera" => "Moved camera".into(),
-        "play" => if running { "Starting Play…" } else { "Started Play mode" }.into(),
-        "stop" => if running { "Stopping Play…" } else { "Stopped Play mode" }.into(),
-        "capture_profile" => if running { "Profiling…" } else { "Captured profile" }.into(),
+        "play" => if running {
+            "Starting Play…"
+        } else {
+            "Started Play mode"
+        }
+        .into(),
+        "stop" => if running {
+            "Stopping Play…"
+        } else {
+            "Stopped Play mode"
+        }
+        .into(),
+        "capture_profile" => if running {
+            "Profiling…"
+        } else {
+            "Captured profile"
+        }
+        .into(),
         "undo" => "Undid last change".into(),
         "redo" => "Redid change".into(),
         "start_stop_play" => {
-            let start = tc.input.get("is_start").and_then(|v| v.as_bool()).unwrap_or(true);
-            if start { "Started Play mode".into() } else { "Stopped Play mode".into() }
+            let start = tc
+                .input
+                .get("is_start")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            if start {
+                "Started Play mode".into()
+            } else {
+                "Stopped Play mode".into()
+            }
         }
         "search_asset" => match target {
             Some(q) => format!("Searched Creator Store for \"{q}\""),
             None => "Searched Creator Store".into(),
         },
         "insert_asset" => {
-            let id = tc.input.get("assetId").and_then(|v| v.as_u64()).unwrap_or(0);
+            let id = tc
+                .input
+                .get("assetId")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
             match target {
                 Some(n) => format!("Inserted {n} (#{id})"),
                 None => format!("Inserted asset #{id}"),
@@ -3319,7 +3476,11 @@ fn tool_approval_preview(tc: &ToolCallRecord) -> Option<String> {
             Some(format!("{path} ({count} edit(s))"))
         }
         "insert_asset" => {
-            let id = tc.input.get("assetId").and_then(|v| v.as_u64()).unwrap_or(0);
+            let id = tc
+                .input
+                .get("assetId")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
             let name = tc
                 .input
                 .get("assetName")
@@ -3419,7 +3580,11 @@ fn render_context_ring_btn(ui: &mut egui::Ui, snap: &ContextSnapshot) -> egui::R
     ui.painter().circle_filled(
         r.center(),
         12.0,
-        if resp.hovered() { pill_bg() } else { composer_bg() },
+        if resp.hovered() {
+            pill_bg()
+        } else {
+            composer_bg()
+        },
     );
     ui.painter()
         .circle_stroke(r.center(), 12.0, Stroke::new(1.0, composer_border()));
@@ -3657,7 +3822,10 @@ fn pill_button(ui: &mut egui::Ui, label: &str, bg: Color32, fg: Color32) -> egui
         ui.painter().rect_filled(r, 13.0, fill);
     }
     ui.painter().galley(
-        Pos2::new(r.center().x - g.size().x / 2.0, r.center().y - g.size().y / 2.0),
+        Pos2::new(
+            r.center().x - g.size().x / 2.0,
+            r.center().y - g.size().y / 2.0,
+        ),
         g,
         fg,
     );
@@ -3669,9 +3837,18 @@ fn menu_row_btn(ui: &mut egui::Ui, width: f32, icon: &str, label: &str, danger: 
     if resp.hovered() {
         ui.painter().rect_filled(r, 5.0, pill_bg());
     }
-    let fg = if danger { theme::error() } else { theme::text() };
+    let fg = if danger {
+        theme::error()
+    } else {
+        theme::text()
+    };
     let ir = Rect::from_center_size(Pos2::new(r.min.x + 14.0, r.center().y), Vec2::splat(14.0));
-    ti::paint(ui.painter(), ir, icon, if danger { theme::error() } else { text_muted() });
+    ti::paint(
+        ui.painter(),
+        ir,
+        icon,
+        if danger { theme::error() } else { text_muted() },
+    );
     let g = ui
         .painter()
         .layout_no_wrap(label.into(), FontId::proportional(12.5), fg);
@@ -3697,10 +3874,21 @@ fn model_picker_row(
     } else if selected {
         ui.painter().rect_filled(r, 5.0, pill_bg());
     }
-    let text_right = if selected { r.max.x - 24.0 } else { r.max.x - 8.0 };
-    let clip = Rect::from_min_max(Pos2::new(r.min.x + 8.0, r.min.y), Pos2::new(text_right, r.max.y));
+    let text_right = if selected {
+        r.max.x - 24.0
+    } else {
+        r.max.x - 8.0
+    };
+    let clip = Rect::from_min_max(
+        Pos2::new(r.min.x + 8.0, r.min.y),
+        Pos2::new(text_right, r.max.y),
+    );
     let p = ui.painter().with_clip_rect(clip);
-    let primary_col = if selected { text_bright() } else { theme::text() };
+    let primary_col = if selected {
+        text_bright()
+    } else {
+        theme::text()
+    };
     if let Some(sub) = subtitle {
         let g1 = p.layout_no_wrap(primary.into(), FontId::proportional(12.0), primary_col);
         let g2 = p.layout_no_wrap(sub.into(), FontId::monospace(10.0), text_faint());
@@ -3756,7 +3944,10 @@ fn friendly_error_text(raw: &str) -> String {
             }
             if let Some(arr) = v.get("detail").and_then(|d| d.as_array()) {
                 if let Some(first) = arr.first() {
-                    let m = first.get("msg").and_then(|s| s.as_str()).unwrap_or("Validation error");
+                    let m = first
+                        .get("msg")
+                        .and_then(|s| s.as_str())
+                        .unwrap_or("Validation error");
                     return format!("Roblox API error: {m}");
                 }
             }
@@ -3865,7 +4056,10 @@ fn render_markdown_styled(
             let w = ui.available_width().max(40.0);
             let (r, _) = ui.allocate_exact_size(Vec2::new(w, 1.0), Sense::hover());
             ui.painter().line_segment(
-                [Pos2::new(r.min.x, r.center().y), Pos2::new(r.max.x, r.center().y)],
+                [
+                    Pos2::new(r.min.x, r.center().y),
+                    Pos2::new(r.max.x, r.center().y),
+                ],
                 Stroke::new(1.0, border_subtle()),
             );
             ui.add_space(6.0);
@@ -4164,7 +4358,11 @@ fn render_markdown_table(
     let mut nat_w = vec![48.0f32; col_count];
     let mut floor_w = vec![56.0f32; col_count];
     let measure_cell = |text: &str, is_header: bool, nat: &mut f32, flr: &mut f32| {
-        let col = if is_header { text_bright() } else { theme::text() };
+        let col = if is_header {
+            text_bright()
+        } else {
+            theme::text()
+        };
         let mut job = build_inline_job(text, 12.0, col, is_header);
         job.wrap.max_width = f32::INFINITY;
         let galley = ui.painter().layout_job(job);
@@ -4249,7 +4447,11 @@ fn render_markdown_table(
                     let rect = grid_resp.response.rect;
                     let right_x = rect.max.x.max(rect.min.x + inner_w);
                     for (idx, y) in row_ys.into_iter().enumerate() {
-                        let col = if idx == 0 { composer_border() } else { border_subtle() };
+                        let col = if idx == 0 {
+                            composer_border()
+                        } else {
+                            border_subtle()
+                        };
                         ui.painter().line_segment(
                             [Pos2::new(rect.min.x, y), Pos2::new(right_x, y)],
                             Stroke::new(1.0, col),
@@ -4295,7 +4497,11 @@ fn render_table_cell(
     is_header: bool,
     col_w: f32,
 ) {
-    let color = if is_header { text_bright() } else { theme::text() };
+    let color = if is_header {
+        text_bright()
+    } else {
+        theme::text()
+    };
     let text_w = (col_w - 20.0).max(36.0);
     let mut job = build_inline_job(text, 12.0, color, is_header);
     job.wrap.max_width = text_w;
@@ -4349,7 +4555,8 @@ fn render_task_item(ui: &mut egui::Ui, indent_lvl: usize, checked: bool, rest: &
             ui.add_space(indent);
         }
         let (ir, _) = ui.allocate_exact_size(Vec2::new(14.0, 18.0), Sense::hover());
-        let icon_r = Rect::from_center_size(Pos2::new(ir.center().x, ir.min.y + 9.0), Vec2::splat(13.0));
+        let icon_r =
+            Rect::from_center_size(Pos2::new(ir.center().x, ir.min.y + 9.0), Vec2::splat(13.0));
         if checked {
             ti::paint(ui.painter(), icon_r, "square-check", OK_GREEN);
         } else {
@@ -4390,7 +4597,11 @@ fn render_ordered_item_styled(
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.add_space(2.0 + indent);
-        ui.label(RichText::new(num_label).size((body_size - 0.5).max(11.0)).color(text_muted()));
+        ui.label(
+            RichText::new(num_label)
+                .size((body_size - 0.5).max(11.0))
+                .color(text_muted()),
+        );
         render_inline_markdown_styled(ui, rest, body_size, body_color);
     });
 }
@@ -4425,7 +4636,8 @@ fn render_code_block(ui: &mut egui::Ui, lang: &str, code: &str, block_idx: usize
                         let lbl = if lang.is_empty() { "code" } else { lang };
                         ui.label(RichText::new(lbl).size(11.0).color(text_muted()));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if icon_btn(ui, "copy", 13.0, 22.0, text_muted(), "Copy code").clicked() {
+                            if icon_btn(ui, "copy", 13.0, 22.0, text_muted(), "Copy code").clicked()
+                            {
                                 ui.ctx().copy_text(code.to_string());
                             }
                         });
@@ -4593,11 +4805,7 @@ fn build_inline_job(
         }
 
         // Bold + Italic: ***...***
-        if bytes[i] == b'*'
-            && i + 2 < bytes.len()
-            && bytes[i + 1] == b'*'
-            && bytes[i + 2] == b'*'
-        {
+        if bytes[i] == b'*' && i + 2 < bytes.len() && bytes[i + 1] == b'*' && bytes[i + 2] == b'*' {
             if let Some(end_rel) = line[i + 3..].find("***") {
                 if end_rel > 0 {
                     flush(&mut job, start, i);
@@ -4610,14 +4818,10 @@ fn build_inline_job(
         }
 
         // Bold: **...** or __...__
-        if (bytes[i] == b'*' || bytes[i] == b'_')
-            && i + 1 < bytes.len()
-            && bytes[i + 1] == bytes[i]
+        if (bytes[i] == b'*' || bytes[i] == b'_') && i + 1 < bytes.len() && bytes[i + 1] == bytes[i]
         {
             let delim = if bytes[i] == b'*' { "**" } else { "__" };
-            let prev_ok = bytes[i] == b'*'
-                || i == 0
-                || !bytes[i - 1].is_ascii_alphanumeric();
+            let prev_ok = bytes[i] == b'*' || i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
             if prev_ok {
                 if let Some(end_rel) = line[i + 2..].find(delim) {
                     let end_pos = i + 2 + end_rel + 2;
@@ -4747,8 +4951,14 @@ mod tests {
     fn table_col_widths_protect_narrow_columns_from_squishing() {
         // Simulates Screenshot 2: Container (nat 240, floor 135) + Contents (nat 520, floor 160) in 700px
         let widths = compute_table_col_widths(&[240.0, 520.0], &[135.0, 160.0], 700.0);
-        assert!(widths[0] >= 135.0, "first column must not squish below word floor: {widths:?}");
-        assert!(widths[1] >= 400.0, "wide column should receive majority of space: {widths:?}");
+        assert!(
+            widths[0] >= 135.0,
+            "first column must not squish below word floor: {widths:?}"
+        );
+        assert!(
+            widths[1] >= 400.0,
+            "wide column should receive majority of space: {widths:?}"
+        );
         assert!(widths[0] + widths[1] <= 700.0);
     }
 
@@ -4845,7 +5055,13 @@ mod tests {
         )));
         egui::TextEdit::store_state(&ctx, id, st);
 
-        assert!(paste_text_into_edit(&ctx, id, &mut buf, "sword\r\nscript", false));
+        assert!(paste_text_into_edit(
+            &ctx,
+            id,
+            &mut buf,
+            "sword\r\nscript",
+            false
+        ));
         assert_eq!(buf, "hello sword\nscript world");
 
         // Single-line mode collapses newlines to spaces.
@@ -4888,8 +5104,8 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let font = FontId::proportional(13.0);
-            let row_h = ui.fonts_mut(|f| f.row_height(&font))
-                + ui.spacing().extra_text_line_spacing;
+            let row_h =
+                ui.fonts_mut(|f| f.row_height(&font)) + ui.spacing().extra_text_line_spacing;
             let max_h = row_h * 5.0;
 
             let empty_h = estimate_composer_input_height(ui, "", font.clone(), 200.0, row_h, max_h);
@@ -4899,13 +5115,15 @@ mod tests {
             let wrapped = "word ".repeat(30);
             let wrapped_h =
                 estimate_composer_input_height(ui, &wrapped, font.clone(), 160.0, row_h, max_h);
-            assert!(wrapped_h > row_h * 1.5, "wrapped_h={wrapped_h} row_h={row_h}");
+            assert!(
+                wrapped_h > row_h * 1.5,
+                "wrapped_h={wrapped_h} row_h={row_h}"
+            );
             assert!(wrapped_h <= max_h + 0.01);
 
             // Huge multiline input must clamp cleanly to max_h so the Stop/Send row never clips.
             let huge = "\n".repeat(40);
-            let huge_h =
-                estimate_composer_input_height(ui, &huge, font, 200.0, row_h, max_h);
+            let huge_h = estimate_composer_input_height(ui, &huge, font, 200.0, row_h, max_h);
             assert!((huge_h - max_h).abs() < 0.01);
         });
         out.textures_delta.clear();
@@ -5013,7 +5231,15 @@ mod tests {
             let max_r = Rect::from_min_size(Pos2::ZERO, Vec2::new(panel_w, 400.0));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(max_r));
             child.set_max_width(panel_w);
-            render_plan_card(&mut child, &plan, panel_w, max_body_h, &mut expanded, true, false);
+            render_plan_card(
+                &mut child,
+                &plan,
+                panel_w,
+                max_body_h,
+                &mut expanded,
+                true,
+                false,
+            );
             used_rect = child.min_rect();
         });
         out.textures_delta.clear();
@@ -5071,8 +5297,14 @@ mod tests {
             thinking_expanded: false,
         }];
         let steps = vec![
-            ActivityStep::Tool { msg_idx: 0, tool_idx: 0 },
-            ActivityStep::Tool { msg_idx: 0, tool_idx: 1 },
+            ActivityStep::Tool {
+                msg_idx: 0,
+                tool_idx: 0,
+            },
+            ActivityStep::Tool {
+                msg_idx: 0,
+                tool_idx: 1,
+            },
         ];
         let mut expanded = std::collections::HashSet::new();
         let panel_w = 280.0;

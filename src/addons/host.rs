@@ -26,9 +26,9 @@ use rustudio_core::doc::Document;
 use rustudio_core::time::{Duration, Instant};
 use rustudio_engine::{theme, ti};
 
-use super::AddonsSnapshot;
 use super::doc_bridge::{DocCommand, DocNode, DocSnapshot, DocValue};
 use super::permissions::{self, PendingPermissionPrompt, PermissionStatus};
+use super::AddonsSnapshot;
 
 /// Maximum wall-clock budget for initial chunk evaluation, `activate()`, and place rescans.
 pub const ACTIVATE_BUDGET: Duration = Duration::from_millis(120);
@@ -1124,16 +1124,13 @@ impl AddonHost {
         };
 
         // Check if this panel previously errored.
-        let prior_error = self
-            .instances
-            .get(&owner_id)
-            .and_then(|inst| {
-                inst.bridge
-                    .borrow()
-                    .panels
-                    .get(full_panel_id)
-                    .and_then(|s| s.last_error.clone())
-            });
+        let prior_error = self.instances.get(&owner_id).and_then(|inst| {
+            inst.bridge
+                .borrow()
+                .panels
+                .get(full_panel_id)
+                .and_then(|s| s.last_error.clone())
+        });
         if let Some(err) = prior_error {
             return draw_panel_error_banner(ui, &owner_id, &err);
         }
@@ -1363,7 +1360,8 @@ impl AddonHost {
                             ..Default::default()
                         })),
                         Value::Table(res_tbl) => {
-                            let consumed = res_tbl.get::<Option<bool>>("consumed")?.unwrap_or(false);
+                            let consumed =
+                                res_tbl.get::<Option<bool>>("consumed")?.unwrap_or(false);
                             let mut edits = Vec::new();
                             if let Some(edits_tbl) = res_tbl.get::<Option<Table>>("edits")? {
                                 for pair in edits_tbl.sequence_values::<Table>() {
@@ -1512,8 +1510,10 @@ impl AddonHost {
                                 let d = item?;
                                 let line = d.get::<Option<usize>>("line")?.unwrap_or(1).max(1);
                                 let col = d.get::<Option<usize>>("col")?.unwrap_or(1).max(1);
-                                let end_line =
-                                    d.get::<Option<usize>>("end_line")?.unwrap_or(line).max(line);
+                                let end_line = d
+                                    .get::<Option<usize>>("end_line")?
+                                    .unwrap_or(line)
+                                    .max(line);
                                 let end_col =
                                     d.get::<Option<usize>>("end_col")?.unwrap_or(col).max(1);
                                 let sev = d
@@ -1535,9 +1535,8 @@ impl AddonHost {
                             for item in gtbl.sequence_values::<Table>() {
                                 let g = item?;
                                 let line = g.get::<Option<usize>>("line")?.unwrap_or(1).max(1);
-                                let text = g
-                                    .get::<Option<String>>("text")?
-                                    .filter(|s| !s.is_empty());
+                                let text =
+                                    g.get::<Option<String>>("text")?.filter(|s| !s.is_empty());
                                 let color = g
                                     .get::<Option<String>>("color")?
                                     .and_then(|c| parse_hex_color32(&c));
@@ -1558,7 +1557,8 @@ impl AddonHost {
                         }
                     }
                     Ok((diags, decor))
-                })();
+                })(
+                );
                 (res, guard.timed_out())
             };
 
@@ -1706,7 +1706,10 @@ impl AddonHost {
                             if title.is_empty() {
                                 Ok(None)
                             } else {
-                                Ok(Some(AddonHoverInfo { title, detail: None }))
+                                Ok(Some(AddonHoverInfo {
+                                    title,
+                                    detail: None,
+                                }))
                             }
                         }
                         _ => Ok(None),
@@ -1814,8 +1817,8 @@ impl AddonHost {
             return;
         }
 
-        let place_changed =
-            prev.root_ref != Some(doc.dom.root_ref()) || (prev.root_ref.is_some() && prev.title != doc.title);
+        let place_changed = prev.root_ref != Some(doc.dom.root_ref())
+            || (prev.root_ref.is_some() && prev.title != doc.title);
         let selection_changed = prev.selection_refs != doc.selection;
         let tree_changed =
             place_changed || prev.journal_end != doc.journal_end() || prev.root_ref.is_none();
@@ -2207,8 +2210,11 @@ impl AddonHost {
             .interactable(true)
             .show(ctx, |ui| {
                 let (r, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-                ui.painter()
-                    .rect_filled(r, 0.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 110));
+                ui.painter().rect_filled(
+                    r,
+                    0.0,
+                    egui::Color32::from_rgba_unmultiplied(0, 0, 0, 110),
+                );
             });
 
         for (addon_id, full_id, title, width, height) in open_modals {
@@ -3024,8 +3030,8 @@ fn install_sandboxed_globals(
         rs_tbl.set(
             "has_capability",
             lua.create_function(move |_, name: String| {
-                let granted = Capability::parse(&name)
-                    .is_some_and(|cap| br.borrow().granted.contains(&cap));
+                let granted =
+                    Capability::parse(&name).is_some_and(|cap| br.borrow().granted.contains(&cap));
                 Ok(granted)
             })?,
         )?;
@@ -3181,7 +3187,13 @@ fn install_sandboxed_globals(
                         shortcut,
                         description,
                     };
-                    if let Some(old) = b.commands.insert(full_id, CommandSlot { meta, callback: key }) {
+                    if let Some(old) = b.commands.insert(
+                        full_id,
+                        CommandSlot {
+                            meta,
+                            callback: key,
+                        },
+                    ) {
                         let _ = lua.remove_registry_value(old.callback);
                     }
                     Ok(())
@@ -3218,9 +3230,7 @@ fn install_sandboxed_globals(
                 move |lua, (local_id, opts, render_fn): (String, Table, Function)| {
                     let local_id = local_id.trim().to_string();
                     if local_id.is_empty() {
-                        return Err(LuaError::RuntimeError(
-                            "panel id must not be empty".into(),
-                        ));
+                        return Err(LuaError::RuntimeError("panel id must not be empty".into()));
                     }
                     let mut b = br.borrow_mut();
                     require_cap(&b, Capability::Ui)?;
@@ -3232,7 +3242,9 @@ fn install_sandboxed_globals(
                     let dock = opts
                         .get::<Option<String>>("dock")?
                         .map(|s| s.trim().to_ascii_lowercase())
-                        .filter(|s| matches!(s.as_str(), "center" | "bottom" | "left" | "right" | "float"))
+                        .filter(|s| {
+                            matches!(s.as_str(), "center" | "bottom" | "left" | "right" | "float")
+                        })
                         .unwrap_or_else(|| "right".to_string());
                     let full_id = format!("{}:{local_id}", b.addon_id);
                     let key = lua.create_registry_value(render_fn)?;
@@ -3450,10 +3462,7 @@ fn install_sandboxed_globals(
         "unregister_toolbar_button",
         unregister_toolbar_btn_fn.clone(),
     )?;
-    ui_tbl.set(
-        "set_toolbar_button_state",
-        set_toolbar_btn_state_fn.clone(),
-    )?;
+    ui_tbl.set("set_toolbar_button_state", set_toolbar_btn_state_fn.clone())?;
 
     // Custom modal dialogs (`rustudio.ui.register_modal` / `open_modal` / `close_modal`)
     {
@@ -3464,9 +3473,7 @@ fn install_sandboxed_globals(
                 move |lua, (local_id, opts, render_fn): (String, Table, Function)| {
                     let local_id = local_id.trim().to_string();
                     if local_id.is_empty() {
-                        return Err(LuaError::RuntimeError(
-                            "modal id must not be empty".into(),
-                        ));
+                        return Err(LuaError::RuntimeError("modal id must not be empty".into()));
                     }
                     let mut b = br.borrow_mut();
                     require_cap(&b, Capability::Ui)?;
@@ -3474,8 +3481,14 @@ fn install_sandboxed_globals(
                         .get::<Option<String>>("title")?
                         .filter(|s| !s.trim().is_empty())
                         .unwrap_or_else(|| local_id.clone());
-                    let width = opts.get::<Option<f32>>("width")?.unwrap_or(440.0).clamp(260.0, 1200.0);
-                    let height = opts.get::<Option<f32>>("height")?.unwrap_or(320.0).clamp(140.0, 900.0);
+                    let width = opts
+                        .get::<Option<f32>>("width")?
+                        .unwrap_or(440.0)
+                        .clamp(260.0, 1200.0);
+                    let height = opts
+                        .get::<Option<f32>>("height")?
+                        .unwrap_or(320.0)
+                        .clamp(140.0, 900.0);
                     let full_id = format!("{}:{local_id}", b.addon_id);
                     let key = lua.create_registry_value(render_fn)?;
                     let was_open = b.modals.get(&full_id).is_some_and(|s| s.open);
@@ -3884,8 +3897,7 @@ fn install_sandboxed_globals(
             lua.create_function(move |_, (class_name, base_class): (String, String)| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                Ok(class_name == base_class
-                    || rustudio_core::doc::is_a(&class_name, &base_class))
+                Ok(class_name == base_class || rustudio_core::doc::is_a(&class_name, &base_class))
             })?,
         )?;
     }
@@ -4497,10 +4509,7 @@ fn invoke_ui_callback(lua: &Lua, ui: &mut egui::Ui, func: &Function) -> LuaResul
     })
 }
 
-fn with_nested_ui(
-    lua: &Lua,
-    f: impl FnOnce() -> Option<LuaError>,
-) -> LuaResult<()> {
+fn with_nested_ui(lua: &Lua, f: impl FnOnce() -> Option<LuaError>) -> LuaResult<()> {
     {
         let Some(cell) = lua.app_data_ref::<RefCell<UiNestingDepth>>() else {
             return Err(LuaError::RuntimeError("UI state unavailable".into()));
@@ -4565,19 +4574,16 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 Ok(val)
             },
         );
-        reg.add_method_mut(
-            "slider",
-            |_, ui, (mut val, min, max): (f64, f64, f64)| {
-                if !val.is_finite() || !min.is_finite() || !max.is_finite() {
-                    return Err(LuaError::RuntimeError(
-                        "ui:slider arguments must be finite numbers".into(),
-                    ));
-                }
-                let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
-                ui.add(egui::Slider::new(&mut val, lo..=hi));
-                Ok(val)
-            },
-        );
+        reg.add_method_mut("slider", |_, ui, (mut val, min, max): (f64, f64, f64)| {
+            if !val.is_finite() || !min.is_finite() || !max.is_finite() {
+                return Err(LuaError::RuntimeError(
+                    "ui:slider arguments must be finite numbers".into(),
+                ));
+            }
+            let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+            ui.add(egui::Slider::new(&mut val, lo..=hi));
+            Ok(val)
+        });
         reg.add_method_mut("separator", |_, ui, ()| {
             ui.separator();
             Ok(())
@@ -4618,32 +4624,35 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 err
             })
         });
-        reg.add_method_mut("allocate_ui", |lua, ui, (w, h, func): (f32, f32, Function)| {
-            let cw = if w.is_finite() && w > 0.0 {
-                w.clamp(24.0, 4096.0)
-            } else {
-                ui.available_width().max(24.0)
-            };
-            let ch = if h.is_finite() && h > 0.0 {
-                h.clamp(24.0, 4096.0)
-            } else {
-                ui.available_height().max(24.0)
-            };
-            with_nested_ui(lua, || {
-                let mut err = None;
-                ui.allocate_ui_with_layout(
-                    egui::vec2(cw, ch),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |child| {
-                        child.set_max_width(cw);
-                        if let Err(e) = invoke_ui_callback(lua, child, &func) {
-                            err = Some(e);
-                        }
-                    },
-                );
-                err
-            })
-        });
+        reg.add_method_mut(
+            "allocate_ui",
+            |lua, ui, (w, h, func): (f32, f32, Function)| {
+                let cw = if w.is_finite() && w > 0.0 {
+                    w.clamp(24.0, 4096.0)
+                } else {
+                    ui.available_width().max(24.0)
+                };
+                let ch = if h.is_finite() && h > 0.0 {
+                    h.clamp(24.0, 4096.0)
+                } else {
+                    ui.available_height().max(24.0)
+                };
+                with_nested_ui(lua, || {
+                    let mut err = None;
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(cw, ch),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |child| {
+                            child.set_max_width(cw);
+                            if let Err(e) = invoke_ui_callback(lua, child, &func) {
+                                err = Some(e);
+                            }
+                        },
+                    );
+                    err
+                })
+            },
+        );
         reg.add_method_mut("horizontal_wrapped", |lua, ui, func: Function| {
             with_nested_ui(lua, || {
                 let mut err = None;
@@ -4683,13 +4692,11 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
         reg.add_method_mut("scroll", |lua, ui, (id, func): (String, Function)| {
             with_nested_ui(lua, || {
                 let mut err = None;
-                egui::ScrollArea::vertical()
-                    .id_salt(id)
-                    .show(ui, |child| {
-                        if let Err(e) = invoke_ui_callback(lua, child, &func) {
-                            err = Some(e);
-                        }
-                    });
+                egui::ScrollArea::vertical().id_salt(id).show(ui, |child| {
+                    if let Err(e) = invoke_ui_callback(lua, child, &func) {
+                        err = Some(e);
+                    }
+                });
                 err
             })
         });
@@ -4704,10 +4711,9 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 Ok(())
             },
         );
-        reg.add_method_mut(
-            "selectable",
-            |_, ui, (selected, label): (bool, String)| Ok(ui.selectable_label(selected, label).clicked()),
-        );
+        reg.add_method_mut("selectable", |_, ui, (selected, label): (bool, String)| {
+            Ok(ui.selectable_label(selected, label).clicked())
+        });
         reg.add_method_mut("pill", |_, ui, (label, color): (String, Option<String>)| {
             let tint = color
                 .as_deref()
@@ -4727,7 +4733,13 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 Stroke::new(0.8, tint.gamma_multiply(0.45)),
                 egui::StrokeKind::Inside,
             );
-            p.text(rect.center(), egui::Align2::CENTER_CENTER, label, font, tint);
+            p.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                label,
+                font,
+                tint,
+            );
             Ok(())
         });
         reg.add_method_mut(
@@ -4915,7 +4927,10 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 .get::<Option<String>>("stroke")?
                 .and_then(|c| parse_hex_color32(&c))
                 .unwrap_or_else(theme::divider);
-            let rounding = opts.get::<Option<f32>>("rounding")?.unwrap_or(4.0).clamp(0.0, 24.0) as u8;
+            let rounding = opts
+                .get::<Option<f32>>("rounding")?
+                .unwrap_or(4.0)
+                .clamp(0.0, 24.0) as u8;
             let pad = opts.get::<Option<i8>>("padding")?.unwrap_or(8).clamp(0, 32);
             with_nested_ui(lua, || {
                 let mut err = None;
@@ -5083,8 +5098,9 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                     0.0
                 };
                 let _ = id;
-                let pointer_down = (resp.hovered() || resp.dragged() || resp.is_pointer_button_down_on())
-                    && ui.input(|i| i.pointer.primary_down());
+                let pointer_down =
+                    (resp.hovered() || resp.dragged() || resp.is_pointer_button_down_on())
+                        && ui.input(|i| i.pointer.primary_down());
                 let mut canvas_ctx = AddonCanvasCtx {
                     ctx: ui.ctx().clone(),
                     rect,
@@ -5187,7 +5203,9 @@ fn register_canvas_type(lua: &Lua) -> LuaResult<()> {
         reg.add_method("double_clicked", |_, c, ()| Ok(c.double_clicked));
         reg.add_method("dragged", |_, c, ()| Ok(c.dragged));
         reg.add_method("pointer_down", |_, c, ()| Ok(c.pointer_down));
-        reg.add_method("drag_delta", |_, c, ()| Ok((c.drag_delta.x, c.drag_delta.y)));
+        reg.add_method("drag_delta", |_, c, ()| {
+            Ok((c.drag_delta.x, c.drag_delta.y))
+        });
         reg.add_method("scroll_delta", |_, c, ()| Ok(c.scroll_delta));
         reg.add_method("pointer_pos", |_, c, ()| match c.pointer_local {
             Some(p) => Ok((Some(p.x), Some(p.y))),
@@ -5232,8 +5250,11 @@ fn register_canvas_type(lua: &Lua) -> LuaResult<()> {
                     let head = (7.0 + w).min(len * 0.45);
                     let left = p2 - u * head + n * (head * 0.45);
                     let right = p2 - u * head - n * (head * 0.45);
-                    c.painter
-                        .add(egui::Shape::convex_polygon(vec![p2, left, right], col, Stroke::NONE));
+                    c.painter.add(egui::Shape::convex_polygon(
+                        vec![p2, left, right],
+                        col,
+                        Stroke::NONE,
+                    ));
                 }
                 Ok(())
             },
@@ -5265,12 +5286,13 @@ fn register_canvas_type(lua: &Lua) -> LuaResult<()> {
                     c.rect.min + egui::vec2(x2, y2),
                 ];
                 let w = width.clamp(0.5, 24.0);
-                c.painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                    pts,
-                    false,
-                    egui::Color32::TRANSPARENT,
-                    Stroke::new(w, col),
-                ));
+                c.painter
+                    .add(egui::epaint::CubicBezierShape::from_points_stroke(
+                        pts,
+                        false,
+                        egui::Color32::TRANSPARENT,
+                        Stroke::new(w, col),
+                    ));
                 // Small arrowhead at the curve endpoint pointing along tangent (p3 - p2).
                 let tan = pts[3] - pts[2];
                 let tlen = tan.length();
@@ -5467,7 +5489,14 @@ fn register_viewport_type(lua: &Lua) -> LuaResult<()> {
             if found {
                 let c = (lo + hi) * 0.5;
                 let s = hi - lo;
-                Ok((Some(c.x), Some(c.y), Some(c.z), Some(s.x), Some(s.y), Some(s.z)))
+                Ok((
+                    Some(c.x),
+                    Some(c.y),
+                    Some(c.z),
+                    Some(s.x),
+                    Some(s.y),
+                    Some(s.z),
+                ))
             } else {
                 Ok((None, None, None, None, None, None))
             }
@@ -5529,7 +5558,11 @@ fn register_viewport_type(lua: &Lua) -> LuaResult<()> {
                         let n = egui::vec2(-u.y, u.x);
                         let head = (8.0 + w).min(len * 0.4);
                         v.painter.add(egui::Shape::convex_polygon(
-                            vec![b, b - u * head + n * (head * 0.45), b - u * head - n * (head * 0.45)],
+                            vec![
+                                b,
+                                b - u * head + n * (head * 0.45),
+                                b - u * head - n * (head * 0.45),
+                            ],
                             col,
                             Stroke::NONE,
                         ));
@@ -5572,9 +5605,18 @@ fn register_viewport_type(lua: &Lua) -> LuaResult<()> {
                 ];
                 let proj: [Option<egui::Pos2>; 8] = corners.map(|c| v.cam.project(v.rect, c));
                 const EDGES: [(usize, usize); 12] = [
-                    (0, 1), (1, 2), (2, 3), (3, 0),
-                    (4, 5), (5, 6), (6, 7), (7, 4),
-                    (0, 4), (1, 5), (2, 6), (3, 7),
+                    (0, 1),
+                    (1, 2),
+                    (2, 3),
+                    (3, 0),
+                    (4, 5),
+                    (5, 6),
+                    (6, 7),
+                    (7, 4),
+                    (0, 4),
+                    (1, 5),
+                    (2, 6),
+                    (3, 7),
                 ];
                 for (a, b) in EDGES {
                     if let (Some(pa), Some(pb)) = (proj[a], proj[b]) {
@@ -5806,18 +5848,12 @@ fn lua_to_doc_value(val: Value) -> LuaResult<Option<DocValue>> {
         Value::Number(f) if f.is_finite() => Ok(Some(DocValue::Float(f))),
         Value::String(s) => Ok(Some(DocValue::String(s.to_str()?.to_string()))),
         Value::Table(t) => {
-            if let (Ok(x), Ok(y), Ok(z)) = (
-                t.get::<f32>("x"),
-                t.get::<f32>("y"),
-                t.get::<f32>("z"),
-            ) {
+            if let (Ok(x), Ok(y), Ok(z)) = (t.get::<f32>("x"), t.get::<f32>("y"), t.get::<f32>("z"))
+            {
                 return Ok(Some(DocValue::Vector3([x, y, z])));
             }
-            if let (Ok(r), Ok(g), Ok(b)) = (
-                t.get::<f32>("r"),
-                t.get::<f32>("g"),
-                t.get::<f32>("b"),
-            ) {
+            if let (Ok(r), Ok(g), Ok(b)) = (t.get::<f32>("r"), t.get::<f32>("g"), t.get::<f32>("b"))
+            {
                 return Ok(Some(DocValue::Color3([r, g, b])));
             }
             Ok(None)
@@ -6048,7 +6084,12 @@ mod tests {
     use super::*;
     use rustudio_addons::{AddonManifest, Contributes, PermissionsSpec, Platform, RuntimeSpec};
 
-    fn make_addon(id: &str, entry_source: &str, modules: &[(&str, &str)], caps: &[&str]) -> LoadedAddon {
+    fn make_addon(
+        id: &str,
+        entry_source: &str,
+        modules: &[(&str, &str)],
+        caps: &[&str],
+    ) -> LoadedAddon {
         LoadedAddon {
             manifest: AddonManifest {
                 schema: 1,
@@ -6284,19 +6325,17 @@ mod tests {
 
         host.invoke_command("test.cmd:greet")
             .expect("command invocation should succeed");
-        assert!(
-            host.addon_logs("test.cmd")
-                .iter()
-                .any(|l| l.message == "Hello, RusTudio")
-        );
+        assert!(host
+            .addon_logs("test.cmd")
+            .iter()
+            .any(|l| l.message == "Hello, RusTudio"));
 
         host.deactivate_addon("test.cmd");
         assert!(host.commands().is_empty());
-        assert!(
-            host.addon_logs("test.cmd")
-                .iter()
-                .any(|l| l.message == "deactivated cleanly")
-        );
+        assert!(host
+            .addon_logs("test.cmd")
+            .iter()
+            .any(|l| l.message == "deactivated cleanly"));
     }
 
     #[test]
@@ -6436,8 +6475,12 @@ mod tests {
         )
         .expect("script editor addon should activate");
 
-        let (diags, decor) =
-            host.collect_script_analysis("ref:1", "Main", "Script", "-- TODO: clean up\nlocal MagicConst = 7");
+        let (diags, decor) = host.collect_script_analysis(
+            "ref:1",
+            "Main",
+            "Script",
+            "-- TODO: clean up\nlocal MagicConst = 7",
+        );
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].message, "Resolve TODO");
         assert!(!diags[0].is_error);
@@ -6567,10 +6610,21 @@ mod tests {
             Some("INSERT".into())
         );
         let passthrough = apply_key(&mut host, &mut src, &mut cursor, &mut anchor, true, "", "z");
-        assert!(!passthrough.consumed, "Insert mode must pass normal typing through");
+        assert!(
+            !passthrough.consumed,
+            "Insert mode must pass normal typing through"
+        );
 
         // `Escape` returns to Normal mode with Block cursor!
-        let esc = apply_key(&mut host, &mut src, &mut cursor, &mut anchor, false, "Escape", "");
+        let esc = apply_key(
+            &mut host,
+            &mut src,
+            &mut cursor,
+            &mut anchor,
+            false,
+            "Escape",
+            "",
+        );
         assert!(esc.consumed);
         assert_eq!(host.editor_cursor_style(), EditorCursorStyle::Block);
         assert_eq!(
@@ -6617,8 +6671,8 @@ mod tests {
 
     #[test]
     fn doc_read_and_undoable_write_commands_round_trip() {
-        use rbx_dom_weak::InstanceBuilder;
         use rbx_dom_weak::types::Variant;
+        use rbx_dom_weak::InstanceBuilder;
         use rustudio_core::doc::Document;
 
         let mut doc = Document::new_place();
@@ -6707,11 +6761,10 @@ mod tests {
             Some(Variant::Float32(f)) if (*f - 0.5).abs() < 1e-4
         ));
         let bucket_children = doc.dom.get_by_ref(folder).unwrap().children();
-        assert!(
-            bucket_children
-                .iter()
-                .any(|&r| doc.dom.get_by_ref(r).is_some_and(|i| i.name == "SpawnedPart"))
-        );
+        assert!(bucket_children.iter().any(|&r| doc
+            .dom
+            .get_by_ref(r)
+            .is_some_and(|i| i.name == "SpawnedPart")));
 
         // Verify undo reverts addon mutations cleanly!
         assert!(doc.undo().is_some()); // undo reparent
@@ -6793,7 +6846,10 @@ mod tests {
             host.drain_doc_commands(),
         );
         assert_eq!(doc.dom.get_by_ref(part).unwrap().name, "[X] TaggedPart");
-        assert_eq!(effects.open_panels, vec!["test.decor:inspector".to_string()]);
+        assert_eq!(
+            effects.open_panels,
+            vec!["test.decor:inspector".to_string()]
+        );
 
         // Properties section matches Part (not Folder) and renders cleanly
         assert!(host.has_properties_sections_for("Part"));
@@ -6801,7 +6857,13 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                host.render_properties_sections(ui, &part_id, "Part", "[X] TaggedPart", &[part_id.clone()]);
+                host.render_properties_sections(
+                    ui,
+                    &part_id,
+                    "Part",
+                    "[X] TaggedPart",
+                    &[part_id.clone()],
+                );
             });
         });
         out.textures_delta.clear();
@@ -6918,15 +6980,16 @@ mod tests {
 
         // Invoking panel-backed button with no callback returns its bound panel ID
         assert_eq!(
-            host.invoke_toolbar_button("test.ribbon:toggle_panel").as_deref(),
+            host.invoke_toolbar_button("test.ribbon:toggle_panel")
+                .as_deref(),
             Some("test.ribbon:main")
         );
     }
 
     #[test]
     fn viewport_overlay_api_projects_and_draws_3d_primitives() {
-        use rbx_dom_weak::InstanceBuilder;
         use rbx_dom_weak::types::{CFrame, Matrix3, Variant, Vector3};
+        use rbx_dom_weak::InstanceBuilder;
         use rustudio_core::doc::Document;
 
         let mut doc = Document::new_place();
@@ -6938,7 +7001,10 @@ mod tests {
                 .with_property("Size", Variant::Vector3(Vector3::new(6.0, 4.0, 8.0)))
                 .with_property(
                     "CFrame",
-                    Variant::CFrame(CFrame::new(Vector3::new(0.0, 2.0, 0.0), Matrix3::identity())),
+                    Variant::CFrame(CFrame::new(
+                        Vector3::new(0.0, 2.0, 0.0),
+                        Matrix3::identity(),
+                    )),
                 ),
         );
         doc.selection = vec![part];
@@ -6974,8 +7040,11 @@ mod tests {
             &["ui", "doc.read"],
         );
         let mut host = AddonHost::in_memory();
-        host.activate_addon_direct(&addon, BTreeSet::from([Capability::Ui, Capability::DocRead]))
-            .unwrap();
+        host.activate_addon_direct(
+            &addon,
+            BTreeSet::from([Capability::Ui, Capability::DocRead]),
+        )
+        .unwrap();
         host.sync_document(&doc);
         assert!(host.has_viewport_overlays());
 
@@ -6985,7 +7054,8 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+                let rect =
+                    egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
                 host.render_viewport_overlays(ui.painter(), rect, &cam, &scene);
             });
         });
@@ -6993,7 +7063,10 @@ mod tests {
 
         let logs = host.addon_logs("test.vp");
         assert!(logs.iter().any(|l| l.message == "vp_ok"), "logs: {logs:?}");
-        assert!(logs.iter().all(|l| !l.is_warn), "unexpected warnings: {logs:?}");
+        assert!(
+            logs.iter().all(|l| !l.is_warn),
+            "unexpected warnings: {logs:?}"
+        );
     }
 
     #[test]
@@ -7040,8 +7113,11 @@ mod tests {
             &["ui", "commands"],
         );
         let mut host = AddonHost::in_memory();
-        host.activate_addon_direct(&addon, BTreeSet::from([Capability::Ui, Capability::Commands]))
-            .unwrap();
+        host.activate_addon_direct(
+            &addon,
+            BTreeSet::from([Capability::Ui, Capability::Commands]),
+        )
+        .unwrap();
         host.invoke_command("test.widgets:open").unwrap();
 
         let ctx = egui::Context::default();
@@ -7054,9 +7130,18 @@ mod tests {
         out.textures_delta.clear();
 
         let logs = host.addon_logs("test.widgets");
-        assert!(logs.iter().any(|l| l.message == "panel_rendered"), "logs: {logs:?}");
-        assert!(logs.iter().any(|l| l.message == "modal_rendered"), "logs: {logs:?}");
-        assert!(logs.iter().all(|l| !l.is_warn), "unexpected warnings: {logs:?}");
+        assert!(
+            logs.iter().any(|l| l.message == "panel_rendered"),
+            "logs: {logs:?}"
+        );
+        assert!(
+            logs.iter().any(|l| l.message == "modal_rendered"),
+            "logs: {logs:?}"
+        );
+        assert!(
+            logs.iter().all(|l| !l.is_warn),
+            "unexpected warnings: {logs:?}"
+        );
     }
 
     #[test]

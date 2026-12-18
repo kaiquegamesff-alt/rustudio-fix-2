@@ -7,7 +7,8 @@ fn main() -> mlua::Result<()> {
     rustudio_engine::runtime::luau_flags();
     let lua = Lua::new();
     lua.set_compiler(rustudio_engine::bytecode_cache::compiler());
-    let clock = lua.create_function(|_, ()| Ok(rustudio_core::bench::instructions() as f64 * 1e-9))?;
+    let clock =
+        lua.create_function(|_, ()| Ok(rustudio_core::bench::instructions() as f64 * 1e-9))?;
     lua.globals().set("iclock", clock)?;
     let noop = lua.create_function(|_, ()| Ok(()))?;
     lua.globals().set("rust_noop", noop)?;
@@ -23,12 +24,20 @@ fn main() -> mlua::Result<()> {
             b.0[0] += 1;
         }
     }
-    println!("{:<22} {:6.0}", "app_data_mut (Rust)", (rustudio_core::bench::instructions() - i0) as f64 / n as f64);
+    println!(
+        "{:<22} {:6.0}",
+        "app_data_mut (Rust)",
+        (rustudio_core::bench::instructions() - i0) as f64 / n as f64
+    );
     let i0 = rustudio_core::bench::instructions();
     for _ in 0..n {
         std::hint::black_box(lua.app_data_ref::<Big>().map(|b| b.0[0]));
     }
-    println!("{:<22} {:6.0}", "app_data_ref (Rust)", (rustudio_core::bench::instructions() - i0) as f64 / n as f64);
+    println!(
+        "{:<22} {:6.0}",
+        "app_data_ref (Rust)",
+        (rustudio_core::bench::instructions() - i0) as f64 / n as f64
+    );
     lua.load(
         r##"
 local N = 200000

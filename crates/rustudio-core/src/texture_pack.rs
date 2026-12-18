@@ -60,7 +60,11 @@ fn variant_packs() -> &'static Mutex<HashMap<u64, Pack>> {
 
 /// A registered pack (see `register_terrain_variant`).
 pub fn variant_pack(pack: u64) -> Option<Pack> {
-    variant_packs().lock().expect("variant packs").get(&pack).cloned()
+    variant_packs()
+        .lock()
+        .expect("variant packs")
+        .get(&pack)
+        .cloned()
 }
 
 /// A pack id from `register_terrain_variant` (a MaterialVariant's maps).
@@ -72,13 +76,24 @@ pub fn is_variant_pack(pack: u64) -> bool {
 pub fn register_terrain_variant(pack: Pack) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    [pack.color, pack.normal, pack.roughness, pack.metalness, pack.height].hash(&mut h);
+    [
+        pack.color,
+        pack.normal,
+        pack.roughness,
+        pack.metalness,
+        pack.height,
+    ]
+    .hash(&mut h);
     // Bit 62 marks a variant; the hash must stay below ACR_BIT (bit 61), or
     // `build` takes the variant for a Studio KTX2 pack, the KTX2 lookup 404s
     // and its fallback asks for the id without bit 61, which nothing
     // registered (Laser Tag's Walkway / MossGrass / Moss drew flat white).
     let id = (h.finish() & (ACR_BIT - 1)) | (1u64 << 62);
-    variant_packs().lock().expect("variant packs").entry(id).or_insert(pack);
+    variant_packs()
+        .lock()
+        .expect("variant packs")
+        .entry(id)
+        .or_insert(pack);
     id
 }
 

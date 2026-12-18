@@ -66,7 +66,10 @@ impl FixedSim {
     /// `frequency`: 1, 2, 4, 6, 12, 60 (an unknown value runs as Hz30, the
     /// default).
     pub fn period_frames(frequency: u8) -> u32 {
-        mech::SIM_STEP_FRAMES.get(usize::from(frequency)).copied().unwrap_or(mech::SIM_STEP_FRAMES[1])
+        mech::SIM_STEP_FRAMES
+            .get(usize::from(frequency))
+            .copied()
+            .unwrap_or(mech::SIM_STEP_FRAMES[1])
     }
 }
 
@@ -82,7 +85,10 @@ mod tests {
         let mut s = FixedSim::default();
         assert_eq!((0..30).map(|_| s.advance(1.0 / 30.0)).sum::<u32>(), 60);
         let mut s = FixedSim::default();
-        assert_eq!((0..60).map(|_| s.advance(1.0 / 60.0)).collect::<Vec<_>>(), vec![1; 60]);
+        assert_eq!(
+            (0..60).map(|_| s.advance(1.0 / 60.0)).collect::<Vec<_>>(),
+            vec![1; 60]
+        );
     }
 
     #[test]
@@ -109,6 +115,9 @@ mod tests {
         assert_eq!((0..60u64).filter(|f| FixedSim::due(*f, 1)).count(), 30); // Hz30
         assert_eq!((0..60u64).filter(|f| FixedSim::due(*f, 5)).count(), 1); // Hz1
         assert_eq!(FixedSim::period_frames(3), 6); // Hz10
-        assert_eq!([0, 1, 2, 3, 4, 5].map(FixedSim::period_frames), [1, 2, 4, 6, 12, 60]);
+        assert_eq!(
+            [0, 1, 2, 3, 4, 5].map(FixedSim::period_frames),
+            [1, 2, 4, 6, 12, 60]
+        );
     }
 }

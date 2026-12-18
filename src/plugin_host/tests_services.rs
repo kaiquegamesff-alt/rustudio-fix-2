@@ -16,12 +16,24 @@ fn temp_data() {
 fn source(name: &str, src: &str) -> PluginSource {
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
     let root = dom.root_ref();
-    dom.insert(root, InstanceBuilder::new("Script").with_name("Main").with_property("Source", src.to_string()));
-    PluginSource::Tree { name: format!("user_{name}.rbxmx"), asset_id: None, dom: Arc::new(dom) }
+    dom.insert(
+        root,
+        InstanceBuilder::new("Script")
+            .with_name("Main")
+            .with_property("Source", src.to_string()),
+    );
+    PluginSource::Tree {
+        name: format!("user_{name}.rbxmx"),
+        asset_id: None,
+        dom: Arc::new(dom),
+    }
 }
 
 fn lines(h: &mut PluginHost) -> Vec<String> {
-    h.take_log().into_iter().map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()).collect()
+    h.take_log()
+        .into_iter()
+        .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string())
+        .collect()
 }
 
 fn frames(h: &mut PluginHost, doc: &mut Document, n: usize) {
@@ -41,13 +53,24 @@ fn history_model_matches_studio() {
     let ws = d.workspace().unwrap();
     // A script's insert + waypoint, then a rename with no waypoint: Undo
     // folds the rename into the step, and the part goes with its new name.
-    let p = d.dom.insert(rbx_dom_weak::types::Ref::none(), InstanceBuilder::new("Part").with_name("P"));
+    let p = d.dom.insert(
+        rbx_dom_weak::types::Ref::none(),
+        InstanceBuilder::new("Part").with_name("P"),
+    );
     d.dom.transfer_within(p, ws);
-    d.note_script_change(Change::Enter { r: p, old: rbx_dom_weak::types::Ref::none(), new: ws });
+    d.note_script_change(Change::Enter {
+        r: p,
+        old: rbx_dom_weak::types::Ref::none(),
+        new: ws,
+    });
     d.chs_set_waypoint("Insert P");
     assert_eq!(d.chs_can_undo().as_deref(), Some("Insert P"));
     d.dom.get_by_ref_mut(p).unwrap().name = "P2".into();
-    d.note_script_change(Change::Name { r: p, old: "P".into(), new: "P2".into() });
+    d.note_script_change(Change::Name {
+        r: p,
+        old: "P".into(),
+        new: "P2".into(),
+    });
     assert!(d.undo().is_some());
     assert!(d.dom.get_by_ref(p).unwrap().parent().is_none());
     assert_eq!(d.dom.get_by_ref(p).unwrap().name, "P2");
@@ -60,21 +83,40 @@ fn history_model_matches_studio() {
     let r = d.insert(ws, InstanceBuilder::new("Part").with_name("R"));
     d.chs_set_waypoint("base");
     d.dom.get_by_ref_mut(q).unwrap().name = "Q2".into();
-    d.note_script_change(Change::Name { r: q, old: "Q".into(), new: "Q2".into() });
+    d.note_script_change(Change::Name {
+        r: q,
+        old: "Q".into(),
+        new: "Q2".into(),
+    });
     d.remove(&[r]);
     assert_eq!(d.chs_can_undo().as_deref(), Some("DeleteSelectedAction"));
     d.undo();
-    assert_eq!(d.dom.get_by_ref(q).unwrap().name, "Q", "the pending rename went with the Delete step");
+    assert_eq!(
+        d.dom.get_by_ref(q).unwrap().name,
+        "Q",
+        "the pending rename went with the Delete step"
+    );
     // Recordings: one at a time; Cancel reverts; ids look like Studio's.
     let id = d.chs_begin_recording("Rec", Some("Rec Display")).unwrap();
     assert!(id.starts_with("recording_") && id[10..].chars().all(|c| c.is_ascii_digit()));
     assert!(d.chs_begin_recording("Other", None).is_none());
     d.dom.get_by_ref_mut(q).unwrap().name = "Q3".into();
-    d.note_script_change(Change::Name { r: q, old: "Q".into(), new: "Q3".into() });
-    assert_eq!(d.chs_finish_recording("nope", FinishOp::Commit).unwrap_err(), "Invalid recording identifier.");
+    d.note_script_change(Change::Name {
+        r: q,
+        old: "Q".into(),
+        new: "Q3".into(),
+    });
+    assert_eq!(
+        d.chs_finish_recording("nope", FinishOp::Commit)
+            .unwrap_err(),
+        "Invalid recording identifier."
+    );
     d.chs_finish_recording(&id, FinishOp::Cancel).unwrap();
     assert_eq!(d.dom.get_by_ref(q).unwrap().name, "Q");
-    assert_eq!(d.chs_finish_recording(&id, FinishOp::Commit).unwrap_err(), "No recording in progress.");
+    assert_eq!(
+        d.chs_finish_recording(&id, FinishOp::Commit).unwrap_err(),
+        "No recording in progress."
+    );
     // SetEnabled(false) clears the history.
     d.chs_set_enabled(false);
     assert_eq!(d.chs_can_undo(), None);
@@ -128,8 +170,14 @@ fn change_history_service_in_a_plugin() {
         assert!(has(&out, want), "missing {want:?} in {out:#?}");
     }
     // The events fire after the caller yields (after "after redo").
-    let i = out.iter().position(|l| l == "OnUndo Insert ChsPart").unwrap();
-    let j = out.iter().position(|l| l == "after redo Workspace").unwrap();
+    let i = out
+        .iter()
+        .position(|l| l == "OnUndo Insert ChsPart")
+        .unwrap();
+    let j = out
+        .iter()
+        .position(|l| l == "after redo Workspace")
+        .unwrap();
     assert!(i > j, "{out:#?}");
     // The editor's own Ctrl+Z is the same stack and fires OnUndo too.
     doc.undo();
@@ -149,13 +197,22 @@ fn undo_takes_out_a_clone_whose_orphan_parent_is_gone() {
     let none = rbx_dom_weak::types::Ref::none();
     d.chs_set_waypoint("Brushed");
     let temp = d.dom.insert(none, InstanceBuilder::new("Model"));
-    let clone = d.dom.insert(temp, InstanceBuilder::new("Part").with_name("Tree"));
+    let clone = d
+        .dom
+        .insert(temp, InstanceBuilder::new("Part").with_name("Tree"));
     d.dom.transfer_within(clone, ws);
-    d.note_script_change(Change::Enter { r: clone, old: temp, new: ws });
+    d.note_script_change(Change::Enter {
+        r: clone,
+        old: temp,
+        new: ws,
+    });
     d.dom.destroy(temp);
     d.chs_set_waypoint("Brushed");
     assert!(d.undo().is_some());
-    assert!(d.dom.get_by_ref(clone).unwrap().parent().is_none(), "the clone left the Workspace");
+    assert!(
+        d.dom.get_by_ref(clone).unwrap().parent().is_none(),
+        "the clone left the Workspace"
+    );
     assert!(d.redo().is_some());
     assert_eq!(d.dom.get_by_ref(clone).unwrap().parent(), ws);
 }
@@ -185,7 +242,14 @@ fn selection_fires_as_studio() {
     .unwrap();
     frames(&mut h, &mut doc, 20);
     let out = lines(&mut h);
-    for want in ["set 1", "same 1", "adddup 0", "remove other 1", "destroy 1 0", "empty 0"] {
+    for want in [
+        "set 1",
+        "same 1",
+        "adddup 0",
+        "remove other 1",
+        "destroy 1 0",
+        "empty 0",
+    ] {
         assert!(has(&out, want), "missing {want:?} in {out:#?}");
     }
 }
@@ -198,7 +262,9 @@ fn script_documents_follow_the_editor() {
     let ws = doc.workspace().unwrap();
     let s = doc.insert(
         ws,
-        InstanceBuilder::new("Script").with_name("DocScript").with_property("Source", "a\n-- b\n".to_string()),
+        InstanceBuilder::new("Script")
+            .with_name("DocScript")
+            .with_property("Source", "a\n-- b\n".to_string()),
     );
     let mut h = PluginHost::default();
     h.load(source(
@@ -218,13 +284,25 @@ fn script_documents_follow_the_editor() {
     frames(&mut h, &mut doc, 2);
     let old = "a\n-- b\n".to_string();
     let new = "ab\n-- b\n".to_string();
-    doc.set_props("Edit script", vec![(s, rbx_dom_weak::ustr("Source"), rbx_dom_weak::types::Variant::String(new.clone()))], None);
+    doc.set_props(
+        "Edit script",
+        vec![(
+            s,
+            rbx_dom_weak::ustr("Source"),
+            rbx_dom_weak::types::Variant::String(new.clone()),
+        )],
+        None,
+    );
     script_docs::changed(s, vec![script_docs::diff(&old, &new).unwrap()]);
     frames(&mut h, &mut doc, 2);
     script_docs::sync_tabs(&[]);
     frames(&mut h, &mut doc, 2);
     let out = lines(&mut h);
-    for want in ["open Workspace.DocScript ScriptEditorService", "change 1 1 b", "close Workspace.DocScript nil"] {
+    for want in [
+        "open Workspace.DocScript ScriptEditorService",
+        "change 1 1 b",
+        "close Workspace.DocScript nil",
+    ] {
         assert!(has(&out, want), "missing {want:?} in {out:#?}");
     }
 }
@@ -237,7 +315,11 @@ fn prompts_answer_plugin_dialogs() {
     let txt = dir.join("hello.txt");
     std::fs::write(&txt, b"hi there").unwrap();
     let fbx = dir.join("Crate.fbx");
-    std::fs::write(&fbx, rustudio_core::fbx::sample([200.0, 100.0, 50.0], [0.0, 0.0, 0.0])).unwrap();
+    std::fs::write(
+        &fbx,
+        rustudio_core::fbx::sample([200.0, 100.0, 50.0], [0.0, 0.0, 0.0]),
+    )
+    .unwrap();
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
     h.load(source(
@@ -257,7 +339,13 @@ fn prompts_answer_plugin_dialogs() {
         "#,
     ))
     .unwrap();
-    let answers = [txt.display().to_string(), "cancel".into(), "424242".into(), "cancel".into(), fbx.display().to_string()];
+    let answers = [
+        txt.display().to_string(),
+        "cancel".into(),
+        "424242".into(),
+        "cancel".into(),
+        fbx.display().to_string(),
+    ];
     let mut next = 0;
     for _ in 0..200 {
         frames(&mut h, &mut doc, 1);
@@ -287,7 +375,11 @@ fn prompts_answer_plugin_dialogs() {
 /// The [FBXM] lines of one case in captures/fbxanim-studio.txt vs ours: the
 /// same text, Pose CFrames within 2e-4 (relative above 1), "ser" chunks
 /// (an rbxm, compared by checks/plugins/services/fbxanim_compare.py) left out.
-pub(super) fn fbxanim_case_matches(studio: &str, got: &[String], label: &str) -> Result<(), String> {
+pub(super) fn fbxanim_case_matches(
+    studio: &str,
+    got: &[String],
+    label: &str,
+) -> Result<(), String> {
     let pick = |ls: Vec<&str>| -> Vec<String> {
         ls.into_iter()
             .filter_map(|l| l.find("[FBXM] ").map(|i| &l[i + 7..]))
@@ -299,17 +391,29 @@ pub(super) fn fbxanim_case_matches(studio: &str, got: &[String], label: &str) ->
     let want = pick(studio.lines().collect());
     let got = pick(got.iter().map(String::as_str).collect());
     if want.is_empty() || got.len() != want.len() {
-        return Err(format!("{label}: {} lines, Studio {}\n{got:#?}", got.len(), want.len()));
+        return Err(format!(
+            "{label}: {} lines, Studio {}\n{got:#?}",
+            got.len(),
+            want.len()
+        ));
     }
     for (g, w) in got.iter().zip(&want) {
-        let ok = if let (Some((gh, gt)), Some((wh, wt))) = (g.split_once(" Pose "), w.split_once(" Pose ")) {
-            let (gt, wt): (Vec<&str>, Vec<&str>) = (gt.split_whitespace().collect(), wt.split_whitespace().collect());
+        let ok = if let (Some((gh, gt)), Some((wh, wt))) =
+            (g.split_once(" Pose "), w.split_once(" Pose "))
+        {
+            let (gt, wt): (Vec<&str>, Vec<&str>) = (
+                gt.split_whitespace().collect(),
+                wt.split_whitespace().collect(),
+            );
             gh == wh
                 && gt.len() == wt.len()
-                && gt.iter().zip(&wt).all(|(a, b)| match (a.parse::<f64>(), b.parse::<f64>()) {
-                    (Ok(x), Ok(y)) => (x - y).abs() <= 2e-4 * y.abs().max(1.0),
-                    _ => a == b,
-                })
+                && gt
+                    .iter()
+                    .zip(&wt)
+                    .all(|(a, b)| match (a.parse::<f64>(), b.parse::<f64>()) {
+                        (Ok(x), Ok(y)) => (x - y).abs() <= 2e-4 * y.abs().max(1.0),
+                        _ => a == b,
+                    })
         } else {
             g == w
         };
@@ -326,13 +430,18 @@ pub(super) fn fbxanim_case_matches(studio: &str, got: &[String], label: &str) ->
 #[test]
 fn import_fbx_animation_matches_studio() {
     temp_data();
-    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("checks/plugins/services/fixtures/fbxanim");
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("checks/plugins/services/fixtures/fbxanim");
     let dir = std::env::temp_dir().join(format!("rustudio-fbxanim-test-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let txt = dir.join("notes.txt");
     std::fs::write(&txt, b"not a model\n").unwrap();
     let mesh = dir.join("mesh.fbx");
-    std::fs::write(&mesh, rustudio_core::fbx::sample([100.0, 100.0, 100.0], [0.0, 0.0, 0.0])).unwrap();
+    std::fs::write(
+        &mesh,
+        rustudio_core::fbx::sample([100.0, 100.0, 100.0], [0.0, 0.0, 0.0]),
+    )
+    .unwrap();
     let wave = fixtures.join("wave.fbx").display().to_string();
     let cases = r#"[{"label":"nilrig","rig":"nil","r15":true},{"label":"cancel","rig":"Rig","r15":true},
         {"label":"text","rig":"Rig","r15":true},{"label":"mesh","rig":"Rig","r15":true},
@@ -341,11 +450,19 @@ fn import_fbx_animation_matches_studio() {
         {"label":"crate","rig":"Crate","r15":true},{"label":"async","rig":"Rig","r15":true,"async":true},
         {"label":"undo","rig":"Rig","r15":true,"undo":true}]"#;
     let probe = include_str!("../../checks/plugins/services/probes/SvcM_fbxanim_measure.lua")
-        .replacen("local AUTO = nil", &format!("local AUTO = [==[{cases}]==]"), 1);
+        .replacen(
+            "local AUTO = nil",
+            &format!("local AUTO = [==[{cases}]==]"),
+            1,
+        );
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
     h.load(source("FbxAnim", &probe)).unwrap();
-    let mut answers: Vec<String> = vec!["cancel".into(), txt.display().to_string(), mesh.display().to_string()];
+    let mut answers: Vec<String> = vec![
+        "cancel".into(),
+        txt.display().to_string(),
+        mesh.display().to_string(),
+    ];
     answers.extend(std::iter::repeat_n(wave, 7));
     let mut next = 0;
     let mut out = Vec::new();
@@ -362,7 +479,10 @@ fn import_fbx_animation_matches_studio() {
     }
     let studio = include_str!("../../checks/plugins/services/captures/fbxanim-studio.txt");
     let mut bad = Vec::new();
-    for label in ["nilrig", "cancel", "text", "mesh", "part", "wave", "wavef", "wavec", "crate", "async", "undo"] {
+    for label in [
+        "nilrig", "cancel", "text", "mesh", "part", "wave", "wavef", "wavec", "crate", "async",
+        "undo",
+    ] {
         if let Err(e) = fbxanim_case_matches(studio, &out, label) {
             bad.push(e);
         }
@@ -408,7 +528,9 @@ fn held_source_write_waits_for_the_prompt() {
 
 #[test]
 fn theme_switch_fires_theme_changed() {
-    let _theme_guard = crate::addons::THEME_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _theme_guard = crate::addons::THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     temp_data();
     let mut doc = Document::new_place();
     let mut h = PluginHost::default();
@@ -424,8 +546,14 @@ fn theme_switch_fires_theme_changed() {
     frames(&mut h, &mut doc, 2);
     assert!(has(&lines(&mut h), "ready"));
     // The person picks the other theme in Studio Settings.
-    let other = if crate::plugin_host::api::theme::theme_name() == "Dark" { "Light" } else { "Dark" };
-    h.with_edit(&mut doc, |rt| crate::plugin_host::api::theme::watch_theme_as(&rt.lua, other).unwrap());
+    let other = if crate::plugin_host::api::theme::theme_name() == "Dark" {
+        "Light"
+    } else {
+        "Dark"
+    };
+    h.with_edit(&mut doc, |rt| {
+        crate::plugin_host::api::theme::watch_theme_as(&rt.lua, other).unwrap()
+    });
     frames(&mut h, &mut doc, 1);
     let out = lines(&mut h);
     assert!(has(&out, "theme changed"), "{out:#?}");
@@ -437,7 +565,12 @@ fn editor_calls_autocomplete_and_analysis_callbacks() {
     temp_data();
     let mut doc = Document::new_place();
     let ws = doc.workspace().unwrap();
-    let s = doc.insert(ws, InstanceBuilder::new("Script").with_name("AcScript").with_property("Source", "pri".to_string()));
+    let s = doc.insert(
+        ws,
+        InstanceBuilder::new("Script")
+            .with_name("AcScript")
+            .with_property("Source", "pri".to_string()),
+    );
     let mut h = PluginHost::default();
     h.load(source(
         "Ac",
@@ -460,10 +593,19 @@ fn editor_calls_autocomplete_and_analysis_callbacks() {
     assert!(has(&lines(&mut h), "registered"));
     // What the script editor does as the person types (script_editor.rs).
     let items = h
-        .with_edit(&mut doc, |rt| crate::plugin_host::api::script_editor::autocomplete(&rt.lua, s, 1, 4).unwrap())
+        .with_edit(&mut doc, |rt| {
+            crate::plugin_host::api::script_editor::autocomplete(&rt.lua, s, 1, 4).unwrap()
+        })
         .unwrap();
-    let diags = h.with_edit(&mut doc, |rt| crate::plugin_host::api::script_editor::analyze(&rt.lua, s).unwrap()).unwrap();
-    assert_eq!(items, vec![("printHello".to_string(), "printHello()".to_string())]);
+    let diags = h
+        .with_edit(&mut doc, |rt| {
+            crate::plugin_host::api::script_editor::analyze(&rt.lua, s).unwrap()
+        })
+        .unwrap();
+    assert_eq!(
+        items,
+        vec![("printHello".to_string(), "printHello()".to_string())]
+    );
     assert_eq!(diags, vec![(1, "lint: AcScript".to_string())]);
     let out = lines(&mut h);
     assert!(has(&out, "ac 1 4 AcScript"), "{out:#?}");
@@ -500,11 +642,17 @@ fn http_request_waits_for_the_permission_prompt() {
     ))
     .unwrap();
     frames(&mut h, &mut doc, 20);
-    assert!(!lines(&mut h).iter().any(|l| l.starts_with("answered")), "the request didn't wait");
+    assert!(
+        !lines(&mut h).iter().any(|l| l.starts_with("answered")),
+        "the request didn't wait"
+    );
     STATE.store(1, Ordering::SeqCst);
     frames(&mut h, &mut doc, 5);
     let out = lines(&mut h);
-    assert!(has(&out, "answered false HttpError: denied by the test true"), "{out:#?}");
+    assert!(
+        has(&out, "answered false HttpError: denied by the test true"),
+        "{out:#?}"
+    );
 }
 
 #[test]

@@ -509,7 +509,6 @@ impl Editor {
         self.check_beta_publish(vt)
     }
 
-
     pub(super) fn roblox_destination_window(&mut self, ctx: &egui::Context) {
         let Some(mode) = self.cloud_upload_mode() else {
             self.account_destination = None;
@@ -522,7 +521,8 @@ impl Editor {
             return;
         }
         let owner = self.game.account.user_id();
-        let mut picker = self.account_destination
+        let mut picker = self
+            .account_destination
             .take()
             .filter(|p| {
                 p.mode == mode
@@ -551,14 +551,18 @@ impl Editor {
             }
         }
         if let Some(Ok(groups)) = &picker.groups {
-            crate::group_icons::request(ctx, &self.cloud.endpoints.thumbnails, groups.iter().map(|g| g.id));
+            crate::group_icons::request(
+                ctx,
+                &self.cloud.endpoints.thumbnails,
+                groups.iter().map(|g| g.id),
+            );
         }
         let uploading = self.cloud_upload_pending();
         let blocked = picker.creating || uploading || created_target.is_some();
-        let personal_creator = self.game.account.profile()
-            .map(|p| format!("@{}", p.name));
+        let personal_creator = self.game.account.profile().map(|p| format!("@{}", p.name));
         let copy_source = self
-            .game.doc
+            .game
+            .doc
             .cloud
             .as_ref()
             .filter(|o| o.local_copy)
@@ -766,7 +770,9 @@ impl Picker {
                     };
                     let button = ui.add_sized(
                         [creator_width, ui.spacing().interact_size.y],
-                        Button::new(creator_name).right_text(rustudio_engine::ti::text("chevron-down", 12.0)).truncate(),
+                        Button::new(creator_name)
+                            .right_text(rustudio_engine::ti::text("chevron-down", 12.0))
+                            .truncate(),
                     );
                     egui::Popup::menu(&button)
                         .width(creator_width)
@@ -775,9 +781,7 @@ impl Picker {
                             // An open popup retains its previous size. Give the scroll area the
                             // new height when the asynchronous membership list arrives.
                             let group_count = match &self.groups {
-                                Some(Ok(groups)) => {
-                                    groups.len()
-                                }
+                                Some(Ok(groups)) => groups.len(),
                                 _ => 1,
                             };
                             let height = ((2 + group_count) as f32
@@ -818,7 +822,11 @@ impl Picker {
                                                     Button::selectable(
                                                         self.source == source,
                                                         (
-                                                            crate::group_icons::image(ui.ctx(), group.id, 16.0),
+                                                            crate::group_icons::image(
+                                                                ui.ctx(),
+                                                                group.id,
+                                                                16.0,
+                                                            ),
                                                             group.name.as_str(),
                                                         ),
                                                     )
@@ -836,7 +844,8 @@ impl Picker {
                                             .on_hover_text(error.to_string());
                                     } else {
                                         ui.label(
-                                            RichText::new("Loading groups…").color(theme::text_dim()),
+                                            RichText::new("Loading groups…")
+                                                .color(theme::text_dim()),
                                         );
                                     }
                                 });
@@ -944,7 +953,8 @@ impl Picker {
                                 name: "Add as a new place",
                                 subtitle: if can_add_place { "" } else { "Owner only" },
                                 selected: Some(
-                                    can_add_place && matches!(self.place_choice, Some(PlaceChoice::New)),
+                                    can_add_place
+                                        && matches!(self.place_choice, Some(PlaceChoice::New)),
                                 ),
                                 hover_hint: add_place_hint,
                                 ..Tile::default()
@@ -986,7 +996,9 @@ impl Picker {
                             .unwrap_or("Selected group"),
                         _ => personal_creator.unwrap_or("Personal account"),
                     };
-                    ui.label(RichText::new(format!("Creator · {creator}")).color(theme::text_dim()));
+                    ui.label(
+                        RichText::new(format!("Creator · {creator}")).color(theme::text_dim()),
+                    );
                 }
                 ui.add_space(14.0);
                 ui.label("Name");
@@ -1392,7 +1404,8 @@ fn paint_thumbnail(
         )
         .into();
         painter.rect_filled(bounds, top_cr, base);
-        let top_half = egui::Rect::from_min_max(bounds.min, egui::pos2(bounds.max.x, bounds.center().y));
+        let top_half =
+            egui::Rect::from_min_max(bounds.min, egui::pos2(bounds.max.x, bounds.center().y));
         painter.rect_filled(top_half, top_cr, Color32::from_white_alpha(18));
         let initials: String = name
             .split_whitespace()

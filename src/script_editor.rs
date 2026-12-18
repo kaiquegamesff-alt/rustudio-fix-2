@@ -1,9 +1,9 @@
 //! Script editor tabs: Luau syntax highlighting, line numbers and a live
 //! compile check that underlines the line of the first syntax error.
 
+use rustudio_core::time::{Duration, Instant};
 use std::collections::HashMap;
 use std::sync::Arc;
-use rustudio_core::time::{Duration, Instant};
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, FontId, RichText, Stroke};
@@ -130,9 +130,8 @@ impl TouchSelectScrollState {
 }
 
 const KEYWORDS: &[&str] = &[
-    "and", "break", "continue", "do", "else", "elseif", "end", "for",
-    "function", "if", "in", "local", "not", "or", "repeat", "return", "then",
-    "until", "while",
+    "and", "break", "continue", "do", "else", "elseif", "end", "for", "function", "if", "in",
+    "local", "not", "or", "repeat", "return", "then", "until", "while",
 ];
 
 const BOOL_NIL: &[&str] = &["true", "false", "nil"];
@@ -216,9 +215,32 @@ fn is_const_keyword(src: &str, out: &[(std::ops::Range<usize>, Tok)], end: usize
     if let Some((prev, _)) = prev_sig_tok(src, out) {
         if matches!(
             prev,
-            "." | ":" | "=" | "," | "(" | "[" | "{" | "+" | "-" | "*" | "/" | "%" | "^" | "#"
-                | "~" | "<" | ">" | "return" | "not" | "and" | "or" | "local" | "function"
-                | "for" | "until" | "in" | "const"
+            "." | ":"
+                | "="
+                | ","
+                | "("
+                | "["
+                | "{"
+                | "+"
+                | "-"
+                | "*"
+                | "/"
+                | "%"
+                | "^"
+                | "#"
+                | "~"
+                | "<"
+                | ">"
+                | "return"
+                | "not"
+                | "and"
+                | "or"
+                | "local"
+                | "function"
+                | "for"
+                | "until"
+                | "in"
+                | "const"
         ) {
             return false;
         }
@@ -241,9 +263,26 @@ fn is_const_keyword(src: &str, out: &[(std::ops::Range<usize>, Tok)], end: usize
     }
     !matches!(
         next_word,
-        "and" | "break" | "do" | "else" | "elseif" | "end" | "false" | "for"
-            | "if" | "in" | "local" | "nil" | "not" | "or" | "repeat" | "return"
-            | "then" | "true" | "until" | "while"
+        "and"
+            | "break"
+            | "do"
+            | "else"
+            | "elseif"
+            | "end"
+            | "false"
+            | "for"
+            | "if"
+            | "in"
+            | "local"
+            | "nil"
+            | "not"
+            | "or"
+            | "repeat"
+            | "return"
+            | "then"
+            | "true"
+            | "until"
+            | "while"
     )
 }
 
@@ -334,7 +373,6 @@ fn scan_backtick_highlight(
     }
     i
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tok {
@@ -432,7 +470,10 @@ fn tokenize(src: &str) -> Vec<(std::ops::Range<usize>, Tok)> {
                 Tok::Global
             } else if is_contextual_kw && after_dot {
                 Tok::Plain
-            } else if KEYWORDS.contains(&word) || BOOL_NIL.contains(&word) || TYPE_KEYWORDS.contains(&word) {
+            } else if KEYWORDS.contains(&word)
+                || BOOL_NIL.contains(&word)
+                || TYPE_KEYWORDS.contains(&word)
+            {
                 Tok::Keyword
             } else if GLOBALS.contains(&word) && !after_dot {
                 Tok::Global
@@ -642,8 +683,7 @@ impl MultilineIndex {
         let b = src.as_bytes();
         let mut line_starts = Vec::with_capacity((b.len() / 32).max(16));
         line_starts.push(0);
-        let mut chunk_states =
-            Vec::with_capacity((b.len() / (32 * HIGHLIGHT_CHUNK_LINES)).max(4));
+        let mut chunk_states = Vec::with_capacity((b.len() / (32 * HIGHLIGHT_CHUNK_LINES)).max(4));
         chunk_states.push(MultilineState::Normal);
 
         let mut line_idx = 0usize;
@@ -944,8 +984,7 @@ fn tokenize_highlight_window(
             let is_call = matches!(next_b, Some(b'('));
             let is_lua_call = matches!(next_b, Some(b'(' | b'{' | b'"' | b'\''));
             let after_type_sep = prev_non_ws_pos(start).is_some_and(|p| {
-                (b[p] == b':' && !is_lua_call)
-                    || (b[p] == b'>' && p > 0 && b[p - 1] == b'-')
+                (b[p] == b':' && !is_lua_call) || (b[p] == b'>' && p > 0 && b[p - 1] == b'-')
             });
 
             let t = if after_at {
@@ -956,7 +995,10 @@ fn tokenize_highlight_window(
                 Tok::Keyword
             } else if BOOL_NIL.contains(&word) && !after_dot_or_colon {
                 Tok::BoolNil
-            } else if TYPE_KEYWORDS.contains(&word) && !after_dot_or_colon && !(word == "type" && is_call) {
+            } else if TYPE_KEYWORDS.contains(&word)
+                && !after_dot_or_colon
+                && !(word == "type" && is_call)
+            {
                 Tok::TypeKeyword
             } else if word == "self" && !after_dot_or_colon {
                 Tok::SelfVar
@@ -1054,7 +1096,11 @@ fn snap_char_boundary(src: &str, mut pos: usize) -> usize {
 }
 
 /// Resolve a `ScriptDiag` to a highlighted byte span in `src`.
-fn diag_span(src: &str, starts: &[usize], d: &runtime::ScriptDiag) -> Option<std::ops::Range<usize>> {
+fn diag_span(
+    src: &str,
+    starts: &[usize],
+    d: &runtime::ScriptDiag,
+) -> Option<std::ops::Range<usize>> {
     let lr = line_range_from(src, starts, d.line)?;
     let begin = snap_char_boundary(src, (lr.start + d.col.saturating_sub(1)).min(lr.end));
     let end = if d.end_line == d.line && d.end_col > d.col {
@@ -1574,7 +1620,11 @@ fn highlight_with_theme_and_swatches_windowed(
                 Stroke::NONE
             };
             let fmt = TextFormat {
-                font_id: if style.bold { bold_font.clone() } else { font.clone() },
+                font_id: if style.bold {
+                    bold_font.clone()
+                } else {
+                    font.clone()
+                },
                 color: style.color,
                 italics: style.italic,
                 underline,
@@ -1632,9 +1682,7 @@ fn highlight_with_theme_and_swatches_windowed(
                 if a >= e.start && z <= e.end && e.start != e.end {
                     sev = match (sev, *s) {
                         (Some(runtime::DiagSeverity::Error), _)
-                        | (_, runtime::DiagSeverity::Error) => {
-                            Some(runtime::DiagSeverity::Error)
-                        }
+                        | (_, runtime::DiagSeverity::Error) => Some(runtime::DiagSeverity::Error),
                         _ => Some(runtime::DiagSeverity::Warning),
                     };
                 }
@@ -1673,7 +1721,11 @@ fn highlight_with_theme_and_swatches_windowed(
                 }
             };
             let fmt = TextFormat {
-                font_id: if style.bold { bold_font.clone() } else { font.clone() },
+                font_id: if style.bold {
+                    bold_font.clone()
+                } else {
+                    font.clone()
+                },
                 color: style.color,
                 italics: style.italic,
                 underline,
@@ -1707,15 +1759,19 @@ pub fn highlight_with_overlays(
     font: FontId,
 ) -> LayoutJob {
     let st = ResolvedScriptTheme::active();
-    highlight_with_theme(src, diags, bracket_pair, search_matches, active_match, font, &st)
+    highlight_with_theme(
+        src,
+        diags,
+        bracket_pair,
+        search_matches,
+        active_match,
+        font,
+        &st,
+    )
 }
 
 /// A highlighted layout job; error and warning spans get underlines and tints.
-pub fn highlight_with_diags(
-    src: &str,
-    diags: &[runtime::ScriptDiag],
-    font: FontId,
-) -> LayoutJob {
+pub fn highlight_with_diags(src: &str, diags: &[runtime::ScriptDiag], font: FontId) -> LayoutJob {
     highlight_with_overlays(src, diags, None, &[], None, font)
 }
 
@@ -1820,7 +1876,8 @@ pub(crate) fn read_text_clipboard() -> Option<String> {
 /// Non-prompting check used to enable/disable Paste UI items without triggering
 /// `window.prompt` on `wasm32` during passive menu/HUD rendering.
 pub(crate) fn can_paste_text_clipboard() -> bool {
-    crate::wayland_dnd::read_selection_text().is_some() || crate::android_bridge::has_clipboard_text()
+    crate::wayland_dnd::read_selection_text().is_some()
+        || crate::android_bridge::has_clipboard_text()
 }
 
 /// Returns the character-index `CCursorRange` covering the word/token at `char_idx`,
@@ -2137,7 +2194,8 @@ impl Editor {
                         st.set_undoer(undoer);
                         st.store(ctx, editor_id);
                         ctx.memory_mut(|m| m.request_focus(editor_id));
-                        if let Some(c) = crate::plugin_host::script_docs::diff(&before, &next_text) {
+                        if let Some(c) = crate::plugin_host::script_docs::diff(&before, &next_text)
+                        {
                             crate::plugin_host::script_docs::changed(r, vec![c]);
                         }
                         self.game.doc.set_props(
@@ -2301,7 +2359,8 @@ impl Editor {
                         buf.edited = Instant::now();
                         buf.checked = None;
                         buf.code_assist.clear_all();
-                        let (ln, col) = crate::plugin_host::script_docs::pos_of(&buf.text, sel_start);
+                        let (ln, col) =
+                            crate::plugin_host::script_docs::pos_of(&buf.text, sel_start);
                         buf.last_cursor = (ln.max(1) as usize, col.max(1) as usize);
                         let mut st = egui::TextEdit::load_state(ctx, editor_id).unwrap_or_default();
                         st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
@@ -2309,7 +2368,10 @@ impl Editor {
                             egui::text::CCursor::new(sel_end),
                         )));
                         st.store(ctx, editor_id);
-                        if ac_cfg.enabled && (ac_cfg.on_type || buf.autocomplete.open) && sel_start == sel_end {
+                        if ac_cfg.enabled
+                            && (ac_cfg.on_type || buf.autocomplete.open)
+                            && sel_start == sel_end
+                        {
                             let byte_at = byte_of_char(&buf.text, sel_start);
                             buf.autocomplete.refresh(
                                 &buf.text,
@@ -2341,7 +2403,8 @@ impl Editor {
                     sel_end,
                 } if script_id == target_id => {
                     if let Some(buf) = self.scripts.bufs.get_mut(&r) {
-                        let (ln, col) = crate::plugin_host::script_docs::pos_of(&buf.text, sel_start);
+                        let (ln, col) =
+                            crate::plugin_host::script_docs::pos_of(&buf.text, sel_start);
                         buf.last_cursor = (ln.max(1) as usize, col.max(1) as usize);
                         let mut st = egui::TextEdit::load_state(ctx, editor_id).unwrap_or_default();
                         st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
@@ -2481,7 +2544,7 @@ impl Editor {
 
     pub fn script_tab_ui(&mut self, ui: &mut egui::Ui, r: Ref) {
         self.live_script_opened(r);
-        self.live_draft_toolbar(ui,r);
+        self.live_draft_toolbar(ui, r);
         let Some(_inst) = self.game.doc.dom.get_by_ref(r) else {
             ui.add_space(12.0);
             ui.label(RichText::new("This script is not in the DataModel being shown (it may belong to the edit copy while playing).").color(theme::text_dim()));
@@ -2573,7 +2636,9 @@ impl Editor {
         } else {
             source
         };
-        let Some(buf) = self.scripts.bufs.get_mut(&r) else { return };
+        let Some(buf) = self.scripts.bufs.get_mut(&r) else {
+            return;
+        };
         let mut goto = self.scripts.goto.get(&r).copied();
         let mut jump_range: Option<std::ops::Range<usize>> = None;
         let mut jump_target: Option<analysis::GotoTarget> = None;
@@ -2581,10 +2646,14 @@ impl Editor {
         // The indent/pairs handler consumes Home, End and arrows and stores
         // the new selection before TextEdit runs. Snapshot it before dispatch.
         let before_cursor = egui::TextEdit::load_state(ui.ctx(), editor_id)
-            .and_then(|state| state.cursor.char_range()).map(|c| c.primary.index);
-        let keyboard_navigation = focused && ui.input(|i| i.events.iter().any(|ev| {
-            matches!(ev, egui::Event::Key { pressed: true, .. })
-        }));
+            .and_then(|state| state.cursor.char_range())
+            .map(|c| c.primary.index);
+        let keyboard_navigation = focused
+            && ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|ev| matches!(ev, egui::Event::Key { pressed: true, .. }))
+            });
         let dom_focused = web_dom_mode && web_dom::is_focused();
         // Undo/redo or a script change elsewhere: follow the document.
         if ((!focused && !dom_focused) || follow_live_source) && buf.text != source {
@@ -2620,11 +2689,7 @@ impl Editor {
                                 .strong()
                                 .color(theme::select()),
                         );
-                        ui.label(
-                            RichText::new(&full_name)
-                                .small()
-                                .color(theme::text_dim()),
-                        );
+                        ui.label(RichText::new(&full_name).small().color(theme::text_dim()));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.small_button("Use Built-in Editor").clicked() {
                                 switch_to_builtin = true;
@@ -2662,8 +2727,8 @@ impl Editor {
             return;
         }
         // Full Luau + live DataModel static analysis once typing pauses (or when DOM changes).
-        let need_analyze = buf.checked.as_deref() != Some(buf.text.as_str())
-            || buf.checked_dom_rev != dom_rev;
+        let need_analyze =
+            buf.checked.as_deref() != Some(buf.text.as_str()) || buf.checked_dom_rev != dom_rev;
         if need_analyze && buf.edited.elapsed() > Duration::from_millis(220) {
             buf.analysis =
                 analysis::analyze_script(&buf.text, &full_name, Some(&self.game.doc.dom), Some(r));
@@ -2768,7 +2833,11 @@ impl Editor {
         let mut addon_key_moved_cursor = false;
         let mut addon_open_find = false;
         if focused && has_addon_key_handlers {
-            let ac_open = self.scripts.bufs.get(&r).is_some_and(|b| b.autocomplete.open);
+            let ac_open = self
+                .scripts
+                .bufs
+                .get(&r)
+                .is_some_and(|b| b.autocomplete.open);
             let snippet_active = self
                 .scripts
                 .bufs
@@ -2967,7 +3036,9 @@ impl Editor {
             addon_status_badge
         };
 
-        let Some(buf) = self.scripts.bufs.get_mut(&r) else { return };
+        let Some(buf) = self.scripts.bufs.get_mut(&r) else {
+            return;
+        };
         if addon_open_find {
             buf.find.open = true;
             buf.find.focus_query = true;
@@ -2999,7 +3070,13 @@ impl Editor {
                 message: ad.message.clone(),
             });
         }
-        all_diags.sort_by_key(|d| (d.line, d.col, matches!(d.severity, runtime::DiagSeverity::Warning)));
+        all_diags.sort_by_key(|d| {
+            (
+                d.line,
+                d.col,
+                matches!(d.severity, runtime::DiagSeverity::Warning),
+            )
+        });
         let error_count = all_diags
             .iter()
             .filter(|d| d.severity == runtime::DiagSeverity::Error)
@@ -3121,7 +3198,13 @@ impl Editor {
 
         // 2. Daily editing shortcuts (matched dynamically against shortcuts.script_editor_bindings())
         let shortcut = if focused {
-            edit_ops::handle_shortcuts(ui.ctx(), editor_id, &mut buf.text, file_indent, &script_bindings)
+            edit_ops::handle_shortcuts(
+                ui.ctx(),
+                editor_id,
+                &mut buf.text,
+                file_indent,
+                &script_bindings,
+            )
         } else {
             edit_ops::ShortcutOutcome::default()
         };
@@ -3139,7 +3222,10 @@ impl Editor {
             // Pre-fill Find query with current single-line selection if non-empty.
             if let Some(st) = egui::TextEdit::load_state(ui.ctx(), editor_id) {
                 if let Some(cr) = st.cursor.char_range() {
-                    let (a, b) = (cr.primary.index.0.min(cr.secondary.index.0), cr.primary.index.0.max(cr.secondary.index.0));
+                    let (a, b) = (
+                        cr.primary.index.0.min(cr.secondary.index.0),
+                        cr.primary.index.0.max(cr.secondary.index.0),
+                    );
                     if b > a {
                         let sel: String = buf.text.chars().skip(a).take(b - a).collect();
                         if !sel.contains('\n') && sel.len() <= 80 {
@@ -3165,7 +3251,13 @@ impl Editor {
         // 3. Studio's auto-indent, auto-`end` & auto-closing pairs
         let indented = focused
             && !snippet_navigated
-            && indent::handle_keys_with_pairs(ui.ctx(), editor_id, &mut buf.text, &indent_cfg, &pairs_cfg);
+            && indent::handle_keys_with_pairs(
+                ui.ctx(),
+                editor_id,
+                &mut buf.text,
+                &indent_cfg,
+                &pairs_cfg,
+            );
         if indented {
             changed = true;
             buf.edited = Instant::now();
@@ -3202,8 +3294,12 @@ impl Editor {
                         .then(|| decor::matching_pair(&buf.text, pos))
                         .flatten()
                 });
-                buf.cached_bracket_pair =
-                    Some((pre_text_len, pre_text_hash, pre_cursor_byte, computed.clone()));
+                buf.cached_bracket_pair = Some((
+                    pre_text_len,
+                    pre_text_hash,
+                    pre_cursor_byte,
+                    computed.clone(),
+                ));
                 computed
             }
         } else {
@@ -3212,8 +3308,12 @@ impl Editor {
                     .then(|| decor::matching_pair(&buf.text, pos))
                     .flatten()
             });
-            buf.cached_bracket_pair =
-                Some((pre_text_len, pre_text_hash, pre_cursor_byte, computed.clone()));
+            buf.cached_bracket_pair = Some((
+                pre_text_len,
+                pre_text_hash,
+                pre_cursor_byte,
+                computed.clone(),
+            ));
             computed
         };
 
@@ -3233,7 +3333,11 @@ impl Editor {
         };
         let mut full_avail = ui.available_rect_before_wrap();
         if ime_h > 0.0 {
-            full_avail.max.y = full_avail.max.y.min(ime_visible_bottom).max(full_avail.min.y);
+            full_avail.max.y = full_avail
+                .max
+                .y
+                .min(ime_visible_bottom)
+                .max(full_avail.min.y);
         }
         let show_desktop_touch_bar = desktop_touch_chrome && !web_dom_mode && ime_h > 0.0;
         let desktop_touch_bar_rect = if show_desktop_touch_bar {
@@ -3251,13 +3355,14 @@ impl Editor {
             0.0
         };
         let canvas_bottom = (full_avail.max.y - footer_h - problems_h).max(full_avail.min.y + 40.0);
-        let canvas_rect = egui::Rect::from_min_max(
-            full_avail.min,
-            egui::pos2(full_avail.max.x, canvas_bottom),
-        );
+        let canvas_rect =
+            egui::Rect::from_min_max(full_avail.min, egui::pos2(full_avail.max.x, canvas_bottom));
         let problems_rect = egui::Rect::from_min_max(
             egui::pos2(full_avail.min.x, canvas_bottom),
-            egui::pos2(full_avail.max.x, (full_avail.max.y - footer_h).max(canvas_bottom)),
+            egui::pos2(
+                full_avail.max.x,
+                (full_avail.max.y - footer_h).max(canvas_bottom),
+            ),
         );
         let footer_rect = egui::Rect::from_min_max(
             egui::pos2(full_avail.min.x, problems_rect.max.y),
@@ -3267,7 +3372,10 @@ impl Editor {
         let ruler_w = if mobile { 15.0 } else { 14.0 };
         let code_rect = egui::Rect::from_min_max(
             canvas_rect.min,
-            egui::pos2((canvas_rect.max.x - ruler_w).max(canvas_rect.min.x + 80.0), canvas_rect.max.y),
+            egui::pos2(
+                (canvas_rect.max.x - ruler_w).max(canvas_rect.min.x + 80.0),
+                canvas_rect.max.y,
+            ),
         );
         let ruler_rect = egui::Rect::from_min_max(
             egui::pos2(code_rect.max.x, canvas_rect.min.y),
@@ -3291,7 +3399,11 @@ impl Editor {
         let mut has_selection = false;
         let mut script_had_focus = focused;
         let mut pending_toolbar_action: Option<ScriptToolbarAction> = None;
-        let mut hover_card_data: Option<(egui::Pos2, Option<analysis::HoverInfo>, Vec<runtime::ScriptDiag>)> = None;
+        let mut hover_card_data: Option<(
+            egui::Pos2,
+            Option<analysis::HoverInfo>,
+            Vec<runtime::ScriptDiag>,
+        )> = None;
         let mut addon_hover_query: Option<(egui::Pos2, usize, usize, usize, String)> = None;
         let mut clicked_color_swatch: Option<(usize, egui::Rect)> = None;
         let swatch_size = color_swatches::swatch_size_for_row(row_h);
@@ -3300,10 +3412,9 @@ impl Editor {
         let (local_can_undo, local_can_redo) = egui::TextEdit::load_state(ui.ctx(), editor_id)
             .map(|st| {
                 let len = buf.text.chars().count();
-                let cr = st
-                    .cursor
-                    .char_range()
-                    .unwrap_or_else(|| egui::text::CCursorRange::one(egui::text::CCursor::new(len)));
+                let cr = st.cursor.char_range().unwrap_or_else(|| {
+                    egui::text::CCursorRange::one(egui::text::CCursor::new(len))
+                });
                 let cur = (cr, buf.text.clone());
                 let u = st.undoer();
                 (u.has_undo(&cur), u.has_redo(&cur))
@@ -3363,75 +3474,78 @@ impl Editor {
                 code_rect.height().max(1.0),
             )
         } else {
-        let mut code_ui = ui.new_child(egui::UiBuilder::new().max_rect(code_rect));
-        // Hide ScrollArea's duplicate native vertical bar; the unified right-edge
-        // overview scrollbar (`paint_overview_ruler`) handles thumb dragging + ticks.
-        let scroll_salt = ("script_scroll", r);
-        let scroll_id = code_ui.make_persistent_id(scroll_salt);
-        let mut scroll_area = egui::ScrollArea::both()
-            .auto_shrink([false, false])
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .id_salt(scroll_salt);
-        if touch_scroll_mode {
-            scroll_area = scroll_area.scroll_source(egui::scroll_area::ScrollSource::ALL);
-        } else if touch_editor {
-            scroll_area = scroll_area.scroll_source(egui::scroll_area::ScrollSource::SCROLL_BAR);
-        }
-        // In touch Text Select mode, allow scrolling with a second finger while
-        // the first finger stays held down dragging/extending the selection.
-        let (two_finger_scroll, two_finger_select_pos) = if touch_editor
-            && self.mobile_ui.script_touch_select
-            && buf.color_picker.is_none()
-            && !buf.autocomplete.open
-        {
-            let (touch_events, any_touches) = code_ui.input(|i| {
-                let evs: Vec<(egui::TouchId, egui::TouchPhase, egui::Pos2)> = i
-                    .events
-                    .iter()
-                    .filter_map(|e| match *e {
-                        egui::Event::Touch { id, phase, pos, .. } => Some((id, phase, pos)),
-                        _ => None,
-                    })
-                    .collect();
-                (evs, i.any_touches())
-            });
-            let clip_ov = buf.touch_clipboard_rect;
-            let pill_ov = buf.top_right_pill_rect;
-            buf.touch_select_scroll.update(
-                &touch_events,
-                any_touches,
-                code_rect,
-                canvas_rect,
-                |p| clip_ov.is_some_and(|r| r.contains(p)) || pill_ov.is_some_and(|r| r.contains(p)),
-            )
-        } else {
-            buf.touch_select_scroll.reset();
-            (egui::Vec2::ZERO, None)
-        };
-        let mut active_scroll_y = buf.pending_scroll_y.unwrap_or(buf.last_scroll_y);
-        if let Some(sy) = buf.pending_scroll_y.take() {
-            scroll_area = scroll_area.vertical_scroll_offset(sy);
-        } else if two_finger_scroll != egui::Vec2::ZERO {
-            let cur_off = egui::scroll_area::State::load(code_ui.ctx(), scroll_id)
-                .map(|s| s.offset)
-                .unwrap_or(egui::vec2(0.0, buf.last_scroll_y));
-            let est_content_h = buf.last_content_size.y.max(total_lines as f32 * row_h);
-            let max_y = (est_content_h - code_rect.height()).max(0.0);
-            let next_y = (cur_off.y - two_finger_scroll.y).clamp(0.0, max_y);
-            let next_x = if wrap {
-                0.0
+            let mut code_ui = ui.new_child(egui::UiBuilder::new().max_rect(code_rect));
+            // Hide ScrollArea's duplicate native vertical bar; the unified right-edge
+            // overview scrollbar (`paint_overview_ruler`) handles thumb dragging + ticks.
+            let scroll_salt = ("script_scroll", r);
+            let scroll_id = code_ui.make_persistent_id(scroll_salt);
+            let mut scroll_area = egui::ScrollArea::both()
+                .auto_shrink([false, false])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .id_salt(scroll_salt);
+            if touch_scroll_mode {
+                scroll_area = scroll_area.scroll_source(egui::scroll_area::ScrollSource::ALL);
+            } else if touch_editor {
+                scroll_area =
+                    scroll_area.scroll_source(egui::scroll_area::ScrollSource::SCROLL_BAR);
+            }
+            // In touch Text Select mode, allow scrolling with a second finger while
+            // the first finger stays held down dragging/extending the selection.
+            let (two_finger_scroll, two_finger_select_pos) = if touch_editor
+                && self.mobile_ui.script_touch_select
+                && buf.color_picker.is_none()
+                && !buf.autocomplete.open
+            {
+                let (touch_events, any_touches) = code_ui.input(|i| {
+                    let evs: Vec<(egui::TouchId, egui::TouchPhase, egui::Pos2)> = i
+                        .events
+                        .iter()
+                        .filter_map(|e| match *e {
+                            egui::Event::Touch { id, phase, pos, .. } => Some((id, phase, pos)),
+                            _ => None,
+                        })
+                        .collect();
+                    (evs, i.any_touches())
+                });
+                let clip_ov = buf.touch_clipboard_rect;
+                let pill_ov = buf.top_right_pill_rect;
+                buf.touch_select_scroll.update(
+                    &touch_events,
+                    any_touches,
+                    code_rect,
+                    canvas_rect,
+                    |p| {
+                        clip_ov.is_some_and(|r| r.contains(p))
+                            || pill_ov.is_some_and(|r| r.contains(p))
+                    },
+                )
             } else {
-                let max_x = (buf.last_content_size.x - code_rect.width()).max(0.0);
-                (cur_off.x - two_finger_scroll.x).clamp(0.0, max_x)
+                buf.touch_select_scroll.reset();
+                (egui::Vec2::ZERO, None)
             };
-            scroll_area = scroll_area
-                .vertical_scroll_offset(next_y)
-                .horizontal_scroll_offset(next_x);
-            active_scroll_y = next_y;
-            code_ui.ctx().request_repaint();
-        }
-        let scroll_out = scroll_area
-            .show(&mut code_ui, |ui| {
+            let mut active_scroll_y = buf.pending_scroll_y.unwrap_or(buf.last_scroll_y);
+            if let Some(sy) = buf.pending_scroll_y.take() {
+                scroll_area = scroll_area.vertical_scroll_offset(sy);
+            } else if two_finger_scroll != egui::Vec2::ZERO {
+                let cur_off = egui::scroll_area::State::load(code_ui.ctx(), scroll_id)
+                    .map(|s| s.offset)
+                    .unwrap_or(egui::vec2(0.0, buf.last_scroll_y));
+                let est_content_h = buf.last_content_size.y.max(total_lines as f32 * row_h);
+                let max_y = (est_content_h - code_rect.height()).max(0.0);
+                let next_y = (cur_off.y - two_finger_scroll.y).clamp(0.0, max_y);
+                let next_x = if wrap {
+                    0.0
+                } else {
+                    let max_x = (buf.last_content_size.x - code_rect.width()).max(0.0);
+                    (cur_off.x - two_finger_scroll.x).clamp(0.0, max_x)
+                };
+                scroll_area = scroll_area
+                    .vertical_scroll_offset(next_y)
+                    .horizontal_scroll_offset(next_x);
+                active_scroll_y = next_y;
+                code_ui.ctx().request_repaint();
+            }
+            let scroll_out = scroll_area.show(&mut code_ui, |ui| {
                 scroll_clip = Some(ui.clip_rect());
                 ui.horizontal_top(|ui| {
                     // Line numbers + Team Create draft diff gutter (coalesced by color & cached across frames).
@@ -3456,10 +3570,15 @@ impl Editor {
                         theme::warn().to_array().hash(&mut h);
                         let mut sev_entries: Vec<(usize, u8)> = line_sev
                             .iter()
-                            .map(|(&ln, s)| (ln, match s {
-                                runtime::DiagSeverity::Error => 1u8,
-                                runtime::DiagSeverity::Warning => 2u8,
-                            }))
+                            .map(|(&ln, s)| {
+                                (
+                                    ln,
+                                    match s {
+                                        runtime::DiagSeverity::Error => 1u8,
+                                        runtime::DiagSeverity::Warning => 2u8,
+                                    },
+                                )
+                            })
                             .collect();
                         sev_entries.sort_unstable();
                         sev_entries.hash(&mut h);
@@ -3469,12 +3588,28 @@ impl Editor {
                         if k == gutter_key {
                             Arc::clone(g)
                         } else {
-                            let g = build_gutter_galley(ui, lines, digits, caret_line, &line_sev, &font, &script_theme);
+                            let g = build_gutter_galley(
+                                ui,
+                                lines,
+                                digits,
+                                caret_line,
+                                &line_sev,
+                                &font,
+                                &script_theme,
+                            );
                             buf.cached_gutter = Some((gutter_key, Arc::clone(&g)));
                             g
                         }
                     } else {
-                        let g = build_gutter_galley(ui, lines, digits, caret_line, &line_sev, &font, &script_theme);
+                        let g = build_gutter_galley(
+                            ui,
+                            lines,
+                            digits,
+                            caret_line,
+                            &line_sev,
+                            &font,
+                            &script_theme,
+                        );
                         buf.cached_gutter = Some((gutter_key, Arc::clone(&g)));
                         g
                     };
@@ -3483,8 +3618,11 @@ impl Editor {
                         egui::Sense::hover(),
                     );
                     ui.painter().rect_filled(rect, 0.0, script_theme.gutter_bg);
-                    ui.painter()
-                        .galley(rect.min + egui::vec2(5.0, 2.0), galley, script_theme.gutter_fg);
+                    ui.painter().galley(
+                        rect.min + egui::vec2(5.0, 2.0),
+                        galley,
+                        script_theme.gutter_fg,
+                    );
                     decor::paint_diff_gutter(
                         ui.painter(),
                         rect,
@@ -3497,15 +3635,21 @@ impl Editor {
                     for dec in &buf.addon_decorations {
                         if let Some(col) = dec.gutter_color {
                             if dec.line >= 1 && dec.line <= lines {
-                                let cy = rect.min.y + 2.0 + (dec.line - 1) as f32 * row_h + row_h * 0.5;
-                                ui.painter()
-                                    .circle_filled(egui::pos2(rect.min.x + 3.5, cy), 2.8, col);
+                                let cy =
+                                    rect.min.y + 2.0 + (dec.line - 1) as f32 * row_h + row_h * 0.5;
+                                ui.painter().circle_filled(
+                                    egui::pos2(rect.min.x + 3.5, cy),
+                                    2.8,
+                                    col,
+                                );
                             }
                         }
                     }
                     if gutter_resp.hovered() {
                         if let Some(pos) = ui.ctx().pointer_hover_pos() {
-                            let hovered_line = (((pos.y - rect.min.y - 2.0) / row_h).floor().max(0.0) as usize) + 1;
+                            let hovered_line =
+                                (((pos.y - rect.min.y - 2.0) / row_h).floor().max(0.0) as usize)
+                                    + 1;
                             let line_diags: Vec<runtime::ScriptDiag> = all_diags
                                 .iter()
                                 .filter(|d| d.line == hovered_line)
@@ -3562,10 +3706,26 @@ impl Editor {
                         font_pack_rev.hash(&mut h);
                         swatch_slot_w.to_bits().hash(&mut h);
                         script_theme.background.to_array().hash(&mut h);
-                        script_theme.style_for(Tok::Plain).color.to_array().hash(&mut h);
-                        script_theme.style_for(Tok::Keyword).color.to_array().hash(&mut h);
-                        script_theme.style_for(Tok::Str).color.to_array().hash(&mut h);
-                        script_theme.style_for(Tok::Comment).color.to_array().hash(&mut h);
+                        script_theme
+                            .style_for(Tok::Plain)
+                            .color
+                            .to_array()
+                            .hash(&mut h);
+                        script_theme
+                            .style_for(Tok::Keyword)
+                            .color
+                            .to_array()
+                            .hash(&mut h);
+                        script_theme
+                            .style_for(Tok::Str)
+                            .color
+                            .to_array()
+                            .hash(&mut h);
+                        script_theme
+                            .style_for(Tok::Comment)
+                            .color
+                            .to_array()
+                            .hash(&mut h);
                         script_theme.search_match_bg.to_array().hash(&mut h);
                         script_theme.search_active_bg.to_array().hash(&mut h);
                         script_theme.bracket_match_bg.to_array().hash(&mut h);
@@ -3644,7 +3804,9 @@ impl Editor {
                             }
                         }
                         let pre_starts_slice = if s_large {
-                            multiline_index.as_ref().map(|idx| idx.line_starts.as_slice())
+                            multiline_index
+                                .as_ref()
+                                .map(|idx| idx.line_starts.as_slice())
                         } else {
                             None
                         };
@@ -3681,7 +3843,11 @@ impl Editor {
                             vertical_arrows: true,
                             escape: has_addon_key_handlers,
                         })
-                        .drag_to_select(if touch_editor { Some(self.mobile_ui.script_touch_select) } else { None })
+                        .drag_to_select(if touch_editor {
+                            Some(self.mobile_ui.script_touch_select)
+                        } else {
+                            None
+                        })
                         .layouter(&mut layouter)
                         .show(ui);
                     buf.cached_galley = cached_galley;
@@ -3693,7 +3859,11 @@ impl Editor {
                     }
                     // Tapping inside the code in scroll mode or typing clears any
                     // temporary IME suppression from disabling Text Select mode.
-                    if (touch_scroll_mode && resp.clicked()) || resp.changed() || indented || shortcut.text_changed {
+                    if (touch_scroll_mode && resp.clicked())
+                        || resp.changed()
+                        || indented
+                        || shortcut.text_changed
+                    {
                         self.mobile_ui.script_ime_suppressed = false;
                     }
                     // When scrolling with a second finger while Finger 1 is held down
@@ -3701,7 +3871,8 @@ impl Editor {
                     // position over the scrolled code (even if Finger 1 stayed stationary).
                     if two_finger_scroll != egui::Vec2::ZERO {
                         if let Some(sel_pos) = two_finger_select_pos {
-                            let cursor_at_sel = out.galley.cursor_from_pos(sel_pos - out.galley_pos);
+                            let cursor_at_sel =
+                                out.galley.cursor_from_pos(sel_pos - out.galley_pos);
                             if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), editor_id) {
                                 let next_cr = if let Some(mut cr) = st.cursor.char_range() {
                                     cr.primary = cursor_at_sel;
@@ -3759,7 +3930,8 @@ impl Editor {
                         // On native iOS/Android, `TouchScroll` already holds pointer-down
                         // for 0.36 s before releasing it to egui; waiting 0.14 s here
                         // yields a crisp ~0.50 s iOS-standard long-press instead of 0.78 s.
-                        let long_press_secs = if cfg!(any(target_os = "ios", target_os = "android")) {
+                        let long_press_secs = if cfg!(any(target_os = "ios", target_os = "android"))
+                        {
                             0.14
                         } else {
                             0.42
@@ -3770,9 +3942,13 @@ impl Editor {
                                     if cur_pos.is_some_and(|p| p.distance(origin) > 10.0) {
                                         buf.touch_long_press = None;
                                     } else if started.elapsed().as_secs_f32() >= long_press_secs {
-                                        let ccursor = out.galley.cursor_from_pos(origin - out.galley_pos);
-                                        let word_range = word_char_range_at(&buf.text, ccursor.index.0);
-                                        if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), editor_id) {
+                                        let ccursor =
+                                            out.galley.cursor_from_pos(origin - out.galley_pos);
+                                        let word_range =
+                                            word_char_range_at(&buf.text, ccursor.index.0);
+                                        if let Some(mut st) =
+                                            egui::TextEdit::load_state(ui.ctx(), editor_id)
+                                        {
                                             st.cursor.set_char_range(Some(word_range));
                                             st.store(ui.ctx(), editor_id);
                                         }
@@ -3782,7 +3958,9 @@ impl Editor {
                                         ui.ctx().memory_mut(|m| m.request_focus(editor_id));
                                         script_had_focus = true;
                                         long_press_suppress_ime = true;
-                                        crate::android_bridge::haptic(crate::android_bridge::HapticKind::Click);
+                                        crate::android_bridge::haptic(
+                                            crate::android_bridge::HapticKind::Click,
+                                        );
                                         ui.ctx().request_repaint();
                                     } else {
                                         ui.ctx().request_repaint_after(Duration::from_millis(40));
@@ -3790,7 +3968,9 @@ impl Editor {
                                 }
                                 Some((_, _, true)) => {
                                     if let Some(keep) = buf.touch_long_press_range {
-                                        if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), editor_id) {
+                                        if let Some(mut st) =
+                                            egui::TextEdit::load_state(ui.ctx(), editor_id)
+                                        {
                                             st.cursor.set_char_range(Some(keep));
                                             st.store(ui.ctx(), editor_id);
                                         }
@@ -3800,7 +3980,8 @@ impl Editor {
                                 }
                                 None => {
                                     if let Some(origin) = press_origin {
-                                        buf.touch_long_press = Some((Instant::now(), origin, false));
+                                        buf.touch_long_press =
+                                            Some((Instant::now(), origin, false));
                                         ui.ctx().request_repaint_after(Duration::from_millis(45));
                                     }
                                 }
@@ -3810,7 +3991,9 @@ impl Editor {
                             if let Some(keep) = buf.touch_long_press_range.take() {
                                 // Restore the long-pressed word selection after `TextEdit`'s
                                 // release `clicked()` collapses it back to a single caret.
-                                if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), editor_id) {
+                                if let Some(mut st) =
+                                    egui::TextEdit::load_state(ui.ctx(), editor_id)
+                                {
                                     st.cursor.set_char_range(Some(keep));
                                     st.store(ui.ctx(), editor_id);
                                 }
@@ -3858,19 +4041,30 @@ impl Editor {
                     // Desktop / mouse right-click context menu for Cut / Copy / Paste / Select All.
                     // On touch devices, suppress long-press context menus here because the script
                     // editor already handles touch long-press selection with its floating Copy/Cut/Paste bar.
-                    if !touch_scroll_mode || !resp.flags.contains(egui::response::Flags::LONG_TOUCHED) {
+                    if !touch_scroll_mode
+                        || !resp.flags.contains(egui::response::Flags::LONG_TOUCHED)
+                    {
                         resp.context_menu(|ui| {
                             ui.set_min_width(150.0);
                             let can_paste = can_paste_text_clipboard();
-                            if ui.add_enabled(has_selection, egui::Button::new("Cut")).clicked() {
+                            if ui
+                                .add_enabled(has_selection, egui::Button::new("Cut"))
+                                .clicked()
+                            {
                                 pending_toolbar_action = Some(ScriptToolbarAction::Cut);
                                 ui.close();
                             }
-                            if ui.add_enabled(has_selection, egui::Button::new("Copy")).clicked() {
+                            if ui
+                                .add_enabled(has_selection, egui::Button::new("Copy"))
+                                .clicked()
+                            {
                                 pending_toolbar_action = Some(ScriptToolbarAction::Copy);
                                 ui.close();
                             }
-                            if ui.add_enabled(can_paste, egui::Button::new("Paste")).clicked() {
+                            if ui
+                                .add_enabled(can_paste, egui::Button::new("Paste"))
+                                .clicked()
+                            {
                                 pending_toolbar_action = Some(ScriptToolbarAction::Paste);
                                 ui.close();
                             }
@@ -3880,11 +4074,17 @@ impl Editor {
                                 ui.close();
                             }
                             ui.separator();
-                            if ui.add_enabled(local_can_undo, egui::Button::new("Undo")).clicked() {
+                            if ui
+                                .add_enabled(local_can_undo, egui::Button::new("Undo"))
+                                .clicked()
+                            {
                                 pending_toolbar_action = Some(ScriptToolbarAction::Undo);
                                 ui.close();
                             }
-                            if ui.add_enabled(local_can_redo, egui::Button::new("Redo")).clicked() {
+                            if ui
+                                .add_enabled(local_can_redo, egui::Button::new("Redo"))
+                                .clicked()
+                            {
                                 pending_toolbar_action = Some(ScriptToolbarAction::Redo);
                                 ui.close();
                             }
@@ -3913,9 +4113,10 @@ impl Editor {
                             .galley
                             .pos_from_cursor(c.primary)
                             .translate(out.galley_pos.to_vec2());
-                        let line = crate::plugin_host::script_docs::pos_of(&buf.text, c.primary.index.0)
-                            .0
-                            .max(1) as usize;
+                        let line =
+                            crate::plugin_host::script_docs::pos_of(&buf.text, c.primary.index.0)
+                                .0
+                                .max(1) as usize;
                         (Some(line), Some((at.min.y, at.max.y)))
                     } else {
                         (Some(buf.last_cursor.0), None)
@@ -3972,7 +4173,10 @@ impl Editor {
                                     if (p_lo.min.y - p_hi.min.y).abs() < row_h * 0.5 {
                                         let r_sel = egui::Rect::from_min_max(
                                             egui::pos2(p_lo.min.x, p_lo.min.y),
-                                            egui::pos2(p_hi.max.x.max(p_lo.min.x + 2.0), p_hi.max.y),
+                                            egui::pos2(
+                                                p_hi.max.x.max(p_lo.min.x + 2.0),
+                                                p_hi.max.y,
+                                            ),
                                         );
                                         painter.rect_filled(r_sel, 2.0, sel_fill);
                                     } else {
@@ -4012,10 +4216,8 @@ impl Editor {
                                 );
                                 let tag_sz = tag_galley.size() + egui::vec2(8.0, 2.0);
                                 let tag_y = (bar.min.y - tag_sz.y).max(code_rect.min.y + 2.0);
-                                let tag_rect = egui::Rect::from_min_size(
-                                    egui::pos2(bar.min.x, tag_y),
-                                    tag_sz,
-                                );
+                                let tag_rect =
+                                    egui::Rect::from_min_size(egui::pos2(bar.min.x, tag_y), tag_sz);
                                 painter.rect_filled(tag_rect, 3.0, peer_col);
                                 painter.galley(
                                     tag_rect.min + egui::vec2(4.0, 1.0),
@@ -4056,7 +4258,9 @@ impl Editor {
                         let painter = ui.painter();
                         let ghost_font = FontId::monospace((font.size - 1.0).max(9.5));
                         for dec in &buf.addon_decorations {
-                            let Some(txt) = dec.text.as_deref() else { continue };
+                            let Some(txt) = dec.text.as_deref() else {
+                                continue;
+                            };
                             let row_idx = dec.line.saturating_sub(1);
                             if let Some(row) = out.galley.rows.get(row_idx) {
                                 let r = row.rect().translate(out.galley_pos.to_vec2());
@@ -4089,11 +4293,8 @@ impl Editor {
                             match addon_cursor_style {
                                 crate::addons::host::EditorCursorStyle::Block => {
                                     let block = egui::Rect::from_min_size(at.min, egui::vec2(w, h));
-                                    ui.painter().rect_filled(
-                                        block,
-                                        1.5,
-                                        col.gamma_multiply(0.38),
-                                    );
+                                    ui.painter()
+                                        .rect_filled(block, 1.5, col.gamma_multiply(0.38));
                                     ui.painter().rect_stroke(
                                         block,
                                         1.5,
@@ -4127,8 +4328,9 @@ impl Editor {
                             let hit_diags: Vec<runtime::ScriptDiag> = all_diags
                                 .iter()
                                 .filter(|d| {
-                                    diag_span(&buf.text, &starts, d)
-                                        .is_some_and(|sp| byte_idx >= sp.start && byte_idx <= sp.end)
+                                    diag_span(&buf.text, &starts, d).is_some_and(|sp| {
+                                        byte_idx >= sp.start && byte_idx <= sp.end
+                                    })
                                 })
                                 .cloned()
                                 .collect();
@@ -4138,7 +4340,9 @@ impl Editor {
                                 if ui.input(|i| i.pointer.primary_clicked()) {
                                     jump_target = hover.as_ref().and_then(|h| h.goto.clone());
                                 }
-                            } else if !buf.autocomplete.open && (hover.is_some() || !hit_diags.is_empty()) {
+                            } else if !buf.autocomplete.open
+                                && (hover.is_some() || !hit_diags.is_empty())
+                            {
                                 hover_card_data = Some((pos, hover, hit_diags));
                             } else if !buf.autocomplete.open && has_addon_hover_handlers {
                                 let (ln, col) = crate::plugin_host::script_docs::pos_of(
@@ -4161,14 +4365,18 @@ impl Editor {
                         // Multiline TextEdit can shrink to the viewport. Include
                         // the unwrapped galley in the scrollable content bounds.
                         ui.expand_to_include_rect(egui::Rect::from_min_size(
-                            out.galley_pos, out.galley.size() + egui::vec2(28.0, 0.0),
+                            out.galley_pos,
+                            out.galley.size() + egui::vec2(28.0, 0.0),
                         ));
                     }
                     let viewport_resized = (focused || resp.has_focus())
                         && buf.last_code_height > 0.0
                         && (code_rect.height() - buf.last_code_height).abs() > 20.0;
                     if let Some(c) = out.cursor_range {
-                        let at = out.galley.pos_from_cursor(c.primary).translate(out.galley_pos.to_vec2());
+                        let at = out
+                            .galley
+                            .pos_from_cursor(c.primary)
+                            .translate(out.galley_pos.to_vec2());
                         caret_rect = Some(at);
                         galley_pos = Some(out.galley_pos);
                         let keep_caret_visible = resp.changed()
@@ -4207,12 +4415,16 @@ impl Editor {
                     }
                 });
             });
-        buf.last_scroll_y = scroll_out.state.offset.y;
-        buf.last_content_size = scroll_out.content_size;
-        (
-            scroll_out.content_size.y.max(total_lines as f32 * row_h),
-            scroll_out.inner_rect.height().max(code_rect.height()).max(1.0),
-        )
+            buf.last_scroll_y = scroll_out.state.offset.y;
+            buf.last_content_size = scroll_out.content_size;
+            (
+                scroll_out.content_size.y.max(total_lines as f32 * row_h),
+                scroll_out
+                    .inner_rect
+                    .height()
+                    .max(code_rect.height())
+                    .max(1.0),
+            )
         };
 
         // Overview minimap / diagnostic scrollbar strip on right edge
@@ -4270,7 +4482,8 @@ impl Editor {
                 .cloned()
         };
         if let Some(sf) = sticky_fn {
-            let sticky_w = (code_rect.width() - 180.0).clamp(120.0, (code_rect.width() - 24.0).max(120.0));
+            let sticky_w =
+                (code_rect.width() - 180.0).clamp(120.0, (code_rect.width() - 24.0).max(120.0));
             let sticky_rect = egui::Rect::from_min_size(code_rect.min, egui::vec2(sticky_w, 22.0));
             let sticky_resp = ui.interact(
                 sticky_rect,
@@ -4296,17 +4509,22 @@ impl Editor {
                 [sticky_rect.right_top(), sticky_rect.right_bottom()],
                 Stroke::new(1.0, theme::divider()),
             );
-            ui.painter().with_clip_rect(sticky_rect.shrink2(egui::vec2(8.0, 0.0))).text(
-                egui::pos2(sticky_rect.min.x + 10.0, sticky_rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                format!("{:>4}  {}", sf.start_line, sf.header),
-                FontId::monospace(11.5),
-                theme::text_dim(),
-            );
+            ui.painter()
+                .with_clip_rect(sticky_rect.shrink2(egui::vec2(8.0, 0.0)))
+                .text(
+                    egui::pos2(sticky_rect.min.x + 10.0, sticky_rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    format!("{:>4}  {}", sf.start_line, sf.header),
+                    FontId::monospace(11.5),
+                    theme::text_dim(),
+                );
             if sticky_resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            if sticky_resp.on_hover_text("Click to jump to function definition").clicked() {
+            if sticky_resp
+                .on_hover_text("Click to jump to function definition")
+                .clicked()
+            {
                 goto = Some(sf.start_line);
                 buf.pending_scroll_y = Some(center_y_for(sf.start_line));
                 ui.ctx().request_repaint();
@@ -4317,8 +4535,11 @@ impl Editor {
         // Hide while typing in a tiny landscape mobile viewport so code stays completely unobstructed.
         buf.top_right_pill_rect = None;
         if !web_dom_mode && !(compact_mobile && code_rect.height() < 120.0) {
-        let overlay_anchor = egui::pos2((code_rect.max.x - 18.0).max(code_rect.min.x + 80.0), code_rect.min.y + 8.0);
-        let pill_out = egui::Area::new(egui::Id::new(("script_top_right_overlay", r)))
+            let overlay_anchor = egui::pos2(
+                (code_rect.max.x - 18.0).max(code_rect.min.x + 80.0),
+                code_rect.min.y + 8.0,
+            );
+            let pill_out = egui::Area::new(egui::Id::new(("script_top_right_overlay", r)))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::RIGHT_TOP)
             .fixed_pos(overlay_anchor)
@@ -4433,7 +4654,7 @@ impl Editor {
                         });
                     });
             });
-        buf.top_right_pill_rect = Some(pill_out.response.rect);
+            buf.top_right_pill_rect = Some(pill_out.response.rect);
         }
 
         // Floating Touch Selection & Clipboard Bar on touch devices:
@@ -4453,14 +4674,29 @@ impl Editor {
             && clipboard_bar_fits(code_rect);
         if show_touch_clipboard {
             let (bar_pos, bar_pivot) = if let Some(sb) = sel_bounds {
-                let cx = sb.center().x.clamp(code_rect.min.x + 110.0, (code_rect.max.x - 110.0).max(code_rect.min.x + 110.0));
+                let cx = sb.center().x.clamp(
+                    code_rect.min.x + 110.0,
+                    (code_rect.max.x - 110.0).max(code_rect.min.x + 110.0),
+                );
                 if sb.min.y - 38.0 >= code_rect.min.y + 34.0 {
-                    (egui::pos2(cx, (sb.min.y - 8.0).min(code_rect.max.y - 10.0)), egui::Align2::CENTER_BOTTOM)
+                    (
+                        egui::pos2(cx, (sb.min.y - 8.0).min(code_rect.max.y - 10.0)),
+                        egui::Align2::CENTER_BOTTOM,
+                    )
                 } else {
-                    (egui::pos2(cx, (sb.max.y + 8.0).clamp(code_rect.min.y + 38.0, code_rect.max.y - 38.0)), egui::Align2::CENTER_TOP)
+                    (
+                        egui::pos2(
+                            cx,
+                            (sb.max.y + 8.0).clamp(code_rect.min.y + 38.0, code_rect.max.y - 38.0),
+                        ),
+                        egui::Align2::CENTER_TOP,
+                    )
                 }
             } else {
-                (egui::pos2(code_rect.center().x, code_rect.max.y - 10.0), egui::Align2::CENTER_BOTTOM)
+                (
+                    egui::pos2(code_rect.center().x, code_rect.max.y - 10.0),
+                    egui::Align2::CENTER_BOTTOM,
+                )
             };
             let bar_out = egui::Area::new(egui::Id::new(("script_touch_clipboard_bar", r)))
                 .order(egui::Order::Foreground)
@@ -4486,25 +4722,32 @@ impl Editor {
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
-                                let mut pill_btn = |ui: &mut egui::Ui, label: &str, primary: bool| -> bool {
-                                    let fill = if primary {
-                                        theme::accent()
-                                    } else {
-                                        Color32::from_rgba_unmultiplied(255, 255, 255, 18)
-                                    };
-                                    let fg = if primary { Color32::WHITE } else { theme::text() };
-                                    let resp = ui.add(
-                                        egui::Button::new(RichText::new(label).size(12.0).color(fg).strong())
+                                let mut pill_btn =
+                                    |ui: &mut egui::Ui, label: &str, primary: bool| -> bool {
+                                        let fill = if primary {
+                                            theme::accent()
+                                        } else {
+                                            Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+                                        };
+                                        let fg = if primary {
+                                            Color32::WHITE
+                                        } else {
+                                            theme::text()
+                                        };
+                                        let resp = ui.add(
+                                            egui::Button::new(
+                                                RichText::new(label).size(12.0).color(fg).strong(),
+                                            )
                                             .fill(fill)
                                             .corner_radius(5.0)
                                             .min_size(egui::vec2(0.0, 24.0)),
-                                    );
-                                    if resp.is_pointer_button_down_on() || resp.clicked() {
-                                        ui.ctx().memory_mut(|m| m.request_focus(editor_id));
-                                        script_had_focus = true;
-                                    }
-                                    resp.clicked()
-                                };
+                                        );
+                                        if resp.is_pointer_button_down_on() || resp.clicked() {
+                                            ui.ctx().memory_mut(|m| m.request_focus(editor_id));
+                                            script_had_focus = true;
+                                        }
+                                        resp.clicked()
+                                    };
                                 if has_selection {
                                     if pill_btn(ui, "Copy", true) {
                                         pending_toolbar_action = Some(ScriptToolbarAction::Copy);
@@ -4521,13 +4764,18 @@ impl Editor {
                                 }
                                 if self.mobile_ui.script_touch_select {
                                     if pill_btn(ui, "Done", false) {
-                                        crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
+                                        crate::android_bridge::haptic(
+                                            crate::android_bridge::HapticKind::Tick,
+                                        );
                                         self.mobile_ui.script_touch_select = false;
                                         if !crate::android_bridge::is_ime_visible() {
                                             self.mobile_ui.script_ime_suppressed = true;
                                             ui.ctx().output_mut(|o| o.ime = None);
                                             ui.ctx().data_mut(|d| {
-                                                d.insert_temp(egui::Id::new(SCRIPT_IME_SUPPRESSED_FRAME_KEY), frame_nr);
+                                                d.insert_temp(
+                                                    egui::Id::new(SCRIPT_IME_SUPPRESSED_FRAME_KEY),
+                                                    frame_nr,
+                                                );
                                             });
                                         }
                                         ui.ctx().memory_mut(|m| m.request_focus(editor_id));
@@ -4574,7 +4822,8 @@ impl Editor {
                             runtime::DiagSeverity::Warning => ("⚠", theme::warn()),
                         };
                         let row_w = ui.available_width();
-                        let (rr, resp) = ui.allocate_exact_size(egui::vec2(row_w, 20.0), egui::Sense::click());
+                        let (rr, resp) =
+                            ui.allocate_exact_size(egui::vec2(row_w, 20.0), egui::Sense::click());
                         if resp.hovered() {
                             ui.painter().rect_filled(rr, 4.0, theme::hover_bg());
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -4611,9 +4860,13 @@ impl Editor {
 
         // Sleek bottom status footer (`Ln X, Col Y` · `Outline` · `Tabs: 4` · `N lines` · `Luau`)
         if footer_rect.height() >= 16.0 {
-            ui.painter().rect_filled(footer_rect, 0.0, theme::panel_dark());
+            ui.painter()
+                .rect_filled(footer_rect, 0.0, theme::panel_dark());
             ui.painter().line_segment(
-                [egui::pos2(footer_rect.min.x, footer_rect.min.y), egui::pos2(footer_rect.max.x, footer_rect.min.y)],
+                [
+                    egui::pos2(footer_rect.min.x, footer_rect.min.y),
+                    egui::pos2(footer_rect.max.x, footer_rect.min.y),
+                ],
                 Stroke::new(1.0, theme::divider()),
             );
             let mut footer_ui = ui.new_child(
@@ -4734,7 +4987,10 @@ impl Editor {
 
         // Floating Find & Replace bar (right-aligned directly underneath the top-right overlay pill)
         if buf.find.open {
-            let bar_pos = egui::pos2((code_rect.max.x - 18.0).max(code_rect.min.x + 80.0), code_rect.min.y + 42.0);
+            let bar_pos = egui::pos2(
+                (code_rect.max.x - 18.0).max(code_rect.min.x + 80.0),
+                code_rect.min.y + 42.0,
+            );
             egui::Area::new(egui::Id::new(("script_find_area", r)))
                 .order(egui::Order::Foreground)
                 .pivot(egui::Align2::RIGHT_TOP)
@@ -4770,12 +5026,17 @@ impl Editor {
 
         // Floating Go-to-Line pill (`Ctrl+G`)
         if buf.goto_line.open {
-            let pos = egui::pos2((code_rect.center().x - 110.0).max(code_rect.min.x + 8.0), code_rect.min.y + 8.0);
+            let pos = egui::pos2(
+                (code_rect.center().x - 110.0).max(code_rect.min.x + 8.0),
+                code_rect.min.y + 8.0,
+            );
             egui::Area::new(egui::Id::new(("script_goto_area", r)))
                 .order(egui::Order::Foreground)
                 .fixed_pos(pos)
                 .show(ui.ctx(), |ui| {
-                    if let Some(ln) = decor::draw_goto_line_bar(ui, &mut buf.goto_line, total_lines, editor_id) {
+                    if let Some(ln) =
+                        decor::draw_goto_line_bar(ui, &mut buf.goto_line, total_lines, editor_id)
+                    {
                         goto = Some(ln);
                         buf.pending_scroll_y = Some(center_y_for(ln));
                         ui.ctx().request_repaint();
@@ -4796,10 +5057,7 @@ impl Editor {
                 if !toggling_same {
                     buf.autocomplete.dismiss();
                     buf.color_picker = Some(color_swatches::ColorPickerPopup::open(
-                        &sw,
-                        &buf.text,
-                        anchor,
-                        frame_nr,
+                        &sw, &buf.text, anchor, frame_nr,
                     ));
                 }
                 ui.ctx().request_repaint();
@@ -4880,7 +5138,12 @@ impl Editor {
                 crate::plugin_host::script_docs::set_selection(r, (pa.0, pa.1, pb.0, pb.1), true);
                 if a == b {
                     word_end = Some(a);
-                    cursor_byte = Some(buf.text.char_indices().nth(a).map_or(buf.text.len(), |(i, _)| i));
+                    cursor_byte = Some(
+                        buf.text
+                            .char_indices()
+                            .nth(a)
+                            .map_or(buf.text.len(), |(i, _)| i),
+                    );
                 }
             }
         }
@@ -4931,22 +5194,33 @@ impl Editor {
                     egui::text::CCursor::new(b),
                 )));
                 st.store(ui.ctx(), editor_id);
-                let ln = buf.text[..rng.start.min(buf.text.len())].bytes().filter(|&c| c == b'\n').count() + 1;
+                let ln = buf.text[..rng.start.min(buf.text.len())]
+                    .bytes()
+                    .filter(|&c| c == b'\n')
+                    .count()
+                    + 1;
                 buf.pending_scroll_y = Some(center_y_for(ln));
                 ui.ctx().request_repaint();
             }
         }
         if let (Some(line), Some(mut st)) = (goto, state.clone()) {
             let at = crate::plugin_host::script_docs::index_of(&buf.text, line as i64, 1);
-            st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(at))));
+            st.cursor.set_char_range(Some(egui::text::CCursorRange::one(
+                egui::text::CCursor::new(at),
+            )));
             st.store(ui.ctx(), editor_id);
             ui.ctx().memory_mut(|m| m.request_focus(editor_id));
             self.scripts.goto.remove(&r);
         }
-        if let Some((sel, mut st)) = crate::plugin_host::script_docs::take_selection_request(r).zip(state) {
+        if let Some((sel, mut st)) =
+            crate::plugin_host::script_docs::take_selection_request(r).zip(state)
+        {
             let a = crate::plugin_host::script_docs::index_of(&buf.text, sel.0, sel.1);
             let b = crate::plugin_host::script_docs::index_of(&buf.text, sel.2, sel.3);
-            st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(b), egui::text::CCursor::new(a))));
+            st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(b),
+                egui::text::CCursor::new(a),
+            )));
             st.store(ui.ctx(), editor_id);
         }
 
@@ -4961,7 +5235,10 @@ impl Editor {
         if script_had_focus {
             self.scripts.last_focused = Some(r);
         }
-        if desktop_touch_chrome && !web_dom_mode && (script_had_focus || self.scripts.last_focused == Some(r)) {
+        if desktop_touch_chrome
+            && !web_dom_mode
+            && (script_had_focus || self.scripts.last_focused == Some(r))
+        {
             ui.ctx().data_mut(|d| {
                 d.insert_temp(egui::Id::new(SCRIPT_CUSTOM_ACCESSORY_FRAME_KEY), frame_nr);
             });
@@ -5040,7 +5317,13 @@ impl Editor {
                     req_format_document = true;
                 }
             }
-            if touch_editor && (self.mobile_ui.script_touch_select || matches!(act, ScriptToolbarAction::Copy | ScriptToolbarAction::SelectAll)) {
+            if touch_editor
+                && (self.mobile_ui.script_touch_select
+                    || matches!(
+                        act,
+                        ScriptToolbarAction::Copy | ScriptToolbarAction::SelectAll
+                    ))
+            {
                 ui.ctx().output_mut(|o| o.ime = None);
             }
         }
@@ -5049,14 +5332,11 @@ impl Editor {
         if hover_card_data.is_none() {
             if let Some((pos, byte_idx, ln, col, word)) = addon_hover_query {
                 if let Some(txt) = self.scripts.bufs.get(&r).map(|b| b.text.clone()) {
-                    if let Some(ah) = self.ui.addon_host.collect_script_hover(
-                        &script_id,
-                        &txt,
-                        byte_idx,
-                        ln,
-                        col,
-                        &word,
-                    ) {
+                    if let Some(ah) = self
+                        .ui
+                        .addon_host
+                        .collect_script_hover(&script_id, &txt, byte_idx, ln, col, &word)
+                    {
                         let info = analysis::HoverInfo {
                             title: ah.title,
                             detail: ah.detail,
@@ -5112,7 +5392,11 @@ impl Editor {
                 }
                 self.game.doc.set_props(
                     "Edit script",
-                    vec![(r, rbx_dom_weak::ustr("Source"), Variant::String(text.clone()))],
+                    vec![(
+                        r,
+                        rbx_dom_weak::ustr("Source"),
+                        Variant::String(text.clone()),
+                    )],
                     Some(format!("source:{r:?}")),
                 );
             }
@@ -5120,7 +5404,11 @@ impl Editor {
             let typing_word = manual_trigger
                 || word_end.is_some_and(|i| {
                     let c: Vec<char> = text.chars().collect();
-                    i > 0 && (c[i - 1].is_alphanumeric() || c[i - 1] == '_' || c[i - 1] == '.' || c[i - 1] == ':')
+                    i > 0
+                        && (c[i - 1].is_alphanumeric()
+                            || c[i - 1] == '_'
+                            || c[i - 1] == '.'
+                            || c[i - 1] == ':')
                 });
             let items = match (pos, typing_word) {
                 (Some((line, ch)), true) => self
@@ -5128,7 +5416,8 @@ impl Editor {
                     .with_edit(&mut self.game.doc, |rt| {
                         let lua = &rt.lua;
                         if crate::plugin_host::api::script_editor::has_callbacks(lua).0 {
-                            crate::plugin_host::api::script_editor::autocomplete(lua, r, line, ch).unwrap_or_default()
+                            crate::plugin_host::api::script_editor::autocomplete(lua, r, line, ch)
+                                .unwrap_or_default()
                         } else {
                             Vec::new()
                         }
@@ -5173,9 +5462,10 @@ impl Editor {
         // Collect addon-contributed completions (`rustudio.editor.on_complete`) when refreshing.
         let mut addon_completions = Vec::new();
         if has_addon_completion_handlers && (manual_trigger || changed) {
-            if let (Some(at), Some(txt)) =
-                (cursor_byte, self.scripts.bufs.get(&r).map(|b| b.text.clone()))
-            {
+            if let (Some(at), Some(txt)) = (
+                cursor_byte,
+                self.scripts.bufs.get(&r).map(|b| b.text.clone()),
+            ) {
                 let (ln, col) = crate::plugin_host::script_docs::pos_of(
                     &txt,
                     txt[..at.min(txt.len())].chars().count(),
@@ -5205,7 +5495,8 @@ impl Editor {
                         &ac_cfg,
                         true,
                     );
-                    b.autocomplete.merge_addon_items(&addon_completions, &b.text, at);
+                    b.autocomplete
+                        .merge_addon_items(&addon_completions, &b.text, at);
                 } else {
                     b.autocomplete.dismiss();
                 }
@@ -5226,7 +5517,8 @@ impl Editor {
                         &ac_cfg,
                         false,
                     );
-                    b.autocomplete.merge_addon_items(&addon_completions, &b.text, at);
+                    b.autocomplete
+                        .merge_addon_items(&addon_completions, &b.text, at);
                 } else {
                     b.autocomplete.dismiss();
                 }
@@ -5261,7 +5553,14 @@ impl Editor {
                 )
             });
             let clicked = if !web_dom_mode && ac_cfg.enabled {
-                autocomplete::show_popup(ui.ctx(), editor_id, popup_caret, &mut b.autocomplete, &font, &ac_colors)
+                autocomplete::show_popup(
+                    ui.ctx(),
+                    editor_id,
+                    popup_caret,
+                    &mut b.autocomplete,
+                    &font,
+                    &ac_colors,
+                )
             } else {
                 None
             };
@@ -5285,17 +5584,15 @@ impl Editor {
                     let ime_r = caret_rect.unwrap_or(code_rect);
                     crate::android_bridge::keep_keyboard_alive();
                     ui.ctx().memory_mut(|m| m.request_focus(editor_id));
-                    ui.ctx().output_mut(|o| {
-                        match &mut o.ime {
-                            Some(ime) => ime.should_interrupt_composition = true,
-                            None => {
-                                o.ime = Some(egui::output::IMEOutput {
-                                    rect: ime_r,
-                                    cursor_rect: ime_r,
-                                    should_interrupt_composition: true,
-                                    purpose: egui::IMEPurpose::Normal,
-                                });
-                            }
+                    ui.ctx().output_mut(|o| match &mut o.ime {
+                        Some(ime) => ime.should_interrupt_composition = true,
+                        None => {
+                            o.ime = Some(egui::output::IMEOutput {
+                                rect: ime_r,
+                                cursor_rect: ime_r,
+                                should_interrupt_composition: true,
+                                purpose: egui::IMEPurpose::Normal,
+                            });
                         }
                     });
                     ui.ctx().request_repaint();
@@ -5342,14 +5639,19 @@ impl Editor {
 
         // Update Roblox Studio Code Assist (inline AI suggestions): typing-through cache,
         // debounce scheduling, background HTTP + SignalR streaming dispatch, ghost rendering & tooltip.
-        let mut ca_should_fire: Option<(code_assist::TriggerReason, code_assist::LangContextType, usize)> = None;
+        let mut ca_should_fire: Option<(
+            code_assist::TriggerReason,
+            code_assist::LangContextType,
+            usize,
+        )> = None;
         let mut ca_tooltip_accepted = false;
         let now_focused_ca = ui.ctx().memory(|m| m.has_focus(editor_id));
         if let Some(b) = self.scripts.bufs.get_mut(&r) {
             if !ca_cfg.enabled {
                 b.code_assist.clear_all();
             } else {
-                let manual_ca = ca_action == code_assist::KeyAction::ManualInvoke || ca_footer_trigger;
+                let manual_ca =
+                    ca_action == code_assist::KeyAction::ManualInvoke || ca_footer_trigger;
                 let ca_accepted_now = ca_action == code_assist::KeyAction::Accepted;
                 if manual_ca {
                     if let Some(at) = cursor_byte {
@@ -5453,8 +5755,10 @@ impl Editor {
                     && b.autocomplete.selected_item().is_some()
                     && cursor_byte.is_some_and(|cb| !code_assist::is_inline_request(&b.text, cb));
                 if !ac_eol_ghost {
-                    if let (Some(cr), Some(clip), Some(cb)) = (caret_rect, scroll_clip, cursor_byte) {
-                        let gpos = galley_pos.unwrap_or_else(|| egui::pos2(code_rect.min.x + 48.0, cr.min.y));
+                    if let (Some(cr), Some(clip), Some(cb)) = (caret_rect, scroll_clip, cursor_byte)
+                    {
+                        let gpos = galley_pos
+                            .unwrap_or_else(|| egui::pos2(code_rect.min.x + 48.0, cr.min.y));
                         let tip_act = code_assist::paint_ghost_and_tooltip(
                             ui.ctx(),
                             ui.painter(),
@@ -5483,7 +5787,9 @@ impl Editor {
                                     b.edited = Instant::now();
                                     b.autocomplete.dismiss();
                                     let after = b.text.clone();
-                                    if let Some(c) = crate::plugin_host::script_docs::diff(&before, &after) {
+                                    if let Some(c) =
+                                        crate::plugin_host::script_docs::diff(&before, &after)
+                                    {
                                         crate::plugin_host::script_docs::changed(r, vec![c]);
                                     }
                                     ca_tooltip_accepted = true;
@@ -5566,7 +5872,11 @@ impl Editor {
                     &live_sources,
                 );
                 let req_id = req.request_id.clone();
-                if self.scripts.code_assist.send_request(r, req, reason.is_manual()) {
+                if self
+                    .scripts
+                    .code_assist
+                    .send_request(r, req, reason.is_manual())
+                {
                     if let Some(b) = self.scripts.bufs.get_mut(&r) {
                         b.code_assist.in_flight = Some(code_assist::InFlightRequest {
                             request_id: req_id,
@@ -5624,7 +5934,10 @@ impl Editor {
                     theme: script_theme,
                     diags: dom_diags,
                     ac_open: b.autocomplete.open && !dom_ac_items.is_empty(),
-                    ac_selected: b.autocomplete.selected.min(dom_ac_items.len().saturating_sub(1)),
+                    ac_selected: b
+                        .autocomplete
+                        .selected
+                        .min(dom_ac_items.len().saturating_sub(1)),
                     ac_items: dom_ac_items,
                     goto_line: goto,
                     scroll_top_line: dom_scroll_top_line,
@@ -5667,11 +5980,11 @@ impl Editor {
             .iter()
             .map(|(&r, b)| (r, b.text.clone()))
             .collect();
-        if let Some((script_ref, line)) = decor::draw_global_find_window(
-            ctx,
-            &mut self.scripts.global_find,
-            |q, mc, ww| edit_ops::search_all_scripts(dom, &live_bufs, q, mc, ww),
-        ) {
+        if let Some((script_ref, line)) =
+            decor::draw_global_find_window(ctx, &mut self.scripts.global_find, |q, mc, ww| {
+                edit_ops::search_all_scripts(dom, &live_bufs, q, mc, ww)
+            })
+        {
             self.open_script.push(script_ref);
             self.scripts.goto.insert(script_ref, line);
             self.scripts.global_find.open = false;
@@ -5698,7 +6011,9 @@ impl Editor {
                 true
             }
             None => {
-                self.warn(format!("MicroProfiler: no script named {path} in the DataModel being shown"));
+                self.warn(format!(
+                    "MicroProfiler: no script named {path} in the DataModel being shown"
+                ));
                 false
             }
         }
@@ -5825,7 +6140,10 @@ fn load_cursor_bytes(ctx: &egui::Context, editor_id: egui::Id, text: &str) -> (u
             .nth(ci)
             .map_or(text.len(), |(idx, _)| idx)
     };
-    (char_to_byte(cr.primary.index.0), char_to_byte(cr.secondary.index.0))
+    (
+        char_to_byte(cr.primary.index.0),
+        char_to_byte(cr.secondary.index.0),
+    )
 }
 
 fn byte_of_char(text: &str, ch: usize) -> usize {
@@ -5955,8 +6273,15 @@ mod tests {
             .iter()
             .filter(|d| d.severity == runtime::DiagSeverity::Warning)
             .collect();
-        assert!(errors.len() >= 3, "expected multiple syntax errors, got {errors:?}");
-        assert_eq!(warnings.len(), 1, "expected 1 deprecation warning for bare wait(), got {warnings:?}");
+        assert!(
+            errors.len() >= 3,
+            "expected multiple syntax errors, got {errors:?}"
+        );
+        assert_eq!(
+            warnings.len(),
+            1,
+            "expected 1 deprecation warning for bare wait(), got {warnings:?}"
+        );
         assert_eq!(warnings[0].line, 1);
     }
 
@@ -6053,9 +6378,15 @@ mod tests {
         );
         let st = egui::TextEdit::load_state(&ctx, id).unwrap();
         let cr = st.cursor.char_range().unwrap();
-        let (lo, hi) = (cr.primary.index.0.min(cr.secondary.index.0), cr.primary.index.0.max(cr.secondary.index.0));
+        let (lo, hi) = (
+            cr.primary.index.0.min(cr.secondary.index.0),
+            cr.primary.index.0.max(cr.secondary.index.0),
+        );
         assert_eq!(lo, 0, "rapid Shift+Click must keep anchor at 0, got {cr:?}");
-        assert!(hi >= 12, "rapid Shift+Click must extend selection past 12, got {cr:?}");
+        assert!(
+            hi >= 12,
+            "rapid Shift+Click must extend selection past 12, got {cr:?}"
+        );
 
         // 4. Briefly surrender focus (e.g. clicking scrollbar), then Shift+Click further down -> anchor MUST survive!
         ctx.memory_mut(|m| m.surrender_focus(id));
@@ -6074,14 +6405,24 @@ mod tests {
         );
         let st2 = egui::TextEdit::load_state(&ctx, id).unwrap();
         let cr2 = st2.cursor.char_range().unwrap();
-        let (lo2, hi2) = (cr2.primary.index.0.min(cr2.secondary.index.0), cr2.primary.index.0.max(cr2.secondary.index.0));
-        assert_eq!(lo2, 0, "Shift+Click after focus loss must keep anchor at 0, got {cr2:?}");
-        assert!(hi2 >= 25, "Shift+Click after focus loss must extend to ~30, got {cr2:?}");
+        let (lo2, hi2) = (
+            cr2.primary.index.0.min(cr2.secondary.index.0),
+            cr2.primary.index.0.max(cr2.secondary.index.0),
+        );
+        assert_eq!(
+            lo2, 0,
+            "Shift+Click after focus loss must keep anchor at 0, got {cr2:?}"
+        );
+        assert!(
+            hi2 >= 25,
+            "Shift+Click after focus loss must extend to ~30, got {cr2:?}"
+        );
     }
 
     #[test]
     fn expanded_tokenizer_classifies_all_luau_token_kinds() {
-        let src = "export type Foo = number\nlocal x: Foo = true\nself:Run(\"hi\\n\")\nobj.Prop = foo(1)";
+        let src =
+            "export type Foo = number\nlocal x: Foo = true\nself:Run(\"hi\\n\")\nobj.Prop = foo(1)";
         let toks: Vec<(&str, Tok)> = tokenize_highlight(src)
             .into_iter()
             .filter(|(r, t)| !(*t == Tok::Plain && src[r.clone()].trim().is_empty()))
@@ -6108,7 +6449,10 @@ mod tests {
         // Contiguous byte coverage with no gaps or overlaps.
         let mut cursor = 0usize;
         for (r, _) in &raw {
-            assert_eq!(r.start, cursor, "gap or overlap in highlight tokens: {raw:?}");
+            assert_eq!(
+                r.start, cursor,
+                "gap or overlap in highlight tokens: {raw:?}"
+            );
             cursor = r.end;
         }
         assert_eq!(cursor, src.len());
@@ -6147,8 +6491,14 @@ mod tests {
             .iter()
             .find(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0] == "local")
             .unwrap();
-        assert_eq!(kw_sec.format.font_id.family, egui::FontFamily::Name("mono-bold".into()));
-        assert_eq!(kw_sec.format.color, crate::addons::rgba_to_color32(st.tokens.keyword.color));
+        assert_eq!(
+            kw_sec.format.font_id.family,
+            egui::FontFamily::Name("mono-bold".into())
+        );
+        assert_eq!(
+            kw_sec.format.color,
+            crate::addons::rgba_to_color32(st.tokens.keyword.color)
+        );
 
         let cmt_sec = job
             .sections
@@ -6224,8 +6574,9 @@ mod tests {
 
         let mut st = egui::text_edit::TextEditState::default();
         let end_char = text.chars().count();
-        st.cursor
-            .set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end_char))));
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::one(
+            egui::text::CCursor::new(end_char),
+        )));
         st.store(&ctx, editor_id);
 
         let mut picker = color_swatches::ColorPickerPopup::open(
@@ -6236,9 +6587,27 @@ mod tests {
         );
 
         // Simulate multiple live drag frames with varying literal lengths.
-        assert!(apply_color_picker_edit(&ctx, editor_id, &mut text, &mut picker, "Color3.fromRGB(1, 2, 3)"));
-        assert!(apply_color_picker_edit(&ctx, editor_id, &mut text, &mut picker, "Color3.fromRGB(12, 34, 56)"));
-        assert!(apply_color_picker_edit(&ctx, editor_id, &mut text, &mut picker, "Color3.fromRGB(128, 200, 255)"));
+        assert!(apply_color_picker_edit(
+            &ctx,
+            editor_id,
+            &mut text,
+            &mut picker,
+            "Color3.fromRGB(1, 2, 3)"
+        ));
+        assert!(apply_color_picker_edit(
+            &ctx,
+            editor_id,
+            &mut text,
+            &mut picker,
+            "Color3.fromRGB(12, 34, 56)"
+        ));
+        assert!(apply_color_picker_edit(
+            &ctx,
+            editor_id,
+            &mut text,
+            &mut picker,
+            "Color3.fromRGB(128, 200, 255)"
+        ));
         assert_eq!(text, "local c = Color3.fromRGB(128, 200, 255)\nprint(c)");
         finalize_color_picker_undo(&ctx, editor_id, &text, &picker);
 
@@ -6253,11 +6622,11 @@ mod tests {
         assert_eq!(undone.1, orig);
 
         // One Redo must restore the final color.
-        let redone = undoer
-            .redo(&undone)
-            .cloned()
-            .expect("redo entry exists");
-        assert_eq!(redone.1, "local c = Color3.fromRGB(128, 200, 255)\nprint(c)");
+        let redone = undoer.redo(&undone).cloned().expect("redo entry exists");
+        assert_eq!(
+            redone.1,
+            "local c = Color3.fromRGB(128, 200, 255)\nprint(c)"
+        );
         st.set_undoer(undoer);
         st.store(&ctx, editor_id);
     }
@@ -6343,7 +6712,11 @@ mod tests {
                 src.push_str("local value_item = math.max(1, 2) -- normal code line\n");
             }
         }
-        assert!(src.len() > 100 * 1024, "expected >100 KiB script, got {}", src.len());
+        assert!(
+            src.len() > 100 * 1024,
+            "expected >100 KiB script, got {}",
+            src.len()
+        );
 
         let idx = MultilineIndex::build(&src, hash_str_u64(&src));
         assert_eq!(idx.chunk_states[0], MultilineState::Normal);
@@ -6372,7 +6745,10 @@ mod tests {
             Some(&idx.line_starts),
         );
         assert_eq!(job.text, src);
-        assert!(job.sections.len() > 3, "expected highlighted sections in viewport");
+        assert!(
+            job.sections.len() > 3,
+            "expected highlighted sections in viewport"
+        );
 
         // Line 150 (inside the comment, after chunk boundary 128) must be colored as Comment.
         let line150_byte = idx.line_starts[150];
@@ -6444,7 +6820,10 @@ mod tests {
             .iter()
             .find(|s| s.byte_range.start.0 == 0)
             .expect("section for `local` above");
-        assert_eq!(&job.text[above_sec.byte_range.start.0..above_sec.byte_range.end.0], "local");
+        assert_eq!(
+            &job.text[above_sec.byte_range.start.0..above_sec.byte_range.end.0],
+            "local"
+        );
         assert_eq!(above_sec.format.color, kw_color);
 
         let giant_start = "local above = 1\n".len();
@@ -6461,7 +6840,10 @@ mod tests {
             .iter()
             .find(|s| s.byte_range.start.0 == below_start)
             .expect("section for `local` below");
-        assert_eq!(&job.text[below_sec.byte_range.start.0..below_sec.byte_range.end.0], "local");
+        assert_eq!(
+            &job.text[below_sec.byte_range.start.0..below_sec.byte_range.end.0],
+            "local"
+        );
         assert_eq!(below_sec.format.color, kw_color);
     }
 
@@ -6469,14 +6851,25 @@ mod tests {
     fn vim_mode_consumes_insert_command_before_text_edit() {
         let ctx = egui::Context::default();
         let mut app = crate::app::RustudioApp::new_in(
-            &ctx, None, None, None, crate::app::Harness::test_empty(), false,
+            &ctx,
+            None,
+            None,
+            None,
+            crate::app::Harness::test_empty(),
+            false,
         );
         let registry = rustudio_addons::AddonRegistry::discover(
             &rustudio_addons::DiscoveryConfig::builtins_only(),
         );
-        let vim = registry.find_addon(rustudio_addons::VIM_MODE_ADDON_ID).unwrap();
+        let vim = registry
+            .find_addon(rustudio_addons::VIM_MODE_ADDON_ID)
+            .unwrap();
         let (caps, _) = vim.manifest.permissions.parse_capabilities();
-        app.ed.ui.addon_host.activate_addon_direct(vim, caps).unwrap();
+        app.ed
+            .ui
+            .addon_host
+            .activate_addon_direct(vim, caps)
+            .unwrap();
         let doc = &mut app.ed.game.doc;
         let ws = doc.find_child(doc.dom.root_ref(), "Workspace").unwrap();
         let script = doc.insert(
@@ -6484,7 +6877,10 @@ mod tests {
             rbx_dom_weak::InstanceBuilder::new("Script").with_property("Source", ""),
         );
         let frame = |app: &mut crate::app::RustudioApp, events| {
-            let input = egui::RawInput { events, ..Default::default() };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
             let mut output = ctx.run_ui(input, |ui| {
                 egui::CentralPanel::default().show(ui, |ui| app.ed.script_tab_ui(ui, script));
             });
@@ -6499,12 +6895,18 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         };
-        frame(&mut app, vec![press(egui::Key::I), egui::Event::Text("i".into())]);
+        frame(
+            &mut app,
+            vec![press(egui::Key::I), egui::Event::Text("i".into())],
+        );
         assert_eq!(app.ed.scripts.bufs[&script].text, "");
         frame(&mut app, vec![egui::Event::Text("1".into())]);
         assert_eq!(app.ed.scripts.bufs[&script].text, "1");
         frame(&mut app, vec![press(egui::Key::Escape)]);
-        assert_eq!(app.ed.ui.addon_host.editor_status_badge().unwrap().text, "NORMAL");
+        assert_eq!(
+            app.ed.ui.addon_host.editor_status_badge().unwrap().text,
+            "NORMAL"
+        );
     }
 
     #[test]
@@ -6527,33 +6929,49 @@ mod tests {
         harness.no_addons = true;
         let mut app = crate::app::RustudioApp::new_in(&ctx, None, None, None, harness, false);
         let doc = &mut app.ed.game.doc;
-        let script = doc.insert(doc.workspace().unwrap(),
-            rbx_dom_weak::InstanceBuilder::new("Script").with_property("Source", ""));
+        let script = doc.insert(
+            doc.workspace().unwrap(),
+            rbx_dom_weak::InstanceBuilder::new("Script").with_property("Source", ""),
+        );
         let mut time = 0.0;
         let mut frame = |events| {
             time += 0.1;
             let input = egui::RawInput {
-                time: Some(time), events,
-                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(540.0, 360.0))),
+                time: Some(time),
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(540.0, 360.0),
+                )),
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
                 egui::CentralPanel::default().show(ui, |ui| app.ed.script_tab_ui(ui, script));
             });
             output.textures_delta.clear();
-            output.platform_output.ime.map(|ime| ime.cursor_rect.center().x)
+            output
+                .platform_output
+                .ime
+                .map(|ime| ime.cursor_rect.center().x)
         };
         frame(vec![]);
         ctx.memory_mut(|m| m.request_focus(egui::Id::new(("script_text", script))));
         frame(vec![egui::Event::Text(format!("-- {}", "xyz".repeat(80)))]);
-        for _ in 0..5 { frame(vec![]); }
+        for _ in 0..5 {
+            frame(vec![]);
+        }
         let end = frame(vec![]).unwrap();
         assert!((300.0..530.0).contains(&end), "end cursor at {end}");
         frame(vec![egui::Event::Key {
-            key: egui::Key::Home, physical_key: None, pressed: true,
-            repeat: false, modifiers: egui::Modifiers::NONE,
+            key: egui::Key::Home,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
         }]);
-        for _ in 0..5 { frame(vec![]); }
+        for _ in 0..5 {
+            frame(vec![]);
+        }
         let start = frame(vec![]).unwrap();
         assert!((0.0..160.0).contains(&start), "start cursor at {start}");
     }
@@ -6723,7 +7141,11 @@ mod tests {
 
         // Finger 1 starts selecting inside code_rect.
         let (d0, sel0) = st.update(
-            &[(egui::TouchId(1), egui::TouchPhase::Start, egui::pos2(80.0, 120.0))],
+            &[(
+                egui::TouchId(1),
+                egui::TouchPhase::Start,
+                egui::pos2(80.0, 120.0),
+            )],
             true,
             code_rect,
             canvas_rect,
@@ -6735,8 +7157,16 @@ mod tests {
         // Finger 2 touches down and drags upward by 45dp while Finger 1 stays held.
         let (d1, sel1) = st.update(
             &[
-                (egui::TouchId(2), egui::TouchPhase::Start, egui::pos2(300.0, 260.0)),
-                (egui::TouchId(2), egui::TouchPhase::Move, egui::pos2(300.0, 215.0)),
+                (
+                    egui::TouchId(2),
+                    egui::TouchPhase::Start,
+                    egui::pos2(300.0, 260.0),
+                ),
+                (
+                    egui::TouchId(2),
+                    egui::TouchPhase::Move,
+                    egui::pos2(300.0, 215.0),
+                ),
             ],
             true,
             code_rect,
@@ -6749,8 +7179,16 @@ mod tests {
         // Finger 2 lifts while Finger 1 stays selecting and moves slightly.
         let (d2, sel2) = st.update(
             &[
-                (egui::TouchId(2), egui::TouchPhase::End, egui::pos2(300.0, 215.0)),
-                (egui::TouchId(1), egui::TouchPhase::Move, egui::pos2(95.0, 150.0)),
+                (
+                    egui::TouchId(2),
+                    egui::TouchPhase::End,
+                    egui::pos2(300.0, 215.0),
+                ),
+                (
+                    egui::TouchId(1),
+                    egui::TouchPhase::Move,
+                    egui::pos2(95.0, 150.0),
+                ),
             ],
             true,
             code_rect,
@@ -6763,8 +7201,16 @@ mod tests {
         // Ratchet scroll: new Finger 3 touches down and scrolls again while Finger 1 stays held.
         let (d3, sel3) = st.update(
             &[
-                (egui::TouchId(3), egui::TouchPhase::Start, egui::pos2(320.0, 280.0)),
-                (egui::TouchId(3), egui::TouchPhase::Move, egui::pos2(310.0, 220.0)),
+                (
+                    egui::TouchId(3),
+                    egui::TouchPhase::Start,
+                    egui::pos2(320.0, 280.0),
+                ),
+                (
+                    egui::TouchId(3),
+                    egui::TouchPhase::Move,
+                    egui::pos2(310.0, 220.0),
+                ),
             ],
             true,
             code_rect,
@@ -6777,8 +7223,16 @@ mod tests {
         // Finger 1 lifts first; Finger 3 continues scrolling without an active select finger.
         let (d4, sel4) = st.update(
             &[
-                (egui::TouchId(1), egui::TouchPhase::End, egui::pos2(95.0, 150.0)),
-                (egui::TouchId(3), egui::TouchPhase::Move, egui::pos2(310.0, 200.0)),
+                (
+                    egui::TouchId(1),
+                    egui::TouchPhase::End,
+                    egui::pos2(95.0, 150.0),
+                ),
+                (
+                    egui::TouchId(3),
+                    egui::TouchPhase::Move,
+                    egui::pos2(310.0, 200.0),
+                ),
             ],
             true,
             code_rect,
@@ -6790,7 +7244,11 @@ mod tests {
 
         // Finger 3 lifts -> both fingers cleared.
         let (d5, sel5) = st.update(
-            &[(egui::TouchId(3), egui::TouchPhase::End, egui::pos2(310.0, 200.0))],
+            &[(
+                egui::TouchId(3),
+                egui::TouchPhase::End,
+                egui::pos2(310.0, 200.0),
+            )],
             false,
             code_rect,
             canvas_rect,
@@ -6842,8 +7300,12 @@ mod tests {
         // Frame 1: draw in Select Mode, simulating a click on the top-right toggle
         // that turns `script_touch_select` off while preserving focus.
         let mut raw = egui::RawInput::default();
-        raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(840.0, 390.0)));
-        raw.events.push(egui::Event::PointerMoved(egui::pos2(760.0, 14.0)));
+        raw.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(840.0, 390.0),
+        ));
+        raw.events
+            .push(egui::Event::PointerMoved(egui::pos2(760.0, 14.0)));
         raw.events.push(egui::Event::PointerButton {
             pos: egui::pos2(760.0, 14.0),
             button: egui::PointerButton::Primary,
@@ -6862,7 +7324,10 @@ mod tests {
 
         // Frame 2: verify selection range AND focus are still intact and IME stays suppressed.
         let mut raw2 = egui::RawInput::default();
-        raw2.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(840.0, 390.0)));
+        raw2.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(840.0, 390.0),
+        ));
         let mut out2 = ctx.run_ui(raw2, |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
                 app.ed.script_tab_ui(ui, script);

@@ -109,9 +109,18 @@ struct Named {
 impl Named {
     /// None when an attachment isn't directly in a part (or is gone): read in full.
     fn read(doc: &Document, r: Ref, inst: &rbx_dom_weak::Instance) -> Option<Named> {
-        let mut n = Named { parts: [None; 5], held: [None; 3] };
+        let mut n = Named {
+            parts: [None; 5],
+            held: [None; 3],
+        };
         let (mut np, mut nh) = (0, 0);
-        for a in [ref_prop(doc, r, "Attachment0"), ref_prop(doc, r, "Attachment1")].into_iter().flatten() {
+        for a in [
+            ref_prop(doc, r, "Attachment0"),
+            ref_prop(doc, r, "Attachment1"),
+        ]
+        .into_iter()
+        .flatten()
+        {
             let parent = doc.dom.get_by_ref(a)?.parent();
             if !doc::is_a(&doc.dom.get_by_ref(parent)?.class, "BasePart") {
                 return None;
@@ -121,7 +130,10 @@ impl Named {
             n.parts[np] = Some(parent);
             np += 1;
         }
-        for p in [ref_prop(doc, r, "Part0"), ref_prop(doc, r, "Part1")].into_iter().flatten() {
+        for p in [ref_prop(doc, r, "Part0"), ref_prop(doc, r, "Part1")]
+            .into_iter()
+            .flatten()
+        {
             n.parts[np] = Some(p);
             np += 1;
         }
@@ -133,7 +145,10 @@ impl Named {
     }
 
     fn holds(&self, doc: &Document) -> bool {
-        self.held.iter().flatten().all(|&(x, parent)| doc.dom.get_by_ref(x).is_some_and(|i| i.parent() == parent))
+        self.held
+            .iter()
+            .flatten()
+            .all(|&(x, parent)| doc.dom.get_by_ref(x).is_some_and(|i| i.parent() == parent))
     }
 }
 
@@ -151,7 +166,11 @@ fn deg(v: f32) -> f32 {
 
 /// Roblox's math.huge limits; rapier wants finite numbers.
 fn fin(v: f32) -> f32 {
-    if v.is_finite() { v.abs() } else { f32::MAX }
+    if v.is_finite() {
+        v.abs()
+    } else {
+        f32::MAX
+    }
 }
 
 fn pose_sig(p: &rp::Pose, out: &mut Vec<f32>) {
@@ -165,7 +184,9 @@ impl Physics {
         if let Some(g) = self.ground.filter(|g| self.world.bodies.get(*g).is_some()) {
             return g;
         }
-        let g = self.world.insert_body(rp::RigidBodyBuilder::fixed().build());
+        let g = self
+            .world
+            .insert_body(rp::RigidBodyBuilder::fixed().build());
         self.ground = Some(g);
         g
     }
@@ -192,10 +213,18 @@ impl Physics {
             _ if self.studio.is_some() && self.humanoid_body_of(part).is_some() => {
                 let hb = self.humanoid_body_of(part)?;
                 let bp = *self.world.bodies.get(hb)?.position();
-                Some(End { body: Some(hb), frame: bp.inverse() * world, world })
+                Some(End {
+                    body: Some(hb),
+                    frame: bp.inverse() * world,
+                    world,
+                })
             }
             // Anchored / not simulated: the ground body, in world space.
-            _ => Some(End { body: None, frame: world, world }),
+            _ => Some(End {
+                body: None,
+                frame: world,
+                world,
+            }),
         }
     }
 
@@ -205,12 +234,21 @@ impl Physics {
             return Some(pb.collider);
         }
         let m = self.hums.of_part.get(&r)?;
-        self.hums.by_model.get(m)?.parts.iter().find(|p| p.part == r).map(|p| p.collider)
+        self.hums
+            .by_model
+            .get(m)?
+            .parts
+            .iter()
+            .find(|p| p.part == r)
+            .map(|p| p.collider)
     }
 
     /// Creates, updates or drops the joints for the joint constraints.
     pub(super) fn apply_joints(&mut self, doc: &Document) {
-        let has_no_collide = self.studio.as_ref().is_some_and(|sv| !sv.contacts.no_collide.is_empty());
+        let has_no_collide = self
+            .studio
+            .as_ref()
+            .is_some_and(|sv| !sv.contacts.no_collide.is_empty());
         if self.joint_cons.is_empty() && self.live_joints.is_empty() && !has_no_collide {
             return;
         }
@@ -226,14 +264,20 @@ impl Physics {
             // RUSTUDIO_SOLVER=studio: only NoCollisionConstraints are read here; the other
             // classes are the solver's connectors (studio_constraints, which checks them
             // itself), so they skip the ancestor walk every frame (CHAR-3, ph_joints).
-            if self.studio.is_some() && class != "NoCollisionConstraint" && is_joint_constraint(&class) {
+            if self.studio.is_some()
+                && class != "NoCollisionConstraint"
+                && is_joint_constraint(&class)
+            {
                 continue;
             }
             if !is_joint_constraint(&class) || !doc.is_ancestor(ws, r) {
                 self.joint_cons.remove(&r);
                 continue;
             }
-            if matches!(class.as_str(), "SpringConstraint" | "TorsionSpringConstraint" | "LineForce") {
+            if matches!(
+                class.as_str(),
+                "SpringConstraint" | "TorsionSpringConstraint" | "LineForce"
+            ) {
                 continue; // apply_springs
             }
             // RUSTUDIO_SOLVER=studio: the constraints are the solver's connectors
@@ -247,14 +291,21 @@ impl Physics {
             // ignores joints).
             if self.studio.is_some() {
                 // (Enabled, Part0, Part1 kept: `JointReads`; joint_parts' parts must exist.)
-                let (enabled, p0, p1) = *self.joint_reads.no_collide.entry(r).or_insert_with(|| {
-                    let raw = |name: &str| ref_prop(doc, r, name);
-                    (bool_prop(doc, r, "Enabled", true), raw("Part0"), raw("Part1"))
-                });
+                let (enabled, p0, p1) =
+                    *self.joint_reads.no_collide.entry(r).or_insert_with(|| {
+                        let raw = |name: &str| ref_prop(doc, r, name);
+                        (
+                            bool_prop(doc, r, "Enabled", true),
+                            raw("Part0"),
+                            raw("Part1"),
+                        )
+                    });
                 if enabled {
                     let exists = |p: Option<Ref>| p.filter(|p| doc.dom.get_by_ref(*p).is_some());
                     if let (Some(p0), Some(p1)) = (exists(p0), exists(p1)) {
-                        if let (Some(c0), Some(c1)) = (self.collider_of_part(p0), self.collider_of_part(p1)) {
+                        if let (Some(c0), Some(c1)) =
+                            (self.collider_of_part(p0), self.collider_of_part(p1))
+                        {
                             let (a, b) = (c0.into_raw_parts().0, c1.into_raw_parts().0);
                             no_collide.insert((a.min(b), a.max(b)));
                         }
@@ -265,11 +316,14 @@ impl Physics {
             if !bool_prop(doc, r, "Enabled", true) {
                 continue;
             }
-            let Some((data, b0, b1, sig)) = self.joint_data(doc, r, &class) else { continue };
+            let Some((data, b0, b1, sig)) = self.joint_data(doc, r, &class) else {
+                continue;
+            };
             keep.insert(r);
-            let live = self.live_joints.get(&r).filter(|l| {
-                self.world.impulse_joints.get(l.handle).is_some()
-            });
+            let live = self
+                .live_joints
+                .get(&r)
+                .filter(|l| self.world.impulse_joints.get(l.handle).is_some());
             match live {
                 Some(l) if l.bodies == (b0, b1) => {
                     if l.sig.len() != sig.len()
@@ -289,7 +343,14 @@ impl Physics {
                         self.world.impulse_joints.remove(old.handle, true);
                     }
                     let handle = self.world.impulse_joints.insert(b0, b1, data, true);
-                    self.live_joints.insert(r, LiveJoint { handle, bodies: (b0, b1), sig });
+                    self.live_joints.insert(
+                        r,
+                        LiveJoint {
+                            handle,
+                            bodies: (b0, b1),
+                            sig,
+                        },
+                    );
                 }
             }
         }
@@ -298,7 +359,10 @@ impl Physics {
             // and never collide with each other.
             for hb in self.hums.by_model.values() {
                 if let Some((seat_part, Some(_))) = hb.seat {
-                    if let Some(body) = self.body_of(seat_part).and_then(|sb| self.world.bodies.get(sb)) {
+                    if let Some(body) = self
+                        .body_of(seat_part)
+                        .and_then(|sb| self.world.bodies.get(sb))
+                    {
                         for hp in &hb.parts {
                             let a = hp.collider.into_raw_parts().0;
                             for &sc in body.colliders() {
@@ -313,7 +377,12 @@ impl Physics {
         if let Some(sv) = self.studio.as_mut() {
             sv.contacts.no_collide = no_collide;
         }
-        let gone: Vec<Ref> = self.live_joints.keys().filter(|r| !keep.contains(r)).copied().collect();
+        let gone: Vec<Ref> = self
+            .live_joints
+            .keys()
+            .filter(|r| !keep.contains(r))
+            .copied()
+            .collect();
         for r in gone {
             if let Some(old) = self.live_joints.remove(&r) {
                 self.world.impulse_joints.remove(old.handle, true);
@@ -327,7 +396,12 @@ impl Physics {
         doc: &Document,
         r: Ref,
         class: &str,
-    ) -> Option<(rp::GenericJoint, rp::RigidBodyHandle, rp::RigidBodyHandle, Vec<f32>)> {
+    ) -> Option<(
+        rp::GenericJoint,
+        rp::RigidBodyHandle,
+        rp::RigidBodyHandle,
+        Vec<f32>,
+    )> {
         let (e0, e1) = if class == "NoCollisionConstraint" {
             // Part0 / Part1: two bodies that don't touch each other.
             let p0 = joint_parts(doc, r).map(|p| p.0)?;
@@ -335,8 +409,16 @@ impl Physics {
             let b0 = self.body_of(p0);
             let b1 = self.body_of(p1);
             (
-                End { body: b0, frame: rp::Pose::IDENTITY, world: rp::Pose::IDENTITY },
-                End { body: b1, frame: rp::Pose::IDENTITY, world: rp::Pose::IDENTITY },
+                End {
+                    body: b0,
+                    frame: rp::Pose::IDENTITY,
+                    world: rp::Pose::IDENTITY,
+                },
+                End {
+                    body: b1,
+                    frame: rp::Pose::IDENTITY,
+                    world: rp::Pose::IDENTITY,
+                },
             )
         } else {
             let a0 = ref_prop(doc, r, "Attachment0")?;
@@ -354,30 +436,45 @@ impl Physics {
         pose_sig(&e0.frame, &mut sig);
         pose_sig(&e1.frame, &mut sig);
         let mut j = match class {
-            "HingeConstraint" => GenericJointBuilder::new(Mask::LOCKED_REVOLUTE_AXES).contacts_enabled(false),
-            "BallSocketConstraint" => GenericJointBuilder::new(Mask::LOCKED_SPHERICAL_AXES).contacts_enabled(false),
+            "HingeConstraint" => {
+                GenericJointBuilder::new(Mask::LOCKED_REVOLUTE_AXES).contacts_enabled(false)
+            }
+            "BallSocketConstraint" => {
+                GenericJointBuilder::new(Mask::LOCKED_SPHERICAL_AXES).contacts_enabled(false)
+            }
             "PrismaticConstraint" => GenericJointBuilder::new(Mask::LOCKED_PRISMATIC_AXES),
-            "CylindricalConstraint" => GenericJointBuilder::new(
-                Mask::LIN_Y | Mask::LIN_Z | Mask::ANG_Y | Mask::ANG_Z,
-            ),
-            "UniversalConstraint" => GenericJointBuilder::new(Mask::LIN_AXES | Mask::ANG_X).contacts_enabled(false),
+            "CylindricalConstraint" => {
+                GenericJointBuilder::new(Mask::LIN_Y | Mask::LIN_Z | Mask::ANG_Y | Mask::ANG_Z)
+            }
+            "UniversalConstraint" => {
+                GenericJointBuilder::new(Mask::LIN_AXES | Mask::ANG_X).contacts_enabled(false)
+            }
             "PlaneConstraint" | "Plane" => GenericJointBuilder::new(Mask::LIN_X),
-            "NoCollisionConstraint" => GenericJointBuilder::new(Mask::empty()).contacts_enabled(false),
+            "NoCollisionConstraint" => {
+                GenericJointBuilder::new(Mask::empty()).contacts_enabled(false)
+            }
             _ => return None,
         }
         .local_frame1(e0.frame)
         .local_frame2(e1.frame);
         // ActuatorType: None 0, Motor 1, Servo 2.
         let actuate = |j: GenericJointBuilder,
-                           axis: Axis,
-                           kind: Option<u32>,
-                           vel: f32,
-                           motor_max: f32,
-                           target: f32,
-                           resp: f32,
-                           servo_max: f32,
-                           sig: &mut Vec<f32>| {
-            sig.extend([kind.unwrap_or(0) as f32, vel, motor_max, target, resp, servo_max]);
+                       axis: Axis,
+                       kind: Option<u32>,
+                       vel: f32,
+                       motor_max: f32,
+                       target: f32,
+                       resp: f32,
+                       servo_max: f32,
+                       sig: &mut Vec<f32>| {
+            sig.extend([
+                kind.unwrap_or(0) as f32,
+                vel,
+                motor_max,
+                target,
+                resp,
+                servo_max,
+            ]);
             match kind {
                 Some(1) => j
                     .motor_model(axis, MotorModel::ForceBased)
@@ -417,7 +514,10 @@ impl Physics {
                     j = j.limits(Axis::AngY, [-a, a]).limits(Axis::AngZ, [-a, a]);
                 }
                 if on("TwistLimitsEnabled") {
-                    let (lo, hi) = (deg(n("TwistLowerAngle", -45.0)), deg(n("TwistUpperAngle", 45.0)));
+                    let (lo, hi) = (
+                        deg(n("TwistLowerAngle", -45.0)),
+                        deg(n("TwistUpperAngle", 45.0)),
+                    );
                     sig.extend([lo, hi]);
                     j = j.limits(Axis::AngX, [lo.min(hi), hi.max(lo)]);
                 }
@@ -477,7 +577,11 @@ impl Physics {
             }
             _ => {}
         }
-        let g = if e0.body.is_none() || e1.body.is_none() { Some(self.ground()) } else { None };
+        let g = if e0.body.is_none() || e1.body.is_none() {
+            Some(self.ground())
+        } else {
+            None
+        };
         let b0 = e0.body.or(g)?;
         let b1 = e1.body.or(g)?;
         Some((j.build(), b0, b1, sig))
@@ -501,7 +605,10 @@ impl Physics {
             if !bool_prop(doc, r, "Enabled", true) {
                 continue;
             }
-            let (Some(a0), Some(a1)) = (ref_prop(doc, r, "Attachment0"), ref_prop(doc, r, "Attachment1")) else {
+            let (Some(a0), Some(a1)) = (
+                ref_prop(doc, r, "Attachment0"),
+                ref_prop(doc, r, "Attachment1"),
+            ) else {
                 continue;
             };
             let (Some(e0), Some(e1)) = (self.joint_end(doc, a0), self.joint_end(doc, a1)) else {
@@ -533,7 +640,8 @@ impl Physics {
                 let dir = d / len;
                 // Stretch pulls the ends together; damping opposes separation.
                 let sep = (vel(e1.body, p1) - vel(e0.body, p0)).dot(dir);
-                let mut f = n("Stiffness", 0.0) * (len - n("FreeLength", 1.0)) + n("Damping", 0.0) * sep;
+                let mut f =
+                    n("Stiffness", 0.0) * (len - n("FreeLength", 1.0)) + n("Damping", 0.0) * sep;
                 let max = fin(n("MaxForce", f32::INFINITY));
                 f = f.clamp(-max, max);
                 // A force over the step (cleared by the next apply_movers), so
@@ -718,7 +826,11 @@ impl Physics {
         // document order, standing in for Studio's creation order: new Instances are
         // upserted in the order the Workspace lists them.
         let new_refs: Vec<Ref> = match &self.sj_cache {
-            Some(c) => refs.iter().copied().filter(|r| !c.known.contains(r)).collect(),
+            Some(c) => refs
+                .iter()
+                .copied()
+                .filter(|r| !c.known.contains(r))
+                .collect(),
             None => refs.clone(),
         };
         let new = self.sj_cache.is_none() || !new_refs.is_empty();
@@ -728,7 +840,12 @@ impl Physics {
                 if new_refs.len() <= 64 {
                     // Incremental exact document-order insertion: O(k * log n * depth)
                     // instead of walking all 100k+ Workspace descendants.
-                    let mut ordered: Vec<Ref> = c.refs.iter().copied().filter(|r| seen.contains(r)).collect();
+                    let mut ordered: Vec<Ref> = c
+                        .refs
+                        .iter()
+                        .copied()
+                        .filter(|r| seen.contains(r))
+                        .collect();
                     for r in new_refs {
                         let idx = ordered
                             .binary_search_by(|&other| doc_order_cmp(&doc.dom, ws, other, r))
@@ -737,30 +854,55 @@ impl Physics {
                     }
                     refs = ordered;
                 } else {
-                    refs = doc.dom.descendants_of(ws).map(|i| i.referent()).filter(|r| seen.contains(r)).collect();
+                    refs = doc
+                        .dom
+                        .descendants_of(ws)
+                        .map(|i| i.referent())
+                        .filter(|r| seen.contains(r))
+                        .collect();
                 }
             } else if refs.len() <= 256 {
                 refs.sort_by(|&a, &b| doc_order_cmp(&doc.dom, ws, a, b));
             } else {
-                refs = doc.dom.descendants_of(ws).map(|i| i.referent()).filter(|r| seen.contains(r)).collect();
+                refs = doc
+                    .dom
+                    .descendants_of(ws)
+                    .map(|i| i.referent())
+                    .filter(|r| seen.contains(r))
+                    .collect();
             }
         } else if let Some(c) = &self.sj_cache {
-            refs = c.refs.iter().copied().filter(|r| seen.contains(r)).collect();
+            refs = c
+                .refs
+                .iter()
+                .copied()
+                .filter(|r| seen.contains(r))
+                .collect();
         }
         // Change tracking: a description is read again only when a journal mark touches
         // the constraint, one of its attachments or their parts; all of them when the set
         // of constraints, the bodies (dyn_version) or the collider / body counts change,
         // or the journal was lost. Ends on a Humanoid's body and client-owned movers read
         // live state: read every frame.
-        let sig = (self.dyn_version, self.world.bodies.len(), self.world.colliders.len());
+        let sig = (
+            self.dyn_version,
+            self.world.bodies.len(),
+            self.world.colliders.len(),
+        );
         let mut wake_joints = HashSet::default();
         self.compute_vehicle_drives(doc, ws, &refs, &mut wake_joints);
         let full = match (&self.sj_cache, &marks) {
             (Some(c), doc::Marks::Some(ms)) => {
                 let mut rebound = false;
                 for mark in ms {
-                    let doc::Mark::Prop(r, key) = mark else { continue };
-                    if matches!(key.as_str(), "Attachment0" | "Attachment1" | "Part0" | "Part1") && c.known.contains(r) {
+                    let doc::Mark::Prop(r, key) = mark else {
+                        continue;
+                    };
+                    if matches!(
+                        key.as_str(),
+                        "Attachment0" | "Attachment1" | "Part0" | "Part1"
+                    ) && c.known.contains(r)
+                    {
                         // Rebinding changes reverse dependencies as well as the frame.
                         rebound = true;
                         wake_joints.insert(*r);
@@ -768,7 +910,9 @@ impl Physics {
                     if *key != "CFrame" {
                         continue;
                     }
-                    let Some(indices) = c.deps.get(r) else { continue };
+                    let Some(indices) = c.deps.get(r) else {
+                        continue;
+                    };
                     // Moving bodies also publish CFrame marks. Their local attachment
                     // frames can pick up rounding noise when rebuilt from world poses.
                     // Only an attachment edit or a fixed support's move wakes the joint.
@@ -837,25 +981,47 @@ impl Physics {
                     let mut kept = None;
                     c.descs.push(self.studio_desc_of(doc, ws, r, &mut kept));
                     c.kept.push(kept);
-                    c.no_collide_pairs.push(self.studio_no_collide_pair(doc, ws, r));
+                    c.no_collide_pairs
+                        .push(self.studio_no_collide_pair(doc, ws, r));
                     let mut dep = vec![r];
                     let mut live = self.hums.owned_movers.contains(&r)
-                        || doc.class_of(r).is_some_and(|cl| matches!(cl.as_str(), "RocketPropulsion" | "Rotate" | "RotateV" | "RotateP"));
+                        || doc.class_of(r).is_some_and(|cl| {
+                            matches!(
+                                cl.as_str(),
+                                "RocketPropulsion" | "Rotate" | "RotateV" | "RotateP"
+                            )
+                        });
                     let parent = doc.dom.get_by_ref(r).map(|x| x.parent());
-                    for a in [ref_prop(doc, r, "Attachment0"), ref_prop(doc, r, "Attachment1")].into_iter().flatten() {
+                    for a in [
+                        ref_prop(doc, r, "Attachment0"),
+                        ref_prop(doc, r, "Attachment1"),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
                         dep.push(a);
                         if let Some(p) = attachment_part(doc, a) {
                             dep.push(p);
-                            live |= self.hums.desc_remap.contains_key(&p) || self.humanoid_body_of(p).is_some();
+                            live |= self.hums.desc_remap.contains_key(&p)
+                                || self.humanoid_body_of(p).is_some();
                         }
                     }
-                    for p in [ref_prop(doc, r, "Part0"), ref_prop(doc, r, "Part1"), ref_prop(doc, r, "Target")].into_iter().flatten() {
+                    for p in [
+                        ref_prop(doc, r, "Part0"),
+                        ref_prop(doc, r, "Part1"),
+                        ref_prop(doc, r, "Target"),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
                         dep.push(p);
-                        live |= self.hums.desc_remap.contains_key(&p) || self.humanoid_body_of(p).is_some();
+                        live |= self.hums.desc_remap.contains_key(&p)
+                            || self.humanoid_body_of(p).is_some();
                     }
                     if let Some(p) = parent {
                         dep.push(p);
-                        live |= self.hums.desc_remap.contains_key(&p) || self.humanoid_body_of(p).is_some();
+                        live |= self.hums.desc_remap.contains_key(&p)
+                            || self.humanoid_body_of(p).is_some();
                     }
                     if live {
                         c.volatile.push(i);
@@ -874,7 +1040,9 @@ impl Physics {
             .by_model
             .iter()
             .filter_map(|(&model, hb)| {
-                let Some((seat_part, Some(_))) = hb.seat else { return None };
+                let Some((seat_part, Some(_))) = hb.seat else {
+                    return None;
+                };
                 let sb = self.body_of(seat_part)?;
                 if !self.world.bodies.get(sb).is_some_and(|b| b.is_dynamic()) {
                     return None;
@@ -893,17 +1061,36 @@ impl Physics {
                     rot: Mat3::IDENTITY,
                     mass: 0.0,
                 };
-                Some((model, solver_joints::Desc { class: SClass::Fixed, a, b, in_world: true }))
+                Some((
+                    model,
+                    solver_joints::Desc {
+                        class: SClass::Fixed,
+                        a,
+                        b,
+                        in_world: true,
+                    },
+                ))
             })
             .collect();
         drop(_descs);
-        let Some(sv) = self.studio.as_mut() else { return };
+        let Some(sv) = self.studio.as_mut() else {
+            return;
+        };
         sv.joints.begin_sync();
-        let changed: HashSet<usize> = if full { (0..c.refs.len()).collect() } else { dirty.iter().copied().collect() };
+        let changed: HashSet<usize> = if full {
+            (0..c.refs.len()).collect()
+        } else {
+            dirty.iter().copied().collect()
+        };
         for (i, (r, d)) in c.refs.iter().zip(&c.descs).enumerate() {
             let Some(d) = d else { continue };
             if changed.contains(&i) {
-                for body in sv.joints.upsert(*r, d, wake_joints.contains(r)).into_iter().flatten() {
+                for body in sv
+                    .joints
+                    .upsert(*r, d, wake_joints.contains(r))
+                    .into_iter()
+                    .flatten()
+                {
                     sv.property_wake(body);
                 }
             } else {
@@ -930,9 +1117,13 @@ impl Physics {
         for body in sv.joints.end_sync() {
             sv.property_wake(body);
         }
-        sv.contacts.no_collide.extend(c.no_collide_pairs.iter().flatten().copied());
+        sv.contacts
+            .no_collide
+            .extend(c.no_collide_pairs.iter().flatten().copied());
         for art in self.hums.articulated.values() {
-            sv.contacts.no_collide.extend(art.synth_no_collide.iter().copied());
+            sv.contacts
+                .no_collide
+                .extend(art.synth_no_collide.iter().copied());
         }
         c.sig = sig;
         self.sj_cache = Some(c);
@@ -969,23 +1160,38 @@ impl Physics {
     }
 
     fn client_omits_connector(&self, doc: &Document, r: Ref) -> bool {
-        let Some(inst) = doc.dom.get_by_ref(r) else { return false };
+        let Some(inst) = doc.dom.get_by_ref(r) else {
+            return false;
+        };
         // apply_joints already registered these pairs for contact filtering.
         // They never produce a solver connector (studio_desc_kept).
         if inst.class == "NoCollisionConstraint" {
             return true;
         }
-        if !matches!(inst.class.as_str(), "AnimationConstraint" | "BallSocketConstraint") {
+        if !matches!(
+            inst.class.as_str(),
+            "AnimationConstraint" | "BallSocketConstraint"
+        ) {
             return false;
         }
         if self.hums.owned_movers.contains(&r) {
             return false;
         }
         let mut both_colliders = true;
-        for key in [rustudio_core::ukey!("Attachment0"), rustudio_core::ukey!("Attachment1")] {
-            let Some(Variant::Ref(a)) = inst.properties.get(&key) else { return false };
-            let Some(p) = attachment_part(doc, *a) else { return false };
-            if self.hums.desc_remap.contains_key(&p) || self.body_of(p).is_some() || self.humanoid_body_of(p).is_some() {
+        for key in [
+            rustudio_core::ukey!("Attachment0"),
+            rustudio_core::ukey!("Attachment1"),
+        ] {
+            let Some(Variant::Ref(a)) = inst.properties.get(&key) else {
+                return false;
+            };
+            let Some(p) = attachment_part(doc, *a) else {
+                return false;
+            };
+            if self.hums.desc_remap.contains_key(&p)
+                || self.body_of(p).is_some()
+                || self.humanoid_body_of(p).is_some()
+            {
                 return false;
             }
             both_colliders &= self.parts.contains_key(&p);
@@ -1002,7 +1208,9 @@ impl Physics {
         if self.hums.owned_movers.contains(&r) {
             return true;
         }
-        let Some(inst) = doc.dom.get_by_ref(r) else { return true };
+        let Some(inst) = doc.dom.get_by_ref(r) else {
+            return true;
+        };
         let simulated = |p: Ref| {
             !self.parts.contains_key(&p)
                 || self.body_of(p).is_some()
@@ -1023,14 +1231,25 @@ impl Physics {
             return named.peek().is_none() || named.any(|&p| simulated(p));
         }
         let mut named = 0;
-        for a in [ref_prop(doc, r, "Attachment0"), ref_prop(doc, r, "Attachment1")].into_iter().flatten() {
-            let Some(p) = attachment_part(doc, a) else { return true };
+        for a in [
+            ref_prop(doc, r, "Attachment0"),
+            ref_prop(doc, r, "Attachment1"),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let Some(p) = attachment_part(doc, a) else {
+                return true;
+            };
             if simulated(p) {
                 return true;
             }
             named += 1;
         }
-        for p in [ref_prop(doc, r, "Part0"), ref_prop(doc, r, "Part1")].into_iter().flatten() {
+        for p in [ref_prop(doc, r, "Part0"), ref_prop(doc, r, "Part1")]
+            .into_iter()
+            .flatten()
+        {
             if simulated(p) {
                 return true;
             }
@@ -1047,7 +1266,13 @@ impl Physics {
 
     /// One constraint's description (a client-owned mover: as the client's DataModel has
     /// it, physics_humanoid.rs `set_owned_movers`, `owned_descs`).
-    fn studio_desc_of(&mut self, doc: &Document, ws: Ref, r: Ref, kept: &mut Option<Kept>) -> Option<solver_joints::Desc> {
+    fn studio_desc_of(
+        &mut self,
+        doc: &Document,
+        ws: Ref,
+        r: Ref,
+        kept: &mut Option<Kept>,
+    ) -> Option<solver_joints::Desc> {
         if self.hums.owned_movers.contains(&r) {
             return self.hums.owned_descs.get(&r).cloned();
         }
@@ -1057,14 +1282,24 @@ impl Physics {
     /// The part's assembly mass (Studio, the spring arbiter's; JOINT §5):
     /// the body's for a simulated part, the collider's own for an anchored one.
     fn studio_mass(&self, doc: &Document, att: Ref) -> f32 {
-        let Some(part) = attachment_part(doc, att) else { return 0.0 };
+        let Some(part) = attachment_part(doc, att) else {
+            return 0.0;
+        };
         if let Some(b) = self.body_of(part).and_then(|b| self.world.bodies.get(b)) {
             return b.mass();
         }
-        self.parts.get(&part).and_then(|pb| self.world.colliders.get(pb.collider)).map_or(0.0, |c| c.mass())
+        self.parts
+            .get(&part)
+            .and_then(|pb| self.world.colliders.get(pb.collider))
+            .map_or(0.0, |c| c.mass())
     }
 
-    pub(super) fn studio_desc(&mut self, doc: &Document, ws: Ref, r: Ref) -> Option<solver_joints::Desc> {
+    pub(super) fn studio_desc(
+        &mut self,
+        doc: &Document,
+        ws: Ref,
+        r: Ref,
+    ) -> Option<solver_joints::Desc> {
         self.studio_desc_kept(doc, ws, r, &mut None)
     }
 
@@ -1072,7 +1307,13 @@ impl Physics {
     /// properties found (filled when empty): a constraint whose ends are on a
     /// Humanoid's body is read again every frame for its ends (`SjCache::volatile`),
     /// about 50 a character, and reading every property again was most of that.
-    fn studio_desc_kept(&mut self, doc: &Document, ws: Ref, r: Ref, kept: &mut Option<Kept>) -> Option<solver_joints::Desc> {
+    fn studio_desc_kept(
+        &mut self,
+        doc: &Document,
+        ws: Ref,
+        r: Ref,
+        kept: &mut Option<Kept>,
+    ) -> Option<solver_joints::Desc> {
         let class = doc.class_of(r)?;
         if !doc.is_ancestor(ws, r) || class == "NoCollisionConstraint" {
             return None;
@@ -1087,7 +1328,9 @@ impl Physics {
                 a1,
                 // One-attachment classes / modes: B = the world (I.10, I.11, I.12, I.14)
                 one: match class.as_str() {
-                    "AlignPosition" | "AlignOrientation" => enum_u32(doc.prop(r, "Mode")).unwrap_or(1) == 0,
+                    "AlignPosition" | "AlignOrientation" => {
+                        enum_u32(doc.prop(r, "Mode")).unwrap_or(1) == 0
+                    }
                     "VectorForce" | "Torque" | "LinearVelocity" => true,
                     "AngularVelocity" => a1.is_none(),
                     _ => false,
@@ -1101,7 +1344,12 @@ impl Physics {
         // equality check below. Keep their dependencies and collision masks,
         // but skip reconstructing two world frames on every replay step.
         // Recheck membership even if neither attachment itself was edited.
-        if self.is_prediction() && matches!(class.as_str(), "AnimationConstraint" | "BallSocketConstraint") {
+        if self.is_prediction()
+            && matches!(
+                class.as_str(),
+                "AnimationConstraint" | "BallSocketConstraint"
+            )
+        {
             let rig_body = |att| {
                 let part = attachment_part(doc, att)?;
                 if self.parts.contains_key(&part) || self.hums.desc_remap.contains_key(&part) {
@@ -1115,29 +1363,31 @@ impl Physics {
                 }
             }
         }
-        let end = |me: &Self, a: Option<Ref>| a.and_then(|a| me.joint_end(doc, a)).map(|x| {
-            let mut s = studio_end(&x);
-            s.mass = a.map_or(0.0, |a| me.studio_mass(doc, a));
-            // [J3] the attachment writers copy the Attachment's own f32 CFrame:
-            // when the attachment sits directly in a part that is its body's frame, take
-            // that matrix as is rather than through the quaternion of `joint_end`
-            if let Some(a) = a {
-                if let Some(f) = me.attachment_frame_f32(doc, a) {
-                    if s.body.is_some() {
-                        s.rot = f.0;
-                        s.pos = f.1;
-                    } else if let Some((pr, pp)) = me.part_frame_f32(doc, a) {
-                        // An anchored part's end is in world space: its f32 CFrame times the
-                        // attachment's (lane STACK: through the quaternion, a −90° attachment's
-                        // cos(π/2) = 6.1e-17 became −1.19e-7 and hinge_limits' Align2Axes row
-                        // got a 2⁻²³ position target at rest; Studio's stays at 1e-17).
-                        s.rot = pr * f.0;
-                        s.pos = pr * f.1 + pp;
+        let end = |me: &Self, a: Option<Ref>| {
+            a.and_then(|a| me.joint_end(doc, a)).map(|x| {
+                let mut s = studio_end(&x);
+                s.mass = a.map_or(0.0, |a| me.studio_mass(doc, a));
+                // [J3] the attachment writers copy the Attachment's own f32 CFrame:
+                // when the attachment sits directly in a part that is its body's frame, take
+                // that matrix as is rather than through the quaternion of `joint_end`
+                if let Some(a) = a {
+                    if let Some(f) = me.attachment_frame_f32(doc, a) {
+                        if s.body.is_some() {
+                            s.rot = f.0;
+                            s.pos = f.1;
+                        } else if let Some((pr, pp)) = me.part_frame_f32(doc, a) {
+                            // An anchored part's end is in world space: its f32 CFrame times the
+                            // attachment's (lane STACK: through the quaternion, a −90° attachment's
+                            // cos(π/2) = 6.1e-17 became −1.19e-7 and hinge_limits' Align2Axes row
+                            // got a 2⁻²³ position target at rest; Studio's stays at 1e-17).
+                            s.rot = pr * f.0;
+                            s.pos = pr * f.1 + pp;
+                        }
                     }
                 }
-            }
-            s
-        });
+                s
+            })
+        };
         // A legacy mover acts on its parent part's body (I.15: Inst = the part)
         let mover_end = || -> Option<solver_joints::End> {
             let part = doc.dom.get_by_ref(r)?.parent();
@@ -1148,18 +1398,29 @@ impl Physics {
                 Some(pb) => {
                     let t = pb.local.translation;
                     let q = pb.local.rotation;
-                    (Vec3::new(t.x, t.y, t.z), Mat3::from_quat(Quat::from_xyzw(q.x, q.y, q.z, q.w)))
+                    (
+                        Vec3::new(t.x, t.y, t.z),
+                        Mat3::from_quat(Quat::from_xyzw(q.x, q.y, q.z, q.w)),
+                    )
                 }
                 None => (Vec3::ZERO, Mat3::IDENTITY),
             };
-            Some(solver_joints::End { body: Some(body), pos, rot, mass: 0.0 })
+            Some(solver_joints::End {
+                body: Some(body),
+                pos,
+                rot,
+                mass: 0.0,
+            })
         };
         let (ea, eb) = if legacy_joint {
             let p0 = ref_prop(doc, r, "Part0");
             let p1 = ref_prop(doc, r, "Part1");
             let cf_or_id = |name: &str| match doc.prop(r, name) {
                 Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
-                _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+                _ => Xform {
+                    pos: Vec3::ZERO,
+                    rot: Mat3::IDENTITY,
+                },
             };
             (
                 p0.and_then(|p| self.part_frame_end(doc, p, cf_or_id("C0"))),
@@ -1168,21 +1429,44 @@ impl Physics {
         } else if legacy {
             let b_end = if class == "RocketPropulsion" {
                 ref_prop(doc, r, "Target")
-                    .and_then(|t| self.part_frame_end(doc, t, Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }))
+                    .and_then(|t| {
+                        self.part_frame_end(
+                            doc,
+                            t,
+                            Xform {
+                                pos: Vec3::ZERO,
+                                rot: Mat3::IDENTITY,
+                            },
+                        )
+                    })
                     .unwrap_or(solver_joints::End::WORLD)
             } else {
                 solver_joints::End::WORLD
             };
-            (Some(mover_end().unwrap_or(solver_joints::End::WORLD)), Some(b_end))
+            (
+                Some(mover_end().unwrap_or(solver_joints::End::WORLD)),
+                Some(b_end),
+            )
         } else {
-            (end(self, a0), if one { Some(solver_joints::End::WORLD) } else { end(self, a1) })
+            (
+                end(self, a0),
+                if one {
+                    Some(solver_joints::End::WORLD)
+                } else {
+                    end(self, a1)
+                },
+            )
         };
         if ea.is_none() || eb.is_none() {
             enabled = false;
         }
-        let (a, b) = (ea.unwrap_or(solver_joints::End::WORLD), eb.unwrap_or(solver_joints::End::WORLD));
+        let (a, b) = (
+            ea.unwrap_or(solver_joints::End::WORLD),
+            eb.unwrap_or(solver_joints::End::WORLD),
+        );
         // both fixed, or one assembly: not in the world (I.16)
-        if !legacy && (a.body.is_none() && b.body.is_none() || a.body.is_some() && a.body == b.body) {
+        if !legacy && (a.body.is_none() && b.body.is_none() || a.body.is_some() && a.body == b.body)
+        {
             enabled = false;
         }
         // The constraint's own properties: kept while it has no mark (`Kept`), except
@@ -1191,7 +1475,12 @@ impl Physics {
             Some(c) => c,
             None => {
                 let c = self.studio_class(doc, r, class, one)?;
-                if let Some(k) = kept.as_mut().filter(|_| !matches!(class.as_str(), "Rotate" | "RotateV" | "RotateP" | "RocketPropulsion")) {
+                if let Some(k) = kept.as_mut().filter(|_| {
+                    !matches!(
+                        class.as_str(),
+                        "Rotate" | "RotateV" | "RotateP" | "RocketPropulsion"
+                    )
+                }) {
                     k.class = Some(c.clone());
                 }
                 c
@@ -1202,21 +1491,38 @@ impl Physics {
         }
         // VectorForce / Torque with RelativeTo Attachment1 read B's frame
         let b = match &class {
-            SClass::VectorForce { relative_to: 1, .. } | SClass::Torque { relative_to: 1, .. } => end(self, a1).unwrap_or(b),
+            SClass::VectorForce { relative_to: 1, .. } | SClass::Torque { relative_to: 1, .. } => {
+                end(self, a1).unwrap_or(b)
+            }
             SClass::LineForce { .. } => end(self, a1).unwrap_or(b),
             SClass::LinearVelocity { relative_to: 1, .. } => end(self, a1).unwrap_or(b),
             _ => b,
         };
-        Some(solver_joints::Desc { class, a, b, in_world: enabled })
+        Some(solver_joints::Desc {
+            class,
+            a,
+            b,
+            in_world: enabled,
+        })
     }
 
     /// A constraint's class and its properties for `studio_desc`, and whether they
     /// leave it out of the world (a kinematic AnimationConstraint).
-    fn studio_class(&self, doc: &Document, r: Ref, class: rbx_dom_weak::Ustr, one: bool) -> Option<(SClass, bool)> {
+    fn studio_class(
+        &self,
+        doc: &Document,
+        r: Ref,
+        class: rbx_dom_weak::Ustr,
+        one: bool,
+    ) -> Option<(SClass, bool)> {
         let n = |name: &str, d: f32| num(doc, r, name, d);
         let on = |name: &str| bool_prop(doc, r, name, false);
         let e = |name: &str, d: u32| enum_u32(doc.prop(r, name)).unwrap_or(d);
-        let v = |name: &str| vec3_of(doc.prop(r, name)).filter(|v| !v.is_nan()).unwrap_or(Vec3::ZERO);
+        let v = |name: &str| {
+            vec3_of(doc.prop(r, name))
+                .filter(|v| !v.is_nan())
+                .unwrap_or(Vec3::ZERO)
+        };
         let inf = f32::INFINITY;
         let mut off = false;
         let class = match class.as_str() {
@@ -1243,43 +1549,56 @@ impl Physics {
                 limits: on("LimitsEnabled"),
                 twist_limits: on("TwistLimitsEnabled"),
             },
-            "PrismaticConstraint" | "CylindricalConstraint" | "SlidingBallConstraint" => SClass::Sliding {
-                variant: match class.as_str() {
-                    "PrismaticConstraint" => 0,
-                    "CylindricalConstraint" => 1,
-                    _ => 2,
-                },
-                actuator: e("ActuatorType", 0),
-                lin_resp: n("LinearResponsiveness", 45.0),
-                lower: n("LowerLimit", 0.0),
-                upper: n("UpperLimit", 5.0),
-                motor_max_acc: n("MotorMaxAcceleration", inf),
-                motor_max_force: n("MotorMaxForce", 0.0),
+            "PrismaticConstraint" | "CylindricalConstraint" | "SlidingBallConstraint" => {
+                SClass::Sliding {
+                    variant: match class.as_str() {
+                        "PrismaticConstraint" => 0,
+                        "CylindricalConstraint" => 1,
+                        _ => 2,
+                    },
+                    actuator: e("ActuatorType", 0),
+                    lin_resp: n("LinearResponsiveness", 45.0),
+                    lower: n("LowerLimit", 0.0),
+                    upper: n("UpperLimit", 5.0),
+                    motor_max_acc: n("MotorMaxAcceleration", inf),
+                    motor_max_force: n("MotorMaxForce", 0.0),
+                    restitution: n("Restitution", 0.0),
+                    servo_max_force: n("ServoMaxForce", 0.0),
+                    speed: n("Speed", 0.0),
+                    target: n("TargetPosition", 0.0),
+                    velocity: n("Velocity", 0.0),
+                    limits: on("LimitsEnabled"),
+                    ang: (class == "CylindricalConstraint").then(|| {
+                        solver_joints::instance::CylAngular {
+                            actuator: e("AngularActuatorType", 0),
+                            resp: n("AngularResponsiveness", 45.0),
+                            restitution: n("AngularRestitution", 0.0),
+                            speed: n("AngularSpeed", 0.0),
+                            velocity: n("AngularVelocity", 0.0),
+                            lower: n("LowerAngle", -45.0),
+                            upper: n("UpperAngle", 45.0),
+                            motor_max_acc: n("MotorMaxAngularAcceleration", inf),
+                            motor_max_torque: n("MotorMaxTorque", 0.0),
+                            servo_max_torque: n("ServoMaxTorque", 0.0),
+                            target: n("TargetAngle", 0.0),
+                            inclination: n("InclinationAngle", 0.0),
+                            limits: on("AngularLimitsEnabled"),
+                        }
+                    }),
+                }
+            }
+            "UniversalConstraint" => SClass::Universal {
+                max_angle: n("MaxAngle", 45.0),
                 restitution: n("Restitution", 0.0),
-                servo_max_force: n("ServoMaxForce", 0.0),
-                speed: n("Speed", 0.0),
-                target: n("TargetPosition", 0.0),
-                velocity: n("Velocity", 0.0),
                 limits: on("LimitsEnabled"),
-                ang: (class == "CylindricalConstraint").then(|| solver_joints::instance::CylAngular {
-                    actuator: e("AngularActuatorType", 0),
-                    resp: n("AngularResponsiveness", 45.0),
-                    restitution: n("AngularRestitution", 0.0),
-                    speed: n("AngularSpeed", 0.0),
-                    velocity: n("AngularVelocity", 0.0),
-                    lower: n("LowerAngle", -45.0),
-                    upper: n("UpperAngle", 45.0),
-                    motor_max_acc: n("MotorMaxAngularAcceleration", inf),
-                    motor_max_torque: n("MotorMaxTorque", 0.0),
-                    servo_max_torque: n("ServoMaxTorque", 0.0),
-                    target: n("TargetAngle", 0.0),
-                    inclination: n("InclinationAngle", 0.0),
-                    limits: on("AngularLimitsEnabled"),
-                }),
             },
-            "UniversalConstraint" => SClass::Universal { max_angle: n("MaxAngle", 45.0), restitution: n("Restitution", 0.0), limits: on("LimitsEnabled") },
             "PlaneConstraint" | "Plane" => SClass::Plane,
-            "RodConstraint" => SClass::Rod { length: n("Length", 5.0), limit0: n("LimitAngle0", 90.0), limit1: n("LimitAngle1", 90.0), limits: on("LimitsEnabled") },
+            "RodConstraint" => SClass::Rod {
+                length: n("Length", 5.0),
+                limit0: n("LimitAngle0", 90.0),
+                limit1: n("LimitAngle1", 90.0),
+                limits: on("LimitsEnabled"),
+            },
             "RopeConstraint" => SClass::Rope {
                 length: n("Length", 5.0),
                 restitution: n("Restitution", 0.0),
@@ -1321,7 +1640,10 @@ impl Physics {
             },
             "AlignOrientation" => {
                 // OneAttachment's goal frame: PrimaryAxis / SecondaryAxis when set, else CFrame
-                let target = match (vec3_of(doc.prop(r, "PrimaryAxis")), vec3_of(doc.prop(r, "SecondaryAxis"))) {
+                let target = match (
+                    vec3_of(doc.prop(r, "PrimaryAxis")),
+                    vec3_of(doc.prop(r, "SecondaryAxis")),
+                ) {
                     (Some(x), Some(y)) if x.length_squared() > 0.0 && y.length_squared() > 0.0 => {
                         let x = x.normalize();
                         let z = x.cross(y).normalize_or_zero();
@@ -1332,7 +1654,9 @@ impl Physics {
                 let look_at = vec3_of(doc.prop(r, "LookAtPosition"))
                     .filter(|v| !v.is_nan())
                     .or_else(|| match doc.prop(r, "CFrame") {
-                        Some(Variant::CFrame(cf)) => Some(Xform::from_cframe(&cf).pos).filter(|v| !v.is_nan()),
+                        Some(Variant::CFrame(cf)) => {
+                            Some(Xform::from_cframe(&cf).pos).filter(|v| !v.is_nan())
+                        }
                         _ => None,
                     })
                     .unwrap_or(Vec3::ZERO);
@@ -1349,7 +1673,12 @@ impl Physics {
                     rigid: on("RigidityEnabled"),
                 }
             }
-            "AngularVelocity" => SClass::AngularVelocity { ang_vel: v("AngularVelocity"), max_torque: n("MaxTorque", 0.0), relative_to: e("RelativeTo", 2) as u8, reaction: on("ReactionTorqueEnabled") },
+            "AngularVelocity" => SClass::AngularVelocity {
+                ang_vel: v("AngularVelocity"),
+                max_torque: n("MaxTorque", 0.0),
+                relative_to: e("RelativeTo", 2) as u8,
+                reaction: on("ReactionTorqueEnabled"),
+            },
             "LinearVelocity" => SClass::LinearVelocity {
                 mode: e("VelocityConstraintMode", 2),
                 relative_to: e("RelativeTo", 2),
@@ -1364,12 +1693,20 @@ impl Physics {
                 // [J3] Plane mode (wrapper): PlaneVelocity, MaxPlanarAxesForce (Vector2),
                 // Primary / SecondaryTangentAxis
                 plane_velocity: vec2_prop(doc, r, "PlaneVelocity").unwrap_or([0.0, 0.0]),
-                max_planar_axes_force: vec2_prop(doc, r, "MaxPlanarAxesForce").unwrap_or([1000.0, 1000.0]),
+                max_planar_axes_force: vec2_prop(doc, r, "MaxPlanarAxesForce")
+                    .unwrap_or([1000.0, 1000.0]),
                 primary_tangent: vec3_of(doc.prop(r, "PrimaryTangentAxis")).unwrap_or(Vec3::X),
                 secondary_tangent: vec3_of(doc.prop(r, "SecondaryTangentAxis")).unwrap_or(Vec3::Y),
             },
-            "VectorForce" => SClass::VectorForce { force: v("Force"), relative_to: e("RelativeTo", 0) as u8, at_com: on("ApplyAtCenterOfMass") },
-            "Torque" => SClass::Torque { torque: v("Torque"), relative_to: e("RelativeTo", 0) as u8 },
+            "VectorForce" => SClass::VectorForce {
+                force: v("Force"),
+                relative_to: e("RelativeTo", 0) as u8,
+                at_com: on("ApplyAtCenterOfMass"),
+            },
+            "Torque" => SClass::Torque {
+                torque: v("Torque"),
+                relative_to: e("RelativeTo", 0) as u8,
+            },
             "LineForce" => SClass::LineForce {
                 magnitude: n("Magnitude", 0.0),
                 max_force: n("MaxForce", 0.0),
@@ -1380,32 +1717,51 @@ impl Physics {
             // I.15 [J2]: the per-step update (vt slot 78) — BodyVelocity Studio (connector =
             // Velocity, = clampF(MaxForce)), BodyForce Studio (F = Force, world)
             "BodyVelocity" => SClass::BodyVelocity {
-                velocity: vec3_of(doc.prop(r, "Velocity").or_else(|| doc.prop(r, "velocity"))).unwrap_or(Vec3::ZERO),
-                max_force: vec3_of(doc.prop(r, "MaxForce").or_else(|| doc.prop(r, "maxForce"))).unwrap_or(Vec3::splat(4000.0)),
+                velocity: vec3_of(doc.prop(r, "Velocity").or_else(|| doc.prop(r, "velocity")))
+                    .unwrap_or(Vec3::ZERO),
+                max_force: vec3_of(doc.prop(r, "MaxForce").or_else(|| doc.prop(r, "maxForce")))
+                    .unwrap_or(Vec3::splat(4000.0)),
                 p: n("P", 1250.0),
             },
             "BodyForce" => SClass::BodyForce {
-                force: vec3_of(doc.prop(r, "Force").or_else(|| doc.prop(r, "force"))).unwrap_or(Vec3::ZERO),
+                force: vec3_of(doc.prop(r, "Force").or_else(|| doc.prop(r, "force")))
+                    .unwrap_or(Vec3::ZERO),
             },
             // [J3] slot 78: BodyThrust Studio, BodyAngularVelocity Studio, BodyPosition Studio
             "BodyGyro" => SClass::BodyGyro {
                 cframe: Mat3::from_quat(rot_prop_alias(doc, r, "CFrame", "cframe")),
-                max_torque: vec3_of(doc.prop(r, "MaxTorque").or_else(|| doc.prop(r, "maxTorque"))).unwrap_or(Vec3::new(400000.0, 400000.0, 400000.0)),
+                max_torque: vec3_of(
+                    doc.prop(r, "MaxTorque")
+                        .or_else(|| doc.prop(r, "maxTorque")),
+                )
+                .unwrap_or(Vec3::new(400000.0, 400000.0, 400000.0)),
                 p: n("P", 3000.0),
                 d: n("D", 500.0),
             },
             "BodyThrust" => SClass::BodyThrust {
-                force: vec3_of(doc.prop(r, "Force").or_else(|| doc.prop(r, "force"))).unwrap_or(Vec3::ZERO),
-                location: vec3_of(doc.prop(r, "Location").or_else(|| doc.prop(r, "location"))).unwrap_or(Vec3::ZERO),
+                force: vec3_of(doc.prop(r, "Force").or_else(|| doc.prop(r, "force")))
+                    .unwrap_or(Vec3::ZERO),
+                location: vec3_of(doc.prop(r, "Location").or_else(|| doc.prop(r, "location")))
+                    .unwrap_or(Vec3::ZERO),
             },
             "BodyAngularVelocity" => SClass::BodyAngularVelocity {
-                ang_vel: vec3_of(doc.prop(r, "AngularVelocity").or_else(|| doc.prop(r, "angularvelocity"))).unwrap_or(Vec3::new(0.0, 2.0, 0.0)),
-                max_torque: vec3_of(doc.prop(r, "MaxTorque").or_else(|| doc.prop(r, "maxTorque"))).unwrap_or(Vec3::new(4000.0, 4000.0, 4000.0)),
+                ang_vel: vec3_of(
+                    doc.prop(r, "AngularVelocity")
+                        .or_else(|| doc.prop(r, "angularvelocity")),
+                )
+                .unwrap_or(Vec3::new(0.0, 2.0, 0.0)),
+                max_torque: vec3_of(
+                    doc.prop(r, "MaxTorque")
+                        .or_else(|| doc.prop(r, "maxTorque")),
+                )
+                .unwrap_or(Vec3::new(4000.0, 4000.0, 4000.0)),
                 p: n("P", 1250.0),
             },
             "BodyPosition" => SClass::BodyPosition {
-                position: vec3_of(doc.prop(r, "Position").or_else(|| doc.prop(r, "position"))).unwrap_or(Vec3::new(0.0, 50.0, 0.0)),
-                max_force: vec3_of(doc.prop(r, "MaxForce").or_else(|| doc.prop(r, "maxForce"))).unwrap_or(Vec3::new(4000.0, 4000.0, 4000.0)),
+                position: vec3_of(doc.prop(r, "Position").or_else(|| doc.prop(r, "position")))
+                    .unwrap_or(Vec3::new(0.0, 50.0, 0.0)),
+                max_force: vec3_of(doc.prop(r, "MaxForce").or_else(|| doc.prop(r, "maxForce")))
+                    .unwrap_or(Vec3::new(4000.0, 4000.0, 4000.0)),
                 p: n("P", 10000.0),
                 d: n("D", 1250.0),
             },
@@ -1429,7 +1785,10 @@ impl Physics {
                 }
                 let tf = match doc.prop(r, "Transform") {
                     Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
-                    _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+                    _ => Xform {
+                        pos: Vec3::ZERO,
+                        rot: Mat3::IDENTITY,
+                    },
                 };
                 SClass::AnimationConstraint {
                     transform_pos: tf.pos,
@@ -1443,8 +1802,16 @@ impl Physics {
                 }
             }
             "Rotate" => match self.vehicle_drives.get(&r).copied() {
-                Some((target_ang_vel, max_torque)) => SClass::Rotate { driven: true, target_ang_vel, max_torque },
-                None => SClass::Rotate { driven: false, target_ang_vel: 0.0, max_torque: 0.0 },
+                Some((target_ang_vel, max_torque)) => SClass::Rotate {
+                    driven: true,
+                    target_ang_vel,
+                    max_torque,
+                },
+                None => SClass::Rotate {
+                    driven: false,
+                    target_ang_vel: 0.0,
+                    max_torque: 0.0,
+                },
             },
             "RotateV" => {
                 let p0 = ref_prop(doc, r, "Part0");
@@ -1534,12 +1901,18 @@ impl Physics {
             if bool_prop(doc, seat, "Disabled", false) {
                 continue;
             }
-            let Some(seat_body) = self.body_of(seat) else { continue };
-            let Some(rb) = self.world.bodies.get(seat_body) else { continue };
+            let Some(seat_body) = self.body_of(seat) else {
+                continue;
+            };
+            let Some(rb) = self.world.bodies.get(seat_body) else {
+                continue;
+            };
             if !rb.is_dynamic() {
                 continue;
             }
-            let Some(seat_xf) = self.part_xform(doc, seat) else { continue };
+            let Some(seat_xf) = self.part_xform(doc, seat) else {
+                continue;
+            };
             let f_or_i = |f_name: &str, i_name: &str| -> f32 {
                 let fv = num(doc, seat, f_name, f32::NAN);
                 if fv.is_finite() {
@@ -1571,12 +1944,14 @@ impl Physics {
         if seats_by_body.is_empty() {
             return;
         }
-        let mut driven_chassis: HashMap<rp::RigidBodyHandle, Vec<rp::RigidBodyHandle>> = HashMap::default();
+        let mut driven_chassis: HashMap<rp::RigidBodyHandle, Vec<rp::RigidBodyHandle>> =
+            HashMap::default();
         for &r in refs {
             if doc.class_of(r).as_deref() != Some("Rotate") {
                 continue;
             }
-            let (Some(p0), Some(p1)) = (ref_prop(doc, r, "Part0"), ref_prop(doc, r, "Part1")) else {
+            let (Some(p0), Some(p1)) = (ref_prop(doc, r, "Part0"), ref_prop(doc, r, "Part1"))
+            else {
                 continue;
             };
             let c0_rot = match doc.prop(r, "C0") {
@@ -1587,24 +1962,33 @@ impl Physics {
             let p0 = self.hums.desc_remap.get(&p0).copied().unwrap_or(p0);
             let p1 = self.hums.desc_remap.get(&p1).copied().unwrap_or(p1);
             let (b0, b1) = (self.body_of(p0), self.body_of(p1));
-            let (Some(b0), Some(b1)) = (b0, b1) else { continue };
+            let (Some(b0), Some(b1)) = (b0, b1) else {
+                continue;
+            };
             if b0 == b1 {
                 continue;
             }
             // Identify which side is the VehicleSeat chassis and which side is the wheel.
-            let (seat_body, seat_drive, wheel_part, wheel_body, chassis_is_a) = if let Some(sd) = seats_by_body.get(&b0) {
-                (b0, sd, p1, b1, true)
-            } else if let Some(sd) = seats_by_body.get(&b1) {
-                (b1, sd, p0, b0, false)
-            } else {
+            let (seat_body, seat_drive, wheel_part, wheel_body, chassis_is_a) =
+                if let Some(sd) = seats_by_body.get(&b0) {
+                    (b0, sd, p1, b1, true)
+                } else if let Some(sd) = seats_by_body.get(&b1) {
+                    (b1, sd, p0, b0, false)
+                } else {
+                    continue;
+                };
+            let Some(wheel_rb) = self.world.bodies.get(wheel_body) else {
                 continue;
             };
-            let Some(wheel_rb) = self.world.bodies.get(wheel_body) else { continue };
             if !wheel_rb.is_dynamic() {
                 continue;
             }
-            let Some(p0_xf) = self.part_xform(doc, p0) else { continue };
-            let Some(wheel_xf) = self.part_xform(doc, wheel_part) else { continue };
+            let Some(p0_xf) = self.part_xform(doc, p0) else {
+                continue;
+            };
+            let Some(wheel_xf) = self.part_xform(doc, wheel_part) else {
+                continue;
+            };
             let axis_w = (p0_xf.rot * axis_local_on_p0).normalize_or_zero();
             if axis_w == Vec3::ZERO {
                 continue;
@@ -1614,9 +1998,13 @@ impl Physics {
             if lat_align.abs() < 0.35 {
                 continue;
             }
-            driven_chassis.entry(seat_body).or_default().push(wheel_body);
+            driven_chassis
+                .entry(seat_body)
+                .or_default()
+                .push(wheel_body);
             let wheel_axis_local = wheel_xf.rot.transpose() * axis_w;
-            let wheel_radius = (face_perp_radius(doc, wheel_part, wheel_axis_local) * 0.5).max(0.25);
+            let wheel_radius =
+                (face_perp_radius(doc, wheel_part, wheel_axis_local) * 0.5).max(0.25);
             let lateral = (wheel_xf.pos - seat_drive.pos).dot(seat_drive.right);
             let side_sign = if lateral >= 0.0 { 1.0 } else { -1.0 };
             let turn_lin = seat_drive.steer
@@ -1644,20 +2032,28 @@ impl Physics {
                 base_torque * 0.2
             };
             self.vehicle_drives.insert(r, (target_ang_vel, max_torque));
-            let changed = prev
-                .get(&r)
-                .is_none_or(|&(pt, pq)| (pt - target_ang_vel).abs() > 1e-3 || (pq - max_torque).abs() > 1e-2);
+            let changed = prev.get(&r).is_none_or(|&(pt, pq)| {
+                (pt - target_ang_vel).abs() > 1e-3 || (pq - max_torque).abs() > 1e-2
+            });
             if active_input || changed {
                 wake_joints.insert(r);
             }
         }
         for (seat_body, wheels) in driven_chassis {
-            let Some(sd) = seats_by_body.get(&seat_body) else { continue };
+            let Some(sd) = seats_by_body.get(&seat_body) else {
+                continue;
+            };
             if sd.steer.abs() > 1e-3 && sd.turn_speed > 1e-3 && sd.torque > 1e-3 {
                 // Roblox VehicleSeat Steer: A = -1 (turn left = +up), D = +1 (turn right = -up).
                 let target_yaw = -sd.steer * sd.turn_speed * 1.4;
                 let max_accel = (sd.torque * 1.5).clamp(8.0, 30.0);
-                self.vehicle_yaw.push((seat_body, sd.up.normalize_or(Vec3::Y), target_yaw, max_accel, wheels));
+                self.vehicle_yaw.push((
+                    seat_body,
+                    sd.up.normalize_or(Vec3::Y),
+                    target_yaw,
+                    max_accel,
+                    wheels,
+                ));
             }
         }
     }
@@ -1675,7 +2071,9 @@ impl Physics {
                 (e.0, e.1, e.2, e.3)
             };
             let (chassis_pos, step) = {
-                let Some(rb) = self.world.bodies.get_mut(handle) else { continue };
+                let Some(rb) = self.world.bodies.get_mut(handle) else {
+                    continue;
+                };
                 if !rb.is_dynamic() {
                     continue;
                 }
@@ -1694,7 +2092,9 @@ impl Physics {
             let wheels_len = self.vehicle_yaw[i].4.len();
             for j in 0..wheels_len {
                 let wh = self.vehicle_yaw[i].4[j];
-                let Some(wrb) = self.world.bodies.get_mut(wh) else { continue };
+                let Some(wrb) = self.world.bodies.get_mut(wh) else {
+                    continue;
+                };
                 if !wrb.is_dynamic() {
                     continue;
                 }
@@ -1704,13 +2104,21 @@ impl Physics {
                 let lv = wrb.linvel();
                 wrb.set_linvel(rp::Vec3::new(lv.x + dv.x, lv.y + dv.y, lv.z + dv.z), true);
                 let av = wrb.angvel();
-                wrb.set_angvel(rp::Vec3::new(av.x + d_omega.x, av.y + d_omega.y, av.z + d_omega.z), true);
+                wrb.set_angvel(
+                    rp::Vec3::new(av.x + d_omega.x, av.y + d_omega.y, av.z + d_omega.z),
+                    true,
+                );
             }
         }
     }
 
     /// A part + local CFrame end (for Part0/Part1 legacy joints and RocketPropulsion Target).
-    fn part_frame_end(&self, doc: &Document, part_d: Ref, local_cf: Xform) -> Option<solver_joints::End> {
+    fn part_frame_end(
+        &self,
+        doc: &Document,
+        part_d: Ref,
+        local_cf: Xform,
+    ) -> Option<solver_joints::End> {
         let part_doc = xform_of(doc, part_d)?;
         let part = self.hums.desc_remap.get(&part_d).copied().unwrap_or(part_d);
         let local = pose(&local_cf);
@@ -1724,9 +2132,17 @@ impl Physics {
             _ if self.studio.is_some() && self.humanoid_body_of(part).is_some() => {
                 let hb = self.humanoid_body_of(part)?;
                 let bp = *self.world.bodies.get(hb)?.position();
-                End { body: Some(hb), frame: bp.inverse() * world, world }
+                End {
+                    body: Some(hb),
+                    frame: bp.inverse() * world,
+                    world,
+                }
             }
-            _ => End { body: None, frame: world, world },
+            _ => End {
+                body: None,
+                frame: world,
+                world,
+            },
         };
         let mut s = studio_end(&e);
         s.mass = self
@@ -1791,9 +2207,15 @@ impl Physics {
     /// The f32 CFrame of an attachment's part, from the document (row-major orientation).
     fn part_frame_f32(&self, doc: &Document, att: Ref) -> Option<(Mat3, Vec3)> {
         let part = doc.dom.get_by_ref(att)?.parent();
-        let Variant::CFrame(cf) = doc.prop(part, "CFrame")? else { return None };
+        let Variant::CFrame(cf) = doc.prop(part, "CFrame")? else {
+            return None;
+        };
         let m = cf.orientation;
-        let rot = Mat3::from_cols(Vec3::new(m.x.x, m.y.x, m.z.x), Vec3::new(m.x.y, m.y.y, m.z.y), Vec3::new(m.x.z, m.y.z, m.z.z));
+        let rot = Mat3::from_cols(
+            Vec3::new(m.x.x, m.y.x, m.z.x),
+            Vec3::new(m.x.y, m.y.y, m.z.y),
+            Vec3::new(m.x.z, m.y.z, m.z.z),
+        );
         Some((rot, Vec3::new(cf.position.x, cf.position.y, cf.position.z)))
     }
 
@@ -1803,12 +2225,20 @@ impl Physics {
             return None;
         }
         let pb = self.parts.get(&part)?;
-        if pb.local.translation != rp::Pose::IDENTITY.translation || pb.local.rotation != rp::Pose::IDENTITY.rotation {
+        if pb.local.translation != rp::Pose::IDENTITY.translation
+            || pb.local.rotation != rp::Pose::IDENTITY.rotation
+        {
             return None;
         }
-        let Variant::CFrame(cf) = doc.prop(att, "CFrame")? else { return None };
+        let Variant::CFrame(cf) = doc.prop(att, "CFrame")? else {
+            return None;
+        };
         let m = cf.orientation;
-        let rot = Mat3::from_cols(Vec3::new(m.x.x, m.y.x, m.z.x), Vec3::new(m.x.y, m.y.y, m.z.y), Vec3::new(m.x.z, m.y.z, m.z.z));
+        let rot = Mat3::from_cols(
+            Vec3::new(m.x.x, m.y.x, m.z.x),
+            Vec3::new(m.x.y, m.y.y, m.z.y),
+            Vec3::new(m.x.z, m.y.z, m.z.z),
+        );
         Some((rot, Vec3::new(cf.position.x, cf.position.y, cf.position.z)))
     }
 }
@@ -1831,7 +2261,13 @@ mod tests {
             .with_name(name)
             .with_property("Anchored", anchored)
             .with_property("Size", Vector3::new(1.0, 1.0, 1.0))
-            .with_property("CFrame", CFrame::new(Vector3::new(pos.x, pos.y, pos.z), CFrame::identity().orientation))
+            .with_property(
+                "CFrame",
+                CFrame::new(
+                    Vector3::new(pos.x, pos.y, pos.z),
+                    CFrame::identity().orientation,
+                ),
+            )
     }
 
     /// The pendulum fixture: an anchored pivot at (0,300,0), a
@@ -1839,13 +2275,20 @@ mod tests {
     fn pendulum(class: &str, props: &[(&str, Variant)]) -> (Document, Ref) {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let top = doc.dom.insert(ws, part("Top", Vec3::new(0.0, 300.0, 0.0), true));
-        let bob = doc.dom.insert(ws, part("Bob", Vec3::new(0.0, 300.0, 5.0), false));
+        let top = doc
+            .dom
+            .insert(ws, part("Top", Vec3::new(0.0, 300.0, 0.0), true));
+        let bob = doc
+            .dom
+            .insert(ws, part("Bob", Vec3::new(0.0, 300.0, 5.0), false));
         let a0 = doc.dom.insert(top, InstanceBuilder::new("Attachment"));
-        let a1 = doc.dom.insert(bob, InstanceBuilder::new("Attachment").with_property(
-            "CFrame",
-            CFrame::new(Vector3::new(0.0, 0.0, -5.0), CFrame::identity().orientation),
-        ));
+        let a1 = doc.dom.insert(
+            bob,
+            InstanceBuilder::new("Attachment").with_property(
+                "CFrame",
+                CFrame::new(Vector3::new(0.0, 0.0, -5.0), CFrame::identity().orientation),
+            ),
+        );
         let mut b = InstanceBuilder::new(class)
             .with_property("Attachment0", a0)
             .with_property("Attachment1", a1);
@@ -1904,22 +2347,50 @@ mod tests {
     #[test]
     fn prismatic_slides_only_along_its_axis_within_limits() {
         // Axis X along world Y (attachments turned): the bob drops to the limit.
-        let rot = CFrame::new(Vector3::new(0.0, 0.0, 0.0), rbx_dom_weak::types::Matrix3::new(
-            Vector3::new(0.0, 1.0, 0.0), Vector3::new(-1.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0)));
+        let rot = CFrame::new(
+            Vector3::new(0.0, 0.0, 0.0),
+            rbx_dom_weak::types::Matrix3::new(
+                Vector3::new(0.0, 1.0, 0.0),
+                Vector3::new(-1.0, 0.0, 0.0),
+                Vector3::new(0.0, 0.0, 1.0),
+            ),
+        );
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let top = doc.dom.insert(ws, part("Top", Vec3::new(0.0, 300.0, 0.0), true));
-        let bob = doc.dom.insert(ws, part("Bob", Vec3::new(0.0, 300.0, 0.0), false).with_property("CanCollide", false));
-        let a0 = doc.dom.insert(top, InstanceBuilder::new("Attachment").with_property("CFrame", rot));
-        let a1 = doc.dom.insert(bob, InstanceBuilder::new("Attachment").with_property("CFrame", rot));
-        doc.dom.insert(top, InstanceBuilder::new("PrismaticConstraint")
-            .with_property("Attachment0", a0).with_property("Attachment1", a1)
-            .with_property("LimitsEnabled", true)
-            .with_property("LowerLimit", 0.0f32).with_property("UpperLimit", 4.0f32));
+        let top = doc
+            .dom
+            .insert(ws, part("Top", Vec3::new(0.0, 300.0, 0.0), true));
+        let bob = doc.dom.insert(
+            ws,
+            part("Bob", Vec3::new(0.0, 300.0, 0.0), false).with_property("CanCollide", false),
+        );
+        let a0 = doc.dom.insert(
+            top,
+            InstanceBuilder::new("Attachment").with_property("CFrame", rot),
+        );
+        let a1 = doc.dom.insert(
+            bob,
+            InstanceBuilder::new("Attachment").with_property("CFrame", rot),
+        );
+        doc.dom.insert(
+            top,
+            InstanceBuilder::new("PrismaticConstraint")
+                .with_property("Attachment0", a0)
+                .with_property("Attachment1", a1)
+                .with_property("LimitsEnabled", true)
+                .with_property("LowerLimit", 0.0f32)
+                .with_property("UpperLimit", 4.0f32),
+        );
         let _ = run(&mut doc, 120);
         let b = pos(&doc, bob);
-        assert!(b.x.abs() < 0.05 && b.z.abs() < 0.05, "stays on the axis: {b:?}");
-        assert!((b.y - 296.0).abs() < 0.2, "rests on the 4-stud limit: {b:?}");
+        assert!(
+            b.x.abs() < 0.05 && b.z.abs() < 0.05,
+            "stays on the axis: {b:?}"
+        );
+        assert!(
+            (b.y - 296.0).abs() < 0.2,
+            "rests on the 4-stud limit: {b:?}"
+        );
     }
 
     #[test]
@@ -1928,15 +2399,22 @@ mod tests {
         let ws = doc.workspace().unwrap();
         let model = doc.dom.insert(ws, InstanceBuilder::new("Model"));
         doc.dom.insert(model, InstanceBuilder::new("Humanoid"));
-        let root = doc.dom.insert(model, part("HumanoidRootPart", Vec3::Y * 20.0, false));
+        let root = doc
+            .dom
+            .insert(model, part("HumanoidRootPart", Vec3::Y * 20.0, false));
         let head = doc.dom.insert(model, part("Head", Vec3::Y * 22.0, false));
         let other = doc.dom.insert(ws, part("Other", Vec3::Y * 25.0, true));
         let a = doc.dom.insert(root, InstanceBuilder::new("Attachment"));
         let b = doc.dom.insert(head, InstanceBuilder::new("Attachment"));
         let ext = doc.dom.insert(other, InstanceBuilder::new("Attachment"));
         let joints = ["BallSocketConstraint", "AnimationConstraint"].map(|class| {
-            doc.dom.insert(root, InstanceBuilder::new(class).with_property("Attachment0", a)
-                .with_property("Attachment1", b).with_property("IsKinematic", false))
+            doc.dom.insert(
+                root,
+                InstanceBuilder::new(class)
+                    .with_property("Attachment0", a)
+                    .with_property("Attachment1", b)
+                    .with_property("IsKinematic", false),
+            )
         });
         let groups = rustudio_core::collision_groups::shared_from_place(&doc);
         let mut p = Physics::new_prediction(&mut doc, ws, groups, HashSet::default());
@@ -1992,14 +2470,22 @@ mod tests {
         let bob = doc.dom.insert(ws, part("Bob", Vec3::ZERO, false));
         let a = doc.dom.insert(top, InstanceBuilder::new("Attachment"));
         let b = doc.dom.insert(bob, InstanceBuilder::new("Attachment"));
-        let joint = |class| InstanceBuilder::new(class)
-            .with_property("Attachment0", a)
-            .with_property("Attachment1", b);
-        let ac = doc.dom.insert(top, joint("AnimationConstraint").with_property("IsKinematic", false));
+        let joint = |class| {
+            InstanceBuilder::new(class)
+                .with_property("Attachment0", a)
+                .with_property("Attachment1", b)
+        };
+        let ac = doc.dom.insert(
+            top,
+            joint("AnimationConstraint").with_property("IsKinematic", false),
+        );
         let ball = doc.dom.insert(top, joint("BallSocketConstraint"));
-        let filter = doc.dom.insert(top, InstanceBuilder::new("NoCollisionConstraint")
-            .with_property("Part0", top)
-            .with_property("Part1", bob));
+        let filter = doc.dom.insert(
+            top,
+            InstanceBuilder::new("NoCollisionConstraint")
+                .with_property("Part0", top)
+                .with_property("Part1", bob),
+        );
         let far = doc.dom.insert(ws, part("Far", Vec3::X * 1000.0, true));
         let mut p = Physics::new_skipping(&mut doc, [top, bob, far].into_iter().collect());
         p.fresh = Some(Vec::new()); // ClientSim's neighbourhood world.
@@ -2070,13 +2556,19 @@ mod tests {
         let ws = doc.workspace().unwrap();
         let start = Vec3::new(0.0, 300.0, 0.0);
         let top = doc.dom.insert(ws, part("Top", start, true));
-        let bob = doc.dom.insert(ws, part("Bob", start, false).with_property("CanCollide", false));
+        let bob = doc.dom.insert(
+            ws,
+            part("Bob", start, false).with_property("CanCollide", false),
+        );
         let initial = doc.dom.insert(top, InstanceBuilder::new("Attachment"));
         let replacement = doc.dom.insert(top, InstanceBuilder::new("Attachment"));
         let driven = doc.dom.insert(bob, InstanceBuilder::new("Attachment"));
-        let hinge = doc.dom.insert(top, InstanceBuilder::new("HingeConstraint")
-            .with_property("Attachment0", initial)
-            .with_property("Attachment1", driven));
+        let hinge = doc.dom.insert(
+            top,
+            InstanceBuilder::new("HingeConstraint")
+                .with_property("Attachment0", initial)
+                .with_property("Attachment1", driven),
+        );
         let mut physics = Physics::new(&mut doc);
         let mut step = |doc: &mut Document| {
             physics.sync(doc);
@@ -2095,7 +2587,10 @@ mod tests {
             step(&mut doc);
         }
         let actual = pos(&doc, bob).x;
-        assert!((actual - 2.0).abs() < 0.05, "replacement hinge endpoint moved to x=2, bob x={actual}");
+        assert!(
+            (actual - 2.0).abs() < 0.05,
+            "replacement hinge endpoint moved to x=2, bob x={actual}"
+        );
     }
 
     #[test]
@@ -2103,38 +2598,64 @@ mod tests {
         // A rod from the pivot to the bob's centre swings at its length.
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let top = doc.dom.insert(ws, part("Top", Vec3::new(0.0, 300.0, 0.0), true));
-        let bob = doc.dom.insert(ws, part("Bob", Vec3::new(0.0, 300.0, 5.0), false));
+        let top = doc
+            .dom
+            .insert(ws, part("Top", Vec3::new(0.0, 300.0, 0.0), true));
+        let bob = doc
+            .dom
+            .insert(ws, part("Bob", Vec3::new(0.0, 300.0, 5.0), false));
         let a0 = doc.dom.insert(top, InstanceBuilder::new("Attachment"));
         let a1 = doc.dom.insert(bob, InstanceBuilder::new("Attachment"));
-        doc.dom.insert(top, InstanceBuilder::new("RodConstraint")
-            .with_property("Attachment0", a0).with_property("Attachment1", a1)
-            .with_property("Length", 5.0f32));
+        doc.dom.insert(
+            top,
+            InstanceBuilder::new("RodConstraint")
+                .with_property("Attachment0", a0)
+                .with_property("Attachment1", a1)
+                .with_property("Length", 5.0f32),
+        );
         let mut p = Physics::new(&mut doc);
         for i in 0..90 {
             p.sync(&mut doc);
             p.step(&mut doc, 1.0 / 60.0);
             let b = pos(&doc, bob);
-            assert!(((b - Vec3::new(0.0, 300.0, 0.0)).length() - 5.0).abs() < 0.25, "rod at {i}: {b:?}");
+            assert!(
+                ((b - Vec3::new(0.0, 300.0, 0.0)).length() - 5.0).abs() < 0.25,
+                "rod at {i}: {b:?}"
+            );
         }
         // A spring straight down: stiffness k, free length L → rests at L + m g / k.
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let top = doc.dom.insert(ws, part("Top", Vec3::new(0.0, 300.0, 0.0), true));
-        let bob = doc.dom.insert(ws, part("Bob", Vec3::new(0.0, 296.0, 0.0), false));
+        let top = doc
+            .dom
+            .insert(ws, part("Top", Vec3::new(0.0, 300.0, 0.0), true));
+        let bob = doc
+            .dom
+            .insert(ws, part("Bob", Vec3::new(0.0, 296.0, 0.0), false));
         let a0 = doc.dom.insert(top, InstanceBuilder::new("Attachment"));
         let a1 = doc.dom.insert(bob, InstanceBuilder::new("Attachment"));
-        doc.dom.insert(top, InstanceBuilder::new("SpringConstraint")
-            .with_property("Attachment0", a0).with_property("Attachment1", a1)
-            .with_property("Stiffness", 200.0f32).with_property("Damping", 20.0f32)
-            .with_property("FreeLength", 4.0f32));
+        doc.dom.insert(
+            top,
+            InstanceBuilder::new("SpringConstraint")
+                .with_property("Attachment0", a0)
+                .with_property("Attachment1", a1)
+                .with_property("Stiffness", 200.0f32)
+                .with_property("Damping", 20.0f32)
+                .with_property("FreeLength", 4.0f32),
+        );
         let mut p = Physics::new(&mut doc);
         for _ in 0..600 {
             p.sync(&mut doc);
             p.step(&mut doc, 1.0 / 60.0);
         }
-        let mass = p.parts.get(&bob).and_then(|pb| pb.asm).and_then(|id| p.asms.get(&id))
-            .and_then(|a| p.world.bodies.get(a.body)).map(|b| b.mass()).unwrap();
+        let mass = p
+            .parts
+            .get(&bob)
+            .and_then(|pb| pb.asm)
+            .and_then(|id| p.asms.get(&id))
+            .and_then(|a| p.world.bodies.get(a.body))
+            .map(|b| b.mass())
+            .unwrap();
         let want = 300.0 - 4.0 - mass * p.gravity / 200.0;
         let b = pos(&doc, bob);
         assert!((b.y - want).abs() < 0.05, "spring rests at {want}: {b:?}");
@@ -2146,7 +2667,11 @@ mod tests {
     /// of fighting contacts. Disabling the constraint restores collisions.
     #[test]
     fn mechanical_joints_disable_self_collision_when_enabled() {
-        for class in ["BallSocketConstraint", "HingeConstraint", "UniversalConstraint"] {
+        for class in [
+            "BallSocketConstraint",
+            "HingeConstraint",
+            "UniversalConstraint",
+        ] {
             let mut doc = Document::new_place();
             let ws = doc.workspace().unwrap();
             let top = doc.dom.insert(
@@ -2155,7 +2680,9 @@ mod tests {
                     .with_property("Size", Vector3::new(2.0, 2.0, 2.0)),
             );
             // Overlaps Top by 0.5 studs along Z while pinned at (0, 300, 0.5).
-            let bob = doc.dom.insert(ws, part("Bob", Vec3::new(0.0, 300.0, 0.5), false));
+            let bob = doc
+                .dom
+                .insert(ws, part("Bob", Vec3::new(0.0, 300.0, 0.5), false));
             let a0 = doc.dom.insert(
                 top,
                 InstanceBuilder::new("Attachment").with_property(
@@ -2180,14 +2707,23 @@ mod tests {
                 (b - Vec3::new(0.0, 300.0, 0.5)).length() < 0.05,
                 "{class}: overlapping connected part should stay calm at pivot, got {b:?}"
             );
-            let vel = p.parts.get(&bob).and_then(|pb| pb.asm)
+            let vel = p
+                .parts
+                .get(&bob)
+                .and_then(|pb| pb.asm)
                 .and_then(|id| p.asms.get(&id))
                 .and_then(|a| p.world.bodies.get(a.body))
                 .map(|body| body.linvel().length())
                 .unwrap();
-            assert!(vel < 0.2, "{class}: overlapping connected part jittered: v={vel}");
+            assert!(
+                vel < 0.2,
+                "{class}: overlapping connected part jittered: v={vel}"
+            );
             if let Some(sv) = &p.studio {
-                assert!(!sv.contacts.no_collide.is_empty(), "{class}: expected no_collide pair while enabled");
+                assert!(
+                    !sv.contacts.no_collide.is_empty(),
+                    "{class}: expected no_collide pair while enabled"
+                );
             }
 
             // Disabling the constraint must remove the pair from no_collide and restore contacts.
@@ -2197,7 +2733,10 @@ mod tests {
                 p.step(&mut doc, 1.0 / 60.0);
             }
             if let Some(sv) = &p.studio {
-                assert!(sv.contacts.no_collide.is_empty(), "{class}: disabled constraint kept no_collide pair");
+                assert!(
+                    sv.contacts.no_collide.is_empty(),
+                    "{class}: disabled constraint kept no_collide pair"
+                );
             }
             let after = pos(&doc, bob);
             assert!(
@@ -2219,7 +2758,9 @@ mod tests {
                 part("Top", Vec3::new(0.0, 300.0, 0.0), true)
                     .with_property("Size", Vector3::new(2.0, 2.0, 2.0)),
             );
-            let bob = doc.dom.insert(ws, part("Bob", Vec3::new(0.5, 300.0, 0.0), false));
+            let bob = doc
+                .dom
+                .insert(ws, part("Bob", Vec3::new(0.5, 300.0, 0.0), false));
             let a0 = doc.dom.insert(
                 top,
                 InstanceBuilder::new("Attachment").with_property(
@@ -2241,7 +2782,10 @@ mod tests {
                 p.step(&mut doc, 1.0 / 60.0);
             }
             if let Some(sv) = &p.studio {
-                assert!(sv.contacts.no_collide.is_empty(), "{class} must not disable collisions");
+                assert!(
+                    sv.contacts.no_collide.is_empty(),
+                    "{class} must not disable collisions"
+                );
             }
             // Contact separation pushes Bob out along +X past the overlap.
             let after = pos(&doc, bob);
@@ -2269,7 +2813,10 @@ mod tests {
                 .with_name("VehicleSeat")
                 .with_property("Anchored", false)
                 .with_property("Size", Vector3::new(4.0, 1.0, 6.0))
-                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 2.5, 0.0), CFrame::identity().orientation))
+                .with_property(
+                    "CFrame",
+                    CFrame::new(Vector3::new(0.0, 2.5, 0.0), CFrame::identity().orientation),
+                )
                 .with_property("MaxSpeed", 25.0f32)
                 .with_property("Torque", 10.0f32)
                 .with_property("TurnSpeed", 1.0f32)
@@ -2302,8 +2849,14 @@ mod tests {
                     .with_property("Shape", rbx_dom_weak::types::Enum::from_u32(0)) // Ball
                     .with_property("Size", Vector3::new(2.4, 2.4, 2.4)),
             );
-            let c0 = Xform { pos: Vec3::new(lx, 0.0, lz), rot: rot_z_plus_x.rot };
-            let c1 = Xform { pos: Vec3::ZERO, rot: rot_z_plus_x.rot };
+            let c0 = Xform {
+                pos: Vec3::new(lx, 0.0, lz),
+                rot: rot_z_plus_x.rot,
+            };
+            let c1 = Xform {
+                pos: Vec3::ZERO,
+                rot: rot_z_plus_x.rot,
+            };
             doc.dom.insert(
                 seat,
                 InstanceBuilder::new("Rotate")
@@ -2325,10 +2878,26 @@ mod tests {
             "VehicleSeat with Rotate wheels should drive forward (-Z), start_z={start_z} end={end:?}"
         );
         // Now steer right (D -> SteerFloat = +1.0) with ThrottleFloat = 0.0 and verify the chassis yaws right (+X).
-        doc.dom.get_by_ref_mut(seat).unwrap().properties.insert(ustr("ThrottleFloat"), Variant::Float32(0.0));
-        doc.dom.get_by_ref_mut(seat).unwrap().properties.insert(ustr("Throttle"), Variant::Int32(0));
-        doc.dom.get_by_ref_mut(seat).unwrap().properties.insert(ustr("SteerFloat"), Variant::Float32(1.0));
-        doc.dom.get_by_ref_mut(seat).unwrap().properties.insert(ustr("Steer"), Variant::Int32(1));
+        doc.dom
+            .get_by_ref_mut(seat)
+            .unwrap()
+            .properties
+            .insert(ustr("ThrottleFloat"), Variant::Float32(0.0));
+        doc.dom
+            .get_by_ref_mut(seat)
+            .unwrap()
+            .properties
+            .insert(ustr("Throttle"), Variant::Int32(0));
+        doc.dom
+            .get_by_ref_mut(seat)
+            .unwrap()
+            .properties
+            .insert(ustr("SteerFloat"), Variant::Float32(1.0));
+        doc.dom
+            .get_by_ref_mut(seat)
+            .unwrap()
+            .properties
+            .insert(ustr("Steer"), Variant::Int32(1));
         doc.mark_prop(seat, ustr("SteerFloat"));
         for _ in 0..60 {
             p.sync(&mut doc);
@@ -2353,12 +2922,19 @@ mod tests {
                 .with_property("InitialSize", Vector3::new(1.0, 1.0, 1.0))
                 .with_property("UnscaledVolume", 0.5235988f32) // diameter-1 sphere
                 .with_property("UnscaledCofm", Vector3::new(0.0, 0.05, 0.0))
-                .with_property("UnscaledVolInertiaDiags", Vector3::new(0.05235988, 0.05235988, 0.05235988))
+                .with_property(
+                    "UnscaledVolInertiaDiags",
+                    Vector3::new(0.05235988, 0.05235988, 0.05235988),
+                )
                 .with_property("UnscaledVolInertiaOffDiags", Vector3::new(0.0, 0.0, 0.0)),
         );
         let pm = studio_part_mass(&doc, apple).expect("valid MeshPart mass");
         // 2x uniform scale -> 8x volume (0.5235988 * 8 * 0.7 plastic density = 2.932153)
-        assert!((pm.mass - 0.5235988 * 8.0 * 0.7).abs() < 1e-3, "scaled mass={}", pm.mass);
+        assert!(
+            (pm.mass - 0.5235988 * 8.0 * 0.7).abs() < 1e-3,
+            "scaled mass={}",
+            pm.mass
+        );
         assert!((pm.com.y - 0.1).abs() < 1e-4, "scaled com={:?}", pm.com);
 
         // Degenerate zero inertia falls back cleanly to box mass
@@ -2371,6 +2947,10 @@ mod tests {
                 .with_property("UnscaledVolInertiaDiags", Vector3::new(0.0, 0.0, 0.0)),
         );
         let fallback = studio_part_mass(&doc, bad).expect("box fallback");
-        assert!((fallback.mass - 8.0 * 0.7).abs() < 1e-3, "box fallback mass={}", fallback.mass);
+        assert!(
+            (fallback.mass - 8.0 * 0.7).abs() < 1e-3,
+            "box fallback mass={}",
+            fallback.mass
+        );
     }
 }

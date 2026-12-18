@@ -73,9 +73,17 @@ fn nested_scopes_frames_counters_and_tree() {
     let cap = snapshot();
     assert_eq!(cap.render_frames().len(), 4);
     let main = main_track(&cap).unwrap();
-    let outer = main.spans.iter().filter(|s| cap.name(s.name) == "outer").count();
+    let outer = main
+        .spans
+        .iter()
+        .filter(|s| cap.name(s.name) == "outer")
+        .count();
     assert_eq!(outer, 3);
-    let inner = main.spans.iter().find(|s| cap.name(s.name) == "inner").unwrap();
+    let inner = main
+        .spans
+        .iter()
+        .find(|s| cap.name(s.name) == "inner")
+        .unwrap();
     assert_eq!(inner.depth, 1);
     assert_eq!(inner.cat, Cat::Script);
     assert!(cap.track_by_name("worker lane").is_some());
@@ -85,16 +93,40 @@ fn nested_scopes_frames_counters_and_tree() {
 
     let (t0, t1) = cap.time_range().unwrap();
     let tree = call_tree(&cap, t0, t1, |_| true);
-    let o = tree.nodes.iter().position(|n| n.name.is_some_and(|x| cap.name(x) == "outer")).unwrap();
+    let o = tree
+        .nodes
+        .iter()
+        .position(|n| n.name.is_some_and(|x| cap.name(x) == "outer"))
+        .unwrap();
     let st = &tree.nodes[o].stats;
     assert_eq!(st.calls, 3);
     assert!(st.self_ns < st.incl_ns);
     // children: inner + the dyn script scope
-    let kids: Vec<&str> = tree.nodes[o].children.iter().map(|&c| tree.name(&cap, c)).collect();
-    assert!(kids.contains(&"inner") && kids.contains(&"Workspace.Script"), "{kids:?}");
-    let inner_node = &tree.nodes[tree.nodes[o].children.iter().copied().find(|&c| tree.name(&cap, c) == "inner").unwrap()];
+    let kids: Vec<&str> = tree.nodes[o]
+        .children
+        .iter()
+        .map(|&c| tree.name(&cap, c))
+        .collect();
+    assert!(
+        kids.contains(&"inner") && kids.contains(&"Workspace.Script"),
+        "{kids:?}"
+    );
+    let inner_node = &tree.nodes[tree.nodes[o]
+        .children
+        .iter()
+        .copied()
+        .find(|&c| tree.name(&cap, c) == "inner")
+        .unwrap()];
     assert!(inner_node.stats.incl_ns >= 3 * 500_000);
-    assert_eq!(st.self_ns + tree.nodes[o].children.iter().map(|&c| tree.nodes[c].stats.incl_ns).sum::<u64>(), st.incl_ns);
+    assert_eq!(
+        st.self_ns
+            + tree.nodes[o]
+                .children
+                .iter()
+                .map(|&c| tree.nodes[c].stats.incl_ns)
+                .sum::<u64>(),
+        st.incl_ns
+    );
 
     let hot = hot_list(&cap, t0, t1, |_| true);
     assert_eq!(cap.name(hot[0].name), "inner");
@@ -135,7 +167,12 @@ fn capture_next_freezes_and_spike_capture() {
 
     resume();
     clear();
-    set_config(Config { spike_capture: true, spike_ms: 5.0, spike_frames_after: 2, ..Config::default() });
+    set_config(Config {
+        spike_capture: true,
+        spike_ms: 5.0,
+        spike_frames_after: 2,
+        ..Config::default()
+    });
     frame(FrameKind::Render);
     frame(FrameKind::Render);
     spin(8000);
@@ -143,7 +180,11 @@ fn capture_next_freezes_and_spike_capture() {
     frame(FrameKind::Render);
     assert!(frozen().is_none());
     frame(FrameKind::Render);
-    assert!(matches!(frozen(), Some(Frozen::Spike { .. })), "{:?}", frozen());
+    assert!(
+        matches!(frozen(), Some(Frozen::Spike { .. })),
+        "{:?}",
+        frozen()
+    );
     resume();
     set_config(Config::default());
     disable();
@@ -158,11 +199,34 @@ fn sample() -> Capture {
         name: "main".into(),
         kind: TrackKind::Thread,
         spans: vec![
-            SpanRec { start: 1_000, end: 4_000, name: 1, cat: Cat::Physics, depth: 1, instr: 77, alloc: 4096, loc: 1 },
-            SpanRec { start: 0, end: 10_000, name: 0, cat: Cat::Frame, depth: 0, instr: 0, alloc: 0, loc: 0 },
+            SpanRec {
+                start: 1_000,
+                end: 4_000,
+                name: 1,
+                cat: Cat::Physics,
+                depth: 1,
+                instr: 77,
+                alloc: 4096,
+                loc: 1,
+            },
+            SpanRec {
+                start: 0,
+                end: 10_000,
+                name: 0,
+                cat: Cat::Frame,
+                depth: 0,
+                instr: 0,
+                alloc: 0,
+                loc: 0,
+            },
         ]
         .into(),
-        marks: vec![MarkRec { t: 500, name: 1, cat: Cat::Input }].into(),
+        marks: vec![MarkRec {
+            t: 500,
+            name: 1,
+            cat: Cat::Input,
+        }]
+        .into(),
         max_dur: 10_000,
         dropped: 0,
     });
@@ -170,14 +234,37 @@ fn sample() -> Capture {
         id: 1 << 30,
         name: "GPU".into(),
         kind: TrackKind::Gpu,
-        spans: vec![SpanRec { start: 2_000, end: 6_000, name: 2, cat: Cat::Gpu, depth: 0, instr: 0, alloc: 0, loc: 0 }].into(),
+        spans: vec![SpanRec {
+            start: 2_000,
+            end: 6_000,
+            name: 2,
+            cat: Cat::Gpu,
+            depth: 0,
+            instr: 0,
+            alloc: 0,
+            loc: 0,
+        }]
+        .into(),
         ..Default::default()
     });
-    c.frames.insert(FrameKindKey::Render, vec![FrameRec { start: 0, end: 10_000 }].into());
-    c.counters.push(CounterTrack { name: "memory".into(), cat: Cat::Other, unit: Unit::Bytes, samples: vec![(5_000, 1024.0)].into() });
+    c.frames.insert(
+        FrameKindKey::Render,
+        vec![FrameRec {
+            start: 0,
+            end: 10_000,
+        }]
+        .into(),
+    );
+    c.counters.push(CounterTrack {
+        name: "memory".into(),
+        cat: Cat::Other,
+        unit: Unit::Bytes,
+        samples: vec![(5_000, 1024.0)].into(),
+    });
     c.render_track = Some(1);
     c.locations = vec!["crates/rustudio-physics/src/physics.rs:3678".into()];
-    c.extensions.insert("scripts".into(), serde_json::json!({"x": 1}));
+    c.extensions
+        .insert("scripts".into(), serde_json::json!({"x": 1}));
     c
 }
 
@@ -199,20 +286,43 @@ fn chrome_round_trip() {
     let bytes = serde_json::to_vec(&v).unwrap();
     let back = export::from_bytes(&bytes).unwrap();
     let main = back.track_by_name("main").unwrap();
-    let mut got: Vec<(u64, u64, String, Cat, u8, u64, u64)> =
-        main.spans.iter().map(|s| (s.start, s.end, back.name(s.name).to_string(), s.cat, s.depth, s.instr, s.alloc)).collect();
+    let mut got: Vec<(u64, u64, String, Cat, u8, u64, u64)> = main
+        .spans
+        .iter()
+        .map(|s| {
+            (
+                s.start,
+                s.end,
+                back.name(s.name).to_string(),
+                s.cat,
+                s.depth,
+                s.instr,
+                s.alloc,
+            )
+        })
+        .collect();
     got.sort();
     assert_eq!(
         got,
-        vec![(0, 10_000, "frame".into(), Cat::Frame, 0, 0, 0), (1_000, 4_000, "physics".into(), Cat::Physics, 1, 77, 4096)]
+        vec![
+            (0, 10_000, "frame".into(), Cat::Frame, 0, 0, 0),
+            (1_000, 4_000, "physics".into(), Cat::Physics, 1, 77, 4096)
+        ]
     );
     assert_eq!(back.render_frames().len(), 1);
     assert_eq!(back.counter("memory").unwrap().unit, Unit::Bytes);
     assert_eq!(back.track_by_name("GPU").unwrap().kind, TrackKind::Gpu);
     assert_eq!(back.extensions, c.extensions);
     assert_eq!(main.marks.len(), 1);
-    let phys = main.spans.iter().find(|s| back.name(s.name) == "physics").unwrap();
-    assert_eq!(back.location(phys.loc), Some("crates/rustudio-physics/src/physics.rs:3678"));
+    let phys = main
+        .spans
+        .iter()
+        .find(|s| back.name(s.name) == "physics")
+        .unwrap();
+    assert_eq!(
+        back.location(phys.loc),
+        Some("crates/rustudio-physics/src/physics.rs:3678")
+    );
 }
 
 #[test]
@@ -232,7 +342,12 @@ fn foreign_chrome_trace_with_begin_end() {
 
 #[test]
 fn frame_stats_and_formatting() {
-    let f: Vec<FrameRec> = (0..100).map(|i| FrameRec { start: i * 16_000_000, end: (i + 1) * 16_000_000 + if i == 99 { 50_000_000 } else { 0 } }).collect();
+    let f: Vec<FrameRec> = (0..100)
+        .map(|i| FrameRec {
+            start: i * 16_000_000,
+            end: (i + 1) * 16_000_000 + if i == 99 { 50_000_000 } else { 0 },
+        })
+        .collect();
     let s = frame_stats(&f);
     assert_eq!(s.count, 100);
     assert!((s.max_ms - 66.0).abs() < 1e-6);
@@ -358,7 +473,13 @@ fn allocation_per_scope() {
     disable();
     let cap = snapshot();
     assert!(cap.meta.alloc_tracked);
-    let s = main_track(&cap).unwrap().spans.iter().find(|s| cap.name(s.name) == "allocates").copied().unwrap();
+    let s = main_track(&cap)
+        .unwrap()
+        .spans
+        .iter()
+        .find(|s| cap.name(s.name) == "allocates")
+        .copied()
+        .unwrap();
     assert!((100_000..200_000).contains(&s.alloc), "{}", s.alloc);
 }
 
@@ -366,21 +487,68 @@ fn allocation_per_scope() {
 fn per_frame_stats_gpu_passes_and_categories() {
     let mut c = sample();
     // three display frames; "physics" runs in two of them
-    c.frames.insert(FrameKindKey::Render, vec![
-        FrameRec { start: 0, end: 10_000 },
-        FrameRec { start: 10_000, end: 20_000 },
-        FrameRec { start: 20_000, end: 30_000 },
-    ].into());
-    c.tracks[0].spans.push_back(SpanRec { start: 21_000, end: 29_000, name: 1, cat: Cat::Physics, depth: 0, instr: 0, alloc: 0, loc: 0 });
+    c.frames.insert(
+        FrameKindKey::Render,
+        vec![
+            FrameRec {
+                start: 0,
+                end: 10_000,
+            },
+            FrameRec {
+                start: 10_000,
+                end: 20_000,
+            },
+            FrameRec {
+                start: 20_000,
+                end: 30_000,
+            },
+        ]
+        .into(),
+    );
+    c.tracks[0].spans.push_back(SpanRec {
+        start: 21_000,
+        end: 29_000,
+        name: 1,
+        cat: Cat::Physics,
+        depth: 0,
+        instr: 0,
+        alloc: 0,
+        loc: 0,
+    });
     c.tracks[0].max_dur = 10_000;
     let tree = call_tree(&c, 0, 30_000, |_| true);
-    let p = tree.nodes.iter().find(|n| n.name == Some(1) && n.parent.is_some_and(|p| tree.nodes[p].name.is_none() && p != 0)).unwrap();
+    let p = tree
+        .nodes
+        .iter()
+        .find(|n| {
+            n.name == Some(1)
+                && n.parent
+                    .is_some_and(|p| tree.nodes[p].name.is_none() && p != 0)
+        })
+        .unwrap();
     assert_eq!(p.stats.frames_present, 1);
     assert_eq!(p.per_frame, vec![(2, 8_000)]);
-    let nested = tree.nodes.iter().find(|n| n.name == Some(1) && n.parent.is_some_and(|p| tree.nodes[p].name == Some(0))).unwrap();
+    let nested = tree
+        .nodes
+        .iter()
+        .find(|n| n.name == Some(1) && n.parent.is_some_and(|p| tree.nodes[p].name == Some(0)))
+        .unwrap();
     assert_eq!(nested.stats.alloc_bytes, 4096);
 
-    c.frames.insert(FrameKindKey::Gpu, vec![FrameRec { start: 0, end: 10_000 }, FrameRec { start: 10_000, end: 20_000 }].into());
+    c.frames.insert(
+        FrameKindKey::Gpu,
+        vec![
+            FrameRec {
+                start: 0,
+                end: 10_000,
+            },
+            FrameRec {
+                start: 10_000,
+                end: 20_000,
+            },
+        ]
+        .into(),
+    );
     let (passes, per_frame) = gpu_passes(&c, 0, 20_000);
     assert_eq!(passes.len(), 1);
     assert_eq!(passes[0].history, vec![4_000, 0]);
@@ -391,7 +559,10 @@ fn per_frame_stats_gpu_passes_and_categories() {
     let cats = category_totals(&c, 0, 30_000, |t| t.name == "main");
     assert_eq!(cats[0].0, Cat::Physics);
     assert_eq!(cats[0].1, 3_000 + 8_000);
-    assert_eq!(lane_info("physics-par-0"), ("Physics 1".to_string(), "solver workers", 3001));
+    assert_eq!(
+        lane_info("physics-par-0"),
+        ("Physics 1".to_string(), "solver workers", 3001)
+    );
     assert_eq!(lane_info("main").2, 0);
 }
 
@@ -400,17 +571,27 @@ fn per_frame_stats_gpu_passes_and_categories() {
 #[test]
 #[ignore]
 fn analysis_speed() {
-    let Some(path) = std::env::var_os("RUSTUDIO_PROFILE_FILE") else { return };
+    let Some(path) = std::env::var_os("RUSTUDIO_PROFILE_FILE") else {
+        return;
+    };
     let t = std::time::Instant::now();
     let cap = export::open(std::path::Path::new(&path)).unwrap();
     println!("open: {:?} ({} spans)", t.elapsed(), cap.span_count());
     let (t0, t1) = cap.time_range().unwrap();
     let t = std::time::Instant::now();
     let tree = call_tree(&cap, t0, t1, |_| true);
-    println!("call tree, whole capture: {:?} ({} nodes)", t.elapsed(), tree.nodes.len());
+    println!(
+        "call tree, whole capture: {:?} ({} nodes)",
+        t.elapsed(),
+        tree.nodes.len()
+    );
     let t = std::time::Instant::now();
     let hot = hot_list(&cap, t0, t1, |_| true);
-    println!("hot list, whole capture: {:?} ({} rows)", t.elapsed(), hot.len());
+    println!(
+        "hot list, whole capture: {:?} ({} rows)",
+        t.elapsed(),
+        hot.len()
+    );
     let f = cap.render_frames()[cap.render_frames().len() / 2];
     let t = std::time::Instant::now();
     let _ = call_tree(&cap, f.start, f.end, |_| true);
@@ -420,7 +601,11 @@ fn analysis_speed() {
     for f in cap.render_frames() {
         std::hint::black_box(category_breakdown(main, f.start, f.end));
     }
-    println!("category breakdown, every frame ({}): {:?}", cap.render_frames().len(), t.elapsed());
+    println!(
+        "category breakdown, every frame ({}): {:?}",
+        cap.render_frames().len(),
+        t.elapsed()
+    );
     let t = std::time::Instant::now();
     let _ = gpu_passes(&cap, t0, t1);
     println!("gpu passes: {:?}", t.elapsed());
@@ -438,11 +623,39 @@ fn synthetic(frames: u64, work_ns: u64, jitter: u64, instr: bool) -> Capture {
     for i in 0..frames {
         let t = i * 16_000_000;
         let w = work_ns + (i * 7919 % 13) * jitter / 13;
-        spans.push_back(SpanRec { start: t, end: t + w, name: 0, cat: Cat::Physics, depth: 0, instr: if instr { w / 10 } else { 0 }, alloc: 0, loc: 1 });
-        spans.push_back(SpanRec { start: t + w, end: t + w + 1_000_000, name: 1, cat: Cat::Other, depth: 0, instr: if instr { 100_000 } else { 0 }, alloc: 0, loc: 0 });
-        f.push_back(FrameRec { start: t, end: t + 16_000_000 });
+        spans.push_back(SpanRec {
+            start: t,
+            end: t + w,
+            name: 0,
+            cat: Cat::Physics,
+            depth: 0,
+            instr: if instr { w / 10 } else { 0 },
+            alloc: 0,
+            loc: 1,
+        });
+        spans.push_back(SpanRec {
+            start: t + w,
+            end: t + w + 1_000_000,
+            name: 1,
+            cat: Cat::Other,
+            depth: 0,
+            instr: if instr { 100_000 } else { 0 },
+            alloc: 0,
+            loc: 0,
+        });
+        f.push_back(FrameRec {
+            start: t,
+            end: t + 16_000_000,
+        });
     }
-    c.tracks.push(Track { id: 1, name: "main".into(), kind: TrackKind::Thread, spans, max_dur: 16_000_000, ..Default::default() });
+    c.tracks.push(Track {
+        id: 1,
+        name: "main".into(),
+        kind: TrackKind::Thread,
+        spans,
+        max_dur: 16_000_000,
+        ..Default::default()
+    });
     c.frames.insert(FrameKindKey::Render, f);
     c.render_track = Some(1);
     c
@@ -452,7 +665,11 @@ fn synthetic(frames: u64, work_ns: u64, jitter: u64, instr: bool) -> Capture {
 fn report_json_schema_and_spikes() {
     let mut c = synthetic(200, 5_000_000, 200_000, false);
     // frame 100: the work scope takes 12 ms
-    let s = c.tracks[0].spans.iter_mut().find(|s| s.start == 100 * 16_000_000 && s.name == 0).unwrap();
+    let s = c.tracks[0]
+        .spans
+        .iter_mut()
+        .find(|s| s.start == 100 * 16_000_000 && s.name == 0)
+        .unwrap();
     s.end = s.start + 12_000_000;
     // (and the frame itself ran long)
     c.frames.get_mut(&FrameKindKey::Render).unwrap()[100].end += 8_000_000;
@@ -463,7 +680,12 @@ fn report_json_schema_and_spikes() {
     assert_eq!(work["name"], "work");
     assert_eq!(work["source"], "crates/x/src/work.rs:10");
     assert!((work["calls_per_frame"].as_f64().unwrap() - 1.0).abs() < 1e-9);
-    let spike = v["spikes"].as_array().unwrap().iter().find(|s| s["frame"] == 100).expect("frame 100 in the worst frames");
+    let spike = v["spikes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["frame"] == 100)
+        .expect("frame 100 in the worst frames");
     assert_eq!(spike["culprits"][0]["name"], "work");
     assert!(report::report_text(&c, 10, 3).contains("work.rs:10"));
 }
@@ -475,21 +697,46 @@ fn diff_tells_change_from_noise() {
     let slower = synthetic(300, 6_000_000, 300_000, true);
     let d = report::diff_json(&a, &same, 10);
     assert_eq!(d["unit"], "instr");
-    assert!(d["scopes"].as_array().unwrap().iter().all(|s| s["verdict"] == "noise"), "{d}");
+    assert!(
+        d["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["verdict"] == "noise"),
+        "{d}"
+    );
     let d = report::diff_json(&a, &slower, 10);
-    let work = d["scopes"].as_array().unwrap().iter().find(|s| s["name"] == "work").unwrap();
+    let work = d["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "work")
+        .unwrap();
     assert_eq!(work["verdict"], "slower", "{work}");
     assert!((work["delta_pct"].as_f64().unwrap() - 20.0).abs() < 1.0);
     // ms: a 20 % change passes, a 5 % one is below the ms floor
     let ms_a = synthetic(300, 5_000_000, 300_000, false);
     let ms_small = synthetic(300, 5_250_000, 300_000, false);
     let d = report::diff_json(&ms_a, &ms_small, 10);
-    let work = d["scopes"].as_array().unwrap().iter().find(|s| s["name"] == "work").unwrap();
+    let work = d["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "work")
+        .unwrap();
     assert_eq!(work["verdict"], "noise");
     // a scope only in B is new
     let mut b = synthetic(300, 5_000_000, 300_000, true);
     b.names[1] = "fresh".into();
     let d = report::diff_json(&a, &b, 10);
-    assert!(d["scopes"].as_array().unwrap().iter().any(|s| s["name"] == "fresh" && s["verdict"] == "new"));
-    assert!(d["scopes"].as_array().unwrap().iter().any(|s| s["name"] == "idle" && s["verdict"] == "gone"));
+    assert!(d["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["name"] == "fresh" && s["verdict"] == "new"));
+    assert!(d["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["name"] == "idle" && s["verdict"] == "gone"));
 }

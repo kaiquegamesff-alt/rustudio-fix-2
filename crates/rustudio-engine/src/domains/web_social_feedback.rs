@@ -3,35 +3,69 @@
 //! PlayerSupport is disabled by the measured current native feature flag.
 use super::*;
 use mlua::ObjectLike;
-pub fn install(lua:&Lua)->mlua::Result<()> {
-    let ctx=lua.create_table()?;
-    ctx.set("client",lua.create_function(|lua,()|Ok(world(lua)?.side==Side::Client))?)?;
-    ctx.set("under13",lua.create_function(|lua,()| {
-        // Native Player's private field defaults false. Preserve an engine
-        // supplied value; account age must not be inferred from AccountAge.
-        let player:Value=lua.globals().get::<Value>("game")?.as_userdata().ok_or_else(||rt_err("DataModel expected"))?.get::<Value>("Players")?;
-        let Value::UserData(players)=player else{return Ok(false)};
-        let local_player:Value=players.get("LocalPlayer")?;
-        let Some(r)=opt_inst(&local_player)else{return Ok(false)};
-        Ok(matches!(world(lua)?.d().dom.get_by_ref(r).and_then(|i|i.properties.get(&"Under13".into())),Some(Variant::Bool(true))))
-    })?)?;
-    ctx.set("begin",lua.create_function(|lua,(kind,id,comment):(String,u64,Option<String>)| {
-        http::background(lua,move|session,scope| {
-            use rustudio_account::web_social::{Read,submit_player_feedback};
-            match kind.as_str() {
-                "root"=>Read::ExperienceDetails(id).fetch_in(&session,&scope),
-                "eligibility"=>Read::FeedbackEligibility(id).fetch_in(&session,&scope),
-                "submit"=>submit_player_feedback(&session,id,comment.as_deref().unwrap_or("")),
-                _=>return Err("Unknown feedback request".into()),
-            }.map_err(|e|e.to_string())
-        })
-    })?)?;
-    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    let module:Table=lua.load(SOURCE).set_name("=rustudio.web_social.feedback").call(ctx)?;
-    lua.globals().get::<Table>("__rs_lua_methods")?.set("PromptFeedbackSubmissionAsync",module.get::<mlua::Function>("prompt")?)?;
-    lua.set_named_registry_value("web_social.feedback",module)
+pub fn install(lua: &Lua) -> mlua::Result<()> {
+    let ctx = lua.create_table()?;
+    ctx.set(
+        "client",
+        lua.create_function(|lua, ()| Ok(world(lua)?.side == Side::Client))?,
+    )?;
+    ctx.set(
+        "under13",
+        lua.create_function(|lua, ()| {
+            // Native Player's private field defaults false. Preserve an engine
+            // supplied value; account age must not be inferred from AccountAge.
+            let player: Value = lua
+                .globals()
+                .get::<Value>("game")?
+                .as_userdata()
+                .ok_or_else(|| rt_err("DataModel expected"))?
+                .get::<Value>("Players")?;
+            let Value::UserData(players) = player else {
+                return Ok(false);
+            };
+            let local_player: Value = players.get("LocalPlayer")?;
+            let Some(r) = opt_inst(&local_player) else {
+                return Ok(false);
+            };
+            Ok(matches!(
+                world(lua)?
+                    .d()
+                    .dom
+                    .get_by_ref(r)
+                    .and_then(|i| i.properties.get(&"Under13".into())),
+                Some(Variant::Bool(true))
+            ))
+        })?,
+    )?;
+    ctx.set(
+        "begin",
+        lua.create_function(|lua, (kind, id, comment): (String, u64, Option<String>)| {
+            http::background(lua, move |session, scope| {
+                use rustudio_account::web_social::{submit_player_feedback, Read};
+                match kind.as_str() {
+                    "root" => Read::ExperienceDetails(id).fetch_in(&session, &scope),
+                    "eligibility" => Read::FeedbackEligibility(id).fetch_in(&session, &scope),
+                    "submit" => {
+                        submit_player_feedback(&session, id, comment.as_deref().unwrap_or(""))
+                    }
+                    _ => return Err("Unknown feedback request".into()),
+                }
+                .map_err(|e| e.to_string())
+            })
+        })?,
+    )?;
+    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    let module: Table = lua
+        .load(SOURCE)
+        .set_name("=rustudio.web_social.feedback")
+        .call(ctx)?;
+    lua.globals().get::<Table>("__rs_lua_methods")?.set(
+        "PromptFeedbackSubmissionAsync",
+        module.get::<mlua::Function>("prompt")?,
+    )?;
+    lua.set_named_registry_value("web_social.feedback", module)
 }
-const SOURCE:&str=r#"
+const SOURCE: &str = r#"
 local ctx=...;local module={};local pending;local shown;local queue={}
 local function clock()return ctx.clock and ctx.clock()or os.clock()end
 local function wait()if ctx.wait then return ctx.wait()end;return task.wait()end
@@ -159,8 +193,9 @@ return module
 mod tests {
     use super::*;
     #[test]
-    fn feedback_capabilities_match_native_conversions_and_priority()->mlua::Result<()> {
-        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
+    fn feedback_capabilities_match_native_conversions_and_priority() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.globals().set("source", SOURCE)?;
         lua.load(r#"
 local m=assert(loadstring(source))({})
 for _,case in {{false,'bool'},{123,'double'},{'x','string'},{{1},'Array'}}do local ok,e=pcall(m.prompt,{},case[1]);assert(not ok and tostring(e):find('Unable to cast '..case[2]..' to Dictionary',1,true),tostring(e))end
@@ -176,8 +211,9 @@ assert(m.classify({can_submit_review=true,capabilities={}},false)=='RateLimited'
 "#).exec()
     }
     #[test]
-    fn feedback_dialog_cancellation_submission_queue_and_watchdog()->mlua::Result<()> {
-        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
+    fn feedback_dialog_cancellation_submission_queue_and_watchdog() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.globals().set("source", SOURCE)?;
         lua.load(r#"
 local function fixture(eligible,mode)
     local now=0;local jobs={};local timers={};local reads={};local posts={};local renders={};local current;local m

@@ -8,9 +8,9 @@
 //! Works on BOTH native desktop (`ureq` streaming) and browser `wasm32` (`window.fetch` SSE streaming).
 //! API keys are persisted separately from chat threads (with `0600` permissions on Unix) and never logged.
 
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as J};
+use std::collections::HashMap;
 
 use rustudio_account::assistant::{
     ApiMessage, ContentBlock, StreamEvent, StreamMetadata, ToolDefinition,
@@ -201,7 +201,11 @@ impl ByokConfig {
             format!("{}|{}", self.openai_base_url.trim(), key.len())
                 + &key.chars().rev().take(8).collect::<String>()
         } else {
-            format!("{}|{}", key.len(), key.chars().rev().take(8).collect::<String>())
+            format!(
+                "{}|{}",
+                key.len(),
+                key.chars().rev().take(8).collect::<String>()
+            )
         }
     }
 
@@ -365,7 +369,10 @@ fn prepare_request(
                 ("content-type".into(), "application/json".into()),
             ];
             #[cfg(target_arch = "wasm32")]
-            headers.push(("anthropic-dangerous-direct-browser-access".into(), "true".into()));
+            headers.push((
+                "anthropic-dangerous-direct-browser-access".into(),
+                "true".into(),
+            ));
             Ok(PreparedRequest {
                 url: "https://api.anthropic.com/v1/messages".into(),
                 headers,
@@ -431,7 +438,10 @@ fn build_anthropic_body(
                         content.push(json!({ "type": "text", "text": text }));
                     }
                 }
-                ContentBlock::Thinking { thinking, signature } => {
+                ContentBlock::Thinking {
+                    thinking,
+                    signature,
+                } => {
                     if !thinking.is_empty() && !signature.is_empty() {
                         content.push(json!({
                             "type": "thinking",
@@ -440,7 +450,9 @@ fn build_anthropic_body(
                         }));
                     }
                 }
-                ContentBlock::ToolUse { id, name, input, .. } => {
+                ContentBlock::ToolUse {
+                    id, name, input, ..
+                } => {
                     content.push(json!({
                         "type": "tool_use",
                         "id": id,
@@ -543,8 +555,12 @@ fn build_openai_body(
             let mut tool_calls = Vec::new();
             for blk in &msg.content {
                 match blk {
-                    ContentBlock::Text { text } if !text.is_empty() => text_parts.push(text.as_str()),
-                    ContentBlock::ToolUse { id, name, input, .. } => {
+                    ContentBlock::Text { text } if !text.is_empty() => {
+                        text_parts.push(text.as_str())
+                    }
+                    ContentBlock::ToolUse {
+                        id, name, input, ..
+                    } => {
                         let args_str = serde_json::to_string(input).unwrap_or_else(|_| "{}".into());
                         tool_calls.push(json!({
                             "id": id,
@@ -602,7 +618,10 @@ fn build_openai_body(
                                             "type": "image_url",
                                             "image_url": { "url": format!("data:{mime};base64,{data}") }
                                         }));
-                                        text_lines.push("[Viewport screenshot attached in following image]".into());
+                                        text_lines.push(
+                                            "[Viewport screenshot attached in following image]"
+                                                .into(),
+                                        );
                                     }
                                 }
                                 _ => {}
@@ -632,7 +651,9 @@ fn build_openai_body(
                 api_msgs.push(json!({ "role": "user", "content": parts }));
             }
             if !user_parts.is_empty() {
-                if user_parts.len() == 1 && user_parts[0].get("type").and_then(|v| v.as_str()) == Some("text") {
+                if user_parts.len() == 1
+                    && user_parts[0].get("type").and_then(|v| v.as_str()) == Some("text")
+                {
                     api_msgs.push(json!({
                         "role": "user",
                         "content": user_parts[0]["text"]
@@ -673,7 +694,11 @@ fn build_openai_body(
 fn build_gemini_body(system: &str, messages: &[ApiMessage], tools: &[ToolDefinition]) -> J {
     let mut contents: Vec<J> = Vec::new();
     for msg in messages {
-        let role = if msg.role == "assistant" { "model" } else { "user" };
+        let role = if msg.role == "assistant" {
+            "model"
+        } else {
+            "user"
+        };
         let mut parts: Vec<J> = Vec::new();
         for blk in &msg.content {
             match blk {
@@ -969,7 +994,11 @@ impl SseDecoder {
             "content_block_start" => {
                 let cid = v.get("index").and_then(|n| n.as_u64()).unwrap_or(0) as usize;
                 let cb = v.get("content_block").unwrap_or(&J::Null);
-                let kind = cb.get("type").and_then(|s| s.as_str()).unwrap_or("").to_string();
+                let kind = cb
+                    .get("type")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 if kind == "tool_use" {
                     self.saw_tool_call = true;
                 }
@@ -1044,7 +1073,14 @@ impl SseDecoder {
                 let sr = v
                     .pointer("/delta/stop_reason")
                     .and_then(|s| s.as_str())
-                    .map(|s| if s == "tool_use" { "tool_use" } else { "message_end" }.to_string());
+                    .map(|s| {
+                        if s == "tool_use" {
+                            "tool_use"
+                        } else {
+                            "message_end"
+                        }
+                        .to_string()
+                    });
                 out.push(StreamEvent::MessageDelta { stop_reason: sr });
             }
             "message_stop" => {
@@ -1213,8 +1249,13 @@ impl SseDecoder {
         if let Some(um) = v.get("usageMetadata") {
             let prompt_tokens = um.get("promptTokenCount").and_then(|n| n.as_u64());
             let cand = um.get("candidatesTokenCount").and_then(|n| n.as_u64());
-            let thoughts = um.get("thoughtsTokenCount").and_then(|n| n.as_u64()).unwrap_or(0);
-            let output_tokens = cand.map(|c| c + thoughts).or_else(|| (thoughts > 0).then_some(thoughts));
+            let thoughts = um
+                .get("thoughtsTokenCount")
+                .and_then(|n| n.as_u64())
+                .unwrap_or(0);
+            let output_tokens = cand
+                .map(|c| c + thoughts)
+                .or_else(|| (thoughts > 0).then_some(thoughts));
             let cache_read = um
                 .get("cachedContentTokenCount")
                 .and_then(|n| n.as_u64())
@@ -1227,11 +1268,17 @@ impl SseDecoder {
                 });
             }
         }
-        let Some(parts) = v.pointer("/candidates/0/content/parts").and_then(|p| p.as_array()) else {
+        let Some(parts) = v
+            .pointer("/candidates/0/content/parts")
+            .and_then(|p| p.as_array())
+        else {
             return;
         };
         for part in parts {
-            let is_thought = part.get("thought").and_then(|b| b.as_bool()).unwrap_or(false);
+            let is_thought = part
+                .get("thought")
+                .and_then(|b| b.as_bool())
+                .unwrap_or(false);
             if let Some(t) = part.get("text").and_then(|s| s.as_str()) {
                 if !t.is_empty() {
                     if is_thought {
@@ -1269,7 +1316,11 @@ impl SseDecoder {
                 }
             }
             if let Some(fc) = part.get("functionCall") {
-                let name = fc.get("name").and_then(|s| s.as_str()).unwrap_or("").to_string();
+                let name = fc
+                    .get("name")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 let args = fc.get("args").cloned().unwrap_or_else(|| json!({}));
                 let sig = part
                     .get("thoughtSignature")
@@ -1430,9 +1481,12 @@ where
         .map_err(|e| format!("{} fetch failed: {e:?}", cfg.provider.label()))?
         .dyn_into::<js_sys::Promise>()
         .map_err(|_| "fetch did not return a Promise")?;
-    let resp = JsFuture::from(resp_promise)
-        .await
-        .map_err(|e| format!("{} network error (CORS or offline?): {e:?}", cfg.provider.label()))?;
+    let resp = JsFuture::from(resp_promise).await.map_err(|e| {
+        format!(
+            "{} network error (CORS or offline?): {e:?}",
+            cfg.provider.label()
+        )
+    })?;
 
     let status = js_sys::Reflect::get(&resp, &"status".into())
         .ok()
@@ -1442,7 +1496,10 @@ where
         let err_txt = if let Ok(tf) = js_sys::Reflect::get(&resp, &"text".into())
             .and_then(|f| f.dyn_into::<js_sys::Function>())
         {
-            if let Ok(p) = tf.call0(&resp).and_then(|v| v.dyn_into::<js_sys::Promise>()) {
+            if let Ok(p) = tf
+                .call0(&resp)
+                .and_then(|v| v.dyn_into::<js_sys::Promise>())
+            {
                 JsFuture::from(p)
                     .await
                     .ok()
@@ -1537,7 +1594,10 @@ fn prepare_models_request(
                 ("anthropic-version".into(), "2023-06-01".into()),
             ];
             #[cfg(target_arch = "wasm32")]
-            headers.push(("anthropic-dangerous-direct-browser-access".into(), "true".into()));
+            headers.push((
+                "anthropic-dangerous-direct-browser-access".into(),
+                "true".into(),
+            ));
             Ok((
                 "https://api.anthropic.com/v1/models?limit=100".into(),
                 headers,
@@ -1587,7 +1647,11 @@ pub fn parse_models_response(
                 .ok_or("Missing 'data' in Anthropic models response")?;
             let mut out = Vec::new();
             for item in arr {
-                let Some(id) = item.get("id").and_then(|s| s.as_str()).filter(|s| !s.is_empty()) else {
+                let Some(id) = item
+                    .get("id")
+                    .and_then(|s| s.as_str())
+                    .filter(|s| !s.is_empty())
+                else {
                     continue;
                 };
                 let display_name = item
@@ -1617,7 +1681,11 @@ pub fn parse_models_response(
                 .ok_or("Missing 'data' in OpenAI models response")?;
             let mut rows: Vec<(i64, ModelOption)> = Vec::new();
             for item in arr {
-                let Some(id) = item.get("id").and_then(|s| s.as_str()).filter(|s| !s.is_empty()) else {
+                let Some(id) = item
+                    .get("id")
+                    .and_then(|s| s.as_str())
+                    .filter(|s| !s.is_empty())
+                else {
                     continue;
                 };
                 if is_official_openai && is_non_chat_openai_model(id) {
@@ -1784,10 +1852,13 @@ pub async fn fetch_models_web(
         .ok()
         .and_then(|v| v.as_f64())
         .unwrap_or(0.0) as u16;
-    let body = if let Ok(tf) = js_sys::Reflect::get(&resp, &"text".into())
-        .and_then(|f| f.dyn_into::<js_sys::Function>())
+    let body = if let Ok(tf) =
+        js_sys::Reflect::get(&resp, &"text".into()).and_then(|f| f.dyn_into::<js_sys::Function>())
     {
-        if let Ok(tp) = tf.call0(&resp).and_then(|v| v.dyn_into::<js_sys::Promise>()) {
+        if let Ok(tp) = tf
+            .call0(&resp)
+            .and_then(|v| v.dyn_into::<js_sys::Promise>())
+        {
             JsFuture::from(tp)
                 .await
                 .ok()
@@ -1855,7 +1926,9 @@ mod tests {
             "data: {\"type\":\"message_stop\"}\n\n",
         );
         let evs = dec.push_bytes(sse.as_bytes());
-        assert!(evs.iter().any(|e| matches!(e, StreamEvent::TextDelta { text, .. } if text == "Hi!")));
+        assert!(evs
+            .iter()
+            .any(|e| matches!(e, StreamEvent::TextDelta { text, .. } if text == "Hi!")));
         assert!(evs.iter().any(|e| matches!(e, StreamEvent::ContentStart { block_type, tool_name: Some(n), .. } if block_type == "tool_use" && n == "get_tree")));
         assert!(evs.iter().any(|e| matches!(e, StreamEvent::MessageStop)));
     }
@@ -1870,8 +1943,12 @@ mod tests {
             "data: [DONE]\n\n",
         );
         let evs = dec.push_bytes(sse.as_bytes());
-        assert!(evs.iter().any(|e| matches!(e, StreamEvent::ContentStart { tool_name: Some(n), .. } if n == "run_luau")));
-        assert!(evs.iter().any(|e| matches!(e, StreamEvent::MessageDelta { stop_reason: Some(s) } if s == "tool_use")));
+        assert!(evs.iter().any(
+            |e| matches!(e, StreamEvent::ContentStart { tool_name: Some(n), .. } if n == "run_luau")
+        ));
+        assert!(evs.iter().any(
+            |e| matches!(e, StreamEvent::MessageDelta { stop_reason: Some(s) } if s == "tool_use")
+        ));
         assert!(evs.iter().any(|e| matches!(
             e,
             StreamEvent::Usage {

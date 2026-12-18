@@ -11,7 +11,10 @@ pub(crate) enum Payload {
 }
 
 pub(crate) struct TableGraph(Vec<Vec<(Edge, Edge)>>);
-enum Edge { Table(usize), Value(Payload) }
+enum Edge {
+    Table(usize),
+    Value(Payload),
+}
 
 impl TableGraph {
     fn pack(root: &Table, seen: &mut HashSet<usize>) -> mlua::Result<Self> {
@@ -21,11 +24,13 @@ impl TableGraph {
         while let Some(t) = pending.get(nodes.len()).cloned() {
             let mut edge = |v: &Value| -> mlua::Result<Edge> {
                 if let Value::Table(child) = v {
-                    let index = indices.entry(child.to_pointer() as usize).or_insert_with(|| {
-                        let i = pending.len();
-                        pending.push(child.clone());
-                        i
-                    });
+                    let index = indices
+                        .entry(child.to_pointer() as usize)
+                        .or_insert_with(|| {
+                            let i = pending.len();
+                            pending.push(child.clone());
+                            i
+                        });
                     Ok(Edge::Table(*index))
                 } else {
                     Payload::visit(v, seen).map(Edge::Value)
@@ -41,13 +46,19 @@ impl TableGraph {
         Ok(Self(nodes))
     }
     fn unpack(&self, lua: &Lua) -> mlua::Result<Value> {
-        let tables = self.0.iter().map(|_| lua.create_table()).collect::<mlua::Result<Vec<_>>>()?;
+        let tables = self
+            .0
+            .iter()
+            .map(|_| lua.create_table())
+            .collect::<mlua::Result<Vec<_>>>()?;
         let edge = |e: &Edge| match e {
             Edge::Table(i) => Ok(Value::Table(tables[*i].clone())),
             Edge::Value(v) => v.unpack(lua),
         };
         for (t, items) in tables.iter().zip(&self.0) {
-            for (k, v) in items { t.raw_set(edge(k)?, edge(v)?)?; }
+            for (k, v) in items {
+                t.raw_set(edge(k)?, edge(v)?)?;
+            }
         }
         Ok(Value::Table(tables[0].clone()))
     }
@@ -61,19 +72,30 @@ impl Payload {
         if let Value::Table(t) = value {
             return Ok(Self::Table(std::sync::Arc::new(TableGraph::pack(t, seen)?)));
         }
-        if let Some(h) = crate::sharedtable::handle(value) { return Ok(Self::Shared(h)); }
+        if let Some(h) = crate::sharedtable::handle(value) {
+            return Ok(Self::Shared(h));
+        }
         let plain = export(value)?;
-        if !matches!(plain, Xfer::Nil) || value.is_nil() { return Ok(Self::Plain(plain)); }
+        if !matches!(plain, Xfer::Nil) || value.is_nil() {
+            return Ok(Self::Plain(plain));
+        }
         if let Value::UserData(u) = value {
             let id = u.to_pointer() as usize;
             if seen.len() == 32 || !seen.insert(id) {
-                return Err(rt_err("rustudio: cyclic or excessively deep Actor userdata"));
+                return Err(rt_err(
+                    "rustudio: cyclic or excessively deep Actor userdata",
+                ));
             }
             let datatype = actor_datatype::Datatype::pack(u, |v| Self::visit(v, seen))?;
             seen.remove(&id);
-            if let Some(x) = datatype { return Ok(Self::Datatype(x)); }
+            if let Some(x) = datatype {
+                return Ok(Self::Datatype(x));
+            }
         }
-        Err(rt_err(format!("rustudio: cannot transfer {} between Actor VMs", value.type_name())))
+        Err(rt_err(format!(
+            "rustudio: cannot transfer {} between Actor VMs",
+            value.type_name()
+        )))
     }
     pub fn unpack(&self, lua: &Lua) -> mlua::Result<Value> {
         match self {

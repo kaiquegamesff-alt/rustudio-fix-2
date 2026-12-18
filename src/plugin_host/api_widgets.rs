@@ -38,14 +38,21 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let this = opt_inst(&argv(&args, 0));
             let made = match this {
                 Some(this) => create_dock(lua, this, &args),
-                None => Err(rt_err("Expected ':' not '.' calling member function CreateDockWidgetPluginGui")),
+                None => Err(rt_err(
+                    "Expected ':' not '.' calling member function CreateDockWidgetPluginGui",
+                )),
             };
             Ok(match made {
                 Ok(r) => (true, inst_value(lua, r)?),
-                Err(e) => (false, Value::String(lua.create_string(rustudio_engine::runtime::error_message(&e))?)),
+                Err(e) => (
+                    false,
+                    Value::String(lua.create_string(rustudio_engine::runtime::error_message(&e))?),
+                ),
             })
         })?;
-        lua.load(CREATE_YIELDS).set_name("=rustudio.plugin_widgets").call::<()>(make)?;
+        lua.load(CREATE_YIELDS)
+            .set_name("=rustudio.plugin_widgets")
+            .call::<()>(make)?;
     }
     Ok(())
 }
@@ -55,7 +62,9 @@ fn create_dock(lua: &Lua, this: Ref, args: &MultiValue) -> mlua::Result<Ref> {
     let id = arg_string(args, 1)?;
     let info = match dock_info(lua, &argv(args, 2))? {
         Some(i) => i,
-        None if matches!(argv(args, 2), Value::Nil) => return Err(rt_err("Argument 2 missing or nil")),
+        None if matches!(argv(args, 2), Value::Nil) => {
+            return Err(rt_err("Argument 2 missing or nil"))
+        }
         None => return Err(rt_err("Unable to cast value to DockWidgetPluginGuiInfo")),
     };
     make_widget(lua, this, "DockWidgetPluginGui", id, Some(info), None)
@@ -133,21 +142,36 @@ fn make_widget(
         })
     });
     if dup {
-        return Err(rt_err(format!("This plugin cannot create more than one PluginGui with id: \"{id}\"")));
+        return Err(rt_err(format!(
+            "This plugin cannot create more than one PluginGui with id: \"{id}\""
+        )));
     }
     // Studio restores a widget docked last session (F54): its Enabled
     // unless InitialEnabledShouldOverrideRestore.
-    let pname = vm::vm(lua).and_then(|v| v.by_root(root).map(|p| p.name.clone())).unwrap_or_default();
+    let pname = vm::vm(lua)
+        .and_then(|v| v.by_root(root).map(|p| p.name.clone()))
+        .unwrap_or_default();
     let edit = world(lua)?.mode == RunMode::Edit;
     let key = format!("edit_{pname}_{id}");
-    let saved = if edit && info.is_some() { crate::plugin_host::widgets_ui::restored(&key) } else { None };
-    let initial = info.as_ref().map(|i| i.initial_enabled).or_else(|| qopts.as_ref().map(|q| q.initial_enabled)).unwrap_or(false);
+    let saved = if edit && info.is_some() {
+        crate::plugin_host::widgets_ui::restored(&key)
+    } else {
+        None
+    };
+    let initial = info
+        .as_ref()
+        .map(|i| i.initial_enabled)
+        .or_else(|| qopts.as_ref().map(|q| q.initial_enabled))
+        .unwrap_or(false);
     let enabled = match (saved, info.as_ref()) {
         (Some(_), Some(i)) if i.override_enabled_restore => initial,
         (Some(e), _) => e,
         _ => initial,
     };
-    let title = qopts.as_ref().and_then(|q| q.title.clone()).unwrap_or_default();
+    let title = qopts
+        .as_ref()
+        .and_then(|q| q.title.clone())
+        .unwrap_or_default();
     let r = vm::make_owned(
         lua,
         root,
@@ -157,7 +181,10 @@ fn make_widget(
             ("Enabled", Variant::Bool(enabled)),
             ("ResetOnSpawn", Variant::Bool(true)),
             // ZIndexBehavior.Global
-            ("ZIndexBehavior", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0))),
+            (
+                "ZIndexBehavior",
+                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)),
+            ),
         ],
     )?;
     {
@@ -167,8 +194,14 @@ fn make_widget(
             i.name = "PluginGui".into();
         }
     }
-    let is_builtin = vm::vm(lua).and_then(|v| v.by_root(root).map(|p| p.is_builtin)).unwrap_or(false);
-    let svc_name = if is_builtin { "RobloxPluginGuiService" } else { "PluginGuiService" };
+    let is_builtin = vm::vm(lua)
+        .and_then(|v| v.by_root(root).map(|p| p.is_builtin))
+        .unwrap_or(false);
+    let svc_name = if is_builtin {
+        "RobloxPluginGuiService"
+    } else {
+        "PluginGuiService"
+    };
     let service = {
         let mut w = world(lua)?;
         let d = w.dm();
@@ -176,7 +209,10 @@ fn make_widget(
         match d.find_child(top, svc_name) {
             Some(s) => s,
             None => {
-                let s = d.dom.insert(top, rbx_dom_weak::InstanceBuilder::new(svc_name).with_name(svc_name));
+                let s = d.dom.insert(
+                    top,
+                    rbx_dom_weak::InstanceBuilder::new(svc_name).with_name(svc_name),
+                );
                 d.mark_tree(s);
                 s
             }
@@ -187,16 +223,31 @@ fn make_widget(
     if saved.is_some() {
         set_store(lua, r, "HostWidgetWasRestored", Value::Boolean(true))?;
     }
-    let (qfx, qfy) = qopts.as_ref().map(|q| (q.float_x, q.float_y)).unwrap_or((0.0, 0.0));
+    let (qfx, qfy) = qopts
+        .as_ref()
+        .map(|q| (q.float_x, q.float_y))
+        .unwrap_or((0.0, 0.0));
     // Its content size from the start (F47: a 320×240 Float reads 318×216
     // at once; 0, 0 while disabled), until the panel is laid out.
     if enabled {
         let size = match &info {
-            Some(i) => crate::plugin_host::widgets_ui::initial_size(&i.initial_dock_state, i.float_x, i.float_y),
-            None if qfx > 0.0 && qfy > 0.0 => crate::plugin_host::widgets_ui::float_client(qfx as f32, qfy as f32),
+            Some(i) => crate::plugin_host::widgets_ui::initial_size(
+                &i.initial_dock_state,
+                i.float_x,
+                i.float_y,
+            ),
+            None if qfx > 0.0 && qfy > 0.0 => {
+                crate::plugin_host::widgets_ui::float_client(qfx as f32, qfy as f32)
+            }
             None => [0.0, 0.0],
         };
-        world(lua)?.input.gui_layout.insert(r, rustudio_engine::gui::GuiBox { size, ..Default::default() });
+        world(lua)?.input.gui_layout.insert(
+            r,
+            rustudio_engine::gui::GuiBox {
+                size,
+                ..Default::default()
+            },
+        );
         if !edit {
             // (a Play copy's: kept when the client's game GUI lays out anew)
             crate::plugin_host::widgets_ui::note_play_laid(r);
@@ -204,7 +255,11 @@ fn make_widget(
     }
     let kind = match info {
         Some(info) => UiKind::DockWidget { id, info },
-        None => UiKind::QWidget { id, float_x: qfx, float_y: qfy },
+        None => UiKind::QWidget {
+            id,
+            float_x: qfx,
+            float_y: qfy,
+        },
     };
     vm::record_ui(lua, root, r, kind);
     Ok(r)
@@ -256,16 +311,24 @@ pub fn close(rt: &rustudio_engine::runtime::Runtime, r: Ref) {
     // callback then indexed its cleared state ("attempt to index nil with
     // 'Destroy'", Argon.App:269).
     let gone = rt.world_mut().is_none_or(|mut w| {
-        w.destroyed.contains(&r) || w.dm().dom.get_by_ref(r).is_none_or(|i| i.parent().is_none())
+        w.destroyed.contains(&r)
+            || w.dm()
+                .dom
+                .get_by_ref(r)
+                .is_none_or(|i| i.parent().is_none())
     });
     if gone {
         return;
     }
     let lua = &rt.lua;
-    let cb = store_table(lua, r).and_then(|t| t.get::<Value>("__close")).unwrap_or(Value::Nil);
+    let cb = store_table(lua, r)
+        .and_then(|t| t.get::<Value>("__close"))
+        .unwrap_or(Value::Nil);
     match cb {
         Value::Function(f) => {
-            if let Ok(th) = rustudio_engine::runtime::domains::assets_cloud::scene::create_thread(lua, f) {
+            if let Ok(th) =
+                rustudio_engine::runtime::domains::assets_cloud::scene::create_thread(lua, f)
+            {
                 rustudio_engine::runtime::resume(lua, &th, Vec::new());
             }
         }
@@ -287,10 +350,19 @@ pub fn drag_active() -> bool {
 /// HotSpot} (F58: typeof table; Sender / MimeType / Data as given).
 pub fn drag_fire(rt: &rustudio_engine::runtime::Runtime, r: Ref, name: &str) {
     let lua = &rt.lua;
-    let Ok(info) = lua.named_registry_value::<mlua::Table>("rs_plugin_drag") else { return };
+    let Ok(info) = lua.named_registry_value::<mlua::Table>("rs_plugin_drag") else {
+        return;
+    };
     let ev = (|| -> mlua::Result<mlua::Table> {
         let t = lua.create_table()?;
-        for k in ["Sender", "MimeType", "Data", "MouseIcon", "DragIcon", "HotSpot"] {
+        for k in [
+            "Sender",
+            "MimeType",
+            "Data",
+            "MouseIcon",
+            "DragIcon",
+            "HotSpot",
+        ] {
             t.set(k, info.get::<Value>(k)?)?;
         }
         Ok(t)
@@ -308,10 +380,21 @@ pub fn explorer_drag_fire(rt: &rustudio_engine::runtime::Runtime, r: Ref, name: 
     let lua = &rt.lua;
     let ev = (|| -> mlua::Result<mlua::Table> {
         let t = lua.create_table()?;
-        for (k, v) in [("Sender", "Explorer"), ("MimeType", "roblox/selection"), ("Data", ""), ("MouseIcon", ""), ("DragIcon", "")] {
+        for (k, v) in [
+            ("Sender", "Explorer"),
+            ("MimeType", "roblox/selection"),
+            ("Data", ""),
+            ("MouseIcon", ""),
+            ("DragIcon", ""),
+        ] {
             t.set(k, lstr(lua, v)?)?;
         }
-        t.set("HotSpot", Value::UserData(lua.create_userdata(rustudio_engine::ltypes::LVector2(glam::Vec2::ZERO))?))?;
+        t.set(
+            "HotSpot",
+            Value::UserData(
+                lua.create_userdata(rustudio_engine::ltypes::LVector2(glam::Vec2::ZERO))?,
+            ),
+        )?;
         Ok(t)
     })();
     if let Ok(t) = ev {
@@ -324,7 +407,13 @@ pub fn drag_end(lua: &Lua) {
     let _ = lua.set_named_registry_value("rs_plugin_drag", Value::Nil);
 }
 
-pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    class: &str,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let r = match (class, name) {
         // (normally the yielding Luau wrapper above takes these)
         ("Plugin", "CreateDockWidgetPluginGui" | "CreateDockWidgetPluginGuiAsync") => (|| {
@@ -340,9 +429,14 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
         // Widget pixels from the panel's content top-left (title bar not
         // included); 0, 0 when the mouse isn't over it (F47, F55).
         (_, "GetRelativeMousePosition") if rustudio_core::doc::is_a(class, "PluginGui") => (|| {
-            let p = crate::plugin_host::widgets_ui::live(this).rel.unwrap_or([0.0, 0.0]);
-            ret1(Value::UserData(lua.create_userdata(rustudio_engine::ltypes::LVector2(glam::Vec2::new(p[0], p[1])))?))
-        })(),
+            let p = crate::plugin_host::widgets_ui::live(this)
+                .rel
+                .unwrap_or([0.0, 0.0]);
+            ret1(Value::UserData(lua.create_userdata(
+                rustudio_engine::ltypes::LVector2(glam::Vec2::new(p[0], p[1])),
+            )?))
+        })(
+        ),
         // A drag of plugin data: widgets the mouse passes over hear
         // PluginDragEntered / Moved / Left and Dropped where it's let go
         // (F58: returns nothing, no error; called from a press).
@@ -350,7 +444,12 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
             let info = match argv(args, 1) {
                 Value::Table(t) => t,
                 Value::Nil => return Err(rt_err("Argument 1 missing or nil")),
-                v => return Err(rt_err(format!("Unable to cast {} to Dictionary", v.type_name()))),
+                v => {
+                    return Err(rt_err(format!(
+                        "Unable to cast {} to Dictionary",
+                        v.type_name()
+                    )))
+                }
             };
             let t = lua.create_table()?;
             for k in ["Sender", "MimeType", "Data", "MouseIcon", "DragIcon"] {
@@ -358,7 +457,16 @@ pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) ->
                 t.set(k, if v.is_nil() { lstr(lua, "")? } else { v })?;
             }
             let hs: Value = info.get("HotSpot")?;
-            t.set("HotSpot", if hs.is_nil() { Value::UserData(lua.create_userdata(rustudio_engine::ltypes::LVector2(glam::Vec2::ZERO))?) } else { hs })?;
+            t.set(
+                "HotSpot",
+                if hs.is_nil() {
+                    Value::UserData(
+                        lua.create_userdata(rustudio_engine::ltypes::LVector2(glam::Vec2::ZERO))?,
+                    )
+                } else {
+                    hs
+                },
+            )?;
             lua.set_named_registry_value("rs_plugin_drag", t)?;
             DRAG.store(true, std::sync::atomic::Ordering::Relaxed);
             ret0()
@@ -372,6 +480,12 @@ pub fn prop_get(_lua: &Lua, _r: Ref, _class: &str, _key: &str) -> mlua::Result<O
     Ok(None)
 }
 
-pub fn newindex(_lua: &Lua, _r: Ref, _class: &str, _key: &str, _value: &Value) -> mlua::Result<bool> {
+pub fn newindex(
+    _lua: &Lua,
+    _r: Ref,
+    _class: &str,
+    _key: &str,
+    _value: &Value,
+) -> mlua::Result<bool> {
     Ok(false)
 }

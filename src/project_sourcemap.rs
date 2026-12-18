@@ -10,8 +10,8 @@ use rbx_dom_weak::types::Ref;
 use serde_json::{json, Value as J};
 
 use super::ProjectState;
-use rustudio_core::doc::Document;
 use crate::project::Origin;
+use rustudio_core::doc::Document;
 
 fn is_script(class: &str) -> bool {
     matches!(class, "Script" | "LocalScript" | "ModuleScript")
@@ -19,7 +19,10 @@ fn is_script(class: &str) -> bool {
 
 impl ProjectState {
     fn rel(&self, p: &Path) -> String {
-        p.strip_prefix(&self.root).unwrap_or(p).to_string_lossy().replace('\\', "/")
+        p.strip_prefix(&self.root)
+            .unwrap_or(p)
+            .to_string_lossy()
+            .replace('\\', "/")
     }
 
     fn file_paths(&self, o: &Origin) -> Vec<String> {
@@ -37,25 +40,45 @@ impl ProjectState {
             }
             Origin::Node { .. } | Origin::InModel { .. } => {}
         }
-        v.into_iter().filter(|p| p.is_file()).map(|p| self.rel(&p)).collect()
+        v.into_iter()
+            .filter(|p| p.is_file())
+            .map(|p| self.rel(&p))
+            .collect()
     }
 
     /// A project-file node that sets properties (Argon lists those).
     fn node_has_props(&self, o: &Origin) -> bool {
-        let Origin::Node { project, json_path } = o else { return false };
-        let Some(mut v) = self.disk.get(project).and_then(|b| serde_json::from_slice::<J>(b).ok()) else { return false };
-        v = match v.get("tree") { Some(t) => t.clone(), None => return false };
+        let Origin::Node { project, json_path } = o else {
+            return false;
+        };
+        let Some(mut v) = self
+            .disk
+            .get(project)
+            .and_then(|b| serde_json::from_slice::<J>(b).ok())
+        else {
+            return false;
+        };
+        v = match v.get("tree") {
+            Some(t) => t.clone(),
+            None => return false,
+        };
         for k in json_path {
-            v = match v.get(k) { Some(x) => x.clone(), None => return false };
+            v = match v.get(k) {
+                Some(x) => x.clone(),
+                None => return false,
+            };
         }
-        ["$properties", "$attributes", "$tags"].iter().any(|k| v.get(*k).is_some())
+        ["$properties", "$attributes", "$tags"]
+            .iter()
+            .any(|k| v.get(*k).is_some())
     }
 
     fn node(&self, doc: &Document, r: Ref, all: bool, in_map: bool) -> Option<J> {
         let i = doc.dom.get_by_ref(r)?;
         let origin = self.map.get(&r);
         // Inside a model file: the model's (listed without paths, as Argon does).
-        let in_model = in_map || matches!(origin, Some(Origin::Model { .. } | Origin::InModel { .. }));
+        let in_model =
+            in_map || matches!(origin, Some(Origin::Model { .. } | Origin::InModel { .. }));
         let kids: Vec<J> = i
             .children()
             .iter()
@@ -87,7 +110,9 @@ impl ProjectState {
     /// The sourcemap of the open place.
     pub fn sourcemap_json(&self, doc: &Document, include_non_scripts: bool) -> J {
         let dm = doc.dom.root_ref();
-        let mut root = self.node(doc, dm, include_non_scripts, false).unwrap_or_else(|| json!({}));
+        let mut root = self
+            .node(doc, dm, include_non_scripts, false)
+            .unwrap_or_else(|| json!({}));
         if let Some(o) = root.as_object_mut() {
             o.insert("name".into(), json!(self.name));
             o.insert("className".into(), json!("DataModel"));
@@ -112,12 +137,15 @@ impl ProjectState {
                 // Our own write comes back from the watcher: known bytes are dropped.
                 self.disk.insert(out, bytes);
             }
-            Err(e) => self.warnings.push(format!("sourcemap {}: {e}", out.display())),
+            Err(e) => self
+                .warnings
+                .push(format!("sourcemap {}: {e}", out.display())),
         }
     }
 
     pub fn sourcemap_bytes(&self, doc: &Document, include_non_scripts: bool) -> Vec<u8> {
-        let mut s = serde_json::to_string(&self.sourcemap_json(doc, include_non_scripts)).unwrap_or_default();
+        let mut s = serde_json::to_string(&self.sourcemap_json(doc, include_non_scripts))
+            .unwrap_or_default();
         s.push('\n');
         s.into_bytes()
     }

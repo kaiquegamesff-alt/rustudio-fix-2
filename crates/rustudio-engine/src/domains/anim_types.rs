@@ -21,7 +21,13 @@ pub fn g9(x: f64) -> String {
         return "0".into();
     }
     if !x.is_finite() {
-        return if x.is_nan() { "nan".into() } else if x > 0.0 { "inf".into() } else { "-inf".into() };
+        return if x.is_nan() {
+            "nan".into()
+        } else if x > 0.0 {
+            "inf".into()
+        } else {
+            "-inf".into()
+        };
     }
     let exp = x.abs().log10().floor() as i32;
     let trim = |s: String| -> String {
@@ -35,7 +41,12 @@ pub fn g9(x: f64) -> String {
         let s = format!("{:.8e}", x);
         let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
         let e: i32 = e.parse().unwrap_or(0);
-        format!("{}e{}{:02}", trim(m.to_string()), if e < 0 { '-' } else { '+' }, e.abs())
+        format!(
+            "{}e{}{:02}",
+            trim(m.to_string()),
+            if e < 0 { '-' } else { '+' },
+            e.abs()
+        )
     } else {
         let decimals = (8 - exp).max(0) as usize;
         trim(format!("{:.*}", decimals, x))
@@ -53,7 +64,10 @@ pub struct LRotationCurveKey {
 
 impl LRotationCurveKey {
     pub fn cframe(&self) -> LCFrame {
-        LCFrame(Xform { pos: Vec3::ZERO, rot: self.rot })
+        LCFrame(Xform {
+            pos: Vec3::ZERO,
+            rot: self.rot,
+        })
     }
 }
 
@@ -62,7 +76,9 @@ impl UserData for LRotationCurveKey {
         f.add_meta_field("__type", "RotationCurveKey");
         f.add_field_method_get("Time", |_, this| Ok(this.time as f64));
         f.add_field_method_get("Value", |_, this| Ok(this.cframe()));
-        f.add_field_method_get("Interpolation", |lua, this| enum_value(lua, this.interp.clone()));
+        f.add_field_method_get("Interpolation", |lua, this| {
+            enum_value(lua, this.interp.clone())
+        });
         f.add_field_method_get("LeftTangent", |_, this| Ok(this.left as f64));
         f.add_field_method_get("RightTangent", |_, this| Ok(this.right as f64));
         f.add_field_method_set("LeftTangent", |_, this, v: f32| {
@@ -90,7 +106,9 @@ impl UserData for LRotationCurveKey {
             Ok(format!("{{{}}}", parts.join(", ")))
         });
         m.add_meta_method(MetaMethod::Eq, |_, this, o: mlua::AnyUserData| {
-            let Ok(o) = o.borrow::<LRotationCurveKey>() else { return Ok(false) };
+            let Ok(o) = o.borrow::<LRotationCurveKey>() else {
+                return Ok(false);
+            };
             Ok(this.time == o.time
                 && this.rot == o.rot
                 && this.interp == o.interp
@@ -123,7 +141,10 @@ fn key_interp(v: &Value) -> mlua::Result<LEnumItem> {
     };
     match item {
         Some(e) if e.enum_type == ENUM => Ok(e),
-        Some(e) => Err(rt_err(format!("Invalid type '{}' for enum '{ENUM}'", e.enum_type))),
+        Some(e) => Err(rt_err(format!(
+            "Invalid type '{}' for enum '{ENUM}'",
+            e.enum_type
+        ))),
         None => Err(rt_err(format!("Invalid value for enum '{ENUM}'"))),
     }
 }
@@ -147,12 +168,16 @@ impl UserData for LValueCurveKey {
         });
         f.add_field_method_set("Value", |lua, this, v: Value| {
             if v.is_nil() {
-                return Err(rt_err("Failed to get input value for setValue of ValueCurveKey"));
+                return Err(rt_err(
+                    "Failed to get input value for setValue of ValueCurveKey",
+                ));
             }
             this.value = crate::runtime::table_copy::capture_value(lua, &v, 3)?;
             Ok(())
         });
-        f.add_field_method_get("Interpolation", |lua, this| enum_value(lua, this.interp.clone()));
+        f.add_field_method_get("Interpolation", |lua, this| {
+            enum_value(lua, this.interp.clone())
+        });
         f.add_field_method_set("Interpolation", |_, this, v: Value| {
             this.interp = key_interp(&v)?;
             if this.interp.name != "Cubic" {
@@ -188,8 +213,11 @@ impl UserData for LValueCurveKey {
         // by value. Captured tables retain their separate identities; a
         // function equals nothing ("key-eq ... ok false true false true").
         m.add_meta_method(MetaMethod::Eq, |_, this, other: mlua::AnyUserData| {
-            let Ok(other) = other.borrow::<LValueCurveKey>() else { return Ok(false) };
-            let value_eq = !matches!(this.value, Value::Function(_)) && this.value.equals(&other.value)?;
+            let Ok(other) = other.borrow::<LValueCurveKey>() else {
+                return Ok(false);
+            };
+            let value_eq =
+                !matches!(this.value, Value::Function(_)) && this.value.equals(&other.value)?;
             Ok(this.time.is_some_and(|t| Some(t) == other.time)
                 && this.interp == other.interp
                 && this.left == other.left
@@ -249,7 +277,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Value::UserData(u) => crate::ltypes::cframe_of(u).map(|c| c.rot),
                 _ => None,
             }
-            .ok_or_else(|| rt_err(format!("Unable to cast {} to CoordinateFrame", cast_name(&cf))))?;
+            .ok_or_else(|| {
+                rt_err(format!(
+                    "Unable to cast {} to CoordinateFrame",
+                    cast_name(&cf)
+                ))
+            })?;
             Ok(LRotationCurveKey {
                 time,
                 rot,
@@ -273,14 +306,22 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             }
             let time = lua.coerce_number(args[0].clone())?.unwrap_or(0.0) as f32;
             if args[1].is_nil() {
-                return Err(rt_err("Failed to get value for second argument in ValueCurveKey"));
+                return Err(rt_err(
+                    "Failed to get value for second argument in ValueCurveKey",
+                ));
             }
             let interp = match args.get(2) {
                 Some(v) => key_interp(v)?,
                 None => key_interp_named("Constant"),
             };
             let value = crate::runtime::table_copy::capture_value(lua, &args[1], n)?;
-            Ok(LValueCurveKey { time: Some(time), value, interp, left: None, right: None })
+            Ok(LValueCurveKey {
+                time: Some(time),
+                value,
+                interp,
+                left: None,
+                right: None,
+            })
         })?,
     )?;
     g.set("ValueCurveKey", vck)?;

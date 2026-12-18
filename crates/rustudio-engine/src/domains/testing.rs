@@ -46,10 +46,10 @@ use rbx_dom_weak::types::{Ref, Variant};
 
 use crate::runtime::*;
 
-#[path = "testing_service.rs"]
-mod service;
 #[path = "testing_debug.rs"]
 mod debug;
+#[path = "testing_service.rs"]
+mod service;
 #[path = "testing_studio.rs"]
 pub mod studio;
 
@@ -172,7 +172,6 @@ pub const METHODS: &[(&str, &str)] = &[
     ("SetSimulatorControlAsync", "StudioDeviceSimulatorService"),
     ("StopSimulationAsync", "StudioDeviceSimulatorService"),
     ("UpdateDeviceAsync", "StudioDeviceSimulatorService"),
-
     ("BindToClose", "PluginGui"),
 ];
 
@@ -194,11 +193,32 @@ pub const EVENTS: &[(&str, &str)] = &[
 
 /// Classes this domain answers for (calls, reads, writes).
 const CLASSES: &[&str] = &[
-    "TestService", "TestCase", "TestResult", "TestSuite", "TestFailure", "TestRunResult",
-    "TestExecutionContext", "FunctionalTest", "StudioTestService", "TestCoordinatorService",
-    "RenderingTest", "ScriptDebugger", "DebuggerManager", "DebuggerBreakpoint", "DebuggerWatch",
-    "StudioService", "DraggerService", "Collaborator", "LiveSyncService", "Studio", "Plugin",
-    "PluginAction", "PluginDragEvent", "PluginGui", "DockWidgetPluginGui", "QWidgetPluginGui",
+    "TestService",
+    "TestCase",
+    "TestResult",
+    "TestSuite",
+    "TestFailure",
+    "TestRunResult",
+    "TestExecutionContext",
+    "FunctionalTest",
+    "StudioTestService",
+    "TestCoordinatorService",
+    "RenderingTest",
+    "ScriptDebugger",
+    "DebuggerManager",
+    "DebuggerBreakpoint",
+    "DebuggerWatch",
+    "StudioService",
+    "DraggerService",
+    "Collaborator",
+    "LiveSyncService",
+    "Studio",
+    "Plugin",
+    "PluginAction",
+    "PluginDragEvent",
+    "PluginGui",
+    "DockWidgetPluginGui",
+    "QWidgetPluginGui",
     "StudioDeviceSimulatorService",
 ];
 
@@ -206,7 +226,12 @@ fn mine(class: &str) -> bool {
     CLASSES.contains(&class)
 }
 
-pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
+pub fn call(
+    lua: &Lua,
+    name: &str,
+    this: Ref,
+    args: &MultiValue,
+) -> Option<mlua::Result<MultiValue>> {
     let class = match inst_class(lua, this) {
         Ok((c, _)) => c.to_string(),
         Err(_) => return None,
@@ -252,7 +277,8 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
 pub fn write_acts(class: &str, key: &str) -> bool {
     // TestService.Timeout / ExecuteWithStudioRun / NumberOfPlayers steer the
     // test run; StudioService.Secrets updates local secrets for HttpService:GetSecret.
-    (class == "TestService" && matches!(key, "Timeout" | "ExecuteWithStudioRun" | "NumberOfPlayers"))
+    (class == "TestService"
+        && matches!(key, "Timeout" | "ExecuteWithStudioRun" | "NumberOfPlayers"))
         || (class == "StudioService" && key == "Secrets")
 }
 
@@ -289,7 +315,9 @@ fn out(lua: &Lua, level: Level, text: impl Into<String>) -> mlua::Result<()> {
 
 /// Studio's error for a member tagged with a capability scripts don't have.
 fn capability_err(name: &str, cap: &str) -> mlua::Error {
-    rt_err(format!("The current thread cannot call '{name}' (lacking capability {cap})"))
+    rt_err(format!(
+        "The current thread cannot call '{name}' (lacking capability {cap})"
+    ))
 }
 
 fn enum_item(lua: &Lua, en: &str, value: u32) -> mlua::Result<Value> {
@@ -387,10 +415,10 @@ fn service_ref(lua: &Lua, class: &str) -> mlua::Result<Option<Ref>> {
 
 fn new_object(lua: &Lua, class: &str, name: &str, parent: Ref) -> mlua::Result<Ref> {
     let mut w = world(lua)?;
-    let r = w
-        .dm()
-        .dom
-        .insert(parent, rbx_dom_weak::InstanceBuilder::new(class).with_name(name));
+    let r = w.dm().dom.insert(
+        parent,
+        rbx_dom_weak::InstanceBuilder::new(class).with_name(name),
+    );
     if parent.is_some() {
         w.dm().mark_tree(r);
         w.structure_changed = true;

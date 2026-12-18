@@ -17,7 +17,9 @@
 use std::any::Any;
 use std::path::{Path, PathBuf};
 
-use egui::{Align, Color32, CornerRadius, FontId, Key, Layout, Margin, Rect, RichText, Sense, Stroke, Vec2};
+use egui::{
+    Align, Color32, CornerRadius, FontId, Key, Layout, Margin, Rect, RichText, Sense, Stroke, Vec2,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::plugin_host::native::{
@@ -115,7 +117,8 @@ fn popup_border() -> Color32 {
 pub const META: NativePluginMeta = NativePluginMeta {
     id: PLUGIN_ID,
     display_name: "Command Bar",
-    description: "Run Luau commands directly in Edit or Play mode with history and saved snippets (Ctrl+9)",
+    description:
+        "Run Luau commands directly in Edit or Play mode with history and saved snippets (Ctrl+9)",
     builtin_tool: None,
     capability: Some(CAPABILITY),
     widget: None,
@@ -356,7 +359,12 @@ impl CommandBarPlugin {
                     .show(ui, |ui| {
                         ui.set_width(width);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("Command History").strong().size(12.5).color(theme::text()));
+                            ui.label(
+                                RichText::new("Command History")
+                                    .strong()
+                                    .size(12.5)
+                                    .color(theme::text()),
+                            );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if !self.history.is_empty() && ui.small_button("Clear").clicked() {
                                     self.history.clear();
@@ -397,7 +405,10 @@ impl CommandBarPlugin {
                                     let preview = one_line_preview(cmd, 80);
                                     ui.horizontal(|ui| {
                                         let row_w = (ui.available_width() - 28.0).max(120.0);
-                                        let (r, resp) = ui.allocate_exact_size(Vec2::new(row_w, 22.0), Sense::click());
+                                        let (r, resp) = ui.allocate_exact_size(
+                                            Vec2::new(row_w, 22.0),
+                                            Sense::click(),
+                                        );
                                         if resp.hovered() {
                                             ui.painter().rect_filled(r, 3.0, icon_btn_hover());
                                         }
@@ -414,7 +425,8 @@ impl CommandBarPlugin {
                                         if resp.double_clicked() {
                                             pick = Some((cmd.clone(), true));
                                         }
-                                        let (pr, presp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+                                        let (pr, presp) = ui
+                                            .allocate_exact_size(Vec2::splat(22.0), Sense::click());
                                         if presp.hovered() {
                                             ui.painter().rect_filled(pr, 3.0, icon_btn_hover());
                                         }
@@ -422,7 +434,11 @@ impl CommandBarPlugin {
                                             ui.painter(),
                                             pr.shrink(5.0),
                                             "player-play-filled",
-                                            if presp.hovered() { icon_bright() } else { icon_dim() },
+                                            if presp.hovered() {
+                                                icon_bright()
+                                            } else {
+                                                icon_dim()
+                                            },
                                         );
                                         if presp.on_hover_text("Run command").clicked() {
                                             pick = Some((cmd.clone(), true));
@@ -446,7 +462,9 @@ impl CommandBarPlugin {
         }
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
         let clicked_out = ctx.input(|i| i.pointer.any_pressed())
-            && ctx.pointer_interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p));
+            && ctx
+                .pointer_interact_pos()
+                .is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p));
         if close || esc || clicked_out {
             self.popup = ActivePopup::None;
         }
@@ -578,7 +596,9 @@ impl CommandBarPlugin {
         }
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
         let clicked_out = ctx.input(|i| i.pointer.any_pressed())
-            && ctx.pointer_interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p));
+            && ctx
+                .pointer_interact_pos()
+                .is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p));
         if close || esc || clicked_out {
             self.popup = ActivePopup::None;
         }
@@ -1035,7 +1055,12 @@ mod tests {
         for input in ["  =222+33", "=333+44 -- tail"] {
             let before = ed.game.log.len();
             ed.run_command_bar_luau(input);
-            assert!(ed.game.log.iter().skip(before).any(|l| l.level == crate::app::Level::Error));
+            assert!(ed
+                .game
+                .log
+                .iter()
+                .skip(before)
+                .any(|l| l.level == crate::app::Level::Error));
         }
 
         // Run a Luau command that creates a Part and prints.

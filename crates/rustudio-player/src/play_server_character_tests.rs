@@ -21,7 +21,10 @@ fn playing() -> (Game, egui::Context) {
 
 fn tick(game: &mut Game, ctx: &egui::Context, n: usize) {
     for _ in 0..n {
-        ctx.begin_pass(egui::RawInput { focused: true, ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            focused: true,
+            ..Default::default()
+        });
         game.play_tick(ctx, 1.0 / 60.0, &mut (), true, false);
         let mut out = ctx.end_pass();
         out.textures_delta.clear();
@@ -30,7 +33,13 @@ fn tick(game: &mut Game, ctx: &egui::Context, n: usize) {
 
 fn key(game: &mut Game, key: egui::Key, down: bool) {
     game.phys.ingest(&egui::RawInput {
-        events: vec![egui::Event::Key { key, physical_key: Some(key), pressed: down, repeat: false, modifiers: Default::default() }],
+        events: vec![egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: down,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
         ..Default::default()
     });
 }
@@ -41,7 +50,13 @@ fn run(game: &mut Game, side: Side, code: &str) {
 
 /// A Luau expression's value on one side, as text.
 fn read(game: &mut Game, side: Side, expr: &str) -> String {
-    let e = game.run_luau_as(side, &format!("error('V[' .. tostring({expr}) .. ']', 0)"), GAME).unwrap_or_default();
+    let e = game
+        .run_luau_as(
+            side,
+            &format!("error('V[' .. tostring({expr}) .. ']', 0)"),
+            GAME,
+        )
+        .unwrap_or_default();
     let start = e.find("V[").map(|i| i + 2).unwrap_or(0);
     let end = e.rfind(']').unwrap_or(e.len());
     e[start..end].to_string()
@@ -49,7 +64,8 @@ fn read(game: &mut Game, side: Side, expr: &str) -> String {
 
 fn num(game: &mut Game, side: Side, expr: &str) -> f64 {
     let v = read(game, side, expr);
-    v.parse().unwrap_or_else(|_| panic!("{side:?} {expr} = {v}"))
+    v.parse()
+        .unwrap_or_else(|_| panic!("{side:?} {expr} = {v}"))
 }
 
 /// Roblox's PlayerModule comes from the Studio install.
@@ -61,7 +77,10 @@ const ROOT_X: &str = "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Po
 const ROOT_Z: &str = "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Z";
 
 fn root_xz(game: &mut Game) -> (f64, f64) {
-    (num(game, Side::Server, ROOT_X), num(game, Side::Server, ROOT_Z))
+    (
+        num(game, Side::Server, ROOT_X),
+        num(game, Side::Server, ROOT_Z),
+    )
 }
 
 fn moved(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -76,21 +95,33 @@ fn moved(a: (f64, f64), b: (f64, f64)) -> f64 {
 #[test]
 fn server_reads_the_players_input_action() {
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local plr = game.Players:GetPlayers()[1]
         local ctx = Instance.new("InputContext") ctx.Name = "Probe"
         local a = Instance.new("InputAction") a.Name = "Use" a.Type = Enum.InputActionType.Bool a.Parent = ctx
         ctx.Parent = plr
         _G.pressed = 0
         a.Pressed:Connect(function() _G.pressed += 1 end)
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 3);
-    run(&mut game, Side::Client, "game.Players.LocalPlayer.Probe.Use:Fire(true)");
+    run(
+        &mut game,
+        Side::Client,
+        "game.Players.LocalPlayer.Probe.Use:Fire(true)",
+    );
     tick(&mut game, &ctx, 2);
     let get = "game.Players:GetPlayers()[1].Probe.Use:GetState()";
     assert_eq!(read(&mut game, Side::Server, get), "true");
     assert_eq!(read(&mut game, Side::Server, "_G.pressed"), "1");
-    run(&mut game, Side::Client, "game.Players.LocalPlayer.Probe.Use:Fire(false)");
+    run(
+        &mut game,
+        Side::Client,
+        "game.Players.LocalPlayer.Probe.Use:Fire(false)",
+    );
     tick(&mut game, &ctx, 2);
     assert_eq!(read(&mut game, Side::Server, get), "false");
 }
@@ -99,16 +130,38 @@ fn server_reads_the_players_input_action() {
 #[test]
 fn actions_outside_the_player_stay_local() {
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local ctx = Instance.new("InputContext") ctx.Name = "Probe"
         local a = Instance.new("InputAction") a.Name = "Use" a.Type = Enum.InputActionType.Bool a.Parent = ctx
         ctx.Parent = game.ReplicatedStorage
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 3);
-    run(&mut game, Side::Client, "game.ReplicatedStorage.Probe.Use:Fire(true)");
+    run(
+        &mut game,
+        Side::Client,
+        "game.ReplicatedStorage.Probe.Use:Fire(true)",
+    );
     tick(&mut game, &ctx, 3);
-    assert_eq!(read(&mut game, Side::Client, "game.ReplicatedStorage.Probe.Use:GetState()"), "true");
-    assert_eq!(read(&mut game, Side::Server, "game.ReplicatedStorage.Probe.Use:GetState()"), "false");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "game.ReplicatedStorage.Probe.Use:GetState()"
+        ),
+        "true"
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Server,
+            "game.ReplicatedStorage.Probe.Use:GetState()"
+        ),
+        "false"
+    );
 }
 
 /// Holding W, the server's copy of the character's ControlState carries the
@@ -137,13 +190,24 @@ fn inputs_follow_a_new_character() {
         return;
     }
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         _G.old = game.Players:GetPlayers()[1].Character
         _G.old.Humanoid.Health = 0
-    "#);
+    "#,
+    );
     // (Players.RespawnTime's default 5 s, then the new character lands.)
     tick(&mut game, &ctx, 60 * 7);
-    assert_eq!(read(&mut game, Side::Server, "game.Players:GetPlayers()[1].Character ~= _G.old"), "true");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Server,
+            "game.Players:GetPlayers()[1].Character ~= _G.old"
+        ),
+        "true"
+    );
     let p0 = root_xz(&mut game);
     key(&mut game, egui::Key::W, true);
     tick(&mut game, &ctx, 30);
@@ -157,19 +221,27 @@ fn inputs_follow_a_new_character() {
 #[test]
 fn camera_state_on_the_server_is_the_clients_camera() {
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local cam = workspace.CurrentCamera
         cam.CameraType = Enum.CameraType.Scriptable
         cam.CFrame = CFrame.lookAt(Vector3.new(3, 20, 7), Vector3.new(0, 0, -50))
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 2);
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local cam = workspace.CurrentCamera
         cam.CFrame = CFrame.lookAt(Vector3.new(3, 20, 7), Vector3.new(0, 0, -50))
         _G.want = cam.CFrame
         local s = game.Players.LocalPlayer:GetCameraState()
         assert(s.CFrame == cam.CFrame and s.FieldOfView == cam.FieldOfView and s.ViewportSize == cam.ViewportSize)
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 2);
     let server = r#"(function()
         local s = game.Players:GetPlayers()[1]:GetCameraState()
@@ -188,8 +260,17 @@ fn camera_state_needs_server_authority() {
     game.start_play_joined();
     let ctx = egui::Context::default();
     tick(&mut game, &ctx, 10);
-    let e = game.run_luau_as(Side::Server, "game.Players:GetPlayers()[1]:GetCameraState()", GAME).unwrap_or_default();
-    assert!(e.contains("GetCameraState requires Server Authority to be enabled"), "{e}");
+    let e = game
+        .run_luau_as(
+            Side::Server,
+            "game.Players:GetPlayers()[1]:GetCameraState()",
+            GAME,
+        )
+        .unwrap_or_default();
+    assert!(
+        e.contains("GetCameraState requires Server Authority to be enabled"),
+        "{e}"
+    );
 }
 
 // ------------------------------------------------------------------ the character
@@ -204,14 +285,18 @@ fn server_humanoid_drives_the_character() {
         return;
     }
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Client, r#"
+    run(
+        &mut game,
+        Side::Client,
+        r#"
         local hum = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
         _G.zeroed = 0
         game:GetService("RunService"):BindToAnimation(function()
             hum:Move(Vector3.zero)
             if hum.MoveDirection.Magnitude == 0 then _G.zeroed += 1 end
         end, Enum.StepFrequency.Hz60, 5000)
-    "#);
+    "#,
+    );
     let p0 = root_xz(&mut game);
     key(&mut game, egui::Key::W, true);
     tick(&mut game, &ctx, 30);
@@ -228,7 +313,11 @@ fn a_local_walkspeed_change_does_not_move_faster() {
         return;
     }
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Client, "game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 50");
+    run(
+        &mut game,
+        Side::Client,
+        "game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 50",
+    );
     key(&mut game, egui::Key::W, true);
     tick(&mut game, &ctx, 20);
     let p0 = root_xz(&mut game);
@@ -264,7 +353,10 @@ fn the_character_has_one_set_of_tracks() {
         end
         return n .. (if dup then " dup" else "")
     end)()"#;
-    let (s, c) = (read(&mut game, Side::Server, ids), read(&mut game, Side::Client, ids));
+    let (s, c) = (
+        read(&mut game, Side::Server, ids),
+        read(&mut game, Side::Client, ids),
+    );
     assert_eq!(s, c);
     assert!(!c.contains("dup") && c != "0", "{c}");
 }
@@ -276,18 +368,32 @@ fn the_character_has_one_set_of_tracks() {
 #[test]
 fn prediction_status_is_per_instance() {
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local m = Instance.new("Model") m.Name = "Pair"
         local a = Instance.new("Part") a.Name = "A" a.Size = Vector3.new(2, 2, 2) a.Position = Vector3.new(6, 1, 0) a.Parent = m
         local b = Instance.new("Part") b.Name = "B" b.Size = Vector3.new(4, 2, 2) b.Position = Vector3.new(6, 3, 0) b.Parent = m
         local w = Instance.new("WeldConstraint") w.Part0 = a w.Part1 = b w.Parent = a
         m.Parent = workspace
         local s = Instance.new("Part") s.Name = "Fixed" s.Anchored = true s.Position = Vector3.new(-6, 1, 0) s.Parent = workspace
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 240);
-    let status = |game: &mut Game, side: Side, x: &str| read(game, side, &format!("game:GetService('RunService'):GetPredictionStatus({x}).Name"));
+    let status = |game: &mut Game, side: Side, x: &str| {
+        read(
+            game,
+            side,
+            &format!("game:GetService('RunService'):GetPredictionStatus({x}).Name"),
+        )
+    };
     let ch = "game.Players:GetPlayers()[1].Character";
-    for x in [format!("{ch}.HumanoidRootPart"), "workspace.Fixed".into(), "workspace.Pair.A".into()] {
+    for x in [
+        format!("{ch}.HumanoidRootPart"),
+        "workspace.Fixed".into(),
+        "workspace.Pair.A".into(),
+    ] {
         assert_eq!(status(&mut game, Side::Server, &x), "Authoritative", "{x}");
     }
     let lch = "game.Players.LocalPlayer.Character";
@@ -303,11 +409,24 @@ fn prediction_status_is_per_instance() {
         assert_eq!(status(&mut game, Side::Client, &x), want, "{x}");
     }
     // The loose pair, inside the grown radius: its root part and Model.
-    let root = read(&mut game, Side::Client, "workspace.Pair.A.AssemblyRootPart.Name");
+    let root = read(
+        &mut game,
+        Side::Client,
+        "workspace.Pair.A.AssemblyRootPart.Name",
+    );
     let other = if root == "A" { "B" } else { "A" };
-    assert_eq!(status(&mut game, Side::Client, &format!("workspace.Pair.{root}")), "Predicted");
-    assert_eq!(status(&mut game, Side::Client, "workspace.Pair"), "Predicted");
-    assert_eq!(status(&mut game, Side::Client, &format!("workspace.Pair.{other}")), "None");
+    assert_eq!(
+        status(&mut game, Side::Client, &format!("workspace.Pair.{root}")),
+        "Predicted"
+    );
+    assert_eq!(
+        status(&mut game, Side::Client, "workspace.Pair"),
+        "Predicted"
+    );
+    assert_eq!(
+        status(&mut game, Side::Client, &format!("workspace.Pair.{other}")),
+        "None"
+    );
     // The client's own part.
     run(&mut game, Side::Client, "local p = Instance.new('Part') p.Name = 'Mine' p.Position = Vector3.new(0, 10, 4) p.Parent = workspace");
     assert_eq!(status(&mut game, Side::Client, "workspace.Mine"), "None");
@@ -333,33 +452,74 @@ fn the_radius_grows_from_spawn() {
 #[test]
 fn set_prediction_mode_on_and_off() {
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local a = Instance.new("Part") a.Name = "A" a.Position = Vector3.new(8, 1, 0) a.Parent = workspace
         local b = Instance.new("Part") b.Name = "B" b.Position = Vector3.new(8, 2, 0) b.Parent = workspace
         local w = Instance.new("WeldConstraint") w.Part0 = a w.Part1 = b w.Parent = a
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 60);
     let rs = "game:GetService('RunService')";
     let root = read(&mut game, Side::Client, "workspace.A.AssemblyRootPart.Name");
     let other = if root == "A" { "B" } else { "A" };
-    run(&mut game, Side::Client, &format!("{rs}:SetPredictionMode(workspace.{root}, Enum.PredictionMode.Off)"));
-    assert_eq!(read(&mut game, Side::Client, &format!("{rs}:GetPredictionStatus(workspace.{root}).Name")), "None");
-    run(&mut game, Side::Client, &format!("{rs}:SetPredictionMode(workspace.{other}, Enum.PredictionMode.On)"));
-    assert_eq!(read(&mut game, Side::Client, &format!("{rs}:GetPredictionStatus(workspace.{other}).Name")), "Predicted");
-    run(&mut game, Side::Client, &format!("{rs}:SetPredictionMode(workspace.{root}, Enum.PredictionMode.Automatic)"));
-    assert_eq!(read(&mut game, Side::Client, &format!("{rs}:GetPredictionStatus(workspace.{root}).Name")), "Predicted");
+    run(
+        &mut game,
+        Side::Client,
+        &format!("{rs}:SetPredictionMode(workspace.{root}, Enum.PredictionMode.Off)"),
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            &format!("{rs}:GetPredictionStatus(workspace.{root}).Name")
+        ),
+        "None"
+    );
+    run(
+        &mut game,
+        Side::Client,
+        &format!("{rs}:SetPredictionMode(workspace.{other}, Enum.PredictionMode.On)"),
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            &format!("{rs}:GetPredictionStatus(workspace.{other}).Name")
+        ),
+        "Predicted"
+    );
+    run(
+        &mut game,
+        Side::Client,
+        &format!("{rs}:SetPredictionMode(workspace.{root}, Enum.PredictionMode.Automatic)"),
+    );
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            &format!("{rs}:GetPredictionStatus(workspace.{root}).Name")
+        ),
+        "Predicted"
+    );
 }
 
 /// Studio 0.749: on the server it does nothing and doesn't error.
 #[test]
 fn set_prediction_mode_on_the_server_is_ignored() {
     let (mut game, _ctx) = playing();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local rs = game:GetService("RunService")
         local hrp = game.Players:GetPlayers()[1].Character.HumanoidRootPart
         rs:SetPredictionMode(hrp, Enum.PredictionMode.Off)
         assert(rs:GetPredictionStatus(hrp) == Enum.PredictionStatus.Authoritative)
-    "#);
+    "#,
+    );
 }
 
 /// Studio 0.749: a client-only attribute write on a predicted part is
@@ -368,12 +528,34 @@ fn set_prediction_mode_on_the_server_is_ignored() {
 #[test]
 fn a_client_only_write_stays_and_a_server_change_arrives() {
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Client, "game.Players.LocalPlayer.Character.HumanoidRootPart:SetAttribute('x', 1)");
+    run(
+        &mut game,
+        Side::Client,
+        "game.Players.LocalPlayer.Character.HumanoidRootPart:SetAttribute('x', 1)",
+    );
     tick(&mut game, &ctx, 120);
-    assert_eq!(read(&mut game, Side::Client, "game.Players.LocalPlayer.Character.HumanoidRootPart:GetAttribute('x')"), "1");
-    run(&mut game, Side::Server, "game.Players:GetPlayers()[1].Character.HumanoidRootPart:SetAttribute('y', 2)");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "game.Players.LocalPlayer.Character.HumanoidRootPart:GetAttribute('x')"
+        ),
+        "1"
+    );
+    run(
+        &mut game,
+        Side::Server,
+        "game.Players:GetPlayers()[1].Character.HumanoidRootPart:SetAttribute('y', 2)",
+    );
     tick(&mut game, &ctx, 3);
-    assert_eq!(read(&mut game, Side::Client, "game.Players.LocalPlayer.Character.HumanoidRootPart:GetAttribute('y')"), "2");
+    assert_eq!(
+        read(
+            &mut game,
+            Side::Client,
+            "game.Players.LocalPlayer.Character.HumanoidRootPart:GetAttribute('y')"
+        ),
+        "2"
+    );
 }
 
 /// Server Authority adds at most one frame
@@ -411,7 +593,10 @@ fn server_authority_adds_at_most_a_frame_of_input_delay() {
     };
     let (classic, server) = (frames_to_move(false), frames_to_move(true));
     eprintln!("frames from W to the first move: classic {classic}, Server Authority {server}");
-    assert!(server <= classic + 1, "classic {classic} frames, Server Authority {server}");
+    assert!(
+        server <= classic + 1,
+        "classic {classic} frames, Server Authority {server}"
+    );
 }
 
 /// Seat:Sit seats a character in a Disabled seat and it stays there
@@ -428,14 +613,22 @@ fn sit_works_on_a_disabled_seat() {
         game.start_play_joined();
         let ctx = egui::Context::default();
         tick(&mut game, &ctx, 60);
-        run(&mut game, Side::Server, r#"
+        run(
+            &mut game,
+            Side::Server,
+            r#"
             local s = Instance.new("Seat") s.Name = "Bench" s.Anchored = true s.Disabled = true
             s.Position = Vector3.new(12, 1, 12) s.Parent = workspace
             s:Sit(game.Players:GetPlayers()[1].Character.Humanoid)
-        "#);
+        "#,
+        );
         tick(&mut game, &ctx, 30);
         let seated = "game.Players:GetPlayers()[1].Character.Humanoid.SeatPart == workspace.Bench and workspace.Bench.Occupant ~= nil";
-        assert_eq!(read(&mut game, Side::Server, seated), "true", "server authority {server}");
+        assert_eq!(
+            read(&mut game, Side::Server, seated),
+            "true",
+            "server authority {server}"
+        );
     }
 }
 
@@ -447,7 +640,10 @@ fn sit_works_on_a_disabled_seat() {
 #[test]
 fn a_simulation_callback_moves_the_anchored_root() {
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local root = game.Players:GetPlayers()[1].Character.HumanoidRootPart
         root.Anchored = true
         _G.pathFrames = 0
@@ -455,23 +651,37 @@ fn a_simulation_callback_moves_the_anchored_root() {
             _G.pathFrames += 1
             root.CFrame = CFrame.new(0, 10, -20 + _G.pathFrames * 0.25)
         end)
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 40);
     let frames = num(&mut game, Side::Server, "_G.pathFrames");
     assert!(frames >= 15.0, "{frames} callbacks");
     let want = -20.0 + frames * 0.25;
     let server = num(&mut game, Side::Server, ROOT_Z);
-    assert!((server - want).abs() < 0.3, "server root z {server}, the callback put it at {want}");
+    assert!(
+        (server - want).abs() < 0.3,
+        "server root z {server}, the callback put it at {want}"
+    );
     tick(&mut game, &ctx, 2);
     let frames = num(&mut game, Side::Server, "_G.pathFrames");
-    let client = num(&mut game, Side::Client, "game.Players.LocalPlayer.Character.HumanoidRootPart.Position.Z");
-    assert!((client - (-20.0 + frames * 0.25)).abs() < 1.0, "client root z {client}");
+    let client = num(
+        &mut game,
+        Side::Client,
+        "game.Players.LocalPlayer.Character.HumanoidRootPart.Position.Z",
+    );
+    assert!(
+        (client - (-20.0 + frames * 0.25)).abs() < 1.0,
+        "client root z {client}"
+    );
 }
 
 #[test]
 fn controller_manager_drives_character_with_evaluate_state_machine_false() {
     let (mut game, ctx) = playing();
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local ch = game.Players:GetPlayers()[1].Character
         local hum = ch:FindFirstChildOfClass("Humanoid")
         local root = ch.HumanoidRootPart
@@ -500,26 +710,54 @@ fn controller_manager_drives_character_with_evaluate_state_machine_false() {
 
         cm.ActiveController = gc
         _G.cm, _G.gc, _G.ac, _G.sensor = cm, gc, ac, sensor
-    "#);
+    "#,
+    );
     let p0 = root_xz(&mut game);
     tick(&mut game, &ctx, 45);
     let p1 = root_xz(&mut game);
-    assert!(p1.0 > p0.0 + 4.0, "expected ControllerManager walk along +X: {p0:?} -> {p1:?}");
+    assert!(
+        p1.0 > p0.0 + 4.0,
+        "expected ControllerManager walk along +X: {p0:?} -> {p1:?}"
+    );
     assert_eq!(read(&mut game, Side::Server, "_G.gc.Active"), "true");
-    assert_eq!(read(&mut game, Side::Server, "_G.sensor.SensedPart ~= nil"), "true");
+    assert_eq!(
+        read(&mut game, Side::Server, "_G.sensor.SensedPart ~= nil"),
+        "true"
+    );
     assert!(num(&mut game, Side::Server, "_G.sensor.HitNormal.Y") > 0.9);
-    assert!(num(&mut game, Side::Server, "game.Players:GetPlayers()[1].Character.HumanoidRootPart.CFrame.UpVector.Y") > 0.95);
+    assert!(
+        num(
+            &mut game,
+            Side::Server,
+            "game.Players:GetPlayers()[1].Character.HumanoidRootPart.CFrame.UpVector.Y"
+        ) > 0.95
+    );
 
     // Jump via AirController.LinearImpulse
-    let y0 = num(&mut game, Side::Server, "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Y");
-    run(&mut game, Side::Server, r#"
+    let y0 = num(
+        &mut game,
+        Side::Server,
+        "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Y",
+    );
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local root = game.Players:GetPlayers()[1].Character.HumanoidRootPart
         _G.ac.LinearImpulse = Vector3.new(0, root.AssemblyMass * 50, 0)
         _G.cm.ActiveController = _G.ac
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 12);
-    let y1 = num(&mut game, Side::Server, "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Y");
-    assert!(y1 > y0 + 2.0, "expected AirController jump: y0={y0} y1={y1}");
+    let y1 = num(
+        &mut game,
+        Side::Server,
+        "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Y",
+    );
+    assert!(
+        y1 > y0 + 2.0,
+        "expected AirController jump: y0={y0} y1={y1}"
+    );
 }
 
 /// Studio 0.750 parity (`ServerAuthorityPhysics.rbxlx` `S_CHAR` / `S_JUMP_APEX`):
@@ -534,8 +772,15 @@ fn controller_manager_drives_character_with_evaluate_state_machine_false() {
 fn server_bind_to_simulation_jump_overwritten_by_player_module() {
     if studio() {
         let (mut game, ctx) = playing();
-        let rest_y = num(&mut game, Side::Server, "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Y");
-        run(&mut game, Side::Server, r#"
+        let rest_y = num(
+            &mut game,
+            Side::Server,
+            "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Y",
+        );
+        run(
+            &mut game,
+            Side::Server,
+            r#"
             local RunService = game:GetService("RunService")
             local hum = game.Players:GetPlayers()[1].Character.Humanoid
             local hrp = game.Players:GetPlayers()[1].Character.HumanoidRootPart
@@ -552,7 +797,8 @@ fn server_bind_to_simulation_jump_overwritten_by_player_module() {
                     _G.maxY = hrp.Position.Y
                 end
             end, Enum.StepFrequency.Hz60)
-        "#);
+        "#,
+        );
         tick(&mut game, &ctx, 40);
         let max_y = num(&mut game, Side::Server, "_G.maxY");
         assert!(
@@ -566,7 +812,11 @@ fn server_bind_to_simulation_jump_overwritten_by_player_module() {
         let mut space_max_y = rest_y;
         for _ in 0..30 {
             tick(&mut game, &ctx, 1);
-            let y = num(&mut game, Side::Server, "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Y");
+            let y = num(
+                &mut game,
+                Side::Server,
+                "game.Players:GetPlayers()[1].Character.HumanoidRootPart.Position.Y",
+            );
             if y > space_max_y {
                 space_max_y = y;
             }
@@ -584,12 +834,24 @@ fn server_bind_to_simulation_jump_overwritten_by_player_module() {
     classic.start_play_joined();
     let ctx = egui::Context::default();
     tick(&mut classic, &ctx, 90);
-    let rest_y = num(&mut classic, Side::Client, "game.Players.LocalPlayer.Character.HumanoidRootPart.Position.Y");
-    run(&mut classic, Side::Client, "game.Players.LocalPlayer.Character.Humanoid.Jump = true");
+    let rest_y = num(
+        &mut classic,
+        Side::Client,
+        "game.Players.LocalPlayer.Character.HumanoidRootPart.Position.Y",
+    );
+    run(
+        &mut classic,
+        Side::Client,
+        "game.Players.LocalPlayer.Character.Humanoid.Jump = true",
+    );
     let mut classic_max_y = rest_y;
     for _ in 0..30 {
         tick(&mut classic, &ctx, 1);
-        let y = num(&mut classic, Side::Client, "game.Players.LocalPlayer.Character.HumanoidRootPart.Position.Y");
+        let y = num(
+            &mut classic,
+            Side::Client,
+            "game.Players.LocalPlayer.Character.HumanoidRootPart.Position.Y",
+        );
         if y > classic_max_y {
             classic_max_y = y;
         }
@@ -609,7 +871,10 @@ fn server_bind_to_simulation_jump_overwritten_by_player_module() {
 /// 3. Non-finite (`math.huge` / `NaN`) impulses are ignored without corrupting velocity.
 #[test]
 fn surface_auto_join_snap_and_same_frame_apply_impulse() {
-    use rbx_dom_weak::{InstanceBuilder, types::{CFrame, Enum, Matrix3, Variant, Vector3}};
+    use rbx_dom_weak::{
+        types::{CFrame, Enum, Matrix3, Variant, Vector3},
+        InstanceBuilder,
+    };
 
     let mut game = Game::new(None);
     rustudio_core::authority::set_server(&mut game.doc);
@@ -652,7 +917,10 @@ fn surface_auto_join_snap_and_same_frame_apply_impulse() {
     tick(&mut game, &ctx, 10);
 
     // Same-frame Anchored = false + ApplyImpulse inside BindToSimulation.
-    run(&mut game, Side::Server, r#"
+    run(
+        &mut game,
+        Side::Server,
+        r#"
         local RunService = game:GetService("RunService")
         local imp = workspace.ImpulseBox
         local smooth = workspace.SmoothBox
@@ -671,12 +939,17 @@ fn surface_auto_join_snap_and_same_frame_apply_impulse() {
             smooth:ApplyImpulse(Vector3.new(0, 0, math.huge))
             smooth:ApplyImpulse(Vector3.new(0/0, 0, 0))
         end, Enum.StepFrequency.Hz60)
-    "#);
+    "#,
+    );
     tick(&mut game, &ctx, 20);
     run(&mut game, Side::Server, "_G.conn:Disconnect()");
 
     let imp_z = num(&mut game, Side::Server, "workspace.ImpulseBox.Position.Z");
-    let imp_vz = num(&mut game, Side::Server, "workspace.ImpulseBox.AssemblyLinearVelocity.Z");
+    let imp_vz = num(
+        &mut game,
+        Side::Server,
+        "workspace.ImpulseBox.AssemblyLinearVelocity.Z",
+    );
     assert!(
         (imp_z - (-20.0)).abs() < 0.01 && imp_vz.abs() < 0.01,
         "Studs/Inlet-snapped ImpulseBox must stay stationary: Z={imp_z} Vz={imp_vz}"

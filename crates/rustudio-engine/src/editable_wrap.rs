@@ -10,7 +10,10 @@ fn read<T>(content: Value, f: impl FnOnce(&Mesh) -> mlua::Result<T>) -> mlua::Re
     read_mesh(&content_of(&content).unwrap_or_else(Content::none), f)
 }
 
-pub(super) fn read_mesh<T>(content: &Content, f: impl FnOnce(&Mesh) -> mlua::Result<T>) -> mlua::Result<T> {
+pub(super) fn read_mesh<T>(
+    content: &Content,
+    f: impl FnOnce(&Mesh) -> mlua::Result<T>,
+) -> mlua::Result<T> {
     match content.value() {
         ContentType::Object(r) => {
             let mesh = with(|s| s.meshes.get(r).cloned())

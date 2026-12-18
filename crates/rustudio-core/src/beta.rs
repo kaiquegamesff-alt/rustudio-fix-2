@@ -113,13 +113,17 @@ pub fn check_publish(doc: &crate::doc::Document) -> Result<(), String> {
     for root in doc.save_roots() {
         for instance in doc.dom.descendants_of(root) {
             let class = instance.class.as_str();
-            if !REGISTRY.iter().any(|feature| feature.publish_restricted_classes.contains(&class)) {
+            if !REGISTRY
+                .iter()
+                .any(|feature| feature.publish_restricted_classes.contains(&class))
+            {
                 continue;
             }
             count += 1;
             if examples.len() < 5 {
                 let path = doc.dom.full_path_of(instance.referent(), ".");
-                let mut short: String = path.chars().filter(|c| !c.is_control()).take(100).collect();
+                let mut short: String =
+                    path.chars().filter(|c| !c.is_control()).take(100).collect();
                 if short.len() < path.len() {
                     short.push('…');
                 }
@@ -149,7 +153,9 @@ mod tests {
         let root = doc.dom.root_ref();
         let core = doc.dom.insert(root, InstanceBuilder::new("CoreGui"));
         doc.dom.insert(core, InstanceBuilder::new("UIBlur"));
-        let folder = doc.dom.insert(root, InstanceBuilder::new("Folder").with_name("UIBlur"));
+        let folder = doc
+            .dom
+            .insert(root, InstanceBuilder::new("Folder").with_name("UIBlur"));
         assert!(check_publish(&doc).is_ok());
         for _ in 0..7 {
             doc.dom.insert(folder, InstanceBuilder::new("UIBlur"));

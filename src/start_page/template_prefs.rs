@@ -69,14 +69,18 @@ impl Entry {
 pub fn prefs_file() -> PathBuf {
     match std::env::var_os("RUSTUDIO_TEMPLATE_PREFS") {
         Some(p) => PathBuf::from(p),
-        None => rustudio_core::paths::config().join("rustudio").join("templates.json"),
+        None => rustudio_core::paths::config()
+            .join("rustudio")
+            .join("templates.json"),
     }
 }
 
 fn store_dir() -> PathBuf {
     match std::env::var_os("RUSTUDIO_TEMPLATE_PREFS") {
         Some(p) => PathBuf::from(p).with_extension("d"),
-        None => rustudio_core::paths::data().join("rustudio").join("templates"),
+        None => rustudio_core::paths::data()
+            .join("rustudio")
+            .join("templates"),
     }
 }
 
@@ -91,7 +95,10 @@ impl TemplatePrefs {
                 .unwrap_or_default();
         }
         #[cfg(not(target_arch = "wasm32"))]
-        std::fs::read_to_string(prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        std::fs::read_to_string(prefs_file())
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -110,7 +117,11 @@ impl TemplatePrefs {
                 std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
             }
             let tmp = f.with_extension("json.tmp");
-            std::fs::write(&tmp, serde_json::to_string_pretty(self).map_err(|e| e.to_string())?).map_err(|e| format!("{}: {e}", tmp.display()))?;
+            std::fs::write(
+                &tmp,
+                serde_json::to_string_pretty(self).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| format!("{}: {e}", tmp.display()))?;
             std::fs::rename(&tmp, &f).map_err(|e| format!("{}: {e}", f.display()))
         }
     }
@@ -141,9 +152,21 @@ impl TemplatePrefs {
     /// Every card in its order: the person's (newest first) then Roblox's, then
     /// sorted by `order` (stable, so new ones keep their place at the end).
     pub fn entries(&self, roblox: &[TemplateInfo]) -> Vec<Entry> {
-        let mut v: Vec<Entry> = self.custom.iter().rev().cloned().map(Entry::Custom).chain(roblox.iter().cloned().map(Entry::Roblox)).collect();
+        let mut v: Vec<Entry> = self
+            .custom
+            .iter()
+            .rev()
+            .cloned()
+            .map(Entry::Custom)
+            .chain(roblox.iter().cloned().map(Entry::Roblox))
+            .collect();
         if !self.order.is_empty() {
-            v.sort_by_key(|e| self.order.iter().position(|k| *k == e.key()).unwrap_or(usize::MAX));
+            v.sort_by_key(|e| {
+                self.order
+                    .iter()
+                    .position(|k| *k == e.key())
+                    .unwrap_or(usize::MAX)
+            });
         }
         v
     }
@@ -155,9 +178,13 @@ impl TemplatePrefs {
             return;
         }
         let mut keys: Vec<String> = self.entries(roblox).iter().map(Entry::key).collect();
-        let Some(i) = keys.iter().position(|k| k == from) else { return };
+        let Some(i) = keys.iter().position(|k| k == from) else {
+            return;
+        };
         let k = keys.remove(i);
-        let Some(j) = keys.iter().position(|x| x == to) else { return };
+        let Some(j) = keys.iter().position(|x| x == to) else {
+            return;
+        };
         keys.insert(if after { j + 1 } else { j }, k);
         self.order = keys;
     }
@@ -166,14 +193,35 @@ impl TemplatePrefs {
     /// store. Returns its key.
     pub fn add(&mut self, source: &Path) -> Result<String, String> {
         check_place(source)?;
-        let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("rbxl").to_lowercase();
-        let id = format!("{:x}", rustudio_core::time::SystemTime::now().duration_since(rustudio_core::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
+        let ext = source
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("rbxl")
+            .to_lowercase();
+        let id = format!(
+            "{:x}",
+            rustudio_core::time::SystemTime::now()
+                .duration_since(rustudio_core::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        );
         let dir = store_dir();
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let file = dir.join(format!("{id}.{ext}"));
         std::fs::copy(source, &file).map_err(|e| format!("copying {}: {e}", source.display()))?;
-        let name = source.file_stem().map(|s| s.to_string_lossy().replace(['_', '-'], " ")).unwrap_or_else(|| "My template".into());
-        let c = Custom { id, name, file, source: source.to_path_buf(), thumb: None, preview: None, hidden: false };
+        let name = source
+            .file_stem()
+            .map(|s| s.to_string_lossy().replace(['_', '-'], " "))
+            .unwrap_or_else(|| "My template".into());
+        let c = Custom {
+            id,
+            name,
+            file,
+            source: source.to_path_buf(),
+            thumb: None,
+            preview: None,
+            hidden: false,
+        };
         let key = format!("c:{}", c.id);
         if !self.order.is_empty() {
             self.order.insert(0, key.clone());
@@ -186,7 +234,11 @@ impl TemplatePrefs {
     pub fn replace_file(&mut self, key: &str, source: &Path) -> Result<(), String> {
         check_place(source)?;
         let c = self.custom_mut(key).ok_or("that template is gone")?;
-        let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("rbxl").to_lowercase();
+        let ext = source
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("rbxl")
+            .to_lowercase();
         let file = c.file.with_extension(ext);
         std::fs::copy(source, &file).map_err(|e| format!("copying {}: {e}", source.display()))?;
         if file != c.file {
@@ -204,12 +256,23 @@ impl TemplatePrefs {
     pub fn set_thumb(&mut self, key: &str, image: &Path) -> Result<PathBuf, String> {
         let img = image::open(image).map_err(|e| format!("{}: {e}", image.display()))?;
         let side = img.width().min(img.height());
-        let img = img.crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side).thumbnail(256, 256);
+        let img = img
+            .crop_imm(
+                (img.width() - side) / 2,
+                (img.height() - side) / 2,
+                side,
+                side,
+            )
+            .thumbnail(256, 256);
         let c = self.custom_mut(key).ok_or("that template is gone")?;
         // A new name each time: the page keys its texture by path.
-        let stamp = rustudio_core::time::SystemTime::now().duration_since(rustudio_core::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let stamp = rustudio_core::time::SystemTime::now()
+            .duration_since(rustudio_core::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
         let out = store_dir().join(format!("{}-thumb-{stamp:x}.png", c.id));
-        img.save(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+        img.save(&out)
+            .map_err(|e| format!("{}: {e}", out.display()))?;
         if let Some(old) = c.thumb.replace(out.clone()) {
             let _ = std::fs::remove_file(old);
         }
@@ -232,7 +295,9 @@ impl TemplatePrefs {
 
     /// Removes one of the person's templates and its stored files.
     pub fn remove(&mut self, key: &str) {
-        let Some(id) = key.strip_prefix("c:") else { return };
+        let Some(id) = key.strip_prefix("c:") else {
+            return;
+        };
         if let Some(i) = self.custom.iter().position(|c| c.id == id) {
             let c = self.custom.remove(i);
             let _ = std::fs::remove_file(&c.file);
@@ -255,22 +320,37 @@ impl TemplatePrefs {
 /// first): the middle cut to the card's shape, 528x336, saved beside its
 /// place file. None when it shows next to nothing (sky, fog, a void).
 pub fn save_preview(id: &str, w: u32, h: u32, rgba: Vec<u8>) -> Result<Option<PathBuf>, String> {
-    let Some(small) = preview_image(w, h, rgba)? else { return Ok(None) };
+    let Some(small) = preview_image(w, h, rgba)? else {
+        return Ok(None);
+    };
     let dir = store_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let stamp = rustudio_core::time::SystemTime::now().duration_since(rustudio_core::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let stamp = rustudio_core::time::SystemTime::now()
+        .duration_since(rustudio_core::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     let out = dir.join(format!("{id}-preview-{stamp:x}.png"));
-    small.save(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    small
+        .save(&out)
+        .map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(Some(out))
 }
 
 /// Shared by custom templates and recent places. Ignore an empty viewport
 /// so a blank frame never replaces a useful preview.
-pub(super) fn preview_image(w: u32, h: u32, rgba: Vec<u8>) -> Result<Option<image::RgbImage>, String> {
+pub(super) fn preview_image(
+    w: u32,
+    h: u32,
+    rgba: Vec<u8>,
+) -> Result<Option<image::RgbImage>, String> {
     let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("the frame has the wrong size")?;
     let (tw, th) = (528u32, 336u32);
     // The largest centred crop with the card's aspect.
-    let (cw, ch) = if w * th > h * tw { (h * tw / th, h) } else { (w, w * th / tw) };
+    let (cw, ch) = if w * th > h * tw {
+        (h * tw / th, h)
+    } else {
+        (w, w * th / tw)
+    };
     let crop = image::imageops::crop_imm(&img, (w - cw) / 2, (h - ch) / 2, cw, ch).to_image();
     let small = image::imageops::resize(&crop, tw, th, image::imageops::FilterType::Triangle);
     let small = image::DynamicImage::ImageRgba8(small);
@@ -306,17 +386,29 @@ fn blank(img: &image::GrayImage) -> bool {
 /// A Roblox place file, binary or XML (by its header, not its name).
 fn check_place(p: &Path) -> Result<(), String> {
     use std::io::Read;
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
     if ext != "rbxl" && ext != "rbxlx" {
-        return Err(format!("{} isn't a place file (.rbxl or .rbxlx)", p.display()));
+        return Err(format!(
+            "{} isn't a place file (.rbxl or .rbxlx)",
+            p.display()
+        ));
     }
     let mut head = [0u8; 64];
-    let n = std::fs::File::open(p).and_then(|mut f| f.read(&mut head)).map_err(|e| format!("{}: {e}", p.display()))?;
+    let n = std::fs::File::open(p)
+        .and_then(|mut f| f.read(&mut head))
+        .map_err(|e| format!("{}: {e}", p.display()))?;
     let text = String::from_utf8_lossy(&head[..n]);
     if text.starts_with("<roblox!") || text.trim_start().starts_with("<roblox") {
         Ok(())
     } else {
-        Err(format!("{} doesn't look like a Roblox place file", p.display()))
+        Err(format!(
+            "{} doesn't look like a Roblox place file",
+            p.display()
+        ))
     }
 }
 
@@ -362,16 +454,29 @@ mod tests {
 
         let sky = image::GrayImage::from_fn(64, 40, |_, y| image::Luma([120 + (y as u8) / 2]));
         assert!(blank(&sky));
-        let busy = image::GrayImage::from_fn(64, 40, |x, y| image::Luma([if (x / 3 + y / 3) % 2 == 0 { 40 } else { 200 }]));
+        let busy = image::GrayImage::from_fn(64, 40, |x, y| {
+            image::Luma([if (x / 3 + y / 3) % 2 == 0 { 40 } else { 200 }])
+        });
         assert!(!blank(&busy));
 
         // A preview: the middle of a wide frame at the card's shape; a blank
         // frame gives none.
         let (w, h) = (1600u32, 900u32);
-        let rgba: Vec<u8> = (0..w * h).flat_map(|i| { let v = if (i % w / 7 + i / w / 7) % 2 == 0 { 30 } else { 220 }; [v, v, v, 255] }).collect();
+        let rgba: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                let v = if (i % w / 7 + i / w / 7) % 2 == 0 {
+                    30
+                } else {
+                    220
+                };
+                [v, v, v, 255]
+            })
+            .collect();
         let out = save_preview("pv", w, h, rgba).unwrap().unwrap();
         assert_eq!(image::image_dimensions(&out).unwrap(), (528, 336));
-        assert!(save_preview("pv", w, h, vec![128; (w * h * 4) as usize]).unwrap().is_none());
+        assert!(save_preview("pv", w, h, vec![128; (w * h * 4) as usize])
+            .unwrap()
+            .is_none());
 
         p.restore_defaults();
         assert_eq!(p.entries(&roblox)[0].name(), "Baseplate");

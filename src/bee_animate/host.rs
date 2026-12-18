@@ -95,7 +95,9 @@ impl BeeAnimatePlugin {
 
     fn sync_modules(&mut self, ctx: &mut NativeHostCtx<'_>, open: bool) {
         for (index, editor) in std::iter::once(&mut self.inner)
-            .chain(self.project.actors.iter_mut().map(|a| &mut a.editor)).enumerate() {
+            .chain(self.project.actors.iter_mut().map(|a| &mut a.editor))
+            .enumerate()
+        {
             match super::live::sync(ctx.doc, &mut editor.state, open && index == 0) {
                 Ok(Some(r)) => ctx.requests.push(NativePluginRequest::OpenScript(r)),
                 Ok(None) => {}
@@ -121,7 +123,7 @@ impl BeeAnimatePlugin {
         }
         let mut scripts = Vec::new();
         if let Some(mut test) = test {
-            if let Some((r, source)) = p.link.preview(&test.name,Some(&test.source)) {
+            if let Some((r, source)) = p.link.preview(&test.name, Some(&test.source)) {
                 test.module = Some(r);
                 test.source = source;
             }
@@ -143,8 +145,11 @@ impl BeeAnimatePlugin {
                             if let Some(fragment) =
                                 preview.settings.scripts.get(name).filter(|f| f.enabled)
                             {
-                                let (module, source) = preview.link.preview(name,None)
-                                    .map_or_else(|| (None,fragment.source.clone()), |(r,s)| (Some(r),s));
+                                let (module, source) =
+                                    preview.link.preview(name, None).map_or_else(
+                                        || (None, fragment.source.clone()),
+                                        |(r, s)| (Some(r), s),
+                                    );
                                 scripts.push(crate::anim_editor::event_preview::Invocation {
                                     module,
                                     rig,
@@ -293,7 +298,9 @@ impl NativePlugin for BeeAnimatePlugin {
         self.clear_scene(ctx.doc);
         self.suspended = None;
         #[cfg(not(target_arch = "wasm32"))]
-        { self.recovery = Default::default(); }
+        {
+            self.recovery = Default::default();
+        }
         self.inner.on_place_changed(ctx);
     }
 
@@ -330,7 +337,11 @@ impl NativePlugin for BeeAnimatePlugin {
             ui.label("Stop Play to edit the scene.");
             return;
         }
-        self.inner.state.viewport_dragger.pivot_mode.get_or_insert_default();
+        self.inner
+            .state
+            .viewport_dragger
+            .pivot_mode
+            .get_or_insert_default();
         if self.project.confirm_load.is_some() {
             crate::anim_editor::shortcuts::block(ui.ctx());
         }
@@ -392,7 +403,8 @@ impl NativePlugin for BeeAnimatePlugin {
                     show_mini_bar(ui, &mut self.inner.state, &mut self.extras)
                 })
                 .inner;
-            let key_step = crate::anim_editor::shortcuts::panel(ui, panel_rect, &mut self.inner.state);
+            let key_step =
+                crate::anim_editor::shortcuts::panel(ui, panel_rect, &mut self.inner.state);
             if act.needs_rig_step || key_step {
                 self.step_all(ctx.doc, Some(ctx.cam));
             }
@@ -525,7 +537,15 @@ impl NativePlugin for BeeAnimatePlugin {
                 self.extras.export_status = Some(format!("Added prop '{name}'"));
             }
         }
-        if dock_act.open_module || win_act.open_module || self.inner.state.event_preview.as_ref().is_some_and(|p| p.link.committed) {
+        if dock_act.open_module
+            || win_act.open_module
+            || self
+                .inner
+                .state
+                .event_preview
+                .as_ref()
+                .is_some_and(|p| p.link.committed)
+        {
             self.sync_modules(ctx, dock_act.open_module || win_act.open_module);
         }
 
@@ -575,7 +595,11 @@ impl NativePlugin for BeeAnimatePlugin {
         if !self.owns_viewport(widget_open, vctx.is_playing) {
             return self.inner.render_viewport(vctx, widget_open);
         }
-        self.inner.state.viewport_dragger.pivot_mode.get_or_insert_default();
+        self.inner
+            .state
+            .viewport_dragger
+            .pivot_mode
+            .get_or_insert_default();
         // Draw Clip Editor Plus's 3D Motion Path spacing dots & Camera PiP / Impact overlays
         draw_motion_path_dots(
             vctx.painter,

@@ -101,7 +101,11 @@ impl Drop for MockServer {
     }
 }
 
-fn serve(conn: TcpStream, reqs: &Mutex<Vec<MockRequest>>, handler: &Handler) -> std::io::Result<()> {
+fn serve(
+    conn: TcpStream,
+    reqs: &Mutex<Vec<MockRequest>>,
+    handler: &Handler,
+) -> std::io::Result<()> {
     let mut reader = BufReader::new(conn.try_clone()?);
     let mut line = String::new();
     reader.read_line(&mut line)?;
@@ -139,7 +143,11 @@ fn serve(conn: TcpStream, reqs: &Mutex<Vec<MockRequest>>, handler: &Handler) -> 
         g.push(req);
     }
     let mut out = conn;
-    let mut head = format!("HTTP/1.1 {} Mock\r\nContent-Length: {}\r\nConnection: close\r\n", reply.status, reply.body.len());
+    let mut head = format!(
+        "HTTP/1.1 {} Mock\r\nContent-Length: {}\r\nConnection: close\r\n",
+        reply.status,
+        reply.body.len()
+    );
     for (k, v) in &reply.headers {
         head.push_str(&format!("{k}: {v}\r\n"));
     }

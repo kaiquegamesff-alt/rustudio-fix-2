@@ -1,12 +1,14 @@
 //! Drawing the Asset Manager panel 1:1 with Roblox Studio's modern Asset
 //! Manager, in rustudio's dark Studio theme (`theme.rs`) and Tabler icons.
 
-use egui::{Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
+use egui::{
+    Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2,
+};
 use rbx_dom_weak::types::Ref;
 
 use super::{
-    Action, AssetEntry, AssetKind, AssetManager, Folder, FolderDialog, ImportStatus, OwnershipFilter, PlaceDialog,
-    Scope, SortBy, SortDir, ViewMode,
+    Action, AssetEntry, AssetKind, AssetManager, Folder, FolderDialog, ImportStatus,
+    OwnershipFilter, PlaceDialog, Scope, SortBy, SortDir, ViewMode,
 };
 use crate::toolbox::thumbs::Thumb;
 use crate::toolbox::ui::ToolboxDrag;
@@ -15,10 +17,26 @@ use rustudio_engine::theme;
 /// The Asset Manager search box's narrowest width.
 const SEARCH_MIN_W: f32 = 110.0;
 
-#[inline] fn tile() -> Color32 { theme::panel_alt() }
-#[inline] fn tile_hover() -> Color32 { if theme::is_dark() && theme::hover_bg() == theme::panel_alt() { theme::active_tab() } else { theme::hover_bg() } }
-#[inline] fn row_alt() -> Color32 { theme::faint_bg() }
-#[inline] fn chip_bg() -> Color32 { theme::active_tab() }
+#[inline]
+fn tile() -> Color32 {
+    theme::panel_alt()
+}
+#[inline]
+fn tile_hover() -> Color32 {
+    if theme::is_dark() && theme::hover_bg() == theme::panel_alt() {
+        theme::active_tab()
+    } else {
+        theme::hover_bg()
+    }
+}
+#[inline]
+fn row_alt() -> Color32 {
+    theme::faint_bg()
+}
+#[inline]
+fn chip_bg() -> Color32 {
+    theme::active_tab()
+}
 const LINK: Color32 = Color32::from_rgb(82, 156, 255);
 const GOOD: Color32 = Color32::from_rgb(57, 196, 104);
 const FOLDER_GOLD: Color32 = Color32::from_rgb(228, 179, 76);
@@ -54,8 +72,19 @@ fn kind_color(k: AssetKind) -> Color32 {
     }
 }
 
-fn icon_btn(ui: &mut egui::Ui, name: &str, size: f32, active: bool, enabled: bool, tip: &str) -> egui::Response {
-    let sense = if enabled { Sense::click() } else { Sense::hover() };
+fn icon_btn(
+    ui: &mut egui::Ui,
+    name: &str,
+    size: f32,
+    active: bool,
+    enabled: bool,
+    tip: &str,
+) -> egui::Response {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), sense);
     let bg = if active {
         theme::select_bg()
@@ -75,7 +104,11 @@ fn icon_btn(ui: &mut egui::Ui, name: &str, size: f32, active: bool, enabled: boo
         theme::text()
     };
     icon(ui.painter(), r.shrink(size * 0.2), name, fg);
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+    if tip.is_empty() {
+        resp
+    } else {
+        resp.on_hover_text(tip)
+    }
 }
 
 fn dark_popup(ui: &egui::Ui, id: &str, pos: Pos2, add: impl FnOnce(&mut egui::Ui)) -> bool {
@@ -93,11 +126,17 @@ fn dark_popup(ui: &egui::Ui, id: &str, pos: Pos2, add: impl FnOnce(&mut egui::Ui
             ui.visuals_mut().override_text_color = Some(theme::text());
             add(ui);
         })
-        .is_none_or(|popup| popup.response.clicked_elsewhere() || ui.input(|i| i.key_pressed(egui::Key::Escape)))
+        .is_none_or(|popup| {
+            popup.response.clicked_elsewhere() || ui.input(|i| i.key_pressed(egui::Key::Escape))
+        })
 }
 
 fn format_short_date(iso: &str) -> &str {
-    if iso.len() >= 10 { &iso[..10] } else { iso }
+    if iso.len() >= 10 {
+        &iso[..10]
+    } else {
+        iso
+    }
 }
 
 fn format_bytes(b: u64) -> String {
@@ -123,7 +162,10 @@ impl AssetManager {
     pub fn show(&mut self, ui: &mut egui::Ui, dctx: &DrawCtx<'_>) {
         // The experience's places load whatever the scope (one request): the
         // sidebar's Places count read 0 until Places was opened.
-        if let Some(u) = dctx.universe_id.filter(|_| self.persist.scope != Scope::Local) {
+        if let Some(u) = dctx
+            .universe_id
+            .filter(|_| self.persist.scope != Scope::Local)
+        {
             if self.places.universe_id != u {
                 self.places.root_place_id = dctx.root_place_id.filter(|&id| id > 0);
             } else if let Some(root) = dctx.root_place_id.filter(|&id| id > 0) {
@@ -149,7 +191,9 @@ impl AssetManager {
         }
 
         // If user typed a numeric ID or rbxassetid:// URI, trigger a lookup.
-        if let Some(id) = super::parse_asset_id(&self.query).filter(|_| self.persist.scope != Scope::Local) {
+        if let Some(id) =
+            super::parse_asset_id(&self.query).filter(|_| self.persist.scope != Scope::Local)
+        {
             self.lookup_asset_id(id);
         }
 
@@ -160,11 +204,14 @@ impl AssetManager {
 
         // Top toolbar (mezzanine).
         let toolbar_h = 34.0;
-        let toolbar_rect = Rect::from_min_size(total_rect.min, Vec2::new(total_rect.width(), toolbar_h));
+        let toolbar_rect =
+            Rect::from_min_size(total_rect.min, Vec2::new(total_rect.width(), toolbar_h));
         let narrow = total_rect.width() < 420.0;
         let narrow_sidebar_id = ui.id().with("am_narrow_sidebar_open");
         let mut narrow_sidebar_open = narrow
-            && ui.ctx().data(|d| d.get_temp::<bool>(narrow_sidebar_id).unwrap_or(false));
+            && ui
+                .ctx()
+                .data(|d| d.get_temp::<bool>(narrow_sidebar_id).unwrap_or(false));
         self.draw_toolbar(ui, toolbar_rect, dctx, narrow, &mut narrow_sidebar_open);
 
         let mut content_top = toolbar_rect.bottom();
@@ -172,26 +219,43 @@ impl AssetManager {
         // Active filter chips strip (only when filters are active).
         if self.active_filter_count() > 0 && self.persist.scope != Scope::Places {
             let chips_h = 28.0;
-            let chips_rect = Rect::from_min_size(Pos2::new(total_rect.min.x, content_top), Vec2::new(total_rect.width(), chips_h));
+            let chips_rect = Rect::from_min_size(
+                Pos2::new(total_rect.min.x, content_top),
+                Vec2::new(total_rect.width(), chips_h),
+            );
             self.draw_filter_chips(ui, chips_rect);
             content_top = chips_rect.bottom();
         }
 
         // Bottom status bar.
         let status_h = if self.persist.scope == Scope::Local {
-            if total_rect.width() < 540.0 { 53.0 } else { 31.0 }
-        } else { 24.0 };
+            if total_rect.width() < 540.0 {
+                53.0
+            } else {
+                31.0
+            }
+        } else {
+            24.0
+        };
         let status_rect = Rect::from_min_size(
-            Pos2::new(total_rect.min.x, (total_rect.max.y - status_h).max(content_top)),
+            Pos2::new(
+                total_rect.min.x,
+                (total_rect.max.y - status_h).max(content_top),
+            ),
             Vec2::new(total_rect.width(), status_h),
         );
 
-        let body_rect = Rect::from_min_max(Pos2::new(total_rect.min.x, content_top), Pos2::new(total_rect.max.x, status_rect.min.y));
+        let body_rect = Rect::from_min_max(
+            Pos2::new(total_rect.min.x, content_top),
+            Pos2::new(total_rect.max.x, status_rect.min.y),
+        );
 
         // Adaptive sidebar & details drawer layout.
         let show_sidebar = self.persist.sidebar_open && !narrow;
         let sidebar_w = if show_sidebar {
-            self.persist.sidebar_width.clamp(140.0, (body_rect.width() * 0.42).max(140.0))
+            self.persist
+                .sidebar_width
+                .clamp(140.0, (body_rect.width() * 0.42).max(140.0))
         } else {
             0.0
         };
@@ -199,27 +263,45 @@ impl AssetManager {
         let details_w = if show_details { 244.0 } else { 0.0 };
 
         if show_sidebar {
-            let side_rect = Rect::from_min_size(body_rect.min, Vec2::new(sidebar_w, body_rect.height()));
+            let side_rect =
+                Rect::from_min_size(body_rect.min, Vec2::new(sidebar_w, body_rect.height()));
             self.draw_sidebar(ui, side_rect, dctx);
 
             // Draggable splitter between sidebar and content.
-            let split_rect = Rect::from_min_size(Pos2::new(side_rect.max.x - 2.0, body_rect.min.y), Vec2::new(5.0, body_rect.height()));
+            let split_rect = Rect::from_min_size(
+                Pos2::new(side_rect.max.x - 2.0, body_rect.min.y),
+                Vec2::new(5.0, body_rect.height()),
+            );
             let split_resp = ui.interact(split_rect, ui.id().with("am_side_split"), Sense::drag());
             if split_resp.hovered() || split_resp.dragged() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
             }
             if split_resp.dragged() {
-                self.persist.sidebar_width = (self.persist.sidebar_width + split_resp.drag_delta().x).clamp(140.0, 340.0);
+                self.persist.sidebar_width =
+                    (self.persist.sidebar_width + split_resp.drag_delta().x).clamp(140.0, 340.0);
                 self.mark_dirty();
             }
             ui.painter().line_segment(
-                [Pos2::new(side_rect.max.x, body_rect.min.y), Pos2::new(side_rect.max.x, body_rect.max.y)],
-                Stroke::new(1.0, if split_resp.hovered() || split_resp.dragged() { theme::accent() } else { theme::divider() }),
+                [
+                    Pos2::new(side_rect.max.x, body_rect.min.y),
+                    Pos2::new(side_rect.max.x, body_rect.max.y),
+                ],
+                Stroke::new(
+                    1.0,
+                    if split_resp.hovered() || split_resp.dragged() {
+                        theme::accent()
+                    } else {
+                        theme::divider()
+                    },
+                ),
             );
         }
 
         let main_rect = Rect::from_min_max(
-            Pos2::new(body_rect.min.x + sidebar_w + if show_sidebar { 1.0 } else { 0.0 }, body_rect.min.y),
+            Pos2::new(
+                body_rect.min.x + sidebar_w + if show_sidebar { 1.0 } else { 0.0 },
+                body_rect.min.y,
+            ),
             Pos2::new(body_rect.max.x - details_w, body_rect.max.y),
         );
         if self.persist.scope == Scope::Local {
@@ -230,9 +312,13 @@ impl AssetManager {
         }
 
         if show_details {
-            let det_rect = Rect::from_min_max(Pos2::new(main_rect.max.x, body_rect.min.y), body_rect.max);
+            let det_rect =
+                Rect::from_min_max(Pos2::new(main_rect.max.x, body_rect.min.y), body_rect.max);
             ui.painter().line_segment(
-                [Pos2::new(det_rect.min.x, det_rect.min.y), Pos2::new(det_rect.min.x, det_rect.max.y)],
+                [
+                    Pos2::new(det_rect.min.x, det_rect.min.y),
+                    Pos2::new(det_rect.min.x, det_rect.max.y),
+                ],
                 Stroke::new(1.0, theme::divider()),
             );
             self.draw_details(ui, det_rect, &visible, dctx);
@@ -252,28 +338,40 @@ impl AssetManager {
 
         // Slide-over sidebar overlay in narrow layouts (e.g. mobile 360px drawer).
         if narrow && narrow_sidebar_open && body_rect.height() > 20.0 {
-            let overlay_w = (body_rect.width() * 0.72).clamp(180.0, 260.0).min(body_rect.width());
-            let side_rect = Rect::from_min_size(body_rect.min, Vec2::new(overlay_w, body_rect.height()));
-            let scrim_rect = Rect::from_min_max(Pos2::new(side_rect.max.x, body_rect.min.y), body_rect.max);
+            let overlay_w = (body_rect.width() * 0.72)
+                .clamp(180.0, 260.0)
+                .min(body_rect.width());
+            let side_rect =
+                Rect::from_min_size(body_rect.min, Vec2::new(overlay_w, body_rect.height()));
+            let scrim_rect =
+                Rect::from_min_max(Pos2::new(side_rect.max.x, body_rect.min.y), body_rect.max);
             if scrim_rect.width() > 1.0 {
-                ui.painter().rect_filled(scrim_rect, 0.0, Color32::from_black_alpha(120));
-                if ui.interact(scrim_rect, ui.id().with("am_narrow_scrim"), Sense::click()).clicked() {
+                ui.painter()
+                    .rect_filled(scrim_rect, 0.0, Color32::from_black_alpha(120));
+                if ui
+                    .interact(scrim_rect, ui.id().with("am_narrow_scrim"), Sense::click())
+                    .clicked()
+                {
                     narrow_sidebar_open = false;
                 }
             }
             let scope_before = self.persist.scope.clone();
-            ui.painter().rect_filled(side_rect, 0.0, theme::panel_dark());
+            ui.painter()
+                .rect_filled(side_rect, 0.0, theme::panel_dark());
             self.draw_sidebar(ui, side_rect, dctx);
             ui.painter().line_segment(
-                [Pos2::new(side_rect.max.x, body_rect.min.y), Pos2::new(side_rect.max.x, body_rect.max.y)],
+                [
+                    Pos2::new(side_rect.max.x, body_rect.min.y),
+                    Pos2::new(side_rect.max.x, body_rect.max.y),
+                ],
                 Stroke::new(1.0, theme::divider()),
             );
             if self.persist.scope != scope_before {
                 narrow_sidebar_open = false;
             }
         }
-        ui.ctx().data_mut(|d| d.insert_temp(narrow_sidebar_id, narrow_sidebar_open));
-
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(narrow_sidebar_id, narrow_sidebar_open));
 
         // Allocate the whole rect so parent scroll/dock stays clean.
         ui.allocate_rect(total_rect, Sense::hover());
@@ -296,17 +394,32 @@ impl AssetManager {
     ) {
         ui.painter().rect_filled(rect, 0.0, theme::panel_dark());
         ui.painter().line_segment(
-            [Pos2::new(rect.min.x, rect.max.y), Pos2::new(rect.max.x, rect.max.y)],
+            [
+                Pos2::new(rect.min.x, rect.max.y),
+                Pos2::new(rect.max.x, rect.max.y),
+            ],
             Stroke::new(1.0, theme::divider()),
         );
 
         let inner = rect.shrink2(Vec2::new(6.0, 4.0));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
         child.spacing_mut().item_spacing.x = 4.0;
 
         // Sidebar toggle.
-        let side_open = if narrow { *narrow_sidebar_open } else { self.persist.sidebar_open };
-        let side_icon = if side_open { "layout-sidebar-left-collapse" } else { "layout-sidebar-left-expand" };
+        let side_open = if narrow {
+            *narrow_sidebar_open
+        } else {
+            self.persist.sidebar_open
+        };
+        let side_icon = if side_open {
+            "layout-sidebar-left-collapse"
+        } else {
+            "layout-sidebar-left-expand"
+        };
         if icon_btn(&mut child, side_icon, 24.0, false, true, "Toggle Sidebar").clicked() {
             if narrow {
                 *narrow_sidebar_open = !*narrow_sidebar_open;
@@ -318,10 +431,28 @@ impl AssetManager {
 
         // Leave room for search and the view controls in small docks.
         if rect.width() >= 400.0 {
-            if icon_btn(&mut child, "chevron-left", 22.0, false, !self.back.is_empty(), "Back").clicked() {
+            if icon_btn(
+                &mut child,
+                "chevron-left",
+                22.0,
+                false,
+                !self.back.is_empty(),
+                "Back",
+            )
+            .clicked()
+            {
                 self.go_back();
             }
-            if icon_btn(&mut child, "chevron-right", 22.0, false, !self.forward.is_empty(), "Forward").clicked() {
+            if icon_btn(
+                &mut child,
+                "chevron-right",
+                22.0,
+                false,
+                !self.forward.is_empty(),
+                "Forward",
+            )
+            .clicked()
+            {
                 self.go_forward();
             }
         }
@@ -331,18 +462,28 @@ impl AssetManager {
         // there, and none when that's too little to read.
         let in_places = matches!(self.persist.scope, Scope::Places);
         let compact = child.available_width() < 520.0;
-        let import_w = if compact { 26.0 } else if in_places { 92.0 } else { 72.0 };
+        let import_w = if compact {
+            26.0
+        } else if in_places {
+            92.0
+        } else {
+            72.0
+        };
         let right_w = 6.0 * 24.0 + import_w + 8.0 * 4.0 + SEARCH_MIN_W;
         let room = child.available_width() - right_w - 6.0;
         if room >= 48.0 {
             let h = child.available_height();
-            child.allocate_ui_with_layout(Vec2::new(room, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.set_max_width(room);
-                let clip = ui.max_rect().intersect(ui.clip_rect());
-                ui.set_clip_rect(clip);
-                ui.spacing_mut().item_spacing.x = 4.0;
-                self.draw_breadcrumbs(ui, dctx);
-            });
+            child.allocate_ui_with_layout(
+                Vec2::new(room, h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_max_width(room);
+                    let clip = ui.max_rect().intersect(ui.clip_rect());
+                    ui.set_clip_rect(clip);
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    self.draw_breadcrumbs(ui, dctx);
+                },
+            );
         }
 
         // Right-aligned controls + flexible search bar.
@@ -362,7 +503,11 @@ impl AssetManager {
                 let btn_size = Vec2::new(import_w, 24.0);
                 let (btn_r, btn_resp) = ui.allocate_exact_size(
                     btn_size,
-                    if can_add { Sense::click() } else { Sense::hover() },
+                    if can_add {
+                        Sense::click()
+                    } else {
+                        Sense::hover()
+                    },
                 );
                 let btn_bg = if !can_add {
                     theme::panel_alt()
@@ -378,9 +523,19 @@ impl AssetManager {
                 };
                 ui.painter().rect_filled(btn_r, 4.0, btn_bg);
                 if compact {
-                    icon(ui.painter(), Rect::from_center_size(btn_r.center(), Vec2::splat(14.0)), "plus", btn_fg);
+                    icon(
+                        ui.painter(),
+                        Rect::from_center_size(btn_r.center(), Vec2::splat(14.0)),
+                        "plus",
+                        btn_fg,
+                    );
                 } else {
-                    icon(ui.painter(), Rect::from_min_size(btn_r.min + Vec2::new(7.0, 5.0), Vec2::splat(14.0)), "plus", btn_fg);
+                    icon(
+                        ui.painter(),
+                        Rect::from_min_size(btn_r.min + Vec2::new(7.0, 5.0), Vec2::splat(14.0)),
+                        "plus",
+                        btn_fg,
+                    );
                     ui.painter().text(
                         Pos2::new(btn_r.min.x + 25.0, btn_r.center().y),
                         Align2::LEFT_CENTER,
@@ -409,9 +564,19 @@ impl AssetManager {
                 };
                 ui.painter().rect_filled(imp_r, 4.0, imp_bg);
                 if compact {
-                    icon(ui.painter(), Rect::from_center_size(imp_r.center(), Vec2::splat(14.0)), "upload", theme::text_on(imp_bg));
+                    icon(
+                        ui.painter(),
+                        Rect::from_center_size(imp_r.center(), Vec2::splat(14.0)),
+                        "upload",
+                        theme::text_on(imp_bg),
+                    );
                 } else {
-                    icon(ui.painter(), Rect::from_min_size(imp_r.min + Vec2::new(7.0, 5.0), Vec2::splat(14.0)), "upload", theme::text_on(imp_bg));
+                    icon(
+                        ui.painter(),
+                        Rect::from_min_size(imp_r.min + Vec2::new(7.0, 5.0), Vec2::splat(14.0)),
+                        "upload",
+                        theme::text_on(imp_bg),
+                    );
                     ui.painter().text(
                         Pos2::new(imp_r.min.x + 25.0, imp_r.center().y),
                         Align2::LEFT_CENTER,
@@ -420,7 +585,10 @@ impl AssetManager {
                         theme::text_on(imp_bg),
                     );
                 }
-                if imp_resp.on_hover_text("Bulk import images, audio, models, or meshes").clicked() {
+                if imp_resp
+                    .on_hover_text("Bulk import images, audio, models, or meshes")
+                    .clicked()
+                {
                     self.actions.push(Action::OpenImportDialog);
                 }
             }
@@ -429,7 +597,12 @@ impl AssetManager {
             let search_w = ui.available_width().clamp(48.0, 240.0);
             let (sr, _) = ui.allocate_exact_size(Vec2::new(search_w, 24.0), Sense::hover());
             ui.painter().rect_filled(sr, 4.0, theme::panel_alt());
-            ui.painter().rect_stroke(sr, 4.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                sr,
+                4.0,
+                Stroke::new(1.0, theme::divider()),
+                StrokeKind::Inside,
+            );
             icon(
                 ui.painter(),
                 Rect::from_min_size(sr.min + Vec2::new(6.0, 5.0), Vec2::splat(14.0)),
@@ -437,18 +610,41 @@ impl AssetManager {
                 theme::text_dim(),
             );
             let clear_w = if self.query.is_empty() { 4.0 } else { 20.0 };
-            let edit_r = Rect::from_min_max(sr.min + Vec2::new(23.0, 2.0), Pos2::new(sr.max.x - clear_w, sr.max.y - 2.0));
+            let edit_r = Rect::from_min_max(
+                sr.min + Vec2::new(23.0, 2.0),
+                Pos2::new(sr.max.x - clear_w, sr.max.y - 2.0),
+            );
             ui.put(
                 edit_r,
                 egui::TextEdit::singleline(&mut self.query)
                     .frame(egui::Frame::NONE)
-                    .hint_text(RichText::new(if self.persist.scope == Scope::Local { "Search local assets..." } else { "Search or paste Asset ID..." }).color(theme::text_dim()).size(12.0))
+                    .hint_text(
+                        RichText::new(if self.persist.scope == Scope::Local {
+                            "Search local assets..."
+                        } else {
+                            "Search or paste Asset ID..."
+                        })
+                        .color(theme::text_dim())
+                        .size(12.0),
+                    )
                     .font(FontId::proportional(12.0)),
             );
             if !self.query.is_empty() {
-                let cr = Rect::from_min_size(Pos2::new(sr.max.x - 19.0, sr.min.y + 4.0), Vec2::splat(16.0));
+                let cr = Rect::from_min_size(
+                    Pos2::new(sr.max.x - 19.0, sr.min.y + 4.0),
+                    Vec2::splat(16.0),
+                );
                 let cresp = ui.interact(cr, ui.id().with("am_clear_q"), Sense::click());
-                icon(ui.painter(), cr.shrink(2.0), "x", if cresp.hovered() { theme::text() } else { theme::text_dim() });
+                icon(
+                    ui.painter(),
+                    cr.shrink(2.0),
+                    "x",
+                    if cresp.hovered() {
+                        theme::text()
+                    } else {
+                        theme::text_dim()
+                    },
+                );
                 if cresp.clicked() {
                     self.query.clear();
                 }
@@ -458,7 +654,16 @@ impl AssetManager {
 
     fn view_controls(&mut self, ui: &mut egui::Ui) {
         // Details drawer toggle.
-        if icon_btn(ui, "info-circle", 24.0, self.persist.details_open, true, "Toggle Asset Details").clicked() {
+        if icon_btn(
+            ui,
+            "info-circle",
+            24.0,
+            self.persist.details_open,
+            true,
+            "Toggle Asset Details",
+        )
+        .clicked()
+        {
             self.persist.details_open = !self.persist.details_open;
             self.mark_dirty();
         }
@@ -481,17 +686,32 @@ impl AssetManager {
             self.filter_popup = false;
         }
         if self.sort_popup {
-            let pos = Pos2::new((sort_resp.rect.right() - 170.0).max(4.0), sort_resp.rect.bottom() + 4.0);
+            let pos = Pos2::new(
+                (sort_resp.rect.right() - 170.0).max(4.0),
+                sort_resp.rect.bottom() + 4.0,
+            );
             let mut close = false;
             let local = self.persist.scope == Scope::Local;
             let (by, dir, options): (_, _, &[SortBy]) = if local {
-                (&mut self.local.sort_by, &mut self.local.sort_dir, &[SortBy::Name, SortBy::AssetType, SortBy::Uses])
+                (
+                    &mut self.local.sort_by,
+                    &mut self.local.sort_dir,
+                    &[SortBy::Name, SortBy::AssetType, SortBy::Uses],
+                )
             } else {
-                (&mut self.persist.sort_by, &mut self.persist.sort_dir, &SortBy::ALL)
+                (
+                    &mut self.persist.sort_by,
+                    &mut self.persist.sort_dir,
+                    &SortBy::ALL,
+                )
             };
             let dismiss = dark_popup(ui, "am_sort_pop", pos, |ui| {
                 ui.set_min_width(160.0);
-                ui.label(RichText::new("Sort By").font(bold(11.5)).color(theme::text_dim()));
+                ui.label(
+                    RichText::new("Sort By")
+                        .font(bold(11.5))
+                        .color(theme::text_dim()),
+                );
                 ui.add_space(4.0);
                 for &s in options {
                     let sel = *by == s;
@@ -507,17 +727,25 @@ impl AssetManager {
                 }
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.selectable_label(*dir == SortDir::Asc, "↑ Ascending").clicked() {
+                    if ui
+                        .selectable_label(*dir == SortDir::Asc, "↑ Ascending")
+                        .clicked()
+                    {
                         *dir = SortDir::Asc;
                         close = true;
                     }
-                    if ui.selectable_label(*dir == SortDir::Desc, "↓ Descending").clicked() {
+                    if ui
+                        .selectable_label(*dir == SortDir::Desc, "↓ Descending")
+                        .clicked()
+                    {
                         *dir = SortDir::Desc;
                         close = true;
                     }
                 });
             });
-            if close && !local { self.mark_dirty(); }
+            if close && !local {
+                self.mark_dirty();
+            }
             if close || (dismiss && !sort_resp.clicked()) {
                 self.sort_popup = false;
             }
@@ -525,7 +753,14 @@ impl AssetManager {
 
         // Filter button + active blue dot + popup.
         let active_n = self.active_filter_count();
-        let filter_resp = icon_btn(ui, "filter", 24.0, self.filter_popup || active_n > 0, true, "Filter Assets");
+        let filter_resp = icon_btn(
+            ui,
+            "filter",
+            24.0,
+            self.filter_popup || active_n > 0,
+            true,
+            "Filter Assets",
+        );
         if active_n > 0 {
             ui.painter().circle_filled(
                 Pos2::new(filter_resp.rect.right() - 4.0, filter_resp.rect.top() + 4.0),
@@ -538,13 +773,20 @@ impl AssetManager {
             self.sort_popup = false;
         }
         if self.filter_popup {
-            let pos = Pos2::new((filter_resp.rect.right() - 200.0).max(4.0), filter_resp.rect.bottom() + 4.0);
+            let pos = Pos2::new(
+                (filter_resp.rect.right() - 200.0).max(4.0),
+                filter_resp.rect.bottom() + 4.0,
+            );
             let dismiss = dark_popup(ui, "am_filter_pop", pos, |ui| {
                 ui.set_width(190.0);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Filters").font(bold(12.0)));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if active_n > 0 && ui.link(RichText::new("Clear all").size(11.5).color(LINK)).clicked() {
+                        if active_n > 0
+                            && ui
+                                .link(RichText::new("Clear all").size(11.5).color(LINK))
+                                .clicked()
+                        {
                             self.clear_filters();
                         }
                     });
@@ -554,18 +796,32 @@ impl AssetManager {
                     self.local.draw_filters(ui);
                     return;
                 }
-                if matches!(self.persist.scope, Scope::MyInventory { .. } | Scope::Group { .. }) {
+                if matches!(
+                    self.persist.scope,
+                    Scope::MyInventory { .. } | Scope::Group { .. }
+                ) {
                     ui.separator();
                     ui.label(RichText::new("Source").size(11.0).color(theme::text_dim()));
-                    for own in [OwnershipFilter::All, OwnershipFilter::Creations, OwnershipFilter::Inventory] {
-                        if ui.radio(self.persist.ownership == own, own.label()).clicked() {
+                    for own in [
+                        OwnershipFilter::All,
+                        OwnershipFilter::Creations,
+                        OwnershipFilter::Inventory,
+                    ] {
+                        if ui
+                            .radio(self.persist.ownership == own, own.label())
+                            .clicked()
+                        {
                             self.persist.ownership = own;
                             self.mark_dirty();
                         }
                     }
                 }
                 ui.separator();
-                ui.label(RichText::new("Asset Type").size(11.0).color(theme::text_dim()));
+                ui.label(
+                    RichText::new("Asset Type")
+                        .size(11.0)
+                        .color(theme::text_dim()),
+                );
                 for kind in AssetKind::FILTERABLE {
                     let mut on = self.persist.type_filters.contains(&kind);
                     if ui.checkbox(&mut on, kind.plural()).changed() {
@@ -615,10 +871,22 @@ impl AssetManager {
                 let gname = self
                     .group_name(*group_id)
                     .unwrap_or_else(|| format!("Group {group_id}"));
-                crumbs.push((gname, Scope::Group { group_id: *group_id, folder: None }));
+                crumbs.push((
+                    gname,
+                    Scope::Group {
+                        group_id: *group_id,
+                        folder: None,
+                    },
+                ));
                 if let Some(fid) = folder {
                     for (id, name) in self.folder_breadcrumbs(fid) {
-                        crumbs.push((name, Scope::Group { group_id: *group_id, folder: Some(id) }));
+                        crumbs.push((
+                            name,
+                            Scope::Group {
+                                group_id: *group_id,
+                                folder: Some(id),
+                            },
+                        ));
                     }
                 }
             }
@@ -631,7 +899,9 @@ impl AssetManager {
             }
             let is_last = i == last_idx;
             let text = if is_last {
-                RichText::new(&label).font(medium(12.5)).color(theme::text())
+                RichText::new(&label)
+                    .font(medium(12.5))
+                    .color(theme::text())
             } else {
                 RichText::new(&label).size(12.5).color(theme::text_dim())
             };
@@ -645,15 +915,24 @@ impl AssetManager {
     fn draw_filter_chips(&mut self, ui: &mut egui::Ui, rect: Rect) {
         ui.painter().rect_filled(rect, 0.0, theme::panel());
         ui.painter().line_segment(
-            [Pos2::new(rect.min.x, rect.max.y), Pos2::new(rect.max.x, rect.max.y)],
+            [
+                Pos2::new(rect.min.x, rect.max.y),
+                Pos2::new(rect.max.x, rect.max.y),
+            ],
             Stroke::new(1.0, theme::divider()),
         );
         let inner = rect.shrink2(Vec2::new(8.0, 3.0));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
         child.spacing_mut().item_spacing.x = 6.0;
 
         if self.persist.scope == Scope::Local {
-            self.local.filters.retain(|label| !draw_chip(&mut child, label).clicked());
+            self.local
+                .filters
+                .retain(|label| !draw_chip(&mut child, label).clicked());
         } else {
             if self.persist.ownership != OwnershipFilter::All {
                 if draw_chip(&mut child, self.persist.ownership.label()).clicked() {
@@ -669,7 +948,10 @@ impl AssetManager {
                 }
             }
         }
-        if child.link(RichText::new("Clear all").size(11.5).color(LINK)).clicked() {
+        if child
+            .link(RichText::new("Clear all").size(11.5).color(LINK))
+            .clicked()
+        {
             self.clear_filters();
         }
     }
@@ -688,7 +970,8 @@ impl AssetManager {
 
     fn draw_sidebar(&mut self, ui: &mut egui::Ui, rect: Rect, dctx: &DrawCtx<'_>) {
         ui.painter().rect_filled(rect, 0.0, theme::panel_dark());
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(4.0, 6.0))));
+        let mut child =
+            ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(4.0, 6.0))));
         let mobile = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
         egui::ScrollArea::vertical()
             .id_salt("am_sidebar")
@@ -874,26 +1157,55 @@ impl AssetManager {
         });
     }
 
-    fn draw_sidebar_folders(&mut self, ui: &mut egui::Ui, root: &str, group_id: Option<u64>, parent: Option<&str>, indent: f32) {
+    fn draw_sidebar_folders(
+        &mut self,
+        ui: &mut egui::Ui,
+        root: &str,
+        group_id: Option<u64>,
+        parent: Option<&str>,
+        indent: f32,
+    ) {
         let children = self.child_folders(root, parent);
         for f in children {
             let active = match &self.persist.scope {
-                Scope::MyInventory { folder } if group_id.is_none() => folder.as_deref() == Some(f.id.as_str()),
-                Scope::Group { group_id: g, folder } if group_id == Some(*g) => folder.as_deref() == Some(f.id.as_str()),
+                Scope::MyInventory { folder } if group_id.is_none() => {
+                    folder.as_deref() == Some(f.id.as_str())
+                }
+                Scope::Group {
+                    group_id: g,
+                    folder,
+                } if group_id == Some(*g) => folder.as_deref() == Some(f.id.as_str()),
                 _ => false,
             };
-            let resp = sidebar_item(ui, "folder", &f.name, active, Some(f.asset_ids.len()), indent);
+            let resp = sidebar_item(
+                ui,
+                "folder",
+                &f.name,
+                active,
+                Some(f.asset_ids.len()),
+                indent,
+            );
             // Drop target for dragging an asset into this folder.
             if resp.dnd_hover_payload::<FolderAssetDrag>().is_some() {
-                ui.painter().rect_stroke(resp.rect, 4.0, Stroke::new(1.5, theme::select()), StrokeKind::Inside);
+                ui.painter().rect_stroke(
+                    resp.rect,
+                    4.0,
+                    Stroke::new(1.5, theme::select()),
+                    StrokeKind::Inside,
+                );
             }
             if let Some(drag) = resp.dnd_release_payload::<FolderAssetDrag>() {
                 self.add_asset_to_folder(drag.0, &f.id);
             }
             if resp.clicked() {
                 let target = match group_id {
-                    Some(gid) => Scope::Group { group_id: gid, folder: Some(f.id.clone()) },
-                    None => Scope::MyInventory { folder: Some(f.id.clone()) },
+                    Some(gid) => Scope::Group {
+                        group_id: gid,
+                        folder: Some(f.id.clone()),
+                    },
+                    None => Scope::MyInventory {
+                        folder: Some(f.id.clone()),
+                    },
                 };
                 self.navigate(target);
             }
@@ -913,7 +1225,10 @@ impl AssetManager {
                     });
                     ui.close();
                 }
-                if ui.button(RichText::new("Delete Folder").color(theme::error())).clicked() {
+                if ui
+                    .button(RichText::new("Delete Folder").color(theme::error()))
+                    .clicked()
+                {
                     self.delete_folder(&f.id);
                     ui.close();
                 }
@@ -924,7 +1239,13 @@ impl AssetManager {
 
     // ------------------------------------------------------------------ main content
 
-    fn draw_main(&mut self, ui: &mut egui::Ui, rect: Rect, visible: &[AssetEntry], dctx: &DrawCtx<'_>) {
+    fn draw_main(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        visible: &[AssetEntry],
+        dctx: &DrawCtx<'_>,
+    ) {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
 
         // Scope-specific banners / signed-out / empty states.
@@ -1110,7 +1431,10 @@ impl AssetManager {
                     ui.close();
                 }
             }
-            if self.signed_in && dctx.universe_id.is_some() && ui.button("Review Asset Permissions...").clicked() {
+            if self.signed_in
+                && dctx.universe_id.is_some()
+                && ui.button("Review Asset Permissions...").clicked()
+            {
                 self.actions.push(Action::ReviewPermissions);
                 ui.close();
             }
@@ -1132,7 +1456,13 @@ impl AssetManager {
 
     // ------------------------------------------------------------------ grid view
 
-    fn draw_grid(&mut self, ui: &mut egui::Ui, subfolders: &[Folder], visible: &[AssetEntry], universe_id: Option<u64>) {
+    fn draw_grid(
+        &mut self,
+        ui: &mut egui::Ui,
+        subfolders: &[Folder],
+        visible: &[AssetEntry],
+        universe_id: Option<u64>,
+    ) {
         let pad = 8.0;
         let gap = 8.0;
         let tile_w = self.persist.tile_size.clamp(72.0, 180.0);
@@ -1153,49 +1483,65 @@ impl AssetManager {
                 mouse_wheel: true,
             })
             .show_viewport(ui, |ui, viewport| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.add_space(pad);
-            let avail_w = (ui.available_width() - pad * 2.0).max(tile_w);
-            let cols = (((avail_w + gap) / (tile_w + gap)).floor() as usize).max(1);
-            let actual_w = ((avail_w - gap * (cols as f32 - 1.0)) / cols as f32).min(tile_w + 24.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.add_space(pad);
+                let avail_w = (ui.available_width() - pad * 2.0).max(tile_w);
+                let cols = (((avail_w + gap) / (tile_w + gap)).floor() as usize).max(1);
+                let actual_w =
+                    ((avail_w - gap * (cols as f32 - 1.0)) / cols as f32).min(tile_w + 24.0);
 
-            enum GridItem<'a> {
-                Folder(&'a Folder),
-                Asset(&'a AssetEntry),
-            }
-            let mut items: Vec<GridItem<'_>> = Vec::with_capacity(subfolders.len() + visible.len());
-            for f in subfolders {
-                items.push(GridItem::Folder(f));
-            }
-            for a in visible {
-                items.push(GridItem::Asset(a));
-            }
+                enum GridItem<'a> {
+                    Folder(&'a Folder),
+                    Asset(&'a AssetEntry),
+                }
+                let mut items: Vec<GridItem<'_>> =
+                    Vec::with_capacity(subfolders.len() + visible.len());
+                for f in subfolders {
+                    items.push(GridItem::Folder(f));
+                }
+                for a in visible {
+                    items.push(GridItem::Asset(a));
+                }
 
-            let rows = items.len().div_ceil(cols);
-            let row_h = tile_h + gap;
-            let first = (((viewport.min.y - pad) / row_h).floor().max(0.0) as usize).min(rows);
-            let last = ((((viewport.max.y - pad) / row_h).ceil().max(0.0) as usize) + 1).min(rows).max(first);
-            ui.add_space(first as f32 * row_h);
-            for row in first..last {
-                ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), tile_h), egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                    ui.add_space(pad);
-                    ui.spacing_mut().item_spacing.x = gap;
-                    for col in 0..cols {
-                        let idx = row * cols + col;
-                        let Some(item) = items.get(idx) else { break };
-                        match item {
-                            GridItem::Folder(f) => self.draw_folder_card(ui, f, Vec2::new(actual_w, tile_h)),
-                            GridItem::Asset(a) => self.draw_asset_card(ui, a, visible, Vec2::new(actual_w, tile_h), universe_id),
-                        }
-                    }
-                });
-                ui.add_space(gap);
-            }
-            ui.add_space((rows - last) as f32 * row_h);
+                let rows = items.len().div_ceil(cols);
+                let row_h = tile_h + gap;
+                let first = (((viewport.min.y - pad) / row_h).floor().max(0.0) as usize).min(rows);
+                let last = ((((viewport.max.y - pad) / row_h).ceil().max(0.0) as usize) + 1)
+                    .min(rows)
+                    .max(first);
+                ui.add_space(first as f32 * row_h);
+                for row in first..last {
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(ui.available_width(), tile_h),
+                        egui::Layout::left_to_right(egui::Align::Min),
+                        |ui| {
+                            ui.add_space(pad);
+                            ui.spacing_mut().item_spacing.x = gap;
+                            for col in 0..cols {
+                                let idx = row * cols + col;
+                                let Some(item) = items.get(idx) else { break };
+                                match item {
+                                    GridItem::Folder(f) => {
+                                        self.draw_folder_card(ui, f, Vec2::new(actual_w, tile_h))
+                                    }
+                                    GridItem::Asset(a) => self.draw_asset_card(
+                                        ui,
+                                        a,
+                                        visible,
+                                        Vec2::new(actual_w, tile_h),
+                                        universe_id,
+                                    ),
+                                }
+                            }
+                        },
+                    );
+                    ui.add_space(gap);
+                }
+                ui.add_space((rows - last) as f32 * row_h);
 
-            self.draw_load_more_footer(ui);
-            ui.add_space(pad);
-        });
+                self.draw_load_more_footer(ui);
+                ui.add_space(pad);
+            });
     }
 
     fn draw_folder_card(&mut self, ui: &mut egui::Ui, folder: &Folder, size: Vec2) {
@@ -1210,15 +1556,31 @@ impl AssetManager {
         };
         ui.painter().rect_filled(r, 6.0, bg);
         if dnd_hover {
-            ui.painter().rect_stroke(r, 6.0, Stroke::new(1.5, theme::select()), StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                r,
+                6.0,
+                Stroke::new(1.5, theme::select()),
+                StrokeKind::Inside,
+            );
         }
 
         let thumb_h = size.x;
-        let thumb_r = Rect::from_min_size(r.min + Vec2::splat(4.0), Vec2::new(size.x - 8.0, thumb_h - 8.0));
+        let thumb_r = Rect::from_min_size(
+            r.min + Vec2::splat(4.0),
+            Vec2::new(size.x - 8.0, thumb_h - 8.0),
+        );
         ui.painter().rect_filled(thumb_r, 4.0, theme::panel_dark());
-        icon(ui.painter(), Rect::from_center_size(thumb_r.center(), Vec2::splat(thumb_r.width() * 0.48)), "folder-filled", FOLDER_GOLD);
+        icon(
+            ui.painter(),
+            Rect::from_center_size(thumb_r.center(), Vec2::splat(thumb_r.width() * 0.48)),
+            "folder-filled",
+            FOLDER_GOLD,
+        );
 
-        let text_r = Rect::from_min_max(Pos2::new(r.min.x + 6.0, r.min.y + thumb_h), r.max - Vec2::new(6.0, 4.0));
+        let text_r = Rect::from_min_max(
+            Pos2::new(r.min.x + 6.0, r.min.y + thumb_h),
+            r.max - Vec2::new(6.0, 4.0),
+        );
         ui.painter().with_clip_rect(text_r).text(
             Pos2::new(text_r.min.x, text_r.min.y + 2.0),
             Align2::LEFT_TOP,
@@ -1254,19 +1616,33 @@ impl AssetManager {
                 });
                 ui.close();
             }
-            if ui.button(RichText::new("Delete").color(theme::error())).clicked() {
+            if ui
+                .button(RichText::new("Delete").color(theme::error()))
+                .clicked()
+            {
                 self.delete_folder(&folder.id);
                 ui.close();
             }
         });
     }
 
-    fn draw_asset_card(&mut self, ui: &mut egui::Ui, entry: &AssetEntry, visible: &[AssetEntry], size: Vec2, universe_id: Option<u64>) {
+    fn draw_asset_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        entry: &AssetEntry,
+        visible: &[AssetEntry],
+        size: Vec2,
+        universe_id: Option<u64>,
+    ) {
         let selected = self.selected.contains(&entry.id);
         let mobile = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
         let (r, resp) = ui.allocate_exact_size(
             size,
-            if mobile { Sense::click() } else { Sense::click_and_drag() },
+            if mobile {
+                Sense::click()
+            } else {
+                Sense::click_and_drag()
+            },
         );
         let bg = if selected {
             theme::select_bg()
@@ -1277,11 +1653,19 @@ impl AssetManager {
         };
         ui.painter().rect_filled(r, 6.0, bg);
         if selected {
-            ui.painter().rect_stroke(r, 6.0, Stroke::new(1.5, theme::select()), StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                r,
+                6.0,
+                Stroke::new(1.5, theme::select()),
+                StrokeKind::Inside,
+            );
         }
 
         let thumb_h = size.x;
-        let thumb_r = Rect::from_min_size(r.min + Vec2::splat(4.0), Vec2::new(size.x - 8.0, thumb_h - 8.0));
+        let thumb_r = Rect::from_min_size(
+            r.min + Vec2::splat(4.0),
+            Vec2::new(size.x - 8.0, thumb_h - 8.0),
+        );
         ui.painter().rect_filled(thumb_r, 4.0, theme::panel_dark());
 
         // Thumbnail image (async from Roblox thumbnails API).
@@ -1305,28 +1689,64 @@ impl AssetManager {
         }
 
         // Bottom-left type badge pill.
-        let badge_r = Rect::from_min_size(Pos2::new(thumb_r.min.x + 4.0, thumb_r.max.y - 20.0), Vec2::splat(16.0));
-        ui.painter().rect_filled(badge_r, 3.0, Color32::from_rgba_unmultiplied(20, 22, 27, 210));
-        icon(ui.painter(), badge_r.shrink(2.0), entry.kind.icon(), kind_color(entry.kind));
+        let badge_r = Rect::from_min_size(
+            Pos2::new(thumb_r.min.x + 4.0, thumb_r.max.y - 20.0),
+            Vec2::splat(16.0),
+        );
+        ui.painter().rect_filled(
+            badge_r,
+            3.0,
+            Color32::from_rgba_unmultiplied(20, 22, 27, 210),
+        );
+        icon(
+            ui.painter(),
+            badge_r.shrink(2.0),
+            entry.kind.icon(),
+            kind_color(entry.kind),
+        );
 
         // Start Place pill badge.
         if entry.is_start_place {
-            let sp_r = Rect::from_min_size(thumb_r.min + Vec2::new(4.0, 4.0), Vec2::new(40.0, 16.0));
+            let sp_r =
+                Rect::from_min_size(thumb_r.min + Vec2::new(4.0, 4.0), Vec2::new(40.0, 16.0));
             ui.painter().rect_filled(sp_r, 3.0, theme::accent());
-            ui.painter().text(sp_r.center(), Align2::CENTER_CENTER, "Start", bold(10.0), theme::text_on(theme::accent()));
+            ui.painter().text(
+                sp_r.center(),
+                Align2::CENTER_CENTER,
+                "Start",
+                bold(10.0),
+                theme::text_on(theme::accent()),
+            );
         }
 
         // Audio hover Play/Stop button.
         let mut clicked_audio = false;
-        if entry.kind == AssetKind::Audio && (resp.hovered() || self.playing_audio == Some(entry.id)) {
+        if entry.kind == AssetKind::Audio
+            && (resp.hovered() || self.playing_audio == Some(entry.id))
+        {
             let playing = self.playing_audio == Some(entry.id);
-            let btn_r = Rect::from_min_size(Pos2::new(thumb_r.max.x - 24.0, thumb_r.max.y - 24.0), Vec2::splat(20.0));
+            let btn_r = Rect::from_min_size(
+                Pos2::new(thumb_r.max.x - 24.0, thumb_r.max.y - 24.0),
+                Vec2::splat(20.0),
+            );
             let bresp = ui.interact(btn_r, ui.id().with(("am_aud", entry.id)), Sense::click());
-            ui.painter().circle_filled(btn_r.center(), 10.0, if playing { theme::accent() } else { Color32::from_rgba_unmultiplied(20, 22, 27, 220) });
+            ui.painter().circle_filled(
+                btn_r.center(),
+                10.0,
+                if playing {
+                    theme::accent()
+                } else {
+                    Color32::from_rgba_unmultiplied(20, 22, 27, 220)
+                },
+            );
             icon(
                 ui.painter(),
                 btn_r.shrink(4.0),
-                if playing { "player-stop-filled" } else { "player-play-filled" },
+                if playing {
+                    "player-stop-filled"
+                } else {
+                    "player-play-filled"
+                },
                 Color32::WHITE,
             );
             if bresp.clicked() {
@@ -1340,13 +1760,20 @@ impl AssetManager {
         }
 
         // Asset name + subtle type/usage subtitle.
-        let text_r = Rect::from_min_max(Pos2::new(r.min.x + 6.0, r.min.y + thumb_h), r.max - Vec2::new(6.0, 4.0));
+        let text_r = Rect::from_min_max(
+            Pos2::new(r.min.x + 6.0, r.min.y + thumb_h),
+            r.max - Vec2::new(6.0, 4.0),
+        );
         ui.painter().with_clip_rect(text_r).text(
             Pos2::new(text_r.min.x, text_r.min.y + 2.0),
             Align2::LEFT_TOP,
             &entry.name,
             FontId::proportional(11.5),
-            if selected { Color32::WHITE } else { theme::text() },
+            if selected {
+                Color32::WHITE
+            } else {
+                theme::text()
+            },
         );
         let sub = if !entry.usages.is_empty() {
             format!("{} • {}x", entry.kind.label(), entry.usages.len())
@@ -1371,7 +1798,10 @@ impl AssetManager {
             if entry.kind == AssetKind::Place {
                 self.actions.push(Action::OpenPlace(entry.id));
             } else {
-                self.actions.push(Action::Insert { entry: entry.clone(), into_selection: false });
+                self.actions.push(Action::Insert {
+                    entry: entry.clone(),
+                    into_selection: false,
+                });
             }
         }
         if resp.drag_started() && entry.kind != AssetKind::Place {
@@ -1387,13 +1817,23 @@ impl AssetManager {
 
     // ------------------------------------------------------------------ list view
 
-    fn draw_list(&mut self, ui: &mut egui::Ui, subfolders: &[Folder], visible: &[AssetEntry], universe_id: Option<u64>) {
+    fn draw_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        subfolders: &[Folder],
+        visible: &[AssetEntry],
+        universe_id: Option<u64>,
+    ) {
         // Sticky column header.
         let hdr_h = 26.0;
-        let (hdr_r, hdr_resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), hdr_h), Sense::click());
+        let (hdr_r, hdr_resp) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), hdr_h), Sense::click());
         ui.painter().rect_filled(hdr_r, 0.0, theme::panel_dark());
         ui.painter().line_segment(
-            [Pos2::new(hdr_r.min.x, hdr_r.max.y), Pos2::new(hdr_r.max.x, hdr_r.max.y)],
+            [
+                Pos2::new(hdr_r.min.x, hdr_r.max.y),
+                Pos2::new(hdr_r.max.x, hdr_r.max.y),
+            ],
             Stroke::new(1.0, theme::divider()),
         );
 
@@ -1423,13 +1863,19 @@ impl AssetManager {
                 },
                 _ => "",
             };
-            ui.painter().with_clip_rect(r.shrink2(Vec2::new(6.0, 0.0))).text(
-                Pos2::new(r.min.x + 8.0, r.center().y),
-                Align2::LEFT_CENTER,
-                format!("{label}{arrow}"),
-                medium(11.5),
-                if resp.hovered() { theme::text() } else { theme::text_dim() },
-            );
+            ui.painter()
+                .with_clip_rect(r.shrink2(Vec2::new(6.0, 0.0)))
+                .text(
+                    Pos2::new(r.min.x + 8.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    format!("{label}{arrow}"),
+                    medium(11.5),
+                    if resp.hovered() {
+                        theme::text()
+                    } else {
+                        theme::text_dim()
+                    },
+                );
             if let Some(s) = sort {
                 if resp.clicked() {
                     if self.persist.sort_by == s {
@@ -1453,13 +1899,42 @@ impl AssetManager {
 
         // Right-click header to toggle columns.
         hdr_resp.context_menu(|ui| {
-            ui.label(RichText::new("Columns").font(bold(11.5)).color(theme::text_dim()));
+            ui.label(
+                RichText::new("Columns")
+                    .font(bold(11.5))
+                    .color(theme::text_dim()),
+            );
             ui.separator();
-            if ui.checkbox(&mut self.persist.columns.asset_type, "Type").changed() { self.mark_dirty(); }
-            if ui.checkbox(&mut self.persist.columns.id, "Asset ID").changed() { self.mark_dirty(); }
-            if ui.checkbox(&mut self.persist.columns.creator, "Creator").changed() { self.mark_dirty(); }
-            if ui.checkbox(&mut self.persist.columns.modified, "Modified").changed() { self.mark_dirty(); }
-            if ui.checkbox(&mut self.persist.columns.usages, "Usages (In Experience)").changed() { self.mark_dirty(); }
+            if ui
+                .checkbox(&mut self.persist.columns.asset_type, "Type")
+                .changed()
+            {
+                self.mark_dirty();
+            }
+            if ui
+                .checkbox(&mut self.persist.columns.id, "Asset ID")
+                .changed()
+            {
+                self.mark_dirty();
+            }
+            if ui
+                .checkbox(&mut self.persist.columns.creator, "Creator")
+                .changed()
+            {
+                self.mark_dirty();
+            }
+            if ui
+                .checkbox(&mut self.persist.columns.modified, "Modified")
+                .changed()
+            {
+                self.mark_dirty();
+            }
+            if ui
+                .checkbox(&mut self.persist.columns.usages, "Usages (In Experience)")
+                .changed()
+            {
+                self.mark_dirty();
+            }
         });
 
         let row_h = 28.0;
@@ -1476,121 +1951,219 @@ impl AssetManager {
                 mouse_wheel: true,
             })
             .show_viewport(ui, |ui, viewport| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let mut row_idx = 0usize;
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let mut row_idx = 0usize;
 
-            for f in subfolders {
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
-                let bg = if resp.hovered() { tile_hover() } else if row_idx % 2 == 1 { row_alt() } else { theme::panel() };
-                ui.painter().rect_filled(r, 0.0, bg);
-                icon(ui.painter(), Rect::from_min_size(r.min + Vec2::new(8.0, 6.0), Vec2::splat(16.0)), "folder-filled", FOLDER_GOLD);
-                ui.painter().text(Pos2::new(r.min.x + 30.0, r.center().y), Align2::LEFT_CENTER, &f.name, medium(12.0), theme::text());
-                if w_type > 0.0 {
-                    ui.painter().text(Pos2::new(r.min.x + w_name + 8.0, r.center().y), Align2::LEFT_CENTER, "Folder", FontId::proportional(11.5), theme::text_dim());
-                }
-                if resp.double_clicked() {
-                    let next = self.persist.scope.with_folder(Some(f.id.clone()));
-                    self.navigate(next);
-                }
-                row_idx += 1;
-            }
-
-            // Only the rows on screen are drawn (see draw_grid).
-            let start = subfolders.len() as f32 * row_h;
-            let n = visible.len();
-            let first = (((viewport.min.y - start) / row_h).floor().max(0.0) as usize).min(n);
-            let last = ((((viewport.max.y - start) / row_h).ceil().max(0.0) as usize) + 1).min(n).max(first);
-            ui.add_space(first as f32 * row_h);
-            row_idx += first;
-            for entry in &visible[first..last] {
-                let selected = self.selected.contains(&entry.id);
-                let (r, resp) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), row_h),
-                    if mobile { Sense::click() } else { Sense::click_and_drag() },
-                );
-                let bg = if selected {
-                    theme::select_bg()
-                } else if resp.hovered() {
-                    tile_hover()
-                } else if row_idx % 2 == 1 {
-                    row_alt()
-                } else {
-                    theme::panel()
-                };
-                ui.painter().rect_filled(r, 0.0, bg);
-
-                let icon_r = Rect::from_min_size(r.min + Vec2::new(8.0, 4.0), Vec2::splat(20.0));
-                match self.thumbs.get(entry.id, 150) {
-                    Thumb::Ready(tex) => {
-                        ui.painter().image(tex.id(), icon_r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-                    }
-                    _ => {
-                        icon(ui.painter(), icon_r.shrink(2.0), entry.kind.icon(), kind_color(entry.kind));
-                    }
-                }
-
-                let mut cx = r.min.x;
-                let name_clip = Rect::from_min_size(Pos2::new(cx + 34.0, r.min.y), Vec2::new((w_name - 38.0).max(40.0), row_h));
-                ui.painter().with_clip_rect(name_clip).text(
-                    Pos2::new(cx + 34.0, r.center().y),
-                    Align2::LEFT_CENTER,
-                    if entry.is_start_place { format!("{}  [Start]", entry.name) } else { entry.name.clone() },
-                    FontId::proportional(12.0),
-                    if selected { Color32::WHITE } else { theme::text() },
-                );
-                cx += w_name;
-
-                if w_type > 0.0 {
-                    ui.painter().text(Pos2::new(cx + 8.0, r.center().y), Align2::LEFT_CENTER, entry.kind.label(), FontId::proportional(11.5), kind_color(entry.kind));
-                    cx += w_type;
-                }
-                if w_id > 0.0 {
-                    ui.painter().text(Pos2::new(cx + 8.0, r.center().y), Align2::LEFT_CENTER, entry.id.to_string(), FontId::monospace(11.0), theme::text_dim());
-                    cx += w_id;
-                }
-                if w_creator > 0.0 {
-                    let clip = Rect::from_min_size(Pos2::new(cx + 8.0, r.min.y), Vec2::new((w_creator - 12.0).max(20.0), row_h));
-                    ui.painter().with_clip_rect(clip).text(Pos2::new(cx + 8.0, r.center().y), Align2::LEFT_CENTER, &entry.creator_name, FontId::proportional(11.5), theme::text_dim());
-                    cx += w_creator;
-                }
-                if w_mod > 0.0 {
-                    ui.painter().text(Pos2::new(cx + 8.0, r.center().y), Align2::LEFT_CENTER, format_short_date(&entry.updated), FontId::proportional(11.0), theme::text_dim());
-                    cx += w_mod;
-                }
-                if w_usages > 0.0 {
-                    ui.painter().text(Pos2::new(cx + 8.0, r.center().y), Align2::LEFT_CENTER, format!("{}", entry.usages.len()), FontId::proportional(11.5), theme::text_dim());
-                }
-
-                if resp.clicked() {
-                    self.handle_select(ui, entry.id, visible);
-                }
-                if resp.double_clicked() {
-                    if entry.kind == AssetKind::Place {
-                        self.actions.push(Action::OpenPlace(entry.id));
+                for f in subfolders {
+                    let (r, resp) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), row_h),
+                        Sense::click(),
+                    );
+                    let bg = if resp.hovered() {
+                        tile_hover()
+                    } else if row_idx % 2 == 1 {
+                        row_alt()
                     } else {
-                        self.actions.push(Action::Insert { entry: entry.clone(), into_selection: false });
+                        theme::panel()
+                    };
+                    ui.painter().rect_filled(r, 0.0, bg);
+                    icon(
+                        ui.painter(),
+                        Rect::from_min_size(r.min + Vec2::new(8.0, 6.0), Vec2::splat(16.0)),
+                        "folder-filled",
+                        FOLDER_GOLD,
+                    );
+                    ui.painter().text(
+                        Pos2::new(r.min.x + 30.0, r.center().y),
+                        Align2::LEFT_CENTER,
+                        &f.name,
+                        medium(12.0),
+                        theme::text(),
+                    );
+                    if w_type > 0.0 {
+                        ui.painter().text(
+                            Pos2::new(r.min.x + w_name + 8.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            "Folder",
+                            FontId::proportional(11.5),
+                            theme::text_dim(),
+                        );
                     }
+                    if resp.double_clicked() {
+                        let next = self.persist.scope.with_folder(Some(f.id.clone()));
+                        self.navigate(next);
+                    }
+                    row_idx += 1;
                 }
-                if resp.drag_started() && entry.kind != AssetKind::Place {
-                    egui::DragAndDrop::set_payload(ui.ctx(), ToolboxDrag(entry.id));
-                }
-                self.attach_asset_context_menu(&resp, entry, universe_id);
-                row_idx += 1;
-            }
-            ui.add_space((n - last) as f32 * row_h);
 
-            self.draw_load_more_footer(ui);
-        });
+                // Only the rows on screen are drawn (see draw_grid).
+                let start = subfolders.len() as f32 * row_h;
+                let n = visible.len();
+                let first = (((viewport.min.y - start) / row_h).floor().max(0.0) as usize).min(n);
+                let last = ((((viewport.max.y - start) / row_h).ceil().max(0.0) as usize) + 1)
+                    .min(n)
+                    .max(first);
+                ui.add_space(first as f32 * row_h);
+                row_idx += first;
+                for entry in &visible[first..last] {
+                    let selected = self.selected.contains(&entry.id);
+                    let (r, resp) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), row_h),
+                        if mobile {
+                            Sense::click()
+                        } else {
+                            Sense::click_and_drag()
+                        },
+                    );
+                    let bg = if selected {
+                        theme::select_bg()
+                    } else if resp.hovered() {
+                        tile_hover()
+                    } else if row_idx % 2 == 1 {
+                        row_alt()
+                    } else {
+                        theme::panel()
+                    };
+                    ui.painter().rect_filled(r, 0.0, bg);
+
+                    let icon_r =
+                        Rect::from_min_size(r.min + Vec2::new(8.0, 4.0), Vec2::splat(20.0));
+                    match self.thumbs.get(entry.id, 150) {
+                        Thumb::Ready(tex) => {
+                            ui.painter().image(
+                                tex.id(),
+                                icon_r,
+                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
+                        }
+                        _ => {
+                            icon(
+                                ui.painter(),
+                                icon_r.shrink(2.0),
+                                entry.kind.icon(),
+                                kind_color(entry.kind),
+                            );
+                        }
+                    }
+
+                    let mut cx = r.min.x;
+                    let name_clip = Rect::from_min_size(
+                        Pos2::new(cx + 34.0, r.min.y),
+                        Vec2::new((w_name - 38.0).max(40.0), row_h),
+                    );
+                    ui.painter().with_clip_rect(name_clip).text(
+                        Pos2::new(cx + 34.0, r.center().y),
+                        Align2::LEFT_CENTER,
+                        if entry.is_start_place {
+                            format!("{}  [Start]", entry.name)
+                        } else {
+                            entry.name.clone()
+                        },
+                        FontId::proportional(12.0),
+                        if selected {
+                            Color32::WHITE
+                        } else {
+                            theme::text()
+                        },
+                    );
+                    cx += w_name;
+
+                    if w_type > 0.0 {
+                        ui.painter().text(
+                            Pos2::new(cx + 8.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            entry.kind.label(),
+                            FontId::proportional(11.5),
+                            kind_color(entry.kind),
+                        );
+                        cx += w_type;
+                    }
+                    if w_id > 0.0 {
+                        ui.painter().text(
+                            Pos2::new(cx + 8.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            entry.id.to_string(),
+                            FontId::monospace(11.0),
+                            theme::text_dim(),
+                        );
+                        cx += w_id;
+                    }
+                    if w_creator > 0.0 {
+                        let clip = Rect::from_min_size(
+                            Pos2::new(cx + 8.0, r.min.y),
+                            Vec2::new((w_creator - 12.0).max(20.0), row_h),
+                        );
+                        ui.painter().with_clip_rect(clip).text(
+                            Pos2::new(cx + 8.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            &entry.creator_name,
+                            FontId::proportional(11.5),
+                            theme::text_dim(),
+                        );
+                        cx += w_creator;
+                    }
+                    if w_mod > 0.0 {
+                        ui.painter().text(
+                            Pos2::new(cx + 8.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            format_short_date(&entry.updated),
+                            FontId::proportional(11.0),
+                            theme::text_dim(),
+                        );
+                        cx += w_mod;
+                    }
+                    if w_usages > 0.0 {
+                        ui.painter().text(
+                            Pos2::new(cx + 8.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            format!("{}", entry.usages.len()),
+                            FontId::proportional(11.5),
+                            theme::text_dim(),
+                        );
+                    }
+
+                    if resp.clicked() {
+                        self.handle_select(ui, entry.id, visible);
+                    }
+                    if resp.double_clicked() {
+                        if entry.kind == AssetKind::Place {
+                            self.actions.push(Action::OpenPlace(entry.id));
+                        } else {
+                            self.actions.push(Action::Insert {
+                                entry: entry.clone(),
+                                into_selection: false,
+                            });
+                        }
+                    }
+                    if resp.drag_started() && entry.kind != AssetKind::Place {
+                        egui::DragAndDrop::set_payload(ui.ctx(), ToolboxDrag(entry.id));
+                    }
+                    self.attach_asset_context_menu(&resp, entry, universe_id);
+                    row_idx += 1;
+                }
+                ui.add_space((n - last) as f32 * row_h);
+
+                self.draw_load_more_footer(ui);
+            });
     }
 
     fn draw_load_more_footer(&mut self, ui: &mut egui::Ui) {
-        let Some(root) = self.persist.scope.folder_root() else { return };
-        let Some(cache) = self.inventories.get(&root) else { return };
+        let Some(root) = self.persist.scope.folder_root() else {
+            return;
+        };
+        let Some(cache) = self.inventories.get(&root) else {
+            return;
+        };
         if cache.loading {
             ui.horizontal(|ui| {
                 ui.add_space(12.0);
                 ui.spinner();
-                ui.label(RichText::new("Loading more assets...").size(11.5).color(theme::text_dim()));
+                ui.label(
+                    RichText::new("Loading more assets...")
+                        .size(11.5)
+                        .color(theme::text_dim()),
+                );
             });
         } else if cache.has_more {
             ui.add_space(6.0);
@@ -1609,7 +2182,13 @@ impl AssetManager {
 
     // ------------------------------------------------------------------ details drawer
 
-    fn draw_details(&mut self, ui: &mut egui::Ui, rect: Rect, visible: &[AssetEntry], dctx: &DrawCtx<'_>) {
+    fn draw_details(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        visible: &[AssetEntry],
+        dctx: &DrawCtx<'_>,
+    ) {
         ui.painter().rect_filled(rect, 0.0, theme::panel_dark());
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(10.0)));
 
@@ -1629,12 +2208,22 @@ impl AssetManager {
             return;
         }
         let sel_id = self.selected.last().copied();
-        let entry = sel_id.and_then(|id| visible.iter().find(|a| a.id == id).cloned().or_else(|| self.find_entry(id)));
+        let entry = sel_id.and_then(|id| {
+            visible
+                .iter()
+                .find(|a| a.id == id)
+                .cloned()
+                .or_else(|| self.find_entry(id))
+        });
 
         let Some(entry) = entry else {
             child.add_space(24.0);
             child.vertical_centered(|ui| {
-                ui.label(RichText::new("Select an asset to view its details.").size(12.0).color(theme::text_dim()));
+                ui.label(
+                    RichText::new("Select an asset to view its details.")
+                        .size(12.0)
+                        .color(theme::text_dim()),
+                );
             });
             return;
         };
@@ -1652,109 +2241,159 @@ impl AssetManager {
                 mouse_wheel: true,
             })
             .show(&mut child, |ui| {
-            // Preview image.
-            let prev_w = ui.available_width().min(180.0);
-            ui.vertical_centered(|ui| {
-                let (pr, _) = ui.allocate_exact_size(Vec2::splat(prev_w), Sense::hover());
-                ui.painter().rect_filled(pr, 6.0, theme::panel());
-                match self.thumbs.get(entry.id, 420) {
-                    Thumb::Ready(tex) => {
-                        ui.painter().image(tex.id(), pr.shrink(2.0), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-                    }
-                    _ => {
-                        icon(ui.painter(), Rect::from_center_size(pr.center(), Vec2::splat(52.0)), entry.kind.icon(), kind_color(entry.kind));
-                    }
-                }
-            });
-
-            ui.add_space(8.0);
-            ui.label(RichText::new(&entry.name).font(bold(13.5)));
-            ui.label(RichText::new(entry.kind.label()).size(11.5).color(kind_color(entry.kind)));
-            ui.add_space(8.0);
-
-            // Primary action buttons.
-            ui.horizontal(|ui| {
-                if entry.kind == AssetKind::Place {
-                    if primary_btn(ui, "Open Place").clicked() {
-                        self.actions.push(Action::OpenPlace(entry.id));
-                    }
-                    if let Some(u) = dctx.universe_id {
-                        if self.signed_in && ui.button("Rename").clicked() {
-                            self.open_rename_place_dialog(u, entry.id, entry.name.clone());
+                // Preview image.
+                let prev_w = ui.available_width().min(180.0);
+                ui.vertical_centered(|ui| {
+                    let (pr, _) = ui.allocate_exact_size(Vec2::splat(prev_w), Sense::hover());
+                    ui.painter().rect_filled(pr, 6.0, theme::panel());
+                    match self.thumbs.get(entry.id, 420) {
+                        Thumb::Ready(tex) => {
+                            ui.painter().image(
+                                tex.id(),
+                                pr.shrink(2.0),
+                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
+                        }
+                        _ => {
+                            icon(
+                                ui.painter(),
+                                Rect::from_center_size(pr.center(), Vec2::splat(52.0)),
+                                entry.kind.icon(),
+                                kind_color(entry.kind),
+                            );
                         }
                     }
-                    if ui.button("Copy ID").clicked() {
-                        self.actions.push(Action::CopyText(entry.id.to_string(), format!("Copied Place ID {}", entry.id)));
-                    }
-                } else {
-                    if primary_btn(ui, "Insert").clicked() {
-                        self.actions.push(Action::Insert { entry: entry.clone(), into_selection: false });
-                    }
-                    if ui.button("Copy ID").clicked() {
-                        self.actions.push(Action::CopyText(format!("rbxassetid://{}", entry.id), format!("Copied rbxassetid://{}", entry.id)));
-                    }
-                }
-            });
+                });
 
-            if entry.kind == AssetKind::Audio {
-                ui.add_space(4.0);
-                let playing = self.playing_audio == Some(entry.id);
-                if ui.button(if playing { "⏹ Stop Preview" } else { "▶ Play Audio Preview" }).clicked() {
-                    if playing {
-                        self.actions.push(Action::StopAudio);
-                    } else {
-                        self.actions.push(Action::PreviewAudio(entry.id));
-                    }
-                }
-            }
-
-            ui.add_space(10.0);
-            ui.separator();
-
-            detail_row(ui, "Asset ID", &entry.id.to_string());
-            detail_row(ui, "URI", &format!("rbxassetid://{}", entry.id));
-            if !entry.creator_name.is_empty() {
-                detail_row(ui, "Creator", &entry.creator_name);
-            }
-            if !entry.created.is_empty() {
-                detail_row(ui, "Created", format_short_date(&entry.created));
-            }
-            if !entry.updated.is_empty() {
-                detail_row(ui, "Updated", format_short_date(&entry.updated));
-            }
-            if !entry.description.is_empty() {
-                ui.add_space(6.0);
-                ui.label(RichText::new("Description").size(11.0).color(theme::text_dim()));
-                ui.label(RichText::new(&entry.description).size(11.5));
-            }
-
-            if !entry.usages.is_empty() {
                 ui.add_space(8.0);
-                ui.separator();
+                ui.label(RichText::new(&entry.name).font(bold(13.5)));
+                ui.label(
+                    RichText::new(entry.kind.label())
+                        .size(11.5)
+                        .color(kind_color(entry.kind)),
+                );
+                ui.add_space(8.0);
+
+                // Primary action buttons.
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("Usages in Place ({})", entry.usages.len())).font(medium(11.5)));
-                    if ui.link(RichText::new("Select all").size(11.0).color(LINK)).clicked() {
-                        self.actions.push(Action::SelectInstances(entry.usages.clone()));
+                    if entry.kind == AssetKind::Place {
+                        if primary_btn(ui, "Open Place").clicked() {
+                            self.actions.push(Action::OpenPlace(entry.id));
+                        }
+                        if let Some(u) = dctx.universe_id {
+                            if self.signed_in && ui.button("Rename").clicked() {
+                                self.open_rename_place_dialog(u, entry.id, entry.name.clone());
+                            }
+                        }
+                        if ui.button("Copy ID").clicked() {
+                            self.actions.push(Action::CopyText(
+                                entry.id.to_string(),
+                                format!("Copied Place ID {}", entry.id),
+                            ));
+                        }
+                    } else {
+                        if primary_btn(ui, "Insert").clicked() {
+                            self.actions.push(Action::Insert {
+                                entry: entry.clone(),
+                                into_selection: false,
+                            });
+                        }
+                        if ui.button("Copy ID").clicked() {
+                            self.actions.push(Action::CopyText(
+                                format!("rbxassetid://{}", entry.id),
+                                format!("Copied rbxassetid://{}", entry.id),
+                            ));
+                        }
                     }
                 });
-                for &r in entry.usages.iter().take(20) {
-                    let label = (dctx.instance_name)(r);
-                    if ui.selectable_label(false, RichText::new(label).size(11.5)).clicked() {
-                        self.actions.push(Action::SelectInstances(vec![r]));
+
+                if entry.kind == AssetKind::Audio {
+                    ui.add_space(4.0);
+                    let playing = self.playing_audio == Some(entry.id);
+                    if ui
+                        .button(if playing {
+                            "⏹ Stop Preview"
+                        } else {
+                            "▶ Play Audio Preview"
+                        })
+                        .clicked()
+                    {
+                        if playing {
+                            self.actions.push(Action::StopAudio);
+                        } else {
+                            self.actions.push(Action::PreviewAudio(entry.id));
+                        }
                     }
                 }
-            }
 
-            ui.add_space(10.0);
-            let url = if entry.kind == AssetKind::Place {
-                format!("https://www.roblox.com/games/{}", entry.id)
-            } else {
-                format!("https://create.roblox.com/dashboard/creations/store/{}/configure", entry.id)
-            };
-            if ui.link(RichText::new("Open on Roblox ↗").size(11.5).color(LINK)).clicked() {
-                self.actions.push(Action::OpenUrl(url));
-            }
-        });
+                ui.add_space(10.0);
+                ui.separator();
+
+                detail_row(ui, "Asset ID", &entry.id.to_string());
+                detail_row(ui, "URI", &format!("rbxassetid://{}", entry.id));
+                if !entry.creator_name.is_empty() {
+                    detail_row(ui, "Creator", &entry.creator_name);
+                }
+                if !entry.created.is_empty() {
+                    detail_row(ui, "Created", format_short_date(&entry.created));
+                }
+                if !entry.updated.is_empty() {
+                    detail_row(ui, "Updated", format_short_date(&entry.updated));
+                }
+                if !entry.description.is_empty() {
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("Description")
+                            .size(11.0)
+                            .color(theme::text_dim()),
+                    );
+                    ui.label(RichText::new(&entry.description).size(11.5));
+                }
+
+                if !entry.usages.is_empty() {
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!("Usages in Place ({})", entry.usages.len()))
+                                .font(medium(11.5)),
+                        );
+                        if ui
+                            .link(RichText::new("Select all").size(11.0).color(LINK))
+                            .clicked()
+                        {
+                            self.actions
+                                .push(Action::SelectInstances(entry.usages.clone()));
+                        }
+                    });
+                    for &r in entry.usages.iter().take(20) {
+                        let label = (dctx.instance_name)(r);
+                        if ui
+                            .selectable_label(false, RichText::new(label).size(11.5))
+                            .clicked()
+                        {
+                            self.actions.push(Action::SelectInstances(vec![r]));
+                        }
+                    }
+                }
+
+                ui.add_space(10.0);
+                let url = if entry.kind == AssetKind::Place {
+                    format!("https://www.roblox.com/games/{}", entry.id)
+                } else {
+                    format!(
+                        "https://create.roblox.com/dashboard/creations/store/{}/configure",
+                        entry.id
+                    )
+                };
+                if ui
+                    .link(RichText::new("Open on Roblox ↗").size(11.5).color(LINK))
+                    .clicked()
+                {
+                    self.actions.push(Action::OpenUrl(url));
+                }
+            });
     }
 
     // ------------------------------------------------------------------ status bar
@@ -1762,16 +2401,27 @@ impl AssetManager {
     fn draw_status_bar(&mut self, ui: &mut egui::Ui, rect: Rect, count: usize) {
         ui.painter().rect_filled(rect, 0.0, theme::panel_dark());
         ui.painter().line_segment(
-            [Pos2::new(rect.min.x, rect.min.y), Pos2::new(rect.max.x, rect.min.y)],
+            [
+                Pos2::new(rect.min.x, rect.min.y),
+                Pos2::new(rect.max.x, rect.min.y),
+            ],
             Stroke::new(1.0, theme::divider()),
         );
         let inner = rect.shrink2(Vec2::new(8.0, 2.0));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
 
         let left_text = if self.selected.is_empty() {
             format!("{count} item{}", if count == 1 { "" } else { "s" })
         } else {
-            format!("{} selected of {count} item{}", self.selected.len(), if count == 1 { "" } else { "s" })
+            format!(
+                "{} selected of {count} item{}",
+                self.selected.len(),
+                if count == 1 { "" } else { "s" }
+            )
         };
         child.label(RichText::new(left_text).size(11.0).color(theme::text_dim()));
 
@@ -1785,7 +2435,11 @@ impl AssetManager {
                 let slider = egui::Slider::new(&mut self.persist.tile_size, 76.0..=164.0)
                     .show_value(false)
                     .trailing_fill(true);
-                if ui.add_sized(Vec2::new(84.0, 14.0), slider).on_hover_text("Tile Size").changed() {
+                if ui
+                    .add_sized(Vec2::new(84.0, 14.0), slider)
+                    .on_hover_text("Tile Size")
+                    .changed()
+                {
                     self.mark_dirty();
                 }
                 ui.label(RichText::new("Size").size(10.5).color(theme::text_dim()));
@@ -1821,7 +2475,12 @@ impl AssetManager {
         }
     }
 
-    fn attach_asset_context_menu(&mut self, resp: &egui::Response, entry: &AssetEntry, universe_id: Option<u64>) {
+    fn attach_asset_context_menu(
+        &mut self,
+        resp: &egui::Response,
+        entry: &AssetEntry,
+        universe_id: Option<u64>,
+    ) {
         let entry = entry.clone();
         resp.context_menu(|ui| {
             if entry.kind == AssetKind::Place {
@@ -1836,7 +2495,10 @@ impl AssetManager {
                     }
                 }
                 if ui.button("Copy Place ID").clicked() {
-                    self.actions.push(Action::CopyText(entry.id.to_string(), format!("Copied Place ID {}", entry.id)));
+                    self.actions.push(Action::CopyText(
+                        entry.id.to_string(),
+                        format!("Copied Place ID {}", entry.id),
+                    ));
                     ui.close();
                 }
                 if let Some(u) = universe_id {
@@ -1850,18 +2512,27 @@ impl AssetManager {
                 }
                 ui.separator();
                 if ui.button("Open on Roblox").clicked() {
-                    self.actions.push(Action::OpenUrl(format!("https://www.roblox.com/games/{}", entry.id)));
+                    self.actions.push(Action::OpenUrl(format!(
+                        "https://www.roblox.com/games/{}",
+                        entry.id
+                    )));
                     ui.close();
                 }
                 return;
             }
 
             if ui.button("Insert").clicked() {
-                self.actions.push(Action::Insert { entry: entry.clone(), into_selection: false });
+                self.actions.push(Action::Insert {
+                    entry: entry.clone(),
+                    into_selection: false,
+                });
                 ui.close();
             }
             if ui.button("Insert Into Selection").clicked() {
-                self.actions.push(Action::Insert { entry: entry.clone(), into_selection: true });
+                self.actions.push(Action::Insert {
+                    entry: entry.clone(),
+                    into_selection: true,
+                });
                 ui.close();
             }
             ui.separator();
@@ -1873,7 +2544,10 @@ impl AssetManager {
                 ui.close();
             }
             if ui.button("Copy Numeric ID").clicked() {
-                self.actions.push(Action::CopyText(entry.id.to_string(), format!("Copied {}", entry.id)));
+                self.actions.push(Action::CopyText(
+                    entry.id.to_string(),
+                    format!("Copied {}", entry.id),
+                ));
                 ui.close();
             }
             ui.separator();
@@ -1883,12 +2557,23 @@ impl AssetManager {
                 self.mark_dirty();
                 ui.close();
             }
-            if !entry.usages.is_empty() && ui.button(format!("Select Usages ({})", entry.usages.len())).clicked() {
-                self.actions.push(Action::SelectInstances(entry.usages.clone()));
+            if !entry.usages.is_empty()
+                && ui
+                    .button(format!("Select Usages ({})", entry.usages.len()))
+                    .clicked()
+            {
+                self.actions
+                    .push(Action::SelectInstances(entry.usages.clone()));
                 ui.close();
             }
             if let Some(root) = self.persist.scope.folder_root() {
-                let folders: Vec<Folder> = self.persist.folders.iter().filter(|f| f.root == root).cloned().collect();
+                let folders: Vec<Folder> = self
+                    .persist
+                    .folders
+                    .iter()
+                    .filter(|f| f.root == root)
+                    .cloned()
+                    .collect();
                 if !folders.is_empty() {
                     ui.menu_button("Add to Folder", |ui| {
                         for f in &folders {
@@ -1920,7 +2605,9 @@ impl AssetManager {
     // ------------------------------------------------------------------ modals
 
     fn draw_folder_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut dlg) = self.folder_dialog.take() else { return };
+        let Some(mut dlg) = self.folder_dialog.take() else {
+            return;
+        };
         let title = match &dlg {
             FolderDialog::Create { .. } => "New Folder",
             FolderDialog::Rename { .. } => "Rename Folder",
@@ -1971,16 +2658,22 @@ impl AssetManager {
     }
 
     fn draw_place_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut dlg) = self.place_dialog.take() else { return };
+        let Some(mut dlg) = self.place_dialog.take() else {
+            return;
+        };
         let (title, submit_label, busy_label) = match &dlg {
-            PlaceDialog::Create { .. } => ("Add New Place", "Create", "Creating place on Roblox..."),
+            PlaceDialog::Create { .. } => {
+                ("Add New Place", "Create", "Creating place on Roblox...")
+            }
             PlaceDialog::Rename { .. } => ("Rename Place", "Save", "Renaming place..."),
         };
         let mut open = true;
         let mut commit = false;
         let mut cancelled = false;
         let is_submitting = match &dlg {
-            PlaceDialog::Create { submitting, .. } | PlaceDialog::Rename { submitting, .. } => *submitting,
+            PlaceDialog::Create { submitting, .. } | PlaceDialog::Rename { submitting, .. } => {
+                *submitting
+            }
         };
         let mut win = egui::Window::new(title)
             .collapsible(false)
@@ -1992,10 +2685,18 @@ impl AssetManager {
         win.show(ctx, |ui| {
             ui.set_min_width(290.0);
             let (name, submitting, focus_requested) = match &mut dlg {
-                PlaceDialog::Create { name, submitting, focus_requested, .. }
-                | PlaceDialog::Rename { name, submitting, focus_requested, .. } => {
-                    (name, submitting, focus_requested)
+                PlaceDialog::Create {
+                    name,
+                    submitting,
+                    focus_requested,
+                    ..
                 }
+                | PlaceDialog::Rename {
+                    name,
+                    submitting,
+                    focus_requested,
+                    ..
+                } => (name, submitting, focus_requested),
             };
             ui.label("Place name:");
             let mut te = egui::TextEdit::singleline(name)
@@ -2010,10 +2711,12 @@ impl AssetManager {
                 resp.request_focus();
                 if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), resp.id) {
                     let len = name.chars().count();
-                    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                        egui::text::CCursor::new(0),
-                        egui::text::CCursor::new(len),
-                    )));
+                    state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::two(
+                            egui::text::CCursor::new(0),
+                            egui::text::CCursor::new(len),
+                        )));
                     state.store(ui.ctx(), resp.id);
                 }
             }
@@ -2024,23 +2727,41 @@ impl AssetManager {
             if !*submitting && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 cancelled = true;
             }
-            if let PlaceDialog::Create { open_after, submitting, .. } = &mut dlg {
+            if let PlaceDialog::Create {
+                open_after,
+                submitting,
+                ..
+            } = &mut dlg
+            {
                 ui.add_space(6.0);
-                ui.add_enabled(!*submitting, egui::Checkbox::new(open_after, "Open new place after creating"));
+                ui.add_enabled(
+                    !*submitting,
+                    egui::Checkbox::new(open_after, "Open new place after creating"),
+                );
             }
             let (submitting, error) = match &dlg {
-                PlaceDialog::Create { submitting, error, .. }
-                | PlaceDialog::Rename { submitting, error, .. } => (*submitting, error.as_deref()),
+                PlaceDialog::Create {
+                    submitting, error, ..
+                }
+                | PlaceDialog::Rename {
+                    submitting, error, ..
+                } => (*submitting, error.as_deref()),
             };
             if let Some(err) = error {
                 ui.add_space(6.0);
-                ui.add(egui::Label::new(RichText::new(err).size(11.5).color(theme::error())).wrap());
+                ui.add(
+                    egui::Label::new(RichText::new(err).size(11.5).color(theme::error())).wrap(),
+                );
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if submitting {
                     ui.spinner();
-                    ui.label(RichText::new(busy_label).size(11.5).color(theme::text_dim()));
+                    ui.label(
+                        RichText::new(busy_label)
+                            .size(11.5)
+                            .color(theme::text_dim()),
+                    );
                 } else {
                     ui.add_enabled_ui(can_submit, |ui| {
                         if primary_btn(ui, submit_label).clicked() {
@@ -2059,7 +2780,14 @@ impl AssetManager {
         }
         if commit && !is_submitting {
             match &mut dlg {
-                PlaceDialog::Create { universe_id, name, open_after, submitting, error, .. } => {
+                PlaceDialog::Create {
+                    universe_id,
+                    name,
+                    open_after,
+                    submitting,
+                    error,
+                    ..
+                } => {
                     *submitting = true;
                     *error = None;
                     let u = *universe_id;
@@ -2069,7 +2797,14 @@ impl AssetManager {
                     self.submit_create_place(u, n, open_now);
                     return;
                 }
-                PlaceDialog::Rename { universe_id, place_id, name, submitting, error, .. } => {
+                PlaceDialog::Rename {
+                    universe_id,
+                    place_id,
+                    name,
+                    submitting,
+                    error,
+                    ..
+                } => {
                     *submitting = true;
                     *error = None;
                     let u = *universe_id;
@@ -2087,13 +2822,20 @@ impl AssetManager {
     }
 
     fn draw_import_modal(&mut self, ctx: &egui::Context, universe_id: Option<u64>) {
-        let Some(mut modal) = self.import_modal.take() else { return };
+        let Some(mut modal) = self.import_modal.take() else {
+            return;
+        };
         let mut open = true;
         let mut close_clicked = false;
         let mut add_files_clicked = false;
         let mut start_upload = false;
         let mut local_imports: Vec<(usize, std::path::PathBuf, Option<Vec<u8>>)> = Vec::new();
-        let groups = self.groups.as_ref().and_then(|r| r.as_ref().ok()).cloned().unwrap_or_default();
+        let groups = self
+            .groups
+            .as_ref()
+            .and_then(|r| r.as_ref().ok())
+            .cloned()
+            .unwrap_or_default();
 
         egui::Window::new("Asset Manager — Bulk Import")
             .collapsible(false)
@@ -2223,7 +2965,8 @@ impl AssetManager {
         }
 
         for (index, path, bytes) in local_imports {
-            self.actions.push(Action::ImportLocalModel { index, path, bytes });
+            self.actions
+                .push(Action::ImportLocalModel { index, path, bytes });
         }
 
         if start_upload {
@@ -2234,7 +2977,9 @@ impl AssetManager {
                 modal.uploading = true;
                 let gid = modal.target_group;
                 for (index, item) in modal.items.iter_mut().enumerate() {
-                    if !matches!(item.status, ImportStatus::Pending) || item.mime == "application/zip" {
+                    if !matches!(item.status, ImportStatus::Pending)
+                        || item.mime == "application/zip"
+                    {
                         continue;
                     }
                     item.status = ImportStatus::Uploading;
@@ -2242,8 +2987,7 @@ impl AssetManager {
                     let sess_clone = sess.downloader();
                     #[cfg(not(target_arch = "wasm32"))]
                     self.pool.spawn(move |_| {
-                        let result =
-                            super::api::upload_import_item(&sess_clone, &item_clone, gid);
+                        let result = super::api::upload_import_item(&sess_clone, &item_clone, gid);
                         Some(super::Msg::UploadFinished { index, result })
                     });
                     #[cfg(target_arch = "wasm32")]
@@ -2302,22 +3046,40 @@ fn sidebar_section(ui: &mut egui::Ui, title: &str, expanded: &mut bool) -> bool 
     if resp.hovered() {
         ui.painter().rect_filled(r, 4.0, tile());
     }
-    let chev = if *expanded { "chevron-down" } else { "chevron-right" };
-    icon(ui.painter(), Rect::from_min_size(r.min + Vec2::new(4.0, 5.0), Vec2::splat(12.0)), chev, theme::text_dim());
-    ui.painter().with_clip_rect(r.shrink2(Vec2::new(4.0, 0.0))).text(
-        Pos2::new(r.min.x + 19.0, r.center().y),
-        Align2::LEFT_CENTER,
-        title,
-        bold(10.5),
+    let chev = if *expanded {
+        "chevron-down"
+    } else {
+        "chevron-right"
+    };
+    icon(
+        ui.painter(),
+        Rect::from_min_size(r.min + Vec2::new(4.0, 5.0), Vec2::splat(12.0)),
+        chev,
         theme::text_dim(),
     );
+    ui.painter()
+        .with_clip_rect(r.shrink2(Vec2::new(4.0, 0.0)))
+        .text(
+            Pos2::new(r.min.x + 19.0, r.center().y),
+            Align2::LEFT_CENTER,
+            title,
+            bold(10.5),
+            theme::text_dim(),
+        );
     if resp.clicked() {
         *expanded = !*expanded;
     }
     *expanded
 }
 
-fn sidebar_item(ui: &mut egui::Ui, icon_name: &str, label: &str, active: bool, count: Option<usize>, indent: f32) -> egui::Response {
+fn sidebar_item(
+    ui: &mut egui::Ui,
+    icon_name: &str,
+    label: &str,
+    active: bool,
+    count: Option<usize>,
+    indent: f32,
+) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
     let bg = if active {
         theme::select_bg()
@@ -2329,17 +3091,42 @@ fn sidebar_item(ui: &mut egui::Ui, icon_name: &str, label: &str, active: bool, c
     if bg != Color32::TRANSPARENT {
         ui.painter().rect_filled(r, 4.0, bg);
     }
-    let fg = if active { Color32::WHITE } else { theme::text() };
-    let ic = if icon_name == "folder" { FOLDER_GOLD } else if active { Color32::WHITE } else { theme::text_dim() };
-    icon(ui.painter(), Rect::from_min_size(Pos2::new(r.min.x + indent, r.min.y + 5.0), Vec2::splat(14.0)), icon_name, ic);
+    let fg = if active {
+        Color32::WHITE
+    } else {
+        theme::text()
+    };
+    let ic = if icon_name == "folder" {
+        FOLDER_GOLD
+    } else if active {
+        Color32::WHITE
+    } else {
+        theme::text_dim()
+    };
+    icon(
+        ui.painter(),
+        Rect::from_min_size(
+            Pos2::new(r.min.x + indent, r.min.y + 5.0),
+            Vec2::splat(14.0),
+        ),
+        icon_name,
+        ic,
+    );
 
     let count_w = if count.is_some() { 30.0 } else { 4.0 };
-    let text_clip = Rect::from_min_max(Pos2::new(r.min.x + indent + 19.0, r.min.y), Pos2::new(r.max.x - count_w, r.max.y));
+    let text_clip = Rect::from_min_max(
+        Pos2::new(r.min.x + indent + 19.0, r.min.y),
+        Pos2::new(r.max.x - count_w, r.max.y),
+    );
     ui.painter().with_clip_rect(text_clip).text(
         Pos2::new(text_clip.min.x, r.center().y),
         Align2::LEFT_CENTER,
         label,
-        if active { medium(12.0) } else { FontId::proportional(12.0) },
+        if active {
+            medium(12.0)
+        } else {
+            FontId::proportional(12.0)
+        },
         fg,
     );
     if let Some(n) = count {
@@ -2348,7 +3135,11 @@ fn sidebar_item(ui: &mut egui::Ui, icon_name: &str, label: &str, active: bool, c
             Align2::RIGHT_CENTER,
             n.to_string(),
             FontId::proportional(10.5),
-            if active { Color32::from_rgb(190, 215, 255) } else { theme::text_dim() },
+            if active {
+                Color32::from_rgb(190, 215, 255)
+            } else {
+                theme::text_dim()
+            },
         );
     }
     resp
@@ -2356,25 +3147,50 @@ fn sidebar_item(ui: &mut egui::Ui, icon_name: &str, label: &str, active: bool, c
 
 fn draw_chip(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let text = format!("{label}  ×");
-    let galley = ui.painter().layout_no_wrap(text, FontId::proportional(11.0), theme::text());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text, FontId::proportional(11.0), theme::text());
     let (r, resp) = ui.allocate_exact_size(Vec2::new(galley.size().x + 14.0, 20.0), Sense::click());
-    ui.painter().rect_filled(r, 10.0, if resp.hovered() { tile_hover() } else { chip_bg() });
-    ui.painter().galley(Pos2::new(r.min.x + 7.0, r.center().y - galley.size().y * 0.5), galley, theme::text());
+    ui.painter().rect_filled(
+        r,
+        10.0,
+        if resp.hovered() {
+            tile_hover()
+        } else {
+            chip_bg()
+        },
+    );
+    ui.painter().galley(
+        Pos2::new(r.min.x + 7.0, r.center().y - galley.size().y * 0.5),
+        galley,
+        theme::text(),
+    );
     resp
 }
 
 fn primary_btn(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(label.to_string(), medium(12.0), Color32::PLACEHOLDER);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), medium(12.0), Color32::PLACEHOLDER);
     let (r, resp) = ui.allocate_exact_size(Vec2::new(galley.size().x + 20.0, 26.0), Sense::click());
-    let bg = if resp.hovered() { Color32::from_rgb(70, 114, 255) } else { theme::accent() };
+    let bg = if resp.hovered() {
+        Color32::from_rgb(70, 114, 255)
+    } else {
+        theme::accent()
+    };
     ui.painter().rect_filled(r, 4.0, bg);
-    ui.painter().galley(r.center() - galley.size() * 0.5, galley, theme::text_on(bg));
+    ui.painter()
+        .galley(r.center() - galley.size() * 0.5, galley, theme::text_on(bg));
     resp
 }
 
 fn detail_row(ui: &mut egui::Ui, key: &str, val: &str) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("{key}:")).size(11.5).color(theme::text_dim()));
+        ui.label(
+            RichText::new(format!("{key}:"))
+                .size(11.5)
+                .color(theme::text_dim()),
+        );
         ui.label(RichText::new(val).size(11.5));
     });
 }
@@ -2419,7 +3235,11 @@ fn draw_error_state(ui: &mut egui::Ui, msg: &str, mut on_retry: impl FnMut()) {
     ui.vertical_centered(|ui| {
         let avail_h = ui.available_height();
         ui.add_space((avail_h * 0.28).max(20.0));
-        ui.label(RichText::new("Could not load assets").font(bold(13.0)).color(theme::error()));
+        ui.label(
+            RichText::new("Could not load assets")
+                .font(bold(13.0))
+                .color(theme::error()),
+        );
         ui.add_space(4.0);
         ui.add(egui::Label::new(RichText::new(msg).size(11.5).color(theme::text_dim())).wrap());
         ui.add_space(8.0);

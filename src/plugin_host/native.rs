@@ -88,7 +88,9 @@ pub enum NativePluginRequest {
     SetTool(crate::app::Tool),
     /// Executes Luau source at `security::COMMAND` identity (Edit VM when not
     /// playing, or the currently active Server/Client Play VM during Play).
-    RunLuau { code: String },
+    RunLuau {
+        code: String,
+    },
 }
 
 /// Host context passed to [`NativePlugin`] lifecycle, tick, dialog, and widget
@@ -271,7 +273,10 @@ impl SuitePrefs {
         {
             let _ = path;
             if let Ok(json) = serde_json::to_string(self) {
-                let _ = crate::plugin_store::web_fs::local_storage_set("rustudio.suite_prefs.v1", &json);
+                let _ = crate::plugin_store::web_fs::local_storage_set(
+                    "rustudio.suite_prefs.v1",
+                    &json,
+                );
             }
             return;
         }
@@ -336,7 +341,11 @@ impl NativePluginHost {
     /// Registers a modular native plugin factory in the suite (replaces any
     /// existing factory with the same `meta.id`).
     pub fn register_factory(&mut self, entry: NativePluginEntry) {
-        if let Some(slot) = self.factories.iter_mut().find(|e| e.meta.id == entry.meta.id) {
+        if let Some(slot) = self
+            .factories
+            .iter_mut()
+            .find(|e| e.meta.id == entry.meta.id)
+        {
             *slot = entry;
         } else {
             self.factories.push(entry);
@@ -356,7 +365,11 @@ impl NativePluginHost {
 
     /// Unregisters a native plugin factory from the suite (unloading its live
     /// instance first if running).
-    pub fn unregister_factory(&mut self, native_id: &str, ctx: Option<&mut NativeHostCtx<'_>>) -> bool {
+    pub fn unregister_factory(
+        &mut self,
+        native_id: &str,
+        ctx: Option<&mut NativeHostCtx<'_>>,
+    ) -> bool {
         self.unload(native_id, ctx);
         let before = self.factories.len();
         self.factories.retain(|e| e.meta.id != native_id);
@@ -369,7 +382,11 @@ impl NativePluginHost {
 
     /// Instantiates and loads a registered native plugin by `native_id`.
     /// No-op returning its existing `PluginId` if already loaded.
-    pub fn load(&mut self, native_id: &str, alloc_id: impl FnOnce() -> PluginId) -> Result<PluginId, String> {
+    pub fn load(
+        &mut self,
+        native_id: &str,
+        alloc_id: impl FnOnce() -> PluginId,
+    ) -> Result<PluginId, String> {
         if let Some(existing) = self.loaded.iter().find(|p| p.meta.id == native_id) {
             return Ok(existing.id);
         }
@@ -428,8 +445,11 @@ impl NativePluginHost {
         mut alloc_id: impl FnMut() -> PluginId,
         mut ctx: Option<&mut NativeHostCtx<'_>>,
     ) {
-        let targets: Vec<(&'static str, Option<BuiltinTool>)> =
-            self.factories.iter().map(|e| (e.meta.id, e.meta.builtin_tool)).collect();
+        let targets: Vec<(&'static str, Option<BuiltinTool>)> = self
+            .factories
+            .iter()
+            .map(|e| (e.meta.id, e.meta.builtin_tool))
+            .collect();
         for (native_id, tool) in targets {
             let allowed_by_choices = match tool {
                 Some(t) => choices.use_native(t),
@@ -502,7 +522,9 @@ impl NativePluginHost {
     }
 
     pub fn find_by_capability_mut(&mut self, cap: &str) -> Option<&mut HostedNativePlugin> {
-        self.loaded.iter_mut().find(|p| p.meta.capability == Some(cap))
+        self.loaded
+            .iter_mut()
+            .find(|p| p.meta.capability == Some(cap))
     }
 
     pub fn get<T: NativePlugin>(&self, native_id: &str) -> Option<&T> {
@@ -510,7 +532,10 @@ impl NativePluginHost {
     }
 
     pub fn get_mut<T: NativePlugin>(&mut self, native_id: &str) -> Option<&mut T> {
-        self.find_mut(native_id)?.plugin.as_any_mut().downcast_mut::<T>()
+        self.find_mut(native_id)?
+            .plugin
+            .as_any_mut()
+            .downcast_mut::<T>()
     }
 
     /// Toggles `want_open` for a loaded native plugin's dock widget. Returns
@@ -585,14 +610,21 @@ impl NativePluginHost {
     }
 
     pub fn suppress_selection_outline(&self, is_playing: bool) -> bool {
-        self.loaded
-            .iter()
-            .any(|p| p.plugin.suppress_selection_outline(p.widget_open, is_playing))
+        self.loaded.iter().any(|p| {
+            p.plugin
+                .suppress_selection_outline(p.widget_open, is_playing)
+        })
     }
 
-    pub fn append_viewport_lines(&self, doc: &Document, is_playing: bool, lines: &mut Vec<LineVertex>) {
+    pub fn append_viewport_lines(
+        &self,
+        doc: &Document,
+        is_playing: bool,
+        lines: &mut Vec<LineVertex>,
+    ) {
         for p in &self.loaded {
-            p.plugin.append_viewport_lines(doc, p.widget_open, is_playing, lines);
+            p.plugin
+                .append_viewport_lines(doc, p.widget_open, is_playing, lines);
         }
     }
 }

@@ -34,12 +34,16 @@ pub fn set_injection_check(f: InjectionCheck) {
 
 /// The running plugin's Name, if the running code is a plugin's.
 pub fn running_plugin(lua: &Lua) -> Option<String> {
-    if rustudio_engine::runtime::security::current(lua) != rustudio_engine::runtime::security::PLUGIN_IDENT {
+    if rustudio_engine::runtime::security::current(lua)
+        != rustudio_engine::runtime::security::PLUGIN_IDENT
+    {
         return None;
     }
     let script = rustudio_engine::runtime::running_script(lua)?;
     let root = super::vm::plugin_root_of(lua, script)?;
-    lua.app_data_ref::<super::vm::PluginVm>()?.by_root(root).map(|p| p.name.clone())
+    lua.app_data_ref::<super::vm::PluginVm>()?
+        .by_root(root)
+        .map(|p| p.name.clone())
 }
 
 /// The error a Pending decision raises: callers that can wait
@@ -85,7 +89,11 @@ pub fn use_store_checks() {
                 let what = store::global()
                     .lock()
                     .ok()
-                    .and_then(|g| g.prompts.first().map(|p| format!("{} ({:?})", p.plugin_id, p.ask)))
+                    .and_then(|g| {
+                        g.prompts
+                            .first()
+                            .map(|p| format!("{} ({:?})", p.plugin_id, p.ask))
+                    })
                     .unwrap_or_default();
                 let note = format!(
                     "rustudio: a plugin permission prompt nobody can answer in this run (--no-ui): {what} refused for this run (--action plugin-prompt:allow@S answers it)"
@@ -102,18 +110,29 @@ pub fn use_store_checks() {
     set_http_check(|plugin, url| {
         map(
             store::check_http(plugin, plugin, url),
-            format!("HttpError: {} is not allowed to reach {}", plugin, store::domain_of(url)),
+            format!(
+                "HttpError: {} is not allowed to reach {}",
+                plugin,
+                store::domain_of(url)
+            ),
         )
     });
     set_injection_check(|plugin| {
-        map(store::check_script_injection(plugin, plugin), format!("{plugin} is not allowed to inject scripts"))
+        map(
+            store::check_script_injection(plugin, plugin),
+            format!("{plugin} is not allowed to inject scripts"),
+        )
     });
 }
 
 /// Before a plugin's HttpService request (services.rs http_start).
 pub fn check_http(lua: &Lua, url: &str) -> mlua::Result<()> {
-    let Some(plugin) = running_plugin(lua) else { return Ok(()) };
-    let Some(f) = HTTP.read().ok().and_then(|h| *h) else { return Ok(()) };
+    let Some(plugin) = running_plugin(lua) else {
+        return Ok(());
+    };
+    let Some(f) = HTTP.read().ok().and_then(|h| *h) else {
+        return Ok(());
+    };
     decide(f(&plugin, url), "HTTP")
 }
 
@@ -127,8 +146,12 @@ pub fn http_decision(plugin: &str, url: &str) -> Option<Decision> {
 
 /// Before a plugin writes a script's Source or makes a script.
 pub fn check_script_injection(lua: &Lua) -> mlua::Result<()> {
-    let Some(plugin) = running_plugin(lua) else { return Ok(()) };
-    let Some(f) = INJECTION.read().ok().and_then(|h| *h) else { return Ok(()) };
+    let Some(plugin) = running_plugin(lua) else {
+        return Ok(());
+    };
+    let Some(f) = INJECTION.read().ok().and_then(|h| *h) else {
+        return Ok(());
+    };
     decide(f(&plugin), "script injection")
 }
 
@@ -145,9 +168,17 @@ static HELD: std::sync::Mutex<Vec<HeldWrite>> = std::sync::Mutex::new(Vec::new()
 /// Ok(true) = held until the person answers the script-injection prompt
 /// (the write happens then, or fails with the denial in Output), Err =
 /// denied. A property write can't yield, so the wait happens after it.
-pub fn hold_source_write(lua: &Lua, script: rbx_dom_weak::types::Ref, value: &mlua::Value) -> mlua::Result<bool> {
-    let Some(plugin) = running_plugin(lua) else { return Ok(false) };
-    let Some(f) = INJECTION.read().ok().and_then(|h| *h) else { return Ok(false) };
+pub fn hold_source_write(
+    lua: &Lua,
+    script: rbx_dom_weak::types::Ref,
+    value: &mlua::Value,
+) -> mlua::Result<bool> {
+    let Some(plugin) = running_plugin(lua) else {
+        return Ok(false);
+    };
+    let Some(f) = INJECTION.read().ok().and_then(|h| *h) else {
+        return Ok(false);
+    };
     match f(&plugin) {
         Decision::Allow => Ok(false),
         Decision::Deny(m) => Err(mlua::Error::runtime(m)),
@@ -158,7 +189,11 @@ pub fn hold_source_write(lua: &Lua, script: rbx_dom_weak::types::Ref, value: &ml
             };
             if let Ok(mut h) = HELD.lock() {
                 h.retain(|w| !(w.plugin == plugin && w.script == script));
-                h.push(HeldWrite { plugin, script, source });
+                h.push(HeldWrite {
+                    plugin,
+                    script,
+                    source,
+                });
             }
             Ok(true)
         }
@@ -168,7 +203,9 @@ pub fn hold_source_write(lua: &Lua, script: rbx_dom_weak::types::Ref, value: &ml
 /// Each edit frame: held writes whose prompt was answered go through (as
 /// the plugin, so the normal write path runs) or report the denial.
 pub fn retry_source_writes(lua: &Lua) -> bool {
-    let Some(f) = INJECTION.read().ok().and_then(|h| *h) else { return false };
+    let Some(f) = INJECTION.read().ok().and_then(|h| *h) else {
+        return false;
+    };
     let ready: Vec<(HeldWrite, Decision)> = {
         let Ok(mut h) = HELD.lock() else { return false };
         if h.is_empty() {
@@ -196,15 +233,27 @@ pub fn retry_source_writes(lua: &Lua) -> bool {
         match d {
             Decision::Allow => {
                 let r = (|| -> mlua::Result<()> {
-                    let f = lua.load("local s, v = ... s.Source = v").set_name(format!("={}", w.plugin)).into_function()?;
+                    let f = lua
+                        .load("local s, v = ... s.Source = v")
+                        .set_name(format!("={}", w.plugin))
+                        .into_function()?;
                     let th = lua.create_thread(f)?;
-                    rustudio_engine::runtime::security::set(&th, rustudio_engine::runtime::security::PLUGIN_IDENT);
-                    th.resume::<()>((rustudio_engine::runtime::inst_value(lua, w.script)?, w.source))?;
+                    rustudio_engine::runtime::security::set(
+                        &th,
+                        rustudio_engine::runtime::security::PLUGIN_IDENT,
+                    );
+                    th.resume::<()>((
+                        rustudio_engine::runtime::inst_value(lua, w.script)?,
+                        w.source,
+                    ))?;
                     Ok(())
                 })();
                 if let Err(e) = r {
                     if let Ok(mut wd) = rustudio_engine::runtime::world(lua) {
-                        wd.output.push((crate::app::Level::Error, rustudio_engine::runtime::describe_error(&e)));
+                        wd.output.push((
+                            crate::app::Level::Error,
+                            rustudio_engine::runtime::describe_error(&e),
+                        ));
                     }
                 }
                 any = true;

@@ -11,9 +11,9 @@
 //! and their kernel tables), shaders_vulkan_desktop.pack, and a running
 //! Studio's Globals / matrices / blur constants.
 
-use rustudio_core::mech;
 use egui_wgpu::wgpu;
 use glam::{DVec3, Mat4, Vec3, Vec4};
+use rustudio_core::mech;
 
 pub const CASCADES: usize = 4;
 /// Uniform bytes per pass (a dynamic offset each).
@@ -28,28 +28,248 @@ const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const EVSM_H_WEIGHTS: [[f32; 9]; 24] = [
     [0.666666687, 0.166666672, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     [0.375, 0.25, 0.0625, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-    [0.312805474, 0.234604105, 0.0938416421, 0.0151515203, 0.0, 0.0, 0.0, 0.0, 0.0],
-    [0.276816607, 0.221453294, 0.11072664, 0.0294117592, 0.0, 0.0, 0.0, 0.0, 0.0],
-    [0.246575341, 0.205479443, 0.117416829, 0.0440313108, 0.0097847404, 0.0, 0.0, 0.0, 0.0],
-    [0.227027029, 0.194594592, 0.121621624, 0.0540540516, 0.0162162203, 0.0, 0.0, 0.0, 0.0],
-    [0.209887147, 0.183651254, 0.122434162, 0.0612170808, 0.0222607609, 0.00549317989, 0.0, 0.0, 0.0],
-    [0.197277129, 0.175357446, 0.122750208, 0.0669546574, 0.0278977808, 0.00840133987, 0.0, 0.0, 0.0],
-    [0.187015116, 0.168313593, 0.122409888, 0.0714057684, 0.0329565108, 0.0114066703, 0.0, 0.0, 0.0],
-    [0.176652253, 0.160592958, 0.120444722, 0.0741198286, 0.0370599106, 0.0148239704, 0.00463249022, 0.0, 0.0],
-    [0.168921813, 0.154844984, 0.11911153, 0.076571703, 0.0408382416, 0.0178667307, 0.00630589994, 0.0, 0.0],
-    [0.162252873, 0.149771884, 0.117677912, 0.0784519389, 0.0441292115, 0.0207666904, 0.00807593018, 0.0, 0.0],
-    [0.156444594, 0.14526999, 0.116215989, 0.0798984915, 0.0469991118, 0.0234995596, 0.00989454985, 0.0, 0.0],
-    [0.150020525, 0.140019163, 0.113765568, 0.0803051069, 0.049075339, 0.0258291308, 0.0116231097, 0.00437232014, 0.0],
-    [0.145248607, 0.136170566, 0.112140462, 0.0809903294, 0.0511517897, 0.0281334799, 0.0133969001, 0.00539217982, 0.0],
-    [0.140973747, 0.132681176, 0.110567637, 0.0814708918, 0.0529560782, 0.0302606206, 0.0151303103, 0.00644642022, 0.0],
-    [0.137124404, 0.129506379, 0.109058008, 0.0817935094, 0.0545290001, 0.0322216786, 0.0168113094, 0.00751789985, 0.0],
-    [0.133642241, 0.126608446, 0.10761717, 0.0819940269, 0.0559050217, 0.0340291411, 0.0184324495, 0.00859261956, 0.0],
-    [0.129244164, 0.122781947, 0.105241671, 0.0813231096, 0.0565726012, 0.0353578702, 0.0198004097, 0.00990020018, 0.00440008985],
-    [0.126181602, 0.120172963, 0.103785731, 0.081223622, 0.0575333983, 0.0368213691, 0.0212430991, 0.0110149402, 0.00511407992],
-    [0.123362191, 0.117754817, 0.102395497, 0.0810630992, 0.0583654307, 0.0381620117, 0.0226145294, 0.01211493, 0.00584858004],
-    [0.120758623, 0.115508243, 0.101069711, 0.0808557719, 0.0590869114, 0.0393912718, 0.0239161309, 0.0131951096, 0.00659755012],
-    [0.118347518, 0.113416366, 0.0998064131, 0.0806128681, 0.0597132407, 0.0405196995, 0.0251501594, 0.0142517602, 0.00735573983],
-    [0.116108812, 0.111464463, 0.0986031666, 0.0803433284, 0.0602574907, 0.0415568911, 0.0263193697, 0.01528221, 0.00811867975],
+    [
+        0.312805474,
+        0.234604105,
+        0.0938416421,
+        0.0151515203,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    ],
+    [
+        0.276816607,
+        0.221453294,
+        0.11072664,
+        0.0294117592,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    ],
+    [
+        0.246575341,
+        0.205479443,
+        0.117416829,
+        0.0440313108,
+        0.0097847404,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    ],
+    [
+        0.227027029,
+        0.194594592,
+        0.121621624,
+        0.0540540516,
+        0.0162162203,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    ],
+    [
+        0.209887147,
+        0.183651254,
+        0.122434162,
+        0.0612170808,
+        0.0222607609,
+        0.00549317989,
+        0.0,
+        0.0,
+        0.0,
+    ],
+    [
+        0.197277129,
+        0.175357446,
+        0.122750208,
+        0.0669546574,
+        0.0278977808,
+        0.00840133987,
+        0.0,
+        0.0,
+        0.0,
+    ],
+    [
+        0.187015116,
+        0.168313593,
+        0.122409888,
+        0.0714057684,
+        0.0329565108,
+        0.0114066703,
+        0.0,
+        0.0,
+        0.0,
+    ],
+    [
+        0.176652253,
+        0.160592958,
+        0.120444722,
+        0.0741198286,
+        0.0370599106,
+        0.0148239704,
+        0.00463249022,
+        0.0,
+        0.0,
+    ],
+    [
+        0.168921813,
+        0.154844984,
+        0.11911153,
+        0.076571703,
+        0.0408382416,
+        0.0178667307,
+        0.00630589994,
+        0.0,
+        0.0,
+    ],
+    [
+        0.162252873,
+        0.149771884,
+        0.117677912,
+        0.0784519389,
+        0.0441292115,
+        0.0207666904,
+        0.00807593018,
+        0.0,
+        0.0,
+    ],
+    [
+        0.156444594,
+        0.14526999,
+        0.116215989,
+        0.0798984915,
+        0.0469991118,
+        0.0234995596,
+        0.00989454985,
+        0.0,
+        0.0,
+    ],
+    [
+        0.150020525,
+        0.140019163,
+        0.113765568,
+        0.0803051069,
+        0.049075339,
+        0.0258291308,
+        0.0116231097,
+        0.00437232014,
+        0.0,
+    ],
+    [
+        0.145248607,
+        0.136170566,
+        0.112140462,
+        0.0809903294,
+        0.0511517897,
+        0.0281334799,
+        0.0133969001,
+        0.00539217982,
+        0.0,
+    ],
+    [
+        0.140973747,
+        0.132681176,
+        0.110567637,
+        0.0814708918,
+        0.0529560782,
+        0.0302606206,
+        0.0151303103,
+        0.00644642022,
+        0.0,
+    ],
+    [
+        0.137124404,
+        0.129506379,
+        0.109058008,
+        0.0817935094,
+        0.0545290001,
+        0.0322216786,
+        0.0168113094,
+        0.00751789985,
+        0.0,
+    ],
+    [
+        0.133642241,
+        0.126608446,
+        0.10761717,
+        0.0819940269,
+        0.0559050217,
+        0.0340291411,
+        0.0184324495,
+        0.00859261956,
+        0.0,
+    ],
+    [
+        0.129244164,
+        0.122781947,
+        0.105241671,
+        0.0813231096,
+        0.0565726012,
+        0.0353578702,
+        0.0198004097,
+        0.00990020018,
+        0.00440008985,
+    ],
+    [
+        0.126181602,
+        0.120172963,
+        0.103785731,
+        0.081223622,
+        0.0575333983,
+        0.0368213691,
+        0.0212430991,
+        0.0110149402,
+        0.00511407992,
+    ],
+    [
+        0.123362191,
+        0.117754817,
+        0.102395497,
+        0.0810630992,
+        0.0583654307,
+        0.0381620117,
+        0.0226145294,
+        0.01211493,
+        0.00584858004,
+    ],
+    [
+        0.120758623,
+        0.115508243,
+        0.101069711,
+        0.0808557719,
+        0.0590869114,
+        0.0393912718,
+        0.0239161309,
+        0.0131951096,
+        0.00659755012,
+    ],
+    [
+        0.118347518,
+        0.113416366,
+        0.0998064131,
+        0.0806128681,
+        0.0597132407,
+        0.0405196995,
+        0.0251501594,
+        0.0142517602,
+        0.00735573983,
+    ],
+    [
+        0.116108812,
+        0.111464463,
+        0.0986031666,
+        0.0803433284,
+        0.0602574907,
+        0.0415568911,
+        0.0263193697,
+        0.01528221,
+        0.00811867975,
+    ],
 ];
 const EVSM_V_WEIGHTS: [[f32; 5]; 24] = [
     [0.666666687, 0.166666672, 0.0, 0.0, 0.0],
@@ -70,12 +290,48 @@ const EVSM_V_WEIGHTS: [[f32; 5]; 24] = [
     [0.142815024, 0.246425942, 0.136182755, 0.0459837914, 0.0],
     [0.139217645, 0.242206156, 0.13840352, 0.0497815013, 0.0],
     [0.135979071, 0.238321215, 0.140310317, 0.0533789285, 0.0],
-    [0.129244164, 0.228023633, 0.137895703, 0.0551582798, 0.0143002998],
-    [0.126181602, 0.223958686, 0.138757005, 0.0580644682, 0.0161290206],
-    [0.123362191, 0.220150322, 0.139428526, 0.0607765391, 0.01796351],
-    [0.120758623, 0.216577947, 0.139942676, 0.0633073971, 0.0197926592],
-    [0.118347518, 0.213222787, 0.140326098, 0.0656698495, 0.0216074996],
-    [0.116108812, 0.21006763, 0.140600815, 0.067876257, 0.0234008897],
+    [
+        0.129244164,
+        0.228023633,
+        0.137895703,
+        0.0551582798,
+        0.0143002998,
+    ],
+    [
+        0.126181602,
+        0.223958686,
+        0.138757005,
+        0.0580644682,
+        0.0161290206,
+    ],
+    [
+        0.123362191,
+        0.220150322,
+        0.139428526,
+        0.0607765391,
+        0.01796351,
+    ],
+    [
+        0.120758623,
+        0.216577947,
+        0.139942676,
+        0.0633073971,
+        0.0197926592,
+    ],
+    [
+        0.118347518,
+        0.213222787,
+        0.140326098,
+        0.0656698495,
+        0.0216074996,
+    ],
+    [
+        0.116108812,
+        0.21006763,
+        0.140600815,
+        0.067876257,
+        0.0234008897,
+    ],
 ];
 const EVSM_V_OFFSETS: [[f32; 4]; 24] = [
     [1.0, 0.0, 0.0, 0.0],
@@ -126,7 +382,11 @@ pub struct Cascade {
 /// Light space as Studio's look-at builds it: up is +Y, or +Z
 /// once the light is steeper than |y| ≥ 0.7.
 fn light_basis(travel: Vec3) -> (Vec3, Vec3) {
-    let up = if travel.y.abs() >= mech::SUN_CASCADE_UP_FLIP { Vec3::Z } else { Vec3::Y };
+    let up = if travel.y.abs() >= mech::SUN_CASCADE_UP_FLIP {
+        Vec3::Z
+    } else {
+        Vec3::Y
+    };
     let right = travel.cross(up).normalize_or(Vec3::X);
     (right, right.cross(travel))
 }
@@ -140,7 +400,13 @@ fn light_basis(travel: Vec3) -> (Vec3, Vec3) {
 /// slice's corners. Cascade 0's is then moved to start at the
 /// camera; the others snap to a grid of radius / 4 in light space,
 /// so they stay put while the camera moves a little.
-pub fn cascades(cam: Vec3, forward: Vec3, tan_half: [f32; 2], sun: Vec3, softness: f32) -> [Cascade; CASCADES] {
+pub fn cascades(
+    cam: Vec3,
+    forward: Vec3,
+    tan_half: [f32; 2],
+    sun: Vec3,
+    softness: f32,
+) -> [Cascade; CASCADES] {
     let travel = -sun.normalize_or(Vec3::Y);
     let (right, up) = light_basis(travel);
     let blur = softness * mech::SHADOW_SOFTNESS_BLUR[0] + mech::SHADOW_SOFTNESS_BLUR[1];
@@ -166,8 +432,19 @@ pub fn cascades(cam: Vec3, forward: Vec3, tan_half: [f32; 2], sun: Vec3, softnes
         let tile = mech::SUN_CASCADE_TILES[i];
         // The blur's reach in texels, the blur width through
         // the cascade's projection (1 / radius) times its tile, rounded.
-        let level = ((tile as f32 * blur / radius + 0.5) as u32).clamp(1, EVSM_H_WEIGHTS.len() as u32);
-        Cascade { centre, radius, test_radius: radius - blur, level, tile, origin: origins[i], right, up, travel }
+        let level =
+            ((tile as f32 * blur / radius + 0.5) as u32).clamp(1, EVSM_H_WEIGHTS.len() as u32);
+        Cascade {
+            centre,
+            radius,
+            test_radius: radius - blur,
+            level,
+            tile,
+            origin: origins[i],
+            right,
+            up,
+            travel,
+        }
     })
 }
 
@@ -176,7 +453,9 @@ impl Cascade {
     /// moves. Only the near cascade follows the camera continuously.
     pub fn stabilize_xy(&mut self, atlas_scale: u32) {
         let step = 2.0 * self.radius as f64 / (self.tile / atlas_scale.max(1)).max(1) as f64;
-        if !step.is_finite() || step <= 0.0 { return; }
+        if !step.is_finite() || step <= 0.0 {
+            return;
+        }
         let centre = self.centre.as_dvec3();
         let correction = |axis: Vec3| {
             let a = axis.as_dvec3();
@@ -196,7 +475,12 @@ impl Cascade {
             Vec4::new(x.x, y.x, z.x, 0.0),
             Vec4::new(x.y, y.y, z.y, 0.0),
             Vec4::new(x.z, y.z, z.z, 0.0),
-            Vec4::new(ox - x.dot(c), oy - y.dot(c), (r + toward_sun) / depth - z.dot(c), 1.0),
+            Vec4::new(
+                ox - x.dot(c),
+                oy - y.dot(c),
+                (r + toward_sun) / depth - z.dot(c),
+                1.0,
+            ),
         )
     }
 
@@ -246,14 +530,25 @@ impl Cascade {
     pub fn rect(&self) -> [f32; 4] {
         let [w, h] = mech::SUN_SHADOW_ATLAS.map(|v| v as f32);
         let t = self.tile as f32;
-        [self.origin[0] as f32 / w, self.origin[1] as f32 / h, t / w, t / h]
+        [
+            self.origin[0] as f32 / w,
+            self.origin[1] as f32 / h,
+            t / w,
+            t / h,
+        ]
     }
 }
 
 /// What the shaders read (Globals / the beams' constants).
 /// `sun_casc` is cascade-relative (`p - cascade.centre`) so sampling remains
 /// exact far from the world origin.
-pub fn uniforms(c: &[Cascade; CASCADES]) -> ([[[f32; 4]; 4]; CASCADES], [[f32; 4]; CASCADES], [[f32; 4]; CASCADES]) {
+pub fn uniforms(
+    c: &[Cascade; CASCADES],
+) -> (
+    [[[f32; 4]; 4]; CASCADES],
+    [[f32; 4]; CASCADES],
+    [[f32; 4]; CASCADES],
+) {
     (
         c.map(|c| c.local_rel().to_cols_array_2d()),
         c.map(|c| c.centre.extend(c.test_radius * c.test_radius).to_array()),
@@ -400,12 +695,17 @@ impl SunShadows {
             device
                 .create_texture(&wgpu::TextureDescriptor {
                     label: Some(label),
-                    size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+                    size: wgpu::Extent3d {
+                        width: w.max(1),
+                        height: h.max(1),
+                        depth_or_array_layers: 1,
+                    },
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
                     format: ATLAS_FORMAT,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 })
                 .create_view(&Default::default())
@@ -469,7 +769,13 @@ impl SunShadows {
         let h_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("sun shadow blur across"),
             layout: &h_layout,
-            entries: &[pass_binding, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(depth) }],
+            entries: &[
+                pass_binding,
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(depth),
+                },
+            ],
         });
         let v_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("sun shadow blur down"),
@@ -502,18 +808,27 @@ impl SunShadows {
             label: Some("sun shadow blur down"),
             layout: &v_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&temp_view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&temp_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
             ],
         });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sun shadow blur"),
             source: wgpu::ShaderSource::Wgsl(
-                crate::gpu_caps::shader_for(device, &format!(
+                crate::gpu_caps::shader_for(
+                    device,
+                    &format!(
                     "const EVSM_POS_EXP: f32 = {:?};\nconst EVSM_NEG_EXP: f32 = {:?};\n{BLUR_WGSL}",
                     mech::EVSM_POS_EXP,
                     mech::EVSM_NEG_EXP
-                ))
+                ),
+                )
                 .into(),
             ),
         });
@@ -546,7 +861,11 @@ impl SunShadows {
             })
         };
         let h_pipe = pipe("sun shadow blur across", "fs_h", &[Some(&h_layout)]);
-        let v_pipe = pipe("sun shadow blur down", "fs_v", &[Some(&pass_layout), Some(&v_layout)]);
+        let v_pipe = pipe(
+            "sun shadow blur down",
+            "fs_v",
+            &[Some(&pass_layout), Some(&v_layout)],
+        );
         SunShadows {
             atlas_view,
             temp_view,
@@ -577,7 +896,12 @@ impl SunShadows {
     /// counts changes of what stands still). With moving casters
     /// (`moving`) they also come round in turn: one of them a frame,
     /// cascade 1 every 2nd, 2 every 4th, 3 every 8th.
-    pub fn plan(&mut self, cascades: &[Cascade; CASCADES], scene: u64, moving: bool) -> [bool; CASCADES] {
+    pub fn plan(
+        &mut self,
+        cascades: &[Cascade; CASCADES],
+        scene: u64,
+        moving: bool,
+    ) -> [bool; CASCADES] {
         let tiles = cascades.map(|c| c.tile);
         if self.last_tiles != Some(tiles) {
             self.last_tiles = Some(tiles);
@@ -593,7 +917,10 @@ impl SunShadows {
         self.frame += 1;
         let f = self.frame;
         std::array::from_fn(|i| {
-            let now = Drawn { cascade: cascades[i], scene };
+            let now = Drawn {
+                cascade: cascades[i],
+                scene,
+            };
             let moved_or_edited = self.drawn[i] != Some(now);
             let due = if cfg!(target_arch = "wasm32") {
                 // Always redraw whenever a cascade's camera-relative projection
@@ -661,7 +988,10 @@ impl SunShadows {
     /// Record that cascade `i` is being redrawn this frame outside `plan()`.
     pub fn mark_drawn(&mut self, i: usize, cascade: &Cascade, scene: u64) {
         if i < CASCADES {
-            self.drawn[i] = Some(Drawn { cascade: *cascade, scene });
+            self.drawn[i] = Some(Drawn {
+                cascade: *cascade,
+                scene,
+            });
         }
     }
 
@@ -738,14 +1068,20 @@ impl SunShadows {
         let ox = c.origin[0] / self.scale;
         let oy = c.origin[1] / self.scale;
         let t = tile as f32;
-        fn begin<'a>(encoder: &'a mut wgpu::CommandEncoder, view: &wgpu::TextureView) -> wgpu::RenderPass<'a> {
+        fn begin<'a>(
+            encoder: &'a mut wgpu::CommandEncoder,
+            view: &wgpu::TextureView,
+        ) -> wgpu::RenderPass<'a> {
             encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("sun shadow blur"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
@@ -786,16 +1122,29 @@ mod tests {
         let tx = (1.13571f32 * 1.13571 - ty * ty).sqrt();
         let sun = Vec3::new(-0.474_896, 0.822_544, 0.312_882);
         let cam = Vec3::new(40.0, 150.0, 300.0);
-        let c = cascades(cam, Vec3::new(0.9, -0.3, 0.1).normalize(), [tx, ty], sun, 0.2);
+        let c = cascades(
+            cam,
+            Vec3::new(0.9, -0.3, 0.1).normalize(),
+            [tx, ty],
+            sun,
+            0.2,
+        );
         let want_r = [22.322, 50.716, 158.609, 681.042];
         let want_depth = [109.43, 166.22, 382.00, 1426.87];
         for i in 0..CASCADES {
-            assert!((c[i].test_radius - want_r[i]).abs() < 0.03, "radius {i}: {}", c[i].test_radius);
+            assert!(
+                (c[i].test_radius - want_r[i]).abs() < 0.03,
+                "radius {i}: {}",
+                c[i].test_radius
+            );
             let m = c[i].local();
             let depth = 1.0 / m.row(2).truncate().length();
             assert!((depth - want_depth[i]).abs() < 0.06, "depth {i}: {depth}");
             let at = m.project_point3(c[i].centre);
-            assert!((at.x - 0.5).abs() < 1e-3 && (at.y - 0.5).abs() < 1e-3, "centre {i}: {at}");
+            assert!(
+                (at.x - 0.5).abs() < 1e-3 && (at.y - 0.5).abs() < 1e-3,
+                "centre {i}: {at}"
+            );
         }
         assert_eq!(c.map(|c| c.level), [7, 6, 3, 1]);
         assert!((c[0].local().project_point3(c[0].centre).z - 0.79243).abs() < 2e-4);
@@ -819,7 +1168,11 @@ mod tests {
         for k in 0..EVSM_H_WEIGHTS.len() {
             let h = EVSM_H_WEIGHTS[k][0] + 2.0 * EVSM_H_WEIGHTS[k][1..].iter().sum::<f32>();
             let v = EVSM_V_WEIGHTS[k][0] + 2.0 * EVSM_V_WEIGHTS[k][1..].iter().sum::<f32>();
-            assert!((h - 1.0).abs() < 1e-5 && (v - 1.0).abs() < 1e-5, "level {}", k + 1);
+            assert!(
+                (h - 1.0).abs() < 1e-5 && (v - 1.0).abs() < 1e-5,
+                "level {}",
+                k + 1
+            );
         }
     }
 
@@ -844,11 +1197,18 @@ mod tests {
         let c = cascades(cam, Vec3::NEG_Z, [0.9, 0.5], sun, 0.2);
         let rel_m = c[0].local_rel();
         let at_centre = rel_m.project_point3(Vec3::ZERO);
-        assert!((at_centre.x - 0.5).abs() < 1e-6 && (at_centre.y - 0.5).abs() < 1e-6, "centre UV drifted: {at_centre:?}");
+        assert!(
+            (at_centre.x - 0.5).abs() < 1e-6 && (at_centre.y - 0.5).abs() < 1e-6,
+            "centre UV drifted: {at_centre:?}"
+        );
         // Offset by 5 studs along cascade right: exact UV shift 5 * 0.5 / radius.
         let p_rel = c[0].right * 5.0;
         let uv = rel_m.project_point3(p_rel);
         let want_u = 0.5 + 5.0 * 0.5 / c[0].radius;
-        assert!((uv.x - want_u).abs() < 1e-6, "UV error at 1M studs: got {}, want {want_u}", uv.x);
+        assert!(
+            (uv.x - want_u).abs() < 1e-6,
+            "UV error at 1M studs: got {}, want {want_u}",
+            uv.x
+        );
     }
 }

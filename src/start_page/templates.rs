@@ -22,9 +22,10 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 use rbx_dom_weak::types::{
-    Attributes, BinaryString, CFrame, Color3, Color3uint8, ColorSequence, ColorSequenceKeypoint, Content, ContentId,
-    Enum, Font, FontStyle, FontWeight, Matrix3, NumberRange, NumberSequence, NumberSequenceKeypoint, PhysicalProperties, Rect, Ref,
-    SharedString, Tags, UDim, UDim2, Variant, Vector2, Vector3,
+    Attributes, BinaryString, CFrame, Color3, Color3uint8, ColorSequence, ColorSequenceKeypoint,
+    Content, ContentId, Enum, Font, FontStyle, FontWeight, Matrix3, NumberRange, NumberSequence,
+    NumberSequenceKeypoint, PhysicalProperties, Rect, Ref, SharedString, Tags, UDim, UDim2,
+    Variant, Vector2, Vector3,
 };
 use rbx_dom_weak::{InstanceBuilder, WeakDom};
 
@@ -102,7 +103,12 @@ pub const MEASURED: [(u64, u64, &str, Kind); 16] = [
 pub fn measured() -> Vec<TemplateInfo> {
     MEASURED
         .iter()
-        .map(|&(universe_id, place_id, name, kind)| TemplateInfo { universe_id, place_id, name: name.into(), kind })
+        .map(|&(universe_id, place_id, name, kind)| TemplateInfo {
+            universe_id,
+            place_id,
+            name: name.into(),
+            kind,
+        })
         .collect()
 }
 
@@ -133,8 +139,12 @@ pub fn is_template_place(place_id: u64) -> bool {
 /// The list from a `v1/gametemplates` reply (`data[].gameTemplateType`,
 /// `data[].universe.{id, rootPlaceId, name}`), in its order.
 pub fn parse_list(text: &str) -> Result<Vec<TemplateInfo>, String> {
-    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("gametemplates: {e}"))?;
-    let rows = v.get("data").and_then(|d| d.as_array()).ok_or("gametemplates: no data")?;
+    let v: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| format!("gametemplates: {e}"))?;
+    let rows = v
+        .get("data")
+        .and_then(|d| d.as_array())
+        .ok_or("gametemplates: no data")?;
     let out: Vec<TemplateInfo> = rows
         .iter()
         .filter_map(|r| {
@@ -203,10 +213,22 @@ pub fn fetch_icons(thumbnails: &str, universes: &[u64]) -> Vec<(u64, Vec<u8>)> {
             "{thumbnails}/v1/games/icons?universeIds={}&size=256x256&format=Png&isCircular=false",
             ids.join(",")
         );
-        let Ok(bytes) = get(&agent, &url) else { continue };
-        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else { continue };
-        for t in v.get("data").and_then(|d| d.as_array()).into_iter().flatten() {
-            let (Some(id), Some(url)) = (t.get("targetId").and_then(|x| x.as_u64()), t.get("imageUrl").and_then(|x| x.as_str())) else {
+        let Ok(bytes) = get(&agent, &url) else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            continue;
+        };
+        for t in v
+            .get("data")
+            .and_then(|d| d.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let (Some(id), Some(url)) = (
+                t.get("targetId").and_then(|x| x.as_u64()),
+                t.get("imageUrl").and_then(|x| x.as_str()),
+            ) else {
                 continue;
             };
             if t.get("state").and_then(|s| s.as_str()) != Some("Completed") {
@@ -229,14 +251,23 @@ pub async fn fetch_icons_async(thumbnails: &str, universes: &[u64]) -> Vec<(u64,
             "{thumbnails}/v1/games/icons?universeIds={}&size=256x256&format=Png&isCircular=false",
             ids.join(",")
         );
-        let Ok(r) = rustudio_account::web::web_http::rbx_fetch("GET", &url, None, None, None, None).await else {
+        let Ok(r) =
+            rustudio_account::web::web_http::rbx_fetch("GET", &url, None, None, None, None).await
+        else {
             continue;
         };
         if r.status != 200 {
             continue;
         }
-        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&r.bytes) else { continue };
-        for t in v.get("data").and_then(|d| d.as_array()).into_iter().flatten() {
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&r.bytes) else {
+            continue;
+        };
+        for t in v
+            .get("data")
+            .and_then(|d| d.as_array())
+            .into_iter()
+            .flatten()
+        {
             let (Some(id), Some(img_url)) = (
                 t.get("targetId").and_then(|x| x.as_u64()),
                 t.get("imageUrl").and_then(|x| x.as_str()),
@@ -246,7 +277,10 @@ pub async fn fetch_icons_async(thumbnails: &str, universes: &[u64]) -> Vec<(u64,
             if t.get("state").and_then(|s| s.as_str()) != Some("Completed") {
                 continue;
             }
-            if let Ok(ir) = rustudio_account::web::web_http::rbx_fetch("GET", img_url, None, None, None, None).await {
+            if let Ok(ir) =
+                rustudio_account::web::web_http::rbx_fetch("GET", img_url, None, None, None, None)
+                    .await
+            {
                 if ir.status == 200 && !ir.bytes.is_empty() {
                     out.push((id, ir.bytes));
                 }
@@ -270,7 +304,10 @@ pub enum Source {
 /// moves it with the place cache).
 pub fn cache_dir() -> PathBuf {
     let places = rustudio_account::cloud::PlaceCache::default().root;
-    places.parent().map(|p| p.join("templates")).unwrap_or_else(|| PathBuf::from("templates"))
+    places
+        .parent()
+        .map(|p| p.join("templates"))
+        .unwrap_or_else(|| PathBuf::from("templates"))
 }
 
 fn newest(dir: &std::path::Path) -> Option<(u64, PathBuf)> {
@@ -280,7 +317,12 @@ fn newest(dir: &std::path::Path) -> Option<(u64, PathBuf)> {
         .filter_map(|e| {
             let p = e.path();
             let n = p.file_name()?.to_str()?.to_string();
-            let v: u64 = n.strip_suffix(".rbxl").or_else(|| n.strip_suffix(".rbxlx"))?.strip_prefix('v')?.parse().ok()?;
+            let v: u64 = n
+                .strip_suffix(".rbxl")
+                .or_else(|| n.strip_suffix(".rbxlx"))?
+                .strip_prefix('v')?
+                .parse()
+                .ok()?;
             Some((v, p))
         })
         .max_by_key(|(v, _)| *v)
@@ -339,7 +381,12 @@ fn store(place_id: u64, version: u64, bytes: &[u8]) {
         return;
     }
     let xml = bytes.starts_with(b"<roblox") && !bytes.starts_with(b"<roblox!");
-    if std::fs::write(dir.join(format!("v{version}.{}", if xml { "rbxlx" } else { "rbxl" })), bytes).is_ok() {
+    if std::fs::write(
+        dir.join(format!("v{version}.{}", if xml { "rbxlx" } else { "rbxl" })),
+        bytes,
+    )
+    .is_ok()
+    {
         // Only the newest is kept.
         for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
@@ -354,7 +401,10 @@ fn store(place_id: u64, version: u64, bytes: &[u8]) {
 /// cache holds it already), else a cached copy. Err says why neither was
 /// possible.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn fetch_place(api: Option<&rustudio_account::CloudApi>, place_id: u64) -> Result<(Vec<u8>, Source), String> {
+pub fn fetch_place(
+    api: Option<&rustudio_account::CloudApi>,
+    place_id: u64,
+) -> Result<(Vec<u8>, Source), String> {
     let cache = cached(place_id);
     let why = match api {
         None => "not signed in to Roblox".to_string(),
@@ -468,7 +518,11 @@ pub struct Patch {
 fn cframe(m: &[f32; 12]) -> CFrame {
     CFrame::new(
         Vector3::new(m[0], m[1], m[2]),
-        Matrix3::new(Vector3::new(m[3], m[4], m[5]), Vector3::new(m[6], m[7], m[8]), Vector3::new(m[9], m[10], m[11])),
+        Matrix3::new(
+            Vector3::new(m[3], m[4], m[5]),
+            Vector3::new(m[6], m[7], m[8]),
+            Vector3::new(m[9], m[10], m[11]),
+        ),
     )
 }
 
@@ -497,10 +551,16 @@ fn variant(v: &V, refs: &HashMap<&str, Ref>) -> Option<Variant> {
         V::Ud(s, o) => Variant::UDim(UDim::new(s, o)),
         V::Ud2(xs, xo, ys, yo) => Variant::UDim2(UDim2::new(UDim::new(xs, xo), UDim::new(ys, yo))),
         V::NSeq(k) => Variant::NumberSequence(NumberSequence {
-            keypoints: k.iter().map(|k| NumberSequenceKeypoint::new(k[0], k[1], k[2])).collect(),
+            keypoints: k
+                .iter()
+                .map(|k| NumberSequenceKeypoint::new(k[0], k[1], k[2]))
+                .collect(),
         }),
         V::CSeq(k) => Variant::ColorSequence(ColorSequence {
-            keypoints: k.iter().map(|k| ColorSequenceKeypoint::new(k[0], Color3::new(k[1], k[2], k[3]))).collect(),
+            keypoints: k
+                .iter()
+                .map(|k| ColorSequenceKeypoint::new(k[0], Color3::new(k[1], k[2], k[3])))
+                .collect(),
         }),
         V::Font(family, weight, style) => Variant::Font(Font::new(
             family,
@@ -521,7 +581,9 @@ fn variant(v: &V, refs: &HashMap<&str, Ref>) -> Option<Variant> {
             }
             Variant::Attributes(a)
         }
-        V::Tags(t) => Variant::Tags(Tags::from(t.iter().map(|s| s.to_string()).collect::<Vec<_>>())),
+        V::Tags(t) => Variant::Tags(Tags::from(
+            t.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+        )),
         V::Default => return None,
     })
 }
@@ -529,7 +591,11 @@ fn variant(v: &V, refs: &HashMap<&str, Ref>) -> Option<Variant> {
 /// The DataModel a table (plus a patch) describes.
 pub fn build_dom(base: &[Inst], patch: Option<&Patch>) -> WeakDom {
     let gone = |p: &str| {
-        patch.is_some_and(|pt| pt.remove.iter().any(|r| p == *r || p.starts_with(&format!("{r}/"))))
+        patch.is_some_and(|pt| {
+            pt.remove
+                .iter()
+                .any(|r| p == *r || p.starts_with(&format!("{r}/")))
+        })
     };
     let insts: Vec<&Inst> = base
         .iter()
@@ -548,14 +614,19 @@ pub fn build_dom(base: &[Inst], patch: Option<&Patch>) -> WeakDom {
         let r = dom.insert(parent, InstanceBuilder::new(i.class).with_name(name));
         refs.insert(i.path, r);
     }
-    let mut props: Vec<(&str, &str, &V)> = insts.iter().flat_map(|i| i.props.iter().map(move |(k, v)| (i.path, *k, v))).collect();
+    let mut props: Vec<(&str, &str, &V)> = insts
+        .iter()
+        .flat_map(|i| i.props.iter().map(move |(k, v)| (i.path, *k, v)))
+        .collect();
     if let Some(p) = patch {
         props.extend(p.set.iter().map(|(path, k, v)| (*path, *k, v)));
     }
     for (path, k, v) in props {
         let Some(&r) = refs.get(path) else { continue };
         let value = variant(v, &refs);
-        let Some(inst) = dom.get_by_ref_mut(r) else { continue };
+        let Some(inst) = dom.get_by_ref_mut(r) else {
+            continue;
+        };
         let key = rbx_dom_weak::ustr(k);
         match value {
             Some(x) => {
@@ -583,7 +654,8 @@ fn flat_terrain_grid() -> Vec<u8> {
     let grass = rustudio_core::terrain::material_index("Grass").unwrap_or(2);
     let (lo, hi) = FLAT_TERRAIN_VOXELS;
     let cells = (lo[0]..=hi[0]).flat_map(move |x| {
-        (lo[1]..=hi[1]).flat_map(move |y| (lo[2]..=hi[2]).map(move |z| ([x, y, z], (grass, 255u8, 0u16))))
+        (lo[1]..=hi[1])
+            .flat_map(move |y| (lo[2]..=hi[2]).map(move |z| ([x, y, z], (grass, 255u8, 0u16))))
     });
     v.set_raw_many(cells);
     v.encode()
@@ -602,8 +674,10 @@ pub fn builtin(place_id: u64) -> Option<WeakDom> {
                 .find(|i| i.class == "Terrain")
                 .map(|i| i.referent());
             if let Some(i) = terrain.and_then(|t| dom.get_by_ref_mut(t)) {
-                i.properties
-                    .insert(rbx_dom_weak::ustr("SmoothGrid"), Variant::BinaryString(BinaryString::from(flat_terrain_grid())));
+                i.properties.insert(
+                    rbx_dom_weak::ustr("SmoothGrid"),
+                    Variant::BinaryString(BinaryString::from(flat_terrain_grid())),
+                );
             }
             dom
         }
@@ -621,9 +695,14 @@ const ORIGINAL_TECHNOLOGY: &str = "RBX_OriginalTechnologyOnFileLoad";
 /// Soft) and gets the mark; RBX_OriginalTechnologyOnFileLoad records the
 /// Technology it was opened with.
 pub fn migrate_lighting(doc: &mut Document) {
-    let Some(l) = doc.find_child(doc.dom.root_ref(), "Lighting") else { return };
-    let tech = rustudio_render::scene::enum_u32(doc.prop(l, "Technology")).unwrap_or(rustudio_core::mech::TECHNOLOGY_SOFT[1]);
-    let Some(i) = doc.dom.get_by_ref_mut(l) else { return };
+    let Some(l) = doc.find_child(doc.dom.root_ref(), "Lighting") else {
+        return;
+    };
+    let tech = rustudio_render::scene::enum_u32(doc.prop(l, "Technology"))
+        .unwrap_or(rustudio_core::mech::TECHNOLOGY_SOFT[1]);
+    let Some(i) = doc.dom.get_by_ref_mut(l) else {
+        return;
+    };
     let key = rbx_dom_weak::ustr("Attributes");
     let mut attrs = match i.properties.get(&key) {
         Some(Variant::Attributes(a)) => a.clone(),
@@ -631,7 +710,10 @@ pub fn migrate_lighting(doc: &mut Document) {
     };
     if attrs.get(MIGRATED).is_none() {
         let soft = rustudio_core::mech::TECHNOLOGY_SOFT.contains(&tech);
-        i.properties.insert(rbx_dom_weak::ustr("LightingStyle"), Variant::Enum(Enum::from_u32(u32::from(soft))));
+        i.properties.insert(
+            rbx_dom_weak::ustr("LightingStyle"),
+            Variant::Enum(Enum::from_u32(u32::from(soft))),
+        );
         attrs.insert(MIGRATED.into(), Variant::Bool(true));
     }
     if attrs.get(ORIGINAL_TECHNOLOGY).is_none() {
@@ -643,7 +725,10 @@ pub fn migrate_lighting(doc: &mut Document) {
 /// Studio's default new place (File > New, Ctrl+N, New Experience): the
 /// Baseplate template, built in, so it opens at once and offline.
 pub fn baseplate() -> Document {
-    let info = measured().into_iter().find(|t| t.place_id == DEFAULT_PLACE_ID).expect("Baseplate is measured");
+    let info = measured()
+        .into_iter()
+        .find(|t| t.place_id == DEFAULT_PLACE_ID)
+        .expect("Baseplate is measured");
     new_place(&info, None).expect("Baseplate is built in")
 }
 
@@ -698,10 +783,16 @@ mod tests {
         let root_ref = src.dom.root_ref();
         {
             let root = src.dom.get_by_ref_mut(root_ref).unwrap();
-            root.properties.insert(rbx_dom_weak::ustr("PlaceId"), Variant::Int64(95206881));
-            root.properties.insert(rbx_dom_weak::ustr("GameId"), Variant::Int64(28220420));
-            root.properties.insert(rbx_dom_weak::ustr("CreatorId"), Variant::Int64(998796));
-            root.properties.insert(rbx_dom_weak::ustr("CreatorType"), Variant::Enum(Enum::from_u32(0)));
+            root.properties
+                .insert(rbx_dom_weak::ustr("PlaceId"), Variant::Int64(95206881));
+            root.properties
+                .insert(rbx_dom_weak::ustr("GameId"), Variant::Int64(28220420));
+            root.properties
+                .insert(rbx_dom_weak::ustr("CreatorId"), Variant::Int64(998796));
+            root.properties.insert(
+                rbx_dom_weak::ustr("CreatorType"),
+                Variant::Enum(Enum::from_u32(0)),
+            );
         }
 
         // Encode before stripping so we also verify round-trip through downloaded .rbxl bytes
@@ -726,7 +817,9 @@ mod tests {
         let opened_root = opened.dom.root();
         for prop in ["PlaceId", "GameId", "CreatorId", "CreatorType"] {
             assert!(
-                !opened_root.properties.contains_key(&rbx_dom_weak::ustr(prop)),
+                !opened_root
+                    .properties
+                    .contains_key(&rbx_dom_weak::ustr(prop)),
                 "expected {prop} to be stripped when opening downloaded template"
             );
         }

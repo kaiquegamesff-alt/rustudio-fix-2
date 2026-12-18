@@ -30,9 +30,19 @@ pub struct StudioInstall {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
-    Local { from: PathBuf, rel: PathBuf },
-    Installed { asset_id: u64, version_id: u64, from: PathBuf, settings: Option<PathBuf> },
-    LocalSettings { from: PathBuf },
+    Local {
+        from: PathBuf,
+        rel: PathBuf,
+    },
+    Installed {
+        asset_id: u64,
+        version_id: u64,
+        from: PathBuf,
+        settings: Option<PathBuf>,
+    },
+    LocalSettings {
+        from: PathBuf,
+    },
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -43,7 +53,13 @@ pub struct Report {
 }
 
 fn dirs_in(p: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(p)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
     v.sort();
     v
 }
@@ -55,7 +71,11 @@ pub fn detect() -> Vec<StudioInstall> {
         if let Some(l) = dirs::data_local_dir() {
             let r = l.join("Roblox");
             if r.is_dir() {
-                out.push(StudioInstall { label: "Roblox Studio".into(), plugin_dirs: vec![r.join("Plugins")], roblox_dirs: vec![r] });
+                out.push(StudioInstall {
+                    label: "Roblox Studio".into(),
+                    plugin_dirs: vec![r.join("Plugins")],
+                    roblox_dirs: vec![r],
+                });
             }
         }
     }
@@ -71,7 +91,11 @@ pub fn detect() -> Vec<StudioInstall> {
         if !v.is_dir() {
             continue;
         }
-        let mut s = StudioInstall { label, plugin_dirs: Vec::new(), roblox_dirs: Vec::new() };
+        let mut s = StudioInstall {
+            label,
+            plugin_dirs: Vec::new(),
+            roblox_dirs: Vec::new(),
+        };
         for prefix in dirs_in(&v.join("prefixes")) {
             for user in dirs_in(&prefix.join("drive_c/users")) {
                 let r = user.join("AppData/Local/Roblox");
@@ -103,7 +127,16 @@ pub fn plan(src: &StudioInstall, user_id: u64) -> Vec<Item> {
             }
         }
     }
-    let count = |ip: &Path| dirs_in(ip).iter().filter(|d| d.file_name().and_then(|n| n.to_str()).is_some_and(|n| n != "0" && n.parse::<u64>().is_ok())).count();
+    let count = |ip: &Path| {
+        dirs_in(ip)
+            .iter()
+            .filter(|d| {
+                d.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n != "0" && n.parse::<u64>().is_ok())
+            })
+            .count()
+    };
     let mut best: Option<PathBuf> = None;
     for r in &src.roblox_dirs {
         let mine = r.join(user_id.to_string()).join("InstalledPlugins");
@@ -120,10 +153,18 @@ pub fn plan(src: &StudioInstall, user_id: u64) -> Vec<Item> {
     }
     let Some(ip) = best else { return out };
     if ip.join("0/settings.json").is_file() {
-        out.push(Item::LocalSettings { from: ip.join("0/settings.json") });
+        out.push(Item::LocalSettings {
+            from: ip.join("0/settings.json"),
+        });
     }
     for d in dirs_in(&ip) {
-        let Some(asset_id) = d.file_name().and_then(|n| n.to_str()).and_then(|n| n.parse::<u64>().ok()) else { continue };
+        let Some(asset_id) = d
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.parse::<u64>().ok())
+        else {
+            continue;
+        };
         if asset_id == 0 {
             continue;
         }
@@ -140,7 +181,12 @@ pub fn plan(src: &StudioInstall, user_id: u64) -> Vec<Item> {
             .max();
         if let Some((_, version_id, from)) = ver {
             let settings = Some(d.join("settings.json")).filter(|s| s.is_file());
-            out.push(Item::Installed { asset_id, version_id, from, settings });
+            out.push(Item::Installed {
+                asset_id,
+                version_id,
+                from,
+                settings,
+            });
         }
     }
     out
@@ -163,20 +209,36 @@ pub fn run(store: &mut Store, items: &[Item]) -> Report {
                 let to = store.plugins_dir.join(rel);
                 match copy(from, &to) {
                     Ok(true) => r.copied.push(format!("local {}", rel.display())),
-                    Ok(false) => r.skipped.push(format!("local {} (already there)", rel.display())),
+                    Ok(false) => r
+                        .skipped
+                        .push(format!("local {} (already there)", rel.display())),
                     Err(e) => r.failed.push(e),
                 }
             }
-            Item::LocalSettings { from } => match copy(from, &store.installed_dir().join("0/settings.json")) {
-                Ok(true) => r.copied.push("local plugin settings".into()),
-                Ok(false) => r.skipped.push("local plugin settings (already there)".into()),
-                Err(e) => r.failed.push(e),
-            },
-            Item::Installed { asset_id, version_id, from, settings } => {
-                if store.meta.plugin_metadata.iter().any(|m| m.plugin_asset_id == *asset_id && m.asset_version_id == *version_id)
+            Item::LocalSettings { from } => {
+                match copy(from, &store.installed_dir().join("0/settings.json")) {
+                    Ok(true) => r.copied.push("local plugin settings".into()),
+                    Ok(false) => r
+                        .skipped
+                        .push("local plugin settings (already there)".into()),
+                    Err(e) => r.failed.push(e),
+                }
+            }
+            Item::Installed {
+                asset_id,
+                version_id,
+                from,
+                settings,
+            } => {
+                if store
+                    .meta
+                    .plugin_metadata
+                    .iter()
+                    .any(|m| m.plugin_asset_id == *asset_id && m.asset_version_id == *version_id)
                     && store.version_file(*asset_id, *version_id).is_file()
                 {
-                    r.skipped.push(format!("cloud_{asset_id} (already installed)"));
+                    r.skipped
+                        .push(format!("cloud_{asset_id} (already installed)"));
                     continue;
                 }
                 let bytes = match std::fs::read(from) {
@@ -186,7 +248,11 @@ pub fn run(store: &mut Store, items: &[Item]) -> Report {
                         continue;
                     }
                 };
-                let known = store.meta.plugin_metadata.iter().any(|m| m.plugin_asset_id == *asset_id);
+                let known = store
+                    .meta
+                    .plugin_metadata
+                    .iter()
+                    .any(|m| m.plugin_asset_id == *asset_id);
                 let meta = InstalledMeta {
                     plugin_asset_id: *asset_id,
                     asset_version_id: *version_id,
@@ -200,7 +266,13 @@ pub fn run(store: &mut Store, items: &[Item]) -> Report {
                     Err(e) => r.failed.push(format!("cloud_{asset_id}: {e}")),
                 }
                 if let Some(s) = settings {
-                    let _ = copy(s, &store.installed_dir().join(asset_id.to_string()).join("settings.json"));
+                    let _ = copy(
+                        s,
+                        &store
+                            .installed_dir()
+                            .join(asset_id.to_string())
+                            .join("settings.json"),
+                    );
                 }
             }
         }
@@ -224,20 +296,45 @@ mod tests {
             let f = r.join(format!("9/InstalledPlugins/55/{v}/Plugin.rbxm"));
             std::fs::create_dir_all(f.parent().unwrap()).unwrap();
             std::fs::write(&f, tiny_rbxm()).unwrap();
-            let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000 * t);
-            std::fs::File::options().write(true).open(&f).unwrap().set_modified(when).unwrap();
+            let when =
+                std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000 * t);
+            std::fs::File::options()
+                .write(true)
+                .open(&f)
+                .unwrap()
+                .set_modified(when)
+                .unwrap();
         }
-        std::fs::write(r.join("9/InstalledPlugins/55/settings.json"), r#"{ "k":1 }"#).unwrap();
+        std::fs::write(
+            r.join("9/InstalledPlugins/55/settings.json"),
+            r#"{ "k":1 }"#,
+        )
+        .unwrap();
         std::fs::create_dir_all(r.join("9/InstalledPlugins/0")).unwrap();
         std::fs::write(r.join("9/InstalledPlugins/0/settings.json"), "{}").unwrap();
-        let src = StudioInstall { label: "t".into(), plugin_dirs: vec![r.join("Plugins")], roblox_dirs: vec![r.clone()] };
+        let src = StudioInstall {
+            label: "t".into(),
+            plugin_dirs: vec![r.join("Plugins")],
+            roblox_dirs: vec![r.clone()],
+        };
         let items = plan(&src, 9);
         assert_eq!(items.len(), 4, "{items:?}");
         let mut store = Store::open(d.join("rs"), d.join("rs/Plugins"), 9);
         let rep = run(&mut store, &items);
         assert!(rep.failed.is_empty(), "{rep:?}");
-        let ids: Vec<_> = store.list().iter().map(|p| (p.id.clone(), p.version)).collect();
-        assert_eq!(ids, [("user_tool.lua".into(), None), ("user_Argon.rbxm".into(), None), ("cloud_55".into(), Some(200))]);
+        let ids: Vec<_> = store
+            .list()
+            .iter()
+            .map(|p| (p.id.clone(), p.version))
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("user_tool.lua".into(), None),
+                ("user_Argon.rbxm".into(), None),
+                ("cloud_55".into(), Some(200))
+            ]
+        );
         assert!(d.join("rs/9/InstalledPlugins/55/settings.json").is_file());
         assert!(d.join("rs/9/InstalledPlugins/0/settings.json").is_file());
         // Again: nothing new.

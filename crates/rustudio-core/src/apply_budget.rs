@@ -37,7 +37,11 @@ struct Bucket {
 
 impl Bucket {
     fn new(capacity: f64) -> Self {
-        Bucket { capacity, level: 0.0, at: 0.0 }
+        Bucket {
+            capacity,
+            level: 0.0,
+            at: 0.0,
+        }
     }
 
     fn level(&self, now: f64) -> f64 {
@@ -114,7 +118,9 @@ impl ApplyBudget {
         let us = (dt * 1e6).min(mech::APPLY_MAX_FRAME_US);
         self.avg_us = Some(match self.avg_us {
             None => us,
-            Some(avg) => mech::APPLY_FRAME_AVG_WEIGHT * us + (1.0 - mech::APPLY_FRAME_AVG_WEIGHT) * avg,
+            Some(avg) => {
+                mech::APPLY_FRAME_AVG_WEIGHT * us + (1.0 - mech::APPLY_FRAME_AVG_WEIGHT) * avg
+            }
         });
         let now = self.clock;
         if self.unhealthy {
@@ -130,7 +136,8 @@ impl ApplyBudget {
         let secs = if self.catching_up {
             let steps = self.catch_up_steps(dt);
             let waiting = waiting.min(mech::APPLY_CATCH_UP_WAITING_MAX) as f64;
-            (waiting * steps.max(1.0)).min(mech::APPLY_CATCH_UP_SCALING) * mech::APPLY_CATCH_UP_UNIT_S
+            (waiting * steps.max(1.0)).min(mech::APPLY_CATCH_UP_SCALING)
+                * mech::APPLY_CATCH_UP_UNIT_S
         } else {
             let avg = self.avg_us.unwrap_or(us);
             (mech::APPLY_HEALTHY_PERCENT / 100.0 * avg).max(mech::APPLY_MIN_US) * 1e-6
@@ -143,7 +150,9 @@ impl ApplyBudget {
     /// Ends the step `start` began: how long it took, and whether data is
     /// still waiting after it.
     pub fn finish(&mut self, used: Duration, backlog: bool) {
-        let Some(allowance) = self.allowance.take() else { return };
+        let Some(allowance) = self.allowance.take() else {
+            return;
+        };
         let excess_us = (used.as_secs_f64() - allowance.as_secs_f64()) * 1e6;
         self.unhealthy = backlog || excess_us > mech::APPLY_EXCESS_US;
     }

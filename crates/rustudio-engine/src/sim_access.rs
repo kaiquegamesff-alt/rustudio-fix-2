@@ -71,7 +71,10 @@ pub mod msg {
 /// property the dump has.
 pub fn deny_write(class: &str, name: &str) -> Option<Deny> {
     let (decl, member, m) = rustudio_core::api::get()?.lookup_entry(class, name)?;
-    (m.kind == rustudio_core::api::Kind::Property && !m.simulation_access).then_some(Deny { class: decl, member })
+    (m.kind == rustudio_core::api::Kind::Property && !m.simulation_access).then_some(Deny {
+        class: decl,
+        member,
+    })
 }
 
 /// Whether calling the method `name` of `class` is refused inside a
@@ -81,7 +84,10 @@ pub fn deny_call(class: &str, name: &str) -> Option<Deny> {
     (m.kind == rustudio_core::api::Kind::Function
         && !m.simulation_access
         && m.thread_safety != rustudio_core::api::ThreadSafety::Safe)
-        .then_some(Deny { class: decl, member })
+        .then_some(Deny {
+            class: decl,
+            member,
+        })
 }
 
 /// Studio + : an unparented instance (not in the
@@ -149,23 +155,33 @@ mod tests {
         w.sim.fixed = true;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        script(&rt, r#"
+        script(
+            &rt,
+            r#"
             local p = Instance.new("Part") p.Name = "P" p.Anchored = true p.Parent = workspace
             local h = Instance.new("HingeConstraint") h.Name = "H" h.Parent = workspace
-        "#);
+        "#,
+        );
         rt
     }
 
     /// Runs `code` as a place script (not rustudio's own Lua).
     fn script(rt: &Runtime, code: &str) {
-        rt.lua.load(code).set_name("@ServerScriptService.Script").exec().unwrap();
+        rt.lua
+            .load(code)
+            .set_name("@ServerScriptService.Script")
+            .exec()
+            .unwrap();
         rt.dispatch();
     }
 
     /// Binds `body` (a function body; `R(label, fn)` records whether `fn`
     /// errors and its message) and runs one simulation frame.
     fn in_callback(rt: &Runtime, body: &str) -> String {
-        script(rt, &format!(r#"
+        script(
+            rt,
+            &format!(
+                r#"
             _G.out = {{}}
             local function R(label, f)
                 local ok, e = pcall(f)
@@ -177,20 +193,28 @@ mod tests {
                 once = true
                 {body}
             end, Enum.StepFrequency.Hz60)
-        "#));
+        "#
+            ),
+        );
         rt.sim_binds(BindKind::Simulation, 0);
         rt.step(1.0 / 60.0);
         out(rt)
     }
 
     fn out(rt: &Runtime) -> String {
-        rt.lua.load("return table.concat(_G.out, '; ')").eval::<String>().unwrap()
+        rt.lua
+            .load("return table.concat(_G.out, '; ')")
+            .eval::<String>()
+            .unwrap()
     }
 
     #[test]
     fn writes_without_simulation_access_error_in_a_callback() {
         let rt = world();
-        let got = in_callback(&rt, r#"R("Color", function() workspace.P.Color = Color3.new(1, 0, 0) end)"#);
+        let got = in_callback(
+            &rt,
+            r#"R("Color", function() workspace.P.Color = Color3.new(1, 0, 0) end)"#,
+        );
         assert_eq!(got, "Color=Writing to BasePart.Color is not allowed for simulation callbacks on Instances in the DataModel");
         script(&rt, "workspace.P.Color = Color3.new(1, 0, 0)"); // outside: fine
         rt.leave();
@@ -199,27 +223,36 @@ mod tests {
     #[test]
     fn simulation_access_writes_pass() {
         let rt = world();
-        let got = in_callback(&rt, r#"
+        let got = in_callback(
+            &rt,
+            r#"
             local p = workspace.P
             R("CFrame", function() p.CFrame = p.CFrame end)
             R("Anchored", function() p.Anchored = true end)
             R("SetAttribute", function() p:SetAttribute("a", 1) end)
             R("AngularVelocity", function() workspace.H.AngularVelocity = 3 end)
-        "#);
-        assert_eq!(got, "CFrame=ok; Anchored=ok; SetAttribute=ok; AngularVelocity=ok");
+        "#,
+        );
+        assert_eq!(
+            got,
+            "CFrame=ok; Anchored=ok; SetAttribute=ok; AngularVelocity=ok"
+        );
         rt.leave();
     }
 
     #[test]
     fn a_new_instance_takes_any_write_until_parented() {
         let rt = world();
-        let got = in_callback(&rt, r#"
+        let got = in_callback(
+            &rt,
+            r#"
             local n = Instance.new("Part")
             R("Name", function() n.Name = "New" end)
             R("Size", function() n.Size = Vector3.one end)
             R("Parent", function() n.Parent = workspace end)
             R("Name after", function() n.Name = "Again" end)
-        "#);
+        "#,
+        );
         assert_eq!(
             got,
             "Name=ok; Size=ok; Parent=ok; Name after=Writing to Instance.Name is not allowed for simulation callbacks on Instances in the DataModel"
@@ -230,7 +263,9 @@ mod tests {
     #[test]
     fn unsafe_methods_error() {
         let rt = world();
-        let got = in_callback(&rt, r#"
+        let got = in_callback(
+            &rt,
+            r#"
             local p = workspace.P
             R("GetService", function() game:GetService("Lighting") end)
             R("WaitForChild", function() workspace:WaitForChild("P") end)
@@ -238,7 +273,8 @@ mod tests {
             R("ClearAllChildren", function() p:ClearAllChildren() end)
             R("Destroy", function() p:Destroy() end)
             R("Destroy as a value", function() local f = p.Destroy f(p) end)
-        "#);
+        "#,
+        );
         let want = [
             "GetService=Function ServiceProvider.GetService is not allowed for simulation callbacks",
             "WaitForChild=Function Instance.WaitForChild is not allowed for simulation callbacks",
@@ -248,15 +284,23 @@ mod tests {
             "Destroy as a value=Function Instance.Destroy is not allowed for simulation callbacks",
         ];
         assert_eq!(got, want.join("; "));
-        script(&rt, "assert(workspace:FindFirstChild('P') and not workspace.P:HasTag('x'))");
+        script(
+            &rt,
+            "assert(workspace:FindFirstChild('P') and not workspace.P:HasTag('x'))",
+        );
         rt.leave();
     }
 
     #[test]
     fn safe_methods_and_reads_pass() {
         let rt = world();
-        script(&rt, r#"_G.RS = game:GetService("RunService") _G.CS = game:GetService("CollectionService")"#);
-        let got = in_callback(&rt, r#"
+        script(
+            &rt,
+            r#"_G.RS = game:GetService("RunService") _G.CS = game:GetService("CollectionService")"#,
+        );
+        let got = in_callback(
+            &rt,
+            r#"
             local p = workspace.P
             R("reads", function() local _ = p.Color, p.Name, p.Parent, p.Transparency, workspace.CurrentCamera end)
             R("IsServer", function() assert(_G.RS:IsServer() ~= nil) end)
@@ -267,7 +311,8 @@ mod tests {
             R("GetTagged", function() _G.CS:GetTagged("x") end)
             R("Raycast", function() workspace:Raycast(Vector3.new(0, 50, 0), Vector3.new(0, -100, 0)) end)
             R("QueryDescendants", function() workspace:QueryDescendants("Part") end)
-        "#);
+        "#,
+        );
         assert_eq!(
             got,
             "reads=ok; IsServer=ok; GetPlayers=ok; IsA=ok; FindFirstChildOfClass=ok; FindFirstChild=ok; GetTagged=ok; Raycast=ok; QueryDescendants=ok"
@@ -278,13 +323,19 @@ mod tests {
     #[test]
     fn reparenting_an_existing_instance_errors() {
         let rt = world();
-        let got = in_callback(&rt, r#"
+        let got = in_callback(
+            &rt,
+            r#"
             R("same parent", function() workspace.P.Parent = workspace end)
             R("elsewhere", function() workspace.P.Parent = game.ReplicatedStorage end)
             R("Clone + parent", function() local c = workspace.P:Clone() c.Parent = workspace end)
-        "#);
+        "#,
+        );
         let denied = "Writing to Instance.Parent is not allowed for simulation callbacks on Instances in the DataModel";
-        assert_eq!(got, format!("same parent={denied}; elsewhere={denied}; Clone + parent=ok"));
+        assert_eq!(
+            got,
+            format!("same parent={denied}; elsewhere={denied}; Clone + parent=ok")
+        );
         rt.leave();
     }
 
@@ -302,15 +353,21 @@ mod tests {
         w.side = crate::runtime::Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        script(&rt, r#"
+        script(
+            &rt,
+            r#"
             local p = Instance.new("Part") p.Name = "P" p.Anchored = true p.Parent = workspace
             local m = Instance.new("Model") m.Name = "M" m.Parent = workspace
             Instance.new("Humanoid").Parent = m
-        "#);
-        let got = in_callback(&rt, r#"
+        "#,
+        );
+        let got = in_callback(
+            &rt,
+            r#"
             R("Humanoid", function() local c = workspace.M.Humanoid:Clone() c.Name = "Copy" end)
             R("Part", function() local c = workspace.P:Clone() c.Name = "Copy" end)
-        "#);
+        "#,
+        );
         assert_eq!(got, "Humanoid=ok; Part=ok");
         rt.leave();
     }
@@ -328,32 +385,41 @@ mod tests {
         w.side = crate::runtime::Side::Client;
         rt.enter(w);
         rt.bind_globals().unwrap();
-        script(&rt, r#"
+        script(
+            &rt,
+            r#"
             local m = Instance.new("Model") m.Name = "M" m.Parent = workspace
             local h = Instance.new("Humanoid") h.EvaluateStateMachine = false h.Parent = m
             _G.copies = {}
             game:GetService("RunService"):BindToSimulation(function()
                 table.insert(_G.copies, workspace.M.Humanoid:Clone())
             end, Enum.StepFrequency.Hz60)
-        "#);
+        "#,
+        );
         rt.sim_binds(BindKind::Simulation, 5);
-        script(&rt, r#"
+        script(
+            &rt,
+            r#"
             local c = _G.copies[1]
             c:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
             c:ChangeState(Enum.HumanoidStateType.Running)
             assert(not c:GetStateEnabled(Enum.HumanoidStateType.Jumping) and c:GetState() == Enum.HumanoidStateType.Running)
-        "#);
+        "#,
+        );
         let gone = rt.world_mut().unwrap().stitch.rollback_to(5);
         assert_eq!(gone.len(), 1);
         rt.sim_binds(BindKind::Simulation, 5);
-        script(&rt, r#"
+        script(
+            &rt,
+            r#"
             local old, c = _G.copies[1], _G.copies[2]
             assert(c == old, "not recycled")
             local fresh = workspace.M.Humanoid:Clone()
             local J = Enum.HumanoidStateType.Jumping
             assert(c:GetStateEnabled(J) == fresh:GetStateEnabled(J), "GetStateEnabled(Jumping) kept: " .. tostring(c:GetStateEnabled(J)))
             assert(c:GetState() == fresh:GetState(), "GetState kept: " .. tostring(c:GetState()))
-        "#);
+        "#,
+        );
         rt.leave();
     }
 
@@ -363,18 +429,24 @@ mod tests {
     #[test]
     fn yields_spawned_and_deferred_threads() {
         let rt = world();
-        let got = in_callback(&rt, r#"
+        let got = in_callback(
+            &rt,
+            r#"
             local p = workspace.P
             task.spawn(function() R("spawn", function() p.Color = Color3.new(0, 1, 0) end) end)
             task.defer(function() R("defer", function() p.Color = Color3.new(0, 0, 1) end) end)
             R("before wait", function() p.Name = "Q" end)
             task.wait()
             R("after wait", function() p.Name = "Q" end)
-        "#);
+        "#,
+        );
         rt.step(1.0 / 60.0);
         let got = format!("{got} | {}", out(&rt));
         assert!(got.contains("spawn=Writing to BasePart.Color"), "{got}");
-        assert!(got.contains("before wait=Writing to Instance.Name"), "{got}");
+        assert!(
+            got.contains("before wait=Writing to Instance.Name"),
+            "{got}"
+        );
         assert!(got.contains("defer=ok"), "{got}");
         assert!(got.contains("after wait=ok"), "{got}");
         rt.leave();
@@ -385,12 +457,18 @@ mod tests {
     #[test]
     fn the_flag_is_only_set_inside() {
         let rt = world();
-        script(&rt, r#"
+        script(
+            &rt,
+            r#"
             game:GetService("RunService"):BindToSimulation(function() error("boom") end, Enum.StepFrequency.Hz60)
-        "#);
+        "#,
+        );
         rt.sim_binds(BindKind::Simulation, 0);
         assert!(!super::in_simulation());
-        script(&rt, "workspace.P.Name = 'Free'; game:GetService('Lighting')");
+        script(
+            &rt,
+            "workspace.P.Name = 'Free'; game:GetService('Lighting')",
+        );
         rt.leave();
     }
 }

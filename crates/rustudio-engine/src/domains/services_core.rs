@@ -33,14 +33,20 @@ pub(super) fn install(lua: &Lua, rs: &Table) -> mlua::Result<()> {
         lua.create_function(|lua, class: String| {
             let r = {
                 let mut w = world(lua)?;
-                let r = w.dm().dom.insert(Ref::none(), InstanceBuilder::new(class.as_str()).with_name(class.as_str()));
+                let r = w.dm().dom.insert(
+                    Ref::none(),
+                    InstanceBuilder::new(class.as_str()).with_name(class.as_str()),
+                );
                 w.orphans.insert(r);
                 r
             };
             inst_value(lua, r)
         })?,
     )?;
-    rs.set("guac_policy", lua.create_function(|lua, bundle: String| Ok(guac_policy(lua, &bundle)))?)?;
+    rs.set(
+        "guac_policy",
+        lua.create_function(|lua, bundle: String| Ok(guac_policy(lua, &bundle)))?,
+    )?;
     rs.set(
         "app_storage_get",
         lua.create_function(|_, key: String| Ok(app_storage_get(&key)))?,
@@ -61,7 +67,10 @@ pub(super) fn install(lua: &Lua, rs: &Table) -> mlua::Result<()> {
     )?;
     // The calling thread's identity, and f() on a new thread at identity `id`
     // (a GetCore handler runs at its registrant's: __rs_core_get_core).
-    rs.set("identity", lua.create_function(|lua, ()| Ok(crate::runtime::security::current(lua)))?)?;
+    rs.set(
+        "identity",
+        lua.create_function(|lua, ()| Ok(crate::runtime::security::current(lua)))?,
+    )?;
     rs.set(
         "spawn_as",
         lua.create_function(|lua, (id, f): (u8, Function)| {
@@ -90,19 +99,27 @@ pub(super) fn install(lua: &Lua, rs: &Table) -> mlua::Result<()> {
     )?;
     rs.set(
         "third_party_purchase_allowed",
-        lua.create_function(|_, ()| Ok(rustudio_core::experience_security::third_party_sales_allowed()))?,
+        lua.create_function(|_, ()| {
+            Ok(rustudio_core::experience_security::third_party_sales_allowed())
+        })?,
     )?;
     rs.set(
         "third_party_teleport_allowed",
-        lua.create_function(|_, ()| Ok(rustudio_core::experience_security::third_party_teleports_allowed()))?,
+        lua.create_function(|_, ()| {
+            Ok(rustudio_core::experience_security::third_party_teleports_allowed())
+        })?,
     )?;
-    let m: Table = lua.load(include_str!("services_core.luau")).set_name("=rustudio.services.core").call(rs.clone())?;
+    let m: Table = lua
+        .load(include_str!("services_core.luau"))
+        .set_name("=rustudio.services.core")
+        .call(rs.clone())?;
     lua.set_named_registry_value("svc_core_impl", m)
 }
 
 /// GUAC bundles fetched this process (bundle name → its JSON object, None
 /// when the fetch failed).
-static GUAC: std::sync::Mutex<Option<HashMap<String, Option<String>>>> = std::sync::Mutex::new(None);
+static GUAC: std::sync::Mutex<Option<HashMap<String, Option<String>>>> =
+    std::sync::Mutex::new(None);
 
 /// Held while a GUAC bundle is fetched (by a script's read or by
 /// [`prefetch_guac`]): a read that misses the cache waits for a fetch
@@ -110,7 +127,11 @@ static GUAC: std::sync::Mutex<Option<HashMap<String, Option<String>>>> = std::sy
 static GUAC_FETCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn guac_cached(bundle: &str) -> Option<Option<String>> {
-    GUAC.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(bundle).cloned()
+    GUAC.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .get(bundle)
+        .cloned()
 }
 
 /// Fetches `bundle` into the cache unless it is there; the caller holds GUAC_FETCH.
@@ -119,7 +140,10 @@ fn guac_fill(bundle: &str) -> Option<String> {
         return v;
     }
     let fetched = fetch_guac(bundle);
-    GUAC.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(bundle.to_string(), fetched.clone());
+    GUAC.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(bundle.to_string(), fetched.clone());
     fetched
 }
 
@@ -132,10 +156,12 @@ pub fn prefetch_guac(bundle: &'static str) {
     if cfg!(test) {
         return;
     }
-    let _ = std::thread::Builder::new().name("guac-prefetch".into()).spawn(move || {
-        let _held = GUAC_FETCH.lock().unwrap_or_else(|e| e.into_inner());
-        guac_fill(bundle);
-    });
+    let _ = std::thread::Builder::new()
+        .name("guac-prefetch".into())
+        .spawn(move || {
+            let _held = GUAC_FETCH.lock().unwrap_or_else(|e| e.into_inner());
+            guac_fill(bundle);
+        });
 }
 
 /// Persistent `AppStorageService` key-value store across Play sessions so
@@ -159,7 +185,10 @@ fn app_storage_init(map: &mut Option<HashMap<String, String>>) -> &mut HashMap<S
 
 fn app_storage_get(key: &str) -> String {
     let mut guard = APP_STORAGE.lock().unwrap_or_else(|e| e.into_inner());
-    app_storage_init(&mut guard).get(key).cloned().unwrap_or_default()
+    app_storage_init(&mut guard)
+        .get(key)
+        .cloned()
+        .unwrap_or_default()
 }
 
 fn app_storage_set(key: &str, val: &str) {
@@ -206,7 +235,10 @@ fn guac_policy(lua: &Lua, bundle: &str) -> Option<String> {
     }
     // Tests stay off the network: a bundle not set with set_guac_for_test is unreadable.
     if cfg!(test) {
-        GUAC.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(bundle.to_string(), None);
+        GUAC.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(HashMap::new)
+            .insert(bundle.to_string(), None);
         return None;
     }
     // (a prefetch under way: its answer)
@@ -223,20 +255,34 @@ fn fetch_guac(_bundle: &str) -> Option<String> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn fetch_guac(bundle: &str) -> Option<String> {
-    if !bundle.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+    if !bundle
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
         return None;
     }
-    let mut r = rustudio_account::api::agent().get(&format!("https://apis.roblox.com/guac-v2/v1/bundles/{bundle}")).call().ok()?;
+    let mut r = rustudio_account::api::agent()
+        .get(&format!(
+            "https://apis.roblox.com/guac-v2/v1/bundles/{bundle}"
+        ))
+        .call()
+        .ok()?;
     if r.status() != 200 {
         return None;
     }
     let text = r.body_mut().read_to_string().ok()?;
-    serde_json::from_str::<serde_json::Value>(&text).ok()?.is_object().then_some(text)
+    serde_json::from_str::<serde_json::Value>(&text)
+        .ok()?
+        .is_object()
+        .then_some(text)
 }
 
 #[cfg(test)]
 pub fn set_guac_for_test(bundle: &str, json: &str) {
-    GUAC.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(bundle.to_string(), Some(json.to_string()));
+    GUAC.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(bundle.to_string(), Some(json.to_string()));
 }
 
 /// The fast flags defined in this DataModel (DefineFastFlag / Int / String).
@@ -411,7 +457,9 @@ fn place_id(lua: &Lua) -> mlua::Result<i64> {
 /// Roblox's served value of fast flag `name`, of `like`'s kind
 /// (rustudio_core::client_flags, loaded when the CoreScripts start).
 fn served_flag(lua: &Lua, name: &str, like: &Fast) -> mlua::Result<Option<Fast>> {
-    let Some(f) = rustudio_core::client_flags::current() else { return Ok(None) };
+    let Some(f) = rustudio_core::client_flags::current() else {
+        return Ok(None);
+    };
     let place = place_id(lua)?;
     Ok(match like {
         Fast::Flag(_) => f.flag(name, place).map(Fast::Flag),
@@ -439,7 +487,10 @@ pub(super) fn get_global_flag(lua: &Lua, method: &str, flag: &str) -> mlua::Resu
     if method == "GetFFlag" {
         let b = match defined {
             Some(Fast::Flag(b)) => b,
-            _ => matches!(known_flag(lua, flag, &Fast::Flag(false))?, Some(Fast::Flag(true))),
+            _ => matches!(
+                known_flag(lua, flag, &Fast::Flag(false))?,
+                Some(Fast::Flag(true))
+            ),
         };
         return Ok(MultiValue::from_iter([Value::Boolean(b)]));
     }
@@ -447,31 +498,45 @@ pub(super) fn get_global_flag(lua: &Lua, method: &str, flag: &str) -> mlua::Resu
         Some(Fast::Str(s)) => s,
         Some(Fast::Int(i)) => i.to_string(),
         Some(Fast::Flag(b)) => b.to_string(),
-        None => if let Some(i) = studio_fast_int(flag) {
-            i.to_string()
-        } else if let Some(s) = rustudio_core::client_flags::current().and_then(|f| {
-            use rustudio_core::client_flags::Kind;
-            let place = place_id(lua).unwrap_or(0);
-            [Kind::Str, Kind::Int, Kind::Flag].iter().find_map(|k| f.raw(*k, flag, place)).map(|s| s.to_string())
-        }) {
-            s
-        } else {
-            match flag {
-                "InGameGlobalGuiInset" => "36".to_string(),
-                "FriendRequestNotificationThrottle" => "5".to_string(),
-                "NewDevConsoleMaxGraphCount" => "60".to_string(),
-                "NewDevConsoleMaxLogCount" | "NewDevConsoleMaxHttpCount" => "500".to_string(),
-                "StudioSearchWithoutInsertionTimeSeconds" => "60".to_string(),
-                "FileMaxSizeBytes" => "20971520".to_string(),
-                // The player's compiled-in default (engine_flags.rs `engine_variable`).
-                _ => rustudio_core::engine_flags::engine_variable(flag).unwrap_or_default().to_string(),
+        None => {
+            if let Some(i) = studio_fast_int(flag) {
+                i.to_string()
+            } else if let Some(s) = rustudio_core::client_flags::current().and_then(|f| {
+                use rustudio_core::client_flags::Kind;
+                let place = place_id(lua).unwrap_or(0);
+                [Kind::Str, Kind::Int, Kind::Flag]
+                    .iter()
+                    .find_map(|k| f.raw(*k, flag, place))
+                    .map(|s| s.to_string())
+            }) {
+                s
+            } else {
+                match flag {
+                    "InGameGlobalGuiInset" => "36".to_string(),
+                    "FriendRequestNotificationThrottle" => "5".to_string(),
+                    "NewDevConsoleMaxGraphCount" => "60".to_string(),
+                    "NewDevConsoleMaxLogCount" | "NewDevConsoleMaxHttpCount" => "500".to_string(),
+                    "StudioSearchWithoutInsertionTimeSeconds" => "60".to_string(),
+                    "FileMaxSizeBytes" => "20971520".to_string(),
+                    // The player's compiled-in default (engine_flags.rs `engine_variable`).
+                    _ => rustudio_core::engine_flags::engine_variable(flag)
+                        .unwrap_or_default()
+                        .to_string(),
+                }
             }
-        },
+        }
     };
-    Ok(MultiValue::from_iter([Value::String(lua.create_string(s)?)]))
+    Ok(MultiValue::from_iter([Value::String(
+        lua.create_string(s)?,
+    )]))
 }
 
-pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlua::Result<MultiValue> {
+pub(super) fn call(
+    lua: &Lua,
+    owner: &str,
+    name: &str,
+    args: &MultiValue,
+) -> mlua::Result<MultiValue> {
     // RunService:setThrottleFramerateEnabled / getThrottleFramerateEnabled:
     // CoreScripts throttle the frame rate while their page isn't focused;
     // the host paces frames by the flag (runtime::THROTTLE_FRAMERATE).
@@ -542,7 +607,9 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
             // edit DataModel, on the server side too, does, and so does a
             // plugin in any DataModel (plugins size their widgets with it:
             // `security::plugin_caller`).
-            if world(lua).is_ok_and(|w| w.side == Side::Server && w.mode != RunMode::Edit) && !crate::runtime::security::plugin_caller(lua) {
+            if world(lua).is_ok_and(|w| w.side == Side::Server && w.mode != RunMode::Edit)
+                && !crate::runtime::security::plugin_caller(lua)
+            {
                 let v2_new: Function = lua.globals().get::<Table>("Vector2")?.get("new")?;
                 return Ok(MultiValue::from_iter([v2_new.call::<Value>((0.0, 0.0))?]));
             }
@@ -556,9 +623,16 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
                 _ => return Err(rt_err("GetTextSize: Argument 2 missing or nil")),
             };
             let font_name = match arg(args, 3) {
-                Value::UserData(u) => u.get::<String>("Name").unwrap_or_else(|_| "SourceSans".into()),
-                Value::Table(t) => t.get::<String>("Name").unwrap_or_else(|_| "SourceSans".into()),
-                Value::String(s) => s.to_str().map(|x| x.to_string()).unwrap_or_else(|_| "SourceSans".into()),
+                Value::UserData(u) => u
+                    .get::<String>("Name")
+                    .unwrap_or_else(|_| "SourceSans".into()),
+                Value::Table(t) => t
+                    .get::<String>("Name")
+                    .unwrap_or_else(|_| "SourceSans".into()),
+                Value::String(s) => s
+                    .to_str()
+                    .map(|x| x.to_string())
+                    .unwrap_or_else(|_| "SourceSans".into()),
                 _ => "SourceSans".into(),
             };
             let frame_w = match arg(args, 4) {
@@ -569,7 +643,9 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
             let fk = crate::gui::legacy_face_key(&font_name);
             let [w, h] = crate::gui::measure_text_string(&text, size, &fk, frame_w, false);
             let v2_new: Function = lua.globals().get::<Table>("Vector2")?.get("new")?;
-            Ok(MultiValue::from_iter([v2_new.call::<Value>((w as f64, h as f64))?]))
+            Ok(MultiValue::from_iter([
+                v2_new.call::<Value>((w as f64, h as f64))?
+            ]))
         }
         "GetTextBoundsAsync" => {
             // The argument is checked first, a server's refusal after (REE
@@ -579,11 +655,15 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
                 v => opt_inst(&v).ok_or_else(|| rt_err("Unable to cast value to Object"))?,
             };
             if world(lua)?.d().class_of(p).as_deref() != Some("GetTextBoundsParams") {
-                return Err(rt_err("Argument 1 is invalid: expected 'GetTextBoundsParams' instance type"));
+                return Err(rt_err(
+                    "Argument 1 is invalid: expected 'GetTextBoundsParams' instance type",
+                ));
             }
             // (only a play server refuses: Studio's edit DataModel measures
             // for its plugins, the Rojo plugin's notifications size by it)
-            if world(lua).is_ok_and(|w| w.side == Side::Server && w.mode != RunMode::Edit) && !crate::runtime::security::plugin_caller(lua) {
+            if world(lua).is_ok_and(|w| w.side == Side::Server && w.mode != RunMode::Edit)
+                && !crate::runtime::security::plugin_caller(lua)
+            {
                 return Err(rt_err("Typesetting is not enabled in this DataModel"));
             }
             let (text, size, fk, width, rich) = {
@@ -610,7 +690,10 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
                     Some(rbx_dom_weak::types::Variant::Int32(n)) => n as f32,
                     _ => 0.0,
                 };
-                let rich = matches!(d.prop(p, "RichText"), Some(rbx_dom_weak::types::Variant::Bool(true)));
+                let rich = matches!(
+                    d.prop(p, "RichText"),
+                    Some(rbx_dom_weak::types::Variant::Bool(true))
+                );
                 let fk = match d.prop(p, "Font") {
                     Some(rbx_dom_weak::types::Variant::Font(f)) => {
                         let wt = match f.weight {
@@ -634,7 +717,9 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
             };
             let [w, h] = crate::gui::measure_text_string(&text, size, &fk, width, rich);
             let v2_new: Function = lua.globals().get::<Table>("Vector2")?.get("new")?;
-            Ok(MultiValue::from_iter([v2_new.call::<Value>((w as f64, h as f64))?]))
+            Ok(MultiValue::from_iter([
+                v2_new.call::<Value>((w as f64, h as f64))?
+            ]))
         }
         "GetTextSizeOffsetAsync" => Ok(MultiValue::from_iter([Value::Number(0.0)])),
         "OpenScreenshotsFolder" => Ok(MultiValue::new()),
@@ -643,7 +728,9 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
             let script = name_arg(args, name)?;
             let parent = opt_inst(&arg(args, 2)).unwrap_or(Ref::none());
             if start_core_script(lua, &script, parent)?.is_none() {
-                return Err(rt_err(format!("AddCoreScriptLocal: no CoreScript named '{script}'")));
+                return Err(rt_err(format!(
+                    "AddCoreScriptLocal: no CoreScript named '{script}'"
+                )));
             }
             Ok(MultiValue::new())
         }
@@ -654,13 +741,17 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
             } else {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    return Err(rt_err(format!("LoadLocalAsset {uri}: not in loaded web Studio bundle")));
+                    return Err(rt_err(format!(
+                        "LoadLocalAsset {uri}: not in loaded web Studio bundle"
+                    )));
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    let path = rustudio_core::assets::resolve(&uri, None)
-                        .ok_or_else(|| rt_err(format!("LoadLocalAsset: could not resolve '{uri}'")))?;
-                    std::fs::read(&path).map_err(|e| rt_err(format!("LoadLocalAsset {uri}: {e}")))?
+                    let path = rustudio_core::assets::resolve(&uri, None).ok_or_else(|| {
+                        rt_err(format!("LoadLocalAsset: could not resolve '{uri}'"))
+                    })?;
+                    std::fs::read(&path)
+                        .map_err(|e| rt_err(format!("LoadLocalAsset {uri}: {e}")))?
                 }
             };
             let mut dom = rustudio_core::doc::Document::decode(&bytes)
@@ -673,7 +764,10 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
                 .ok_or_else(|| rt_err(format!("LoadLocalAsset {uri}: empty model")))?;
             let (r, holder) = {
                 let mut w = world(lua)?;
-                let holder = w.dm().dom.insert(Ref::none(), InstanceBuilder::new("Folder").with_name("_tmp_local_asset"));
+                let holder = w.dm().dom.insert(
+                    Ref::none(),
+                    InstanceBuilder::new("Folder").with_name("_tmp_local_asset"),
+                );
                 dom.transfer(first, &mut w.dm().dom, holder);
                 w.orphans.insert(first);
                 (first, holder)
@@ -691,16 +785,22 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
             } else {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    return Err(rt_err(format!("GetLocalFileContents {uri}: not in loaded web Studio bundle")));
+                    return Err(rt_err(format!(
+                        "GetLocalFileContents {uri}: not in loaded web Studio bundle"
+                    )));
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    let path = rustudio_core::assets::resolve(&uri, None)
-                        .ok_or_else(|| rt_err(format!("GetLocalFileContents: could not resolve '{uri}'")))?;
-                    std::fs::read(&path).map_err(|e| rt_err(format!("GetLocalFileContents {uri}: {e}")))?
+                    let path = rustudio_core::assets::resolve(&uri, None).ok_or_else(|| {
+                        rt_err(format!("GetLocalFileContents: could not resolve '{uri}'"))
+                    })?;
+                    std::fs::read(&path)
+                        .map_err(|e| rt_err(format!("GetLocalFileContents {uri}: {e}")))?
                 }
             };
-            Ok(MultiValue::from_iter([Value::String(lua.create_string(bytes)?)]))
+            Ok(MultiValue::from_iter([Value::String(
+                lua.create_string(bytes)?,
+            )]))
         }
         "DefineFastFlag" | "DefineFastInt" | "DefineFastString" => {
             let flag = name_arg(args, name)?;
@@ -712,7 +812,12 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
                 _ => return Err(rt_err(format!("{name}: Argument 2 missing or nil"))),
             };
             let known = known_flag(lua, &flag, &default)?;
-            let v = super::state(lua)?.fast_flags.0.entry(flag).or_insert(known.unwrap_or(default)).clone();
+            let v = super::state(lua)?
+                .fast_flags
+                .0
+                .entry(flag)
+                .or_insert(known.unwrap_or(default))
+                .clone();
             one(lua, v)
         }
         "GetFastFlag" | "GetFastInt" | "GetFastString" => {
@@ -741,13 +846,17 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
             Ok(MultiValue::new())
         }
         // No Roblox play session behind a local Play (estimate: empty).
-        "GetPlaySessionId" => Ok(MultiValue::from_iter([Value::String(lua.create_string("")?)])),
+        "GetPlaySessionId" => Ok(MultiValue::from_iter([Value::String(
+            lua.create_string("")?,
+        )])),
         // Studio's client answers the platform Studio runs on; rustudio
         // answers Windows off macOS, the platform whose Studio it follows
         // elsewhere (estimate).
         "GetPlatform" => {
             let platform = if cfg!(target_os = "macos") { 1 } else { 0 };
-            Ok(MultiValue::from_iter([super::enum_val(lua, "Platform", platform)?]))
+            Ok(MultiValue::from_iter([super::enum_val(
+                lua, "Platform", platform,
+            )?]))
         }
         // The app's notification types by name. Only the two Roblox's own
         // test double (Modules/TestHelpers/MockGuiService.lua) lists are known.
@@ -760,7 +869,9 @@ pub(super) fn call(lua: &Lua, owner: &str, name: &str, args: &MultiValue) -> mlu
         // "GetEngineFeature"
         _ => {
             let feat = name_arg(args, name)?;
-            Ok(MultiValue::from_iter([Value::Boolean(studio_engine_feature(&feat))]))
+            Ok(MultiValue::from_iter([Value::Boolean(
+                studio_engine_feature(&feat),
+            )]))
         }
     }
 }

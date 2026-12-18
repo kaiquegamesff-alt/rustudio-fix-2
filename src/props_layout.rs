@@ -18,7 +18,15 @@
 
 /// Studio's category order (captured); others follow A–Z, Permissions last.
 const CATEGORY_ORDER: &[&str] = &[
-    "Appearance", "Data", "Transform", "Pivot", "Behavior", "Collision", "Part", "Assembly", "Surface Inputs",
+    "Appearance",
+    "Data",
+    "Transform",
+    "Pivot",
+    "Behavior",
+    "Collision",
+    "Part",
+    "Assembly",
+    "Surface Inputs",
     "Surface",
 ];
 
@@ -93,7 +101,9 @@ fn category_rank(c: &str) -> (u8, String) {
 /// The property order from ReflectionMetadata (nearest class in the chain).
 fn property_order(chain: &[String], prop: &str) -> Option<i32> {
     let meta = crate::studio_panels::member_meta();
-    chain.iter().find_map(|c| meta.get(&(c.clone(), prop.to_string())).and_then(|m| m.0))
+    chain
+        .iter()
+        .find_map(|c| meta.get(&(c.clone(), prop.to_string())).and_then(|m| m.0))
 }
 
 fn browsable(chain: &[String], prop: &str) -> bool {
@@ -120,14 +130,16 @@ pub fn rows(class: &str, can_collide: bool) -> Vec<Category> {
     let is = |b: &str| rustudio_core::doc::is_a(class, b);
     let mut found: Vec<(String, String, Option<i32>, bool)> = Vec::new();
     for c in &chain {
-        let Some(k) = api.classes.get(c) else { continue };
+        let Some(k) = api.classes.get(c) else {
+            continue;
+        };
         for name in &k.order {
             let m = &k.members[name];
             if m.kind != rustudio_core::api::Kind::Property || found.iter().any(|f| f.1 == *name) {
                 continue;
             }
-            let material_service_ui =
-                c == "MaterialService" && (name == "Use2022Materials" || m.category == "Material Overrides");
+            let material_service_ui = c == "MaterialService"
+                && (name == "Use2022Materials" || m.category == "Material Overrides");
             // Workspace.AuthorityMode: Studio 0.749 lists it under Server
             // Authority (measured in Studio 0.749) though the dump tags it RobloxScriptSecurity.
             let authority = c == "Workspace" && name == "AuthorityMode";
@@ -147,14 +159,23 @@ pub fn rows(class: &str, can_collide: bool) -> Vec<Category> {
                 continue;
             }
             // Studio lists Archivable under Data (captured; the dump says Behavior).
-            let mut category = if name == "Archivable" { "Data".to_string() } else { m.category.clone() };
+            let mut category = if name == "Archivable" {
+                "Data".to_string()
+            } else {
+                m.category.clone()
+            };
             if category.is_empty() {
                 category = "Data".into();
             }
             if category == "Permissions" && !(is("Model") || is("LuaSourceContainer")) {
                 continue;
             }
-            found.push((category, name.clone(), property_order(&chain, name), m.read_only));
+            found.push((
+                category,
+                name.clone(),
+                property_order(&chain, name),
+                m.read_only,
+            ));
         }
     }
     let mut cats: Vec<Category> = Vec::new();
@@ -166,20 +187,30 @@ pub fn rows(class: &str, can_collide: bool) -> Vec<Category> {
     names.sort_by_key(|c| category_rank(c));
     names.dedup();
     for cat in names {
-        let mut props: Vec<&(String, String, Option<i32>, bool)> = found.iter().filter(|f| f.0 == cat).collect();
+        let mut props: Vec<&(String, String, Option<i32>, bool)> =
+            found.iter().filter(|f| f.0 == cat).collect();
         props.sort_by(|a, b| {
-            a.2.unwrap_or(i32::MAX).cmp(&b.2.unwrap_or(i32::MAX)).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+            a.2.unwrap_or(i32::MAX)
+                .cmp(&b.2.unwrap_or(i32::MAX))
+                .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
         });
-        let mut rows: Vec<Row> = props.iter().map(|f| match (class, f.1.as_str(), f.3) {
-            ("Camera", "CFrame", false) => Row::Frame("CFrame", Frame::CameraCFrame),
-            ("Camera", "Focus", false) => Row::Frame("Focus", Frame::CameraFocus),
-            _ => Row::Prop(f.1.clone(), f.3),
-        }).collect();
+        let mut rows: Vec<Row> = props
+            .iter()
+            .map(|f| match (class, f.1.as_str(), f.3) {
+                ("Camera", "CFrame", false) => Row::Frame("CFrame", Frame::CameraCFrame),
+                ("Camera", "Focus", false) => Row::Frame("Focus", Frame::CameraFocus),
+                _ => Row::Prop(f.1.clone(), f.3),
+            })
+            .collect();
         // Composite rows (captured): a part's Transform is Size, CFrame and
         // Origin; its Pivot is PivotOffset. A Model's Transform is Origin;
         // its Pivot is PrimaryPart, Scale and WorldPivot.
         if is("BasePart") && cat == "Transform" {
-            rows = vec![Row::Prop("Size".into(), false), Row::Frame("CFrame", Frame::PartCFrame), Row::Frame("Origin", Frame::PartOrigin)];
+            rows = vec![
+                Row::Prop("Size".into(), false),
+                Row::Frame("CFrame", Frame::PartCFrame),
+                Row::Frame("Origin", Frame::PartOrigin),
+            ];
         }
         if is("BasePart") && cat == "Pivot" {
             rows = vec![Row::Frame("PivotOffset", Frame::PivotOffset)];
@@ -198,8 +229,12 @@ pub fn rows(class: &str, can_collide: bool) -> Vec<Category> {
             for row in &mut rows {
                 if let Row::Prop(name, _) = row {
                     match name.as_str() {
-                        "CFrame" if cat == "Transform" => *row = Row::Frame("CFrame", Frame::AttachmentCFrame),
-                        "WorldCFrame" => *row = Row::Frame("WorldCFrame", Frame::AttachmentWorldCFrame),
+                        "CFrame" if cat == "Transform" => {
+                            *row = Row::Frame("CFrame", Frame::AttachmentCFrame)
+                        }
+                        "WorldCFrame" => {
+                            *row = Row::Frame("WorldCFrame", Frame::AttachmentWorldCFrame)
+                        }
                         _ => {}
                     }
                 }
@@ -211,7 +246,11 @@ pub fn rows(class: &str, can_collide: bool) -> Vec<Category> {
         // Studio starts "Surface" and "Surface Inputs" collapsed, the rest
         // open, unless toggled before (,
         // the set built).
-        cats.push(Category { collapsed: matches!(cat.as_str(), "Surface" | "Surface Inputs"), name: cat, rows });
+        cats.push(Category {
+            collapsed: matches!(cat.as_str(), "Surface" | "Surface Inputs"),
+            name: cat,
+            rows,
+        });
     }
     cats
 }
@@ -238,7 +277,9 @@ mod tests {
     }
 
     fn want(spec: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
-        spec.iter().map(|(c, r)| (c.to_string(), r.iter().map(|s| s.to_string()).collect())).collect()
+        spec.iter()
+            .map(|(c, r)| (c.to_string(), r.iter().map(|s| s.to_string()).collect()))
+            .collect()
     }
 
     /// The five classes captured from Studio's Properties panel.
@@ -247,41 +288,175 @@ mod tests {
         if crate::studio_panels::member_meta().is_empty() {
             return; // (no Studio install to read ReflectionMetadata from)
         }
-        assert_eq!(names("Part"), want(&[
-            ("Appearance", &["BrickColor", "CastShadow", "Color", "Material", "MaterialVariant", "Reflectance", "Transparency"]),
-            ("Data", &["Archivable", "ClassName", "Locked", "Name", "Parent", "ResizeableFaces", "ResizeIncrement", "UniqueId"]),
-            ("Transform", &["Size", "CFrame", "Origin"]),
-            ("Pivot", &["PivotOffset"]),
-            ("Behavior", &["EnableFluidForces"]),
-            ("Collision", &["CanCollide", "CanTouch", "AudioCanCollide", "CollisionGroup"]),
-            ("Part", &["Anchored", "CenterOfMass", "CurrentPhysicalProperties", "CustomPhysicalProperties", "Mass", "Massless", "RootPriority", "Shape"]),
-            ("Assembly", &["AssemblyLinearVelocity", "AssemblyAngularVelocity", "AssemblyCenterOfMass", "AssemblyMass", "AssemblyRootPart"]),
-            ("Surface", &["BackSurface", "BottomSurface", "FrontSurface", "LeftSurface", "RightSurface", "TopSurface"]),
-        ]));
-        assert_eq!(names("Model"), want(&[
-            ("Appearance", &["LevelOfDetail"]),
-            ("Data", &["Archivable", "ClassName", "Name", "Parent", "UniqueId"]),
-            ("Transform", &["Origin"]),
-            ("Pivot", &["PrimaryPart", "Scale", "WorldPivot"]),
-            ("Permissions", &["IsInSandbox"]),
-        ]));
-        assert_eq!(names("Script"), want(&[
-            ("Data", &["Archivable", "ClassName", "Name", "Parent", "UniqueId"]),
-            ("Behavior", &["Enabled", "RunContext"]),
-            ("Permissions", &["IsInSandbox"]),
-        ]));
-        assert_eq!(names("ScreenGui"), want(&[
-            ("Appearance", &["ClipToDeviceSafeArea", "SafeAreaCompatibility", "ScreenInsets"]),
-            ("Data", &["Archivable", "AbsolutePosition", "AbsoluteRotation", "AbsoluteSize", "ClassName", "DisplayOrder", "Enabled", "IgnoreGuiInset", "Name", "Parent", "ResetOnSpawn", "UniqueId", "ZIndexBehavior"]),
-            ("Localization", &["AutoLocalize", "RootLocalizationTable"]),
-            ("Selection", &["SelectionGroup"]),
-        ]));
-        assert_eq!(names("Lighting"), want(&[
-            ("Appearance", &["Ambient", "Brightness", "ColorShift_Bottom", "ColorShift_Top", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "GlobalShadows", "LightingStyle", "OutdoorAmbient", "PrioritizeLightingQuality", "ShadowSoftness"]),
-            ("Data", &["Archivable", "ClassName", "ClockTime", "GeographicLatitude", "Name", "Parent", "TimeOfDay", "UniqueId"]),
-            ("Exposure", &["ExposureCompensation"]),
-            ("Fog", &["FogColor", "FogEnd", "FogStart"]),
-        ]));
+        assert_eq!(
+            names("Part"),
+            want(&[
+                (
+                    "Appearance",
+                    &[
+                        "BrickColor",
+                        "CastShadow",
+                        "Color",
+                        "Material",
+                        "MaterialVariant",
+                        "Reflectance",
+                        "Transparency"
+                    ]
+                ),
+                (
+                    "Data",
+                    &[
+                        "Archivable",
+                        "ClassName",
+                        "Locked",
+                        "Name",
+                        "Parent",
+                        "ResizeableFaces",
+                        "ResizeIncrement",
+                        "UniqueId"
+                    ]
+                ),
+                ("Transform", &["Size", "CFrame", "Origin"]),
+                ("Pivot", &["PivotOffset"]),
+                ("Behavior", &["EnableFluidForces"]),
+                (
+                    "Collision",
+                    &[
+                        "CanCollide",
+                        "CanTouch",
+                        "AudioCanCollide",
+                        "CollisionGroup"
+                    ]
+                ),
+                (
+                    "Part",
+                    &[
+                        "Anchored",
+                        "CenterOfMass",
+                        "CurrentPhysicalProperties",
+                        "CustomPhysicalProperties",
+                        "Mass",
+                        "Massless",
+                        "RootPriority",
+                        "Shape"
+                    ]
+                ),
+                (
+                    "Assembly",
+                    &[
+                        "AssemblyLinearVelocity",
+                        "AssemblyAngularVelocity",
+                        "AssemblyCenterOfMass",
+                        "AssemblyMass",
+                        "AssemblyRootPart"
+                    ]
+                ),
+                (
+                    "Surface",
+                    &[
+                        "BackSurface",
+                        "BottomSurface",
+                        "FrontSurface",
+                        "LeftSurface",
+                        "RightSurface",
+                        "TopSurface"
+                    ]
+                ),
+            ])
+        );
+        assert_eq!(
+            names("Model"),
+            want(&[
+                ("Appearance", &["LevelOfDetail"]),
+                (
+                    "Data",
+                    &["Archivable", "ClassName", "Name", "Parent", "UniqueId"]
+                ),
+                ("Transform", &["Origin"]),
+                ("Pivot", &["PrimaryPart", "Scale", "WorldPivot"]),
+                ("Permissions", &["IsInSandbox"]),
+            ])
+        );
+        assert_eq!(
+            names("Script"),
+            want(&[
+                (
+                    "Data",
+                    &["Archivable", "ClassName", "Name", "Parent", "UniqueId"]
+                ),
+                ("Behavior", &["Enabled", "RunContext"]),
+                ("Permissions", &["IsInSandbox"]),
+            ])
+        );
+        assert_eq!(
+            names("ScreenGui"),
+            want(&[
+                (
+                    "Appearance",
+                    &[
+                        "ClipToDeviceSafeArea",
+                        "SafeAreaCompatibility",
+                        "ScreenInsets"
+                    ]
+                ),
+                (
+                    "Data",
+                    &[
+                        "Archivable",
+                        "AbsolutePosition",
+                        "AbsoluteRotation",
+                        "AbsoluteSize",
+                        "ClassName",
+                        "DisplayOrder",
+                        "Enabled",
+                        "IgnoreGuiInset",
+                        "Name",
+                        "Parent",
+                        "ResetOnSpawn",
+                        "UniqueId",
+                        "ZIndexBehavior"
+                    ]
+                ),
+                ("Localization", &["AutoLocalize", "RootLocalizationTable"]),
+                ("Selection", &["SelectionGroup"]),
+            ])
+        );
+        assert_eq!(
+            names("Lighting"),
+            want(&[
+                (
+                    "Appearance",
+                    &[
+                        "Ambient",
+                        "Brightness",
+                        "ColorShift_Bottom",
+                        "ColorShift_Top",
+                        "EnvironmentDiffuseScale",
+                        "EnvironmentSpecularScale",
+                        "GlobalShadows",
+                        "LightingStyle",
+                        "OutdoorAmbient",
+                        "PrioritizeLightingQuality",
+                        "ShadowSoftness"
+                    ]
+                ),
+                (
+                    "Data",
+                    &[
+                        "Archivable",
+                        "ClassName",
+                        "ClockTime",
+                        "GeographicLatitude",
+                        "Name",
+                        "Parent",
+                        "TimeOfDay",
+                        "UniqueId"
+                    ]
+                ),
+                ("Exposure", &["ExposureCompensation"]),
+                ("Fog", &["FogColor", "FogEnd", "FogStart"]),
+            ])
+        );
     }
 
     /// An Attachment's CFrame and WorldCFrame are Position / Orientation
@@ -297,11 +472,14 @@ mod tests {
                 .unwrap_or_default()
         };
         assert!(rows_of("Transform").contains(&Row::Frame("CFrame", Frame::AttachmentCFrame)));
-        assert!(rows_of("Derived World Data").contains(&Row::Frame("WorldCFrame", Frame::AttachmentWorldCFrame)));
+        assert!(rows_of("Derived World Data")
+            .contains(&Row::Frame("WorldCFrame", Frame::AttachmentWorldCFrame)));
         assert!(rows_of("Derived Data").contains(&Row::Prop("Axis".into(), false)));
         assert!(rows_of("Derived Data").contains(&Row::Prop("SecondaryAxis".into(), false)));
         assert!(rows_of("Derived World Data").contains(&Row::Prop("WorldAxis".into(), false)));
-        assert!(rows_of("Derived World Data").contains(&Row::Prop("WorldSecondaryAxis".into(), false)));
+        assert!(
+            rows_of("Derived World Data").contains(&Row::Prop("WorldSecondaryAxis".into(), false))
+        );
     }
 
     #[test]
@@ -309,17 +487,57 @@ mod tests {
         if crate::studio_panels::member_meta().is_empty() {
             return;
         }
-        let cat_names = |cls: &str| rows(cls, true).into_iter().map(|c| c.name).collect::<Vec<_>>();
-        assert_eq!(cat_names("Frame"), vec!["Appearance", "Data", "Behavior", "Localization", "Selection", "State"]);
-        assert_eq!(cat_names("TextLabel"), vec!["Appearance", "Data", "Behavior", "Localization", "Selection", "State", "Text"]);
-        assert_eq!(cat_names("ImageLabel"), vec!["Appearance", "Data", "Behavior", "Image", "Localization", "Selection", "State"]);
+        let cat_names = |cls: &str| {
+            rows(cls, true)
+                .into_iter()
+                .map(|c| c.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            cat_names("Frame"),
+            vec![
+                "Appearance",
+                "Data",
+                "Behavior",
+                "Localization",
+                "Selection",
+                "State"
+            ]
+        );
+        assert_eq!(
+            cat_names("TextLabel"),
+            vec![
+                "Appearance",
+                "Data",
+                "Behavior",
+                "Localization",
+                "Selection",
+                "State",
+                "Text"
+            ]
+        );
+        assert_eq!(
+            cat_names("ImageLabel"),
+            vec![
+                "Appearance",
+                "Data",
+                "Behavior",
+                "Image",
+                "Localization",
+                "Selection",
+                "State"
+            ]
+        );
         assert_eq!(cat_names("UIGradient"), vec!["Appearance", "Data"]);
         // Key GUI properties appear in their expected categories.
         let tl = names("TextLabel");
         let text_rows = &tl.iter().find(|(c, _)| c == "Text").unwrap().1;
         assert!(text_rows.contains(&"FontFace".to_string()));
         assert!(text_rows.contains(&"Text".to_string()));
-        assert!(!text_rows.contains(&"Font".to_string()), "deprecated legacy Font should stay hidden");
+        assert!(
+            !text_rows.contains(&"Font".to_string()),
+            "deprecated legacy Font should stay hidden"
+        );
         let il = names("ImageLabel");
         let img_rows = &il.iter().find(|(c, _)| c == "Image").unwrap().1;
         assert!(img_rows.contains(&"SliceCenter".to_string()));
@@ -331,12 +549,17 @@ mod tests {
         let cats = rows("MaterialService", true);
         let pack = cats.iter().find(|c| c.name == "Material Pack");
         assert!(
-            pack.is_some_and(|c| c.rows.contains(&Row::Prop("Use2022Materials".into(), false))),
+            pack.is_some_and(|c| c
+                .rows
+                .contains(&Row::Prop("Use2022Materials".into(), false))),
             "MaterialService must expose editable Use2022Materials in Material Pack; got {cats:?}"
         );
         let overrides = cats.iter().find(|c| c.name == "Material Overrides");
         assert!(
-            overrides.is_some_and(|c| c.rows.iter().any(|r| matches!(r, Row::Prop(n, false) if n == "GrassName"))),
+            overrides.is_some_and(|c| c
+                .rows
+                .iter()
+                .any(|r| matches!(r, Row::Prop(n, false) if n == "GrassName"))),
             "MaterialService must expose Material Overrides (e.g. GrassName); got {cats:?}"
         );
     }

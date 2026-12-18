@@ -9,9 +9,7 @@ use rustudio_engine::input_stream::InputFrame;
 use rustudio_engine::prediction;
 use rustudio_engine::runtime::domains::world::controls::Val;
 use rustudio_physics::humanoid::{FrameIn, Humanoid};
-use rustudio_physics::physics::{
-    live, UnpredictedColliderDelta, UnpredictedColliderState,
-};
+use rustudio_physics::physics::{live, UnpredictedColliderDelta, UnpredictedColliderState};
 use rustudio_render::scene::{vec3_of, xform_of};
 
 const STEP: f32 = 1.0 / mech::SIM_HZ as f32;
@@ -129,9 +127,9 @@ impl ClientPhysics {
             marks.iter().any(|m| match *m {
                 doc::Mark::Tree(_) => true,
                 doc::Mark::Prop(r, key) => match key.as_str() {
-                    "CFrame" | "Position" | "Orientation" | "Rotation" => {
-                        doc.class_of(r).is_some_and(|cl| doc::is_a(&cl, "Attachment"))
-                    }
+                    "CFrame" | "Position" | "Orientation" | "Rotation" => doc
+                        .class_of(r)
+                        .is_some_and(|cl| doc::is_a(&cl, "Attachment")),
                     "Transform"
                     | "Velocity"
                     | "RotVelocity"
@@ -139,10 +137,13 @@ impl ClientPhysics {
                     | "AssemblyAngularVelocity"
                     | "LocalTransparencyModifier"
                     | "Transparency" => false,
-                    "Name" | "C0" | "C1" | "Part0" | "Part1" | "Attachment0" | "Attachment1" | "HipHeight"
-                    | "RigType" | "Scale" => true,
+                    "Name" | "C0" | "C1" | "Part0" | "Part1" | "Attachment0" | "Attachment1"
+                    | "HipHeight" | "RigType" | "Scale" => true,
                     "Enabled" => doc.class_of(r).is_some_and(|cl| {
-                        matches!(cl.as_str(), "Motor6D" | "Weld" | "ManualWeld" | "AnimationConstraint")
+                        matches!(
+                            cl.as_str(),
+                            "Motor6D" | "Weld" | "ManualWeld" | "AnimationConstraint"
+                        )
                     }),
                     _ => p.skip.contains(&r),
                 },
@@ -153,12 +154,16 @@ impl ClientPhysics {
         for (&model, &(h, root)) in &characters {
             let c = this.characters.entry(model).or_insert_with(|| {
                 let mut dynamic = hum_glue::HumDyn::default();
-                if let Some(ctl) =
-                    live_server.and_then(|(server, map)| server.hums.by_model.get(map.c2s.get(&model)?)?.ctl.as_ref())
-                {
+                if let Some(ctl) = live_server.and_then(|(server, map)| {
+                    server.hums.by_model.get(map.c2s.get(&model)?)?.ctl.as_ref()
+                }) {
                     dynamic.hum = ctl.hum.clone();
                     dynamic.had_floor = ctl.step.floor.is_some();
-                } else if let Some(state) = w.humanoid_states.get(&h).and_then(|name| State::from_name(name)) {
+                } else if let Some(state) = w
+                    .humanoid_states
+                    .get(&h)
+                    .and_then(|name| State::from_name(name))
+                {
                     dynamic.hum.state = state;
                 }
                 CharacterSim {
@@ -227,7 +232,11 @@ impl ClientPhysics {
             // without a mark. Keep checking until every shape is final.
             let sig = p.humanoid_sig_of(model);
             if sig.is_none() || c.verified != sig {
-                let body: Vec<_> = c.parts.iter().filter_map(|&r| Some((r, xform_of(w.d(), r)?))).collect();
+                let body: Vec<_> = c
+                    .parts
+                    .iter()
+                    .filter_map(|&r| Some((r, xform_of(w.d(), r)?)))
+                    .collect();
                 if p.has_humanoid(model) {
                     p.refresh_humanoid(w.d(), model, c.root, &body);
                 } else {
@@ -271,7 +280,11 @@ impl ClientPhysics {
             // frame before stepping (empty Vec when nothing moved).
             if !w.predicted.is_resimulating {
                 let deltas = p.take_unpredicted_changes();
-                if let Some(last) = this.collider_history.back_mut().filter(|(f, _)| *f == frame) {
+                if let Some(last) = this
+                    .collider_history
+                    .back_mut()
+                    .filter(|(f, _)| *f == frame)
+                {
                     last.1.extend(deltas);
                 } else {
                     this.collider_history.push_back((frame, deltas));
@@ -297,7 +310,9 @@ impl ClientPhysics {
         let mut snap = prediction::capture_snapshot(w, frame);
         if let Some(this) = slot {
             for (&r, inst) in &mut snap.instances {
-                if let (Some(state), Some((v, spin))) = (&mut inst.physics, this.physics.part_motion(r)) {
+                if let (Some(state), Some((v, spin))) =
+                    (&mut inst.physics, this.physics.part_motion(r))
+                {
                     state.lin_vel = v;
                     state.ang_vel = spin;
                 }
@@ -333,7 +348,12 @@ impl ClientPhysics {
 
     /// Reset velocities as well as transforms, even for parts whose only
     /// divergence was in a different instance's predicted properties.
-    pub(super) fn rewind(&mut self, w: &mut World, auth: &fixed_sim_loop::ServerAuthFrame, will_replay: bool) {
+    pub(super) fn rewind(
+        &mut self,
+        w: &mut World,
+        auth: &fixed_sim_loop::ServerAuthFrame,
+        will_replay: bool,
+    ) {
         let p = &mut self.physics;
         p.sync(w.dm());
         let post_replicate = if will_replay {
@@ -419,7 +439,8 @@ impl ClientPhysics {
         };
         let deltas = self.collider_history[pos].1.clone();
         for d in deltas {
-            self.physics.apply_unpredicted_collider_state(d.part, d.after);
+            self.physics
+                .apply_unpredicted_collider_state(d.part, d.after);
         }
     }
 
@@ -433,11 +454,16 @@ impl ClientPhysics {
             self.physics.apply_unpredicted_collider_state(part, state);
         }
         self.physics.clear_unpredicted_changes();
-        self.physics.seed_unpredicted_before(&restore.post_replicate);
+        self.physics
+            .seed_unpredicted_before(&restore.post_replicate);
     }
 
     pub(super) fn prune_history(&mut self, confirmed_frame: u64) {
-        while self.collider_history.front().is_some_and(|(f, _)| *f < confirmed_frame) {
+        while self
+            .collider_history
+            .front()
+            .is_some_and(|(f, _)| *f < confirmed_frame)
+        {
             self.collider_history.pop_front();
         }
     }
@@ -533,7 +559,9 @@ impl CharacterSim {
             anchored,
             floor: None,
             full_hip: rig::root_height(doc, model),
-            cos_max_slope: number("MaxSlopeAngle", mech::MAX_SLOPE_DEG).to_radians().cos(),
+            cos_max_slope: number("MaxSlopeAngle", mech::MAX_SLOPE_DEG)
+                .to_radians()
+                .cos(),
             ladder: false,
             in_water: false,
             submerged: false,
@@ -572,7 +600,8 @@ impl CharacterSim {
                 self.dynamic.hum.state = st;
             }
         }
-        w.humanoid_states.insert(h, self.dynamic.hum.state.enum_name());
+        w.humanoid_states
+            .insert(h, self.dynamic.hum.state.enum_name());
     }
 
     fn pose(&mut self, p: &mut Physics, doc: &Document, model: Ref) {
@@ -603,9 +632,14 @@ impl CharacterSim {
             pos: Vec3::ZERO,
             rot: Mat3::IDENTITY,
         };
-        self.rig.solve_into_map(origin, transforms, &mut self.pose_local);
-        let rest: Option<FxHashMap<_, _>> =
-            needs_rest.then(|| self.rig.solve(origin, &FxHashMap::default()).into_iter().collect());
+        self.rig
+            .solve_into_map(origin, transforms, &mut self.pose_local);
+        let rest: Option<FxHashMap<_, _>> = needs_rest.then(|| {
+            self.rig
+                .solve(origin, &FxHashMap::default())
+                .into_iter()
+                .collect()
+        });
         p.set_humanoid_pose_with(model, &self.pose_local, rest.as_ref());
         self.posed_on = body;
     }

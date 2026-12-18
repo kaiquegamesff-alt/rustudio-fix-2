@@ -32,9 +32,17 @@ impl Failure {
         match self {
             Failure::SignedOut => "You are signed out. Sign in to use the Toolbox.".into(),
             Failure::Offline(e) => format!("Roblox can't be reached. Check your connection. ({e})"),
-            Failure::RateLimited => "Roblox is busy (too many requests). Try again in a moment.".into(),
+            Failure::RateLimited => {
+                "Roblox is busy (too many requests). Try again in a moment.".into()
+            }
             Failure::NotFound => "This asset doesn't exist or was removed.".into(),
-            Failure::Forbidden(m) => if m.is_empty() { "You don't have access to this asset.".into() } else { m.clone() },
+            Failure::Forbidden(m) => {
+                if m.is_empty() {
+                    "You don't have access to this asset.".into()
+                } else {
+                    m.clone()
+                }
+            }
             Failure::Moderated => "This asset was moderated and can't be used.".into(),
             Failure::Cancelled => "Cancelled.".into(),
             Failure::Other(e) => e.clone(),
@@ -61,8 +69,18 @@ pub trait Http: Send + Sync {
     fn get(&self, url: &str, cookie: bool) -> Result<(u16, Vec<u8>), String>;
     fn post(&self, url: &str, content_type: &str, body: &[u8]) -> Result<(u16, String), String>;
     /// POST / PATCH / DELETE with the CSRF dance (votes, favorites).
-    fn send(&self, method: &str, url: &str, content_type: &str, body: &[u8]) -> Result<(u16, String), String> {
-        if method == "POST" { self.post(url, content_type, body) } else { Err(format!("{method} is not supported here")) }
+    fn send(
+        &self,
+        method: &str,
+        url: &str,
+        content_type: &str,
+        body: &[u8],
+    ) -> Result<(u16, String), String> {
+        if method == "POST" {
+            self.post(url, content_type, body)
+        } else {
+            Err(format!("{method} is not supported here"))
+        }
     }
     fn user_id(&self) -> u64;
     fn signed_in(&self) -> bool;
@@ -84,7 +102,13 @@ impl Http for SessionHttp {
     fn post(&self, url: &str, ct: &str, body: &[u8]) -> Result<(u16, String), String> {
         self.0.post_csrf(url, ct, body).map_err(|e| e.0)
     }
-    fn send(&self, method: &str, url: &str, ct: &str, body: &[u8]) -> Result<(u16, String), String> {
+    fn send(
+        &self,
+        method: &str,
+        url: &str,
+        ct: &str,
+        body: &[u8],
+    ) -> Result<(u16, String), String> {
         self.0.send_csrf(method, url, ct, body).map_err(|e| e.0)
     }
     fn user_id(&self) -> u64 {
@@ -141,13 +165,24 @@ impl Http for AnonHttp {
 pub fn anon_get(url: &str) -> Result<(u16, Vec<u8>), String> {
     use std::io::Read;
     let a = rustudio_account::api::agent();
-    let mut r = a.get(url).header("Accept-Encoding", "gzip").call().map_err(|e| e.to_string())?;
+    let mut r = a
+        .get(url)
+        .header("Accept-Encoding", "gzip")
+        .call()
+        .map_err(|e| e.to_string())?;
     let st = r.status().as_u16();
     let mut b = Vec::new();
-    r.body_mut().with_config().limit(256 << 20).reader().read_to_end(&mut b).map_err(|e| e.to_string())?;
+    r.body_mut()
+        .with_config()
+        .limit(256 << 20)
+        .reader()
+        .read_to_end(&mut b)
+        .map_err(|e| e.to_string())?;
     if b.starts_with(&[0x1f, 0x8b]) {
         let mut out = Vec::new();
-        flate2::read::GzDecoder::new(&b[..]).read_to_end(&mut out).map_err(|e| e.to_string())?;
+        flate2::read::GzDecoder::new(&b[..])
+            .read_to_end(&mut out)
+            .map_err(|e| e.to_string())?;
         b = out;
     }
     Ok((st, b))
@@ -159,7 +194,12 @@ pub const BACKOFF: [f32; 4] = [1.0, 2.0, 4.0, 8.0];
 
 /// GET with retries on 429 and transient 5xx; `cancel` is polled between tries.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn get_bytes(h: &dyn Http, url: &str, cookie: bool, cancel: &dyn Fn() -> bool) -> Result<Vec<u8>, Failure> {
+pub fn get_bytes(
+    h: &dyn Http,
+    url: &str,
+    cookie: bool,
+    cancel: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, Failure> {
     let mut tries = 0;
     loop {
         if cancel() {
@@ -220,7 +260,9 @@ impl WebHttp {
             if b.starts_with(&[0x1f, 0x8b]) {
                 use std::io::Read;
                 let mut out = Vec::new();
-                flate2::read::GzDecoder::new(&b[..]).read_to_end(&mut out).map_err(|e| e.to_string())?;
+                flate2::read::GzDecoder::new(&b[..])
+                    .read_to_end(&mut out)
+                    .map_err(|e| e.to_string())?;
                 b = out;
             }
             Ok((r.status, b))
@@ -231,11 +273,19 @@ impl WebHttp {
         self.send("POST", url, ct, body).await
     }
 
-    pub async fn send(&self, method: &str, url: &str, ct: &str, body: &[u8]) -> Result<(u16, String), String> {
+    pub async fn send(
+        &self,
+        method: &str,
+        url: &str,
+        ct: &str,
+        body: &[u8],
+    ) -> Result<(u16, String), String> {
         let Some(s) = &self.session else {
             return Ok((401, String::new()));
         };
-        s.send_csrf_async(method, url, ct, body).await.map_err(|e| e.0)
+        s.send_csrf_async(method, url, ct, body)
+            .await
+            .map_err(|e| e.0)
     }
 }
 
@@ -368,11 +418,18 @@ pub enum Source {
     Store,
     /// A home swimlane (`section` of the Models home).
     Home(String),
-    Inventory { group: Option<u64> },
+    Inventory {
+        group: Option<u64>,
+    },
     Recent,
-    Creations { group: Option<u64> },
+    Creations {
+        group: Option<u64>,
+    },
     /// "More From <creator>" on the detail page.
-    Creator { id: u64, group: bool },
+    Creator {
+        id: u64,
+        group: bool,
+    },
 }
 
 /// Everything that decides a list's contents: its cache key.
@@ -388,7 +445,14 @@ pub struct ListReq {
 
 impl ListReq {
     pub fn store(kind: Kind, query: &str) -> ListReq {
-        ListReq { source: Source::Store, kind, query: query.to_string(), category_path: None, sub_type: None, filters: Filters::default() }
+        ListReq {
+            source: Source::Store,
+            kind,
+            query: query.to_string(),
+            category_path: None,
+            sub_type: None,
+            filters: Filters::default(),
+        }
     }
 }
 
@@ -399,13 +463,20 @@ pub fn list_url(r: &ListReq, user_id: u64, cursor: Option<&str>) -> String {
     let f = r.filters.for_kind(r.kind);
     match &r.source {
         Source::Store | Source::Creator { .. } if r.kind.v2().is_some() => {
-            let mut u = format!("{tb}/v2/assets:search?searchCategoryType={}&query={q}&maxPageSize={PAGE_SIZE}", r.kind.v2().unwrap_or("Model"));
+            let mut u = format!(
+                "{tb}/v2/assets:search?searchCategoryType={}&query={q}&maxPageSize={PAGE_SIZE}",
+                r.kind.v2().unwrap_or("Model")
+            );
             match f.sort {
                 Sort::Relevance => {}
                 Sort::Ratings => u.push_str("&sortCategory=Ratings"),
                 Sort::Newest => u.push_str("&sortCategory=CreateTime&sortDirection=Descending"),
             }
-            u.push_str(if f.include_unverified { "&includeOnlyVerifiedCreators=false" } else { "&includeOnlyVerifiedCreators=true" });
+            u.push_str(if f.include_unverified {
+                "&includeOnlyVerifiedCreators=false"
+            } else {
+                "&includeOnlyVerifiedCreators=true"
+            });
             if let Some(p) = &r.category_path {
                 u.push_str(&format!("&categoryPath={}", enc(p)));
             }
@@ -437,10 +508,15 @@ pub fn list_url(r: &ListReq, user_id: u64, cursor: Option<&str>) -> String {
                 u.push_str(&format!("&includedInstanceTypes={}", enc(api_type)));
             }
             match &r.source {
-                Source::Creator { id, group } => u.push_str(&format!("&{}={id}", if *group { "groupId" } else { "userId" })),
+                Source::Creator { id, group } => u.push_str(&format!(
+                    "&{}={id}",
+                    if *group { "groupId" } else { "userId" }
+                )),
                 _ => match f.creators {
                     CreatorFilter::Roblox => u.push_str("&userId=1"),
-                    CreatorFilter::All if !f.creator_name.trim().is_empty() => u.push_str(&format!("&creatorName={}", enc(f.creator_name.trim()))),
+                    CreatorFilter::All if !f.creator_name.trim().is_empty() => {
+                        u.push_str(&format!("&creatorName={}", enc(f.creator_name.trim())))
+                    }
                     CreatorFilter::All => {}
                 },
             }
@@ -471,13 +547,20 @@ pub fn list_url(r: &ListReq, user_id: u64, cursor: Option<&str>) -> String {
             let mut u = format!("{tb}/v1/marketplace/{}?keyword={q}&limit={PAGE_SIZE}&sortType={}&includeOnlyVerifiedCreators={}",
                 r.kind.asset_type(), if f.sort == Sort::Ratings { "Ratings" } else { "Relevance" }, !f.include_unverified);
             if let Source::Creator { id, group } = &r.source {
-                u.push_str(&format!("&creatorTargetId={id}&creatorType={}", if *group { 2 } else { 1 }));
+                u.push_str(&format!(
+                    "&creatorTargetId={id}&creatorType={}",
+                    if *group { 2 } else { 1 }
+                ));
             }
             push_cursor(&mut u, cursor);
             u
         }
         Source::Home(section) => {
-            let mut u = format!("{tb}/v1/home/{}/section/{}/assets?limit={PAGE_SIZE}", r.kind.asset_type(), enc(section));
+            let mut u = format!(
+                "{tb}/v1/home/{}/section/{}/assets?limit={PAGE_SIZE}",
+                r.kind.asset_type(),
+                enc(section)
+            );
             push_cursor(&mut u, cursor);
             u
         }
@@ -491,7 +574,10 @@ pub fn list_url(r: &ListReq, user_id: u64, cursor: Option<&str>) -> String {
             u
         }
         Source::Recent => {
-            let mut u = format!("{tb}/v1/recent/user/{user_id}/{}?keyword={q}&sortType=Relevance&limit={PAGE_SIZE}", r.kind.api());
+            let mut u = format!(
+                "{tb}/v1/recent/user/{user_id}/{}?keyword={q}&sortType=Relevance&limit={PAGE_SIZE}",
+                r.kind.api()
+            );
             push_cursor(&mut u, cursor);
             u
         }
@@ -500,7 +586,10 @@ pub fn list_url(r: &ListReq, user_id: u64, cursor: Option<&str>) -> String {
                 Some(g) => format!("group/{g}"),
                 None => format!("user/{user_id}"),
             };
-            let mut u = format!("{tb}/v1/creations/{owner}/{}?limit=25&separateModelsAndPackages=true", r.kind.creations_name());
+            let mut u = format!(
+                "{tb}/v1/creations/{owner}/{}?limit=25&separateModelsAndPackages=true",
+                r.kind.creations_name()
+            );
             push_cursor(&mut u, cursor);
             u
         }
@@ -514,12 +603,20 @@ fn push_cursor(u: &mut String, cursor: Option<&str>) {
 }
 
 pub fn details_url(ids: &[u64]) -> String {
-    let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join("%2C");
+    let list = ids
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join("%2C");
     format!("{APIS}/toolbox-service/v1/items/details?assetIds={list}")
 }
 
 pub fn autocomplete_url(kind: Kind, prefix: &str, limit: usize) -> String {
-    format!("{APIS}/autocomplete-studio/v2/suggest?cat={}&prefix={}&limit={limit}", kind.autocomplete(), enc(prefix))
+    format!(
+        "{APIS}/autocomplete-studio/v2/suggest?cat={}&prefix={}&limit={limit}",
+        kind.autocomplete(),
+        enc(prefix)
+    )
 }
 
 pub fn thumbnails_url(ids: &[u64], size: u32) -> String {
@@ -527,23 +624,39 @@ pub fn thumbnails_url(ids: &[u64], size: u32) -> String {
     format!("https://thumbnails.roblox.com/v1/assets?assetIds={list}&returnPolicy=PlaceHolder&size={size}x{size}&format=Png&isCircular=false")
 }
 
-pub const GROUPS_URL: &str = "https://apis.roblox.com/creator-home-api/v1/groups?surface=StudioToolboxCreations";
+pub const GROUPS_URL: &str =
+    "https://apis.roblox.com/creator-home-api/v1/groups?surface=StudioToolboxCreations";
 
 /// One page: the list call, then items/details for the rows that came
 /// without details (v1 routes), keeping the list's order.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn fetch_page(h: &dyn Http, r: &ListReq, cursor: Option<&str>, cancel: &dyn Fn() -> bool) -> Result<Page, Failure> {
+pub fn fetch_page(
+    h: &dyn Http,
+    r: &ListReq,
+    cursor: Option<&str>,
+    cancel: &dyn Fn() -> bool,
+) -> Result<Page, Failure> {
     if !h.signed_in() {
         return Err(Failure::SignedOut);
     }
     let url = list_url(r, h.user_id(), cursor);
     let v = get_json(h, &url, cancel)?;
     let v2 = url.contains("/v2/assets:search");
-    if v.get("errors").is_some() && v.get("creatorStoreAssets").is_none() && v.get("data").is_none() {
+    if v.get("errors").is_some() && v.get("creatorStoreAssets").is_none() && v.get("data").is_none()
+    {
         return Err(Failure::Other(model::error_message(400, &v.to_string())));
     }
-    let mut page = if v2 { model::parse_v2_search(&v) } else { model::parse_id_list(&v) };
-    let missing: Vec<u64> = page.ids.iter().copied().filter(|id| !page.assets.iter().any(|a| a.id == *id && a.detailed)).collect();
+    let mut page = if v2 {
+        model::parse_v2_search(&v)
+    } else {
+        model::parse_id_list(&v)
+    };
+    let missing: Vec<u64> = page
+        .ids
+        .iter()
+        .copied()
+        .filter(|id| !page.assets.iter().any(|a| a.id == *id && a.detailed))
+        .collect();
     if !missing.is_empty() {
         let details = fetch_details(h, &missing, cancel)?;
         let named: Vec<Asset> = std::mem::take(&mut page.assets);
@@ -551,7 +664,14 @@ pub fn fetch_page(h: &dyn Http, r: &ListReq, cursor: Option<&str>, cancel: &dyn 
             .ids
             .iter()
             .map(|id| {
-                let mut a = details.iter().find(|d| d.id == *id).cloned().unwrap_or_else(|| Asset { id: *id, ..Default::default() });
+                let mut a = details
+                    .iter()
+                    .find(|d| d.id == *id)
+                    .cloned()
+                    .unwrap_or_else(|| Asset {
+                        id: *id,
+                        ..Default::default()
+                    });
                 if let Some(n) = named.iter().find(|n| n.id == *id) {
                     a.merge(n);
                 }
@@ -565,15 +685,27 @@ pub fn fetch_page(h: &dyn Http, r: &ListReq, cursor: Option<&str>, cancel: &dyn 
 /// items/details in chunks of 30. Missing ids (removed / private assets)
 /// simply aren't in the reply.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn fetch_details(h: &dyn Http, ids: &[u64], cancel: &dyn Fn() -> bool) -> Result<Vec<Asset>, Failure> {
+pub fn fetch_details(
+    h: &dyn Http,
+    ids: &[u64],
+    cancel: &dyn Fn() -> bool,
+) -> Result<Vec<Asset>, Failure> {
     let mut out = Vec::new();
     for chunk in ids.chunks(DETAILS_CHUNK) {
         match get_json(h, &details_url(chunk), cancel) {
             Ok(v) => out.extend(model::parse_details(&v)),
             // items/details refuses some types (Animations: 404): develop's batch.
             Err(Failure::NotFound) | Err(Failure::Other(_)) => {
-                let list = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-                if let Ok(v) = get_json(h, &format!("https://develop.roblox.com/v1/assets?assetIds={list}"), cancel) {
+                let list = chunk
+                    .iter()
+                    .map(u64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                if let Ok(v) = get_json(
+                    h,
+                    &format!("https://develop.roblox.com/v1/assets?assetIds={list}"),
+                    cancel,
+                ) {
                     out.extend(model::parse_develop(&v));
                 }
             }
@@ -588,7 +720,9 @@ pub fn fetch_suggestions(h: &dyn Http, kind: Kind, prefix: &str) -> Vec<String> 
     if prefix.trim().is_empty() || !h.signed_in() {
         return Vec::new();
     }
-    get_json(h, &autocomplete_url(kind, prefix.trim(), 8), &|| false).map(|v| model::parse_autocomplete(&v)).unwrap_or_default()
+    get_json(h, &autocomplete_url(kind, prefix.trim(), 8), &|| false)
+        .map(|v| model::parse_autocomplete(&v))
+        .unwrap_or_default()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -598,20 +732,32 @@ pub fn fetch_groups(h: &dyn Http) -> Result<Vec<(u64, String)>, Failure> {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn owns(h: &dyn Http, asset_id: u64) -> Result<bool, Failure> {
-    let url = format!("https://inventory.roblox.com/v1/users/{}/items/Asset/{asset_id}/is-owned", h.user_id());
+    let url = format!(
+        "https://inventory.roblox.com/v1/users/{}/items/Asset/{asset_id}/is-owned",
+        h.user_id()
+    );
     let b = get_bytes(h, &url, true, &|| false)?;
     Ok(String::from_utf8_lossy(&b).trim() == "true")
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn favorite_count(h: &dyn Http, asset_id: u64) -> Option<u64> {
-    let b = get_bytes(h, &format!("https://catalog.roblox.com/v1/favorites/assets/{asset_id}/count"), true, &|| false).ok()?;
+    let b = get_bytes(
+        h,
+        &format!("https://catalog.roblox.com/v1/favorites/assets/{asset_id}/count"),
+        true,
+        &|| false,
+    )
+    .ok()?;
     String::from_utf8_lossy(&b).trim().parse().ok()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn is_favorited(h: &dyn Http, asset_id: u64) -> Option<bool> {
-    let url = format!("https://catalog.roblox.com/v1/favorites/users/{}/assets/{asset_id}/favorite", h.user_id());
+    let url = format!(
+        "https://catalog.roblox.com/v1/favorites/users/{}/assets/{asset_id}/favorite",
+        h.user_id()
+    );
     let b = get_bytes(h, &url, true, &|| false).ok()?;
     let t = String::from_utf8_lossy(&b);
     Some(t.trim() != "null" && !t.trim().is_empty())
@@ -630,11 +776,21 @@ pub async fn fetch_page_async(
     let url = list_url(r, h.user_id(), cursor);
     let v = get_json_async(h, &url, cancel).await?;
     let v2 = url.contains("/v2/assets:search");
-    if v.get("errors").is_some() && v.get("creatorStoreAssets").is_none() && v.get("data").is_none() {
+    if v.get("errors").is_some() && v.get("creatorStoreAssets").is_none() && v.get("data").is_none()
+    {
         return Err(Failure::Other(model::error_message(400, &v.to_string())));
     }
-    let mut page = if v2 { model::parse_v2_search(&v) } else { model::parse_id_list(&v) };
-    let missing: Vec<u64> = page.ids.iter().copied().filter(|id| !page.assets.iter().any(|a| a.id == *id && a.detailed)).collect();
+    let mut page = if v2 {
+        model::parse_v2_search(&v)
+    } else {
+        model::parse_id_list(&v)
+    };
+    let missing: Vec<u64> = page
+        .ids
+        .iter()
+        .copied()
+        .filter(|id| !page.assets.iter().any(|a| a.id == *id && a.detailed))
+        .collect();
     if !missing.is_empty() {
         let details = fetch_details_async(h, &missing, cancel).await?;
         let named: Vec<Asset> = std::mem::take(&mut page.assets);
@@ -642,7 +798,14 @@ pub async fn fetch_page_async(
             .ids
             .iter()
             .map(|id| {
-                let mut a = details.iter().find(|d| d.id == *id).cloned().unwrap_or_else(|| Asset { id: *id, ..Default::default() });
+                let mut a = details
+                    .iter()
+                    .find(|d| d.id == *id)
+                    .cloned()
+                    .unwrap_or_else(|| Asset {
+                        id: *id,
+                        ..Default::default()
+                    });
                 if let Some(n) = named.iter().find(|n| n.id == *id) {
                     a.merge(n);
                 }
@@ -664,8 +827,18 @@ pub async fn fetch_details_async(
         match get_json_async(h, &details_url(chunk), cancel).await {
             Ok(v) => out.extend(model::parse_details(&v)),
             Err(Failure::NotFound) | Err(Failure::Other(_)) => {
-                let list = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-                if let Ok(v) = get_json_async(h, &format!("https://develop.roblox.com/v1/assets?assetIds={list}"), cancel).await {
+                let list = chunk
+                    .iter()
+                    .map(u64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                if let Ok(v) = get_json_async(
+                    h,
+                    &format!("https://develop.roblox.com/v1/assets?assetIds={list}"),
+                    cancel,
+                )
+                .await
+                {
                     out.extend(model::parse_develop(&v));
                 }
             }
@@ -690,13 +863,18 @@ pub async fn fetch_suggestions_async(h: &WebHttp, kind: Kind, prefix: &str) -> V
 #[cfg(target_arch = "wasm32")]
 pub async fn fetch_groups_async(h: &WebHttp) -> Result<Vec<(u64, String)>, Failure> {
     let never = std::sync::atomic::AtomicBool::new(false);
-    Ok(model::parse_groups(&get_json_async(h, GROUPS_URL, &never).await?))
+    Ok(model::parse_groups(
+        &get_json_async(h, GROUPS_URL, &never).await?,
+    ))
 }
 
 #[cfg(target_arch = "wasm32")]
 pub async fn owns_async(h: &WebHttp, asset_id: u64) -> Result<bool, Failure> {
     let never = std::sync::atomic::AtomicBool::new(false);
-    let url = format!("https://inventory.roblox.com/v1/users/{}/items/Asset/{asset_id}/is-owned", h.user_id());
+    let url = format!(
+        "https://inventory.roblox.com/v1/users/{}/items/Asset/{asset_id}/is-owned",
+        h.user_id()
+    );
     let b = get_bytes_async(h, &url, true, &never).await?;
     Ok(String::from_utf8_lossy(&b).trim() == "true")
 }
@@ -704,14 +882,24 @@ pub async fn owns_async(h: &WebHttp, asset_id: u64) -> Result<bool, Failure> {
 #[cfg(target_arch = "wasm32")]
 pub async fn favorite_count_async(h: &WebHttp, asset_id: u64) -> Option<u64> {
     let never = std::sync::atomic::AtomicBool::new(false);
-    let b = get_bytes_async(h, &format!("https://catalog.roblox.com/v1/favorites/assets/{asset_id}/count"), true, &never).await.ok()?;
+    let b = get_bytes_async(
+        h,
+        &format!("https://catalog.roblox.com/v1/favorites/assets/{asset_id}/count"),
+        true,
+        &never,
+    )
+    .await
+    .ok()?;
     String::from_utf8_lossy(&b).trim().parse().ok()
 }
 
 #[cfg(target_arch = "wasm32")]
 pub async fn is_favorited_async(h: &WebHttp, asset_id: u64) -> Option<bool> {
     let never = std::sync::atomic::AtomicBool::new(false);
-    let url = format!("https://catalog.roblox.com/v1/favorites/users/{}/assets/{asset_id}/favorite", h.user_id());
+    let url = format!(
+        "https://catalog.roblox.com/v1/favorites/users/{}/assets/{asset_id}/favorite",
+        h.user_id()
+    );
     let b = get_bytes_async(h, &url, true, &never).await.ok()?;
     let t = String::from_utf8_lossy(&b);
     Some(t.trim() != "null" && !t.trim().is_empty())
@@ -729,21 +917,35 @@ pub struct Mutation {
 
 pub fn vote_request(asset_id: u64, up: Option<bool>) -> Mutation {
     match up {
-        Some(v) => Mutation { method: "POST", url: format!("{APIS}/voting-api/vote/asset/{asset_id}?vote={v}"), body: String::new() },
-        None => Mutation { method: "DELETE", url: format!("{APIS}/voting-api/vote/asset/{asset_id}"), body: String::new() },
+        Some(v) => Mutation {
+            method: "POST",
+            url: format!("{APIS}/voting-api/vote/asset/{asset_id}?vote={v}"),
+            body: String::new(),
+        },
+        None => Mutation {
+            method: "DELETE",
+            url: format!("{APIS}/voting-api/vote/asset/{asset_id}"),
+            body: String::new(),
+        },
     }
 }
 
 pub fn favorite_request(user_id: u64, asset_id: u64, on: bool) -> Mutation {
     Mutation {
         method: if on { "POST" } else { "DELETE" },
-        url: format!("https://catalog.roblox.com/v1/favorites/users/{user_id}/assets/{asset_id}/favorite"),
+        url: format!(
+            "https://catalog.roblox.com/v1/favorites/users/{user_id}/assets/{asset_id}/favorite"
+        ),
         body: String::new(),
     }
 }
 
 pub fn insert_tracking_request(asset_id: u64) -> Mutation {
-    Mutation { method: "POST", url: format!("{APIS}/toolbox-service/v1/insert/asset/{asset_id}"), body: String::new() }
+    Mutation {
+        method: "POST",
+        url: format!("{APIS}/toolbox-service/v1/insert/asset/{asset_id}"),
+        body: String::new(),
+    }
 }
 
 pub fn report_url(asset_id: u64) -> String {
@@ -783,21 +985,36 @@ pub fn acquire_body(asset_id: u64, kind: Kind) -> Option<Value> {
 pub fn acquire_free(h: &dyn Http, asset: &Asset) -> Result<bool, Failure> {
     let kind = Kind::from_asset_type(asset.type_id).unwrap_or(Kind::Model);
     if !asset.price.is_free() {
-        return Err(Failure::Other("This asset isn't free; get it on the Creator Store website.".into()));
+        return Err(Failure::Other(
+            "This asset isn't free; get it on the Creator Store website.".into(),
+        ));
     }
     if owns(h, asset.id).unwrap_or(false) {
         return Ok(false);
     }
-    let body = acquire_body(asset.id, kind).ok_or_else(|| Failure::Other("This asset type can't be taken from the Toolbox.".into()))?;
+    let body = acquire_body(asset.id, kind)
+        .ok_or_else(|| Failure::Other("This asset type can't be taken from the Toolbox.".into()))?;
     let (st, t) = h
-        .post(rustudio_account::plugins::PURCHASE_URL, "application/json", body.to_string().as_bytes())
+        .post(
+            rustudio_account::plugins::PURCHASE_URL,
+            "application/json",
+            body.to_string().as_bytes(),
+        )
         .map_err(Failure::Offline)?;
     let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
-    match v.get("purchaseTransactionStatus").and_then(|x| x.as_str()).unwrap_or("") {
+    match v
+        .get("purchaseTransactionStatus")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+    {
         "PURCHASE_TRANSACTION_STATUS_SUCCESS" => Ok(true),
         "PURCHASE_TRANSACTION_STATUS_ALREADY_OWNED" => Ok(false),
         s if !s.is_empty() => Err(Failure::Other(format!("Roblox refused: {s}"))),
-        _ if (200..300).contains(&st) && v.get("purchased").and_then(|p| p.as_bool()) == Some(true) => Ok(true),
+        _ if (200..300).contains(&st)
+            && v.get("purchased").and_then(|p| p.as_bool()) == Some(true) =>
+        {
+            Ok(true)
+        }
         _ => Err(Failure::from_status(st, &t)),
     }
 }
@@ -819,12 +1036,16 @@ pub mod tests {
 
     impl Mock {
         pub fn route(mut self, pat: &str, fixture: &str) -> Self {
-            let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("checks/toolbox/fixtures").join(fixture);
-            self.routes.push((pat.to_string(), 200, std::fs::read(p).unwrap()));
+            let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("checks/toolbox/fixtures")
+                .join(fixture);
+            self.routes
+                .push((pat.to_string(), 200, std::fs::read(p).unwrap()));
             self
         }
         pub fn raw(mut self, pat: &str, status: u16, body: &str) -> Self {
-            self.routes.push((pat.to_string(), status, body.as_bytes().to_vec()));
+            self.routes
+                .push((pat.to_string(), status, body.as_bytes().to_vec()));
             self
         }
     }
@@ -836,7 +1057,10 @@ pub mod tests {
                 let mut t = self.throttle.lock().unwrap();
                 if *t > 0 {
                     *t -= 1;
-                    return Ok((429, b"{\"errors\":[{\"code\":0,\"message\":\"TooManyRequests\"}]}".to_vec()));
+                    return Ok((
+                        429,
+                        b"{\"errors\":[{\"code\":0,\"message\":\"TooManyRequests\"}]}".to_vec(),
+                    ));
                 }
             }
             for (p, st, b) in &self.routes {
@@ -848,7 +1072,10 @@ pub mod tests {
         }
         fn post(&self, url: &str, _ct: &str, _b: &[u8]) -> Result<(u16, String), String> {
             self.calls.lock().unwrap().push(format!("POST {url}"));
-            Ok((200, "{\"purchaseTransactionStatus\":\"PURCHASE_TRANSACTION_STATUS_SUCCESS\"}".into()))
+            Ok((
+                200,
+                "{\"purchaseTransactionStatus\":\"PURCHASE_TRANSACTION_STATUS_SUCCESS\"}".into(),
+            ))
         }
         fn user_id(&self) -> u64 {
             1000001
@@ -874,26 +1101,61 @@ pub mod tests {
         let u = list_url(&r, 1, Some("abc="));
         assert!(u.contains("&sortCategory=Ratings&includeOnlyVerifiedCreators=false&categoryPath=3d__nature&facets=pine&maxPriceCents=0&includedInstanceTypes=Decal&includedInstanceTypes=Script&includedInstanceTypes=Audio&pageToken=abc%3D"), "{u}");
         let a = ListReq::store(Kind::Animation, "walk");
-        assert!(list_url(&a, 1, None).starts_with("https://apis.roblox.com/toolbox-service/v1/marketplace/24?keyword=walk&limit=30"));
-        let inv = ListReq { source: Source::Inventory { group: None }, ..ListReq::store(Kind::Audio, "") };
+        assert!(list_url(&a, 1, None).starts_with(
+            "https://apis.roblox.com/toolbox-service/v1/marketplace/24?keyword=walk&limit=30"
+        ));
+        let inv = ListReq {
+            source: Source::Inventory { group: None },
+            ..ListReq::store(Kind::Audio, "")
+        };
         assert!(list_url(&inv, 77, Some("c")).starts_with("https://apis.roblox.com/toolbox-service/v1/inventory/user/77/audio?keyword=&sortType=Relevance&limit=30"));
         assert!(list_url(&inv, 77, Some("c")).ends_with("&cursor=c"));
-        let g = ListReq { source: Source::Creations { group: Some(5) }, ..ListReq::store(Kind::MeshPart, "") };
+        let g = ListReq {
+            source: Source::Creations { group: Some(5) },
+            ..ListReq::store(Kind::MeshPart, "")
+        };
         assert_eq!(list_url(&g, 77, None), "https://apis.roblox.com/toolbox-service/v1/creations/group/5/MeshPart?limit=25&separateModelsAndPackages=true");
-        let rec = ListReq { source: Source::Recent, ..ListReq::store(Kind::Model, "") };
-        assert!(list_url(&rec, 77, None).starts_with("https://apis.roblox.com/toolbox-service/v1/recent/user/77/model?"));
-        let home = ListReq { source: Source::Home("trending".into()), ..ListReq::store(Kind::Model, "") };
-        assert_eq!(list_url(&home, 0, None), "https://apis.roblox.com/toolbox-service/v1/home/10/section/trending/assets?limit=30");
-        assert_eq!(details_url(&[1, 2]), "https://apis.roblox.com/toolbox-service/v1/items/details?assetIds=1%2C2");
-        assert_eq!(autocomplete_url(Kind::Decal, "gr", 8), "https://apis.roblox.com/autocomplete-studio/v2/suggest?cat=image&prefix=gr&limit=8");
+        let rec = ListReq {
+            source: Source::Recent,
+            ..ListReq::store(Kind::Model, "")
+        };
+        assert!(list_url(&rec, 77, None)
+            .starts_with("https://apis.roblox.com/toolbox-service/v1/recent/user/77/model?"));
+        let home = ListReq {
+            source: Source::Home("trending".into()),
+            ..ListReq::store(Kind::Model, "")
+        };
+        assert_eq!(
+            list_url(&home, 0, None),
+            "https://apis.roblox.com/toolbox-service/v1/home/10/section/trending/assets?limit=30"
+        );
+        assert_eq!(
+            details_url(&[1, 2]),
+            "https://apis.roblox.com/toolbox-service/v1/items/details?assetIds=1%2C2"
+        );
+        assert_eq!(
+            autocomplete_url(Kind::Decal, "gr", 8),
+            "https://apis.roblox.com/autocomplete-studio/v2/suggest?cat=image&prefix=gr&limit=8"
+        );
         let mut au = ListReq::store(Kind::Audio, "rain");
         au.filters.audio_max_s = Some(10);
         au.filters.audio_type = Some("SoundEffect".into());
-        assert!(list_url(&au, 0, None).ends_with("&audioMaxDurationSeconds=10&audioTypes=SoundEffect"));
-        assert_eq!(vote_request(5, Some(true)).url, "https://apis.roblox.com/voting-api/vote/asset/5?vote=true");
+        assert!(
+            list_url(&au, 0, None).ends_with("&audioMaxDurationSeconds=10&audioTypes=SoundEffect")
+        );
+        assert_eq!(
+            vote_request(5, Some(true)).url,
+            "https://apis.roblox.com/voting-api/vote/asset/5?vote=true"
+        );
         assert_eq!(vote_request(5, None).method, "DELETE");
         assert_eq!(favorite_request(7, 5, false).method, "DELETE");
-        assert_eq!(acquire_body(5, Kind::Audio).unwrap().pointer("/productKey/productType").unwrap(), "PRODUCT_TYPE_AUDIO");
+        assert_eq!(
+            acquire_body(5, Kind::Audio)
+                .unwrap()
+                .pointer("/productKey/productType")
+                .unwrap(),
+            "PRODUCT_TYPE_AUDIO"
+        );
         assert!(acquire_body(5, Kind::Animation).is_none());
 
         // Non-Model categories must never emit `includedInstanceTypes` (Roblox
@@ -924,18 +1186,43 @@ pub mod tests {
         assert_eq!(p.assets.len(), 30);
         assert_eq!(m.calls.lock().unwrap().len(), 1, "v2 needs no details call");
 
-        let m = Mock::default().route("/inventory/", "v1_inventory_model.json").route("items/details", "items_details.json");
-        let r = ListReq { source: Source::Inventory { group: None }, ..ListReq::store(Kind::Model, "") };
+        let m = Mock::default()
+            .route("/inventory/", "v1_inventory_model.json")
+            .route("items/details", "items_details.json");
+        let r = ListReq {
+            source: Source::Inventory { group: None },
+            ..ListReq::store(Kind::Model, "")
+        };
         let p = fetch_page(&m, &r, None, &|| false).unwrap();
         assert_eq!(p.ids.len(), 30);
-        assert_eq!(p.assets.iter().map(|a| a.id).collect::<Vec<_>>(), p.ids, "order kept, unknown ids kept as bare rows");
-        assert_eq!(m.calls.lock().unwrap().iter().filter(|c| c.contains("items/details")).count(), 1);
+        assert_eq!(
+            p.assets.iter().map(|a| a.id).collect::<Vec<_>>(),
+            p.ids,
+            "order kept, unknown ids kept as bare rows"
+        );
+        assert_eq!(
+            m.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.contains("items/details"))
+                .count(),
+            1
+        );
         assert_eq!(p.next.as_deref(), Some("CURSOR2"));
 
-        let m = Mock::default().route("/creations/", "v1_creations_model.json").raw("items/details", 200, "{\"data\":[]}");
-        let r = ListReq { source: Source::Creations { group: None }, ..ListReq::store(Kind::Model, "") };
+        let m = Mock::default()
+            .route("/creations/", "v1_creations_model.json")
+            .raw("items/details", 200, "{\"data\":[]}");
+        let r = ListReq {
+            source: Source::Creations { group: None },
+            ..ListReq::store(Kind::Model, "")
+        };
         let p = fetch_page(&m, &r, None, &|| false).unwrap();
-        assert_eq!(p.assets[0].name, "Creation 1", "creations keep their names without details");
+        assert_eq!(
+            p.assets[0].name, "Creation 1",
+            "creations keep their names without details"
+        );
     }
 
     #[test]
@@ -946,35 +1233,78 @@ pub mod tests {
         assert_eq!(*m.slept.lock().unwrap(), 3.0);
         let m = Mock::default().route("v2/assets:search", "v2_search_model_tree.json");
         *m.throttle.lock().unwrap() = 99;
-        assert_eq!(fetch_page(&m, &ListReq::store(Kind::Model, "tree"), None, &|| false), Err(Failure::RateLimited));
+        assert_eq!(
+            fetch_page(&m, &ListReq::store(Kind::Model, "tree"), None, &|| false),
+            Err(Failure::RateLimited)
+        );
         assert_eq!(*m.slept.lock().unwrap(), 15.0);
     }
 
     #[test]
     fn failures_map() {
         let m = Mock::default();
-        assert!(matches!(fetch_page(&m, &ListReq::store(Kind::Model, "x"), None, &|| false), Err(Failure::Offline(_))));
+        assert!(matches!(
+            fetch_page(&m, &ListReq::store(Kind::Model, "x"), None, &|| false),
+            Err(Failure::Offline(_))
+        ));
         let m = Mock::default().raw("search", 401, "");
-        assert_eq!(fetch_page(&m, &ListReq::store(Kind::Model, "x"), None, &|| false), Err(Failure::SignedOut));
+        assert_eq!(
+            fetch_page(&m, &ListReq::store(Kind::Model, "x"), None, &|| false),
+            Err(Failure::SignedOut)
+        );
         let m = Mock::default().raw("search", 200, "<html>not json");
-        assert!(matches!(fetch_page(&m, &ListReq::store(Kind::Model, "x"), None, &|| false), Err(Failure::Other(_))));
+        assert!(matches!(
+            fetch_page(&m, &ListReq::store(Kind::Model, "x"), None, &|| false),
+            Err(Failure::Other(_))
+        ));
         let m = Mock::default().route("search", "v2_search_error_animation.json");
-        assert!(matches!(fetch_page(&m, &ListReq::store(Kind::Model, "x"), None, &|| false), Err(Failure::Other(_))));
-        assert_eq!(fetch_page(&Mock::default(), &ListReq::store(Kind::Model, "x"), None, &|| true), Err(Failure::Cancelled));
-        assert_eq!(Failure::from_status(400, "Asset is moderated"), Failure::Moderated);
+        assert!(matches!(
+            fetch_page(&m, &ListReq::store(Kind::Model, "x"), None, &|| false),
+            Err(Failure::Other(_))
+        ));
+        assert_eq!(
+            fetch_page(
+                &Mock::default(),
+                &ListReq::store(Kind::Model, "x"),
+                None,
+                &|| true
+            ),
+            Err(Failure::Cancelled)
+        );
+        assert_eq!(
+            Failure::from_status(400, "Asset is moderated"),
+            Failure::Moderated
+        );
         let _ = HashMap::<u8, u8>::new();
     }
 
     #[test]
     fn acquire_only_free() {
         let m = Mock::default().raw("is-owned", 200, "false");
-        let mut a = Asset { id: 5, type_id: 10, price: model::Price::Cents(99), ..Default::default() };
+        let mut a = Asset {
+            id: 5,
+            type_id: 10,
+            price: model::Price::Cents(99),
+            ..Default::default()
+        };
         assert!(acquire_free(&m, &a).is_err());
-        assert!(!m.calls.lock().unwrap().iter().any(|c| c.starts_with("POST")), "nothing sent for a paid asset");
+        assert!(
+            !m.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.starts_with("POST")),
+            "nothing sent for a paid asset"
+        );
         a.price = model::Price::Free;
         assert_eq!(acquire_free(&m, &a), Ok(true));
         let m = Mock::default().raw("is-owned", 200, "true");
         assert_eq!(acquire_free(&m, &a), Ok(false));
-        assert!(!m.calls.lock().unwrap().iter().any(|c| c.starts_with("POST")));
+        assert!(!m
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.starts_with("POST")));
     }
 }

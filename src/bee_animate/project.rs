@@ -375,9 +375,15 @@ impl BeeAnimatePlugin {
                 .collect::<Result<Vec<_>, String>>()?;
             let mut previews = SavedPreviews::default();
             if let Some(p) = &editor.state.event_preview {
-                previews.module = p.link.handle.and_then(|r| d.prop(r,"Source")).and_then(|v| match v {
-                    Variant::String(s) => Some(s), _ => None,
-                }).unwrap_or_else(|| p.link.source.clone());
+                previews.module = p
+                    .link
+                    .handle
+                    .and_then(|r| d.prop(r, "Source"))
+                    .and_then(|v| match v {
+                        Variant::String(s) => Some(s),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| p.link.source.clone());
                 previews.muted = p.settings.muted;
                 previews.scrub = p.settings.scrub;
                 previews.scripts = p
@@ -537,7 +543,12 @@ impl BeeAnimatePlugin {
                     .metadata
                     .end_tick = end;
             }
-            editor.state.event_preview.get_or_insert_with(Default::default).link.source = previews.module;
+            editor
+                .state
+                .event_preview
+                .get_or_insert_with(Default::default)
+                .link
+                .source = previews.module;
             let mut settings = Settings {
                 muted: previews.muted,
                 scrub: previews.scrub,

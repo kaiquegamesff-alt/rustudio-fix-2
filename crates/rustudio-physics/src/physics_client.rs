@@ -83,8 +83,9 @@ impl MeshProof {
         {
             return None;
         }
-        let Some(Variant::SharedString(s)) =
-            i.properties.get(&rustudio_core::ukey!("PhysicalConfigData"))
+        let Some(Variant::SharedString(s)) = i
+            .properties
+            .get(&rustudio_core::ukey!("PhysicalConfigData"))
         else {
             return None;
         };
@@ -216,21 +217,35 @@ impl Physics {
         let assembly = self.asms.get(&pb.asm?)?;
         let body = self.world.bodies.get(assembly.body)?;
         body.is_dynamic().then(|| {
-            (xform(&(body.position() * pb.local)), gv(body.linvel()), gv(body.angvel()))
+            (
+                xform(&(body.position() * pb.local)),
+                gv(body.linvel()),
+                gv(body.angvel()),
+            )
         })
     }
 
     /// Validate the whole loose assembly against this peer's streamed
     /// replica. A missing member, missing weld, unverified attachment,
     /// unsupported mesh or other child keeps it hosted.
-    pub fn remote_members(&self, part: Ref, replica: &Document, s2c: &rustudio_core::RefMap) -> Option<&[Ref]> {
-        self.remote_group(part, replica, s2c, &[]).map(|(members, _)| members)
+    pub fn remote_members(
+        &self,
+        part: Ref,
+        replica: &Document,
+        s2c: &rustudio_core::RefMap,
+    ) -> Option<&[Ref]> {
+        self.remote_group(part, replica, s2c, &[])
+            .map(|(members, _)| members)
     }
 
     /// The only allowed non-weld children are the exact wire Refs in `allowed`
     /// (verified attachments and constraints of a delegated articulated mechanism).
     pub fn remote_group(
-        &self, part: Ref, replica: &Document, s2c: &rustudio_core::RefMap, allowed: &[Ref],
+        &self,
+        part: Ref,
+        replica: &Document,
+        s2c: &rustudio_core::RefMap,
+        allowed: &[Ref],
     ) -> Option<(&[Ref], Vec<(Ref, MeshProof)>)> {
         let parts = self.loose_members(part)?;
         let mut meshes = Vec::new();
@@ -248,7 +263,10 @@ impl Physics {
             } else {
                 // Both peers build primitive colliders from size and shape.
                 let primitive = match i.class.as_str() {
-                    "Part" => matches!(enum_u32(i.properties.get(&rustudio_core::ukey!("Shape")).cloned()), None | Some(0..=4)),
+                    "Part" => matches!(
+                        enum_u32(i.properties.get(&rustudio_core::ukey!("Shape")).cloned()),
+                        None | Some(0..=4)
+                    ),
                     "WedgePart" | "CornerWedgePart" => true,
                     _ => false,
                 };
@@ -264,7 +282,9 @@ impl Physics {
             }
             if i.children().iter().any(|c| {
                 !allowed.contains(c)
-                    && !replica.class_of(*c).is_some_and(|k| matches!(k.as_str(), "Weld" | "WeldConstraint"))
+                    && !replica
+                        .class_of(*c)
+                        .is_some_and(|k| matches!(k.as_str(), "Weld" | "WeldConstraint"))
             }) {
                 return None;
             }
@@ -289,9 +309,15 @@ impl Physics {
     }
 
     pub fn same_remote_group(&self, root: Ref, others: &[Ref]) -> bool {
-        let Some(id) = self.parts.get(&root).and_then(|p| p.asm) else { return false };
-        self.asms.get(&id).is_some_and(|a| a.parts.len() == others.len() + 1)
-            && others.iter().all(|r| self.parts.get(r).and_then(|p| p.asm) == Some(id))
+        let Some(id) = self.parts.get(&root).and_then(|p| p.asm) else {
+            return false;
+        };
+        self.asms
+            .get(&id)
+            .is_some_and(|a| a.parts.len() == others.len() + 1)
+            && others
+                .iter()
+                .all(|r| self.parts.get(r).and_then(|p| p.asm) == Some(id))
     }
 }
 
@@ -334,21 +360,20 @@ pub struct ClientSim {
 /// Read in place (a missing Anchored is the class default, false): the
 /// client world's first scan asks this of every replicated part.
 fn anchored_inst(i: &rbx_dom_weak::Instance) -> bool {
-    matches!(i.properties.get(&rustudio_core::ukey!("Anchored")), Some(Variant::Bool(true)))
+    matches!(
+        i.properties.get(&rustudio_core::ukey!("Anchored")),
+        Some(Variant::Bool(true))
+    )
 }
 
 fn is_anchored(doc: &Document, r: Ref) -> bool {
     doc.dom.get_by_ref(r).is_some_and(anchored_inst)
 }
 
-fn is_local_unanchored(
-    sd: &Document,
-    cd: &Document,
-    c2s: &rustudio_core::RefMap,
-    c: Ref,
-) -> bool {
+fn is_local_unanchored(sd: &Document, cd: &Document, c2s: &rustudio_core::RefMap, c: Ref) -> bool {
     c2s.get(&c).is_some_and(|&s| {
-        cd.dom.get_by_ref(c).is_some_and(|i| !anchored_inst(i)) && sd.dom.get_by_ref(s).is_some_and(anchored_inst)
+        cd.dom.get_by_ref(c).is_some_and(|i| !anchored_inst(i))
+            && sd.dom.get_by_ref(s).is_some_and(anchored_inst)
     })
 }
 
@@ -416,17 +441,26 @@ impl ClientSim {
     /// (linear velocity, angular velocity, assembly centre of mass). Client
     /// scripts read these (AssemblyLinearVelocity / AssemblyAngularVelocity),
     /// the replicated parts' come from the server, as in Studio.
-    pub fn own_motion(&self, c2s: &rustudio_core::RefMap) -> std::collections::HashMap<Ref, (Vec3, Vec3, Vec3)> {
+    pub fn own_motion(
+        &self,
+        c2s: &rustudio_core::RefMap,
+    ) -> std::collections::HashMap<Ref, (Vec3, Vec3, Vec3)> {
         let mut out = std::collections::HashMap::new();
-        let Some(p) = self.physics.as_ref() else { return out };
+        let Some(p) = self.physics.as_ref() else {
+            return out;
+        };
         for a in p.asms.values() {
-            let Some(b) = p.world.bodies.get(a.body) else { continue };
+            let Some(b) = p.world.bodies.get(a.body) else {
+                continue;
+            };
             if !b.is_dynamic() {
                 continue;
             }
             let m = (gv(b.linvel()), gv(b.angvel()), gv(b.center_of_mass()));
             for r in &a.parts {
-                if !p.external.contains(r) && (!c2s.contains_key(r) || self.local_unanchored.contains(r)) {
+                if !p.external.contains(r)
+                    && (!c2s.contains_key(r) || self.local_unanchored.contains(r))
+                {
                     out.insert(*r, m);
                 }
             }
@@ -465,7 +499,9 @@ impl ClientSim {
                     return true;
                 }
                 !c2s.contains_key(&r)
-                    && cd.class_of(r).is_some_and(|c| doc::is_a(&c, "BasePart") && c != "Terrain")
+                    && cd
+                        .class_of(r)
+                        .is_some_and(|c| doc::is_a(&c, "BasePart") && c != "Terrain")
                     && (!matches!(cd.prop(r, "Anchored"), Some(Variant::Bool(true)))
                         || !matches!(cd.prop(r, "CanCollide"), Some(Variant::Bool(false))))
             };
@@ -474,12 +510,15 @@ impl ClientSim {
                 self.scan_doc = cd.id;
                 cd.discard_marks_for(doc::Reader::ClientSim);
                 cd.workspace().is_some_and(|ws| {
-                    cd.dom.descendants_of(ws).any(|i| is_local_part(cd, i.referent()))
+                    cd.dom
+                        .descendants_of(ws)
+                        .any(|i| is_local_part(cd, i.referent()))
                 })
             } else {
                 let vel_hit = !vel.is_empty()
                     && cd.workspace().is_some_and(|ws| {
-                        vel.iter().any(|(r, _)| cd.is_ancestor(ws, *r) && is_local_part(cd, *r))
+                        vel.iter()
+                            .any(|(r, _)| cd.is_ancestor(ws, *r) && is_local_part(cd, *r))
                     });
                 let marks = cd.marks_for(doc::Reader::ClientSim);
                 let journal_hit = !vel_hit
@@ -490,10 +529,14 @@ impl ClientSim {
                                     marks.iter().any(|m| match *m {
                                         doc::Mark::Tree(t) => {
                                             cd.is_ancestor(ws, t)
-                                                && cd.dom.descendants_of(t).any(|i| is_local_part(cd, i.referent()))
+                                                && cd
+                                                    .dom
+                                                    .descendants_of(t)
+                                                    .any(|i| is_local_part(cd, i.referent()))
                                         }
                                         doc::Mark::Prop(r, key)
-                                            if key.as_str() == "Anchored" || key.as_str() == "CanCollide" =>
+                                            if key.as_str() == "Anchored"
+                                                || key.as_str() == "CanCollide" =>
                                         {
                                             cd.is_ancestor(ws, r) && is_local_part(cd, r)
                                         }
@@ -502,7 +545,9 @@ impl ClientSim {
                                 })
                         }
                         doc::Marks::All => cd.workspace().is_some_and(|ws| {
-                            cd.dom.descendants_of(ws).any(|i| is_local_part(cd, i.referent()))
+                            cd.dom
+                                .descendants_of(ws)
+                                .any(|i| is_local_part(cd, i.referent()))
                         }),
                     };
                 vel_hit || journal_hit
@@ -527,11 +572,11 @@ impl ClientSim {
                         }
                     }
                 }
-            for &r in server.hums.of_part.keys() {
-                if !c2s.contains_key(&r) {
-                    skip.insert(r);
+                for &r in server.hums.of_part.keys() {
+                    if !c2s.contains_key(&r) {
+                        skip.insert(r);
+                    }
                 }
-            }
             }
             let mut p = Physics::new_skipping_with_terrain(cd, skip, Some(server));
             p.groups = server.groups.clone();
@@ -561,7 +606,12 @@ impl ClientSim {
             }
         }
         if self.hum_owned.len() != now_hum.len() {
-            let released: Vec<Ref> = self.hum_owned.iter().copied().filter(|r| !now_hum.contains(r)).collect();
+            let released: Vec<Ref> = self
+                .hum_owned
+                .iter()
+                .copied()
+                .filter(|r| !now_hum.contains(r))
+                .collect();
             for r in released {
                 self.hum_owned.remove(&r);
                 if !self.held.contains(&r) {
@@ -631,7 +681,10 @@ impl ClientSim {
                         }
                         i += 1;
                     }
-                    if !group.iter().any(|x| c2s.contains_key(x) && !self.local_unanchored.contains(x)) {
+                    if !group
+                        .iter()
+                        .any(|x| c2s.contains_key(x) && !self.local_unanchored.contains(x))
+                    {
                         for x in group {
                             if !c2s.contains_key(&x) && p.external.remove(&x) {
                                 local_requeue.push(x);
@@ -644,7 +697,12 @@ impl ClientSim {
                 // resume synced server-driven motion (and snap pose if server settled).
                 if !server.skip.contains(&s) {
                     let cframe = ustr("CFrame");
-                    if let Some(sv) = sd.dom.get_by_ref(s).and_then(|i| i.properties.get(&cframe)).cloned() {
+                    if let Some(sv) = sd
+                        .dom
+                        .get_by_ref(s)
+                        .and_then(|i| i.properties.get(&cframe))
+                        .cloned()
+                    {
                         if let Some(ci) = cd.dom.get_by_ref_mut(r) {
                             if ci.properties.get(&cframe) != Some(&sv) {
                                 ci.properties.insert(cframe, sv);
@@ -694,9 +752,14 @@ impl ClientSim {
                     }
                     i += 1;
                 }
-                if group.iter().any(|x| c2s.contains_key(x) && !self.local_unanchored.contains(x)) {
+                if group
+                    .iter()
+                    .any(|x| c2s.contains_key(x) && !self.local_unanchored.contains(x))
+                {
                     for x in group {
-                        if (!c2s.contains_key(&x) || self.local_unanchored.contains(&x)) && p.external.insert(x) {
+                        if (!c2s.contains_key(&x) || self.local_unanchored.contains(&x))
+                            && p.external.insert(x)
+                        {
                             requeue.push(x);
                         }
                     }
@@ -709,7 +772,10 @@ impl ClientSim {
         // sync below. Explicit writes supersede grant velocities.
         let mut pending_speed = HashMap::default();
         if !self.delegated.is_empty() {
-            for (r, v) in self.seeds.iter().map(|(r, (v, _))| (r, v))
+            for (r, v) in self
+                .seeds
+                .iter()
+                .map(|(r, (v, _))| (r, v))
                 .chain(vel.iter().map(|(r, v)| (r, v)))
             {
                 if self.delegated.contains(r) {
@@ -721,18 +787,32 @@ impl ClientSim {
         }
         let relocated = !self.delegated.is_empty() && p.loose_revision() != before_sync;
         // The neighbourhood of the client's own bodies.
-        if self.frame % NEAR_EVERY == 1 || !requeue.is_empty() || new_body || relocated || !pending_speed.is_empty() {
+        if self.frame % NEAR_EVERY == 1
+            || !requeue.is_empty()
+            || new_body
+            || relocated
+            || !pending_speed.is_empty()
+        {
             let mut regions: Vec<rp::Aabb> = Vec::new();
             for a in p.asms.values() {
-                let Some(b) = p.world.bodies.get(a.body) else { continue };
+                let Some(b) = p.world.bodies.get(a.body) else {
+                    continue;
+                };
                 let mut bb: Option<rp::Aabb> = None;
                 for r in &a.parts {
-                    if let Some(c) = p.parts.get(r).and_then(|pb| p.world.colliders.get(pb.collider)) {
+                    if let Some(c) = p
+                        .parts
+                        .get(r)
+                        .and_then(|pb| p.world.colliders.get(pb.collider))
+                    {
                         // Rapier updates the collider's world pose later.
                         // Use the newly teleported body pose now, including
                         // the local shape transform of a welded cylinder.
                         let x = if relocated {
-                            let local = c.position_wrt_parent().copied().unwrap_or(rp::Pose::IDENTITY);
+                            let local = c
+                                .position_wrt_parent()
+                                .copied()
+                                .unwrap_or(rp::Pose::IDENTITY);
                             c.shape().compute_aabb(&(b.position() * local))
                         } else {
                             c.compute_aabb()
@@ -747,7 +827,10 @@ impl ClientSim {
                     }
                 }
                 if let Some(bb) = bb {
-                    let speed = pending_speed.get(&a.body).copied().unwrap_or_else(|| gv(b.linvel()).length());
+                    let speed = pending_speed
+                        .get(&a.body)
+                        .copied()
+                        .unwrap_or_else(|| gv(b.linvel()).length());
                     let lead = speed * NEAR_LEAD_S;
                     regions.push(bb.loosened(NEAR_MARGIN + lead));
                 }
@@ -756,15 +839,25 @@ impl ClientSim {
             // RUSTUDIO_SOLVER=studio: the player's character meets the client's bodies
             // in the server's world, through their stand-ins (physics_client_link.rs);
             // here it would push them a second time. Under rapier its parts come in.
-            let link = server.studio.is_some() && server.link.player.is_some() && !super::client_link::off();
+            let link = server.studio.is_some()
+                && server.link.player.is_some()
+                && !super::client_link::off();
             let player_part = |s: &Ref| {
-                link && server.hums.of_part.get(s).and_then(|m| server.hums.by_model.get(m)).map(|h| h.body) == server.link.player
+                link && server
+                    .hums
+                    .of_part
+                    .get(s)
+                    .and_then(|m| server.hums.by_model.get(m))
+                    .map(|h| h.body)
+                    == server.link.player
             };
             if !regions.is_empty() {
                 let qp = server.world.query_pipeline();
                 for reg in &regions {
                     for (h, _) in qp.intersect_aabb_conservative(*reg) {
-                        let Some(s) = server.by_collider.get(&h) else { continue };
+                        let Some(s) = server.by_collider.get(&h) else {
+                            continue;
+                        };
                         if player_part(s) {
                             continue;
                         }
@@ -779,7 +872,10 @@ impl ClientSim {
                     let Some(c) = s2c.get(s) else { continue };
                     let Some(xf) = xform_of(cd, *c) else { continue };
                     let pt = rv(xf.pos);
-                    if regions.iter().any(|reg| reg.loosened(4.0).contains_local_point(pt)) {
+                    if regions
+                        .iter()
+                        .any(|reg| reg.loosened(4.0).contains_local_point(pt))
+                    {
                         now.insert(*c);
                     }
                 }
@@ -813,7 +909,11 @@ impl ClientSim {
             p.sync(cd);
             // What that sync built is already sorted.
             if let Some(f) = p.fresh.as_mut() {
-                f.retain(|r| !(c2s.contains_key(r) && !self.local_unanchored.contains(r) && self.near.contains_key(r)));
+                f.retain(|r| {
+                    !(c2s.contains_key(r)
+                        && !self.local_unanchored.contains(r)
+                        && self.near.contains_key(r))
+                });
             }
         }
         drop(_ex);
@@ -822,7 +922,9 @@ impl ClientSim {
             p.set_spin(r, w, false);
         }
         for (r, v) in vel {
-            if !p.external.contains(r) && (!c2s.contains_key(r) || self.local_unanchored.contains(r)) {
+            if !p.external.contains(r)
+                && (!c2s.contains_key(r) || self.local_unanchored.contains(r))
+            {
                 p.set_velocity(*r, *v);
             }
         }
@@ -841,7 +943,6 @@ impl ClientSim {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -849,8 +950,8 @@ mod tests {
 
     #[test]
     fn network_ownership_stored_mesh_box_checks_fidelity_live_shape_and_mass() {
-        use rbx_dom_weak::types::{Enum, SharedString, Vector3};
         use crate::physics_mesh::{build_box_physical_config, FIDELITY_BOX, FIDELITY_HULL};
+        use rbx_dom_weak::types::{Enum, SharedString, Vector3};
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
         let config = build_box_physical_config(Vec3::splat(2.));
@@ -881,9 +982,22 @@ mod tests {
         assert!(!proof.matches_guest(&p, &doc, r));
         doc.set_prop_live(r, key, fidelity(FIDELITY_BOX));
         let data = ustr("PhysicalConfigData");
-        let stored = doc.dom.get_by_ref_mut(r).unwrap().properties.remove(&data).unwrap();
-        assert!(!eligible(&p, &doc), "reflection default is not a stored box");
-        doc.set_prop_live(r, data, Variant::SharedString(SharedString::new(b"CSGPHS\0\0\0\0BLOCKx".to_vec())));
+        let stored = doc
+            .dom
+            .get_by_ref_mut(r)
+            .unwrap()
+            .properties
+            .remove(&data)
+            .unwrap();
+        assert!(
+            !eligible(&p, &doc),
+            "reflection default is not a stored box"
+        );
+        doc.set_prop_live(
+            r,
+            data,
+            Variant::SharedString(SharedString::new(b"CSGPHS\0\0\0\0BLOCKx".to_vec())),
+        );
         assert!(!eligible(&p, &doc));
         doc.set_prop_live(r, data, stored);
         assert!(eligible(&p, &doc));
@@ -905,8 +1019,12 @@ mod tests {
         assert!(!eligible(&p, &doc));
         doc.set_prop_live(r, ustr("CanCollide"), Variant::Bool(true));
         let other = doc.dom.insert(ws, InstanceBuilder::new("Part"));
-        let weld = doc.dom.insert(ws, InstanceBuilder::new("WeldConstraint")
-            .with_property("Part0", other).with_property("Part1", r));
+        let weld = doc.dom.insert(
+            ws,
+            InstanceBuilder::new("WeldConstraint")
+                .with_property("Part0", other)
+                .with_property("Part1", r),
+        );
         map.insert(weld, weld);
         map.insert(other, other);
         let welded = Physics::new(&mut doc);
@@ -920,8 +1038,8 @@ mod tests {
 
     #[test]
     fn network_ownership_convex_mesh_part_standalone_and_welded_checks_bounds_and_mass() {
-        use rbx_dom_weak::types::{Enum, Vector3};
         use crate::physics_mesh::{build_physical_config, FIDELITY_BOX, FIDELITY_HULL};
+        use rbx_dom_weak::types::{Enum, Vector3};
         if crate::solver::kind() == crate::solver::SolverKind::Rapier {
             return;
         }
@@ -951,9 +1069,17 @@ mod tests {
         assert!(proof.matches_guest(&p, &doc, r));
 
         // Conflicting CollisionFidelity (Box enum vs Hull blob) must reject.
-        doc.set_prop_live(r, ustr("CollisionFidelity"), Variant::Enum(Enum::from_u32(FIDELITY_BOX)));
+        doc.set_prop_live(
+            r,
+            ustr("CollisionFidelity"),
+            Variant::Enum(Enum::from_u32(FIDELITY_BOX)),
+        );
         assert!(p.remote_members(r, &doc, &map).is_none());
-        doc.set_prop_live(r, ustr("CollisionFidelity"), Variant::Enum(Enum::from_u32(FIDELITY_HULL)));
+        doc.set_prop_live(
+            r,
+            ustr("CollisionFidelity"),
+            Variant::Enum(Enum::from_u32(FIDELITY_HULL)),
+        );
         assert!(p.remote_members(r, &doc, &map).is_some());
 
         // Unsynced size edit invalidates live bounds check until sync.
@@ -966,13 +1092,21 @@ mod tests {
         // Empty MeshId falls back to cuboid in physics.rs, so must reject.
         doc.set_prop_live(r, ustr("MeshId"), Variant::String(String::new()));
         assert!(p.remote_members(r, &doc, &map).is_none());
-        doc.set_prop_live(r, ustr("MeshId"), Variant::String("rbxassetid://123456".into()));
+        doc.set_prop_live(
+            r,
+            ustr("MeshId"),
+            Variant::String("rbxassetid://123456".into()),
+        );
         p.sync(&mut doc);
 
         // Welded Part + convex MeshPart is eligible from either root.
         let other = doc.dom.insert(ws, InstanceBuilder::new("Part"));
-        let weld = doc.dom.insert(ws, InstanceBuilder::new("WeldConstraint")
-            .with_property("Part0", other).with_property("Part1", r));
+        let weld = doc.dom.insert(
+            ws,
+            InstanceBuilder::new("WeldConstraint")
+                .with_property("Part0", other)
+                .with_property("Part1", r),
+        );
         map.insert(other, other);
         map.insert(weld, weld);
         let welded = Physics::new(&mut doc);
@@ -988,10 +1122,16 @@ mod tests {
     fn network_ownership_all_primitive_welds_accept_either_root_and_exclude_meshes() {
         use rbx_dom_weak::types::Enum;
         for (class, shape, eligible) in [
-            ("Part", 0, true), ("Part", 1, true), ("Part", 2, true),
-            ("Part", 3, true), ("Part", 4, true), ("WedgePart", 3, true),
-            ("CornerWedgePart", 4, true), ("MeshPart", 1, false),
-            ("UnionOperation", 1, false), ("Seat", 1, false),
+            ("Part", 0, true),
+            ("Part", 1, true),
+            ("Part", 2, true),
+            ("Part", 3, true),
+            ("Part", 4, true),
+            ("WedgePart", 3, true),
+            ("CornerWedgePart", 4, true),
+            ("MeshPart", 1, false),
+            ("UnionOperation", 1, false),
+            ("Seat", 1, false),
         ] {
             let mut doc = Document::new_place();
             let ws = doc.workspace().unwrap();
@@ -1002,16 +1142,31 @@ mod tests {
             let a = doc.dom.insert(ws, member);
             let mut map: rustudio_core::RefMap = [(a, a)].into_iter().collect();
             let single = Physics::new(&mut doc);
-            assert_eq!(single.remote_members(a, &doc, &map).is_some(), eligible, "{class} {shape}");
-            let b = doc.dom.insert(ws, InstanceBuilder::new("Part").with_property("RootPriority", 100i32));
-            let j = doc.dom.insert(ws, InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", b).with_property("Part1", a));
+            assert_eq!(
+                single.remote_members(a, &doc, &map).is_some(),
+                eligible,
+                "{class} {shape}"
+            );
+            let b = doc.dom.insert(
+                ws,
+                InstanceBuilder::new("Part").with_property("RootPriority", 100i32),
+            );
+            let j = doc.dom.insert(
+                ws,
+                InstanceBuilder::new("WeldConstraint")
+                    .with_property("Part0", b)
+                    .with_property("Part1", a),
+            );
             map.insert(b, b);
             map.insert(j, j);
             let welded = Physics::new(&mut doc);
             assert_eq!(welded.loose_members(a).unwrap().len(), 2);
             for r in [a, b] {
-                assert_eq!(welded.remote_members(r, &doc, &map).is_some(), eligible, "{class} {shape}");
+                assert_eq!(
+                    welded.remote_members(r, &doc, &map).is_some(),
+                    eligible,
+                    "{class} {shape}"
+                );
             }
         }
     }
@@ -1020,14 +1175,30 @@ mod tests {
     fn network_ownership_preserves_weld_constraint_offset_when_client_takes_control() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let pose = |x| Xform { pos: Vec3::new(x, 20., 0.), rot: Mat3::IDENTITY };
-        let root = doc.dom.insert(ws, InstanceBuilder::new("Part")
-            .with_property("RootPriority", 100i32).with_property("CFrame", pose(2.).to_cframe()));
-        let member = doc.dom.insert(ws, InstanceBuilder::new("Part").with_property("CFrame", pose(3.).to_cframe()));
-        let weld = doc.dom.insert(root, InstanceBuilder::new("WeldConstraint")
-            .with_property("Part0", root).with_property("Part1", member));
+        let pose = |x| Xform {
+            pos: Vec3::new(x, 20., 0.),
+            rot: Mat3::IDENTITY,
+        };
+        let root = doc.dom.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_property("RootPriority", 100i32)
+                .with_property("CFrame", pose(2.).to_cframe()),
+        );
+        let member = doc.dom.insert(
+            ws,
+            InstanceBuilder::new("Part").with_property("CFrame", pose(3.).to_cframe()),
+        );
+        let weld = doc.dom.insert(
+            root,
+            InstanceBuilder::new("WeldConstraint")
+                .with_property("Part0", root)
+                .with_property("Part1", member),
+        );
         let mut physics = Physics::new(&mut doc);
-        let map: rustudio_core::RefMap = [(root, root), (member, member), (weld, weld)].into_iter().collect();
+        let map: rustudio_core::RefMap = [(root, root), (member, member), (weld, weld)]
+            .into_iter()
+            .collect();
         physics.add_owned_movers(&doc, &map, &map, &[root]);
         physics.owned_joint_edits(&doc, &doc, &map, &map);
         physics.apply_remote_pose(root, &pose(10.));
@@ -1045,8 +1216,17 @@ mod tests {
             let mut d = Document::new_place();
             let ws = d.workspace().unwrap();
             d.set_prop_live(ws, ustr("Gravity"), Variant::Float32(0.));
-            let r = d.dom.insert(ws, InstanceBuilder::new("Part")
-                .with_property("CFrame", Xform { pos: Vec3::Y * 20., rot: Mat3::IDENTITY }.to_cframe()));
+            let r = d.dom.insert(
+                ws,
+                InstanceBuilder::new("Part").with_property(
+                    "CFrame",
+                    Xform {
+                        pos: Vec3::Y * 20.,
+                        rot: Mat3::IDENTITY,
+                    }
+                    .to_cframe(),
+                ),
+            );
             (d, r)
         };
         let (mut mirror, part) = scene();
@@ -1076,12 +1256,21 @@ mod tests {
     fn network_ownership_requires_an_entire_streamed_rigid_group() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let root = doc.dom.insert(ws, InstanceBuilder::new("Part").with_property("RootPriority", 100i32));
+        let root = doc.dom.insert(
+            ws,
+            InstanceBuilder::new("Part").with_property("RootPriority", 100i32),
+        );
         let member = doc.dom.insert(ws, InstanceBuilder::new("Part"));
-        let weld = doc.dom.insert(root, InstanceBuilder::new("WeldConstraint")
-            .with_property("Part0", root).with_property("Part1", member));
+        let weld = doc.dom.insert(
+            root,
+            InstanceBuilder::new("WeldConstraint")
+                .with_property("Part0", root)
+                .with_property("Part1", member),
+        );
         let mut physics = Physics::new(&mut doc);
-        let mut map: rustudio_core::RefMap = [(root, root), (member, member), (weld, weld)].into_iter().collect();
+        let mut map: rustudio_core::RefMap = [(root, root), (member, member), (weld, weld)]
+            .into_iter()
+            .collect();
         assert_eq!(physics.remote_members(root, &doc, &map).unwrap().len(), 2);
         for id in [root, member, weld] {
             map.remove(&id);
@@ -1103,18 +1292,30 @@ mod tests {
     #[test]
     fn network_ownership_refreshes_contacts_before_a_guest_teleport_or_launch() {
         use rbx_dom_weak::types::Vector3;
-        let pose = |x, y| Xform { pos: Vec3::new(x, y, 0.), rot: Mat3::IDENTITY }.to_cframe();
+        let pose = |x, y| {
+            Xform {
+                pos: Vec3::new(x, y, 0.),
+                rot: Mat3::IDENTITY,
+            }
+            .to_cframe()
+        };
         let scene = |x, y| {
             let mut d = Document::new_place();
             let ws = d.workspace().unwrap();
             d.set_prop_live(ws, ustr("Gravity"), Variant::Float32(0.));
-            let floor = d.dom.insert(ws, InstanceBuilder::new("Part")
-                .with_property("Anchored", true)
-                .with_property("Size", Vector3::new(20., 1., 20.))
-                .with_property("CFrame", pose(0., 18.)));
-            let part = d.dom.insert(ws, InstanceBuilder::new("Part")
-                .with_property("Size", Vector3::new(1., 1., 1.))
-                .with_property("CFrame", pose(x, y)));
+            let floor = d.dom.insert(
+                ws,
+                InstanceBuilder::new("Part")
+                    .with_property("Anchored", true)
+                    .with_property("Size", Vector3::new(20., 1., 20.))
+                    .with_property("CFrame", pose(0., 18.)),
+            );
+            let part = d.dom.insert(
+                ws,
+                InstanceBuilder::new("Part")
+                    .with_property("Size", Vector3::new(1., 1., 1.))
+                    .with_property("CFrame", pose(x, y)),
+            );
             (d, floor, part)
         };
         for (teleport, initial) in [(true, false), (false, false), (false, true)] {
@@ -1127,7 +1328,7 @@ mod tests {
             server.sync_guest_colliders(&mut mirror);
             let mut guest = ClientSim::default();
             let step = |guest: &mut ClientSim, cd: &mut Document, writes: &[(Ref, Vec3)]| {
-                guest.step(&server, &mirror, cd, &s2c, &c2s, writes, 1./60.);
+                guest.step(&server, &mirror, cd, &s2c, &c2s, writes, 1. / 60.);
             };
             let v = Vec3::NEG_Y * if teleport { 80. } else { 120. };
             if !initial {
@@ -1144,13 +1345,19 @@ mod tests {
             } else {
                 step(&mut guest, &mut client, &[(cp, v)]);
             }
-            assert!(guest.near.contains_key(&cf), "missing floor, teleport={teleport} initial={initial}");
+            assert!(
+                guest.near.contains_key(&cf),
+                "missing floor, teleport={teleport} initial={initial}"
+            );
             for _ in 0..8 {
                 step(&mut guest, &mut client, &[]);
             }
             let (xf, velocity, _) = guest.physics().unwrap().remote_root_state(cp).unwrap();
-            assert!(xf.pos.y > 18.85 && velocity.y > -1., "fell through floor at {:?}, {velocity:?}", xf.pos);
+            assert!(
+                xf.pos.y > 18.85 && velocity.y > -1.,
+                "fell through floor at {:?}, {velocity:?}",
+                xf.pos
+            );
         }
     }
-
 }

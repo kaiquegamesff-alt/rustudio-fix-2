@@ -26,9 +26,9 @@ use web_sys::{BinaryType, CloseEvent, Event, MessageEvent, WebSocket};
 use crate::error::{NetError, Result};
 use crate::handshake;
 use crate::live::{
-    initial_stream_request, reserve_seen_ids, templates, EditGate,
-    InitialState, JoinStage, LiveEdit, LiveEvent, LiveSession, Outcome, BATCH_SIZE, BYTES_PER_TICK,
-    EDITS_PER_TICK, MAX_FRAME_SIZE, RECENT_EDITS, REP_CONTROL,
+    initial_stream_request, reserve_seen_ids, templates, EditGate, InitialState, JoinStage,
+    LiveEdit, LiveEvent, LiveSession, Outcome, BATCH_SIZE, BYTES_PER_TICK, EDITS_PER_TICK,
+    MAX_FRAME_SIZE, RECENT_EDITS, REP_CONTROL,
 };
 use crate::matchmaker::{LiveJoinConsent, Matchmaker, PollBudget};
 use crate::pure_crypto::{pure_endpoint_config, pure_provider, PureQuicClientConfig};
@@ -104,7 +104,9 @@ fn relay_ws_url(host: IpAddr, port: u16) -> Result<String> {
     let loc_host = loc
         .host()
         .map_err(|_| NetError::Other("Could not determine browser host".into()))?;
-    Ok(format!("{ws_proto}//{loc_host}/__tc_udp?host={host}&port={port}"))
+    Ok(format!(
+        "{ws_proto}//{loc_host}/__tc_udp?host={host}&port={port}"
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -211,9 +213,7 @@ impl WsUdpTransport {
                 let mut st = st_close.borrow_mut();
                 st.closed = true;
                 if st.error.is_none() && code != 1000 {
-                    st.error = Some(format!(
-                        "WebSocket UDP relay closed (code {code} {reason})"
-                    ));
+                    st.error = Some(format!("WebSocket UDP relay closed (code {code} {reason})"));
                 }
                 st.take_waker()
             };
@@ -273,16 +273,16 @@ impl WsUdpTransport {
                     return Ok(());
                 }
                 if st.closed {
-                    return Err(NetError::Other(
-                        st.error
-                            .clone()
-                            .unwrap_or_else(|| "WebSocket UDP relay closed before opening".into()),
-                    ));
+                    return Err(NetError::Other(st.error.clone().unwrap_or_else(|| {
+                        "WebSocket UDP relay closed before opening".into()
+                    })));
                 }
             }
             let now = Instant::now();
             if now >= deadline {
-                return Err(NetError::Other("Timed out connecting to WebSocket UDP relay".into()));
+                return Err(NetError::Other(
+                    "Timed out connecting to WebSocket UDP relay".into(),
+                ));
             }
             let wait_ms = (deadline - now).as_millis().min(50) as u32;
             self.wait_event_or_timeout(wait_ms.max(1)).await;
@@ -633,8 +633,9 @@ async fn prepare_and_run_web(
     let cookie = match account {
         Some(id) => rustudio_account::session::load_account_cookie(id)
             .ok_or_else(|| NetError::Other(format!("No saved sign-in for account {id}")))?,
-        None => rustudio_account::session::load_active_cookie()
-            .ok_or_else(|| NetError::Other("Sign in to Roblox before joining Team Create".into()))?,
+        None => rustudio_account::session::load_active_cookie().ok_or_else(|| {
+            NetError::Other("Sign in to Roblox before joining Team Create".into())
+        })?,
     };
     let session = rustudio_account::Session::validate_async(cookie)
         .await
@@ -754,10 +755,9 @@ async fn connect_target_web(
             return Err(NetError::Other("QUIC handshake timed out".into()));
         }
         if ws.is_closed() {
-            return Err(NetError::Other(
-                ws.last_error()
-                    .unwrap_or_else(|| "WebSocket UDP relay closed during QUIC handshake".into()),
-            ));
+            return Err(NetError::Other(ws.last_error().unwrap_or_else(|| {
+                "WebSocket UDP relay closed during QUIC handshake".into()
+            })));
         }
 
         handle_incoming_datagrams(
@@ -859,7 +859,11 @@ async fn run_web(
     })?;
 
     if cancel.load(Ordering::Acquire) {
-        conn.close(Instant::now(), 0u32.into(), bytes::Bytes::from_static(b"cancelled"));
+        conn.close(
+            Instant::now(),
+            0u32.into(),
+            bytes::Bytes::from_static(b"cancelled"),
+        );
         return Ok(());
     }
 
@@ -956,7 +960,9 @@ async fn run_web(
         let mut has_pending_work = false;
         let mut readable_streams: Vec<quinn_proto::StreamId> = readers
             .iter()
-            .filter_map(|(&id, r)| (r.has_more_quic || r.has_buffered() || r.finished).then_some(id))
+            .filter_map(|(&id, r)| {
+                (r.has_more_quic || r.has_buffered() || r.finished).then_some(id)
+            })
             .collect();
         while let Some(ev) = conn.poll() {
             match ev {
@@ -985,7 +991,8 @@ async fn run_web(
                 quinn_proto::Event::DatagramReceived => {
                     while let Some(d) = conn.datagrams().recv() {
                         if let Some((_lane, _seq, payload)) = rtcio::split_datagram(&d) {
-                            if let Some(ping) = crate::replicator::decode_ping_packet(payload, true) {
+                            if let Some(ping) = crate::replicator::decode_ping_packet(payload, true)
+                            {
                                 let body = crate::writer::ping_back(&ping);
                                 let wire = rtcio::datagram(
                                     rtcio::DATAGRAM_LANE_REP_PING,
@@ -1058,17 +1065,18 @@ async fn run_web(
             let mut frame_err = None;
             let mut decoded_this_stream = 0usize;
             loop {
-                let (next, is_primary, is_large_rep, is_rep_ctrl, finished) = match readers.get_mut(&id) {
-                    Some(reader) => {
-                        let res = reader.next_frame();
-                        let is_p = reader.is_primary();
-                        let is_lr = reader.is_large_rep();
-                        let is_ctrl = reader.is_rep_ctrl();
-                        let fin = reader.finished;
-                        (res, is_p, is_lr, is_ctrl, fin)
-                    }
-                    None => break,
-                };
+                let (next, is_primary, is_large_rep, is_rep_ctrl, finished) =
+                    match readers.get_mut(&id) {
+                        Some(reader) => {
+                            let res = reader.next_frame();
+                            let is_p = reader.is_primary();
+                            let is_lr = reader.is_large_rep();
+                            let is_ctrl = reader.is_rep_ctrl();
+                            let fin = reader.finished;
+                            (res, is_p, is_lr, is_ctrl, fin)
+                        }
+                        None => break,
+                    };
                 let frame = match next {
                     Ok(Some(f)) => f,
                     Ok(None) => {
@@ -1096,12 +1104,18 @@ async fn run_web(
                             frame
                         };
                         if let Some((channel_id, frame_id)) =
-                            crate::replicator::decode_large_replicator_frame_end(frame[0], &frame[1..])
+                            crate::replicator::decode_large_replicator_frame_end(
+                                frame[0],
+                                &frame[1..],
+                            )
                         {
                             let ack = crate::writer::large_replicator_ack(channel_id, frame_id);
                             enqueue_msg(&mut writers, large_rep_lane, &ack);
                         }
-                        if matches!(frame[0], packet_id::SOLID_MESH | packet_id::LARGE_REPLICATOR_PULL) {
+                        if matches!(
+                            frame[0],
+                            packet_id::SOLID_MESH | packet_id::LARGE_REPLICATOR_PULL
+                        ) {
                             let prev_errors = decoder.errors.len();
                             let ops = decoder.decode_frame(frame[0], &frame[1..]);
                             if decoder.errors.len() != prev_errors {
@@ -1113,7 +1127,8 @@ async fn run_web(
                             }
                         }
                     } else if is_rep_ctrl && frame.first() == Some(&0x01) {
-                        let hex: String = frame.iter().take(24).map(|b| format!("{b:02x}")).collect();
+                        let hex: String =
+                            frame.iter().take(24).map(|b| format!("{b:02x}")).collect();
                         log::warn!(
                             "Team Create (web) control stream notice (place={place}, len={}, head={hex})",
                             frame.len()
@@ -1256,7 +1271,10 @@ async fn run_web(
                     reserve_seen_ids(&next_id, &ops);
                     let instances = ops.iter().any(|op| matches!(op, RepOp::NewInstance { .. }));
                     for op in &ops {
-                        if let RepOp::NewInstance { id, class, props, .. } = op {
+                        if let RepOp::NewInstance {
+                            id, class, props, ..
+                        } = op
+                        {
                             if class == "Player"
                                 && props.iter().any(|(name, value)| {
                                     name == "UserId"
@@ -1289,7 +1307,9 @@ async fn run_web(
                     }
                     initial.schema |= decoder.schema.is_some();
                     initial.marker |= frame[0] == packet_id::MARKER;
-                    if instances || (decoder.initial_data_complete && !initial.initial_data_complete) {
+                    if instances
+                        || (decoder.initial_data_complete && !initial.initial_data_complete)
+                    {
                         initial.last_batch = Some(Instant::now());
                     }
                     if instances && initial.streaming && initial.initial_data_complete {
@@ -1302,7 +1322,10 @@ async fn run_web(
                 if tick_start.elapsed().as_millis() >= MAX_DECODE_MS_PER_TICK
                     || decoded_this_stream >= 8
                 {
-                    if readers.get(&id).is_some_and(|r| r.has_buffered() || r.has_more_quic || r.finished) {
+                    if readers
+                        .get(&id)
+                        .is_some_and(|r| r.has_buffered() || r.has_more_quic || r.finished)
+                    {
                         has_pending_work = true;
                     }
                     break;
@@ -1389,7 +1412,8 @@ async fn run_web(
                         if recent.len() == RECENT_EDITS {
                             recent.pop_front();
                         }
-                        recent.push_back((Instant::now(), format!("{what} ({} bytes)", frame.len())));
+                        recent
+                            .push_back((Instant::now(), format!("{what} ({} bytes)", frame.len())));
                         enqueue_msg(&mut writers, replication, &frame);
                     }
                     Outcome::Failed { id, error } => {

@@ -1,24 +1,59 @@
 //! CancelSubscriptionApp controller and native PerformCancelSubscription's local
 //! cache update. No cancellation HTTP endpoint is called.
 use super::*;
-pub fn install(lua:&Lua)->mlua::Result<()> {
-    let ctx=lua.create_table()?;
-    ctx.set("server",lua.create_function(|lua,()|Ok(world(lua)?.side==Side::Server))?)?;
-    ctx.set("peer",lua.create_function(|lua,()|Ok(world(lua)?.has_peer))?)?;
-    ctx.set("begin",lua.create_function(|lua,(user,id):(u64,String)| {
-        http::background(lua,move |session,scope|rustudio_account::web_social::Read::SubscriptionDetails{user,subscription:id}.fetch_in(&session,&scope).map_err(|e|e.to_string()))
-    })?)?;
-    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    ctx.set("fire",lua.create_function(|lua,(service,id):(Value,String)| {
-        let r=opt_inst(&service).ok_or_else(||rt_err("Service expected"))?;
-        world(lua)?.fire(r,"UserSubscriptionStatusChanged",vec![Value::String(lua.create_string(&id)?)]);Ok(())
-    })?)?;
-    let module:Table=lua.load(SOURCE).set_name("=rustudio.web_social.cancel_subscription").call(ctx)?;
-    lua.globals().set("__ws_subscription_override",module.get::<mlua::Function>("cached")?)?;
-    lua.globals().get::<Table>("__rs_lua_methods")?.set("PromptCancelSubscription",module.get::<Table>("methods")?.get::<mlua::Function>("PromptCancelSubscription")?)?;
-    lua.set_named_registry_value("web_social.cancel_subscription",module)
+pub fn install(lua: &Lua) -> mlua::Result<()> {
+    let ctx = lua.create_table()?;
+    ctx.set(
+        "server",
+        lua.create_function(|lua, ()| Ok(world(lua)?.side == Side::Server))?,
+    )?;
+    ctx.set(
+        "peer",
+        lua.create_function(|lua, ()| Ok(world(lua)?.has_peer))?,
+    )?;
+    ctx.set(
+        "begin",
+        lua.create_function(|lua, (user, id): (u64, String)| {
+            http::background(lua, move |session, scope| {
+                rustudio_account::web_social::Read::SubscriptionDetails {
+                    user,
+                    subscription: id,
+                }
+                .fetch_in(&session, &scope)
+                .map_err(|e| e.to_string())
+            })
+        })?,
+    )?;
+    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    ctx.set(
+        "fire",
+        lua.create_function(|lua, (service, id): (Value, String)| {
+            let r = opt_inst(&service).ok_or_else(|| rt_err("Service expected"))?;
+            world(lua)?.fire(
+                r,
+                "UserSubscriptionStatusChanged",
+                vec![Value::String(lua.create_string(&id)?)],
+            );
+            Ok(())
+        })?,
+    )?;
+    let module: Table = lua
+        .load(SOURCE)
+        .set_name("=rustudio.web_social.cancel_subscription")
+        .call(ctx)?;
+    lua.globals().set(
+        "__ws_subscription_override",
+        module.get::<mlua::Function>("cached")?,
+    )?;
+    lua.globals().get::<Table>("__rs_lua_methods")?.set(
+        "PromptCancelSubscription",
+        module
+            .get::<Table>("methods")?
+            .get::<mlua::Function>("PromptCancelSubscription")?,
+    )?;
+    lua.set_named_registry_value("web_social.cancel_subscription", module)
 }
-pub const SOURCE:&str=r#"
+pub const SOURCE: &str = r#"
 local ctx=...;local module={methods={}};local active;local serial=0;local sequence=0
 local cache={status={},details={}}
 local function clock()return ctx.clock and ctx.clock()or os.clock()end
@@ -148,8 +183,9 @@ return module
 mod tests {
     use super::*;
     #[test]
-    fn cancel_controller_is_local_and_signals_only_source_dismissal_paths()->mlua::Result<()> {
-        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
+    fn cancel_controller_is_local_and_signals_only_source_dismissal_paths() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.globals().set("source", SOURCE)?;
         lua.load(r#"
 local p={UserId=5,IsA=function(_,name)return name=='Player'end};local other={IsA=p.IsA}
 local old=typeof;typeof=function(v)if v==p or v==other then return 'Instance'end;return old(v)end

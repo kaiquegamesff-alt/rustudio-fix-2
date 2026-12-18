@@ -1,5 +1,5 @@
 use super::*;
-use rbx_dom_weak::{InstanceBuilder, ustr};
+use rbx_dom_weak::{ustr, InstanceBuilder};
 
 fn modifier(doc: &mut Document, owner: Ref, label: &str, pass: bool) -> Ref {
     doc.insert(
@@ -15,7 +15,13 @@ fn lane(width: f32, wall_width: f32) -> (Document, Ref, Ref, Ref) {
     let ws = doc.workspace().unwrap();
     let floor = doc.insert(
         ws,
-        doc::new_part("Floor", 1, Vec3::new(0., 255., 0.), Vec3::new(72., 2., width), [0; 3]),
+        doc::new_part(
+            "Floor",
+            1,
+            Vec3::new(0., 255., 0.),
+            Vec3::new(72., 2., width),
+            [0; 3],
+        ),
     );
     let model = doc.insert(ws, InstanceBuilder::new("Model"));
     let folder = doc.insert(model, InstanceBuilder::new("Folder"));
@@ -34,7 +40,12 @@ fn lane(width: f32, wall_width: f32) -> (Document, Ref, Ref, Ref) {
 }
 
 fn route(doc: &Document, agent: &Agent) -> Solved {
-    solve(doc, agent, Vec3::new(-25., 258., 0.), Vec3::new(25., 258., 0.))
+    solve(
+        doc,
+        agent,
+        Vec3::new(-25., 258., 0.),
+        Vec3::new(25., 258., 0.),
+    )
 }
 
 fn lane_field(doc: &Document) -> Field {
@@ -63,7 +74,10 @@ fn nested_model_and_part_override_the_entire_modifier() {
     let direct = modifier(&mut doc, wall, "Direct", false);
     assert_eq!(route(&doc, &agent).status, S_NO_PATH);
     doc.set_prop_live(direct, ustr("PassThrough"), Variant::Bool(true));
-    assert!(route(&doc, &agent).waypoints.iter().any(|w| w.label == "Direct"));
+    assert!(route(&doc, &agent)
+        .waypoints
+        .iter()
+        .any(|w| w.label == "Direct"));
 }
 
 #[test]
@@ -72,7 +86,10 @@ fn expensive_and_forbidden_noncolliding_regions_force_detours() {
     doc.set_prop_live(wall, ustr("CanCollide"), Variant::Bool(false));
     modifier(&mut doc, model, "Hazard", false);
     let mut agent = Agent::default();
-    assert!(route(&doc, &agent).waypoints.iter().any(|w| w.label == "Hazard"));
+    assert!(route(&doc, &agent)
+        .waypoints
+        .iter()
+        .any(|w| w.label == "Hazard"));
     for cost in [30., f32::INFINITY] {
         agent.costs.insert("Hazard".into(), cost);
         let path = route(&doc, &agent);
@@ -92,7 +109,13 @@ fn model_labels_individual_parts_and_leaves_the_gap_clear() {
     doc.set_prop_live(wall, ustr("CanCollide"), Variant::Bool(false));
     doc.insert(
         model,
-        doc::new_part("Other", 1, Vec3::new(0., 262., 24.), Vec3::new(16., 12., 12.), [0; 3]),
+        doc::new_part(
+            "Other",
+            1,
+            Vec3::new(0., 262., 24.),
+            Vec3::new(16., 12., 12.),
+            [0; 3],
+        ),
     );
     modifier(&mut doc, model, "Gate", true);
     let f = lane_field(&doc);

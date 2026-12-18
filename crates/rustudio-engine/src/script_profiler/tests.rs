@@ -1,8 +1,8 @@
 use super::*;
 use crate::runtime::{RunMode, Runtime, World};
-use rustudio_core::log::Level;
 use rbx_dom_weak::InstanceBuilder;
 use rustudio_core::doc::Document;
+use rustudio_core::log::Level;
 
 /// Aborts the test process if a run takes over 90 s (a hang must never
 /// hold a shared build lock); disarmed when dropped.
@@ -13,7 +13,9 @@ impl Watchdog {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         let name = name.to_string();
         std::thread::spawn(move || {
-            if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = rx.recv_timeout(std::time::Duration::from_secs(90)) {
+            if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                rx.recv_timeout(std::time::Duration::from_secs(90))
+            {
                 eprintln!("script_profiler test run {name:?} hung for 90 s: aborting");
                 std::process::abort();
             }
@@ -36,7 +38,12 @@ fn run(name: &str, src: &str, frames: usize) -> Vec<(Level, String)> {
     let mut d = Document::new_place();
     let root = d.dom.root_ref();
     let sss = d.find_child(root, "ServerScriptService").unwrap();
-    let s = d.dom.insert(sss, InstanceBuilder::new("Script").with_name(name).with_property("Source", src.to_string()));
+    let s = d.dom.insert(
+        sss,
+        InstanceBuilder::new("Script")
+            .with_name(name)
+            .with_property("Source", src.to_string()),
+    );
     let rt = Runtime::new().unwrap();
     rt.enter(World::new(d, RunMode::Run));
     rt.bind_globals().unwrap();
@@ -108,7 +115,11 @@ fn records_scripts_functions_entries_markers_and_heap() {
     let kinds: Vec<EntryKind> = row.entries.iter().map(|e| e.kind).collect();
     assert!(kinds.contains(&EntryKind::Start), "{kinds:?}");
     assert!(kinds.contains(&EntryKind::Timer), "{kinds:?}");
-    let ev = row.entries.iter().find(|e| e.kind == EntryKind::Event).expect("event entry");
+    let ev = row
+        .entries
+        .iter()
+        .find(|e| e.kind == EntryKind::Event)
+        .expect("event entry");
     assert_eq!(ev.calls, 3);
     assert_eq!(ev.event.as_deref(), Some("Event"));
     // The handler resumes nest inside the timer resume: self excludes them.
@@ -119,17 +130,40 @@ fn records_scripts_functions_entries_markers_and_heap() {
         .functions
         .iter()
         .find(|f| f.script.ends_with("ProfHot") && &*f.name == "hot")
-        .unwrap_or_else(|| panic!("no hot fn: {:#?}", &snap.functions[..snap.functions.len().min(10)]));
+        .unwrap_or_else(|| {
+            panic!(
+                "no hot fn: {:#?}",
+                &snap.functions[..snap.functions.len().min(10)]
+            )
+        });
     assert_eq!(hot.line, 2);
     // How many samples land depends on how often the sampler thread gets the
     // CPU (a busy 2-core CI runner gave 10 for 79 ms at 4 kHz), so check where
     // they land, not how many: `hot` holds the most of the script's samples.
     assert!(hot.self_samples >= 3, "{hot:?}");
-    let busiest = snap.functions.iter().filter(|f| f.script.ends_with("ProfHot")).map(|f| f.self_samples).max().unwrap_or(0);
+    let busiest = snap
+        .functions
+        .iter()
+        .filter(|f| f.script.ends_with("ProfHot"))
+        .map(|f| f.self_samples)
+        .max()
+        .unwrap_or(0);
     assert_eq!(hot.self_samples, busiest, "{hot:?}");
-    assert!(hot.hot_lines.first().is_some_and(|(l, _)| (3..=7).contains(l)), "{hot:?}");
-    let middle = snap.functions.iter().find(|f| f.script.ends_with("ProfHot") && &*f.name == "middle").unwrap();
-    assert!(middle.total_samples >= hot.self_samples / 2, "{middle:?} vs {hot:?}");
+    assert!(
+        hot.hot_lines
+            .first()
+            .is_some_and(|(l, _)| (3..=7).contains(l)),
+        "{hot:?}"
+    );
+    let middle = snap
+        .functions
+        .iter()
+        .find(|f| f.script.ends_with("ProfHot") && &*f.name == "middle")
+        .unwrap();
+    assert!(
+        middle.total_samples >= hot.self_samples / 2,
+        "{middle:?} vs {hot:?}"
+    );
     assert!(middle.total_ms >= middle.self_ms);
 
     // Tree: middle is a parent of hot under the ProfHot root.
@@ -141,18 +175,34 @@ fn records_scripts_functions_entries_markers_and_heap() {
     let parent = snap.tree[snap.tree[i_hot].parent.unwrap() as usize].clone();
     assert_eq!(&*parent.name, "middle");
 
-    let mark = snap.markers.iter().find(|m| &*m.label == "bind-work").expect("marker");
+    let mark = snap
+        .markers
+        .iter()
+        .find(|m| &*m.label == "bind-work")
+        .expect("marker");
     assert_eq!(mark.calls, 3);
-    assert!(mark.script.as_deref().is_some_and(|s| s.ends_with("ProfHot")), "{mark:?}");
+    assert!(
+        mark.script
+            .as_deref()
+            .is_some_and(|s| s.ends_with("ProfHot")),
+        "{mark:?}"
+    );
 
     // A sampled C frame keeps the name its call site used.
     assert!(
-        snap.functions.iter().any(|f| f.c && &*f.name == "table.sort" && f.total_samples > 0),
+        snap.functions
+            .iter()
+            .any(|f| f.c && &*f.name == "table.sort" && f.total_samples > 0),
         "{:#?}",
         snap.functions.iter().filter(|f| f.c).collect::<Vec<_>>()
     );
     let folded = snap.folded();
-    assert!(folded.lines().any(|l| l.contains("middle (") && l.contains(";hot (")), "{folded}");
+    assert!(
+        folded
+            .lines()
+            .any(|l| l.contains("middle (") && l.contains(";hot (")),
+        "{folded}"
+    );
 }
 
 #[test]
@@ -173,12 +223,25 @@ fn heap_is_polled_per_script() {
     );
     assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
     let snap = snapshot();
-    let row = snap.scripts.iter().find(|s| s.path.ends_with("ProfHeap")).expect("row");
+    let row = snap
+        .scripts
+        .iter()
+        .find(|s| s.path.ends_with("ProfHeap"))
+        .expect("row");
     assert!(row.heap_bytes > 500_000, "{row:?}");
     // The VM total is kept per kind of VM (one Server VM at a time in the
     // editor). Tests run Server VMs in parallel, and each poll overwrites
     // the total with its own, so it can't be compared with this script's.
-    assert!(snap.vms.iter().any(|v| v.vm == VmKind::Server && v.heap_bytes > 0), "{:?}", snap.vms.iter().map(|v| (v.vm, v.heap_bytes)).collect::<Vec<_>>());
+    assert!(
+        snap.vms
+            .iter()
+            .any(|v| v.vm == VmKind::Server && v.heap_bytes > 0),
+        "{:?}",
+        snap.vms
+            .iter()
+            .map(|v| (v.vm, v.heap_bytes))
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -213,15 +276,29 @@ print("NDONE")
     );
     assert!(out.iter().any(|(_, s)| s.contains("NDONE")), "{out:?}");
     let snap = snapshot();
-    let row = snap.scripts.iter().find(|s| s.path.ends_with("ProfNative")).expect("row");
+    let row = snap
+        .scripts
+        .iter()
+        .find(|s| s.path.ends_with("ProfNative"))
+        .expect("row");
     assert!(row.native);
-    let f = snap.functions.iter().find(|f| f.script.ends_with("ProfNative") && &*f.name == "crunch").unwrap_or_else(|| {
-        panic!(
-            "{:#?}\n{:#?}",
-            snap.functions.iter().filter(|f| f.script.contains("ProfNative")).collect::<Vec<_>>(),
-            snap.tree.iter().filter(|n| n.script.contains("ProfNative")).collect::<Vec<_>>()
-        )
-    });
+    let f = snap
+        .functions
+        .iter()
+        .find(|f| f.script.ends_with("ProfNative") && &*f.name == "crunch")
+        .unwrap_or_else(|| {
+            panic!(
+                "{:#?}\n{:#?}",
+                snap.functions
+                    .iter()
+                    .filter(|f| f.script.contains("ProfNative"))
+                    .collect::<Vec<_>>(),
+                snap.tree
+                    .iter()
+                    .filter(|n| n.script.contains("ProfNative"))
+                    .collect::<Vec<_>>()
+            )
+        });
     // Native code needs codegen support on this CPU (and no RUSTUDIO_NO_NATIVE).
     if std::env::var_os("RUSTUDIO_NO_NATIVE").is_none() {
         assert!(f.native, "{f:?}");
@@ -240,7 +317,10 @@ fn off_records_nothing_new() {
     if on() {
         return;
     }
-    assert!(!snapshot().scripts.iter().any(|s| s.path.ends_with("ProfOff")));
+    assert!(!snapshot()
+        .scripts
+        .iter()
+        .any(|s| s.path.ends_with("ProfOff")));
 }
 
 #[test]
@@ -276,20 +356,43 @@ print("XDONE", ok)
         snap.functions
             .iter()
             .find(|f| f.script.ends_with("ProfExact") && &*f.name == name)
-            .unwrap_or_else(|| panic!("no {name}: {:#?}", snap.functions.iter().filter(|f| f.calls > 0).take(20).collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "no {name}: {:#?}",
+                    snap.functions
+                        .iter()
+                        .filter(|f| f.calls > 0)
+                        .take(20)
+                        .collect::<Vec<_>>()
+                )
+            })
             .clone()
     };
     let mid = f("mid");
     assert_eq!(mid.calls, 12, "{mid:?}");
     let leaf = f("leaf");
     assert_eq!(leaf.calls, 1012, "{leaf:?}");
-    assert!(mid.exact_total_ms >= leaf.exact_total_ms, "{mid:?} {leaf:?}");
+    assert!(
+        mid.exact_total_ms >= leaf.exact_total_ms,
+        "{mid:?} {leaf:?}"
+    );
     assert!(mid.exact_self_ms > 0.0 && mid.max_ms > 0.0);
     // The engine method through __namecall, by name.
-    let ffc = snap.functions.iter().find(|f| f.c && &*f.name == "FindFirstChild" && f.vm == VmKind::Server);
-    assert!(ffc.is_some_and(|f| f.calls >= 10), "{:#?}", snap.functions.iter().filter(|f| f.c).collect::<Vec<_>>());
+    let ffc = snap
+        .functions
+        .iter()
+        .find(|f| f.c && &*f.name == "FindFirstChild" && f.vm == VmKind::Server);
+    assert!(
+        ffc.is_some_and(|f| f.calls >= 10),
+        "{:#?}",
+        snap.functions.iter().filter(|f| f.c).collect::<Vec<_>>()
+    );
     // Tree: leaf under mid under the script root.
-    let i = snap.exact_tree.iter().position(|n| n.script.ends_with("ProfExact") && &*n.name == "leaf").unwrap();
+    let i = snap
+        .exact_tree
+        .iter()
+        .position(|n| n.script.ends_with("ProfExact") && &*n.name == "leaf")
+        .unwrap();
     let p = &snap.exact_tree[snap.exact_tree[i].parent.unwrap() as usize];
     assert_eq!(&*p.name, "mid");
     set_exact(false);
@@ -321,12 +424,19 @@ fn resumes_and_markers_are_script_spans_on_the_timeline() {
     let spans: Vec<_> = cap.tracks.iter().flat_map(|t| t.spans.iter()).collect();
     let script = spans
         .iter()
-        .filter(|s| s.cat == p::Cat::Script && name_of(s.name) == "ServerScriptService.ProfTimeline")
+        .filter(|s| {
+            s.cat == p::Cat::Script && name_of(s.name) == "ServerScriptService.ProfTimeline"
+        })
         .count();
     assert!(script >= 4, "{script} script spans");
-    let marks: Vec<_> = spans.iter().filter(|s| name_of(s.name) == "tl-mark").collect();
+    let marks: Vec<_> = spans
+        .iter()
+        .filter(|s| name_of(s.name) == "tl-mark")
+        .collect();
     assert_eq!(marks.len(), 3);
-    assert!(marks.iter().all(|m| m.cat == p::Cat::Script && m.depth >= 1));
+    assert!(marks
+        .iter()
+        .all(|m| m.cat == p::Cat::Script && m.depth >= 1));
     // The capture carries the script profile.
     assert!(cap.extensions.contains_key("scripts"));
 }

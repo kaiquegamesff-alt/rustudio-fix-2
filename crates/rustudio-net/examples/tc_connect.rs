@@ -12,14 +12,30 @@ fn main() {
     let universe: u64 = a[0].parse().unwrap();
     let place: u64 = a[1].parse().unwrap();
     let secs: u64 = a.get(2).map(|s| s.parse().unwrap()).unwrap_or(8);
-    let (cookie, _) = rustudio_account::session::load_cookie(false).unwrap().unwrap();
+    let (cookie, _) = rustudio_account::session::load_cookie(false)
+        .unwrap()
+        .unwrap();
     let s = rustudio_account::Session::validate(cookie).unwrap();
     let r = Matchmaker::new(&s)
-        .join(universe, place, LiveJoinConsent::user_requested_live_join(), PollBudget::default())
+        .join(
+            universe,
+            place,
+            LiveJoinConsent::user_requested_live_join(),
+            PollBudget::default(),
+        )
         .unwrap_or_else(|e| panic!("join: {e}"));
     let t = QuicTarget::from_join(&r.join).unwrap();
-    println!("direct {} relay {} rcc {}:{}", t.is_direct(), t.relay, t.rcc.0, t.rcc.1);
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    println!(
+        "direct {} relay {} rcc {}:{}",
+        t.is_direct(),
+        t.relay,
+        t.rcc.0,
+        t.rcc.1
+    );
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     rt.block_on(async move {
         let (_ep, conn, sock) = match connect_quic(&t).await {
             Ok(x) => x,
@@ -59,12 +75,19 @@ fn main() {
         let c3 = conn.clone();
         tokio::spawn(async move {
             while let Ok(d) = c3.read_datagram().await {
-                println!("  srv datagram len {} head {}", d.len(), hex(&d[..d.len().min(6)]));
+                println!(
+                    "  srv datagram len {} head {}",
+                    d.len(),
+                    hex(&d[..d.len().min(6)])
+                );
             }
         });
         tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
         println!("close reason: {:?}", conn.close_reason());
-        println!("rupp stats in/out/token-switches {:?}", *sock.stats.lock().unwrap());
+        println!(
+            "rupp stats in/out/token-switches {:?}",
+            *sock.stats.lock().unwrap()
+        );
         conn.close(0u32.into(), b"bye");
     });
 }

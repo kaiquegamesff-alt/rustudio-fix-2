@@ -5,7 +5,9 @@ use egui::{RichText, Vec2};
 use rustudio_core::doc::{DocKind, Document};
 use rustudio_engine::theme;
 
-use super::{artwork_badge, card, custom_thumb, grid, Do, Editor, Instant, PreviewTarget, StartPage};
+use super::{
+    artwork_badge, card, custom_thumb, grid, Do, Editor, Instant, PreviewTarget, StartPage,
+};
 
 fn preview_path(file: &Path) -> PathBuf {
     let key = blake3::hash(file.as_os_str().as_encoded_bytes());
@@ -15,7 +17,12 @@ fn preview_path(file: &Path) -> PathBuf {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) fn save_preview(file: &Path, w: u32, h: u32, rgba: Vec<u8>) -> Result<Option<PathBuf>, String> {
+pub(super) fn save_preview(
+    file: &Path,
+    w: u32,
+    h: u32,
+    rgba: Vec<u8>,
+) -> Result<Option<PathBuf>, String> {
     let Some(img) = super::template_prefs::preview_image(w, h, rgba)? else {
         return Ok(None);
     };
@@ -66,7 +73,10 @@ impl FileCard {
                 .collect()
         };
         let parent = file.parent().unwrap_or(Path::new(""));
-        let folder = parent.file_name().unwrap_or(parent.as_os_str()).to_string_lossy();
+        let folder = parent
+            .file_name()
+            .unwrap_or(parent.as_os_str())
+            .to_string_lossy();
         let sub = match (exists, folder.is_empty()) {
             (true, false) => folder.into_owned(),
             (true, true) => ".".into(),
@@ -92,7 +102,10 @@ impl Editor {
         draw: impl FnOnce(&mut egui::Ui, &FileCard, Option<(egui::TextureId, Vec2)>) -> egui::Response,
     ) {
         let item = FileCard::new(file);
-        let tex = if item.exists && !item.is_dir && matches!(Document::kind_for(file), Some((DocKind::Place, _))) {
+        let tex = if item.exists
+            && !item.is_dir
+            && matches!(Document::kind_for(file), Some((DocKind::Place, _)))
+        {
             self.local_thumb_sized(ui.ctx(), &preview_path(file))
         } else {
             None
@@ -106,7 +119,10 @@ impl Editor {
         let resp = resp.on_hover_text(file.display().to_string());
         let mut open = item.exists && resp.clicked();
         resp.context_menu(|ui| {
-            if ui.add_enabled(item.exists, egui::Button::new("Open")).clicked() {
+            if ui
+                .add_enabled(item.exists, egui::Button::new("Open"))
+                .clicked()
+            {
                 open = true;
                 ui.close();
             }
@@ -136,8 +152,11 @@ impl Editor {
             && std::env::var_os("RUSTUDIO_NO_RECENT").is_none()
             && self.ui.recent.iter().any(|p| p == file)
         {
-            self.start.preview_capture =
-                Some((PreviewTarget::Recent(file.to_owned()), self.game.doc.id, Instant::now()));
+            self.start.preview_capture = Some((
+                PreviewTarget::Recent(file.to_owned()),
+                self.game.doc.id,
+                Instant::now(),
+            ));
         }
     }
 
@@ -152,7 +171,9 @@ impl Editor {
 
     pub(super) fn start_files(&mut self, ui: &mut egui::Ui, files: &[PathBuf], todo: &mut Vec<Do>) {
         if files.is_empty() {
-            ui.label(RichText::new("Files and folders you open show up here.").color(theme::text_dim()));
+            ui.label(
+                RichText::new("Files and folders you open show up here.").color(theme::text_dim()),
+            );
             return;
         }
         let shown = self.capped(ui, "files", files.len());
@@ -206,7 +227,8 @@ mod tests {
         ed.show_start_page();
         let file = PathBuf::from("Alpha/Scene.rbxl");
         ed.game.doc.path = Some(file.clone());
-        ed.start.preview_capture = Some((PreviewTarget::Recent(file), ed.game.doc.id, Instant::now()));
+        ed.start.preview_capture =
+            Some((PreviewTarget::Recent(file), ed.game.doc.id, Instant::now()));
         ed.start_preview_tick(&ctx);
         assert!(ed.start.preview_capture.is_some());
         ed.start.visible = false;
@@ -218,7 +240,8 @@ mod tests {
     #[test]
     #[cfg(not(target_arch = "wasm32"))]
     fn a_blank_refresh_preserves_the_last_good_preview() {
-        let file = std::env::temp_dir().join(format!("rustudio-preview-{}.rbxl", std::process::id()));
+        let file =
+            std::env::temp_dir().join(format!("rustudio-preview-{}.rbxl", std::process::id()));
         let (w, h) = (528, 336);
         let pixels = (0..w * h)
             .flat_map(|i| [if i % 2 == 0 { 0 } else { 255 }, 0, 0, 255])
