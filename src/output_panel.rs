@@ -335,7 +335,7 @@ pub struct OutputState {
     pub contexts: ContextFilter,
     pub filter: String,
     pub plugin_filter: String,
-known_plugins: Vec<String>,
+    known_plugins: Vec<String>,
     pub plugin_filter: String,
     pub show_timestamp: bool,
     pub show_context: bool,
@@ -772,18 +772,19 @@ impl OutputState {
         choices(ui, &mut self.messages, &MESSAGES);
         ui.separator();
         choices(ui, &mut self.contexts, &CONTEXTS);
-        
-        let text_ok = filter.is_empty() || l.text.to_lowercase().contains(filter);
-let plugin_q = st.plugin_filter.trim();
-let plugin_ok = if plugin_q.is_empty() {
-    true
-} else {
-    let p = plugin_q.to_lowercase();
-    l.text.to_lowercase().contains(&p)
-        || s.source.as_deref().is_some_and(|src| src.to_lowercase().contains(&p))
-};
-kind_ok && ctx_ok && text_ok && plugin_ok
 
+        let text_ok = filter.is_empty() || l.text.to_lowercase().contains(filter);
+        let plugin_q = st.plugin_filter.trim();
+        let plugin_ok = if plugin_q.is_empty() {
+            true
+        } else {
+            let p = plugin_q.to_lowercase();
+            l.text.to_lowercase().contains(&p)
+                || s.source
+                    .as_deref()
+                    .is_some_and(|src| src.to_lowercase().contains(&p))
+        };
+        kind_ok && ctx_ok && text_ok && plugin_ok
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, touch: bool) -> OutputAction {
@@ -1267,16 +1268,20 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         let line_opts = (st.show_timestamp, st.show_context, st.show_source);
         let pixels_per_point = ui.ctx().pixels_per_point();
 
-        let same_filter = index.filter.as_ref().is_some_and(|(messages, contexts, text, plugin)| {
-    *messages == st.messages
-        && *contexts == st.contexts
-        && *text == st.filter
-        && *plugin == st.plugin_filter
-});
-let filter_text_changed = index.filter.as_ref().is_none_or(|(_, _, text, plugin)| {
-    *text != st.filter || *plugin != st.plugin_filter
-});
-
+        let same_filter =
+            index
+                .filter
+                .as_ref()
+                .is_some_and(|(messages, contexts, text, plugin)| {
+                    *messages == st.messages
+                        && *contexts == st.contexts
+                        && *text == st.filter
+                        && *plugin == st.plugin_filter
+                });
+        let filter_text_changed = index
+            .filter
+            .as_ref()
+            .is_none_or(|(_, _, text, plugin)| *text != st.filter || *plugin != st.plugin_filter);
 
         let same_wrap = index.wrap_width == wrap_width
             && (wrap_width.is_none()
@@ -1344,18 +1349,17 @@ let filter_text_changed = index.filter.as_ref().is_none_or(|(_, _, text, plugin)
             }
             if index.indexed < log.len() {
                 let unfiltered = st.messages == MessageFilter::All
-    && st.contexts == ContextFilter::All
-    && filter_lower.is_empty()
-    && st.plugin_filter.trim().is_empty();
-for (i, line) in log.iter().enumerate().skip(index.indexed) {
-    let parsed = parse(line);
-    if let Some(pname) = detect_plugin_name(&line.text, parsed.source.as_deref()) {
-        if let Err(pos) = st.known_plugins.binary_search(&pname) {
-            st.known_plugins.insert(pos, pname);
-        }
-    }
-    if unfiltered || wanted(st, &filter_lower, &parsed, line) {
-
+                    && st.contexts == ContextFilter::All
+                    && filter_lower.is_empty()
+                    && st.plugin_filter.trim().is_empty();
+                for (i, line) in log.iter().enumerate().skip(index.indexed) {
+                    let parsed = parse(line);
+                    if let Some(pname) = detect_plugin_name(&line.text, parsed.source.as_deref()) {
+                        if let Err(pos) = st.known_plugins.binary_search(&pname) {
+                            st.known_plugins.insert(pos, pname);
+                        }
+                    }
+                    if unfiltered || wanted(st, &filter_lower, &parsed, line) {
                         let shown_idx = index.shown.len();
                         index.shown.push(i);
                         push_display_for_shown(
