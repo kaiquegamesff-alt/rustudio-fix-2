@@ -24,7 +24,10 @@ jobs:
           components: rustfmt
 
       - name: Format Rust files
-        run: cargo fmt --all
+        run: |
+          git ls-files '*.rs' | xargs -r sed -i 's/^[[:space:]]\+$//'
+          cargo fmt --all
+
 
       - name: Commit formatted code
         run: |
