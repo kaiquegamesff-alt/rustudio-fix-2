@@ -720,8 +720,10 @@ impl OutputState {
             let inline_clear = w >= if touch { 214.0 } else { 182.0 };
             let inline_select = touch && w >= 246.0;
             let filtered = self.messages != MessageFilter::All
-                || self.contexts != ContextFilter::All
-                || (!inline_search && !self.filter.is_empty());
+    || self.contexts != ContextFilter::All
+    || (!inline_search && !self.filter.is_empty())
+    || !self.plugin_filter.trim().is_empty();
+
             if full {
                 let messages = MESSAGES
                     .iter()
