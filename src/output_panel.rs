@@ -523,7 +523,6 @@ impl Default for OutputState {
             filter: String::new(),
             plugin_filter: String::new(),
             known_plugins: Vec::new(),
-            plugin_filter: String::new(),
             show_timestamp: false,
             show_context: false,
             show_source: true,
