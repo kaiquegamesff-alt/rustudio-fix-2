@@ -1234,12 +1234,11 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         if !same_filter || index.indexed > log.len() {
             index.clear();
             index.filter = Some((
-    st.messages,
-    st.contexts,
-    st.filter.clone(),
-    st.plugin_filter.clone(),
+                st.messages,
+                st.contexts,
+                st.filter.clone(),
+                st.plugin_filter.clone(),
             ));
-
         } else if !same_wrap || index.row_height != row_height || index.expand_gen != st.expand_gen
         {
             index.clear_display();
@@ -1294,9 +1293,9 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
             }
             if index.indexed < log.len() {
                 let unfiltered = st.messages == MessageFilter::All
-    && st.contexts == ContextFilter::All
-    && filter_lower.is_empty()
-    && st.plugin_filter.trim().is_empty();
+                    && st.contexts == ContextFilter::All
+                    && filter_lower.is_empty()
+                    && st.plugin_filter.trim().is_empty();
 
                 for (i, line) in log.iter().enumerate().skip(index.indexed) {
                     let parsed = parse(line);

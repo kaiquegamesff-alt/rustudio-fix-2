@@ -320,15 +320,13 @@ impl RecommendationMutation {
         );
         let (status, body) = reply.map_err(|e| Error::new(self.failure(&e.to_string())))?;
         if !(200..300).contains(&status) {
-            return Err(Error::new(
-                self.failure(&format!(
+            return Err(Error::new(self.failure(&format!(
                     "HTTP {status} ({})",
                     ureq::http::StatusCode::from_u16(status)
                         .ok()
                         .and_then(|s| s.canonical_reason())
                         .unwrap_or("Error")
-                )),
-            ));
+                ))));
         }
         if matches!(self, Self::Register) {
             let value: Value = serde_json::from_str(&body)
