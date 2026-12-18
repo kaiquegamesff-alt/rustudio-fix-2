@@ -335,6 +335,8 @@ pub struct OutputState {
     pub contexts: ContextFilter,
     pub filter: String,
     pub plugin_filter: String,
+known_plugins: Vec<String>,
+    pub plugin_filter: String,
     pub show_timestamp: bool,
     pub show_context: bool,
     pub show_source: bool,
@@ -520,6 +522,8 @@ impl Default for OutputState {
             contexts: ContextFilter::All,
             filter: String::new(),
             plugin_filter: String::new(),
+            known_plugins: Vec::new(),
+            plugin_filter: String::new(),
             show_timestamp: false,
             show_context: false,
             show_source: true,
@@ -596,6 +600,45 @@ fn group_header_job(
         plain(kind_color(Kind::Info)),
     );
     job
+}
+fn detect_plugin_name(text: &str, source: Option<&str>) -> Option<String> {
+    if let Some(src) = source {
+        let base = src.split(':').next().unwrap_or(src).trim();
+        if !base.is_empty() && base != "Script" {
+            return Some(base.to_string());
+        }
+    }
+    let t = text.trim();
+    if let Some(after) = t.strip_prefix('[') {
+        if let Some((tag, _)) = after.split_once(']') {
+            let tag = tag.trim();
+            let is_player = tag
+                .strip_prefix("Player")
+                .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+            if !tag.is_empty() && tag != "Server" && tag != "Client" && !is_player {
+                return Some(tag.to_string());
+            }
+        }
+    }
+    for kw in ["plugin ", "Plugin "] {
+        if let Some(pos) = t.find(kw) {
+            let rest = t[pos + kw.len()..].trim_start();
+            let name = rest
+                .trim_start_matches(['\'', '"'])
+                .split(|c: char| matches!(c, '\'' | '"' | ':' | ' ' | ',' | '(' | ')'))
+                .next()
+                .unwrap_or("")
+                .trim();
+            if name.len() >= 3
+                && name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                && name != "The"
+                && name != "Not"
+            {
+                return Some(name.to_string());
+            }
+        }
+    }
+    None
 }
 
 fn wanted(st: &OutputState, filter: &str, s: &Shown, l: &LogLine) -> bool {
@@ -729,6 +772,18 @@ impl OutputState {
         choices(ui, &mut self.messages, &MESSAGES);
         ui.separator();
         choices(ui, &mut self.contexts, &CONTEXTS);
+        
+        let text_ok = filter.is_empty() || l.text.to_lowercase().contains(filter);
+let plugin_q = st.plugin_filter.trim();
+let plugin_ok = if plugin_q.is_empty() {
+    true
+} else {
+    let p = plugin_q.to_lowercase();
+    l.text.to_lowercase().contains(&p)
+        || s.source.as_deref().is_some_and(|src| src.to_lowercase().contains(&p))
+};
+kind_ok && ctx_ok && text_ok && plugin_ok
+
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, touch: bool) -> OutputAction {
@@ -1212,20 +1267,16 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         let line_opts = (st.show_timestamp, st.show_context, st.show_source);
         let pixels_per_point = ui.ctx().pixels_per_point();
 
-        let same_filter =
-            index
-                .filter
-                .as_ref()
-                .is_some_and(|(messages, contexts, text, plugin)| {
-                    *messages == st.messages
-                        && *contexts == st.contexts
-                        && *text == st.filter
-                        && *plugin == st.plugin_filter
-                });
-        let filter_text_changed = index
-            .filter
-            .as_ref()
-            .is_none_or(|(_, _, text, plugin)| *text != st.filter || *plugin != st.plugin_filter);
+        let same_filter = index.filter.as_ref().is_some_and(|(messages, contexts, text, plugin)| {
+    *messages == st.messages
+        && *contexts == st.contexts
+        && *text == st.filter
+        && *plugin == st.plugin_filter
+});
+let filter_text_changed = index.filter.as_ref().is_none_or(|(_, _, text, plugin)| {
+    *text != st.filter || *plugin != st.plugin_filter
+});
+
 
         let same_wrap = index.wrap_width == wrap_width
             && (wrap_width.is_none()
@@ -1293,13 +1344,18 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
             }
             if index.indexed < log.len() {
                 let unfiltered = st.messages == MessageFilter::All
-                    && st.contexts == ContextFilter::All
-                    && filter_lower.is_empty()
-                    && st.plugin_filter.trim().is_empty();
+    && st.contexts == ContextFilter::All
+    && filter_lower.is_empty()
+    && st.plugin_filter.trim().is_empty();
+for (i, line) in log.iter().enumerate().skip(index.indexed) {
+    let parsed = parse(line);
+    if let Some(pname) = detect_plugin_name(&line.text, parsed.source.as_deref()) {
+        if let Err(pos) = st.known_plugins.binary_search(&pname) {
+            st.known_plugins.insert(pos, pname);
+        }
+    }
+    if unfiltered || wanted(st, &filter_lower, &parsed, line) {
 
-                for (i, line) in log.iter().enumerate().skip(index.indexed) {
-                    let parsed = parse(line);
-                    if unfiltered || wanted(st, &filter_lower, &parsed, line) {
                         let shown_idx = index.shown.len();
                         index.shown.push(i);
                         push_display_for_shown(
