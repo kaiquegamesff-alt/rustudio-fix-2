@@ -773,7 +773,10 @@ impl OutputState {
         ui.separator();
         ui.label("Plugins");
         let mut chosen = self.plugin_filter.clone();
-        if ui.selectable_label(chosen.is_empty(), "All Plugins").clicked() {
+        if ui
+            .selectable_label(chosen.is_empty(), "All Plugins")
+            .clicked()
+        {
             chosen.clear();
         }
         if self.known_plugins.is_empty() {
