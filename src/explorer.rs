@@ -1998,7 +1998,7 @@ impl Editor {
             } else {
                 vec![r]
             };
-            resp.dnd_set_drag_payload(DragRefs(refs));
+            egui::DragAndDrop::set_payload(ui.ctx(), DragRefs(refs));
         } else if let Some(source) = drag_source.filter(|_| !rail_press) {
             // Several selected objects drag together (Studio). Keep the current
             // selection intact when dragging an unselected row so the user can
