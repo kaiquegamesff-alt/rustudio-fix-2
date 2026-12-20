@@ -391,7 +391,11 @@ pub fn call(
         "GetDeviceInfoAsync" if class == "StudioDeviceSimulatorService" => (|| {
             let st = store(lua, this)?;
             let id = match arg(args, 1) {
-                Value::String(s) => s.to_str().ok().map(|s| s.to_string()).unwrap_or_else(|| "default".into()),
+                Value::String(s) => s
+                    .to_str()
+                    .ok()
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| "default".into()),
                 _ => written_or(
                     lua,
                     this,
@@ -412,23 +416,54 @@ pub fn call(
             }
             let info = lua.create_table()?;
             info.set("Id", id.as_str())?;
-            info.set("Name", if id == "default" { "Default" } else { id.as_str() })?;
+            info.set(
+                "Name",
+                if id == "default" {
+                    "Default"
+                } else {
+                    id.as_str()
+                },
+            )?;
             let v2_new: mlua::Function = lua.globals().get::<mlua::Table>("Vector2")?.get("new")?;
             let dflt_res = v2_new.call::<Value>((1920.0_f64, 1080.0_f64))?;
-            info.set("Resolution", written_or(lua, this, "__resolution", dflt_res)?)?;
-            info.set("PixelDensity", written_or(lua, this, "__pixel_density", Value::Number(1.0))?)?;
-            info.set("Orientation", written_or(lua, this, "__orientation", enum_item(lua, "ScreenOrientation", 0)?)?)?;
+            info.set(
+                "Resolution",
+                written_or(lua, this, "__resolution", dflt_res)?,
+            )?;
+            info.set(
+                "PixelDensity",
+                written_or(lua, this, "__pixel_density", Value::Number(1.0))?,
+            )?;
+            info.set(
+                "Orientation",
+                written_or(
+                    lua,
+                    this,
+                    "__orientation",
+                    enum_item(lua, "ScreenOrientation", 0)?,
+                )?,
+            )?;
             ret1(Value::Table(info))
         })(),
         "GetSimulatorStateAsync" if class == "StudioDeviceSimulatorService" => (|| {
             let state = lua.create_table()?;
             state.set(
                 "Device",
-                written_or(lua, this, "__device", Value::String(lua.create_string("default")?))?,
+                written_or(
+                    lua,
+                    this,
+                    "__device",
+                    Value::String(lua.create_string("default")?),
+                )?,
             )?;
             state.set(
                 "Orientation",
-                written_or(lua, this, "__orientation", enum_item(lua, "ScreenOrientation", 0)?)?,
+                written_or(
+                    lua,
+                    this,
+                    "__orientation",
+                    enum_item(lua, "ScreenOrientation", 0)?,
+                )?,
             )?;
             state.set(
                 "PixelDensity",
@@ -436,7 +471,12 @@ pub fn call(
             )?;
             state.set(
                 "ScalingMode",
-                written_or(lua, this, "__scaling_mode", enum_item(lua, "DeviceSimulatorScalingMode", 0)?)?,
+                written_or(
+                    lua,
+                    this,
+                    "__scaling_mode",
+                    enum_item(lua, "DeviceSimulatorScalingMode", 0)?,
+                )?,
             )?;
             ret1(Value::Table(state))
         })(),
@@ -497,7 +537,10 @@ pub fn call(
             st.set("__device", "default")?;
             st.set("__orientation", enum_item(lua, "ScreenOrientation", 0)?)?;
             st.set("__pixel_density", 1.0_f64)?;
-            st.set("__scaling_mode", enum_item(lua, "DeviceSimulatorScalingMode", 0)?)?;
+            st.set(
+                "__scaling_mode",
+                enum_item(lua, "DeviceSimulatorScalingMode", 0)?,
+            )?;
             world(lua)?.fire(this, "ConfigurationChanged", vec![]);
             ret0()
         })(),

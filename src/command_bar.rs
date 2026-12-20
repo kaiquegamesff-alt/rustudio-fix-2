@@ -411,7 +411,8 @@ impl CommandBarPlugin {
                                     let touch = rustudio_core::rustudio_settings::touch_device();
                                     let row_h = if touch { 34.0 } else { 22.0 };
                                     ui.horizontal(|ui| {
-                                        let row_w = (ui.available_width() - (row_h + 6.0)).max(120.0);
+                                        let row_w =
+                                            (ui.available_width() - (row_h + 6.0)).max(120.0);
                                         let (r, resp) = ui.allocate_exact_size(
                                             Vec2::new(row_w, row_h),
                                             Sense::click(),
@@ -432,8 +433,10 @@ impl CommandBarPlugin {
                                         if resp.double_clicked() {
                                             pick = Some((cmd.clone(), true));
                                         }
-                                        let (pr, presp) = ui
-                                            .allocate_exact_size(Vec2::splat(row_h), Sense::click());
+                                        let (pr, presp) = ui.allocate_exact_size(
+                                            Vec2::splat(row_h),
+                                            Sense::click(),
+                                        );
                                         if presp.hovered() {
                                             ui.painter().rect_filled(pr, 3.0, icon_btn_hover());
                                         }

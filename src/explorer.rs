@@ -51,7 +51,10 @@ fn folder_icon_content_uri(inst: &rbx_dom_weak::Instance) -> Option<String> {
     if inst.class.as_str() != "Folder" {
         return None;
     }
-    let uri = match inst.properties.get(&rustudio_core::doc::key("ExplorerIconContent"))? {
+    let uri = match inst
+        .properties
+        .get(&rustudio_core::doc::key("ExplorerIconContent"))?
+    {
         rbx_types::Variant::Content(c) => c.as_uri()?.to_string(),
         rbx_types::Variant::ContentId(s) => s.as_str().to_string(),
         rbx_types::Variant::String(s) => s.clone(),
@@ -1469,11 +1472,7 @@ impl Editor {
         let x0 = rect.min.x + 4.0 + depth as f32 * INDENT;
         match drop {
             Some(Drop::Into) => {
-                painter.rect_filled(
-                    rect,
-                    2.0,
-                    theme::accent().gamma_multiply(0.28),
-                );
+                painter.rect_filled(rect, 2.0, theme::accent().gamma_multiply(0.28));
                 painter.rect_stroke(
                     rect.shrink(1.0),
                     2.0,
