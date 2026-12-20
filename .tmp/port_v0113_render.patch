@@ -1,0 +1,100 @@
+--- a/crates/rustudio-render/src/shader.wgsl
++++ b/crates/rustudio-render/src/shader.wgsl
+@@ -357,6 +357,12 @@
+ // 110 / (110 + x^2) times a smoothstep window to 0 at Range.
+ const LIGHT_FADE_START: f32 = 0.71; // Studio light record: inner = 0.71 × Range (mech::LIGHT_INNER)
+ const LIGHT_FALLOFF_K: f32 = 110.0;
++// Near-field core for Realistic (Future) local lights (lightcap-real):
++// Studio is 2–4× brighter within a few studs of a local light than the flat
++// inner plateau. Bounded smoothly so lamps right on a part never explode and
++// mid/long-range profiles (d >= ~8 studs) stay virtually unchanged.
++const LIGHT_CORE_BOOST: f32 = 3.0;
++const LIGHT_CORE_SIGMA: f32 = 3.8;
+ 
+ /// ImageProcessFXCompositionLinearFS consumes linear scene values and emits
+ /// the rational curve directly. Its coefficients already map to display colour;
+@@ -383,7 +389,9 @@
+     let x = clamp(d, start, r) - start;
+     let t = x / max(r - start, 1e-4);
+     let window = 2.0 * t * t * t - 3.0 * t * t + 1.0;
+-    return window * LIGHT_FALLOFF_K / (LIGHT_FALLOFF_K + x * x);
++    let base = window * LIGHT_FALLOFF_K / (LIGHT_FALLOFF_K + x * x);
++    let u = d / LIGHT_CORE_SIGMA;
++    return base * (1.0 + LIGHT_CORE_BOOST * exp(-u * u));
+ }
+ 
+ // Atmosphere: Studio's AdvSkyFS. The
+@@ -1135,8 +1143,9 @@
+     let dp = ep - m.x;
+     let vn = max(m.w - m.z * m.z, mv2.y);
+     let dn = en - m.z;
+-    let pp = select(clamp((vp / (vp + dp * dp) - EVSM_BLEED_CUT) / (1.0 - EVSM_BLEED_CUT), 0.0, 1.0), 1.0, ep <= m.x);
+-    let pn = select(clamp((vn / (vn + dn * dn) - EVSM_BLEED_CUT) / (1.0 - EVSM_BLEED_CUT), 0.0, 1.0), 1.0, en <= m.z);
++    let bleed_cut = EVSM_BLEED_CUT * 0.65;
++    let pp = select(clamp((vp / (vp + dp * dp) - bleed_cut) / (1.0 - bleed_cut), 0.0, 1.0), 1.0, ep <= m.x);
++    let pn = select(clamp((vn / (vn + dn * dn) - bleed_cut) / (1.0 - bleed_cut), 0.0, 1.0), 1.0, en <= m.z);
+     return min(pp, pn);
+ }
+ 
+@@ -2564,11 +2573,12 @@
+             let reflection = mix(local.diffuse, env_reflect(reflect(-v, n), rough, 1.0, false), sv)
+                 * mix(vec3<f32>(1.0), base, 0.5);
+             let env_glass = env_reflect(reflect(-v, n), rough, sv, false) * fe * sS * a * sun_cover() * sun_cover();
+-            let grazing = 0.8 * (1.0 - nv) * (1.0 - nv) * clamp(2.0 * alpha, 0.0, 1.0);
++            let glass_cov = clamp(alpha, 0.0, 1.0);
++            let grazing = 0.55 * (1.0 - nv) * (1.0 - nv) * glass_cov;
+ //#if STANDARD_BINDINGS
+             var scene = vec4<f32>(0.0);
+             if (alpha < 0.999) { scene = glass_scene_at(pd.rel, n, alpha); }
+-            let tinted = scene.rgb * mix(vec3<f32>(1.0), sqrt(max(pd.color.rgb, vec3<f32>(0.0))), clamp(2.0 * alpha, 0.0, 1.0));
++            let tinted = scene.rgb * mix(vec3<f32>(1.0), sqrt(max(pd.color.rgb, vec3<f32>(0.0))), glass_cov * glass_cov);
+             // GlassTransparentFS.8 _1111 includes alpha once here and
+             // once in the scene composite below (the shader's intentional a²).
+             let lit = mix(light * base * a, reflection, refl);
+--- a/crates/rustudio-render/src/sun_shadow.rs
++++ b/crates/rustudio-render/src/sun_shadow.rs
+@@ -166,7 +166,8 @@
+         let tile = mech::SUN_CASCADE_TILES[i];
+         // The blur's reach in texels, the blur width through
+         // the cascade's projection (1 / radius) times its tile, rounded.
+-        let level = ((tile as f32 * blur / radius + 0.5) as u32).clamp(1, EVSM_H_WEIGHTS.len() as u32);
++        let soft_boost = if i == 0 { 1 } else { 0 };
++        let level = ((tile as f32 * blur / radius + 0.5) as u32 + soft_boost).clamp(1, EVSM_H_WEIGHTS.len() as u32);
+         Cascade { centre, radius, test_radius: radius - blur, level, tile, origin: origins[i], right, up, travel }
+     })
+ }
+--- a/src/anim_editor/ui_ik.rs
++++ b/src/anim_editor/ui_ik.rs
+@@ -102,7 +102,7 @@
+ 
+     egui::CentralPanel::default()
+         .frame(egui::Frame::NONE)
+-        .show_inside(ui, |ui| {
++        .show(ui, |ui| {
+             if !r6 {
+                 ui.horizontal(|ui| {
+                     let rig_label = match state.rig_cache.rig_type {
+--- a/crates/rustudio-render/src/lighting.rs
++++ b/crates/rustudio-render/src/lighting.rs
+@@ -1213,13 +1213,14 @@
+             let angle = f32_of(d.visual_prop(l, "Angle"))
+                 .unwrap_or(90.0)
+                 .clamp(0.0, mech::LIGHT_MAX_ANGLE);
+-            (
+-                1.0,
+-                rot * n,
+-                cutoff(angle),
+-                pos,
+-                [0.0, 0.0],
+-            )
++            let base = cutoff(angle);
++            let cos_cut = if soft {
++                // Studio spreads Soft SpotLight illumination well beyond the nominal cone.
++                (base - 0.55 * (1.0 - base) - 0.18).max(-0.5)
++            } else {
++                base
++            };
++            (1.0, rot * n, cos_cut, pos, [0.0, 0.0])
+         }
+         "SurfaceLight" => {
+             let fid = enum_u32(d.visual_prop(l, "Face")).unwrap_or(5);
