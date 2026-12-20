@@ -1,0 +1,282 @@
+--- a/src/output_panel.rs
++++ b/src/output_panel.rs
+@@ -321,6 +334,8 @@
+     pub messages: MessageFilter,
+     pub contexts: ContextFilter,
+     pub filter: String,
++    pub plugin_filter: String,
++    known_plugins: Vec<String>,
+     pub show_timestamp: bool,
+     pub show_context: bool,
+     pub show_source: bool,
+@@ -378,7 +390,7 @@
+ 
+ #[derive(Default)]
+ struct OutputRows {
+-    filter: Option<(MessageFilter, ContextFilter, String)>,
++    filter: Option<(MessageFilter, ContextFilter, String, String)>,
+     indexed: usize,
+     shown: Vec<usize>,
+     display: Vec<DisplayRow>,
+@@ -506,6 +520,8 @@
+             messages: MessageFilter::All,
+             contexts: ContextFilter::All,
+             filter: String::new(),
++            plugin_filter: String::new(),
++            known_plugins: Vec::new(),
+             show_timestamp: false,
+             show_context: false,
+             show_source: true,
+@@ -576,9 +592,52 @@
+         };
+         job.append(&ts, 0.0, plain(print_color()));
+     }
+-    job.append(&group_summary(downloaded, downloading), 0.0, plain(kind_color(Kind::Info)));
++    job.append(
++        &group_summary(downloaded, downloading),
++        0.0,
++        plain(kind_color(Kind::Info)),
++    );
+     job
+ }
++fn detect_plugin_name(text: &str, source: Option<&str>) -> Option<String> {
++    if let Some(src) = source {
++        let base = src.split(':').next().unwrap_or(src).trim();
++        if !base.is_empty() && base != "Script" {
++            return Some(base.to_string());
++        }
++    }
++    let t = text.trim();
++    if let Some(after) = t.strip_prefix('[') {
++        if let Some((tag, _)) = after.split_once(']') {
++            let tag = tag.trim();
++            let is_player = tag
++                .strip_prefix("Player")
++                .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
++            if !tag.is_empty() && tag != "Server" && tag != "Client" && !is_player {
++                return Some(tag.to_string());
++            }
++        }
++    }
++    for kw in ["plugin ", "Plugin "] {
++        if let Some(pos) = t.find(kw) {
++            let rest = t[pos + kw.len()..].trim_start();
++            let name = rest
++                .trim_start_matches(['\'', '"'])
++                .split(|c: char| matches!(c, '\'' | '"' | ':' | ' ' | ',' | '(' | ')'))
++                .next()
++                .unwrap_or("")
++                .trim();
++            if name.len() >= 3
++                && name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
++                && name != "The"
++                && name != "Not"
++            {
++                return Some(name.to_string());
++            }
++        }
++    }
++    None
++}
+ 
+ fn wanted(st: &OutputState, filter: &str, s: &Shown, l: &LogLine) -> bool {
+     let kind_ok = match st.messages {
+@@ -595,20 +654,39 @@
+         ContextFilter::Client => s.context == Context::Client,
+     };
+     let text_ok = filter.is_empty() || l.text.to_lowercase().contains(filter);
+-    kind_ok && ctx_ok && text_ok
++    let plugin_q = st.plugin_filter.trim();
++    let plugin_ok = if plugin_q.is_empty() {
++        true
++    } else {
++        let p = plugin_q.to_lowercase();
++        l.text.to_lowercase().contains(&p)
++            || s.source
++                .as_deref()
++                .is_some_and(|src| src.to_lowercase().contains(&p))
++    };
++    kind_ok && ctx_ok && text_ok && plugin_ok
+ }
+ 
+ /// The line as one LayoutJob in Studio's colours (bold for warnings / errors / system).
+ pub fn line_job(st: &OutputState, l: &LogLine, s: &Shown) -> egui::text::LayoutJob {
+     let mut job = egui::text::LayoutJob::default();
+     let mono = mono_font();
+-    let plain = |c: Color32| egui::TextFormat { font_id: mono.clone(), color: c, line_height: Some(line_h()), ..Default::default() };
++    let plain = |c: Color32| egui::TextFormat {
++        font_id: mono.clone(),
++        color: c,
++        line_height: Some(line_h()),
++        ..Default::default()
++    };
+     let pr = print_color();
+     if st.show_timestamp {
+         job.append(&format!("{}  ", l.at), 0.0, plain(pr));
+     }
+     if st.show_context && s.context != Context::None {
+-        let c = if s.context == Context::Server { "Server" } else { "Client" };
++        let c = if s.context == Context::Server {
++            "Server"
++        } else {
++            "Client"
++        };
+         job.append(&format!("{c} - "), 0.0, plain(pr));
+     }
+     let mut fmt = plain(kind_color(s.kind));
+@@ -692,6 +770,32 @@
+         choices(ui, &mut self.messages, &MESSAGES);
+         ui.separator();
+         choices(ui, &mut self.contexts, &CONTEXTS);
++        ui.separator();
++        ui.label("Plugins");
++        let mut chosen = self.plugin_filter.clone();
++        if ui
++            .selectable_label(chosen.is_empty(), "All Plugins")
++            .clicked()
++        {
++            chosen.clear();
++        }
++        if self.known_plugins.is_empty() {
++            ui.weak("(nenhum detectado ainda)");
++        } else {
++            egui::ScrollArea::vertical()
++                .id_salt("output_plugins_list")
++                .max_height(140.0)
++                .show(ui, |ui| {
++                    for name in &self.known_plugins {
++                        if ui.selectable_label(chosen == *name, name).clicked() {
++                            chosen = name.clone();
++                        }
++                    }
++                });
++        }
++        if chosen != self.plugin_filter {
++            self.plugin_filter = chosen;
++        }
+     }
+ 
+     fn toolbar(&mut self, ui: &mut egui::Ui, touch: bool) -> OutputAction {
+@@ -709,7 +813,9 @@
+             let inline_select = touch && w >= 246.0;
+             let filtered = self.messages != MessageFilter::All
+                 || self.contexts != ContextFilter::All
+-                || (!inline_search && !self.filter.is_empty());
++                || (!inline_search && !self.filter.is_empty())
++                || !self.plugin_filter.trim().is_empty();
++
+             if full {
+                 let messages = MESSAGES
+                     .iter()
+@@ -1125,32 +1264,56 @@
+         let header_text_offset = caret_size + (space * 0.5).max(3.0);
+         let child_text_offset = header_text_offset + space;
+         let avail_w = ui.available_width();
+-        let mut wrap_width = st.wrap_text.then(|| (avail_w - text_indent - space).max(space * 2.0).floor());
++        let mut wrap_width = st
++            .wrap_text
++            .then(|| (avail_w - text_indent - space).max(space * 2.0).floor());
+         // While the panel is being resized (a button held), keep the last
+         // wrap width: re-wrapping a long log at every intermediate width is a
+         // full layout pass per frame. It re-wraps once on release.
+-        if wrap_width.is_some() && index.wrap_width.is_some() && ui.ctx().input(|i| i.pointer.any_down()) {
++        if wrap_width.is_some()
++            && index.wrap_width.is_some()
++            && ui.ctx().input(|i| i.pointer.any_down())
++        {
+             wrap_width = index.wrap_width;
+         }
+-        let header_wrap_width = wrap_width.map(|w| (w - header_text_offset).max(space * 2.0).floor());
++        let header_wrap_width =
++            wrap_width.map(|w| (w - header_text_offset).max(space * 2.0).floor());
+         let child_wrap_width = wrap_width.map(|w| (w - child_text_offset).max(space * 2.0).floor());
+         let line_opts = (st.show_timestamp, st.show_context, st.show_source);
+         let pixels_per_point = ui.ctx().pixels_per_point();
+ 
+-        let same_filter = index.filter.as_ref().is_some_and(|(messages, contexts, text)| {
+-            *messages == st.messages && *contexts == st.contexts && *text == st.filter
+-        });
+-        let filter_text_changed = index.filter.as_ref().is_none_or(|(_, _, text)| *text != st.filter);
++        let same_filter =
++            index
++                .filter
++                .as_ref()
++                .is_some_and(|(messages, contexts, text, plugin)| {
++                    *messages == st.messages
++                        && *contexts == st.contexts
++                        && *text == st.filter
++                        && *plugin == st.plugin_filter
++                });
++        let filter_text_changed = index
++            .filter
++            .as_ref()
++            .is_none_or(|(_, _, text, plugin)| *text != st.filter || *plugin != st.plugin_filter);
+         if filter_text_changed {
+             st.filter_collapsed_groups.clear();
+         }
++
+         let same_wrap = index.wrap_width == wrap_width
+-            && (wrap_width.is_none() || (index.line_opts == line_opts && index.pixels_per_point == pixels_per_point));
++            && (wrap_width.is_none()
++                || (index.line_opts == line_opts && index.pixels_per_point == pixels_per_point));
+         let mut rebuild_display = false;
+         if !same_filter || index.indexed > log.len() {
+             index.clear();
+-            index.filter = Some((st.messages, st.contexts, st.filter.clone()));
+-        } else if !same_wrap || index.row_height != row_height || index.expand_gen != st.expand_gen {
++            index.filter = Some((
++                st.messages,
++                st.contexts,
++                st.filter.clone(),
++                st.plugin_filter.clone(),
++            ));
++        } else if !same_wrap || index.row_height != row_height || index.expand_gen != st.expand_gen
++        {
+             index.clear_display();
+             rebuild_display = true;
+         }
+@@ -1187,19 +1353,41 @@
+             if rebuild_display {
+                 let existing_shown = index.shown.len();
+                 for shown_idx in 0..existing_shown {
+-                    push_display_for_shown(ui, st, log, &mut index, shown_idx, &filter_lower, &metrics);
++                    push_display_for_shown(
++                        ui,
++                        st,
++                        log,
++                        &mut index,
++                        shown_idx,
++                        &filter_lower,
++                        &metrics,
++                    );
+                 }
+             }
+             if index.indexed < log.len() {
+                 let unfiltered = st.messages == MessageFilter::All
+                     && st.contexts == ContextFilter::All
+-                    && filter_lower.is_empty();
++                    && filter_lower.is_empty()
++                    && st.plugin_filter.trim().is_empty();
+                 for (i, line) in log.iter().enumerate().skip(index.indexed) {
+                     let parsed = parse(line);
++                    if let Some(pname) = detect_plugin_name(&line.text, parsed.source.as_deref()) {
++                        if let Err(pos) = st.known_plugins.binary_search(&pname) {
++                            st.known_plugins.insert(pos, pname);
++                        }
++                    }
+                     if unfiltered || wanted(st, &filter_lower, &parsed, line) {
+                         let shown_idx = index.shown.len();
+                         index.shown.push(i);
+-                        push_display_for_shown(ui, st, log, &mut index, shown_idx, &filter_lower, &metrics);
++                        push_display_for_shown(
++                            ui,
++                            st,
++                            log,
++                            &mut index,
++                            shown_idx,
++                            &filter_lower,
++                            &metrics,
++                        );
+                     }
+                 }
+                 index.indexed = log.len();
