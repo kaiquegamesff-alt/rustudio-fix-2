@@ -432,8 +432,9 @@ pub fn cascades(
         let tile = mech::SUN_CASCADE_TILES[i];
         // The blur's reach in texels, the blur width through
         // the cascade's projection (1 / radius) times its tile, rounded.
-        let level =
-            ((tile as f32 * blur / radius + 0.5) as u32).clamp(1, EVSM_H_WEIGHTS.len() as u32);
+        let soft_boost = if i == 0 { 1 } else { 0 };
+        let level = ((tile as f32 * blur / radius + 0.5) as u32 + soft_boost)
+            .clamp(1, EVSM_H_WEIGHTS.len() as u32);
         Cascade {
             centre,
             radius,

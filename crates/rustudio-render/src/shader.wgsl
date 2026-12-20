@@ -1146,8 +1146,9 @@ fn evsm_visibility(m: vec4<f32>, z: f32) -> f32 {
     let dp = ep - m.x;
     let vn = max(m.w - m.z * m.z, mv2.y);
     let dn = en - m.z;
-    let pp = select(clamp((vp / (vp + dp * dp) - EVSM_BLEED_CUT) / (1.0 - EVSM_BLEED_CUT), 0.0, 1.0), 1.0, ep <= m.x);
-    let pn = select(clamp((vn / (vn + dn * dn) - EVSM_BLEED_CUT) / (1.0 - EVSM_BLEED_CUT), 0.0, 1.0), 1.0, en <= m.z);
+    let bleed_cut = EVSM_BLEED_CUT * 0.65;
+    let pp = select(clamp((vp / (vp + dp * dp) - bleed_cut) / (1.0 - bleed_cut), 0.0, 1.0), 1.0, ep <= m.x);
+    let pn = select(clamp((vn / (vn + dn * dn) - bleed_cut) / (1.0 - bleed_cut), 0.0, 1.0), 1.0, en <= m.z);
     return min(pp, pn);
 }
 
@@ -2573,11 +2574,12 @@ fn part_shade(in: PartOut) -> vec4<f32> {
             let reflection = mix(local.diffuse, env_reflect(reflect(-v, n), rough, 1.0, false), sv)
                 * mix(vec3<f32>(1.0), base, 0.5);
             let env_glass = env_reflect(reflect(-v, n), rough, sv, false) * fe * sS * a * sun_cover() * sun_cover();
-            let grazing = 0.8 * (1.0 - nv) * (1.0 - nv) * clamp(2.0 * alpha, 0.0, 1.0);
+            let glass_cov = clamp(alpha, 0.0, 1.0);
+            let grazing = 0.55 * (1.0 - nv) * (1.0 - nv) * glass_cov;
 //#if STANDARD_BINDINGS
             var scene = vec4<f32>(0.0);
             if (alpha < 0.999) { scene = glass_scene_at(pd.rel, n, alpha); }
-            let tinted = scene.rgb * mix(vec3<f32>(1.0), sqrt(max(pd.color.rgb, vec3<f32>(0.0))), clamp(2.0 * alpha, 0.0, 1.0));
+            let tinted = scene.rgb * mix(vec3<f32>(1.0), sqrt(max(pd.color.rgb, vec3<f32>(0.0))), glass_cov * glass_cov);
             // GlassTransparentFS.8 _1111 includes alpha once here and
             // once in the scene composite below (the shader's intentional a²).
             let lit = mix(light * base * a, reflection, refl);
