@@ -390,14 +390,8 @@ pub fn selected_keyframe_joint_names(state: &EditorState) -> Vec<String> {
         })
         .collect();
     names.sort_by(|a, b| {
-        let oa = hierarchy_index
-            .get(a.as_str())
-            .copied()
-            .unwrap_or(usize::MAX);
-        let ob = hierarchy_index
-            .get(b.as_str())
-            .copied()
-            .unwrap_or(usize::MAX);
+        let oa = hierarchy_index.get(a.as_str()).copied().unwrap_or(usize::MAX);
+        let ob = hierarchy_index.get(b.as_str()).copied().unwrap_or(usize::MAX);
         oa.cmp(&ob).then_with(|| a.cmp(b))
     });
     names
@@ -447,7 +441,7 @@ pub fn prune_invalid_selection(state: &mut EditorState) {
         state.last_selected_path = None;
         state.selected_events.clear();
         sync_track_list_selection_flags(&mut state.tracks, &state.selected_tracks);
-        state.sync_selected_track_instances();
+    state.sync_selected_track_instances();
         return;
     };
 

@@ -3,54 +3,25 @@
 //! returns before any payment request when IsStudio(). Virtual items use the
 //! existing Studio test-purchase controller. Development never accepts a prompt.
 use super::*;
-pub fn install(lua: &Lua) -> mlua::Result<()> {
-    let ctx = lua.create_table()?;
-    ctx.set(
-        "server",
-        lua.create_function(|lua, ()| Ok(world(lua)?.side == Side::Server))?,
-    )?;
-    ctx.set(
-        "peer",
-        lua.create_function(|lua, ()| Ok(world(lua)?.has_peer))?,
-    )?;
-    ctx.set(
-        "log",
-        lua.create_function(|lua, text: String| {
-            world(lua)?.output.push((Level::Warn, text));
-            Ok(())
-        })?,
-    )?;
-    ctx.set(
-        "begin",
-        lua.create_function(|lua, (universe, key): (u64, String)| {
-            http::background(lua, move |session, scope| {
-                rustudio_account::web_social::Read::ShopWidgets {
-                    universe,
-                    request: key,
-                }
-                .fetch_in(&session, &scope)
-                .map_err(|e| e.to_string())
-            })
-        })?,
-    )?;
-    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    let module: Table = lua
-        .load(SOURCE)
-        .set_name("=rustudio.web_social.shop")
-        .call(ctx)?;
-    lua.globals()
-        .get::<Table>("__rs_lua_methods")?
-        .set("OpenShop", module.get::<mlua::Function>("open")?)?;
-    lua.set_named_registry_value("web_social.shop", module)
+pub fn install(lua:&Lua)->mlua::Result<()> {
+    let ctx=lua.create_table()?;
+    ctx.set("server",lua.create_function(|lua,()|Ok(world(lua)?.side==Side::Server))?)?;
+    ctx.set("peer",lua.create_function(|lua,()|Ok(world(lua)?.has_peer))?)?;
+    ctx.set("log",lua.create_function(|lua,text:String|{world(lua)?.output.push((Level::Warn,text));Ok(())})?)?;
+    ctx.set("begin",lua.create_function(|lua,(universe,key):(u64,String)| {
+        http::background(lua,move|session,scope|rustudio_account::web_social::Read::ShopWidgets{universe,request:key}.fetch_in(&session,&scope).map_err(|e|e.to_string()))
+    })?)?;
+    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    let module:Table=lua.load(SOURCE).set_name("=rustudio.web_social.shop").call(ctx)?;
+    lua.globals().get::<Table>("__rs_lua_methods")?.set("OpenShop",module.get::<mlua::Function>("open")?)?;
+    lua.set_named_registry_value("web_social.shop",module)
 }
-pub fn step(lua: &Lua) -> mlua::Result<()> {
-    if world(lua)?.side != Side::Client {
-        return Ok(());
-    }
-    let module: Table = lua.named_registry_value("web_social.shop")?;
+pub fn step(lua:&Lua)->mlua::Result<()> {
+    if world(lua)?.side!=Side::Client{return Ok(())}
+    let module:Table=lua.named_registry_value("web_social.shop")?;
     module.get::<mlua::Function>("boot")?.call(())
 }
-const SOURCE: &str = r#"
+const SOURCE:&str=r#"
 local ctx=...;local module={};local active;local loaded=false;local loading=false;local booted=false
 local data={categories={}};local categories={};local items={};local selected='home';local query='';local search_serial=0
 local function spawn(f)if ctx.spawn then return ctx.spawn(f)end;task.spawn(f)end
@@ -217,9 +188,8 @@ return module
 mod tests {
     use super::*;
     #[test]
-    fn shop_prefetch_catalog_cache_search_and_studio_purchase_handoffs() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("source", SOURCE)?;
+    fn shop_prefetch_catalog_cache_search_and_studio_purchase_handoffs()->mlua::Result<()> {
+        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
         lua.load(r#"
 local p={UserId=1};local jobs={};local reads=0;local products=0;local purchase={};local m;local hook;local owns=false
 local function pump()while #jobs>0 do local run=jobs;jobs={};for _,f in run do f()end end end
@@ -248,9 +218,8 @@ m.close();m.open({},p);pump();assert(reads==1 and products==2)
 "#).exec()
     }
     #[test]
-    fn shop_unpublished_skips_http_and_server_routes_only_to_target() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("source", SOURCE)?;
+    fn shop_unpublished_skips_http_and_server_routes_only_to_target()->mlua::Result<()> {
+        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
         lua.load(r#"
 local p={UserId=1};local other={UserId=2};local guest={UserId=0};local folder={IsA=function()return false end};local logs={};local sends={};local presentations=0;local server=false;local peer=false
 local old=typeof;typeof=function(v)if v==folder then return'Instance'end;return old(v)end

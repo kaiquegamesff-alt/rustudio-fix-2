@@ -11,7 +11,7 @@
 //! - `output-studio-format`: prints, warnings, errors and system lines take
 //!   Studio's kinds, colours and "message - Script:line" form;
 //! - `properties-studio-order`: a Part's Properties rows come in Studio's
-//!   categories and order (checks/ui/studio/props-Part-*.png).
+//!  categories and order .
 
 use egui::{Event, Modifiers, PointerButton, Pos2};
 use glam::Vec3;
@@ -51,18 +51,11 @@ impl Default for Ui2Test {
 
 fn button(q: &mut Vec<Event>, p: Pos2, down: bool) {
     q.push(Event::PointerMoved(p));
-    q.push(Event::PointerButton {
-        pos: p,
-        button: PointerButton::Primary,
-        pressed: down,
-        modifiers: Modifiers::NONE,
-    });
+    q.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: down, modifiers: Modifiers::NONE });
 }
 
 fn pos_of(ed: &Editor, r: Ref) -> Vec3 {
-    rustudio_render::scene::xform_of(&ed.game.doc, r)
-        .map(|x| x.pos)
-        .unwrap_or(Vec3::NAN)
+    rustudio_render::scene::xform_of(&ed.game.doc, r).map(|x| x.pos).unwrap_or(Vec3::NAN)
 }
 
 fn cube(ed: &mut Editor, name: &str, at: Vec3) -> Ref {
@@ -73,13 +66,7 @@ fn cube(ed: &mut Editor, name: &str, at: Vec3) -> Ref {
             .with_name(name)
             .with_property("Anchored", true)
             .with_property("Size", Variant::Vector3(Vector3::new(4.0, 4.0, 4.0)))
-            .with_property(
-                "CFrame",
-                Variant::CFrame(CFrame::new(
-                    Vector3::new(at.x, at.y, at.z),
-                    Matrix3::identity(),
-                )),
-            ),
+            .with_property("CFrame", Variant::CFrame(CFrame::new(Vector3::new(at.x, at.y, at.z), Matrix3::identity()))),
     )
 }
 
@@ -100,10 +87,7 @@ impl SelfTest {
                 ed.game.cam.pos = Vec3::new(0.0, 22.0, 34.0);
                 ed.game.cam.yaw = 0.0;
                 ed.game.cam.pitch = -0.55;
-                self.ui2 = Ui2Test {
-                    started: f,
-                    ..Default::default()
-                };
+                self.ui2 = Ui2Test { started: f, ..Default::default() };
             }
             (105, 2) => {
                 self.ui2.part = cube(ed, "DragMe", Vec3::new(0.3, 2.0, 0.2));
@@ -131,8 +115,7 @@ impl SelfTest {
             }
             (105, 18) => {
                 let now = pos_of(ed, self.ui2.part);
-                let snapped =
-                    (now.x - now.x.round()).abs() < 1e-3 && (now.z - now.z.round()).abs() < 1e-3;
+                let snapped = (now.x - now.x.round()).abs() < 1e-3 && (now.z - now.z.round()).abs() < 1e-3;
                 let resting = (now.y - 2.0).abs() < 1e-3;
                 let moved = (now - self.ui2.start).length() > 2.0;
                 let selected = ed.game.doc.selection == vec![self.ui2.part];
@@ -178,25 +161,17 @@ impl SelfTest {
             }
             (106, 14) => {
                 // Still held: the box's parts must already be selected.
-                let live = ed.game.doc.selection.contains(&self.ui2.part)
-                    && ed.game.doc.selection.contains(&self.ui2.other);
+                let live = ed.game.doc.selection.contains(&self.ui2.part) && ed.game.doc.selection.contains(&self.ui2.other);
                 self.ui2.ok = live && ed.marquee.is_some();
-                self.ui2.notes.push(format!(
-                    "while dragging: {} selected, both cubes: {live}",
-                    ed.game.doc.selection.len()
-                ));
+                self.ui2.notes.push(format!("while dragging: {} selected, both cubes: {live}", ed.game.doc.selection.len()));
                 button(&mut self.queue, self.ui2.to, false);
             }
             (106, 17) => {
-                let kept = ed.game.doc.selection.contains(&self.ui2.part)
-                    && ed.game.doc.selection.contains(&self.ui2.other);
+                let kept = ed.game.doc.selection.contains(&self.ui2.part) && ed.game.doc.selection.contains(&self.ui2.other);
                 self.steps.push(Step {
                     step: "box-select-live",
                     passed: self.ui2.ok && kept,
-                    detail: format!(
-                        "{}; after release both kept: {kept}",
-                        self.ui2.notes.join("; ")
-                    ),
+                    detail: format!("{}; after release both kept: {kept}", self.ui2.notes.join("; ")),
                 });
                 self.ui2.notes.clear();
                 ed.explorer.expanded.insert(ed.game.doc.default_parent());
@@ -205,27 +180,13 @@ impl SelfTest {
             }
             // ------------------------------------------------------ Explorer +
             (107, 2) => ed.explorer.scroll_to = Some(self.ui2.part),
-            (107, 5) => match ed
-                .explorer
-                .row_rects
-                .iter()
-                .find(|(r, _)| *r == self.ui2.part)
-            {
+            (107, 5) => match ed.explorer.row_rects.iter().find(|(r, _)| *r == self.ui2.part) {
                 Some((_, rect)) => self.queue.push(Event::PointerMoved(rect.center())),
                 None => self.ui2.notes.push("row not drawn".into()),
             },
             (107, 8) => {
-                let row = ed
-                    .explorer
-                    .row_rects
-                    .iter()
-                    .find(|(r, _)| *r == self.ui2.part)
-                    .map(|(_, r)| *r);
-                let plus = ed
-                    .explorer
-                    .plus_rect
-                    .filter(|(r, _)| *r == self.ui2.part)
-                    .map(|(_, r)| r);
+                let row = ed.explorer.row_rects.iter().find(|(r, _)| *r == self.ui2.part).map(|(_, r)| *r);
+                let plus = ed.explorer.plus_rect.filter(|(r, _)| *r == self.ui2.part).map(|(_, r)| r);
                 let (passed, detail) = match (row, plus) {
                     (Some(row), Some(plus)) => {
                         // "BoxA" is short: the + must sit near its end, far from the row's right edge.
@@ -234,23 +195,14 @@ impl SelfTest {
                     }
                     _ => (false, format!("row {row:?}, + {plus:?}")),
                 };
-                self.steps.push(Step {
-                    step: "explorer-plus-name",
-                    passed,
-                    detail: format!("hovering BoxA: {detail}"),
-                });
+                self.steps.push(Step { step: "explorer-plus-name", passed, detail: format!("hovering BoxA: {detail}") });
                 self.r4.phase = 108;
                 self.ui2.started = f;
             }
             // ------------------------------------------------- no chat hint in Play
             (108, 1) => ed.start_run(crate::studio_ui::RunType::Test),
             (108, 40) => {
-                let ready = ed
-                    .game
-                    .play
-                    .as_ref()
-                    .map(|s| s.game.chat_ready_frames)
-                    .unwrap_or(0);
+                let ready = ed.game.play.as_ref().map(|s| s.game.chat_ready_frames).unwrap_or(0);
                 ed.stop_play();
                 self.steps.push(Step {
                     step: "play-no-chat-hint",
@@ -262,62 +214,27 @@ impl SelfTest {
             }
             // ------------------------------------------------------ Output format
             (109, 1) => {
-                ed.push_log(
-                    Level::Info,
-                    "[Server] hello from a script  —  ServerScriptService.RefScript:1",
-                );
-                ed.push_log(
-                    Level::Warn,
-                    "[Server] careful  —  ServerScriptService.RefScript:2",
-                );
-                ed.push_log(
-                    Level::Error,
-                    "[Server] ServerScriptService.RefScript:3: boom",
-                );
-                ed.push_log(
-                    Level::Info,
-                    "[Client] hello from the client  —  Players.Player.PlayerScripts.RefLocal:1",
-                );
+                ed.push_log(Level::Info, "[Server] hello from a script  —  ServerScriptService.RefScript:1");
+                ed.push_log(Level::Warn, "[Server] careful  —  ServerScriptService.RefScript:2");
+                ed.push_log(Level::Error, "[Server] ServerScriptService.RefScript:3: boom");
+                ed.push_log(Level::Info, "[Client] hello from the client  —  Players.Player.PlayerScripts.RefLocal:1");
                 ed.info("Opened a place");
             }
             (109, 4) => {
-                use crate::output_panel::{
-                    kind_color, line_job, parse, Context, Kind, OutputState,
-                };
+                use crate::output_panel::{kind_color, line_job, parse, Context, Kind, OutputState};
                 // Plug-ins may append diagnostics between the write and paint.
-                let lines = ed
-                    .game
-                    .log
-                    .windows(5)
-                    .rev()
-                    .find(|w| {
-                        w[0].text
-                            .contains("hello from a script  —  ServerScriptService.RefScript:1")
-                    })
+                let lines = ed.game.log.windows(5).rev()
+                    .find(|w| w[0].text.contains("hello from a script  —  ServerScriptService.RefScript:1"))
                     .unwrap_or_default();
                 let st = OutputState::default();
                 let shown: Vec<_> = lines.iter().map(|l| (parse(l), l)).collect();
                 let kinds: Vec<Kind> = shown.iter().map(|(s, _)| s.kind).collect();
-                let want = [
-                    Kind::Print,
-                    Kind::Warn,
-                    Kind::Error,
-                    Kind::Print,
-                    Kind::Info,
-                ];
+                let want = [Kind::Print, Kind::Warn, Kind::Error, Kind::Print, Kind::Info];
                 let colours_ok = kind_color(Kind::Print) == egui::Color32::from_rgb(188, 190, 200)
                     && kind_color(Kind::Info) == egui::Color32::from_rgb(143, 180, 255);
-                let colours: Vec<String> = kinds
-                    .iter()
-                    .map(|k| format!("{:?}", kind_color(*k).to_array()))
-                    .collect();
-                let text = shown
-                    .first()
-                    .map(|(s, l)| line_job(&st, l, s).text)
-                    .unwrap_or_default();
-                let ctx_ok = shown.len() == 5
-                    && shown[0].0.context == Context::Server
-                    && shown[3].0.context == Context::Client;
+                let colours: Vec<String> = kinds.iter().map(|k| format!("{:?}", kind_color(*k).to_array())).collect();
+                let text = shown.first().map(|(s, l)| line_job(&st, l, s).text).unwrap_or_default();
+                let ctx_ok = shown.len() == 5 && shown[0].0.context == Context::Server && shown[3].0.context == Context::Client;
                 self.steps.push(Step {
                     step: "output-studio-format",
                     passed: kinds == want && colours_ok && text == "hello from a script - RefScript:1" && ctx_ok && ed.hud.output_lines > 0,
@@ -333,46 +250,16 @@ impl SelfTest {
             }
             (110, 6) => {
                 let want = [
-                    "BrickColor",
-                    "CastShadow",
-                    "Color",
-                    "Material",
-                    "MaterialVariant",
-                    "Reflectance",
-                    "Transparency",
-                    "Archivable",
-                    "ClassName",
-                    "Locked",
-                    "Name",
-                    "Parent",
-                    "ResizeableFaces",
-                    "ResizeIncrement",
-                    "UniqueId",
-                    "Size",
-                    "CFrame",
-                    "Origin",
-                    "PivotOffset",
-                    "EnableFluidForces",
-                    "CanCollide",
-                    "CanTouch",
-                    "AudioCanCollide",
-                    "CollisionGroup",
+                    "BrickColor", "CastShadow", "Color", "Material", "MaterialVariant", "Reflectance", "Transparency", "Archivable",
+                    "ClassName", "Locked", "Name", "Parent", "ResizeableFaces", "ResizeIncrement", "UniqueId", "Size", "CFrame",
+                    "Origin", "PivotOffset", "EnableFluidForces", "CanCollide", "CanTouch", "AudioCanCollide", "CollisionGroup",
                     "Anchored",
                 ];
-                let drawn: Vec<&str> = ed
-                    .props
-                    .drawn
-                    .iter()
-                    .map(|s| s.as_str())
-                    .take(want.len())
-                    .collect();
+                let drawn: Vec<&str> = ed.props.drawn.iter().map(|s| s.as_str()).take(want.len()).collect();
                 self.steps.push(Step {
                     step: "properties-studio-order",
                     passed: drawn == want,
-                    detail: format!(
-                        "a Part's first {} rows: {drawn:?} (Studio's, captured: {want:?})",
-                        want.len()
-                    ),
+                    detail: format!("a Part's first {} rows: {drawn:?} (Studio's, captured: {want:?})", want.len()),
                 });
                 ed.new_place();
                 self.r4.phase = 111;

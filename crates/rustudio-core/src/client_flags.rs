@@ -24,16 +24,15 @@
 //! full names with their prefix, values as in the document) wins over the
 //! fetched values.
 
-use crate::time::Duration;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::time::SystemTime;
 use std::collections::HashMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
+use crate::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::time::SystemTime;
 
-pub const URL: &str =
-    "https://clientsettingscdn.roblox.com/v2/settings/application/PCDesktopClient";
+pub const URL: &str = "https://clientsettingscdn.roblox.com/v2/settings/application/PCDesktopClient";
 /// How old the kept copy may get before Play fetches it again (Roblox's
 /// clients ask at every launch; a day keeps rustudio from asking on every
 /// Play while staying on the day's rollout).
@@ -76,13 +75,7 @@ impl Flags {
                 .filter_map(|(k, v)| {
                     let s = match v {
                         serde_json::Value::String(s) => s.clone(),
-                        serde_json::Value::Bool(b) => {
-                            if *b {
-                                "True".into()
-                            } else {
-                                "False".into()
-                            }
-                        }
+                        serde_json::Value::Bool(b) => if *b { "True".into() } else { "False".into() },
                         serde_json::Value::Number(n) => n.to_string(),
                         _ => return None,
                     };
@@ -113,18 +106,11 @@ impl Flags {
                 }
             }
         }
-        kind.prefixes()
-            .iter()
-            .find_map(|p| self.0.get(&format!("{p}{name}")).map(String::as_str))
+        kind.prefixes().iter().find_map(|p| self.0.get(&format!("{p}{name}")).map(String::as_str))
     }
 
     pub fn flag(&self, name: &str, place_id: i64) -> Option<bool> {
-        match self
-            .raw(Kind::Flag, name, place_id)?
-            .trim()
-            .to_ascii_lowercase()
-            .as_str()
-        {
+        match self.raw(Kind::Flag, name, place_id)?.trim().to_ascii_lowercase().as_str() {
             "true" => Some(true),
             "false" => Some(false),
             _ => None,
@@ -180,20 +166,12 @@ struct Loaded {
 impl Loaded {
     fn new(mut flags: Flags, source: Option<FileStamp>, override_path: &Path) -> Self {
         let overrides = stamp(override_path);
-        let overridden = std::fs::read(override_path)
-            .ok()
-            .and_then(|b| Flags::parse(&b))
-            .map(|o| {
-                let count = o.len();
-                flags.merge(o);
-                count
-            });
-        Self {
-            source,
-            overrides,
-            overridden,
-            flags: Arc::new(flags),
-        }
+        let overridden = std::fs::read(override_path).ok().and_then(|b| Flags::parse(&b)).map(|o| {
+            let count = o.len();
+            flags.merge(o);
+            count
+        });
+        Self { source, overrides, overridden, flags: Arc::new(flags) }
     }
 }
 
@@ -218,10 +196,7 @@ fn override_file() -> PathBuf {
 /// snapshot so lookups fall back to the defaults supplied by CoreScripts.
 #[cfg(target_arch = "wasm32")]
 pub fn load() -> String {
-    CURRENT
-        .write()
-        .unwrap_or_else(|e| e.into_inner())
-        .get_or_insert_with(Loaded::default);
+    CURRENT.write().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Loaded::default);
     "Roblox client flags: 0 (CoreScripts defaults)".into()
 }
 
@@ -243,17 +218,11 @@ pub fn load() -> String {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn load_from(
-    slot: &mut Option<Loaded>,
-    file: &Path,
-    overrides: &Path,
-    now: SystemTime,
-) -> (String, bool) {
+fn load_from(slot: &mut Option<Loaded>, file: &Path, overrides: &Path, now: SystemTime) -> (String, bool) {
     let source = stamp(file);
-    let hit = source.is_some()
-        && slot
-            .as_ref()
-            .is_some_and(|c| c.source == source && c.overrides == stamp(overrides));
+    let hit = source.is_some() && slot.as_ref().is_some_and(|c| {
+        c.source == source && c.overrides == stamp(overrides)
+    });
     if !hit {
         let parsed = std::fs::read(file).ok().and_then(|b| Flags::parse(&b));
         // Never mark an unreadable copy as fresh, even if written recently.
@@ -264,16 +233,10 @@ fn load_from(
     }
     let loaded = slot.as_ref().expect("loaded above");
     // Check age even on a memory hit so a long-running editor still refreshes.
-    let age = loaded
-        .source
-        .as_ref()
-        .and_then(|s| now.duration_since(s.modified).ok());
+    let age = loaded.source.as_ref().and_then(|s| now.duration_since(s.modified).ok());
     let mut note = match age {
         Some(a) if a < MAX_AGE => format!("kept copy, {} min old", a.as_secs() / 60),
-        Some(a) => format!(
-            "kept copy, {} h old; refreshing in background",
-            a.as_secs() / 3600
-        ),
+        Some(a) => format!("kept copy, {} h old; refreshing in background", a.as_secs() / 3600),
         None if loaded.source.is_some() => "kept copy; refreshing in background".to_string(),
         None => "CoreScripts defaults; fetching in background".to_string(),
     };
@@ -284,10 +247,7 @@ fn load_from(
         note.push_str(&format!(", {n} overridden"));
     }
     let n = loaded.flags.len();
-    (
-        format!("Roblox client flags: {n} ({note})"),
-        age.is_none_or(|a| a >= MAX_AGE),
-    )
+    (format!("Roblox client flags: {n} ({note})"), age.is_none_or(|a| a >= MAX_AGE))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -313,15 +273,8 @@ fn spawn_background_refresh(file: PathBuf) {
 #[cfg(not(target_arch = "wasm32"))]
 fn apply_refresh(current: &RwLock<Option<Loaded>>, file: &Path, overrides: &Path, bytes: &[u8]) {
     // Validate before replacing the offline copy or publishing to readers.
-    let Ok(response) = serde_json::from_slice::<serde_json::Value>(bytes) else {
-        return;
-    };
-    let Some(flags) = response
-        .get("applicationSettings")
-        .and_then(Flags::from_object)
-    else {
-        return;
-    };
+    let Ok(response) = serde_json::from_slice::<serde_json::Value>(bytes) else { return };
+    let Some(flags) = response.get("applicationSettings").and_then(Flags::from_object) else { return };
     if flags.is_empty() {
         return;
     }
@@ -378,8 +331,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn repeated_play_reuses_flags_but_checks_age_and_both_files() {
-        let dir =
-            std::env::temp_dir().join(format!("rs-flags-{}", rbx_dom_weak::types::Ref::new()));
+        let dir = std::env::temp_dir().join(format!("rs-flags-{}", rbx_dom_weak::types::Ref::new()));
         std::fs::create_dir(&dir).unwrap();
         let file = dir.join("flags.json");
         let overrides = dir.join("override.json");
@@ -389,12 +341,7 @@ mod tests {
         let saved = stamp(&file).unwrap().modified;
         assert!(!load_from(&mut slot, &file, &overrides, saved).1);
         let first = slot.as_ref().unwrap().flags.clone();
-        let (message, refresh) = load_from(
-            &mut slot,
-            &file,
-            &overrides,
-            saved + MAX_AGE - Duration::from_secs(1),
-        );
+        let (message, refresh) = load_from(&mut slot, &file, &overrides, saved + MAX_AGE - Duration::from_secs(1));
         assert!(!refresh && message.contains("in memory"));
         assert!(Arc::ptr_eq(&first, &slot.as_ref().unwrap().flags));
         assert!(load_from(&mut slot, &file, &overrides, saved + MAX_AGE).1);
@@ -422,8 +369,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn refresh_publishes_once_and_rejects_invalid_responses() {
-        let dir =
-            std::env::temp_dir().join(format!("rs-flags-{}", rbx_dom_weak::types::Ref::new()));
+        let dir = std::env::temp_dir().join(format!("rs-flags-{}", rbx_dom_weak::types::Ref::new()));
         std::fs::create_dir(&dir).unwrap();
         let file = dir.join("flags.json");
         let overrides = dir.join("override.json");
@@ -432,11 +378,7 @@ mod tests {
         apply_refresh(&current, &file, &overrides, FIXTURE.as_bytes());
         let first = current.read().unwrap().as_ref().unwrap().flags.clone();
         assert_eq!(first.raw(Kind::Str, "Greeting", 1), Some("updated"));
-        for bad in [
-            "invalid",
-            r#"{"error":"unavailable"}"#,
-            r#"{"applicationSettings":{}}"#,
-        ] {
+        for bad in ["invalid", r#"{"error":"unavailable"}"#, r#"{"applicationSettings":{}}"#] {
             apply_refresh(&current, &file, &overrides, bad.as_bytes());
         }
         assert_eq!(std::fs::read_to_string(&file).unwrap(), FIXTURE);

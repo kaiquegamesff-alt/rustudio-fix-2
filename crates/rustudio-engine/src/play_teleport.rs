@@ -110,8 +110,7 @@ pub fn set_in_flight(on: bool) {
 }
 
 pub fn in_flight() -> bool {
-    IN_FLIGHT.load(std::sync::atomic::Ordering::Relaxed)
-        || REQUEST.lock().map(|g| g.is_some()).unwrap_or(false)
+    IN_FLIGHT.load(std::sync::atomic::Ordering::Relaxed) || REQUEST.lock().map(|g| g.is_some()).unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -139,16 +138,10 @@ mod tests {
         );
         // No data: no TeleportData key; a reserved server lists Members.
         let a = Arrival::of(&req(None, true));
-        assert_eq!(
-            a.join_data(),
-            serde_json::json!({"SourcePlaceId":1,"SourceGameId":9,"Members":[42]})
-        );
+        assert_eq!(a.join_data(), serde_json::json!({"SourcePlaceId":1,"SourceGameId":9,"Members":[42]}));
         assert_eq!(a.data(), None);
         // A string is teleport data too.
-        assert_eq!(
-            Arrival::of(&req(Some("\"back\""), false)).data(),
-            Some(serde_json::json!("back"))
-        );
+        assert_eq!(Arrival::of(&req(Some("\"back\""), false)).data(), Some(serde_json::json!("back")));
     }
 }
 

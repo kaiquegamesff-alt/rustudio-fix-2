@@ -120,8 +120,7 @@ pub fn encode_selection_for_upload(
         return doc.encode(&top, false).map(|bytes| (bytes, 0));
     }
 
-    let mut export_dom =
-        rbx_dom_weak::WeakDom::new(rbx_dom_weak::InstanceBuilder::new("DataModel"));
+    let mut export_dom = rbx_dom_weak::WeakDom::new(rbx_dom_weak::InstanceBuilder::new("DataModel"));
     let mut export_roots = doc.dom.clone_multiple_into_external(&top, &mut export_dom);
     if rustudio_core::terrain_store::has_stand_in(&doc.dom) {
         rustudio_core::terrain_store::materialize(&mut export_dom);
@@ -1043,10 +1042,7 @@ pub async fn fetch_existing_async(
         for entry in arr {
             let Some(id) = entry
                 .get("id")
-                .and_then(|v| {
-                    v.as_u64()
-                        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-                })
+                .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
                 .filter(|&id| id > 0)
             else {
                 continue;
@@ -1065,11 +1061,7 @@ pub async fn fetch_existing_async(
     if !missing_names.is_empty() {
         let mut names: HashMap<u64, String> = HashMap::new();
         for chunk in missing_names.chunks(50) {
-            let list = chunk
-                .iter()
-                .map(u64::to_string)
-                .collect::<Vec<_>>()
-                .join(",");
+            let list = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
             let durl = format!("{}/v1/assets?assetIds={list}", api.ep.develop);
             if let Ok((200..=299, body)) = api.session.get_text_async(&durl).await {
                 if let Ok(dv) = serde_json::from_str::<serde_json::Value>(&body) {
@@ -1173,10 +1165,7 @@ pub fn fetch_existing_with(
         for entry in arr {
             let Some(id) = entry
                 .get("id")
-                .and_then(|v| {
-                    v.as_u64()
-                        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-                })
+                .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
                 .filter(|&id| id > 0)
             else {
                 continue;
@@ -1238,10 +1227,7 @@ pub fn upload_with(_api: &CloudApi, _job: &UploadJob) -> Result<UploadedAsset, S
 pub fn upload_with(api: &CloudApi, job: &UploadJob) -> Result<UploadedAsset, String> {
     let title = job.title.trim();
     if title.is_empty() {
-        return Err(format!(
-            "Enter a title for the {}.",
-            job.kind.label().to_ascii_lowercase()
-        ));
+        return Err(format!("Enter a title for the {}.", job.kind.label().to_ascii_lowercase()));
     }
     if job.rbxm_bytes.is_empty() {
         return Err("Selection encoded to empty bytes.".into());
@@ -1299,19 +1285,10 @@ mod tests {
     fn infer_kind_detects_animation_clips_vs_models() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("M"));
-        let part = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Part").with_name("P"));
-        let ks = doc.dom.insert(
-            ws,
-            InstanceBuilder::new("KeyframeSequence").with_name("Walk"),
-        );
-        let ca = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("CurveAnimation").with_name("Run"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("M"));
+        let part = doc.dom.insert(ws, InstanceBuilder::new("Part").with_name("P"));
+        let ks = doc.dom.insert(ws, InstanceBuilder::new("KeyframeSequence").with_name("Walk"));
+        let ca = doc.dom.insert(ws, InstanceBuilder::new("CurveAnimation").with_name("Run"));
 
         assert_eq!(infer_kind(&doc, &[model]), SaveAssetKind::Model);
         assert_eq!(infer_kind(&doc, &[part]), SaveAssetKind::Model);
@@ -1325,23 +1302,15 @@ mod tests {
     fn encode_selection_for_upload_strips_package_links_without_mutating_doc() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let kit = doc
+        let kit = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Kit"));
+        let part = doc.dom.insert(kit, InstanceBuilder::new("Part").with_name("Base"));
+        let pkg1 = doc
             .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Kit"));
-        let part = doc
+            .insert(kit, InstanceBuilder::new("PackageLink").with_name("PackageLink"));
+        let sub = doc.dom.insert(kit, InstanceBuilder::new("Model").with_name("Sub"));
+        let pkg2 = doc
             .dom
-            .insert(kit, InstanceBuilder::new("Part").with_name("Base"));
-        let pkg1 = doc.dom.insert(
-            kit,
-            InstanceBuilder::new("PackageLink").with_name("PackageLink"),
-        );
-        let sub = doc
-            .dom
-            .insert(kit, InstanceBuilder::new("Model").with_name("Sub"));
-        let pkg2 = doc.dom.insert(
-            sub,
-            InstanceBuilder::new("PackageLink").with_name("NestedLink"),
-        );
+            .insert(sub, InstanceBuilder::new("PackageLink").with_name("NestedLink"));
 
         let (bytes, stripped) =
             encode_selection_for_upload(&doc, &[kit], SaveAssetKind::Model).expect("encode kit");
@@ -1358,25 +1327,18 @@ mod tests {
             !decoded.descendants().any(|i| i.class == "PackageLink"),
             "PackageLink should be stripped from exported Model"
         );
-        assert!(decoded
-            .descendants()
-            .any(|i| i.name == "Kit" && i.class == "Model"));
-        assert!(decoded
-            .descendants()
-            .any(|i| i.name == "Base" && i.class == "Part"));
-        assert!(decoded
-            .descendants()
-            .any(|i| i.name == "Sub" && i.class == "Model"));
+        assert!(decoded.descendants().any(|i| i.name == "Kit" && i.class == "Model"));
+        assert!(decoded.descendants().any(|i| i.name == "Base" && i.class == "Part"));
+        assert!(decoded.descendants().any(|i| i.name == "Sub" && i.class == "Model"));
     }
 
     #[test]
     fn encode_selection_for_upload_rejects_only_package_link() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let pkg = doc.dom.insert(
-            ws,
-            InstanceBuilder::new("PackageLink").with_name("PackageLink"),
-        );
+        let pkg = doc
+            .dom
+            .insert(ws, InstanceBuilder::new("PackageLink").with_name("PackageLink"));
         let err = encode_selection_for_upload(&doc, &[pkg], SaveAssetKind::Model)
             .expect_err("uploading bare PackageLink should fail");
         assert!(err.contains("PackageLink"));
@@ -1388,11 +1350,8 @@ mod tests {
     fn encode_selection_for_upload_keeps_plain_model_zero_stripped() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("House"));
-        doc.dom
-            .insert(model, InstanceBuilder::new("Part").with_name("Wall"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("House"));
+        doc.dom.insert(model, InstanceBuilder::new("Part").with_name("Wall"));
         let (bytes, stripped) =
             encode_selection_for_upload(&doc, &[model], SaveAssetKind::Model).expect("encode");
         assert_eq!(stripped, 0);
@@ -1414,52 +1373,36 @@ mod tests {
     fn upload_and_fetch_existing_models_with_mock_server() {
         let seen: Arc<Mutex<Vec<(String, String, String)>>> = Arc::new(Mutex::new(Vec::new()));
         let seen_ref = seen.clone();
-        let server = MockServer::start(Arc::new(move |r| {
-            match (r.method.as_str(), r.path.as_str()) {
-                ("GET", "/apis/toolbox-service/v1/creations/user/88/Model?limit=50") => {
-                    MockReply::json(200, r#"{"data":[{"id":77001,"name":"TreePack"}]}"#)
-                }
-                ("POST", "/apis/assets/user-auth/v1/assets")
-                    if r.header("x-csrf-token") != Some("m-csrf") =>
-                {
-                    MockReply::json(403, "{}").with_header("x-csrf-token", "m-csrf")
-                }
-                ("POST", "/apis/assets/user-auth/v1/assets") => {
-                    seen_ref.lock().unwrap().push((
-                        r.method.clone(),
-                        r.path.clone(),
-                        String::from_utf8_lossy(&r.body).into_owned(),
-                    ));
-                    MockReply::json(
-                        200,
-                        r#"{"done":true,"response":{"assetId":"99220011","revisionId":"1"}}"#,
-                    )
-                }
-                ("PATCH", "/apis/assets/user-auth/v1/assets/77001") => {
-                    seen_ref.lock().unwrap().push((
-                        r.method.clone(),
-                        r.path.clone(),
-                        String::from_utf8_lossy(&r.body).into_owned(),
-                    ));
-                    MockReply::json(
-                        200,
-                        r#"{"done":true,"response":{"assetId":"77001","revisionId":"3"}}"#,
-                    )
-                }
-                _ => MockReply::json(404, "{}"),
+        let server = MockServer::start(Arc::new(move |r| match (r.method.as_str(), r.path.as_str()) {
+            ("GET", "/apis/toolbox-service/v1/creations/user/88/Model?limit=50") => {
+                MockReply::json(200, r#"{"data":[{"id":77001,"name":"TreePack"}]}"#)
             }
+            ("POST", "/apis/assets/user-auth/v1/assets") if r.header("x-csrf-token") != Some("m-csrf") => {
+                MockReply::json(403, "{}").with_header("x-csrf-token", "m-csrf")
+            }
+            ("POST", "/apis/assets/user-auth/v1/assets") => {
+                seen_ref.lock().unwrap().push((
+                    r.method.clone(),
+                    r.path.clone(),
+                    String::from_utf8_lossy(&r.body).into_owned(),
+                ));
+                MockReply::json(200, r#"{"done":true,"response":{"assetId":"99220011","revisionId":"1"}}"#)
+            }
+            ("PATCH", "/apis/assets/user-auth/v1/assets/77001") => {
+                seen_ref.lock().unwrap().push((
+                    r.method.clone(),
+                    r.path.clone(),
+                    String::from_utf8_lossy(&r.body).into_owned(),
+                ));
+                MockReply::json(200, r#"{"done":true,"response":{"assetId":"77001","revisionId":"3"}}"#)
+            }
+            _ => MockReply::json(404, "{}"),
         }))
         .unwrap();
 
         let api = mock_api(&server);
         let existing = fetch_existing_with(&api, SaveAssetKind::Model, None).unwrap();
-        assert_eq!(
-            existing,
-            vec![ExistingAsset {
-                id: 77001,
-                name: "TreePack".into()
-            }]
-        );
+        assert_eq!(existing, vec![ExistingAsset { id: 77001, name: "TreePack".into() }]);
 
         let bytes = b"<roblox!fake-model".to_vec();
         let created = upload_with(
@@ -1563,34 +1506,19 @@ mod tests {
         eprintln!("[live] creators ({}): {:?}", creators.len(), creators);
         assert!(!creators.is_empty());
 
-        let existing_anims =
-            crate::anim_editor::publish::fetch_existing_animations_with(&api, None);
-        eprintln!(
-            "[live] existing animations: {:?}",
-            existing_anims.as_ref().map(|v| v.len())
-        );
-        assert!(
-            existing_anims.is_ok(),
-            "fetch_existing_animations failed: {existing_anims:?}"
-        );
+        let existing_anims = crate::anim_editor::publish::fetch_existing_animations_with(&api, None);
+        eprintln!("[live] existing animations: {:?}", existing_anims.as_ref().map(|v| v.len()));
+        assert!(existing_anims.is_ok(), "fetch_existing_animations failed: {existing_anims:?}");
 
         let existing_models = fetch_existing_with(&api, SaveAssetKind::Model, None);
-        eprintln!(
-            "[live] existing models: {:?}",
-            existing_models.as_ref().map(|v| v.len())
-        );
-        assert!(
-            existing_models.is_ok(),
-            "fetch_existing_models failed: {existing_models:?}"
-        );
+        eprintln!("[live] existing models: {:?}", existing_models.as_ref().map(|v| v.len()));
+        assert!(existing_models.is_ok(), "fetch_existing_models failed: {existing_models:?}");
 
         // 2. Animation Editor Publish (Create + Overwrite)
-        let mut anim_data =
-            crate::anim_editor::model::AnimationData::new_rig_animation("rustudio_live_anim");
+        let mut anim_data = crate::anim_editor::model::AnimationData::new_rig_animation("rustudio_live_anim");
         anim_data.metadata.name = "rustudio_live_anim".into();
-        let anim_bytes =
-            crate::anim_editor::serialization::encode_clip_to_rbxm_bytes(&anim_data, None)
-                .expect("encode anim rbxm");
+        let anim_bytes = crate::anim_editor::serialization::encode_clip_to_rbxm_bytes(&anim_data, None)
+            .expect("encode anim rbxm");
         let anim_new = crate::anim_editor::publish::upload_animation_with(
             &api,
             &crate::anim_editor::publish::PublishRequest {
@@ -1614,20 +1542,13 @@ mod tests {
             },
         );
         eprintln!("[live] Animation overwrite: {anim_upd:?}");
-        assert!(
-            anim_upd.is_ok(),
-            "live Animation overwrite failed: {anim_upd:?}"
-        );
+        assert!(anim_upd.is_ok(), "live Animation overwrite failed: {anim_upd:?}");
 
         // 3. Explorer Save to Roblox — Model (Create + Overwrite)
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let m = doc.dom.insert(
-            ws,
-            InstanceBuilder::new("Model").with_name("rustudio_live_model"),
-        );
-        doc.dom
-            .insert(m, InstanceBuilder::new("Part").with_name("Part"));
+        let m = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("rustudio_live_model"));
+        doc.dom.insert(m, InstanceBuilder::new("Part").with_name("Part"));
         let model_bytes = doc.encode(&[m], false).expect("encode model rbxm");
         let model_new = upload_with(
             &api,
@@ -1654,16 +1575,11 @@ mod tests {
             },
         );
         eprintln!("[live] Model overwrite: {model_upd:?}");
-        assert!(
-            model_upd.is_ok(),
-            "live Model overwrite failed: {model_upd:?}"
-        );
+        assert!(model_upd.is_ok(), "live Model overwrite failed: {model_upd:?}");
 
         // 4. AssetService:CreateAssetAsync (Image, Mesh + CreateMeshPartAsync + PhysicalConfigData, Model + CreateAssetVersionAsync)
         let mut d = Document::new_place();
-        let sss = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let script = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_property(
@@ -1732,56 +1648,32 @@ print("LIVE_ALL_DONE")
             eprintln!("[live-lua] {line}");
         }
         assert!(
-            world
-                .output
-                .iter()
-                .any(|(_, s)| s.contains("LIVE_ALL_DONE")),
+            world.output.iter().any(|(_, s)| s.contains("LIVE_ALL_DONE")),
             "live Luau script did not finish: {:?}",
             world.output
         );
         let ws = world.d().workspace().unwrap();
-        let mp_ref = world
-            .d()
-            .find_named(ws, "LiveMeshPart")
-            .expect("LiveMeshPart");
+        let mp_ref = world.d().find_named(ws, "LiveMeshPart").expect("LiveMeshPart");
         let inst = world.d().dom.get_by_ref(mp_ref).unwrap();
-        let ss = match inst
-            .properties
-            .get(&rbx_dom_weak::ustr("PhysicalConfigData"))
-        {
+        let ss = match inst.properties.get(&rbx_dom_weak::ustr("PhysicalConfigData")) {
             Some(rbx_dom_weak::types::Variant::SharedString(s)) => s,
             other => panic!("expected PhysicalConfigData SharedString, got {other:?}"),
         };
         let decoded = rustudio_physics::physics_mesh::decode(ss.data()).expect("decode CSGPHS v8");
-        eprintln!(
-            "[live] LiveMeshPart PhysicalConfigData decoded OK: {:?}",
-            std::mem::discriminant(&decoded)
-        );
-        assert!(inst
-            .properties
-            .get(&rbx_dom_weak::ustr("MeshContent"))
-            .is_some());
+        eprintln!("[live] LiveMeshPart PhysicalConfigData decoded OK: {:?}", std::mem::discriminant(&decoded));
+        assert!(inst.properties.get(&rbx_dom_weak::ustr("MeshContent")).is_some());
         assert!(
-            world
-                .output
-                .iter()
-                .any(|(_, s)| s.contains("LIVE_IMAGE") && s.contains("Success")),
+            world.output.iter().any(|(_, s)| s.contains("LIVE_IMAGE") && s.contains("Success")),
             "CreateAssetAsync(Image) failed: {:?}",
             world.output
         );
         assert!(
-            world
-                .output
-                .iter()
-                .any(|(_, s)| s.contains("LIVE_MESH") && s.contains("Success")),
+            world.output.iter().any(|(_, s)| s.contains("LIVE_MESH") && s.contains("Success")),
             "CreateAssetAsync(Mesh) failed: {:?}",
             world.output
         );
         assert!(
-            world
-                .output
-                .iter()
-                .any(|(_, s)| s.contains("LIVE_MODEL_VER") && s.contains("Success")),
+            world.output.iter().any(|(_, s)| s.contains("LIVE_MODEL_VER") && s.contains("Success")),
             "CreateAssetAsync/Version(Model) failed: {:?}",
             world.output
         );
@@ -1794,8 +1686,7 @@ print("LIVE_ALL_DONE")
         let client = Client::open(config).expect("Client::open");
         let api = CloudApi::new(client.session.downloader(), Endpoints::default(), None);
 
-        let anims =
-            crate::anim_editor::publish::fetch_existing_animations_with(&api, None).unwrap();
+        let anims = crate::anim_editor::publish::fetch_existing_animations_with(&api, None).unwrap();
         let models = fetch_existing_with(&api, SaveAssetKind::Model, None).unwrap();
         eprintln!("[cdn] existing animations: {anims:?}");
         eprintln!("[cdn] existing models: {models:?}");
@@ -1804,51 +1695,28 @@ print("LIVE_ALL_DONE")
 
         // Download each freshly uploaded asset straight from Roblox assetdelivery CDN (no local cache)
         // and verify Roblox ingested valid bytes for each asset type!
-        let (anim_bytes, _) = api
-            .download(84326597095581, None)
-            .expect("download live Animation");
+        let (anim_bytes, _) = api.download(84326597095581, None).expect("download live Animation");
         let anim_dom = Document::decode(&anim_bytes).expect("decode downloaded Animation .rbxm");
         eprintln!(
             "[cdn] Animation 84326597095581: {} bytes, root children={:?}",
             anim_bytes.len(),
-            anim_dom
-                .root()
-                .children()
-                .iter()
-                .filter_map(|r| anim_dom.get_by_ref(*r).map(|i| (&i.class, &i.name)))
-                .collect::<Vec<_>>()
+            anim_dom.root().children().iter().filter_map(|r| anim_dom.get_by_ref(*r).map(|i| (&i.class, &i.name))).collect::<Vec<_>>()
         );
 
-        let (model_bytes, _) = api
-            .download(76711807080643, None)
-            .expect("download live Model");
+        let (model_bytes, _) = api.download(76711807080643, None).expect("download live Model");
         let model_dom = Document::decode(&model_bytes).expect("decode downloaded Model .rbxm");
         eprintln!(
             "[cdn] Model 76711807080643: {} bytes, root children={:?}",
             model_bytes.len(),
-            model_dom
-                .root()
-                .children()
-                .iter()
-                .filter_map(|r| model_dom.get_by_ref(*r).map(|i| (&i.class, &i.name)))
-                .collect::<Vec<_>>()
+            model_dom.root().children().iter().filter_map(|r| model_dom.get_by_ref(*r).map(|i| (&i.class, &i.name))).collect::<Vec<_>>()
         );
 
-        let (img_bytes, _) = api
-            .download(91279957542254, None)
-            .expect("download live Image");
+        let (img_bytes, _) = api.download(91279957542254, None).expect("download live Image");
         let img = image::load_from_memory(&img_bytes).expect("decode downloaded Image");
-        eprintln!(
-            "[cdn] Image 91279957542254: {} bytes, {}x{}",
-            img_bytes.len(),
-            img.width(),
-            img.height()
-        );
+        eprintln!("[cdn] Image 91279957542254: {} bytes, {}x{}", img_bytes.len(), img.width(), img.height());
         assert_eq!((img.width(), img.height()), (8, 8));
 
-        let (mesh_bytes, _) = api
-            .download(86516990059495, None)
-            .expect("download live Mesh");
+        let (mesh_bytes, _) = api.download(86516990059495, None).expect("download live Mesh");
         let parsed_mesh = rustudio_core::mesh::parse(&mesh_bytes).expect("parse downloaded Mesh");
         eprintln!(
             "[cdn] Mesh 86516990059495: {} bytes, tris={}, bounds={:?}..{:?}",
@@ -1863,13 +1731,8 @@ print("LIVE_ALL_DONE")
             parsed_mesh.max - parsed_mesh.min,
             rustudio_physics::physics_mesh::FIDELITY_PRECISE,
         );
-        let decoded = rustudio_physics::physics_mesh::decode(&phys.data)
-            .expect("decode CSGPHS v8 from live CDN mesh");
-        eprintln!(
-            "[cdn] CSGPHS v8 encoded & decoded from live CDN mesh OK (vol={:.3}): {:?}",
-            phys.unscaled_volume,
-            std::mem::discriminant(&decoded)
-        );
+        let decoded = rustudio_physics::physics_mesh::decode(&phys.data).expect("decode CSGPHS v8 from live CDN mesh");
+        eprintln!("[cdn] CSGPHS v8 encoded & decoded from live CDN mesh OK (vol={:.3}): {:?}", phys.unscaled_volume, std::mem::discriminant(&decoded));
         assert!(phys.unscaled_volume > 1.0);
     }
 }

@@ -94,14 +94,14 @@ server=false;local ok,e=pcall(service.PublishAsync,service,'x','a');assert(not o
     }
 }
 
-use mlua::{Lua, Table};
-use std::{collections::HashMap, sync::mpsc};
+use mlua::{Lua,Table};
+use std::{collections::HashMap,sync::mpsc};
 struct Transport {
-    next: u64,
-    tx: mpsc::Sender<(u64, String, serde_json::Value)>,
-    rx: mpsc::Receiver<serde_json::Value>,
+    next:u64,
+    tx:mpsc::Sender<(u64,String,serde_json::Value)>,
+    rx:mpsc::Receiver<serde_json::Value>,
 }
-pub fn install_backend(lua: &Lua, local: bool) -> mlua::Result<()> {
+pub fn install_backend(lua:&Lua,local:bool)->mlua::Result<()> {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = (lua, local);
@@ -109,12 +109,10 @@ pub fn install_backend(lua: &Lua, local: bool) -> mlua::Result<()> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        if local {
-            return Ok(());
-        }
-        let remote: Table = lua.named_registry_value("rustudio_messaging_remote")?;
-        let wire: Table = lua.named_registry_value("rustudio_data_wire")?;
-        let submit=lua.create_function(|lua,(target,args):(String,String)|{
+    if local{return Ok(())}
+    let remote:Table=lua.named_registry_value("rustudio_messaging_remote")?;
+    let wire:Table=lua.named_registry_value("rustudio_data_wire")?;
+    let submit=lua.create_function(|lua,(target,args):(String,String)|{
         let args:serde_json::Value=serde_json::from_str(&args).map_err(mlua::Error::external)?;
         if lua.app_data_ref::<Transport>().is_none(){
             use rbx_dom_weak::types::Variant;
@@ -154,20 +152,14 @@ pub fn install_backend(lua: &Lua, local: bool) -> mlua::Result<()> {
         let mut state=lua.app_data_mut::<Transport>().unwrap();state.next+=1;let id=state.next;
         state.tx.send((id,target,args)).map_err(|_|mlua::Error::runtime("MessagingService: CSM connection closed"))?;Ok(id)
     })?;
-        let poll = lua.create_function(|lua, ()| {
-            let state = lua.app_data_ref::<Transport>();
-            let frames: Vec<_> = state
-                .as_ref()
-                .map(|s| s.rx.try_iter().collect())
-                .unwrap_or_default();
-            serde_json::to_string(&frames).map_err(mlua::Error::external)
-        })?;
-        lua.load(REMOTE_SOURCE)
-            .set_name("=rustudio.data.csm")
-            .call::<()>((remote, wire, submit, poll))
+    let poll=lua.create_function(|lua,()|{
+        let state=lua.app_data_ref::<Transport>();let frames:Vec<_>=state.as_ref().map(|s|s.rx.try_iter().collect()).unwrap_or_default();
+        serde_json::to_string(&frames).map_err(mlua::Error::external)
+    })?;
+    lua.load(REMOTE_SOURCE).set_name("=rustudio.data.csm").call::<()>((remote,wire,submit,poll))
     }
 }
-const REMOTE_SOURCE: &str = r###"
+const REMOTE_SOURCE:&str=r###"
 local remote,wire,submit,poll=...
 local channels,pending={},{};local running=false;local fatal=nil
 local http=setmetatable({}, {__index=function(_,key)return function(_,...)local service=game:GetService('HttpService');return service[key](service,...)end end})

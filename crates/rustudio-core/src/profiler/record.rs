@@ -3,10 +3,10 @@
 //! record and by the gatherer once per display frame, so recording threads
 //! never wait on each other.
 
-use crate::time::Instant;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use crate::time::Instant;
 
 use super::capture::Unit;
 use super::{Cat, FrameKind};
@@ -75,12 +75,7 @@ fn interner() -> &'static RwLock<Interner> {
 
 /// The label for `name`, the same one every time for the same text.
 pub fn intern(name: &str) -> Label {
-    if let Some(&id) = interner()
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .map
-        .get(name)
-    {
+    if let Some(&id) = interner().read().unwrap_or_else(|e| e.into_inner()).map.get(name) {
         return Label(id);
     }
     let mut g = interner().write().unwrap_or_else(|e| e.into_inner());
@@ -191,8 +186,7 @@ fn with_pending(f: impl FnOnce(&mut Pending)) {
 
 /// Names this thread's lane in the timeline (otherwise its std name).
 pub fn thread_name(name: &str) {
-    let _ = LOCAL
-        .try_with(|l| *l.buf.name.lock().unwrap_or_else(|e| e.into_inner()) = name.to_string());
+    let _ = LOCAL.try_with(|l| *l.buf.name.lock().unwrap_or_else(|e| e.into_inner()) = name.to_string());
 }
 
 // ------------------------------------------------------------ scopes
@@ -215,16 +209,7 @@ pub struct Guard {
 #[inline]
 fn begin(name: Name, cat: Cat, loc: &'static std::panic::Location<'static>) -> Guard {
     if !active() {
-        return Guard {
-            start: 0,
-            instr: 0,
-            alloc: 0,
-            loc,
-            name,
-            cat,
-            depth: 0,
-            live: false,
-        };
+        return Guard { start: 0, instr: 0, alloc: 0, loc, name, cat, depth: 0, live: false };
     }
     begin_live(name, cat, loc)
 }
@@ -238,27 +223,10 @@ fn begin_live(name: Name, cat: Cat, loc: &'static std::panic::Location<'static>)
             d
         })
         .unwrap_or(0);
-    let instr = if INSTR.load(Ordering::Relaxed) {
-        crate::bench::instructions()
-    } else {
-        0
-    };
+    let instr = if INSTR.load(Ordering::Relaxed) { crate::bench::instructions() } else { 0 };
     // (+1: 0 means "not counted" at the end even if nothing was allocated yet)
-    let alloc = if super::alloc::ON.load(Ordering::Relaxed) {
-        super::alloc::thread_allocated().wrapping_add(1)
-    } else {
-        0
-    };
-    Guard {
-        start: now_ns(),
-        instr,
-        alloc,
-        loc,
-        name,
-        cat,
-        depth,
-        live: true,
-    }
+    let alloc = if super::alloc::ON.load(Ordering::Relaxed) { super::alloc::thread_allocated().wrapping_add(1) } else { 0 };
+    Guard { start: now_ns(), instr, alloc, loc, name, cat, depth, live: true }
 }
 
 /// Times until the guard drops under a fixed name. The caller's file and
@@ -289,26 +257,9 @@ impl Guard {
     #[inline(never)]
     fn finish(&mut self) {
         let end = now_ns();
-        let instr = if self.instr != 0 {
-            crate::bench::instructions().saturating_sub(self.instr)
-        } else {
-            0
-        };
-        let alloc = if self.alloc != 0 {
-            (super::alloc::thread_allocated().wrapping_add(1)).wrapping_sub(self.alloc)
-        } else {
-            0
-        };
-        let span = RawSpan {
-            start: self.start,
-            end,
-            instr,
-            alloc,
-            loc: Some(self.loc),
-            name: self.name,
-            cat: self.cat,
-            depth: self.depth,
-        };
+        let instr = if self.instr != 0 { crate::bench::instructions().saturating_sub(self.instr) } else { 0 };
+        let alloc = if self.alloc != 0 { (super::alloc::thread_allocated().wrapping_add(1)).wrapping_sub(self.alloc) } else { 0 };
+        let span = RawSpan { start: self.start, end, instr, alloc, loc: Some(self.loc), name: self.name, cat: self.cat, depth: self.depth };
         let _ = LOCAL.try_with(|l| {
             l.depth.set(l.depth.get().saturating_sub(1));
             let mut p = l.buf.pending.lock().unwrap_or_else(|e| e.into_inner());
@@ -338,13 +289,7 @@ pub fn counter_unit(name: &'static str, cat: Cat, unit: Unit, value: f64) {
     let t = now_ns();
     with_pending(|p| {
         if p.counters.len() < MAX_PENDING {
-            p.counters.push(RawCounter {
-                t,
-                name,
-                cat,
-                unit,
-                value,
-            });
+            p.counters.push(RawCounter { t, name, cat, unit, value });
         }
     });
 }
@@ -356,18 +301,9 @@ pub fn rate(name: &'static str, cat: Cat, unit: Unit, amount: f64) {
         return;
     }
     let mut r = rates().lock().unwrap_or_else(|e| e.into_inner());
-    match r
-        .iter_mut()
-        .find(|x| std::ptr::eq(x.name, name) || x.name == name)
-    {
+    match r.iter_mut().find(|x| std::ptr::eq(x.name, name) || x.name == name) {
         Some(x) => x.pending += amount,
-        None => r.push(RateAcc {
-            name,
-            cat,
-            unit,
-            pending: amount,
-            window: std::collections::VecDeque::new(),
-        }),
+        None => r.push(RateAcc { name, cat, unit, pending: amount, window: std::collections::VecDeque::new() }),
     }
 }
 
@@ -391,13 +327,7 @@ pub(crate) fn rates() -> &'static Mutex<Vec<RateAcc>> {
 pub fn mark(name: &'static str, cat: Cat) {
     if active() {
         let t = now_ns();
-        with_pending(|p| {
-            p.marks.push(RawMark {
-                t,
-                name: Name::Static(name),
-                cat,
-            })
-        });
+        with_pending(|p| p.marks.push(RawMark { t, name: Name::Static(name), cat }));
     }
 }
 
@@ -406,13 +336,7 @@ pub fn mark(name: &'static str, cat: Cat) {
 pub fn mark_dyn(label: Label, cat: Cat) {
     if active() {
         let t = now_ns();
-        with_pending(|p| {
-            p.marks.push(RawMark {
-                t,
-                name: Name::Dyn(label),
-                cat,
-            })
-        });
+        with_pending(|p| p.marks.push(RawMark { t, name: Name::Dyn(label), cat }));
     }
 }
 
@@ -448,19 +372,12 @@ pub(crate) fn push_external(lane: &Arc<ThreadBuf>, span: RawSpan) {
 /// A lane that no OS thread owns (the GPU), registered once by name.
 pub(crate) fn virtual_lane(name: &str) -> Arc<ThreadBuf> {
     let mut g = threads().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(b) = g
-        .iter()
-        .find(|b| b.id >= VIRTUAL_BASE && *b.name.lock().unwrap_or_else(|e| e.into_inner()) == name)
-    {
+    if let Some(b) = g.iter().find(|b| b.id >= VIRTUAL_BASE && *b.name.lock().unwrap_or_else(|e| e.into_inner()) == name) {
         return b.clone();
     }
     static NEXT: AtomicU32 = AtomicU32::new(VIRTUAL_BASE);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    let buf = Arc::new(ThreadBuf {
-        id,
-        name: Mutex::new(name.to_string()),
-        pending: Mutex::new(Pending::default()),
-    });
+    let buf = Arc::new(ThreadBuf { id, name: Mutex::new(name.to_string()), pending: Mutex::new(Pending::default()) });
     g.push(buf.clone());
     buf
 }

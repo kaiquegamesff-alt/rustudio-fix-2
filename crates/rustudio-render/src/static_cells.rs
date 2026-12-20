@@ -15,9 +15,8 @@
 //! whole-scene sort drew them.
 
 use super::{
-    morton, pass_of, radius_of, raw_aabb, raw_is_solid_occluder, shows, to_raw, total_order_bits,
-    Batch, InstanceRaw, Item, ItemState, Pass, RefSet, Renderer, StaticLayout, CELL, HIDDEN,
-    NO_CELL,
+    morton, pass_of, radius_of, raw_aabb, raw_is_solid_occluder, shows, to_raw, total_order_bits, Batch, InstanceRaw, Item,
+    ItemState, Pass, RefSet, Renderer, StaticLayout, CELL, HIDDEN, NO_CELL,
 };
 use crate::occlusion::{OccluderBox, OccluderCell};
 use egui_wgpu::wgpu;
@@ -70,13 +69,7 @@ pub(super) struct Cells {
 
 impl Default for Cells {
     fn default() -> Self {
-        Cells {
-            list: Vec::new(),
-            index: Default::default(),
-            free: Vec::new(),
-            results: mpsc::channel(),
-            in_flight: 0,
-        }
+        Cells { list: Vec::new(), index: Default::default(), free: Vec::new(), results: mpsc::channel(), in_flight: 0 }
     }
 }
 
@@ -115,22 +108,8 @@ pub(super) fn build(cell: u32, gen: u64, owners: Vec<Ref>, rows: Vec<Row>) -> Bu
     let mut order: Vec<u32> = (0..rows.len() as u32).collect();
     order.sort_unstable_by(|&a, &b| {
         let (a, b) = (&rows[a as usize], &rows[b as usize]);
-        (
-            a.pass,
-            a.key,
-            !total_order_bits(a.radius),
-            pos_bits(&a.raw),
-            a.owner,
-            a.draw,
-        )
-            .cmp(&(
-                b.pass,
-                b.key,
-                !total_order_bits(b.radius),
-                pos_bits(&b.raw),
-                b.owner,
-                b.draw,
-            ))
+        (a.pass, a.key, !total_order_bits(a.radius), pos_bits(&a.raw), a.owner, a.draw)
+            .cmp(&(b.pass, b.key, !total_order_bits(b.radius), pos_bits(&b.raw), b.owner, b.draw))
     });
     let mut slots = Vec::with_capacity(rows.len());
     let mut batches: Vec<Batch> = Vec::new();
@@ -148,42 +127,17 @@ pub(super) fn build(cell: u32, gen: u64, owners: Vec<Ref>, rows: Vec<Row>) -> Bu
                 b.lo = b.lo.min(lo);
                 b.hi = b.hi.max(hi);
             }
-            _ => batches.push(Batch {
-                pass: row.pass,
-                key: row.key,
-                lo,
-                hi,
-                start: slot,
-                count: 1,
-                cell,
-            }),
+            _ => batches.push(Batch { pass: row.pass, key: row.key, lo, hi, start: slot, count: 1, cell }),
         }
         if let Some((olo, ohi)) = row.occluder {
             let r = &row.raw;
-            if let Some(ob) = OccluderBox::from_part(
-                slot,
-                r.r0,
-                r.r1,
-                r.r2,
-                [r.size[0], r.size[1], r.size[2]],
-                olo,
-                ohi,
-            ) {
+            if let Some(ob) = OccluderBox::from_part(slot, r.r0, r.r1, r.r2, [r.size[0], r.size[1], r.size[2]], olo, ohi) {
                 occluders.push(ob);
             }
         }
     }
     let occluder_cells = crate::occlusion::build_occluder_cells(&mut occluders, CELL);
-    Built {
-        cell,
-        gen,
-        owners,
-        slots,
-        batches,
-        occluders,
-        occluder_cells,
-        bounds,
-    }
+    Built { cell, gen, owners, slots, batches, occluders, occluder_cells, bounds }
 }
 
 /// Runs `job` on the static-cells worker (inline on wasm32).
@@ -195,18 +149,15 @@ fn spawn(job: impl FnOnce() + Send + 'static) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         type Job = Box<dyn FnOnce() + Send>;
-        static TX: std::sync::LazyLock<std::sync::Mutex<mpsc::Sender<Job>>> =
-            std::sync::LazyLock::new(|| {
-                let (tx, rx) = mpsc::channel::<Job>();
-                let _ = std::thread::Builder::new()
-                    .name("static-cells".into())
-                    .spawn(move || {
-                        while let Ok(job) = rx.recv() {
-                            job();
-                        }
-                    });
-                std::sync::Mutex::new(tx)
+        static TX: std::sync::LazyLock<std::sync::Mutex<mpsc::Sender<Job>>> = std::sync::LazyLock::new(|| {
+            let (tx, rx) = mpsc::channel::<Job>();
+            let _ = std::thread::Builder::new().name("static-cells".into()).spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    job();
+                }
             });
+            std::sync::Mutex::new(tx)
+        });
         if let Ok(tx) = TX.lock() {
             let _ = tx.send(Box::new(job));
         }
@@ -216,11 +167,7 @@ fn spawn(job: impl FnOnce() + Send + 'static) {
 impl StaticLayout {
     fn cell_at(&mut self, pos: Vec3) -> u32 {
         let c = (pos / CELL).floor();
-        let coord = if c.is_finite() {
-            [c.x as i32, c.y as i32, c.z as i32]
-        } else {
-            [0; 3]
-        };
+        let coord = if c.is_finite() { [c.x as i32, c.y as i32, c.z as i32] } else { [0; 3] };
         let cells = &mut self.cells;
         *cells.index.entry(coord).or_insert_with(|| {
             cells.list.push(Cell {
@@ -284,9 +231,7 @@ impl StaticLayout {
 
     /// A static item's slots draw nothing from the next frame on.
     pub(super) fn hide(&mut self, item: &Item) {
-        let ItemState::Static(slots) = &item.state else {
-            return;
-        };
+        let ItemState::Static(slots) = &item.state else { return };
         for &s in slots {
             if s == u32::MAX {
                 continue;
@@ -366,21 +311,14 @@ impl Renderer {
     /// Applies the cell builds the worker finished and starts the next
     /// ones, nearest the camera first, within `STATIC_CELL_BUDGET_MS` of
     /// this frame. Returns how many cells were rebuilt.
-    pub(super) fn update_static(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        cam: Vec3,
-    ) -> u64 {
+    pub(super) fn update_static(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cam: Vec3) -> u64 {
         use rustudio_core::mech;
         let started = Instant::now();
         let budget = std::time::Duration::from_secs_f32(mech::STATIC_CELL_BUDGET_MS / 1000.0);
         let mut new_batches: Vec<Batch> = Vec::new();
         let mut rebuilt: Vec<u32> = Vec::new();
         while started.elapsed() < budget {
-            let Ok(built) = self.st.cells.results.1.try_recv() else {
-                break;
-            };
+            let Ok(built) = self.st.cells.results.1.try_recv() else { break };
             self.st.cells.in_flight -= 1;
             let cell = &mut self.st.cells.list[built.cell as usize];
             cell.building = false;
@@ -414,22 +352,12 @@ impl Renderer {
                     && ((c.pending > 0
                         && (first
                             || c.pending >= mech::PENDING_MAX
-                            || c.dirty_at
-                                .is_some_and(|t| t.elapsed().as_secs_f32() >= settle)))
+                            || c.dirty_at.is_some_and(|t| t.elapsed().as_secs_f32() >= settle)))
                         || (c.hidden as usize >= mech::STATIC_COMPACT_MIN && c.hidden * 4 > c.used))
             })
             .map(|(i, c)| {
-                let centre = (Vec3::new(c.coord[0] as f32, c.coord[1] as f32, c.coord[2] as f32)
-                    + 0.5)
-                    * CELL;
-                (
-                    if cam.is_finite() {
-                        centre.distance_squared(cam)
-                    } else {
-                        0.0
-                    },
-                    i as u32,
-                )
+                let centre = (Vec3::new(c.coord[0] as f32, c.coord[1] as f32, c.coord[2] as f32) + 0.5) * CELL;
+                (if cam.is_finite() { centre.distance_squared(cam) } else { 0.0 }, i as u32)
             })
             .collect();
         due.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
@@ -447,15 +375,9 @@ impl Renderer {
         let _s = rustudio_core::bench::scope("rs_cell_snapshot");
         // Members whose draws can't be static (see-through now) are drawn
         // per frame instead.
-        let members: Vec<Ref> = self.st.cells.list[c as usize]
-            .members
-            .iter()
-            .copied()
-            .collect();
+        let members: Vec<Ref> = self.st.cells.list[c as usize].members.iter().copied().collect();
         for r in &members {
-            let Some(item) = self.items.get_mut(r) else {
-                continue;
-            };
+            let Some(item) = self.items.get_mut(r) else { continue };
             if item.draws.iter().all(|d| !shows(d) || pass_of(d).is_some()) {
                 continue;
             }
@@ -468,29 +390,17 @@ impl Renderer {
         let owners: Vec<Ref> = cell.members.iter().copied().collect();
         let mut rows = Vec::new();
         for (o, r) in owners.iter().enumerate() {
-            let Some(item) = self.items.get(r) else {
-                continue;
-            };
+            let Some(item) = self.items.get(r) else { continue };
             for (i, d) in item.draws.iter().enumerate() {
-                let Some(pass) = pass_of(d).filter(|_| shows(d)) else {
-                    continue;
-                };
-                let raw = to_raw(d, item.bias);
+                let Some(pass) = pass_of(d).filter(|_| shows(d)) else { continue };
+                let raw = to_raw(d);
                 let key = super::draw_key(d);
                 let occluder = (pass == Pass::Opaque && raw_is_solid_occluder(&raw))
                     .then(|| self.meshes.get(key.0))
                     .flatten()
                     .filter(|m| !m.storage && m.cull != Some(false))
                     .and_then(|m| m.occluder);
-                rows.push(Row {
-                    pass,
-                    key,
-                    radius: radius_of(d),
-                    raw,
-                    owner: o as u32,
-                    draw: i as u32,
-                    occluder,
-                });
+                rows.push(Row { pass, key, radius: radius_of(d), raw, owner: o as u32, draw: i as u32, occluder });
             }
         }
         let gen = cell.gen;
@@ -503,13 +413,7 @@ impl Renderer {
     }
 
     /// Writes a finished build into its cell's region and uploads it.
-    fn apply_cell(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        b: Built,
-        new_batches: &mut Vec<Batch>,
-    ) {
+    fn apply_cell(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, b: Built, new_batches: &mut Vec<Batch>) {
         let _s = rustudio_core::bench::scope("rs_cell_apply");
         let c = b.cell as usize;
         let n = b.slots.len() as u32;
@@ -528,22 +432,15 @@ impl Renderer {
         };
         self.ensure_static_capacity(device, queue, self.st.raw.len());
         for r in &b.owners {
-            let Some(item) = self.items.get_mut(r) else {
-                continue;
-            };
+            let Some(item) = self.items.get_mut(r) else { continue };
             item.state = ItemState::Static(vec![u32::MAX; item.draws.len()]);
             self.per_frame.remove(r);
             self.dyn_occluders.remove(r);
         }
         for (i, &(o, d, radius)) in b.slots.iter().enumerate() {
             let slot = start + i as u32;
-            let Some(item) = self.items.get_mut(&b.owners[o as usize]) else {
-                continue;
-            };
-            let raw = item
-                .draws
-                .get(d as usize)
-                .map_or(HIDDEN, |draw| to_raw(draw, item.bias));
+            let Some(item) = self.items.get_mut(&b.owners[o as usize]) else { continue };
+            let raw = item.draws.get(d as usize).map_or(HIDDEN, to_raw);
             self.st.raw[slot as usize] = raw;
             self.st.radii[slot as usize] = radius;
             if let ItemState::Static(slots) = &mut item.state {
@@ -564,9 +461,7 @@ impl Renderer {
         self.st.hidden -= old_hidden as usize;
         // The shadow maps redraw where the cell's casters were and are.
         for (lo, hi) in old_bounds.into_iter().chain(b.bounds) {
-            self.st
-                .caster_dirty
-                .push(((lo + hi) * 0.5, (hi - lo).length() * 0.5));
+            self.st.caster_dirty.push(((lo + hi) * 0.5, (hi - lo).length() * 0.5));
         }
         let cell = &mut self.st.cells.list[c];
         cell.start = start;
@@ -611,11 +506,7 @@ impl Renderer {
         for cell in &st.cells.list {
             let base = st.occluders.len() as u32;
             st.occluders.extend_from_slice(&cell.occluders);
-            st.occluder_cells
-                .extend(cell.occluder_cells.iter().map(|oc| OccluderCell {
-                    start: oc.start + base,
-                    ..*oc
-                }));
+            st.occluder_cells.extend(cell.occluder_cells.iter().map(|oc| OccluderCell { start: oc.start + base, ..*oc }));
         }
     }
 
@@ -628,16 +519,8 @@ impl Renderer {
         let size = std::mem::size_of::<InstanceRaw>();
         let cap = slots.next_power_of_two();
         let grown = Self::make_static_buf(device, cap * size);
-        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("static instances grow"),
-        });
-        enc.copy_buffer_to_buffer(
-            &self.static_buf,
-            0,
-            &grown,
-            0,
-            Some((self.static_cap * size) as u64),
-        );
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("static instances grow") });
+        enc.copy_buffer_to_buffer(&self.static_buf, 0, &grown, 0, Some((self.static_cap * size) as u64));
         queue.submit(Some(enc.finish()));
         let old = std::mem::replace(&mut self.static_buf, grown);
         self.static_cap = cap;
@@ -652,13 +535,7 @@ impl Renderer {
 impl Renderer {
     /// Every part waiting for its cell is in its batches (none building).
     pub(super) fn statics_settled(&self) -> bool {
-        self.st.cells.in_flight == 0
-            && self
-                .st
-                .cells
-                .list
-                .iter()
-                .all(|c| c.pending == 0 && !c.building)
+        self.st.cells.in_flight == 0 && self.st.cells.list.iter().all(|c| c.pending == 0 && !c.building)
     }
 }
 
@@ -679,15 +556,7 @@ mod tests {
 
     fn row(pass: Pass, mesh: usize, x: f32, size: f32, owner: u32) -> Row {
         let raw = raw_at(x, size);
-        Row {
-            pass,
-            key: (mesh, 0),
-            radius: size * 0.866,
-            raw,
-            owner,
-            draw: 0,
-            occluder: None,
-        }
+        Row { pass, key: (mesh, 0), radius: size * 0.866, raw, owner, draw: 0, occluder: None }
     }
 
     #[test]
@@ -697,7 +566,6 @@ mod tests {
         let r = Ref::new();
         let mut item = Item {
             draws: Vec::new(),
-            bias: 0.0,
             state: ItemState::Pending,
             moved: Instant::now(),
             cell: NO_CELL,
@@ -728,57 +596,22 @@ mod tests {
         assert_eq!((b.cell, b.gen), (5, 9));
         let owners: Vec<u32> = b.slots.iter().map(|s| s.0).collect();
         assert_eq!(owners, vec![3, 2, 0, 1]);
-        let batches: Vec<(Pass, usize, u32, u32)> = b
-            .batches
-            .iter()
-            .map(|b| (b.pass, b.key.0, b.start, b.count))
-            .collect();
-        assert_eq!(
-            batches,
-            vec![
-                (Pass::Opaque, 2, 0, 1),
-                (Pass::Opaque, 7, 1, 2),
-                (Pass::Cutout, 7, 3, 1)
-            ]
-        );
+        let batches: Vec<(Pass, usize, u32, u32)> = b.batches.iter().map(|b| (b.pass, b.key.0, b.start, b.count)).collect();
+        assert_eq!(batches, vec![(Pass::Opaque, 2, 0, 1), (Pass::Opaque, 7, 1, 2), (Pass::Cutout, 7, 3, 1)]);
         assert!(b.batches.iter().all(|b| b.cell == 5));
         let mesh7 = &b.batches[1];
         assert_eq!(mesh7.lo, Vec3::new(-0.5, -2.0, -2.0));
         assert_eq!(mesh7.hi, Vec3::new(10.0, 2.0, 2.0));
-        assert_eq!(
-            b.bounds,
-            Some((Vec3::new(-0.5, -2.0, -2.0), Vec3::new(13.0, 2.0, 2.0)))
-        );
+        assert_eq!(b.bounds, Some((Vec3::new(-0.5, -2.0, -2.0), Vec3::new(13.0, 2.0, 2.0))));
     }
 
     /// Equal parts sort by place, not by the order they were snapshotted
     /// (a cell's member set iterates in a different order each run).
     #[test]
     fn equal_parts_sort_the_same_whatever_their_snapshot_order() {
-        let a = build(
-            0,
-            0,
-            Vec::new(),
-            vec![
-                row(Pass::Opaque, 1, 3.0, 1.0, 0),
-                row(Pass::Opaque, 1, -2.0, 1.0, 1),
-            ],
-        );
-        let b = build(
-            0,
-            0,
-            Vec::new(),
-            vec![
-                row(Pass::Opaque, 1, -2.0, 1.0, 1),
-                row(Pass::Opaque, 1, 3.0, 1.0, 0),
-            ],
-        );
-        let xs = |b: &Built, rows_x: [f32; 2]| {
-            b.slots
-                .iter()
-                .map(|s| rows_x[s.0 as usize])
-                .collect::<Vec<_>>()
-        };
+        let a = build(0, 0, Vec::new(), vec![row(Pass::Opaque, 1, 3.0, 1.0, 0), row(Pass::Opaque, 1, -2.0, 1.0, 1)]);
+        let b = build(0, 0, Vec::new(), vec![row(Pass::Opaque, 1, -2.0, 1.0, 1), row(Pass::Opaque, 1, 3.0, 1.0, 0)]);
+        let xs = |b: &Built, rows_x: [f32; 2]| b.slots.iter().map(|s| rows_x[s.0 as usize]).collect::<Vec<_>>();
         assert_eq!(xs(&a, [3.0, -2.0]), xs(&b, [3.0, -2.0]));
     }
 
@@ -792,17 +625,13 @@ mod tests {
         let _guard = gpu_check::LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let instance = wgpu::Instance::default();
         let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
-        let Some(adapter) = crate::gpu_caps::rank_adapters(&adapters, None)
-            .into_iter()
-            .next()
-        else {
+        let Some(adapter) = crate::gpu_caps::rank_adapters(&adapters, None).into_iter().next() else {
             return;
         };
         let limits = crate::gpu_caps::required_limits(&adapter.limits());
         let desc = wgpu::DeviceDescriptor {
             required_limits: limits,
-            required_features: adapter.features()
-                & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
+            required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
             ..Default::default()
         };
         let (device, queue) = pollster::block_on(adapter.request_device(&desc)).unwrap();
@@ -824,8 +653,7 @@ mod tests {
             surface_config: egui_wgpu::SurfaceConfig::LOW_LATENCY,
         };
         let size = [320u32, 240u32];
-        let rect =
-            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32));
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32));
         let doc = rustudio_core::doc::Document::new_place();
         let mut cam = crate::camera::Camera::default();
         cam.fov_deg = 70.0;
@@ -834,8 +662,7 @@ mod tests {
         let sky_irr = [Vec3::splat(0.2); 6];
         let draw = |r: &mut Renderer| -> Vec<u8> {
             let fl = crate::lighting::globals(&doc, &cam, rect, 0, false, &sky_irr, &sky_irr);
-            let cascades =
-                crate::sun_shadow::cascades(cam.pos, cam.forward(), [0.5, 0.9], fl.sun, 0.2);
+            let cascades = crate::sun_shadow::cascades(cam.pos, cam.forward(), [0.5, 0.9], fl.sun, 0.2);
             let frame = Frame {
                 globals: fl.globals,
                 postfx: fl.postfx,
@@ -863,16 +690,8 @@ mod tests {
             let t0 = std::time::Instant::now();
             loop {
                 draw(r);
-                let compact = |c: &Cell| {
-                    c.hidden as usize >= rustudio_core::mech::STATIC_COMPACT_MIN
-                        && c.hidden * 4 > c.used
-                };
-                let waiting = r.st.cells.in_flight > 0
-                    || r.st
-                        .cells
-                        .list
-                        .iter()
-                        .any(|c| c.pending > 0 || c.building || compact(c));
+                let compact = |c: &Cell| c.hidden as usize >= rustudio_core::mech::STATIC_COMPACT_MIN && c.hidden * 4 > c.used;
+                let waiting = r.st.cells.in_flight > 0 || r.st.cells.list.iter().any(|c| c.pending > 0 || c.building || compact(c));
                 if !waiting {
                     return draw(r);
                 }
@@ -894,47 +713,24 @@ mod tests {
         };
         // A grid of blocks across several cells, coloured by place.
         let part = |i: i32, j: i32| PartDraw {
-            xf: rustudio_core::math::Xform {
-                pos: Vec3::new(i as f32 * 24.0, 1.0, j as f32 * 24.0),
-                rot: glam::Mat3::IDENTITY,
-            },
+            xf: rustudio_core::math::Xform { pos: Vec3::new(i as f32 * 24.0, 1.0, j as f32 * 24.0), rot: glam::Mat3::IDENTITY },
             size: Vec3::new(10.0 + (i & 3) as f32 * 2.0, 2.0, 10.0),
-            color: [
-                ((i + 12) as f32 / 24.0).clamp(0.0, 1.0),
-                0.5,
-                ((j + 12) as f32 / 24.0).clamp(0.0, 1.0),
-            ],
-            mesh: if (i + j) % 3 == 0 {
-                MeshKind::Cylinder
-            } else {
-                MeshKind::Block
-            },
+            color: [((i + 12) as f32 / 24.0).clamp(0.0, 1.0), 0.5, ((j + 12) as f32 / 24.0).clamp(0.0, 1.0)],
+            mesh: if (i + j) % 3 == 0 { MeshKind::Cylinder } else { MeshKind::Block },
             ..base
         };
-        let refs: std::collections::HashMap<(i32, i32), Ref> = (-10..=10)
-            .flat_map(|i| (-8..=8).map(move |j| (i, j)))
-            .map(|ij| (ij, Ref::new()))
-            .collect();
+        let refs: std::collections::HashMap<(i32, i32), Ref> =
+            (-10..=10).flat_map(|i| (-8..=8).map(move |j| (i, j))).map(|ij| (ij, Ref::new())).collect();
         let mut a = Renderer::with_caps(&device, &queue, &caps);
         for (&(i, j), &r) in &refs {
             a.set_item(r, vec![part(i, j)]);
         }
         let per_frame = draw(&mut a);
         let batched = settle(&mut a);
-        assert!(
-            a.st.used > 300 && a.st.batches.len() > 4,
-            "the grid is batched in several cells"
-        );
-        assert!(
-            per_frame == batched,
-            "parts drawn per frame and in their cells' batches look the same"
-        );
+        assert!(a.st.used > 300 && a.st.batches.len() > 4, "the grid is batched in several cells");
+        assert!(per_frame == batched, "parts drawn per frame and in their cells' batches look the same");
         // Parts leave (whole rows, so cells compact) and others join.
-        let gone: Vec<(i32, i32)> = refs
-            .keys()
-            .copied()
-            .filter(|&(i, j)| i % 2 == 0 || j == 3)
-            .collect();
+        let gone: Vec<(i32, i32)> = refs.keys().copied().filter(|&(i, j)| i % 2 == 0 || j == 3).collect();
         for ij in &gone {
             a.remove_item(refs[ij]);
         }
@@ -954,10 +750,7 @@ mod tests {
         }
         let fresh = settle(&mut b);
         assert!(rebuilt != batched, "the parts that left and joined show");
-        assert!(
-            rebuilt == fresh,
-            "cells rebuilt in place draw what a fresh build draws"
-        );
+        assert!(rebuilt == fresh, "cells rebuilt in place draw what a fresh build draws");
         assert_eq!(a.st.used - a.st.hidden, b.st.used - b.st.hidden);
         crate::render_thread::wait();
         let _ = device.poll(wgpu::PollType::wait_indefinitely());

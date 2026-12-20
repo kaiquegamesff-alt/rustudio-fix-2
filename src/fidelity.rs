@@ -29,10 +29,7 @@ fn control() -> Document {
             p.insert(ustr("ClockTime"), 14.0f32.into());
             p.insert(ustr("Brightness"), 2.0f32.into());
             p.insert(ustr("GlobalShadows"), true.into());
-            p.insert(
-                ustr("Ambient"),
-                Color3::new(70.0 / 255.0, 70.0 / 255.0, 70.0 / 255.0).into(),
-            );
+            p.insert(ustr("Ambient"), Color3::new(70.0 / 255.0, 70.0 / 255.0, 70.0 / 255.0).into());
             p.insert(
                 ustr("OutdoorAmbient"),
                 Color3::new(128.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0).into(),
@@ -56,27 +53,9 @@ fn control() -> Document {
         ("Red", 1, [-12.0, 2.0, -16.0], [4.0, 4.0, 4.0], [255, 0, 0]),
         ("Green", 1, [-6.0, 2.0, -16.0], [4.0, 4.0, 4.0], [0, 255, 0]),
         ("Blue", 1, [0.0, 2.0, -16.0], [4.0, 4.0, 4.0], [0, 0, 255]),
-        (
-            "White",
-            1,
-            [6.0, 2.0, -16.0],
-            [4.0, 4.0, 4.0],
-            [255, 255, 255],
-        ),
-        (
-            "Ball",
-            0,
-            [12.0, 2.0, -16.0],
-            [4.0, 4.0, 4.0],
-            [255, 200, 0],
-        ),
-        (
-            "Cylinder",
-            2,
-            [18.0, 2.0, -16.0],
-            [4.0, 4.0, 4.0],
-            [0, 200, 200],
-        ),
+        ("White", 1, [6.0, 2.0, -16.0], [4.0, 4.0, 4.0], [255, 255, 255]),
+        ("Ball", 0, [12.0, 2.0, -16.0], [4.0, 4.0, 4.0], [255, 200, 0]),
+        ("Cylinder", 2, [18.0, 2.0, -16.0], [4.0, 4.0, 4.0], [0, 200, 200]),
     ];
     for (name, shape, p, s, c) in shapes {
         doc.insert(ws, new_part(name, shape, Vec3::from(p), Vec3::from(s), c));
@@ -93,10 +72,7 @@ fn control() -> Document {
         .with_class("WedgePart"),
     );
     // Material cubes (2022 materials), white so the maps show.
-    for (i, mat) in [848u32, 512, 816, 1088, 1280, 800, 1312, 528]
-        .iter()
-        .enumerate()
-    {
+    for (i, mat) in [848u32, 512, 816, 1088, 1280, 800, 1312, 528].iter().enumerate() {
         doc.insert(
             ws,
             new_part(
@@ -111,37 +87,19 @@ fn control() -> Document {
     }
     doc.insert(
         ws,
-        new_part(
-            "Neon",
-            1,
-            Vec3::new(0.0, 7.0, -30.0),
-            Vec3::new(24.0, 1.0, 1.0),
-            [255, 80, 200],
-        )
-        .with_property("Material", Enum::from_u32(288)),
+        new_part("Neon", 1, Vec3::new(0.0, 7.0, -30.0), Vec3::new(24.0, 1.0, 1.0), [255, 80, 200])
+            .with_property("Material", Enum::from_u32(288)),
     );
     doc.insert(
         ws,
-        new_part(
-            "Glass",
-            1,
-            Vec3::new(0.0, 3.0, -9.0),
-            Vec3::new(8.0, 6.0, 0.5),
-            [180, 220, 255],
-        )
-        .with_property("Material", Enum::from_u32(1568))
-        .with_property("Transparency", 0.5f32),
+        new_part("Glass", 1, Vec3::new(0.0, 3.0, -9.0), Vec3::new(8.0, 6.0, 0.5), [180, 220, 255])
+            .with_property("Material", Enum::from_u32(1568))
+            .with_property("Transparency", 0.5f32),
     );
     // A ledge to fall from and a slope, for the physics facts.
     doc.insert(
         ws,
-        new_part(
-            "Ledge",
-            1,
-            Vec3::new(20.0, 5.0, 10.0),
-            Vec3::new(8.0, 10.0, 8.0),
-            [120, 120, 130],
-        ),
+        new_part("Ledge", 1, Vec3::new(20.0, 5.0, 10.0), Vec3::new(8.0, 10.0, 8.0), [120, 120, 130]),
     );
     doc
 }
@@ -154,8 +112,7 @@ fn control() -> Document {
 fn night() -> Document {
     let mut doc = Document::new_place();
     let root = doc.dom.root_ref();
-    let rgb =
-        |r: u8, g: u8, b: u8| Color3::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+    let rgb = |r: u8, g: u8, b: u8| Color3::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
     if let Some(l) = doc.find_child(root, "Lighting") {
         if let Some(i) = doc.dom.get_by_ref_mut(l) {
             let p = &mut i.properties;
@@ -202,12 +159,7 @@ fn night() -> Document {
         doc.insert(ws, new_part(name, 1, Vec3::from(p), Vec3::from(s), c));
     }
     let blocks: [(&str, [f32; 3], [f32; 3], [u8; 3]); 4] = [
-        (
-            "White",
-            [-8.0, 2.2, -26.0],
-            [4.0, 4.0, 4.0],
-            [255, 255, 255],
-        ),
+        ("White", [-8.0, 2.2, -26.0], [4.0, 4.0, 4.0], [255, 255, 255]),
         ("Grey", [0.0, 3.2, -32.0], [4.0, 6.0, 4.0], [128, 128, 128]),
         ("Red", [8.0, 2.2, -26.0], [4.0, 4.0, 4.0], [200, 60, 50]),
         ("Altar", [0.0, 1.7, -22.0], [8.0, 3.0, 3.0], [170, 110, 90]),
@@ -222,10 +174,12 @@ fn night() -> Document {
         Vector3::new(0.0, -1.0, 0.0),
     );
     let lamp = |name: &str, p: [f32; 3], light: InstanceBuilder, turned: bool| {
-        let mut b =
-            new_part(name, 1, Vec3::from(p), Vec3::splat(0.5), [255, 220, 170]).with_child(light);
+        let mut b = new_part(name, 1, Vec3::from(p), Vec3::splat(0.5), [255, 220, 170]).with_child(light);
         if turned {
-            b.add_property("CFrame", CFrame::new(Vector3::new(p[0], p[1], p[2]), down));
+            b.add_property(
+                "CFrame",
+                CFrame::new(Vector3::new(p[0], p[1], p[2]), down),
+            );
         }
         b
     };

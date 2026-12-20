@@ -2,9 +2,9 @@
 //! DOM asset scanning, insertion via the Toolbox pipeline, drag-and-drop,
 //! audio preview, place opening, and bulk import file dialog.
 
-use rustudio_core::time::{Duration, Instant};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use rustudio_core::time::{Duration, Instant};
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rustudio_core::ios_dialog as rfd;
@@ -15,7 +15,7 @@ use crate::toolbox::insert::Target;
 use rustudio_account::VersionType;
 
 use super::ui::DrawCtx;
-use super::{Action, ImportModal, Scope};
+use super::{Action, ImportModal, Scope, EXPERIENCE_SCAN_SLICE};
 
 impl Editor {
     /// Per-frame tick (runs whether the Asset Manager tab is open or hidden).
@@ -23,10 +23,7 @@ impl Editor {
         #[cfg(target_arch = "wasm32")]
         {
             self.asset_manager.pool.set_ctx(ctx);
-            if self
-                .dialogs
-                .pending_multi_bytes_is(&Purpose::AssetManagerImport)
-            {
+            if self.dialogs.pending_multi_bytes_is(&Purpose::AssetManagerImport) {
                 if let Some((_, files)) = self.dialogs.poll_multi_bytes() {
                     if !files.is_empty() {
                         self.asset_manager_import_bytes(files);
@@ -34,11 +31,7 @@ impl Editor {
                 }
             }
         }
-        if self
-            .asset_manager
-            .session_checked
-            .is_none_or(|t| t.elapsed().as_millis() > 500)
-        {
+        if self.asset_manager.session_checked.is_none_or(|t| t.elapsed().as_millis() > 500) {
             self.asset_manager.session_checked = Some(Instant::now());
             if let Some(c) = self.game.account.shared_client() {
                 let got = c
@@ -59,7 +52,9 @@ impl Editor {
 
         self.asset_permission_tick(ctx);
         self.local_upload_tick(ctx);
+        self.reupload_animations_tick(ctx);
         let polled = self.asset_manager.poll();
+        let local_polled = self.asset_manager.local.poll();
         let thumbs_dirty = self.asset_manager.thumbs.tick(ctx);
 
         // Keep audio preview state synced with Toolbox's audio player.
@@ -74,18 +69,14 @@ impl Editor {
             }
         }
 
-        // Scan the active document for In-Experience assets when revision changes
-        // (skip during Play so a live game changing `doc.revision` every frame
-        // doesn't trigger a full-DOM asset walk every second on the UI thread).
-        if !self.game.is_playing()
-            && self.ui.panels_open.contains("Asset Manager")
-            && self.asset_manager.persist.scope != Scope::Local
+        // Repaint while background tasks, scans, or thumbnails are loading.
+        if polled
+            || local_polled
+            || thumbs_dirty
+            || self.asset_manager.is_experience_scanning()
+            || self.asset_manager.local.is_scanning()
+            || self.asset_manager.pool.busy.load(Ordering::Relaxed) > 0
         {
-            self.asset_manager.scan_document(&self.game.doc);
-        }
-
-        // Repaint while background tasks or thumbnails are loading.
-        if polled || thumbs_dirty || self.asset_manager.pool.busy.load(Ordering::Relaxed) > 0 {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
 
@@ -94,12 +85,22 @@ impl Editor {
 
     /// Draws the Asset Manager dock panel.
     pub fn asset_manager_ui(&mut self, ui: &mut egui::Ui) {
+        let playing = self.game.is_playing();
         if self.asset_manager.persist.scope == Scope::Local {
             self.asset_manager
                 .local
-                .refresh(&self.game.doc, self.game.is_playing());
-        } else {
-            self.asset_manager.scan_document(&self.game.doc);
+                .refresh_async(&self.game.doc, playing, ui.ctx());
+        } else if !playing
+            && (self.asset_manager.persist.scope == Scope::Experience
+                || self.asset_manager.is_experience_scanning()
+                || self.asset_manager.experience_needs_initial_scan(&self.game.doc))
+        {
+            if self
+                .asset_manager
+                .step_experience_scan(&self.game.doc, Some(EXPERIENCE_SCAN_SLICE))
+            {
+                ui.ctx().request_repaint();
+            }
         }
 
         let project_name = self
@@ -149,16 +150,6 @@ impl Editor {
             .filter(|p| *p > 0)
             .or_else(|| self.live_team_create_root_place_id());
 
-        // Register visible entries into toolbox's asset map so ToolboxDrag works
-        // seamlessly with the 3D Viewport and Explorer drop targets!
-        let vis = self.asset_manager.visible_entries();
-        for e in &vis {
-            self.toolbox
-                .assets
-                .entry(e.id)
-                .or_insert_with(|| e.to_toolbox_asset());
-        }
-
         let doc_ref = &self.game.doc;
         let name_fn = |r| {
             doc_ref
@@ -180,13 +171,14 @@ impl Editor {
         let actions = std::mem::take(&mut self.asset_manager.actions);
         for action in actions {
             match action {
-                Action::Insert {
-                    entry,
-                    into_selection,
-                } => {
+                Action::RegisterDragAsset(entry) => {
                     self.toolbox
                         .assets
-                        .insert(entry.id, entry.to_toolbox_asset());
+                        .entry(entry.id)
+                        .or_insert_with(|| entry.to_toolbox_asset());
+                }
+                Action::Insert { entry, into_selection } => {
+                    self.toolbox.assets.insert(entry.id, entry.to_toolbox_asset());
                     let target = if into_selection {
                         self.game
                             .doc
@@ -227,6 +219,7 @@ impl Editor {
                     self.info(msg);
                 }
                 Action::ReviewPermissions => self.review_asset_permissions(),
+                Action::ReuploadAnimations => self.open_reupload_animations_place(),
                 Action::OpenImportDialog => {
                     self.asset_manager_open_import();
                 }
@@ -262,10 +255,7 @@ impl Editor {
                     );
                     if let Some(modal) = self.asset_manager.import_modal.as_mut() {
                         let is_retryable = |s: &super::ImportStatus| {
-                            matches!(
-                                s,
-                                super::ImportStatus::Pending | super::ImportStatus::Failed(_)
-                            )
+                            matches!(s, super::ImportStatus::Pending | super::ImportStatus::Failed(_))
                         };
                         let target_idx = modal
                             .items
@@ -288,11 +278,7 @@ impl Editor {
                     }
                     match result {
                         Ok(refs) => {
-                            self.info(format!(
-                                "Inserted {} object(s) from {}",
-                                refs.len(),
-                                path.display()
-                            ));
+                            self.info(format!("Inserted {} object(s) from {}", refs.len(), path.display()));
                             self.select_created(refs);
                         }
                         Err(err) => {
@@ -322,16 +308,16 @@ impl Editor {
             &owned
         };
         #[cfg(target_arch = "wasm32")]
-        let bytes: &[u8] =
-            { in_memory.ok_or_else(|| "File bytes unavailable in browser".to_string())? };
+        let bytes: &[u8] = {
+            in_memory.ok_or_else(|| "File bytes unavailable in browser".to_string())?
+        };
         let parent = self.paste_target(false);
         let target = self.import_target_kind(parent);
-        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("asset");
-        let base_dir = if in_memory.is_some() {
-            None
-        } else {
-            path.parent()
-        };
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("asset");
+        let base_dir = if in_memory.is_some() { None } else { path.parent() };
         let dom = rustudio_core::asset_import::import_local_bytes_with_siblings(
             name, bytes, base_dir, companions, target,
         )?;
@@ -347,8 +333,7 @@ impl Editor {
     /// `wasm32` where spawning a second app process is not permitted. The place
     /// already open here is not opened twice.
     fn asset_manager_open_place_window(&mut self, place: u64) {
-        let current = self
-            .live_team_create_place()
+        let current = self.live_team_create_place()
             .or_else(|| self.game.doc.cloud.as_ref().map(|o| o.place_id));
         if current == Some(place) {
             self.info(format!("Place {place} is already open in this window"));
@@ -426,12 +411,7 @@ impl Editor {
             )
             .add_filter("Images", &["png", "jpg", "jpeg", "bmp", "tga"])
             .add_filter("Audio", &["mp3", "ogg", "wav", "flac"])
-            .add_filter(
-                "Models & Meshes",
-                &[
-                    "rbxm", "rbxmx", "fbx", "obj", "gltf", "glb", "zip", "bin", "mtl",
-                ],
-            );
+            .add_filter("Models & Meshes", &["rbxm", "rbxmx", "fbx", "obj", "gltf", "glb", "zip", "bin", "mtl"]);
         self.dialogs.start_multi(Purpose::AssetManagerImport, d);
     }
 
@@ -449,11 +429,7 @@ impl Editor {
         if let Some(modal) = self.asset_manager.import_modal.as_mut() {
             let mut added = 0usize;
             for item in items {
-                if !modal
-                    .items
-                    .iter()
-                    .any(|existing| existing.path == item.path)
-                {
+                if !modal.items.iter().any(|existing| existing.path == item.path) {
                     modal.items.push(item);
                     added += 1;
                 }
@@ -479,12 +455,7 @@ impl Editor {
             return;
         }
         let target_group = self.asset_manager_default_upload_group();
-        let target_folder = self
-            .asset_manager
-            .persist
-            .scope
-            .folder_id()
-            .map(str::to_string);
+        let target_folder = self.asset_manager.persist.scope.folder_id().map(str::to_string);
         let mut modal = ImportModal {
             items,
             companions: std::collections::HashMap::new(),
@@ -499,7 +470,7 @@ impl Editor {
     /// Picks the default upload destination group: explicit Group scope, else
     /// `None` for explicit My Inventory scope, else the open experience's group
     /// when editing a group-owned cloud place.
-    fn asset_manager_default_upload_group(&self) -> Option<u64> {
+    pub(super) fn asset_manager_default_upload_group(&self) -> Option<u64> {
         match self.asset_manager.persist.scope {
             Scope::Group { group_id, .. } => Some(group_id),
             Scope::MyInventory { .. } => None,
@@ -535,11 +506,7 @@ impl Editor {
             modal.companions.extend(companions);
             let mut added = 0usize;
             for item in items {
-                if !modal
-                    .items
-                    .iter()
-                    .any(|existing| existing.path == item.path)
-                {
+                if !modal.items.iter().any(|existing| existing.path == item.path) {
                     modal.items.push(item);
                     added += 1;
                 }
@@ -565,12 +532,7 @@ impl Editor {
             return;
         }
         let target_group = self.asset_manager_default_upload_group();
-        let target_folder = self
-            .asset_manager
-            .persist
-            .scope
-            .folder_id()
-            .map(str::to_string);
+        let target_folder = self.asset_manager.persist.scope.folder_id().map(str::to_string);
         let mut modal = ImportModal {
             items,
             companions,

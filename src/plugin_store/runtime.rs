@@ -130,25 +130,10 @@ impl PluginRuntime for HostBridge {
 pub fn host_source(src: &PluginSource) -> Result<crate::plugin_host::PluginSource, String> {
     use crate::plugin_host::PluginSource as H;
     Ok(match (src.kind, src.asset_id) {
-        (super::PluginKind::Installed, Some(a)) => H::Cloud {
-            asset_id: a,
-            path: src.path.clone(),
-        },
-        _ if src.id
-            == format!(
-                "user_{}",
-                src.path
-                    .file_name()
-                    .map(|f| f.to_string_lossy().into_owned())
-                    .unwrap_or_default()
-            ) =>
-        {
+        (super::PluginKind::Installed, Some(a)) => H::Cloud { asset_id: a, path: src.path.clone() },
+        _ if src.id == format!("user_{}", src.path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default()) => {
             H::File(src.path.clone())
         }
-        _ => H::Tree {
-            name: src.id.clone(),
-            asset_id: None,
-            dom: std::sync::Arc::new(super::read_plugin_file(&src.path)?),
-        },
+        _ => H::Tree { name: src.id.clone(), asset_id: None, dom: std::sync::Arc::new(super::read_plugin_file(&src.path)?) },
     })
 }

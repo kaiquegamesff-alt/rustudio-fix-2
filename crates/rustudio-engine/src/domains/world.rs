@@ -28,22 +28,22 @@ use rbx_dom_weak::types::Ref;
 
 use crate::runtime::*;
 
+#[path = "world_part.rs"]
+pub mod part;
 #[path = "world_camera.rs"]
 pub(crate) mod camera;
 #[path = "world_constraints.rs"]
 mod constraints;
+#[path = "world_terrain.rs"]
+mod terrain;
+#[path = "world_misc.rs"]
+pub mod misc;
 #[path = "world_controls.rs"]
 pub mod controls;
 #[path = "world_drag.rs"]
 pub mod drag;
 #[path = "world_groups.rs"]
 pub mod groups;
-#[path = "world_misc.rs"]
-pub mod misc;
-#[path = "world_part.rs"]
-pub mod part;
-#[path = "world_terrain.rs"]
-mod terrain;
 
 pub const METHODS: &[(&str, &str)] = &[
     // BasePart (some core methods are answered here first, see `call`).
@@ -246,12 +246,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("Ready", "TerrainIterateOperation"),
 ];
 
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     let class = {
         let w = world(lua).ok()?;
         w.d().class_of(this)?.to_string()
@@ -347,8 +342,8 @@ pub(crate) mod util {
     use mlua::{Lua, MultiValue, Value};
     use rbx_dom_weak::types::{Ref, Variant};
 
-    use crate::ltypes::*;
     use rustudio_core::doc::Document;
+    use crate::ltypes::*;
     use rustudio_core::math::Xform;
 
     pub fn none() -> mlua::Result<MultiValue> {
@@ -385,12 +380,9 @@ pub(crate) mod util {
     pub fn vec3_arg(args: &MultiValue, i: usize) -> mlua::Result<Vec3> {
         match arg(args, i) {
             Value::Nil => Err(missing(i)),
-            v => ud::<LVector3>(&v).map(|v| v.0).ok_or_else(|| {
-                rt_err(format!(
-                    "Unable to cast {} to Vector3",
-                    crate::runtime::ext::cast_type_name(&v)
-                ))
-            }),
+            v => ud::<LVector3>(&v)
+                .map(|v| v.0)
+                .ok_or_else(|| rt_err(format!("Unable to cast {} to Vector3", crate::runtime::ext::cast_type_name(&v)))),
         }
     }
     pub fn enum_item(lua: &Lua, ty: &str, name: &str) -> mlua::Result<Value> {
@@ -405,16 +397,11 @@ pub(crate) mod util {
             Value::Integer(i) => Some(*i as u32),
             Value::Number(n) => Some(*n as u32),
             Value::String(s) => LEnumItem::from_name(ty, &s.to_string_lossy()).map(|e| e.value),
-            v => ud::<LEnumItem>(v)
-                .filter(|e| e.enum_type == ty)
-                .map(|e| e.value),
+            v => ud::<LEnumItem>(v).filter(|e| e.enum_type == ty).map(|e| e.value),
         }
     }
     pub fn mul(a: &Xform, b: &Xform) -> Xform {
-        Xform {
-            pos: a.pos + a.rot * b.pos,
-            rot: a.rot * b.rot,
-        }
+        Xform { pos: a.pos + a.rot * b.pos, rot: a.rot * b.rot }
     }
     pub fn xf(d: &Document, r: Ref, name: &str) -> Option<Xform> {
         match d.prop(r, name)? {
@@ -441,10 +428,8 @@ pub(crate) mod util {
         rustudio_render::scene::vec3_of(d.prop(r, name))
     }
     /// An attachment's world frame (walking nested Attachment / Bone chains
-    /// up to its hosting BasePart, applying Bone.Transform). None when it
-    /// isn't under a BasePart.
+    /// up to its hosting BasePart, Model, or Camera, applying Bone.Transform).
     pub fn attachment_world(d: &Document, a: Ref) -> Option<Xform> {
-        rustudio_core::body::attachment_part(d, a)?;
         rustudio_core::attachment::world(d, a, true)
     }
     /// Whether `r` is under Workspace.
@@ -452,7 +437,6 @@ pub(crate) mod util {
         d.workspace().is_some_and(|ws| d.is_ancestor(ws, r))
     }
     pub fn is_part(d: &Document, r: Ref) -> bool {
-        d.class_of(r)
-            .is_some_and(|c| rustudio_core::doc::is_a(&c, "BasePart"))
+        d.class_of(r).is_some_and(|c| rustudio_core::doc::is_a(&c, "BasePart"))
     }
 }

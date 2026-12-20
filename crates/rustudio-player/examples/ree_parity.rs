@@ -402,7 +402,11 @@ fn drain_parity_logs(
     }
 }
 
-fn drain_world_output(out: &mut Vec<(Level, String)>, lines: &mut Vec<String>, done: &mut bool) {
+fn drain_world_output(
+    out: &mut Vec<(Level, String)>,
+    lines: &mut Vec<String>,
+    done: &mut bool,
+) {
     for (level, text) in out.drain(..) {
         if level != Level::Info {
             continue;
@@ -426,16 +430,17 @@ fn make_parity_doc(
     if !character_auto_loads {
         if let Some(players) = doc.find_child(root, "Players") {
             if let Some(i) = doc.dom.get_by_ref_mut(players) {
-                i.properties
-                    .insert(ustr("CharacterAutoLoads"), Variant::Bool(false));
+                i.properties.insert(ustr("CharacterAutoLoads"), Variant::Bool(false));
             }
         }
     }
     if let Some(ws) = doc.workspace() {
         if let Some(i) = doc.dom.get_by_ref_mut(ws) {
             // SignalBehavior = Deferred (2)
-            i.properties
-                .insert(ustr("SignalBehavior2"), Variant::Enum(Enum::from_u32(2)));
+            i.properties.insert(
+                ustr("SignalBehavior2"),
+                Variant::Enum(Enum::from_u32(2)),
+            );
         }
         if include_baseplate {
             doc.dom.insert(
@@ -446,7 +451,10 @@ fn make_parity_doc(
                     .with_property("Size", Vector3::new(512.0, 4.0, 512.0))
                     .with_property(
                         "CFrame",
-                        CFrame::new(Vector3::new(0.0, -2.0, 0.0), CFrame::identity().orientation),
+                        CFrame::new(
+                            Vector3::new(0.0, -2.0, 0.0),
+                            CFrame::identity().orientation,
+                        ),
                     ),
             );
         }
@@ -514,15 +522,9 @@ impl Limits {
     }
 }
 
-fn run_edit_probe(
-    code: &str,
-    opts: &ProbeOpts,
-    limits: &Limits,
-) -> (Vec<String>, bool, Option<String>) {
+fn run_edit_probe(code: &str, opts: &ProbeOpts, limits: &Limits) -> (Vec<String>, bool, Option<String>) {
     let mut doc = make_parity_doc(false, false, false, false);
-    let sss = doc
-        .find_child(doc.dom.root_ref(), "ServerScriptService")
-        .unwrap_or_else(|| doc.dom.root_ref());
+    let sss = doc.find_child(doc.dom.root_ref(), "ServerScriptService").unwrap_or_else(|| doc.dom.root_ref());
     let script_ref = doc.dom.insert(
         sss,
         InstanceBuilder::new("Script")
@@ -537,10 +539,9 @@ fn run_edit_probe(
     w.side = Side::Client;
     w.signal_mode = SignalMode::Deferred;
     rt.enter(w);
-    if let Err(e) = rt
-        .bind_globals()
-        .and_then(|()| rustudio_engine::runtime::domains::services::wrap_post_bind(&rt.lua))
-    {
+    if let Err(e) = rt.bind_globals().and_then(|()| {
+        rustudio_engine::runtime::domains::services::wrap_post_bind(&rt.lua)
+    }) {
         return (Vec::new(), false, Some(format!("bind_globals failed: {e}")));
     }
     let ident = opts.identity.unwrap_or(security::PLUGIN_IDENT);
@@ -549,12 +550,7 @@ fn run_edit_probe(
         if let Ok(sv) = rustudio_engine::runtime::inst_value(&rt.lua, script_ref) {
             let _ = env.set("script", sv);
         }
-        let f = rt
-            .lua
-            .load(code)
-            .set_name("=ServerScriptService.Probe")
-            .set_environment(env)
-            .into_function()?;
+        let f = rt.lua.load(code).set_name("=ServerScriptService.Probe").set_environment(env).into_function()?;
         let th = rustudio_engine::runtime::domains::assets_cloud::scene::create_thread(&rt.lua, f)?;
         security::set(&th, ident);
         security::set_script(&rt.lua, &th, Some(script_ref));
@@ -568,16 +564,15 @@ fn run_edit_probe(
     let mut lines = Vec::new();
     let mut done = false;
     let mut out_cursor = 0usize;
-    let collect_out =
-        |rt: &Runtime, out_cursor: &mut usize, lines: &mut Vec<String>, done: &mut bool| {
-            if let Some(w) = rt.world_mut() {
-                if w.output.len() > *out_cursor {
-                    let mut tmp = w.output[*out_cursor..].to_vec();
-                    *out_cursor = w.output.len();
-                    drain_world_output(&mut tmp, lines, done);
-                }
+    let collect_out = |rt: &Runtime, out_cursor: &mut usize, lines: &mut Vec<String>, done: &mut bool| {
+        if let Some(w) = rt.world_mut() {
+            if w.output.len() > *out_cursor {
+                let mut tmp = w.output[*out_cursor..].to_vec();
+                *out_cursor = w.output.len();
+                drain_world_output(&mut tmp, lines, done);
             }
-        };
+        }
+    };
     collect_out(&rt, &mut out_cursor, &mut lines, &mut done);
 
     let dt = 1.0 / 60.0;
@@ -594,14 +589,7 @@ fn run_edit_probe(
     (lines, done, err)
 }
 
-fn make_parity_device(
-    id: &str,
-    name: &str,
-    form: rustudio_core::devices::Form,
-    platform: rustudio_core::devices::Platform,
-    size: [u32; 2],
-    display_size: rustudio_core::devices::DisplaySize,
-) -> rustudio_player::device_view::DeviceView {
+fn make_parity_device(id: &str, name: &str, form: rustudio_core::devices::Form, platform: rustudio_core::devices::Platform, size: [u32; 2], display_size: rustudio_core::devices::DisplaySize) -> rustudio_player::device_view::DeviceView {
     let dev = rustudio_core::devices::Device {
         id: id.to_string(),
         name: name.to_string(),
@@ -609,11 +597,8 @@ fn make_parity_device(
         platform,
         // (a phone has a tier: one without is a TV, which has a gamepad;
         // REE style_devices "gamepad false")
-        tier: matches!(
-            form,
-            rustudio_core::devices::Form::Phone | rustudio_core::devices::Form::Tablet
-        )
-        .then_some(rustudio_core::devices::Tier::MidRange),
+        tier: matches!(form, rustudio_core::devices::Form::Phone | rustudio_core::devices::Form::Tablet)
+            .then_some(rustudio_core::devices::Tier::MidRange),
         memory_mb: 8192,
         size,
         ppi: 96.0,
@@ -626,10 +611,7 @@ fn make_parity_device(
         display_size,
         custom: false,
     };
-    let panel = egui::Rect::from_min_size(
-        egui::pos2(0.0, 0.0),
-        egui::vec2(size[0] as f32, size[1] as f32),
-    );
+    let panel = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(size[0] as f32, size[1] as f32));
     rustudio_player::device_view::DeviceView::layout(
         panel,
         &dev,
@@ -648,33 +630,15 @@ fn configure_game_for_opts(game: &mut Game, opts: &ProbeOpts) {
     game.keep_game_settings = false;
     game.show_core_gui = false;
     if opts.device.as_deref() == Some("phone") {
-        game.viewport_rect =
-            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(844.0, 390.0));
-        game.device = Some(make_parity_device(
-            "parity_phone",
-            "Phone",
-            Form::Phone,
-            Platform::Ios,
-            [844, 390],
-            DisplaySize::Small,
-        ));
+        game.viewport_rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(844.0, 390.0));
+        game.device = Some(make_parity_device("parity_phone", "Phone", Form::Phone, Platform::Ios, [844, 390], DisplaySize::Small));
     } else if opts.topbar.as_deref() == Some("gamepad") {
-        game.viewport_rect =
-            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 720.0));
-        game.device = Some(make_parity_device(
-            "parity_gamepad",
-            "Gamepad",
-            Form::Console,
-            Platform::XboxOne,
-            [1280, 720],
-            DisplaySize::Medium,
-        ));
+        game.viewport_rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 720.0));
+        game.device = Some(make_parity_device("parity_gamepad", "Gamepad", Form::Console, Platform::XboxOne, [1280, 720], DisplaySize::Medium));
     } else if opts.device.as_deref() == Some("desktop") || opts.rendered {
-        game.viewport_rect =
-            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
+        game.viewport_rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
     } else if opts.topbar.is_some() {
-        game.viewport_rect =
-            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 720.0));
+        game.viewport_rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 720.0));
     }
 }
 
@@ -696,11 +660,7 @@ fn run_single_probe(
 ) -> (Vec<String>, bool, Option<String>) {
     let path = ree.join("tools/parity/probes").join(format!("{name}.luau"));
     let Ok(src) = std::fs::read_to_string(&path) else {
-        return (
-            Vec::new(),
-            false,
-            Some(format!("missing probe {}", path.display())),
-        );
+        return (Vec::new(), false, Some(format!("missing probe {}", path.display())));
     };
     let opts = ProbeOpts::parse(&src);
     let code = build_single_body(prelude, &src);
@@ -712,12 +672,7 @@ fn run_single_probe(
     rustudio_core::sim_clock::set_active(opts.timeout.is_none());
     limits.last.set(Instant::now());
     let mut game = Game::new(None);
-    game.doc = make_parity_doc(
-        opts.physics_on,
-        opts.joints_off,
-        mode == Mode::Server,
-        false,
-    );
+    game.doc = make_parity_doc(opts.physics_on, opts.joints_off, mode == Mode::Server, false);
     configure_game_for_opts(&mut game, &opts);
 
     let ident = opts.identity.unwrap_or(security::GAME);
@@ -776,19 +731,14 @@ fn run_loopback_probe(
         .join("tools/parity/probes/loopback")
         .join(format!("{name}.luau"));
     let Ok(src) = std::fs::read_to_string(&path) else {
-        return (
-            Vec::new(),
-            false,
-            Some(format!("missing probe {}", path.display())),
-        );
+        return (Vec::new(), false, Some(format!("missing probe {}", path.display())));
     };
     let opts = ProbeOpts::parse(&src);
     let clients = opts.clients.max(1);
     let total_players = opts.players.max(clients);
     let extra_dummy = total_players > clients;
 
-    let server_code =
-        build_loopback_side(prelude, loopback_helpers, &src, "server", clients, false);
+    let server_code = build_loopback_side(prelude, loopback_helpers, &src, "server", clients, false);
     let client_code = build_loopback_side(
         prelude,
         loopback_helpers,
@@ -798,8 +748,7 @@ fn run_loopback_probe(
         extra_dummy,
     );
 
-    let include_baseplate =
-        opts.physics_on || name == "character_tools" || name == "character_spawn";
+    let include_baseplate = opts.physics_on || name == "character_tools" || name == "character_spawn";
     rustudio_core::sim_clock::set_active(opts.timeout.is_none());
     limits.last.set(Instant::now());
     let mut game = Game::new(None);
@@ -831,11 +780,7 @@ fn run_loopback_probe(
             game.run_luau_client_as(idx, &client_code, security::GAME)
         };
         if let Some(err) = err {
-            return (
-                vec![format!("client {} driver error: {err}", idx + 1)],
-                false,
-                None,
-            );
+            return (vec![format!("client {} driver error: {err}", idx + 1)], false, None);
         }
     }
 
@@ -858,11 +803,7 @@ fn run_loopback_probe(
 }
 
 /// Exact LCS line diff matching `tools/parity/run.mjs::diffLines`.
-fn diff_lines(
-    expected: &[String],
-    actual: &[String],
-    want_diff: bool,
-) -> (usize, usize, Vec<String>) {
+fn diff_lines(expected: &[String], actual: &[String], want_diff: bool) -> (usize, usize, Vec<String>) {
     let n = expected.len();
     let m = actual.len();
     let mut start = 0;
@@ -997,8 +938,8 @@ fn evaluate_probe(
 
 fn worker_loop(ree: &Path, stall_s: f64, cap_s: f64, want_diff: bool) {
     rustudio_core::sim_clock::enable(1.0 / 60.0);
-    let prelude =
-        std::fs::read_to_string(ree.join("tools/parity/prelude.luau")).expect("read prelude.luau");
+    let prelude = std::fs::read_to_string(ree.join("tools/parity/prelude.luau"))
+        .expect("read prelude.luau");
     let loopback_helpers = std::fs::read_to_string(ree.join("tools/parity/loopback.luau"))
         .expect("read loopback.luau");
     let stdin = std::io::stdin();
@@ -1036,14 +977,7 @@ struct WorkerProc {
 }
 
 impl WorkerProc {
-    fn spawn(
-        exe: &Path,
-        ree: &Path,
-        assets_dir: &Path,
-        stall_s: f64,
-        cap_s: f64,
-        want_diff: bool,
-    ) -> Self {
+    fn spawn(exe: &Path, ree: &Path, assets_dir: &Path, stall_s: f64, cap_s: f64, want_diff: bool) -> Self {
         let mut cmd = Command::new(exe);
         cmd.arg("--worker-loop")
             .arg("--ree")
@@ -1160,10 +1094,7 @@ impl WorkerProc {
                 done: false,
                 status: "timeout".to_string(),
                 elapsed_ms: started.elapsed().as_millis() as u64,
-                error: Some(format!(
-                    "exceeded wall timeout {:.1}s",
-                    hard_timeout.as_secs_f64()
-                )),
+                error: Some(format!("exceeded wall timeout {:.1}s", hard_timeout.as_secs_f64())),
                 diff_lines: Vec::new(),
             }),
         }
@@ -1311,14 +1242,7 @@ fn main() {
         let ree = ree.clone();
         let assets_dir = assets_dir.clone();
         handles.push(std::thread::spawn(move || {
-            let mut worker = WorkerProc::spawn(
-                &exe,
-                &ree,
-                &assets_dir,
-                wall_timeout_s,
-                wall_cap_s,
-                want_diff,
-            );
+            let mut worker = WorkerProc::spawn(&exe, &ree, &assets_dir, wall_timeout_s, wall_cap_s, want_diff);
             loop {
                 let next = queue.lock().unwrap().pop_front();
                 let Some((mode, name, expected_total)) = next else {
@@ -1331,14 +1255,7 @@ fn main() {
                     Err(failed) => {
                         results.lock().unwrap().push(failed);
                         worker.kill();
-                        worker = WorkerProc::spawn(
-                            &exe,
-                            &ree,
-                            &assets_dir,
-                            wall_timeout_s,
-                            wall_cap_s,
-                            want_diff,
-                        );
+                        worker = WorkerProc::spawn(&exe, &ree, &assets_dir, wall_timeout_s, wall_cap_s, want_diff);
                     }
                 }
             }
@@ -1397,10 +1314,7 @@ fn main() {
             }
         }
     } else if top_n > 0 {
-        let mut ranked: Vec<&ProbeOutcome> = all
-            .iter()
-            .filter(|o| o.missing > 0 || o.status != "pass")
-            .collect();
+        let mut ranked: Vec<&ProbeOutcome> = all.iter().filter(|o| o.missing > 0 || o.status != "pass").collect();
         ranked.sort_by(|a, b| b.missing.cmp(&a.missing).then_with(|| a.name.cmp(&b.name)));
         if !ranked.is_empty() {
             println!("\nTop {} missing-line probes:", top_n.min(ranked.len()));

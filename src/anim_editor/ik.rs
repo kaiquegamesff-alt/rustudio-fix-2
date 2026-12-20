@@ -138,12 +138,7 @@ pub fn can_use_ik(rig: &RigCache) -> (bool, bool) {
 }
 
 pub fn solve_ik_drag(
-    doc: &Document,
-    rig: &RigCache,
-    ik: &IkState,
-    effector: &str,
-    target: Xform,
-    rotate: bool,
+    doc: &Document, rig: &RigCache, ik: &IkState, effector: &str, target: Xform, rotate: bool,
 ) -> Option<IkSolveResult> {
     if !target.pos.is_finite() || !target.rot.is_finite() {
         return None;
@@ -173,11 +168,7 @@ pub fn toggle_pin_part(state: &mut EditorState, part_name: &str) {
 }
 
 /// Effective pinned parts for a drag, applying `pinForLimbMode` when in `IkMode::BodyPart`.
-pub(super) fn effective_pinned_parts(
-    rig: &RigCache,
-    ik: &IkState,
-    effector_part: &str,
-) -> HashSet<String> {
+pub(super) fn effective_pinned_parts(rig: &RigCache, ik: &IkState, effector_part: &str) -> HashSet<String> {
     let mut pins = HashSet::new();
     if ik.mode == IkMode::FullBody {
         pins.clone_from(&ik.pinned_parts);
@@ -751,49 +742,25 @@ fn build_chain_links(
 /// Solve from a sampled frame without posing the live document or reading
 /// joint transforms from a different playhead position.
 pub(crate) fn solve_sampled_limb(
-    doc: &Document,
-    state: &EditorState,
-    tick: i32,
-    part: &str,
-    world: &HashMap<String, Xform>,
-    target: Xform,
-    rotate: bool,
+    doc: &Document, state: &EditorState, tick: i32, part: &str,
+    world: &HashMap<String, Xform>, target: Xform, rotate: bool,
 ) -> Option<IkSolveResult> {
     let rig = &state.rig_cache;
-    let mode = IkState {
-        mode: IkMode::BodyPart,
-        ..Default::default()
-    };
+    let mode = IkState { mode: IkMode::BodyPart, ..Default::default() };
     let parts = get_ik_chain_parts(rig, &mode, part);
     let mut links = build_chain_links(doc, rig, &parts)?;
     let base = *world.get(&links.first()?.part0_name)?;
-    let scale = if rig.rig_scale > 0.0 {
-        rig.rig_scale
-    } else {
-        1.0
-    };
+    let scale = if rig.rig_scale > 0.0 {rig.rig_scale} else {1.0};
     for link in &mut links {
-        link.transform =
-            crate::bee_animate::ops::evaluate_joint_cframe(state, &link.part1_name, tick);
+        link.transform = crate::bee_animate::ops::evaluate_joint_cframe(state, &link.part1_name, tick);
         link.transform.pos *= scale;
     }
     let limits = resolve_chain_limits(doc, rig, &links);
     let (mut joint_transforms, actual_effector_world) = solve_chain(
-        base,
-        &mut links,
-        &limits,
-        target,
-        rotate,
-        false,
-        rig.rig_type == RigTypeKind::R15,
+        base, &mut links, &limits, target, rotate, false, rig.rig_type == RigTypeKind::R15,
     );
-    for (_, transform) in &mut joint_transforms {
-        transform.pos /= scale;
-    }
-    Some(IkSolveResult {
-        joint_transforms,
-        actual_effector_world,
-    })
+    for (_, transform) in &mut joint_transforms { transform.pos /= scale; }
+    Some(IkSolveResult {joint_transforms, actual_effector_world})
 }
 
 #[cfg(test)]
@@ -902,8 +869,7 @@ mod sampled_tests {
         };
         let chain = get_ik_chain_parts(&rig, &ik, "Hand");
         let mut links = build_chain_links(&doc, &rig, &chain).unwrap();
-        let (transforms, actual) =
-            solve_chain(ident(), &mut links, &[None; 3], target, false, false, false);
+        let (transforms, actual) = solve_chain(ident(), &mut links, &[None; 3], target, false, false, false);
         assert_eq!(transforms.len(), 3);
         let dist = (actual.pos - target.pos).length();
         assert!(

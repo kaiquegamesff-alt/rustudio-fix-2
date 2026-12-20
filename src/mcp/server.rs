@@ -45,30 +45,20 @@ pub struct ToolResult {
 
 impl ToolResult {
     pub fn text(t: impl Into<String>) -> Self {
-        ToolResult {
-            content: vec![json!({ "type": "text", "text": t.into() })],
-            is_error: false,
-        }
+        ToolResult { content: vec![json!({ "type": "text", "text": t.into() })], is_error: false }
     }
     pub fn json(v: &J) -> Self {
         Self::text(serde_json::to_string_pretty(v).unwrap_or_default())
     }
     pub fn error(t: impl Into<String>) -> Self {
-        ToolResult {
-            content: vec![json!({ "type": "text", "text": t.into() })],
-            is_error: true,
-        }
+        ToolResult { content: vec![json!({ "type": "text", "text": t.into() })], is_error: true }
     }
     /// The first text item (for the activity log).
     pub fn summary(&self) -> String {
         self.content
             .iter()
             .find_map(|c| c.get("text").and_then(|t| t.as_str()).map(String::from))
-            .or_else(|| {
-                self.content
-                    .first()
-                    .map(|c| format!("[{}]", c["type"].as_str().unwrap_or("?")))
-            })
+            .or_else(|| self.content.first().map(|c| format!("[{}]", c["type"].as_str().unwrap_or("?"))))
             .unwrap_or_default()
     }
 }
@@ -77,10 +67,7 @@ impl ToolResult {
 pub enum ReplySink {
     #[cfg(not(target_arch = "wasm32"))]
     Channel(Sender<ToolResult>),
-    Web {
-        req_id: String,
-        rpc_id: J,
-    },
+    Web { req_id: String, rpc_id: J },
 }
 
 /// A tool call for the UI thread.
@@ -112,12 +99,7 @@ pub struct Shared {
 impl Shared {
     /// Clients heard from lately.
     pub fn connected(&self) -> Vec<ClientInfo> {
-        let mut v: Vec<ClientInfo> = self
-            .clients
-            .values()
-            .filter(|c| c.last_seen.elapsed() < CLIENT_IDLE)
-            .cloned()
-            .collect();
+        let mut v: Vec<ClientInfo> = self.clients.values().filter(|c| c.last_seen.elapsed() < CLIENT_IDLE).cloned().collect();
         v.sort_by_key(|c| std::cmp::Reverse(c.last_seen));
         v
     }
@@ -136,10 +118,7 @@ impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         // Wake the accept loop so it sees the stop.
-        let _ = TcpStream::connect_timeout(
-            &([127, 0, 0, 1], self.port).into(),
-            Duration::from_millis(200),
-        );
+        let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), Duration::from_millis(200));
     }
 }
 
@@ -162,27 +141,18 @@ impl Server {
         let stop = Arc::new(AtomicBool::new(false));
         let stop2 = stop.clone();
         let shared2 = shared.clone();
-        let _ = std::thread::Builder::new()
-            .name("mcp-listen".into())
-            .spawn(move || {
-                for stream in listener.incoming() {
-                    if stop2.load(Ordering::Acquire) {
-                        break;
-                    }
-                    let Ok(stream) = stream else { continue };
-                    let (tx, shared, stop) = (tx.clone(), shared2.clone(), stop2.clone());
-                    let _ = std::thread::Builder::new()
-                        .name("mcp-conn".into())
-                        .spawn(move || connection(stream, &tx, &shared, &stop));
+        let _ = std::thread::Builder::new().name("mcp-listen".into()).spawn(move || {
+            for stream in listener.incoming() {
+                if stop2.load(Ordering::Acquire) {
+                    break;
                 }
-            });
+                let Ok(stream) = stream else { continue };
+                let (tx, shared, stop) = (tx.clone(), shared2.clone(), stop2.clone());
+                let _ = std::thread::Builder::new().name("mcp-conn".into()).spawn(move || connection(stream, &tx, &shared, &stop));
+            }
+        });
         log::info!("MCP server listening on 127.0.0.1:{port}");
-        Server {
-            port,
-            jobs,
-            shared,
-            stop,
-        }
+        Server { port, jobs, shared, stop }
     }
 }
 
@@ -197,10 +167,7 @@ struct Request {
 #[cfg(not(target_arch = "wasm32"))]
 impl Request {
     fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
 }
 
@@ -230,38 +197,25 @@ fn read_request(r: &mut BufReader<TcpStream>) -> Result<Option<Request>, String>
             return Err("too many headers".into());
         }
     }
-    let mut req = Request {
-        method,
-        path,
-        headers,
-        body: Vec::new(),
-    };
-    if req
-        .header("transfer-encoding")
-        .is_some_and(|t| t.eq_ignore_ascii_case("chunked"))
-    {
+    let mut req = Request { method, path, headers, body: Vec::new() };
+    if req.header("transfer-encoding").is_some_and(|t| t.eq_ignore_ascii_case("chunked")) {
         loop {
             let mut size = String::new();
             r.read_line(&mut size).map_err(|e| e.to_string())?;
-            let n = usize::from_str_radix(size.trim().split(';').next().unwrap_or("0"), 16)
-                .map_err(|e| e.to_string())?;
+            let n = usize::from_str_radix(size.trim().split(';').next().unwrap_or("0"), 16).map_err(|e| e.to_string())?;
             if req.body.len() + n > MAX_BODY {
                 return Err("body too large".into());
             }
             let start = req.body.len();
             req.body.resize(start + n, 0);
-            r.read_exact(&mut req.body[start..])
-                .map_err(|e| e.to_string())?;
+            r.read_exact(&mut req.body[start..]).map_err(|e| e.to_string())?;
             let mut crlf = String::new();
             r.read_line(&mut crlf).map_err(|e| e.to_string())?;
             if n == 0 {
                 break;
             }
         }
-    } else if let Some(n) = req
-        .header("content-length")
-        .and_then(|v| v.parse::<usize>().ok())
-    {
+    } else if let Some(n) = req.header("content-length").and_then(|v| v.parse::<usize>().ok()) {
         if n > MAX_BODY {
             return Err("body too large".into());
         }
@@ -272,16 +226,8 @@ fn read_request(r: &mut BufReader<TcpStream>) -> Result<Option<Request>, String>
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn respond(
-    out: &mut TcpStream,
-    status: &str,
-    headers: &[(&str, String)],
-    body: &[u8],
-) -> std::io::Result<()> {
-    let mut head = format!(
-        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n",
-        body.len()
-    );
+fn respond(out: &mut TcpStream, status: &str, headers: &[(&str, String)], body: &[u8]) -> std::io::Result<()> {
+    let mut head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n", body.len());
     for (k, v) in headers {
         head += &format!("{k}: {v}\r\n");
     }
@@ -296,36 +242,21 @@ pub fn origin_allowed(origin: Option<&str>) -> bool {
     let Some(o) = origin else { return true };
     let host = o.split("://").nth(1).unwrap_or(o);
     let host = host.split('/').next().unwrap_or(host);
-    let host = if host.starts_with('[') {
-        host.split(']').next().map(|h| &h[1..]).unwrap_or(host)
-    } else {
-        host.split(':').next().unwrap_or(host)
-    };
+    let host = if host.starts_with('[') { host.split(']').next().map(|h| &h[1..]).unwrap_or(host) } else { host.split(':').next().unwrap_or(host) };
     matches!(host, "localhost" | "127.0.0.1" | "::1")
 }
 
 /// Whether the request carries the token (constant-time compare).
 pub fn token_ok(header: Option<&str>, token: &str) -> bool {
     let Some(h) = header else { return false };
-    let given = h
-        .strip_prefix("Bearer ")
-        .or_else(|| h.strip_prefix("bearer "))
-        .unwrap_or(h)
-        .trim();
-    given.len() == token.len()
-        && given
-            .bytes()
-            .zip(token.bytes())
-            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-            == 0
+    let given = h.strip_prefix("Bearer ").or_else(|| h.strip_prefix("bearer ")).unwrap_or(h).trim();
+    given.len() == token.len() && given.bytes().zip(token.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn connection(stream: TcpStream, tx: &Sender<Job>, shared: &Arc<Mutex<Shared>>, stop: &AtomicBool) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
-    let Ok(mut out) = stream.try_clone() else {
-        return;
-    };
+    let Ok(mut out) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
     loop {
         if stop.load(Ordering::Acquire) {
@@ -335,18 +266,11 @@ fn connection(stream: TcpStream, tx: &Sender<Job>, shared: &Arc<Mutex<Shared>>, 
             Ok(Some(r)) => r,
             Ok(None) => return,
             Err(e) => {
-                let _ = respond(
-                    &mut out,
-                    "400 Bad Request",
-                    &[("Content-Type", "text/plain".into())],
-                    e.as_bytes(),
-                );
+                let _ = respond(&mut out, "400 Bad Request", &[("Content-Type", "text/plain".into())], e.as_bytes());
                 return;
             }
         };
-        let close = req
-            .header("connection")
-            .is_some_and(|c| c.eq_ignore_ascii_case("close"));
+        let close = req.header("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
         if handle(&req, &mut out, tx, shared).is_err() || close {
             return;
         }
@@ -354,12 +278,7 @@ fn connection(stream: TcpStream, tx: &Sender<Job>, shared: &Arc<Mutex<Shared>>, 
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn handle(
-    req: &Request,
-    out: &mut TcpStream,
-    tx: &Sender<Job>,
-    shared: &Arc<Mutex<Shared>>,
-) -> std::io::Result<()> {
+fn handle(req: &Request, out: &mut TcpStream, tx: &Sender<Job>, shared: &Arc<Mutex<Shared>>) -> std::io::Result<()> {
     let path = req.path.split('?').next().unwrap_or("");
     if !origin_allowed(req.header("origin")) {
         return respond(out, "403 Forbidden", &[], b"Origin not allowed");
@@ -381,12 +300,7 @@ fn handle(
     }
     let session = req.header("mcp-session-id").map(String::from);
     match req.method.as_str() {
-        "GET" => respond(
-            out,
-            "405 Method Not Allowed",
-            &[("Allow", "POST, DELETE".into())],
-            b"",
-        ),
+        "GET" => respond(out, "405 Method Not Allowed", &[("Allow", "POST, DELETE".into())], b""),
         "DELETE" => {
             if let Some(id) = session {
                 shared.lock().unwrap().clients.remove(&id);
@@ -398,12 +312,7 @@ fn handle(
                 Ok(m) => m,
                 Err(e) => {
                     let body = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("Parse error: {e}") } });
-                    return respond(
-                        out,
-                        "400 Bad Request",
-                        &[("Content-Type", "application/json".into())],
-                        body.to_string().as_bytes(),
-                    );
+                    return respond(out, "400 Bad Request", &[("Content-Type", "application/json".into())], body.to_string().as_bytes());
                 }
             };
             let client = session
@@ -421,13 +330,7 @@ fn handle(
             let mut headers = vec![("Content-Type", "application/json".to_string())];
             if let Some(name) = reply.initialized {
                 let id = super::settings::new_token();
-                shared.lock().unwrap().clients.insert(
-                    id.clone(),
-                    ClientInfo {
-                        name,
-                        last_seen: Instant::now(),
-                    },
-                );
+                shared.lock().unwrap().clients.insert(id.clone(), ClientInfo { name, last_seen: Instant::now() });
                 headers.push(("Mcp-Session-Id", id));
             }
             match reply.response {
@@ -435,43 +338,20 @@ fn handle(
                 None => respond(out, "202 Accepted", &[], b""),
             }
         }
-        _ => respond(
-            out,
-            "405 Method Not Allowed",
-            &[("Allow", "POST, DELETE".into())],
-            b"",
-        ),
+        _ => respond(out, "405 Method Not Allowed", &[("Allow", "POST, DELETE".into())], b""),
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn call_editor(
-    tx: &Sender<Job>,
-    shared: &Arc<Mutex<Shared>>,
-    tool: &str,
-    args: J,
-    client: &str,
-) -> ToolResult {
+fn call_editor(tx: &Sender<Job>, shared: &Arc<Mutex<Shared>>, tool: &str, args: J, client: &str) -> ToolResult {
     let (reply, rx) = channel();
-    if tx
-        .send(Job {
-            tool: tool.to_string(),
-            args,
-            client: client.to_string(),
-            reply: ReplySink::Channel(reply),
-        })
-        .is_err()
-    {
+    if tx.send(Job { tool: tool.to_string(), args, client: client.to_string(), reply: ReplySink::Channel(reply) }).is_err() {
         return ToolResult::error("rustudio's MCP server stopped");
     }
     if let Some(ctx) = shared.lock().unwrap().ctx.clone() {
         crate::native_loop::wake(&ctx);
     }
-    rx.recv_timeout(CALL_TIMEOUT).unwrap_or_else(|_| {
-        ToolResult::error(
-            "rustudio didn't answer the call (the window closed, or its frame loop is stuck)",
-        )
-    })
+    rx.recv_timeout(CALL_TIMEOUT).unwrap_or_else(|_| ToolResult::error("rustudio didn't answer the call (the window closed, or its frame loop is stuck)"))
 }
 
 pub struct Reply {
@@ -485,46 +365,26 @@ pub struct Reply {
 pub fn handle_message(msg: &J, info: &J, call: &mut dyn FnMut(&str, J) -> ToolResult) -> Reply {
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(|m| m.as_str()).unwrap_or("");
-    let ok = |result: J| Reply {
-        response: Some(json!({ "jsonrpc": "2.0", "id": id.clone(), "result": result })),
-        initialized: None,
-    };
+    let ok = |result: J| Reply { response: Some(json!({ "jsonrpc": "2.0", "id": id.clone(), "result": result })), initialized: None };
     let err = |code: i64, message: String| Reply {
-        response: Some(
-            json!({ "jsonrpc": "2.0", "id": id.clone(), "error": { "code": code, "message": message } }),
-        ),
+        response: Some(json!({ "jsonrpc": "2.0", "id": id.clone(), "error": { "code": code, "message": message } })),
         initialized: None,
     };
     // A response or a notification: nothing to answer.
     if id.is_none() || method.is_empty() {
-        return Reply {
-            response: None,
-            initialized: None,
-        };
+        return Reply { response: None, initialized: None };
     }
     let params = msg.get("params").cloned().unwrap_or(J::Null);
     match method {
         "initialize" => {
-            let asked = params
-                .get("protocolVersion")
-                .and_then(|v| v.as_str())
-                .unwrap_or(PROTOCOL_VERSIONS[0]);
-            let version = PROTOCOL_VERSIONS
-                .iter()
-                .find(|v| **v == asked)
-                .copied()
-                .unwrap_or(PROTOCOL_VERSIONS[0]);
+            let asked = params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL_VERSIONS[0]);
+            let version = PROTOCOL_VERSIONS.iter().find(|v| **v == asked).copied().unwrap_or(PROTOCOL_VERSIONS[0]);
             let client = params
                 .pointer("/clientInfo/name")
                 .and_then(|n| n.as_str())
-                .map(|n| {
-                    match params
-                        .pointer("/clientInfo/version")
-                        .and_then(|v| v.as_str())
-                    {
-                        Some(v) => format!("{n} {v}"),
-                        None => n.to_string(),
-                    }
+                .map(|n| match params.pointer("/clientInfo/version").and_then(|v| v.as_str()) {
+                    Some(v) => format!("{n} {v}"),
+                    None => n.to_string(),
                 })
                 .unwrap_or_else(|| "client".into());
             let mut r = ok(json!({
@@ -545,10 +405,7 @@ pub fn handle_message(msg: &J, info: &J, call: &mut dyn FnMut(&str, J) -> ToolRe
             if super::tools::find(name).is_none() {
                 return err(-32602, format!("Unknown tool: {name}"));
             }
-            let args = params
-                .get("arguments")
-                .cloned()
-                .unwrap_or_else(|| json!({}));
+            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             let r = call(name, args);
             ok(json!({ "content": r.content, "isError": r.is_error }))
         }
@@ -599,43 +456,25 @@ mod tests {
 
     #[test]
     fn initialize_lists_and_calls() {
-        let r = rpc(
-            json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26", "clientInfo": { "name": "claude-code", "version": "2.0" } } }),
-        );
+        let r = rpc(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26", "clientInfo": { "name": "claude-code", "version": "2.0" } } }));
         let res = r.response.unwrap();
         assert_eq!(res["result"]["protocolVersion"], "2025-03-26");
         assert_eq!(res["result"]["serverInfo"]["name"], "rustudio");
         assert_eq!(r.initialized.as_deref(), Some("claude-code 2.0"));
         // An unknown version gets the newest.
-        let r = rpc(
-            json!({ "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }),
-        );
-        assert_eq!(
-            r.response.unwrap()["result"]["protocolVersion"],
-            PROTOCOL_VERSIONS[0]
-        );
+        let r = rpc(json!({ "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }));
+        assert_eq!(r.response.unwrap()["result"]["protocolVersion"], PROTOCOL_VERSIONS[0]);
         let r = rpc(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
         assert!(r.response.is_none());
-        let list = rpc(json!({ "jsonrpc": "2.0", "id": "a", "method": "tools/list" }))
-            .response
-            .unwrap();
-        assert!(list["result"]["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|t| t["name"] == "run_luau"));
+        let list = rpc(json!({ "jsonrpc": "2.0", "id": "a", "method": "tools/list" })).response.unwrap();
+        assert!(list["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "run_luau"));
         let call = rpc(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "get_tree", "arguments": { "path": "Workspace" } } })).response.unwrap();
         assert_eq!(call["id"], 3);
         assert_eq!(call["result"]["isError"], false);
-        assert!(call["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .starts_with("get_tree"));
+        assert!(call["result"]["content"][0]["text"].as_str().unwrap().starts_with("get_tree"));
         let bad = rpc(json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "nope" } })).response.unwrap();
         assert_eq!(bad["error"]["code"], -32602);
-        let unknown = rpc(json!({ "jsonrpc": "2.0", "id": 5, "method": "sampling/whatever" }))
-            .response
-            .unwrap();
+        let unknown = rpc(json!({ "jsonrpc": "2.0", "id": 5, "method": "sampling/whatever" })).response.unwrap();
         assert_eq!(unknown["error"]["code"], -32601);
     }
 
@@ -656,11 +495,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn http_round_trip_with_token() {
-        let shared = Arc::new(Mutex::new(Shared {
-            token: "t0k".into(),
-            require_token: true,
-            ..Default::default()
-        }));
+        let shared = Arc::new(Mutex::new(Shared { token: "t0k".into(), require_token: true, ..Default::default() }));
         let mut server = Server::start(47100, 50, shared.clone()).unwrap();
         let port = server.port;
         // Answer calls from a stand-in UI thread.
@@ -674,9 +509,7 @@ mod tests {
         });
         let post = |auth: Option<&str>, body: &str| -> (String, String) {
             let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            let auth = auth
-                .map(|a| format!("Authorization: Bearer {a}\r\n"))
-                .unwrap_or_default();
+            let auth = auth.map(|a| format!("Authorization: Bearer {a}\r\n")).unwrap_or_default();
             write!(s, "POST /mcp HTTP/1.1\r\nHost: x\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
             let mut text = String::new();
             s.read_to_string(&mut text).unwrap();
@@ -685,25 +518,13 @@ mod tests {
         };
         let (head, _) = post(None, "{}");
         assert!(head.starts_with("HTTP/1.1 401"), "{head}");
-        let (head, body) = post(
-            Some("t0k"),
-            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"test"}}}"#,
-        );
-        assert!(
-            head.starts_with("HTTP/1.1 200") && head.contains("Mcp-Session-Id"),
-            "{head}"
-        );
+        let (head, body) = post(Some("t0k"), r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"test"}}}"#);
+        assert!(head.starts_with("HTTP/1.1 200") && head.contains("Mcp-Session-Id"), "{head}");
         assert!(body.contains("rustudio"));
         assert_eq!(shared.lock().unwrap().connected().len(), 1);
-        let (_, body) = post(
-            Some("t0k"),
-            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"session_info"}}"#,
-        );
+        let (_, body) = post(Some("t0k"), r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"session_info"}}"#);
         assert!(body.contains("ran session_info"), "{body}");
-        let (head, _) = post(
-            Some("t0k"),
-            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
-        );
+        let (head, _) = post(Some("t0k"), r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
         assert!(head.starts_with("HTTP/1.1 202"), "{head}");
     }
 }

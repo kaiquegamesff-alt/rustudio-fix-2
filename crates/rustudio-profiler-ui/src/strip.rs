@@ -30,10 +30,7 @@ const STACK: [Cat; 15] = [
 
 /// A readable scale above `v` ms.
 fn nice_max(v: f64) -> f64 {
-    for s in [
-        20.0, 25.0, 40.0, 50.0, 60.0, 80.0, 100.0, 150.0, 200.0, 300.0, 500.0, 1000.0, 2000.0,
-        5000.0,
-    ] {
+    for s in [20.0, 25.0, 40.0, 50.0, 60.0, 80.0, 100.0, 150.0, 200.0, 300.0, 500.0, 1000.0, 2000.0, 5000.0] {
         if v <= s {
             return s;
         }
@@ -41,12 +38,7 @@ fn nice_max(v: f64) -> f64 {
     10_000.0
 }
 
-pub(crate) fn breakdown_of(
-    w: &mut ProfilerWindow,
-    cap: &Capture,
-    i: usize,
-    f: FrameRec,
-) -> [f32; Cat::ALL.len()] {
+pub(crate) fn breakdown_of(w: &mut ProfilerWindow, cap: &Capture, i: usize, f: FrameRec) -> [f32; Cat::ALL.len()] {
     let n = cap.render_frames().len();
     if let Some(b) = w.breakdown.get(&f.start) {
         return *b;
@@ -68,33 +60,14 @@ pub(crate) fn breakdown_of(
 pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture, live: bool) {
     let r = ui.max_rect();
     fill(ui, r, crate::theme::deep());
-    hline(
-        ui,
-        r.left(),
-        r.right(),
-        r.bottom() - 1.0,
-        crate::theme::line(),
-    );
-    let chart = Rect::from_min_max(
-        Pos2::new(r.left() + 46.0, r.top() + 6.0),
-        Pos2::new(r.right() - 10.0, r.bottom() - 16.0),
-    );
+    hline(ui, r.left(), r.right(), r.bottom() - 1.0, crate::theme::line());
+    let chart = Rect::from_min_max(Pos2::new(r.left() + 46.0, r.top() + 6.0), Pos2::new(r.right() - 10.0, r.bottom() - 16.0));
     let frames = cap.render_frames();
     let n = frames.len();
     let p = ui.painter().clone();
     let foot_y = chart.bottom() + 9.0;
     if n == 0 {
-        p.text(
-            chart.center(),
-            Align2::CENTER_CENTER,
-            if live {
-                "Waiting for frames…"
-            } else {
-                "This capture has no display frames"
-            },
-            small(),
-            crate::theme::faint(),
-        );
+        p.text(chart.center(), Align2::CENTER_CENTER, if live { "Waiting for frames…" } else { "This capture has no display frames" }, small(), crate::theme::faint());
         return;
     }
     // scale from the slow end of the ring
@@ -128,10 +101,7 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture, live: boo
     for c in 0..cols {
         let i0 = c * per;
         let i1 = ((c + 1) * per).min(n);
-        let (i, f) = (i0..i1)
-            .map(|i| (i, frames[i]))
-            .max_by_key(|x| x.1.dur())
-            .unwrap_or((i0, frames[i0]));
+        let (i, f) = (i0..i1).map(|i| (i, frames[i])).max_by_key(|x| x.1.dur()).unwrap_or((i0, frames[i0]));
         if (i0..i1).any(|j| Some(frames[j].start) == sel_frame) {
             sel_col = Some(c);
         }
@@ -151,51 +121,22 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture, live: boo
             let y0 = y_of(acc);
             acc += v;
             let y1 = y_of(acc);
-            p.rect_filled(
-                Rect::from_min_max(Pos2::new(x, y1), Pos2::new(x + (bw - gap).max(1.0), y0)),
-                0.0,
-                w.prefs.style.cat_color(cat).gamma_multiply(alpha),
-            );
+            p.rect_filled(Rect::from_min_max(Pos2::new(x, y1), Pos2::new(x + (bw - gap).max(1.0), y0)), 0.0, w.prefs.style.cat_color(cat).gamma_multiply(alpha));
         }
         if f.dur() > spike_ns {
-            p.rect_filled(
-                Rect::from_min_size(
-                    Pos2::new(x, chart.top()),
-                    Vec2::new((bw - gap).max(1.0), 3.0),
-                ),
-                0.0,
-                crate::theme::bad(),
-            );
+            p.rect_filled(Rect::from_min_size(Pos2::new(x, chart.top()), Vec2::new((bw - gap).max(1.0), 3.0)), 0.0, crate::theme::bad());
         }
     }
     // budget and spike lines, axis
     let budget = w.cfg.budget_ms as f64;
     let spike = w.cfg.spike_ms as f64;
-    dashed_h(
-        &p,
-        chart.left(),
-        chart.right(),
-        y_of(spike),
-        crate::theme::bad().gamma_multiply(0.55),
-    );
-    dashed_h(
-        &p,
-        chart.left(),
-        chart.right(),
-        y_of(budget),
-        crate::theme::muted().gamma_multiply(0.55),
-    );
+    dashed_h(&p, chart.left(), chart.right(), y_of(spike), crate::theme::bad().gamma_multiply(0.55));
+    dashed_h(&p, chart.left(), chart.right(), y_of(budget), crate::theme::muted().gamma_multiply(0.55));
     // axis labels, bottom up; one too close to a drawn one is left out
     let mut drawn: Vec<f32> = Vec::new();
     let mut label = |y: f32, text: String| {
         if drawn.iter().all(|d| (d - y).abs() >= 11.0) {
-            p.text(
-                Pos2::new(r.left() + 6.0, y),
-                Align2::LEFT_CENTER,
-                text,
-                tiny(),
-                crate::theme::faint(),
-            );
+            p.text(Pos2::new(r.left() + 6.0, y), Align2::LEFT_CENTER, text, tiny(), crate::theme::faint());
             drawn.push(y);
         }
     };
@@ -213,55 +154,18 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture, live: boo
     if let Some((a, b)) = sel_range {
         let x0 = col_of_time(a);
         let x1 = col_of_time(b.saturating_sub(1)) + bw;
-        p.rect_filled(
-            Rect::from_min_max(Pos2::new(x0, chart.top()), Pos2::new(x1, chart.bottom())),
-            0.0,
-            crate::theme::accent().gamma_multiply(0.10),
-        );
-        p.rect_filled(
-            Rect::from_min_size(Pos2::new(x0, chart.top()), Vec2::new(1.5, chart.height())),
-            0.0,
-            crate::theme::accent(),
-        );
-        p.rect_filled(
-            Rect::from_min_size(Pos2::new(x1, chart.top()), Vec2::new(1.5, chart.height())),
-            0.0,
-            crate::theme::accent(),
-        );
+        p.rect_filled(Rect::from_min_max(Pos2::new(x0, chart.top()), Pos2::new(x1, chart.bottom())), 0.0, crate::theme::accent().gamma_multiply(0.10));
+        p.rect_filled(Rect::from_min_size(Pos2::new(x0, chart.top()), Vec2::new(1.5, chart.height())), 0.0, crate::theme::accent());
+        p.rect_filled(Rect::from_min_size(Pos2::new(x1, chart.top()), Vec2::new(1.5, chart.height())), 0.0, crate::theme::accent());
     } else if let Some(c) = sel_col {
         let x = chart.left() + c as f32 * bw;
-        p.rect_stroke(
-            Rect::from_min_size(
-                Pos2::new(x - 1.0, chart.top()),
-                Vec2::new(bw + 1.0, chart.height()),
-            ),
-            0.0,
-            Stroke::new(1.5, crate::theme::white()),
-            egui::StrokeKind::Middle,
-        );
+        p.rect_stroke(Rect::from_min_size(Pos2::new(x - 1.0, chart.top()), Vec2::new(bw + 1.0, chart.height())), 0.0, Stroke::new(1.5, crate::theme::white()), egui::StrokeKind::Middle);
     }
 
     // footer: span, what's selected, now
-    let span_s = frames
-        .back()
-        .map(|l| l.end)
-        .unwrap_or(0)
-        .saturating_sub(frames.front().map(|f| f.start).unwrap_or(0)) as f64
-        / 1e9;
-    p.text(
-        Pos2::new(chart.left(), foot_y),
-        Align2::LEFT_CENTER,
-        format!("−{span_s:.1} s"),
-        tiny(),
-        crate::theme::faint(),
-    );
-    p.text(
-        Pos2::new(chart.right(), foot_y),
-        Align2::RIGHT_CENTER,
-        if live { "now" } else { "end" },
-        tiny(),
-        crate::theme::faint(),
-    );
+    let span_s = frames.back().map(|l| l.end).unwrap_or(0).saturating_sub(frames.front().map(|f| f.start).unwrap_or(0)) as f64 / 1e9;
+    p.text(Pos2::new(chart.left(), foot_y), Align2::LEFT_CENTER, format!("−{span_s:.1} s"), tiny(), crate::theme::faint());
+    p.text(Pos2::new(chart.right(), foot_y), Align2::RIGHT_CENTER, if live { "now" } else { "end" }, tiny(), crate::theme::faint());
     let mid = match w.sel {
         Sel::Range(a, b) => {
             let i0 = frames.partition_point(|f| f.start < a);
@@ -278,23 +182,13 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture, live: boo
             Some((i, f)) => format!(
                 "Frame #{} {} · {:.1} ms · click a frame, drag for a range",
                 crate::spaced(cap.frames_trimmed + i as u64),
-                if w.sel == Sel::Latest && live {
-                    "(newest)"
-                } else {
-                    "selected"
-                },
+                if w.sel == Sel::Latest && live { "(newest)" } else { "selected" },
                 f.ms()
             ),
             None => "click a frame, drag for a range".into(),
         },
     };
-    p.text(
-        Pos2::new(chart.center().x, foot_y),
-        Align2::CENTER_CENTER,
-        mid,
-        tiny(),
-        crate::theme::faint(),
-    );
+    p.text(Pos2::new(chart.center().x, foot_y), Align2::CENTER_CENTER, mid, tiny(), crate::theme::faint());
 
     // input
     let resp = ui.interact(chart, ui.id().with("strip"), Sense::click_and_drag());
@@ -309,38 +203,14 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture, live: boo
         let f = frames[i];
         let b = breakdown_of(w, cap, i, f);
         let x = chart.left() + (i / per) as f32 * bw;
-        p.rect_filled(
-            Rect::from_min_size(
-                Pos2::new(x, chart.top()),
-                Vec2::new(bw.max(1.0), chart.height()),
-            ),
-            0.0,
-            crate::theme::white().gamma_multiply(0.06),
-        );
+        p.rect_filled(Rect::from_min_size(Pos2::new(x, chart.top()), Vec2::new(bw.max(1.0), chart.height())), 0.0, crate::theme::white().gamma_multiply(0.06));
         if !resp.dragged() {
             resp.clone().on_hover_ui_at_pointer(|ui| {
-                ui.label(
-                    egui::RichText::new(format!(
-                        "Frame #{} · {:.2} ms",
-                        crate::spaced(cap.frames_trimmed + i as u64),
-                        f.ms()
-                    ))
-                    .font(strong(13.0, ui))
-                    .color(crate::theme::white()),
-                );
-                let mut parts: Vec<(Cat, f32)> = STACK
-                    .iter()
-                    .map(|c| (*c, b[*c as usize]))
-                    .filter(|x| x.1 > 0.05)
-                    .collect();
+                ui.label(egui::RichText::new(format!("Frame #{} · {:.2} ms", crate::spaced(cap.frames_trimmed + i as u64), f.ms())).font(strong(13.0, ui)).color(crate::theme::white()));
+                let mut parts: Vec<(Cat, f32)> = STACK.iter().map(|c| (*c, b[*c as usize])).filter(|x| x.1 > 0.05).collect();
                 parts.sort_by(|a, b| b.1.total_cmp(&a.1));
                 for (c, v) in parts.into_iter().take(6) {
-                    kv_swatch(
-                        ui,
-                        w.prefs.style.cat_color(c),
-                        c.name(),
-                        &format!("{v:.2} ms"),
-                    );
+                    kv_swatch(ui, w.prefs.style.cat_color(c), c.name(), &format!("{v:.2} ms"));
                 }
             });
         }
@@ -366,11 +236,7 @@ pub(crate) fn show(w: &mut ProfilerWindow, ui: &mut Ui, cap: &Capture, live: boo
     if resp.clicked() {
         if let Some(pos) = resp.interact_pointer_pos() {
             let i = frame_at(pos.x);
-            w.sel = if i + 1 == n && live {
-                Sel::Latest
-            } else {
-                Sel::Frame(frames[i].start)
-            };
+            w.sel = if i + 1 == n && live { Sel::Latest } else { Sel::Frame(frames[i].start) };
             w.tl.pinned = None;
             w.table.invalidate();
         }

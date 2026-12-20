@@ -11,7 +11,7 @@ use rustudio_net::handshake::*;
 use rustudio_net::matchmaker::{LiveJoinConsent, Matchmaker, PollBudget};
 use rustudio_net::rtcio::{self, *};
 use rustudio_net::sessioncrypto::Hello;
-use rustudio_net::transport::{connect_quic, QuicTarget};
+use rustudio_net::transport::{QuicTarget, connect_quic};
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -56,17 +56,7 @@ fn main() {
     let m8a = submit_ticket(&tk, &r.join, &raw);
     compare_player_json_shape(&captured90, &raw);
     compare_session_id_shape(&captured8a, &raw);
-    let fresh_a8 = matches!(
-        crypto_mode,
-        "a8" | "a8-cached"
-            | "a8-sync"
-            | "a8-no92"
-            | "a8-staged"
-            | "a8-staged-noa7"
-            | "a8-step"
-            | "a8-isolate"
-    )
-    .then(|| {
+    let fresh_a8 = matches!(crypto_mode, "a8" | "a8-cached" | "a8-sync" | "a8-no92" | "a8-staged" | "a8-staged-noa7" | "a8-step" | "a8-isolate").then(|| {
         Hello::from_client_ticket(r.join.client_ticket.expose())
             .and_then(|h| h.encode())
             .unwrap_or_else(|e| panic!("build fresh 0xa8: {e}"))
@@ -91,13 +81,7 @@ fn main() {
         let c2 = conn.clone();
         let seen93 = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let seen93_rx = seen93.clone();
-        let summary = std::sync::Arc::new(std::sync::Mutex::new((
-            0usize,
-            0usize,
-            0usize,
-            0usize,
-            Vec::<String>::new(),
-        )));
+        let summary = std::sync::Arc::new(std::sync::Mutex::new((0usize, 0usize, 0usize, 0usize, Vec::<String>::new())));
         let summary_rx = summary.clone();
         tokio::spawn(async move {
             while let Ok(mut rs) = c2.accept_uni().await {
@@ -123,13 +107,10 @@ fn main() {
                                 options.mode(0o600);
                             }
                             let mut f = options.open(path).unwrap();
-                            f.write_all(&[6, 1, ch, tag[0], tag[1], tag[2], tag[3]])
-                                .unwrap();
+                            f.write_all(&[6, 1, ch, tag[0], tag[1], tag[2], tag[3]]).unwrap();
                             f
                         })
-                    } else {
-                        None
-                    };
+                    } else { None };
                     loop {
                         match rtcio::read_msg_result(&mut rs).await {
                             Ok(m) => {
@@ -139,16 +120,8 @@ fn main() {
                                     f.write_all(&rtcio::frame(&m)).unwrap();
                                 }
                                 if ch == CH_REPLICATION && tag == lane_tag(1) && !m.is_empty() {
-                                    for op in decoder.decode_frame(m[0], &m[1..]) {
-                                        model.apply(op);
-                                    }
-                                    *summary_stream.lock().unwrap() = (
-                                        n,
-                                        model.instance_count(),
-                                        decoder.shared.len(),
-                                        decoder.errors.len(),
-                                        decoder.errors.clone(),
-                                    );
+                                    for op in decoder.decode_frame(m[0], &m[1..]) { model.apply(op); }
+                                    *summary_stream.lock().unwrap() = (n, model.instance_count(), decoder.shared.len(), decoder.errors.len(), decoder.errors.clone());
                                 }
                                 if m.first() == Some(&0x93) {
                                     seen93_stream.store(true, std::sync::atomic::Ordering::Release);
@@ -243,17 +216,12 @@ fn main() {
             rtcio::send(&mut rep, &ma7).await.unwrap();
         }
         for m in [&m90, &m92, &m8a, &vec![0x8f, 0]] {
-            if (matches!(
-                crypto_mode,
-                "a8-sync" | "a8-staged" | "a8-staged-noa7" | "a8-step" | "sync-only"
-            ) && m.first() != Some(&0x90))
+            if (matches!(crypto_mode, "a8-sync" | "a8-staged" | "a8-staged-noa7" | "a8-step" | "sync-only") && m.first() != Some(&0x90))
                 || (crypto_mode == "a8-no92" && m.first() == Some(&0x92))
             {
                 continue;
             }
-            if crypto_mode != "a8-isolate" {
-                rtcio::send(&mut rep, m).await.unwrap();
-            }
+            if crypto_mode != "a8-isolate" { rtcio::send(&mut rep, m).await.unwrap(); }
         }
         let rep_control = [0x83, 0x23, 0, 0, 0, 0, 0];
         println!("sent opening");
@@ -264,24 +232,12 @@ fn main() {
         while t0.elapsed().as_secs() < secs {
             if crypto_mode == "a8-isolate" && step < 4 && t0.elapsed().as_secs() >= step + 1 {
                 let m = [&m90, &m92, &m8a, &vec![0x8f, 0]][step as usize].clone();
-                println!(
-                    "isolate {} at {:?}: send {:02x}: {:?}",
-                    step,
-                    t0.elapsed(),
-                    m[0],
-                    rtcio::send(&mut rep, &m).await
-                );
+                println!("isolate {} at {:?}: send {:02x}: {:?}", step, t0.elapsed(), m[0], rtcio::send(&mut rep, &m).await);
                 step += 1;
             }
             if crypto_mode == "a8-step" && step < 3 && t0.elapsed().as_secs() >= step + 1 {
                 let m = [&m92, &m8a, &vec![0x8f, 0]][step as usize].clone();
-                println!(
-                    "step {} at {:?}: send {:02x}: {:?}",
-                    step,
-                    t0.elapsed(),
-                    m[0],
-                    rtcio::send(&mut rep, &m).await
-                );
+                println!("step {} at {:?}: send {:02x}: {:?}", step, t0.elapsed(), m[0], rtcio::send(&mut rep, &m).await);
                 step += 1;
             }
             if seen93.swap(false, std::sync::atomic::Ordering::AcqRel) {
@@ -291,9 +247,7 @@ fn main() {
                     }
                     println!("sent 0x92/0x8a/0x8f after 0x93");
                 }
-                if !matches!(crypto_mode, "a8-step" | "a8-isolate") {
-                    let _ = rtcio::send(&mut rep, &rep_control).await;
-                }
+                if !matches!(crypto_mode, "a8-step" | "a8-isolate") { let _ = rtcio::send(&mut rep, &rep_control).await; }
                 control_started = !matches!(crypto_mode, "a8-step" | "a8-isolate");
                 println!("sent replication control after 0x93");
             }
@@ -314,10 +268,7 @@ fn main() {
             }
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        println!(
-            "live model summary (messages, instances, shared strings, decode errors): {:?}",
-            *summary.lock().unwrap()
-        );
+        println!("live model summary (messages, instances, shared strings, decode errors): {:?}", *summary.lock().unwrap());
         println!("close reason: {:?}", conn.close_reason());
         conn.close(0u32.into(), b"bye");
     });

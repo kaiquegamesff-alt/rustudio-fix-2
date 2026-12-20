@@ -56,9 +56,7 @@ pub(crate) fn note_read(w: &mut World, r: Ref) {
     let mut cur = r;
     let mut root = None;
     for _ in 0..64 {
-        let Some(i) = d.dom.get_by_ref(cur) else {
-            break;
-        };
+        let Some(i) = d.dom.get_by_ref(cur) else { break };
         if doc::is_a(&i.class, "LayerCollector") {
             root = Some(cur);
             break;
@@ -111,9 +109,7 @@ pub fn step(lua: &Lua) -> mlua::Result<()> {
             let d = w.d();
             let mut stack: Vec<Ref> = roots.iter().copied().collect();
             while let Some(r) = stack.pop() {
-                let Some(i) = d.dom.get_by_ref(r) else {
-                    continue;
-                };
+                let Some(i) = d.dom.get_by_ref(r) else { continue };
                 if doc::is_a(&i.class, "GuiBase2d") {
                     guis.push(r);
                 }
@@ -124,11 +120,7 @@ pub fn step(lua: &Lua) -> mlua::Result<()> {
         let mut fires: Vec<(Ref, &'static str)> = Vec::new();
         for r in guis {
             let now = abs_now(&mut w, r);
-            let was = w.server_gui.laid.get(&r).copied().unwrap_or(AbsBox {
-                pos: [0.0; 2],
-                size: [0.0; 2],
-                rot: 0.0,
-            });
+            let was = w.server_gui.laid.get(&r).copied().unwrap_or(AbsBox { pos: [0.0; 2], size: [0.0; 2], rot: 0.0 });
             if was.pos != now.pos {
                 fires.push((r, "AbsolutePosition"));
             }

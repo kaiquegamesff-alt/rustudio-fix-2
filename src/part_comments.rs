@@ -14,8 +14,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use egui::{
-    pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Key, Margin, Order, Pos2, Rect,
-    RichText, Sense, Shadow, Shape, Stroke, StrokeKind, Ui, Vec2,
+    Align2, Color32, CornerRadius, FontId, Id, Key, Margin, Order, Pos2, Rect, RichText, Sense,
+    Shadow, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
 };
 use glam::Vec3;
 use rbx_dom_weak::types::{Attributes, Ref, UniqueId, Variant};
@@ -502,11 +502,7 @@ pub fn write_comments(doc: &mut Document, target: Ref, comments: &[PartComment],
         attrs.insert(COMMENTS_ATTR_KEY.to_string(), Variant::String(json));
     }
 
-    doc.set_props(
-        label,
-        vec![(target, attr_key, Variant::Attributes(attrs))],
-        None,
-    );
+    doc.set_props(label, vec![(target, attr_key, Variant::Attributes(attrs))], None);
 }
 
 /// Appends a new offline comment to `target` and persists it via [`write_comments`].
@@ -737,11 +733,7 @@ fn subtree_part_bounds(doc: &Document, root: Ref) -> Option<(Vec3, Vec3)> {
 }
 
 /// Computes the 3D world-space anchor position for a comment pin on `target`.
-pub fn world_anchor_for(
-    doc: &Document,
-    target: Ref,
-    local_offset: Option<[f32; 3]>,
-) -> Option<Vec3> {
+pub fn world_anchor_for(doc: &Document, target: Ref, local_offset: Option<[f32; 3]>) -> Option<Vec3> {
     let inst = doc.dom.get_by_ref(target)?;
     let class = inst.class.as_str();
 
@@ -847,9 +839,7 @@ fn resolve_dom_username(doc: &Document, user_id: u64) -> Option<String> {
         match svc.class.as_str() {
             "CollaboratorsService" => {
                 for &c in svc.children() {
-                    let Some(inst) = doc.dom.get_by_ref(c) else {
-                        continue;
-                    };
+                    let Some(inst) = doc.dom.get_by_ref(c) else { continue };
                     let uid = prop_i64(doc, c, "UserId").max(0) as u64;
                     if uid == user_id {
                         let name = prop_string(doc, c, "Username");
@@ -864,9 +854,7 @@ fn resolve_dom_username(doc: &Document, user_id: u64) -> Option<String> {
             }
             "Players" => {
                 for &c in svc.children() {
-                    let Some(inst) = doc.dom.get_by_ref(c) else {
-                        continue;
-                    };
+                    let Some(inst) = doc.dom.get_by_ref(c) else { continue };
                     let uid = prop_i64(doc, c, "UserId").max(0) as u64;
                     if uid == user_id && !inst.name.is_empty() {
                         return Some(inst.name.clone());
@@ -1164,7 +1152,10 @@ impl PartCommentsState {
             let galley = p.layout_no_wrap(text.to_string(), font, theme::text());
             let pad = egui::vec2(12.0, 6.0);
             let sz = galley.size() + pad * 2.0;
-            let pill = Rect::from_center_size(Pos2::new(rect.center().x, rect.top() + 26.0), sz);
+            let pill = Rect::from_center_size(
+                Pos2::new(rect.center().x, rect.top() + 26.0),
+                sz,
+            );
             p.rect_filled(pill, 8.0, theme::panel_dark().gamma_multiply(0.94));
             p.rect_stroke(
                 pill,
@@ -1344,11 +1335,7 @@ impl PartCommentsState {
                 fill,
                 border,
                 fg,
-                if ann.resolved {
-                    "check"
-                } else {
-                    "message-circle"
-                },
+                if ann.resolved { "check" } else { "message-circle" },
                 &label_text,
                 font,
                 icon_sz,
@@ -1503,7 +1490,8 @@ impl PartCommentsState {
                 popover_frame().show(ui, |ui| {
                     ui.set_width(pop_w - 20.0);
                     ui.horizontal(|ui| {
-                        let (icon_r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), Sense::hover());
+                        let (icon_r, _) =
+                            ui.allocate_exact_size(vec2(15.0, 15.0), Sense::hover());
                         ti::paint(ui.painter(), icon_r, "message-circle-plus", theme::accent());
                         ui.add(
                             egui::Label::new(
@@ -1559,23 +1547,25 @@ impl PartCommentsState {
                             edit_resp.request_focus();
                             self.focus_draft = false;
                         }
-                        let enter_pressed =
-                            edit_resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                        let enter_pressed = edit_resp.lost_focus()
+                            && ui.input(|i| i.key_pressed(Key::Enter));
                         let can_send = !self.draft_text.trim().is_empty();
-                        let send_btn =
-                            egui::Button::new(RichText::new("Post").size(11.5).strong().color(
-                                if can_send {
+                        let send_btn = egui::Button::new(
+                            RichText::new("Post")
+                                .size(11.5)
+                                .strong()
+                                .color(if can_send {
                                     Color32::WHITE
                                 } else {
                                     theme::text_dim()
-                                },
-                            ))
-                            .fill(if can_send {
-                                theme::accent()
-                            } else {
-                                theme::panel_alt()
-                            })
-                            .corner_radius(CornerRadius::same(6));
+                                }),
+                        )
+                        .fill(if can_send {
+                            theme::accent()
+                        } else {
+                            theme::panel_alt()
+                        })
+                        .corner_radius(CornerRadius::same(6));
                         if (enter_pressed || ui.add_enabled(can_send, send_btn).clicked())
                             && can_send
                         {
@@ -1675,7 +1665,8 @@ impl PartCommentsState {
 
                     // ------------------------------------------------- Header
                     ui.horizontal(|ui| {
-                        let (icon_r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), Sense::hover());
+                        let (icon_r, _) =
+                            ui.allocate_exact_size(vec2(15.0, 15.0), Sense::hover());
                         ti::paint(ui.painter(), icon_r, "message-circle", root_dot);
 
                         ui.add(
@@ -1846,13 +1837,13 @@ impl PartCommentsState {
                                     } else {
                                         ui.add(
                                             egui::Label::new(
-                                                RichText::new(&ann.contents).size(12.0).color(
-                                                    if ann.resolved {
+                                                RichText::new(&ann.contents)
+                                                    .size(12.0)
+                                                    .color(if ann.resolved {
                                                         theme::text_dim()
                                                     } else {
                                                         theme::text()
-                                                    },
-                                                ),
+                                                    }),
                                             )
                                             .wrap(),
                                         );
@@ -1975,23 +1966,25 @@ impl PartCommentsState {
                             edit_resp.request_focus();
                             self.focus_draft = false;
                         }
-                        let enter_pressed =
-                            edit_resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                        let enter_pressed = edit_resp.lost_focus()
+                            && ui.input(|i| i.key_pressed(Key::Enter));
                         let can_send = !self.draft_text.trim().is_empty();
-                        let send_btn =
-                            egui::Button::new(RichText::new("Reply").size(11.5).strong().color(
-                                if can_send {
+                        let send_btn = egui::Button::new(
+                            RichText::new("Reply")
+                                .size(11.5)
+                                .strong()
+                                .color(if can_send {
                                     Color32::WHITE
                                 } else {
                                     theme::text_dim()
-                                },
-                            ))
-                            .fill(if can_send {
-                                theme::accent()
-                            } else {
-                                theme::panel_alt()
-                            })
-                            .corner_radius(CornerRadius::same(6));
+                                }),
+                        )
+                        .fill(if can_send {
+                            theme::accent()
+                        } else {
+                            theme::panel_alt()
+                        })
+                        .corner_radius(CornerRadius::same(6));
                         if (enter_pressed || ui.add_enabled(can_send, send_btn).clicked())
                             && can_send
                         {
@@ -2031,11 +2024,13 @@ impl PartCommentsState {
             }
             let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             let can_save = !self.edit_draft.trim().is_empty();
-            let save_btn = egui::Button::new(RichText::new("Save").size(11.0).color(if can_save {
-                Color32::WHITE
-            } else {
-                theme::text_dim()
-            }))
+            let save_btn = egui::Button::new(RichText::new("Save").size(11.0).color(
+                if can_save {
+                    Color32::WHITE
+                } else {
+                    theme::text_dim()
+                },
+            ))
             .fill(if can_save {
                 theme::accent()
             } else {
@@ -2733,7 +2728,9 @@ impl PartCommentsState {
                                 });
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(&reply.text).size(11.5).color(theme::text()),
+                                        RichText::new(&reply.text)
+                                            .size(11.5)
+                                            .color(theme::text()),
                                     )
                                     .wrap(),
                                 );
@@ -2757,15 +2754,18 @@ impl PartCommentsState {
                             self.focus_reply_comment = None;
                         }
 
-                        let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                        let enter =
+                            resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                         let can_reply = !draft.trim().is_empty();
-                        let reply_btn = egui::Button::new(RichText::new("Reply").size(11.0).color(
-                            if can_reply {
-                                Color32::WHITE
-                            } else {
-                                theme::text_dim()
-                            },
-                        ))
+                        let reply_btn = egui::Button::new(
+                            RichText::new("Reply")
+                                .size(11.0)
+                                .color(if can_reply {
+                                    Color32::WHITE
+                                } else {
+                                    theme::text_dim()
+                                }),
+                        )
                         .fill(if can_reply {
                             theme::accent()
                         } else {
@@ -2803,7 +2803,11 @@ impl PartCommentsState {
                             format!("Reply ({})", comment.replies.len())
                         };
                         if ui
-                            .link(RichText::new(reply_label).size(11.0).color(theme::accent()))
+                            .link(
+                                RichText::new(reply_label)
+                                    .size(11.0)
+                                    .color(theme::accent()),
+                            )
                             .clicked()
                         {
                             self.active_reply_comment = Some(comment.id);
@@ -2988,10 +2992,9 @@ mod tests {
         let clicked_world = Vec3::new(14.5, 6.25, -6.0);
         let offset = adornee_offset_from_world_pos(&doc, Some(part), clicked_world);
 
-        let svc = doc.dom.insert(
-            doc.dom.root_ref(),
-            InstanceBuilder::new("AnnotationsService"),
-        );
+        let svc = doc
+            .dom
+            .insert(doc.dom.root_ref(), InstanceBuilder::new("AnnotationsService"));
         let ann = doc.dom.insert(
             svc,
             InstanceBuilder::new("WorkspaceAnnotation")
@@ -3025,19 +3028,15 @@ mod tests {
     fn native_annotations_read_threads_and_replies_from_annotations_service() {
         let mut doc = Document::new_place();
         let part = make_part_in_workspace(&mut doc, "Tower", Vec3::ZERO, Vec3::splat(4.0));
-        let svc = doc.dom.insert(
-            doc.dom.root_ref(),
-            InstanceBuilder::new("AnnotationsService"),
-        );
+        let svc = doc
+            .dom
+            .insert(doc.dom.root_ref(), InstanceBuilder::new("AnnotationsService"));
         let uid_root = new_annotation_unique_id();
         let root_ann = doc.dom.insert(
             svc,
             InstanceBuilder::new("WorkspaceAnnotation")
                 .with_property("Adornee", Variant::Ref(part))
-                .with_property(
-                    "AdorneeOffset",
-                    Variant::Vector3(rbx_types::Vector3::new(0.0, 2.0, 0.0)),
-                )
+                .with_property("AdorneeOffset", Variant::Vector3(rbx_types::Vector3::new(0.0, 2.0, 0.0)))
                 .with_property("AuthorId", Variant::Int64(100))
                 .with_property("Contents", Variant::String("Root comment".into()))
                 .with_property("CreationTimeUnix", Variant::Int64(1000))
@@ -3066,12 +3065,7 @@ mod tests {
     #[test]
     fn round_trip_crud_preserves_user_attributes_and_cleans_up() {
         let mut doc = Document::new_place();
-        let part = make_part_in_workspace(
-            &mut doc,
-            "BridgeDeck",
-            Vec3::ZERO,
-            Vec3::new(10.0, 2.0, 6.0),
-        );
+        let part = make_part_in_workspace(&mut doc, "BridgeDeck", Vec3::ZERO, Vec3::new(10.0, 2.0, 6.0));
 
         let mut initial_attrs = Attributes::new();
         initial_attrs.insert("Damage".to_string(), Variant::Float64(25.0));
@@ -3098,7 +3092,8 @@ mod tests {
 
         assert!(add_comment(&mut doc, part, "Builderman", 156, "   ", None).is_none());
 
-        let r1 = add_reply(&mut doc, part, c1.id, "Alice", 42, "On it!").expect("reply created");
+        let r1 = add_reply(&mut doc, part, c1.id, "Alice", 42, "On it!")
+            .expect("reply created");
         assert_eq!(r1.author, "Alice");
         assert_eq!(r1.text, "On it!");
 
@@ -3125,20 +3120,16 @@ mod tests {
         };
         assert!(attrs.get(COMMENTS_ATTR_KEY).is_none());
         assert_eq!(attrs.get("Damage"), Some(&Variant::Float64(25.0)));
-        assert_eq!(
-            attrs.get("Team"),
-            Some(&Variant::String("Blue".to_string()))
-        );
+        assert_eq!(attrs.get("Team"), Some(&Variant::String("Blue".to_string())));
     }
 
     #[test]
     fn undo_redo_integrates_with_document_history() {
         let mut doc = Document::new_place();
-        let part =
-            make_part_in_workspace(&mut doc, "SpawnPad", Vec3::ZERO, Vec3::new(6.0, 1.0, 6.0));
+        let part = make_part_in_workspace(&mut doc, "SpawnPad", Vec3::ZERO, Vec3::new(6.0, 1.0, 6.0));
 
-        let c1 =
-            add_comment(&mut doc, part, "", 0, "Center this pad", None).expect("comment added");
+        let c1 = add_comment(&mut doc, part, "", 0, "Center this pad", None)
+            .expect("comment added");
         assert_eq!(c1.author, "Local");
         assert_eq!(read_comments(&doc, part).len(), 1);
 
@@ -3200,23 +3191,11 @@ mod tests {
 
         let left = doc.insert(
             model,
-            doc::new_part(
-                "Left",
-                1,
-                Vec3::new(0.0, 3.0, 0.0),
-                Vec3::new(2.0, 2.0, 2.0),
-                [200, 200, 200],
-            ),
+            doc::new_part("Left", 1, Vec3::new(0.0, 3.0, 0.0), Vec3::new(2.0, 2.0, 2.0), [200, 200, 200]),
         );
         let _right = doc.insert(
             model,
-            doc::new_part(
-                "Right",
-                1,
-                Vec3::new(10.0, 5.0, 0.0),
-                Vec3::new(2.0, 2.0, 2.0),
-                [200, 200, 200],
-            ),
+            doc::new_part("Right", 1, Vec3::new(10.0, 5.0, 0.0), Vec3::new(2.0, 2.0, 2.0), [200, 200, 200]),
         );
 
         let centroid_top = world_anchor_for(&doc, model, None).expect("model centroid anchor");

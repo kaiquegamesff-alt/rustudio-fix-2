@@ -285,49 +285,14 @@ pub(super) static BASEPLATE: &[Inst] = &[
 ];
 
 pub(super) static CLASSIC_BASEPLATE: Patch = Patch {
-    remove: &[
-        "Workspace/Baseplate/Texture",
-        "Workspace/SpawnLocation",
-        "DataStoreService",
-        "Lighting/Sky",
-        "Lighting/SunRays",
-        "Lighting/Atmosphere",
-        "Lighting/Bloom",
-        "Lighting/DepthOfField",
+    remove: &["Workspace/Baseplate/Texture", "Workspace/SpawnLocation", "DataStoreService", "Lighting/Sky", "Lighting/SunRays", "Lighting/Atmosphere", "Lighting/Bloom", "Lighting/DepthOfField"],
+    add: &[
     ],
-    add: &[],
     set: &[
-        (
-            "Workspace/Camera",
-            "CFrame",
-            Cf([
-                -30.734314,
-                16.456863,
-                14.594533,
-                0.71446794,
-                0.19519782,
-                -0.67188793,
-                -0.0,
-                0.9602951,
-                0.27898628,
-                0.69966817,
-                -0.19932675,
-                0.68610007,
-            ]),
-        ),
-        (
-            "Workspace/Camera",
-            "Focus",
-            Cf([
-                -29.390537, 15.8988905, 13.222332, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-            ]),
-        ),
+        ("Workspace/Camera", "CFrame", Cf([-30.734314, 16.456863, 14.594533, 0.71446794, 0.19519782, -0.67188793, -0.0, 0.9602951, 0.27898628, 0.69966817, -0.19932675, 0.68610007])),
+        ("Workspace/Camera", "Focus", Cf([-29.390537, 15.8988905, 13.222332, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])),
         ("Workspace/Baseplate", "BottomSurface", E(4)),
-        (
-            "Workspace/Baseplate",
-            "CFrame",
-            Cf([0.0, -10.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
-        ),
+        ("Workspace/Baseplate", "CFrame", Cf([0.0, -10.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])),
         ("Workspace/Baseplate", "Color", C8(99, 95, 98)),
         ("Workspace/Baseplate", "Size", V3(512.0, 20.0, 512.0)),
         ("Workspace/Baseplate", "TopSurface", E(3)),
@@ -339,11 +304,7 @@ pub(super) static CLASSIC_BASEPLATE: Patch = Patch {
         ("PlayerEmulatorService", "EmulatedCountryCode", S("US")),
         ("StarterPlayer", "CharacterUseJumpPower", Default),
         ("StarterGui", "ScreenOrientation", Default),
-        (
-            "InsertService/InsertionHash",
-            "Value",
-            S("{92c1f159-07af-407a-ba4f-5fb4db7d3271}"),
-        ),
+        ("InsertService/InsertionHash", "Value", S("{92c1f159-07af-407a-ba4f-5fb4db7d3271}")),
         ("Lighting", "Ambient", C3(0.5411765, 0.5411765, 0.5411765)),
         ("Lighting", "Brightness", F(2.0)),
         ("Lighting", "EnvironmentDiffuseScale", Default),
@@ -355,48 +316,17 @@ pub(super) static CLASSIC_BASEPLATE: Patch = Patch {
 };
 
 pub(super) static FLAT_TERRAIN: Patch = Patch {
-    remove: &[
-        "Workspace/Baseplate",
-        "Workspace/SpawnLocation",
-        "AvatarSettings/DefaultAvatarRules",
-        "DataStoreService",
+    remove: &["Workspace/Baseplate", "Workspace/SpawnLocation", "AvatarSettings/DefaultAvatarRules", "DataStoreService"],
+    add: &[
     ],
-    add: &[],
     set: &[
-        (
-            "Workspace/Camera",
-            "CFrame",
-            Cf([
-                58.453537,
-                31.631641,
-                -219.4025,
-                -0.11296367,
-                0.26742166,
-                -0.9569352,
-                -0.0,
-                0.96309996,
-                0.26914442,
-                0.9935991,
-                0.030403541,
-                -0.10879531,
-            ]),
-        ),
-        (
-            "Workspace/Camera",
-            "Focus",
-            Cf([
-                60.367405, 31.093353, -219.1849, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-            ]),
-        ),
+        ("Workspace/Camera", "CFrame", Cf([58.453537, 31.631641, -219.4025, -0.11296367, 0.26742166, -0.9569352, -0.0, 0.96309996, 0.26914442, 0.9935991, 0.030403541, -0.10879531])),
+        ("Workspace/Camera", "Focus", Cf([60.367405, 31.093353, -219.1849, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])),
         ("Workspace/Terrain", "AcquisitionMethod", E(2)),
         ("Players", "PreferredPlayers", I(1)),
         ("Players", "MaxPlayers", Default),
         ("StarterPlayer", "CameraMaxZoomDistance", Default),
         ("StarterGui", "ScreenOrientation", Default),
-        (
-            "InsertService/InsertionHash",
-            "Value",
-            S("{05408a00-6452-406b-a252-6dbcfd9c40ce}"),
-        ),
+        ("InsertService/InsertionHash", "Value", S("{05408a00-6452-406b-a252-6dbcfd9c40ce}")),
     ],
 };

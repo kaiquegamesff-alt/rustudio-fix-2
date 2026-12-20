@@ -1,11 +1,11 @@
 //! Unit tests of the joint rows and the dual LDL against Studio lab recordings
-//! (checks/humanoid-physics/ticks/solver/labs/JOINT-L1.txt) and against a dense solve.
+//!  and against a dense solve.
 
 use glam::{Mat3, Vec3};
 
 use super::instance::{Class, Desc, End, Inst};
-use super::RowExt;
 use super::*;
+use super::RowExt;
 use crate::solver::linsys::{ldl_eps, DualLdl, LdlRow};
 
 /// A sim body for the tests: inverse mass and world inverse inertia.
@@ -27,18 +27,8 @@ fn w_of(j: &[Vec3; 4], a: Option<&Body>, b: Option<&Body>) -> [Vec3; 4] {
 /// The hinge of lab_j1a..d: anchored 1×1×1 at y 10, free 1×1×1 (Plastic, m = 0.7)
 /// hanging from its bottom face, axis X. A = the anchored part (world frame), B = Free.
 fn hinge_desc(limits: bool) -> Desc {
-    let a = End {
-        body: None,
-        pos: Vec3::new(0.0, 9.5, 0.0),
-        rot: Mat3::IDENTITY,
-        mass: 0.7,
-    };
-    let b = End {
-        body: None,
-        pos: Vec3::new(0.0, 0.5, 0.0),
-        rot: Mat3::IDENTITY,
-        mass: 0.7,
-    };
+    let a = End { body: None, pos: Vec3::new(0.0, 9.5, 0.0), rot: Mat3::IDENTITY, mass: 0.7 };
+    let b = End { body: None, pos: Vec3::new(0.0, 0.5, 0.0), rot: Mat3::IDENTITY, mass: 0.7 };
     Desc {
         class: Class::Hinge {
             actuator: 0,
@@ -63,26 +53,9 @@ fn hinge_desc(limits: bool) -> Desc {
 /// One solve with only the LDL rows acting (PGS rows' bounds are 0 on a first solve:
 /// the hinge friction row is bounded by the alignment rows' warm start, which is 0):
 /// λ = K⁻¹·rhs, u_B = Σ W_B·λ. Returns B's (Δv, Δω) per lane.
-fn ldl_only(
-    inst: &mut Inst,
-    ra: &Rec,
-    rb: &Rec,
-    pa: &Pose,
-    pb: &Pose,
-    body_b: &Body,
-    h: f32,
-) -> [(Vec3, Vec3); 2] {
+fn ldl_only(inst: &mut Inst, ra: &Rec, rb: &Rec, pa: &Pose, pb: &Pose, body_b: &Body, h: f32) -> [(Vec3, Vec3); 2] {
     let cfg = JointCfg::for_level(1);
-    let cx = Ctx {
-        ra,
-        rb,
-        pa,
-        pb,
-        cfg: &cfg,
-        h,
-        gs: None,
-        lam0: [0.0; super::MAX_ROWS],
-    };
+    let cx = Ctx { ra, rb, pa, pb, cfg: &cfg, h, gs: None, lam0: [0.0; super::MAX_ROWS] };
     let mut ldl = DualLdl::default();
     ldl.begin(1);
     let mut rhs: Vec<[f64; 2]> = Vec::new();
@@ -98,18 +71,12 @@ fn ldl_only(
         let mut lrows = Vec::new();
         for r in 0..c.n_rows as usize {
             if !c.is_ldl_row(r, &cfg) {
-                assert_eq!(
-                    rows[r].hi[0], 0.0,
-                    "a first solve's PGS row here is bounded to 0"
-                );
+                assert_eq!(rows[r].hi[0], 0.0, "a first solve's PGS row here is bounded to 0");
                 continue;
             }
             let w = w_of(&rows[r].jv, None, Some(body_b));
             let wp = w_of(&rows[r].jp, None, Some(body_b));
-            lrows.push(LdlRow {
-                j: [rows[r].jv, rows[r].jp],
-                w: [w, wp],
-            });
+            lrows.push(LdlRow { j: [rows[r].jv, rows[r].jp], w: [w, wp] });
             rhs.push([rows[r].rhs[0] as f64, rows[r].rhs[1] as f64]);
             ws.push([w, wp]);
         }
@@ -139,25 +106,13 @@ fn hinge_first_solve_matches_lab_j1d() {
     let mut next = 0;
     let mut inst = Inst::new(&hinge_desc(true), &mut next);
     let m = 0.7f32;
-    let body = Body {
-        inv_m: 1.0 / m,
-        inv_i: Mat3::from_diagonal(Vec3::splat(6.0 / m)),
-    };
+    let body = Body { inv_m: 1.0 / m, inv_i: Mat3::from_diagonal(Vec3::splat(6.0 / m)) };
     // ṽ (DUAL §5.1): v + h·g, ω·0.95^h (the damping's exact form is DUAL Open 5; a
     // scalar factor about one axis is exact here)
     let w0 = 5.0 * (-(-(0.95f32).ln()) * h).exp();
-    let rb = Rec {
-        v: Vec3::new(0.0, -196.2 * h, 0.0),
-        w: Vec3::new(w0, 0.0, 0.0),
-        com: Vec3::new(0.0, 9.0, 0.0),
-        v_ref: Vec3::ZERO,
-        w_ref: Vec3::new(5.0, 0.0, 0.0),
-    };
+    let rb = Rec { v: Vec3::new(0.0, -196.2 * h, 0.0), w: Vec3::new(w0, 0.0, 0.0), com: Vec3::new(0.0, 9.0, 0.0), v_ref: Vec3::ZERO, w_ref: Vec3::new(5.0, 0.0, 0.0) };
     let ra = Rec::default();
-    let pb = Pose {
-        r: Mat3::IDENTITY,
-        p: Vec3::new(0.0, 9.0, 0.0),
-    };
+    let pb = Pose { r: Mat3::IDENTITY, p: Vec3::new(0.0, 9.0, 0.0) };
     let du = ldl_only(&mut inst, &ra, &rb, &Pose::IDENTITY, &pb, &body, h);
     let v = rb.v + du[0].0;
     let w = rb.w + du[0].1;
@@ -176,38 +131,16 @@ fn hinge_hanging_regularisation_matches_lab_j1b() {
     let mut next = 0;
     let mut inst = Inst::new(&hinge_desc(false), &mut next);
     let m = 0.7f32;
-    let body = Body {
-        inv_m: 1.0 / m,
-        inv_i: Mat3::from_diagonal(Vec3::splat(6.0 / m)),
-    };
-    let rb = Rec {
-        v: Vec3::new(0.0, -196.2 * h, 0.0),
-        w: Vec3::ZERO,
-        com: Vec3::new(0.0, 9.0, 0.0),
-        v_ref: Vec3::ZERO,
-        w_ref: Vec3::ZERO,
-    };
-    let pb = Pose {
-        r: Mat3::IDENTITY,
-        p: Vec3::new(0.0, 9.0, 0.0),
-    };
-    let du = ldl_only(
-        &mut inst,
-        &Rec::default(),
-        &rb,
-        &Pose::IDENTITY,
-        &pb,
-        &body,
-        h,
-    );
+    let body = Body { inv_m: 1.0 / m, inv_i: Mat3::from_diagonal(Vec3::splat(6.0 / m)) };
+    let rb = Rec { v: Vec3::new(0.0, -196.2 * h, 0.0), w: Vec3::ZERO, com: Vec3::new(0.0, 9.0, 0.0), v_ref: Vec3::ZERO, w_ref: Vec3::ZERO };
+    let pb = Pose { r: Mat3::IDENTITY, p: Vec3::new(0.0, 9.0, 0.0) };
+    let du = ldl_only(&mut inst, &Rec::default(), &rb, &Pose::IDENTITY, &pb, &body, h);
     let vy = rb.v.y + du[0].0.y;
     assert!((vy - -1.63912773e-05).abs() < 2e-7, "vy {vy}");
 }
 
 fn rng(seed: &mut u64) -> f32 {
-    *seed = seed
-        .wrapping_mul(6364136223846793005)
-        .wrapping_add(1442695040888963407);
+    *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
     ((*seed >> 33) as f32 / (1u64 << 31) as f32) * 2.0 - 1.0
 }
 
@@ -222,22 +155,9 @@ fn rv(seed: &mut u64) -> Vec3 {
 fn dual_ldl_matches_dense_solve() {
     let mut seed = 7u64;
     let nb = 5u32;
-    let bodies: Vec<Body> = (0..nb)
-        .map(|i| Body {
-            inv_m: 0.5 + i as f32 * 0.3,
-            inv_i: Mat3::from_diagonal(Vec3::new(1.0 + i as f32, 2.0, 0.7)),
-        })
-        .collect();
+    let bodies: Vec<Body> = (0..nb).map(|i| Body { inv_m: 0.5 + i as f32 * 0.3, inv_i: Mat3::from_diagonal(Vec3::new(1.0 + i as f32, 2.0, 0.7)) }).collect();
     // (a, b, rows); NONE = static
-    let conns: [(u32, u32, usize); 7] = [
-        (0, 1, 3),
-        (1, 2, 2),
-        (2, 3, 1),
-        (3, 0, 3),
-        (1, 3, 2),
-        (4, NONE, 3),
-        (NONE, 2, 1),
-    ];
+    let conns: [(u32, u32, usize); 7] = [(0, 1, 3), (1, 2, 2), (2, 3, 1), (3, 0, 3), (1, 3, 2), (4, NONE, 3), (NONE, 2, 1)];
     let mut ldl = DualLdl::default();
     for round in 0..2 {
         ldl.begin(nb);
@@ -249,10 +169,7 @@ fn dual_ldl_matches_dense_solve() {
                 let ba = (a != NONE).then(|| &bodies[a as usize]);
                 let bb = (b != NONE).then(|| &bodies[b as usize]);
                 let w = w_of(&j, ba, bb);
-                rows.push(LdlRow {
-                    j: [j, j],
-                    w: [w, w],
-                });
+                rows.push(LdlRow { j: [j, j], w: [w, w] });
             }
             let diag: Vec<[f32; 2]> = rows.iter().map(|r| r.diag()).collect();
             let eps = ldl_eps(&diag, [0.0; 2], [1e-5, 1e-3]);
@@ -263,9 +180,7 @@ fn dual_ldl_matches_dense_solve() {
         }
         ldl.factor();
         let n = all.len();
-        let mut rhs: Vec<[f64; 2]> = (0..n)
-            .map(|_| [rng(&mut seed) as f64, rng(&mut seed) as f64])
-            .collect();
+        let mut rhs: Vec<[f64; 2]> = (0..n).map(|_| [rng(&mut seed) as f64, rng(&mut seed) as f64]).collect();
         let want = rhs.clone();
         ldl.solve(&mut rhs);
         // dense check: K·x = b per lane
@@ -284,8 +199,7 @@ fn dual_ldl_matches_dense_solve() {
                     for (xa, x) in [(0, *ai), (2, *bi)] {
                         for (ya, y) in [(0, *ak), (2, *bk)] {
                             if x == y && x != NONE {
-                                e += ri.j[l][xa].dot(rk.w[l][ya])
-                                    + ri.j[l][xa + 1].dot(rk.w[l][ya + 1]);
+                                e += ri.j[l][xa].dot(rk.w[l][ya]) + ri.j[l][xa + 1].dot(rk.w[l][ya + 1]);
                             }
                         }
                     }
@@ -299,10 +213,7 @@ fn dual_ldl_matches_dense_solve() {
             }
             // relative to the solution's size (K is near-singular with ε = 1e-5·A_ii)
             let xmax = rhs.iter().map(|x| x[l].abs()).fold(0.0f64, f64::max);
-            assert!(
-                worst < 1e-12 * (1.0 + xmax),
-                "round {round} lane {l}: residual {worst}, |x| {xmax}"
-            );
+            assert!(worst < 1e-12 * (1.0 + xmax), "round {round} lane {l}: residual {worst}, |x| {xmax}");
         }
         // components: {0,1,2,3,4,6} share bodies 0..3; {5} alone (body 4 + static)
         assert_eq!(ldl.n_components(), 2);
@@ -348,11 +259,7 @@ fn gs_block_is_outer_minus_dot() {
     for row in 0..3 {
         for col in 0..3 {
             let want = r[row] * f[col] - if row == col { r.dot(f) } else { 0.0 };
-            assert!(
-                (g.col(col)[row] - want).abs() < 1e-6,
-                "({row},{col}) {} vs {want}",
-                g.col(col)[row]
-            );
+            assert!((g.col(col)[row] - want).abs() < 1e-6, "({row},{col}) {} vs {want}", g.col(col)[row]);
         }
     }
 }
@@ -363,10 +270,7 @@ fn gs_block_is_outer_minus_dot() {
 fn mover_kd_clamp() {
     let (k, d) = dual_rows::mover_kd(10000.0, 1250.0, 1.0 / 240.0);
     let f = 0.8 / (625.0 * (1.0 / 240.0));
-    assert!(
-        (d - 1250.0 * f).abs() < 1e-3 && (k - 10000.0 * f * f).abs() < 1e-2,
-        "{k} {d}"
-    );
+    assert!((d - 1250.0 * f).abs() < 1e-3 && (k - 10000.0 * f * f).abs() < 1e-2, "{k} {d}");
     // underdamped and slow enough: untouched
     assert_eq!(dual_rows::mover_kd(100.0, 1.0, 1.0 / 240.0), (100.0, 1.0));
 }
@@ -397,34 +301,14 @@ fn plane_tangents() {
 /// only: the y torque −I·(P·v0 + D·ω_y) with v0 = −(Rᵀ Z_goal).x, and no x / z torque.
 #[test]
 fn gyro_first_step() {
-    let mut c = dual_rows::BodyAngVel {
-        target: Vec3::ZERO,
-        hi: Vec3::ZERO,
-        lo: Vec3::ZERO,
-        basis: Mat3::IDENTITY,
-        frame: 2,
-        use_current: false,
-        legacy: true,
-        gyro: Some(Box::new(dual_rows::Gyro {
-            target: Mat3::IDENTITY,
-            max_torque: Vec3::splat(4e5),
-            p: 3000.0,
-            d: 500.0,
-            part_rot: Mat3::IDENTITY,
-            filt: [[0.0; 4]; 3],
-        })),
-    };
+    let mut c = dual_rows::BodyAngVel { target: Vec3::ZERO, hi: Vec3::ZERO, lo: Vec3::ZERO, basis: Mat3::IDENTITY, frame: 2, use_current: false, legacy: true, gyro: Some(Box::new(dual_rows::Gyro { target: Mat3::IDENTITY, max_torque: Vec3::splat(4e5), p: 3000.0, d: 500.0, part_rot: Mat3::IDENTITY, filt: [[0.0; 4]; 3] })) };
     let r = Mat3::from_rotation_y(0.3);
     let i = Vec3::splat(2.0);
     dual_rows::gyro_step(&mut c, r, Vec3::ZERO, i, 1.0 / 240.0);
     let (p, _) = dual_rows::mover_kd(3000.0, 500.0, 1.0 / 240.0);
     let v0 = -(r.transpose() * Vec3::Z).x;
     let ty = -i.y * (v0 * p);
-    assert!(
-        (c.target.y - ty / i.y / 240.0).abs() < 1e-6,
-        "{:?}",
-        c.target
-    );
+    assert!((c.target.y - ty / i.y / 240.0).abs() < 1e-6, "{:?}", c.target);
     assert!(c.target.x.abs() < 1e-6 && c.target.z.abs() < 1e-6);
     assert_eq!(c.hi, Vec3::splat(8e5));
     // the filters advanced: g = 0.1, h0 = the error
@@ -437,27 +321,13 @@ fn gyro_first_step() {
 fn fixed_joint_builds_six_rigid_rows() {
     let desc = Desc {
         class: Class::Fixed,
-        a: End {
-            body: None,
-            pos: Vec3::new(0.0, 1.0, 0.0),
-            rot: Mat3::IDENTITY,
-            mass: 10.0,
-        },
-        b: End {
-            body: None,
-            pos: Vec3::new(0.0, -1.0, 0.0),
-            rot: Mat3::IDENTITY,
-            mass: 2.0,
-        },
+        a: End { body: None, pos: Vec3::new(0.0, 1.0, 0.0), rot: Mat3::IDENTITY, mass: 10.0 },
+        b: End { body: None, pos: Vec3::new(0.0, -1.0, 0.0), rot: Mat3::IDENTITY, mass: 2.0 },
         in_world: true,
     };
     let mut next = 0;
     let mut inst = Inst::new(&desc, &mut next);
-    assert_eq!(
-        inst.active.count_ones(),
-        2,
-        "Fixed weld builds BallInSocket + Orient connectors"
-    );
+    assert_eq!(inst.active.count_ones(), 2, "Fixed weld builds BallInSocket + Orient connectors");
     let h = 1.0 / 240.0;
     let ra = Rec::default();
     let rb = Rec {
@@ -467,27 +337,15 @@ fn fixed_joint_builds_six_rigid_rows() {
         v_ref: Vec3::ZERO,
         w_ref: Vec3::ZERO,
     };
-    let pb = Pose {
-        r: Mat3::from_rotation_y(0.1),
-        p: Vec3::new(0.1, 2.0, 0.0),
-    };
-    let body_b = Body {
-        inv_m: 0.5,
-        inv_i: Mat3::from_diagonal(Vec3::splat(1.0)),
-    };
+    let pb = Pose { r: Mat3::from_rotation_y(0.1), p: Vec3::new(0.1, 2.0, 0.0) };
+    let body_b = Body { inv_m: 0.5, inv_i: Mat3::from_diagonal(Vec3::splat(1.0)) };
     let [(dv, dw), (dp, dq)] = ldl_only(&mut inst, &ra, &rb, &Pose::IDENTITY, &pb, &body_b, h);
-    let total_rows: usize = inst
-        .conns
-        .iter()
-        .enumerate()
+    let total_rows: usize = inst.conns.iter().enumerate()
         .filter(|(ci, _)| inst.active & (1 << ci) != 0)
         .map(|(_, c)| c.n_rows as usize)
         .sum();
     assert_eq!(total_rows, 6, "Fixed weld must lock all 6 DOF");
-    assert!(
-        dv.length() < 1e-4 && dw.length() < 1e-4,
-        "zero initial vel needs no vel impulse: {dv:?} {dw:?}"
-    );
+    assert!(dv.length() < 1e-4 && dw.length() < 1e-4, "zero initial vel needs no vel impulse: {dv:?} {dw:?}");
     assert!(dp.x < -0.05, "position lane corrects +X offset: {dp:?}");
     assert!(dq.y < -0.05, "position lane corrects +Y yaw offset: {dq:?}");
 }
@@ -498,11 +356,7 @@ fn fixed_joint_builds_six_rigid_rows() {
 fn rocket_propulsion_tick1_matches_studio_oracle() {
     let h = 1.0 / 240.0f32;
     let mass = 11.2f32;
-    let diag_i = Vec3::new(
-        11.2 * (4.0 + 16.0) / 12.0,
-        11.2 * (4.0 + 16.0) / 12.0,
-        11.2 * (4.0 + 4.0) / 12.0,
-    );
+    let diag_i = Vec3::new(11.2 * (4.0 + 16.0) / 12.0, 11.2 * (4.0 + 16.0) / 12.0, 11.2 * (4.0 + 4.0) / 12.0);
     let f_acc = Vec3::new(0.0, -mass * 196.2, 0.0);
     let pos = Vec3::new(0.0, 100.0, 0.0);
     let goal = Vec3::new(20.0, 107.0, 10.0);
@@ -533,14 +387,8 @@ fn rocket_propulsion_tick1_matches_studio_oracle() {
         let v1 = ((f_acc + f) / mass) * h;
         let w1 = (tau / diag_i) * h;
         let want_v = Vec3::new(0.873177, 0.305612, 0.436588);
-        assert!(
-            (v1 - want_v).length() < 1e-5,
-            "cf={cf} v1={v1:?} vs {want_v:?}"
-        );
-        assert!(
-            (w1 - want_w).length() < 1e-5,
-            "cf={cf} w1={w1:?} vs {want_w:?}"
-        );
+        assert!((v1 - want_v).length() < 1e-5, "cf={cf} v1={v1:?} vs {want_v:?}");
+        assert!((w1 - want_w).length() < 1e-5, "cf={cf} w1={w1:?} vs {want_w:?}");
     }
     assert!(eval_rocket(
         pos,
@@ -582,12 +430,7 @@ fn align_axis_to_chord_builds_rigid_and_servo_rows() {
                 reaction: false,
                 rigid,
             },
-            a: End {
-                body: None,
-                pos: Vec3::ZERO,
-                rot: Mat3::IDENTITY,
-                mass: 5.6,
-            },
+            a: End { body: None, pos: Vec3::ZERO, rot: Mat3::IDENTITY, mass: 5.6 },
             b: End::WORLD,
             in_world: true,
         };
@@ -605,25 +448,10 @@ fn align_axis_to_chord_builds_rigid_and_servo_rows() {
             if let Kind::AlignAxisToChord(c) = &mut conn.kind {
                 c.p_b = look_pos;
             }
-            let ra = Rec {
-                com: Vec3::new(0.0, 100.0, 0.0),
-                ..Default::default()
-            };
+            let ra = Rec { com: Vec3::new(0.0, 100.0, 0.0), ..Default::default() };
             let rb = Rec::default();
-            let pa = Pose {
-                r: Mat3::IDENTITY,
-                p: Vec3::new(0.0, 100.0, 0.0),
-            };
-            let cx = Ctx {
-                ra: &ra,
-                rb: &rb,
-                pa: &pa,
-                pb: &Pose::IDENTITY,
-                cfg: &cfg,
-                h,
-                gs: None,
-                lam0: [0.0; MAX_ROWS],
-            };
+            let pa = Pose { r: Mat3::IDENTITY, p: Vec3::new(0.0, 100.0, 0.0) };
+            let cx = Ctx { ra: &ra, rb: &rb, pa: &pa, pb: &Pose::IDENTITY, cfg: &cfg, h, gs: None, lam0: [0.0; MAX_ROWS] };
             let mut rows = [DualRow::default(); MAX_ROWS];
             conn.prepare_rows(&mut rows, h, &cfg);
             conn.build(&mut rows, &cx);
@@ -659,18 +487,8 @@ fn animation_constraint_soft_spring_rows_and_floor() {
             angular_damping: 1.0,
             max_torque: 10000.0,
         },
-        a: End {
-            body: None,
-            pos: Vec3::new(0.0, 100.0, 0.0),
-            rot: Mat3::IDENTITY,
-            mass: 5.6,
-        },
-        b: End {
-            body: None,
-            pos: Vec3::ZERO,
-            rot: Mat3::IDENTITY,
-            mass: 5.6,
-        },
+        a: End { body: None, pos: Vec3::new(0.0, 100.0, 0.0), rot: Mat3::IDENTITY, mass: 5.6 },
+        b: End { body: None, pos: Vec3::ZERO, rot: Mat3::IDENTITY, mass: 5.6 },
         in_world: true,
     };
     let mut next = 0;
@@ -682,31 +500,12 @@ fn animation_constraint_soft_spring_rows_and_floor() {
     for ci in 0..2 {
         assert_eq!(inst.conns[ci].mask, 0);
         let fl = inst.conns[ci].kind.floor(inst.conns[ci].floor, h);
-        assert!(
-            (fl[0] - want_floor).abs() < 1e-5,
-            "ci={ci} floor={:?} vs {want_floor}",
-            fl[0]
-        );
+        assert!((fl[0] - want_floor).abs() < 1e-5, "ci={ci} floor={:?} vs {want_floor}", fl[0]);
     }
     let ra = Rec::default();
-    let rb = Rec {
-        com: Vec3::new(0.0, 100.0, 0.0),
-        ..Default::default()
-    };
-    let pb = Pose {
-        r: Mat3::IDENTITY,
-        p: Vec3::new(0.0, 100.0, 0.0),
-    };
-    let cx = Ctx {
-        ra: &ra,
-        rb: &rb,
-        pa: &Pose::IDENTITY,
-        pb: &pb,
-        cfg: &cfg,
-        h,
-        gs: None,
-        lam0: [0.0; MAX_ROWS],
-    };
+    let rb = Rec { com: Vec3::new(0.0, 100.0, 0.0), ..Default::default() };
+    let pb = Pose { r: Mat3::IDENTITY, p: Vec3::new(0.0, 100.0, 0.0) };
+    let cx = Ctx { ra: &ra, rb: &rb, pa: &Pose::IDENTITY, pb: &pb, cfg: &cfg, h, gs: None, lam0: [0.0; MAX_ROWS] };
     let mut rows = [DualRow::default(); MAX_ROWS];
     inst.conns[0].prepare_rows(&mut rows, h, &cfg);
     inst.conns[0].build(&mut rows, &cx);

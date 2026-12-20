@@ -9,13 +9,13 @@
 //! - Exact Studio bottom footer bar: `View all permissions in Creator Hub`,
 //!   `Copy Game Link`, and right-aligned `Cancel` / `Save` buttons.
 
-use rustudio_core::time::{Duration, Instant};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender};
+use rustudio_core::time::{Duration, Instant};
 
 use egui::{
-    Align, Align2, Color32, FontId, Id, Layout, Margin, Order, Pos2, Rect, RichText, Sense, Stroke,
-    StrokeKind, TextureHandle, Vec2,
+    Align, Align2, Color32, FontId, Id, Layout, Margin, Order, Pos2, Rect, RichText,
+    Sense, Stroke, StrokeKind, TextureHandle, Vec2,
 };
 use rustudio_account::cloud::CloudOrigin;
 use rustudio_account::collaborators::{
@@ -78,10 +78,7 @@ impl PendingEdits {
     }
 
     pub fn effective_action(&self, entry: &CollaboratorEntry) -> CollaboratorAction {
-        self.actions
-            .get(&entry.key())
-            .copied()
-            .unwrap_or(entry.action)
+        self.actions.get(&entry.key()).copied().unwrap_or(entry.action)
     }
 
     pub fn add_hit(&mut self, baseline: &[CollaboratorEntry], hit: &CollaboratorSearchHit) {
@@ -106,10 +103,7 @@ impl PendingEdits {
         let action = if allowed_actions.contains(&default_action) {
             default_action
         } else {
-            allowed_actions
-                .first()
-                .copied()
-                .unwrap_or(CollaboratorAction::Play)
+            allowed_actions.first().copied().unwrap_or(CollaboratorAction::Play)
         };
         self.added.push(CollaboratorEntry {
             subject_type: hit.subject_type,
@@ -252,11 +246,7 @@ pub(crate) fn rank_search_hits(
     }
     matched_friends.sort_by(|a, b| {
         a.0.cmp(&b.0)
-            .then_with(|| {
-                a.1.display_name
-                    .to_lowercase()
-                    .cmp(&b.1.display_name.to_lowercase())
-            })
+            .then_with(|| a.1.display_name.to_lowercase().cmp(&b.1.display_name.to_lowercase()))
             .then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()))
     });
 
@@ -487,16 +477,10 @@ impl Editor {
             let ctx = self.collaborate.repaint_ctx.clone();
             wasm_bindgen_futures::spawn_local(async move {
                 let Some(api) = factory() else { return };
-                let Ok(urls) = api.user_headshot_urls_async(&missing).await else {
-                    return;
-                };
+                let Ok(urls) = api.user_headshot_urls_async(&missing).await else { return };
                 for (uid, url) in urls {
-                    let Ok(bytes) = api.image_async(&url).await else {
-                        continue;
-                    };
-                    let Ok(img) = image::load_from_memory(&bytes) else {
-                        continue;
-                    };
+                    let Ok(bytes) = api.image_async(&url).await else { continue };
+                    let Ok(img) = image::load_from_memory(&bytes) else { continue };
                     let rgba = img.thumbnail(48, 48).to_rgba8();
                     let size = [rgba.width() as usize, rgba.height() as usize];
                     let ci = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
@@ -510,14 +494,10 @@ impl Editor {
         #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             let Some(api) = factory() else { return };
-            let Ok(urls) = api.user_headshot_urls(&missing) else {
-                return;
-            };
+            let Ok(urls) = api.user_headshot_urls(&missing) else { return };
             for (uid, url) in urls {
                 let Ok(bytes) = api.image(&url) else { continue };
-                let Ok(img) = image::load_from_memory(&bytes) else {
-                    continue;
-                };
+                let Ok(img) = image::load_from_memory(&bytes) else { continue };
                 let rgba = img.thumbnail(48, 48).to_rgba8();
                 let size = [rgba.width() as usize, rgba.height() as usize];
                 let ci = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
@@ -532,11 +512,11 @@ impl Editor {
         self.collaborate.loaded_universe = Some(universe_id);
         self.collaborate.loading = true;
         self.collaborate.load_error = None;
-        let current_user_id = self.game.account.shared_client().and_then(|c| {
-            c.try_lock()
-                .ok()
-                .and_then(|g| g.as_ref().map(|cl| cl.user_id()))
-        });
+        let current_user_id = self
+            .game
+            .account
+            .shared_client()
+            .and_then(|c| c.try_lock().ok().and_then(|g| g.as_ref().map(|cl| cl.user_id())));
         let factory = self.cloud.factory(self.game.account.shared_client());
         let tx = self.collaborate.tx.clone();
         #[cfg(target_arch = "wasm32")]
@@ -612,14 +592,14 @@ impl Editor {
     }
 
     fn collaborate_start_save(&mut self, universe_id: u64) {
-        let Some(snap) = self.collaborate.snapshot.as_ref() else {
-            return;
-        };
+        let Some(snap) = self.collaborate.snapshot.as_ref() else { return };
         let (grants, revokes) = self.collaborate.pending.compute_diff(&snap.collaborators);
         if grants.is_empty() && revokes.is_empty() {
             return;
         }
-        let granted_edit = grants.iter().any(|g| g.action == CollaboratorAction::Edit);
+        let granted_edit = grants
+            .iter()
+            .any(|g| g.action == CollaboratorAction::Edit);
         self.collaborate.load_gen = self.collaborate.load_gen.wrapping_add(1);
         let gen = self.collaborate.load_gen;
         self.collaborate.saving = true;
@@ -994,11 +974,7 @@ impl Editor {
             .or_else(|| self.live_team_create_place());
 
         let dark = theme::is_dark();
-        let footer_bg = if dark {
-            theme::panel_dark()
-        } else {
-            theme::faint_bg()
-        };
+        let footer_bg = if dark { theme::panel_dark() } else { theme::faint_bg() };
         let screen = ctx.content_rect();
         let max_size = (screen.size() - Vec2::new(32.0, 48.0)).max(Vec2::new(360.0, 320.0));
         let def_size = Vec2::new(640.0, 490.0).min(max_size);
@@ -1437,11 +1413,7 @@ impl Editor {
         let card_h = 236.0f32.min((full.height() - 32.0).max(200.0));
         let card_rect = Rect::from_center_size(full.center(), Vec2::new(card_w, card_h));
 
-        let card_bg = if dark {
-            theme::panel_dark()
-        } else {
-            theme::faint_bg()
-        };
+        let card_bg = if dark { theme::panel_dark() } else { theme::faint_bg() };
         let card_border = theme::divider().gamma_multiply(if dark { 0.8 } else { 0.9 });
         let p = ui.painter();
         p.rect_filled(card_rect, egui::CornerRadius::same(12), card_bg);
@@ -1471,12 +1443,7 @@ impl Editor {
             accent,
         );
         card_ui.add_space(12.0);
-        card_ui.label(
-            RichText::new(heading)
-                .size(15.5)
-                .strong()
-                .color(theme::text()),
-        );
+        card_ui.label(RichText::new(heading).size(15.5).strong().color(theme::text()));
         card_ui.add_space(6.0);
         card_ui.add(
             egui::Label::new(RichText::new(message).size(13.0).color(theme::text_dim())).wrap(),
@@ -1515,20 +1482,13 @@ impl Editor {
         ui.painter().rect(
             rect,
             6.0,
-            if dark {
-                theme::panel_dark()
-            } else {
-                theme::faint_bg()
-            },
+            if dark { theme::panel_dark() } else { theme::faint_bg() },
             Stroke::new(1.0, border),
             StrokeKind::Inside,
         );
         rustudio_engine::ti::paint(
             ui.painter(),
-            Rect::from_center_size(
-                Pos2::new(rect.min.x + 17.0, rect.center().y),
-                Vec2::splat(15.0),
-            ),
+            Rect::from_center_size(Pos2::new(rect.min.x + 17.0, rect.center().y), Vec2::splat(15.0)),
             "search",
             theme::text_dim(),
         );
@@ -1547,18 +1507,16 @@ impl Editor {
         } else {
             "Only the experience owner can add collaborators"
         };
-        let resp = ui
-            .add_enabled_ui(enabled, |ui| {
-                ui.put(
-                    text_rect,
-                    egui::TextEdit::singleline(&mut self.collaborate.search_query)
-                        .hint_text(hint)
-                        .frame(egui::Frame::NONE)
-                        .desired_width(text_rect.width())
-                        .vertical_align(Align::Center),
-                )
-            })
-            .inner;
+        let resp = ui.add_enabled_ui(enabled, |ui| {
+            ui.put(
+                text_rect,
+                egui::TextEdit::singleline(&mut self.collaborate.search_query)
+                    .hint_text(hint)
+                    .frame(egui::Frame::NONE)
+                    .desired_width(text_rect.width())
+                    .vertical_align(Align::Center),
+            )
+        }).inner;
 
         if enabled {
             if resp.gained_focus() || resp.clicked() {
@@ -1628,11 +1586,7 @@ impl Editor {
             .fixed_pos(Pos2::new(anchor.min.x, anchor.max.y + 2.0))
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(if theme::is_dark() {
-                        theme::panel_dark()
-                    } else {
-                        theme::panel()
-                    })
+                    .fill(if theme::is_dark() { theme::panel_dark() } else { theme::panel() })
                     .stroke(Stroke::new(1.0, theme::divider()))
                     .corner_radius(6.0)
                     .inner_margin(Margin::symmetric(0, 4))
@@ -1684,8 +1638,7 @@ impl Editor {
                                         );
                                         if resp.hovered() && !added {
                                             ui.painter().rect_filled(r, 0.0, theme::hover_bg());
-                                            ui.ctx()
-                                                .set_cursor_icon(egui::CursorIcon::PointingHand);
+                                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                         }
                                         let mut row_ui = ui.new_child(
                                             egui::UiBuilder::new()
@@ -1709,13 +1662,15 @@ impl Editor {
                                             } else {
                                                 &hit.display_name
                                             };
-                                            ui.label(RichText::new(primary).size(13.0).color(
-                                                if added {
-                                                    theme::text_dim()
-                                                } else {
-                                                    theme::text()
-                                                },
-                                            ));
+                                            ui.label(
+                                                RichText::new(primary)
+                                                    .size(13.0)
+                                                    .color(if added {
+                                                        theme::text_dim()
+                                                    } else {
+                                                        theme::text()
+                                                    }),
+                                            );
                                             let sub = match hit.subject_type {
                                                 SubjectType::Group => {
                                                     format!("Group · #{}", hit.subject_id)
@@ -1778,7 +1733,9 @@ impl Editor {
             });
 
         if let Some(hit) = picked {
-            self.collaborate.pending.add_hit(&snap.collaborators, &hit);
+            self.collaborate
+                .pending
+                .add_hit(&snap.collaborators, &hit);
             self.collaborate.search_query.clear();
             self.collaborate.search_results.clear();
             self.collaborate.search_sent_query.clear();
@@ -1870,8 +1827,7 @@ impl Editor {
 
             let (row_rect, _) =
                 ui.allocate_exact_size(Vec2::new(ui.available_width(), 54.0), Sense::empty());
-            let row_divider =
-                theme::divider().gamma_multiply(if theme::is_dark() { 0.55 } else { 0.78 });
+            let row_divider = theme::divider().gamma_multiply(if theme::is_dark() { 0.55 } else { 0.78 });
             ui.painter().hline(
                 row_rect.x_range(),
                 row_rect.max.y,
@@ -1885,10 +1841,7 @@ impl Editor {
             };
             let left_rect = Rect::from_min_max(
                 row_rect.min,
-                Pos2::new(
-                    (row_rect.max.x - right_w).max(row_rect.min.x + 120.0),
-                    row_rect.max.y,
-                ),
+                Pos2::new((row_rect.max.x - right_w).max(row_rect.min.x + 120.0), row_rect.max.y),
             );
             let right_rect = Rect::from_min_max(
                 Pos2::new(left_rect.max.x + 4.0, row_rect.min.y),
@@ -1950,10 +1903,7 @@ impl Editor {
                 } else if is_removing {
                     sub.push_str(" · Will be removed");
                 }
-                ui.add(
-                    egui::Label::new(RichText::new(sub).size(11.5).color(theme::text_dim()))
-                        .truncate(),
-                );
+                ui.add(egui::Label::new(RichText::new(sub).size(11.5).color(theme::text_dim())).truncate());
             });
 
             let mut right_ui = ui.new_child(
@@ -2073,8 +2023,7 @@ impl Editor {
     ) {
         let (row_rect, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 54.0), Sense::empty());
-        let row_divider =
-            theme::divider().gamma_multiply(if theme::is_dark() { 0.55 } else { 0.78 });
+        let row_divider = theme::divider().gamma_multiply(if theme::is_dark() { 0.55 } else { 0.78 });
         ui.painter().hline(
             row_rect.x_range(),
             row_rect.max.y,
@@ -2082,10 +2031,7 @@ impl Editor {
         );
         let left_rect = Rect::from_min_max(
             row_rect.min,
-            Pos2::new(
-                (row_rect.max.x - 140.0).max(row_rect.min.x + 120.0),
-                row_rect.max.y,
-            ),
+            Pos2::new((row_rect.max.x - 140.0).max(row_rect.min.x + 120.0), row_rect.max.y),
         );
         let right_rect = Rect::from_min_max(
             Pos2::new(left_rect.max.x + 4.0, row_rect.min.y),
@@ -2109,10 +2055,7 @@ impl Editor {
         left_ui.add_space(10.0);
         left_ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
-            ui.add(
-                egui::Label::new(RichText::new(owner_name).size(13.0).color(theme::text()))
-                    .truncate(),
-            );
+            ui.add(egui::Label::new(RichText::new(owner_name).size(13.0).color(theme::text())).truncate());
             let mut sub = match owner_kind {
                 SubjectType::Group => format!("Group · #{owner_id}"),
                 _ => format!("@{owner_name}"),
@@ -2126,9 +2069,7 @@ impl Editor {
                     sub.push_str(" · Editing now");
                 }
             }
-            ui.add(
-                egui::Label::new(RichText::new(sub).size(11.5).color(theme::text_dim())).truncate(),
-            );
+            ui.add(egui::Label::new(RichText::new(sub).size(11.5).color(theme::text_dim())).truncate());
         });
         let mut right_ui = ui.new_child(
             egui::UiBuilder::new()
@@ -2162,8 +2103,7 @@ impl Editor {
     ) {
         let (row_rect, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 54.0), Sense::empty());
-        let row_divider =
-            theme::divider().gamma_multiply(if theme::is_dark() { 0.55 } else { 0.78 });
+        let row_divider = theme::divider().gamma_multiply(if theme::is_dark() { 0.55 } else { 0.78 });
         ui.painter().hline(
             row_rect.x_range(),
             row_rect.max.y,
@@ -2171,10 +2111,7 @@ impl Editor {
         );
         let left_rect = Rect::from_min_max(
             row_rect.min,
-            Pos2::new(
-                (row_rect.max.x - 140.0).max(row_rect.min.x + 120.0),
-                row_rect.max.y,
-            ),
+            Pos2::new((row_rect.max.x - 140.0).max(row_rect.min.x + 120.0), row_rect.max.y),
         );
         let right_rect = Rect::from_min_max(
             Pos2::new(left_rect.max.x + 4.0, row_rect.min.y),
@@ -2198,10 +2135,7 @@ impl Editor {
         left_ui.add_space(10.0);
         left_ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
-            ui.add(
-                egui::Label::new(RichText::new(&peer.name).size(13.0).color(theme::text()))
-                    .truncate(),
-            );
+            ui.add(egui::Label::new(RichText::new(&peer.name).size(13.0).color(theme::text())).truncate());
             let state = if peer.is_self {
                 "You · In session"
             } else if peer.idle {
@@ -2209,10 +2143,7 @@ impl Editor {
             } else {
                 "Editing now"
             };
-            ui.add(
-                egui::Label::new(RichText::new(state).size(11.5).color(theme::text_dim()))
-                    .truncate(),
-            );
+            ui.add(egui::Label::new(RichText::new(state).size(11.5).color(theme::text_dim())).truncate());
         });
         let mut right_ui = ui.new_child(
             egui::UiBuilder::new()
@@ -2282,13 +2213,7 @@ mod tests {
         }
     }
 
-    fn hit(
-        kind: SubjectType,
-        id: u64,
-        name: &str,
-        display: &str,
-        friend: bool,
-    ) -> CollaboratorSearchHit {
+    fn hit(kind: SubjectType, id: u64, name: &str, display: &str, friend: bool) -> CollaboratorSearchHit {
         CollaboratorSearchHit {
             subject_type: kind,
             subject_id: id,
@@ -2307,24 +2232,15 @@ mod tests {
         let mut pending = PendingEdits::default();
         assert!(pending.is_empty(&baseline));
 
-        pending.add_hit(
-            &baseline,
-            &hit(SubjectType::User, 30, "Charlie", "Chuck", true),
-        );
+        pending.add_hit(&baseline, &hit(SubjectType::User, 30, "Charlie", "Chuck", true));
         pending.set_action(
             &baseline,
-            SubjectKey {
-                kind: SubjectType::User,
-                id: 10,
-            },
+            SubjectKey { kind: SubjectType::User, id: 10 },
             CollaboratorAction::Edit,
         );
         pending.set_action(
             &baseline,
-            SubjectKey {
-                kind: SubjectType::User,
-                id: 20,
-            },
+            SubjectKey { kind: SubjectType::User, id: 20 },
             CollaboratorAction::NoAccess,
         );
 
@@ -2363,26 +2279,17 @@ mod tests {
 
         pending.set_action(
             &baseline,
-            SubjectKey {
-                kind: SubjectType::User,
-                id: 10,
-            },
+            SubjectKey { kind: SubjectType::User, id: 10 },
             CollaboratorAction::Play,
         );
         pending.set_action(
             &baseline,
-            SubjectKey {
-                kind: SubjectType::User,
-                id: 20,
-            },
+            SubjectKey { kind: SubjectType::User, id: 20 },
             CollaboratorAction::Edit,
         );
         pending.set_action(
             &baseline,
-            SubjectKey {
-                kind: SubjectType::User,
-                id: 30,
-            },
+            SubjectKey { kind: SubjectType::User, id: 30 },
             CollaboratorAction::NoAccess,
         );
         assert!(pending.is_empty(&baseline));
@@ -2399,20 +2306,8 @@ mod tests {
         ];
         let remote = vec![
             hit(SubjectType::User, 2, "alex", "Alex", false), // duplicate of friend
-            hit(
-                SubjectType::User,
-                50,
-                "alex_stranger",
-                "Alex Stranger",
-                false,
-            ),
-            hit(
-                SubjectType::Group,
-                99,
-                "Alex Studios",
-                "Alex Studios",
-                false,
-            ),
+            hit(SubjectType::User, 50, "alex_stranger", "Alex Stranger", false),
+            hit(SubjectType::Group, 99, "Alex Studios", "Alex Studios", false),
         ];
 
         let grouped = rank_search_hits("alex", &friends, &remote);
@@ -2526,10 +2421,7 @@ mod tests {
                 .and_then(|s| s.team_create_enabled),
             Some(true)
         );
-        assert_eq!(
-            ed.cloud.status.as_ref().and_then(|(_, s)| s.enabled),
-            Some(true)
-        );
+        assert_eq!(ed.cloud.status.as_ref().and_then(|(_, s)| s.enabled), Some(true));
         assert!(matches!(
             ed.confirm_discard,
             Some(crate::app::PendingAction::JoinTeamCreate(ref o))

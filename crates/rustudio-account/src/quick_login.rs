@@ -39,9 +39,7 @@ pub struct QuickLogin {
 
 impl std::fmt::Debug for QuickLogin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("QuickLogin")
-            .field("code", &self.code)
-            .finish_non_exhaustive()
+        f.debug_struct("QuickLogin").field("code", &self.code).finish_non_exhaustive()
     }
 }
 
@@ -64,16 +62,8 @@ fn err(msg: impl Into<String>) -> crate::Error {
     crate::Error(msg.into())
 }
 
-fn post(
-    agent: &ureq::Agent,
-    url: &str,
-    body: &serde_json::Value,
-    csrf: Option<&str>,
-) -> Result<ureq::http::Response<ureq::Body>> {
-    let mut req = agent
-        .post(url)
-        .header("Content-Type", "application/json")
-        .header("Accept", "application/json");
+fn post(agent: &ureq::Agent, url: &str, body: &serde_json::Value, csrf: Option<&str>) -> Result<ureq::http::Response<ureq::Body>> {
+    let mut req = agent.post(url).header("Content-Type", "application/json").header("Accept", "application/json");
     if let Some(t) = csrf {
         req = req.header("x-csrf-token", t);
     }
@@ -84,11 +74,7 @@ fn post(
 /// (every one of these endpoints wants one, signed in or not).
 fn call(agent: &ureq::Agent, url: &str, body: &serde_json::Value) -> Result<(u16, String)> {
     let r = post(agent, url, body, None)?;
-    let token = r
-        .headers()
-        .get("x-csrf-token")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
+    let token = r.headers().get("x-csrf-token").and_then(|v| v.to_str().ok()).map(str::to_owned);
     match token {
         Some(t) if r.status().as_u16() == 403 => Ok(read(post(agent, url, body, Some(&t))?)),
         _ => Ok(read(r)),
@@ -97,23 +83,14 @@ fn call(agent: &ureq::Agent, url: &str, body: &serde_json::Value) -> Result<(u16
 
 fn read(mut r: ureq::http::Response<ureq::Body>) -> (u16, String) {
     let status = r.status().as_u16();
-    let text = r
-        .body_mut()
-        .with_config()
-        .limit(1 << 20)
-        .read_to_string()
-        .unwrap_or_default();
+    let text = r.body_mut().with_config().limit(1 << 20).read_to_string().unwrap_or_default();
     (status, text)
 }
 
 /// Roblox's first error message in a reply, if any.
 fn roblox_error(text: &str) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
-    v.get("errors")?
-        .get(0)?
-        .get("message")?
-        .as_str()
-        .map(str::to_owned)
+    v.get("errors")?.get(0)?.get("message")?.as_str().map(str::to_owned)
 }
 
 impl QuickLogin {
@@ -123,18 +100,11 @@ impl QuickLogin {
         if status != 200 {
             return Err(err(format!(
                 "Roblox didn't give a sign-in code (HTTP {status}{})",
-                roblox_error(&text)
-                    .map(|m| format!(": {m}"))
-                    .unwrap_or_default()
+                roblox_error(&text).map(|m| format!(": {m}")).unwrap_or_default()
             )));
         }
         let v: serde_json::Value = serde_json::from_str(&text)?;
-        let field = |k: &str| {
-            v.get(k)
-                .and_then(|x| x.as_str())
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-        };
+        let field = |k: &str| v.get(k).and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(str::to_owned);
         match (field("code"), field("privateKey")) {
             (Some(code), Some(private_key)) => Ok(QuickLogin { code, private_key }),
             _ => Err(err("Roblox's sign-in code reply had no code")),
@@ -153,25 +123,18 @@ impl QuickLogin {
             return Ok(QuickStatus::Expired);
         }
         if status != 200 {
-            return Err(err(format!(
-                "Roblox's sign-in check failed (HTTP {status})"
-            )));
+            return Err(err(format!("Roblox's sign-in check failed (HTTP {status})")));
         }
         let v: serde_json::Value = serde_json::from_str(&text)?;
-        Ok(
-            match v.get("status").and_then(|s| s.as_str()).unwrap_or("") {
-                "UserLinked" => QuickStatus::UserLinked(
-                    v.get("accountName")
-                        .and_then(|s| s.as_str())
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_owned),
-                ),
-                "Validated" => QuickStatus::Validated,
-                "Cancelled" => QuickStatus::Cancelled,
-                "Created" => QuickStatus::Created,
-                _ => QuickStatus::Expired,
-            },
-        )
+        Ok(match v.get("status").and_then(|s| s.as_str()).unwrap_or("") {
+            "UserLinked" => QuickStatus::UserLinked(
+                v.get("accountName").and_then(|s| s.as_str()).filter(|s| !s.is_empty()).map(str::to_owned),
+            ),
+            "Validated" => QuickStatus::Validated,
+            "Cancelled" => QuickStatus::Cancelled,
+            "Created" => QuickStatus::Created,
+            _ => QuickStatus::Expired,
+        })
     }
 
     /// Trades a confirmed code for a session: the `.ROBLOSECURITY` value.
@@ -181,11 +144,7 @@ impl QuickLogin {
         let mut csrf: Option<String> = None;
         for _ in 0..2 {
             let r = post(&agent, LOGIN, &body, csrf.as_deref())?;
-            let fresh = r
-                .headers()
-                .get("x-csrf-token")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned);
+            let fresh = r.headers().get("x-csrf-token").and_then(|v| v.to_str().ok()).map(str::to_owned);
             let cookie = r
                 .headers()
                 .get_all("set-cookie")
@@ -210,9 +169,7 @@ impl QuickLogin {
             }
             return Err(err(format!(
                 "Roblox didn't sign in (HTTP {status}{})",
-                roblox_error(&text)
-                    .map(|m| format!(": {m}"))
-                    .unwrap_or_default()
+                roblox_error(&text).map(|m| format!(": {m}")).unwrap_or_default()
             )));
         }
         Err(err("Roblox kept refusing the sign-in token"))
@@ -222,22 +179,14 @@ impl QuickLogin {
     /// down, expired, or `stop` says to give up; `on_status` hears each
     /// change. The session value on success, None if it ended without one
     /// (the reason went to `on_status`).
-    pub fn wait(
-        &self,
-        stop: &dyn Fn() -> bool,
-        on_status: &mut dyn FnMut(&QuickStatus),
-    ) -> Result<Option<String>> {
+    pub fn wait(&self, stop: &dyn Fn() -> bool, on_status: &mut dyn FnMut(&QuickStatus)) -> Result<Option<String>> {
         let mut last = QuickStatus::Created;
         let mut consecutive_errs = 0u32;
         let started = Instant::now();
         // Roblox quick-login codes live ~5 minutes; on mobile, transient DNS /
         // socket errors while switching to/from the browser should not abort
         // the login flow after 10 seconds.
-        let max_errs: u32 = if cfg!(any(target_os = "android", target_os = "ios")) {
-            90
-        } else {
-            5
-        };
+        let max_errs: u32 = if cfg!(any(target_os = "android", target_os = "ios")) { 90 } else { 5 };
         loop {
             if stop() {
                 return Ok(None);
@@ -260,8 +209,7 @@ impl QuickLogin {
                         continue;
                     }
                     consecutive_errs += 1;
-                    if consecutive_errs >= max_errs || started.elapsed() >= Duration::from_secs(330)
-                    {
+                    if consecutive_errs >= max_errs || started.elapsed() >= Duration::from_secs(330) {
                         return Err(e);
                     }
                     for _ in 0..8 {

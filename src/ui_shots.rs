@@ -36,6 +36,17 @@ enum Show {
     Shortcuts,
     /// RUSTUDIO_UI_SHOTS=script_editor: upgraded script editor showcase.
     ScriptDemo(&'static str),
+    /// RUSTUDIO_UI_SHOTS=reupload_animations / reupload_animations_mobile.
+    ReuploadAnimations(bool),
+    /// RUSTUDIO_UI_SHOTS=assistant_referral: AI Assistant tab with top popup (`false`)
+    /// and Providers & API keys area (`true`).
+    AssistantReferral(bool),
+    /// RUSTUDIO_UI_SHOTS=assistant_referral_mobile: Mobile UI AI Assistant drawer with
+    /// top popup (`false`) and Providers & API keys area (`true`).
+    AssistantReferralMobile(bool),
+    /// RUSTUDIO_UI_SHOTS=assistant_referral_configured: Configured LowerInference card
+    /// (top promo hidden) and clean overflow menu.
+    AssistantReferralConfigured(bool),
 }
 
 pub struct UiShots {
@@ -46,22 +57,47 @@ pub struct UiShots {
     queue: Vec<Event>,
     asked: bool,
     rects: serde_json::Map<String, serde_json::Value>,
-    view_baseline: Option<(
-        rustudio_render::camera::Camera,
-        Vec<rbx_dom_weak::types::Ref>,
-    )>,
+    view_baseline: Option<(rustudio_render::camera::Camera, Vec<rbx_dom_weak::types::Ref>)>,
     pub done: bool,
 }
 
 impl UiShots {
     pub fn new(dir: PathBuf) -> Self {
-        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("live") {
+        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("reupload_animations") {
+            let _ = std::fs::create_dir_all(&dir);
+            return UiShots {
+                dir,
+                shots: vec![("reupload-animations-desktop".into(), Show::ReuploadAnimations(false))],
+                i: 0,
+                t: 0,
+                queue: Vec::new(),
+                asked: false,
+                rects: Default::default(),
+                view_baseline: None,
+                done: false,
+            };
+        }
+        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("reupload_animations_mobile") {
+            let _ = std::fs::create_dir_all(&dir);
+            return UiShots {
+                dir,
+                shots: vec![("reupload-animations-mobile".into(), Show::ReuploadAnimations(true))],
+                i: 0,
+                t: 0,
+                queue: Vec::new(),
+                asked: false,
+                rects: Default::default(),
+                view_baseline: None,
+                done: false,
+            };
+        }
+        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("assistant_referral") {
             let _ = std::fs::create_dir_all(&dir);
             return UiShots {
                 dir,
                 shots: vec![
-                    ("live-collaborators".into(), Show::LiveCollaborators),
-                    ("live-script-draft".into(), Show::LiveDraft),
+                    ("assistant-top-popup".into(), Show::AssistantReferral(false)),
+                    ("assistant-api-keys".into(), Show::AssistantReferral(true)),
                 ],
                 i: 0,
                 t: 0,
@@ -72,22 +108,14 @@ impl UiShots {
                 done: false,
             };
         }
-        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("views") {
+        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("assistant_referral_mobile") {
             let _ = std::fs::create_dir_all(&dir);
-            let shots = [
-                ("top", glam::Vec3::Y),
-                ("front", -glam::Vec3::Z),
-                ("right", glam::Vec3::X),
-                ("bottom", -glam::Vec3::Y),
-                ("back", glam::Vec3::Z),
-                ("left", -glam::Vec3::X),
-            ]
-            .into_iter()
-            .map(|(n, d)| (format!("view-{n}"), Show::View(n, d)))
-            .collect();
             return UiShots {
                 dir,
-                shots,
+                shots: vec![
+                    ("assistant-mobile-top-popup".into(), Show::AssistantReferralMobile(false)),
+                    ("assistant-mobile-api-keys".into(), Show::AssistantReferralMobile(true)),
+                ],
                 i: 0,
                 t: 0,
                 queue: Vec::new(),
@@ -96,6 +124,36 @@ impl UiShots {
                 view_baseline: None,
                 done: false,
             };
+        }
+        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("assistant_referral_configured") {
+            let _ = std::fs::create_dir_all(&dir);
+            return UiShots {
+                dir,
+                shots: vec![
+                    ("assistant-configured-chat".into(), Show::AssistantReferralConfigured(false)),
+                    ("assistant-configured-keys".into(), Show::AssistantReferralConfigured(true)),
+                ],
+                i: 0,
+                t: 0,
+                queue: Vec::new(),
+                asked: false,
+                rects: Default::default(),
+                view_baseline: None,
+                done: false,
+            };
+        }
+        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref()==Ok("live") {
+            let _=std::fs::create_dir_all(&dir);
+            return UiShots {dir,shots:vec![("live-collaborators".into(),Show::LiveCollaborators),("live-script-draft".into(),Show::LiveDraft)],i:0,t:0,queue:Vec::new(),asked:false,rects:Default::default(),view_baseline: None, done:false};
+        }
+        if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("views") {
+            let _ = std::fs::create_dir_all(&dir);
+            let shots = [("top", glam::Vec3::Y), ("front", -glam::Vec3::Z),
+                ("right", glam::Vec3::X), ("bottom", -glam::Vec3::Y),
+                ("back", glam::Vec3::Z), ("left", -glam::Vec3::X)]
+                .into_iter().map(|(n,d)| (format!("view-{n}"), Show::View(n,d))).collect();
+            return UiShots { dir, shots, i:0, t:0, queue:Vec::new(), asked:false,
+                rects:Default::default(), view_baseline:None, done:false };
         }
         // RUSTUDIO_UI_SHOTS=props: the Properties panel for the objects
         // Studio's were captured with (run with a tall --window).
@@ -105,43 +163,13 @@ impl UiShots {
                 .map(|n| (format!("props-{n}"), Show::Props(n)))
                 .collect();
             let _ = std::fs::create_dir_all(&dir);
-            return UiShots {
-                dir,
-                shots,
-                i: 0,
-                t: 0,
-                queue: Vec::new(),
-                asked: false,
-                rects: Default::default(),
-                view_baseline: None,
-                done: false,
-            };
+            return UiShots { dir, shots, i: 0, t: 0, queue: Vec::new(), asked: false, rects: Default::default(), view_baseline: None, done: false };
         }
         // RUSTUDIO_UI_SHOTS=editors: the Properties editors (round 18).
         if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("editors") {
             let _ = std::fs::create_dir_all(&dir);
-            let shots = [
-                "brickcolor",
-                "color",
-                "slider",
-                "material-enum",
-                "ribbon-material",
-                "ribbon-color",
-            ]
-            .into_iter()
-            .map(|n| (format!("edit-{n}"), Show::Editor(n)))
-            .collect();
-            return UiShots {
-                dir,
-                shots,
-                i: 0,
-                t: 0,
-                queue: Vec::new(),
-                asked: false,
-                rects: Default::default(),
-                view_baseline: None,
-                done: false,
-            };
+            let shots = ["brickcolor", "color", "slider", "material-enum", "ribbon-material", "ribbon-color"].into_iter().map(|n| (format!("edit-{n}"), Show::Editor(n))).collect();
+            return UiShots { dir, shots, i: 0, t: 0, queue: Vec::new(), asked: false, rects: Default::default(), view_baseline: None, done: false };
         }
         // RUSTUDIO_UI_SHOTS=terrain: the Terrain Editor with Draw, then Generate.
         if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("terrain") {
@@ -162,20 +190,10 @@ impl UiShots {
                 ("paint", Tool::Paint),
                 ("flatten", Tool::Flatten),
             ]
-            .into_iter()
-            .map(|(n, t)| (format!("terrain-{n}"), Show::Terrain(t)))
-            .collect();
-            return UiShots {
-                dir,
-                shots,
-                i: 0,
-                t: 0,
-                queue: Vec::new(),
-                asked: false,
-                rects: Default::default(),
-                view_baseline: None,
-                done: false,
-            };
+                .into_iter()
+                .map(|(n, t)| (format!("terrain-{n}"), Show::Terrain(t)))
+                .collect();
+            return UiShots { dir, shots, i: 0, t: 0, queue: Vec::new(), asked: false, rects: Default::default(), view_baseline: None, done: false };
         }
         // RUSTUDIO_UI_SHOTS=plugins: plugin toolbars, menus, shortcuts.
         if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("plugins") {
@@ -187,33 +205,13 @@ impl UiShots {
                 ("plugins-popup".to_string(), Show::PluginPopup),
                 ("plugins-shortcuts".to_string(), Show::Shortcuts),
             ];
-            return UiShots {
-                dir,
-                shots,
-                i: 0,
-                t: 0,
-                queue: Vec::new(),
-                asked: false,
-                rects: Default::default(),
-                view_baseline: None,
-                done: false,
-            };
+            return UiShots { dir, shots, i: 0, t: 0, queue: Vec::new(), asked: false, rects: Default::default(), view_baseline: None, done: false };
         }
         // RUSTUDIO_UI_SHOTS=output: the Output after Studio's test script.
         if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("output") {
             let _ = std::fs::create_dir_all(&dir);
             let shots = vec![("output-run-ts".to_string(), Show::OutputRun)];
-            return UiShots {
-                dir,
-                shots,
-                i: 0,
-                t: 0,
-                queue: Vec::new(),
-                asked: false,
-                rects: Default::default(),
-                view_baseline: None,
-                done: false,
-            };
+            return UiShots { dir, shots, i: 0, t: 0, queue: Vec::new(), asked: false, rects: Default::default(), view_baseline: None, done: false };
         }
         // RUSTUDIO_UI_SHOTS=script_editor: upgraded script editor showcase.
         if std::env::var("RUSTUDIO_UI_SHOTS").as_deref() == Ok("script_editor") {
@@ -221,23 +219,10 @@ impl UiShots {
             let shots = vec![
                 ("script-analysis".to_string(), Show::ScriptDemo("analysis")),
                 ("script-find-replace".to_string(), Show::ScriptDemo("find")),
-                (
-                    "script-global-find".to_string(),
-                    Show::ScriptDemo("global_find"),
-                ),
+                ("script-global-find".to_string(), Show::ScriptDemo("global_find")),
                 ("script-split".to_string(), Show::ScriptDemo("split")),
             ];
-            return UiShots {
-                dir,
-                shots,
-                i: 0,
-                t: 0,
-                queue: Vec::new(),
-                asked: false,
-                rects: Default::default(),
-                view_baseline: None,
-                done: false,
-            };
+            return UiShots { dir, shots, i: 0, t: 0, queue: Vec::new(), asked: false, rects: Default::default(), view_baseline: None, done: false };
         }
         let mut shots: Vec<(String, Show)> = RibbonTab::ALL
             .iter()
@@ -250,17 +235,7 @@ impl UiShots {
         shots.push(("test-dropdown".into(), Show::Click("test.type")));
         shots.push(("account-menu".into(), Show::Click("account")));
         let _ = std::fs::create_dir_all(&dir);
-        UiShots {
-            dir,
-            shots,
-            i: 0,
-            t: 0,
-            queue: Vec::new(),
-            asked: false,
-            rects: Default::default(),
-            view_baseline: None,
-            done: false,
-        }
+        UiShots { dir, shots, i: 0, t: 0, queue: Vec::new(), asked: false, rects: Default::default(), view_baseline: None, done: false }
     }
 
     pub fn inject(&mut self, raw: &mut RawInput) {
@@ -279,18 +254,10 @@ impl Editor {
         let ws = self.game.doc.default_parent();
         let named = |ed: &Editor, parent: rbx_dom_weak::types::Ref, name: &str| {
             ed.game.doc.dom.get_by_ref(parent).and_then(|i| {
-                i.children().iter().copied().find(|c| {
-                    ed.game
-                        .doc
-                        .dom
-                        .get_by_ref(*c)
-                        .is_some_and(|k| k.name == name)
-                })
+                i.children().iter().copied().find(|c| ed.game.doc.dom.get_by_ref(*c).is_some_and(|k| k.name == name))
             })
         };
-        let at = |x: f32, y: f32, z: f32| {
-            Variant::CFrame(CFrame::new(Vector3::new(x, y, z), Matrix3::identity()))
-        };
+        let at = |x: f32, y: f32, z: f32| Variant::CFrame(CFrame::new(Vector3::new(x, y, z), Matrix3::identity()));
         Some(match which {
             "Part" => match named(self, ws, "RefPart") {
                 Some(r) => r,
@@ -305,16 +272,8 @@ impl Editor {
             "Model" => match named(self, ws, "RefModel") {
                 Some(r) => r,
                 None => {
-                    let m = self
-                        .game
-                        .doc
-                        .insert(ws, InstanceBuilder::new("Model").with_name("RefModel"));
-                    self.game.doc.insert(
-                        m,
-                        InstanceBuilder::new("Part")
-                            .with_name("Part")
-                            .with_property("CFrame", at(0.0, 10.0, 0.0)),
-                    );
+                    let m = self.game.doc.insert(ws, InstanceBuilder::new("Model").with_name("RefModel"));
+                    self.game.doc.insert(m, InstanceBuilder::new("Part").with_name("Part").with_property("CFrame", at(0.0, 10.0, 0.0)));
                     m
                 }
             },
@@ -322,20 +281,14 @@ impl Editor {
                 let sss = self.game.doc.find_child(root, "ServerScriptService")?;
                 match named(self, sss, "RefScript") {
                     Some(r) => r,
-                    None => self
-                        .game
-                        .doc
-                        .insert(sss, InstanceBuilder::new("Script").with_name("RefScript")),
+                    None => self.game.doc.insert(sss, InstanceBuilder::new("Script").with_name("RefScript")),
                 }
             }
             "ScreenGui" => {
                 let sg = self.game.doc.find_child(root, "StarterGui")?;
                 match named(self, sg, "RefGui") {
                     Some(r) => r,
-                    None => self
-                        .game
-                        .doc
-                        .insert(sg, InstanceBuilder::new("ScreenGui").with_name("RefGui")),
+                    None => self.game.doc.insert(sg, InstanceBuilder::new("ScreenGui").with_name("RefGui")),
                 }
             }
             _ => self.game.doc.find_child(root, "Lighting")?,
@@ -353,28 +306,17 @@ impl Editor {
             return;
         }
         let Some((name, show)) = s.shots.get(s.i) else {
-            let _ = std::fs::write(
-                s.dir.join("rects.json"),
-                serde_json::to_string_pretty(&s.rects).unwrap_or_default(),
-            );
+            let _ = std::fs::write(s.dir.join("rects.json"), serde_json::to_string_pretty(&s.rects).unwrap_or_default());
             s.done = true;
-            if s.view_baseline.is_some() {
-                self.game.doc.mark_saved_at(self.game.doc.place_revision);
-            }
+            if s.view_baseline.is_some() { self.game.doc.mark_saved_at(self.game.doc.place_revision); }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             self.harness.ui_shots = Some(s);
             return;
         };
         let name = name.clone();
-        if matches!(show, Show::LiveCollaborators | Show::LiveDraft)
-            && self.live_team_create_place().is_none()
-        {
-            if self.harness.run.started.elapsed().as_secs() > 120 {
-                self.error("Live UI capture could not join the test place");
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-            self.harness.ui_shots = Some(s);
-            return;
+        if matches!(show,Show::LiveCollaborators | Show::LiveDraft) && self.live_team_create_place().is_none() {
+            if self.harness.run.started.elapsed().as_secs()>120 {self.error("Live UI capture could not join the test place");ctx.send_viewport_cmd(egui::ViewportCommand::Close);}
+            self.harness.ui_shots=Some(s);return;
         }
 
         if matches!(show, Show::View(_, _)) && s.t == 5 && self.game.cam.view_transition.is_some() {
@@ -401,56 +343,27 @@ impl Editor {
         let click_at = |key: &str, ed: &Editor| ed.ui_rects.get(key).map(|r| r.center());
         match (s.t, show) {
             (0, Show::View(_, direction)) => {
-                self.game.cam.select_view(
-                    (*direction
-                        + if direction.y.abs() > 0.9 {
-                            glam::Vec3::Z * 0.3
-                        } else {
-                            glam::Vec3::Y * 0.3
-                        })
-                    .normalize(),
-                );
+                self.game.cam.select_view((*direction + if direction.y.abs() > 0.9 { glam::Vec3::Z * 0.3 } else { glam::Vec3::Y * 0.3 }).normalize());
                 let target = self.ui_shots_reference("Part");
                 self.select(target.into_iter().collect());
                 s.view_baseline = Some((self.game.cam.clone(), self.game.doc.selection.clone()));
             }
             (2 | 3, Show::View(label, _)) => {
                 let key = format!("view.{label}");
-                let r = *self
-                    .ui_rects
-                    .get(key.as_str())
-                    .expect("selector must be laid out");
-                assert!(
-                    self.game.viewport_rect.contains_rect(r),
-                    "selector outside viewport"
-                );
+                let r = *self.ui_rects.get(key.as_str()).expect("selector must be laid out");
+                assert!(self.game.viewport_rect.contains_rect(r), "selector outside viewport");
                 assert!(r.width() >= 20.0 && r.height() >= 20.0);
                 let p = r.center();
                 s.queue.push(Event::PointerMoved(p));
-                s.queue.push(Event::PointerButton {
-                    pos: p,
-                    button: PointerButton::Primary,
-                    pressed: s.t == 2,
-                    modifiers: Modifiers::NONE,
-                });
+                s.queue.push(Event::PointerButton { pos:p, button:PointerButton::Primary,
+                    pressed:s.t == 2, modifiers:Modifiers::NONE });
             }
             (5, Show::View(label, direction)) => {
                 let (before, selection) = s.view_baseline.as_ref().unwrap();
-                assert_eq!(
-                    &self.game.doc.selection, selection,
-                    "selector leaked selection"
-                );
-                assert!(
-                    self.drag.is_none() && self.marquee.is_none(),
-                    "selector leaked drag"
-                );
+                assert_eq!(&self.game.doc.selection, selection, "selector leaked selection");
+                assert!(self.drag.is_none() && self.marquee.is_none(), "selector leaked drag");
                 assert_eq!(self.game.cam.focus, before.focus);
-                assert!(
-                    (self.game.cam.pos.distance(self.game.cam.focus)
-                        - before.pos.distance(before.focus))
-                    .abs()
-                        < 1e-4
-                );
+                assert!((self.game.cam.pos.distance(self.game.cam.focus) - before.pos.distance(before.focus)).abs() < 1e-4);
                 assert!((self.game.cam.forward() + *direction).length() < 1e-5);
                 assert!(self.game.cam.view().is_finite());
                 assert_eq!(self.game.cam.fov_deg, before.fov_deg);
@@ -461,68 +374,35 @@ impl Editor {
                         "forward": self.game.cam.forward().to_array(), "lens_preserved": true,
                         "button_inside_viewport": true
                     })).unwrap()).expect("write view validation");
-                s.queue
-                    .push(Event::PointerMoved(self.game.viewport_rect.center()));
+                s.queue.push(Event::PointerMoved(self.game.viewport_rect.center()));
                 eprintln!("VIEW VALIDATED {label}: selection preserved, no drag/marquee, focus {:?}, distance {}, forward {:?}", self.game.cam.focus, self.game.cam.pos.distance(self.game.cam.focus), self.game.cam.forward());
             }
-            (0, Show::LiveCollaborators) => self.cloud.live_collaborators_open = true,
-            (0, Show::LiveDraft) => {
-                self.cloud.live_collaborators_open = false;
-                let reference = self
-                    .game
-                    .doc
-                    .dom
-                    .descendants()
-                    .find(|i| {
-                        i.class.as_str() == "ModuleScript"
-                            && i.name == "rustudio_script_probe"
-                            && self
-                                .game
-                                .doc
-                                .dom
-                                .get_by_ref(i.parent())
-                                .is_some_and(|p| p.name == "rustudio_tc_test")
-                    })
-                    .map(|i| i.referent());
-                if let Some(reference) = reference {
+            (0, Show::ReuploadAnimations(mobile)) => {
+                self.open_reupload_animations_ui_shot(*mobile);
+            }
+            (0,Show::LiveCollaborators)=>self.cloud.live_collaborators_open=true,
+            (0,Show::LiveDraft)=>{
+                self.cloud.live_collaborators_open=false;
+                let reference=self.game.doc.dom.descendants().find(|i|i.class.as_str()=="ModuleScript" && i.name=="rustudio_script_probe" && self.game.doc.dom.get_by_ref(i.parent()).is_some_and(|p|p.name=="rustudio_tc_test")).map(|i|i.referent());
+                if let Some(reference)=reference {
                     self.open_script.push(reference);
-                    self.game.doc.set_props(
-                        "Test local script draft",
-                        vec![(
-                            reference,
-                            "Source".into(),
-                            rbx_dom_weak::types::Variant::String(
-                                "-- rustudio private draft UI probe\nreturn 6\n".into(),
-                            ),
-                        )],
-                        None,
-                    );
-                } else {
-                    self.error("The marked live script UI probe is unavailable");
-                }
+                    self.game.doc.set_props("Test local script draft",vec![(reference,"Source".into(),rbx_dom_weak::types::Variant::String("-- rustudio private draft UI probe\nreturn 6\n".into()))],None);
+                } else {self.error("The marked live script UI probe is unavailable");}
             }
 
             (0, Show::Props(which)) => {
                 let target = self.ui_shots_reference(which);
-                self.ui
-                    .panel_requests
-                    .push((crate::app::Tab::Explorer, Some(false)));
+                self.ui.panel_requests.push((crate::app::Tab::Explorer, Some(false)));
                 self.select(target.into_iter().collect());
             }
             (0, Show::Editor(_)) => {
                 let target = self.ui_shots_reference("Part");
-                self.ui
-                    .panel_requests
-                    .push((crate::app::Tab::Explorer, Some(false)));
+                self.ui.panel_requests.push((crate::app::Tab::Explorer, Some(false)));
                 self.select(target.into_iter().collect());
             }
             (3, Show::Editor(which)) => match *which {
                 "brickcolor" => {
-                    let v = self
-                        .ui_rects
-                        .get("props.brickcolor")
-                        .copied()
-                        .unwrap_or(egui::Rect::NOTHING);
+                    let v = self.ui_rects.get("props.brickcolor").copied().unwrap_or(egui::Rect::NOTHING);
                     self.props.brick_popup = Some(crate::color_editors::BrickPopup {
                         prop: "BrickColor".into(),
                         origin: v.left_bottom() + egui::vec2(0.0, 1.0),
@@ -531,54 +411,27 @@ impl Editor {
                     });
                 }
                 "color" => {
-                    let rgb = match self
-                        .game
-                        .doc
-                        .selection
-                        .first()
-                        .and_then(|r| self.game.doc.prop(*r, "Color"))
-                    {
+                    let rgb = match self.game.doc.selection.first().and_then(|r| self.game.doc.prop(*r, "Color")) {
                         Some(rbx_dom_weak::types::Variant::Color3uint8(c)) => [c.r, c.g, c.b],
                         _ => [163, 162, 165],
                     };
                     self.open_color_dialog("Color", rgb);
                 }
-                "material-enum" => {
-                    egui::Popup::open_id(ctx, egui::Id::new(("enum_popup", "Material")))
-                }
+                "material-enum" => egui::Popup::open_id(ctx, egui::Id::new(("enum_popup", "Material"))),
                 "ribbon-material" | "ribbon-color" => {
-                    let k = if *which == "ribbon-material" {
-                        "home.material"
-                    } else {
-                        "home.color"
-                    };
+                    let k = if *which == "ribbon-material" { "home.material" } else { "home.color" };
                     if let Some(p) = click_at(k, self) {
                         s.queue.push(Event::PointerMoved(p));
-                        s.queue.push(Event::PointerButton {
-                            pos: p,
-                            button: PointerButton::Primary,
-                            pressed: true,
-                            modifiers: Modifiers::NONE,
-                        });
+                        s.queue.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
                     }
                 }
                 _ => self.props.active_row = Some("Transparency".into()),
             },
             (4, Show::Editor(which)) if which.starts_with("ribbon-") => {
-                let k = if *which == "ribbon-material" {
-                    "home.material"
-                } else {
-                    "home.color"
-                };
+                let k = if *which == "ribbon-material" { "home.material" } else { "home.color" };
                 if let Some(p) = click_at(k, self) {
-                    s.queue.push(Event::PointerButton {
-                        pos: p,
-                        button: PointerButton::Primary,
-                        pressed: false,
-                        modifiers: Modifiers::NONE,
-                    });
-                    s.queue
-                        .push(Event::PointerMoved(Pos2::new(p.x, p.y - 30.0)));
+                    s.queue.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+                    s.queue.push(Event::PointerMoved(Pos2::new(p.x, p.y - 30.0)));
                 }
             }
             (0, Show::OutputRun) => {
@@ -594,15 +447,11 @@ impl Editor {
                 self.game.log.clear();
                 self.output_view.show_timestamp = true;
                 self.start_run(crate::studio_ui::RunType::Run);
-                self.game
-                    .log
-                    .retain(|l| l.text.contains("RefScript") || l.text.contains('\u{2063}'));
+                self.game.log.retain(|l| l.text.contains("RefScript") || l.text.contains('\u{2063}'));
                 self.output_view.log_cleared();
             }
             (5, Show::OutputRun) => {
-                self.game
-                    .log
-                    .retain(|l| l.text.contains("RefScript") || l.text.contains('\u{2063}'));
+                self.game.log.retain(|l| l.text.contains("RefScript") || l.text.contains('\u{2063}'));
                 self.output_view.log_cleared();
             }
             (0, Show::Tab(t)) => self.ui.tab = *t,
@@ -618,32 +467,16 @@ impl Editor {
                 }
             }
             (0, Show::Terrain(tool)) => {
-                self.ui
-                    .panel_requests
-                    .push((crate::app::Tab::TerrainEditor, Some(true)));
-                self.terrain_ed.tab = if crate::terrain_editor::Tool::CREATE.contains(tool) {
-                    0
-                } else {
-                    1
-                };
+                self.ui.panel_requests.push((crate::app::Tab::TerrainEditor, Some(true)));
+                self.terrain_ed.tab = if crate::terrain_editor::Tool::CREATE.contains(tool) { 0 } else { 1 };
                 // "create": the Create tab with no tool picked.
-                self.terrain_ed.tool = if name == "terrain-create" {
-                    None
-                } else {
-                    Some(*tool)
-                };
+                self.terrain_ed.tool = if name == "terrain-create" { None } else { Some(*tool) };
                 // Region tools (round 25): a box on some hills.
                 if tool.is_region() && self.terrain_ed.selection.is_none() {
-                    self.terrain_ed.selection = Some(crate::terrain_editor::RegionBox::from_studs(
-                        [0.0, 0.0, 0.0],
-                        [128.0, 64.0, 128.0],
-                    ));
+                    self.terrain_ed.selection = Some(crate::terrain_editor::RegionBox::from_studs([0.0, 0.0, 0.0], [128.0, 64.0, 128.0]));
                     self.terrain_action("generate");
                     self.poll_terrain_job(true);
-                    self.terrain_ed.selection = Some(crate::terrain_editor::RegionBox::from_studs(
-                        [0.0, 16.0, 0.0],
-                        [40.0, 32.0, 32.0],
-                    ));
+                    self.terrain_ed.selection = Some(crate::terrain_editor::RegionBox::from_studs([0.0, 16.0, 0.0], [40.0, 32.0, 32.0]));
                     self.game.cam.mode = rustudio_render::camera::CameraMode::Fly;
                     self.game.cam.basis = None;
                     self.game.cam.pos = glam::Vec3::new(50.0, 75.0, 90.0);
@@ -655,22 +488,12 @@ impl Editor {
             (0, Show::Click(k)) => {
                 if let Some(p) = click_at(k, self) {
                     s.queue.push(Event::PointerMoved(p));
-                    s.queue.push(Event::PointerButton {
-                        pos: p,
-                        button: PointerButton::Primary,
-                        pressed: true,
-                        modifiers: Modifiers::NONE,
-                    });
+                    s.queue.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
                 }
             }
             (1, Show::Click(k)) => {
                 if let Some(p) = click_at(k, self) {
-                    s.queue.push(Event::PointerButton {
-                        pos: p,
-                        button: PointerButton::Primary,
-                        pressed: false,
-                        modifiers: Modifiers::NONE,
-                    });
+                    s.queue.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
                     // Off the item, so nothing shows as hovered.
                     s.queue.push(Event::PointerMoved(Pos2::new(p.x + 2.0, p.y)));
                 }
@@ -806,6 +629,44 @@ impl Editor {
                     }
                 }
             }
+            (0, Show::AssistantReferral(settings_open)) => {
+                self.ui.panel_requests.push((crate::app::Tab::Assistant, Some(true)));
+                self.assistant.lower_inference_promo_dismissed = false;
+                self.assistant.settings_open = *settings_open;
+            }
+            (3, Show::AssistantReferral(settings_open)) => {
+                self.assistant.lower_inference_promo_dismissed = false;
+                self.assistant.settings_open = *settings_open;
+            }
+            (0, Show::AssistantReferralMobile(settings_open)) => {
+                rustudio_core::rustudio_settings::set_mobile_ui_session(true);
+                self.mobile_ui.open_drawer = Some(crate::mobile_ui::MobileDrawer::Assistant);
+                self.assistant.lower_inference_promo_dismissed = false;
+                self.assistant.settings_open = *settings_open;
+            }
+            (3, Show::AssistantReferralMobile(settings_open)) => {
+                rustudio_core::rustudio_settings::set_mobile_ui_session(true);
+                self.mobile_ui.open_drawer = Some(crate::mobile_ui::MobileDrawer::Assistant);
+                self.assistant.lower_inference_promo_dismissed = false;
+                self.assistant.settings_open = *settings_open;
+            }
+            (0, Show::AssistantReferralConfigured(settings_open)) => {
+                self.ui.panel_requests.push((crate::app::Tab::Assistant, Some(true)));
+                let id = self.assistant.byok.add_lower_inference_provider();
+                if let Some(p) = self.assistant.byok.custom_provider_mut(&id) {
+                    p.api_key = "li_live_example_key_1234567890".into();
+                    p.model = "deepseek/deepseek-v4.1-flash-1214".into();
+                }
+                self.assistant.byok.select_provider_key(
+                    Some(&crate::assistant::ProviderKey::Custom(id)),
+                    Some("deepseek/deepseek-v4.1-flash-1214".into()),
+                );
+                self.assistant.lower_inference_promo_dismissed = false;
+                self.assistant.settings_open = *settings_open;
+            }
+            (3, Show::AssistantReferralConfigured(settings_open)) => {
+                self.assistant.settings_open = *settings_open;
+            }
             (8, show) if !s.asked && !matches!(show, Show::OutputRun) => {
                 s.asked = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
@@ -825,34 +686,19 @@ impl Editor {
         if let Some(image) = shot.filter(|_| s.asked) {
             let _ = crate::app::save_png(&image, &s.dir.join(format!("{name}.png")));
             let ppp = ctx.pixels_per_point();
-            let rect_json = |r: egui::Rect| {
-                serde_json::json!([r.min.x * ppp, r.min.y * ppp, r.max.x * ppp, r.max.y * ppp])
-            };
+            let rect_json = |r: egui::Rect| serde_json::json!([r.min.x * ppp, r.min.y * ppp, r.max.x * ppp, r.max.y * ppp]);
             let mut info = serde_json::Map::new();
             if let Show::Click(k) = show {
                 if let Some(r) = self.ui_rects.get(*k) {
                     info.insert("anchor".into(), rect_json(*r));
                 }
             }
-            for k in [
-                "test.type",
-                "account",
-                "explorer.search",
-                "props.panel",
-                "output.panel",
-                "brick.popup",
-                "color.dialog",
-                "props.slider",
-                "props.spin",
-            ] {
+            for k in ["test.type", "account", "explorer.search", "props.panel", "output.panel", "brick.popup", "color.dialog", "props.slider", "props.spin", "assistant.panel"] {
                 if let Some(r) = self.ui_rects.get(k) {
                     info.insert(k.into(), rect_json(*r));
                 }
             }
-            info.insert(
-                "window".into(),
-                serde_json::json!([image.size[0], image.size[1]]),
-            );
+            info.insert("window".into(), serde_json::json!([image.size[0], image.size[1]]));
             if matches!(show, Show::PluginsTab | Show::PluginTip) {
                 for (k, r) in &self.plugin_bar.rects {
                     info.insert(format!("plugin.{k}"), rect_json(*r));
@@ -868,41 +714,11 @@ impl Editor {
             }
             s.rects.insert(name, serde_json::Value::Object(info));
             // Close whatever opened, next picture.
-            s.queue.push(Event::Key {
-                key: egui::Key::Escape,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            });
-            s.queue.push(Event::Key {
-                key: egui::Key::Escape,
-                physical_key: None,
-                pressed: false,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            });
-            if matches!(show, Show::LiveDraft) {
-                let reference = self
-                    .game
-                    .doc
-                    .dom
-                    .descendants()
-                    .find(|i| {
-                        i.class.as_str() == "ModuleScript"
-                            && i.name == "rustudio_script_probe"
-                            && self
-                                .game
-                                .doc
-                                .dom
-                                .get_by_ref(i.parent())
-                                .is_some_and(|p| p.name == "rustudio_tc_test")
-                    })
-                    .map(|i| i.referent());
-                if let Some(reference) = reference {
-                    self.discard_live_draft(reference);
-                    self.game.doc.mark_saved_at(self.game.doc.place_revision);
-                }
+            s.queue.push(Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+            s.queue.push(Event::Key { key: egui::Key::Escape, physical_key: None, pressed: false, repeat: false, modifiers: Modifiers::NONE });
+            if matches!(show,Show::LiveDraft) {
+                let reference=self.game.doc.dom.descendants().find(|i|i.class.as_str()=="ModuleScript" && i.name=="rustudio_script_probe" && self.game.doc.dom.get_by_ref(i.parent()).is_some_and(|p|p.name=="rustudio_tc_test")).map(|i|i.referent());
+                if let Some(reference)=reference {self.discard_live_draft(reference);self.game.doc.mark_saved_at(self.game.doc.place_revision);}
             }
             s.i += 1;
             s.t = 0;

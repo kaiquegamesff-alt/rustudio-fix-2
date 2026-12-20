@@ -22,16 +22,17 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use egui::Color32;
-#[cfg(not(target_arch = "wasm32"))]
-use rustudio_addons::validate_relative_path;
 #[cfg(target_arch = "wasm32")]
 use rustudio_addons::MemoryAddonPackage;
+#[cfg(not(target_arch = "wasm32"))]
+use rustudio_addons::validate_relative_path;
 use rustudio_addons::{
-    env_disables_addons, extract_rsaddon_zip, AddonManifest, AddonRegistry, AddonSource,
-    Appearance, ColorPickerStyleSpec, Diagnostic, DiagnosticLevel, DiscoveryConfig, FontPack,
+    AddonManifest, AddonRegistry, AddonSource, Appearance, ColorPickerStyleSpec,
+    DEFAULT_UI_THEME_ID, Diagnostic, DiagnosticLevel, DiscoveryConfig, FontPack,
     ForceFieldStyleSpec, IconPack, LoadedAddon, RegisteredFontPack, RegisteredIconPack,
     RegisteredKeymap, RegisteredScriptTheme, RegisteredSnippetPack, RegisteredUiTheme, Rgba,
-    ScriptTheme, StudioIconSource, UiTheme, DEFAULT_UI_THEME_ID, STUDIO_SETTINGS_SCRIPT_THEME_ID,
+    STUDIO_SETTINGS_SCRIPT_THEME_ID, ScriptTheme, StudioIconSource, UiTheme, env_disables_addons,
+    extract_rsaddon_zip,
 };
 use rustudio_core::rustudio_settings as rs;
 use rustudio_engine::theme::{self, Appearance as EngineAppearance, UiThemePalette};
@@ -435,12 +436,7 @@ fn resolve_color_picker_style(
         if !is_enabled_in(enabled, &addon.manifest.id) {
             continue;
         }
-        if let Some(spec) = addon
-            .manifest
-            .contributes
-            .visuals
-            .parsed_color_picker_style()
-        {
+        if let Some(spec) = addon.manifest.contributes.visuals.parsed_color_picker_style() {
             resolved = spec;
         }
     }
@@ -745,11 +741,7 @@ pub fn active_ui_theme_entry() -> (UiTheme, AddonSource, String) {
         .find_ui_theme(&s.active_ui_theme_id)
         .filter(|e| is_enabled_in(&s.enabled, &e.addon_id))
         .unwrap_or_else(|| s.registry.default_ui_theme());
-    (
-        entry.theme.clone(),
-        entry.source.clone(),
-        entry.addon_id.clone(),
-    )
+    (entry.theme.clone(), entry.source.clone(), entry.addon_id.clone())
 }
 
 /// Looks up a registered UI theme by ID, returning `(theme, source, addon_id)`.
@@ -897,7 +889,10 @@ fn build_custom_theme_addon_files(
     theme: &UiTheme,
     script_theme: Option<&ScriptTheme>,
 ) -> BTreeMap<String, Vec<u8>> {
-    let escaped_name = theme.name.replace('\\', "\\\\").replace('"', "\\\"");
+    let escaped_name = theme
+        .name
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
     let script_line = if script_theme.is_some() {
         "script_themes = [\"themes/script.toml\"]\n"
     } else {
@@ -986,10 +981,7 @@ pub fn paint_studio_ribbon_icon(
         return false;
     };
     let rev = ti::icon_pack_rev();
-    let key = format!(
-        "studio-ribbon:{}:{action}",
-        if dark { "dark" } else { "light" }
-    );
+    let key = format!("studio-ribbon:{}:{action}", if dark { "dark" } else { "light" });
     ti::paint_cached_bitmap_tinted(p, r, "addon-studio-ribbon", rev, &key, &bytes, tint)
 }
 
@@ -1057,15 +1049,10 @@ pub(crate) fn resolve_instance_icon(class: &str, tinted: bool) -> Option<ClassIc
                 .then(|| studio_icons::resolve_modern_class_icon("CustomFolder", dark))
                 .flatten()
                 .map(|bytes| ("CustomFolder", bytes))
-                .or_else(|| {
-                    studio_icons::resolve_modern_class_icon(class, dark).map(|bytes| (class, bytes))
-                })?;
+                .or_else(|| studio_icons::resolve_modern_class_icon(class, dark).map(|bytes| (class, bytes)))?;
             Some(ClassIconOverride::Bitmap {
                 rev,
-                key: format!(
-                    "studio-modern:{}:{class}",
-                    if dark { "dark" } else { "light" }
-                ),
+                key: format!("studio-modern:{}:{class}", if dark { "dark" } else { "light" }),
                 bytes,
             })
         }
@@ -1304,8 +1291,8 @@ pub fn import_rsaddon_bytes(file_name: &str, bytes: &[u8]) -> Result<String, Str
 #[cfg(not(target_arch = "wasm32"))]
 pub fn import_addon_from_path(path: &Path) -> Result<String, String> {
     if path.is_file() {
-        let bytes =
-            std::fs::read(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+        let bytes = std::fs::read(path)
+            .map_err(|e| format!("could not read {}: {e}", path.display()))?;
         let name = path
             .file_name()
             .and_then(|s| s.to_str())
@@ -1313,10 +1300,7 @@ pub fn import_addon_from_path(path: &Path) -> Result<String, String> {
         return import_rsaddon_bytes(name, &bytes);
     }
     if !path.is_dir() {
-        return Err(format!(
-            "{} is neither a folder nor an archive",
-            path.display()
-        ));
+        return Err(format!("{} is neither a folder nor an archive", path.display()));
     }
     let manifest_path = path.join("addon.toml");
     let manifest_src = std::fs::read_to_string(&manifest_path)
@@ -1405,9 +1389,10 @@ pub fn uninstall_addon(addon_id: &str) -> Result<(), String> {
 }
 
 fn is_builtin_addon_id(id: &str) -> bool {
-    rustudio_addons::BUILTIN_ADDONS
-        .iter()
-        .any(|b| AddonManifest::parse_toml(b.manifest_toml).is_ok_and(|m| m.id == id))
+    rustudio_addons::BUILTIN_ADDONS.iter().any(|b| {
+        AddonManifest::parse_toml(b.manifest_toml)
+            .is_ok_and(|m| m.id == id)
+    })
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1444,8 +1429,8 @@ fn collect_dir_files(
     cur: &Path,
     out: &mut BTreeMap<String, Vec<u8>>,
 ) -> Result<(), String> {
-    let entries =
-        std::fs::read_dir(cur).map_err(|e| format!("could not read {}: {e}", cur.display()))?;
+    let entries = std::fs::read_dir(cur)
+        .map_err(|e| format!("could not read {}: {e}", cur.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("directory read error: {e}"))?;
         let path = entry.path();
@@ -1541,16 +1526,8 @@ fn base64_encode(bytes: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 63) as usize] as char);
         out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            TABLE[((n >> 6) & 63) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            TABLE[(n & 63) as usize] as char
-        } else {
-            '='
-        });
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
     }
     out
 }
@@ -1750,37 +1727,28 @@ mod tests {
         // Switching to built-in Studio Light script theme works.
         assert!(select_script_theme(rustudio_addons::STUDIO_LIGHT_THEME_ID));
         assert!(active_script_theme().is_some());
-        assert_eq!(active_script_theme().unwrap().appearance, Appearance::Light);
+        assert_eq!(
+            active_script_theme().unwrap().appearance,
+            Appearance::Light
+        );
 
         // Disabling the addon owning the active script theme falls back to studio-settings.
-        assert!(set_addon_enabled(
-            rustudio_addons::STUDIO_LIGHT_THEME_ID,
-            false
-        ));
+        assert!(set_addon_enabled(rustudio_addons::STUDIO_LIGHT_THEME_ID, false));
         assert_eq!(active_script_theme_id(), STUDIO_SETTINGS_SCRIPT_THEME_ID);
         assert!(active_script_theme().is_none());
-        assert!(set_addon_enabled(
-            rustudio_addons::STUDIO_LIGHT_THEME_ID,
-            true
-        ));
+        assert!(set_addon_enabled(rustudio_addons::STUDIO_LIGHT_THEME_ID, true));
 
         // Core Studio Dark cannot be disabled.
         assert!(!set_addon_enabled(DEFAULT_UI_THEME_ID, false));
 
         // Luau snippets start disabled by default and populate active_snippets when enabled.
         assert!(active_snippets().is_empty());
-        assert!(set_addon_enabled(
-            rustudio_addons::LUAU_SNIPPETS_ADDON_ID,
-            true
-        ));
+        assert!(set_addon_enabled(rustudio_addons::LUAU_SNIPPETS_ADDON_ID, true));
         assert!(active_snippets().iter().any(|s| s.prefix == "lfn"));
         // Reload preserves toggle state.
         reload();
         assert!(active_snippets().iter().any(|s| s.prefix == "lfn"));
-        assert!(set_addon_enabled(
-            rustudio_addons::LUAU_SNIPPETS_ADDON_ID,
-            false
-        ));
+        assert!(set_addon_enabled(rustudio_addons::LUAU_SNIPPETS_ADDON_ID, false));
         assert!(active_snippets().is_empty());
 
         // Keymap preset bumps keymap_rev and exposes bindings.
@@ -1954,9 +1922,7 @@ forcefield_style = "studio"
             assert!(studio_icons::resolve_modern_ribbon_icon("tool_select", false).is_some());
         }
 
-        assert!(select_icon_pack(
-            rustudio_addons::CLASSIC_STUDIO_ICONS_ADDON_ID
-        ));
+        assert!(select_icon_pack(rustudio_addons::CLASSIC_STUDIO_ICONS_ADDON_ID));
         assert_eq!(active_studio_icon_source(), Some(StudioIconSource::Classic));
         let rev2 = ti::icon_pack_rev();
         assert!(rev2 > rev1);
@@ -2047,24 +2013,24 @@ forcefield_style = "studio"
         restore_active_ui_theme();
         assert_ne!(active_script_theme().as_ref(), Some(&custom_script));
 
-        let files =
-            build_custom_theme_addon_files("custom.emerald-night", &custom, Some(&custom_script));
+        let files = build_custom_theme_addon_files(
+            "custom.emerald-night",
+            &custom,
+            Some(&custom_script),
+        );
         let mut cfg = DiscoveryConfig::builtins_only();
         cfg.no_addons = false;
-        cfg.memory_packages
-            .push(rustudio_addons::MemoryAddonPackage {
-                label: "custom.emerald-night.rsaddon".into(),
-                files,
-            });
+        cfg.memory_packages.push(rustudio_addons::MemoryAddonPackage {
+            label: "custom.emerald-night.rsaddon".into(),
+            files,
+        });
         let reg = AddonRegistry::discover(&cfg);
         assert!(
             reg.diagnostics().is_empty(),
             "unexpected diagnostics: {:?}",
             reg.diagnostics()
         );
-        let loaded = reg
-            .find_ui_theme("custom.emerald-night")
-            .expect("custom theme registered");
+        let loaded = reg.find_ui_theme("custom.emerald-night").expect("custom theme registered");
         assert_eq!(loaded.theme, custom);
         let loaded_script = reg
             .find_script_theme("custom.emerald-night")

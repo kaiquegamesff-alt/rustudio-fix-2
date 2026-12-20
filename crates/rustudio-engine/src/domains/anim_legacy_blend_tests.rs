@@ -93,12 +93,7 @@ b:Play(0, 1, 0)
 a:Play(0, 1, 0)
 check(if legacy then 2 else 5, 3)
 "#;
-    let chunk = rt
-        .lua
-        .load(code)
-        .set_name("=legacy_blend")
-        .into_function()
-        .unwrap();
+    let chunk = rt.lua.load(code).set_name("=legacy_blend").into_function().unwrap();
     let th = rt.lua.create_thread(chunk).unwrap();
     security::set(&th, security::PLUGIN_IDENT);
     let result = th.resume::<()>(legacy);
@@ -134,11 +129,7 @@ fn legacy_rotation_uses_the_current_sum_to_choose_the_hemisphere() {
         )
     };
     let angle = 170.0f32.to_radians();
-    let mut poses = [
-        sample(3, 0.0, 0.2),
-        sample(2, angle, 0.4),
-        sample(1, -angle, 0.4),
-    ];
+    let mut poses = [sample(3, 0.0, 0.2), sample(2, angle, 0.4), sample(1, -angle, 0.4)];
     let cf = super::blend(&mut poses, true).unwrap();
     // The last quaternion changes sign against the first two together.
     // Its scalar cancels the second's, while their X components add.
@@ -147,14 +138,9 @@ fn legacy_rotation_uses_the_current_sum_to_choose_the_hemisphere() {
 
     // Incoming weight > 1 consumes only the remaining half for position.
     // Its quaternion magnitude is preserved in that half share.
-    let mut poses = [
-        sample(2, 0.0, 0.5),
-        sample(1, std::f32::consts::FRAC_PI_2, 2.0),
-    ];
+    let mut poses = [sample(2, 0.0, 0.5), sample(1, std::f32::consts::FRAC_PI_2, 2.0)];
     let cf = super::blend(&mut poses, true).unwrap();
     let a = std::f32::consts::FRAC_1_SQRT_2;
-    assert!(cf
-        .rot
-        .abs_diff_eq(Mat3::from_rotation_x(2.0 * a.atan2(0.5 + a)), 1e-5));
+    assert!(cf.rot.abs_diff_eq(Mat3::from_rotation_x(2.0 * a.atan2(0.5 + a)), 1e-5));
     assert_eq!(cf.pos, Vec3::X);
 }

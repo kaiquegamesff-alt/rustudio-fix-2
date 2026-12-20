@@ -2,7 +2,7 @@
 //! wedge–wedge and corner-wedge pairs, Studio's FaceVertex separating feature and
 //! its manifold; and the ball–wedge / ball–corner-wedge closest feature (GEOM §5).
 //! f32, Studio's order of operations where known. Mesh tables are
-//! the exe's (.data Studio..Studio, .rdata Studio..Studio).
+//! the reference .
 //!
 //! Helpers whose bodies are not known are marked `GEOM Open 4` with the
 //! reading taken.
@@ -11,7 +11,7 @@ use glam::Vec3;
 
 use super::narrow::{FaceVertex, Frame, PairState, Shape, Temps, MESH_BLOCK, MESH_WEDGE};
 
-/// .rdata Studio: ±FLT_MAX (the clamps of Studio).
+/// : ±FLT_MAX (the clamps).
 const BIG: f32 = f32::MAX;
 
 // ------------------------------------------------------------------ mesh tables
@@ -19,150 +19,31 @@ const BIG: f32 = f32::MAX;
 /// Faces: [edge count, edge ids…] (5 bytes; block Studio, wedge Studio,
 /// corner Studio).
 const FACES: [[[u8; 5]; 6]; 3] = [
-    [
-        [4, 0, 1, 2, 3],
-        [4, 4, 5, 6, 0],
-        [4, 6, 7, 8, 1],
-        [4, 5, 9, 10, 7],
-        [4, 11, 2, 8, 10],
-        [4, 4, 3, 11, 9],
-    ],
-    [
-        [4, 0, 1, 2, 3],
-        [4, 0, 4, 5, 6],
-        [3, 3, 7, 4, 255],
-        [3, 6, 8, 1, 255],
-        [4, 5, 7, 2, 8],
-        [0; 5],
-    ],
-    [
-        [3, 0, 1, 2, 255],
-        [3, 2, 3, 4, 255],
-        [3, 5, 3, 6, 255],
-        [4, 0, 4, 5, 7],
-        [3, 7, 6, 1, 255],
-        [0; 5],
-    ],
+    [[4, 0, 1, 2, 3], [4, 4, 5, 6, 0], [4, 6, 7, 8, 1], [4, 5, 9, 10, 7], [4, 11, 2, 8, 10], [4, 4, 3, 11, 9]],
+    [[4, 0, 1, 2, 3], [4, 0, 4, 5, 6], [3, 3, 7, 4, 255], [3, 6, 8, 1, 255], [4, 5, 7, 2, 8], [0; 5]],
+    [[3, 0, 1, 2, 255], [3, 2, 3, 4, 255], [3, 5, 3, 6, 255], [4, 0, 4, 5, 7], [3, 7, 6, 1, 255], [0; 5]],
 ];
 /// Edges: [v0, v1, faceL, faceR] (block Studio, wedge Studio, corner Studio).
 const EDGES: [[[u8; 4]; 12]; 3] = [
-    [
-        [1, 0, 0, 1],
-        [0, 2, 0, 2],
-        [2, 3, 0, 4],
-        [3, 1, 0, 5],
-        [1, 5, 1, 5],
-        [5, 4, 1, 3],
-        [4, 0, 1, 2],
-        [4, 6, 2, 3],
-        [6, 2, 2, 4],
-        [5, 7, 3, 5],
-        [7, 6, 3, 4],
-        [7, 3, 4, 5],
-    ],
-    [
-        [0, 3, 0, 1],
-        [3, 4, 0, 3],
-        [4, 1, 0, 4],
-        [1, 0, 0, 2],
-        [0, 2, 1, 2],
-        [2, 5, 1, 4],
-        [5, 3, 1, 3],
-        [1, 2, 2, 4],
-        [5, 4, 3, 4],
-        [0; 4],
-        [0; 4],
-        [0; 4],
-    ],
-    [
-        [0, 1, 0, 3],
-        [1, 4, 0, 4],
-        [4, 0, 0, 1],
-        [4, 3, 1, 2],
-        [3, 0, 1, 3],
-        [2, 3, 2, 3],
-        [4, 2, 2, 4],
-        [2, 1, 3, 4],
-        [0; 4],
-        [0; 4],
-        [0; 4],
-        [0; 4],
-    ],
+    [[1, 0, 0, 1], [0, 2, 0, 2], [2, 3, 0, 4], [3, 1, 0, 5], [1, 5, 1, 5], [5, 4, 1, 3], [4, 0, 1, 2], [4, 6, 2, 3], [6, 2, 2, 4], [5, 7, 3, 5], [7, 6, 3, 4], [7, 3, 4, 5]],
+    [[0, 3, 0, 1], [3, 4, 0, 3], [4, 1, 0, 4], [1, 0, 0, 2], [0, 2, 1, 2], [2, 5, 1, 4], [5, 3, 1, 3], [1, 2, 2, 4], [5, 4, 3, 4], [0; 4], [0; 4], [0; 4]],
+    [[0, 1, 0, 3], [1, 4, 0, 4], [4, 0, 0, 1], [4, 3, 1, 2], [3, 0, 1, 3], [2, 3, 2, 3], [4, 2, 2, 4], [2, 1, 3, 4], [0; 4], [0; 4], [0; 4], [0; 4]],
 ];
 /// Vertices: [edge count, edge ids…] (block Studio, wedge Studio, corner Studio).
 const VERTS: [[[u8; 5]; 8]; 3] = [
-    [
-        [3, 0, 1, 6, 255],
-        [3, 0, 3, 4, 255],
-        [3, 1, 2, 8, 255],
-        [3, 2, 3, 11, 255],
-        [3, 5, 6, 7, 255],
-        [3, 4, 5, 9, 255],
-        [3, 7, 8, 10, 255],
-        [3, 9, 10, 11, 255],
-    ],
-    [
-        [3, 0, 3, 4, 255],
-        [3, 2, 3, 7, 255],
-        [3, 4, 5, 7, 255],
-        [3, 0, 1, 6, 255],
-        [3, 1, 2, 8, 255],
-        [3, 5, 6, 8, 255],
-        [0; 5],
-        [0; 5],
-    ],
-    [
-        [3, 0, 2, 4, 255],
-        [3, 0, 1, 7, 255],
-        [3, 5, 6, 7, 255],
-        [3, 3, 4, 5, 255],
-        [4, 1, 2, 3, 6],
-        [0; 5],
-        [0; 5],
-        [0; 5],
-    ],
+    [[3, 0, 1, 6, 255], [3, 0, 3, 4, 255], [3, 1, 2, 8, 255], [3, 2, 3, 11, 255], [3, 5, 6, 7, 255], [3, 4, 5, 9, 255], [3, 7, 8, 10, 255], [3, 9, 10, 11, 255]],
+    [[3, 0, 3, 4, 255], [3, 2, 3, 7, 255], [3, 4, 5, 7, 255], [3, 0, 1, 6, 255], [3, 1, 2, 8, 255], [3, 5, 6, 8, 255], [0; 5], [0; 5]],
+    [[3, 0, 2, 4, 255], [3, 0, 1, 7, 255], [3, 5, 6, 7, 255], [3, 3, 4, 5, 255], [4, 1, 2, 3, 6], [0; 5], [0; 5], [0; 5]],
 ];
-/// Wedge / corner vertex tables (.rdata Studio), × size.
-const WEDGE_V: [[f32; 3]; 6] = [
-    [0.5, 0.5, 0.5],
-    [0.5, -0.5, 0.5],
-    [0.5, -0.5, -0.5],
-    [-0.5, 0.5, 0.5],
-    [-0.5, -0.5, 0.5],
-    [-0.5, -0.5, -0.5],
-];
-const CORNER_V: [[f32; 3]; 5] = [
-    [0.5, -0.5, 0.5],
-    [0.5, -0.5, -0.5],
-    [-0.5, -0.5, -0.5],
-    [-0.5, -0.5, 0.5],
-    [0.5, 0.5, -0.5],
-];
-/// Face normals: block (.rdata Studio), wedge (Studio, face 1 computed),
+/// Wedge / corner vertex tables , × size.
+const WEDGE_V: [[f32; 3]; 6] = [[0.5, 0.5, 0.5], [0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [-0.5, 0.5, 0.5], [-0.5, -0.5, 0.5], [-0.5, -0.5, -0.5]];
+const CORNER_V: [[f32; 3]; 5] = [[0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [0.5, 0.5, -0.5]];
+/// Face normals: block , wedge (Studio, face 1 computed),
 /// corner (Studio, faces 1, 2 computed); wedge plane offsets index Studio.
-const BLOCK_N: [[f32; 3]; 6] = [
-    [1.0, 0.0, 0.0],
-    [0.0, 1.0, 0.0],
-    [0.0, 0.0, 1.0],
-    [-1.0, 0.0, 0.0],
-    [0.0, -1.0, 0.0],
-    [0.0, 0.0, -1.0],
-];
-const WEDGE_N: [[f32; 3]; 5] = [
-    [0.0, 0.0, 1.0],
-    [1.0, 1.0, 1.0],
-    [1.0, 0.0, 0.0],
-    [-1.0, 0.0, 0.0],
-    [0.0, -1.0, 0.0],
-];
+const BLOCK_N: [[f32; 3]; 6] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]];
+const WEDGE_N: [[f32; 3]; 5] = [[0.0, 0.0, 1.0], [1.0, 1.0, 1.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]];
 const WEDGE_IDX: [usize; 5] = [2, 0, 0, 0, 1];
-const CORNER_N: [[f32; 3]; 5] = [
-    [1.0, 0.0, 0.0],
-    [1.0, 1.0, 1.0],
-    [1.0, 1.0, 1.0],
-    [0.0, -1.0, 0.0],
-    [0.0, 0.0, -1.0],
-];
+const CORNER_N: [[f32; 3]; 5] = [[1.0, 0.0, 0.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]];
 
 /// A mesh reference {size, kind} (GEOM §3.1).
 #[derive(Clone, Copy)]
@@ -173,18 +54,11 @@ struct Mesh {
 
 impl Mesh {
     fn of(s: &Shape) -> Mesh {
-        Mesh {
-            kind: s.mesh,
-            size: s.size,
-        }
+        Mesh { kind: s.mesh, size: s.size }
     }
     /// Studio: faces.
     fn n_faces(&self) -> usize {
-        if self.kind == MESH_BLOCK {
-            6
-        } else {
-            5
-        }
+        if self.kind == MESH_BLOCK { 6 } else { 5 }
     }
     /// Studio: vertices.
     fn n_verts(&self) -> usize {
@@ -194,9 +68,7 @@ impl Mesh {
     fn vertex(&self, i: usize) -> Vec3 {
         let s = self.size;
         match self.kind {
-            MESH_BLOCK => {
-                super::narrow::vertex(i as u8, Vec3::new(s.x * 0.5, s.y * 0.5, s.z * 0.5))
-            }
+            MESH_BLOCK => super::narrow::vertex(i as u8, Vec3::new(s.x * 0.5, s.y * 0.5, s.z * 0.5)),
             MESH_WEDGE => {
                 let t = WEDGE_V[i];
                 Vec3::new(s.x * t[0], t[1] * s.y, t[2] * s.z)
@@ -248,20 +120,12 @@ impl Mesh {
     /// Studio: the k-th vertex of face f.
     fn face_vertex(&self, f: usize, k: usize) -> usize {
         let e = self.edge(self.face(f)[1 + k] as usize);
-        if f == e[2] as usize {
-            e[0] as usize
-        } else {
-            e[1] as usize
-        }
+        if f == e[2] as usize { e[0] as usize } else { e[1] as usize }
     }
     /// The face across face f's k-th edge (Studio's side planes).
     fn neighbour(&self, f: usize, k: usize) -> usize {
         let e = self.edge(self.face(f)[1 + k] as usize);
-        if f == e[2] as usize {
-            e[3] as usize
-        } else {
-            e[2] as usize
-        }
+        if f == e[2] as usize { e[3] as usize } else { e[2] as usize }
     }
     /// Studio: faces around vertex v.
     fn vert_len(&self, v: usize) -> usize {
@@ -270,22 +134,15 @@ impl Mesh {
     /// Studio: the k-th face around vertex v (v == E[0] → faceL, else faceR).
     fn vert_face(&self, v: usize, k: usize) -> usize {
         let e = self.edge(VERTS[self.kind as usize][v][1 + k] as usize);
-        if v == e[0] as usize {
-            e[2] as usize
-        } else {
-            e[3] as usize
-        }
+        if v == e[0] as usize { e[2] as usize } else { e[3] as usize }
     }
     /// Studio: the edge joining v0 and v1 (GEOM Open 4: either orientation).
     fn edge_between(&self, v0: usize, v1: usize) -> usize {
         let n = [12, 9, 8][self.kind as usize];
-        (0..n)
-            .find(|&e| {
-                let x = self.edge(e);
-                (x[0] as usize == v0 && x[1] as usize == v1)
-                    || (x[0] as usize == v1 && x[1] as usize == v0)
-            })
-            .unwrap_or(0)
+        (0..n).find(|&e| {
+            let x = self.edge(e);
+            (x[0] as usize == v0 && x[1] as usize == v1) || (x[0] as usize == v1 && x[1] as usize == v0)
+        }).unwrap_or(0)
     }
     /// Studio: edge e as a line, origin E[0], unit direction E[0] → E[1]
     /// (GEOM Open 4: body not known; the closest-point code assumes unit lines).
@@ -305,11 +162,7 @@ fn dot_xyz(n: Vec3, p: Vec3) -> f32 {
 fn clampf(x: f32) -> f32 {
     // `lo = -MAX; if lo <= x { lo = x }; hi = MAX; if lo <= hi { hi = lo }`.
     let a = if -BIG <= x { x } else { -BIG };
-    if a <= BIG {
-        a
-    } else {
-        BIG
-    }
+    if a <= BIG { a } else { BIG }
 }
 
 /// Studio(a, out, b): b in a's frame, inverse(a)·b (GEOM Open 4: order of the
@@ -324,11 +177,7 @@ fn rel(a: &Frame, b: &Frame) -> Frame {
 fn in_prism(m: &Mesh, f: usize, p: Vec3) -> bool {
     let (n, d) = m.plane(f);
     let t = -(((n.x * p.x + n.y * p.y) + n.z * p.z) - d);
-    let q = Vec3::new(
-        clampf(n.x * t + p.x),
-        clampf(n.y * t + p.y),
-        clampf(n.z * t + p.z),
-    );
+    let q = Vec3::new(clampf(n.x * t + p.x), clampf(n.y * t + p.y), clampf(n.z * t + p.z));
     for k in 0..m.face_len(f) {
         let (g, gd) = m.plane(m.neighbour(f, k));
         if (q.y * g.y + q.x * g.x) + q.z * g.z > gd {
@@ -346,11 +195,7 @@ fn class(mp: &Mesh, f: usize, mq: &Mesh, v: usize, t: &Frame) -> u8 {
     let inside = in_prism(mp, f, p);
     let q = Vec3::new(clampf(p.x), clampf(p.y), clampf(p.z));
     if d < (q.x * n.x + q.y * n.y) + q.z * n.z {
-        if inside {
-            0
-        } else {
-            1
-        }
+        if inside { 0 } else { 1 }
     } else if inside {
         2
     } else {
@@ -390,13 +235,7 @@ struct Pq<'a> {
 
 fn pq<'a>(a: &'a Shape, b: &'a Shape, p_is_a: bool) -> Pq<'a> {
     let (p, q) = if p_is_a { (a, b) } else { (b, a) };
-    Pq {
-        p,
-        q,
-        mp: Mesh::of(p),
-        mq: Mesh::of(q),
-        p_is_a,
-    }
+    Pq { p, q, mp: Mesh::of(p), mq: Mesh::of(q), p_is_a }
 }
 
 /// FaceVertex.Separation Studio (GEOM §3.2): updates face_p, face_q, alt_q.
@@ -455,7 +294,7 @@ fn separation(a: &Shape, b: &Shape, fv: &mut FaceVertex) -> f32 {
                 let (gn, _) = x.mq.plane(g);
                 let sc = ((-gn.x) * nq.x - nq.y * gn.y) - nq.z * gn.z;
                 if score < sc {
-                    // .rdata Studio = 0.4, Studio = 0.3.
+                    // , default 0.3.
                     if (sc - score).abs() < 0.4 && 0.3 < score {
                         fv.alt_q = prev;
                     }
@@ -473,12 +312,7 @@ fn separation(a: &Shape, b: &Shape, fv: &mut FaceVertex) -> f32 {
 /// ChooseFeature Studio (GEOM §3.2): the separating feature (contact) for
 /// this tick; candidates are faces of A or of B only.
 fn choose(a: &Shape, b: &Shape, st: &mut PairState) {
-    let mut cur = st.fv.unwrap_or(FaceVertex {
-        p_is_a: true,
-        face_p: 0,
-        face_q: -1,
-        alt_q: -1,
-    });
+    let mut cur = st.fv.unwrap_or(FaceVertex { p_is_a: true, face_p: 0, face_q: -1, alt_q: -1 });
     let mut s = separation(a, b, &mut cur);
     st.fv = Some(cur);
     if s > 0.0 {
@@ -489,12 +323,7 @@ fn choose(a: &Shape, b: &Shape, st: &mut PairState) {
         if p_is_a == cur.p_is_a {
             continue;
         }
-        let mut c = FaceVertex {
-            p_is_a,
-            face_p: 0,
-            face_q: -1,
-            alt_q: -1,
-        };
+        let mut c = FaceVertex { p_is_a, face_p: 0, face_q: -1, alt_q: -1 };
         let sc = separation(a, b, &mut c);
         if 0.0 < sc {
             st.fv = Some(c);
@@ -539,11 +368,8 @@ fn manifold(a: &Shape, b: &Shape, fv: &FaceVertex, margin: f32, out: &mut Temps)
     let t0 = rel(&x.p.f, &x.q.f);
     let mut all_in = false;
     for pass in 0..2 {
-        let (fi, mi, si, fo, mo, so, i_is_a) = if pass == 0 {
-            (fp, &x.mp, x.p, fq, &x.mq, x.q, x.p_is_a)
-        } else {
-            (fq, &x.mq, x.q, fp, &x.mp, x.p, !x.p_is_a)
-        };
+        let (fi, mi, si, fo, mo, so, i_is_a) =
+            if pass == 0 { (fp, &x.mp, x.p, fq, &x.mq, x.q, x.p_is_a) } else { (fq, &x.mq, x.q, fp, &x.mp, x.p, !x.p_is_a) };
         let t = if pass == 0 { t0 } else { rel(&si.f, &so.f) };
         let mut inn = true;
         for k in 0..mo.face_len(fo) {
@@ -613,11 +439,7 @@ fn manifold(a: &Shape, b: &Shape, fv: &FaceVertex, margin: f32, out: &mut Temps)
             }
             // Studio(v0, v1) / (v1, v0): Studio.
             (2, 3) | (3, 2) => {
-                let (u0, u1, b0, b1) = if c0 == 2 {
-                    (v0, v1, a0, a1)
-                } else {
-                    (v1, v0, a1, a0)
-                };
+                let (u0, u1, b0, b1) = if c0 == 2 { (v0, v1, a0, a1) } else { (v1, v0, a1, a0) };
                 if let Some(s) = crossings(&x.mp, fp, b0, b1, 1)[0] {
                     any |= edge_point(&x, fp, s, u0, u1, margin, out);
                 }
@@ -643,10 +465,7 @@ fn crossings(m: &Mesh, f: usize, a: Vec3, b: Vec3, max: usize) -> [Option<usize>
     let mut out = [None, None];
     let mut n_out = 0;
     let nf = m.face_len(f);
-    let (ca, cb) = (
-        Vec3::new(clampf(a.x), clampf(a.y), clampf(a.z)),
-        Vec3::new(clampf(b.x), clampf(b.y), clampf(b.z)),
-    );
+    let (ca, cb) = (Vec3::new(clampf(a.x), clampf(a.y), clampf(a.z)), Vec3::new(clampf(b.x), clampf(b.y), clampf(b.z)));
     for k in 0..nf {
         let (n, d) = m.plane(m.neighbour(f, k));
         let sa = (ca.x * n.x + ca.y * n.y) + ca.z * n.z;
@@ -682,15 +501,7 @@ fn crossings(m: &Mesh, f: usize, a: Vec3, b: Vec3, max: usize) -> [Option<usize>
 /// edge (v0, v1): closest points of the two lines (eps 1e-6), n = normalize(pA − pB)
 /// (eps 1e-20), sep = −|pA − pB|; kept only if n·(P's face normal) > 0 and pA lies in
 /// both parts' world AABBs; active iff sep < −margin.
-fn edge_point(
-    x: &Pq,
-    fp: usize,
-    k: usize,
-    v0: usize,
-    v1: usize,
-    margin: f32,
-    out: &mut Temps,
-) -> bool {
+fn edge_point(x: &Pq, fp: usize, k: usize, v0: usize, v1: usize, margin: f32, out: &mut Temps) -> bool {
     let eq = x.mq.edge_between(v0, v1);
     let ep = x.mp.face(fp)[1 + k] as usize;
     let tp = out.take(x.p_is_a, 3);
@@ -718,10 +529,8 @@ fn edge_point(
     let mut n = pa - pb;
     let l2 = n.x * n.x + n.y * n.y + n.z * n.z;
     let l = l2.sqrt();
-    // Studio with eps 1e-20 (.rdata Studio): returns 0 when not normalised.
-    let len = if l <= 1e-20 {
-        0.0
-    } else {
+    // Studio with eps 1e-20 : returns 0 when not normalised.
+    let len = if l <= 1e-20 { 0.0 } else {
         let k = 1.0 / l;
         n = Vec3::new(n.x * k, n.y * k, n.z * k);
         l
@@ -734,13 +543,7 @@ fn edge_point(
     }
     for s in [x.p, x.q] {
         let (lo, hi) = aabb(s);
-        if !(lo.x <= pa.x
-            && lo.y <= pa.y
-            && lo.z <= pa.z
-            && pa.x <= hi.x
-            && pa.y <= hi.y
-            && pa.z <= hi.z)
-        {
+        if !(lo.x <= pa.x && lo.y <= pa.y && lo.z <= pa.z && pa.x <= hi.x && pa.y <= hi.y && pa.z <= hi.z) {
             return false;
         }
     }
@@ -790,10 +593,7 @@ pub fn closest_poly(c: Vec3, b: &Shape) -> (Vec3, Vec3, f32) {
         let q = c - n * s;
         let k = m.face_len(f);
         let inside = (0..k).all(|i| {
-            let (p0, p1) = (
-                m.vertex(m.face_vertex(f, i)),
-                m.vertex(m.face_vertex(f, (i + 1) % k)),
-            );
+            let (p0, p1) = (m.vertex(m.face_vertex(f, i)), m.vertex(m.face_vertex(f, (i + 1) % k)));
             (p1 - p0).cross(q - p0).dot(n) >= 0.0
         });
         if inside && s * s < best.2 {
@@ -822,28 +622,19 @@ mod tests {
     #[test]
     fn topology_closes() {
         for kind in 0..3u8 {
-            let m = Mesh {
-                kind,
-                size: Vec3::new(2.0, 3.0, 4.0),
-            };
+            let m = Mesh { kind, size: Vec3::new(2.0, 3.0, 4.0) };
             for f in 0..m.n_faces() {
                 let (n, d) = m.plane(f);
                 for k in 0..m.face_len(f) {
                     let v = m.vertex(m.face_vertex(f, k));
-                    assert!(
-                        (dot_xyz(n, v) - d).abs() < 1e-5,
-                        "kind {kind} face {f} vertex {k}"
-                    );
+                    assert!((dot_xyz(n, v) - d).abs() < 1e-5, "kind {kind} face {f} vertex {k}");
                 }
             }
             for v in 0..m.n_verts() {
                 for k in 0..m.vert_len(v) {
                     let f = m.vert_face(v, k);
                     let (n, d) = m.plane(f);
-                    assert!(
-                        (dot_xyz(n, m.vertex(v)) - d).abs() < 1e-5,
-                        "kind {kind} vertex {v} face {f}"
-                    );
+                    assert!((dot_xyz(n, m.vertex(v)) - d).abs() < 1e-5, "kind {kind} vertex {v} face {f}");
                 }
             }
         }

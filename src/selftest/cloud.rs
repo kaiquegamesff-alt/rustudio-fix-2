@@ -73,39 +73,30 @@ fn mock_api(base: &str) -> crate::cloud_ui::ApiFactory {
 }
 
 fn session_authenticated(r: &MockRequest) -> bool {
-    r.header("cookie") == Some(MOCK_COOKIE) && r.header("x-api-key").is_none()
+    r.header("cookie") == Some(MOCK_COOKIE)
+        && r.header("x-api-key").is_none()
 }
 
 fn upload_parts(r: &MockRequest) -> Option<(serde_json::Value, &[u8])> {
-    let boundary = r
-        .header("content-type")?
+    let boundary = r.header("content-type")?
         .strip_prefix("multipart/form-data; boundary=")?
         .trim_matches('"');
     let separator = format!("\r\n--{boundary}\r\n");
-    let body = r
-        .body
-        .strip_prefix(format!("--{boundary}\r\n").as_bytes())?
+    let body = r.body.strip_prefix(format!("--{boundary}\r\n").as_bytes())?
         .strip_suffix(format!("\r\n--{boundary}--\r\n").as_bytes())?;
-    let split = body
-        .windows(separator.len())
-        .position(|w| w == separator.as_bytes())?;
-    let part = |bytes: &'_ [u8]| bytes.windows(4).position(|w| w == b"\r\n\r\n");
+    let split = body.windows(separator.len()).position(|w| w == separator.as_bytes())?;
+    let part = |bytes: &'_ [u8]| {
+        bytes.windows(4).position(|w| w == b"\r\n\r\n")
+    };
     let request = &body[..split];
     let file = &body[split + separator.len()..];
     let (request_head, file_head) = (part(request)?, part(file)?);
-    if !std::str::from_utf8(&request[..request_head])
-        .ok()?
-        .contains("name=\"request\"")
-        || !std::str::from_utf8(&file[..file_head])
-            .ok()?
-            .contains("name=\"fileContent\"")
+    if !std::str::from_utf8(&request[..request_head]).ok()?.contains("name=\"request\"")
+        || !std::str::from_utf8(&file[..file_head]).ok()?.contains("name=\"fileContent\"")
     {
         return None;
     }
-    Some((
-        serde_json::from_slice(&request[request_head + 4..]).ok()?,
-        &file[file_head + 4..],
-    ))
+    Some((serde_json::from_slice(&request[request_head + 4..]).ok()?, &file[file_head + 4..]))
 }
 
 fn operation_id(revision: u64, published: bool) -> String {
@@ -172,20 +163,11 @@ fn mock_roblox(place: u64, version: u64) -> Option<MockServer> {
 }
 
 /// Checks the write, its CSRF retry, and the authenticated operation poll in order.
-fn uploaded_bytes(
-    requests: &[MockRequest],
-    place: u64,
-    revision: u64,
-    published: bool,
-) -> Option<&[u8]> {
-    let [initial, retry, poll] = requests else {
-        return None;
-    };
+fn uploaded_bytes(requests: &[MockRequest], place: u64, revision: u64, published: bool) -> Option<&[u8]> {
+    let [initial, retry, poll] = requests else { return None };
     let path = format!("{ASSETS}/{place}");
-    if initial.method != "PATCH"
-        || retry.method != "PATCH"
-        || initial.path != path
-        || retry.path != path
+    if initial.method != "PATCH" || retry.method != "PATCH"
+        || initial.path != path || retry.path != path
         || initial.header("x-csrf-token").is_some()
         || retry.header("x-csrf-token") != Some(MOCK_CSRF)
         || initial.body != retry.body
@@ -199,16 +181,12 @@ fn uploaded_bytes(
     (metadata["assetType"].as_str() == Some("Place")
         && metadata["assetId"].as_u64() == Some(place)
         && metadata["published"].as_bool() == Some(published))
-    .then_some(bytes)
+        .then_some(bytes)
 }
 
 pub(super) fn mock_session_upload() -> bool {
-    let Some(mock) = mock_roblox(AS_PLACE, 1) else {
-        return false;
-    };
-    let Some(api) = mock_api(&mock.base)() else {
-        return false;
-    };
+    let Some(mock) = mock_roblox(AS_PLACE, 1) else { return false };
+    let Some(api) = mock_api(&mock.base)() else { return false };
     let bytes = b"<roblox!\x00\xff";
     let revision = api.upload_place(AS_UNIVERSE, AS_PLACE, bytes, false, VersionType::Saved);
     matches!(revision, Ok(2))
@@ -254,21 +232,12 @@ impl SelfTest {
                     .filter(|(s, want)| parse_place_ref(s).ok().map(|p| p.place_id) != *want)
                     .map(|(s, _)| *s)
                     .collect();
-                self.cloud_note(
-                    bad.is_empty(),
-                    format!(
-                        "place IDs and links parse ({} cases; wrong: {bad:?})",
-                        cases.len()
-                    ),
-                );
+                self.cloud_note(bad.is_empty(), format!("place IDs and links parse ({} cases; wrong: {bad:?})", cases.len()));
                 if ed.game.account.signed_in() {
                     ed.perform_open_cloud(BASEPLATE, None, false);
                     self.cloud_next(f, 1);
                 } else {
-                    self.cloud.notes.push(
-                        "signed out: the Baseplate download is skipped; a made-up origin stands in"
-                            .into(),
-                    );
+                    self.cloud.notes.push("signed out: the Baseplate download is skipped; a made-up origin stands in".into());
                     let mut d = Document::new_place();
                     d.title = "Baseplate".into();
                     d.cloud = Some(CloudOrigin {
@@ -290,12 +259,7 @@ impl SelfTest {
             }
             // The download.
             1 => {
-                let got = ed
-                    .game
-                    .doc
-                    .cloud
-                    .as_ref()
-                    .is_some_and(|o| o.place_id == BASEPLATE);
+                let got = ed.game.doc.cloud.as_ref().is_some_and(|o| o.place_id == BASEPLATE);
                 if !got && ed.cloud.open_error.is_none() && waited < 60 {
                     return false;
                 }
@@ -329,11 +293,7 @@ impl SelfTest {
             }
             // The Team Create status of its universe.
             2 => {
-                let st = ed
-                    .cloud
-                    .status
-                    .clone()
-                    .filter(|(u, _)| *u == BASEPLATE_UNIVERSE);
+                let st = ed.cloud.status.clone().filter(|(u, _)| *u == BASEPLATE_UNIVERSE);
                 if st.is_none() && waited < 30 {
                     return false;
                 }
@@ -342,12 +302,7 @@ impl SelfTest {
                     // Create is on, and we may not edit it.
                     Some((_, s)) => self.cloud_note(
                         s.can_edit() == Some(false) && s.can_collaborate == Some(false),
-                        format!(
-                            "Team Create: {:?} (can collaborate {:?}, {:?})",
-                            s.describe(),
-                            s.can_collaborate,
-                            s.reason
-                        ),
+                        format!("Team Create: {:?} (can collaborate {:?}, {:?})", s.describe(), s.can_collaborate, s.reason),
                     ),
                     None => self.cloud_note(false, "no Team Create status within 30 s".into()),
                 }
@@ -370,12 +325,7 @@ impl SelfTest {
                     return false;
                 }
                 let e = ed.cloud.open_error.take().unwrap_or_default();
-                let still = ed
-                    .game
-                    .doc
-                    .cloud
-                    .as_ref()
-                    .is_some_and(|o| o.place_id == BASEPLATE);
+                let still = ed.game.doc.cloud.as_ref().is_some_and(|o| o.place_id == BASEPLATE);
                 if self.cloud.stage == 3 {
                     self.cloud_note(
                         e.contains(&format!("won't give this account place {NO_ACCESS}")) && still,
@@ -396,17 +346,9 @@ impl SelfTest {
             // Play reports the ids.
             4 => {
                 let root = ed.game.doc.dom.root_ref();
-                let sss = ed
-                    .game
-                    .doc
-                    .find_child(root, "ServerScriptService")
-                    .unwrap_or_else(|| {
-                        ed.game.doc.dom.insert(
-                            root,
-                            InstanceBuilder::new("ServerScriptService")
-                                .with_name("ServerScriptService"),
-                        )
-                    });
+                let sss = ed.game.doc.find_child(root, "ServerScriptService").unwrap_or_else(|| {
+                    ed.game.doc.dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"))
+                });
                 ed.game.doc.insert(
                     sss,
                     InstanceBuilder::new("Script").with_name("CloudIds").with_property(
@@ -427,10 +369,7 @@ impl SelfTest {
                     .iter()
                     .find(|l| l.text.contains("cloud ids"))
                     .map(|l| l.text.clone());
-                self.cloud_note(
-                    line.as_deref().is_some_and(|l| l.contains(&want)),
-                    format!("Play printed {line:?}"),
-                );
+                self.cloud_note(line.as_deref().is_some_and(|l| l.contains(&want)), format!("Play printed {line:?}"));
                 ed.stop_play();
                 // Ctrl+S with someone else's newer version on (mock) Roblox.
                 self.cloud.mock = mock_roblox(BASEPLATE, self.cloud.version + 1);
@@ -469,8 +408,7 @@ impl SelfTest {
                 let want = self.cloud.version + 2;
                 let v = ed.game.doc.cloud.as_ref().map(|o| o.version);
                 let upload = uploaded_bytes(&uploads, BASEPLATE, want, false);
-                let bytes_ok = upload
-                    .and_then(|bytes| Document::from_place_bytes(bytes, String::new()).ok())
+                let bytes_ok = upload.and_then(|bytes| Document::from_place_bytes(bytes, String::new()).ok())
                     .is_some_and(|doc| doc.dom.descendants().any(|i| i.name == "CloudIds"));
                 let ok = ed.cloud.last_saved == Some((want, VersionType::Saved))
                     && v == Some(want)
@@ -494,8 +432,7 @@ impl SelfTest {
                     return false;
                 }
                 let uploads = self.mock_upload_requests();
-                let published = uploads
-                    .get(3..)
+                let published = uploads.get(3..)
                     .and_then(|requests| uploaded_bytes(requests, BASEPLATE, want, true))
                     .is_some();
                 let version = ed.game.doc.cloud.as_ref().map(|o| o.version);
@@ -515,11 +452,7 @@ impl SelfTest {
                 let reopened = ed.game.log[self.cloud.mark.min(ed.game.log.len())..]
                     .iter()
                     .any(|l| l.text.contains("this is the copy cached at"));
-                if !reopened
-                    && ed.cloud.open_error.is_none()
-                    && waited < 20
-                    && self.cloud.mock.is_some()
-                {
+                if !reopened && ed.cloud.open_error.is_none() && waited < 20 && self.cloud.mock.is_some() {
                     return false;
                 }
                 if self.cloud.mock.is_some() {
@@ -536,14 +469,10 @@ impl SelfTest {
                     let saved_mode = ed.cloud_upload_mode() == Some(VersionType::Saved);
                     ed.ui_action(&ctx, "publish_as");
                     let published_mode = ed.cloud_upload_mode() == Some(VersionType::Published);
-                    let accepted =
-                        ed.submit_cloud_upload(AS_UNIVERSE, AS_PLACE, VersionType::Published);
+                    let accepted = ed.submit_cloud_upload(AS_UNIVERSE, AS_PLACE, VersionType::Published);
                     self.cloud_note(saved_mode && published_mode && accepted.is_ok() && ed.cloud_upload_pending(),
                         format!("As routes: Saved={saved_mode}, Published={published_mode}, submission={accepted:?}"));
-                    ed.game.doc.insert(
-                        ed.game.doc.dom.root_ref(),
-                        InstanceBuilder::new("Folder").with_name("EditAfterSubmit"),
-                    );
+                    ed.game.doc.insert(ed.game.doc.dom.root_ref(), InstanceBuilder::new("Folder").with_name("EditAfterSubmit"));
                     self.cloud_next(f, 10);
                     return false;
                 }
@@ -554,26 +483,15 @@ impl SelfTest {
                     return false;
                 }
                 let want = self.cloud.version + 4;
-                let linked = ed.game.doc.cloud.as_ref().is_some_and(|o| {
-                    (o.universe_id, o.place_id, o.version) == (AS_UNIVERSE, AS_PLACE, want)
-                });
-                let recent = ed
-                    .cloud
-                    .cache
-                    .recent()
-                    .first()
-                    .is_some_and(|r| r.origin.place_id == AS_PLACE);
+                let linked = ed.game.doc.cloud.as_ref().is_some_and(|o|
+                    (o.universe_id, o.place_id, o.version) == (AS_UNIVERSE, AS_PLACE, want));
+                let recent = ed.cloud.cache.recent().first().is_some_and(|r| r.origin.place_id == AS_PLACE);
                 let uploads = self.mock_upload_requests();
-                let bytes = uploads
-                    .get(6..)
+                let bytes = uploads.get(6..)
                     .and_then(|requests| uploaded_bytes(requests, AS_PLACE, want, true));
-                let cached = ed
-                    .cloud
-                    .cache
-                    .load(AS_PLACE, Some(want))
+                let cached = ed.cloud.cache.load(AS_PLACE, Some(want))
                     .is_some_and(|(_, cached, _)| bytes == Some(cached.as_slice()));
-                let snapshot = bytes
-                    .and_then(|bytes| Document::from_place_bytes(bytes, String::new()).ok())
+                let snapshot = bytes.and_then(|bytes| Document::from_place_bytes(bytes, String::new()).ok())
                     .is_some_and(|doc| {
                         doc.dom.descendants().any(|i| i.name == "CloudIds")
                             && !doc.dom.descendants().any(|i| i.name == "EditAfterSubmit")
@@ -593,24 +511,14 @@ impl SelfTest {
                 }
                 let uploads = self.mock_upload_requests();
                 let want = self.cloud.version + 5;
-                let saved = uploads
-                    .get(9..)
+                let saved = uploads.get(9..)
                     .and_then(|requests| uploaded_bytes(requests, AS_PLACE, want, false))
                     .and_then(|bytes| Document::from_place_bytes(bytes, String::new()).ok())
                     .is_some_and(|doc| doc.dom.descendants().any(|i| i.name == "EditAfterSubmit"));
-                let linked = ed.game.doc.cloud.as_ref().is_some_and(|o| {
-                    (o.universe_id, o.place_id, o.version) == (AS_UNIVERSE, AS_PLACE, want)
-                });
-                self.cloud_note(
-                    saved
-                        && linked
-                        && ed.cloud.last_saved == Some((want, VersionType::Saved))
-                        && self.saved_revision_matches(ed),
-                    format!(
-                        "Save after relinking: saved later edit={saved}, linked={linked}, dirty={}",
-                        ed.game.doc.dirty()
-                    ),
-                );
+                let linked = ed.game.doc.cloud.as_ref().is_some_and(|o|
+                    (o.universe_id, o.place_id, o.version) == (AS_UNIVERSE, AS_PLACE, want));
+                self.cloud_note(saved && linked && ed.cloud.last_saved == Some((want, VersionType::Saved))
+                    && self.saved_revision_matches(ed), format!("Save after relinking: saved later edit={saved}, linked={linked}, dirty={}", ed.game.doc.dirty()));
                 self.cloud_next(f, 12);
             }
             12 => {
@@ -640,14 +548,11 @@ impl SelfTest {
             .mock
             .as_ref()
             .map(|m| {
-                m.requests()
-                    .into_iter()
-                    .filter(|r| {
-                        (r.method == "PATCH" && r.path.starts_with(&format!("{ASSETS}/")))
-                            || r.path.starts_with(OPERATIONS)
-                            || (r.method == "POST" && r.path.contains("/versions"))
-                    })
-                    .collect()
+                m.requests().into_iter().filter(|r| {
+                    (r.method == "PATCH" && r.path.starts_with(&format!("{ASSETS}/")))
+                        || r.path.starts_with(OPERATIONS)
+                        || (r.method == "POST" && r.path.contains("/versions"))
+                }).collect()
             })
             .unwrap_or_default()
     }

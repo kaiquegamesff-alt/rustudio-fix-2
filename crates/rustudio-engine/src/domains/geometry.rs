@@ -10,10 +10,10 @@ use rbx_dom_weak::types::Ref;
 
 use crate::runtime::*;
 
-#[path = "geometry_csg.rs"]
-pub mod csg;
 #[path = "geometry_nav.rs"]
 pub mod nav;
+#[path = "geometry_csg.rs"]
+pub mod csg;
 #[path = "geometry_ops.rs"]
 pub mod ops;
 
@@ -57,12 +57,7 @@ pub fn plain_error(e: &mlua::Error) -> String {
     }
 }
 
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     if let Some(r) = nav::call(lua, name, this, args) {
         return Some(r);
     }

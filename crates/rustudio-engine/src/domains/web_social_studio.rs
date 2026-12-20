@@ -27,18 +27,8 @@ impl mlua::UserData for AdReward {
 fn self_view_position(value: &Value) -> mlua::Result<LEnumItem> {
     let result = crate::ltypes::enum_arg(Some(value), "SelfViewPosition", "LastPosition");
     result.map_err(|_| {
-        let kind = if let Some(e) = opt_ud::<LEnumItem>(value) {
-            e.enum_type
-        } else {
-            match value {
-                Value::Integer(_) | Value::Number(_) => "double",
-                Value::Boolean(_) => "bool",
-                Value::String(_) => "string",
-                Value::Table(_) => "Dictionary",
-                _ => "Object",
-            }
-            .to_owned()
-        };
+        let kind = if let Some(e) = opt_ud::<LEnumItem>(value) { e.enum_type }
+            else { match value { Value::Integer(_) | Value::Number(_) => "double", Value::Boolean(_) => "bool", Value::String(_) => "string", Value::Table(_) => "Dictionary", _ => "Object" }.to_owned() };
         rt_err(format!("Unable to cast {kind} to SelfViewPosition"))
     })
 }
@@ -64,52 +54,36 @@ fn bind_reviewable(lua: &Lua, priority: i32, callback: mlua::Function) -> mlua::
 // Content.fromObject can resolve the same bytes as the legacy rbxtemp URI.
 pub fn observe_captures(lua: &Lua) -> mlua::Result<()> {
     let data = state(lua)?;
-    if data
-        .raw_get::<Option<bool>>("review.capture_observer")?
-        .unwrap_or(false)
-    {
+    if data.raw_get::<Option<bool>>("review.capture_observer")?.unwrap_or(false) {
         return Ok(());
     }
     let Ok(poll) = lua.globals().get::<mlua::Function>("__ac_capture_poll") else {
         return Ok(());
     };
-    lua.globals().set(
-        "__ac_capture_poll",
-        lua.create_function(move |lua, token: u64| {
-            let values: MultiValue = poll.call(token)?;
-            if let (Some(Value::Boolean(true)), Some(Value::String(uri)), Some(object)) =
-                (values.front(), values.get(1), values.get(2))
-            {
-                if let Some(r) = opt_inst(object) {
-                    state(lua)?.raw_set(format!("review.capture:{r:?}"), uri.clone())?;
-                }
+    lua.globals().set("__ac_capture_poll", lua.create_function(move |lua, token: u64| {
+        let values: MultiValue = poll.call(token)?;
+        if let (Some(Value::Boolean(true)), Some(Value::String(uri)), Some(object)) =
+            (values.front(), values.get(1), values.get(2))
+        {
+            if let Some(r) = opt_inst(object) {
+                state(lua)?.raw_set(format!("review.capture:{r:?}"), uri.clone())?;
             }
-            Ok(values)
-        })?,
-    )?;
+        }
+        Ok(values)
+    })?)?;
     data.raw_set("review.capture_observer", true)
 }
 fn key_encoding(id: &str, mime: &str, length: usize) -> String {
     // writes this order, compact JSON, then padded Base64.
     let json = format!(r#"{{"id":"{id}","contentType":"{mime}","contentLength":{length}}}"#);
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(json.len().div_ceil(3) * 4);
+    const T: &[u8;64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(json.len().div_ceil(3)*4);
     for c in json.as_bytes().chunks(3) {
-        let n = (c[0] as u32) << 16
-            | (*c.get(1).unwrap_or(&0) as u32) << 8
-            | *c.get(2).unwrap_or(&0) as u32;
-        out.push(T[(n >> 18) as usize & 63] as char);
-        out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 {
-            T[(n >> 6) as usize & 63] as char
-        } else {
-            '='
-        });
-        out.push(if c.len() > 2 {
-            T[n as usize & 63] as char
-        } else {
-            '='
-        });
+        let n = (c[0] as u32)<<16 | (*c.get(1).unwrap_or(&0) as u32)<<8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(T[(n>>18) as usize & 63] as char);
+        out.push(T[(n>>12) as usize & 63] as char);
+        out.push(if c.len()>1 { T[(n>>6) as usize & 63] as char } else {'='});
+        out.push(if c.len()>2 { T[n as usize & 63] as char } else {'='});
     }
     out
 }
@@ -118,15 +92,10 @@ fn reviewable_key(lua: &Lua, value: Value) -> mlua::Result<Value> {
         .ok_or_else(|| rt_err("Unsupported content format"))?;
     let state = state(lua)?;
     let (uri, mime) = if let Some(uri) = content.as_uri() {
-        let known = lua
-            .globals()
-            .get::<mlua::Function>("__ac_capture_known")
-            .and_then(|f| f.call::<bool>((value.clone(), false)))
-            .unwrap_or(false);
+        let known = lua.globals().get::<mlua::Function>("__ac_capture_known")
+            .and_then(|f| f.call::<bool>((value.clone(), false))).unwrap_or(false);
         if !known {
-            return Err(rt_err(format!(
-                "Content URI {uri} does not refer to capture from CaptureService:CaptureScreenshot"
-            )));
+            return Err(rt_err(format!("Content URI {uri} does not refer to capture from CaptureService:CaptureScreenshot")));
         }
         (uri.to_owned(), "image/png")
     } else if let Some(r) = content.as_object() {
@@ -136,25 +105,17 @@ fn reviewable_key(lua: &Lua, value: Value) -> mlua::Result<Value> {
             "VideoCapture" => "video/mp4",
             _ => return Err(rt_err("Unsupported content format")),
         };
-        let uri = state
-            .raw_get::<Option<String>>(format!("review.capture:{r:?}"))?
+        let uri = state.raw_get::<Option<String>>(format!("review.capture:{r:?}"))?
             .ok_or_else(|| rt_err("Unsupported content format"))?;
         (uri, mime)
     } else {
         return Err(rt_err("Unsupported content format"));
     };
-    let bytes = rustudio_core::assets::generated(&uri)
-        .ok_or_else(|| rt_err("Unsupported content format"))?;
-    let id: String = lua
-        .load("return game:GetService('HttpService'):GenerateGUID(false)")
-        .eval()?;
+    let bytes = rustudio_core::assets::generated(&uri).ok_or_else(|| rt_err("Unsupported content format"))?;
+    let id: String = lua.load("return game:GetService('HttpService'):GenerateGUID(false)").eval()?;
     let id = id.to_uppercase();
     state.raw_set(format!("review.content:{id}"), value)?;
-    Ok(Value::String(lua.create_string(key_encoding(
-        &id,
-        mime,
-        bytes.len(),
-    ))?))
+    Ok(Value::String(lua.create_string(key_encoding(&id, mime, bytes.len()))?))
 }
 pub fn call(
     lua: &Lua,
@@ -410,9 +371,7 @@ mod self_view_tests {
     fn self_view_signals_in_the_runtime() {
         use rbx_dom_weak::InstanceBuilder;
         let mut d = rustudio_core::doc::Document::new_place();
-        let parent = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let script = d.dom.insert(parent, InstanceBuilder::new("Script").with_property("Source", r#"
 local service=game:GetService('SocialService')
 local points=game:GetService('PointsService');local awarded=0
@@ -436,52 +395,22 @@ end)
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(script);
-        for _ in 0..3 {
-            rt.step(1.0 / 60.0);
-        }
-        let output = rt.leave().output;
-        assert!(
-            output.iter().any(|(_, s)| s.contains("WS_SELF_VIEW_PASS")),
-            "{output:?}"
-        );
+        for _ in 0..3 { rt.step(1.0/60.0); }
+        let output=rt.leave().output;
+        assert!(output.iter().any(|(_,s)|s.contains("WS_SELF_VIEW_PASS")), "{output:?}");
     }
     #[test]
     fn native_self_view_casts() -> mlua::Result<()> {
         let lua = Lua::new();
         assert_eq!(self_view_position(&Value::Nil)?.name, "LastPosition");
-        for n in 0..5 {
-            assert_eq!(self_view_position(&Value::Integer(n))?.value, n as u32);
-        }
-        assert_eq!(
-            self_view_position(&Value::String(lua.create_string("TopLeft")?))?.name,
-            "TopLeft"
-        );
+        for n in 0..5 { assert_eq!(self_view_position(&Value::Integer(n))?.value, n as u32); }
+        assert_eq!(self_view_position(&Value::String(lua.create_string("TopLeft")?))?.name, "TopLeft");
         for (value, expected) in [
-            (
-                Value::Integer(7),
-                "Unable to cast double to SelfViewPosition",
-            ),
-            (
-                Value::Boolean(true),
-                "Unable to cast bool to SelfViewPosition",
-            ),
-            (
-                Value::String(lua.create_string("bogus")?),
-                "Unable to cast string to SelfViewPosition",
-            ),
-            (
-                crate::ltypes::enum_value(
-                    &lua,
-                    LEnumItem::from_name("InfoType", "Asset").unwrap(),
-                )?,
-                "Unable to cast InfoType to SelfViewPosition",
-            ),
-        ] {
-            assert!(self_view_position(&value)
-                .unwrap_err()
-                .to_string()
-                .contains(expected));
-        }
+            (Value::Integer(7), "Unable to cast double to SelfViewPosition"),
+            (Value::Boolean(true), "Unable to cast bool to SelfViewPosition"),
+            (Value::String(lua.create_string("bogus")?), "Unable to cast string to SelfViewPosition"),
+            (crate::ltypes::enum_value(&lua, LEnumItem::from_name("InfoType", "Asset").unwrap())?, "Unable to cast InfoType to SelfViewPosition"),
+        ] { assert!(self_view_position(&value).unwrap_err().to_string().contains(expected)); }
         Ok(())
     }
 }

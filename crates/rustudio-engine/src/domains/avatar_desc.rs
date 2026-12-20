@@ -67,26 +67,15 @@ impl Acc {
     fn from_json(v: &J) -> Option<Acc> {
         let v3 = |k: &str, d: f32| -> [f32; 3] {
             let a = v.get(k).and_then(|a| a.as_array());
-            let at = |i: usize| {
-                a.and_then(|a| a.get(i))
-                    .and_then(|x| x.as_f64())
-                    .map(|x| x as f32)
-                    .unwrap_or(d)
-            };
+            let at = |i: usize| a.and_then(|a| a.get(i)).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(d);
             [at(0), at(1), at(2)]
         };
         Some(Acc {
             asset_id: v.get("AssetId")?.as_i64()?,
             ty: v.get("AccessoryType")?.as_str()?.to_string(),
-            layered: v
-                .get("IsLayered")
-                .and_then(|b| b.as_bool())
-                .unwrap_or(false),
+            layered: v.get("IsLayered").and_then(|b| b.as_bool()).unwrap_or(false),
             order: v.get("Order").and_then(|o| o.as_i64()),
-            puffiness: v
-                .get("Puffiness")
-                .and_then(|p| p.as_f64())
-                .map(|p| p as f32),
+            puffiness: v.get("Puffiness").and_then(|p| p.as_f64()).map(|p| p as f32),
             pos: v3("Position", 0.0),
             rot: v3("Rotation", 0.0),
             scale: v3("Scale", 1.0),
@@ -103,9 +92,7 @@ pub fn parse_ids(s: &str) -> Vec<i64> {
 }
 
 /// Body part properties in Enum.BodyPart order (Head 0 … RightLeg 5).
-pub const BODY_PARTS: [&str; 6] = [
-    "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg",
-];
+pub const BODY_PARTS: [&str; 6] = ["Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg"];
 
 /// A body part's asset id on description `desc`: the AssetId of its
 /// BodyPartDescription child (how the avatar editor sets them, the
@@ -119,22 +106,16 @@ pub fn body_part_id(dom: &rbx_dom_weak::WeakDom, desc: Ref, prop: &str) -> i64 {
         Some(Variant::Float32(n)) => *n as i64,
         _ => 0,
     };
-    let Some(inst) = dom.get_by_ref(desc) else {
-        return 0;
-    };
+    let Some(inst) = dom.get_by_ref(desc) else { return 0 };
     let want = BODY_PARTS.iter().position(|p| *p == prop).map(|i| i as u32);
-    let from_child = inst
-        .children()
-        .iter()
-        .filter_map(|c| dom.get_by_ref(*c))
-        .find_map(|c| {
-            let part = match c.properties.get(&rbx_dom_weak::ustr("BodyPart")) {
-                Some(Variant::Enum(e)) => e.to_u32(),
-                _ => 0,
-            };
-            let id = int(c.properties.get(&rbx_dom_weak::ustr("AssetId")));
-            (c.class == "BodyPartDescription" && Some(part) == want && id != 0).then_some(id)
-        });
+    let from_child = inst.children().iter().filter_map(|c| dom.get_by_ref(*c)).find_map(|c| {
+        let part = match c.properties.get(&rbx_dom_weak::ustr("BodyPart")) {
+            Some(Variant::Enum(e)) => e.to_u32(),
+            _ => 0,
+        };
+        let id = int(c.properties.get(&rbx_dom_weak::ustr("AssetId")));
+        (c.class == "BodyPartDescription" && Some(part) == want && id != 0).then_some(id)
+    });
     from_child.unwrap_or_else(|| int(inst.properties.get(&rbx_dom_weak::ustr(prop))))
 }
 
@@ -149,9 +130,7 @@ pub fn body_part_id(dom: &rbx_dom_weak::WeakDom, desc: Ref, prop: &str) -> i64 {
 /// Instance.new description has none (inferred from both).
 pub fn note_body_part_write(lua: &Lua, desc: Ref, key: &str, value: &Value) -> mlua::Result<()> {
     use rbx_dom_weak::{types::Enum, ustr, InstanceBuilder};
-    let Some(n) = BODY_PARTS.iter().position(|p| *p == key) else {
-        return Ok(());
-    };
+    let Some(n) = BODY_PARTS.iter().position(|p| *p == key) else { return Ok(()) };
     let id = match value {
         Value::Integer(i) => *i as i64,
         Value::Number(f) if f.is_finite() => *f as i64,
@@ -167,15 +146,9 @@ pub fn note_body_part_write(lua: &Lua, desc: Ref, key: &str, value: &Value) -> m
         Some(Variant::Enum(e)) => e.to_u32(),
         _ => 0,
     };
-    let kids = d
-        .dom
-        .get_by_ref(desc)
-        .map(|i| i.children().to_vec())
-        .unwrap_or_default();
+    let kids = d.dom.get_by_ref(desc).map(|i| i.children().to_vec()).unwrap_or_default();
     let existing = kids.into_iter().find(|c| {
-        d.dom
-            .get_by_ref(*c)
-            .is_some_and(|i| i.class == "BodyPartDescription" && part_of(i) == n as u32)
+        d.dom.get_by_ref(*c).is_some_and(|i| i.class == "BodyPartDescription" && part_of(i) == n as u32)
     });
     match existing {
         Some(b) => {
@@ -213,10 +186,7 @@ pub fn accessories(lua: &Lua, r: Ref) -> mlua::Result<Vec<Acc>> {
     let blob = str_prop(lua, r, "AccessoryBlob")?;
     let mut list: Vec<Acc> = serde_json::from_str::<J>(&blob)
         .ok()
-        .and_then(|v| {
-            v.as_array()
-                .map(|a| a.iter().filter_map(Acc::from_json).collect())
-        })
+        .and_then(|v| v.as_array().map(|a| a.iter().filter_map(Acc::from_json).collect()))
         .unwrap_or_default();
     for (ty, prop) in RIGID {
         let want = parse_ids(&str_prop(lua, r, prop)?);
@@ -252,11 +222,9 @@ pub fn accessories(lua: &Lua, r: Ref) -> mlua::Result<Vec<Acc>> {
                             _ => return None,
                         };
                         let ty = match d.prop(c, "AccessoryType") {
-                            Some(Variant::Enum(e)) => {
-                                crate::ltypes::LEnumItem::from_value("AccessoryType", e.to_u32())
-                                    .map(|i| i.name)
-                                    .unwrap_or_else(|| "Hat".to_string())
-                            }
+                            Some(Variant::Enum(e)) => crate::ltypes::LEnumItem::from_value("AccessoryType", e.to_u32())
+                                .map(|i| i.name)
+                                .unwrap_or_else(|| "Hat".to_string()),
                             _ => "Hat".to_string(),
                         };
                         let layered = matches!(d.prop(c, "IsLayered"), Some(Variant::Bool(true)));
@@ -290,10 +258,7 @@ pub fn accessories(lua: &Lua, r: Ref) -> mlua::Result<Vec<Acc>> {
             .unwrap_or_default()
     };
     for cd in child_descs {
-        if let Some(existing) = list
-            .iter_mut()
-            .find(|a| a.asset_id == cd.asset_id && a.layered == cd.layered)
-        {
+        if let Some(existing) = list.iter_mut().find(|a| a.asset_id == cd.asset_id && a.layered == cd.layered) {
             *existing = cd;
         } else {
             list.push(cd);
@@ -332,9 +297,7 @@ fn enum_item(lua: &Lua, ty: &str, name: &str) -> mlua::Result<Value> {
 }
 
 fn warn(lua: &Lua, msg: &str) -> mlua::Result<()> {
-    world(lua)?
-        .output
-        .push((rustudio_core::log::Level::Warn, msg.to_string()));
+    world(lua)?.output.push((rustudio_core::log::Level::Warn, msg.to_string()));
     Ok(())
 }
 
@@ -378,24 +341,15 @@ pub fn string_arg(args: &MultiValue, i: usize) -> mlua::Result<String> {
     match args.get(i) {
         None | Some(Value::Nil) => Err(rt_err(format!("Argument {i} missing or nil"))),
         Some(Value::String(s)) => Ok(s.to_string_lossy()),
-        Some(v @ (Value::Number(_) | Value::Integer(_))) => Ok(num(v)
-            .map(|n| {
-                if n.fract() == 0.0 {
-                    format!("{}", n as i64)
-                } else {
-                    n.to_string()
-                }
-            })
-            .unwrap_or_default()),
+        Some(v @ (Value::Number(_) | Value::Integer(_))) => Ok(num(v).map(|n| {
+            if n.fract() == 0.0 { format!("{}", n as i64) } else { n.to_string() }
+        }).unwrap_or_default()),
         Some(v) => Err(cast_err(v, "string")),
     }
 }
 
 pub fn bool_arg(args: &MultiValue, i: usize) -> bool {
-    !matches!(
-        args.get(i),
-        None | Some(Value::Nil) | Some(Value::Boolean(false))
-    )
+    !matches!(args.get(i), None | Some(Value::Nil) | Some(Value::Boolean(false)))
 }
 
 fn acc_table(lua: &Lua, a: &Acc) -> mlua::Result<Table> {
@@ -415,9 +369,7 @@ fn acc_table(lua: &Lua, a: &Acc) -> mlua::Result<Table> {
 
 fn read_v3(t: &Table, k: &str, d: f32) -> mlua::Result<[f32; 3]> {
     Ok(match t.get::<Value>(k)? {
-        v @ (Value::UserData(_) | Value::Vector(_)) => opt_ud::<crate::ltypes::LVector3>(&v)
-            .map(|v| v.0.to_array())
-            .unwrap_or([d; 3]),
+        v @ (Value::UserData(_) | Value::Vector(_)) => opt_ud::<crate::ltypes::LVector3>(&v).map(|v| v.0.to_array()).unwrap_or([d; 3]),
         _ => [d; 3],
     })
 }
@@ -449,10 +401,7 @@ fn set_accessories(lua: &Lua, r: Ref, args: &MultiValue) -> mlua::Result<()> {
         let layered = matches!(e.get::<Value>("IsLayered")?, Value::Boolean(true));
         let order = num(&e.get::<Value>("Order")?).map(|n| n as i64);
         if layered && order.is_none() {
-            warn(
-                lua,
-                "HumanoidDescription:SetAccessories Input table missing Order!",
-            )?;
+            warn(lua, "HumanoidDescription:SetAccessories Input table missing Order!")?;
             return Ok(());
         }
         given.push(Acc {
@@ -460,11 +409,7 @@ fn set_accessories(lua: &Lua, r: Ref, args: &MultiValue) -> mlua::Result<()> {
             ty,
             layered,
             order: if layered { order } else { None },
-            puffiness: if layered {
-                Some(num(&e.get::<Value>("Puffiness")?).unwrap_or(1.0) as f32)
-            } else {
-                None
-            },
+            puffiness: if layered { Some(num(&e.get::<Value>("Puffiness")?).unwrap_or(1.0) as f32) } else { None },
             pos: read_v3(&e, "Position", 0.0)?,
             rot: read_v3(&e, "Rotation", 0.0)?,
             scale: read_v3(&e, "Scale", 1.0)?,
@@ -473,10 +418,7 @@ fn set_accessories(lua: &Lua, r: Ref, args: &MultiValue) -> mlua::Result<()> {
     let list = if rigid_too {
         given
     } else {
-        let mut keep: Vec<Acc> = accessories(lua, r)?
-            .into_iter()
-            .filter(|a| !a.layered)
-            .collect();
+        let mut keep: Vec<Acc> = accessories(lua, r)?.into_iter().filter(|a| !a.layered).collect();
         keep.extend(given.into_iter().filter(|a| a.layered));
         keep
     };
@@ -495,12 +437,7 @@ pub fn emotes(lua: &Lua, r: Ref) -> mlua::Result<Vec<(String, Vec<i64>)>> {
                 a.iter()
                     .filter_map(|e| {
                         let name = e.get(0)?.as_str()?.to_string();
-                        let ids = e
-                            .get(1)?
-                            .as_array()?
-                            .iter()
-                            .filter_map(|x| x.as_i64())
-                            .collect();
+                        let ids = e.get(1)?.as_array()?.iter().filter_map(|x| x.as_i64()).collect();
                         Some((name, ids))
                     })
                     .collect()
@@ -526,10 +463,7 @@ pub fn equipped(lua: &Lua, r: Ref) -> mlua::Result<Vec<(i64, String)>> {
 fn emotes_table(lua: &Lua, list: &[(String, Vec<i64>)]) -> mlua::Result<Table> {
     let t = lua.create_table()?;
     for (name, ids) in list {
-        t.set(
-            name.as_str(),
-            lua.create_sequence_from(ids.iter().copied())?,
-        )?;
+        t.set(name.as_str(), lua.create_sequence_from(ids.iter().copied())?)?;
     }
     Ok(t)
 }
@@ -618,10 +552,7 @@ fn check_dict_arg(args: &MultiValue, i: usize) -> mlua::Result<Table> {
             }
             Ok(t.clone())
         }
-        Some(v) => Err(rt_err(format!(
-            "Unable to cast {} to Dictionary",
-            cast_kind_name(v)
-        ))),
+        Some(v) => Err(rt_err(format!("Unable to cast {} to Dictionary", cast_kind_name(v)))),
     }
 }
 
@@ -638,10 +569,7 @@ fn check_array_arg(args: &MultiValue, i: usize) -> mlua::Result<Table> {
             }
             Ok(t.clone())
         }
-        Some(v) => Err(rt_err(format!(
-            "Unable to cast {} to Array",
-            cast_kind_name(v)
-        ))),
+        Some(v) => Err(rt_err(format!("Unable to cast {} to Array", cast_kind_name(v)))),
     }
 }
 
@@ -657,10 +585,7 @@ fn round_int64_arg(args: &MultiValue, i: usize) -> mlua::Result<i64> {
             .filter(|f| f.is_finite())
             .map(|f| f.round() as i64)
             .ok_or_else(|| rt_err("Unable to cast string to int64")),
-        Some(v) => Err(rt_err(format!(
-            "Unable to cast {} to int64",
-            cast_kind_name(v)
-        ))),
+        Some(v) => Err(rt_err(format!("Unable to cast {} to int64", cast_kind_name(v)))),
     }
 }
 
@@ -675,6 +600,7 @@ pub const METHODS: &[(&str, &str)] = &[
     ("SetEquippedEmotes", "HumanoidDescription"),
 ];
 
+
 pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
     let one = |v: Value| Ok(MultiValue::from_iter([v]));
     match name {
@@ -685,10 +611,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             };
             let t = lua.create_table()?;
             let mut n = 0;
-            for a in accessories(lua, this)?
-                .iter()
-                .filter(|a| rigid_too || a.layered)
-            {
+            for a in accessories(lua, this)?.iter().filter(|a| rigid_too || a.layered) {
                 n += 1;
                 t.set(n, acc_table(lua, a)?)?;
             }
@@ -738,11 +661,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
                     Value::String(s) => s.to_string_lossy(),
                     Value::Integer(n) => n.to_string(),
                     Value::Number(f) if f.is_finite() => {
-                        if f.fract() == 0.0 {
-                            (f as i64).to_string()
-                        } else {
-                            f.to_string()
-                        }
+                        if f.fract() == 0.0 { (f as i64).to_string() } else { f.to_string() }
                     }
                     _ => continue,
                 };
@@ -771,8 +690,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             // its list index; a later entry replaces an earlier one in the same
             // slot (REE tools/parity/expected/humanoid_description_emotes.txt:
             // equip-mixed, equip-holes, equip-collide).
-            let mut by_slot: std::collections::BTreeMap<i64, String> =
-                std::collections::BTreeMap::new();
+            let mut by_slot: std::collections::BTreeMap<i64, String> = std::collections::BTreeMap::new();
             let mut names = 0;
             for (_, v) in entries {
                 match v {
@@ -797,9 +715,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             store_equipped(lua, this, &list)?;
             Ok(MultiValue::new())
         }
-        _ => Err(rt_err(format!(
-            "{name} is not a valid member of HumanoidDescription"
-        ))),
+        _ => Err(rt_err(format!("{name} is not a valid member of HumanoidDescription"))),
     }
 }
 
@@ -815,12 +731,7 @@ mod tests {
 
     #[test]
     fn accessory_json_round_trips() {
-        let a = Acc {
-            order: Some(3),
-            puffiness: Some(0.5),
-            layered: true,
-            ..Acc::rigid(11, "Shirt")
-        };
+        let a = Acc { order: Some(3), puffiness: Some(0.5), layered: true, ..Acc::rigid(11, "Shirt") };
         assert_eq!(Acc::from_json(&a.to_json()), Some(a));
     }
 }

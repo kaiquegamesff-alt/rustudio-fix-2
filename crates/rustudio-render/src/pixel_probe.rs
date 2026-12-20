@@ -16,8 +16,8 @@ use rustudio_core::profiler::pixel_inspect::{
 };
 
 pub const TAP_SCENE: usize = 0;
-pub const TAP_SPLIT: usize = 1;
-pub const TAP_SSAO: usize = 2;
+pub const TAP_SSAO: usize = 1;
+pub const TAP_SPLIT: usize = 2;
 pub const TAP_WORLD_GUI: usize = 3;
 pub const TAP_FORCEFIELD: usize = 4;
 pub const TAP_DOF: usize = 5;
@@ -214,12 +214,7 @@ impl PixelProbe {
 
     /// Arms a one-shot capture for the upcoming frame. Returns `false` if a
     /// previous capture is still in flight.
-    pub fn begin_capture(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        meta: CaptureMeta,
-    ) -> bool {
+    pub fn begin_capture(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, meta: CaptureMeta) -> bool {
         if self.state.load(Ordering::Acquire) != STATE_IDLE {
             return false;
         }
@@ -285,12 +280,7 @@ impl PixelProbe {
         exposure: f32,
         display_size: [u32; 2],
     ) {
-        if let Some(a) = self
-            .active
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_mut()
-        {
+        if let Some(a) = self.active.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             a.meta.backend = backend;
             a.meta.binding_tier = binding_tier;
             a.meta.msaa_samples = msaa_samples;
@@ -302,12 +292,7 @@ impl PixelProbe {
     }
 
     pub fn set_lighting(&self, lighting: Option<LightingAttribution>) {
-        if let Some(a) = self
-            .active
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_mut()
-        {
+        if let Some(a) = self.active.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             a.meta.lighting = lighting;
         }
     }
@@ -379,9 +364,7 @@ impl PixelProbe {
             return;
         }
         let Some(gpu) = self.gpu.as_ref() else { return };
-        let Some(probe_buf) = gpu.probe_buf.as_ref() else {
-            return;
-        };
+        let Some(probe_buf) = gpu.probe_buf.as_ref() else { return };
         encoder.copy_buffer_to_buffer(probe_buf, 0, &gpu.staging, PROBE_OFFSET, PROBE_BYTES);
     }
 
@@ -447,18 +430,12 @@ impl PixelProbe {
         state.store(STATE_MAPPING, Ordering::Release);
         Some(Box::new(move || {
             let st = state.clone();
-            staging
-                .slice(..)
-                .map_async(wgpu::MapMode::Read, move |res| {
-                    st.store(
-                        if res.is_ok() {
-                            STATE_MAPPED
-                        } else {
-                            STATE_IDLE
-                        },
-                        Ordering::Release,
-                    );
-                });
+            staging.slice(..).map_async(wgpu::MapMode::Read, move |res| {
+                st.store(
+                    if res.is_ok() { STATE_MAPPED } else { STATE_IDLE },
+                    Ordering::Release,
+                );
+            });
         }))
     }
 
@@ -476,11 +453,7 @@ impl PixelProbe {
             }
         }
         let gpu = self.gpu.as_ref()?;
-        let active = self
-            .active
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()?;
+        let active = self.active.lock().unwrap_or_else(|e| e.into_inner()).take()?;
         let result = {
             let slice = gpu.staging.slice(..);
             match slice.get_mapped_range() {
@@ -520,73 +493,18 @@ fn decode_capture(buf: &[u8], active: &ActiveCapture) -> PixelInspectResult {
     let exposure = meta.exposure.max(1e-4);
 
     let defs: [(&str, &str, Option<&str>, ColorSpace); TAP_COUNT] = [
-        (
-            "scene",
-            "Scene (opaque, terrain, sky, decals)",
-            Some("gpu: scene (opaque, terrain, blends)"),
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "split_see_through",
-            "Water, Glass & Transparent",
-            Some("gpu: water, glass, split see-through"),
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "ssao",
-            "SSAO Apply",
-            Some("gpu: ssao"),
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "world_gui_fx",
-            "World GUI & 3D FX (Particles/Beams)",
-            Some("gpu: world gui effects"),
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "forcefield",
-            "Enhanced ForceField",
-            None,
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "dof",
-            "PostFX: Depth of Field",
-            Some("gpu: dof"),
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "bloom",
-            "PostFX: Bloom Contribution",
-            Some("gpu: bloom"),
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "sunrays",
-            "PostFX: SunRays Contribution",
-            None,
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "blur",
-            "PostFX: Blur Contribution",
-            None,
-            ColorSpace::HdrLinear,
-        ),
-        (
-            "postfx_image",
-            "PostFX: Tonemap & ColorCorrection",
-            Some("gpu: post"),
-            ColorSpace::Srgb8,
-        ),
+        ("scene", "Scene (opaque, terrain, sky, decals)", Some("gpu: scene (opaque, terrain, blends)"), ColorSpace::HdrLinear),
+        ("ssao", "SSAO Apply", Some("gpu: ssao"), ColorSpace::HdrLinear),
+        ("split_see_through", "Water, Glass & Transparent", Some("gpu: water, glass, split see-through"), ColorSpace::HdrLinear),
+        ("world_gui_fx", "World GUI & 3D FX (Particles/Beams)", Some("gpu: world gui effects"), ColorSpace::HdrLinear),
+        ("forcefield", "Enhanced ForceField", None, ColorSpace::HdrLinear),
+        ("dof", "PostFX: Depth of Field", Some("gpu: dof"), ColorSpace::HdrLinear),
+        ("bloom", "PostFX: Bloom Contribution", Some("gpu: bloom"), ColorSpace::HdrLinear),
+        ("sunrays", "PostFX: SunRays Contribution", None, ColorSpace::HdrLinear),
+        ("blur", "PostFX: Blur Contribution", None, ColorSpace::HdrLinear),
+        ("postfx_image", "PostFX: Tonemap & ColorCorrection", Some("gpu: post"), ColorSpace::Srgb8),
         ("adorn3d", "3D Adornments", None, ColorSpace::Srgb8),
-        (
-            "highlights",
-            "Highlights & Outlines",
-            None,
-            ColorSpace::Srgb8,
-        ),
+        ("highlights", "Highlights & Outlines", None, ColorSpace::Srgb8),
     ];
 
     let mut passes = Vec::with_capacity(TAP_COUNT);
@@ -624,7 +542,10 @@ fn decode_capture(buf: &[u8], active: &ActiveCapture) -> PixelInspectResult {
             (None, mag, mag > 1e-4, tap.notes.clone())
         } else if space == ColorSpace::HdrLinear {
             let before = prev_hdr;
-            let delta = before.map_or_else(|| rgb_len(val), |b| rgb_diff(b, val));
+            let delta = before.map_or_else(
+                || rgb_len(val),
+                |b| rgb_diff(b, val),
+            );
             let changed = before.is_none() || delta > 1e-4;
             let mut n = tap.notes.clone();
             if slot == TAP_SSAO {
@@ -642,11 +563,7 @@ fn decode_capture(buf: &[u8], active: &ActiveCapture) -> PixelInspectResult {
             (before, delta, changed, n)
         } else {
             // Srgb8 display chain
-            let before = if slot == TAP_POST {
-                prev_hdr
-            } else {
-                prev_srgb
-            };
+            let before = if slot == TAP_POST { prev_hdr } else { prev_srgb };
             let delta = if slot == TAP_POST {
                 rgb_len(val)
             } else {
@@ -703,9 +620,7 @@ fn decode_capture(buf: &[u8], active: &ActiveCapture) -> PixelInspectResult {
 
     // Decode WGSL @group(3) shader probe if it ran.
     let shader_probe = if active.shader_probe_ran {
-        Some(decode_shader_probe(
-            &buf[PROBE_OFFSET as usize..(PROBE_OFFSET + PROBE_BYTES) as usize],
-        ))
+        Some(decode_shader_probe(&buf[PROBE_OFFSET as usize..(PROBE_OFFSET + PROBE_BYTES) as usize]))
     } else {
         None
     };
@@ -777,10 +692,9 @@ fn build_active_paths(
         ));
     }
     if let Some(l) = &meta.lighting {
-        let casc = l.sun_cascade.map_or_else(
-            || "outside cascades".to_string(),
-            |c| format!("cascade {c}"),
-        );
+        let casc = l
+            .sun_cascade
+            .map_or_else(|| "outside cascades".to_string(), |c| format!("cascade {c}"));
         out.push(format!(
             "Lighting: Sun ({casc}, shadows={}) · {} local light(s)",
             if l.sun_shadows_enabled { "on" } else { "off" },

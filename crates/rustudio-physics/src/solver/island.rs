@@ -75,11 +75,7 @@ impl Islands {
         let n = bodies.len();
         self.parent.clear();
         self.parent.extend(0..n as u32);
-        let solved = |b: &BodySet, s: u32| {
-            s != NONE
-                && b.flags[s as usize] & (body::flag::AWAKE | body::flag::DYNAMIC)
-                    == (body::flag::AWAKE | body::flag::DYNAMIC)
-        };
+        let solved = |b: &BodySet, s: u32| s != NONE && b.flags[s as usize] & (body::flag::AWAKE | body::flag::DYNAMIC) == (body::flag::AWAKE | body::flag::DYNAMIC);
         for i in 0..contacts.manifold_count() {
             let (a, b) = (contacts.a[i], contacts.b[i]);
             if solved(bodies, a) && solved(bodies, b) {
@@ -125,15 +121,7 @@ impl Islands {
         }
         // Manifolds and joints per island (one with an awake side and a fixed /
         // sleeping side belongs to the awake side's island).
-        let side = |b: &BodySet, a: u32, c: u32| {
-            if solved(b, a) {
-                b.island[a as usize]
-            } else if solved(b, c) {
-                b.island[c as usize]
-            } else {
-                NONE
-            }
-        };
+        let side = |b: &BodySet, a: u32, c: u32| if solved(b, a) { b.island[a as usize] } else if solved(b, c) { b.island[c as usize] } else { NONE };
         self.counts.clear();
         self.counts.resize(k, 0);
         for i in 0..contacts.manifold_count() {
@@ -181,15 +169,10 @@ impl Islands {
         self.level.clear();
         self.due.clear();
         for i in 0..k {
-            let lvl = self
-                .bodies(i)
-                .iter()
-                .map(|&s| {
-                    let idx = bodies.handle[s as usize].into_raw_parts().0 as usize;
-                    bodies.persist[idx].node_level.max(1)
-                })
-                .min()
-                .unwrap_or(1);
+            let lvl = self.bodies(i).iter().map(|&s| {
+                let idx = bodies.handle[s as usize].into_raw_parts().0 as usize;
+                bodies.persist[idx].node_level.max(1)
+            }).min().unwrap_or(1);
             self.level.push(lvl);
             self.due.push(true);
         }

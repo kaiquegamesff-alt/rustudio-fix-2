@@ -215,12 +215,7 @@ fn clean_exit_and_document_close_remove_adopted_recovery_files() {
     let dir = temp_dir("clean_exit");
     let doc = sample_doc("ExitTest.rbxl", Some("/tmp/ExitTest.rbxl"), "ExitPart");
     let (dom, roots) = doc.save_snapshot();
-    let meta = sample_meta(
-        "dead-exit-1",
-        999_999_996,
-        "ExitTest_AutoRecovery.rbxl",
-        &doc,
-    );
+    let meta = sample_meta("dead-exit-1", 999_999_996, "ExitTest_AutoRecovery.rbxl", &doc);
     let dp = dir.join(&meta.file_name);
     let mp = meta_path(&dir, &meta.id);
     write_autosave_snapshot(&dom, &roots, meta, &dp, &mp).unwrap();

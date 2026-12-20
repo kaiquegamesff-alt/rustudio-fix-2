@@ -12,11 +12,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "fire",
         lua.create_function(|lua, args: MultiValue| {
             let mut it = args.into_iter();
-            let r = it
-                .next()
-                .as_ref()
-                .and_then(opt_inst)
-                .ok_or_else(|| rt_err("Instance expected"))?;
+            let r = it.next().as_ref().and_then(opt_inst).ok_or_else(|| rt_err("Instance expected"))?;
             let name = match it.next() {
                 Some(Value::String(s)) => s.to_str()?.to_string(),
                 _ => return Err(rt_err("event name expected")),
@@ -26,100 +22,42 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     // An error line in Output (Studio reports these without a traceback).
-    ctx.set(
-        "report",
-        lua.create_function(|lua, msg: String| {
-            world(lua)?.output.push((Level::Error, msg));
-            Ok(())
-        })?,
-    )?;
-    ctx.set(
-        "reserve_begin",
-        lua.create_function(|lua, place: i64| {
-            http::background(lua, move |session, _scope| {
-                rustudio_account::web_social::reserve_server(&session, place)
-                    .map_err(|e| e.to_string())
-            })
-        })?,
-    )?;
+    ctx.set("report",lua.create_function(|lua,msg:String| {
+        world(lua)?.output.push((Level::Error,msg));Ok(())
+    })?)?;
+    ctx.set("reserve_begin",lua.create_function(|lua,place:i64| {
+        http::background(lua,move |session,_scope| rustudio_account::web_social::reserve_server(&session,place).map_err(|e|e.to_string()))
+    })?)?;
     // The experience a place belongs to, with the login session.
-    ctx.set(
-        "universe_begin",
-        lua.create_function(|lua, place: u64| {
-            http::background(lua, move |session, _scope| {
-                let (status, text) = session
-                    .get(&format!(
-                        "https://apis.roblox.com/universes/v1/places/{place}/universe"
-                    ))
-                    .map_err(|e| e.to_string())?;
-                let v: serde_json::Value =
-                    serde_json::from_str(&text).map_err(|e| e.to_string())?;
-                match v
-                    .get("universeId")
-                    .and_then(|u| u.as_u64())
-                    .filter(|u| status == 200 && *u > 0)
-                {
-                    Some(u) => Ok(serde_json::json!({"universe":u})),
-                    None => Err(format!("no universe (HTTP {status})")),
-                }
-            })
-        })?,
-    )?;
-    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    ctx.set(
-        "busy",
-        lua.create_function(|_, ()| Ok(crate::play_teleport::in_flight()))?,
-    )?;
-    ctx.set(
-        "request",
-        lua.create_function(
-            |lua,
-             (place, universe, data, reserved, users): (
-                u64,
-                u64,
-                Option<String>,
-                bool,
-                Vec<u64>,
-            )| {
-                let (source_place_id, source_universe_id) = {
-                    let w = world(lua)?;
-                    let d = w.d();
-                    let root = d.dom.root_ref();
-                    let id = |k: &str| match d
-                        .dom
-                        .get_by_ref(root)
-                        .and_then(|i| i.properties.get(&ustr(k)))
-                    {
-                        Some(Variant::Int64(v)) => *v as u64,
-                        Some(Variant::Int32(v)) => *v as u64,
-                        _ => 0,
-                    };
-                    (id("PlaceId"), id("GameId"))
-                };
-                Ok(crate::play_teleport::request(
-                    crate::play_teleport::Request {
-                        place_id: place,
-                        universe_id: universe,
-                        source_place_id,
-                        source_universe_id,
-                        data_json: data,
-                        reserved,
-                        user_ids: users,
-                    },
-                ))
-            },
-        )?,
-    )?;
+    ctx.set("universe_begin",lua.create_function(|lua,place:u64| {
+        http::background(lua,move |session,_scope| {
+            let (status,text)=session.get(&format!("https://apis.roblox.com/universes/v1/places/{place}/universe")).map_err(|e|e.to_string())?;
+            let v:serde_json::Value=serde_json::from_str(&text).map_err(|e|e.to_string())?;
+            match v.get("universeId").and_then(|u|u.as_u64()).filter(|u|status==200&&*u>0) {
+                Some(u)=>Ok(serde_json::json!({"universe":u})),
+                None=>Err(format!("no universe (HTTP {status})")),
+            }
+        })
+    })?)?;
+    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    ctx.set("busy",lua.create_function(|_,()| Ok(crate::play_teleport::in_flight()))?)?;
+    ctx.set("request",lua.create_function(|lua,(place,universe,data,reserved,users):(u64,u64,Option<String>,bool,Vec<u64>)| {
+        let (source_place_id,source_universe_id)={
+            let w=world(lua)?;let d=w.d();let root=d.dom.root_ref();
+            let id=|k:&str|match d.dom.get_by_ref(root).and_then(|i|i.properties.get(&ustr(k))) {
+                Some(Variant::Int64(v))=>*v as u64,Some(Variant::Int32(v))=>*v as u64,_=>0};
+            (id("PlaceId"),id("GameId"))
+        };
+        Ok(crate::play_teleport::request(crate::play_teleport::Request{
+            place_id:place,universe_id:universe,source_place_id,source_universe_id,data_json:data,reserved,user_ids:users}))
+    })?)?;
     // TeleportAsyncResult for a reserved server (its access code; the
     // PrivateServerId stays empty during play testing, measured).
-    ctx.set(
-        "result",
-        lua.create_function(|lua, code: String| {
-            let r = super::super::super::ext::create_any(lua, "TeleportAsyncResult")?;
-            store_prop(lua, r, "ReservedServerAccessCode", Variant::String(code))?;
-            inst_value(lua, r)
-        })?,
-    )?;
+    ctx.set("result",lua.create_function(|lua,code:String| {
+        let r=super::super::super::ext::create_any(lua,"TeleportAsyncResult")?;
+        store_prop(lua,r,"ReservedServerAccessCode",Variant::String(code))?;
+        inst_value(lua,r)
+    })?)?;
     let module: Table = lua
         .load(SOURCE)
         .set_name("=rustudio.web_social.teleport")
@@ -309,8 +247,7 @@ mod tests {
     use super::*;
     #[test]
     fn reserve_aliases_yield_two_native_strings_and_propagate_errors() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("source", SOURCE)?;
+        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
         lua.load(r#"
 local client=false;local ready=false;local count=0;local failure
 local http={JSONDecode=function()return {ReservedServerAccessCode='access',ReservedServerGameCode='private'}end}
@@ -356,36 +293,28 @@ data.x=9;assert(options.data.x==7)
     }
 
     fn server_with_player(game_id: i64) -> mlua::Result<(Runtime, Ref)> {
-        let mut d = rustudio_core::doc::Document::new_place();
+        let mut d=rustudio_core::doc::Document::new_place();
         d.ensure_services();
-        let root = d.dom.root_ref();
-        if let Some(i) = d.dom.get_by_ref_mut(root) {
-            i.properties.insert(ustr("PlaceId"), Variant::Int64(111));
-            i.properties.insert(ustr("GameId"), Variant::Int64(game_id));
+        let root=d.dom.root_ref();
+        if let Some(i)=d.dom.get_by_ref_mut(root) {
+            i.properties.insert(ustr("PlaceId"),Variant::Int64(111));
+            i.properties.insert(ustr("GameId"),Variant::Int64(game_id));
         }
-        let players = d.find_child(root, "Players").expect("Players");
-        let player = d.dom.insert(
-            players,
-            rbx_dom_weak::InstanceBuilder::new("Player")
-                .with_name("Player1")
-                .with_property("UserId", Variant::Int64(42)),
-        );
-        let rt = Runtime::new().map_err(rt_err)?;
-        rt.enter(World::new(d, RunMode::Run));
-        rt.bind_globals()?;
-        rt.lua.globals().set("p", inst_value(&rt.lua, player)?)?;
-        Ok((rt, player))
+        let players=d.find_child(root,"Players").expect("Players");
+        let player=d.dom.insert(players,rbx_dom_weak::InstanceBuilder::new("Player").with_name("Player1")
+            .with_property("UserId",Variant::Int64(42)));
+        let rt=Runtime::new().map_err(rt_err)?;rt.enter(World::new(d,RunMode::Run));rt.bind_globals()?;
+        rt.lua.globals().set("p",inst_value(&rt.lua,player)?)?;
+        Ok((rt,player))
     }
 
     /// TeleportAsync on the server: Studio's errors, and a request for the
     /// Play loop with the teleport data and (for reserved servers) a result.
     #[test]
     fn server_teleport_async_queues_a_same_experience_teleport() -> mlua::Result<()> {
-        let _g = crate::play_teleport::TEST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let _g=crate::play_teleport::TEST_LOCK.lock().unwrap_or_else(|e|e.into_inner());
         crate::play_teleport::clear_request();
-        let (rt, _) = server_with_player(9)?;
+        let (rt,_)=server_with_player(9)?;
         rt.lua.load(r#"
 local ok, err_msg = coroutine.resume(coroutine.create(function()
 local TS=game:GetService('TeleportService')
@@ -399,21 +328,10 @@ assert(err(function()TS:TeleportAsync(111,{p})end)=='All players in teleport req
 end))
 assert(ok, err_msg)
 "#).exec()?;
-        let r = crate::play_teleport::take_request().expect("request");
-        assert_eq!(
-            (
-                r.place_id,
-                r.universe_id,
-                r.source_place_id,
-                r.source_universe_id,
-                r.reserved,
-                r.user_ids.clone()
-            ),
-            (111, 9, 111, 9, false, vec![42])
-        );
-        let data: serde_json::Value =
-            serde_json::from_str(r.data_json.as_deref().unwrap()).unwrap();
-        assert_eq!(data, serde_json::json!({"from":"hub","n":7}));
+        let r=crate::play_teleport::take_request().expect("request");
+        assert_eq!((r.place_id,r.universe_id,r.source_place_id,r.source_universe_id,r.reserved,r.user_ids.clone()),(111,9,111,9,false,vec![42]));
+        let data:serde_json::Value=serde_json::from_str(r.data_json.as_deref().unwrap()).unwrap();
+        assert_eq!(data,serde_json::json!({"from":"hub","n":7}));
         rt.lua.load(r#"
 local ok, err_msg = coroutine.resume(coroutine.create(function()
 local TS=game:GetService('TeleportService')
@@ -423,36 +341,26 @@ assert(r.ClassName=='TeleportAsyncResult' and r.PrivateServerId=='' and #r.Reser
 end))
 assert(ok, err_msg)
 "#).exec()?;
-        let r = crate::play_teleport::take_request().expect("reserved request");
+        let r=crate::play_teleport::take_request().expect("reserved request");
         assert!(r.reserved && r.data_json.is_none());
-        rt.lua
-            .load(
-                r#"
+        rt.lua.load(r#"
 local ok, err_msg = coroutine.resume(coroutine.create(function()
 local TS=game:GetService('TeleportService')
 local o=Instance.new('TeleportOptions');o.ReservedServerAccessCode='CODE'
 assert(TS:TeleportAsync(111,{p},o).ReservedServerAccessCode=='CODE')
 end))
 assert(ok, err_msg)
-"#,
-            )
-            .exec()?;
-        assert!(
-            crate::play_teleport::take_request()
-                .expect("access-code request")
-                .reserved
-        );
+"#).exec()?;
+        assert!(crate::play_teleport::take_request().expect("access-code request").reserved);
         rt.leave();
         Ok(())
     }
 
     #[test]
     fn unpublished_places_and_legacy_server_calls() -> mlua::Result<()> {
-        let _g = crate::play_teleport::TEST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let _g=crate::play_teleport::TEST_LOCK.lock().unwrap_or_else(|e|e.into_inner());
         crate::play_teleport::clear_request();
-        let (rt, _) = server_with_player(0)?;
+        let (rt,_)=server_with_player(0)?;
         rt.lua.load(r#"
 local ok_co, err_co = coroutine.resume(coroutine.create(function()
 local TS=game:GetService('TeleportService')
@@ -465,12 +373,8 @@ end))
 assert(ok_co, err_co)
 "#).exec()?;
         assert!(crate::play_teleport::take_request().is_none());
-        let out = world(&rt.lua)?.output.clone();
-        assert!(
-            out.iter().any(|(l, m)| *l == Level::Error
-                && m == "TeleportService:Only TeleportAsync is supported during play testing."),
-            "{out:?}"
-        );
+        let out=world(&rt.lua)?.output.clone();
+        assert!(out.iter().any(|(l,m)|*l==Level::Error&&m=="TeleportService:Only TeleportAsync is supported during play testing."),"{out:?}");
         rt.leave();
         Ok(())
     }

@@ -26,8 +26,7 @@ pub fn platform_locks() -> bool {
 static LOCKS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 static CAPTURE_FN: std::sync::OnceLock<fn(bool)> = std::sync::OnceLock::new();
 static CURSOR_VISIBLE_FN: std::sync::OnceLock<fn(bool)> = std::sync::OnceLock::new();
-static VIRTUAL_MOUSE_ACTIVE: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static VIRTUAL_MOUSE_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static VIRTUAL_MOUSE_FRAME_BUTTONS: std::sync::Mutex<Vec<(Pos2, u8, bool)>> =
     std::sync::Mutex::new(Vec::new());
 
@@ -104,14 +103,7 @@ fn detect_locks() -> bool {
     if cfg!(target_os = "macos") || cfg!(target_os = "android") || cfg!(target_arch = "wasm32") {
         return true;
     }
-    if cfg!(all(
-        unix,
-        not(any(
-            target_os = "macos",
-            target_os = "ios",
-            target_os = "android"
-        ))
-    )) {
+    if cfg!(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")))) {
         return wayland_session(
             std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()),
             std::env::var_os("WAYLAND_SOCKET").is_some_and(|v| !v.is_empty()),
@@ -232,10 +224,7 @@ mod tests {
     use super::*;
 
     fn mods(shift: bool) -> egui::Event {
-        egui::Event::ModifiersChanged(egui::Modifiers {
-            shift,
-            ..Default::default()
-        })
+        egui::Event::ModifiersChanged(egui::Modifiers { shift, ..Default::default() })
     }
 
     #[test]
@@ -267,14 +256,8 @@ mod tests {
     fn lock_center_puts_the_game_mouse_in_the_middle() {
         let view = Rect::from_min_size(Pos2::new(200.0, 60.0), Vec2::new(800.0, 600.0));
         let hover = Some(Pos2::new(250.0, 90.0));
-        assert_eq!(
-            game_pointer(true, view, hover),
-            Some(Pos2::new(600.0, 360.0))
-        );
-        assert_eq!(
-            game_pointer(true, view, None),
-            Some(Pos2::new(600.0, 360.0))
-        );
+        assert_eq!(game_pointer(true, view, hover), Some(Pos2::new(600.0, 360.0)));
+        assert_eq!(game_pointer(true, view, None), Some(Pos2::new(600.0, 360.0)));
         assert_eq!(game_pointer(false, view, hover), hover);
     }
 
@@ -282,10 +265,7 @@ mod tests {
     fn icon_is_centred_at_native_size() {
         // MouseLockedCursor.png is 32 × 32: its middle on the view's middle.
         let r = icon_rect(Pos2::new(600.0, 360.0), Vec2::new(32.0, 32.0), 1.0);
-        assert_eq!(
-            r,
-            Rect::from_min_size(Pos2::new(584.0, 344.0), Vec2::new(32.0, 32.0))
-        );
+        assert_eq!(r, Rect::from_min_size(Pos2::new(584.0, 344.0), Vec2::new(32.0, 32.0)));
         // Scaled like the GUIs on a 2× display, still centred, snapped to
         // half points (whole screen pixels).
         let r = icon_rect(Pos2::new(600.3, 360.0), Vec2::new(32.0, 32.0), 2.0);
@@ -309,23 +289,13 @@ mod tests {
     #[test]
     fn shift_tap_inside_one_frame_is_heard() {
         assert_eq!(shift_taps(false, &[mods(true), mods(false)], false), 1);
-        assert_eq!(
-            shift_taps(
-                false,
-                &[mods(true), mods(false), mods(true), mods(false)],
-                false
-            ),
-            2
-        );
+        assert_eq!(shift_taps(false, &[mods(true), mods(false), mods(true), mods(false)], false), 2);
         // Held at the end of the frame: the state shows it.
         assert_eq!(shift_taps(false, &[mods(true)], true), 0);
         // Released after being held last frame: an ordinary key-up.
         assert_eq!(shift_taps(true, &[mods(false)], false), 0);
         // ... and pressed again and let go before the frame ended.
-        assert_eq!(
-            shift_taps(true, &[mods(false), mods(true), mods(false)], false),
-            1
-        );
+        assert_eq!(shift_taps(true, &[mods(false), mods(true), mods(false)], false), 1);
         // Other modifiers don't count.
         assert_eq!(shift_taps(false, &[mods(false)], false), 0);
     }

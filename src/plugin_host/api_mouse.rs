@@ -40,10 +40,9 @@ pub fn get_mouse(lua: &Lua, this: Ref) -> mlua::Result<Ref> {
     }
     let r = {
         let mut w = world(lua)?;
-        w.dm().dom.insert(
-            Ref::none(),
-            rbx_dom_weak::InstanceBuilder::new("PluginMouse").with_name("Instance"),
-        )
+        w.dm()
+            .dom
+            .insert(Ref::none(), rbx_dom_weak::InstanceBuilder::new("PluginMouse").with_name("Instance"))
     };
     if let Some(mut v) = vm::vm(lua) {
         if let Some(p) = v.by_root_mut(root) {

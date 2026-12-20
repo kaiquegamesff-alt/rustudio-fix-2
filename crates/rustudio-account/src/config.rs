@@ -61,8 +61,7 @@ impl AccountConfig {
     pub fn load() -> Result<Self> {
         #[cfg(target_arch = "wasm32")]
         {
-            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
-            {
+            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
                 if let Ok(Some(text)) = storage.get_item("rustudio_account_config_v1") {
                     if let Ok(cfg) = toml::from_str::<AccountConfig>(&text) {
                         return Ok(cfg);
@@ -105,8 +104,7 @@ impl AccountConfig {
         let body = toml::to_string_pretty(self)?;
         #[cfg(target_arch = "wasm32")]
         {
-            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
-            {
+            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
                 let _ = storage.set_item("rustudio_account_config_v1", &body);
             }
             return Ok(());

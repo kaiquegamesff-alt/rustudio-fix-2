@@ -15,10 +15,10 @@ use egui::{Color32, Event, FontId, Key, Modifiers, Pos2, Rect, Sense, Stroke, Ve
 use rbx_dom_weak::types::{Ref, Variant};
 use rbx_dom_weak::WeakDom;
 use rustudio_account::code_assist::{
-    slice_leading_tokens, slice_trailing_tokens, CodeAssistHttpOutcome, CodeAssistSequenceBuffer,
-    CodeAssistStatus, CodeAssistStreamPacket, CodeCompletionRequest, DEFAULT_LEADING_TOKENS,
-    DEFAULT_RELATED_LEADING_TOKENS, DEFAULT_RELATED_TRAILING_TOKENS, DEFAULT_REQUIRED_FILES,
-    DEFAULT_REQUIRED_TOKENS, DEFAULT_TRAILING_TOKENS,
+    CodeAssistHttpOutcome, CodeAssistSequenceBuffer, CodeAssistStatus, CodeAssistStreamPacket,
+    CodeCompletionRequest, DEFAULT_LEADING_TOKENS, DEFAULT_RELATED_LEADING_TOKENS,
+    DEFAULT_RELATED_TRAILING_TOKENS, DEFAULT_REQUIRED_FILES, DEFAULT_REQUIRED_TOKENS,
+    DEFAULT_TRAILING_TOKENS, slice_leading_tokens, slice_trailing_tokens,
 };
 use rustudio_core::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use rustudio_engine::theme;
@@ -343,8 +343,7 @@ pub fn generate_request_id() -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(seq as u128);
     let hi = ((nanos as u64) ^ (seq.wrapping_mul(0x9E37_79B9_7F4A_7C15))) as u64;
-    let lo =
-        (((nanos >> 64) as u64) ^ seq.wrapping_mul(0xBF58_476D_1CE4_E5B9) ^ 0xA5A5_5A5A) as u64;
+    let lo = (((nanos >> 64) as u64) ^ seq.wrapping_mul(0xBF58_476D_1CE4_E5B9) ^ 0xA5A5_5A5A) as u64;
     format!(
         "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
         (hi >> 32) as u32,
@@ -487,12 +486,10 @@ pub fn build_request(
         let mod_src = live_sources
             .get(&req_ref)
             .map(String::as_str)
-            .or_else(
-                || match inst.properties.get(&rbx_dom_weak::ustr("Source")) {
-                    Some(Variant::String(s)) => Some(s.as_str()),
-                    _ => None,
-                },
-            )
+            .or_else(|| match inst.properties.get(&rbx_dom_weak::ustr("Source")) {
+                Some(Variant::String(s)) => Some(s.as_str()),
+                _ => None,
+            })
             .unwrap_or("");
         if mod_src.is_empty() {
             continue;
@@ -1032,12 +1029,9 @@ impl CodeAssistManager {
                     outcome,
                 } => {
                     if let Some(buf) = bufs.get_mut(&script_ref) {
-                        if let Some(msg) = apply_http_outcome(
-                            &mut buf.code_assist,
-                            &buf.text,
-                            &request_id,
-                            outcome,
-                        ) {
+                        if let Some(msg) =
+                            apply_http_outcome(&mut buf.code_assist, &buf.text, &request_id, outcome)
+                        {
                             logs.push(msg);
                         }
                     }
@@ -1110,8 +1104,7 @@ fn apply_http_outcome(
                     .unwrap_or("");
                 if text.is_empty() {
                     if !inflight.got_stream_first && inflight.manual {
-                        state.last_status_msg =
-                            Some(("No suggestion available".into(), Instant::now()));
+                        state.last_status_msg = Some(("No suggestion available".into(), Instant::now()));
                     }
                     return None;
                 }
@@ -1148,9 +1141,7 @@ fn apply_http_outcome(
             CodeAssistStatus::Filtered => {
                 if inflight.manual {
                     state.last_status_msg = Some(("Suggestion filtered".into(), Instant::now()));
-                    return Some(
-                        "Code Assist: suggestion filtered by Roblox safety filter.".into(),
-                    );
+                    return Some("Code Assist: suggestion filtered by Roblox safety filter.".into());
                 }
                 None
             }
@@ -1249,9 +1240,8 @@ fn run_native_worker(
                     let _ = std::thread::Builder::new()
                         .name("rustudio-ca-http".into())
                         .spawn(move || {
-                            let res =
-                                rustudio_account::code_assist::send_code_completion(&sess, &req)
-                                    .map_err(|e| e.0);
+                            let res = rustudio_account::code_assist::send_code_completion(&sess, &req)
+                                .map_err(|e| e.0);
                             let _ = tx.send(WorkerEvt::HttpDone {
                                 script_ref,
                                 request_id: req_id,
@@ -1328,10 +1318,9 @@ async fn run_web_worker(
                     let c = ctx.clone();
                     let req_id = req.request_id.clone();
                     wasm_bindgen_futures::spawn_local(async move {
-                        let res =
-                            rustudio_account::code_assist::send_code_completion_async(&sess, &req)
-                                .await
-                                .map_err(|e| e.0);
+                        let res = rustudio_account::code_assist::send_code_completion_async(&sess, &req)
+                            .await
+                            .map_err(|e| e.0);
                         let _ = tx.send(WorkerEvt::HttpDone {
                             script_ref,
                             request_id: req_id,
@@ -1397,8 +1386,7 @@ pub fn handle_keys(
         });
         if hit {
             // Also strip any stray Text("\\") generated by Alt+\ on some X11/Wayland layouts.
-            i.events
-                .retain(|ev| !matches!(ev, Event::Text(s) if s == "\\"));
+            i.events.retain(|ev| !matches!(ev, Event::Text(s) if s == "\\"));
         }
         hit
     });
@@ -1590,8 +1578,9 @@ pub fn paint_ghost_and_tooltip(
 
     // 1. First line rendered directly at the caret.
     if !first_line.is_empty() {
-        let first_galley =
-            ctx.fonts_mut(|f| f.layout_no_wrap(first_line.to_string(), font.clone(), ghost_fg));
+        let first_galley = ctx.fonts_mut(|f| {
+            f.layout_no_wrap(first_line.to_string(), font.clone(), ghost_fg)
+        });
         let first_rect = Rect::from_min_size(caret_rect.left_top(), first_galley.size());
         if inline {
             // Mid-line completion: draw a crisp subtle backdrop so it never garbles trailing text.
@@ -1662,11 +1651,7 @@ pub fn paint_ghost_and_tooltip(
                 Pos2::new(card_rect.min.x + 2.5, card_rect.max.y),
             );
             clipped.rect_filled(stripe, 1.5, theme::select().gamma_multiply(0.75));
-            clipped.galley(
-                Pos2::new(block_origin.x + 6.0, block_origin.y + 3.0),
-                block_galley,
-                ghost_fg,
-            );
+            clipped.galley(Pos2::new(block_origin.x + 6.0, block_origin.y + 3.0), block_galley, ghost_fg);
             preview_bottom = card_rect.bottom();
         }
     }
@@ -1684,10 +1669,9 @@ pub fn paint_ghost_and_tooltip(
     } else {
         (preview_bottom + 4.0).min(clip_rect.bottom() - 24.0)
     };
-    let tooltip_x = caret_rect.left().clamp(
-        clip_rect.left() + 4.0,
-        (clip_rect.right() - 170.0).max(clip_rect.left() + 4.0),
-    );
+    let tooltip_x = caret_rect
+        .left()
+        .clamp(clip_rect.left() + 4.0, (clip_rect.right() - 170.0).max(clip_rect.left() + 4.0));
 
     let area_resp = egui::Area::new(egui::Id::new(("code_assist_tooltip", editor_id)))
         .order(egui::Order::Foreground)
@@ -1705,7 +1689,11 @@ pub fn paint_ghost_and_tooltip(
                         if tooltip_key_button(ui, "Tab", "Accept") {
                             action = TooltipAction::Accept;
                         }
-                        ui.label(egui::RichText::new("·").size(10.5).color(theme::text_dim()));
+                        ui.label(
+                            egui::RichText::new("·")
+                                .size(10.5)
+                                .color(theme::text_dim()),
+                        );
                         if tooltip_key_button(ui, "Esc", "Dismiss") {
                             action = TooltipAction::Dismiss;
                         }
@@ -1871,24 +1859,21 @@ mod tests {
     fn single_span_diff_extracts_insertion_and_deletion() {
         assert_eq!(single_span_diff("local x", "local xy"), Some((7, "", "y")));
         assert_eq!(single_span_diff("local xy", "local x"), Some((7, "y", "")));
-        assert_eq!(single_span_diff("print()", "print(1)"), Some((6, "", "1")));
+        assert_eq!(
+            single_span_diff("print()", "print(1)"),
+            Some((6, "", "1"))
+        );
     }
 
     #[test]
     fn build_request_populates_exact_studio_metadata_and_cross_script_context() {
-        use rbx_dom_weak::types::Enum;
         use rbx_dom_weak::InstanceBuilder;
+        use rbx_dom_weak::types::Enum;
 
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
-        let sss = dom.insert(
-            root,
-            InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
-        );
-        let rs = dom.insert(
-            root,
-            InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"),
-        );
+        let sss = dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"));
+        let rs = dom.insert(root, InstanceBuilder::new("ReplicatedStorage").with_name("ReplicatedStorage"));
 
         let util_src = "local MathUtil = {}\nfunction MathUtil.add(a, b)\n\treturn a + b\nend\nreturn MathUtil\n";
         let util_ref = dom.insert(
@@ -1925,66 +1910,32 @@ mod tests {
         let ctx_type = classify_lang_context(main_src, main_src.len());
         assert_eq!(ctx_type, LangContextType::AfterComment);
 
-        let req = build_request(
-            &dom,
-            main_ref,
-            main_src,
-            main_src.len(),
-            ctx_type,
-            &related,
-            &live,
-        );
+        let req = build_request(&dom, main_ref, main_src, main_src.len(), ctx_type, &related, &live);
         assert_eq!(req.name, "Main");
         assert_eq!(req.full_name, "ServerScriptService.Main");
         assert_eq!(req.class_name, "Script");
         assert_eq!(req.leading_source, main_src);
         assert_eq!(req.trailing_source, "");
+        assert_eq!(req.meta.get("parentClassName").map(String::as_str), Some("ServerScriptService"));
+        assert_eq!(req.meta.get("runContext").map(String::as_str), Some("Server"));
+        assert_eq!(req.meta.get("inline_request").map(String::as_str), Some("false"));
+        assert_eq!(req.meta.get("streaming_mode").map(String::as_str), Some("true"));
+        assert_eq!(req.meta.get("lang_context_type").map(String::as_str), Some("AfterComment"));
+        assert_eq!(req.meta.get("ac_compatible_mode").map(String::as_str), Some("true"));
         assert_eq!(
-            req.meta.get("parentClassName").map(String::as_str),
-            Some("ServerScriptService")
-        );
-        assert_eq!(
-            req.meta.get("runContext").map(String::as_str),
-            Some("Server")
-        );
-        assert_eq!(
-            req.meta.get("inline_request").map(String::as_str),
-            Some("false")
-        );
-        assert_eq!(
-            req.meta.get("streaming_mode").map(String::as_str),
-            Some("true")
-        );
-        assert_eq!(
-            req.meta.get("lang_context_type").map(String::as_str),
-            Some("AfterComment")
-        );
-        assert_eq!(
-            req.meta.get("ac_compatible_mode").map(String::as_str),
-            Some("true")
-        );
-        assert_eq!(
-            req.meta
-                .get("RelatedScript_*_ServerScriptService.OtherScript_*_name")
-                .map(String::as_str),
+            req.meta.get("RelatedScript_*_ServerScriptService.OtherScript_*_name").map(String::as_str),
             Some("OtherScript")
         );
         assert_eq!(
-            req.meta
-                .get("RelatedScript_*_ServerScriptService.OtherScript_*_leading_source")
-                .map(String::as_str),
+            req.meta.get("RelatedScript_*_ServerScriptService.OtherScript_*_leading_source").map(String::as_str),
             Some(other_src)
         );
         assert_eq!(
-            req.meta
-                .get("RequiredScript_*_ReplicatedStorage.MathUtil_*_name")
-                .map(String::as_str),
+            req.meta.get("RequiredScript_*_ReplicatedStorage.MathUtil_*_name").map(String::as_str),
             Some("MathUtil")
         );
         assert_eq!(
-            req.meta
-                .get("RequiredScript_*_ReplicatedStorage.MathUtil_*_source")
-                .map(String::as_str),
+            req.meta.get("RequiredScript_*_ReplicatedStorage.MathUtil_*_source").map(String::as_str),
             Some(util_src)
         );
     }

@@ -3,10 +3,7 @@
 //! single method `:Get()`, locked metatable, value equality, and `tostring`
 //! showing the instance's current Name (or `"nil"` for none).
 
-use mlua::{
-    AnyUserData, Lua, MetaMethod, MultiValue, Table, UserData, UserDataFields, UserDataMethods,
-    Value,
-};
+use mlua::{AnyUserData, Lua, MetaMethod, MultiValue, Table, UserData, UserDataFields, UserDataMethods, Value};
 use rbx_dom_weak::types::Ref;
 
 use crate::cmeta;
@@ -21,11 +18,7 @@ const HANDLE_NEW_EXPECTS: &str = "InstanceHandle.new expects an Instance argumen
 /// Stores the target instance userdata as user value so it stays alive while
 /// the handle is reachable.
 pub fn make_handle(lua: &Lua, target: Option<Ref>) -> mlua::Result<Value> {
-    let alive = target.filter(|r| {
-        world(lua)
-            .ok()
-            .is_some_and(|w| w.d().dom.get_by_ref(*r).is_some())
-    });
+    let alive = target.filter(|r| world(lua).ok().is_some_and(|w| w.d().dom.get_by_ref(*r).is_some()));
     let ud = lua.create_userdata(LInstanceHandle(alive))?;
     if let Some(r) = alive {
         ud.set_user_value(inst_value(lua, r)?)?;
@@ -60,9 +53,7 @@ impl UserData for LInstanceHandle {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_function("Get", |lua, args: MultiValue| {
             let Some(first) = args.front() else {
-                return Err(cmeta::located(
-                    "missing argument #1 to 'Get' (InstanceHandle expected)",
-                ));
+                return Err(cmeta::located("missing argument #1 to 'Get' (InstanceHandle expected)"));
             };
             let Some(target) = handle_of(first) else {
                 return Err(cmeta::located(format!(
@@ -71,11 +62,7 @@ impl UserData for LInstanceHandle {
                 )));
             };
             match target {
-                Some(r)
-                    if world(lua)
-                        .ok()
-                        .is_some_and(|w| w.d().dom.get_by_ref(r).is_some()) =>
-                {
+                Some(r) if world(lua).ok().is_some_and(|w| w.d().dom.get_by_ref(r).is_some()) => {
                     inst_value(lua, r)
                 }
                 _ => Ok(Value::Nil),

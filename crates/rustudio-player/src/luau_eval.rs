@@ -44,11 +44,7 @@ pub fn start(lua: &Lua, code: &str, id: u64, identity: u8) -> Result<(), String>
 
 /// Bind editor context as Luau values, without injecting source or changing shared globals.
 pub fn start_with_env(
-    lua: &Lua,
-    code: &str,
-    id: u64,
-    identity: u8,
-    label: &str,
+    lua: &Lua, code: &str, id: u64, identity: u8, label: &str,
     bind: impl FnOnce(&Table) -> mlua::Result<()>,
 ) -> Result<(), String> {
     rustudio_engine::runtime::security::with_main_identity(lua, identity, || -> mlua::Result<()> {
@@ -58,16 +54,11 @@ pub fn start_with_env(
         // getfenv(0).
         let env = rustudio_engine::globals_parity::new_env(lua, None)?;
         bind(&env)?;
-        let f = lua
-            .load(code)
-            .set_name(label)
-            .set_environment(env)
-            .into_function()?;
+        let f = lua.load(code).set_name(label).set_environment(env).into_function()?;
         let sink = lua.create_table()?;
         lua.set_named_registry_value(&key(id), sink.clone())?;
         let wrapper = lua.load(WRAPPER).set_name("=mcp").into_function()?;
-        let th =
-            rustudio_engine::runtime::domains::assets_cloud::scene::create_thread(lua, wrapper)?;
+        let th = rustudio_engine::runtime::domains::assets_cloud::scene::create_thread(lua, wrapper)?;
         th.resume::<mlua::MultiValue>((f, sink)).map(|_| ())
     })
     .map_err(|e| rustudio_engine::runtime::describe_error(&e))
@@ -85,23 +76,11 @@ pub fn poll(lua: &Lua, id: u64) -> Option<J> {
     let ok = sink.raw_get::<bool>("ok").unwrap_or(false);
     let n = sink.raw_get::<i64>("n").unwrap_or(0).max(0) as usize;
     let values: Option<Table> = sink.raw_get("values").ok();
-    let list: Vec<Value> = (1..=n)
-        .map(|i| {
-            values
-                .as_ref()
-                .and_then(|t| t.raw_get(i).ok())
-                .unwrap_or(Value::Nil)
-        })
-        .collect();
+    let list: Vec<Value> = (1..=n).map(|i| values.as_ref().and_then(|t| t.raw_get(i).ok()).unwrap_or(Value::Nil)).collect();
     if ok {
-        Some(
-            json!({ "ok": true, "values": list.iter().map(|v| to_json(lua, v, 0, &mut Vec::new())).collect::<Vec<_>>() }),
-        )
+        Some(json!({ "ok": true, "values": list.iter().map(|v| to_json(lua, v, 0, &mut Vec::new())).collect::<Vec<_>>() }))
     } else {
-        let error = list
-            .first()
-            .map(|v| display(lua, v))
-            .unwrap_or_else(|| "error".into());
+        let error = list.first().map(|v| display(lua, v)).unwrap_or_else(|| "error".into());
         Some(json!({ "ok": false, "error": error }))
     }
 }
@@ -123,11 +102,7 @@ fn display(lua: &Lua, v: &Value) -> String {
 }
 
 fn typeof_name(lua: &Lua, v: &Value) -> Option<String> {
-    lua.globals()
-        .get::<mlua::Function>("typeof")
-        .ok()?
-        .call::<String>(v.clone())
-        .ok()
+    lua.globals().get::<mlua::Function>("typeof").ok()?.call::<String>(v.clone()).ok()
 }
 
 /// A Lua value as JSON (see the module doc).
@@ -142,11 +117,7 @@ pub fn to_json(lua: &Lua, v: &Value, depth: usize, seen: &mut Vec<*const std::ff
         Value::Table(t) => {
             let ptr = t.to_pointer();
             if depth >= MAX_DEPTH || seen.contains(&ptr) {
-                return J::String(if depth >= MAX_DEPTH {
-                    "<table: nested too deep>".into()
-                } else {
-                    "<table: cycle>".into()
-                });
+                return J::String(if depth >= MAX_DEPTH { "<table: nested too deep>".into() } else { "<table: cycle>".into() });
             }
             seen.push(ptr);
             let len = t.raw_len();
@@ -210,9 +181,7 @@ impl crate::game::Game {
     pub fn mcp_eval_start(&mut self, side: Side, code: &str, id: u64) -> Result<(), String> {
         if self.play_thread.is_some() {
             let code = code.to_owned();
-            return self
-                .on_play_worker(move |game| game.mcp_eval_start(side, &code, id))
-                .unwrap_or_else(|| Err("Play stopped".into()));
+            return self.on_play_worker(move |game| game.mcp_eval_start(side, &code, id)).unwrap_or_else(|| Err("Play stopped".into()));
         }
         let identity = rustudio_engine::runtime::security::COMMAND;
         self.with_play_side(side, |rt, _, _| {
@@ -227,17 +196,12 @@ impl crate::game::Game {
     /// when the side is gone.
     pub fn mcp_eval_poll(&mut self, side: Side, id: u64) -> Option<J> {
         if self.play_thread.is_some() {
-            return self
-                .on_play_worker(move |game| game.mcp_eval_poll(side, id))
-                .unwrap_or_else(|| Some(json!({ "ok": false, "error": "Play stopped" })));
+            return self.on_play_worker(move |game| game.mcp_eval_poll(side, id)).unwrap_or_else(|| Some(json!({ "ok": false, "error": "Play stopped" })));
         }
         if !self.is_playing() {
             return Some(json!({ "ok": false, "error": "Play stopped before the chunk finished" }));
         }
-        self.with_play_side(side, |rt, _, _| poll(&rt.lua, id))
-            .unwrap_or_else(|| {
-                Some(json!({ "ok": false, "error": format!("Play has no {side:?} side") }))
-            })
+        self.with_play_side(side, |rt, _, _| poll(&rt.lua, id)).unwrap_or_else(|| Some(json!({ "ok": false, "error": format!("Play has no {side:?} side") })))
     }
 
     /// Drops a run's outcome slot (the caller timed out).
@@ -257,16 +221,10 @@ mod tests {
     #[test]
     fn values_become_json() {
         let lua = Lua::new();
-        let t: Value = lua
-            .load(r#"return { 1, "two", true, { x = 1.5 } }"#)
-            .eval()
-            .unwrap();
+        let t: Value = lua.load(r#"return { 1, "two", true, { x = 1.5 } }"#).eval().unwrap();
         let j = to_json(&lua, &t, 0, &mut Vec::new());
         assert_eq!(j, json!([1, "two", true, { "x": 1.5 }]));
-        let m: Value = lua
-            .load(r#"local t = { a = 1 } t.self = t return t"#)
-            .eval()
-            .unwrap();
+        let m: Value = lua.load(r#"local t = { a = 1 } t.self = t return t"#).eval().unwrap();
         let j = to_json(&lua, &m, 0, &mut Vec::new());
         assert_eq!(j["a"], json!(1));
         assert_eq!(j["self"], json!("<table: cycle>"));
@@ -280,24 +238,12 @@ mod tests {
     fn eval_env_hides_host_globals() {
         use rustudio_engine::runtime::{RunMode, Runtime, World};
         let rt = Runtime::new().unwrap();
-        rt.enter(World::new(
-            rustudio_core::doc::Document::new_place(),
-            RunMode::Run,
-        ));
+        rt.enter(World::new(rustudio_core::doc::Document::new_place(), RunMode::Run));
         rt.bind_globals().unwrap();
         let code = "return getfenv(0).__rs_caller_script == nil, getfenv().__rs_caller_script == nil, typeof(game)";
-        start(
-            &rt.lua,
-            code,
-            1,
-            rustudio_engine::runtime::security::COMMAND,
-        )
-        .unwrap();
+        start(&rt.lua, code, 1, rustudio_engine::runtime::security::COMMAND).unwrap();
         rt.dispatch();
-        assert_eq!(
-            poll(&rt.lua, 1),
-            Some(json!({ "ok": true, "values": [true, true, "Instance"] }))
-        );
+        assert_eq!(poll(&rt.lua, 1), Some(json!({ "ok": true, "values": [true, true, "Instance"] })));
         rt.leave();
     }
 }

@@ -53,12 +53,12 @@ pub(crate) use transfer::prepare;
 mod cage;
 #[path = "editable_target.rs"]
 mod target;
-pub(crate) use target::{wrap_cage, wrap_target};
 use target::{wrap_image, wrap_inputs, wrap_source};
+pub(crate) use target::{wrap_cage, wrap_target};
 #[path = "editable_wrap.rs"]
 mod wrap;
-pub use em::Mesh;
 pub(crate) use wrap::deform;
+pub use em::Mesh;
 
 type SharedMesh = Arc<Mutex<Mesh>>;
 
@@ -91,10 +91,15 @@ impl rustudio_core::editable_source::EditableSource for Source {
     fn is_live(&self, id: &str) -> bool {
         is_live(id)
     }
-    fn live_build(&self, id: &str) -> Option<(Vec<rustudio_core::vertex::Vertex>, Vec3)> {
+    fn live_build(&self, id: &str) -> Option<(Vec<rustudio_core::vertex::Vertex>, Vec3, Vec3)> {
         live_build(id)
     }
+    fn live_bounds(&self, id: &str) -> Option<(Vec3, Vec3)> {
+        live_bounds(id)
+    }
 }
+
+
 
 fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     let mut g = STORE.lock().unwrap_or_else(|e| e.into_inner());
@@ -114,12 +119,7 @@ pub fn content_uri(obj: Ref, user: Option<(Ref, &str)>) -> Option<String> {
             if let Some((r, p)) = user {
                 img.users.insert((r, rbx_dom_weak::ustr(p)));
             }
-            return Some(format!(
-                "{}{}@{}",
-                rustudio_core::editable_source::IMG_PREFIX,
-                img.n,
-                img.gen
-            ));
+            return Some(format!("{}{}@{}", rustudio_core::editable_source::IMG_PREFIX, img.n, img.gen));
         }
         let m = lock(s.meshes.get(&obj)?);
         (m.gen > 0).then(|| format!("{MESH_PREFIX}mesh/{}@{}", m.n, m.gen))
@@ -135,11 +135,7 @@ pub fn image_pixels(id: &str) -> Option<(u64, rustudio_core::texture::Rgba)> {
         let img = s.images.get(&r)?;
         Some((
             img.gen,
-            rustudio_core::texture::Rgba {
-                width: img.w.max(1),
-                height: img.h.max(1),
-                pixels: (*img.px).clone(),
-            },
+            rustudio_core::texture::Rgba { width: img.w.max(1), height: img.h.max(1), pixels: (*img.px).clone() },
         ))
     })
 }
@@ -155,8 +151,8 @@ fn is_editable_mesh(r: Ref) -> bool {
 /// Serializes an `EditableMesh` to Roblox binary `.mesh` bytes without mutating
 /// its snapshot generation or live rendering state.
 pub fn serialize_mesh_bytes(r: Ref) -> Result<Vec<u8>, String> {
-    let m =
-        with(|s| s.meshes.get(&r).cloned()).ok_or_else(|| "EditableMesh expected".to_string())?;
+    let m = with(|s| s.meshes.get(&r).cloned())
+        .ok_or_else(|| "EditableMesh expected".to_string())?;
     let m = lock(&m);
     if !m.has_triangles() {
         return Err("EditableMesh has no faces".to_string());
@@ -168,10 +164,7 @@ pub fn serialize_mesh_bytes(r: Ref) -> Result<Vec<u8>, String> {
 /// Returns the current RGBA8 pixels of an `EditableImage`.
 pub fn image_rgba(r: Ref) -> Result<rustudio_core::texture::Rgba, String> {
     with(|s| {
-        let img = s
-            .images
-            .get(&r)
-            .ok_or_else(|| "EditableImage expected".to_string())?;
+        let img = s.images.get(&r).ok_or_else(|| "EditableImage expected".to_string())?;
         Ok(rustudio_core::texture::Rgba {
             width: img.w.max(1),
             height: img.h.max(1),
@@ -181,14 +174,7 @@ pub fn image_rgba(r: Ref) -> Result<rustudio_core::texture::Rgba, String> {
 }
 
 fn new_image(w: u32, h: u32, px: Vec<u8>) -> Image {
-    Image {
-        n: 0,
-        w,
-        h,
-        px: Arc::new(px),
-        gen: 1,
-        users: HashSet::new(),
-    }
+    Image { n: 0, w, h, px: Arc::new(px), gen: 1, users: HashSet::new() }
 }
 
 // ------------------------------------------------------------------ Content
@@ -215,13 +201,11 @@ impl UserData for LContent {
                 ContentType::Object(_) => 2,
                 _ => 3,
             };
-            Ok(
-                LEnumItem::from_value("ContentSourceType", v).unwrap_or(LEnumItem {
-                    enum_type: "ContentSourceType".into(),
-                    name: ["None", "Uri", "Object", "Opaque"][v as usize].into(),
-                    value: v,
-                }),
-            )
+            Ok(LEnumItem::from_value("ContentSourceType", v).unwrap_or(LEnumItem {
+                enum_type: "ContentSourceType".into(),
+                name: ["None", "Uri", "Object", "Opaque"][v as usize].into(),
+                value: v,
+            }))
         });
         f.add_field_method_get("Uri", |lua, this| match this.0.as_uri() {
             Some(u) if u.starts_with(OPAQUE_PREFIX) => Ok(Value::Nil),
@@ -282,10 +266,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "fromUri",
         lua.create_function(|_, uri: Value| match uri {
             Value::String(s) => Ok(LContent(Content::from(s.to_str()?.to_string()))),
-            v => Err(rt_err(format!(
-                "Content.fromUri: string expected, got {}",
-                v.type_name()
-            ))),
+            v => Err(rt_err(format!("Content.fromUri: string expected, got {}", v.type_name()))),
         })?,
     )?;
     t.set(
@@ -475,16 +456,11 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
     match (class, key) {
         ("EditableImage", "Size") => {
             let s = with(|s| s.images.get(&r).map(|i| (i.w, i.h)));
-            Ok(s.map(|(w, h)| LVector2(Vec2::new(w as f32, h as f32)))
-                .map(|v| lua.create_userdata(v))
-                .transpose()?
-                .map(Value::UserData))
+            Ok(s.map(|(w, h)| LVector2(Vec2::new(w as f32, h as f32))).map(|v| lua.create_userdata(v)).transpose()?.map(Value::UserData))
         }
         ("EditableMesh", "FixedSize") => {
             // Any EditableMesh (one not made through AssetService reads false).
-            Ok(Some(Value::Boolean(
-                with(|s| s.meshes.get(&r).map(|m| lock(m).fixed)).unwrap_or(false),
-            )))
+            Ok(Some(Value::Boolean(with(|s| s.meshes.get(&r).map(|m| lock(m).fixed)).unwrap_or(false))))
         }
         _ => Ok(None),
     }
@@ -497,6 +473,7 @@ fn one(v: Value) -> mlua::Result<MultiValue> {
 fn none() -> mlua::Result<MultiValue> {
     Ok(MultiValue::new())
 }
+
 
 fn v2(v: &Value) -> Option<Vec2> {
     opt_ud::<LVector2>(v).map(|v| v.0)
@@ -512,6 +489,10 @@ fn field(v: &Value, key: &str) -> Value {
 fn enum_val(v: &Value) -> Option<u32> {
     opt_ud::<LEnumItem>(v).map(|e| e.value)
 }
+
+
+
+
 
 /// The image's users marked changed (they redraw with the new pixels).
 fn touched(lua: &Lua, r: Ref) -> mlua::Result<()> {
@@ -536,12 +517,7 @@ fn touched(lua: &Lua, r: Ref) -> mlua::Result<()> {
 }
 
 /// The editable-object and AssetService calls; None when `name` isn't one.
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     if !names().contains(name) {
         return None;
     }
@@ -592,21 +568,10 @@ pub fn external_image(key: Ref, w: u32, h: u32, px: Vec<u8>) -> String {
             s.next += 1;
             let n = s.next;
             s.image_by_n.insert(n, key);
-            s.images.insert(
-                key,
-                Image {
-                    n,
-                    ..new_image(w, h, px)
-                },
-            );
+            s.images.insert(key, Image { n, ..new_image(w, h, px) });
         }
         let img = &s.images[&key];
-        format!(
-            "{}{}@{}",
-            rustudio_core::editable_source::IMG_PREFIX,
-            img.n,
-            img.gen
-        )
+        format!("{}{}@{}", rustudio_core::editable_source::IMG_PREFIX, img.n, img.gen)
     })
 }
 
@@ -668,8 +633,7 @@ fn content_arg(args: &MultiValue, i: usize, _what: &str) -> mlua::Result<Content
     if v.is_nil() {
         return Err(rt_err(format!("Argument {i} missing or nil")));
     }
-    content_of(&v)
-        .ok_or_else(|| rt_err(format!("Unable to cast {} to Content", cast_type_name(&v))))
+    content_of(&v).ok_or_else(|| rt_err(format!("Unable to cast {} to Content", cast_type_name(&v))))
 }
 
 fn creation_option(args: &MultiValue, name: &str, key: &str) -> mlua::Result<Value> {
@@ -678,10 +642,7 @@ fn creation_option(args: &MultiValue, name: &str, key: &str) -> mlua::Result<Val
         return Ok(Value::Nil);
     }
     let Value::Table(t) = opt else {
-        return Err(rt_err(format!(
-            "Unable to cast {} to Dictionary",
-            cast_type_name(&opt)
-        )));
+        return Err(rt_err(format!("Unable to cast {} to Dictionary", cast_type_name(&opt))));
     };
     let value = t.raw_get::<Value>(key)?;
     if !value.is_nil() {
@@ -690,9 +651,7 @@ fn creation_option(args: &MultiValue, name: &str, key: &str) -> mlua::Result<Val
             "FixedSize" if !matches!(value, Value::Boolean(_)) => "bool",
             _ => return Ok(value),
         };
-        return Err(rt_err(format!(
-            "AssetService:{name}: {key} Val should be a {expected}"
-        )));
+        return Err(rt_err(format!("AssetService:{name}: {key} Val should be a {expected}")));
     }
     Ok(value)
 }
@@ -702,61 +661,37 @@ fn asset_call(lua: &Lua, name: &str, args: &MultiValue) -> mlua::Result<MultiVal
         "CreateEditableMesh" => {
             // Studio validates FixedSize but empty meshes are always resizable.
             creation_option(args, name, "FixedSize")?;
-            let Some(bytes) = Budget::admit(lua, name, false, |rates| rates.resizable)? else {
-                return one(Value::Nil);
-            };
+            let Some(bytes) = Budget::admit(lua, name, false, |rates| rates.resizable)? else { return one(Value::Nil) };
             one(add_mesh(lua, Mesh::default(), bytes)?)
         }
         "CreateEditableImage" => {
             let size = v2(&creation_option(args, name, "Size")?).unwrap_or(Vec2::splat(512.0));
             let (w, h) = (size.x as u32, size.y as u32);
             if w == 0 || h == 0 {
-                return Err(rt_err(
-                    "AssetService:CreateEditableImage expects size.X and size.Y to be positive",
-                ));
+                return Err(rt_err("AssetService:CreateEditableImage expects size.X and size.Y to be positive"));
             }
-            let max = if world(lua)?.mode == RunMode::Edit {
-                mech::EDITABLE_IMAGE_EDIT_MAX
-            } else {
-                mech::EDITABLE_IMAGE_MAX
-            };
+            let max = if world(lua)?.mode == RunMode::Edit { mech::EDITABLE_IMAGE_EDIT_MAX } else { mech::EDITABLE_IMAGE_MAX };
             if w > max || h > max {
                 return Err(rt_err(format!("AssetService:CreateEditableImage expects size.X and size.Y to be less than {max}")));
             }
             let len = w * h * 4;
-            let Some(bytes) = Budget::admit(lua, name, false, |_| len as u64)? else {
-                return one(Value::Nil);
-            };
-            one(add_image(
-                lua,
-                new_image(w, h, vec![0; len as usize]),
-                bytes,
-            )?)
+            let Some(bytes) = Budget::admit(lua, name, false, |_| len as u64)? else { return one(Value::Nil) };
+            one(add_image(lua, new_image(w, h, vec![0; len as usize]), bytes)?)
         }
         "CreateEditableMeshAsync" => {
             let c = content_arg(args, 1, name)?;
             let fixed = creation_option(args, name, "FixedSize")? != Value::Boolean(false);
             let (mut m, bytes) = match c.value() {
                 ContentType::Object(r) => {
-                    let source = with(|s| s.meshes.get(r).cloned()).ok_or_else(|| {
-                        rt_err("CreateEditableMeshAsync: the object is not an EditableMesh")
-                    })?;
+                    let source = with(|s| s.meshes.get(r).cloned())
+                        .ok_or_else(|| rt_err("CreateEditableMeshAsync: the object is not an EditableMesh"))?;
                     let source = lock(&source);
-                    let Some(bytes) =
-                        Budget::admit(lua, name, true, |rates| rates.mesh_cost(&source, fixed))?
-                    else {
-                        return one(Value::Nil);
-                    };
+                    let Some(bytes) = Budget::admit(lua, name, true, |rates| rates.mesh_cost(&source, fixed))? else { return one(Value::Nil) };
                     (source.clone(), bytes)
                 }
                 ContentType::Uri(u) if !u.is_empty() => {
-                    let m =
-                        mesh_from_uri(u).map_err(|_| rt_err(format!("Failed to load mesh {u}")))?;
-                    let Some(bytes) =
-                        Budget::admit(lua, name, false, |rates| rates.mesh_cost(&m, fixed))?
-                    else {
-                        return one(Value::Nil);
-                    };
+                    let m = mesh_from_uri(u).map_err(|_| rt_err(format!("Failed to load mesh {u}")))?;
+                    let Some(bytes) = Budget::admit(lua, name, false, |rates| rates.mesh_cost(&m, fixed))? else { return one(Value::Nil) };
                     (m, bytes)
                 }
                 _ => return Err(rt_err("Failed to load mesh ")),
@@ -769,48 +704,24 @@ fn asset_call(lua: &Lua, name: &str, args: &MultiValue) -> mlua::Result<MultiVal
             let c = content_arg(args, 1, name)?;
             creation_option(args, name, "Size")?;
             let img = match c.value() {
-                ContentType::Object(r) => with(|s| {
-                    s.images.get(r).map(|i| Image {
-                        n: 0,
-                        w: i.w,
-                        h: i.h,
-                        px: Arc::clone(&i.px),
-                        gen: 1,
-                        users: HashSet::new(),
-                    })
-                })
-                .ok_or_else(|| {
-                    rt_err("CreateEditableImageAsync: the object is not an EditableImage")
-                })?,
+                ContentType::Object(r) => with(|s| s.images.get(r).map(|i| Image {
+                    n: 0, w: i.w, h: i.h, px: Arc::clone(&i.px), gen: 1, users: HashSet::new(),
+                })).ok_or_else(|| rt_err("CreateEditableImageAsync: the object is not an EditableImage"))?,
                 ContentType::Uri(u) => {
-                    let bytes = rustudio_core::assets::script_content_blocking(u)
-                        .map_err(|e| rt_err(format!("CreateEditableImageAsync: {e}")))?;
-                    let d = rustudio_core::texture::decode(&bytes)
-                        .map_err(|e| rt_err(format!("CreateEditableImageAsync: {e}")))?;
+                    let bytes = rustudio_core::assets::script_content_blocking(u).map_err(|e| rt_err(format!("CreateEditableImageAsync: {e}")))?;
+                    let d = rustudio_core::texture::decode(&bytes).map_err(|e| rt_err(format!("CreateEditableImageAsync: {e}")))?;
                     new_image(d.width, d.height, d.pixels)
                 }
                 _ => return Err(rt_err("CreateEditableImageAsync: empty Content")),
             };
-            let Some(bytes) =
-                Budget::admit(lua, name, c.as_object().is_some(), |_| img.px.len() as u64)?
-            else {
-                return one(Value::Nil);
-            };
+            let Some(bytes) = Budget::admit(lua, name, c.as_object().is_some(), |_| img.px.len() as u64)? else { return one(Value::Nil) };
             one(add_image(lua, img, bytes)?)
         }
         "CreateSurfaceAppearanceAsync" => {
             let maps = arg(args, 1);
             let r = ext::create_any(lua, "SurfaceAppearance")?;
-            for key in [
-                "ColorMap",
-                "NormalMap",
-                "RoughnessMap",
-                "MetalnessMap",
-                "EmissiveMask",
-            ] {
-                if let Some(c) = content_of(&field(&maps, key))
-                    .filter(|c| !matches!(c.value(), ContentType::None))
-                {
+            for key in ["ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap", "EmissiveMask"] {
+                if let Some(c) = content_of(&field(&maps, key)).filter(|c| !matches!(c.value(), ContentType::None)) {
                     store_prop(lua, r, &format!("{key}Content"), Variant::Content(c))?;
                 }
             }
@@ -826,11 +737,7 @@ fn asset_call(lua: &Lua, name: &str, args: &MultiValue) -> mlua::Result<MultiVal
 /// (adapted from `roblox-engine-emulator` `src/lua/services.luau`).
 fn draw_channel(val: f64) -> f32 {
     let scaled = val * 256.0;
-    let trunc = if scaled < 0.0 {
-        scaled.ceil()
-    } else {
-        scaled.floor()
-    } as i64;
+    let trunc = if scaled < 0.0 { scaled.ceil() } else { scaled.floor() } as i64;
     let clamped = trunc.min(255).rem_euclid(256) as u8;
     f32::from(clamped) / 255.0
 }
@@ -862,25 +769,17 @@ fn blend_ex(dst: &mut [u8], src: [f32; 4], mode: u32, solid: bool, coverage: f32
             dst[0..4].copy_from_slice(&out);
             return;
         }
-        blend_ex(
-            dst,
-            [src[0], src[1], src[2], src[3] * coverage],
-            mode,
-            solid,
-            1.0,
-        );
+        blend_ex(dst, [src[0], src[1], src[2], src[3] * coverage], mode, solid, 1.0);
         return;
     }
     let d = [unit(dst[0]), unit(dst[1]), unit(dst[2]), unit(dst[3])];
     let (sa, da) = (src[3], d[3]);
-    let src_bytes = || {
-        [
-            (src[0] * 255.0).round().clamp(0.0, 255.0) as u8,
-            (src[1] * 255.0).round().clamp(0.0, 255.0) as u8,
-            (src[2] * 255.0).round().clamp(0.0, 255.0) as u8,
-            (src[3] * 255.0).round().clamp(0.0, 255.0) as u8,
-        ]
-    };
+    let src_bytes = || [
+        (src[0] * 255.0).round().clamp(0.0, 255.0) as u8,
+        (src[1] * 255.0).round().clamp(0.0, 255.0) as u8,
+        (src[2] * 255.0).round().clamp(0.0, 255.0) as u8,
+        (src[3] * 255.0).round().clamp(0.0, 255.0) as u8,
+    ];
     let out: [u8; 4] = match mode {
         2 => src_bytes(), // Overwrite
         5 => {
@@ -890,16 +789,8 @@ fn blend_ex(dst: &mut [u8], src: [f32; 4], mode: u32, solid: bool, coverage: f32
         3 | 7 => {
             let s = src_bytes();
             let sign: i32 = if mode == 3 { 1 } else { -1 };
-            let c = |i: usize| {
-                (i32::from(dst[i]) + sign * (i32::from(s[i]) * i32::from(s[3]) / 255)).clamp(0, 255)
-                    as u8
-            };
-            [
-                c(0),
-                c(1),
-                c(2),
-                (i32::from(dst[3]) + sign * i32::from(s[3])).clamp(0, 255) as u8,
-            ]
+            let c = |i: usize| (i32::from(dst[i]) + sign * (i32::from(s[i]) * i32::from(s[3]) / 255)).clamp(0, 255) as u8;
+            [c(0), c(1), c(2), (i32::from(dst[3]) + sign * i32::from(s[3])).clamp(0, 255) as u8]
         }
         4 => {
             let s = src_bytes();
@@ -909,11 +800,7 @@ fn blend_ex(dst: &mut [u8], src: [f32; 4], mode: u32, solid: bool, coverage: f32
             let inv = 1.0 - sa;
             let oa = da.mul_add(inv, sa);
             if oa <= 0.0 {
-                let kept = if solid {
-                    src_bytes()
-                } else {
-                    [dst[0], dst[1], dst[2], dst[3]]
-                };
+                let kept = if solid { src_bytes() } else { [dst[0], dst[1], dst[2], dst[3]] };
                 [kept[0], kept[1], kept[2], 0]
             } else {
                 let c = |i: usize| byte((d[i] * da).mul_add(inv, src[i] * sa) / oa);
@@ -926,10 +813,7 @@ fn blend_ex(dst: &mut [u8], src: [f32; 4], mode: u32, solid: bool, coverage: f32
 
 fn edit_pixels<R>(r: Ref, f: impl FnOnce(u32, u32, &mut Vec<u8>) -> R) -> mlua::Result<R> {
     with(|s| {
-        let img = s
-            .images
-            .get_mut(&r)
-            .ok_or_else(|| rt_err("the EditableImage was destroyed"))?;
+        let img = s.images.get_mut(&r).ok_or_else(|| rt_err("the EditableImage was destroyed"))?;
         let (w, h) = (img.w, img.h);
         Ok(f(w, h, Arc::make_mut(&mut img.px)))
     })
@@ -971,13 +855,8 @@ fn enum_item_name(enum_type: &str, v: &Value) -> Option<String> {
 
 fn check_blend(method: &str, combine_v: &Value, alpha_v: &Value) -> mlua::Result<()> {
     if let Some(c) = enum_item_name("ImageCombineType", combine_v) {
-        if matches!(
-            c.as_str(),
-            "Darken" | "Lighten" | "Screen" | "Overlay" | "SoftLight" | "HardLight" | "Difference"
-        ) {
-            return Err(rt_err(format!(
-                "EditableImage:{method}: the requested Enum.ImageCombineType is not yet supported"
-            )));
+        if matches!(c.as_str(), "Darken" | "Lighten" | "Screen" | "Overlay" | "SoftLight" | "HardLight" | "Difference") {
+            return Err(rt_err(format!("EditableImage:{method}: the requested Enum.ImageCombineType is not yet supported")));
         }
     }
     if let Some(a) = enum_item_name("ImageAlphaType", alpha_v) {
@@ -989,10 +868,7 @@ fn check_blend(method: &str, combine_v: &Value, alpha_v: &Value) -> mlua::Result
 }
 
 fn is_aa_soft(v: &Value) -> bool {
-    !matches!(
-        enum_item_name("AntiAliasing", v).as_deref(),
-        Some("Disabled")
-    )
+    !matches!(enum_item_name("AntiAliasing", v).as_deref(), Some("Disabled"))
 }
 fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
     match name {
@@ -1014,42 +890,19 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
             if args.len() != 3 {
                 return Err(rt_err("EditableImage:ReadPixelsBuffer expects 2 arguments"));
             }
-            let ty_of = |v: &Value| match v {
-                Value::Integer(_) => "number",
-                _ => v.type_name(),
-            };
+            let ty_of = |v: &Value| match v { Value::Integer(_) => "number", _ => v.type_name() };
             let a1 = arg(args, 1);
             let pos = v2(&a1).ok_or_else(|| {
-                rt_err(format!(
-                    "invalid argument #2 to 'ReadPixelsBuffer' (Vector2 expected, got {})",
-                    ty_of(&a1)
-                ))
+                rt_err(format!("invalid argument #2 to 'ReadPixelsBuffer' (Vector2 expected, got {})", ty_of(&a1)))
             })?;
             let a2 = arg(args, 2);
             let size = v2(&a2).ok_or_else(|| {
-                rt_err(format!(
-                    "invalid argument #3 to 'ReadPixelsBuffer' (Vector2 expected, got {})",
-                    ty_of(&a2)
-                ))
+                rt_err(format!("invalid argument #3 to 'ReadPixelsBuffer' (Vector2 expected, got {})", ty_of(&a2)))
             })?;
             let out = with(|s| {
-                let img = s
-                    .images
-                    .get(&this)
-                    .ok_or_else(|| rt_err("the EditableImage was destroyed"))?;
-                let (x0, y0, w, h) = (
-                    pos.x.floor() as i64,
-                    pos.y.floor() as i64,
-                    size.x.floor() as i64,
-                    size.y.floor() as i64,
-                );
-                if pos.x < 0.0
-                    || pos.y < 0.0
-                    || pos.x + size.x > img.w as f32
-                    || pos.y + size.y > img.h as f32
-                    || w < 0
-                    || h < 0
-                {
+                let img = s.images.get(&this).ok_or_else(|| rt_err("the EditableImage was destroyed"))?;
+                let (x0, y0, w, h) = (pos.x.floor() as i64, pos.y.floor() as i64, size.x.floor() as i64, size.y.floor() as i64);
+                if pos.x < 0.0 || pos.y < 0.0 || pos.x + size.x > img.w as f32 || pos.y + size.y > img.h as f32 || w < 0 || h < 0 {
                     return Err(rt_err("EditableImage:ReadPixelsBuffer expects position + size to be within EditableImage bounds"));
                 }
                 let mut out = Vec::with_capacity((w * h * 4) as usize);
@@ -1063,27 +916,16 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
         }
         "WritePixelsBuffer" => {
             if args.len() != 4 {
-                return Err(rt_err(
-                    "EditableImage:WritePixelsBuffer expects 3 arguments",
-                ));
+                return Err(rt_err("EditableImage:WritePixelsBuffer expects 3 arguments"));
             }
-            let ty_of = |v: &Value| match v {
-                Value::Integer(_) => "number",
-                _ => v.type_name(),
-            };
+            let ty_of = |v: &Value| match v { Value::Integer(_) => "number", _ => v.type_name() };
             let a1 = arg(args, 1);
             let pos = v2(&a1).ok_or_else(|| {
-                rt_err(format!(
-                    "invalid argument #2 to 'WritePixelsBuffer' (Vector2 expected, got {})",
-                    ty_of(&a1)
-                ))
+                rt_err(format!("invalid argument #2 to 'WritePixelsBuffer' (Vector2 expected, got {})", ty_of(&a1)))
             })?;
             let a2 = arg(args, 2);
             let size = v2(&a2).ok_or_else(|| {
-                rt_err(format!(
-                    "invalid argument #3 to 'WritePixelsBuffer' (Vector2 expected, got {})",
-                    ty_of(&a2)
-                ))
+                rt_err(format!("invalid argument #3 to 'WritePixelsBuffer' (Vector2 expected, got {})", ty_of(&a2)))
             })?;
             let a3 = arg(args, 3);
             let Value::Buffer(b) = a3 else {
@@ -1094,22 +936,11 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
             };
             let data = b.to_vec();
             edit_pixels(this, |iw, ih, px| {
-                let (x0, y0, w, h) = (
-                    pos.x.floor() as i64,
-                    pos.y.floor() as i64,
-                    size.x.floor() as i64,
-                    size.y.floor() as i64,
-                );
+                let (x0, y0, w, h) = (pos.x.floor() as i64, pos.y.floor() as i64, size.x.floor() as i64, size.y.floor() as i64);
                 if data.len() != (w.max(0) * h.max(0) * 4) as usize {
                     return Err(rt_err("EditableImage:WritePixelsBuffer expects buffer length to equal size.X * size.Y * 4 bytes"));
                 }
-                if pos.x < 0.0
-                    || pos.y < 0.0
-                    || pos.x + size.x > iw as f32
-                    || pos.y + size.y > ih as f32
-                    || w < 0
-                    || h < 0
-                {
+                if pos.x < 0.0 || pos.y < 0.0 || pos.x + size.x > iw as f32 || pos.y + size.y > ih as f32 || w < 0 || h < 0 {
                     return Err(rt_err("EditableImage:WritePixelsBuffer expects position + size to be within EditableImage bounds"));
                 }
                 for y in 0..h {
@@ -1161,9 +992,7 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
             }
             let radius = (rad_f + 0.5).floor() as i64;
             if radius <= 0 {
-                return Err(rt_err(
-                    "EditableImage:DrawCircle expects radius must be > 0",
-                ));
+                return Err(rt_err("EditableImage:DrawCircle expects radius must be > 0"));
             }
             check_blend("DrawCircle", &a5, &arg(args, 7))?;
             let src = rgba_of(&arg(args, 3), &arg(args, 4));
@@ -1213,14 +1042,10 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
             }
             check_blend("DrawLine", &a5, &arg(args, 7))?;
             if p1.x < 0.0 || p1.y < 0.0 {
-                return Err(rt_err(
-                    "EditableImage:DrawLine expects p1 to be greater than or equal to 0, 0",
-                ));
+                return Err(rt_err("EditableImage:DrawLine expects p1 to be greater than or equal to 0, 0"));
             }
             if p2.x < 0.0 || p2.y < 0.0 {
-                return Err(rt_err(
-                    "EditableImage:DrawLine expects p2 to be greater than or equal to 0, 0",
-                ));
+                return Err(rt_err("EditableImage:DrawLine expects p2 to be greater than or equal to 0, 0"));
             }
             let src = rgba_of(&arg(args, 3), &arg(args, 4));
             let mode = combine_arg(&a5);
@@ -1290,9 +1115,7 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                     for x in lo.x as i64..hi.x as i64 {
                         let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
                         let (e0, e1, e2) = (edge(a, b, p), edge(b, c, p), edge(c, a, p));
-                        if (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0)
-                            || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0)
-                        {
+                        if (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0) {
                             let o = ((y * w as i64 + x) * 4) as usize;
                             blend(&mut px[o..o + 4], src, mode);
                         }
@@ -1332,9 +1155,7 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                 let alpha_v = field(&opts, "AlphaBlendType");
                 let img_arg = arg(args, 4);
                 if opt_inst(&img_arg).is_none() {
-                    return Err(rt_err(
-                        "EditableImage:DrawImageTransformed expects non-nil srcImage",
-                    ));
+                    return Err(rt_err("EditableImage:DrawImageTransformed expects non-nil srcImage"));
                 }
                 check_blend("DrawImageTransformed", &combine_v, &alpha_v)?;
                 let mode = if combine_v.is_nil() {
@@ -1407,10 +1228,7 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                         let fwd = |p: (f64, f64)| -> (f64, f64) {
                             let lx = (p.0 - pv.x as f64) * sx;
                             let ly = (p.1 - pv.y as f64) * sy;
-                            (
-                                pos.x as f64 + lx * cs - ly * sn,
-                                pos.y as f64 + lx * sn + ly * cs,
-                            )
+                            (pos.x as f64 + lx * cs - ly * sn, pos.y as f64 + lx * sn + ly * cs)
                         };
                         let corners = [
                             fwd((0.0, 0.0)),
@@ -1418,30 +1236,12 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                             fwd((0.0, sh as f64)),
                             fwd((sw as f64, sh as f64)),
                         ];
-                        let min_x = corners
-                            .iter()
-                            .fold(f64::INFINITY, |a, c| a.min(c.0))
-                            .floor()
-                            .max(0.0) as i64;
-                        let min_y = corners
-                            .iter()
-                            .fold(f64::INFINITY, |a, c| a.min(c.1))
-                            .floor()
-                            .max(0.0) as i64;
+                        let min_x = corners.iter().fold(f64::INFINITY, |a, c| a.min(c.0)).floor().max(0.0) as i64;
+                        let min_y = corners.iter().fold(f64::INFINITY, |a, c| a.min(c.1)).floor().max(0.0) as i64;
                         // (clamped before the cast: an infinite or huge
                         // position or scale overflowed `as i64 + 1`)
-                        let max_x = (corners
-                            .iter()
-                            .fold(f64::NEG_INFINITY, |a, c| a.max(c.0))
-                            .ceil()
-                            + 1.0)
-                            .min(w as f64) as i64;
-                        let max_y = (corners
-                            .iter()
-                            .fold(f64::NEG_INFINITY, |a, c| a.max(c.1))
-                            .ceil()
-                            + 1.0)
-                            .min(h as f64) as i64;
+                        let max_x = (corners.iter().fold(f64::NEG_INFINITY, |a, c| a.max(c.0)).ceil() + 1.0).min(w as f64) as i64;
+                        let max_y = (corners.iter().fold(f64::NEG_INFINITY, |a, c| a.max(c.1)).ceil() + 1.0).min(h as f64) as i64;
                         for y in min_y..max_y {
                             for x in min_x..max_x {
                                 let dx = x as f64 + 0.5 - pos.x as f64;
@@ -1467,8 +1267,7 @@ fn image_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                                     let mix = |i: usize| -> f32 {
                                         let top = c1[i] as f64 * (1.0 - tu) + c2[i] as f64 * tu;
                                         let bot = c3[i] as f64 * (1.0 - tu) + c4[i] as f64 * tu;
-                                        ((top * (1.0 - tv) + bot * tv) * 255.0 + 0.5).floor() as f32
-                                            / 255.0
+                                        ((top * (1.0 - tv) + bot * tv) * 255.0 + 0.5).floor() as f32 / 255.0
                                     };
                                     [mix(0), mix(1), mix(2), mix(3)]
                                 };
@@ -1494,20 +1293,11 @@ fn mesh_from_uri(uri: &str) -> mlua::Result<Mesh> {
         .unwrap_or_else(|| rustudio_core::assets::script_content_blocking(uri))
         .map_err(|e| rt_err(format!("CreateEditableMeshAsync: {e}")))?;
     if let Some(st) = rustudio_core::mesh::stored(&bytes) {
-        let skin = if st.major >= 4 {
-            rustudio_core::mesh::parse(&bytes).ok().and_then(|d| d.skin)
-        } else {
-            None
-        };
-        let facs = if st.major >= 4 {
-            rustudio_core::mesh::parse_mesh_facs(&bytes)
-        } else {
-            None
-        };
+        let skin = if st.major >= 4 { rustudio_core::mesh::parse(&bytes).ok().and_then(|d| d.skin) } else { None };
+        let facs = if st.major >= 4 { rustudio_core::mesh::parse_mesh_facs(&bytes) } else { None };
         return Ok(Mesh::from_stored(&st, skin.as_ref(), facs.as_ref()));
     }
-    let d = rustudio_core::mesh::parse(&bytes)
-        .map_err(|e| rt_err(format!("CreateEditableMeshAsync: {e}")))?;
+    let d = rustudio_core::mesh::parse(&bytes).map_err(|e| rt_err(format!("CreateEditableMeshAsync: {e}")))?;
     Ok(Mesh::from_mesh_data(&d))
 }
 
@@ -1522,12 +1312,7 @@ fn snapshot(r: Ref) -> Option<(String, Vec3, Vec3)> {
         }
         m.gen += 1;
         let (b, lo, hi) = m.to_mesh_bytes();
-        Some((
-            Some(b),
-            lo,
-            hi,
-            format!("{MESH_PREFIX}mesh/{}@{}", m.n, m.gen),
-        ))
+        Some((Some(b), lo, hi, format!("{MESH_PREFIX}mesh/{}@{}", m.n, m.gen)))
     })?;
     if let Some(bytes) = bytes {
         rustudio_core::assets::register_generated(&id, bytes);
@@ -1535,43 +1320,56 @@ fn snapshot(r: Ref) -> Option<(String, Vec3, Vec3)> {
     Some((id, lo, hi))
 }
 
+/// Snapshot data produced for `AssetService:CreateMeshPartAsync(Content.fromObject(em))`.
+pub struct MeshPartSource {
+    pub id: String,
+    pub size: Vec3,
+    pub bounds_lo: Vec3,
+    pub bounds_hi: Vec3,
+    pub all_verts: Vec<Vec3>,
+}
+
 /// AssetService:CreateMeshPartAsync(Content.fromObject(editableMesh)):
-/// the generated mesh id and the mesh's bounds size.
-pub fn mesh_part_source(c: &Content) -> Option<mlua::Result<(String, Vec3)>> {
+/// the generated mesh id, clamped bounds size, raw all-vertex AABB, and all
+/// vertex positions (for part-space physics collision).
+pub fn mesh_part_source(c: &Content) -> Option<mlua::Result<MeshPartSource>> {
     let r = c.as_object()?;
     if !is_editable_mesh(r) {
-        return Some(Err(rt_err(
-            "CreateMeshPartAsync: the object is not an EditableMesh",
-        )));
+        return Some(Err(rt_err("CreateMeshPartAsync: the object is not an EditableMesh")));
     }
     // (the box over every vertex, a face's or not, may span 2048 studs on
     // an axis and no more: Studio 0.748, mesh_extents "2049x520x520 error",
     // "2112x520x520 loose error", "2048x520x2048 ok")
-    let extent = with(|s| {
+    let all_info = with(|s| {
         let m = lock(s.meshes.get(&r)?);
-        let (lo, hi) = m.verts.iter().fold(
-            (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
-            |(lo, hi), (_, v)| (lo.min(v.p), hi.max(v.p)),
-        );
-        Some(hi - lo)
+        let mut all_verts = Vec::new();
+        let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+        for (_, v) in m.verts.iter() {
+            lo = lo.min(v.p);
+            hi = hi.max(v.p);
+            all_verts.push(v.p);
+        }
+        Some((lo, hi, all_verts))
     });
-    if extent.is_some_and(|e| e.max_element() > 2048.0) {
-        return Some(Err(rt_err(
-            "Mesh extents size too large. Maximum is (2048, 2048, 2048).",
-        )));
+    let (all_lo, all_hi, all_verts) = match all_info {
+        Some(v) => v,
+        None => return None,
+    };
+    let extent = all_hi - all_lo;
+    if extent.max_element() > 2048.0 {
+        return Some(Err(rt_err("Mesh extents size too large. Maximum is (2048, 2048, 2048).")));
     }
     let (id, lo, hi) = snapshot(r)?;
     if hi.cmplt(lo).any() || lo == hi && lo == Vec3::ZERO && hi == Vec3::ZERO {
-        return Some(Err(rt_err(
-            "CreateMeshPartAsync: the EditableMesh has no faces",
-        )));
+        return Some(Err(rt_err("CreateMeshPartAsync: the EditableMesh has no faces")));
     }
-    register_live(r, &id, lo, hi);
+    let (bounds_lo, bounds_hi) = if all_lo.cmple(all_hi).all() { (all_lo, all_hi) } else { (lo, hi) };
+    register_live(r, &id, lo, hi, bounds_lo, bounds_hi);
     // (MeshSize spans every vertex too, as GetSize does: REE
     // editable_mesh_quads "quad-part ok V3(2 2 2) V3(2 2 2)" for a quad
     // under a loose vertex at (2, 2, 2))
-    let size = extent.unwrap_or(hi - lo);
-    Some(Ok((id, size.max(Vec3::splat(0.001)))))
+    let size = (bounds_hi - bounds_lo).max(Vec3::splat(0.001));
+    Some(Ok(MeshPartSource { id, size, bounds_lo, bounds_hi, all_verts }))
 }
 
 /// MeshParts made from an EditableMesh (CreateMeshPartAsync): part →
@@ -1584,11 +1382,7 @@ static LINKS: Mutex<Option<HashMap<Ref, (Ref, String)>>> = Mutex::new(None);
 /// on follows the mesh's edits (`sync_live`).
 pub fn link(c: &Content, part: Ref, id: &str) {
     let Some(em) = c.as_object() else { return };
-    LINKS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get_or_insert_with(HashMap::new)
-        .insert(part, (em, id.to_string()));
+    LINKS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(part, (em, id.to_string()));
 }
 
 /// ApplyMesh: `to` now shows what `from` shows.
@@ -1620,11 +1414,7 @@ pub fn forget_parts(parts: impl IntoIterator<Item = Ref>) {
 
 /// Number of linked parts (checks).
 pub fn link_count() -> usize {
-    LINKS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .map_or(0, |m| m.len())
+    LINKS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |m| m.len())
 }
 
 /// The EditableMesh a part made by CreateMeshPartAsync(Content.fromObject)
@@ -1632,12 +1422,7 @@ pub fn link_count() -> usize {
 /// mesh), even after the mesh is destroyed, and its MeshId "" (AUDIT.md (f);
 /// they read Content.none and the generated id here).
 pub fn linked_mesh(part: Ref) -> Option<Ref> {
-    LINKS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()?
-        .get(&part)
-        .map(|l| l.0)
+    LINKS.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&part).map(|l| l.0)
 }
 
 /// WrapDeformer → bound cage EditableMesh (for live cage vertex edits),
@@ -1676,14 +1461,8 @@ pub fn bind_wrap_deformer(doc_id: u64, deformer: Ref, cage: Option<Ref>) {
         }
     }
     state.dirty.remove(&key);
-    CAGE_HAS_ANY.store(
-        !state.by_cage.is_empty(),
-        std::sync::atomic::Ordering::Release,
-    );
-    CAGE_DIRTY.store(
-        !state.dirty.is_empty(),
-        std::sync::atomic::Ordering::Release,
-    );
+    CAGE_HAS_ANY.store(!state.by_cage.is_empty(), std::sync::atomic::Ordering::Release);
+    CAGE_DIRTY.store(!state.dirty.is_empty(), std::sync::atomic::Ordering::Release);
 }
 
 fn unbind_deformer_all_docs(deformer: Ref) {
@@ -1709,14 +1488,8 @@ fn unbind_deformer_all_docs(deformer: Ref) {
         }
         state.dirty.remove(&key);
     }
-    CAGE_HAS_ANY.store(
-        !state.by_cage.is_empty(),
-        std::sync::atomic::Ordering::Release,
-    );
-    CAGE_DIRTY.store(
-        !state.dirty.is_empty(),
-        std::sync::atomic::Ordering::Release,
-    );
+    CAGE_HAS_ANY.store(!state.by_cage.is_empty(), std::sync::atomic::Ordering::Release);
+    CAGE_DIRTY.store(!state.dirty.is_empty(), std::sync::atomic::Ordering::Release);
 }
 
 // A cage can disappear when its World is dropped without calling
@@ -1728,21 +1501,13 @@ fn forget_cage(cage: Ref) {
     }
     let mut g = CAGE_DEFORMERS.lock().unwrap_or_else(|e| e.into_inner());
     let Some(state) = g.as_mut() else { return };
-    let Some(keys) = state.by_cage.remove(&cage) else {
-        return;
-    };
+    let Some(keys) = state.by_cage.remove(&cage) else { return };
     for key in keys {
         state.by_deformer.remove(&key);
         state.dirty.remove(&key);
     }
-    CAGE_HAS_ANY.store(
-        !state.by_cage.is_empty(),
-        std::sync::atomic::Ordering::Release,
-    );
-    CAGE_DIRTY.store(
-        !state.dirty.is_empty(),
-        std::sync::atomic::Ordering::Release,
-    );
+    CAGE_HAS_ANY.store(!state.by_cage.is_empty(), std::sync::atomic::Ordering::Release);
+    CAGE_DIRTY.store(!state.dirty.is_empty(), std::sync::atomic::Ordering::Release);
 }
 
 fn note_cage_edit(cage: Ref) {
@@ -1791,20 +1556,12 @@ static SHOWN: Mutex<Option<HashMap<Ref, String>>> = Mutex::new(None);
 
 /// The mesh a part is drawn with instead of its own, if any.
 pub fn shown_mesh(part: Ref) -> Option<String> {
-    SHOWN
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()?
-        .get(&part)
-        .cloned()
+    SHOWN.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&part).cloned()
 }
 
 fn forget_shown(part: Ref, id: &str) {
     let mut g = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(map) = g
-        .as_mut()
-        .filter(|map| map.get(&part).is_some_and(|s| s == id))
-    {
+    if let Some(map) = g.as_mut().filter(|map| map.get(&part).is_some_and(|s| s == id)) {
         map.remove(&part);
     }
     drop(g);
@@ -1821,10 +1578,7 @@ fn show_mesh(lua: &Lua, part: Ref, em: Option<&Mesh>, centre: Vec3) -> mlua::Res
     }
     if let Some(mesh) = em {
         let (bytes, _, _) = mesh.to_mesh_bytes_about(Some(centre));
-        let n = with(|s| {
-            s.next += 1;
-            s.next
-        });
+        let n = with(|s| { s.next += 1; s.next });
         let id = format!("{MESH_PREFIX}shown/{n}@1");
         rustudio_core::assets::register_generated(&id, bytes);
         w.editable_budget.shown.insert(part, id.clone());
@@ -1837,26 +1591,13 @@ fn show_mesh(lua: &Lua, part: Ref, em: Option<&Mesh>, centre: Vec3) -> mlua::Res
 
 /// Whether the EditableMesh behind `c` has bones (its part is skinned).
 pub fn content_skinned(c: &Content) -> bool {
-    c.as_object()
-        .and_then(|r| with(|s| s.meshes.get(&r).map(|m| lock(m).skinned())))
-        .unwrap_or(false)
+    c.as_object().and_then(|r| with(|s| s.meshes.get(&r).map(|m| lock(m).skinned()))).unwrap_or(false)
 }
 
 fn mutates(name: &str) -> bool {
-    [
-        "Add",
-        "Set",
-        "Remove",
-        "BatchAdd",
-        "BatchSet",
-        "BatchRemove",
-        "Merge",
-        "Triangulate",
-        "Clear",
-        "Reset",
-    ]
-    .iter()
-    .any(|p| name.starts_with(p))
+    ["Add", "Set", "Remove", "BatchAdd", "BatchSet", "BatchRemove", "Merge", "Triangulate", "Clear", "Reset"]
+        .iter()
+        .any(|p| name.starts_with(p))
 }
 
 // ------------------------------------------------------------------ live meshes
@@ -1878,14 +1619,18 @@ fn mutates(name: &str) -> bool {
 //   edit re-snapshots their bytes under the same id and their parts are
 //   redrawn (the skin path deforms from the bytes).
 // The copy is normalised by the bounds at CreateMeshPartAsync, so a vertex
-// moved past them draws there and the others don't shift (Studio).
+// moved past them draws there and the others don't shift .
 
 /// One generated mesh id that follows an EditableMesh.
 struct Live {
     em: Ref,
-    /// The snapshot's bounds: the copy's normalisation (fixed).
+    /// The copy's current normalisation bounds in raw mesh space (updated
+    /// when vertices move outside them so culling/shadow AABBs stay accurate).
     lo: Vec3,
     hi: Vec3,
+    /// Set when a position edit escaped `[lo, hi]` so the next `live_build`
+    /// adds small headroom on escaped axes to avoid rebuilding every frame.
+    moved_rebuild: bool,
     /// Mesh edit count when the snapshot was made (`live_reuse`).
     edits_at: u64,
     skinned: bool,
@@ -1921,12 +1666,7 @@ fn build_skin_ids(m: &Mesh) -> SkinIds {
         by_color.entry(id[3]).or_default().push(i as u32);
     }
     let colors = by_color.len();
-    SkinIds {
-        by_uv,
-        by_color,
-        corner_color: ids.iter().map(|id| id[3]).collect(),
-        colors,
-    }
+    SkinIds { by_uv, by_color, corner_color: ids.iter().map(|id| id[3]).collect(), colors }
 }
 
 /// The renderer's copy of a live mesh: per corner the ids behind it, ids →
@@ -1953,13 +1693,16 @@ struct LiveSet {
     /// Edit counter per mesh (bumped by every drawn change).
     edits: HashMap<Ref, u64>,
     /// Destroyed meshes with edits the renderer hasn't taken yet: their
-    /// parts keep drawing the last state (Studio).
+    /// parts keep drawing the last state .
     dying: HashMap<Ref, SharedMesh>,
     /// Ids no drawn part uses any more: their copies are dropped (the
     /// renderer forgets them too), so later edits don't patch them.
     released: Vec<String>,
     /// Part → the live id it is drawn with.
     user_of: HashMap<Ref, String>,
+    /// Immutable all-vertex `(lo, hi)` bounds captured at `CreateMeshPartAsync`
+    /// (survives live edits and `EditableMesh:Destroy()` for ExtentsSize/Box).
+    snapshot_bounds: HashMap<String, (Vec3, Vec3)>,
 }
 
 static LIVE: Mutex<Option<LiveSet>> = Mutex::new(None);
@@ -1977,20 +1720,15 @@ fn live_reuse(em: Ref, m: &Mesh) -> Option<(String, Vec3, Vec3)> {
     }
     live(|l| {
         let now = l.edits.get(&em).copied().unwrap_or(0);
-        let id = l
-            .of_em
-            .get(&em)?
-            .iter()
-            .rev()
-            .find(|id| l.by_id.get(*id).is_some_and(|x| x.edits_at == now))?;
+        let id = l.of_em.get(&em)?.iter().rev().find(|id| l.by_id.get(*id).is_some_and(|x| x.edits_at == now))?;
         let x = &l.by_id[id];
         Some((id.clone(), x.lo, x.hi))
     })
 }
 
-/// Makes generated mesh `id` (just snapshotted from `em`, bounds lo..hi)
-/// follow the mesh.
-fn register_live(em: Ref, id: &str, lo: Vec3, hi: Vec3) {
+/// Makes generated mesh `id` (just snapshotted from `em`, face bounds `lo..hi`,
+/// all-vertex creation bounds `snap_lo..snap_hi`) follow the mesh.
+fn register_live(em: Ref, id: &str, lo: Vec3, hi: Vec3, snap_lo: Vec3, snap_hi: Vec3) {
     let skinned = with(|s| {
         let m = s.meshes.get(&em)?;
         let mut m = lock(m);
@@ -1999,26 +1737,34 @@ fn register_live(em: Ref, id: &str, lo: Vec3, hi: Vec3) {
     });
     let Some(skinned) = skinned else { return };
     live(|l| {
+        l.snapshot_bounds.entry(id.to_string()).or_insert((snap_lo, snap_hi));
         if l.by_id.contains_key(id) {
             return;
         }
         let edits_at = l.edits.get(&em).copied().unwrap_or(0);
         l.by_id.insert(
             id.to_string(),
-            Live {
-                em,
-                lo,
-                hi,
-                edits_at,
-                skinned,
-                copy: None,
-                users: HashSet::new(),
-                skin_ids: None,
-                bytes_stale: false,
-            },
+            Live { em, lo, hi, moved_rebuild: false, edits_at, skinned, copy: None, users: HashSet::new(), skin_ids: None, bytes_stale: false },
         );
         l.of_em.entry(em).or_default().push(id.to_string());
     });
+}
+
+/// The current live normalization bounds `(lo, hi)` of `id`, if live.
+pub fn live_bounds(id: &str) -> Option<(Vec3, Vec3)> {
+    if !id.starts_with(MESH_PREFIX) {
+        return None;
+    }
+    live(|l| l.by_id.get(id).map(|x| (x.lo, x.hi)))
+}
+
+/// The immutable all-vertex `(lo, hi)` bounds of snapshot `id` as captured at
+/// `CreateMeshPartAsync` (persists across live edits and `EditableMesh:Destroy()`).
+pub fn snapshot_bounds(id: &str) -> Option<(Vec3, Vec3)> {
+    if !id.starts_with(MESH_PREFIX) {
+        return None;
+    }
+    live(|l| l.snapshot_bounds.get(id).copied())
 }
 
 /// Whether `id` is a live EditableMesh copy the renderer builds itself
@@ -2051,12 +1797,8 @@ pub fn live_users_gone(parts: &[Ref]) {
             return;
         }
         for p in parts {
-            let Some(id) = l.user_of.remove(p) else {
-                continue;
-            };
-            let Some(x) = l.by_id.get_mut(&id) else {
-                continue;
-            };
+            let Some(id) = l.user_of.remove(p) else { continue };
+            let Some(x) = l.by_id.get_mut(&id) else { continue };
             x.users.remove(p);
             if x.users.is_empty() {
                 x.copy = None;
@@ -2084,30 +1826,11 @@ fn quant(x: f32) -> f32 {
 /// `load_mesh_projected` of `to_mesh_bytes`): position in the unit box,
 /// unit normal (the triangle's when none) × extent, UV, colour bytes.
 fn gpu_vertex(
-    p: Vec3,
-    n: Option<Vec3>,
-    flat: Vec3,
-    uv: Vec2,
-    c: ([f32; 3], f32),
-    tint: bool,
-    centre: Vec3,
-    extent: Vec3,
+    p: Vec3, n: Option<Vec3>, flat: Vec3, uv: Vec2, c: ([f32; 3], f32), tint: bool, centre: Vec3, extent: Vec3,
 ) -> rustudio_render::render::Vertex {
     let face = flat.try_normalize().unwrap_or(Vec3::Y);
-    let n = n
-        .filter(|n| n.length_squared() > 1e-12)
-        .and_then(Vec3::try_normalize)
-        .unwrap_or(face);
-    let color = if tint {
-        [
-            quant(c.0[0]),
-            quant(c.0[1]),
-            quant(c.0[2]),
-            -1.0 - quant(c.1),
-        ]
-    } else {
-        [0.0; 4]
-    };
+    let n = n.filter(|n| n.length_squared() > 1e-12).and_then(Vec3::try_normalize).unwrap_or(face);
+    let color = if tint { [quant(c.0[0]), quant(c.0[1]), quant(c.0[2]), -1.0 - quant(c.1)] } else { [0.0; 4] };
     rustudio_render::render::Vertex {
         pos: ((p - centre) / extent).to_array(),
         normal: (n * extent).to_array(),
@@ -2118,9 +1841,7 @@ fn gpu_vertex(
 }
 
 fn white(c: ([f32; 3], f32)) -> bool {
-    c.0.iter()
-        .chain(std::iter::once(&c.1))
-        .all(|x| quant(*x) >= 1.0)
+    c.0.iter().chain(std::iter::once(&c.1)).all(|x| quant(*x) >= 1.0)
 }
 
 fn norm_box(lo: Vec3, hi: Vec3) -> (Vec3, Vec3) {
@@ -2140,16 +1861,7 @@ fn build_copy(m: &Mesh, lo: Vec3, hi: Vec3) -> Copy {
     for (i, (k, id)) in corners.iter().zip(&ids).enumerate() {
         let t = i / 3 * 3;
         let flat = (corners[t + 1].0 - corners[t].0).cross(corners[t + 2].0 - corners[t].0);
-        verts.push(gpu_vertex(
-            k.0,
-            Some(k.1),
-            flat,
-            k.2,
-            ([k.3[0], k.3[1], k.3[2]], k.3[3]),
-            tint,
-            centre,
-            extent,
-        ));
+        verts.push(gpu_vertex(k.0, Some(k.1), flat, k.2, ([k.3[0], k.3[1], k.3[2]], k.3[3]), tint, centre, extent));
         let c = i as u32;
         by_vertex.entry(id[0]).or_default().push(c);
         by_normal.entry(id[1]).or_default().push(c);
@@ -2157,34 +1869,58 @@ fn build_copy(m: &Mesh, lo: Vec3, hi: Vec3) -> Copy {
         by_color.entry(id[3]).or_default().push(c);
     }
     let polys = m.faces.iter().any(|(_, f)| f.v.len() > 3);
-    Copy {
-        ids,
-        by_vertex,
-        by_normal,
-        by_uv,
-        by_color,
-        tint,
-        polys,
-        verts,
-    }
+    Copy { ids, by_vertex, by_normal, by_uv, by_color, tint, polys, verts }
 }
 
-/// The renderer's first copy of live mesh `id`: (vertices, extent).
-pub fn live_build(id: &str) -> Option<(Vec<rustudio_render::render::Vertex>, Vec3)> {
-    let (em, lo, hi) = live(|l| l.by_id.get(id).map(|x| (x.em, x.lo, x.hi)))?;
+fn face_bounds(m: &Mesh) -> (Vec3, Vec3) {
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for (_, f) in m.faces.iter() {
+        for &vid in &f.v {
+            if let Some(p) = m.pos(vid) {
+                lo = lo.min(p);
+                hi = hi.max(p);
+            }
+        }
+    }
+    if lo.cmple(hi).all() { (lo, hi) } else { (Vec3::ZERO, Vec3::ZERO) }
+}
+
+/// The renderer's copy of live mesh `id`: (vertices, extent, center).
+pub fn live_build(id: &str) -> Option<(Vec<rustudio_render::render::Vertex>, Vec3, Vec3)> {
+    let (em, old_lo, old_hi, moved_rebuild) =
+        live(|l| l.by_id.get(id).map(|x| (x.em, x.lo, x.hi, x.moved_rebuild)))?;
     let m = with(|s| s.meshes.get(&em).cloned());
     let Some(m) = m else {
         // The mesh is gone: its last state is in the bytes (`drop_live`).
         return None;
     };
-    let copy = build_copy(&lock(&m), lo, hi);
+    let g = lock(&m);
+    let (mut lo, mut hi) = face_bounds(&g);
+    if moved_rebuild {
+        // Add headroom only on axes that escaped the previous box so gently
+        // animating meshes (cloth, waves) rebuild once and stay in-place.
+        let ext = hi - lo;
+        for k in 0..3 {
+            if lo[k] < old_lo[k] || hi[k] > old_hi[k] {
+                let pad = (ext[k] * 0.1).max(0.25);
+                lo[k] -= pad;
+                hi[k] += pad;
+            }
+        }
+    }
+    let copy = build_copy(&g, lo, hi);
+    drop(g);
     let verts = copy.verts.clone();
+    let (centre, extent) = norm_box(lo, hi);
     live(|l| {
         if let Some(x) = l.by_id.get_mut(id) {
+            x.lo = lo;
+            x.hi = hi;
+            x.moved_rebuild = false;
             x.copy = Some(copy);
         }
     });
-    Some((verts, norm_box(lo, hi).1))
+    Some((verts, extent, centre))
 }
 
 /// What the renderer does with a live id this frame.
@@ -2200,30 +1936,28 @@ pub enum LivePatch {
     /// base and each posed part's slot); no bytes, no reparse, no redraw of
     /// the parts. The renderer answers with `live_resnap` when it has no
     /// copy to patch.
-    SkinAttrs {
-        users: Vec<Ref>,
-        colors: Vec<(u32, [f32; 4])>,
-        uvs: Vec<(u32, [f32; 2])>,
-    },
+    SkinAttrs { users: Vec<Ref>, colors: Vec<(u32, [f32; 4])>, uvs: Vec<(u32, [f32; 2])> },
 }
 
 /// The fallback of `LivePatch::SkinAttrs`: the skinned mesh's bytes brought
 /// up to date under `id` (then rebuilt from them as before); its parts.
 pub fn live_resnap(id: &str) -> Vec<Ref> {
-    let Some((em, centre, users)) = live(|l| {
+    let Some((em, users)) = live(|l| {
         let x = l.by_id.get_mut(id)?;
         x.skin_ids = None;
         x.bytes_stale = false;
-        Some((
-            x.em,
-            (x.lo + x.hi) * 0.5,
-            x.users.iter().copied().collect::<Vec<_>>(),
-        ))
+        Some((x.em, x.users.iter().copied().collect::<Vec<_>>()))
     }) else {
         return Vec::new();
     };
     if let Some(m) = with(|s| s.meshes.get(&em).cloned()) {
-        let (b, _, _) = lock(&m).to_mesh_bytes_about(Some(centre));
+        let (b, lo, hi) = lock(&m).to_mesh_bytes();
+        live(|l| {
+            if let Some(x) = l.by_id.get_mut(id) {
+                x.lo = lo;
+                x.hi = hi;
+            }
+        });
         rustudio_core::assets::register_generated(id, b);
     }
     users
@@ -2231,20 +1965,19 @@ pub fn live_resnap(id: &str) -> Vec<Ref> {
 
 /// The corners of `copy` to rewrite for journal `j`, with the automatic
 /// normals they need recomputed. None: rebuild.
-fn patch_copy(
-    m: &Mesh,
-    copy: &mut Copy,
-    j: &em::Journal,
-    lo: Vec3,
-    hi: Vec3,
-) -> Option<Vec<(u32, u32)>> {
+fn patch_copy(m: &Mesh, copy: &mut Copy, j: &em::Journal, lo: Vec3, hi: Vec3) -> Option<Vec<(u32, u32)>> {
     let mut corners: Vec<u32> = Vec::new();
     let mut autos: HashSet<u64> = HashSet::new();
     let tri_of = |c: u32| c / 3 * 3;
     for v in &j.verts {
-        let Some(cs) = copy.by_vertex.get(v) else {
-            continue;
-        };
+        let Some(cs) = copy.by_vertex.get(v) else { continue };
+        if let Some(pos) = m.pos(*v) {
+            // Vertex left the current normalisation box: rebuild so the GPU
+            // vertices stay inside [-0.5, +0.5] and culling/shadow AABBs track it.
+            if pos.cmplt(lo).any() || pos.cmpgt(hi).any() {
+                return None;
+            }
+        }
         for &c in cs {
             let t = tri_of(c);
             for k in t..t + 3 {
@@ -2309,11 +2042,7 @@ fn patch_copy(
         let uv = m.uv(id[2]).unwrap_or(Vec2::ZERO);
         let col = m.color(id[3]).unwrap_or(([1.0; 3], 1.0));
         let pos = m.pos(id[0]).unwrap_or(Vec3::ZERO);
-        let flat_n = if n.is_some_and(|n| n.length_squared() > 1e-12) {
-            flat
-        } else {
-            flat.normalize_or_zero()
-        };
+        let flat_n = if n.is_some_and(|n| n.length_squared() > 1e-12) { flat } else { flat.normalize_or_zero() };
         copy.verts[c as usize] = gpu_vertex(pos, n, flat_n, uv, col, copy.tint, centre, extent);
         // Runs of corners, joined over short gaps (one write each).
         match runs.last_mut() {
@@ -2328,50 +2057,25 @@ fn patch_copy(
 /// what to do with each (only ids of meshes edited since the last call are
 /// looked at).
 pub fn sync_live() -> Vec<(String, LivePatch)> {
-    let (changed, dying, released): (Vec<Ref>, HashMap<Ref, SharedMesh>, Vec<String>) = live(|l| {
-        (
-            l.changed.drain().collect(),
-            std::mem::take(&mut l.dying),
-            std::mem::take(&mut l.released),
-        )
-    });
-    let mut out: Vec<(String, LivePatch)> = released
-        .into_iter()
-        .map(|id| {
-            (
-                id,
-                LivePatch::Rebuild {
-                    users: Vec::new(),
-                    skinned: false,
-                },
-            )
-        })
-        .collect();
+    let (changed, dying, released): (Vec<Ref>, HashMap<Ref, SharedMesh>, Vec<String>) =
+        live(|l| (l.changed.drain().collect(), std::mem::take(&mut l.dying), std::mem::take(&mut l.released)));
+    let mut out: Vec<(String, LivePatch)> =
+        released.into_iter().map(|id| (id, LivePatch::Rebuild { users: Vec::new(), skinned: false })).collect();
     for em in changed {
-        let Some(m) = with(|s| s.meshes.get(&em).cloned()).or_else(|| dying.get(&em).cloned())
-        else {
-            continue;
-        };
+        let Some(m) = with(|s| s.meshes.get(&em).cloned()).or_else(|| dying.get(&em).cloned()) else { continue };
         let mut g = lock(&m);
         let j = std::mem::take(&mut g.journal);
         if j.is_empty() {
             continue;
         }
         let m: &Mesh = &g;
-        let mut resnap: Vec<(String, Vec3)> = Vec::new();
+        let mut resnap: Vec<String> = Vec::new();
         live(|l| {
             *l.edits.entry(em).or_default() += 1;
             let ids = l.of_em.get(&em).cloned().unwrap_or_default();
             for id in ids {
-                let Some(x) = l.by_id.get_mut(&id) else {
-                    continue;
-                };
-                if x.skinned
-                    && m.skinned()
-                    && !j.layout
-                    && j.verts.is_empty()
-                    && j.normals.is_empty()
-                {
+                let Some(x) = l.by_id.get_mut(&id) else { continue };
+                if x.skinned && m.skinned() && !j.layout && j.verts.is_empty() && j.normals.is_empty() {
                     // Colours / UVs only: straight into the renderer's copies.
                     let ids = x.skin_ids.get_or_insert_with(|| build_skin_ids(m));
                     // (an id set several times since the last frame counts once)
@@ -2382,9 +2086,7 @@ pub fn sync_live() -> Vec<(String, LivePatch)> {
                         l
                     };
                     let mut colors = Vec::new();
-                    let q = |v: ([f32; 3], f32)| {
-                        [quant(v.0[0]), quant(v.0[1]), quant(v.0[2]), quant(v.1)]
-                    };
+                    let q = |v: ([f32; 3], f32)| [quant(v.0[0]), quant(v.0[1]), quant(v.0[2]), quant(v.1)];
                     if j.colors.len() * 2 >= ids.colors {
                         // Most of them: every corner, in order.
                         colors.reserve(ids.corner_color.len());
@@ -2396,35 +2098,16 @@ pub fn sync_live() -> Vec<(String, LivePatch)> {
                     } else {
                         for c in &once(&j.colors) {
                             let Some(v) = m.color(*c) else { continue };
-                            colors.extend(
-                                ids.by_color
-                                    .get(c)
-                                    .into_iter()
-                                    .flatten()
-                                    .map(|k| (*k, q(v))),
-                            );
+                            colors.extend(ids.by_color.get(c).into_iter().flatten().map(|k| (*k, q(v))));
                         }
                     }
                     let mut uvs = Vec::new();
                     for u in &once(&j.uvs) {
                         let Some(v) = m.uv(*u) else { continue };
-                        uvs.extend(
-                            ids.by_uv
-                                .get(u)
-                                .into_iter()
-                                .flatten()
-                                .map(|k| (*k, v.to_array())),
-                        );
+                        uvs.extend(ids.by_uv.get(u).into_iter().flatten().map(|k| (*k, v.to_array())));
                     }
                     x.bytes_stale = true;
-                    out.push((
-                        id,
-                        LivePatch::SkinAttrs {
-                            users: x.users.iter().copied().collect(),
-                            colors,
-                            uvs,
-                        },
-                    ));
+                    out.push((id, LivePatch::SkinAttrs { users: x.users.iter().copied().collect(), colors, uvs }));
                     continue;
                 }
                 if x.skinned != m.skinned() || x.skinned {
@@ -2433,49 +2116,36 @@ pub fn sync_live() -> Vec<(String, LivePatch)> {
                     x.copy = None;
                     x.skin_ids = None;
                     x.bytes_stale = false;
-                    resnap.push((id.clone(), (x.lo + x.hi) * 0.5));
-                    out.push((
-                        id,
-                        LivePatch::Rebuild {
-                            users: x.users.iter().copied().collect(),
-                            skinned: true,
-                        },
-                    ));
+                    resnap.push(id.clone());
+                    out.push((id, LivePatch::Rebuild { users: x.users.iter().copied().collect(), skinned: true }));
                     continue;
                 }
-                let Some(copy) = x.copy.as_mut() else {
-                    continue;
-                }; // not loaded: built when it is
-                let res = if j.layout {
-                    None
-                } else {
-                    patch_copy(m, copy, &j, x.lo, x.hi)
-                };
+                let Some(copy) = x.copy.as_mut() else { continue }; // not loaded: built when it is
+                let res = if j.layout { None } else { patch_copy(m, copy, &j, x.lo, x.hi) };
                 match res {
                     Some(runs) if runs.is_empty() => {}
                     Some(runs) => out.push((
                         id,
                         LivePatch::Ranges(
-                            runs.into_iter()
-                                .map(|(a, b)| (a, copy.verts[a as usize..=b as usize].to_vec()))
-                                .collect(),
+                            runs.into_iter().map(|(a, b)| (a, copy.verts[a as usize..=b as usize].to_vec())).collect(),
                         ),
                     )),
                     None => {
                         x.copy = None;
-                        out.push((
-                            id,
-                            LivePatch::Rebuild {
-                                users: x.users.iter().copied().collect(),
-                                skinned: false,
-                            },
-                        ));
+                        x.moved_rebuild = !j.layout && !j.verts.is_empty();
+                        out.push((id, LivePatch::Rebuild { users: x.users.iter().copied().collect(), skinned: false }));
                     }
                 }
             }
         });
-        for (id, centre) in resnap {
-            let (b, _, _) = m.to_mesh_bytes_about(Some(centre));
+        for id in resnap {
+            let (b, lo, hi) = m.to_mesh_bytes();
+            live(|l| {
+                if let Some(x) = l.by_id.get_mut(&id) {
+                    x.lo = lo;
+                    x.hi = hi;
+                }
+            });
             rustudio_core::assets::register_generated(&id, b);
         }
     }
@@ -2486,7 +2156,7 @@ pub fn sync_live() -> Vec<(String, LivePatch)> {
 }
 
 /// A destroyed EditableMesh: its parts keep drawing its last state
-/// (Studio), so each live id's bytes are brought up to date and the live
+/// , so each live id's bytes are brought up to date and the live
 /// bookkeeping goes.
 fn drop_live(em: Ref, m: &Mesh) {
     let ids = live(|l| {
@@ -2499,14 +2169,14 @@ fn drop_live(em: Ref, m: &Mesh) {
                     l.user_of.remove(u);
                 }
                 if x.edits_at != now || !m.journal.is_empty() || x.bytes_stale {
-                    out.push((id, (x.lo + x.hi) * 0.5));
+                    out.push(id);
                 }
             }
         }
         out
     });
-    for (id, centre) in ids {
-        let (b, _, _) = m.to_mesh_bytes_about(Some(centre));
+    for id in ids {
+        let (b, _, _) = m.to_mesh_bytes();
         rustudio_core::assets::register_generated(&id, b);
     }
 }
@@ -2516,9 +2186,7 @@ fn drop_live(em: Ref, m: &Mesh) {
 /// times a frame. False: not an EditableMesh or not its colour id (the
 /// normal path answers, with its errors).
 pub fn set_color_fast(this: Ref, id: f64, rgb: [f32; 3]) -> bool {
-    let Some(m) = with(|s| s.meshes.get(&this).cloned()) else {
-        return false;
-    };
+    let Some(m) = with(|s| s.meshes.get(&this).cloned()) else { return false };
     let mut g = lock(&m);
     let was_empty = g.journal.is_empty();
     if !g.set_color_rgb(id, rgb) {
@@ -2559,8 +2227,7 @@ fn mesh_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resul
         forget_asset(this);
         return none();
     }
-    let m = with(|s| s.meshes.get(&this).cloned())
-        .ok_or_else(|| rt_err("the EditableMesh was destroyed"))?;
+    let m = with(|s| s.meshes.get(&this).cloned()).ok_or_else(|| rt_err("the EditableMesh was destroyed"))?;
     let mut g = lock(&m);
     // BatchSetValues can fail after mutating a prefix. Publish those edits
     // even when the caller catches the error and never writes another value.
@@ -2584,3 +2251,4 @@ fn mesh_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resul
     }
     result.map(Option::unwrap_or_default)
 }
+

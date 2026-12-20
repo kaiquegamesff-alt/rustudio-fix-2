@@ -13,16 +13,19 @@
 //! dynamic assemblies with forces and torques recomputed before every step.
 //! Terrain is a set of fixed triangle-mesh colliders built from its voxels.
 
+#[path = "physics_rope.rs"]
+mod rope;
 #[path = "physics_client.rs"]
 pub mod client;
 #[path = "physics_client_link.rs"]
 pub mod client_link;
-#[path = "physics_humanoid.rs"]
-pub mod hum_body;
 #[path = "physics_joints.rs"]
 mod joints;
-#[path = "physics_rope.rs"]
-mod rope;
+#[path = "physics_humanoid.rs"]
+pub mod hum_body;
+
+pub use client_link::{ClientLinkSync, LinkShape, RemoteLinkCollider, RemoteLinkProxy};
+pub use hum_body::{ClientMoverProp, ClientMoverSpec, extract_client_movers};
 
 // Fixed hasher (FxHash): iteration over these maps decides body creation, removal and
 // stepping order, and under RUSTUDIO_DETERMINISTIC (counter refs) must be the same on every
@@ -36,13 +39,11 @@ use rapier3d::prelude as rp;
 use rbx_dom_weak::types::{Ref, Variant};
 use rbx_dom_weak::ustr;
 
-use rustudio_core::body::{
-    attachment_part, is_rigid_joint, joint_enabled, joint_frames, joint_parts,
-};
 use rustudio_core::doc::{self, enum_u32, f32_of, vec3_of, xform_of, Document};
 use rustudio_core::math::Xform;
 use rustudio_core::mech;
 use rustudio_core::mech::PhysicalProperties;
+use rustudio_core::body::{attachment_part, is_rigid_joint, joint_enabled, joint_frames, joint_parts};
 use rustudio_core::terrain;
 
 fn rv(v: Vec3) -> rp::Vector {
@@ -62,10 +63,7 @@ fn joint_transform_pose(doc: &Document, j: Ref) -> rp::Pose {
     let Some(inst) = doc.dom.get_by_ref(j) else {
         return rp::Pose::IDENTITY;
     };
-    if !matches!(
-        inst.class.as_str(),
-        "Motor" | "Motor6D" | "AnimationConstraint"
-    ) {
+    if !matches!(inst.class.as_str(), "Motor" | "Motor6D" | "AnimationConstraint") {
         return rp::Pose::IDENTITY;
     }
     if let Some(Variant::CFrame(cf)) = inst.properties.get(&rustudio_core::ukey!("Transform")) {
@@ -156,45 +154,31 @@ pub struct PMass {
 /// `r` is the Handle of an Accessory (Accoutrement) worn by a character
 /// (a Model with a Humanoid).
 pub fn accessory_handle_on_character(d: &Document, r: Ref) -> bool {
-    let Some(i) = d.dom.get_by_ref(r) else {
-        return false;
-    };
+    let Some(i) = d.dom.get_by_ref(r) else { return false };
     if i.name != "Handle" {
         return false;
     }
-    let Some(acc) = d.dom.get_by_ref(i.parent()) else {
-        return false;
-    };
+    let Some(acc) = d.dom.get_by_ref(i.parent()) else { return false };
     if !rustudio_core::doc::is_a(&acc.class, "Accoutrement") {
         return false;
     }
-    d.dom.get_by_ref(acc.parent()).is_some_and(|m| {
-        m.children()
-            .iter()
-            .any(|c| d.dom.get_by_ref(*c).is_some_and(|k| k.class == "Humanoid"))
-    })
+    d.dom
+        .get_by_ref(acc.parent())
+        .is_some_and(|m| m.children().iter().any(|c| d.dom.get_by_ref(*c).is_some_and(|k| k.class == "Humanoid")))
 }
 
 pub fn part_mass(d: &Document, r: Ref) -> PMass {
     let class = d.class_of(r).map(|c| c.to_string()).unwrap_or_default();
     if class == "Terrain" {
-        return PMass {
-            mass: 0.0,
-            com: Vec3::ZERO,
-            inertia: Vec3::ZERO,
-        };
+        return PMass { mass: 0.0, com: Vec3::ZERO, inertia: Vec3::ZERO };
     }
     // An accessory's Handle on a character weighs nothing: Studio 0.747,
     // a Handle Part of 5.6 mass reads GetMass() 0 once Humanoid:AddAccessory
     // has it (Massless and CustomPhysicalProperties untouched, CanCollide
     // false), and the character's AssemblyMass stays 14.2551 / 12.6
-    // (checks/humanoid-physics/measure/accessory-mass.md).
+    // .
     if accessory_handle_on_character(d, r) {
-        return PMass {
-            mass: 0.0,
-            com: Vec3::ZERO,
-            inertia: Vec3::ZERO,
-        };
+        return PMass { mass: 0.0, com: Vec3::ZERO, inertia: Vec3::ZERO };
     }
     own_mass(d, r)
 }
@@ -212,62 +196,34 @@ fn own_mass(d: &Document, r: Ref) -> PMass {
         return m;
     }
     if let Some(pm) = unscaled_mesh_mass(d, r, &class, s, rho) {
-        return PMass {
-            mass: pm.mass,
-            com: pm.com,
-            inertia: Vec3::new(pm.i[0], pm.i[4], pm.i[8]),
-        };
+        return PMass { mass: pm.mass, com: pm.com, inertia: Vec3::new(pm.i[0], pm.i[4], pm.i[8]) };
     }
     let box_i = |m: f32, s: Vec3| {
-        Vec3::new(
-            s.y * s.y + s.z * s.z,
-            s.x * s.x + s.z * s.z,
-            s.x * s.x + s.y * s.y,
-        ) * (m / 12.0)
+        Vec3::new(s.y * s.y + s.z * s.z, s.x * s.x + s.z * s.z, s.x * s.x + s.y * s.y) * (m / 12.0)
     };
     match shape(d, r, &class) {
         Shape::Block => {
             let m = rho * s.x * s.y * s.z;
-            PMass {
-                mass: m,
-                com: Vec3::ZERO,
-                inertia: box_i(m, s),
-            }
+            PMass { mass: m, com: Vec3::ZERO, inertia: box_i(m, s) }
         }
         Shape::Ball => {
             let rr = s.min_element() * 0.5;
             let m = rho * 4.0 / 3.0 * std::f32::consts::PI * rr * rr * rr;
-            PMass {
-                mass: m,
-                com: Vec3::ZERO,
-                inertia: Vec3::splat(0.4 * m * rr * rr),
-            }
+            PMass { mass: m, com: Vec3::ZERO, inertia: Vec3::splat(0.4 * m * rr * rr) }
         }
         Shape::Cylinder => {
             let rr = s.y.min(s.z) * 0.5;
             let m = rho * std::f32::consts::PI * rr * rr * s.x;
             let side = m * (3.0 * rr * rr + s.x * s.x) / 12.0;
-            PMass {
-                mass: m,
-                com: Vec3::ZERO,
-                inertia: Vec3::new(0.5 * m * rr * rr, side, side),
-            }
+            PMass { mass: m, com: Vec3::ZERO, inertia: Vec3::new(0.5 * m * rr * rr, side, side) }
         }
         Shape::Wedge => {
             let m = rho * s.x * s.y * s.z * 0.5;
-            PMass {
-                mass: m,
-                com: Vec3::new(0.0, -s.y / 6.0, s.z / 6.0),
-                inertia: box_i(m, s),
-            }
+            PMass { mass: m, com: Vec3::new(0.0, -s.y / 6.0, s.z / 6.0), inertia: box_i(m, s) }
         }
         Shape::CornerWedge => {
             let m = rho * s.x * s.y * s.z / 3.0;
-            PMass {
-                mass: m,
-                com: Vec3::new(s.x / 8.0, -s.y / 4.0, -s.z / 8.0),
-                inertia: box_i(m, s),
-            }
+            PMass { mass: m, com: Vec3::new(s.x / 8.0, -s.y / 4.0, -s.z / 8.0), inertia: box_i(m, s) }
         }
     }
 }
@@ -339,14 +295,11 @@ fn unscaled_mesh_mass(
         return None;
     }
     let unit_i = [
-        diag.x, off.x, off.y, off.x, diag.y, off.z, off.y, off.z, diag.z,
+        diag.x, off.x, off.y,
+        off.x, diag.y, off.z,
+        off.y, off.z, diag.z,
     ];
-    let (v, c, i) = crate::solver::mass::scale(
-        vol,
-        [cofm.x, cofm.y, cofm.z],
-        unit_i,
-        [scale.x, scale.y, scale.z],
-    );
+    let (v, c, i) = crate::solver::mass::scale(vol, [cofm.x, cofm.y, cofm.z], unit_i, [scale.x, scale.y, scale.z]);
     let mass = rho * v;
     if !mass.is_finite() || mass <= 1e-6 {
         return None;
@@ -361,7 +314,8 @@ fn unscaled_mesh_mass(
     // Sylvester's criterion: inertia tensor must be strictly positive-definite.
     let m1 = di[0];
     let m2 = di[0] * di[4] - di[1] * di[1];
-    let m3 = di[0] * (di[4] * di[8] - di[5] * di[5]) - di[1] * (di[1] * di[8] - di[5] * di[2])
+    let m3 = di[0] * (di[4] * di[8] - di[5] * di[5])
+        - di[1] * (di[1] * di[8] - di[5] * di[2])
         + di[2] * (di[1] * di[5] - di[4] * di[2]);
     if m1 <= 1e-7 || m2 <= 1e-12 || m3 <= 1e-18 {
         return None;
@@ -380,12 +334,7 @@ fn head_mesh_mass(d: &Document, r: Ref, class: &str, s: Vec3, rho: f32) -> Optio
         return None;
     }
     let parent = d.dom.get_by_ref(r)?.parent();
-    let has_humanoid = d
-        .dom
-        .get_by_ref(parent)?
-        .children()
-        .iter()
-        .any(|c| d.class_of(*c).is_some_and(|k| k == "Humanoid"));
+    let has_humanoid = d.dom.get_by_ref(parent)?.children().iter().any(|c| d.class_of(*c).is_some_and(|k| k == "Humanoid"));
     if !has_humanoid {
         return None;
     }
@@ -394,41 +343,26 @@ fn head_mesh_mass(d: &Document, r: Ref, class: &str, s: Vec3, rho: f32) -> Optio
         Some(Variant::Content(c)) => c.as_uri().unwrap_or("").to_string(),
         _ => return None,
     };
-    let fid =
-        enum_u32(d.prop(r, "CollisionFidelity")).unwrap_or(crate::collision::FIDELITY_DEFAULT);
-    static MESH_MASS_CACHE: std::sync::OnceLock<
-        std::sync::RwLock<HashMap<(String, [u32; 3], u32), (f32, Vec3, Vec3)>>,
-    > = std::sync::OnceLock::new();
+    let fid = enum_u32(d.prop(r, "CollisionFidelity")).unwrap_or(crate::collision::FIDELITY_DEFAULT);
+    static MESH_MASS_CACHE: std::sync::OnceLock<std::sync::RwLock<HashMap<(String, [u32; 3], u32), (f32, Vec3, Vec3)>>> =
+        std::sync::OnceLock::new();
     let cache = MESH_MASS_CACHE.get_or_init(Default::default);
     let key = (id.clone(), s.to_array().map(f32::to_bits), fid);
-    let unit = cache
-        .read()
-        .ok()
-        .and_then(|c| c.get(&key).copied())
-        .or_else(|| {
-            let crate::collision::Lookup::Ready(h) = crate::collision::hulls(&id, fid) else {
-                return None;
-            };
-            let shape = crate::collision::shape_from_hulls(&h, s)?;
-            let mp = shape.mass_properties(1.0);
-            let pi = mp.principal_inertia();
-            let com = mp.local_com;
-            let v = (
-                mp.mass(),
-                Vec3::new(com.x, com.y, com.z),
-                Vec3::new(pi.x, pi.y, pi.z),
-            );
-            if let Ok(mut c) = cache.write() {
-                c.insert(key, v);
-            }
-            Some(v)
-        })?;
-    Some(PMass {
-        mass: unit.0 * rho,
-        com: unit.1,
-        inertia: unit.2 * rho,
-    })
+    let unit = cache.read().ok().and_then(|c| c.get(&key).copied()).or_else(|| {
+        let crate::collision::Lookup::Ready(h) = crate::collision::hulls(&id, fid) else { return None };
+        let shape = crate::collision::shape_from_hulls(&h, s)?;
+        let mp = shape.mass_properties(1.0);
+        let pi = mp.principal_inertia();
+        let com = mp.local_com;
+        let v = (mp.mass(), Vec3::new(com.x, com.y, com.z), Vec3::new(pi.x, pi.y, pi.z));
+        if let Ok(mut c) = cache.write() {
+            c.insert(key, v);
+        }
+        Some(v)
+    })?;
+    Some(PMass { mass: unit.0 * rho, com: unit.1, inertia: unit.2 * rho })
 }
+
 
 /// The Humanoid's body box (HumShape's box, root frame) with its vertical
 /// edges cut off (round 26): at a wall's end Studio's box pivots round the
@@ -447,8 +381,7 @@ fn hum_body_shape(sh: &HumShape) -> rp::SharedShape {
             hull.push(rp::Vector::new(sx * (half.x - cut), y, sz * half.z));
         }
     }
-    rp::SharedShape::convex_hull(&hull)
-        .unwrap_or_else(|| rp::SharedShape::cuboid(half.x, half.y, half.z))
+    rp::SharedShape::convex_hull(&hull).unwrap_or_else(|| rp::SharedShape::cuboid(half.x, half.y, half.z))
 }
 
 fn yaw_rot(yaw: f32) -> rp::Rotation {
@@ -465,7 +398,7 @@ fn xform(p: &rp::Pose) -> Xform {
 }
 
 /// Studio(prim, s) with s = Size clamped per axis by Studio
-/// (`0.05 < s ? s : 0.05`, .rdata Studio..): a ball takes min(s) on all
+/// (`0.05 < s ? s : 0.05`, ..): a ball takes min(s) on all
 /// three axes, a cylinder (along x) (x, min(y, z), min(y, z)); other shapes s as is. A
 /// mesh (prim = 6) reads its geometry (Studio(prim), not read): s here.
 fn studio_extent(sig: &Sig) -> glam::Vec3 {
@@ -480,10 +413,7 @@ fn studio_extent(sig: &Sig) -> glam::Vec3 {
 /// A part outside the loose-body solver (characters and static scenery)
 /// still contributes its physics dimensions to a streaming focus.
 pub fn streaming_part_extent(doc: &Document, r: Ref) -> Option<Vec3> {
-    Some(shape_extent(
-        part_size(doc, r)?,
-        shape(doc, r, doc.class_of(r)?.as_str()),
-    ))
+    Some(shape_extent(part_size(doc, r)?, shape(doc, r, doc.class_of(r)?.as_str())))
 }
 
 fn shape_extent(size: Vec3, shape: Shape) -> Vec3 {
@@ -514,6 +444,9 @@ struct Sig {
     /// id, 0 = none) and their stretch (Size / InitialSize).
     pieces: u32,
     piece_scale: Vec3,
+    /// Local-space collider center offset when `pieces == 0` (off-center
+    /// EditableMesh Box / flat fallback).
+    box_offset: Vec3,
     /// The part's own friction and elasticity (its material's or its
     /// CustomPhysicalProperties': contacts mix both sides').
     friction: f32,
@@ -548,19 +481,14 @@ fn root_priority(doc: &Document, r: Ref) -> i32 {
 /// for the seat [verified: matches Roblox; the creator docs' Assemblies
 /// page states the same order].
 pub fn root_weight(doc: &Document, r: Ref) -> f32 {
-    let Some(inst) = doc.dom.get_by_ref(r) else {
-        return 0.0;
-    };
+    let Some(inst) = doc.dom.get_by_ref(r) else { return 0.0 };
     let s = match inst.properties.get(&ustr("Size")) {
         Some(Variant::Vector3(s)) => Vec3::new(s.x, s.y, s.z).max(Vec3::splat(0.05)),
         _ => Vec3::ONE,
     };
     let mut d = s.to_array();
     d.sort_by(f32::total_cmp);
-    let multiplier = if matches!(
-        inst.class.as_str(),
-        "Seat" | "VehicleSeat" | "SkateboardPlatform"
-    ) {
+    let multiplier = if matches!(inst.class.as_str(), "Seat" | "VehicleSeat" | "SkateboardPlatform") {
         20.0
     } else if inst.name == "HumanoidRootPart" {
         10.0
@@ -577,10 +505,7 @@ pub fn root_weight(doc: &Document, r: Ref) -> f32 {
 fn root_claim(doc: &Document, r: Ref) -> ((bool, bool, i32), f32) {
     let anchored = matches!(doc.prop(r, "Anchored"), Some(Variant::Bool(true)));
     let massless = matches!(doc.prop(r, "Massless"), Some(Variant::Bool(true)));
-    (
-        (anchored, !massless, root_priority(doc, r)),
-        root_weight(doc, r),
-    )
+    ((anchored, !massless, root_priority(doc, r)), root_weight(doc, r))
 }
 
 fn claim_cmp(a: &((bool, bool, i32), f32), b: &((bool, bool, i32), f32)) -> std::cmp::Ordering {
@@ -612,13 +537,8 @@ pub fn mechanism_roots(doc: &Document, groups: &[Vec<Ref>], links: &[(Ref, Ref)]
             group_of.insert(*r, gi);
         }
     }
-    let best = |parts: &mut dyn Iterator<Item = Ref>| {
-        parts.max_by(|a, b| claim_cmp(&root_claim(doc, *a), &root_claim(doc, *b)))
-    };
-    let mut roots: Vec<Option<Ref>> = groups
-        .iter()
-        .map(|g| best(&mut g.iter().copied()))
-        .collect();
+    let best = |parts: &mut dyn Iterator<Item = Ref>| parts.max_by(|a, b| claim_cmp(&root_claim(doc, *a), &root_claim(doc, *b)));
+    let mut roots: Vec<Option<Ref>> = groups.iter().map(|g| best(&mut g.iter().copied())).collect();
     // Each link from both ends: (from group or None for an anchored or
     // unsimulated part, the far group, the part it enters by).
     let mut adj: Vec<Vec<(usize, Ref, Ref)>> = vec![Vec::new(); groups.len()];
@@ -655,25 +575,12 @@ pub fn mechanism_roots(doc: &Document, groups: &[Vec<Ref>], links: &[(Ref, Ref)]
         // Grown from its anchored ends if it has any, else from the part
         // with the strongest claim.
         let mut placed: HashSet<usize> = HashSet::default();
-        let mut frontier: Vec<(usize, Ref)> = entries
-            .iter()
-            .filter(|e| members.contains(&e.1))
-            .map(|e| (e.1, e.0))
-            .collect();
+        let mut frontier: Vec<(usize, Ref)> = entries.iter().filter(|e| members.contains(&e.1)).map(|e| (e.1, e.0)).collect();
         if frontier.is_empty() {
-            let top = members
-                .iter()
-                .copied()
-                .filter_map(|g| roots[g].map(|r| (g, r)))
-                .max_by(|a, b| claim_cmp(&root_claim(doc, a.1), &root_claim(doc, b.1)));
+            let top = members.iter().copied().filter_map(|g| roots[g].map(|r| (g, r))).max_by(|a, b| claim_cmp(&root_claim(doc, a.1), &root_claim(doc, b.1)));
             frontier.extend(top);
         }
-        while let Some(k) = (0..frontier.len()).max_by(|&x, &y| {
-            claim_cmp(
-                &root_claim(doc, frontier[x].1),
-                &root_claim(doc, frontier[y].1),
-            )
-        }) {
+        while let Some(k) = (0..frontier.len()).max_by(|&x, &y| claim_cmp(&root_claim(doc, frontier[x].1), &root_claim(doc, frontier[y].1))) {
             let (g, entry) = frontier.swap_remove(k);
             if !placed.insert(g) {
                 continue;
@@ -686,33 +593,18 @@ pub fn mechanism_roots(doc: &Document, groups: &[Vec<Ref>], links: &[(Ref, Ref)]
             }
         }
     }
-    roots
-        .into_iter()
-        .zip(groups)
-        .map(|(r, g)| r.unwrap_or(g[0]))
-        .collect()
+    roots.into_iter().zip(groups).map(|(r, g)| r.unwrap_or(g[0])).collect()
 }
 
 /// Lightweight pose + size read for `follow_client`: avoids `part_sig`'s
 /// MeshId String allocation and shape/collision reads when only CFrame and Size
 /// are compared.
-fn part_pose_size(
-    doc: &Document,
-    r: Ref,
-    cframe_key: rbx_dom_weak::Ustr,
-    size_key: rbx_dom_weak::Ustr,
-) -> Option<(Xform, Vec3)> {
+fn part_pose_size(doc: &Document, r: Ref, cframe_key: rbx_dom_weak::Ustr, size_key: rbx_dom_weak::Ustr) -> Option<(Xform, Vec3)> {
     pose_size_in(doc, r, doc.dom.get_by_ref(r)?, cframe_key, size_key)
 }
 
 /// `part_pose_size` of `r` whose instance `inst` is in hand.
-fn pose_size_in(
-    doc: &Document,
-    r: Ref,
-    inst: &rbx_dom_weak::Instance,
-    cframe_key: rbx_dom_weak::Ustr,
-    size_key: rbx_dom_weak::Ustr,
-) -> Option<(Xform, Vec3)> {
+fn pose_size_in(doc: &Document, r: Ref, inst: &rbx_dom_weak::Instance, cframe_key: rbx_dom_weak::Ustr, size_key: rbx_dom_weak::Ustr) -> Option<(Xform, Vec3)> {
     let xf = match inst.properties.get(&cframe_key) {
         Some(Variant::CFrame(c)) => Xform::from_cframe(c).orthonormalized(),
         _ => xform_of(doc, r)?,
@@ -747,6 +639,7 @@ fn part_sig(doc: &Document, r: Ref) -> Option<(Xform, Sig)> {
     let collide = !matches!(doc.prop(r, "CanCollide"), Some(Variant::Bool(false)));
     let mut pieces = 0;
     let mut piece_scale = Vec3::ONE;
+    let mut box_offset = Vec3::ZERO;
     let (mesh, fidelity) = if class == "MeshPart" {
         let id = match doc.prop(r, "MeshId") {
             Some(Variant::ContentId(c)) => c.as_str().to_string(),
@@ -764,16 +657,20 @@ fn part_sig(doc: &Document, r: Ref) -> Option<(Xform, Sig)> {
         // precise instead of falling back to coarse Default V-HACD once the
         // render mesh downloads).
         fid = crate::physics_mesh::fidelity(doc, r).unwrap_or(fid);
-        if let Some((crate::physics_mesh::Geometry::Pieces(p), pid)) =
-            crate::physics_mesh::of_part_id(doc, r)
-        {
+        let initial = vec3_of(doc.prop(r, "InitialSize"))
+            .or_else(|| vec3_of(doc.prop(r, "MeshSize")))
+            .filter(|v| v.max_element() > 0.0)
+            .unwrap_or(size);
+        if let Some((crate::physics_mesh::Geometry::Pieces(p), pid)) = crate::physics_mesh::of_part_id(doc, r) {
             if p.fidelity == fid && pid != 0 {
                 pieces = pid;
-                let initial = vec3_of(doc.prop(r, "InitialSize"))
-                    .or_else(|| vec3_of(doc.prop(r, "MeshSize")))
-                    .filter(|v| v.max_element() > 0.0)
-                    .unwrap_or(size);
                 piece_scale = crate::physics_mesh::scale(initial, size);
+            }
+        }
+        if pieces == 0 && rustudio_core::editable_source::is_raw_local_mesh(&id) {
+            let cofm = vec3_of(doc.prop(r, "UnscaledCofm")).unwrap_or(Vec3::ZERO);
+            if cofm.is_finite() && cofm.length_squared() > 1e-10 {
+                box_offset = cofm * crate::physics_mesh::scale(initial, size);
             }
         }
         (
@@ -789,11 +686,8 @@ fn part_sig(doc: &Document, r: Ref) -> Option<(Xform, Sig)> {
         // Graveyard ground (stored: PreciseConvexDecomposition, 22 pieces)
         // into one convex blob 63 studs across, on which its loose stones
         // never came to rest.
-        let fid =
-            crate::physics_mesh::fidelity(doc, r).unwrap_or(crate::collision::FIDELITY_DEFAULT);
-        if let Some((crate::physics_mesh::Geometry::Pieces(p), pid)) =
-            crate::physics_mesh::of_part_id(doc, r)
-        {
+        let fid = crate::physics_mesh::fidelity(doc, r).unwrap_or(crate::collision::FIDELITY_DEFAULT);
+        if let Some((crate::physics_mesh::Geometry::Pieces(p), pid)) = crate::physics_mesh::of_part_id(doc, r) {
             if p.fidelity == fid && pid != 0 {
                 pieces = pid;
                 let initial = vec3_of(doc.prop(r, "InitialSize")).unwrap_or(size);
@@ -821,15 +715,12 @@ fn part_sig(doc: &Document, r: Ref) -> Option<(Xform, Sig)> {
             fidelity,
             pieces,
             piece_scale,
+            box_offset,
             friction: props.friction,
             elasticity: props.elasticity,
             friction_weight: props.friction_weight,
             elasticity_weight: props.elasticity_weight,
-            mass: if anchored {
-                0.0
-            } else {
-                part_mass(doc, r).mass
-            },
+            mass: if anchored { 0.0 } else { part_mass(doc, r).mass },
             massless: matches!(doc.prop(r, "Massless"), Some(Variant::Bool(true))),
             root_priority: root_priority(doc, r),
             fluid_forces: !matches!(doc.prop(r, "EnableFluidForces"), Some(Variant::Bool(false))),
@@ -838,9 +729,8 @@ fn part_sig(doc: &Document, r: Ref) -> Option<(Xform, Sig)> {
 }
 
 type MeshShapeKey = (String, u32, [u32; 3], bool);
-static MESH_SHAPES: std::sync::OnceLock<
-    std::sync::RwLock<HashMap<MeshShapeKey, (rp::SharedShape, bool)>>,
-> = std::sync::OnceLock::new();
+static MESH_SHAPES: std::sync::OnceLock<std::sync::RwLock<HashMap<MeshShapeKey, (rp::SharedShape, bool)>>> =
+    std::sync::OnceLock::new();
 
 /// Drops cached Rapier mesh shapes, collision decompositions, and `PhysicalConfigData`
 /// collider caches on the current thread + global stores (used under iOS memory pressure
@@ -883,12 +773,7 @@ fn mesh_shape(sig: &Sig) -> Option<(rp::SharedShape, bool)> {
     // Building each one (convex hulls / a trimesh BVH) was ~2.7 s when the live place's
     // Giant map (48k parts) was cloned in.
     let cache = MESH_SHAPES.get_or_init(Default::default);
-    let key: MeshShapeKey = (
-        id.to_string(),
-        sig.fidelity,
-        sig.size.to_array().map(f32::to_bits),
-        sig.anchored,
-    );
+    let key: MeshShapeKey = (id.to_string(), sig.fidelity, sig.size.to_array().map(f32::to_bits), sig.anchored);
     if let Some((s, pending)) = cache.read().ok().and_then(|m| m.get(&key).cloned()) {
         if !pending || col::is_pending(id, sig.fidelity) {
             return Some((s, pending));
@@ -897,11 +782,7 @@ fn mesh_shape(sig: &Sig) -> Option<(rp::SharedShape, bool)> {
     let built = mesh_shape_uncached(sig, id);
     if let Some(b) = &built {
         if let Ok(mut m) = cache.write() {
-            let cap = if cfg!(any(target_os = "ios", target_os = "android")) {
-                256
-            } else {
-                50_000
-            };
+            let cap = if cfg!(any(target_os = "ios", target_os = "android")) { 256 } else { 50_000 };
             if m.len() > cap {
                 m.clear();
             }
@@ -953,28 +834,28 @@ fn mesh_shape_uncached(sig: &Sig, id: &str) -> Option<(rp::SharedShape, bool)> {
     }
     #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
     {
-        // RUSTUDIO_DETERMINISTIC=1 (test runs): wait for the decomposition, so the part has
-        // its final shape from its first tick on every run (the workers finish on wall time).
-        let found = if rbx_dom_weak::deterministic() {
-            col::wait_ready(id, sig.fidelity, std::time::Duration::from_secs(60))
-        } else {
-            col::hulls(id, sig.fidelity)
-        };
-        match found {
-            Lookup::Ready(h) => col::shape_from_hulls(&h, sig.size).map(|s| (s, false)),
-            Lookup::Unavailable => None,
-            Lookup::Pending => {
-                let interim = if sig.anchored {
-                    col::trimesh(id, sig.size)
-                } else {
-                    match col::hulls(id, col::FIDELITY_HULL) {
-                        Lookup::Ready(h) => col::shape_from_hulls(&h, sig.size),
-                        _ => None,
-                    }
-                };
-                interim.map(|s| (s, true))
-            }
+    // RUSTUDIO_DETERMINISTIC=1 (test runs): wait for the decomposition, so the part has
+    // its final shape from its first tick on every run (the workers finish on wall time).
+    let found = if rbx_dom_weak::deterministic() {
+        col::wait_ready(id, sig.fidelity, std::time::Duration::from_secs(60))
+    } else {
+        col::hulls(id, sig.fidelity)
+    };
+    match found {
+        Lookup::Ready(h) => col::shape_from_hulls(&h, sig.size).map(|s| (s, false)),
+        Lookup::Unavailable => None,
+        Lookup::Pending => {
+            let interim = if sig.anchored {
+                col::trimesh(id, sig.size)
+            } else {
+                match col::hulls(id, col::FIDELITY_HULL) {
+                    Lookup::Ready(h) => col::shape_from_hulls(&h, sig.size),
+                    _ => None,
+                }
+            };
+            interim.map(|s| (s, true))
         }
+    }
     }
 }
 
@@ -1010,27 +891,11 @@ fn collider(sig: &Sig) -> (rp::ColliderBuilder, rp::Pose, bool) {
     let mesh = if cfg!(any(target_os = "ios", target_os = "android")) && !sig.collide {
         None
     } else {
-        let stored = (sig.pieces != 0
-            && sig.mesh.is_some()
-            && sig.fidelity != crate::collision::FIDELITY_BOX)
-            .then(|| {
-                crate::physics_mesh::collider_shape(
-                    sig.pieces,
-                    sig.piece_scale,
-                    !sig.collide,
-                    sig.anchored,
-                )
-            })
+        let stored = (sig.pieces != 0 && sig.mesh.is_some() && sig.fidelity != crate::collision::FIDELITY_BOX)
+            .then(|| crate::physics_mesh::collider_shape(sig.pieces, sig.piece_scale, !sig.collide, sig.anchored))
             .flatten();
         if let Some(s) = stored {
-            Some((
-                if sig.collide {
-                    s
-                } else {
-                    crate::collision::touch_hull(&s)
-                },
-                false,
-            ))
+            Some((if sig.collide { s } else { crate::collision::touch_hull(&s) }, false))
         } else if !sig.collide
             && !sig.anchored
             && sig.mesh.is_some()
@@ -1090,26 +955,20 @@ fn collider(sig: &Sig) -> (rp::ColliderBuilder, rp::Pose, bool) {
         .unwrap_or_else(|| rp::ColliderBuilder::cuboid(h.x, h.y, h.z)),
         _ => rp::ColliderBuilder::cuboid(h.x, h.y, h.z),
     };
-    // An off-centre union (GeometryService keeps the main part's CFrame):
-    // its shape (mesh or Box fidelity) sits where its geometry is.
-    // (Stored pieces are already placed about the part's CFrame.)
-    let off = sig
-        .mesh
-        .as_deref()
-        .filter(|_| sig.pieces == 0)
-        .map(rustudio_core::mesh_bvh::union_offset)
-        .unwrap_or(Vec3::ZERO)
-        * sig.size;
+    // An off-centre union or EditableMesh Box/flat collider: its shape sits
+    // where its geometry is. (Stored pieces are already placed about CFrame.)
+    let off = if sig.pieces == 0 && sig.box_offset != Vec3::ZERO {
+        sig.box_offset
+    } else {
+        sig.mesh.as_deref().filter(|_| sig.pieces == 0).map(rustudio_core::mesh_bvh::union_offset).unwrap_or(Vec3::ZERO) * sig.size
+    };
     if off != Vec3::ZERO {
         offset = rp::Pose::from_parts(rp::Vector::new(off.x, off.y, off.z), rp::Rotation::IDENTITY);
     }
     let b = b
         .friction(sig.friction)
         .restitution(sig.elasticity)
-        .user_data(hum_body::weights_data(
-            sig.friction_weight,
-            sig.elasticity_weight,
-        ))
+        .user_data(hum_body::weights_data(sig.friction_weight, sig.elasticity_weight))
         .density(mech::PART_DENSITY)
         .sensor(!sig.collide)
         .active_events(rp::ActiveEvents::COLLISION_EVENTS);
@@ -1808,9 +1667,7 @@ impl PhysicsJob {
         let result = match self.result.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return None,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                panic!("physics worker disconnected")
-            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => panic!("physics worker disconnected"),
         };
         Some(Self::finish_join(start, result))
     }
@@ -1840,13 +1697,8 @@ impl PhysicsJob {
         start: rustudio_core::time::Instant,
         result: std::thread::Result<PhysicsJobOutput>,
     ) -> (Box<Physics>, PhysicsFrame) {
-        rustudio_core::bench::add(
-            "physics_join_wall",
-            start.elapsed().as_secs_f64() * 1000.0,
-            1,
-        );
-        let (world, frame, sections) =
-            result.unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        rustudio_core::bench::add("physics_join_wall", start.elapsed().as_secs_f64() * 1000.0, 1);
+        let (world, frame, sections) = result.unwrap_or_else(|panic| std::panic::resume_unwind(panic));
         for (name, work, calls) in sections {
             rustudio_core::bench::add(name, work, calls);
         }
@@ -1856,14 +1708,8 @@ impl PhysicsJob {
 
 #[derive(Clone, Copy)]
 enum JournalSource {
-    Readers {
-        main: doc::Reader,
-        joints: doc::Reader,
-    },
-    Cursor {
-        main: Option<u64>,
-        joints: Option<u64>,
-    },
+    Readers { main: doc::Reader, joints: doc::Reader },
+    Cursor { main: Option<u64>, joints: Option<u64> },
 }
 
 impl JournalSource {
@@ -1872,9 +1718,7 @@ impl JournalSource {
             JournalSource::Readers { main, .. } => doc.marks_for(*main),
             JournalSource::Cursor { main, .. } => {
                 let out = match *main {
-                    Some(pos) => doc
-                        .marks_since(pos)
-                        .map_or(doc::Marks::All, |m| doc::Marks::Some(m.to_vec())),
+                    Some(pos) => doc.marks_since(pos).map_or(doc::Marks::All, |m| doc::Marks::Some(m.to_vec())),
                     None => doc::Marks::All,
                 };
                 *main = Some(doc.journal_end());
@@ -1888,9 +1732,7 @@ impl JournalSource {
             JournalSource::Readers { joints, .. } => doc.marks_for(*joints),
             JournalSource::Cursor { joints, .. } => {
                 let out = match *joints {
-                    Some(pos) => doc
-                        .marks_since(pos)
-                        .map_or(doc::Marks::All, |m| doc::Marks::Some(m.to_vec())),
+                    Some(pos) => doc.marks_since(pos).map_or(doc::Marks::All, |m| doc::Marks::Some(m.to_vec())),
                     None => doc::Marks::All,
                 };
                 *joints = Some(doc.journal_end());
@@ -1920,6 +1762,8 @@ pub struct Physics {
     /// every part's (no runtime tells). See `apply_touch_quiet`.
     touch_parts: Option<rustc_hash::FxHashSet<Ref>>,
     touch_refresh: bool,
+    /// Parts whose touch-interest membership changed since the last `apply_touch_quiet`.
+    touch_dirty_parts: Vec<Ref>,
     /// Newly registered colliders awaiting touch filtering.
     touch_pending: Vec<rp::ColliderHandle>,
     /// Rigid joints: joint → (Part0, Part1), and part → its joints.
@@ -2075,7 +1919,7 @@ pub struct Physics {
     /// rapier only finds the contacts (src/solver). None = rapier's pipeline.
     pub studio: Option<Box<crate::solver::StudioSolver>>,
     /// RUSTUDIO_SOLVER_STATS=1: bodies / contacts / islands counted after
-    /// every world step (either solver; checks/humanoid-physics/solver/perf.sh).
+    /// every world step (either solver).
     census: Option<Box<crate::solver::Census>>,
     /// Workspace.PhysicsEnvironmentalThrottle and its adaptive level (throttle.rs).
     throttle: crate::throttle::Throttle,
@@ -2106,13 +1950,7 @@ pub struct Physics {
     /// Per-frame `VehicleSeat` drive targets `(target_ang_vel, max_torque)` for `Rotate` hinges.
     vehicle_drives: HashMap<Ref, (f32, f32)>,
     /// Per-frame `VehicleSeat` chassis yaw steering targets `(chassis_body, up_axis, target_yaw_rad_s, max_accel, wheel_bodies)`.
-    vehicle_yaw: Vec<(
-        rp::RigidBodyHandle,
-        Vec3,
-        f32,
-        f32,
-        Vec<rp::RigidBodyHandle>,
-    )>,
+    vehicle_yaw: Vec<(rp::RigidBodyHandle, Vec3, f32, f32, Vec<rp::RigidBodyHandle>)>,
     /// Per-frame snapshotted ControllerManagers and Sensors (read on main thread
     /// in `prepare_frame`, stepped on main or worker thread in `advance_world`).
     controllers: Vec<crate::controller::ManagerCfg>,
@@ -2123,23 +1961,11 @@ pub struct Physics {
 }
 
 /// Default maximum resident terrain collider chunks in Play mode.
-const DEFAULT_TERRAIN_MAX_CHUNKS: usize = if cfg!(target_arch = "wasm32") {
-    64
-} else {
-    256
-};
+const DEFAULT_TERRAIN_MAX_CHUNKS: usize = if cfg!(target_arch = "wasm32") { 64 } else { 256 };
 /// Default maximum resident terrain collider triangles in Play mode.
-const DEFAULT_TERRAIN_MAX_TRIS: usize = if cfg!(target_arch = "wasm32") {
-    120_000
-} else {
-    500_000
-};
+const DEFAULT_TERRAIN_MAX_TRIS: usize = if cfg!(target_arch = "wasm32") { 120_000 } else { 500_000 };
 /// Maximum cached per-chunk terrain collision shapes across Edit <-> Play switches.
-const TERRAIN_SHAPE_CACHE_CAP: usize = if cfg!(target_arch = "wasm32") {
-    64
-} else {
-    256
-};
+const TERRAIN_SHAPE_CACHE_CAP: usize = if cfg!(target_arch = "wasm32") { 64 } else { 256 };
 
 struct TerrainColliderChunk {
     handle: rp::ColliderHandle,
@@ -2192,11 +2018,7 @@ fn throttle_exempt_bodies(
         .values()
         .flat_map(|hb| {
             let seat = match hb.seat {
-                Some((part, Some(_))) => parts
-                    .get(&part)
-                    .and_then(|pb| pb.asm)
-                    .and_then(|id| asms.get(&id))
-                    .map(|a| a.body),
+                Some((part, Some(_))) => parts.get(&part).and_then(|pb| pb.asm).and_then(|id| asms.get(&id)).map(|a| a.body),
                 _ => None,
             };
             std::iter::once(hb.body).chain(seat)
@@ -2238,10 +2060,7 @@ fn controller_assemblies<'a>(
             pb.asm.and_then(|id| asms.get(&id)).map(|a| a.body)
         } else {
             link.body_of(m.root_part).or_else(|| {
-                hums.of_part
-                    .get(&m.root_part)
-                    .and_then(|model| hums.by_model.get(model))
-                    .map(|h| h.body)
+                hums.of_part.get(&m.root_part).and_then(|model| hums.by_model.get(model)).map(|h| h.body)
             })
         }
     })
@@ -2264,26 +2083,16 @@ fn catch_up_enabled() -> bool {
 /// (`PhysicsJob::should_hurry`).
 fn hurry_min_ms() -> f32 {
     static M: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
-    *M.get_or_init(|| {
-        std::env::var("RUSTUDIO_PHYSICS_HURRY_MIN_MS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(2.0)
-    })
+    *M.get_or_init(|| std::env::var("RUSTUDIO_PHYSICS_HURRY_MIN_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0))
 }
 
 fn ema(avg: &mut f32, ms: f32) {
-    *avg = if *avg == 0.0 {
-        ms
-    } else {
-        0.8 * *avg + 0.2 * ms
-    };
+    *avg = if *avg == 0.0 { ms } else { 0.8 * *avg + 0.2 * ms };
 }
 
 /// `A/B/C`: find_named one segment at a time.
 fn find_path(doc: &Document, from: Ref, path: &str) -> Option<Ref> {
-    path.split('/')
-        .try_fold(from, |at, seg| doc.find_named(at, seg))
+    path.split('/').try_fold(from, |at, seg| doc.find_named(at, seg))
 }
 
 fn tick_dump_on() -> bool {
@@ -2300,11 +2109,7 @@ pub fn hum_debug() -> bool {
 }
 
 pub fn step_rate() -> (f32, usize, usize) {
-    (
-        mech::PHYSICS_HZ,
-        mech::PHYSICS_SUBSTEPS,
-        mech::MAX_PHYSICS_STEPS,
-    )
+    (mech::PHYSICS_HZ, mech::PHYSICS_SUBSTEPS, mech::MAX_PHYSICS_STEPS)
 }
 
 fn new_world(gravity: f32) -> rp::PhysicsWorld {
@@ -2400,10 +2205,7 @@ impl Physics {
         let mut p = Physics {
             world: new_world(gravity),
             root: None,
-            journal: JournalSource::Readers {
-                main: doc::Reader::Physics,
-                joints: doc::Reader::SolverJoints,
-            },
+            journal: JournalSource::Readers { main: doc::Reader::Physics, joints: doc::Reader::SolverJoints },
             step_filter: None,
             prediction_surfaces: None,
             hum_controller,
@@ -2420,6 +2222,7 @@ impl Physics {
             query_live: true,
             touch_parts: None,
             touch_refresh: false,
+            touch_dirty_parts: Vec::new(),
             touch_pending: Vec::new(),
             joints: HashMap::default(),
             adj: HashMap::default(),
@@ -2476,11 +2279,8 @@ impl Physics {
             char_group: rustudio_core::collision_groups::DEFAULT.to_string(),
             hums: Default::default(),
             link: Default::default(),
-            studio: (crate::solver::kind() != crate::solver::SolverKind::Rapier)
-                .then(|| Box::new(crate::solver::StudioSolver::new(crate::solver::kind()))),
-            census: std::env::var_os("RUSTUDIO_SOLVER_STATS")
-                .is_some()
-                .then(Default::default),
+            studio: (crate::solver::kind() != crate::solver::SolverKind::Rapier).then(|| Box::new(crate::solver::StudioSolver::new(crate::solver::kind()))),
+            census: std::env::var_os("RUSTUDIO_SOLVER_STATS").is_some().then(Default::default),
             throttle: Default::default(),
             realtime: false,
             fixed_step: false,
@@ -2564,10 +2364,7 @@ impl Physics {
         // other attachments). A NoCollisionConstraint joins nothing.
         let mut linked: HashMap<Ref, Vec<Ref>> = HashMap::default();
         for &c in self.joint_cons.iter().chain(self.ropes.iter()) {
-            if doc
-                .class_of(c)
-                .is_some_and(|k| k == "NoCollisionConstraint")
-            {
+            if doc.class_of(c).is_some_and(|k| k == "NoCollisionConstraint") {
                 continue;
             }
             let ends: Vec<Ref> = ["Attachment0", "Attachment1"]
@@ -2593,14 +2390,7 @@ impl Physics {
                 continue;
             }
             stack.extend(self.neighbours(r).filter(|n| !unit.contains(n)));
-            stack.extend(
-                linked
-                    .get(&r)
-                    .into_iter()
-                    .flatten()
-                    .copied()
-                    .filter(|n| !unit.contains(n)),
-            );
+            stack.extend(linked.get(&r).into_iter().flatten().copied().filter(|n| !unit.contains(n)));
         }
         // A named part stays this client's even if anchored; the anchored
         // parts reached through it were only walls of the walk.
@@ -2631,29 +2421,12 @@ impl Physics {
 
     /// The bodies `stream_pause` holds this frame.
     fn update_stream_paused(&mut self) {
-        let Some(focus_only) = self.stream_pause else {
-            return;
-        };
-        let Some(sv) = self.studio.as_mut() else {
-            return;
-        };
+        let Some(focus_only) = self.stream_pause else { return };
+        let Some(sv) = self.studio.as_mut() else { return };
         sv.paused = if focus_only {
-            throttle_exempt_bodies(
-                &self.hums,
-                &self.controllers,
-                &self.link,
-                &self.parts,
-                &self.asms,
-                &sv.joints,
-                &self.world.bodies,
-            )
+            throttle_exempt_bodies(&self.hums, &self.controllers, &self.link, &self.parts, &self.asms, &sv.joints, &self.world.bodies)
         } else {
-            self.world
-                .bodies
-                .iter()
-                .filter(|(_, b)| b.is_dynamic())
-                .map(|(h, _)| h)
-                .collect()
+            self.world.bodies.iter().filter(|(_, b)| b.is_dynamic()).map(|(h, _)| h).collect()
         };
     }
 
@@ -2686,11 +2459,7 @@ impl Physics {
     /// two back together, flinging the car [verified: a networked session,
     /// the server's wheel `AssemblyRootPart` and positions logged].
     pub fn owned_assemblies(&self, doc: &Document) -> Vec<(Ref, Vec3, Vec3)> {
-        let asms: Vec<&Assembly> = self
-            .asms
-            .values()
-            .filter(|a| a.parts.iter().any(|r| self.simulates(r)))
-            .collect();
+        let asms: Vec<&Assembly> = self.asms.values().filter(|a| a.parts.iter().any(|r| self.simulates(r))).collect();
         if asms.is_empty() {
             return Vec::new();
         }
@@ -2711,10 +2480,7 @@ impl Physics {
         self.joint_cons
             .iter()
             .chain(self.ropes.iter())
-            .filter(|c| {
-                doc.class_of(**c)
-                    .is_some_and(|k| k != "NoCollisionConstraint" && k != "LineForce")
-            })
+            .filter(|c| doc.class_of(**c).is_some_and(|k| k != "NoCollisionConstraint" && k != "LineForce"))
             .filter(|c| !matches!(doc.prop(**c, "Enabled"), Some(Variant::Bool(false))))
             .filter_map(|&c| {
                 let part = |n: &str| match doc.prop(c, n) {
@@ -2794,10 +2560,7 @@ impl Physics {
                     joints: doc::Reader::StepPhysicsJoints,
                 }
             } else {
-                JournalSource::Cursor {
-                    main: None,
-                    joints: None,
-                }
+                JournalSource::Cursor { main: None, joints: None }
             },
             step_filter: filter,
             prediction_surfaces: prediction.then(Box::default),
@@ -2815,6 +2578,7 @@ impl Physics {
             query_live: true,
             touch_parts: None,
             touch_refresh: false,
+            touch_dirty_parts: Vec::new(),
             touch_pending: Vec::new(),
             joints: HashMap::default(),
             adj: HashMap::default(),
@@ -2873,9 +2637,7 @@ impl Physics {
             link: Default::default(),
             studio: (crate::solver::kind() != crate::solver::SolverKind::Rapier)
                 .then(|| Box::new(crate::solver::StudioSolver::new(crate::solver::kind()))),
-            census: std::env::var_os("RUSTUDIO_SOLVER_STATS")
-                .is_some()
-                .then(Default::default),
+            census: std::env::var_os("RUSTUDIO_SOLVER_STATS").is_some().then(Default::default),
             throttle: Default::default(),
             realtime: false,
             fixed_step: false,
@@ -3001,6 +2763,10 @@ impl Physics {
         self.joint_reads.clear();
         self.link.new_world();
         self.touch_pending.clear();
+        self.touch_dirty_parts.clear();
+        if self.touch_parts.is_some() {
+            self.touch_refresh = true;
+        }
         self.union_offsets.clear();
         self.pushed_last.clear();
         self.lv_track.clear();
@@ -3152,7 +2918,8 @@ impl Physics {
             } else {
                 joint_parts(doc, j)
             };
-            if let Some((a, b)) = parts {
+            if let Some((a, b)) = parts
+            {
                 if a.is_some() && b.is_some() && a != b {
                     self.joints.insert(j, (a, b));
                     self.adj.entry(a).or_default().push(j);
@@ -3180,9 +2947,7 @@ impl Physics {
     fn drop_parts(&mut self, parts: &[Ref]) {
         let mut asms: Vec<u32> = Vec::new();
         for r in parts {
-            let Some(pb) = self.parts.remove(r) else {
-                continue;
-            };
+            let Some(pb) = self.parts.remove(r) else { continue };
             if let Some(s) = &mut self.prediction_surfaces {
                 s.eligible.remove(r);
                 s.moving.remove(r);
@@ -3204,10 +2969,7 @@ impl Physics {
         asms.dedup();
         for id in asms {
             if let Some(a) = self.asms.remove(&id) {
-                debug_assert!(
-                    a.parts.iter().all(|p| !self.parts.contains_key(p)),
-                    "an assembly dropped in part"
-                );
+                debug_assert!(a.parts.iter().all(|p| !self.parts.contains_key(p)), "an assembly dropped in part");
                 self.dyn_version += 1;
                 if let Some(sv) = self.studio.as_mut() {
                     sv.remote.remove(&a.body);
@@ -3336,15 +3098,7 @@ impl Physics {
         // so the deterministic sequential insertion loop below hits warm caches.
         if info.len() >= 64 {
             if let Some(pool) = par_pool() {
-                type WarmKey = (
-                    u32,
-                    [u32; 3],
-                    Option<std::sync::Arc<str>>,
-                    u32,
-                    [u32; 3],
-                    bool,
-                    bool,
-                );
+                type WarmKey = (u32, [u32; 3], Option<std::sync::Arc<str>>, u32, [u32; 3], bool, bool);
                 let mut seen: HashSet<WarmKey> = HashSet::default();
                 let mut unique_sigs: Vec<&Sig> = Vec::new();
                 for (_, sig) in info.values() {
@@ -3421,10 +3175,9 @@ impl Physics {
             // Held by a kept fixed part, or welded to Terrain: fixed. (A
             // neighbour being rebuilt is no Terrain.)
             let held = held
-                || group.iter().any(|&r| {
-                    self.neighbours(r)
-                        .any(|n| !info.contains_key(&n) && Self::is_terrain(doc, ws, n))
-                });
+                || group
+                    .iter()
+                    .any(|&r| self.neighbours(r).any(|n| !info.contains_key(&n) && Self::is_terrain(doc, ws, n)));
             self.add_assembly(doc, &group, &info, &prev_vel, held, &groups_snap);
             self.rebuilt += 1;
         }
@@ -3453,10 +3206,8 @@ impl Physics {
             let retained = if !held && !filtered_out && !prev_vel.is_empty() {
                 group.iter().find_map(|r| {
                     let &(v, _) = prev_vel.get(r)?;
-                    (v != Vec3::ZERO
-                        && v.is_finite()
-                        && matches!(doc.prop(*r, "Anchored"), Some(Variant::Bool(true))))
-                    .then_some(v)
+                    (v != Vec3::ZERO && v.is_finite() && matches!(doc.prop(*r, "Anchored"), Some(Variant::Bool(true))))
+                        .then_some(v)
                 })
             } else {
                 None
@@ -3468,11 +3219,15 @@ impl Physics {
                     self.mesh_pending.insert(*r, (m, sig.fidelity));
                 }
                 let b = b.collision_groups(groups.of_part(doc, *r));
-                // Where the client has it (follow_client): only the
-                // character's queries see it.
+                // Where the client has it (follow_client / ClientLinkSync):
+                // server bodies must not collide or fire Touched against the
+                // client-only pose; only the owning player's character meets it.
                 let b = if self.client_over.contains_key(r) {
+                    self.link.followed.insert(*r);
                     b.active_collision_types(rp::ActiveCollisionTypes::empty())
+                        .active_hooks(rp::ActiveHooks::FILTER_CONTACT_PAIRS | rp::ActiveHooks::FILTER_INTERSECTION_PAIR)
                 } else {
+                    self.link.followed.remove(r);
                     b
                 };
                 let c = self
@@ -3482,10 +3237,8 @@ impl Physics {
                 if let (Some(sv), Some(co)) = (self.studio.as_mut(), self.world.colliders.get(c)) {
                     sv.note_collider(c, *r, co.shape());
                 }
-                if sig
-                    .mesh
-                    .as_deref()
-                    .is_some_and(|m| rustudio_core::mesh_bvh::union_offset(m) != Vec3::ZERO)
+                if sig.box_offset != Vec3::ZERO
+                    || sig.mesh.as_deref().is_some_and(|m| rustudio_core::mesh_bvh::union_offset(m) != Vec3::ZERO)
                 {
                     self.union_offsets.insert(c, offset);
                 }
@@ -3563,10 +3316,7 @@ impl Physics {
                     if init_ang == Vec3::ZERO && w.is_finite() {
                         init_ang = *w;
                     }
-                } else if let Some(v) = anch
-                    .map(|(v, _)| v)
-                    .filter(|v| v.is_finite() && *v != Vec3::ZERO)
-                {
+                } else if let Some(v) = anch.map(|(v, _)| v).filter(|v| v.is_finite() && *v != Vec3::ZERO) {
                     init_lin = v;
                 } else if let Some(v) = vec3_of(doc.prop(r, "AssemblyLinearVelocity"))
                     .or_else(|| vec3_of(doc.prop(r, "Velocity")))
@@ -3589,11 +3339,7 @@ impl Physics {
             .pose(root_pose)
             .linvel(rv(init_lin))
             .angvel(rv(init_ang))
-            .can_sleep(rustudio_core::rustudio_settings::studio_flag(
-                "PhysicsSettings",
-                "AllowSleep",
-                true,
-            ));
+            .can_sleep(rustudio_core::rustudio_settings::studio_flag("PhysicsSettings", "AllowSleep", true));
         if upright {
             rb = rb.lock_rotations();
         }
@@ -3610,9 +3356,7 @@ impl Physics {
         // Settings' collision, stood in the air with its accessories, whose
         // Handles weigh nothing on a character; test
         // `a_weightless_head_with_its_hat_still_falls`).
-        let weightless = group
-            .iter()
-            .all(|r| (info[r].1.massless && *r != root) || part_mass(doc, *r).mass <= 0.0);
+        let weightless = group.iter().all(|r| (info[r].1.massless && *r != root) || part_mass(doc, *r).mass <= 0.0);
         for r in group {
             let (xf, sig) = &info[r];
             let local = inv * pose(xf);
@@ -3634,11 +3378,7 @@ impl Physics {
                 };
                 (rp::MassProperties::default(), buoy)
             } else {
-                let pm = if own_root {
-                    own_mass(doc, *r)
-                } else {
-                    part_mass(doc, *r)
-                };
+                let pm = if own_root { own_mass(doc, *r) } else { part_mass(doc, *r) };
                 let rho = phys_props(doc, *r).density;
                 let vol = if rho > 1e-6 { pm.mass / rho } else { 0.0 };
                 let sh = match sig.kind {
@@ -3667,27 +3407,16 @@ impl Physics {
                             if group.len() == 1 {
                                 studio_mass = Some(sm);
                             }
-                            rp::MassProperties::with_inertia_matrix(
-                                offset.inverse() * rv(sm.com),
-                                sm.mass,
-                                rapier3d::math::Mat3::from_cols_array(&ic.to_cols_array()),
-                            )
+                            rp::MassProperties::with_inertia_matrix(offset.inverse() * rv(sm.com), sm.mass, rapier3d::math::Mat3::from_cols_array(&ic.to_cols_array()))
                         }
-                        None => rp::MassProperties::with_principal_inertia_frame(
-                            offset.inverse() * rv(pm.com),
-                            pm.mass,
-                            rv(pm.inertia),
-                            offset.rotation.inverse(),
-                        ),
+                        None => rp::MassProperties::with_principal_inertia_frame(offset.inverse() * rv(pm.com), pm.mass, rv(pm.inertia), offset.rotation.inverse()),
                     }
                 } else {
                     rp::MassProperties::new(offset.inverse() * rv(pm.com), pm.mass, rv(pm.inertia))
                 };
                 (mp, buoy)
             };
-            let b = b
-                .mass_properties(mp)
-                .collision_groups(groups.of_part(doc, *r));
+            let b = b.mass_properties(mp).collision_groups(groups.of_part(doc, *r));
             let c = self
                 .world
                 .insert_collider(b.position(local * offset), Some(body));
@@ -3695,10 +3424,8 @@ impl Physics {
             if let (Some(sv), Some(co)) = (self.studio.as_mut(), self.world.colliders.get(c)) {
                 sv.note_collider(c, *r, co.shape());
             }
-            if sig
-                .mesh
-                .as_deref()
-                .is_some_and(|m| rustudio_core::mesh_bvh::union_offset(m) != Vec3::ZERO)
+            if sig.box_offset != Vec3::ZERO
+                || sig.mesh.as_deref().is_some_and(|m| rustudio_core::mesh_bvh::union_offset(m) != Vec3::ZERO)
             {
                 self.union_offsets.insert(c, offset);
             }
@@ -3726,10 +3453,7 @@ impl Physics {
             // Size), each turned into the root part's frame (|R|·e + c), Massless parts
             // included; grown by 0.3 a side in `boxes`. The same union without the margin
             // gives r = body (Studio, SLEEP §2.1 [S2]).
-            let (mut lo, mut hi) = (
-                glam::Vec3::splat(f32::INFINITY),
-                glam::Vec3::splat(f32::NEG_INFINITY),
-            );
+            let (mut lo, mut hi) = (glam::Vec3::splat(f32::INFINITY), glam::Vec3::splat(f32::NEG_INFINITY));
             for r in group {
                 let (xf, sig) = &info[r];
                 let local = inv * pose(xf);
@@ -3745,12 +3469,8 @@ impl Physics {
                 hi = hi.max(t + e);
             }
             // Studio: a one-part assembly r = 0.5·|s| (centre 0), else 0.5·|max − min| of
-            // the union (×0.5 = .rdata Studio), stored at Studio.
-            let rlen = if group.len() == 1 {
-                0.5 * studio_extent(&info[&group[0]].1).length()
-            } else {
-                0.5 * (hi - lo).length()
-            };
+            // the union (×0.5 = ), stored.
+            let rlen = if group.len() == 1 { 0.5 * studio_extent(&info[&group[0]].1).length() } else { 0.5 * (hi - lo).length() };
             if let Some(sv) = self.studio.as_mut() {
                 sv.note_mass(body, studio_mass);
                 sv.note_box(body, lo, hi);
@@ -3790,12 +3510,7 @@ impl Physics {
     /// part at the spawn into a 2048×1×2048 void catcher under the map). A
     /// journal read that comes back All (the client's start-up flood)
     /// compares every part instead of dropping the batch.
-    pub fn follow_client(
-        &mut self,
-        server: &Document,
-        client: &mut Document,
-        c2s: &rustudio_core::RefMap,
-    ) {
+    pub fn follow_client(&mut self, server: &Document, client: &mut Document, c2s: &rustudio_core::RefMap) {
         self.follow_client_input(server, client, c2s, true, |_| false);
     }
 
@@ -3828,11 +3543,7 @@ impl Physics {
         }
         // RUSTUDIO_SOLVER=studio: replicated parts the client took out of its Workspace
         // (physics_client_link.rs).
-        if local_scenery
-            && self.studio.is_some()
-            && !client_link::off()
-            && (all || !trees.is_empty())
-        {
+        if local_scenery && self.studio.is_some() && !client_link::off() && (all || !trees.is_empty()) {
             let _l = rustudio_core::bench::scope("ps_link_trees");
             self.link_note_trees(server, client, c2s, &trees, all);
         }
@@ -3868,20 +3579,12 @@ impl Physics {
             // identity, and which `carry_assembly` always moves on any part.CFrame
             // write), so client-local joint offset animations like `WheelWeld.C0`
             // on a non-root wheel do not teleport the entire vehicle body.
-            let Some(part) = self.parts.get(&s) else {
-                continue;
-            };
+            let Some(part) = self.parts.get(&s) else { continue };
             if let Some(id) = part.asm {
-                if self
-                    .asms
-                    .get(&id)
-                    .is_some_and(|a| a.root == s && a.parts.iter().copied().any(&owns))
+                if self.asms.get(&id).is_some_and(|a| a.root == s && a.parts.iter().copied().any(&owns))
                     && seen.insert(c)
                 {
-                    if let (Some((cx, _)), Some((sx, _))) = (
-                        part_pose_size(client, c, cframe, size),
-                        part_pose_size(server, s, cframe, size),
-                    ) {
+                    if let (Some((cx, _)), Some((sx, _))) = (part_pose_size(client, c, cframe, size), part_pose_size(server, s, cframe, size)) {
                         let near = |a: Vec3, b: Vec3| (a - b).abs().max_element() < 1e-3;
                         if !(near(cx.pos, sx.pos) && cx.rot.abs_diff_eq(sx.rot, 1e-4)) {
                             self.teleport(s, &cx);
@@ -3896,9 +3599,7 @@ impl Physics {
             // (each part's instance looked up once, for the comparison in
             // place and the poses: ~600 parts a frame in a large lobby, where
             // the lookups were most of this pass)
-            let Some((client_part, server_part)) =
-                client.dom.get_by_ref(c).zip(server.dom.get_by_ref(s))
-            else {
+            let Some((client_part, server_part)) = client.dom.get_by_ref(c).zip(server.dom.get_by_ref(s)) else {
                 continue;
             };
             // Most eligible copies already match: the server's own moves
@@ -3915,15 +3616,13 @@ impl Physics {
             if !seen.insert(c) {
                 continue;
             }
-            let (Some((cx, csize)), Some((sx, ssize))) = (
-                pose_size_in(client, c, client_part, cframe, size),
-                pose_size_in(server, s, server_part, cframe, size),
-            ) else {
+            let (Some((cx, csize)), Some((sx, ssize))) =
+                (pose_size_in(client, c, client_part, cframe, size), pose_size_in(server, s, server_part, cframe, size))
+            else {
                 continue;
             };
             let near = |a: Vec3, b: Vec3| (a - b).abs().max_element() < 1e-3;
-            let same =
-                near(cx.pos, sx.pos) && cx.rot.abs_diff_eq(sx.rot, 1e-4) && near(csize, ssize);
+            let same = near(cx.pos, sx.pos) && cx.rot.abs_diff_eq(sx.rot, 1e-4) && near(csize, ssize);
             // The size the collider has now.
             let had = override_size.unwrap_or(ssize);
             if !same {
@@ -3959,15 +3658,24 @@ impl Physics {
     /// lantern moved on the client woke the server's ~580 book parts every
     /// frame, ≈1250 contact pairs, 50–90 ms steps).
     fn set_followed(&mut self, r: Ref, on: bool) {
+        if on {
+            self.link.followed.insert(r);
+        } else {
+            self.link.followed.remove(&r);
+        }
         let Some(pb) = self.parts.get(&r) else { return };
         if let Some(c) = self.world.colliders.get_mut(pb.collider) {
-            let want = if on {
-                rp::ActiveCollisionTypes::empty()
-            } else {
-                rp::ActiveCollisionTypes::default()
-            };
+            let want = if on { rp::ActiveCollisionTypes::empty() } else { rp::ActiveCollisionTypes::default() };
             if c.active_collision_types() != want {
                 c.set_active_collision_types(want);
+            }
+            let hooks = if on {
+                rp::ActiveHooks::FILTER_CONTACT_PAIRS | rp::ActiveHooks::FILTER_INTERSECTION_PAIR
+            } else {
+                rp::ActiveHooks::empty()
+            };
+            if c.active_hooks() != hooks {
+                c.set_active_hooks(hooks);
             }
         }
     }
@@ -3987,19 +3695,18 @@ impl Physics {
                 // A WorldModel's cursor can fall behind when other readers drain
                 // the journal between frames; preserve dynamic velocities across
                 // the rebuild so repeated StepPhysics calls keep momentum.
-                let saved_vel: Vec<(Ref, Vec3, Vec3)> =
-                    if matches!(self.journal, JournalSource::Cursor { .. }) {
-                        self.asms
-                            .values()
-                            .filter_map(|a| {
-                                let b = self.world.bodies.get(a.body)?;
-                                let p = *a.parts.first()?;
-                                Some((p, gv(b.linvel()), gv(b.angvel())))
-                            })
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
+                let saved_vel: Vec<(Ref, Vec3, Vec3)> = if matches!(self.journal, JournalSource::Cursor { .. }) {
+                    self.asms
+                        .values()
+                        .filter_map(|a| {
+                            let b = self.world.bodies.get(a.body)?;
+                            let p = *a.parts.first()?;
+                            Some((p, gv(b.linvel()), gv(b.angvel())))
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 self.queued.clear();
                 self.reconcile(doc);
                 if let Some(am) = self.anchored_marks.as_mut() {
@@ -4092,13 +3799,7 @@ impl Physics {
                         }
                         continue;
                     }
-                    if matches!(
-                        name.as_str(),
-                        "AssemblyLinearVelocity"
-                            | "AssemblyAngularVelocity"
-                            | "Velocity"
-                            | "RotVelocity"
-                    ) {
+                    if matches!(name.as_str(), "AssemblyLinearVelocity" | "AssemblyAngularVelocity" | "Velocity" | "RotVelocity") {
                         if let Some(p) = self.parts.get(&r).filter(|p| p.asm.is_none()) {
                             self.read_conveyor(doc, r, p.collider, true);
                         }
@@ -4137,9 +3838,7 @@ impl Physics {
                     for d in doc.subtree(r) {
                         self.note_other(doc, d, &mut movers, &mut attachments, &mut terrain);
                         if self.anchored_marks.is_some()
-                            && doc
-                                .class_of(d)
-                                .is_some_and(|c| c != "Terrain" && doc::is_a(&c, "BasePart"))
+                            && doc.class_of(d).is_some_and(|c| c != "Terrain" && doc::is_a(&c, "BasePart"))
                         {
                             if let Some(am) = self.anchored_marks.as_mut() {
                                 am.push(d);
@@ -4159,11 +3858,7 @@ impl Physics {
         drop(marks_scope);
         // The parts reached only as ends of a joint that changed: a fixed one
         // among them keeps its collider (`build`).
-        let ends_only: HashSet<Ref> = ends
-            .iter()
-            .filter(|r| !seeds.contains(r))
-            .copied()
-            .collect();
+        let ends_only: HashSet<Ref> = ends.iter().filter(|r| !seeds.contains(r)).copied().collect();
         seeds.extend(ends);
         if !attachments.is_empty() {
             for (r, m) in &self.movers {
@@ -4216,9 +3911,7 @@ impl Physics {
         let mut reposed_asms: HashSet<u32> = HashSet::default();
         if !joint_moved.is_empty() {
             for &j in &joint_moved {
-                let Some(&(p0, p1)) = self.joints.get(&j) else {
-                    continue;
-                };
+                let Some(&(p0, p1)) = self.joints.get(&j) else { continue };
                 if seeds.contains(&p0) || seeds.contains(&p1) {
                     continue;
                 }
@@ -4244,7 +3937,9 @@ impl Physics {
             // already had their local pose updated inside the assembly; teleporting the
             // assembly body to them would yank the whole vehicle/rig instead of the part.
             if let Some(id) = self.parts.get(&r).and_then(|p| p.asm) {
-                if reposed_asms.contains(&id) && self.asms.get(&id).is_some_and(|a| a.root != r) {
+                if reposed_asms.contains(&id)
+                    && self.asms.get(&id).is_some_and(|a| a.root != r)
+                {
                     continue;
                 }
             }
@@ -4263,13 +3958,7 @@ impl Physics {
 
     /// `repose_assembly` with some joints' Part0 → Part1 edges given (`edges`,
     /// the client's values for an assembly it simulates: `owned_joint_edits`).
-    fn repose_assembly_with(
-        &mut self,
-        doc: &Document,
-        asm_id: u32,
-        edited: &HashSet<Ref>,
-        edges: &HashMap<Ref, rp::Pose>,
-    ) {
+    fn repose_assembly_with(&mut self, doc: &Document, asm_id: u32, edited: &HashSet<Ref>, edges: &HashMap<Ref, rp::Pose>) {
         let Some((body, root, parts)) = self
             .asms
             .get(&asm_id)
@@ -4294,13 +3983,9 @@ impl Physics {
                 };
                 let forward = u == p0;
                 let v = if forward { p1 } else { p0 };
-                if new_local.contains_key(&v)
-                    || self.adj.get(&v).is_some_and(|links| {
-                        rustudio_core::body::redundant_manual_weld(doc, j, v, links, |p| {
-                            new_local.contains_key(&p)
-                        })
-                    })
-                {
+                if new_local.contains_key(&v) || self.adj.get(&v).is_some_and(|links| {
+                    rustudio_core::body::redundant_manual_weld(doc, j, v, links, |p| new_local.contains_key(&p))
+                }) {
                     continue;
                 }
                 let Some(v_old) = self
@@ -4312,21 +3997,13 @@ impl Physics {
                     continue;
                 };
                 let rel = if let Some(edge) = edges.get(&j) {
-                    if forward {
-                        *edge
-                    } else {
-                        edge.inverse()
-                    }
+                    if forward { *edge } else { edge.inverse() }
                 } else if edited.contains(&j) {
                     if let Some((jp0, jp1, c0, c1)) = joint_frames(doc, j) {
                         if jp0 == p0 && jp1 == p1 {
                             let tf = joint_transform_pose(doc, j);
                             let edge = pose(&c0) * tf * pose(&c1).inverse();
-                            if forward {
-                                edge
-                            } else {
-                                edge.inverse()
-                            }
+                            if forward { edge } else { edge.inverse() }
                         } else {
                             u_old.inverse() * v_old
                         }
@@ -4396,9 +4073,8 @@ impl Physics {
             }
             if lo.x.is_finite() {
                 let rlen = if parts.len() == 1 {
-                    part_sig(doc, parts[0]).map_or(0.5 * (hi - lo).length(), |(_, s)| {
-                        0.5 * studio_extent(&s).length()
-                    })
+                    part_sig(doc, parts[0])
+                        .map_or(0.5 * (hi - lo).length(), |(_, s)| 0.5 * studio_extent(&s).length())
                 } else {
                     0.5 * (hi - lo).length()
                 };
@@ -4432,9 +4108,7 @@ impl Physics {
             self.joint_cons.insert(r);
         } else if class.is_some_and(|c| c == "ControllerManager") {
             self.controller_refs.insert(r);
-        } else if class
-            .is_some_and(|c| matches!(c.as_str(), "ControllerPartSensor" | "BuoyancySensor"))
-        {
+        } else if class.is_some_and(|c| matches!(c.as_str(), "ControllerPartSensor" | "BuoyancySensor")) {
             self.sensor_refs.insert(r);
         } else if class.is_some_and(|c| c == "TrussPart") {
             self.truss_parts.insert(r);
@@ -4496,8 +4170,7 @@ impl Physics {
         let terrain = if self.root.is_some() {
             None
         } else {
-            self.root_of(doc)
-                .and_then(|ws| doc.find_child(ws, "Terrain"))
+            self.root_of(doc).and_then(|ws| doc.find_child(ws, "Terrain"))
         };
         let grid_sig: Option<(usize, u64)> = terrain.and_then(|_| {
             terrain::Voxels::smooth_grid_bytes(&doc.dom)
@@ -4531,9 +4204,7 @@ impl Physics {
             .and_then(rustudio_core::terrain_store::resolve)
             .and_then(Result::ok);
         let followed = match (&shared, self.terrain_shared.as_mut(), self.voxels.as_mut()) {
-            (Some(shared), Some((held, synced)), Some(voxels))
-                if terrain == self.terrain && held.id() == shared.id() =>
-            {
+            (Some(shared), Some((held, synced)), Some(voxels)) if terrain == self.terrain && held.id() == shared.id() => {
                 let _s = rustudio_core::bench::scope("pt_chunks");
                 Some(shared.update(std::sync::Arc::make_mut(voxels), synced))
             }
@@ -4570,11 +4241,7 @@ impl Physics {
                 None => (
                     terrain
                         .and_then(|_| terrain::Voxels::from_dom(&doc.dom))
-                        .and_then(|result| {
-                            result
-                                .map_err(|e| eprintln!("physics: terrain not loaded: {e}"))
-                                .ok()
-                        }),
+                        .and_then(|result| result.map_err(|e| eprintln!("physics: terrain not loaded: {e}")).ok()),
                     None,
                 ),
             }
@@ -4591,9 +4258,7 @@ impl Physics {
                         .map(|(lo, hi)| (Vec3::from(lo), Vec3::from(hi)));
                     if dirty_solid.is_empty() {
                         self.terrain_bounds = new_bounds;
-                        if let (Some((lo, hi)), Some(sv)) =
-                            (self.terrain_bounds, self.studio.as_mut())
-                        {
+                        if let (Some((lo, hi)), Some(sv)) = (self.terrain_bounds, self.studio.as_mut()) {
                             sv.region_changed(lo, hi);
                         }
                         self.voxels = voxels.map(std::sync::Arc::new);
@@ -4617,9 +4282,7 @@ impl Physics {
         }
         for (_, chunk) in self.terrain_chunks.drain() {
             if let Some(sv) = self.studio.as_mut() {
-                sv.contacts
-                    .terrain_mats
-                    .remove(&chunk.handle.into_raw_parts().0);
+                sv.contacts.terrain_mats.remove(&chunk.handle.into_raw_parts().0);
             }
             self.by_collider.remove(&chunk.handle);
             self.world.remove_collider(chunk.handle);
@@ -4630,9 +4293,7 @@ impl Physics {
         self.terrain_bounds = None;
         self.terrain_grid_sig = grid_sig;
         self.terrain = terrain;
-        let (Some(_t), Some(voxels)) = (terrain, voxels) else {
-            return;
-        };
+        let (Some(_t), Some(voxels)) = (terrain, voxels) else { return };
         if voxels.count() == 0 {
             return;
         }
@@ -4664,9 +4325,7 @@ impl Physics {
             if let Some(chunk) = self.terrain_chunks.remove(k) {
                 self.terrain_tris = self.terrain_tris.saturating_sub(chunk.tris);
                 if let Some(sv) = self.studio.as_mut() {
-                    sv.contacts
-                        .terrain_mats
-                        .remove(&chunk.handle.into_raw_parts().0);
+                    sv.contacts.terrain_mats.remove(&chunk.handle.into_raw_parts().0);
                 }
                 self.by_collider.remove(&chunk.handle);
                 self.world.remove_collider(chunk.handle);
@@ -4708,44 +4367,43 @@ impl Physics {
 
         let mut needed: Vec<[i32; 3]> = Vec::new();
         let mut needed_set: HashSet<[i32; 3]> = HashSet::default();
-        let add_box =
-            |needed: &mut Vec<[i32; 3]>, needed_set: &mut HashSet<[i32; 3]>, lo: Vec3, hi: Vec3| {
-                if needed.len() >= max_chunks {
-                    return;
-                }
-                let c0 = terrain_chunk_of_pos(lo);
-                let c1 = terrain_chunk_of_pos(hi);
-                // Cap per-box span so a pathological gigantic unanchored part cannot
-                // sweep thousands of chunks.
-                let x0 = c0[0];
-                let x1 = c1[0].min(x0 + 4);
-                let y0 = c0[1];
-                let y1 = c1[1].min(y0 + 4);
-                let z0 = c0[2];
-                let z1 = c1[2].min(z0 + 4);
-                for cz in z0..=z1 {
-                    for cy in y0..=y1 {
-                        for cx in x0..=x1 {
-                            if needed.len() >= max_chunks {
-                                return;
-                            }
-                            let key = [cx, cy, cz];
-                            if voxels.has_solid_near(key) && needed_set.insert(key) {
-                                needed.push(key);
-                            }
+        let add_box = |needed: &mut Vec<[i32; 3]>,
+                       needed_set: &mut HashSet<[i32; 3]>,
+                       lo: Vec3,
+                       hi: Vec3| {
+            if needed.len() >= max_chunks {
+                return;
+            }
+            let c0 = terrain_chunk_of_pos(lo);
+            let c1 = terrain_chunk_of_pos(hi);
+            // Cap per-box span so a pathological gigantic unanchored part cannot
+            // sweep thousands of chunks.
+            let x0 = c0[0];
+            let x1 = c1[0].min(x0 + 4);
+            let y0 = c0[1];
+            let y1 = c1[1].min(y0 + 4);
+            let z0 = c0[2];
+            let z1 = c1[2].min(z0 + 4);
+            for cz in z0..=z1 {
+                for cy in y0..=y1 {
+                    for cx in x0..=x1 {
+                        if needed.len() >= max_chunks {
+                            return;
+                        }
+                        let key = [cx, cy, cz];
+                        if voxels.has_solid_near(key) && needed_set.insert(key) {
+                            needed.push(key);
                         }
                     }
                 }
-            };
+            }
+        };
 
         // Tier 0: Humanoid characters (+/-1 chunk around position + velocity lookahead).
         for hb in self.hums.by_model.values() {
-            let Some(b) = self.world.bodies.get(hb.body) else {
-                continue;
-            };
+            let Some(b) = self.world.bodies.get(hb.body) else { continue };
             let p = gv(b.translation());
-            let pred =
-                (gv(b.linvel()) * 0.25).clamp(Vec3::splat(-chunk_studs), Vec3::splat(chunk_studs));
+            let pred = (gv(b.linvel()) * 0.25).clamp(Vec3::splat(-chunk_studs), Vec3::splat(chunk_studs));
             let lo = p.min(p + pred) - Vec3::splat(chunk_studs);
             let hi = p.max(p + pred) + Vec3::splat(chunk_studs);
             add_box(&mut needed, &mut needed_set, lo, hi);
@@ -4761,15 +4419,12 @@ impl Physics {
         if !self.asms.is_empty() && needed.len() < max_chunks {
             let mut dyn_boxes: Vec<(bool, f32, Vec3, Vec3)> = Vec::new();
             for asm in self.asms.values() {
-                let Some(b) = self.world.bodies.get(asm.body) else {
-                    continue;
-                };
+                let Some(b) = self.world.bodies.get(asm.body) else { continue };
                 if !b.is_dynamic() {
                     continue;
                 }
                 let p = gv(b.translation());
-                let pred = (gv(b.linvel()) * 0.25)
-                    .clamp(Vec3::splat(-chunk_studs), Vec3::splat(chunk_studs));
+                let pred = (gv(b.linvel()) * 0.25).clamp(Vec3::splat(-chunk_studs), Vec3::splat(chunk_studs));
                 let mut a_lo = p;
                 let mut a_hi = p;
                 for &part_ref in &asm.parts {
@@ -4829,7 +4484,8 @@ impl Physics {
                 Option<((usize, u64), HashMap<[i32; 3], CachedTerrainChunk>)>,
             > = Mutex::new(None);
 
-            let mut ready: Vec<([i32; 3], CachedTerrainChunk)> = Vec::with_capacity(to_build.len());
+            let mut ready: Vec<([i32; 3], CachedTerrainChunk)> =
+                Vec::with_capacity(to_build.len());
             let mut uncached: Vec<[i32; 3]> = Vec::new();
             if let Some(sig) = self.terrain_grid_sig {
                 if let Ok(g) = TERRAIN_CHUNK_SHAPE_CACHE.lock() {
@@ -4874,24 +4530,15 @@ impl Physics {
                             // Degenerates were pre-filtered in lockstep with `mats`, so
                             // `FIX_INTERNAL_EDGES` alone preserves 1:1 subshape -> material order.
                             let flags = rapier3d::parry::shape::TriMeshFlags::FIX_INTERNAL_EDGES;
-                            let shape = rp::SharedShape::trimesh_with_flags(
-                                verts.clone(),
-                                faces.clone(),
-                                flags,
-                            )
-                            .or_else(|_| rp::SharedShape::trimesh(verts, faces))
-                            .ok();
+                            let shape =
+                                rp::SharedShape::trimesh_with_flags(verts.clone(), faces.clone(), flags)
+                                    .or_else(|_| rp::SharedShape::trimesh(verts, faces))
+                                    .ok();
                             let mats = std::sync::Arc::new(mats.clone());
-                            (
-                                key,
-                                shape.map(|s| {
-                                    debug_assert_eq!(
-                                        s.as_trimesh().map(|t| t.num_triangles()),
-                                        Some(mats.len())
-                                    );
-                                    (s, n, mats)
-                                }),
-                            )
+                            (key, shape.map(|s| {
+                                debug_assert_eq!(s.as_trimesh().map(|t| t.num_triangles()), Some(mats.len()));
+                                (s, n, mats)
+                            }))
                         })
                         .collect()
                 };
@@ -4977,9 +4624,7 @@ impl Physics {
             if let Some(chunk) = self.terrain_chunks.remove(&vk) {
                 self.terrain_tris = self.terrain_tris.saturating_sub(chunk.tris);
                 if let Some(sv) = self.studio.as_mut() {
-                    sv.contacts
-                        .terrain_mats
-                        .remove(&chunk.handle.into_raw_parts().0);
+                    sv.contacts.terrain_mats.remove(&chunk.handle.into_raw_parts().0);
                 }
                 self.by_collider.remove(&chunk.handle);
                 self.world.remove_collider(chunk.handle);
@@ -5013,10 +4658,7 @@ impl Physics {
         // A client-only attachment on a character part (set_client_movers).
         if let Some((part, local)) = self.hums.foreign_att.get(&a) {
             let pxf = self.part_xform(doc, *part)?;
-            return Some(Xform {
-                pos: pxf.pos + pxf.rot * local.pos,
-                rot: pxf.rot * local.rot,
-            });
+            return Some(Xform { pos: pxf.pos + pxf.rot * local.pos, rot: pxf.rot * local.rot });
         }
         let part = doc.dom.get_by_ref(a)?.parent();
         let pxf = self.part_xform(doc, part)?;
@@ -5073,12 +4715,7 @@ impl Physics {
 
     /// The world axes an unlimited LinearVelocity (ForceLimitsEnabled off, or
     /// infinite MaxForce) holds rigidly; None for limited ones and others.
-    fn unlimited_velocity_axes(
-        &self,
-        doc: &Document,
-        m: &Mover,
-        part: &Xform,
-    ) -> Option<Vec<Vec3>> {
+    fn unlimited_velocity_axes(&self, doc: &Document, m: &Mover, part: &Xform) -> Option<Vec<Vec3>> {
         let Law::LinearVelocity {
             mode,
             line,
@@ -5165,9 +4802,7 @@ impl Physics {
                     }
                 }
             }
-            let Some(t) = self.lv_track.get_mut(&body) else {
-                continue;
-            };
+            let Some(t) = self.lv_track.get_mut(&body) else { continue };
             if normals.is_empty() {
                 t.make_up = Vec3::ZERO;
                 continue;
@@ -5179,11 +4814,7 @@ impl Physics {
             }
             // (What's left may have tilted off the axes: keep it on them.)
             let l: Vec3 = t.axes[..t.n].iter().map(|a| *a * a.dot(l)).sum();
-            t.make_up = if l.is_finite() {
-                l.clamp_length_max(cap)
-            } else {
-                Vec3::ZERO
-            };
+            t.make_up = if l.is_finite() { l.clamp_length_max(cap) } else { Vec3::ZERO };
         }
     }
 
@@ -5365,10 +4996,7 @@ impl Physics {
                     let want = Quat::from_rotation_arc(q * Vec3::NEG_Z, look) * q;
                     let p = (turn_p * mech::BODY_MOVER_P_SCALE).max(0.0);
                     let d = (turn_d * mech::BODY_MOVER_P_SCALE).max(0.0);
-                    clamp_axes(
-                        st.angular_servo(rot_error(q, want), p, d, 0.0, Vec3::ZERO, h),
-                        max_torque,
-                    )
+                    clamp_axes(st.angular_servo(rot_error(q, want), p, d, 0.0, Vec3::ZERO, h), max_torque)
                 } else {
                     Vec3::ZERO
                 };
@@ -5454,8 +5082,7 @@ impl Physics {
         for t in self.lv_track.values_mut() {
             t.live = false;
         }
-        let Some(doc) = doc.filter(|_| !self.movers.is_empty() || !self.hums.foreign.is_empty())
-        else {
+        let Some(doc) = doc.filter(|_| !self.movers.is_empty() || !self.hums.foreign.is_empty()) else {
             self.lv_track.clear();
             return;
         };
@@ -5480,8 +5107,7 @@ impl Physics {
             // A character's part rides on its Humanoid body (physics_humanoid.rs).
             let (body, part, is_hum) = match self.parts.get(&m.part) {
                 Some(pb) => {
-                    let Some(body) = pb.asm.and_then(|id| self.asms.get(&id)).map(|a| a.body)
-                    else {
+                    let Some(body) = pb.asm.and_then(|id| self.asms.get(&id)).map(|a| a.body) else {
                         continue;
                     };
                     let Some(b) = self.world.bodies.get(body) else {
@@ -5490,10 +5116,7 @@ impl Physics {
                     (body, xform(&(*b.position() * pb.local)), false)
                 }
                 None => {
-                    let (Some(body), Some(xf)) = (
-                        self.humanoid_body_of(m.part),
-                        self.humanoid_part_xform(m.part),
-                    ) else {
+                    let (Some(body), Some(xf)) = (self.humanoid_body_of(m.part), self.humanoid_part_xform(m.part)) else {
                         continue;
                     };
                     (body, xf, true)
@@ -5535,9 +5158,7 @@ impl Physics {
             *totals.entry(*body).or_default() += *f;
         }
         for (body, list) in lv_axes {
-            let Some(st) = states.get(&body) else {
-                continue;
-            };
+            let Some(st) = states.get(&body) else { continue };
             let mut axes = [Vec3::ZERO; 3];
             let mut n = 0;
             for a in list {
@@ -5573,9 +5194,7 @@ impl Physics {
         }
         // (Changed: by more than 1 % of itself plus 0.1 % of the body's
         // weight, per stud for torques: resting contact jitter stays below.)
-        let changed = |now: Vec3, was: Vec3, floor: f32| {
-            (now - was).length() > 0.01 * now.length().max(was.length()) + floor
-        };
+        let changed = |now: Vec3, was: Vec3, floor: f32| (now - was).length() > 0.01 * now.length().max(was.length()) + floor;
         let gravity = self.gravity;
         let last = std::mem::take(&mut self.pushed_last);
         for (body, (f, t)) in push {
@@ -5589,9 +5208,7 @@ impl Physics {
                 // keeps it awake. Waking on every push reset rapier's sleep
                 // timer each step, so no mover-held body ever slept. Mover
                 // property changes wake the body in `sync`.
-                let wake = last
-                    .get(&body)
-                    .is_none_or(|(lf, lt)| changed(f, *lf, floor) || changed(t, *lt, floor));
+                let wake = last.get(&body).is_none_or(|(lf, lt)| changed(f, *lf, floor) || changed(t, *lt, floor));
                 b.add_force(rv(f), wake);
                 b.add_torque(rv(t), wake);
                 self.pushed_last.insert(body, (f, t));
@@ -5621,9 +5238,7 @@ impl Physics {
 
         let mut pushes: Vec<(rp::RigidBodyHandle, Vec3, Vec3)> = Vec::new();
         for asm in self.asms.values() {
-            let Some(b) = self.world.bodies.get(asm.body) else {
-                continue;
-            };
+            let Some(b) = self.world.bodies.get(asm.body) else { continue };
             if !b.is_dynamic() || b.is_sleeping() {
                 continue;
             }
@@ -5640,9 +5255,7 @@ impl Physics {
             let mut any_sub = false;
 
             for &part_ref in &asm.parts {
-                let Some(pb) = self.parts.get(&part_ref) else {
-                    continue;
-                };
+                let Some(pb) = self.parts.get(&part_ref) else { continue };
                 if !pb.buoy.active || pb.buoy.volume <= 0.0 {
                     continue;
                 }
@@ -5650,25 +5263,13 @@ impl Physics {
                 let half = pb.buoy.size * 0.5;
                 let rot = p_xf.rot;
                 let ext = Vec3::new(
-                    rot.x_axis.x.abs() * half.x
-                        + rot.y_axis.x.abs() * half.y
-                        + rot.z_axis.x.abs() * half.z,
-                    rot.x_axis.y.abs() * half.x
-                        + rot.y_axis.y.abs() * half.y
-                        + rot.z_axis.y.abs() * half.z,
-                    rot.x_axis.z.abs() * half.x
-                        + rot.y_axis.z.abs() * half.y
-                        + rot.z_axis.z.abs() * half.z,
+                    rot.x_axis.x.abs() * half.x + rot.y_axis.x.abs() * half.y + rot.z_axis.x.abs() * half.z,
+                    rot.x_axis.y.abs() * half.x + rot.y_axis.y.abs() * half.y + rot.z_axis.y.abs() * half.z,
+                    rot.x_axis.z.abs() * half.x + rot.y_axis.z.abs() * half.y + rot.z_axis.z.abs() * half.z,
                 );
                 let lo = p_xf.pos - ext;
                 let hi = p_xf.pos + ext;
-                if hi.x < t_lo.x
-                    || lo.x > t_hi.x
-                    || hi.y < t_lo.y
-                    || lo.y > t_hi.y
-                    || hi.z < t_lo.z
-                    || lo.z > t_hi.z
-                {
+                if hi.x < t_lo.x || lo.x > t_hi.x || hi.y < t_lo.y || lo.y > t_hi.y || hi.z < t_lo.z || lo.z > t_hi.z {
                     continue;
                 }
 
@@ -5691,10 +5292,7 @@ impl Physics {
                 let shape_inside = |u: f32, v: f32, w: f32| -> bool {
                     match pb.buoy.shape {
                         Shape::Block => true,
-                        Shape::Ball => {
-                            (2.0 * u) * (2.0 * u) + (2.0 * v) * (2.0 * v) + (2.0 * w) * (2.0 * w)
-                                <= 1.0
-                        }
+                        Shape::Ball => (2.0 * u) * (2.0 * u) + (2.0 * v) * (2.0 * v) + (2.0 * w) * (2.0 * w) <= 1.0,
                         Shape::Cylinder => (2.0 * v) * (2.0 * v) + (2.0 * w) * (2.0 * w) <= 1.0,
                         Shape::Wedge => v <= w,
                         Shape::CornerWedge => v <= u && v <= -w,
@@ -5729,9 +5327,7 @@ impl Physics {
                 let cell_half_h = if fallback_center {
                     ext.y
                 } else {
-                    0.5 * (rot.x_axis.y.abs() * dx
-                        + rot.y_axis.y.abs() * dy
-                        + rot.z_axis.y.abs() * dz)
+                    0.5 * (rot.x_axis.y.abs() * dx + rot.y_axis.y.abs() * dy + rot.z_axis.y.abs() * dz)
                 };
                 let cell_area = (dx * dy + dy * dz + dz * dx) / 3.0;
 
@@ -5758,11 +5354,7 @@ impl Physics {
                     if sub_h <= 0.0 {
                         return;
                     }
-                    let sub_frac = if half_h > 1e-5 {
-                        (sub_h / (2.0 * half_h)).clamp(0.0, 1.0)
-                    } else {
-                        1.0
-                    };
+                    let sub_frac = if half_h > 1e-5 { (sub_h / (2.0 * half_h)).clamp(0.0, 1.0) } else { 1.0 };
                     let v_sub = vol * sub_frac;
                     if v_sub <= 0.0 {
                         return;
@@ -5776,25 +5368,14 @@ impl Physics {
                     let v_pt = st.v + st.w.cross(r);
                     let speed = v_pt.length();
                     if speed > 1e-4 {
-                        let fd = -v_pt
-                            * (rho_w
-                                * (WATER_DRAG_LIN * v_sub
-                                    + WATER_DRAG_QUAD * area * sub_frac * speed));
+                        let fd = -v_pt * (rho_w * (WATER_DRAG_LIN * v_sub + WATER_DRAG_QUAD * area * sub_frac * speed));
                         f_drag += fd;
                         t_drag += r.cross(fd);
                     }
                 };
 
                 if fallback_center {
-                    sample_cell(
-                        p_xf.pos,
-                        cell_vol,
-                        cell_half_h,
-                        (pb.buoy.size.x * pb.buoy.size.y
-                            + pb.buoy.size.y * pb.buoy.size.z
-                            + pb.buoy.size.z * pb.buoy.size.x)
-                            / 3.0,
-                    );
+                    sample_cell(p_xf.pos, cell_vol, cell_half_h, (pb.buoy.size.x * pb.buoy.size.y + pb.buoy.size.y * pb.buoy.size.z + pb.buoy.size.z * pb.buoy.size.x) / 3.0);
                 } else {
                     for iy in 0..ny {
                         let v = (iy as f32 + 0.5) / ny as f32 - 0.5;
@@ -5805,13 +5386,7 @@ impl Physics {
                                 if !shape_inside(u, v, w) {
                                     continue;
                                 }
-                                let p_w = p_xf.pos
-                                    + rot
-                                        * Vec3::new(
-                                            u * pb.buoy.size.x,
-                                            v * pb.buoy.size.y,
-                                            w * pb.buoy.size.z,
-                                        );
+                                let p_w = p_xf.pos + rot * Vec3::new(u * pb.buoy.size.x, v * pb.buoy.size.y, w * pb.buoy.size.z);
                                 sample_cell(p_w, cell_vol, cell_half_h, cell_area);
                             }
                         }
@@ -5866,9 +5441,7 @@ impl Physics {
 
         let mut pushes: Vec<(rp::RigidBodyHandle, Vec3, Vec3, bool)> = Vec::new();
         for asm in self.asms.values() {
-            let Some(b) = self.world.bodies.get(asm.body) else {
-                continue;
-            };
+            let Some(b) = self.world.bodies.get(asm.body) else { continue };
             if !b.is_dynamic() {
                 continue;
             }
@@ -5884,9 +5457,7 @@ impl Physics {
             let mut t_total = Vec3::ZERO;
             let mut max_v_rel_sq = 0.0f32;
             for &part_ref in &asm.parts {
-                let Some(pb) = self.parts.get(&part_ref) else {
-                    continue;
-                };
+                let Some(pb) = self.parts.get(&part_ref) else { continue };
                 if !pb.buoy.aero || pb.buoy.size == Vec3::ZERO {
                     continue;
                 }
@@ -5897,11 +5468,7 @@ impl Physics {
                 }
                 let r = p_xf.pos - st.com;
                 let v_part = st.v + st.w.cross(r);
-                let v_wind = if has_wind {
-                    wind * mech::wind_scale_at(p_xf.pos.y)
-                } else {
-                    Vec3::ZERO
-                };
+                let v_wind = if has_wind { wind * mech::wind_scale_at(p_xf.pos.y) } else { Vec3::ZERO };
                 let v_rel = v_part - v_wind;
                 let vr2 = v_rel.length_squared();
                 if vr2 < 1e-8 && st.w.length_squared() < 1e-8 {
@@ -5941,12 +5508,7 @@ impl Physics {
             if wake {
                 if let Some(sv) = self.studio.as_mut() {
                     let (idx, gen) = body.into_raw_parts();
-                    if let Some(p) = sv
-                        .bodies
-                        .persist
-                        .get_mut(idx as usize)
-                        .filter(|p| p.live && p.generation == gen)
-                    {
+                    if let Some(p) = sv.bodies.persist.get_mut(idx as usize).filter(|p| p.live && p.generation == gen) {
                         p.sleep.poked = true;
                     }
                 }
@@ -5980,11 +5542,7 @@ impl Physics {
                         if self.prediction_surfaces.is_some() {
                             self.note_unpredicted_before(r);
                         }
-                        self.world
-                            .colliders
-                            .get_mut(collider)
-                            .unwrap()
-                            .set_position(want);
+                        self.world.colliders.get_mut(collider).unwrap().set_position(want);
                         if let Some(s) = &mut self.prediction_surfaces {
                             if s.eligible.contains(&r) {
                                 s.moving.entry(r).or_default();
@@ -6005,11 +5563,7 @@ impl Physics {
                     let want = xform(&body_pose);
                     if (cur.pos - want.pos).length() > 1e-4 || !cur.rot.abs_diff_eq(want.rot, 1e-4)
                     {
-                        self.world
-                            .bodies
-                            .get_mut(body)
-                            .unwrap()
-                            .set_position(body_pose, true);
+                        self.world.bodies.get_mut(body).unwrap().set_position(body_pose, true);
                         self.loose_motion += 1;
                         if let Some(a) = asm_id.and_then(|id| self.asms.get_mut(&id)) {
                             a.last_published = None;
@@ -6054,9 +5608,7 @@ impl Physics {
     /// normal document sync's teleport tolerance.
     pub fn restore_part_state(&mut self, r: Ref, xf: &Xform, v: Vec3, w: Vec3) {
         let Some(pb) = self.parts.get(&r) else { return };
-        let Some(a) = pb.asm.and_then(|id| self.asms.get(&id)) else {
-            return;
-        };
+        let Some(a) = pb.asm.and_then(|id| self.asms.get(&id)) else { return };
         let body_pose = pose(xf) * pb.local.inverse();
         if let Some(b) = self.world.bodies.get_mut(a.body) {
             b.set_position(body_pose, true);
@@ -6079,11 +5631,7 @@ impl Physics {
         let pose = *self.world.colliders.get(pb.collider)?.position();
         let surface = if let Some(&(v, w)) = self.anchored_vel.get(&r) {
             UnpredictedSurface::Anchored(v, w)
-        } else if let Some(&(v, w, com)) = self
-            .prediction_surfaces
-            .as_ref()
-            .and_then(|s| s.moving.get(&r))
-        {
+        } else if let Some(&(v, w, com)) = self.prediction_surfaces.as_ref().and_then(|s| s.moving.get(&r)) {
             UnpredictedSurface::Free(v, w, com)
         } else {
             UnpredictedSurface::None
@@ -6092,11 +5640,7 @@ impl Physics {
     }
 
     fn note_unpredicted_before(&mut self, r: Ref) {
-        if self
-            .prediction_surfaces
-            .as_ref()
-            .is_none_or(|s| s.dirty_before.contains_key(&r))
-        {
+        if self.prediction_surfaces.as_ref().is_none_or(|s| s.dirty_before.contains_key(&r)) {
             return;
         }
         if let Some(state) = self.unpredicted_collider_state(r) {
@@ -6120,11 +5664,7 @@ impl Physics {
         for (part, before) in dirty {
             if let Some(after) = self.unpredicted_collider_state(part) {
                 if before != after {
-                    out.push(UnpredictedColliderDelta {
-                        part,
-                        before,
-                        after,
-                    });
+                    out.push(UnpredictedColliderDelta { part, before, after });
                 }
             }
         }
@@ -6142,9 +5682,7 @@ impl Physics {
     /// Re-seed pending `before` states for post-replicate changes so the next
     /// live frame records them in the rollback history buffer.
     pub fn seed_unpredicted_before(&mut self, deltas: &[UnpredictedColliderDelta]) {
-        let Some(s) = &mut self.prediction_surfaces else {
-            return;
-        };
+        let Some(s) = &mut self.prediction_surfaces else { return };
         for d in deltas {
             s.dirty_before.entry(d.part).or_insert(d.before);
         }
@@ -6161,13 +5699,8 @@ impl Physics {
         if let Some(c) = self.world.colliders.get_mut(collider) {
             if *c.position() != state.pose {
                 c.set_position(state.pose);
-                let aabb = c.compute_broad_phase_aabb(
-                    &self.world.integration_parameters,
-                    &self.world.bodies,
-                );
-                self.world
-                    .broad_phase
-                    .set_aabb(&self.world.integration_parameters, collider, aabb);
+                let aabb = c.compute_broad_phase_aabb(&self.world.integration_parameters, &self.world.bodies);
+                self.world.broad_phase.set_aabb(&self.world.integration_parameters, collider, aabb);
                 changed = true;
             }
         }
@@ -6203,29 +5736,19 @@ impl Physics {
     pub fn refresh_server_surfaces(&mut self, server: &Physics, c2s: &rustudio_core::RefMap) {
         self.refresh_prediction_surfaces(|r| {
             let body = server.world.bodies.get(server.body_of(*c2s.get(&r)?)?)?;
-            body.is_dynamic_or_kinematic().then(|| {
-                (
-                    gv(body.linvel()),
-                    gv(body.angvel()),
-                    gv(body.center_of_mass()),
-                )
-            })
+            body.is_dynamic_or_kinematic().then(|| (gv(body.linvel()), gv(body.angvel()), gv(body.center_of_mass())))
         });
     }
 
     /// Refresh only moving or changed nonpredicted surfaces.
     fn refresh_prediction_surfaces(&mut self, motion: impl Fn(Ref) -> Option<(Vec3, Vec3, Vec3)>) {
-        let Some(s) = &mut self.prediction_surfaces else {
-            return;
-        };
+        let Some(s) = &mut self.prediction_surfaces else { return };
         if s.moving.is_empty() {
             return;
         }
         s.moving.retain(|&r, prior| {
             let old = *prior;
-            if let Some(next) =
-                motion(r).filter(|(v, w, com)| v.is_finite() && w.is_finite() && com.is_finite())
-            {
+            if let Some(next) = motion(r).filter(|(v, w, com)| v.is_finite() && w.is_finite() && com.is_finite()) {
                 if *prior != next {
                     *prior = next;
                     if let (Some(sv), Some(p)) = (&mut self.studio, self.parts.get(&r)) {
@@ -6242,13 +5765,7 @@ impl Physics {
                         } else {
                             UnpredictedSurface::Free(old.0, old.1, old.2)
                         };
-                        s.dirty_before.insert(
-                            r,
-                            UnpredictedColliderState {
-                                pose: *co.position(),
-                                surface,
-                            },
-                        );
+                        s.dirty_before.insert(r, UnpredictedColliderState { pose: *co.position(), surface });
                     }
                 }
             }
@@ -6259,20 +5776,13 @@ impl Physics {
     /// The guest mirror omits stopped bodies and zero spins. Read its shared
     /// angular state once per live frame, only when there is a moving surface.
     pub fn refresh_guest_surfaces(&mut self, doc: u64, velocities: &HashMap<Ref, Vec3>) {
-        if self
-            .prediction_surfaces
-            .as_ref()
-            .is_none_or(|s| s.moving.is_empty())
-        {
+        if self.prediction_surfaces.as_ref().is_none_or(|s| s.moving.is_empty()) {
             return;
         }
         let mut refresh = |stats: Option<&live::Stats>| {
             self.refresh_prediction_surfaces(|r| {
                 let v = velocities.get(&r).copied().unwrap_or_default();
-                let (w, com) = stats
-                    .and_then(|s| s.spin.get(&r))
-                    .copied()
-                    .unwrap_or_default();
+                let (w, com) = stats.and_then(|s| s.spin.get(&r)).copied().unwrap_or_default();
                 Some((v, w, com))
             });
         };
@@ -6283,27 +5793,14 @@ impl Physics {
 
     /// A replica gets property marks but no server-side velocity request.
     fn read_conveyor(&mut self, doc: &Document, r: Ref, collider: rp::ColliderHandle, wake: bool) {
-        let Some(i) = doc.dom.get_by_ref(r) else {
-            return;
-        };
+        let Some(i) = doc.dom.get_by_ref(r) else { return };
         let get = |k| i.properties.get(&k);
         let vector = |key, legacy| {
-            vec3_of(get(key).or_else(|| get(legacy)).cloned())
-                .filter(|v| v.is_finite())
-                .unwrap_or(Vec3::ZERO)
+            vec3_of(get(key).or_else(|| get(legacy)).cloned()).filter(|v| v.is_finite()).unwrap_or(Vec3::ZERO)
         };
-        let v = vector(
-            rustudio_core::ukey!("AssemblyLinearVelocity"),
-            rustudio_core::ukey!("Velocity"),
-        );
-        let w = vector(
-            rustudio_core::ukey!("AssemblyAngularVelocity"),
-            rustudio_core::ukey!("RotVelocity"),
-        );
-        if matches!(
-            get(rustudio_core::ukey!("Anchored")),
-            Some(Variant::Bool(true))
-        ) {
+        let v = vector(rustudio_core::ukey!("AssemblyLinearVelocity"), rustudio_core::ukey!("Velocity"));
+        let w = vector(rustudio_core::ukey!("AssemblyAngularVelocity"), rustudio_core::ukey!("RotVelocity"));
+        if matches!(get(rustudio_core::ukey!("Anchored")), Some(Variant::Bool(true))) {
             self.set_conveyor(r, (v, w), wake.then_some(collider));
         } else if let Some(s) = &mut self.prediction_surfaces {
             if s.eligible.contains(&r) {
@@ -6313,11 +5810,7 @@ impl Physics {
                     s.moving.entry(r).or_default();
                     return;
                 }
-                let com = self
-                    .world
-                    .colliders
-                    .get(collider)
-                    .map_or(Vec3::ZERO, |c| gv(c.position().translation));
+                let com = self.world.colliders.get(collider).map_or(Vec3::ZERO, |c| gv(c.position().translation));
                 let old = s.moving.get(&r).copied();
                 if old != Some((v, w, com)) {
                     if wake && !s.dirty_before.contains_key(&r) {
@@ -6326,13 +5819,7 @@ impl Physics {
                                 Some((ov, ow, ocom)) => UnpredictedSurface::Free(ov, ow, ocom),
                                 None => UnpredictedSurface::None,
                             };
-                            s.dirty_before.insert(
-                                r,
-                                UnpredictedColliderState {
-                                    pose: *co.position(),
-                                    surface,
-                                },
-                            );
+                            s.dirty_before.insert(r, UnpredictedColliderState { pose: *co.position(), surface });
                         }
                     }
                     s.moving.insert(r, (v, w, com));
@@ -6403,9 +5890,7 @@ impl Physics {
         let mut pending = vec![r];
         let mut found_root = false;
         while let Some(part) = pending.pop() {
-            let Some(pb) = self.parts.get(&part) else {
-                continue;
-            };
+            let Some(pb) = self.parts.get(&part) else { continue };
             if pb.asm.is_some() || (pb.fixed_root && found_root) || !seen.insert(part) {
                 continue;
             }
@@ -6427,26 +5912,18 @@ impl Physics {
     /// the hold. An old peer releasing it after handoff cannot unfreeze
     /// the next peer's grant.
     pub fn hold_remote(&mut self, part: Ref, player: Ref) -> bool {
-        let Some(body) = self.body_of(part) else {
-            return false;
-        };
-        let Some(sv) = self.studio.as_mut() else {
-            return false;
-        };
+        let Some(body) = self.body_of(part) else { return false };
+        let Some(sv) = self.studio.as_mut() else { return false };
         sv.remote.insert(body, player);
         true
     }
 
     pub fn remote_held(&self, part: Ref, player: Ref) -> bool {
-        self.body_of(part)
-            .and_then(|body| self.studio.as_ref()?.remote.get(&body))
-            == Some(&player)
+        self.body_of(part).and_then(|body| self.studio.as_ref()?.remote.get(&body)) == Some(&player)
     }
 
     pub fn release_remote(&mut self, part: Ref, player: Ref) {
-        let Some(body) = self.body_of(part) else {
-            return;
-        };
+        let Some(body) = self.body_of(part) else { return };
         if let Some(sv) = self.studio.as_mut() {
             if sv.remote.get(&body) == Some(&player) {
                 sv.remote.remove(&body);
@@ -6460,16 +5937,9 @@ impl Physics {
     }
 
     fn reset_motion_history(&mut self, body: rp::RigidBodyHandle) {
-        let Some(sv) = self.studio.as_mut() else {
-            return;
-        };
+        let Some(sv) = self.studio.as_mut() else { return };
         let (idx, generation) = body.into_raw_parts();
-        if let Some(p) = sv
-            .bodies
-            .persist
-            .get_mut(idx as usize)
-            .filter(|p| p.live && p.generation == generation)
-        {
+        if let Some(p) = sv.bodies.persist.get_mut(idx as usize).filter(|p| p.live && p.generation == generation) {
             if let Some(b) = self.world.bodies.get(body) {
                 p.sleep.wake_reset(gv(b.linvel()), gv(b.angvel()));
             }
@@ -6482,6 +5952,11 @@ impl Physics {
 
     pub fn has_loose_assemblies(&self) -> bool {
         !self.asms.is_empty()
+    }
+
+    /// Number of parts this world currently holds colliders for.
+    pub fn part_count(&self) -> usize {
+        self.parts.len()
     }
 
     /// Root, root-local box center and half diagonal of this part's rigid
@@ -6531,11 +6006,7 @@ impl Physics {
     /// Only the assembly root drives the body's pose. Limb-local joint
     /// offsets must never teleport the whole assembly.
     pub fn set_loose_root_pose(&mut self, r: Ref, xf: &Xform) {
-        if self
-            .parts
-            .get(&r)
-            .and_then(|p| p.asm)
-            .and_then(|id| self.asms.get(&id))
+        if self.parts.get(&r).and_then(|p| p.asm).and_then(|id| self.asms.get(&id))
             .is_some_and(|a| a.root == r)
         {
             self.teleport(r, xf);
@@ -6575,11 +6046,10 @@ impl Physics {
         if !linear.is_finite() || !at.is_finite() || !angular.is_finite() {
             return;
         }
-        self.pending_explosion_impulses
-            .push((r, linear, at, angular, 30));
+        self.pending_explosion_impulses.push((r, linear, at, angular, 30));
     }
 
-    /// RUSTUDIO_TICK_DUMP=FILE (checks/humanoid-physics/ticks/solver, character
+    /// RUSTUDIO_TICK_DUMP=FILE ( character
     /// scenes in Play): once Workspace.StepLab holds a child named "Tick0", every
     /// world tick appends `tick name` + the 18 columns of --solver-ticks for the
     /// parts named in RUSTUDIO_TICK_TRACK (comma-separated, searched under
@@ -6606,71 +6076,31 @@ impl Physics {
             return;
         }
         let Some(ws) = doc.workspace() else { return };
-        let Some(lab) = doc.find_named(ws, "StepLab") else {
-            return;
-        };
+        let Some(lab) = doc.find_named(ws, "StepLab") else { return };
         if g.is_none() {
             if doc.find_named(lab, "Tick0").is_none() {
                 return;
             }
-            let names: Vec<String> = std::env::var("RUSTUDIO_TICK_TRACK")
-                .unwrap_or_default()
-                .split(',')
-                .filter(|n| !n.is_empty())
-                .map(String::from)
-                .collect();
-            let moving = names
-                .iter()
-                .filter_map(|n| find_path(doc, lab, n))
-                .any(|r| self.part_motion(r).is_some());
-            let Ok(f) =
-                std::fs::File::create(std::env::var("RUSTUDIO_TICK_DUMP").unwrap_or_default())
-            else {
-                return;
-            };
+            let names: Vec<String> = std::env::var("RUSTUDIO_TICK_TRACK").unwrap_or_default().split(',').filter(|n| !n.is_empty()).map(String::from).collect();
+            let moving = names.iter().filter_map(|n| find_path(doc, lab, n)).any(|r| self.part_motion(r).is_some());
+            let Ok(f) = std::fs::File::create(std::env::var("RUSTUDIO_TICK_DUMP").unwrap_or_default()) else { return };
             if !moving {
                 return;
             }
-            let o: Vec<f64> = std::env::var("RUSTUDIO_TICK_ORIGIN")
-                .unwrap_or_else(|_| "3000,500,3000".into())
-                .split(',')
-                .filter_map(|x| x.parse().ok())
-                .collect();
+            let o: Vec<f64> = std::env::var("RUSTUDIO_TICK_ORIGIN").unwrap_or_else(|_| "3000,500,3000".into()).split(',').filter_map(|x| x.parse().ok()).collect();
             let mut out = std::io::BufWriter::new(f);
-            writeln!(
-                out,
-                "# engine rustudio-play solver {} start step {}",
-                crate::solver::kind().name(),
-                self.steps
-            )
-            .ok();
-            *g = Some(Dump {
-                out,
-                owner: me,
-                start: self.steps,
-                names,
-                origin: [o[0], o[1], o[2]],
-            });
+            writeln!(out, "# engine rustudio-play solver {} start step {}", crate::solver::kind().name(), self.steps).ok();
+            *g = Some(Dump { out, owner: me, start: self.steps, names, origin: [o[0], o[1], o[2]] });
         }
         let Some(d) = g.as_mut() else { return };
         let t = self.steps - d.start;
         for n in &d.names {
-            let Some(r) = find_path(doc, lab, n) else {
-                continue;
-            };
+            let Some(r) = find_path(doc, lab, n) else { continue };
             let xf = match self.humanoid_part_xform(r) {
                 Some(x) => x,
                 None => {
-                    let Some(pb) = self.parts.get(&r) else {
-                        continue;
-                    };
-                    let Some(b) = pb
-                        .asm
-                        .and_then(|a| self.asms.get(&a))
-                        .and_then(|a| self.world.bodies.get(a.body))
-                    else {
-                        continue;
-                    };
+                    let Some(pb) = self.parts.get(&r) else { continue };
+                    let Some(b) = pb.asm.and_then(|a| self.asms.get(&a)).and_then(|a| self.world.bodies.get(a.body)) else { continue };
                     xform(&(*b.position() * pb.local))
                 }
             };
@@ -6690,11 +6120,10 @@ impl Physics {
 
     /// The velocities of the body a part rides on: (centre-of-mass linear,
     /// angular), as Studio's AssemblyLinearVelocity / AssemblyAngularVelocity.
-    /// None for a fixed part. (checks/humanoid-physics/ticks/solver)
+    /// None for a fixed part.
     pub fn part_motion(&self, r: Ref) -> Option<(Vec3, Vec3)> {
         let b = self.world.bodies.get(self.body_of(r)?)?;
-        b.is_dynamic_or_kinematic()
-            .then(|| (gv(b.linvel()), gv(b.angvel())))
+        b.is_dynamic_or_kinematic().then(|| (gv(b.linvel()), gv(b.angvel())))
     }
 
     /// Sets the angular velocity of the body a part rides on.
@@ -6712,18 +6141,14 @@ impl Physics {
     /// velocities. A stopped predicted body must override the server mirror.
     pub fn visit_motion(&self, mut visit: impl FnMut(Ref, Vec3, Vec3, Vec3)) {
         for a in self.asms.values() {
-            let Some(b) = self.world.bodies.get(a.body) else {
-                continue;
-            };
+            let Some(b) = self.world.bodies.get(a.body) else { continue };
             let (v, w, com) = (gv(b.linvel()), gv(b.angvel()), gv(b.center_of_mass()));
             for &r in &a.parts {
                 visit(r, v, w, com);
             }
         }
         for h in self.hums.by_model.values() {
-            let Some(b) = self.world.bodies.get(h.body) else {
-                continue;
-            };
+            let Some(b) = self.world.bodies.get(h.body) else { continue };
             let (v, w, com) = (gv(b.linvel()), gv(b.angvel()), gv(b.center_of_mass()));
             for part in &h.parts {
                 visit(part.part, v, w, com);
@@ -6857,29 +6282,19 @@ impl Physics {
             self.gravity = g;
             self.world.gravity = rp::Vector::new(0.0, -g, 0.0);
         }
-        let h = ws
-            .and_then(|w| f32_of(doc.prop(w, "FallenPartsDestroyHeight")))
-            .unwrap_or(mech::FALLEN_PARTS_HEIGHT);
+        let h = ws.and_then(|w| f32_of(doc.prop(w, "FallenPartsDestroyHeight"))).unwrap_or(mech::FALLEN_PARTS_HEIGHT);
         // Studio clamps the property to -50 000 (it cannot be set lower).
-        self.fallen_height = if h.is_finite() {
-            h.max(-50_000.0)
-        } else {
-            mech::FALLEN_PARTS_HEIGHT
-        };
-        self.fluid_forces = ws.and_then(|w| enum_u32(doc.prop(w, "FluidForces"))) == Some(1);
+        self.fallen_height = if h.is_finite() { h.max(-50_000.0) } else { mech::FALLEN_PARTS_HEIGHT };
+        self.fluid_forces = ws
+            .and_then(|w| enum_u32(doc.prop(w, "FluidForces")))
+            == Some(1);
         let rho = ws
             .and_then(|w| f32_of(doc.prop(w, "AirDensity")))
             .unwrap_or(mech::AIR_DENSITY_DEFAULT);
-        self.air_density = if rho.is_finite() {
-            rho.max(0.0)
-        } else {
-            mech::AIR_DENSITY_DEFAULT
-        };
+        self.air_density = if rho.is_finite() { rho.max(0.0) } else { mech::AIR_DENSITY_DEFAULT };
         self.global_wind = ws
             .and_then(|w| match doc.prop(w, "GlobalWind") {
-                Some(Variant::Vector3(v))
-                    if v.x.is_finite() && v.y.is_finite() && v.z.is_finite() =>
-                {
+                Some(Variant::Vector3(v)) if v.x.is_finite() && v.y.is_finite() && v.z.is_finite() => {
                     Some(Vec3::new(v.x, v.y, v.z))
                 }
                 _ => None,
@@ -6892,9 +6307,21 @@ impl Physics {
     /// The parts something hears touches of (a Touched / TouchEnded / … connection on
     /// the part, or Humanoid.Touched on its character): the others' colliders go quiet.
     pub fn set_touch_interest(&mut self, parts: rustc_hash::FxHashSet<Ref>) {
-        if self.touch_parts.as_ref() != Some(&parts) {
-            self.touch_parts = Some(parts);
-            self.touch_refresh = true;
+        match &mut self.touch_parts {
+            None => {
+                self.touch_parts = Some(parts);
+                self.touch_refresh = true;
+                self.touch_dirty_parts.clear();
+            }
+            Some(old) => {
+                if *old == parts {
+                    return;
+                }
+                if !self.touch_refresh {
+                    self.touch_dirty_parts.extend(old.symmetric_difference(&parts).copied());
+                }
+                *old = parts;
+            }
         }
     }
 
@@ -6906,11 +6333,8 @@ impl Physics {
         if self.query_live {
             let world = &mut self.world;
             if let Some(collider) = world.colliders.get(handle) {
-                let aabb =
-                    collider.compute_broad_phase_aabb(&world.integration_parameters, &world.bodies);
-                world
-                    .broad_phase
-                    .set_aabb(&world.integration_parameters, handle, aabb);
+                let aabb = collider.compute_broad_phase_aabb(&world.integration_parameters, &world.bodies);
+                world.broad_phase.set_aabb(&world.integration_parameters, handle, aabb);
             }
         }
         if self.touch_parts.is_some() && !self.touch_refresh {
@@ -6939,11 +6363,70 @@ impl Physics {
                 update(c, r);
             }
             self.touch_pending.clear();
+            self.touch_dirty_parts.clear();
         } else {
+            let mut touched_count = 0u64;
+            let dirty_parts = std::mem::take(&mut self.touch_dirty_parts);
+            if !dirty_parts.is_empty() {
+                let mut has_ghost_hit = false;
+                for r in dirty_parts {
+                    if let Some(pb) = self.parts.get(&r) {
+                        update(pb.collider, r);
+                        touched_count += 1;
+                    }
+                    if let Some(mc) = self.link.static_mirror(&r) {
+                        update(mc, r);
+                        touched_count += 1;
+                    }
+                    if let Some(body_h) = self.link.body_of(r) {
+                        if let Some(b) = self.world.bodies.get(body_h) {
+                            for &c in b.colliders() {
+                                if self.by_collider.get(&c) == Some(&r) {
+                                    update(c, r);
+                                    touched_count += 1;
+                                }
+                            }
+                        }
+                    }
+                    if let Some(model) = self.hums.of_part.get(&r) {
+                        if let Some(hb) = self.hums.by_model.get(model) {
+                            if let Some(b) = self.world.bodies.get(hb.body) {
+                                for &c in b.colliders() {
+                                    if self.by_collider.get(&c) == Some(&r) {
+                                        update(c, r);
+                                        touched_count += 1;
+                                    }
+                                }
+                            }
+                        }
+                        has_ghost_hit = true;
+                    }
+                    if self.terrain == Some(r) {
+                        for chunk in self.terrain_chunks.values() {
+                            update(chunk.handle, r);
+                            touched_count += 1;
+                        }
+                    }
+                }
+                if has_ghost_hit && !self.hums.ghosts.is_empty() {
+                    for ghost in self.hums.ghosts.values() {
+                        for &(_, gc) in &ghost.colliders {
+                            if let Some(&r) = self.by_collider.get(&gc) {
+                                update(gc, r);
+                                touched_count += 1;
+                            }
+                        }
+                    }
+                }
+            }
             for c in self.touch_pending.drain(..) {
                 if let Some(&r) = self.by_collider.get(&c) {
                     update(c, r);
+                    touched_count += 1;
                 }
+            }
+            if touched_count > 0 {
+                rustudio_core::bench::add("ph_touch_refresh", 0.0, touched_count);
             }
         }
     }
@@ -6955,11 +6438,7 @@ impl Physics {
             if let Some(pool) = self.step_pool() {
                 let start = rustudio_core::time::Instant::now();
                 let sections = pool.install(|| self.measure_batch(Some(doc), &frame));
-                rustudio_core::bench::add(
-                    "physics_join_wall",
-                    start.elapsed().as_secs_f64() * 1000.0,
-                    1,
-                );
+                rustudio_core::bench::add("physics_join_wall", start.elapsed().as_secs_f64() * 1000.0, 1);
                 for (name, work, calls) in sections {
                     rustudio_core::bench::add(name, work, calls);
                 }
@@ -6988,67 +6467,47 @@ impl Physics {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            static PIPELINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            let enabled = *PIPELINE
-                .get_or_init(|| std::env::var("RUSTUDIO_PHYSICS_PIPELINE").as_deref() != Ok("0"));
-            if !enabled || self.studio.is_none() || !self.hums.foreign.is_empty() || tick_dump_on()
-            {
-                return Err(self);
+        static PIPELINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let enabled = *PIPELINE.get_or_init(|| std::env::var("RUSTUDIO_PHYSICS_PIPELINE").as_deref() != Ok("0"));
+        if !enabled || self.studio.is_none() || !self.hums.foreign.is_empty() || tick_dump_on() {
+            return Err(self);
+        }
+        // A networked client (`all_external`: it simulates its character and what
+        // the server gave it) steps every frame's world as a job, small or not, so a
+        // long batch (a building's falling parts, a map regen) runs beside the
+        // gameplay thread's scripts, replication and RenderStepped instead of in
+        // their way. Studio's PhysicsJob is one of the DataModel's jobs, here it is
+        // one frame behind .
+        let pool = self.step_pool().or_else(|| if self.all_external { step_thread() } else { None });
+        let Some(pool) = pool else { return Err(self) };
+        let _solve = rustudio_core::bench::scope("physics_solve");
+        let frame = self.prepare_frame(doc, dt);
+        self.hurry.store(false, std::sync::atomic::Ordering::Relaxed);
+        let hurry = self.hurry.clone();
+        self.progress.store(0, std::sync::atomic::Ordering::Relaxed);
+        let progress = self.progress.clone();
+        let mut planned = 0;
+        if frame.stepped {
+            let mut a = self.accum;
+            while planned < frame.max_steps && a > frame.due {
+                a -= frame.h;
+                planned += 1;
             }
-            // A networked client (`all_external`: it simulates its character and what
-            // the server gave it) steps every frame's world as a job, small or not, so a
-            // long batch (a building's falling parts, a map regen) runs beside the
-            // gameplay thread's scripts, replication and RenderStepped instead of in
-            // their way. Studio's PhysicsJob is one of the DataModel's jobs, here it is
-            // one frame behind (docs/MECHANICS.md "Frame budgets").
-            let pool = self.step_pool().or_else(|| {
-                if self.all_external {
-                    step_thread()
-                } else {
-                    None
-                }
-            });
-            let Some(pool) = pool else { return Err(self) };
-            let _solve = rustudio_core::bench::scope("physics_solve");
-            let frame = self.prepare_frame(doc, dt);
-            self.hurry
-                .store(false, std::sync::atomic::Ordering::Relaxed);
-            let hurry = self.hurry.clone();
-            self.progress.store(0, std::sync::atomic::Ordering::Relaxed);
-            let progress = self.progress.clone();
-            let mut planned = 0;
-            if frame.stepped {
-                let mut a = self.accum;
-                while planned < frame.max_steps && a > frame.due {
-                    a -= frame.h;
-                    planned += 1;
-                }
-            }
-            let (full_ms, hurried_ms) = (self.tick_full_ms, self.tick_hurried_ms);
-            let (send, result) = std::sync::mpsc::sync_channel(1);
-            pool.spawn(move || {
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let sections = self.measure_batch(None, &frame);
-                    (self, frame, sections)
-                }));
-                let _ = send.send(result);
-            });
-            Ok(PhysicsJob {
-                result,
-                hurry,
-                progress,
-                planned: planned as u32,
-                full_ms,
-                hurried_ms,
-            })
+        }
+        let (full_ms, hurried_ms) = (self.tick_full_ms, self.tick_hurried_ms);
+        let (send, result) = std::sync::mpsc::sync_channel(1);
+        pool.spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let sections = self.measure_batch(None, &frame);
+                (self, frame, sections)
+            }));
+            let _ = send.send(result);
+        });
+        Ok(PhysicsJob { result, hurry, progress, planned: planned as u32, full_ms, hurried_ms })
         }
     }
 
-    fn measure_batch(
-        &mut self,
-        doc: Option<&Document>,
-        frame: &PhysicsFrame,
-    ) -> Vec<(&'static str, f64, u64)> {
+    fn measure_batch(&mut self, doc: Option<&Document>, frame: &PhysicsFrame) -> Vec<(&'static str, f64, u64)> {
         let start = rustudio_core::time::Instant::now();
         let before = self.steps;
         {
@@ -7064,23 +6523,11 @@ impl Physics {
                 rustudio_core::bench::add("physics_batch_tick_cap", 0.0, 1);
             }
             if let Some(solver) = &self.studio {
-                rustudio_core::bench::add(
-                    "physics_batch_awake",
-                    0.0,
-                    u64::from(solver.stats.awake),
-                );
-                rustudio_core::bench::add(
-                    "physics_batch_largest_island",
-                    0.0,
-                    u64::from(solver.stats.largest_island),
-                );
+                rustudio_core::bench::add("physics_batch_awake", 0.0, u64::from(solver.stats.awake));
+                rustudio_core::bench::add("physics_batch_largest_island", 0.0, u64::from(solver.stats.largest_island));
             }
         }
-        rustudio_core::bench::add(
-            "physics_batch_wall",
-            start.elapsed().as_secs_f64() * 1000.0,
-            1,
-        );
+        rustudio_core::bench::add("physics_batch_wall", start.elapsed().as_secs_f64() * 1000.0, 1);
         rustudio_core::bench::take_sections()
     }
 
@@ -7106,11 +6553,7 @@ impl Physics {
         // Harness: RUSTUDIO_PHYSICS_ENV_THROTTLE=<enum value> overrides the property
         // (it is not scriptable; 2 = Always measures Humanoid-only ticks).
         static FORCE: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
-        if let Some(v) = *FORCE.get_or_init(|| {
-            std::env::var("RUSTUDIO_PHYSICS_ENV_THROTTLE")
-                .ok()
-                .and_then(|v| v.parse().ok())
-        }) {
+        if let Some(v) = *FORCE.get_or_init(|| std::env::var("RUSTUDIO_PHYSICS_ENV_THROTTLE").ok().and_then(|v| v.parse().ok())) {
             self.throttle.mode = crate::throttle::Mode::from_value(v);
         }
         let h = 1.0 / step_rate().0;
@@ -7146,15 +6589,11 @@ impl Physics {
             for (r, linear, at, angular, left) in queued {
                 if !self.parts.contains_key(&r) && !self.hums.of_part.contains_key(&r) {
                     if left > 0 {
-                        self.pending_explosion_impulses
-                            .push((r, linear, at, angular, left - 1));
+                        self.pending_explosion_impulses.push((r, linear, at, angular, left - 1));
                     }
                     continue;
                 }
-                if let Some(b) = self
-                    .body_of(r)
-                    .and_then(|body| self.world.bodies.get_mut(body))
-                {
+                if let Some(b) = self.body_of(r).and_then(|body| self.world.bodies.get_mut(body)) {
                     if b.is_dynamic() {
                         if linear != Vec3::ZERO {
                             b.apply_impulse_at_point(rv(linear), rv(at), true);
@@ -7182,7 +6621,7 @@ impl Physics {
         // next frame then owes less). Studio 0.747 at 60 fps: a frame a
         // little long runs 5 ticks (PostSimulation dt 0.0208) and the next
         // 3 (0.0125), never the short one first
-        // (checks/humanoid-physics/feel/traces/studio.log). Waiting for whole
+        // . Waiting for whole
         // ticks instead ran 3 then 5, and a character walking at the
         // arbiter's level 2 then showed 1 and 3 solves where Studio shows 2
         // and 2.
@@ -7190,16 +6629,7 @@ impl Physics {
         let stepped = self.accum > due;
         self.snapshot_controllers_and_sensors(doc);
         self.hums.frame_start = true;
-        PhysicsFrame {
-            doc_id: doc.id,
-            journal_pos: doc.journal_end(),
-            h,
-            max_steps,
-            due,
-            stepped,
-            owed,
-            adaptive: self.realtime,
-        }
+        PhysicsFrame { doc_id: doc.id, journal_pos: doc.journal_end(), h, max_steps, due, stepped, owed, adaptive: self.realtime }
     }
 
     /// Publish the completed step on the main thread before post-simulation scripts.
@@ -7211,15 +6641,7 @@ impl Physics {
             // last step (read between frames; counting after every world
             // step only overwrote it).
             let external = self.studio.as_ref().map_or(0, |sv| sv.external_touching());
-            rustudio_core::bench::perf::set_contacts(
-                doc.id,
-                self.world
-                    .narrow_phase
-                    .contact_pairs()
-                    .filter(|p| p.has_any_active_contact())
-                    .count()
-                    + external,
-            );
+            rustudio_core::bench::perf::set_contacts(doc.id, self.world.narrow_phase.contact_pairs().filter(|p| p.has_any_active_contact()).count() + external);
         }
         if !self.is_prediction() {
             self.mover_events(doc);
@@ -7227,7 +6649,19 @@ impl Physics {
         self.publish_live(doc.id);
         let events: Vec<_> =
             std::mem::take(&mut *self.collector.0.lock().unwrap_or_else(|e| e.into_inner()));
+        let has_proxies = !self.link.proxy_colliders.is_empty();
+        let is_player = |h: rp::ColliderHandle| {
+            self.link.player.is_some()
+                && self.world.colliders.get(h).and_then(|c| c.parent()) == self.link.player
+        };
         for (a, b, started) in events {
+            if has_proxies {
+                let pa = self.link.proxy_colliders.contains(&a);
+                let pb = self.link.proxy_colliders.contains(&b);
+                if (pa || pb) && ((pa && pb) || !(if pa { is_player(b) } else { is_player(a) })) {
+                    continue;
+                }
+            }
             if let (Some(ra), Some(rb)) = (self.by_collider.get(&a), self.by_collider.get(&b)) {
                 out.touches.push((*ra, *rb, started));
             }
@@ -7268,12 +6702,7 @@ impl Physics {
         } else {
             self.asms
                 .values()
-                .filter(|a| {
-                    self.world
-                        .bodies
-                        .get(a.body)
-                        .is_some_and(|b| !b.is_sleeping())
-                })
+                .filter(|a| self.world.bodies.get(a.body).is_some_and(|b| !b.is_sleeping()))
                 .filter(|a| a.parts.iter().any(|r| touched(*r)))
                 .map(|a| a.body)
                 .collect()
@@ -7292,28 +6721,16 @@ impl Physics {
                 continue;
             }
             let body_pose = *b.position();
-            let body_rot = Quat::from_xyzw(
-                body_pose.rotation.x,
-                body_pose.rotation.y,
-                body_pose.rotation.z,
-                body_pose.rotation.w,
-            );
+            let body_rot = Quat::from_xyzw(body_pose.rotation.x, body_pose.rotation.y, body_pose.rotation.z, body_pose.rotation.w);
             // Between two solves of its level the assembly shows the pose that
             // far along its last solve (Roblox's interpolateAfterPhysics,
             // solver `shown_pose`); the world steps on from the body's own.
-            let shown = self
-                .studio
-                .as_ref()
-                .and_then(|sv| sv.shown_pose(a.body, gv(body_pose.translation), body_rot));
+            let shown = self.studio.as_ref().and_then(|sv| sv.shown_pose(a.body, gv(body_pose.translation), body_rot));
             // Studio solver with the kept matrix: the part CFrame is the body's own R
             // (Studio copies it), not rapier's quaternion.
             let kept = match shown {
                 Some((pos, rot)) => Some((Mat3::from_quat(rot), pos)),
-                None => self
-                    .studio
-                    .as_ref()
-                    .and_then(|sv| sv.body_matrix(a.body, gv(body_pose.translation), body_rot))
-                    .map(|m| (m, gv(body_pose.translation))),
+                None => self.studio.as_ref().and_then(|sv| sv.body_matrix(a.body, gv(body_pose.translation), body_rot)).map(|m| (m, gv(body_pose.translation))),
             };
             let (pub_t, pub_r, pub_m) = match kept {
                 Some((m, origin)) => (
@@ -7348,20 +6765,8 @@ impl Physics {
                 };
                 let xf = match kept {
                     Some((m, origin)) => {
-                        let lr = Mat3::from_quat(Quat::from_xyzw(
-                            pb.local.rotation.x,
-                            pb.local.rotation.y,
-                            pb.local.rotation.z,
-                            pb.local.rotation.w,
-                        ));
-                        Xform {
-                            pos: m * gv(pb.local.translation) + origin,
-                            rot: if pb.local.rotation == rp::Rotation::IDENTITY {
-                                m
-                            } else {
-                                m * lr
-                            },
-                        }
+                        let lr = Mat3::from_quat(Quat::from_xyzw(pb.local.rotation.x, pb.local.rotation.y, pb.local.rotation.z, pb.local.rotation.w));
+                        Xform { pos: m * gv(pb.local.translation) + origin, rot: if pb.local.rotation == rp::Rotation::IDENTITY { m } else { m * lr } }
                     }
                     None => xform(&(body_pose * pb.local)),
                 };
@@ -7375,8 +6780,7 @@ impl Physics {
                 let changed = match doc.dom.get_by_ref_mut(*r) {
                     Some(inst) => {
                         let cf = xf.to_cframe();
-                        if matches!(inst.properties.get(&cframe), Some(Variant::CFrame(old)) if same_bits(old, &cf))
-                        {
+                        if matches!(inst.properties.get(&cframe), Some(Variant::CFrame(old)) if same_bits(old, &cf)) {
                             false
                         } else {
                             inst.properties.insert(cframe, Variant::CFrame(cf));
@@ -7404,11 +6808,10 @@ impl Physics {
         if !out.moved.is_empty() {
             self.loose_motion += 1;
             if let doc::Marks::Some(rest) = self.journal.take_main(doc) {
-                let published: Option<rustc_hash::FxHashSet<Ref>> =
-                    (!edits.is_empty()).then(|| out.moved.iter().map(|(r, _)| *r).collect());
+                let published: Option<rustc_hash::FxHashSet<Ref>> = (!edits.is_empty())
+                    .then(|| out.moved.iter().map(|(r, _)| *r).collect());
                 for m in rest {
-                    if matches!(m, doc::Mark::Prop(r, n) if n == cframe && published.as_ref().is_none_or(|p| p.contains(&r)))
-                    {
+                    if matches!(m, doc::Mark::Prop(r, n) if n == cframe && published.as_ref().is_none_or(|p| p.contains(&r))) {
                         continue;
                     }
                     // Keep anything else for the next sync.
@@ -7436,33 +6839,15 @@ impl Physics {
     }
 
     fn advance_world(&mut self, doc: Option<&Document>, frame: &PhysicsFrame) {
-        let PhysicsFrame {
-            doc_id,
-            h,
-            max_steps,
-            due,
-            ..
-        } = *frame;
+        let PhysicsFrame { doc_id, h, max_steps, due, .. } = *frame;
         let studio = self.studio.is_some();
         // A hurried job (`PhysicsJob::hurry`, real-time Play only) runs its remaining
         // ticks as throttled ones: the Humanoid assemblies step against the environment
         // held still. Unlike the throttle's frames the environment's ticks are owed, not
         // lost: `catch_up_environment` steps them while no frame is waiting.
         let can_hurry = studio && frame.adaptive && doc.is_none() && hurry_enabled();
-        if let Some(sv) = self
-            .studio
-            .as_mut()
-            .filter(|sv| sv.throttled && sv.throttle_exempt.is_empty())
-        {
-            sv.throttle_exempt = throttle_exempt_bodies(
-                &self.hums,
-                &self.controllers,
-                &self.link,
-                &self.parts,
-                &self.asms,
-                &sv.joints,
-                &self.world.bodies,
-            );
+        if let Some(sv) = self.studio.as_mut().filter(|sv| sv.throttled && sv.throttle_exempt.is_empty()) {
+            sv.throttle_exempt = throttle_exempt_bodies(&self.hums, &self.controllers, &self.link, &self.parts, &self.asms, &sv.joints, &self.world.bodies);
         }
         let mut hurried_frames = 0u64;
         // The environmental throttle decides per 60 Hz frame (a group of
@@ -7484,12 +6869,9 @@ impl Physics {
                     }
                 }
                 for (r, &(v, w)) in &self.anchored_vel {
-                    let Some(p) = self.parts.get(r).filter(|p| p.asm.is_none()) else {
-                        continue;
-                    };
+                    let Some(p) = self.parts.get(r).filter(|p| p.asm.is_none()) else { continue };
                     if let Some(co) = self.world.colliders.get(p.collider) {
-                        sv.anchored_vel
-                            .insert(p.collider, (v, w, gv(co.position().translation)));
+                        sv.anchored_vel.insert(p.collider, (v, w, gv(co.position().translation)));
                     }
                 }
             }
@@ -7524,15 +6906,7 @@ impl Physics {
                     hurried_frames += 1;
                 }
                 if sv.throttled && (sv.ticks % 4 == 0 || !was_throttled) {
-                    sv.throttle_exempt = throttle_exempt_bodies(
-                        &self.hums,
-                        &self.controllers,
-                        &self.link,
-                        &self.parts,
-                        &self.asms,
-                        &sv.joints,
-                        &self.world.bodies,
-                    );
+                    sv.throttle_exempt = throttle_exempt_bodies(&self.hums, &self.controllers, &self.link, &self.parts, &self.asms, &sv.joints, &self.world.bodies);
                 }
                 if self.env_hurried {
                     self.env_owed += 1;
@@ -7569,15 +6943,9 @@ impl Physics {
             self.steps += 1;
             rustudio_core::profiler::frame(rustudio_core::profiler::FrameKind::Physics);
             // simulated seconds per real second (1.0 = real time)
-            rustudio_core::profiler::rate(
-                "physics sim rate",
-                rustudio_core::profiler::Cat::Physics,
-                rustudio_core::profiler::Unit::Ratio,
-                h as f64,
-            );
+            rustudio_core::profiler::rate("physics sim rate", rustudio_core::profiler::Cat::Physics, rustudio_core::profiler::Unit::Ratio, h as f64);
             if studio {
-                self.throttle
-                    .record_tick(tick_start.elapsed().as_secs_f32() * 1000.0);
+                self.throttle.record_tick(tick_start.elapsed().as_secs_f32() * 1000.0);
                 let ms = tick_start.elapsed().as_secs_f64() * 1000.0;
                 if self.env_hurried {
                     rustudio_core::bench::add("physics_hurried_tick", ms, 1);
@@ -7585,8 +6953,7 @@ impl Physics {
                 } else if self.studio.as_ref().is_some_and(|sv| !sv.throttled) {
                     ema(&mut self.tick_full_ms, ms as f32);
                 }
-                self.progress
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.progress.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             if !studio {
                 self.humanoid_solved();
@@ -7626,33 +6993,17 @@ impl Physics {
             self.env_owed = 0;
             return;
         }
-        let Some(sv) = self.studio.as_mut() else {
-            return;
-        };
+        let Some(sv) = self.studio.as_mut() else { return };
         let saved = std::mem::take(&mut sv.throttle_exempt);
         let was_throttled = std::mem::replace(&mut sv.throttled, false);
-        sv.throttle_exempt = throttle_exempt_bodies(
-            &self.hums,
-            &self.controllers,
-            &self.link,
-            &self.parts,
-            &self.asms,
-            &sv.joints,
-            &self.world.bodies,
-        );
+        sv.throttle_exempt = throttle_exempt_bodies(&self.hums, &self.controllers, &self.link, &self.parts, &self.asms, &sv.joints, &self.world.bodies);
         sv.throttle_exempt.extend(self.link.proxy_bodies());
         let mut ticks = 0u64;
         let mut catchup_ms = 0.0f32;
         // The floor: after ENV_STARVE_MAX frames without a tick the environment takes one
         // frame's worth even when hurried.
-        let floor = if self.env_starved >= ENV_STARVE_MAX {
-            4
-        } else {
-            0
-        };
-        while self.env_owed > 0
-            && (ticks < floor || !self.hurry.load(std::sync::atomic::Ordering::Relaxed))
-        {
+        let floor = if self.env_starved >= ENV_STARVE_MAX { 4 } else { 0 };
+        while self.env_owed > 0 && (ticks < floor || !self.hurry.load(std::sync::atomic::Ordering::Relaxed)) {
             let tick_start = rustudio_core::time::Instant::now();
             let phase = ((4 - self.env_owed % 4) % 4) as u8;
             if let Some(sv) = self.studio.as_mut() {
@@ -7705,35 +7056,19 @@ impl Physics {
             return None;
         }
         let parallel = match &self.studio {
-            Some(solver) => {
-                (solver.full_stats.awake >= 64 && solver.full_stats.islands >= 64)
-                    || solver.full_stats.contact_pairs >= 256
-            }
+            Some(solver) => (solver.full_stats.awake >= 64 && solver.full_stats.islands >= 64)
+                || solver.full_stats.contact_pairs >= 256,
             None => self.world.islands.active_bodies().count() > mech::PHYSICS_SERIAL_MAX_AWAKE,
         };
-        parallel
-            .then(par_pool)
-            .flatten()
-            .filter(|pool| pool.current_num_threads() > 1)
+        parallel.then(par_pool).flatten().filter(|pool| pool.current_num_threads() > 1)
     }
 
     fn world_step(&mut self) {
         let step = rustudio_core::bench::scope("ph_step_thread");
         let (world, collector) = (&mut self.world, &self.collector);
         // (Contacts across the network-ownership boundary: physics_humanoid.rs.)
-        let owner_hooks = hum_body::OwnerHooks(
-            &self.hums.roles,
-            self.gravity,
-            &self.hums.mid,
-            &self.link,
-            &self.by_collider,
-        );
-        let hooks: &dyn rp::PhysicsHooks = if self.hums.by_model.is_empty() && self.link.is_empty()
-        {
-            &()
-        } else {
-            &owner_hooks
-        };
+        let owner_hooks = hum_body::OwnerHooks(&self.hums.roles, self.gravity, &self.hums.mid, &self.link, &self.by_collider);
+        let hooks: &dyn rp::PhysicsHooks = if self.hums.by_model.is_empty() && self.link.is_empty() { &() } else { &owner_hooks };
         if let Some(sv) = self.studio.as_mut() {
             // RUSTUDIO_SOLVER=studio: rapier's collision detection, then
             // src/solver for islands, rows, the solve and integration.
@@ -7750,8 +7085,7 @@ impl Physics {
                 rustudio_core::bench::add(name, cost, 1);
             }
         } else {
-            let ((), work) =
-                rustudio_core::bench::measure(|| world.step_with_events(hooks, collector));
+            let ((), work) = rustudio_core::bench::measure(|| world.step_with_events(hooks, collector));
             if let Some(c) = self.census.as_ref() {
                 rustudio_core::bench::add(c.section(), work, 1);
             }
@@ -7792,11 +7126,7 @@ impl Physics {
     }
 
     fn interaction(&self, group: &str) -> rp::InteractionGroups {
-        let (m, f) = self
-            .groups
-            .lock()
-            .map(|g| g.bits(group))
-            .unwrap_or((1, u32::MAX));
+        let (m, f) = self.groups.lock().map(|g| g.bits(group)).unwrap_or((1, u32::MAX));
         rp::InteractionGroups::new(
             rp::Group::from_bits_truncate(m),
             rp::Group::from_bits_truncate(f),
@@ -7860,11 +7190,7 @@ impl Physics {
             let o = v.water(x, y, z);
             if o < 0.999 {
                 let bottom = y as f32 * terrain::VOXEL;
-                return Some(if o > mech::SWIM_ENTER_WATER {
-                    bottom + o * terrain::VOXEL
-                } else {
-                    bottom
-                });
+                return Some(if o > mech::SWIM_ENTER_WATER { bottom + o * terrain::VOXEL } else { bottom });
             }
             y += 1;
         }
@@ -7909,21 +7235,10 @@ impl Physics {
     ///   (blocks Swimming → Jumping while deep underwater).
     /// - `in_water`: torso world AABB center or any of its 8 corners is under
     ///   water, OR `submerged` is true (events 16 / 17).
-    pub fn humanoid_water_state(
-        &self,
-        torso_pos: Vec3,
-        torso_rot: Mat3,
-        torso_size: Vec3,
-    ) -> (bool, bool) {
-        let Some(v) = self.voxels.as_ref() else {
-            return (false, false);
-        };
+    pub fn humanoid_water_state(&self, torso_pos: Vec3, torso_rot: Mat3, torso_size: Vec3) -> (bool, bool) {
+        let Some(v) = self.voxels.as_ref() else { return (false, false) };
         let vp = torso_pos / terrain::VOXEL;
-        let (vx, vy, vz) = (
-            vp.x.floor() as i32,
-            vp.y.floor() as i32,
-            vp.z.floor() as i32,
-        );
+        let (vx, vy, vz) = (vp.x.floor() as i32, vp.y.floor() as i32, vp.z.floor() as i32);
         let submerged = v.water(vx, vy + 1, vz) > 0.0;
         if submerged {
             return (true, true);
@@ -7933,15 +7248,9 @@ impl Physics {
         }
         let half = torso_size.max(Vec3::splat(0.05)) * 0.5;
         let ext = Vec3::new(
-            torso_rot.x_axis.x.abs() * half.x
-                + torso_rot.y_axis.x.abs() * half.y
-                + torso_rot.z_axis.x.abs() * half.z,
-            torso_rot.x_axis.y.abs() * half.x
-                + torso_rot.y_axis.y.abs() * half.y
-                + torso_rot.z_axis.y.abs() * half.z,
-            torso_rot.x_axis.z.abs() * half.x
-                + torso_rot.y_axis.z.abs() * half.y
-                + torso_rot.z_axis.z.abs() * half.z,
+            torso_rot.x_axis.x.abs() * half.x + torso_rot.y_axis.x.abs() * half.y + torso_rot.z_axis.x.abs() * half.z,
+            torso_rot.x_axis.y.abs() * half.x + torso_rot.y_axis.y.abs() * half.y + torso_rot.z_axis.y.abs() * half.z,
+            torso_rot.x_axis.z.abs() * half.x + torso_rot.y_axis.z.abs() * half.y + torso_rot.z_axis.z.abs() * half.z,
         );
         for sx in [-1.0f32, 1.0] {
             for sy in [-1.0f32, 1.0] {
@@ -7959,9 +7268,7 @@ impl Physics {
     /// Fraction [0, 1] of an octant's vertical span `[p_w.y - half_h, p_w.y + half_h]`
     /// that is submerged in terrain water.
     pub(super) fn octant_water_submerge(&self, p_w: Vec3, half_h: f32) -> f32 {
-        let Some(v) = self.voxels.as_ref() else {
-            return 0.0;
-        };
+        let Some(v) = self.voxels.as_ref() else { return 0.0 };
         let vx = (p_w.x / terrain::VOXEL).floor() as i32;
         let vz = (p_w.z / terrain::VOXEL).floor() as i32;
         let y0 = p_w.y - half_h;
@@ -7991,68 +7298,34 @@ impl Physics {
         }
     }
 
-    /// Classic FindLadder (Studio): upward horizontal samples,
+    /// Classic FindLadder : upward horizontal samples,
     /// a hit followed by a gap, then another hit or a sufficiently high first rung.
     #[cfg(test)]
-    pub fn ladder_ahead(
-        &self,
-        doc: &Document,
-        root: Vec3,
-        dir: Vec3,
-        own: &std::collections::HashSet<Ref>,
-    ) -> bool {
+    pub fn ladder_ahead(&self, doc: &Document, root: Vec3, dir: Vec3, own: &std::collections::HashSet<Ref>) -> bool {
         const CLIMB_SCAN_HEIGHT: f32 = 3.0; // Default R6 hip plus half root height.
         self.ladder_ahead_scaled(doc, root, dir, CLIMB_SCAN_HEIGHT, mech::CLIMB_REACH, own)
     }
 
     #[cfg(test)]
-    pub fn ladder_ahead_scaled(
-        &self,
-        doc: &Document,
-        root: Vec3,
-        dir: Vec3,
-        height: f32,
-        reach: f32,
-        own: &std::collections::HashSet<Ref>,
-    ) -> bool {
-        self.ladder_normal_scaled(doc, root, dir, height, reach, own)
-            .is_some()
+    pub fn ladder_ahead_scaled(&self, doc: &Document, root: Vec3, dir: Vec3, height: f32, reach: f32, own: &std::collections::HashSet<Ref>) -> bool {
+        self.ladder_normal_scaled(doc, root, dir, height, reach, own).is_some()
     }
 
     /// FindLadder's contact normal is retained for the climbing velocity basis.
-    pub fn ladder_normal_scaled<S: std::hash::BuildHasher>(
-        &self,
-        doc: &Document,
-        root: Vec3,
-        dir: Vec3,
-        height: f32,
-        reach: f32,
-        own: &std::collections::HashSet<Ref, S>,
-    ) -> Option<Vec3> {
-        self.ladder_hit_scaled(doc, root, dir, height, reach, own)
-            .map(|(_, _, n)| n)
+    pub fn ladder_normal_scaled<S: std::hash::BuildHasher>(&self, doc: &Document, root: Vec3, dir: Vec3, height: f32, reach: f32, own: &std::collections::HashSet<Ref, S>) -> Option<Vec3> {
+        self.ladder_hit_scaled(doc, root, dir, height, reach, own).map(|(_, _, n)| n)
     }
 
     /// Ladder scan returning `(hit_part, hit_point, hit_normal)` for both the
     /// legacy Humanoid ladder sensor and `ControllerPartSensor` (`SensorMode.Ladder`).
-    pub fn ladder_hit_scaled<S: std::hash::BuildHasher>(
-        &self,
-        doc: &Document,
-        root: Vec3,
-        dir: Vec3,
-        height: f32,
-        reach: f32,
-        own: &std::collections::HashSet<Ref, S>,
-    ) -> Option<(Ref, Vec3, Vec3)> {
-        if height <= mech::CLIMB_BOTTOM_MARGIN || reach <= 0.0 {
-            return None;
-        }
+    pub fn ladder_hit_scaled<S: std::hash::BuildHasher>(&self, doc: &Document, root: Vec3, dir: Vec3, height: f32, reach: f32, own: &std::collections::HashSet<Ref, S>) -> Option<(Ref, Vec3, Vec3)> {
+        if height <= mech::CLIMB_BOTTOM_MARGIN || reach <= 0.0 { return None; }
         let max_drop = height - mech::CLIMB_BOTTOM_MARGIN;
         let by_collider = &self.by_collider;
         let look = dir.normalize_or_zero();
-        // Studio broad query: a world box reach × 0.75 (Studio)
+        // Studio broad query: a world box reach × 0.75
         // ahead of the root, as wide and deep, from root.y − (height − 0.3)
-        // up to root.y + 1 (Studio). Its parts form the include list
+        // up to root.y + 1 . Its parts form the include list
         // of the floor ray and every sample ray (FUN_Studio's list), so
         // a part reaching above root + 1 only, or a floor outside the box,
         // is never seen. Studio, own hidden pid 6184: a 2-stud truss whose
@@ -8062,40 +7335,22 @@ impl Physics {
         let lo = Vec3::new(centre.x - r, root.y - max_drop, centre.z - r);
         let hi = Vec3::new(centre.x + r, root.y + mech::CLIMB_QUERY_TOP, centre.z + r);
         let candidates: HashSet<rp::ColliderHandle> = {
-            let not_own = |h: rp::ColliderHandle, _: &rp::Collider| {
-                by_collider.get(&h).is_none_or(|r| !own.contains(r))
-                    && !self.link.hides_from(h, by_collider, own)
-            };
-            let qp = self.world.query_pipeline_with_filter(
-                rp::QueryFilter::default()
-                    .exclude_sensors()
-                    .predicate(&not_own),
-            );
+            let not_own = |h: rp::ColliderHandle, _: &rp::Collider| by_collider.get(&h).is_none_or(|r| !own.contains(r)) && !self.link.hides_from(h, by_collider, own);
+            let qp = self.world.query_pipeline_with_filter(rp::QueryFilter::default().exclude_sensors().predicate(&not_own));
             qp.intersect_aabb_conservative(rp::Aabb::new(rv(lo), rv(hi)))
                 .filter(|(_, co)| {
                     let b = co.compute_aabb();
-                    b.mins.x < hi.x
-                        && b.maxs.x > lo.x
-                        && b.mins.y < hi.y
-                        && b.maxs.y > lo.y
-                        && b.mins.z < hi.z
-                        && b.maxs.z > lo.z
+                    b.mins.x < hi.x && b.maxs.x > lo.x && b.mins.y < hi.y && b.maxs.y > lo.y
+                        && b.mins.z < hi.z && b.maxs.z > lo.z
                 })
                 .map(|(h, _)| h)
                 .collect()
         };
-        if candidates.is_empty() {
-            return None;
-        }
+        if candidates.is_empty() { return None; }
         let listed = |h: rp::ColliderHandle, _: &rp::Collider| candidates.contains(&h);
-        let qp = self.world.query_pipeline_with_filter(
-            rp::QueryFilter::default()
-                .exclude_sensors()
-                .predicate(&listed),
-        );
+        let qp = self.world.query_pipeline_with_filter(rp::QueryFilter::default().exclude_sensors().predicate(&listed));
         // Studio: clamp the downward offset to the floor hit distance.
-        let drop = qp
-            .cast_ray(&rp::Ray::new(rv(root), rv(-Vec3::Y)), max_drop, true)
+        let drop = qp.cast_ray(&rp::Ray::new(rv(root), rv(-Vec3::Y)), max_drop, true)
             .map_or(max_drop, |(_, toi)| toi);
 
         let step = height / mech::CLIMB_SCAN_DIVISOR * mech::CLIMB_SCAN_STEP_FACTOR;
@@ -8112,11 +7367,7 @@ impl Physics {
             let y = sample as f32 * step;
             let orig = root + Vec3::Y * (y - drop);
             let ray = rp::Ray::new(rv(orig), rv(look));
-            let contact = qp.cast_ray_and_get_normal(
-                &ray,
-                reach * 2.0 * mech::CLIMB_QUERY_DEPTH_FACTOR,
-                true,
-            );
+            let contact = qp.cast_ray_and_get_normal(&ray, reach * 2.0 * mech::CLIMB_QUERY_DEPTH_FACTOR, true);
             let hit = contact.and_then(|(h, _)| self.by_collider.get(&h).copied());
             if let Some((_, h)) = contact {
                 normal = gv(h.normal);
@@ -8129,26 +7380,18 @@ impl Physics {
                 return Some((pr, hit_point, normal));
             }
             if hit.is_some() {
-                if first.is_none() {
-                    first = Some(y);
-                }
-                if gap.is_some() {
-                    second = true;
-                }
+                if first.is_none() { first = Some(y); }
+                if gap.is_some() { second = true; }
             } else if first.is_some() && gap.is_none() {
                 gap = Some(y);
                 gap_size = y - first.unwrap();
             }
         }
-        first
-            .filter(|f| {
-                *f < limit
-                    && gap_size > 0.0
-                    && gap_size < limit
-                    && (second || *f > limit / mech::CLIMB_SINGLE_RUNG_DIVISOR)
-            })
+        first.filter(|f| *f < limit && gap_size > 0.0 && gap_size < limit
+            && (second || *f > limit / mech::CLIMB_SINGLE_RUNG_DIVISOR))
             .and_then(|_| hit_part.map(|pr| (pr, hit_point, normal)))
     }
+
 }
 
 /// What Studio's Humanoid controller needs to know about its character
@@ -8181,13 +7424,8 @@ impl Physics {
         } else {
             live::take_spins(doc_id)
         };
-        let mut items: Vec<(Ref, Vec3, u8)> =
-            raw_spins.into_iter().map(|(r, dw)| (r, dw, 0)).collect();
-        items.extend(
-            std::mem::take(&mut self.pending_spin)
-                .into_iter()
-                .map(|(r, (dw, n))| (r, dw, n)),
-        );
+        let mut items: Vec<(Ref, Vec3, u8)> = raw_spins.into_iter().map(|(r, dw)| (r, dw, 0)).collect();
+        items.extend(std::mem::take(&mut self.pending_spin).into_iter().map(|(r, (dw, n))| (r, dw, n)));
         for (r, dw, n) in items {
             // A part made this frame has no body yet: keep it a while.
             if !self.parts.contains_key(&r) {
@@ -8245,29 +7483,16 @@ impl Physics {
         for m in self.movers.values() {
             match m.law {
                 Law::BodyPosition { pos, .. } => {
-                    let Some(at) = self.part_xform(doc, m.part).map(|x| x.pos) else {
-                        continue;
-                    };
+                    let Some(at) = self.part_xform(doc, m.part).map(|x| x.pos) else { continue };
                     if live::bp_check(m.inst, pos, (at - pos).length() < 0.1) {
                         reached.push(m.inst);
                     }
                 }
-                Law::Rocket {
-                    target,
-                    offset,
-                    radius,
-                    ..
-                } => {
-                    let Some(Some(None)) = Some(live::rocket(m.inst)) else {
-                        continue;
-                    };
-                    let Some(at) = self.part_xform(doc, m.part).map(|x| x.pos) else {
-                        continue;
-                    };
+                Law::Rocket { target, offset, radius, .. } => {
+                    let Some(Some(None)) = Some(live::rocket(m.inst)) else { continue };
+                    let Some(at) = self.part_xform(doc, m.part).map(|x| x.pos) else { continue };
                     let goal = if target.is_some() {
-                        let Some(txf) = self.part_xform(doc, target) else {
-                            continue;
-                        };
+                        let Some(txf) = self.part_xform(doc, target) else { continue };
                         txf.apply(offset)
                     } else {
                         offset
@@ -8296,16 +7521,10 @@ impl Physics {
         }
         let h = self.world.integration_parameters.dt;
         for (part, goal) in drags {
-            let Some(pb) = self.parts.get(&part) else {
-                continue;
-            };
+            let Some(pb) = self.parts.get(&part) else { continue };
             let local = pb.local;
-            let Some(body) = self.body_of(part) else {
-                continue;
-            };
-            let Some(b) = self.world.bodies.get(body) else {
-                continue;
-            };
+            let Some(body) = self.body_of(part) else { continue };
+            let Some(b) = self.world.bodies.get(body) else { continue };
             if !b.is_dynamic() {
                 continue;
             }
@@ -8345,14 +7564,9 @@ impl Physics {
             live::overlay_prediction(doc_id, self);
             return;
         }
-        let mut st = live::Stats {
-            throttle_pct: Some(self.throttle.percent()),
-            ..Default::default()
-        };
+        let mut st = live::Stats { throttle_pct: Some(self.throttle.percent()), ..Default::default() };
         for a in self.asms.values() {
-            let Some(b) = self.world.bodies.get(a.body) else {
-                continue;
-            };
+            let Some(b) = self.world.bodies.get(a.body) else { continue };
             if !b.is_dynamic() {
                 continue;
             }
@@ -8371,9 +7585,7 @@ impl Physics {
         // A character's assembly (physics_humanoid.rs): every part reads
         // its angular velocity (AssemblyAngularVelocity was 0 while turning).
         for h in self.hums.by_model.values() {
-            let Some(b) = self.world.bodies.get(h.body) else {
-                continue;
-            };
+            let Some(b) = self.world.bodies.get(h.body) else { continue };
             if !b.is_dynamic() {
                 continue;
             }
@@ -8484,15 +7696,11 @@ impl Physics {
         let mut clear_impulse: Vec<Ref> = Vec::new();
         let mut sensor_up: HashMap<Ref, Vec3> = HashMap::default();
         for &cm in &self.controller_refs {
-            let Some(root_part) = ref_prop(doc, cm, "RootPart") else {
-                continue;
-            };
+            let Some(root_part) = ref_prop(doc, cm, "RootPart") else { continue };
             if !doc.exists(root_part) || !doc.is_ancestor(ws, root_part) {
                 continue;
             }
-            let Some(active) = ref_prop(doc, cm, "ActiveController") else {
-                continue;
-            };
+            let Some(active) = ref_prop(doc, cm, "ActiveController") else { continue };
             if !doc.exists(active) || doc.dom.get_by_ref(active).map(|i| i.parent()) != Some(cm) {
                 continue;
             }
@@ -8507,33 +7715,23 @@ impl Physics {
             if let Some(cs) = climb_sensor {
                 sensor_up.insert(cs, up);
             }
-            let class = doc
-                .class_of(active)
-                .map(|c| c.to_string())
-                .unwrap_or_default();
+            let class = doc.class_of(active).map(|c| c.to_string()).unwrap_or_default();
             let kind = match class.as_str() {
-                "GroundController" => {
-                    crate::controller::ActiveKind::Ground(crate::controller::GroundCfg {
-                        ground_offset: num(doc, active, "GroundOffset", 2.0),
-                        acceleration_time: num(doc, active, "AccelerationTime", 0.0).max(0.0),
-                        deceleration_time: num(doc, active, "DecelerationTime", 0.0).max(0.0),
-                        balance_max_torque: num(doc, active, "BalanceMaxTorque", 10_000.0).max(0.0),
-                        balance_speed: num(doc, active, "BalanceSpeed", 100.0).max(0.0),
-                        friction: num(doc, active, "Friction", 2.0).max(0.0),
-                        friction_weight: num(doc, active, "FrictionWeight", 1.0).max(0.0),
-                        move_speed_factor: num(doc, active, "MoveSpeedFactor", 1.0),
-                        turn_speed_factor: num(doc, active, "TurnSpeedFactor", 1.0),
-                        stand_force: num(doc, active, "StandForce", 10_000.0).max(0.0),
-                        stand_speed: num(doc, active, "StandSpeed", 100.0).max(0.0),
-                        rigidity_enabled: bool_prop(doc, active, "RigidityEnabled", false),
-                        balance_rigidity_enabled: bool_prop(
-                            doc,
-                            active,
-                            "BalanceRigidityEnabled",
-                            false,
-                        ),
-                    })
-                }
+                "GroundController" => crate::controller::ActiveKind::Ground(crate::controller::GroundCfg {
+                    ground_offset: num(doc, active, "GroundOffset", 2.0),
+                    acceleration_time: num(doc, active, "AccelerationTime", 0.0).max(0.0),
+                    deceleration_time: num(doc, active, "DecelerationTime", 0.0).max(0.0),
+                    balance_max_torque: num(doc, active, "BalanceMaxTorque", 10_000.0).max(0.0),
+                    balance_speed: num(doc, active, "BalanceSpeed", 100.0).max(0.0),
+                    friction: num(doc, active, "Friction", 2.0).max(0.0),
+                    friction_weight: num(doc, active, "FrictionWeight", 1.0).max(0.0),
+                    move_speed_factor: num(doc, active, "MoveSpeedFactor", 1.0),
+                    turn_speed_factor: num(doc, active, "TurnSpeedFactor", 1.0),
+                    stand_force: num(doc, active, "StandForce", 10_000.0).max(0.0),
+                    stand_speed: num(doc, active, "StandSpeed", 100.0).max(0.0),
+                    rigidity_enabled: bool_prop(doc, active, "RigidityEnabled", false),
+                    balance_rigidity_enabled: bool_prop(doc, active, "BalanceRigidityEnabled", false),
+                }),
                 "AirController" => {
                     let stored_imp = vec(doc, active, "LinearImpulse");
                     let imp = air_impulses.get(&active).copied().unwrap_or(stored_imp);
@@ -8545,54 +7743,35 @@ impl Physics {
                         balance_speed: num(doc, active, "BalanceSpeed", 100.0).max(0.0),
                         linear_impulse: imp,
                         vector_force: vec(doc, active, "VectorForce"),
-                        maintain_angular_momentum: bool_prop(
-                            doc,
-                            active,
-                            "MaintainAngularMomentum",
-                            true,
-                        ),
-                        maintain_linear_momentum: bool_prop(
-                            doc,
-                            active,
-                            "MaintainLinearMomentum",
-                            true,
-                        ),
+                        maintain_angular_momentum: bool_prop(doc, active, "MaintainAngularMomentum", true),
+                        maintain_linear_momentum: bool_prop(doc, active, "MaintainLinearMomentum", true),
                         move_max_force: num(doc, active, "MoveMaxForce", 1_000.0).max(0.0),
                         turn_max_torque: num(doc, active, "TurnMaxTorque", 10_000.0).max(0.0),
                         move_speed_factor: num(doc, active, "MoveSpeedFactor", 1.0),
                         turn_speed_factor: num(doc, active, "TurnSpeedFactor", 1.0),
                         rigidity_enabled: bool_prop(doc, active, "RigidityEnabled", false),
-                        balance_rigidity_enabled: bool_prop(
-                            doc,
-                            active,
-                            "BalanceRigidityEnabled",
-                            false,
-                        ),
+                        balance_rigidity_enabled: bool_prop(doc, active, "BalanceRigidityEnabled", false),
                     })
                 }
-                "SwimController" => {
-                    crate::controller::ActiveKind::Swim(crate::controller::SwimCfg {
-                        acceleration_time: num(doc, active, "AccelerationTime", 0.0).max(0.0),
-                        move_speed_factor: num(doc, active, "MoveSpeedFactor", 1.0),
-                        turn_speed_factor: num(doc, active, "TurnSpeedFactor", 1.0),
-                        pitch_max_torque: num(doc, active, "PitchMaxTorque", 10_000.0).max(0.0),
-                        pitch_speed_factor: num(doc, active, "PitchSpeedFactor", 1.0),
-                        roll_max_torque: num(doc, active, "RollMaxTorque", 10_000.0).max(0.0),
-                        roll_speed_factor: num(doc, active, "RollSpeedFactor", 1.0),
-                        rigidity_enabled: bool_prop(doc, active, "RigidityEnabled", false),
-                    })
-                }
-                "ClimbController" => {
-                    crate::controller::ActiveKind::Climb(crate::controller::ClimbCfg {
-                        acceleration_time: num(doc, active, "AccelerationTime", 0.0).max(0.0),
-                        balance_max_torque: num(doc, active, "BalanceMaxTorque", 10_000.0).max(0.0),
-                        balance_speed: num(doc, active, "BalanceSpeed", 100.0).max(0.0),
-                        move_max_force: num(doc, active, "MoveMaxForce", 10_000.0).max(0.0),
-                        move_speed_factor: num(doc, active, "MoveSpeedFactor", 1.0),
-                        turn_speed_factor: num(doc, active, "TurnSpeedFactor", 1.0),
-                        rigidity_enabled: bool_prop(doc, active, "RigidityEnabled", false),
-                    })
-                }
+                "SwimController" => crate::controller::ActiveKind::Swim(crate::controller::SwimCfg {
+                    acceleration_time: num(doc, active, "AccelerationTime", 0.0).max(0.0),
+                    move_speed_factor: num(doc, active, "MoveSpeedFactor", 1.0),
+                    turn_speed_factor: num(doc, active, "TurnSpeedFactor", 1.0),
+                    pitch_max_torque: num(doc, active, "PitchMaxTorque", 10_000.0).max(0.0),
+                    pitch_speed_factor: num(doc, active, "PitchSpeedFactor", 1.0),
+                    roll_max_torque: num(doc, active, "RollMaxTorque", 10_000.0).max(0.0),
+                    roll_speed_factor: num(doc, active, "RollSpeedFactor", 1.0),
+                    rigidity_enabled: bool_prop(doc, active, "RigidityEnabled", false),
+                }),
+                "ClimbController" => crate::controller::ActiveKind::Climb(crate::controller::ClimbCfg {
+                    acceleration_time: num(doc, active, "AccelerationTime", 0.0).max(0.0),
+                    balance_max_torque: num(doc, active, "BalanceMaxTorque", 10_000.0).max(0.0),
+                    balance_speed: num(doc, active, "BalanceSpeed", 100.0).max(0.0),
+                    move_max_force: num(doc, active, "MoveMaxForce", 10_000.0).max(0.0),
+                    move_speed_factor: num(doc, active, "MoveSpeedFactor", 1.0),
+                    turn_speed_factor: num(doc, active, "TurnSpeedFactor", 1.0),
+                    rigidity_enabled: bool_prop(doc, active, "RigidityEnabled", false),
+                }),
                 _ => continue,
             };
             self.controllers.push(crate::controller::ManagerCfg {
@@ -8620,9 +7799,7 @@ impl Physics {
         }
 
         for &s in &self.sensor_refs {
-            let Some(host_part) = sensor_host(doc, s) else {
-                continue;
-            };
+            let Some(host_part) = sensor_host(doc, s) else { continue };
             let class = doc.class_of(s).map(|c| c.to_string()).unwrap_or_default();
             let kind = match class.as_str() {
                 "ControllerPartSensor" => crate::controller::SensorKind::Part {
@@ -8637,14 +7814,10 @@ impl Physics {
                 let sensed_part = ref_prop(doc, s, "SensedPart").filter(|r| doc.exists(*r));
                 let hit_frame = match doc.prop(s, "HitFrame") {
                     Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
-                    _ => Xform {
-                        pos: Vec3::ZERO,
-                        rot: Mat3::IDENTITY,
-                    },
+                    _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
                 };
                 let hit_normal = vec(doc, s, "HitNormal");
-                let floor_material = enum_u32(doc.prop(s, "SensedMaterial"))
-                    .unwrap_or(rustudio_core::mech::MATERIAL_AIR);
+                let floor_material = enum_u32(doc.prop(s, "SensedMaterial")).unwrap_or(rustudio_core::mech::MATERIAL_AIR);
                 self.sensor_results.insert(
                     s,
                     crate::controller::SensorRuntime::Part(crate::controller::SensorHit {
@@ -8678,8 +7851,7 @@ impl Physics {
                 self.controller_bodies.insert(bh);
             }
         }
-        self.sensor_results
-            .retain(|r, _| self.sensor_refs.contains(r));
+        self.sensor_results.retain(|r, _| self.sensor_refs.contains(r));
         if !self.sensors.is_empty() {
             self.update_sensors();
         }
@@ -8729,8 +7901,7 @@ impl Physics {
                     for sx in [-1.0f32, 1.0] {
                         for sy in [-1.0f32, 1.0] {
                             for sz in [-1.0f32, 1.0] {
-                                let corner = pxf.pos
-                                    + pxf.rot * Vec3::new(sx * half.x, sy * half.y, sz * half.z);
+                                let corner = pxf.pos + pxf.rot * Vec3::new(sx * half.x, sy * half.y, sz * half.z);
                                 if self.is_point_underwater(corner).is_some() {
                                     under += 1;
                                 }
@@ -8745,10 +7916,7 @@ impl Physics {
                         fully_submerged,
                     }
                 }
-                crate::controller::SensorKind::Part {
-                    search_distance,
-                    ladder,
-                } => {
+                crate::controller::SensorKind::Part { search_distance, ladder } => {
                     let mut hit_out = crate::controller::SensorHit::default();
                     if search_distance > 1e-5 {
                         let groups = self.interaction(&s.collision_group);
@@ -8771,8 +7939,7 @@ impl Physics {
                         };
                         let cast = |origin: Vec3| -> Option<(f32, Vec3, rp::ColliderHandle)> {
                             let ray = rp::Ray::new(rv(origin), rv(dir));
-                            let (h0, hit0) =
-                                qp.cast_ray_and_get_normal(&ray, search_distance, true)?;
+                            let (h0, hit0) = qp.cast_ray_and_get_normal(&ray, search_distance, true)?;
                             if hit0.time_of_impact > 1e-5 {
                                 return Some((hit0.time_of_impact, gv(hit0.normal), h0));
                             }
@@ -8784,8 +7951,7 @@ impl Physics {
                                 let o = pxf.pos + s.up_direction * dy;
                                 if let Some((toi, nrm, ch)) = cast(o) {
                                     let part = self.by_collider.get(&ch).copied();
-                                    let climbable =
-                                        part.is_some_and(|p| self.truss_parts.contains(&p));
+                                    let climbable = part.is_some_and(|p| self.truss_parts.contains(&p));
                                     if climbable || found.is_none() {
                                         found = Some((o, toi, nrm, ch, part));
                                         if climbable {
@@ -8798,12 +7964,10 @@ impl Physics {
                         } else {
                             let sx = s.part_size.x * 0.35;
                             let sz = s.part_size.z * 0.35;
-                            let mut hit_opt =
-                                cast(pxf.pos).map(|(t, n, c)| (pxf.pos + dir * t, n, c));
+                            let mut hit_opt = cast(pxf.pos).map(|(t, n, c)| (pxf.pos + dir * t, n, c));
                             if hit_opt.is_none() {
                                 let mut best_t = f32::INFINITY;
-                                for (cx, cz) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)]
-                                {
+                                for (cx, cz) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
                                     let o = pxf.pos + pxf.rot * Vec3::new(cx * sx, 0.0, cz * sz);
                                     if let Some((t, n, c)) = cast(o) {
                                         if t < best_t {
@@ -8824,12 +7988,7 @@ impl Physics {
                                             let c = gv(b.center_of_mass());
                                             (gv(b.linvel()) + w.cross(hit_pos - c), true)
                                         } else {
-                                            (
-                                                self.anchored_vel
-                                                    .get(&p)
-                                                    .map_or(Vec3::ZERO, |m| m.0),
-                                                false,
-                                            )
+                                            (self.anchored_vel.get(&p).map_or(Vec3::ZERO, |m| m.0), false)
                                         }
                                     } else {
                                         (Vec3::ZERO, false)
@@ -8842,9 +8001,7 @@ impl Physics {
                             };
                             let (floor_friction, floor_friction_weight, floor_material) =
                                 if part.is_some() && part == self.terrain {
-                                    if let Some(m) =
-                                        self.terrain_material_under(hit_pos + Vec3::Y * 0.1)
-                                    {
+                                    if let Some(m) = self.terrain_material_under(hit_pos + Vec3::Y * 0.1) {
                                         let (fr, _, fw, _) = mech::terrain_material_phys(m);
                                         (fr, fw, 256)
                                     } else {
@@ -8852,11 +8009,7 @@ impl Physics {
                                     }
                                 } else {
                                     (
-                                        self.world
-                                            .colliders
-                                            .get(ch)
-                                            .map(|c| c.friction())
-                                            .unwrap_or(0.3),
+                                        self.world.colliders.get(ch).map(|c| c.friction()).unwrap_or(0.3),
                                         1.0,
                                         256,
                                     )
@@ -8892,9 +8045,7 @@ impl Physics {
         self.update_sensors();
         for idx in 0..self.controllers.len() {
             let root_part = self.controllers[idx].root_part;
-            let Some(body_handle) = self.body_of(root_part) else {
-                continue;
-            };
+            let Some(body_handle) = self.body_of(root_part) else { continue };
             let dt_step = if let Some(sv) = self.studio.as_mut() {
                 sv.set_level_request(body_handle, 3, 1);
                 let (lvl, own) = sv.next_solve(body_handle);
@@ -8905,9 +8056,7 @@ impl Physics {
             } else {
                 h
             };
-            let Some(root_xf) = self.live_part_xform(root_part) else {
-                continue;
-            };
+            let Some(root_xf) = self.live_part_xform(root_part) else { continue };
             let Some(st) = self
                 .world
                 .bodies
@@ -9058,11 +8207,7 @@ pub mod live {
 
     pub fn queue_air_impulse(doc: u64, controller: Ref, impulse: Vec3) {
         if impulse.is_finite() && impulse != Vec3::ZERO {
-            shared()
-                .air_impulses
-                .entry(doc)
-                .or_default()
-                .push((controller, impulse));
+            shared().air_impulses.entry(doc).or_default().push((controller, impulse));
         }
     }
 
@@ -9085,11 +8230,7 @@ pub mod live {
     }
 
     pub(super) fn drags(doc: u64) -> Vec<(Ref, DragGoal)> {
-        shared()
-            .drags
-            .get(&doc)
-            .map(|m| m.iter().map(|(k, v)| (*k, *v)).collect())
-            .unwrap_or_default()
+        shared().drags.get(&doc).map(|m| m.iter().map(|(k, v)| (*k, *v)).collect()).unwrap_or_default()
     }
 
     fn shared() -> std::sync::MutexGuard<'static, Shared> {
@@ -9120,31 +8261,21 @@ pub mod live {
     /// client's refs, so its scripts read angular velocities and awake counts.
     pub fn mirror(from: u64, to: u64, s2c: &rustudio_core::RefMap) {
         let mut sh = shared();
-        let Some(st) = sh.stats.get(&from) else {
-            return;
-        };
+        let Some(st) = sh.stats.get(&from) else { return };
         let sensors = st
             .sensors
             .iter()
             .filter_map(|(k, v)| {
                 let ck = *s2c.get(k)?;
                 let cv = match *v {
-                    SensorOut::Part {
-                        sensed_part,
-                        hit_frame,
-                        hit_normal,
-                    } => SensorOut::Part {
+                    SensorOut::Part { sensed_part, hit_frame, hit_normal } => SensorOut::Part {
                         sensed_part: sensed_part.and_then(|p| s2c.get(&p).copied()),
                         hit_frame,
                         hit_normal,
                     },
-                    SensorOut::Buoyancy {
-                        touching_surface,
-                        fully_submerged,
-                    } => SensorOut::Buoyancy {
-                        touching_surface,
-                        fully_submerged,
-                    },
+                    SensorOut::Buoyancy { touching_surface, fully_submerged } => {
+                        SensorOut::Buoyancy { touching_surface, fully_submerged }
+                    }
                 };
                 Some((ck, cv))
             })
@@ -9153,11 +8284,7 @@ pub mod live {
             awake_assemblies: st.awake_assemblies,
             awake_parts: st.awake_parts,
             throttle_pct: st.throttle_pct,
-            spin: st
-                .spin
-                .iter()
-                .filter_map(|(k, v)| s2c.get(k).map(|c| (*c, *v)))
-                .collect(),
+            spin: st.spin.iter().filter_map(|(k, v)| s2c.get(k).map(|c| (*c, *v))).collect(),
             sensors,
         };
         sh.stats.insert(to, copy);
@@ -9180,8 +8307,7 @@ pub mod live {
             // Zero overrides a still-spinning mirror or previous tick.
             st.spin.insert(r, (w, com));
         });
-        st.sensors
-            .extend(p.sensor_results.iter().map(|(&r, s)| (r, s.to_live())));
+        st.sensors.extend(p.sensor_results.iter().map(|(&r, s)| (r, s.to_live())));
     }
 
     /// Update a network guest's filtered source document before copying
@@ -9216,12 +8342,8 @@ pub mod live {
     /// The queued angular impulses (`queue_spin`) of `doc` on the parts `mine` picks.
     pub fn take_spins_of(doc: u64, mine: impl Fn(Ref) -> bool) -> Vec<(Ref, Vec3)> {
         let mut sh = shared();
-        let Some(list) = sh.spins.get_mut(&doc) else {
-            return Vec::new();
-        };
-        let (out, rest): (Vec<_>, Vec<_>) = std::mem::take(list)
-            .into_iter()
-            .partition(|(r, _)| mine(*r));
+        let Some(list) = sh.spins.get_mut(&doc) else { return Vec::new() };
+        let (out, rest): (Vec<_>, Vec<_>) = std::mem::take(list).into_iter().partition(|(r, _)| mine(*r));
         *list = rest;
         out
     }
@@ -9240,12 +8362,8 @@ pub mod live {
     /// picks (the owning client's writes on its own character).
     pub fn take_spin_sets_of(doc: u64, mine: impl Fn(Ref) -> bool) -> Vec<(Ref, Vec3)> {
         let mut sh = shared();
-        let Some(list) = sh.spin_sets.get_mut(&doc) else {
-            return Vec::new();
-        };
-        let (out, rest): (Vec<_>, Vec<_>) = std::mem::take(list)
-            .into_iter()
-            .partition(|(r, _)| mine(*r));
+        let Some(list) = sh.spin_sets.get_mut(&doc) else { return Vec::new() };
+        let (out, rest): (Vec<_>, Vec<_>) = std::mem::take(list).into_iter().partition(|(r, _)| mine(*r));
         *list = rest;
         out
     }
@@ -9350,54 +8468,61 @@ impl Physics {
     /// inside a part doesn't hit that part (Roblox raycasts).
     /// Jumping's ceiling check: rays straight up from the root
     /// part, first from (0, −0.4·size.y, 0) and, if that one is clear, from
-    /// the four corners (±0.4·size.x, −0.4·size.y, ±0.4·size.z) (.rdata
-    /// Studio = 0.4), each 1.5 × the root's height (.rdata Studio)
+    /// the four corners (±0.4·size.x, −0.4·size.y, ±0.4·size.z) (constant
+    /// default 0.4), each 1.5 × the root's height
     /// plus the Head's height long, sizes not under 0.05; anything that is
     /// not the character ends the take-off.
-    pub fn jump_ceiling<S: std::hash::BuildHasher>(
-        &self,
-        root: Vec3,
-        rot: Quat,
-        root_size: Vec3,
-        head_height: Option<f32>,
-        own: &std::collections::HashSet<Ref, S>,
-    ) -> bool {
+    pub fn jump_ceiling<S: std::hash::BuildHasher>(&self, root: Vec3, rot: Quat, root_size: Vec3, head_height: Option<f32>, own: &std::collections::HashSet<Ref, S>) -> bool {
         let size = root_size.max(Vec3::splat(mech::FLOOR_RAY_MIN_SIZE));
         let len = 1.5 * size.y + head_height.map_or(0.0, |h| h.max(mech::FLOOR_RAY_MIN_SIZE));
         let groups = self.interaction(&self.char_group);
         let by_collider = &self.by_collider;
         let link = &self.link;
-        let keep = |h: rp::ColliderHandle, _: &rp::Collider| {
-            by_collider.get(&h).is_none_or(|r| !own.contains(r))
-                && !link.hides_from(h, by_collider, own)
-        };
-        let qp = self.world.query_pipeline_with_filter(
-            rp::QueryFilter::default()
-                .exclude_sensors()
-                .groups(groups)
-                .predicate(&keep),
-        );
-        let hit = |local: Vec3| {
+        let keep = |h: rp::ColliderHandle, _: &rp::Collider| by_collider.get(&h).is_none_or(|r| !own.contains(r)) && !link.hides_from(h, by_collider, own);
+        let base_qp = self.world.query_pipeline_with_filter(rp::QueryFilter::default().exclude_sensors().groups(groups).predicate(&keep));
+        let hit = |local: Vec3| -> bool {
             let ray = rp::Ray::new(rv(root + rot * local), rp::Vector::new(0.0, 1.0, 0.0));
-            qp.cast_ray(&ray, len, true).is_some()
+            let Some((h0, toi0)) = base_qp.cast_ray(&ray, len, true) else {
+                return false;
+            };
+            if toi0 > 1e-5 {
+                return true;
+            }
+            // Ignore colliders the ray origin starts inside (matching Roblox raycasts
+            // and `find_floor_len_with`), then check for an actual overhead obstacle.
+            let mut inside = [h0; 4];
+            let mut inside_len = 1usize;
+            for _ in 1..4 {
+                let slice = &inside[..inside_len];
+                let keep_next = |h: rp::ColliderHandle, _: &rp::Collider| {
+                    by_collider.get(&h).is_none_or(|r| !own.contains(r))
+                        && !slice.contains(&h)
+                        && !link.hides_from(h, by_collider, own)
+                };
+                let qp = self.world.query_pipeline_with_filter(
+                    rp::QueryFilter::default().exclude_sensors().groups(groups).predicate(&keep_next),
+                );
+                let Some((h, toi)) = qp.cast_ray(&ray, len, true) else {
+                    return false;
+                };
+                if toi <= 1e-5 {
+                    inside[inside_len] = h;
+                    inside_len += 1;
+                    continue;
+                }
+                return true;
+            }
+            false
         };
         let s = size * 0.4;
         hit(Vec3::new(0.0, -s.y, 0.0))
-            || [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)]
-                .iter()
-                .any(|(i, j)| hit(Vec3::new(i * s.x, -s.y, j * s.z)))
+            || [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)].iter().any(|(i, j)| hit(Vec3::new(i * s.x, -s.y, j * s.z)))
     }
 
     /// Casts a fast BVH ray from `from` (audio listener) to `to` (3D sound emitter)
     /// ignoring `ignore_part` and sensors, returning acoustic occlusion in `0.0..=1.0`
     /// weighted by the obstructing part's `PhysicalProperties.AcousticAbsorption`.
-    pub fn acoustic_occlusion(
-        &self,
-        doc: &Document,
-        from: Vec3,
-        to: Vec3,
-        ignore_part: Ref,
-    ) -> f32 {
+    pub fn acoustic_occlusion(&self, doc: &Document, from: Vec3, to: Vec3, ignore_part: Ref) -> f32 {
         let delta = to - from;
         let len = delta.length();
         if len <= 1.5 {
@@ -9409,9 +8534,7 @@ impl Physics {
             by_collider.get(&h).is_none_or(|&r| r != ignore_part)
         };
         let qp = self.world.query_pipeline_with_filter(
-            rp::QueryFilter::default()
-                .exclude_sensors()
-                .predicate(&keep),
+            rp::QueryFilter::default().exclude_sensors().predicate(&keep),
         );
         // Stop 0.25 studs short of emitter center so we don't hit the emitter's own surface.
         let ray = rp::Ray::new(rv(from + dir * 0.25), rv(dir));
@@ -9425,27 +8548,35 @@ impl Physics {
         (0.35 + 0.65 * absorption.clamp(0.0, 1.0)).clamp(0.25, 1.0)
     }
 
-    pub fn find_floor<S: std::hash::BuildHasher>(
-        &self,
-        root: Vec3,
-        rot: Quat,
-        sh: &HumShape,
-        had_floor: bool,
-        own: &std::collections::HashSet<Ref, S>,
-    ) -> Option<HumFloor> {
+    pub fn find_floor<S: std::hash::BuildHasher>(&self, root: Vec3, rot: Quat, sh: &HumShape, had_floor: bool, own: &std::collections::HashSet<Ref, S>) -> Option<HumFloor> {
         let size = sh.root_size.max(Vec3::splat(mech::FLOOR_RAY_MIN_SIZE));
         let len = mech::FLOOR_RAY_EXTRA * (sh.hip + size.y)
-            + sh.hip
-                * if had_floor {
-                    mech::FLOOR_RAY_HIP_HELD
-                } else {
-                    mech::FLOOR_RAY_HIP_FREE
-                };
+            + sh.hip * if had_floor { mech::FLOOR_RAY_HIP_HELD } else { mech::FLOOR_RAY_HIP_FREE };
         self.find_floor_len(root, rot, size, len, had_floor, own)
     }
 
+    /// Server-side floor ray fan: excludes client-only proxy colliders and does
+    /// not hide replicated server parts that the owning client locally hid or
+    /// made `CanCollide = false`. Used for server-side `Humanoid.FloorMaterial`
+    /// (`NotReplicated`, evaluated locally on each peer).
+    pub fn find_floor_server<S: std::hash::BuildHasher>(&self, root: Vec3, rot: Quat, sh: &HumShape, had_floor: bool, own: &std::collections::HashSet<Ref, S>) -> Option<HumFloor> {
+        let size = sh.root_size.max(Vec3::splat(mech::FLOOR_RAY_MIN_SIZE));
+        let len = mech::FLOOR_RAY_EXTRA * (sh.hip + size.y)
+            + sh.hip * if had_floor { mech::FLOOR_RAY_HIP_HELD } else { mech::FLOOR_RAY_HIP_FREE };
+        self.find_floor_len_with(root, rot, size, len, had_floor, own, |h| {
+            !self.link.proxy_colliders.contains(&h)
+        })
+    }
+
     /// Floor ray fan with an explicit ray length (`ControllerPartSensor.SearchDistance`).
-    pub fn find_floor_len<S: std::hash::BuildHasher>(
+    pub fn find_floor_len<S: std::hash::BuildHasher>(&self, root: Vec3, rot: Quat, size: Vec3, len: f32, had_floor: bool, own: &std::collections::HashSet<Ref, S>) -> Option<HumFloor> {
+        let by_collider = &self.by_collider;
+        self.find_floor_len_with(root, rot, size, len, had_floor, own, |h| {
+            !self.link.hides_from(h, by_collider, own)
+        })
+    }
+
+    fn find_floor_len_with<S: std::hash::BuildHasher, F: Fn(rp::ColliderHandle) -> bool>(
         &self,
         root: Vec3,
         rot: Quat,
@@ -9453,6 +8584,7 @@ impl Physics {
         len: f32,
         had_floor: bool,
         own: &std::collections::HashSet<Ref, S>,
+        allow: F,
     ) -> Option<HumFloor> {
         let size = size.max(Vec3::splat(mech::FLOOR_RAY_MIN_SIZE));
         let s = size * mech::FLOOR_RAY_SPREAD;
@@ -9462,14 +8594,10 @@ impl Physics {
         let groups = self.interaction(&self.char_group);
         let by_collider = &self.by_collider;
         let base_keep = |h: rp::ColliderHandle, _: &rp::Collider| {
-            by_collider.get(&h).is_none_or(|r| !own.contains(r))
-                && !self.link.hides_from(h, by_collider, own)
+            by_collider.get(&h).is_none_or(|r| !own.contains(r)) && allow(h)
         };
         let base_qp = self.world.query_pipeline_with_filter(
-            rp::QueryFilter::default()
-                .exclude_sensors()
-                .groups(groups)
-                .predicate(&base_keep),
+            rp::QueryFilter::default().exclude_sensors().groups(groups).predicate(&base_keep),
         );
         let cast = |o: Vec3| -> Option<(f32, Vec3, rp::ColliderHandle)> {
             let ray = rp::Ray::new(rv(o), rp::Vector::new(0.0, -1.0, 0.0));
@@ -9482,15 +8610,10 @@ impl Physics {
             for _ in 1..4 {
                 let slice = &inside[..inside_len];
                 let keep = |h: rp::ColliderHandle, _: &rp::Collider| {
-                    by_collider.get(&h).is_none_or(|r| !own.contains(r))
-                        && !slice.contains(&h)
-                        && !self.link.hides_from(h, by_collider, own)
+                    by_collider.get(&h).is_none_or(|r| !own.contains(r)) && !slice.contains(&h) && allow(h)
                 };
                 let qp = self.world.query_pipeline_with_filter(
-                    rp::QueryFilter::default()
-                        .exclude_sensors()
-                        .groups(groups)
-                        .predicate(&keep),
+                    rp::QueryFilter::default().exclude_sensors().groups(groups).predicate(&keep),
                 );
                 let (h, hit) = qp.cast_ray_and_get_normal(&ray, len, true)?;
                 if hit.time_of_impact <= 1e-5 {
@@ -9538,9 +8661,7 @@ impl Physics {
                 root.y,
                 root.z,
                 s,
-                hits.iter()
-                    .map(|(o, (t, _, h))| (o.z, o.y - t, self.by_collider.get(h).copied()))
-                    .collect::<Vec<_>>()
+                hits.iter().map(|(o, (t, _, h))| (o.z, o.y - t, self.by_collider.get(h).copied())).collect::<Vec<_>>()
             );
         }
         let first = hits.first()?.1 .2;
@@ -9554,12 +8675,7 @@ impl Physics {
             point += *o - Vec3::Y * *t;
         }
         let normal = normal.normalize_or(Vec3::Y);
-        Some(HumFloor {
-            y: y / n,
-            normal,
-            point: point / n,
-            part: self.by_collider.get(&first).copied(),
-        })
+        Some(HumFloor { y: y / n, normal, point: point / n, part: self.by_collider.get(&first).copied() })
     }
 
     /// A floor part's velocity at a point: its body's if it moves, else what
@@ -9609,9 +8725,9 @@ impl Physics {
             return (f * w + mech::PART_FRICTION) / (w + 1.0);
         }
         let (f, w) = match doc.prop(part, "CustomPhysicalProperties") {
-            Some(Variant::PhysicalProperties(rbx_dom_weak::types::PhysicalProperties::Custom(
-                c,
-            ))) => (c.friction(), c.friction_weight()),
+            Some(Variant::PhysicalProperties(rbx_dom_weak::types::PhysicalProperties::Custom(c))) => {
+                (c.friction(), c.friction_weight())
+            }
             _ => (mech::PART_FRICTION, 1.0),
         };
         (f * w + mech::PART_FRICTION) / (w + 1.0)
@@ -9651,9 +8767,7 @@ impl Physics {
             let root = c.pos + Vec3::Y * sh.root_lift;
             let rot = Quat::from_rotation_y(*yaw);
             // PlatformStand: no hip support, the body drops onto its box.
-            let floor = support
-                .then(|| self.find_floor(root, rot, sh, c.had_floor, own))
-                .flatten();
+            let floor = support.then(|| self.find_floor(root, rot, sh, c.had_floor, own)).flatten();
             let target = floor.map(|f| f.y + rest);
             // Rising from a jump: the floor no longer holds it.
             if c.jump_rise && c.vel.y <= 0.0 {
@@ -9676,11 +8790,7 @@ impl Physics {
                 && !c.jump_rise
                 && c.vel.y <= 0.0
                 && c.air_time <= mech::HUMANOID_COYOTE_S;
-            if let (Some(v), true, false) = (
-                jump_velocity,
-                (on_floor && c.standing) || coyote || c.free_jump,
-                out.jumped,
-            ) {
+            if let (Some(v), true, false) = (jump_velocity, (on_floor && c.standing) || coyote || c.free_jump, out.jumped) {
                 if let Some(direction) = c.climb_jump.take() {
                     c.vel += direction * (v - c.vel.dot(direction)).max(0.0);
                 } else {
@@ -9733,24 +8843,12 @@ impl Physics {
                         // friction (Plastic 0.3: corner 7.92, R6 wall_jump_diag
                         // after landing 2.87); walked into, the body bounces
                         // off it and loses less on average (round 25's 0.24).
-                        let f = if c.wall_friction > 0.0 {
-                            c.wall_friction
-                        } else {
-                            mech::PART_FRICTION
-                        };
-                        let mu = if c.wall_bounce {
-                            f * mech::HUMANOID_WALL_BOUNCE_FRICTION
-                        } else {
-                            f
-                        };
+                        let f = if c.wall_friction > 0.0 { c.wall_friction } else { mech::PART_FRICTION };
+                        let mu = if c.wall_bounce { f * mech::HUMANOID_WALL_BOUNCE_FRICTION } else { f };
                         let goal = if on_floor {
                             (t_len - mu * into).max(0.0)
                         } else {
-                            let push = if sh.r6 {
-                                mech::HUMANOID_WALL_AIR_PUSH_R6
-                            } else {
-                                mech::HUMANOID_WALL_AIR_PUSH
-                            };
+                            let push = if sh.r6 { mech::HUMANOID_WALL_AIR_PUSH_R6 } else { mech::HUMANOID_WALL_AIR_PUSH };
                             t_len + push * into
                         };
                         // The air's faster slide builds up at a limited rate,
@@ -9770,11 +8868,7 @@ impl Physics {
                             mech::HUMANOID_WALL_AIR_ACCEL
                         };
                         let step = rate * h;
-                        let along = if on_floor {
-                            goal.max(have - step)
-                        } else {
-                            goal.min(have.max(0.0) + step)
-                        };
+                        let along = if on_floor { goal.max(have - step) } else { goal.min(have.max(0.0) + step) };
                         want = dir * along - wn * into;
                     }
                 }
@@ -9802,18 +8896,11 @@ impl Physics {
                 // allows, speeding up and braking alike (Studio: 0 → 16 in
                 // 0.13 s and back on Friction 0.05; at once on Plastic).
                 (true, Some(f)) => {
-                    let mu = f
-                        .part
-                        .map(|p| self.floor_friction(doc, p, Vec3::new(c.pos.x, f.y, c.pos.z)))
-                        .unwrap_or(mech::PART_FRICTION);
+                    let mu = f.part.map(|p| self.floor_friction(doc, p, Vec3::new(c.pos.x, f.y, c.pos.z))).unwrap_or(mech::PART_FRICTION);
                     let a = mech::HUMANOID_BRAKE_BASE + mech::HUMANOID_BRAKE_PER_FRICTION * mu;
                     let d = want - cur;
                     let step = a * h;
-                    if d.length() <= step {
-                        want
-                    } else {
-                        cur + d.normalize() * step
-                    }
+                    if d.length() <= step { want } else { cur + d.normalize() * step }
                 }
                 // Wall slide above already limits acceleration, including
                 // the Jumping hold/grip phases. Do not limit it a second time.
@@ -9825,7 +8912,7 @@ impl Physics {
                     let acceleration = ((want - cur) * mech::HUMANOID_VELOCITY_GAIN)
                         .clamp_length_max(mech::HUMANOID_AIR_ACCEL);
                     cur + acceleration * h
-                }
+                },
             };
             c.vel.x = next.x;
             c.vel.z = next.z;
@@ -9862,15 +8949,9 @@ impl Physics {
             let center = root + rot * mid;
             let at = rp::Pose::from_parts(rv(center), yaw_rot(*yaw));
             let by_collider = &self.by_collider;
-            let not_own = |hd: rp::ColliderHandle, _: &rp::Collider| {
-                by_collider.get(&hd).is_none_or(|r| !own.contains(r))
-                    && !self.link.hides_from(hd, by_collider, own)
-            };
+            let not_own = |hd: rp::ColliderHandle, _: &rp::Collider| by_collider.get(&hd).is_none_or(|r| !own.contains(r)) && !self.link.hides_from(hd, by_collider, own);
             let qp = self.world.query_pipeline_with_filter(
-                rp::QueryFilter::default()
-                    .exclude_sensors()
-                    .groups(groups)
-                    .predicate(&not_own),
+                rp::QueryFilter::default().exclude_sensors().groups(groups).predicate(&not_own),
             );
             // Of the walls it pushes into, the one it already faces most (in
             // an inside corner Studio's body stays flush to the wall it slid
@@ -9880,43 +8961,36 @@ impl Physics {
             let walk_flat = Vec3::new(walk.x, 0.0, walk.z);
             let mut wall_now: Option<(Vec3, f32, rp::ColliderHandle)> = None;
             let colliders = &self.world.colliders;
-            let mv = self
-                .hum_controller
-                .move_shape(h, &qp, &*shape, &at, rv(desired), |hit| {
-                    let nrm = -gv(hit.hit.normal1);
-                    pushes.push((hit.handle, nrm));
-                    // A box wall counts by the face it was met on: the cut edges
-                    // meeting a wall's end edge give slanted contact normals, which
-                    // would turn the body (two walls' ends either side of a gap).
-                    let nrm = match colliders
-                        .get(hit.handle)
-                        .filter(|c| c.shape().as_cuboid().is_some())
-                    {
-                        Some(col) => {
-                            let x = xform(col.position());
-                            let l = x.rot.transpose() * nrm;
-                            let a = l.abs();
-                            let axis = if a.x >= a.y && a.x >= a.z {
-                                Vec3::X * l.x.signum()
-                            } else if a.y >= a.z {
-                                Vec3::Y * l.y.signum()
-                            } else {
-                                Vec3::Z * l.z.signum()
-                            };
-                            x.rot * axis
-                        }
-                        None => nrm,
-                    };
-                    if nrm.y.abs() < mech::HUMANOID_WALL_NORMAL_Y {
-                        let wn = Vec3::new(-nrm.x, 0.0, -nrm.z).normalize_or_zero();
-                        let faced = -facing.dot(wn);
-                        if walk_flat.dot(wn) < 0.0
-                            && wall_now.is_none_or(|(_, f, _)| faced > f + 1e-3)
-                        {
-                            wall_now = Some((wn, faced, hit.handle));
-                        }
+            let mv = self.hum_controller.move_shape(h, &qp, &*shape, &at, rv(desired), |hit| {
+                let nrm = -gv(hit.hit.normal1);
+                pushes.push((hit.handle, nrm));
+                // A box wall counts by the face it was met on: the cut edges
+                // meeting a wall's end edge give slanted contact normals, which
+                // would turn the body (two walls' ends either side of a gap).
+                let nrm = match colliders.get(hit.handle).filter(|c| c.shape().as_cuboid().is_some()) {
+                    Some(col) => {
+                        let x = xform(col.position());
+                        let l = x.rot.transpose() * nrm;
+                        let a = l.abs();
+                        let axis = if a.x >= a.y && a.x >= a.z {
+                            Vec3::X * l.x.signum()
+                        } else if a.y >= a.z {
+                            Vec3::Y * l.y.signum()
+                        } else {
+                            Vec3::Z * l.z.signum()
+                        };
+                        x.rot * axis
                     }
-                });
+                    None => nrm,
+                };
+                if nrm.y.abs() < mech::HUMANOID_WALL_NORMAL_Y {
+                    let wn = Vec3::new(-nrm.x, 0.0, -nrm.z).normalize_or_zero();
+                    let faced = -facing.dot(wn);
+                    if walk_flat.dot(wn) < 0.0 && wall_now.is_none_or(|(_, f, _)| faced > f + 1e-3) {
+                        wall_now = Some((wn, faced, hit.handle));
+                    }
+                }
+            });
             let moved = gv(mv.translation);
             c.pos += moved;
             // A wall met on a floor is walked into (the body bounces off it);
@@ -9961,26 +9035,17 @@ impl Physics {
         }
         // The last step decides.
         let root = c.pos + Vec3::Y * sh.root_lift;
-        let floor = c
-            .had_floor
-            .then(|| self.find_floor(root, Quat::from_rotation_y(*yaw), sh, true, own))
-            .flatten();
+        let floor = c.had_floor.then(|| self.find_floor(root, Quat::from_rotation_y(*yaw), sh, true, own)).flatten();
         c.free_jump = false;
         out.grounded = c.had_floor || out.grounded && c.vel.y.abs() < 1e-3;
-        out.floor = floor
-            .and_then(|f| f.part)
-            .or(if out.grounded { out.floor } else { None });
+        out.floor = floor.and_then(|f| f.part).or(if out.grounded { out.floor } else { None });
         out.velocity = (c.pos - start) / dt.max(1e-6);
         c.grounded = out.grounded;
         // Loose parts it walked into are pushed along at its speed.
         let push_v = Vec3::new(c.vel.x, 0.0, c.vel.z);
         for (hd, dir) in pushes {
-            let Some(body) = self.world.colliders.get(hd).and_then(|col| col.parent()) else {
-                continue;
-            };
-            let Some(b) = self.world.bodies.get_mut(body) else {
-                continue;
-            };
+            let Some(body) = self.world.colliders.get(hd).and_then(|col| col.parent()) else { continue };
+            let Some(b) = self.world.bodies.get_mut(body) else { continue };
             if !b.is_dynamic() {
                 continue;
             }
@@ -10003,14 +9068,8 @@ impl Physics {
         let t_mid = (sh.box_hi + lo) * 0.5;
         let probe = rp::Cuboid::new(rv(t_half + Vec3::splat(0.1)));
         let qp = self.world.query_pipeline();
-        let at = rp::Pose::from_parts(
-            rv(root + Quat::from_rotation_y(*yaw) * t_mid),
-            yaw_rot(*yaw),
-        );
-        touched.extend(
-            qp.intersect_shape(at, &probe)
-                .filter_map(|(hd, _)| self.by_collider.get(&hd).copied()),
-        );
+        let at = rp::Pose::from_parts(rv(root + Quat::from_rotation_y(*yaw) * t_mid), yaw_rot(*yaw));
+        touched.extend(qp.intersect_shape(at, &probe).filter_map(|(hd, _)| self.by_collider.get(&hd).copied()));
         // Its floor too (the box floats above it).
         if let Some(f) = out.floor {
             touched.insert(f);
@@ -10024,9 +9083,9 @@ impl Physics {
 mod tests {
     use super::*;
     // (the module's maps hash with FxHash; the functions under test take std's sets)
+    use std::collections::HashSet;
     use rbx_dom_weak::types::{CFrame, Vector3};
     use rbx_dom_weak::InstanceBuilder;
-    use std::collections::HashSet;
 
     /// Terrain water is found by point (what starts Humanoid Swimming).
     #[test]
@@ -10053,58 +9112,26 @@ mod tests {
     #[test]
     fn humanoid_part_ladder_sensor() {
         for spacing in [0.4, 0.7, 1.2] {
-            let rungs = (0..40)
-                .map(|i| {
-                    part("Rung", Vec3::new(0.0, i as f32 * spacing, -1.0), true)
-                        .with_property("Size", Vector3::new(4.0, 0.2, 0.5))
-                })
-                .collect();
+            let rungs = (0..40).map(|i| part("Rung", Vec3::new(0.0, i as f32 * spacing, -1.0), true)
+                .with_property("Size", Vector3::new(4.0, 0.2, 0.5))).collect();
             let (doc, p) = hum_world(rungs);
-            assert!(
-                p.ladder_ahead(
-                    &doc,
-                    Vec3::new(0.0, 10.0, 0.0),
-                    -Vec3::Z,
-                    &HashSet::default()
-                ),
-                "spacing {spacing}"
-            );
+            assert!(p.ladder_ahead(&doc, Vec3::new(0.0, 10.0, 0.0), -Vec3::Z, &HashSet::default()), "spacing {spacing}");
         }
         for spacing in [4.0, 6.0] {
-            let (doc, p) = hum_world(
-                (0..20)
-                    .map(|i| {
-                        part("Rung", Vec3::new(0.0, i as f32 * spacing, -1.0), true)
-                            .with_property("Size", Vector3::new(4.0, 0.2, 0.5))
-                    })
-                    .collect(),
-            );
-            assert!(!p.ladder_ahead(
-                &doc,
-                Vec3::new(0.0, 10.6, 0.0),
-                -Vec3::Z,
-                &HashSet::default()
-            ));
+            let (doc, p) = hum_world((0..20).map(|i| part("Rung", Vec3::new(0.0, i as f32 * spacing, -1.0), true)
+                .with_property("Size", Vector3::new(4.0, 0.2, 0.5))).collect());
+            assert!(!p.ladder_ahead(&doc, Vec3::new(0.0, 10.6, 0.0), -Vec3::Z, &HashSet::default()));
         }
         let (doc, p) = hum_world(vec![part("Wall", Vec3::new(0.0, 10.0, -1.0), true)
             .with_property("Size", Vector3::new(4.0, 30.0, 0.5))]);
-        assert!(!p.ladder_ahead(
-            &doc,
-            Vec3::new(0.0, 10.0, 0.0),
-            -Vec3::Z,
-            &HashSet::default()
-        ));
+        assert!(!p.ladder_ahead(&doc, Vec3::new(0.0, 10.0, 0.0), -Vec3::Z, &HashSet::default()));
     }
 
     fn sensor_truss(y: f32) -> InstanceBuilder {
-        InstanceBuilder::new("TrussPart")
-            .with_name("SensorTruss")
+        InstanceBuilder::new("TrussPart").with_name("SensorTruss")
             .with_property("Anchored", true)
             .with_property("Size", Vector3::new(2.0, 0.1, 0.2))
-            .with_property(
-                "CFrame",
-                CFrame::new(Vector3::new(0.0, y, -0.8), CFrame::identity().orientation),
-            )
+            .with_property("CFrame", CFrame::new(Vector3::new(0.0, y, -0.8), CFrame::identity().orientation))
     }
 
     #[test]
@@ -10117,19 +9144,12 @@ mod tests {
 
     fn truss_box(centre: Vec3, size: Vec3, tilt_deg: f32) -> InstanceBuilder {
         let (sn, cs) = tilt_deg.to_radians().sin_cos();
-        let rot = rbx_dom_weak::types::Matrix3::new(
-            Vector3::new(1.0, 0.0, 0.0),
-            Vector3::new(0.0, cs, -sn),
-            Vector3::new(0.0, sn, cs),
-        );
-        InstanceBuilder::new("TrussPart")
-            .with_name("T")
+        let rot = rbx_dom_weak::types::Matrix3::new(Vector3::new(1.0, 0.0, 0.0),
+            Vector3::new(0.0, cs, -sn), Vector3::new(0.0, sn, cs));
+        InstanceBuilder::new("TrussPart").with_name("T")
             .with_property("Anchored", true)
             .with_property("Size", Vector3::new(size.x, size.y, size.z))
-            .with_property(
-                "CFrame",
-                CFrame::new(Vector3::new(centre.x, centre.y, centre.z), rot),
-            )
+            .with_property("CFrame", CFrame::new(Vector3::new(centre.x, centre.y, centre.z), rot))
     }
 
     fn slab(z0: f32) -> InstanceBuilder {
@@ -10149,39 +9169,22 @@ mod tests {
         let root = Vec3::new(0.0, 10.3, 0.0);
         let truss = || truss_box(Vec3::new(0.0, 7.9, -1.5), Vec3::splat(2.0), 0.0);
         let (doc, p) = hum_world(vec![truss()]);
-        assert!(
-            p.ladder_ahead_scaled(&doc, root, -Vec3::Z, 3.0, 0.7, &own),
-            "no slab"
-        );
+        assert!(p.ladder_ahead_scaled(&doc, root, -Vec3::Z, 3.0, 0.7, &own), "no slab");
         let (doc, p) = hum_world(vec![truss(), slab(0.1)]);
-        assert!(
-            p.ladder_ahead_scaled(&doc, root, -Vec3::Z, 3.0, 0.7, &own),
-            "slab outside the box"
-        );
+        assert!(p.ladder_ahead_scaled(&doc, root, -Vec3::Z, 3.0, 0.7, &own), "slab outside the box");
         let (doc, p) = hum_world(vec![truss(), slab(-1.0)]);
-        assert!(
-            !p.ladder_ahead_scaled(&doc, root, -Vec3::Z, 3.0, 0.7, &own),
-            "slab inside the box"
-        );
+        assert!(!p.ladder_ahead_scaled(&doc, root, -Vec3::Z, 3.0, 0.7, &own), "slab inside the box");
     }
 
-    /// The broad query box ends at root.Y + 1 (Studio):
+    /// The broad query box ends at root.Y + 1 :
     /// Studio pid 6184, root Y 10, 2-stud truss bottom at 10.9 climbed,
     /// at 11.1 did not (the samples alone would reach root + 1.157).
     #[test]
     fn ladder_query_box_ends_above_root() {
         let own = HashSet::default();
         for (bottom, found) in [(10.5, true), (10.9, true), (11.1, false), (11.5, false)] {
-            let (doc, p) = hum_world(vec![truss_box(
-                Vec3::new(0.0, bottom + 1.0, -1.5),
-                Vec3::splat(2.0),
-                0.0,
-            )]);
-            assert_eq!(
-                p.ladder_ahead_scaled(&doc, Vec3::Y * 10.0, -Vec3::Z, 3.0, 0.7, &own),
-                found,
-                "bottom {bottom}"
-            );
+            let (doc, p) = hum_world(vec![truss_box(Vec3::new(0.0, bottom + 1.0, -1.5), Vec3::splat(2.0), 0.0)]);
+            assert_eq!(p.ladder_ahead_scaled(&doc, Vec3::Y * 10.0, -Vec3::Z, 3.0, 0.7, &own), found, "bottom {bottom}");
         }
     }
 
@@ -10194,43 +9197,22 @@ mod tests {
     /// 2 × 0.4 × 1 every stud (top 12); `+platform`: a 10 × 12 × 10 block
     /// right behind it.
     fn ledge_lane(kind: &str) -> Vec<InstanceBuilder> {
-        let slab = |bottom: f32, top: f32| {
-            vec![part("S", Vec3::new(0.0, (bottom + top) / 2.0, -9.0), true)
-                .with_property("Size", Vector3::new(8.0, top - bottom, 6.0))]
-        };
-        let rungs = || {
-            (0..12)
-                .map(|i| {
-                    part("R", Vec3::new(0.0, 0.8 + i as f32, -6.5), true)
-                        .with_property("Size", Vector3::new(2.0, 0.4, 1.0))
-                })
-                .collect::<Vec<_>>()
-        };
-        let platform = |z: f32| {
-            part("P", Vec3::new(0.0, 6.0, z - 5.0), true)
-                .with_property("Size", Vector3::new(10.0, 12.0, 10.0))
-        };
+        let slab = |bottom: f32, top: f32| vec![part("S", Vec3::new(0.0, (bottom + top) / 2.0, -9.0), true)
+            .with_property("Size", Vector3::new(8.0, top - bottom, 6.0))];
+        let rungs = || (0..12).map(|i| part("R", Vec3::new(0.0, 0.8 + i as f32, -6.5), true)
+            .with_property("Size", Vector3::new(2.0, 0.4, 1.0))).collect::<Vec<_>>();
+        let platform = |z: f32| part("P", Vec3::new(0.0, 6.0, z - 5.0), true).with_property("Size", Vector3::new(10.0, 12.0, 10.0));
         let truss = || truss_box(Vec3::new(0.0, 6.0, -7.0), Vec3::new(2.0, 12.0, 2.0), 0.0);
         match kind {
             "truss" => vec![truss()],
             "truss+platform" => vec![truss(), platform(-8.0)],
             "rungs" => rungs(),
-            "rungs+platform" => {
-                let mut v = rungs();
-                v.push(platform(-7.0));
-                v
-            }
-            "rung2.6" => vec![part("S", Vec3::new(0.0, 2.8, -6.5), true)
-                .with_property("Size", Vector3::new(2.0, 0.4, 1.0))],
+            "rungs+platform" => { let mut v = rungs(); v.push(platform(-7.0)); v }
+            "rung2.6" => vec![part("S", Vec3::new(0.0, 2.8, -6.5), true).with_property("Size", Vector3::new(2.0, 0.4, 1.0))],
             "table2to3" => slab(2.0, 3.0),
             "shelf1to3" => slab(1.0, 3.0),
             "shelf1.5to3.5" => slab(1.5, 3.5),
-            k => slab(
-                0.0,
-                k.strip_prefix("block")
-                    .and_then(|h| h.parse().ok())
-                    .expect("lane"),
-            ),
+            k => slab(0.0, k.strip_prefix("block").and_then(|h| h.parse().ok()).expect("lane")),
         }
     }
 
@@ -10243,26 +9225,10 @@ mod tests {
     fn rung_ladder_top_release_matches_studio() {
         let (doc, p) = hum_world(ledge_lane("rungs"));
         let own = HashSet::default();
-        let found = |y: f32| {
-            p.ladder_ahead_scaled(
-                &doc,
-                Vec3::new(0.0, y, -5.48),
-                -Vec3::Z,
-                3.0,
-                mech::CLIMB_REACH,
-                &own,
-            )
-        };
-        let last = (0..200)
-            .map(|k| 13.0 + k as f32 * 0.005)
-            .take_while(|y| found(*y))
-            .last()
-            .expect("found below the top");
+        let found = |y: f32| p.ladder_ahead_scaled(&doc, Vec3::new(0.0, y, -5.48), -Vec3::Z, 3.0, mech::CLIMB_REACH, &own);
+        let last = (0..200).map(|k| 13.0 + k as f32 * 0.005).take_while(|y| found(*y)).last().expect("found below the top");
         for studio in [13.942_f32, 13.992] {
-            assert!(
-                last < studio && studio - last < 11.2 / 60.0 + 0.01,
-                "kept up to {last}, Studio let go at {studio}"
-            );
+            assert!(last < studio && studio - last < 11.2 / 60.0 + 0.01, "kept up to {last}, Studio let go at {studio}");
         }
     }
 
@@ -10294,24 +9260,8 @@ mod tests {
         sh.root_size = Vec3::splat(0.01);
         sh.hip = 0.0;
         // Origin is .02 below the root, reach is .3 * .05 = .015.
-        assert!(p
-            .find_floor(
-                Vec3::new(60.0, 0.03, 60.0),
-                Quat::IDENTITY,
-                &sh,
-                false,
-                &std::collections::HashSet::<Ref>::new()
-            )
-            .is_some());
-        assert!(p
-            .find_floor(
-                Vec3::new(60.0, 0.04, 60.0),
-                Quat::IDENTITY,
-                &sh,
-                false,
-                &std::collections::HashSet::<Ref>::new()
-            )
-            .is_none());
+        assert!(p.find_floor(Vec3::new(60.0, 0.03, 60.0), Quat::IDENTITY, &sh, false, &std::collections::HashSet::<Ref>::new()).is_some());
+        assert!(p.find_floor(Vec3::new(60.0, 0.04, 60.0), Quat::IDENTITY, &sh, false, &std::collections::HashSet::<Ref>::new()).is_none());
     }
 
     #[test]
@@ -10320,9 +9270,7 @@ mod tests {
         let (mut doc, mut physics) = fixture();
         let (mut sync_doc, mut sync) = fixture();
         let block = doc.find_named(doc.workspace().unwrap(), "Block").unwrap();
-        let sync_block = sync_doc
-            .find_named(sync_doc.workspace().unwrap(), "Block")
-            .unwrap();
+        let sync_block = sync_doc.find_named(sync_doc.workspace().unwrap(), "Block").unwrap();
         let before = doc.prop(block, "CFrame");
         let dt = 1.0 / 60.0;
 
@@ -10332,10 +9280,7 @@ mod tests {
         physics.finish_frame(&mut doc, frame);
         sync.step(&mut sync_doc, dt);
         assert_ne!(doc.prop(block, "CFrame"), before);
-        assert_eq!(
-            doc.prop(block, "CFrame"),
-            sync_doc.prop(sync_block, "CFrame")
-        );
+        assert_eq!(doc.prop(block, "CFrame"), sync_doc.prop(sync_block, "CFrame"));
     }
 
     #[test]
@@ -10346,18 +9291,8 @@ mod tests {
         let frame = physics.prepare_frame(&mut doc, dt);
         physics.advance_world(None, &frame);
 
-        let edited = Variant::CFrame(
-            Xform {
-                pos: Vec3::Y * 200.0,
-                rot: Mat3::IDENTITY,
-            }
-            .to_cframe(),
-        );
-        doc.dom
-            .get_by_ref_mut(block)
-            .unwrap()
-            .properties
-            .insert(ustr("CFrame"), edited.clone());
+        let edited = Variant::CFrame(Xform { pos: Vec3::Y * 200.0, rot: Mat3::IDENTITY }.to_cframe());
+        doc.dom.get_by_ref_mut(block).unwrap().properties.insert(ustr("CFrame"), edited.clone());
         doc.mark_prop(block, ustr("CFrame"));
         let result = physics.finish_frame(&mut doc, frame);
 
@@ -10365,14 +9300,9 @@ mod tests {
         assert!(!result.moved.iter().any(|(r, _)| *r == block));
         physics.sync(&mut doc);
         physics.step(&mut doc, dt);
-        let Some(Variant::CFrame(cf)) = doc.prop(block, "CFrame") else {
-            panic!("missing block pose")
-        };
+        let Some(Variant::CFrame(cf)) = doc.prop(block, "CFrame") else { panic!("missing block pose") };
         let pos = Xform::from_cframe(&cf).pos;
-        assert!(
-            (199.0..200.0).contains(&pos.y),
-            "next frame continued from the edit: {pos}"
-        );
+        assert!((199.0..200.0).contains(&pos.y), "next frame continued from the edit: {pos}");
     }
 
     /// Workspace.PhysicsEnvironmentalThrottle: a throttled 60 Hz frame holds every
@@ -10390,8 +9320,7 @@ mod tests {
             ]);
             let ws = doc.workspace().unwrap();
             doc.dom.get_by_ref_mut(ws).unwrap().properties.insert(
-                ustr("PhysicsEnvironmentalThrottle"),
-                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(mode)),
+                ustr("PhysicsEnvironmentalThrottle"), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(mode)),
             );
             let block = doc.find_named(ws, "Block").unwrap();
             let rest = doc.find_named(ws, "Rest").unwrap();
@@ -10408,14 +9337,8 @@ mod tests {
         let (skip4, rest4, pct4) = fall(4);
         assert_eq!(pct4, 25.0);
         let ratio = skip4 / free;
-        assert!(
-            (0.04..0.1).contains(&ratio),
-            "Skip4 fell {skip4} vs {free} ({ratio})"
-        );
-        assert!(
-            (rest - 1.0).abs() < 0.05 && (rest4 - 1.0).abs() < 0.05,
-            "resting block held: {rest} {rest4}"
-        );
+        assert!((0.04..0.1).contains(&ratio), "Skip4 fell {skip4} vs {free} ({ratio})");
+        assert!((rest - 1.0).abs() < 0.05 && (rest4 - 1.0).abs() < 0.05, "resting block held: {rest} {rest4}");
         let (always, _, _) = fall(2);
         assert_eq!(always, 0.0, "Always: the environment never steps");
     }
@@ -10452,32 +9375,19 @@ mod tests {
             (doc, physics)
         };
         let batch_dt = |doc: &mut Document, physics: &mut Physics, hurry: bool, dt: f32| {
-            physics
-                .hurry
-                .store(hurry, std::sync::atomic::Ordering::Relaxed);
+            physics.hurry.store(hurry, std::sync::atomic::Ordering::Relaxed);
             let frame = physics.prepare_frame(doc, dt);
             physics.advance_world(None, &frame);
             physics.finish_frame(doc, frame);
         };
-        let batch = |doc: &mut Document, physics: &mut Physics, hurry: bool| {
-            batch_dt(doc, physics, hurry, 1.0 / 60.0)
-        };
-        let y = |doc: &Document, name: &str| {
-            xform_of(doc, doc.find_named(doc.workspace().unwrap(), name).unwrap())
-                .unwrap()
-                .pos
-                .y
-        };
+        let batch = |doc: &mut Document, physics: &mut Physics, hurry: bool| batch_dt(doc, physics, hurry, 1.0 / 60.0);
+        let y = |doc: &Document, name: &str| xform_of(doc, doc.find_named(doc.workspace().unwrap(), name).unwrap()).unwrap().pos.y;
         let (mut plain_doc, mut plain) = world();
         let (mut doc, mut hurried) = world();
         // Frame 1: hurried from its start, the block stays where it was.
         batch(&mut plain_doc, &mut plain, false);
         batch(&mut doc, &mut hurried, true);
-        assert_eq!(
-            y(&doc, "Block"),
-            100.0,
-            "a hurried frame holds the environment"
-        );
+        assert_eq!(y(&doc, "Block"), 100.0, "a hurried frame holds the environment");
         assert_eq!(hurried.env_owed, 4);
         // Frame 2 unhurried: its own four ticks, then the four owed.
         batch(&mut plain_doc, &mut plain, false);
@@ -10514,30 +9424,13 @@ mod tests {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
         let chain: Vec<Ref> = (0..20)
-            .map(|i| {
-                doc.dom.insert(
-                    ws,
-                    part(&format!("M{i}"), Vec3::new(2.0 * i as f32, 30.0, 0.0), true),
-                )
-            })
+            .map(|i| doc.dom.insert(ws, part(&format!("M{i}"), Vec3::new(2.0 * i as f32, 30.0, 0.0), true)))
             .collect();
         for w in chain.windows(2) {
-            doc.dom.insert(
-                w[0],
-                InstanceBuilder::new("WeldConstraint")
-                    .with_property("Part0", w[0])
-                    .with_property("Part1", w[1]),
-            );
+            doc.dom.insert(w[0], InstanceBuilder::new("WeldConstraint").with_property("Part0", w[0]).with_property("Part1", w[1]));
         }
-        let loose = doc
-            .dom
-            .insert(ws, part("Loose", Vec3::new(40.0, 30.0, 0.0), false));
-        doc.dom.insert(
-            loose,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", chain[19])
-                .with_property("Part1", loose),
-        );
+        let loose = doc.dom.insert(ws, part("Loose", Vec3::new(40.0, 30.0, 0.0), false));
+        doc.dom.insert(loose, InstanceBuilder::new("WeldConstraint").with_property("Part0", chain[19]).with_property("Part1", loose));
         let mut p = Physics::new(&mut doc);
         run(&mut p, &mut doc, 2);
         let collider = |p: &Physics, r: Ref| p.parts[&r].collider;
@@ -10545,50 +9438,22 @@ mod tests {
         let loose_before = collider(&p, loose);
         // The regenerated model: a part welded to the map's first part, and
         // an unanchored one welded to it.
-        let new = doc
-            .dom
-            .insert(ws, part("New", Vec3::new(-2.0, 30.0, 0.0), true));
-        let hang = doc
-            .dom
-            .insert(ws, part("Hang", Vec3::new(-4.0, 30.0, 0.0), false));
-        let j1 = doc.dom.insert(
-            new,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", new)
-                .with_property("Part1", chain[0]),
-        );
-        let j2 = doc.dom.insert(
-            new,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", new)
-                .with_property("Part1", hang),
-        );
+        let new = doc.dom.insert(ws, part("New", Vec3::new(-2.0, 30.0, 0.0), true));
+        let hang = doc.dom.insert(ws, part("Hang", Vec3::new(-4.0, 30.0, 0.0), false));
+        let j1 = doc.dom.insert(new, InstanceBuilder::new("WeldConstraint").with_property("Part0", new).with_property("Part1", chain[0]));
+        let j2 = doc.dom.insert(new, InstanceBuilder::new("WeldConstraint").with_property("Part0", new).with_property("Part1", hang));
         for r in [new, hang, j1, j2] {
             doc.mark_tree(r);
         }
         p.sync(&mut doc);
-        assert_eq!(
-            collider(&p, chain[10]),
-            far,
-            "the rest of the map keeps its colliders"
-        );
-        assert_eq!(
-            collider(&p, loose),
-            loose_before,
-            "so does what hangs off it"
-        );
-        assert!(
-            p.parts[&new].asm.is_none() && p.parts[&hang].asm.is_none(),
-            "the new parts are fixed"
-        );
+        assert_eq!(collider(&p, chain[10]), far, "the rest of the map keeps its colliders");
+        assert_eq!(collider(&p, loose), loose_before, "so does what hangs off it");
+        assert!(p.parts[&new].asm.is_none() && p.parts[&hang].asm.is_none(), "the new parts are fixed");
         assert_eq!(p.counts().0, 0, "nothing simulated");
         // Unanchoring the new part: Hang still hangs off the map through it.
         doc.set_prop_live(new, ustr("Anchored"), Variant::Bool(false));
         p.sync(&mut doc);
-        assert!(
-            p.parts[&new].asm.is_none() && p.parts[&hang].asm.is_none(),
-            "held by the map"
-        );
+        assert!(p.parts[&new].asm.is_none() && p.parts[&hang].asm.is_none(), "held by the map");
         // The weld to the map gone: New and Hang fall together.
         doc.dom.transfer_within(j1, Ref::none());
         doc.mark_tree(j1);
@@ -10610,32 +9475,13 @@ mod tests {
             let x = (i % 100) as f32 * 12.0;
             let z = (i / 100) as f32 * 12.0;
             let parts: Vec<Ref> = (0..5)
-                .map(|k| {
-                    doc.dom.insert(
-                        m,
-                        part(
-                            &format!("P{k}"),
-                            Vec3::new(x, 3.0 + 2.0 * k as f32, z),
-                            false,
-                        ),
-                    )
-                })
+                .map(|k| doc.dom.insert(m, part(&format!("P{k}"), Vec3::new(x, 3.0 + 2.0 * k as f32, z), false)))
                 .collect();
             for w in parts.windows(2) {
-                doc.dom.insert(
-                    m,
-                    InstanceBuilder::new("WeldConstraint")
-                        .with_property("Part0", w[0])
-                        .with_property("Part1", w[1]),
-                );
+                doc.dom.insert(m, InstanceBuilder::new("WeldConstraint").with_property("Part0", w[0]).with_property("Part1", w[1]));
             }
             if let Some(b) = base.filter(|_| i % 2 == 0) {
-                doc.dom.insert(
-                    m,
-                    InstanceBuilder::new("WeldConstraint")
-                        .with_property("Part0", b)
-                        .with_property("Part1", parts[0]),
-                );
+                doc.dom.insert(m, InstanceBuilder::new("WeldConstraint").with_property("Part0", b).with_property("Part1", parts[0]));
             }
             m
         }
@@ -10646,85 +9492,45 @@ mod tests {
                     let ws = doc.workspace().unwrap();
                     let base = doc.dom.insert(
                         ws,
-                        part("Baseplate", Vec3::ZERO, true)
-                            .with_property("Size", Vector3::new(2048.0, 1.0, 2048.0)),
+                        part("Baseplate", Vec3::ZERO, true).with_property("Size", Vector3::new(2048.0, 1.0, 2048.0)),
                     );
-                    let old: Vec<Ref> = (0..50)
-                        .map(|i| model(&mut doc, ws, 5000 + i, Some(base)))
-                        .collect();
+                    let old: Vec<Ref> = (0..50).map(|i| model(&mut doc, ws, 5000 + i, Some(base))).collect();
                     let mut p = Physics::new(&mut doc);
                     p.sync(&mut doc);
                     let base_collider = p.parts[&base].collider;
                     let old_part = doc.dom.get_by_ref(old[1]).unwrap().children()[0];
                     let old_collider = p.parts[&old_part].collider;
                     let rebuilt = p.rebuilt;
-                    let batch: Vec<Ref> =
-                        (0..n).map(|i| model(&mut doc, ws, i, Some(base))).collect();
+                    let batch: Vec<Ref> = (0..n).map(|i| model(&mut doc, ws, i, Some(base))).collect();
                     for m in &batch {
                         doc.mark_tree(*m);
                     }
                     let t = std::time::Instant::now();
                     p.sync(&mut doc);
                     let us = t.elapsed().as_secs_f64() * 1e6 / (n * 5) as f64;
-                    assert_eq!(
-                        p.rebuilt - rebuilt,
-                        n as u64,
-                        "one assembly a model, nothing else rebuilt"
-                    );
-                    assert_eq!(
-                        p.parts[&base].collider, base_collider,
-                        "the baseplate holding them is untouched"
-                    );
-                    assert_eq!(
-                        p.parts[&old_part].collider, old_collider,
-                        "so is what was there"
-                    );
+                    assert_eq!(p.rebuilt - rebuilt, n as u64, "one assembly a model, nothing else rebuilt");
+                    assert_eq!(p.parts[&base].collider, base_collider, "the baseplate holding them is untouched");
+                    assert_eq!(p.parts[&old_part].collider, old_collider, "so is what was there");
                     us
                 })
                 .fold(f64::INFINITY, f64::min)
         };
         let (small, big) = (per_part_us(400), per_part_us(2000));
-        assert!(
-            big < 2.0 * small,
-            "a 10,000-part batch: {big:.1} µs a part, 2,000 parts: {small:.1}"
-        );
+        assert!(big < 2.0 * small, "a 10,000-part batch: {big:.1} µs a part, 2,000 parts: {small:.1}");
         // One welded assembly rebuilt whole (a part welded on).
         let rebuild_us = |n: usize| -> f64 {
             (0..3)
                 .map(|_| {
                     let mut doc = Document::new_place();
                     let ws = doc.workspace().unwrap();
-                    let chain: Vec<Ref> = (0..n)
-                        .map(|i| {
-                            doc.dom.insert(
-                                ws,
-                                part(
-                                    &format!("C{i}"),
-                                    Vec3::new(2.0 * i as f32, 30.0, 0.0),
-                                    false,
-                                ),
-                            )
-                        })
-                        .collect();
+                    let chain: Vec<Ref> = (0..n).map(|i| doc.dom.insert(ws, part(&format!("C{i}"), Vec3::new(2.0 * i as f32, 30.0, 0.0), false))).collect();
                     for w in chain.windows(2) {
-                        doc.dom.insert(
-                            w[0],
-                            InstanceBuilder::new("WeldConstraint")
-                                .with_property("Part0", w[0])
-                                .with_property("Part1", w[1]),
-                        );
+                        doc.dom.insert(w[0], InstanceBuilder::new("WeldConstraint").with_property("Part0", w[0]).with_property("Part1", w[1]));
                     }
                     let mut p = Physics::new(&mut doc);
                     p.sync(&mut doc);
-                    let extra = doc
-                        .dom
-                        .insert(ws, part("Extra", Vec3::new(-2.0, 30.0, 0.0), false));
-                    let w = doc.dom.insert(
-                        extra,
-                        InstanceBuilder::new("WeldConstraint")
-                            .with_property("Part0", extra)
-                            .with_property("Part1", chain[0]),
-                    );
+                    let extra = doc.dom.insert(ws, part("Extra", Vec3::new(-2.0, 30.0, 0.0), false));
+                    let w = doc.dom.insert(extra, InstanceBuilder::new("WeldConstraint").with_property("Part0", extra).with_property("Part1", chain[0]));
                     doc.mark_tree(extra);
                     doc.mark_tree(w);
                     let t = std::time::Instant::now();
@@ -10736,10 +9542,7 @@ mod tests {
                 .fold(f64::INFINITY, f64::min)
         };
         let (small, big) = (rebuild_us(400), rebuild_us(2000));
-        assert!(
-            big < 2.0 * small,
-            "a 2,000-part assembly: {big:.1} µs a part, 400 parts: {small:.1}"
-        );
+        assert!(big < 2.0 * small, "a 2,000-part assembly: {big:.1} µs a part, 400 parts: {small:.1}");
     }
 
     #[test]
@@ -10756,26 +9559,15 @@ mod tests {
             let ws = doc.workspace().unwrap();
             let slab = doc.dom.insert(
                 ws,
-                part("Slab", Vec3::new(0.0, 0.25, 0.0), true)
-                    .with_property("Size", Vector3::new(20.0, 0.5, 20.0)),
+                part("Slab", Vec3::new(0.0, 0.25, 0.0), true).with_property("Size", Vector3::new(20.0, 0.5, 20.0)),
             );
             doc.mark_tree(slab);
             p.sync(&mut doc);
             let sh = hum_shape_r15();
             let root = Vec3::Y * (0.5 + sh.hip + sh.root_size.y * 0.5);
-            let floor = p
-                .find_floor(root, Quat::IDENTITY, &sh, true, &HashSet::<Ref>::default())
-                .expect("a floor");
-            assert_eq!(
-                floor.part,
-                Some(slab),
-                "the floor rays find the part parented this frame"
-            );
-            assert!(
-                (floor.y - 0.5).abs() < 1e-3,
-                "on the slab's top, not the floor below: {}",
-                floor.y
-            );
+            let floor = p.find_floor(root, Quat::IDENTITY, &sh, true, &HashSet::<Ref>::default()).expect("a floor");
+            assert_eq!(floor.part, Some(slab), "the floor rays find the part parented this frame");
+            assert!((floor.y - 0.5).abs() < 1e-3, "on the slab's top, not the floor below: {}", floor.y);
         }
     }
 
@@ -10793,73 +9585,31 @@ mod tests {
             }
         }
         // The old world: one loose 2×1.2×1 part, body (0, 0), mass record 1.68.
-        let crate_part = doc.dom.insert(
-            ws,
-            part("Crate", Vec3::new(40.0, 20.0, 40.0), false)
-                .with_property("Size", Vector3::new(2.0, 1.2, 1.0)),
-        );
+        let crate_part = doc.dom.insert(ws, part("Crate", Vec3::new(40.0, 20.0, 40.0), false).with_property("Size", Vector3::new(2.0, 1.2, 1.0)));
         let mut p = Physics::new(&mut doc);
         run(&mut p, &mut doc, 1);
         doc.dom.destroy(crate_part);
-        doc.dom.insert(
-            ws,
-            part("Floor", Vec3::new(0.0, -1.0, 0.0), true)
-                .with_property("Size", Vector3::new(400.0, 2.0, 400.0)),
-        );
+        doc.dom.insert(ws, part("Floor", Vec3::new(0.0, -1.0, 0.0), true).with_property("Size", Vector3::new(400.0, 2.0, 400.0)));
         let sh = hum_shape_r15();
         let full_hip = sh.root_size.y * 0.5 + sh.hip;
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
         doc.dom.insert(model, InstanceBuilder::new("Humanoid"));
         let at = |x: f32, y: f32| Vec3::new(x, y, 0.0);
         // 2×2×1 at density 3.5: the whole character's 14.
-        let heavy = rbx_dom_weak::types::PhysicalProperties::Custom(
-            rbx_dom_weak::types::CustomPhysicalProperties::new(3.5, 0.3, 0.5, 1.0, 1.0, 1.0),
-        );
+        let heavy = rbx_dom_weak::types::PhysicalProperties::Custom(rbx_dom_weak::types::CustomPhysicalProperties::new(3.5, 0.3, 0.5, 1.0, 1.0, 1.0));
         let root = doc.dom.insert(
             model,
-            part("HumanoidRootPart", at(0.0, full_hip), false)
-                .with_property("Size", Vector3::new(2.0, 2.0, 1.0))
-                .with_property("CustomPhysicalProperties", heavy),
+            part("HumanoidRootPart", at(0.0, full_hip), false).with_property("Size", Vector3::new(2.0, 2.0, 1.0)).with_property("CustomPhysicalProperties", heavy),
         );
         let limb = |name: &str, pos: Vec3, size: Vector3, collide: bool| {
-            part(name, pos, false)
-                .with_property("Size", size)
-                .with_property("Massless", true)
-                .with_property("CanCollide", collide)
+            part(name, pos, false).with_property("Size", size).with_property("Massless", true).with_property("CanCollide", collide)
         };
         for (name, pos, size, collide) in [
-            (
-                "LowerTorso",
-                at(0.0, full_hip - 0.8),
-                Vector3::new(2.0, 0.4, 1.0),
-                true,
-            ),
-            (
-                "UpperTorso",
-                at(0.0, full_hip + 0.2),
-                Vector3::new(2.0, 1.6, 1.0),
-                true,
-            ),
-            (
-                "Head",
-                at(0.0, full_hip + 1.6),
-                Vector3::new(1.2, 1.2, 1.2),
-                true,
-            ),
-            (
-                "LeftUpperLeg",
-                at(-0.5, 1.0),
-                Vector3::new(1.0, 2.0, 1.0),
-                false,
-            ),
-            (
-                "RightUpperLeg",
-                at(0.5, 1.0),
-                Vector3::new(1.0, 2.0, 1.0),
-                false,
-            ),
+            ("LowerTorso", at(0.0, full_hip - 0.8), Vector3::new(2.0, 0.4, 1.0), true),
+            ("UpperTorso", at(0.0, full_hip + 0.2), Vector3::new(2.0, 1.6, 1.0), true),
+            ("Head", at(0.0, full_hip + 1.6), Vector3::new(1.2, 1.2, 1.2), true),
+            ("LeftUpperLeg", at(-0.5, 1.0), Vector3::new(1.0, 2.0, 1.0), false),
+            ("RightUpperLeg", at(0.5, 1.0), Vector3::new(1.0, 2.0, 1.0), false),
         ] {
             doc.dom.insert(model, limb(name, pos, size, collide));
         }
@@ -10882,13 +9632,8 @@ mod tests {
             if frame == 30 {
                 // The server's accessories arrive after the character was taken.
                 for (name, y) in [("Hat", full_hip + 2.4), ("Hair", full_hip + 1.8)] {
-                    let acc = doc
-                        .dom
-                        .insert(model, InstanceBuilder::new("Accessory").with_name(name));
-                    let handle = doc.dom.insert(
-                        acc,
-                        limb("Handle", at(0.0, y), Vector3::new(2.0, 1.0, 2.0), false),
-                    );
+                    let acc = doc.dom.insert(model, InstanceBuilder::new("Accessory").with_name(name));
+                    let handle = doc.dom.insert(acc, limb("Handle", at(0.0, y), Vector3::new(2.0, 1.0, 2.0), false));
                     doc.mark_tree(acc);
                     p.skip.insert(handle);
                 }
@@ -10899,30 +9644,12 @@ mod tests {
                 }
             }
             // Each part where the rig holds it, relative to the root (no animation).
-            let local: std::collections::HashMap<Ref, Xform> = parts_of(&doc)
-                .into_iter()
-                .map(|(r, xf)| {
-                    (
-                        r,
-                        Xform {
-                            pos: xf.pos - root_at.pos,
-                            rot: Mat3::IDENTITY,
-                        },
-                    )
-                })
-                .collect();
+            let local: std::collections::HashMap<Ref, Xform> =
+                parts_of(&doc).into_iter().map(|(r, xf)| (r, Xform { pos: xf.pos - root_at.pos, rot: Mat3::IDENTITY })).collect();
             p.set_humanoid_pose(model, &local, &local);
             let (xf, _, _) = p.humanoid_root(model).unwrap();
             let own: HashSet<Ref> = local.keys().copied().collect();
-            let floor = p.humanoid_floor(
-                &doc,
-                model,
-                xf.pos,
-                Quat::from_mat3(&xf.rot),
-                &sh,
-                true,
-                &own,
-            );
+            let floor = p.humanoid_floor(&doc, model, xf.pos, Quat::from_mat3(&xf.rot), &sh, true, &own);
             hum.floor_target_y = floor.map_or(f32::INFINITY, |f| f.0.y + full_hip);
             let step = StepIn {
                 floor: floor.map(|f| f.0),
@@ -10933,14 +9660,7 @@ mod tests {
                 accel_scale: 1.0,
                 ceiling: false,
             };
-            let ctl = hum_body::HumCtl {
-                hum: hum.clone(),
-                step,
-                floor_part: floor.and_then(|f| f.1),
-                hrp: root,
-                last: Default::default(),
-                level: 1,
-            };
+            let ctl = hum_body::HumCtl { hum: hum.clone(), step, floor_part: floor.and_then(|f| f.1), hrp: root, last: Default::default(), level: 1 };
             p.set_humanoid_ctl(model, Some(ctl));
             p.sync(&mut doc);
             p.step(&mut doc, DT);
@@ -10951,28 +9671,16 @@ mod tests {
             lowest_up = lowest_up.min(xf.rot.y_axis.y);
         }
         let (xf, _, _) = p.humanoid_root(model).unwrap();
-        assert!(
-            worst_v < 1.0 && worst_w < 0.5 && lowest_up > 0.99,
-            "standing: |v| up to {worst_v}, |ω| up to {worst_w}, up.y down to {lowest_up}"
-        );
-        assert!(
-            (xf.pos - root_at.pos).length() < 0.2,
-            "stays where it stood: {:?} from {:?}",
-            xf.pos,
-            root_at.pos
-        );
+        assert!(worst_v < 1.0 && worst_w < 0.5 && lowest_up > 0.99, "standing: |v| up to {worst_v}, |ω| up to {worst_w}, up.y down to {lowest_up}");
+        assert!((xf.pos - root_at.pos).length() < 0.2, "stays where it stood: {:?} from {:?}", xf.pos, root_at.pos);
     }
 
     #[test]
     fn matching_client_copy_clears_a_live_size_override() {
         let (mut server, mut physics) = hum_world(vec![part("Followed", Vec3::Y * 50.0, true)]);
-        let r = server
-            .find_named(server.workspace().unwrap(), "Followed")
-            .unwrap();
+        let r = server.find_named(server.workspace().unwrap(), "Followed").unwrap();
         let mut client = server.clone_for_play("Client".to_string());
-        let c = client
-            .find_named(client.workspace().unwrap(), "Followed")
-            .unwrap();
+        let c = client.find_named(client.workspace().unwrap(), "Followed").unwrap();
         let mut refs = rustudio_core::RefMap::default();
         refs.insert(c, r);
         let size = ustr("Size");
@@ -10997,11 +9705,7 @@ mod tests {
         for (mode, cap) in [(1, 12), (4, 4)] {
             let (mut doc, mut physics) = hum_world(vec![]);
             let ws = doc.workspace().unwrap();
-            doc.set_prop_live(
-                ws,
-                ustr("PhysicsEnvironmentalThrottle"),
-                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(mode)),
-            );
+            doc.set_prop_live(ws, ustr("PhysicsEnvironmentalThrottle"), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(mode)));
             let h = 1.0 / step_rate().0;
             physics.step(&mut doc, 1.0);
             assert_eq!(physics.steps, cap);
@@ -11017,12 +9721,10 @@ mod tests {
 
     #[test]
     fn nextgen_free_flight_changes_stride_without_advancing_the_clock() {
-        let cube =
-            part("Cube", Vec3::Y * 100.0, false).with_property("Size", Vector3::new(1.0, 1.0, 1.0));
+        let cube = part("Cube", Vec3::Y * 100.0, false)
+            .with_property("Size", Vector3::new(1.0, 1.0, 1.0));
         let (mut doc, mut physics) = hum_world(vec![cube]);
-        physics.studio = Some(Box::new(crate::solver::StudioSolver::new(
-            crate::solver::SolverKind::StudioNextGen,
-        )));
+        physics.studio = Some(Box::new(crate::solver::StudioSolver::new(crate::solver::SolverKind::StudioNextGen)));
         physics.reconcile(&doc);
         let cube = doc.find_named(doc.workspace().unwrap(), "Cube").unwrap();
         let body = physics.body_of(cube).unwrap();
@@ -11054,8 +9756,7 @@ mod tests {
         let (mut doc, mut physics) = hum_world(vec![part("Block", Vec3::Y * 100.0, false)]);
         let ws = doc.workspace().unwrap();
         doc.dom.get_by_ref_mut(ws).unwrap().properties.insert(
-            ustr("PhysicsSteppingMethod"),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
+            ustr("PhysicsSteppingMethod"), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
         );
         physics.reconcile(&mut doc);
         let block = doc.find_named(ws, "Block").unwrap();
@@ -11078,36 +9779,16 @@ mod tests {
     fn fixed_simulation_freefall_matches_studio_240hz_ballistic_curve() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        doc.set_prop_live(
-            ws,
-            ustr("AuthorityMode"),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)),
-        );
-        doc.set_prop_live(
-            ws,
-            ustr("UseFixedSimulation"),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)),
-        );
+        doc.set_prop_live(ws, ustr("AuthorityMode"), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)));
+        doc.set_prop_live(ws, ustr("UseFixedSimulation"), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)));
         doc.set_prop_live(ws, ustr("Gravity"), Variant::Float32(196.2));
         let freefall = doc.dom.insert(
             ws,
             InstanceBuilder::new("Part")
                 .with_name("FreeFall")
                 .with_property("Anchored", Variant::Bool(true))
-                .with_property(
-                    "Size",
-                    Variant::Vector3(rbx_dom_weak::types::Vector3::new(2.0, 2.0, 2.0)),
-                )
-                .with_property(
-                    "CFrame",
-                    Variant::CFrame(
-                        Xform {
-                            pos: Vec3::new(30.0, 120.0, 0.0),
-                            rot: Mat3::IDENTITY,
-                        }
-                        .to_cframe(),
-                    ),
-                ),
+                .with_property("Size", Variant::Vector3(rbx_dom_weak::types::Vector3::new(2.0, 2.0, 2.0)))
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::new(30.0, 120.0, 0.0), rot: Mat3::IDENTITY }.to_cframe())),
         );
         let mut physics = Physics::new(&mut doc);
         physics.set_fixed_step(true);
@@ -11141,24 +9822,13 @@ mod tests {
         ];
         for ((step, y, vy), (es, ey, evy)) in samples.iter().zip(expected.iter()) {
             assert_eq!(step, es);
-            assert!(
-                (y - ey).abs() < 0.02,
-                "frame {step}: Y={y:.4}, expected {ey:.4}"
-            );
-            assert!(
-                (vy - evy).abs() < 0.02,
-                "frame {step}: Vy={vy:.4}, expected {evy:.4}"
-            );
+            assert!((y - ey).abs() < 0.02, "frame {step}: Y={y:.4}, expected {ey:.4}");
+            assert!((vy - evy).abs() < 0.02, "frame {step}: Vy={vy:.4}, expected {evy:.4}");
         }
         // Exact -49.05 studs/s delta per 15 frames (no -1.635 half-frame drift).
         for w in samples.windows(2) {
             let dv = w[1].2 - w[0].2;
-            assert!(
-                (dv - (-49.05)).abs() < 0.01,
-                "frames {}->{}: dVy={dv:.4}",
-                w[0].0,
-                w[1].0
-            );
+            assert!((dv - (-49.05)).abs() < 0.01, "frames {}->{}: dVy={dv:.4}", w[0].0, w[1].0);
         }
     }
 
@@ -11175,56 +9845,24 @@ mod tests {
         let run_case = |welded: bool| -> (Vec<(usize, f32, f32, f32)>, f32) {
             let mut doc = Document::new_place();
             let ws = doc.workspace().unwrap();
-            doc.set_prop_live(
-                ws,
-                ustr("AuthorityMode"),
-                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)),
-            );
-            doc.set_prop_live(
-                ws,
-                ustr("UseFixedSimulation"),
-                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)),
-            );
+            doc.set_prop_live(ws, ustr("AuthorityMode"), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)));
+            doc.set_prop_live(ws, ustr("UseFixedSimulation"), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)));
             doc.set_prop_live(ws, ustr("Gravity"), Variant::Float32(196.2));
             let plat = doc.dom.insert(
                 ws,
                 InstanceBuilder::new("Part")
                     .with_name("Platform")
                     .with_property("Anchored", Variant::Bool(true))
-                    .with_property(
-                        "Size",
-                        Variant::Vector3(rbx_dom_weak::types::Vector3::new(20.0, 2.0, 20.0)),
-                    )
-                    .with_property(
-                        "CFrame",
-                        Variant::CFrame(
-                            Xform {
-                                pos: Vec3::new(-20.0, 12.0, 20.0),
-                                rot: Mat3::IDENTITY,
-                            }
-                            .to_cframe(),
-                        ),
-                    ),
+                    .with_property("Size", Variant::Vector3(rbx_dom_weak::types::Vector3::new(20.0, 2.0, 20.0)))
+                    .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::new(-20.0, 12.0, 20.0), rot: Mat3::IDENTITY }.to_cframe())),
             );
             let crate_ref = doc.dom.insert(
                 ws,
                 InstanceBuilder::new("Part")
                     .with_name("Crate")
                     .with_property("Anchored", Variant::Bool(false))
-                    .with_property(
-                        "Size",
-                        Variant::Vector3(rbx_dom_weak::types::Vector3::new(4.0, 4.0, 4.0)),
-                    )
-                    .with_property(
-                        "CFrame",
-                        Variant::CFrame(
-                            Xform {
-                                pos: Vec3::new(-20.0, 15.0, 20.0),
-                                rot: Mat3::IDENTITY,
-                            }
-                            .to_cframe(),
-                        ),
-                    ),
+                    .with_property("Size", Variant::Vector3(rbx_dom_weak::types::Vector3::new(4.0, 4.0, 4.0)))
+                    .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::new(-20.0, 15.0, 20.0), rot: Mat3::IDENTITY }.to_cframe())),
             );
             if welded {
                 doc.dom.insert(
@@ -11233,26 +9871,8 @@ mod tests {
                         .with_name("Snap")
                         .with_property("Part0", Variant::Ref(plat))
                         .with_property("Part1", Variant::Ref(crate_ref))
-                        .with_property(
-                            "C0",
-                            Variant::CFrame(
-                                Xform {
-                                    pos: Vec3::new(0.0, 1.0, 0.0),
-                                    rot: Mat3::IDENTITY,
-                                }
-                                .to_cframe(),
-                            ),
-                        )
-                        .with_property(
-                            "C1",
-                            Variant::CFrame(
-                                Xform {
-                                    pos: Vec3::new(0.0, -2.0, 0.0),
-                                    rot: Mat3::IDENTITY,
-                                }
-                                .to_cframe(),
-                            ),
-                        ),
+                        .with_property("C0", Variant::CFrame(Xform { pos: Vec3::new(0.0, 1.0, 0.0), rot: Mat3::IDENTITY }.to_cframe()))
+                        .with_property("C1", Variant::CFrame(Xform { pos: Vec3::new(0.0, -2.0, 0.0), rot: Mat3::IDENTITY }.to_cframe())),
                 );
             }
             let mut physics = Physics::new(&mut doc);
@@ -11264,57 +9884,23 @@ mod tests {
             let mut samples = Vec::new();
             let crate_grounded = physics.parts[&crate_ref].asm.is_none();
             if welded {
-                assert!(
-                    crate_grounded,
-                    "Snap-welded crate must join Platform's anchored assembly"
-                );
+                assert!(crate_grounded, "Snap-welded crate must join Platform's anchored assembly");
             } else {
-                assert!(
-                    !crate_grounded,
-                    "unwelded crate must have a dynamic assembly"
-                );
+                assert!(!crate_grounded, "unwelded crate must have a dynamic assembly");
             }
             for step in 1..=65 {
                 if step <= 60 {
                     let px = -20.0 + 0.2 * step as f32;
-                    doc.set_prop_live(
-                        plat,
-                        ustr("CFrame"),
-                        Variant::CFrame(
-                            Xform {
-                                pos: Vec3::new(px, 12.0, 20.0),
-                                rot: Mat3::IDENTITY,
-                            }
-                            .to_cframe(),
-                        ),
-                    );
+                    doc.set_prop_live(plat, ustr("CFrame"), Variant::CFrame(Xform { pos: Vec3::new(px, 12.0, 20.0), rot: Mat3::IDENTITY }.to_cframe()));
                     if welded {
                         // Luau `Platform.CFrame = ...` moves rigid-jointed members rigidly with the assembly.
-                        doc.set_prop_live(
-                            crate_ref,
-                            ustr("CFrame"),
-                            Variant::CFrame(
-                                Xform {
-                                    pos: Vec3::new(px, 15.0, 20.0),
-                                    rot: Mat3::IDENTITY,
-                                }
-                                .to_cframe(),
-                            ),
-                        );
+                        doc.set_prop_live(crate_ref, ustr("CFrame"), Variant::CFrame(Xform { pos: Vec3::new(px, 15.0, 20.0), rot: Mat3::IDENTITY }.to_cframe()));
                     }
-                    doc.set_prop_live(
-                        plat,
-                        ustr("AssemblyLinearVelocity"),
-                        Variant::Vector3(rbx_dom_weak::types::Vector3::new(12.0, 0.0, 0.0)),
-                    );
+                    doc.set_prop_live(plat, ustr("AssemblyLinearVelocity"), Variant::Vector3(rbx_dom_weak::types::Vector3::new(12.0, 0.0, 0.0)));
                     physics.sync(&mut doc);
                     physics.set_velocity(plat, Vec3::new(12.0, 0.0, 0.0));
                 } else if step == 61 {
-                    doc.set_prop_live(
-                        plat,
-                        ustr("AssemblyLinearVelocity"),
-                        Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0)),
-                    );
+                    doc.set_prop_live(plat, ustr("AssemblyLinearVelocity"), Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0)));
                     physics.sync(&mut doc);
                     physics.set_velocity(plat, Vec3::ZERO);
                 }
@@ -11341,22 +9927,11 @@ mod tests {
 
         // Case 1: Welded (Snap) — exact zero-slip and zero overshoot.
         let (welded_samples, welded_final) = run_case(true);
-        for ((step, cx, cy, _), expected_x) in
-            welded_samples.iter().zip([-17.0_f32, -14.0, -11.0, -8.0])
-        {
-            assert!(
-                (cx - expected_x).abs() < 1e-3,
-                "welded frame {step}: X={cx}, expected {expected_x}"
-            );
-            assert!(
-                (cy - 15.0).abs() < 1e-3,
-                "welded frame {step}: Y={cy}, expected 15.0"
-            );
+        for ((step, cx, cy, _), expected_x) in welded_samples.iter().zip([-17.0_f32, -14.0, -11.0, -8.0]) {
+            assert!((cx - expected_x).abs() < 1e-3, "welded frame {step}: X={cx}, expected {expected_x}");
+            assert!((cy - 15.0).abs() < 1e-3, "welded frame {step}: Y={cy}, expected 15.0");
         }
-        assert!(
-            (welded_final - (-8.0)).abs() < 1e-3,
-            "welded C_FINAL: X={welded_final}"
-        );
+        assert!((welded_final - (-8.0)).abs() < 1e-3, "welded C_FINAL: X={welded_final}");
 
         // Case 2: Unwelded (mu = 0.3 Coulomb friction at 240 Hz) — sampled inside
         // BindToSimulation right after Platform.CFrame advances by +0.20 studs and
@@ -11364,22 +9939,12 @@ mod tests {
         // v^2 / (2 * 0.3 * 196.2) ~= 1.22 studs + 0.20 pre-step lead ~= 1.40 studs,
         // then decelerates back to -8.00 after the platform stops.
         let (free_samples, free_final) = run_case(false);
-        for ((step, cx, _, vx), plat_x) in free_samples.iter().zip([-17.0_f32, -14.0, -11.0, -8.0])
-        {
+        for ((step, cx, _, vx), plat_x) in free_samples.iter().zip([-17.0_f32, -14.0, -11.0, -8.0]) {
             let slip = plat_x - cx;
-            assert!(
-                (slip - 1.40).abs() < 0.08,
-                "unwelded frame {step}: slip={slip:.4}"
-            );
-            assert!(
-                (vx - 12.0).abs() < 0.05,
-                "unwelded frame {step}: Vx={vx:.4}"
-            );
+            assert!((slip - 1.40).abs() < 0.08, "unwelded frame {step}: slip={slip:.4}");
+            assert!((vx - 12.0).abs() < 0.05, "unwelded frame {step}: Vx={vx:.4}");
         }
-        assert!(
-            (free_final - (-8.0)).abs() < 0.08,
-            "unwelded C_FINAL: X={free_final:.4}"
-        );
+        assert!((free_final - (-8.0)).abs() < 0.08, "unwelded C_FINAL: X={free_final:.4}");
     }
 
     /// A body the timestep arbiter solves every 2nd or 4th tick, moving at a
@@ -11416,16 +9981,9 @@ mod tests {
             let ticks = physics.steps - ticks0;
             between += usize::from(level > 1 && ticks % u64::from(level) != 0);
             let want = x0 + v.x * h * ticks as f32;
-            assert!(
-                (x(&doc) - want).abs() < 2e-3,
-                "frame {frame}: drawn at {} for tick {ticks} ({want}), level {level}",
-                x(&doc)
-            );
+            assert!((x(&doc) - want).abs() < 2e-3, "frame {frame}: drawn at {} for tick {ticks} ({want}), level {level}", x(&doc));
         }
-        assert!(
-            between > 50,
-            "the body was between two solves of a level above 1 on {between} frames"
-        );
+        assert!(between > 50, "the body was between two solves of a level above 1 on {between} frames");
     }
 
     /// A world with one big floor part (top at y = 0) and what else is given.
@@ -11442,8 +10000,7 @@ mod tests {
         }
         doc.dom.insert(
             ws,
-            part("Floor", Vec3::new(0.0, -1.0, 0.0), true)
-                .with_property("Size", Vector3::new(400.0, 2.0, 400.0)),
+            part("Floor", Vec3::new(0.0, -1.0, 0.0), true).with_property("Size", Vector3::new(400.0, 2.0, 400.0)),
         );
         for b in extra {
             doc.dom.insert(ws, b);
@@ -11453,28 +10010,11 @@ mod tests {
         (doc, p)
     }
 
-    fn run_hum(
-        doc: &Document,
-        p: &mut Physics,
-        c: &mut CharBody,
-        yaw: &mut f32,
-        walk: Vec3,
-        secs: f32,
-    ) -> HumMove {
+    fn run_hum(doc: &Document, p: &mut Physics, c: &mut CharBody, yaw: &mut f32, walk: Vec3, secs: f32) -> HumMove {
         let sh = hum_shape_r15();
         let mut last = HumMove::default();
         for _ in 0..(secs * 60.0) as usize {
-            last = p.move_humanoid(
-                doc,
-                c,
-                yaw,
-                &sh,
-                walk,
-                None,
-                true,
-                1.0 / 60.0,
-                &HashSet::default(),
-            );
+            last = p.move_humanoid(doc, c, yaw, &sh, walk, None, true, 1.0 / 60.0, &HashSet::default());
         }
         last
     }
@@ -11484,36 +10024,18 @@ mod tests {
     #[test]
     fn humanoid_stands_and_steps_like_studio() {
         let step = |h: f32| {
-            part("Step", Vec3::new(60.0, h / 2.0, 44.0), true)
-                .with_property("Size", Vector3::new(16.0, h, 20.0))
+            part("Step", Vec3::new(60.0, h / 2.0, 44.0), true).with_property("Size", Vector3::new(16.0, h, 20.0))
         };
         let (doc, mut p) = hum_world(vec![]);
-        let mut c = CharBody {
-            pos: Vec3::new(60.0, 4.0, 60.0),
-            ..Default::default()
-        };
+        let mut c = CharBody { pos: Vec3::new(60.0, 4.0, 60.0), ..Default::default() };
         let mut yaw = 0.0;
         let m = run_hum(&doc, &mut p, &mut c, &mut yaw, Vec3::ZERO, 1.0);
-        assert!(
-            (c.pos.y - 3.19).abs() < 0.02 && m.grounded,
-            "rests at {:?}",
-            c.pos
-        );
+        assert!((c.pos.y - 3.19).abs() < 0.02 && m.grounded, "rests at {:?}", c.pos);
         for (h, climbs) in [(1.0, true), (2.0, true), (2.5, false)] {
             let (doc, mut p) = hum_world(vec![step(h)]);
-            let mut c = CharBody {
-                pos: Vec3::new(60.0, 3.2, 60.0),
-                ..Default::default()
-            };
+            let mut c = CharBody { pos: Vec3::new(60.0, 3.2, 60.0), ..Default::default() };
             let mut yaw = 0.0;
-            run_hum(
-                &doc,
-                &mut p,
-                &mut c,
-                &mut yaw,
-                Vec3::new(0.0, 0.0, -16.0),
-                1.5,
-            );
+            run_hum(&doc, &mut p, &mut c, &mut yaw, Vec3::new(0.0, 0.0, -16.0), 1.5);
             assert_eq!(c.pos.y > 3.19 + h - 0.1, climbs, "step {h}: {:?}", c.pos);
         }
     }
@@ -11542,72 +10064,30 @@ mod tests {
             }
         }
         // The old world: one loose 2×1.2×1 part, body (0, 0), mass record 1.68.
-        doc.dom.insert(
-            ws,
-            part("Crate", Vec3::new(40.0, 20.0, 40.0), false)
-                .with_property("Size", Vector3::new(2.0, 1.2, 1.0)),
-        );
+        doc.dom.insert(ws, part("Crate", Vec3::new(40.0, 20.0, 40.0), false).with_property("Size", Vector3::new(2.0, 1.2, 1.0)));
         let mut p = Physics::new(&mut doc);
         run(&mut p, &mut doc, 1);
-        doc.dom.insert(
-            ws,
-            part("Floor", Vec3::new(0.0, -1.0, 0.0), true)
-                .with_property("Size", Vector3::new(400.0, 2.0, 400.0)),
-        );
+        doc.dom.insert(ws, part("Floor", Vec3::new(0.0, -1.0, 0.0), true).with_property("Size", Vector3::new(400.0, 2.0, 400.0)));
         let sh = hum_shape_r15();
         let full_hip = sh.root_size.y * 0.5 + sh.hip;
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
         doc.dom.insert(model, InstanceBuilder::new("Humanoid"));
         let at = |x: f32, y: f32| Vec3::new(x, y, 0.0);
         // 2×2×1 at density 3.5: the whole character's 14.
-        let heavy = rbx_dom_weak::types::PhysicalProperties::Custom(
-            rbx_dom_weak::types::CustomPhysicalProperties::new(3.5, 0.3, 0.5, 1.0, 1.0, 1.0),
-        );
+        let heavy = rbx_dom_weak::types::PhysicalProperties::Custom(rbx_dom_weak::types::CustomPhysicalProperties::new(3.5, 0.3, 0.5, 1.0, 1.0, 1.0));
         let root = doc.dom.insert(
             model,
-            part("HumanoidRootPart", at(0.0, full_hip), false)
-                .with_property("Size", Vector3::new(2.0, 2.0, 1.0))
-                .with_property("CustomPhysicalProperties", heavy),
+            part("HumanoidRootPart", at(0.0, full_hip), false).with_property("Size", Vector3::new(2.0, 2.0, 1.0)).with_property("CustomPhysicalProperties", heavy),
         );
         let limb = |name: &str, pos: Vec3, size: Vector3, collide: bool| {
-            part(name, pos, false)
-                .with_property("Size", size)
-                .with_property("Massless", true)
-                .with_property("CanCollide", collide)
+            part(name, pos, false).with_property("Size", size).with_property("Massless", true).with_property("CanCollide", collide)
         };
         for (name, pos, size, collide) in [
-            (
-                "LowerTorso",
-                at(0.0, full_hip - 0.8),
-                Vector3::new(2.0, 0.4, 1.0),
-                true,
-            ),
-            (
-                "UpperTorso",
-                at(0.0, full_hip + 0.2),
-                Vector3::new(2.0, 1.6, 1.0),
-                true,
-            ),
-            (
-                "Head",
-                at(0.0, full_hip + 1.6),
-                Vector3::new(1.2, 1.2, 1.2),
-                true,
-            ),
-            (
-                "LeftUpperLeg",
-                at(-0.5, 1.0),
-                Vector3::new(1.0, 2.0, 1.0),
-                false,
-            ),
-            (
-                "RightUpperLeg",
-                at(0.5, 1.0),
-                Vector3::new(1.0, 2.0, 1.0),
-                false,
-            ),
+            ("LowerTorso", at(0.0, full_hip - 0.8), Vector3::new(2.0, 0.4, 1.0), true),
+            ("UpperTorso", at(0.0, full_hip + 0.2), Vector3::new(2.0, 1.6, 1.0), true),
+            ("Head", at(0.0, full_hip + 1.6), Vector3::new(1.2, 1.2, 1.2), true),
+            ("LeftUpperLeg", at(-0.5, 1.0), Vector3::new(1.0, 2.0, 1.0), false),
+            ("RightUpperLeg", at(0.5, 1.0), Vector3::new(1.0, 2.0, 1.0), false),
         ] {
             doc.dom.insert(model, limb(name, pos, size, collide));
         }
@@ -11630,43 +10110,20 @@ mod tests {
             if frame == 30 {
                 // The server's accessories arrive after the character was taken.
                 for (name, y) in [("Hat", full_hip + 2.4), ("Hair", full_hip + 1.8)] {
-                    let acc = doc
-                        .dom
-                        .insert(model, InstanceBuilder::new("Accessory").with_name(name));
-                    let handle = doc.dom.insert(
-                        acc,
-                        limb("Handle", at(0.0, y), Vector3::new(2.0, 1.0, 2.0), false),
-                    );
+                    let acc = doc.dom.insert(model, InstanceBuilder::new("Accessory").with_name(name));
+                    let handle = doc.dom.insert(acc, limb("Handle", at(0.0, y), Vector3::new(2.0, 1.0, 2.0), false));
                     doc.mark_tree(acc);
                     p.skip.insert(handle);
                 }
                 p.refresh_humanoid(&doc, model, root, &parts_of(&doc));
             }
             // Each part where the rig holds it, relative to the root (no animation).
-            let local: std::collections::HashMap<Ref, Xform> = parts_of(&doc)
-                .into_iter()
-                .map(|(r, xf)| {
-                    (
-                        r,
-                        Xform {
-                            pos: xf.pos - root_at.pos,
-                            rot: Mat3::IDENTITY,
-                        },
-                    )
-                })
-                .collect();
+            let local: std::collections::HashMap<Ref, Xform> =
+                parts_of(&doc).into_iter().map(|(r, xf)| (r, Xform { pos: xf.pos - root_at.pos, rot: Mat3::IDENTITY })).collect();
             p.set_humanoid_pose(model, &local, &local);
             let (xf, _, _) = p.humanoid_root(model).unwrap();
             let own: HashSet<Ref> = local.keys().copied().collect();
-            let floor = p.humanoid_floor(
-                &doc,
-                model,
-                xf.pos,
-                Quat::from_mat3(&xf.rot),
-                &sh,
-                true,
-                &own,
-            );
+            let floor = p.humanoid_floor(&doc, model, xf.pos, Quat::from_mat3(&xf.rot), &sh, true, &own);
             hum.floor_target_y = floor.map_or(f32::INFINITY, |f| f.0.y + full_hip);
             let step = StepIn {
                 floor: floor.map(|f| f.0),
@@ -11677,14 +10134,7 @@ mod tests {
                 accel_scale: 1.0,
                 ceiling: false,
             };
-            let ctl = hum_body::HumCtl {
-                hum: hum.clone(),
-                step,
-                floor_part: floor.and_then(|f| f.1),
-                hrp: root,
-                last: Default::default(),
-                level: 1,
-            };
+            let ctl = hum_body::HumCtl { hum: hum.clone(), step, floor_part: floor.and_then(|f| f.1), hrp: root, last: Default::default(), level: 1 };
             p.set_humanoid_ctl(model, Some(ctl));
             p.sync(&mut doc);
             p.step(&mut doc, DT);
@@ -11695,16 +10145,8 @@ mod tests {
             lowest_up = lowest_up.min(xf.rot.y_axis.y);
         }
         let (xf, _, _) = p.humanoid_root(model).unwrap();
-        assert!(
-            worst_v < 1.0 && worst_w < 0.5 && lowest_up > 0.99,
-            "standing: |v| up to {worst_v}, |ω| up to {worst_w}, up.y down to {lowest_up}"
-        );
-        assert!(
-            (xf.pos - root_at.pos).length() < 0.2,
-            "stays where it stood: {:?} from {:?}",
-            xf.pos,
-            root_at.pos
-        );
+        assert!(worst_v < 1.0 && worst_w < 0.5 && lowest_up > 0.99, "standing: |v| up to {worst_v}, |ω| up to {worst_w}, up.y down to {lowest_up}");
+        assert!((xf.pos - root_at.pos).length() < 0.2, "stays where it stood: {:?} from {:?}", xf.pos, root_at.pos);
     }
 
     #[test]
@@ -11752,13 +10194,7 @@ mod tests {
             p.set_fixed_step(true);
             run(&mut p, &mut doc, age);
             assert!(p.hold_remote(r, owner), "missing hold at {age} idle frames");
-            p.apply_remote_pose(
-                r,
-                &Xform {
-                    pos: Vec3::new(12., 20., 0.),
-                    rot: Mat3::IDENTITY,
-                },
-            );
+            p.apply_remote_pose(r, &Xform { pos: Vec3::new(12., 20., 0.), rot: Mat3::IDENTITY });
             p.set_velocity(r, Vec3::X * 2.);
             run(&mut p, &mut doc, 15);
             assert_eq!(p.part_motion(r).unwrap().0, Vec3::X * 2., "held at {age}");
@@ -11777,9 +10213,7 @@ mod tests {
         let r = doc.dom.insert(ws, part("Box", Vec3::Y * 20., false));
         let mut p = Physics::new(&mut doc);
         let (a, b) = (Ref::new(), Ref::new());
-        if !p.hold_remote(r, a) {
-            return;
-        } // Rapier keeps the host path.
+        if !p.hold_remote(r, a) { return; } // Rapier keeps the host path.
         p.set_velocity(r, Vec3::X * 2.);
         run(&mut p, &mut doc, 15);
         assert_eq!(pos_of(&doc, r), Vec3::Y * 20.);
@@ -11797,22 +10231,16 @@ mod tests {
     fn network_ownership_guest_uses_local_forces_and_replicated_floor() {
         let mut mirror = Document::new_place();
         let ws = mirror.workspace().unwrap();
-        let floor = mirror.dom.insert(
-            ws,
-            part("Floor", Vec3::Y * 9., true).with_property("Size", Vector3::new(100., 2., 100.)),
-        );
+        let floor = mirror.dom.insert(ws, part("Floor", Vec3::Y * 9., true)
+            .with_property("Size", Vector3::new(100., 2., 100.)));
         let r = mirror.dom.insert(ws, part("Box", Vec3::Y * 15., false));
         let mut client = Document::new_place();
         let ws = client.workspace().unwrap();
-        let cf = client.dom.insert(
-            ws,
-            part("Floor", Vec3::Y * 9., true).with_property("Size", Vector3::new(100., 2., 100.)),
-        );
+        let cf = client.dom.insert(ws, part("Floor", Vec3::Y * 9., true)
+            .with_property("Size", Vector3::new(100., 2., 100.)));
         let cr = client.dom.insert(ws, part("Box", Vec3::Y * 15., false));
-        client.dom.insert(
-            cr,
-            InstanceBuilder::new("BodyForce").with_property("Force", Vector3::new(56., 0., 0.)),
-        );
+        client.dom.insert(cr, InstanceBuilder::new("BodyForce")
+            .with_property("Force", Vector3::new(56., 0., 0.)));
         let s2c = [(floor, cf), (r, cr)].into_iter().collect();
         let c2s = [(cf, floor), (cr, r)].into_iter().collect();
         let server = Physics::new(&mut mirror);
@@ -11842,29 +10270,12 @@ mod tests {
     fn owned_dead_character_falls_loose() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
         doc.dom.insert(model, InstanceBuilder::new("Humanoid"));
-        let root = doc.dom.insert(
-            model,
-            part("HumanoidRootPart", Vec3::new(0.0, 20.0, 0.0), false)
-                .with_property("Size", Vector3::new(2.0, 2.0, 1.0)),
-        );
-        let head = doc.dom.insert(
-            model,
-            part("Head", Vec3::new(0.0, 22.0, 0.0), false)
-                .with_property("Size", Vector3::new(1.2, 1.2, 1.2)),
-        );
-        let arm = doc.dom.insert(
-            model,
-            part("LeftUpperArm", Vec3::new(-1.5, 20.5, 0.0), false)
-                .with_property("Size", Vector3::new(1.0, 1.0, 1.0)),
-        );
-        let parts: Vec<(Ref, Xform)> = [root, head, arm]
-            .iter()
-            .map(|r| (*r, xform_of(&doc, *r).unwrap()))
-            .collect();
+        let root = doc.dom.insert(model, part("HumanoidRootPart", Vec3::new(0.0, 20.0, 0.0), false).with_property("Size", Vector3::new(2.0, 2.0, 1.0)));
+        let head = doc.dom.insert(model, part("Head", Vec3::new(0.0, 22.0, 0.0), false).with_property("Size", Vector3::new(1.2, 1.2, 1.2)));
+        let arm = doc.dom.insert(model, part("LeftUpperArm", Vec3::new(-1.5, 20.5, 0.0), false).with_property("Size", Vector3::new(1.0, 1.0, 1.0)));
+        let parts: Vec<(Ref, Xform)> = [root, head, arm].iter().map(|r| (*r, xform_of(&doc, *r).unwrap())).collect();
         let mut p = Physics::new(&mut doc);
         p.skip.extend(parts.iter().map(|(r, _)| *r));
         p.make_all_external(&mut doc);
@@ -11877,21 +10288,10 @@ mod tests {
         run(&mut p, &mut doc, 30);
         for (r, start) in &parts {
             let y = xform_of(&doc, *r).unwrap().pos.y;
-            assert!(
-                y < start.pos.y - 2.0,
-                "{r:?} fell from {} to {y}",
-                start.pos.y
-            );
+            assert!(y < start.pos.y - 2.0, "{r:?} fell from {} to {y}", start.pos.y);
         }
-        let sent: HashSet<Ref> = p
-            .owned_assemblies(&doc)
-            .into_iter()
-            .map(|(r, _, _)| r)
-            .collect();
-        assert!(
-            parts.iter().all(|(r, _)| sent.contains(r)),
-            "each loose part's state goes to the server: {sent:?}"
-        );
+        let sent: HashSet<Ref> = p.owned_assemblies(&doc).into_iter().map(|(r, _, _)| r).collect();
+        assert!(parts.iter().all(|(r, _)| sent.contains(r)), "each loose part's state goes to the server: {sent:?}");
     }
 
     /// A networked client the server names as the owner of one part of a
@@ -11906,84 +10306,34 @@ mod tests {
     fn owned_part_brings_its_ownership_unit() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let chassis = doc.dom.insert(
-            ws,
-            part("Chassis", Vec3::new(0.0, 20.0, 0.0), false)
-                .with_property("Size", Vector3::new(6.0, 1.0, 10.0)),
-        );
-        let seat = doc
-            .dom
-            .insert(ws, part("Seat", Vec3::new(0.0, 21.5, 0.0), false));
-        doc.dom.insert(
-            seat,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", seat)
-                .with_property("Part1", chassis),
-        );
-        let wheel = doc
-            .dom
-            .insert(ws, part("Wheel", Vec3::new(4.0, 20.0, 0.0), false));
+        let chassis = doc.dom.insert(ws, part("Chassis", Vec3::new(0.0, 20.0, 0.0), false).with_property("Size", Vector3::new(6.0, 1.0, 10.0)));
+        let seat = doc.dom.insert(ws, part("Seat", Vec3::new(0.0, 21.5, 0.0), false));
+        doc.dom.insert(seat, InstanceBuilder::new("WeldConstraint").with_property("Part0", seat).with_property("Part1", chassis));
+        let wheel = doc.dom.insert(ws, part("Wheel", Vec3::new(4.0, 20.0, 0.0), false));
         let at = |x: f32| CFrame::new(Vector3::new(x, 0.0, 0.0), CFrame::identity().orientation);
-        let axle = doc.dom.insert(
-            chassis,
-            InstanceBuilder::new("Attachment").with_property("CFrame", at(4.0)),
-        );
+        let axle = doc.dom.insert(chassis, InstanceBuilder::new("Attachment").with_property("CFrame", at(4.0)));
         let hub = doc.dom.insert(wheel, InstanceBuilder::new("Attachment"));
-        doc.dom.insert(
-            chassis,
-            InstanceBuilder::new("HingeConstraint")
-                .with_property("Attachment0", axle)
-                .with_property("Attachment1", hub),
-        );
+        doc.dom.insert(chassis, InstanceBuilder::new("HingeConstraint").with_property("Attachment0", axle).with_property("Attachment1", hub));
         // An anchored post a (disabled) spring joins to the wheel: the walk
         // stops there.
-        let post = doc
-            .dom
-            .insert(ws, part("Post", Vec3::new(30.0, 20.0, 0.0), true));
+        let post = doc.dom.insert(ws, part("Post", Vec3::new(30.0, 20.0, 0.0), true));
         let post_att = doc.dom.insert(post, InstanceBuilder::new("Attachment"));
         let wheel_att = doc.dom.insert(wheel, InstanceBuilder::new("Attachment"));
-        doc.dom.insert(
-            post,
-            InstanceBuilder::new("SpringConstraint")
-                .with_property("Attachment0", post_att)
-                .with_property("Attachment1", wheel_att)
-                .with_property("Enabled", false),
-        );
-        let crate_part = doc
-            .dom
-            .insert(ws, part("Crate", Vec3::new(-30.0, 20.0, 0.0), false));
-        let start: Vec<(Ref, f32)> = [chassis, seat, wheel, crate_part]
-            .iter()
-            .map(|r| (*r, xform_of(&doc, *r).unwrap().pos.y))
-            .collect();
+        doc.dom.insert(post, InstanceBuilder::new("SpringConstraint").with_property("Attachment0", post_att).with_property("Attachment1", wheel_att).with_property("Enabled", false));
+        let crate_part = doc.dom.insert(ws, part("Crate", Vec3::new(-30.0, 20.0, 0.0), false));
+        let start: Vec<(Ref, f32)> = [chassis, seat, wheel, crate_part].iter().map(|r| (*r, xform_of(&doc, *r).unwrap().pos.y)).collect();
         let mut p = Physics::new(&mut doc);
         p.make_all_external(&mut doc);
         p.set_owned(&doc, [chassis].into_iter().collect());
-        assert!(
-            p.owned().contains(&seat) && p.owned().contains(&wheel),
-            "the unit: {:?}",
-            p.owned()
-        );
-        assert!(
-            !p.owned().contains(&post) && !p.owned().contains(&crate_part),
-            "not the unit: {:?}",
-            p.owned()
-        );
+        assert!(p.owned().contains(&seat) && p.owned().contains(&wheel), "the unit: {:?}", p.owned());
+        assert!(!p.owned().contains(&post) && !p.owned().contains(&crate_part), "not the unit: {:?}", p.owned());
         run(&mut p, &mut doc, 30);
         for (r, y0) in &start {
             let y = xform_of(&doc, *r).unwrap().pos.y;
             assert_eq!(y < y0 - 1.0, *r != crate_part, "{r:?} from {y0} to {y}");
         }
-        let sent: HashSet<Ref> = p
-            .owned_assemblies(&doc)
-            .into_iter()
-            .map(|(r, _, _)| r)
-            .collect();
-        assert_eq!(
-            sent,
-            [chassis, wheel].into_iter().collect(),
-            "the unit's roots go to the server"
-        );
+        let sent: HashSet<Ref> = p.owned_assemblies(&doc).into_iter().map(|(r, _, _)| r).collect();
+        assert_eq!(sent, [chassis, wheel].into_iter().collect(), "the unit's roots go to the server");
     }
 
     /// The root a client sends a car's state for is the one its server
@@ -11995,36 +10345,20 @@ mod tests {
     fn a_vehicle_seat_roots_its_car_like_studio() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let chassis = doc.dom.insert(
-            ws,
-            part("Chassis", Vec3::new(0.0, 20.0, 0.0), false)
-                .with_property("Size", Vector3::new(6.0, 1.0, 10.0)),
-        );
+        let chassis = doc.dom.insert(ws, part("Chassis", Vec3::new(0.0, 20.0, 0.0), false).with_property("Size", Vector3::new(6.0, 1.0, 10.0)));
         let seat = doc.dom.insert(
             ws,
             InstanceBuilder::new("VehicleSeat")
                 .with_name("VehicleSeat")
                 .with_property("Size", Vector3::new(2.0, 1.0, 2.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(0.0, 21.0, 1.0), CFrame::identity().orientation),
-                ),
+                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 21.0, 1.0), CFrame::identity().orientation)),
         );
-        doc.dom.insert(
-            seat,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", seat)
-                .with_property("Part1", chassis),
-        );
+        doc.dom.insert(seat, InstanceBuilder::new("WeldConstraint").with_property("Part0", seat).with_property("Part1", chassis));
         let mut p = Physics::new(&mut doc);
         p.make_all_external(&mut doc);
         p.set_owned(&doc, [chassis].into_iter().collect());
         run(&mut p, &mut doc, 2);
-        let sent: Vec<Ref> = p
-            .owned_assemblies(&doc)
-            .into_iter()
-            .map(|(r, _, _)| r)
-            .collect();
+        let sent: Vec<Ref> = p.owned_assemblies(&doc).into_iter().map(|(r, _, _)| r).collect();
         assert_eq!(sent, vec![seat], "the seat roots the car");
     }
 
@@ -12040,77 +10374,27 @@ mod tests {
     fn a_constraint_hung_wheel_is_rooted_at_its_hub_like_studio() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let sized = |name: &str, at: Vec3, s: Vec3| {
-            part(name, at, false).with_property("Size", Vector3::new(s.x, s.y, s.z))
-        };
-        let center = doc.dom.insert(
-            ws,
-            sized("Chassis", Vec3::new(0.0, 20.0, 0.0), Vec3::ONE)
-                .with_property("RootPriority", 127i32),
-        );
-        let body = doc.dom.insert(
-            ws,
-            sized(
-                "Body",
-                Vec3::new(0.0, 20.0, 0.0),
-                Vec3::new(10.0, 4.0, 20.0),
-            ),
-        );
-        doc.dom.insert(
-            center,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", center)
-                .with_property("Part1", body),
-        );
-        let mount = doc.dom.insert(
-            ws,
-            sized("FL", Vec3::new(4.0, 19.0, -6.0), Vec3::new(0.6, 0.2, 0.6)),
-        );
-        doc.dom.insert(
-            mount,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", center)
-                .with_property("Part1", mount),
-        );
-        let hub = doc.dom.insert(
-            ws,
-            sized("Hub", Vec3::new(4.0, 17.0, -6.0), Vec3::new(0.5, 0.9, 0.9))
-                .with_property("Massless", true),
-        );
-        let boxp = doc.dom.insert(
-            ws,
-            sized("Tire", Vec3::new(4.0, 17.0, -6.0), Vec3::splat(3.0)),
-        );
-        doc.dom.insert(
-            hub,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", hub)
-                .with_property("Part1", boxp),
-        );
+        let sized = |name: &str, at: Vec3, s: Vec3| part(name, at, false).with_property("Size", Vector3::new(s.x, s.y, s.z));
+        let center = doc.dom.insert(ws, sized("Chassis", Vec3::new(0.0, 20.0, 0.0), Vec3::ONE).with_property("RootPriority", 127i32));
+        let body = doc.dom.insert(ws, sized("Body", Vec3::new(0.0, 20.0, 0.0), Vec3::new(10.0, 4.0, 20.0)));
+        doc.dom.insert(center, InstanceBuilder::new("WeldConstraint").with_property("Part0", center).with_property("Part1", body));
+        let mount = doc.dom.insert(ws, sized("FL", Vec3::new(4.0, 19.0, -6.0), Vec3::new(0.6, 0.2, 0.6)));
+        doc.dom.insert(mount, InstanceBuilder::new("WeldConstraint").with_property("Part0", center).with_property("Part1", mount));
+        let hub = doc.dom.insert(ws, sized("Hub", Vec3::new(4.0, 17.0, -6.0), Vec3::new(0.5, 0.9, 0.9)).with_property("Massless", true));
+        let boxp = doc.dom.insert(ws, sized("Tire", Vec3::new(4.0, 17.0, -6.0), Vec3::splat(3.0)));
+        doc.dom.insert(hub, InstanceBuilder::new("WeldConstraint").with_property("Part0", hub).with_property("Part1", boxp));
         let a0 = doc.dom.insert(mount, InstanceBuilder::new("Attachment"));
         let a1 = doc.dom.insert(hub, InstanceBuilder::new("Attachment"));
         for class in ["CylindricalConstraint", "SpringConstraint"] {
-            doc.dom.insert(
-                mount,
-                InstanceBuilder::new(class)
-                    .with_property("Attachment0", a0)
-                    .with_property("Attachment1", a1),
-            );
+            doc.dom.insert(mount, InstanceBuilder::new(class).with_property("Attachment0", a0).with_property("Attachment1", a1));
         }
         let mut p = Physics::new(&mut doc);
         p.make_all_external(&mut doc);
         p.set_owned(&doc, [center, boxp].into_iter().collect());
         run(&mut p, &mut doc, 2);
-        let sent: HashSet<Ref> = p
-            .owned_assemblies(&doc)
-            .into_iter()
-            .map(|(r, _, _)| r)
-            .collect();
+        let sent: HashSet<Ref> = p.owned_assemblies(&doc).into_iter().map(|(r, _, _)| r).collect();
         let want: HashSet<Ref> = [center, hub].into_iter().collect();
-        assert_eq!(
-            sent, want,
-            "the chassis by its RootPriority part, the wheel by its hub"
-        );
+        assert_eq!(sent, want, "the chassis by its RootPriority part, the wheel by its hub");
     }
 
     /// Which side of a constraint keeps its own root: the mechanism is
@@ -12126,48 +10410,19 @@ mod tests {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
         let roots = |doc: &mut Document, base: Vec3, priority: i32, anchored: bool| {
-            let sized = |name: &str, s: Vec3| {
-                part(name, Vec3::ZERO, anchored && name == "B1")
-                    .with_property("Size", Vector3::new(s.x, s.y, s.z))
-            };
-            let b1 = doc.dom.insert(
-                ws,
-                sized("B1", base).with_property("RootPriority", priority),
-            );
+            let sized = |name: &str, s: Vec3| part(name, Vec3::ZERO, anchored && name == "B1").with_property("Size", Vector3::new(s.x, s.y, s.z));
+            let b1 = doc.dom.insert(ws, sized("B1", base).with_property("RootPriority", priority));
             let b2 = doc.dom.insert(ws, sized("B2", Vec3::splat(0.5)));
-            let hub = doc.dom.insert(
-                ws,
-                sized("Hub", Vec3::new(0.5, 0.9, 0.9)).with_property("Massless", true),
-            );
+            let hub = doc.dom.insert(ws, sized("Hub", Vec3::new(0.5, 0.9, 0.9)).with_property("Massless", true));
             let boxp = doc.dom.insert(ws, sized("Tire", Vec3::splat(3.0)));
-            let groups = if anchored {
-                vec![vec![hub, boxp]]
-            } else {
-                vec![vec![b1, b2], vec![hub, boxp]]
-            };
-            let links = if anchored {
-                vec![(b1, hub)]
-            } else {
-                vec![(b2, hub)]
-            };
-            let names = mechanism_roots(doc, &groups, &links)
-                .into_iter()
-                .map(|r| doc.dom.get_by_ref(r).unwrap().name.clone())
-                .collect::<Vec<_>>();
+            let groups = if anchored { vec![vec![hub, boxp]] } else { vec![vec![b1, b2], vec![hub, boxp]] };
+            let links = if anchored { vec![(b1, hub)] } else { vec![(b2, hub)] };
+            let names = mechanism_roots(doc, &groups, &links).into_iter().map(|r| doc.dom.get_by_ref(r).unwrap().name.clone()).collect::<Vec<_>>();
             names.join(",")
         };
-        assert_eq!(
-            roots(&mut doc, Vec3::new(2.0, 1.0, 2.0), 0, false),
-            "B2,Tire"
-        );
-        assert_eq!(
-            roots(&mut doc, Vec3::new(4.0, 1.0, 4.0), 0, false),
-            "B1,Hub"
-        );
-        assert_eq!(
-            roots(&mut doc, Vec3::new(2.0, 1.0, 2.0), 1, false),
-            "B1,Hub"
-        );
+        assert_eq!(roots(&mut doc, Vec3::new(2.0, 1.0, 2.0), 0, false), "B2,Tire");
+        assert_eq!(roots(&mut doc, Vec3::new(4.0, 1.0, 4.0), 0, false), "B1,Hub");
+        assert_eq!(roots(&mut doc, Vec3::new(2.0, 1.0, 2.0), 1, false), "B1,Hub");
         assert_eq!(roots(&mut doc, Vec3::new(4.0, 1.0, 4.0), 0, true), "Hub");
     }
 
@@ -12177,23 +10432,14 @@ mod tests {
     fn root_weight_follows_studio_multipliers() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let sized = |name: &str, x: f32, y: f32, z: f32| {
-            part(name, Vec3::ZERO, false).with_property("Size", Vector3::new(x, y, z))
-        };
+        let sized = |name: &str, x: f32, y: f32, z: f32| part(name, Vec3::ZERO, false).with_property("Size", Vector3::new(x, y, z));
         let hrp = doc.dom.insert(ws, sized("HumanoidRootPart", 2.0, 2.0, 1.0));
         let torso = doc.dom.insert(ws, sized("Torso", 2.0, 2.0, 1.0));
         let plate = doc.dom.insert(ws, sized("Plate", 8.0, 0.01, 5.0));
-        let seat = doc.dom.insert(
-            ws,
-            InstanceBuilder::new("Seat").with_property("Size", Vector3::new(2.0, 1.0, 2.0)),
-        );
+        let seat = doc.dom.insert(ws, InstanceBuilder::new("Seat").with_property("Size", Vector3::new(2.0, 1.0, 2.0)));
         assert_eq!(root_weight(&doc, hrp), 40.0);
         assert_eq!(root_weight(&doc, torso), 20.0);
-        assert_eq!(
-            root_weight(&doc, plate),
-            40.0,
-            "largest face 8 × 5, thickness ignored"
-        );
+        assert_eq!(root_weight(&doc, plate), 40.0, "largest face 8 × 5, thickness ignored");
         assert_eq!(root_weight(&doc, seat), 80.0);
     }
 
@@ -12215,67 +10461,30 @@ mod tests {
                     doc.dom.destroy(r);
                 }
             }
-            let model = doc
-                .dom
-                .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+            let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
             doc.dom.insert(model, InstanceBuilder::new("Humanoid"));
-            let root = doc.dom.insert(
-                model,
-                part("HumanoidRootPart", Vec3::new(0.0, 200.0, 0.0), false)
-                    .with_property("Size", Vector3::new(2.0, 2.0, 1.0)),
-            );
-            doc.dom.insert(
-                model,
-                part("UpperTorso", Vec3::new(0.0, 201.0, 0.0), false)
-                    .with_property("Size", Vector3::new(2.0, 1.6, 1.0)),
-            );
-            let tool = doc.dom.insert(
-                model,
-                InstanceBuilder::new("Tool").with_name("GreenBalloon"),
-            );
-            let handle = doc.dom.insert(
-                tool,
-                part("Handle", Vec3::new(1.5, 203.0, 0.0), false)
-                    .with_property("Size", Vector3::new(1.0, 3.0, 1.0)),
-            );
+            let root = doc.dom.insert(model, part("HumanoidRootPart", Vec3::new(0.0, 200.0, 0.0), false).with_property("Size", Vector3::new(2.0, 2.0, 1.0)));
+            doc.dom.insert(model, part("UpperTorso", Vec3::new(0.0, 201.0, 0.0), false).with_property("Size", Vector3::new(2.0, 1.6, 1.0)));
+            let tool = doc.dom.insert(model, InstanceBuilder::new("Tool").with_name("GreenBalloon"));
+            let handle = doc.dom.insert(tool, part("Handle", Vec3::new(1.5, 203.0, 0.0), false).with_property("Size", Vector3::new(1.0, 3.0, 1.0)));
             let force = doc.dom.insert(handle, InstanceBuilder::new("BodyForce"));
-            let parts: Vec<(Ref, Xform)> = doc
-                .dom
-                .descendants_of(model)
-                .filter(|i| doc::is_a(&i.class, "BasePart"))
-                .filter_map(|i| Some((i.referent(), xform_of(&doc, i.referent())?)))
-                .collect();
+            let parts: Vec<(Ref, Xform)> =
+                doc.dom.descendants_of(model).filter(|i| doc::is_a(&i.class, "BasePart")).filter_map(|i| Some((i.referent(), xform_of(&doc, i.referent())?))).collect();
             let mut p = Physics::new(&mut doc);
             p.skip.extend(parts.iter().map(|(r, _)| *r));
             p.make_all_external(&mut doc);
             p.add_humanoid(&doc, model, root, &parts);
-            let mass = p
-                .world
-                .bodies
-                .get(p.humanoid_body_handle(model).unwrap())
-                .unwrap()
-                .mass();
+            let mass = p.world.bodies.get(p.humanoid_body_handle(model).unwrap()).unwrap().mass();
             let g = p.gravity;
-            doc.dom.get_by_ref_mut(force).unwrap().properties.insert(
-                ustr("Force"),
-                Variant::Vector3(Vector3::new(0.0, lift * mass * g, 0.0)),
-            );
+            doc.dom.get_by_ref_mut(force).unwrap().properties.insert(ustr("Force"), Variant::Vector3(Vector3::new(0.0, lift * mass * g, 0.0)));
             doc.mark_prop(force, ustr("Force"));
             run(&mut p, &mut doc, 30);
             (p.humanoid_root(model).unwrap().1.y, g * 0.5)
         };
         let (free, g_t) = fall(0.0);
         let (held, _) = fall(0.8);
-        assert!(
-            (free + g_t).abs() < 0.05 * g_t,
-            "falls freely without lift: {free} vs {}",
-            -g_t
-        );
-        assert!(
-            (held + 0.2 * g_t).abs() < 0.05 * g_t,
-            "the balloon holds 0.8 of the weight: {held} vs {}",
-            -0.2 * g_t
-        );
+        assert!((free + g_t).abs() < 0.05 * g_t, "falls freely without lift: {free} vs {}", -g_t);
+        assert!((held + 0.2 * g_t).abs() < 0.05 * g_t, "the balloon holds 0.8 of the weight: {held} vs {}", -0.2 * g_t);
     }
 
     /// A throttled tick (Workspace.PhysicsEnvironmentalThrottle Always: the environment
@@ -12301,44 +10510,18 @@ mod tests {
             ustr("PhysicsEnvironmentalThrottle"),
             Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)),
         );
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
         doc.dom.insert(model, InstanceBuilder::new("Humanoid"));
-        let root = doc.dom.insert(
-            model,
-            part("HumanoidRootPart", Vec3::new(0.0, 200.0, 0.0), false)
-                .with_property("Size", Vector3::new(2.0, 2.0, 1.0)),
-        );
-        doc.dom.insert(
-            model,
-            part("UpperTorso", Vec3::new(0.0, 201.0, 0.0), false)
-                .with_property("Size", Vector3::new(2.0, 1.6, 1.0)),
-        );
-        let wheel = doc
-            .dom
-            .insert(ws, part("Wheel", Vec3::new(4.0, 200.0, 0.0), false));
+        let root = doc.dom.insert(model, part("HumanoidRootPart", Vec3::new(0.0, 200.0, 0.0), false).with_property("Size", Vector3::new(2.0, 2.0, 1.0)));
+        doc.dom.insert(model, part("UpperTorso", Vec3::new(0.0, 201.0, 0.0), false).with_property("Size", Vector3::new(2.0, 1.6, 1.0)));
+        let wheel = doc.dom.insert(ws, part("Wheel", Vec3::new(4.0, 200.0, 0.0), false));
         let at = |x: f32| CFrame::new(Vector3::new(x, 0.0, 0.0), CFrame::identity().orientation);
-        let axle = doc.dom.insert(
-            root,
-            InstanceBuilder::new("Attachment").with_property("CFrame", at(4.0)),
-        );
+        let axle = doc.dom.insert(root, InstanceBuilder::new("Attachment").with_property("CFrame", at(4.0)));
         let hub = doc.dom.insert(wheel, InstanceBuilder::new("Attachment"));
-        doc.dom.insert(
-            root,
-            InstanceBuilder::new("HingeConstraint")
-                .with_property("Attachment0", axle)
-                .with_property("Attachment1", hub),
-        );
-        let block = doc
-            .dom
-            .insert(ws, part("Block", Vec3::new(40.0, 200.0, 0.0), false));
-        let parts: Vec<(Ref, Xform)> = doc
-            .dom
-            .descendants_of(model)
-            .filter(|i| doc::is_a(&i.class, "BasePart"))
-            .filter_map(|i| Some((i.referent(), xform_of(&doc, i.referent())?)))
-            .collect();
+        doc.dom.insert(root, InstanceBuilder::new("HingeConstraint").with_property("Attachment0", axle).with_property("Attachment1", hub));
+        let block = doc.dom.insert(ws, part("Block", Vec3::new(40.0, 200.0, 0.0), false));
+        let parts: Vec<(Ref, Xform)> =
+            doc.dom.descendants_of(model).filter(|i| doc::is_a(&i.class, "BasePart")).filter_map(|i| Some((i.referent(), xform_of(&doc, i.referent())?))).collect();
         let mut p = Physics::new(&mut doc);
         p.skip.extend(parts.iter().map(|(r, _)| *r));
         p.reconcile(&doc);
@@ -12349,15 +10532,8 @@ mod tests {
         assert!(fell > 0.25 * g_t * 0.5, "the character falls: {fell}");
         let wheel_at = pos_of(&doc, wheel);
         let axle_at = p.humanoid_root(model).unwrap().0.pos + Vec3::new(4.0, 0.0, 0.0);
-        assert!(
-            wheel_at.distance(axle_at) < 0.5,
-            "the hinge holds the wheel at the axle: {wheel_at} vs {axle_at}"
-        );
-        assert!(
-            vel_of(&p, wheel).length() < 1.5 * g_t,
-            "no fling: {}",
-            vel_of(&p, wheel)
-        );
+        assert!(wheel_at.distance(axle_at) < 0.5, "the hinge holds the wheel at the axle: {wheel_at} vs {axle_at}");
+        assert!(vel_of(&p, wheel).length() < 1.5 * g_t, "no fling: {}", vel_of(&p, wheel));
         assert_eq!(pos_of(&doc, block).y, 200.0, "the environment is held");
     }
 
@@ -12372,45 +10548,20 @@ mod tests {
             .with_name("Ramp")
             .with_property("Anchored", true)
             .with_property("Size", Vector3::new(16.0, 8.0, 12.0))
-            .with_property(
-                "CFrame",
-                CFrame::new(
-                    Vector3::new(60.0, 4.0, 40.0),
-                    CFrame::identity().orientation,
-                ),
-            );
-        let top = part("Top", Vec3::new(60.0, 4.0, 56.0), true)
-            .with_property("Size", Vector3::new(16.0, 8.0, 20.0));
+            .with_property("CFrame", CFrame::new(Vector3::new(60.0, 4.0, 40.0), CFrame::identity().orientation));
+        let top = part("Top", Vec3::new(60.0, 4.0, 56.0), true).with_property("Size", Vector3::new(16.0, 8.0, 20.0));
         let (doc, mut p) = hum_world(vec![wedge, top]);
-        let mut c = CharBody {
-            pos: Vec3::new(60.0, 3.2, 28.0),
-            walk_exact: true,
-            ..Default::default()
-        };
+        let mut c = CharBody { pos: Vec3::new(60.0, 3.2, 28.0), walk_exact: true, ..Default::default() };
         let mut yaw = std::f32::consts::PI;
         let walk = Vec3::new(0.6, 0.0, 15.0);
         let sh = hum_shape_r15();
         let mut on_ramp = 0;
         for _ in 0..90 {
-            let m = p.move_humanoid(
-                &doc,
-                &mut c,
-                &mut yaw,
-                &sh,
-                walk,
-                None,
-                true,
-                1.0 / 60.0,
-                &HashSet::default(),
-            );
+            let m = p.move_humanoid(&doc, &mut c, &mut yaw, &sh, walk, None, true, 1.0 / 60.0, &HashSet::default());
             if c.pos.z > 35.0 && c.pos.z < 45.0 {
                 on_ramp += 1;
                 let flat = Vec3::new(m.velocity.x, 0.0, m.velocity.z);
-                assert!(
-                    (flat - walk).length() < 0.05,
-                    "held to the walk on the ramp: {m:?} at {:?}",
-                    c.pos
-                );
+                assert!((flat - walk).length() < 0.05, "held to the walk on the ramp: {m:?} at {:?}", c.pos);
             }
         }
         assert!(on_ramp > 20, "crossed the ramp ({on_ramp} frames)");
@@ -12423,27 +10574,13 @@ mod tests {
     #[test]
     fn humanoid_held_jump_waits_for_landing() {
         let (doc, mut p) = hum_world(vec![]);
-        let mut c = CharBody {
-            pos: Vec3::new(60.0, 12.0, 60.0),
-            air_time: f32::MAX,
-            ..Default::default()
-        };
+        let mut c = CharBody { pos: Vec3::new(60.0, 12.0, 60.0), air_time: f32::MAX, ..Default::default() };
         let mut yaw = 0.0;
         let sh = hum_shape_r15();
         let mut took_off = None;
         for _ in 0..120 {
             let y = c.pos.y;
-            let m = p.move_humanoid(
-                &doc,
-                &mut c,
-                &mut yaw,
-                &sh,
-                Vec3::ZERO,
-                Some(50.0),
-                true,
-                1.0 / 60.0,
-                &HashSet::default(),
-            );
+            let m = p.move_humanoid(&doc, &mut c, &mut yaw, &sh, Vec3::ZERO, Some(50.0), true, 1.0 / 60.0, &HashSet::default());
             if m.jumped {
                 took_off = Some(y);
                 break;
@@ -12458,67 +10595,28 @@ mod tests {
     #[test]
     fn humanoid_free_jump_leaves_midair() {
         let (doc, mut p) = hum_world(vec![]);
-        let mut c = CharBody {
-            pos: Vec3::new(60.0, 20.0, 60.0),
-            vel: Vec3::new(0.0, 11.0, 0.0),
-            air_time: f32::MAX,
-            ..Default::default()
-        };
+        let mut c = CharBody { pos: Vec3::new(60.0, 20.0, 60.0), vel: Vec3::new(0.0, 11.0, 0.0), air_time: f32::MAX, ..Default::default() };
         let mut yaw = 0.0;
         let sh = hum_shape_r15();
-        let none = p.move_humanoid(
-            &doc,
-            &mut c,
-            &mut yaw,
-            &sh,
-            Vec3::ZERO,
-            Some(50.0),
-            true,
-            1.0 / 60.0,
-            &HashSet::default(),
-        );
+        let none = p.move_humanoid(&doc, &mut c, &mut yaw, &sh, Vec3::ZERO, Some(50.0), true, 1.0 / 60.0, &HashSet::default());
         assert!(!none.jumped, "no jump mid-air without it");
         c.free_jump = true;
-        let m = p.move_humanoid(
-            &doc,
-            &mut c,
-            &mut yaw,
-            &sh,
-            Vec3::ZERO,
-            Some(50.0),
-            true,
-            1.0 / 60.0,
-            &HashSet::default(),
-        );
-        assert!(
-            m.jumped && c.vel.y > 40.0 && !c.free_jump,
-            "{m:?} {:?}",
-            c.vel
-        );
+        let m = p.move_humanoid(&doc, &mut c, &mut yaw, &sh, Vec3::ZERO, Some(50.0), true, 1.0 / 60.0, &HashSet::default());
+        assert!(m.jumped && c.vel.y > 40.0 && !c.free_jump, "{m:?} {:?}", c.vel);
     }
 
     /// Jumping into a wall while holding forward: the body slides down it
     /// and lands (round 23: it hung on the wall).
     #[test]
     fn humanoid_falls_down_walls() {
-        let wall = part("Wall", Vec3::new(63.5, 15.0, 60.0), true)
-            .with_property("Size", Vector3::new(1.0, 30.0, 40.0));
+        let wall = part("Wall", Vec3::new(63.5, 15.0, 60.0), true).with_property("Size", Vector3::new(1.0, 30.0, 40.0));
         let (doc, mut p) = hum_world(vec![wall]);
         // Mid-air against the wall, facing it, holding forward (+X).
-        let mut c = CharBody {
-            pos: Vec3::new(62.0, 12.0, 60.0),
-            vel: Vec3::new(0.0, 10.0, 0.0),
-            ..Default::default()
-        };
+        let mut c = CharBody { pos: Vec3::new(62.0, 12.0, 60.0), vel: Vec3::new(0.0, 10.0, 0.0), ..Default::default() };
         let mut yaw = -std::f32::consts::FRAC_PI_2;
         let walk = Vec3::new(16.0, 0.0, 0.0);
         let m = run_hum(&doc, &mut p, &mut c, &mut yaw, walk, 2.0);
-        assert!(
-            c.pos.y < 3.5 && m.grounded,
-            "still on the wall: {:?} {:?}",
-            c.pos,
-            m
-        );
+        assert!(c.pos.y < 3.5 && m.grounded, "still on the wall: {:?} {:?}", c.pos, m);
     }
 
     /// Jumping while walking into a wall at an angle stays Jumping for a
@@ -12529,13 +10627,9 @@ mod tests {
     fn humanoid_jumps_at_walls() {
         // walk: 0 = none (free), 1 = straight in, 2 = 26.6° off the normal.
         let peak = |walk_kind: u8| {
-            let wall = part("Wall", Vec3::new(63.5, 15.0, 60.0), true)
-                .with_property("Size", Vector3::new(1.0, 30.0, 80.0));
+            let wall = part("Wall", Vec3::new(63.5, 15.0, 60.0), true).with_property("Size", Vector3::new(1.0, 30.0, 80.0));
             let (doc, mut p) = hum_world(if walk_kind > 0 { vec![wall] } else { vec![] });
-            let mut c = CharBody {
-                pos: Vec3::new(61.5, 3.2, 60.0),
-                ..Default::default()
-            };
+            let mut c = CharBody { pos: Vec3::new(61.5, 3.2, 60.0), ..Default::default() };
             let mut yaw = -std::f32::consts::FRAC_PI_2;
             let walk = match walk_kind {
                 0 => Vec3::ZERO,
@@ -12549,17 +10643,7 @@ mod tests {
             let mut held = 0;
             for i in 0..60 {
                 let jump = (i == 0).then_some(53.0);
-                let m = p.move_humanoid(
-                    &doc,
-                    &mut c,
-                    &mut yaw,
-                    &sh,
-                    walk,
-                    jump,
-                    true,
-                    1.0 / 60.0,
-                    &HashSet::default(),
-                );
+                let m = p.move_humanoid(&doc, &mut c, &mut yaw, &sh, walk, jump, true, 1.0 / 60.0, &HashSet::default());
                 held += m.jumping as i32;
                 top = top.max(c.pos.y);
             }
@@ -12568,28 +10652,18 @@ mod tests {
         let (free, free_held) = peak(0);
         let (straight, straight_held) = peak(1);
         let (diag, diag_held) = peak(2);
-        assert!(
-            free_held == 0 && straight_held == 0 && diag_held >= 1,
-            "Jumping held {free_held} / {straight_held} / {diag_held} frames"
-        );
+        assert!(free_held == 0 && straight_held == 0 && diag_held >= 1, "Jumping held {free_held} / {straight_held} / {diag_held} frames");
         assert!((free - 7.27).abs() < 0.2, "free peak {free}");
-        assert!(
-            straight < free - 0.4 && straight > 6.2,
-            "straight-in peak {straight}"
-        );
+        assert!(straight < free - 0.4 && straight > 6.2, "straight-in peak {straight}");
         assert!(diag > free + 0.6 && diag < 9.0, "diagonal peak {diag}");
     }
 
-    /// Walking at 45° into a wall: flush to it, sliding at Studio's mean 8.62 (wall_slide).
+    /// Walking at 45° into a wall: flush to it, sliding 's mean 8.62 (wall_slide).
     #[test]
     fn humanoid_slides_along_walls() {
-        let wall = part("Wall", Vec3::new(63.5, 5.0, 22.0), true)
-            .with_property("Size", Vector3::new(1.0, 10.0, 80.0));
+        let wall = part("Wall", Vec3::new(63.5, 5.0, 22.0), true).with_property("Size", Vector3::new(1.0, 10.0, 80.0));
         let (doc, mut p) = hum_world(vec![wall]);
-        let mut c = CharBody {
-            pos: Vec3::new(60.0, 3.2, 60.0),
-            ..Default::default()
-        };
+        let mut c = CharBody { pos: Vec3::new(60.0, 3.2, 60.0), ..Default::default() };
         let mut yaw = -std::f32::consts::FRAC_PI_2; // facing the wall, as AutoRotate leaves it
         let walk = Vec3::new(1.0, 0.0, -1.0).normalize() * 16.0;
         run_hum(&doc, &mut p, &mut c, &mut yaw, walk, 0.5);
@@ -12619,25 +10693,10 @@ mod tests {
     fn prediction_surfaces_follow_motion_until_stop_or_handoff() {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        let floor = d.dom.insert(
-            ws,
-            part("Platform", Vec3::Y * 10., false)
-                .with_property("AssemblyLinearVelocity", Vector3::new(8., 0., 0.)),
-        );
-        let mut p = Physics::new_prediction(
-            &mut d,
-            ws,
-            rustudio_core::collision_groups::shared(),
-            HashSet::default(),
-        );
-        let sample = |p: &Physics| {
-            p.prediction_surfaces
-                .as_ref()
-                .unwrap()
-                .moving
-                .get(&floor)
-                .map(|&(v, w, _)| (v, w))
-        };
+        let floor = d.dom.insert(ws, part("Platform", Vec3::Y * 10., false)
+            .with_property("AssemblyLinearVelocity", Vector3::new(8., 0., 0.)));
+        let mut p = Physics::new_prediction(&mut d, ws, rustudio_core::collision_groups::shared(), HashSet::default());
+        let sample = |p: &Physics| p.prediction_surfaces.as_ref().unwrap().moving.get(&floor).map(|&(v, w, _)| (v, w));
         p.refresh_prediction_surfaces(|_| None);
         assert_eq!(sample(&p), Some((8. * Vec3::X, Vec3::ZERO)));
         let moving = (10. * Vec3::Z, Vec3::Y);
@@ -12652,23 +10711,10 @@ mod tests {
         let steps = p.steps;
         p.step(&mut d, DT);
         assert_eq!(p.steps - steps, 4);
-        let record = |p: &Physics| {
-            p.studio
-                .as_ref()
-                .unwrap()
-                .anchored_vel
-                .get(&collider)
-                .copied()
-        };
+        let record = |p: &Physics| p.studio.as_ref().unwrap().anchored_vel.get(&collider).copied();
         assert_eq!(record(&p), Some((moving.0, moving.1, Vec3::Y * 10.)));
-        assert_eq!(
-            gv(p.world.colliders[collider].position().translation),
-            Vec3::Y * 10.
-        );
-        assert_eq!(
-            live::with_stats(d.id, |s| (s.awake_parts, s.spin[&floor].0)),
-            Some((7, moving.1))
-        );
+        assert_eq!(gv(p.world.colliders[collider].position().translation), Vec3::Y * 10.);
+        assert_eq!(live::with_stats(d.id, |s| (s.awake_parts, s.spin[&floor].0)), Some((7, moving.1)));
         live::publish(d.id, live::Stats::default());
         p.refresh_guest_surfaces(d.id, &HashMap::default());
         assert_eq!(sample(&p), None);
@@ -12689,10 +10735,7 @@ mod tests {
         live::overlay_spins(d.id, [(floor, (moving.1, Vec3::ZERO))]);
         p.set_angular_velocity(floor, Vec3::ZERO);
         p.step(&mut d, DT);
-        assert_eq!(
-            live::with_stats(d.id, |s| s.spin[&floor].0),
-            Some(Vec3::ZERO)
-        );
+        assert_eq!(live::with_stats(d.id, |s| s.spin[&floor].0), Some(Vec3::ZERO));
         p.set_step_filter(&d, Some(HashSet::default()));
         p.sync(&mut d);
         assert!(p.part_motion(floor).is_none());
@@ -12712,18 +10755,8 @@ mod tests {
         let offset = Vec3::new(3., 0., 4.);
         let a = d.dom.insert(ws, part("Left", com - offset, false));
         let b = d.dom.insert(ws, part("Right", com + offset, false));
-        d.dom.insert(
-            a,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", a)
-                .with_property("Part1", b),
-        );
-        let mut p = Physics::new_prediction(
-            &mut d,
-            ws,
-            rustudio_core::collision_groups::shared(),
-            HashSet::default(),
-        );
+        d.dom.insert(a, InstanceBuilder::new("WeldConstraint").with_property("Part0", a).with_property("Part1", b));
+        let mut p = Physics::new_prediction(&mut d, ws, rustudio_core::collision_groups::shared(), HashSet::default());
         p.set_fixed_step(true);
         let (v, w) = (Vec3::Z * 3., Vec3::Y * 0.5);
         let velocities = [(a, v), (b, v)].into_iter().collect();
@@ -12767,20 +10800,11 @@ mod tests {
                 .with_property("Velocity", Vector3::new(10., 0., 0.))
                 .with_property("RotVelocity", Vector3::new(0., 1., 0.)),
         );
-        let mut p = Physics::new_prediction(
-            &mut doc,
-            ws,
-            rustudio_core::collision_groups::shared(),
-            HashSet::default(),
-        );
+        let mut p = Physics::new_prediction(&mut doc, ws, rustudio_core::collision_groups::shared(), HashSet::default());
         let motion = (Vec3::X * 10., Vec3::Y);
         assert_eq!(p.anchored_vel.get(&belt), Some(&motion));
         let collider = p.parts[&belt].collider;
-        doc.set_prop_live(
-            belt,
-            ustr("RotVelocity"),
-            Variant::Vector3(Vector3::new(0., 0., 0.)),
-        );
+        doc.set_prop_live(belt, ustr("RotVelocity"), Variant::Vector3(Vector3::new(0., 0., 0.)));
         p.sync(&mut doc);
         assert_eq!(p.parts[&belt].collider, collider);
         assert_eq!(p.anchored_vel.get(&belt), Some(&(motion.0, Vec3::ZERO)));
@@ -12800,21 +10824,10 @@ mod tests {
     fn unpredicted_collider_history_tracks_dirty_only_and_restores_pose_and_surface() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let still = doc
-            .dom
-            .insert(ws, part("Still", Vec3::new(0., 5., 0.), true));
-        let platform = doc
-            .dom
-            .insert(ws, part("Platform", Vec3::new(20., 10., 0.), true));
-        let free_deck = doc
-            .dom
-            .insert(ws, part("FreeDeck", Vec3::new(40., 10., 0.), false));
-        let mut p = Physics::new_prediction(
-            &mut doc,
-            ws,
-            rustudio_core::collision_groups::shared(),
-            HashSet::default(),
-        );
+        let still = doc.dom.insert(ws, part("Still", Vec3::new(0., 5., 0.), true));
+        let platform = doc.dom.insert(ws, part("Platform", Vec3::new(20., 10., 0.), true));
+        let free_deck = doc.dom.insert(ws, part("FreeDeck", Vec3::new(40., 10., 0.), false));
+        let mut p = Physics::new_prediction(&mut doc, ws, rustudio_core::collision_groups::shared(), HashSet::default());
         p.clear_unpredicted_changes();
 
         // Stationary frame: zero dirty entries, no work done.
@@ -12825,24 +10838,14 @@ mod tests {
         let p0 = p.unpredicted_collider_state(platform).unwrap();
         let moved_cf = CFrame::new(Vector3::new(22., 12., 0.), CFrame::identity().orientation);
         doc.set_prop_live(platform, ustr("CFrame"), Variant::CFrame(moved_cf));
-        doc.set_prop_live(
-            platform,
-            ustr("AssemblyLinearVelocity"),
-            Variant::Vector3(Vector3::new(10., 0., 0.)),
-        );
+        doc.set_prop_live(platform, ustr("AssemblyLinearVelocity"), Variant::Vector3(Vector3::new(10., 0., 0.)));
         p.sync(&mut doc);
         let deltas = p.take_unpredicted_changes();
         assert_eq!(deltas.len(), 1);
         assert_eq!(deltas[0].part, platform);
         assert_eq!(deltas[0].before, p0);
-        assert_eq!(
-            gv(deltas[0].after.pose.translation),
-            Vec3::new(22., 12., 0.)
-        );
-        assert_eq!(
-            deltas[0].after.surface,
-            UnpredictedSurface::Anchored(Vec3::new(10., 0., 0.), Vec3::ZERO)
-        );
+        assert_eq!(gv(deltas[0].after.pose.translation), Vec3::new(22., 12., 0.));
+        assert_eq!(deltas[0].after.surface, UnpredictedSurface::Anchored(Vec3::new(10., 0., 0.), Vec3::ZERO));
         assert!(deltas.iter().all(|d| d.part != still));
 
         // Move unpredicted free support and refresh its guest surface velocity.
@@ -12851,14 +10854,9 @@ mod tests {
         doc.set_prop_live(free_deck, ustr("CFrame"), Variant::CFrame(free_cf));
         p.sync(&mut doc);
         let mut stats = live::Stats::default();
-        stats
-            .spin
-            .insert(free_deck, (Vec3::Y, Vec3::new(40., 13., 0.)));
+        stats.spin.insert(free_deck, (Vec3::Y, Vec3::new(40., 13., 0.)));
         live::publish(doc.id, stats);
-        p.refresh_guest_surfaces(
-            doc.id,
-            &[(free_deck, Vec3::new(0., 6., 0.))].into_iter().collect(),
-        );
+        p.refresh_guest_surfaces(doc.id, &[(free_deck, Vec3::new(0., 6., 0.))].into_iter().collect());
         let free_deltas = p.take_unpredicted_changes();
         assert_eq!(free_deltas.len(), 1);
         assert_eq!(free_deltas[0].part, free_deck);
@@ -12870,21 +10868,11 @@ mod tests {
 
         // Temporarily restore platform to its historical pose & surface.
         p.apply_unpredicted_collider_state(platform, deltas[0].before);
-        assert_eq!(
-            p.unpredicted_collider_state(platform),
-            Some(deltas[0].before)
-        );
+        assert_eq!(p.unpredicted_collider_state(platform), Some(deltas[0].before));
         // Raycast at the historical X=20 position must hit the restored collider immediately.
         let qp = p.world.query_pipeline();
-        let hit = qp.cast_ray(
-            &rp::Ray::new(rv(Vec3::new(20., 15., 0.)), rv(-Vec3::Y)),
-            10.0,
-            true,
-        );
-        assert!(
-            hit.is_some(),
-            "expected broad-phase raycast to hit restored historical platform"
-        );
+        let hit = qp.cast_ray(&rp::Ray::new(rv(Vec3::new(20., 15., 0.)), rv(-Vec3::Y)), 10.0, true);
+        assert!(hit.is_some(), "expected broad-phase raycast to hit restored historical platform");
         // Replay restore must not pollute live dirty tracking.
         assert!(p.take_unpredicted_changes().is_empty());
 
@@ -12899,16 +10887,10 @@ mod tests {
     fn rollback_solver_reset_clears_warmstart_contacts_and_sleep_state() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let _floor = doc.dom.insert(
-            ws,
-            part("Floor", Vec3::new(0., 0., 0.), true)
-                .with_property("Size", Vector3::new(20., 2., 20.)),
-        );
-        let box_ref = doc.dom.insert(
-            ws,
-            part("Box", Vec3::new(0., 2.0, 0.), false)
-                .with_property("Size", Vector3::new(2., 2., 2.)),
-        );
+        let _floor = doc.dom.insert(ws, part("Floor", Vec3::new(0., 0., 0.), true)
+            .with_property("Size", Vector3::new(20., 2., 20.)));
+        let box_ref = doc.dom.insert(ws, part("Box", Vec3::new(0., 2.0, 0.), false)
+            .with_property("Size", Vector3::new(2., 2., 2.)));
         let mut p = Physics::new_prediction(
             &mut doc,
             ws,
@@ -12918,10 +10900,7 @@ mod tests {
         p.set_fixed_step(true);
         run(&mut p, &mut doc, 10);
         let sv = p.studio.as_ref().expect("studio solver");
-        assert!(
-            !sv.contacts.slots.is_empty(),
-            "expected active contact manifold before reset"
-        );
+        assert!(!sv.contacts.slots.is_empty(), "expected active contact manifold before reset");
 
         p.reset_rollback_solver_state();
         let sv = p.studio.as_ref().expect("studio solver");
@@ -12974,60 +10953,18 @@ mod tests {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (seed >> 8) as f32 / (1u32 << 24) as f32
         };
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
         doc.dom.insert(model, InstanceBuilder::new("Humanoid"));
-        let root = doc.dom.insert(
-            model,
-            part("HumanoidRootPart", Vec3::new(0.0, 6.0, 0.0), false)
-                .with_property("Size", Vector3::new(2.0, 2.0, 1.0)),
-        );
+        let root = doc.dom.insert(model, part("HumanoidRootPart", Vec3::new(0.0, 6.0, 0.0), false).with_property("Size", Vector3::new(2.0, 2.0, 1.0)));
         for (name, pos, size, collide) in [
-            (
-                "Torso",
-                Vec3::new(0.0, 6.0, 0.0),
-                Vector3::new(2.0, 2.0, 1.0),
-                true,
-            ),
-            (
-                "Head",
-                Vec3::new(0.0, 7.5, 0.0),
-                Vector3::new(2.0, 1.0, 1.0),
-                true,
-            ),
-            (
-                "Left Arm",
-                Vec3::new(-1.5, 6.0, 0.0),
-                Vector3::new(1.0, 2.0, 1.0),
-                false,
-            ),
-            (
-                "Right Arm",
-                Vec3::new(1.5, 6.0, 0.0),
-                Vector3::new(1.0, 2.0, 1.0),
-                false,
-            ),
-            (
-                "Left Leg",
-                Vec3::new(-0.5, 4.0, 0.0),
-                Vector3::new(1.0, 2.0, 1.0),
-                false,
-            ),
-            (
-                "Right Leg",
-                Vec3::new(0.5, 4.0, 0.0),
-                Vector3::new(1.0, 2.0, 1.0),
-                true,
-            ),
+            ("Torso", Vec3::new(0.0, 6.0, 0.0), Vector3::new(2.0, 2.0, 1.0), true),
+            ("Head", Vec3::new(0.0, 7.5, 0.0), Vector3::new(2.0, 1.0, 1.0), true),
+            ("Left Arm", Vec3::new(-1.5, 6.0, 0.0), Vector3::new(1.0, 2.0, 1.0), false),
+            ("Right Arm", Vec3::new(1.5, 6.0, 0.0), Vector3::new(1.0, 2.0, 1.0), false),
+            ("Left Leg", Vec3::new(-0.5, 4.0, 0.0), Vector3::new(1.0, 2.0, 1.0), false),
+            ("Right Leg", Vec3::new(0.5, 4.0, 0.0), Vector3::new(1.0, 2.0, 1.0), true),
         ] {
-            doc.dom.insert(
-                model,
-                part(name, pos, false)
-                    .with_property("Size", size)
-                    .with_property("CanCollide", collide)
-                    .with_property("Massless", true),
-            );
+            doc.dom.insert(model, part(name, pos, false).with_property("Size", size).with_property("CanCollide", collide).with_property("Massless", true));
         }
         for i in 0..400 {
             let pos = Vec3::new(rnd() * 8.0 - 4.0, rnd() * 8.0, rnd() * 6.0 - 3.0);
@@ -13062,28 +10999,15 @@ mod tests {
             let mut out = HashSet::new();
             for q in &h.parts {
                 let c = &p.world.colliders[q.collider];
-                let aabb = rapier3d::parry::bounding_volume::BoundingVolume::loosened(
-                    &c.compute_aabb(),
-                    0.1,
-                );
+                let aabb = rapier3d::parry::bounding_volume::BoundingVolume::loosened(&c.compute_aabb(), 0.1);
                 let probe = rp::Cuboid::new((aabb.maxs - aabb.mins) * 0.5);
-                for (hd, _) in qp.intersect_shape(
-                    rp::Pose::from_translation((aabb.maxs + aabb.mins) * 0.5),
-                    &probe,
-                ) {
+                for (hd, _) in qp.intersect_shape(rp::Pose::from_translation((aabb.maxs + aabb.mins) * 0.5), &probe) {
                     if own.contains(&hd) {
                         continue;
                     }
                     let other = &p.world.colliders[hd];
                     let slack = if c.is_sensor() { 0.0 } else { 0.1 };
-                    let close = rapier3d::parry::query::distance(
-                        c.position(),
-                        c.shape(),
-                        other.position(),
-                        other.shape(),
-                    )
-                    .map(|d| d.distance <= slack)
-                    .unwrap_or(true);
+                    let close = rapier3d::parry::query::distance(c.position(), c.shape(), other.position(), other.shape()).map(|d| d.distance <= slack).unwrap_or(true);
                     if let Some(r) = p.by_collider.get(&hd).filter(|r| close && **r != q.part) {
                         out.insert((q.part, *r));
                     }
@@ -13112,14 +11036,10 @@ mod tests {
     fn client_resized_anchored_part_collides_where_the_client_has_it() {
         let mut server = Document::new_place();
         let sws = server.workspace().unwrap();
-        let s = server
-            .dom
-            .insert(sws, part("Teleporter", Vec3::new(0.0, 150.0, 0.0), true));
+        let s = server.dom.insert(sws, part("Teleporter", Vec3::new(0.0, 150.0, 0.0), true));
         let mut client = Document::new_place();
         let cws = client.workspace().unwrap();
-        let c = client
-            .dom
-            .insert(cws, part("Teleporter", Vec3::new(0.0, 150.0, 0.0), true));
+        let c = client.dom.insert(cws, part("Teleporter", Vec3::new(0.0, 150.0, 0.0), true));
         let c2s: rustudio_core::RefMap = [(c, s)].into_iter().collect();
         let mut p = Physics::new(&mut server);
         let aabb = |p: &Physics| {
@@ -13133,42 +11053,27 @@ mod tests {
         client.set_prop_live(
             c,
             cf,
-            Variant::CFrame(CFrame::new(
-                Vector3::new(65.0, -3.5, 336.0),
-                CFrame::identity().orientation,
-            )),
+            Variant::CFrame(CFrame::new(Vector3::new(65.0, -3.5, 336.0), CFrame::identity().orientation)),
         );
         // First read of the client journal is All.
         p.follow_client(&server, &mut client, &c2s);
         let (lo, hi) = aabb(&p);
-        assert!(
-            (hi.x - lo.x - 2048.0).abs() < 0.5 && (hi.y + lo.y) * 0.5 < 0.0,
-            "{lo:?} {hi:?}"
-        );
+        assert!((hi.x - lo.x - 2048.0).abs() < 0.5 && (hi.y + lo.y) * 0.5 < 0.0, "{lo:?} {hi:?}");
         // A rebuild from the server's copy keeps the client's collider.
         p.refresh([s]);
         p.sync(&mut server);
         let (lo, hi) = aabb(&p);
-        assert!(
-            (hi.x - lo.x - 2048.0).abs() < 0.5,
-            "after rebuild {lo:?} {hi:?}"
-        );
+        assert!((hi.x - lo.x - 2048.0).abs() < 0.5, "after rebuild {lo:?} {hi:?}");
         // Back to the server's size and pose: the collider follows.
         client.set_prop_live(c, size, Variant::Vector3(Vector3::new(2.0, 2.0, 2.0)));
         client.set_prop_live(
             c,
             cf,
-            Variant::CFrame(CFrame::new(
-                Vector3::new(0.0, 150.0, 0.0),
-                CFrame::identity().orientation,
-            )),
+            Variant::CFrame(CFrame::new(Vector3::new(0.0, 150.0, 0.0), CFrame::identity().orientation)),
         );
         p.follow_client(&server, &mut client, &c2s);
         let (lo, hi) = aabb(&p);
-        assert!(
-            (hi.x - lo.x - 2.0).abs() < 0.1 && (lo.y - 149.0).abs() < 0.1,
-            "restored {lo:?} {hi:?}"
-        );
+        assert!((hi.x - lo.x - 2.0).abs() < 0.1 && (lo.y - 149.0).abs() < 0.1, "restored {lo:?} {hi:?}");
     }
 
     #[test]
@@ -13251,10 +11156,7 @@ mod tests {
         let part = doc.dom.insert(ws, builder);
         let (_, sig) = part_sig(&doc, part).unwrap();
         assert_eq!(sig.fidelity, crate::collision::FIDELITY_PRECISE);
-        assert_ne!(
-            sig.pieces, 0,
-            "anchored MeshPart must use stored PhysicalConfigData pieces"
-        );
+        assert_ne!(sig.pieces, 0, "anchored MeshPart must use stored PhysicalConfigData pieces");
         let ball = floating(&mut doc, Vec3::new(12.0, 5.5, 0.0));
         let mut p = Physics::new(&mut doc);
         run(&mut p, &mut doc, 240);
@@ -13272,16 +11174,8 @@ mod tests {
         // downward winding (normal = -Y), matching Studio's double-sided 3-vert
         // terrain sheet hulls.
         let tris = [
-            [
-                Vec3::new(-4.0, 0.0, -4.0),
-                Vec3::new(4.0, 0.0, -4.0),
-                Vec3::new(4.0, 0.0, 4.0),
-            ],
-            [
-                Vec3::new(-4.0, 0.0, -4.0),
-                Vec3::new(4.0, 0.0, 4.0),
-                Vec3::new(-4.0, 0.0, 4.0),
-            ],
+            [Vec3::new(-4.0, 0.0, -4.0), Vec3::new(4.0, 0.0, -4.0), Vec3::new(4.0, 0.0, 4.0)],
+            [Vec3::new(-4.0, 0.0, -4.0), Vec3::new(4.0, 0.0, 4.0), Vec3::new(-4.0, 0.0, 4.0)],
         ];
         // Note: (-4,-4)->(4,-4)->(4,4) has cross (+8,0,0) x (+8,0,+8) = (0,-64,0) => -Y!
         let mut raw = Vec::new();
@@ -13316,19 +11210,10 @@ mod tests {
                 .with_property("InitialSize", Vector3::new(8.0, 0.2, 8.0))
                 .with_property(
                     "CFrame",
-                    CFrame::new(
-                        Vector3::new(20.0, 10.0, 0.0),
-                        CFrame::identity().orientation,
-                    ),
+                    CFrame::new(Vector3::new(20.0, 10.0, 0.0), CFrame::identity().orientation),
                 )
-                .with_property(
-                    "MeshId",
-                    ContentId::from("rbxtemp://rustudio/test/thin-sheet"),
-                )
-                .with_property(
-                    "PhysicalConfigData",
-                    Variant::SharedString(SharedString::new(blob)),
-                ),
+                .with_property("MeshId", ContentId::from("rbxtemp://rustudio/test/thin-sheet"))
+                .with_property("PhysicalConfigData", Variant::SharedString(SharedString::new(blob))),
         );
         let box_part = floating(&mut doc, Vec3::new(20.0, 13.0, 0.0));
         let mut p = Physics::new(&mut doc);
@@ -13349,10 +11234,7 @@ mod tests {
             false,
             &std::collections::HashSet::new(),
         );
-        assert!(
-            floor.is_some_and(|f| (f.y - 10.0).abs() < 0.1),
-            "find_floor missed downward-wound trimesh: {floor:?}"
-        );
+        assert!(floor.is_some_and(|f| (f.y - 10.0).abs() < 0.1), "find_floor missed downward-wound trimesh: {floor:?}");
         run(&mut p, &mut doc, 240);
         let at = pos_of(&doc, box_part);
         assert!(
@@ -13366,63 +11248,29 @@ mod tests {
         use rbx_dom_weak::types::{BinaryString, Enum};
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let union = doc.dom.insert(
-            ws,
-            InstanceBuilder::new("UnionOperation")
-                .with_property("Anchored", true)
-                .with_property("Size", Vector3::new(8.0, 8.0, 8.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(
-                        Vector3::new(10.0, 4.01, 0.0),
-                        CFrame::identity().orientation,
-                    ),
-                )
-                .with_property(
-                    "MeshData",
-                    BinaryString::from(crate::collision::l_prism_obj().into_bytes()),
-                )
-                .with_property("CollisionFidelity", Enum::from_u32(3)),
-        );
+        let union = doc.dom.insert(ws, InstanceBuilder::new("UnionOperation")
+            .with_property("Anchored", true)
+            .with_property("Size", Vector3::new(8.0, 8.0, 8.0))
+            .with_property("CFrame", CFrame::new(Vector3::new(10.0, 4.01, 0.0), CFrame::identity().orientation))
+            .with_property("MeshData", BinaryString::from(crate::collision::l_prism_obj().into_bytes()))
+            .with_property("CollisionFidelity", Enum::from_u32(3)));
         let (_, sig) = part_sig(&doc, union).unwrap();
-        let id = sig
-            .mesh
-            .as_deref()
-            .expect("union must supply collision geometry");
-        assert!(matches!(
-            crate::collision::wait_ready(id, 3, std::time::Duration::from_secs(60)),
-            crate::collision::Lookup::Ready(_)
-        ));
+        let id = sig.mesh.as_deref().expect("union must supply collision geometry");
+        assert!(matches!(crate::collision::wait_ready(id, 3, std::time::Duration::from_secs(60)), crate::collision::Lookup::Ready(_)));
         let ball = floating(&mut doc, Vec3::new(12.0, 5.5, 0.0));
         let mut physics = Physics::new(&mut doc);
         run(&mut physics, &mut doc, 240);
         let decomposed_y = pos_of(&doc, ball).y;
-        assert!(
-            (decomposed_y - 5.0).abs() < 0.6,
-            "union corner: {decomposed_y}"
-        );
-        doc.set_prop_live(
-            union,
-            ustr("CollisionFidelity"),
-            Variant::Enum(Enum::from_u32(2)),
-        );
+        assert!((decomposed_y - 5.0).abs() < 0.6, "union corner: {decomposed_y}");
+        doc.set_prop_live(union, ustr("CollisionFidelity"), Variant::Enum(Enum::from_u32(2)));
         let (_, boxed) = part_sig(&doc, union).unwrap();
         assert_eq!(boxed.fidelity, crate::collision::FIDELITY_BOX);
         assert!(mesh_shape(&boxed).is_none());
-        doc.set_prop_live(
-            ball,
-            ustr("CFrame"),
-            Variant::CFrame(CFrame::new(
-                Vector3::new(12.0, 12.0, 0.0),
-                CFrame::identity().orientation,
-            )),
-        );
+        doc.set_prop_live(ball, ustr("CFrame"), Variant::CFrame(CFrame::new(
+            Vector3::new(12.0, 12.0, 0.0), CFrame::identity().orientation)));
         run(&mut physics, &mut doc, 240);
         let boxed_y = pos_of(&doc, ball).y;
-        assert!(
-            (boxed_y - 9.01).abs() < 0.2,
-            "changed fidelity must rebuild: {boxed_y}"
-        );
+        assert!((boxed_y - 9.01).abs() < 0.2, "changed fidelity must rebuild: {boxed_y}");
     }
 
     /// A free 2×2×2 part (mass 0.7 × 8 = 5.6) high above the baseplate.
@@ -13517,13 +11365,7 @@ mod tests {
             InstanceBuilder::new("Part")
                 .with_name("RocketCollider")
                 .with_property("Size", Vector3::new(1.0, 1.0, 1.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(
-                        Vector3::new(0.0, 30.0, 0.0),
-                        rbx_dom_weak::types::CFrame::identity().orientation,
-                    ),
-                )
+                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 30.0, 0.0), rbx_dom_weak::types::CFrame::identity().orientation))
                 .with_property("Anchored", true),
         );
         doc.mark_tree(part);
@@ -13573,8 +11415,7 @@ mod tests {
         let ws = doc.workspace().unwrap();
         doc.dom.insert(
             ws,
-            part("Floor", Vec3::new(0.0, -1.0, 0.0), true)
-                .with_property("Size", Vector3::new(400.0, 2.0, 400.0)),
+            part("Floor", Vec3::new(0.0, -1.0, 0.0), true).with_property("Size", Vector3::new(400.0, 2.0, 400.0)),
         );
         let a = floating(&mut doc, Vec3::new(0.0, 1.0, 0.0));
         let att = doc.dom.insert(a, InstanceBuilder::new("Attachment"));
@@ -13595,16 +11436,10 @@ mod tests {
         let n = 120;
         run(&mut p, &mut doc, n);
         let v = vel_of(&p, a);
-        assert!(
-            (v.x - 10.0).abs() < 0.02 && v.y.abs() < 0.1,
-            "velocity {v:?}"
-        );
+        assert!((v.x - 10.0).abs() < 0.02 && v.y.abs() < 0.1, "velocity {v:?}");
         let moved = pos_of(&doc, a).x - x0;
         let want = 10.0 * DT * n as f32;
-        assert!(
-            (moved - want).abs() < 0.05 * want,
-            "moved {moved}, want {want}"
-        );
+        assert!((moved - want).abs() < 0.05 * want, "moved {moved}, want {want}");
     }
 
     #[test]
@@ -13665,28 +11500,18 @@ mod tests {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
         let a = floating(&mut doc, Vec3::new(0.0, 20.0, 0.0));
-        let b = doc
-            .dom
-            .insert(ws, part("Rider", Vec3::new(0.0, 22.5, 0.0), false));
+        let b = doc.dom.insert(ws, part("Rider", Vec3::new(0.0, 22.5, 0.0), false));
         let att_a = doc.dom.insert(
             a,
-            InstanceBuilder::new("Attachment").with_property(
-                "CFrame",
-                CFrame::new(Vector3::new(0.0, 1.0, 0.0), CFrame::identity().orientation),
-            ),
+            InstanceBuilder::new("Attachment").with_property("CFrame", CFrame::new(Vector3::new(0.0, 1.0, 0.0), CFrame::identity().orientation)),
         );
         let att_b = doc.dom.insert(
             b,
-            InstanceBuilder::new("Attachment").with_property(
-                "CFrame",
-                CFrame::new(Vector3::new(0.0, -1.5, 0.0), CFrame::identity().orientation),
-            ),
+            InstanceBuilder::new("Attachment").with_property("CFrame", CFrame::new(Vector3::new(0.0, -1.5, 0.0), CFrame::identity().orientation)),
         );
         doc.dom.insert(
             a,
-            InstanceBuilder::new("BallSocketConstraint")
-                .with_property("Attachment0", att_a)
-                .with_property("Attachment1", att_b),
+            InstanceBuilder::new("BallSocketConstraint").with_property("Attachment0", att_a).with_property("Attachment1", att_b),
         );
         let vf = doc.dom.insert(
             a,
@@ -13697,11 +11522,7 @@ mod tests {
         );
         let mut p = Physics::new(&mut doc);
         let mass = mech::PART_DENSITY * 8.0;
-        doc.set_prop_live(
-            vf,
-            ustr("Force"),
-            Variant::Vector3(Vector3::new(0.0, mass * p.gravity, 0.0)),
-        );
+        doc.set_prop_live(vf, ustr("Force"), Variant::Vector3(Vector3::new(0.0, mass * p.gravity, 0.0)));
         // The rider stands in for a seated character: a Humanoid's level request
         // (slot 3) keeps its body awake.
         let keep_awake = |p: &mut Physics| {
@@ -13714,11 +11535,7 @@ mod tests {
             return;
         }
         let mass_b = mech::PART_DENSITY * 8.0;
-        doc.set_prop_live(
-            vf,
-            ustr("Force"),
-            Variant::Vector3(Vector3::new(0.0, (mass + mass_b) * p.gravity, 0.0)),
-        );
+        doc.set_prop_live(vf, ustr("Force"), Variant::Vector3(Vector3::new(0.0, (mass + mass_b) * p.gravity, 0.0)));
         for _ in 0..240 {
             keep_awake(&mut p);
             run(&mut p, &mut doc, 1);
@@ -13882,10 +11699,11 @@ mod tests {
     fn set_smooth_grid(doc: &mut Document, grid: rbx_dom_weak::types::BinaryString) -> Ref {
         let ws = doc.workspace().unwrap();
         let t = doc.find_named(ws, "Terrain").unwrap();
-        doc.dom.get_by_ref_mut(t).unwrap().properties.insert(
-            rbx_dom_weak::ustr("SmoothGrid"),
-            Variant::BinaryString(grid),
-        );
+        doc.dom
+            .get_by_ref_mut(t)
+            .unwrap()
+            .properties
+            .insert(rbx_dom_weak::ustr("SmoothGrid"), Variant::BinaryString(grid));
         t
     }
 
@@ -13897,18 +11715,17 @@ mod tests {
     fn shared_terrain_colliders_follow_by_chunk_as_a_full_build() {
         use rustudio_core::terrain_store::Shared;
         let rock = terrain::material_index("Rock").unwrap();
-        let cells =
-            |x: std::ops::Range<i32>, y: std::ops::Range<i32>, z: std::ops::Range<i32>, mat: u8| {
-                let mut out = Vec::new();
-                for xi in x {
-                    for yi in y.clone() {
-                        for zi in z.clone() {
-                            out.push(([xi, yi, zi], (mat, 255, 0)));
-                        }
+        let cells = |x: std::ops::Range<i32>, y: std::ops::Range<i32>, z: std::ops::Range<i32>, mat: u8| {
+            let mut out = Vec::new();
+            for xi in x {
+                for yi in y.clone() {
+                    for zi in z.clone() {
+                        out.push(([xi, yi, zi], (mat, 255, 0)));
                     }
                 }
-                out
-            };
+            }
+            out
+        };
         let focus = Vec3::new(64.0, 10.0, 64.0);
         let shared = Shared::new();
         shared.write(cells(0..64, 0..2, 0..64, rock));
@@ -13924,37 +11741,20 @@ mod tests {
         // a pit dug at the focus, a mound beside it
         shared.write(cells(12..20, 0..2, 12..20, 0));
         shared.write(cells(24..28, 2..6, 24..28, rock));
-        doc.set_prop_live(
-            t,
-            ustr("SmoothGrid"),
-            Variant::BinaryString(shared.stand_in().into()),
-        );
+        doc.set_prop_live(t, ustr("SmoothGrid"), Variant::BinaryString(shared.stand_in().into()));
         p.sync(&mut doc);
         let copy = p.voxels.as_ref().unwrap().encode();
-        assert_eq!(
-            copy,
-            shared.read(terrain::Voxels::encode),
-            "the physics' copy is the grid"
-        );
-        assert_eq!(
-            p.terrain_shared.as_ref().map(|(_, rev)| *rev),
-            Some(shared.snapshot().1)
-        );
+        assert_eq!(copy, shared.read(terrain::Voxels::encode), "the physics' copy is the grid");
+        assert_eq!(p.terrain_shared.as_ref().map(|(_, rev)| *rev), Some(shared.snapshot().1));
         let mut full = Document::new_place();
-        let bp = full
-            .find_named(full.workspace().unwrap(), "Baseplate")
-            .unwrap();
+        let bp = full.find_named(full.workspace().unwrap(), "Baseplate").unwrap();
         full.dom.destroy(bp);
         set_smooth_grid(&mut full, copy.into());
         let mut q = Physics::new(&mut full);
         q.set_terrain_focus(Some(focus));
         let (p_tris, q_tris) = (p.terrain_triangles(), q.terrain_triangles());
         let (p_chunks, q_chunks) = (p.terrain_collider_chunks(), q.terrain_collider_chunks());
-        assert_eq!(
-            (p_tris, p_chunks),
-            (q_tris, q_chunks),
-            "by chunk vs full build (before: {before} tris)"
-        );
+        assert_eq!((p_tris, p_chunks), (q_tris, q_chunks), "by chunk vs full build (before: {before} tris)");
     }
 
     #[test]
@@ -14068,10 +11868,7 @@ mod tests {
             p.step(&mut doc, DT);
         }
         let at = pos_of(&doc, ball);
-        assert!(
-            (at.y - 12.0).abs() < 0.35,
-            "far ball must land on streamed terrain: {at:?}"
-        );
+        assert!((at.y - 12.0).abs() < 0.35, "far ball must land on streamed terrain: {at:?}");
         assert!(p.terrain_collider_chunks() <= 8);
         assert!(p.terrain_chunks.contains_key(&[11, 0, 11]));
         assert!(!p.terrain_chunks.contains_key(&[0, 0, 0]));
@@ -14088,31 +11885,15 @@ mod tests {
         }
         let asleep = |p: &Physics, r: Ref| {
             let id = p.parts.get(&r).and_then(|pb| pb.asm).expect("dynamic");
-            p.world
-                .bodies
-                .get(p.asms[&id].body)
-                .is_some_and(|b| b.is_sleeping())
+            p.world.bodies.get(p.asms[&id].body).is_some_and(|b| b.is_sleeping())
         };
-        for case in [
-            "delete",
-            "cancollide",
-            "move",
-            "resize",
-            "group",
-            "move_into",
-        ] {
+        for case in ["delete", "cancollide", "move", "resize", "group", "move_into"] {
             let mut doc = Document::new_place();
             let ws = doc.workspace().unwrap();
             let bp = doc.find_named(ws, "Baseplate").unwrap();
             doc.dom.destroy(bp);
-            let plate = doc.dom.insert(
-                ws,
-                part("Plate", Vec3::new(0.0, 9.0, 0.0), true)
-                    .with_property("Size", Vector3::new(8.0, 2.0, 8.0)),
-            );
-            let block = doc
-                .dom
-                .insert(ws, part("Block", Vec3::new(0.0, 11.0, 0.0), false));
+            let plate = doc.dom.insert(ws, part("Plate", Vec3::new(0.0, 9.0, 0.0), true).with_property("Size", Vector3::new(8.0, 2.0, 8.0)));
+            let block = doc.dom.insert(ws, part("Block", Vec3::new(0.0, 11.0, 0.0), false));
             let mut p = Physics::new(&mut doc);
             let mut slept = false;
             for _ in 0..600 {
@@ -14124,33 +11905,17 @@ mod tests {
             }
             assert!(slept, "{case}: the block falls asleep on the plate");
             let y0 = pos_of(&doc, block).y;
-            assert!(
-                (y0 - 11.0).abs() < 0.05,
-                "{case}: rests on the plate at {y0}"
-            );
-            let cf = |y: f32, x: f32| {
-                Variant::CFrame(CFrame::new(
-                    Vector3::new(x, y, 0.0),
-                    CFrame::identity().orientation,
-                ))
-            };
+            assert!((y0 - 11.0).abs() < 0.05, "{case}: rests on the plate at {y0}");
+            let cf = |y: f32, x: f32| Variant::CFrame(CFrame::new(Vector3::new(x, y, 0.0), CFrame::identity().orientation));
             match case {
                 "delete" => {
                     doc.remove(&[plate]);
                 }
                 "cancollide" => doc.set_prop_live(plate, ustr("CanCollide"), Variant::Bool(false)),
                 "move" => doc.set_prop_live(plate, ustr("CFrame"), cf(9.0, 40.0)),
-                "resize" => doc.set_prop_live(
-                    plate,
-                    ustr("Size"),
-                    Variant::Vector3(Vector3::new(8.0, 0.4, 8.0)),
-                ),
+                "resize" => doc.set_prop_live(plate, ustr("Size"), Variant::Vector3(Vector3::new(8.0, 0.4, 8.0))),
                 "group" => {
-                    doc.set_prop_live(
-                        plate,
-                        ustr("CollisionGroup"),
-                        Variant::String("PlateGroup".into()),
-                    );
+                    doc.set_prop_live(plate, ustr("CollisionGroup"), Variant::String("PlateGroup".into()));
                     if let Ok(mut g) = p.groups.lock() {
                         let _ = g.register("PlateGroup");
                         g.set_collidable("PlateGroup", "Default", false);
@@ -14167,10 +11932,7 @@ mod tests {
                 assert!(y > y0 + 0.3, "{case}: pushed up: {y} (was {y0})");
             } else if case == "resize" {
                 // The plate's top drops by 0.8: the block follows it down.
-                assert!(
-                    (y - (y0 - 0.8)).abs() < 0.1,
-                    "{case}: settles on the thinner plate: {y} (was {y0})"
-                );
+                assert!((y - (y0 - 0.8)).abs() < 0.1, "{case}: settles on the thinner plate: {y} (was {y0})");
             } else {
                 assert!(y < y0 - 5.0, "{case}: falls: {y} (was {y0})");
             }
@@ -14182,15 +11944,8 @@ mod tests {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
         let a = doc.dom.insert(ws, part("A", Vec3::Y * 30.0, true));
-        let b = doc
-            .dom
-            .insert(ws, part("B", Vec3::new(2.0, 30.0, 0.0), true));
-        doc.dom.insert(
-            a,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", a)
-                .with_property("Part1", b),
-        );
+        let b = doc.dom.insert(ws, part("B", Vec3::new(2.0, 30.0, 0.0), true));
+        doc.dom.insert(a, InstanceBuilder::new("WeldConstraint").with_property("Part0", a).with_property("Part1", b));
         let mut p = Physics::new(&mut doc);
         p.set_velocity(a, Vec3::X);
         p.set_velocity(b, Vec3::Z);
@@ -14214,11 +11969,7 @@ mod tests {
         assert!(falling.y < 0.0);
         doc.set_prop_live(body, ustr("Anchored"), Variant::Bool(true));
         let moved = pos_of(&doc, body) + Vec3::Y * 2.0;
-        doc.set_prop_live(
-            body,
-            ustr("CFrame"),
-            Variant::CFrame(CFrame::new(v3(moved), CFrame::identity().orientation)),
-        );
+        doc.set_prop_live(body, ustr("CFrame"), Variant::CFrame(CFrame::new(v3(moved), CFrame::identity().orientation)));
         run(&mut p, &mut doc, 8);
         assert_eq!(vel_of(&p, body), falling);
         assert_eq!(pos_of(&doc, body), moved);
@@ -14312,11 +12063,7 @@ mod tests {
                 .with_property("Part1", wheel)
                 .with_property(
                     "C0",
-                    Xform {
-                        pos: Vec3::new(0.0, -1.0, 0.0),
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
+                    Xform { pos: Vec3::new(0.0, -1.0, 0.0), rot: Mat3::IDENTITY }.to_cframe(),
                 ),
         );
         let mut p = Physics::new(&mut doc);
@@ -14336,11 +12083,7 @@ mod tests {
         };
         // Mimic runtime.rs: editing Weld.C0 marks both Weld.C0 and Wheel.CFrame.
         doc.set_prop_live(weld, ustr("C0"), Variant::CFrame(new_c0.to_cframe()));
-        doc.set_prop_live(
-            wheel,
-            ustr("CFrame"),
-            Variant::CFrame(expected_wheel.to_cframe()),
-        );
+        doc.set_prop_live(wheel, ustr("CFrame"), Variant::CFrame(expected_wheel.to_cframe()));
         p.sync(&mut doc);
         p.step(&mut doc, 1.0 / 60.0);
 
@@ -14388,29 +12131,15 @@ mod tests {
     fn weld_constraint_internal_parts_and_state() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let a = doc
-            .dom
-            .insert(ws, part("A", Vec3::new(0.0, 30.0, 0.0), false));
-        let b = doc
-            .dom
-            .insert(ws, part("B", Vec3::new(2.0, 30.0, 0.0), false));
-        let c = doc
-            .dom
-            .insert(ws, part("C", Vec3::new(4.0, 30.0, 0.0), false));
-        let w1 = doc.dom.insert(
-            a,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0Internal", a)
-                .with_property("Part1Internal", b)
-                .with_property("State", 1i32),
-        );
-        let w0 = doc.dom.insert(
-            a,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0Internal", b)
-                .with_property("Part1Internal", c)
-                .with_property("State", 0i32),
-        );
+        let a = doc.dom.insert(ws, part("A", Vec3::new(0.0, 30.0, 0.0), false));
+        let b = doc.dom.insert(ws, part("B", Vec3::new(2.0, 30.0, 0.0), false));
+        let c = doc.dom.insert(ws, part("C", Vec3::new(4.0, 30.0, 0.0), false));
+        let w1 = doc.dom.insert(a, InstanceBuilder::new("WeldConstraint")
+            .with_property("Part0Internal", a).with_property("Part1Internal", b)
+            .with_property("State", 1i32));
+        let w0 = doc.dom.insert(a, InstanceBuilder::new("WeldConstraint")
+            .with_property("Part0Internal", b).with_property("Part1Internal", c)
+            .with_property("State", 0i32));
         assert!(joint_enabled(&doc, w1));
         assert!(!joint_enabled(&doc, w0));
         assert_eq!(joint_parts(&doc, w1), Some((a, b)));
@@ -14419,20 +12148,12 @@ mod tests {
         // A RigidConstraint joins its attachments' parts.
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let a = doc
-            .dom
-            .insert(ws, part("A", Vec3::new(0.0, 30.0, 0.0), false));
-        let b = doc
-            .dom
-            .insert(ws, part("B", Vec3::new(2.0, 30.0, 0.0), false));
+        let a = doc.dom.insert(ws, part("A", Vec3::new(0.0, 30.0, 0.0), false));
+        let b = doc.dom.insert(ws, part("B", Vec3::new(2.0, 30.0, 0.0), false));
         let a0 = doc.dom.insert(a, InstanceBuilder::new("Attachment"));
         let a1 = doc.dom.insert(b, InstanceBuilder::new("Attachment"));
-        doc.dom.insert(
-            a,
-            InstanceBuilder::new("RigidConstraint")
-                .with_property("Attachment0", a0)
-                .with_property("Attachment1", a1),
-        );
+        doc.dom.insert(a, InstanceBuilder::new("RigidConstraint")
+            .with_property("Attachment0", a0).with_property("Attachment1", a1));
         let p = Physics::new(&mut doc);
         assert_eq!(p.counts().0, 1, "one assembly");
     }
@@ -14464,9 +12185,7 @@ mod tests {
                 }
             }
         }
-        p.terrain_bounds = v
-            .world_bounds()
-            .map(|(lo, hi)| (Vec3::from(lo), Vec3::from(hi)));
+        p.terrain_bounds = v.world_bounds().map(|(lo, hi)| (Vec3::from(lo), Vec3::from(hi)));
         p.voxels = Some(std::sync::Arc::new(v));
 
         for _ in 0..240 {
@@ -14504,10 +12223,7 @@ mod tests {
                 .with_property("Anchored", false)
                 .with_property("Size", Vector3::new(12.0, 2.0, 6.0))
                 .with_property("Material", rbx_dom_weak::types::Enum::from_u32(512)) // Wood
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(16.0, 20.0, 16.0), orient),
-                ),
+                .with_property("CFrame", CFrame::new(Vector3::new(16.0, 20.0, 16.0), orient)),
         );
         let sail_pos = Vec3::new(16.0, 20.0, 16.0) + q * Vec3::new(0.0, 6.0, 0.0);
         let sail = doc.dom.insert(
@@ -14517,10 +12233,7 @@ mod tests {
                 .with_property("Anchored", false)
                 .with_property("Massless", true)
                 .with_property("Size", Vector3::new(1.0, 10.0, 6.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(sail_pos.x, sail_pos.y, sail_pos.z), orient),
-                ),
+                .with_property("CFrame", CFrame::new(Vector3::new(sail_pos.x, sail_pos.y, sail_pos.z), orient)),
         );
         doc.dom.insert(
             hull,
@@ -14538,9 +12251,7 @@ mod tests {
                 }
             }
         }
-        p.terrain_bounds = v
-            .world_bounds()
-            .map(|(lo, hi)| (Vec3::from(lo), Vec3::from(hi)));
+        p.terrain_bounds = v.world_bounds().map(|(lo, hi)| (Vec3::from(lo), Vec3::from(hi)));
         p.voxels = Some(std::sync::Arc::new(v));
 
         for _ in 0..300 {
@@ -14562,11 +12273,8 @@ mod tests {
 
     #[test]
     fn pirate_island_ship_floats() {
-        let Some(home) = std::env::var_os("HOME") else {
-            return;
-        };
-        let path =
-            std::path::PathBuf::from(home).join(".cache/rustudio/templates/264719325/v53.rbxl");
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let path = std::path::PathBuf::from(home).join(".cache/rustudio/templates/264719325/v53.rbxl");
         if !path.exists() {
             return;
         }
@@ -14622,9 +12330,7 @@ mod tests {
         assert!(
             (xf.pos.y - p0.pos.y).abs() < 6.0 && xf.rot.y_axis.y > 0.95,
             "Pirate Island Cutter sank or capsized! y0={:.2} y1={:.2} up.y={:.4}",
-            p0.pos.y,
-            xf.pos.y,
-            xf.rot.y_axis.y
+            p0.pos.y, xf.pos.y, xf.rot.y_axis.y
         );
     }
 
@@ -14637,28 +12343,12 @@ mod tests {
     fn a_weightless_head_with_its_hat_still_falls() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
         doc.dom.insert(model, InstanceBuilder::new("Humanoid"));
-        let head = doc.dom.insert(
-            model,
-            part("Head", Vec3::new(0.0, 20.0, 0.0), false).with_property("Massless", true),
-        );
-        let hat = doc
-            .dom
-            .insert(model, InstanceBuilder::new("Accessory").with_name("Hat"));
-        let handle = doc.dom.insert(
-            hat,
-            part("Handle", Vec3::new(0.0, 21.5, 0.0), false)
-                .with_property("Size", Vector3::new(3.0, 1.0, 3.0)),
-        );
-        doc.dom.insert(
-            handle,
-            InstanceBuilder::new("WeldConstraint")
-                .with_property("Part0", Variant::Ref(head))
-                .with_property("Part1", Variant::Ref(handle)),
-        );
+        let head = doc.dom.insert(model, part("Head", Vec3::new(0.0, 20.0, 0.0), false).with_property("Massless", true));
+        let hat = doc.dom.insert(model, InstanceBuilder::new("Accessory").with_name("Hat"));
+        let handle = doc.dom.insert(hat, part("Handle", Vec3::new(0.0, 21.5, 0.0), false).with_property("Size", Vector3::new(3.0, 1.0, 3.0)));
+        doc.dom.insert(handle, InstanceBuilder::new("WeldConstraint").with_property("Part0", Variant::Ref(head)).with_property("Part1", Variant::Ref(handle)));
         assert_eq!(part_mass(&doc, handle).mass, 0.0);
         let mut p = Physics::new(&mut doc);
         run(&mut p, &mut doc, 30);
@@ -14689,20 +12379,11 @@ mod tests {
 
         let torso_size = Vec3::new(2.0, 2.0, 1.0);
         // High above surface: neither in_water nor submerged.
-        assert_eq!(
-            p.humanoid_water_state(Vec3::new(16.0, 25.0, 16.0), Mat3::IDENTITY, torso_size),
-            (false, false)
-        );
+        assert_eq!(p.humanoid_water_state(Vec3::new(16.0, 25.0, 16.0), Mat3::IDENTITY, torso_size), (false, false));
         // Torso straddling surface (y=21.8, voxel vy=5, vy+1=6 is Air): in_water=true, submerged=false (surface jump allowed!).
-        assert_eq!(
-            p.humanoid_water_state(Vec3::new(16.0, 21.8, 16.0), Mat3::IDENTITY, torso_size),
-            (true, false)
-        );
+        assert_eq!(p.humanoid_water_state(Vec3::new(16.0, 21.8, 16.0), Mat3::IDENTITY, torso_size), (true, false));
         // Deep underwater (y=12.0, voxel vy=3, vy+1=4 is Water): in_water=true, submerged=true (jump swims up!).
-        assert_eq!(
-            p.humanoid_water_state(Vec3::new(16.0, 12.0, 16.0), Mat3::IDENTITY, torso_size),
-            (true, true)
-        );
+        assert_eq!(p.humanoid_water_state(Vec3::new(16.0, 12.0, 16.0), Mat3::IDENTITY, torso_size), (true, true));
     }
 
     #[test]
@@ -14712,13 +12393,9 @@ mod tests {
 
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Swimmer"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Swimmer"));
         let start_y = 12.0f32;
-        let at = |x: f32, y: f32, z: f32| {
-            CFrame::new(Vector3::new(x, y, z), CFrame::identity().orientation)
-        };
+        let at = |x: f32, y: f32, z: f32| CFrame::new(Vector3::new(x, y, z), CFrame::identity().orientation);
         let mk = |name: &str, pos: Vec3, sz: [f32; 3]| {
             InstanceBuilder::new("Part")
                 .with_name(name)
@@ -14728,9 +12405,7 @@ mod tests {
                 .with_property("CFrame", at(pos.x, pos.y, pos.z))
         };
         let root_pos = Vec3::new(32.0, start_y, 32.0);
-        let root = doc
-            .dom
-            .insert(model, mk("HumanoidRootPart", root_pos, [2.0, 2.0, 1.0]));
+        let root = doc.dom.insert(model, mk("HumanoidRootPart", root_pos, [2.0, 2.0, 1.0]));
         let offsets: &[(&str, [f32; 3])] = &[
             ("Head", [0.0, 1.79, 0.0]),
             ("UpperTorso", [0.0, 0.35, 0.0]),
@@ -14748,28 +12423,12 @@ mod tests {
             ("LeftFoot", [-0.50, -3.04, 0.0]),
             ("RightFoot", [0.50, -3.04, 0.0]),
         ];
-        let mut parts_list = vec![(
-            root,
-            Xform {
-                pos: root_pos,
-                rot: Mat3::IDENTITY,
-            },
-        )];
+        let mut parts_list = vec![(root, Xform { pos: root_pos, rot: Mat3::IDENTITY })];
         for &(name, off) in offsets {
-            let sz = mech::R15_DEFAULT_PART_SIZES
-                .iter()
-                .find(|(n, _)| *n == name)
-                .unwrap()
-                .1;
+            let sz = mech::R15_DEFAULT_PART_SIZES.iter().find(|(n, _)| *n == name).unwrap().1;
             let pos = root_pos + Vec3::from(off);
             let r = doc.dom.insert(model, mk(name, pos, sz));
-            parts_list.push((
-                r,
-                Xform {
-                    pos,
-                    rot: Mat3::IDENTITY,
-                },
-            ));
+            parts_list.push((r, Xform { pos, rot: Mat3::IDENTITY }));
         }
 
         let mut p = Physics::new(&mut doc);
@@ -14789,16 +12448,10 @@ mod tests {
 
         let mut hum = Humanoid::default();
         let dt = 1.0 / 60.0;
-        let run_frames = |p: &mut Physics,
-                          doc: &mut Document,
-                          hum: &mut Humanoid,
-                          n: usize,
-                          move_dir: Vec3,
-                          jump: bool| {
+        let run_frames = |p: &mut Physics, doc: &mut Document, hum: &mut Humanoid, n: usize, move_dir: Vec3, jump: bool| {
             for _ in 0..n {
                 let (xf, vel, ang) = p.humanoid_root(model).unwrap();
-                let (in_water, submerged) =
-                    p.humanoid_water_state(xf.pos, xf.rot, Vec3::new(2.0, 2.0, 1.0));
+                let (in_water, submerged) = p.humanoid_water_state(xf.pos, xf.rot, Vec3::new(2.0, 2.0, 1.0));
                 let inp = FrameIn {
                     dt,
                     move_dir,
@@ -14837,17 +12490,7 @@ mod tests {
                     accel_scale: 1.0,
                     ceiling: false,
                 };
-                p.set_humanoid_ctl(
-                    model,
-                    Some(hum_body::HumCtl {
-                        hum: hum.clone(),
-                        step,
-                        floor_part: None,
-                        hrp: root,
-                        last: Default::default(),
-                        level: 1,
-                    }),
-                );
+                p.set_humanoid_ctl(model, Some(hum_body::HumCtl { hum: hum.clone(), step, floor_part: None, hrp: root, last: Default::default(), level: 1 }));
                 p.step(doc, dt);
                 *hum = p.humanoid_ctl(model).unwrap().hum.clone();
             }
@@ -14870,8 +12513,7 @@ mod tests {
         assert!(
             xf.rot.y_axis.z < -0.9 && xf.rot.z_axis.y > 0.9,
             "swimming forward should pitch head along -Z and back along +Y: up={:?} back={:?}",
-            xf.rot.y_axis,
-            xf.rot.z_axis
+            xf.rot.y_axis, xf.rot.z_axis
         );
 
         // 2. Float to surface and tread water idle: settles stably at water_top (~24.0) and stands upright.
@@ -14883,39 +12525,22 @@ mod tests {
             "treading water should settle near surface (24.0): y={:.3}",
             xf.pos.y
         );
-        assert!(
-            vel.y.abs() < 0.5,
-            "surface equilibrium should not jitter: vy={:.3}",
-            vel.y
-        );
-        assert!(
-            xf.rot.y_axis.y > 0.95,
-            "treading water should stand upright: up={:?}",
-            xf.rot.y_axis
-        );
+        assert!(vel.y.abs() < 0.5, "surface equilibrium should not jitter: vy={:.3}", vel.y);
+        assert!(xf.rot.y_axis.y > 0.95, "treading water should stand upright: up={:?}", xf.rot.y_axis);
 
         // 3. Dive diagonally down, then hold Space to ascend back toward surface.
         let dive = Vec3::new(0.0, -1.0, -1.0).normalize();
         run_frames(&mut p, &mut doc, &mut hum, 90, dive, false);
         let (xf_dive, _, _) = p.humanoid_root(model).unwrap();
-        assert!(
-            xf_dive.pos.y < 18.0,
-            "diving should descend deep underwater: y={:.3}",
-            xf_dive.pos.y
-        );
-        assert!(
-            xf_dive.rot.y_axis.y < -0.5,
-            "diving should pitch head downward: up={:?}",
-            xf_dive.rot.y_axis
-        );
+        assert!(xf_dive.pos.y < 18.0, "diving should descend deep underwater: y={:.3}", xf_dive.pos.y);
+        assert!(xf_dive.rot.y_axis.y < -0.5, "diving should pitch head downward: up={:?}", xf_dive.rot.y_axis);
 
         run_frames(&mut p, &mut doc, &mut hum, 45, Vec3::ZERO, true);
         let (xf_up, _, _) = p.humanoid_root(model).unwrap();
         assert!(
             xf_up.pos.y > xf_dive.pos.y + 4.0,
             "holding Jump underwater should ascend cleanly: {:.3} -> {:.3}",
-            xf_dive.pos.y,
-            xf_up.pos.y
+            xf_dive.pos.y, xf_up.pos.y
         );
     }
 
@@ -14926,16 +12551,9 @@ mod tests {
 
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("SwimmerR6"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("SwimmerR6"));
         let root_pos = Vec3::new(32.0, 12.0, 32.0);
-        let at = |pos: Vec3| {
-            CFrame::new(
-                Vector3::new(pos.x, pos.y, pos.z),
-                CFrame::identity().orientation,
-            )
-        };
+        let at = |pos: Vec3| CFrame::new(Vector3::new(pos.x, pos.y, pos.z), CFrame::identity().orientation);
         let mk = |name: &str, pos: Vec3, sz: [f32; 3], collide: bool| {
             InstanceBuilder::new("Part")
                 .with_name(name)
@@ -14962,13 +12580,7 @@ mod tests {
             if name == "HumanoidRootPart" {
                 root = r;
             }
-            parts_list.push((
-                r,
-                Xform {
-                    pos,
-                    rot: Mat3::IDENTITY,
-                },
-            ));
+            parts_list.push((r, Xform { pos, rot: Mat3::IDENTITY }));
         }
 
         let mut p = Physics::new(&mut doc);
@@ -14990,8 +12602,7 @@ mod tests {
         let dt = 1.0 / 60.0;
         for _ in 0..45 {
             let (xf, vel, ang) = p.humanoid_root(model).unwrap();
-            let (in_water, submerged) =
-                p.humanoid_water_state(xf.pos, xf.rot, Vec3::new(2.0, 2.0, 1.0));
+            let (in_water, submerged) = p.humanoid_water_state(xf.pos, xf.rot, Vec3::new(2.0, 2.0, 1.0));
             let inp = FrameIn {
                 dt,
                 move_dir: Vec3::NEG_Z,
@@ -15030,17 +12641,7 @@ mod tests {
                 accel_scale: 1.0,
                 ceiling: false,
             };
-            p.set_humanoid_ctl(
-                model,
-                Some(hum_body::HumCtl {
-                    hum: hum.clone(),
-                    step,
-                    floor_part: None,
-                    hrp: root,
-                    last: Default::default(),
-                    level: 1,
-                }),
-            );
+            p.set_humanoid_ctl(model, Some(hum_body::HumCtl { hum: hum.clone(), step, floor_part: None, hrp: root, last: Default::default(), level: 1 }));
             p.step(&mut doc, dt);
             hum = p.humanoid_ctl(model).unwrap().hum.clone();
         }
@@ -15063,16 +12664,11 @@ mod tests {
         for joint_class in ["Weld", "Snap", "WeldConstraint"] {
             let mut doc = Document::new_place();
             let ws = doc.workspace().unwrap();
-            let terrain = doc.find_child(ws, "Terrain").unwrap_or_else(|| {
-                doc.dom
-                    .insert(ws, InstanceBuilder::new("Terrain").with_name("Terrain"))
-            });
-            let p1 = doc
-                .dom
-                .insert(ws, part("Base", Vec3::new(0.0, 50.0, 0.0), false));
-            let p2 = doc
-                .dom
-                .insert(ws, part("Top", Vec3::new(0.0, 54.0, 0.0), false));
+            let terrain = doc
+                .find_child(ws, "Terrain")
+                .unwrap_or_else(|| doc.dom.insert(ws, InstanceBuilder::new("Terrain").with_name("Terrain")));
+            let p1 = doc.dom.insert(ws, part("Base", Vec3::new(0.0, 50.0, 0.0), false));
+            let p2 = doc.dom.insert(ws, part("Top", Vec3::new(0.0, 54.0, 0.0), false));
             doc.dom.insert(
                 p1,
                 InstanceBuilder::new(joint_class)
@@ -15093,14 +12689,8 @@ mod tests {
                 (y1 - 50.0).abs() < 1e-3 && (y2 - 54.0).abs() < 1e-3,
                 "{joint_class} to Terrain should keep assembly static, got y1={y1}, y2={y2}"
             );
-            assert!(
-                p.parts[&p1].asm.is_none(),
-                "{joint_class}: p1 should be grounded"
-            );
-            assert!(
-                p.parts[&p2].asm.is_none(),
-                "{joint_class}: p2 should be grounded"
-            );
+            assert!(p.parts[&p1].asm.is_none(), "{joint_class}: p1 should be grounded");
+            assert!(p.parts[&p2].asm.is_none(), "{joint_class}: p2 should be grounded");
         }
     }
 
@@ -15108,16 +12698,11 @@ mod tests {
     fn parts_separately_welded_to_terrain_do_not_fuse_when_one_weld_breaks() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let terrain = doc.find_child(ws, "Terrain").unwrap_or_else(|| {
-            doc.dom
-                .insert(ws, InstanceBuilder::new("Terrain").with_name("Terrain"))
-        });
-        let a = doc
-            .dom
-            .insert(ws, part("PartA", Vec3::new(-10.0, 50.0, 0.0), false));
-        let b = doc
-            .dom
-            .insert(ws, part("PartB", Vec3::new(10.0, 50.0, 0.0), false));
+        let terrain = doc
+            .find_child(ws, "Terrain")
+            .unwrap_or_else(|| doc.dom.insert(ws, InstanceBuilder::new("Terrain").with_name("Terrain")));
+        let a = doc.dom.insert(ws, part("PartA", Vec3::new(-10.0, 50.0, 0.0), false));
+        let b = doc.dom.insert(ws, part("PartB", Vec3::new(10.0, 50.0, 0.0), false));
         let wa = doc.dom.insert(
             a,
             InstanceBuilder::new("WeldConstraint")
@@ -15147,14 +12732,8 @@ mod tests {
 
         let ya = xform_of(&doc, a).unwrap().pos.y;
         let yb = xform_of(&doc, b).unwrap().pos.y;
-        assert!(
-            ya < 45.0,
-            "PartA should fall after its Terrain weld breaks, got y={ya}"
-        );
-        assert!(
-            (yb - 50.0).abs() < 1e-3,
-            "PartB must stay static, got y={yb}"
-        );
+        assert!(ya < 45.0, "PartA should fall after its Terrain weld breaks, got y={ya}");
+        assert!((yb - 50.0).abs() < 1e-3, "PartB must stay static, got y={yb}");
         assert_eq!(
             p.parts[&b].collider, col_b_before,
             "DFS must stop at Terrain so breaking PartA's weld does not rebuild PartB"
@@ -15172,16 +12751,7 @@ mod tests {
                 .with_name("Floor")
                 .with_property("Anchored", true)
                 .with_property("Size", Variant::Vector3(RVec3::new(200.0, 1.0, 200.0)))
-                .with_property(
-                    "CFrame",
-                    Variant::CFrame(
-                        Xform {
-                            pos: Vec3::new(0.0, 0.0, 0.0),
-                            rot: Mat3::IDENTITY,
-                        }
-                        .to_cframe(),
-                    ),
-                ),
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::new(0.0, 0.0, 0.0), rot: Mat3::IDENTITY }.to_cframe())),
         );
         let root = doc.dom.insert(
             ws,
@@ -15189,16 +12759,7 @@ mod tests {
                 .with_name("Root")
                 .with_property("Anchored", false)
                 .with_property("Size", Variant::Vector3(RVec3::new(2.0, 2.0, 1.0)))
-                .with_property(
-                    "CFrame",
-                    Variant::CFrame(
-                        Xform {
-                            pos: Vec3::new(0.0, 3.5, 0.0),
-                            rot: Mat3::IDENTITY,
-                        }
-                        .to_cframe(),
-                    ),
-                ),
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::new(0.0, 3.5, 0.0), rot: Mat3::IDENTITY }.to_cframe())),
         );
         let sensor = doc.dom.insert(
             root,
@@ -15214,14 +12775,8 @@ mod tests {
                 .with_property("GroundSensor", Variant::Ref(sensor))
                 .with_property("BaseMoveSpeed", 16.0f32)
                 .with_property("BaseTurnSpeed", 8.0f32)
-                .with_property(
-                    "MovingDirection",
-                    Variant::Vector3(RVec3::new(1.0, 0.0, 0.0)),
-                )
-                .with_property(
-                    "FacingDirection",
-                    Variant::Vector3(RVec3::new(1.0, 0.0, 0.0)),
-                ),
+                .with_property("MovingDirection", Variant::Vector3(RVec3::new(1.0, 0.0, 0.0)))
+                .with_property("FacingDirection", Variant::Vector3(RVec3::new(1.0, 0.0, 0.0))),
         );
         let gc = doc.dom.insert(
             cm,
@@ -15233,16 +12788,9 @@ mod tests {
             cm,
             InstanceBuilder::new("AirController")
                 .with_name("AirController")
-                .with_property(
-                    "LinearImpulse",
-                    Variant::Vector3(RVec3::new(0.0, 200.0, 0.0)),
-                ),
+                .with_property("LinearImpulse", Variant::Vector3(RVec3::new(0.0, 200.0, 0.0))),
         );
-        doc.dom
-            .get_by_ref_mut(cm)
-            .unwrap()
-            .properties
-            .insert(ustr("ActiveController"), Variant::Ref(gc));
+        doc.dom.get_by_ref_mut(cm).unwrap().properties.insert(ustr("ActiveController"), Variant::Ref(gc));
         doc.mark_all();
 
         let mut phys = Physics::new(&mut doc);
@@ -15251,39 +12799,21 @@ mod tests {
             phys.step(&mut doc, 1.0 / 60.0);
         }
         let xf = xform_of(&doc, root).unwrap();
-        assert!(
-            (xf.pos.y - 3.0).abs() < 0.25,
-            "expected standing near y=3.0 (0.5+2.5), got {}",
-            xf.pos.y
-        );
+        assert!((xf.pos.y - 3.0).abs() < 0.25, "expected standing near y=3.0 (0.5+2.5), got {}", xf.pos.y);
         assert!(xf.pos.x > 10.0, "expected walking +X, got x={}", xf.pos.x);
-        assert!(
-            xf.rot.y_axis.y > 0.95,
-            "expected upright, got up={:?}",
-            xf.rot.y_axis
-        );
+        assert!(xf.rot.y_axis.y > 0.95, "expected upright, got up={:?}", xf.rot.y_axis);
         let sensed = live::with_stats(doc.id, |s| s.sensors.get(&sensor).copied()).flatten();
-        assert!(
-            matches!(sensed, Some(live::SensorOut::Part { sensed_part: Some(p), .. }) if p == floor),
-            "sensed={sensed:?}"
-        );
+        assert!(matches!(sensed, Some(live::SensorOut::Part { sensed_part: Some(p), .. }) if p == floor), "sensed={sensed:?}");
 
         let y_before = xf.pos.y;
-        doc.dom
-            .get_by_ref_mut(cm)
-            .unwrap()
-            .properties
-            .insert(ustr("ActiveController"), Variant::Ref(ac));
+        doc.dom.get_by_ref_mut(cm).unwrap().properties.insert(ustr("ActiveController"), Variant::Ref(ac));
         doc.mark_prop(cm, ustr("ActiveController"));
         for _ in 0..20 {
             phys.sync(&mut doc);
             phys.step(&mut doc, 1.0 / 60.0);
         }
         let y_after = xform_of(&doc, root).unwrap().pos.y;
-        assert!(
-            y_after > y_before + 1.5,
-            "expected jump lift, before={y_before} after={y_after}"
-        );
+        assert!(y_after > y_before + 1.5, "expected jump lift, before={y_before} after={y_after}");
     }
 
     #[test]
@@ -15307,18 +12837,76 @@ mod tests {
         for _ in 0..10 {
             phys.sync(&mut doc);
             let res = phys.step(&mut doc, 1.0 / 60.0);
-            if res.touches.iter().any(|&(a, b, started)| {
-                started && ((a == bullet && b == wall) || (a == wall && b == bullet))
-            }) {
+            if res.touches.iter().any(|&(a, b, started)| started && ((a == bullet && b == wall) || (a == wall && b == bullet))) {
                 saw_touch = true;
             }
         }
         let pos = xform_of(&doc, bullet).unwrap().pos;
-        assert!(
-            pos.x < 10.0,
-            "fast bullet tunneled past thin wall at x=10: pos={pos:?}"
-        );
+        assert!(pos.x < 10.0, "fast bullet tunneled past thin wall at x=10: pos={pos:?}");
         assert!(saw_touch, "expected Touched event on CCD wall impact");
+    }
+
+    #[test]
+    fn ccd_grazing_slide_preserves_tangential_motion_at_high_speed() {
+        let mut doc = Document::new_place();
+        let ws = doc.workspace().unwrap();
+        doc.set_prop_live(ws, "Gravity".into(), Variant::Float32(0.0));
+        // Long floor at y = 0 (top surface at y = 0.5).
+        let _floor = doc.dom.insert(
+            ws,
+            part("Floor", Vec3::new(50.0, 0.0, 0.0), true)
+                .with_property("Size", Vector3::new(200.0, 1.0, 20.0)),
+        );
+        // Fast body (300 studs/s horizontally) grazing downward at -0.5 studs/s
+        // just above the floor surface (below RESTITUTION_MIN_SPEED).
+        let slider = doc.dom.insert(
+            ws,
+            part("Slider", Vec3::new(0.0, 1.0005, 0.0), false)
+                .with_property("Size", Vector3::new(1.0, 1.0, 1.0)),
+        );
+        doc.mark_all();
+        let mut phys = Physics::new(&mut doc);
+        phys.set_velocity(slider, Vec3::new(300.0, -0.5, 0.0));
+        phys.sync(&mut doc);
+        phys.step(&mut doc, 1.0 / 60.0);
+        let pos = xform_of(&doc, slider).unwrap().pos;
+        // Over 1/60s at 300 studs/s, tangential travel should be ~5 studs (not snagged near x=0).
+        assert!(pos.x > 4.0, "high-speed grazing slide should preserve tangential motion: pos={pos:?}");
+        // Gentle downward approach (< 1 stud/s) must not bounce upward elastically.
+        let v = phys.velocities().get(&slider).copied().unwrap_or(Vec3::ZERO);
+        assert!(v.y < 0.25, "sub-threshold grazing contact should not bounce upward: v={v:?}");
+    }
+
+    #[test]
+    fn jump_ceiling_ignores_origin_inside_overlapping_part() {
+        let mut doc = Document::new_place();
+        let ws = doc.workspace().unwrap();
+        // Part overlapping the root ray origin at (0, 5, 0).
+        let _overlap = doc.dom.insert(
+            ws,
+            part("Overlap", Vec3::new(0.0, 4.5, 0.0), true)
+                .with_property("Size", Vector3::new(4.0, 4.0, 4.0)),
+        );
+        doc.mark_all();
+        let phys = Physics::new(&mut doc);
+        let own = std::collections::HashSet::new();
+        assert!(
+            !phys.jump_ceiling(Vec3::new(0.0, 5.0, 0.0), Quat::IDENTITY, Vec3::new(2.0, 2.0, 1.0), Some(1.2), &own),
+            "ray origin starting inside a part must not report a false ceiling hit"
+        );
+        // Add an actual overhead ceiling 2.5 studs above the root center.
+        let _ceil = doc.dom.insert(
+            ws,
+            part("Ceiling", Vec3::new(0.0, 7.5, 0.0), true)
+                .with_property("Size", Vector3::new(8.0, 1.0, 8.0)),
+        );
+        doc.mark_all();
+        let mut phys = phys;
+        phys.sync(&mut doc);
+        assert!(
+            phys.jump_ceiling(Vec3::new(0.0, 5.0, 0.0), Quat::IDENTITY, Vec3::new(2.0, 2.0, 1.0), Some(1.2), &own),
+            "actual overhead ceiling must still block jump takeoff"
+        );
     }
 
     #[test]
@@ -15326,17 +12914,9 @@ mod tests {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
         doc.set_prop_live(ws, "Gravity".into(), Variant::Float32(0.0));
-        doc.set_prop_live(
-            ws,
-            "FluidForces".into(),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
-        );
+        doc.set_prop_live(ws, "FluidForces".into(), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)));
         doc.set_prop_live(ws, "AirDensity".into(), Variant::Float32(0.005));
-        doc.set_prop_live(
-            ws,
-            "GlobalWind".into(),
-            Variant::Vector3(Vector3::new(80.0, 0.0, 0.0)),
-        );
+        doc.set_prop_live(ws, "GlobalWind".into(), Variant::Vector3(Vector3::new(80.0, 0.0, 0.0)));
         let sail = doc.dom.insert(
             ws,
             part("Sail", Vec3::new(0.0, 20.0, 0.0), false)
@@ -15357,14 +12937,8 @@ mod tests {
         }
         let x_sail = xform_of(&doc, sail).unwrap().pos.x;
         let x_exempt = xform_of(&doc, exempt).unwrap().pos.x;
-        assert!(
-            x_sail > 5.0,
-            "expected GlobalWind to push Sail +X, got x={x_sail}"
-        );
-        assert!(
-            x_exempt.abs() < 1e-3,
-            "expected EnableFluidForces=false part to stay put, got x={x_exempt}"
-        );
+        assert!(x_sail > 5.0, "expected GlobalWind to push Sail +X, got x={x_sail}");
+        assert!(x_exempt.abs() < 1e-3, "expected EnableFluidForces=false part to stay put, got x={x_exempt}");
     }
 
     #[test]
@@ -15398,9 +12972,7 @@ mod tests {
         doc.mark_all();
         let mut phys = Physics::new(&mut doc);
         phys.terrain = Some(terrain_ref);
-        phys.terrain_bounds = vox
-            .world_bounds()
-            .map(|(lo, hi)| (Vec3::from(lo), Vec3::from(hi)));
+        phys.terrain_bounds = vox.world_bounds().map(|(lo, hi)| (Vec3::from(lo), Vec3::from(hi)));
         phys.voxels = Some(std::sync::Arc::new(vox));
         phys.sync_terrain_colliders();
         for _ in 0..30 {
@@ -15439,15 +13011,9 @@ mod tests {
                 .with_property("MaxSpeed", 30.0f32)
                 .with_property("Torque", 15.0f32)
                 .with_property("Size", Vector3::new(4.0, 1.0, 6.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(0.0, 2.0, 0.0), CFrame::identity().orientation),
-                ),
+                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 2.0, 0.0), CFrame::identity().orientation)),
         );
-        for (idx, (wx, wz)) in [(-2.5, -2.0), (2.5, -2.0), (-2.5, 2.0), (2.5, 2.0)]
-            .into_iter()
-            .enumerate()
-        {
+        for (idx, (wx, wz)) in [(-2.5, -2.0), (2.5, -2.0), (-2.5, 2.0), (2.5, 2.0)].into_iter().enumerate() {
             let wheel = doc.dom.insert(
                 ws,
                 part(&format!("Wheel{idx}"), Vec3::new(wx, 1.6, wz), false)
@@ -15456,14 +13022,13 @@ mod tests {
             );
             let a0 = doc.dom.insert(
                 seat,
-                InstanceBuilder::new("Attachment").with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(wx, -0.4, wz), CFrame::identity().orientation),
-                ),
+                InstanceBuilder::new("Attachment")
+                    .with_property("CFrame", CFrame::new(Vector3::new(wx, -0.4, wz), CFrame::identity().orientation)),
             );
             let a1 = doc.dom.insert(
                 wheel,
-                InstanceBuilder::new("Attachment").with_property("CFrame", CFrame::identity()),
+                InstanceBuilder::new("Attachment")
+                    .with_property("CFrame", CFrame::identity()),
             );
             doc.dom.insert(
                 seat,
@@ -15510,37 +13075,29 @@ fn par_pool() -> Option<&'static rapier3d::rayon::ThreadPool> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        static POOL: std::sync::OnceLock<Option<rapier3d::rayon::ThreadPool>> =
-            std::sync::OnceLock::new();
-        POOL.get_or_init(|| {
-            let available = std::thread::available_parallelism().map_or(1, |n| n.get());
-            let threads = std::env::var("RUSTUDIO_PHYSICS_THREADS")
-                .ok()
-                .and_then(|value| value.parse::<usize>().ok())
-                .filter(|&count| count > 0)
-                .unwrap_or(4)
-                .min(available);
-            rapier3d::rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .thread_name(|i| format!("physics-par-{i}"))
-                .build()
-                .ok()
-        })
-        .as_ref()
+    static POOL: std::sync::OnceLock<Option<rapier3d::rayon::ThreadPool>> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        let available = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let threads = std::env::var("RUSTUDIO_PHYSICS_THREADS").ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|&count| count > 0)
+            .unwrap_or(4)
+            .min(available);
+        rapier3d::rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|i| format!("physics-par-{i}"))
+            .build()
+            .ok()
+    }).as_ref()
     }
 }
 
 /// One thread a world's frame steps on beside the gameplay thread when the
 /// world is too small for `par_pool` (a networked client, `Physics::start_frame`).
 fn step_thread() -> Option<&'static rapier3d::rayon::ThreadPool> {
-    static POOL: std::sync::LazyLock<Option<rapier3d::rayon::ThreadPool>> =
-        std::sync::LazyLock::new(|| {
-            rapier3d::rayon::ThreadPoolBuilder::new()
-                .num_threads(1)
-                .thread_name(|_| "physics-step".into())
-                .build()
-                .ok()
-        });
+    static POOL: std::sync::LazyLock<Option<rapier3d::rayon::ThreadPool>> = std::sync::LazyLock::new(|| {
+        rapier3d::rayon::ThreadPoolBuilder::new().num_threads(1).thread_name(|_| "physics-step".into()).build().ok()
+    });
     POOL.as_ref()
 }
 
@@ -15549,10 +13106,7 @@ fn step_thread() -> Option<&'static rapier3d::rayon::ThreadPool> {
 fn same_bits(a: &rbx_dom_weak::types::CFrame, b: &rbx_dom_weak::types::CFrame) -> bool {
     let f = |c: &rbx_dom_weak::types::CFrame| {
         let (p, o) = (c.position, c.orientation);
-        [
-            p.x, p.y, p.z, o.x.x, o.x.y, o.x.z, o.y.x, o.y.y, o.y.z, o.z.x, o.z.y, o.z.z,
-        ]
-        .map(f32::to_bits)
+        [p.x, p.y, p.z, o.x.x, o.x.y, o.x.z, o.y.x, o.y.y, o.y.z, o.z.x, o.z.y, o.z.z].map(f32::to_bits)
     };
     f(a) == f(b)
 }

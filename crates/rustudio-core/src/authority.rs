@@ -35,18 +35,11 @@ const SIGNAL_DEFERRED: u32 = 2;
 
 /// The place's Workspace.AuthorityMode.
 pub fn mode(doc: &Document) -> Mode {
-    let v = doc.workspace().and_then(|ws| {
-        match doc
-            .dom
-            .get_by_ref(ws)?
-            .properties
-            .get(&crate::ukey!("AuthorityMode"))
-        {
-            // (Read from the instance itself: a missing value is Automatic,
-            // the reflection default, whatever a stub default says.)
-            Some(v) => enum_u32(Some(v.clone())),
-            None => None,
-        }
+    let v = doc.workspace().and_then(|ws| match doc.dom.get_by_ref(ws)?.properties.get(&crate::ukey!("AuthorityMode")) {
+        // (Read from the instance itself: a missing value is Automatic,
+        // the reflection default, whatever a stub default says.)
+        Some(v) => enum_u32(Some(v.clone())),
+        None => None,
     });
     match v {
         Some(0) => Mode::Server,
@@ -68,10 +61,7 @@ pub struct Effective {
 /// A Workspace RolloutState setting: Enabled on, Disabled off, Default (or
 /// missing) what Roblox's current phase makes of it.
 fn rollout(doc: &Document, name: &str, default: bool) -> bool {
-    let v = doc
-        .workspace()
-        .and_then(|ws| enum_u32(doc.prop(ws, name)))
-        .unwrap_or(0);
+    let v = doc.workspace().and_then(|ws| enum_u32(doc.prop(ws, name))).unwrap_or(0);
     match v {
         ROLLOUT_ENABLED => true,
         ROLLOUT_DISABLED => false,
@@ -85,13 +75,10 @@ fn signal_behavior(doc: &Document) -> u32 {
     let Some(inst) = doc.workspace().and_then(|ws| doc.dom.get_by_ref(ws)) else {
         return 0;
     };
-    [
-        crate::ukey!("SignalBehavior"),
-        crate::ukey!("SignalBehavior2"),
-    ]
-    .iter()
-    .find_map(|k| enum_u32(inst.properties.get(k).cloned()))
-    .unwrap_or(0)
+    [crate::ukey!("SignalBehavior"), crate::ukey!("SignalBehavior2")]
+        .iter()
+        .find_map(|k| enum_u32(inst.properties.get(k).cloned()))
+        .unwrap_or(0)
 }
 
 /// The settings Play runs this place with.
@@ -102,18 +89,9 @@ pub fn effective(doc: &Document) -> Effective {
         .is_some_and(|ws| doc.prop(ws, "StreamingEnabled") == Some(Variant::Bool(true)));
     Effective {
         server,
-        fixed_simulation: server
-            || rollout(
-                doc,
-                "UseFixedSimulation",
-                mech::USE_FIXED_SIMULATION_DEFAULT,
-            ),
+        fixed_simulation: server || rollout(doc, "UseFixedSimulation", mech::USE_FIXED_SIMULATION_DEFAULT),
         next_gen_replication: server
-            || rollout(
-                doc,
-                "NextGenerationReplication",
-                mech::NEXT_GEN_REPLICATION_DEFAULT,
-            ),
+            || rollout(doc, "NextGenerationReplication", mech::NEXT_GEN_REPLICATION_DEFAULT),
         deferred_signals: server || signal_behavior(doc) == SIGNAL_DEFERRED,
         streaming: server || streaming,
         input_action_scripts: server || crate::default_scripts::input_action_system_on(doc),
@@ -124,22 +102,10 @@ pub fn effective(doc: &Document) -> Effective {
 /// the order Roblox's docs list them.
 pub fn server_twins() -> [(&'static str, Variant); 5] {
     [
-        (
-            "NextGenerationReplication",
-            Variant::Enum(Enum::from_u32(ROLLOUT_ENABLED)),
-        ),
-        (
-            "PlayerScriptsUseInputActionSystem",
-            Variant::Enum(Enum::from_u32(ROLLOUT_ENABLED)),
-        ),
-        (
-            "SignalBehavior",
-            Variant::Enum(Enum::from_u32(SIGNAL_DEFERRED)),
-        ),
-        (
-            "UseFixedSimulation",
-            Variant::Enum(Enum::from_u32(ROLLOUT_ENABLED)),
-        ),
+        ("NextGenerationReplication", Variant::Enum(Enum::from_u32(ROLLOUT_ENABLED))),
+        ("PlayerScriptsUseInputActionSystem", Variant::Enum(Enum::from_u32(ROLLOUT_ENABLED))),
+        ("SignalBehavior", Variant::Enum(Enum::from_u32(SIGNAL_DEFERRED))),
+        ("UseFixedSimulation", Variant::Enum(Enum::from_u32(ROLLOUT_ENABLED))),
         ("StreamingEnabled", Variant::Bool(true)),
     ]
 }
@@ -160,13 +126,8 @@ pub fn authority_twins(class: &str, name: &str, value: &Variant) -> Vec<(&'stati
 /// Test helper: sets AuthorityMode Server and its twins on the Workspace.
 pub fn set_server(doc: &mut Document) {
     let Some(ws) = doc.workspace() else { return };
-    let Some(inst) = doc.dom.get_by_ref_mut(ws) else {
-        return;
-    };
-    inst.properties.insert(
-        crate::ukey!("AuthorityMode"),
-        Variant::Enum(Enum::from_u32(0)),
-    );
+    let Some(inst) = doc.dom.get_by_ref_mut(ws) else { return };
+    inst.properties.insert(crate::ukey!("AuthorityMode"), Variant::Enum(Enum::from_u32(0)));
     for (name, value) in server_twins() {
         inst.properties.insert(rbx_dom_weak::ustr(name), value);
     }
@@ -185,10 +146,7 @@ mod tests {
         assert!(!effective(&doc).server);
         // What the Properties panel shows for it.
         let ws = doc.workspace().unwrap();
-        assert_eq!(
-            doc.prop(ws, "AuthorityMode"),
-            Some(Variant::Enum(Enum::from_u32(1)))
-        );
+        assert_eq!(doc.prop(ws, "AuthorityMode"), Some(Variant::Enum(Enum::from_u32(1))));
     }
 
     #[test]
@@ -198,13 +156,7 @@ mod tests {
         let names: Vec<_> = t.iter().map(|(n, _)| *n).collect();
         assert_eq!(
             names,
-            [
-                "NextGenerationReplication",
-                "PlayerScriptsUseInputActionSystem",
-                "SignalBehavior",
-                "UseFixedSimulation",
-                "StreamingEnabled"
-            ]
+            ["NextGenerationReplication", "PlayerScriptsUseInputActionSystem", "SignalBehavior", "UseFixedSimulation", "StreamingEnabled"]
         );
         assert_eq!(t[0].1, Variant::Enum(Enum::from_u32(2)));
         assert_eq!(t[2].1, Variant::Enum(Enum::from_u32(2))); // Deferred
@@ -218,50 +170,24 @@ mod tests {
         assert_eq!(mode(&doc), Mode::Server);
         let ws = doc.workspace().unwrap();
         let inst = doc.dom.get_by_ref_mut(ws).unwrap();
-        inst.properties
-            .insert(ustr("SignalBehavior"), Variant::Enum(Enum::from_u32(1)));
-        inst.properties
-            .insert(ustr("StreamingEnabled"), Variant::Bool(false));
-        inst.properties
-            .insert(ustr("UseFixedSimulation"), Variant::Enum(Enum::from_u32(1)));
+        inst.properties.insert(ustr("SignalBehavior"), Variant::Enum(Enum::from_u32(1)));
+        inst.properties.insert(ustr("StreamingEnabled"), Variant::Bool(false));
+        inst.properties.insert(ustr("UseFixedSimulation"), Variant::Enum(Enum::from_u32(1)));
         let e = effective(&doc);
-        assert!(
-            e.server
-                && e.fixed_simulation
-                && e.next_gen_replication
-                && e.deferred_signals
-                && e.streaming
-                && e.input_action_scripts,
-            "{e:?}"
-        );
+        assert!(e.server && e.fixed_simulation && e.next_gen_replication && e.deferred_signals && e.streaming && e.input_action_scripts, "{e:?}");
     }
 
     #[test]
     fn automatic_reads_each_setting_on_its_own() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        doc.dom
-            .get_by_ref_mut(ws)
-            .unwrap()
-            .properties
-            .insert(ustr("UseFixedSimulation"), Variant::Enum(Enum::from_u32(2)));
+        doc.dom.get_by_ref_mut(ws).unwrap().properties.insert(ustr("UseFixedSimulation"), Variant::Enum(Enum::from_u32(2)));
         let e = effective(&doc);
-        assert!(
-            !e.server && e.fixed_simulation && !e.next_gen_replication,
-            "{e:?}"
-        );
+        assert!(!e.server && e.fixed_simulation && !e.next_gen_replication, "{e:?}");
         // Saved under the file's name for it.
-        doc.dom
-            .get_by_ref_mut(ws)
-            .unwrap()
-            .properties
-            .insert(ustr("SignalBehavior2"), Variant::Enum(Enum::from_u32(2)));
+        doc.dom.get_by_ref_mut(ws).unwrap().properties.insert(ustr("SignalBehavior2"), Variant::Enum(Enum::from_u32(2)));
         assert!(effective(&doc).deferred_signals);
-        doc.dom
-            .get_by_ref_mut(ws)
-            .unwrap()
-            .properties
-            .insert(ustr("AuthorityMode"), Variant::Enum(Enum::from_u32(1)));
+        doc.dom.get_by_ref_mut(ws).unwrap().properties.insert(ustr("AuthorityMode"), Variant::Enum(Enum::from_u32(1)));
         assert_eq!(mode(&doc), Mode::Automatic);
     }
 }

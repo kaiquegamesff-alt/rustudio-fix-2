@@ -95,11 +95,7 @@ impl Profile {
             // stepping across L6 <-> L7 never tears down and rebuilds every
             // grass chunk on the main thread (which caused ~10s oscillation
             // spikes and visible grass popping on terrain places like Castle).
-            if rustudio_core::rustudio_settings::mobile_ui() {
-                1
-            } else {
-                0
-            }
+            if rustudio_core::rustudio_settings::mobile_ui() { 1 } else { 0 }
         } else if self.0 <= 6 {
             1
         } else {
@@ -128,11 +124,7 @@ impl Profile {
     /// Automatic quality at L10 (`max_auto_level`), so mobile enables clouds
     /// from L7+ while keeping struggling/low-end devices at L1..6 cloud-free.
     fn clouds_min_level(mobile_native: bool) -> u8 {
-        if mobile_native {
-            7
-        } else {
-            11
-        }
+        if mobile_native { 7 } else { 11 }
     }
     pub fn depth_of_field(self) -> bool {
         self.post_fx_tier() >= 3
@@ -226,22 +218,78 @@ pub struct Automatic {
     last_up: bool,
     step_hill: [f32; 21],
     gpu_key: Option<String>,
+    /// The open place (`enter_place`): its document and the key its level is saved under.
+    place: Option<(u64, Option<String>)>,
 }
 
 const AUTO_QUALITY_KEY: &str = "auto_quality_level";
+/// Places whose learned level is kept, most recent first.
+const SAVED_PLACES: usize = 24;
 
-fn max_auto_level() -> u8 {
-    if cfg!(target_arch = "wasm32") {
-        if rustudio_core::rustudio_settings::mobile_ui() {
-            3
+/// The levels learned on `gpu`, a place key each, most recent first.
+fn saved_places(gpu: &str) -> Vec<(String, u8)> {
+    let Some(saved) = rustudio_core::rustudio_settings::saved_value(AUTO_QUALITY_KEY) else {
+        return Vec::new();
+    };
+    if saved.get("gpu").and_then(|v| v.as_str()) != Some(gpu) {
+        return Vec::new();
+    }
+    let places = saved.get("places").and_then(|v| v.as_array()).map(Vec::as_slice).unwrap_or_default();
+    places
+        .iter()
+        .filter_map(|p| {
+            let level = u8::try_from(p.get(1)?.as_u64()?).ok().filter(|l| (1..=MAX_LEVEL).contains(l))?;
+            Some((p.get(0)?.as_str()?.to_owned(), level))
+        })
+        .collect()
+}
+
+/// Maximum automatic / Play-slider quality level for the current platform:
+/// - Mobile web (`wasm32` + `mobile_ui`): L3 by default so iOS Safari stays
+///   under its per-tab Jetsam memory limit (explicit Manual mode is still honored).
+/// - Desktop web (`wasm32` + `!mobile_ui`): L15 (reaches `detail() == 2.0` for
+///   full PBR and Realistic per-pixel local lights while staying below
+///   DoF/SunRays [L16], MSAA [L17/18], and SSAO [L20] so Automatic never
+///   oscillates into target reallocations or shader recompiles).
+/// - Native iOS/Android: L15 on normal-RAM devices (full PBR and Realistic
+///   lighting, 1× MSAA, no DoF/SunRays/SSAO); L10 on ultra-low-RAM iOS
+///   (<= 2.5 GB) and low-RAM Android (<= 4 GB / 32-bit).
+/// - Native desktop: L21.
+pub fn max_auto_level() -> u8 {
+    max_auto_level_for(
+        cfg!(target_arch = "wasm32"),
+        cfg!(any(target_os = "ios", target_os = "android")),
+        rustudio_core::rustudio_settings::mobile_ui(),
+        if cfg!(target_os = "ios") {
+            rustudio_core::platform::ios_is_ultra_low_ram()
+        } else if cfg!(target_os = "android") {
+            crate::gpu_caps::android_is_low_ram()
         } else {
-            13
-        }
-    } else if cfg!(any(target_os = "ios", target_os = "android")) {
-        10
+            false
+        },
+    )
+}
+
+pub fn max_auto_level_for(
+    is_wasm: bool,
+    is_mobile_native: bool,
+    mobile_ui: bool,
+    mobile_low_ram: bool,
+) -> u8 {
+    if is_wasm {
+        if mobile_ui { 3 } else { 15 }
+    } else if is_mobile_native {
+        if mobile_low_ram { 10 } else { 15 }
     } else {
         MAX_LEVEL
     }
+}
+
+/// Applies the platform ceiling to an Automatic / Play-slider `Profile`.
+/// `None` (explicit Manual quality mode) is preserved so the user's Manual
+/// settings (`detail`, `shadows`, `bloom`, `grass`, `ssao`) are honored.
+pub fn cap_profile(profile: Option<Profile>, cap: u8) -> Option<Profile> {
+    profile.map(|p| Profile::at(p.level().min(cap)))
 }
 
 /// Weak-GPU mode's first level: the lowest, with HBAO, sun and light
@@ -253,11 +301,7 @@ const WEAK_START_LEVEL: u8 = 1;
 impl Default for Automatic {
     fn default() -> Self {
         Self {
-            level: if rustudio_core::rustudio_settings::weak_gpu() {
-                WEAK_START_LEVEL
-            } else {
-                START_LEVEL
-            },
+            level: if rustudio_core::rustudio_settings::weak_gpu() { WEAK_START_LEVEL } else { START_LEVEL },
             times: History::default(),
             averages: History::default(),
             render_times: History::default(),
@@ -268,6 +312,7 @@ impl Default for Automatic {
             last_up: false,
             step_hill: [1.0; 21],
             gpu_key: None,
+            place: None,
         }
     }
 }
@@ -283,10 +328,7 @@ impl Automatic {
         let max_level = max_auto_level();
         if let Some(saved) = rustudio_core::rustudio_settings::saved_value(AUTO_QUALITY_KEY) {
             let saved_gpu = saved.get("gpu").and_then(|v| v.as_str());
-            let saved_level = saved
-                .get("level")
-                .and_then(|v| v.as_u64())
-                .and_then(|v| u8::try_from(v).ok());
+            let saved_level = saved.get("level").and_then(|v| v.as_u64()).and_then(|v| u8::try_from(v).ok());
             if saved_gpu == Some(gpu_name) {
                 if let Some(level) = saved_level.filter(|l| (1..=MAX_LEVEL).contains(l)) {
                     me.level = level.clamp(1, max_level);
@@ -295,6 +337,29 @@ impl Automatic {
         }
         me.gpu_key = Some(gpu_name.to_owned());
         me
+    }
+
+    /// Tells the ladder which place is open (`key`: its Roblox place id or
+    /// file path, None for an unsaved one; asked only when `doc` changes).
+    /// A place seen before starts at the level learned on it instead of the
+    /// last place's: a heavy place opened after a light one began at the
+    /// light one's level, and spent its first seconds far over budget.
+    pub fn enter_place(&mut self, doc: u64, key: impl FnOnce() -> Option<String>) {
+        if self.place.as_ref().is_some_and(|(d, _)| *d == doc) {
+            return;
+        }
+        let key = key();
+        let learned = self.gpu_key.as_deref().zip(key.as_deref()).and_then(|(gpu, key)| {
+            saved_places(gpu).into_iter().find(|(k, _)| k == key).map(|(_, level)| level)
+        });
+        self.place = Some((doc, key));
+        if let Some(level) = learned {
+            self.level = level.clamp(1, max_auto_level());
+            self.times = History::default();
+            self.averages = History::default();
+            self.render_times = History::default();
+            self.over_budget = 0;
+        }
     }
 
     pub fn profile(&self) -> Profile {
@@ -329,16 +394,18 @@ impl Automatic {
         self.averages.push(average);
         let row = usize::from(self.level - 1);
         let render_average = self.render_times.mean();
-        let render_bound = render_average > average * 0.625;
-        let fast_drop_ms = if cfg!(any(target_os = "ios", target_os = "android")) {
-            38.0
-        } else {
-            60.0
-        };
+        // Rendering is the cause when it is most of the frame, or when it
+        // alone is over the level's budget: a 136 ms frame with 56 ms of
+        // GPU scene (the rest loading) stayed at level 17 as "not render".
+        let render_bound = render_average > average * 0.625 || render_average > TARGET_MS[row];
+        let fast_drop_ms = if cfg!(any(target_os = "ios", target_os = "android")) { 38.0 } else { 60.0 };
         if self.level > 1 && average > fast_drop_ms && render_bound {
             self.over_budget = self.over_budget.saturating_add(1);
             if self.over_budget == 5 {
-                self.step(false, true);
+                // Far over budget, a level at a time took a minute of 150 ms
+                // frames to reach one that draws: several levels go at once.
+                let levels = ((render_average / TARGET_MS[row]).round() as u8).saturating_sub(1).clamp(1, 4);
+                self.step(false, true, levels);
                 return;
             }
         } else {
@@ -361,44 +428,37 @@ impl Automatic {
         } else {
             TARGET_MS[(row + 1).min(MAX_LEVEL as usize - 1)]
         };
-        if self.down_delay == 0 && self.level > 1 && average > target_ms + 2.0 && render_bound {
-            self.step(false, false);
+        if self.down_delay == 0
+            && self.level > 1
+            && average > target_ms + 2.0
+            && render_bound
+        {
+            self.step(false, false, 1);
         } else if self.up_delay == 0
             && self.level < max_level
-            && render_average
-                < (next_target_ms * 0.8 - self.step_hill[row + 1]).max(
-                    if cfg!(any(target_os = "ios", target_os = "android")) {
-                        14.5
-                    } else {
-                        17.5
-                    },
-                )
+            // Floor under a 60 Hz refresh (17.5 ms already misses vsync), and the hill is
+            // taken after it: flooring after the hill undid it and a level bounced forever.
+            && render_average < (next_target_ms * 0.8).max(14.5) - self.step_hill[row + 1]
         {
-            self.step(true, false);
+            self.step(true, false, 1);
         }
     }
 
-    fn step(&mut self, up: bool, fast: bool) {
+    fn step(&mut self, up: bool, fast: bool, levels: u8) {
         let previous = self.level;
+        let next = if up { self.level + 1 } else { self.level.saturating_sub(levels).max(1) };
         if std::env::var_os("RUSTUDIO_QUALITY_TRACE").is_some() {
-            let next = if up { self.level + 1 } else { self.level - 1 };
             eprintln!(
                 "render quality {} -> {next} (frame {:.2} ms, render {:.2} ms, fast={fast})",
-                self.level,
-                self.times.mean(),
-                self.render_times.mean(),
+                self.level, self.times.mean(), self.render_times.mean(),
             );
         }
-        self.level = if up { self.level + 1 } else { self.level - 1 };
+        self.level = next;
         self.times = History::default();
         self.averages = History::default();
         self.render_times = History::default();
         self.over_budget = 0;
-        self.down_delay = if cfg!(any(target_os = "ios", target_os = "android")) {
-            30
-        } else {
-            100
-        };
+        self.down_delay = if cfg!(any(target_os = "ios", target_os = "android")) { 30 } else { 100 };
         self.up_delay = if up { 150 } else { 150 * self.backoff };
         if self.level > 1 {
             if up == self.last_up || self.backoff >= 10 {
@@ -414,9 +474,15 @@ impl Automatic {
         self.last_up = up;
         if self.level != previous {
             if let Some(gpu) = self.gpu_key.as_deref() {
+                let mut places = saved_places(gpu);
+                if let Some((_, Some(key))) = &self.place {
+                    places.retain(|(k, _)| k != key);
+                    places.insert(0, (key.clone(), self.level));
+                    places.truncate(SAVED_PLACES);
+                }
                 rustudio_core::rustudio_settings::set(
                     AUTO_QUALITY_KEY,
-                    Some(serde_json::json!({ "gpu": gpu, "level": self.level })),
+                    Some(serde_json::json!({ "gpu": gpu, "level": self.level, "places": places })),
                 );
             }
         }
@@ -461,6 +527,38 @@ mod tests {
     }
 
     #[test]
+    fn top_levels_do_not_climb_past_a_60hz_frame() {
+        // Measured on a Radeon 780M at 2240x1400: L20 renders in 17.47 ms.
+        let mut automatic = Automatic { level: 20, up_delay: 0, down_delay: 100, ..Automatic::default() };
+        for _ in 0..HISTORY * 4 {
+            automatic.observe(19.8, Some(17.47));
+        }
+        assert_eq!(automatic.level, 20);
+        for _ in 0..HISTORY {
+            automatic.observe(16.7, Some(12.0));
+        }
+        assert_eq!(automatic.level, 21);
+    }
+
+    #[test]
+    fn a_bouncing_level_settles() {
+        // Measured: L14 renders in 14.3 ms, L15 in 22 ms; it bounced 14 <-> 15 for minutes.
+        let mut automatic = Automatic { level: 14, up_delay: 0, ..Automatic::default() };
+        let mut ups = 0;
+        for _ in 0..20_000 {
+            let before = automatic.level;
+            if automatic.level >= 15 {
+                automatic.observe(26.5, Some(22.0));
+            } else {
+                automatic.observe(20.5, Some(14.3));
+            }
+            ups += usize::from(automatic.level > before);
+        }
+        assert_eq!(automatic.level, 14);
+        assert!(ups <= 8, "climbed {ups} times");
+    }
+
+    #[test]
     fn a_long_idle_gap_does_not_lower_quality() {
         let mut automatic = Automatic::default();
         for _ in 0..200 {
@@ -476,10 +574,7 @@ mod tests {
         assert!(!Profile(1).clouds());
         assert_eq!(Profile::clouds_min_level(false), 11);
         assert_eq!(Profile::clouds_min_level(true), 7);
-        assert!(
-            Profile::clouds_min_level(true) <= 10,
-            "mobile auto quality cap must allow clouds"
-        );
+        assert!(Profile::clouds_min_level(true) <= 10, "mobile auto quality cap must allow clouds");
         assert_eq!(Profile(21).distance(), 100000.0);
         assert!(Profile(21).ssao());
         assert_eq!(
@@ -489,14 +584,41 @@ mod tests {
     }
 
     #[test]
+    fn platform_auto_caps_allow_realistic_lighting_and_preserve_manual_mode() {
+        // Explicit Manual mode (`None`) must never be replaced with a capped
+        // Automatic profile on iOS, Android, or Web.
+        assert!(cap_profile(None, 3).is_none());
+        assert!(cap_profile(None, 10).is_none());
+        assert!(cap_profile(None, 15).is_none());
+
+        // Normal-RAM native mobile & desktop web cap Automatic/Play-slider at
+        // L15: full PBR + Realistic per-pixel local lights (`detail == 2.0`)
+        // without MSAA, SSAO, DoF, or SunRays.
+        let mobile_cap = max_auto_level_for(false, true, true, false);
+        let desktop_web_cap = max_auto_level_for(true, false, false, false);
+        assert_eq!(mobile_cap, 15);
+        assert_eq!(desktop_web_cap, 15);
+        let p15 = cap_profile(Some(Profile::at(21)), mobile_cap).unwrap();
+        assert_eq!(p15.level(), 15);
+        assert_eq!(p15.detail(), 2.0);
+        assert_eq!(p15.samples(), 1);
+        assert!(!p15.ssao());
+        assert!(!p15.depth_of_field());
+        assert!(!p15.sun_rays());
+
+        // Low-RAM native mobile and mobile web keep their conservative caps
+        // for Automatic mode.
+        assert_eq!(max_auto_level_for(false, true, true, true), 10);
+        assert_eq!(max_auto_level_for(true, false, true, false), 3);
+        assert_eq!(max_auto_level_for(false, false, false, false), 21);
+    }
+
+    #[test]
     fn small_part_cull_cutoff_matches_studio_endpoints() {
         // At 1080p, diameter cutoff interpolates linearly from 8.0 px (L0) to
         // 1.0 px (L21), with radius = half diameter.
         assert!((Profile::at(21).lod_radius_pixels(1080) - 0.5).abs() < 1e-5);
-        assert!(
-            (Profile::at(8).lod_radius_pixels(1080) - (0.5 * (8.0 - 7.0 * 8.0 / 21.0))).abs()
-                < 1e-5
-        );
+        assert!((Profile::at(8).lod_radius_pixels(1080) - (0.5 * (8.0 - 7.0 * 8.0 / 21.0))).abs() < 1e-5);
         assert!((Profile::at(1).lod_radius_pixels(1080) - (0.5 * (8.0 - 7.0 / 21.0))).abs() < 1e-5);
     }
 
@@ -521,23 +643,13 @@ mod tests {
     #[test]
     fn particle_overdraw_budget_scales_monotonically_with_quality() {
         let mut prev = Profile::at(1).particle_overdraw_budget();
-        assert!(
-            prev >= 16.0 && prev <= 40.0,
-            "L1 overdraw budget out of range: {prev}"
-        );
+        assert!(prev >= 16.0 && prev <= 40.0, "L1 overdraw budget out of range: {prev}");
         for lvl in 2..=21 {
             let cur = Profile::at(lvl).particle_overdraw_budget();
-            assert!(
-                cur >= prev,
-                "L{lvl} overdraw budget {cur} < L{} {prev}",
-                lvl - 1
-            );
+            assert!(cur >= prev, "L{lvl} overdraw budget {cur} < L{} {prev}", lvl - 1);
             prev = cur;
         }
-        assert!(
-            prev <= 160.0,
-            "L21 overdraw budget should stay bounded: {prev}"
-        );
+        assert!(prev <= 160.0, "L21 overdraw budget should stay bounded: {prev}");
         assert!(default_particle_overdraw_budget() >= Profile::at(1).particle_overdraw_budget());
     }
 
@@ -560,7 +672,48 @@ mod tests {
         let other = Automatic::for_gpu("TestGPU-Beta");
         assert_eq!(other.level, START_LEVEL);
 
+        // A place keeps its own learned level (same test: the setting is global).
+        rustudio_core::rustudio_settings::set(AUTO_QUALITY_KEY, None);
+        let mut heavy = Automatic::for_gpu("TestGPU-Places");
+        heavy.enter_place(1, || Some("heavy.rbxl".into()));
+        for _ in 0..5 {
+            heavy.observe(80.0, None);
+        }
+        assert_eq!(heavy.level, START_LEVEL - 1);
+        // Another place raises the GPU's last level.
+        let mut light = Automatic::for_gpu("TestGPU-Places");
+        light.enter_place(2, || Some("light.rbxl".into()));
+        light.step(true, false, 1);
+        light.step(true, false, 1);
+        assert_eq!(light.level, START_LEVEL + 1);
+        // The heavy place comes back at its own level, a new one at the GPU's.
+        let mut again = Automatic::for_gpu("TestGPU-Places");
+        assert_eq!(again.level, START_LEVEL + 1);
+        again.enter_place(3, || Some("heavy.rbxl".into()));
+        assert_eq!(again.level, START_LEVEL - 1);
+        again.enter_place(4, || Some("new.rbxl".into()));
+        assert_eq!(again.level, START_LEVEL - 1);
         // Clean up global in-memory setting.
         rustudio_core::rustudio_settings::set(AUTO_QUALITY_KEY, None);
+    }
+
+    #[test]
+    fn rendering_over_its_budget_lowers_quality_whatever_else_is_slow() {
+        let mut automatic = Automatic::default();
+        automatic.level = 17;
+        for _ in 0..5 {
+            automatic.observe(136.0, Some(56.0));
+        }
+        assert_eq!(automatic.level, 15);
+    }
+
+    #[test]
+    fn far_over_budget_drops_several_levels() {
+        let mut automatic = Automatic::default();
+        automatic.level = 17;
+        for _ in 0..5 {
+            automatic.observe(140.0, None);
+        }
+        assert_eq!(automatic.level, 13);
     }
 }

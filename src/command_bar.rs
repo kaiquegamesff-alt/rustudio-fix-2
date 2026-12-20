@@ -1,25 +1,22 @@
-//! Modular [`NativePlugin`] implementing Roblox Studio 0.748's **Command Bar**.
+//! Modular [`NativePlugin`] implementing the **Command Bar**.
 //!
-//! Reverse-engineered directly from Studio 0.748 (`checks/ui/studio/window-output.png`
-//! and `STUDIO-PANELS.md`):
+//! Layout and behaviour (`STUDIO-PANELS.md`):
 //! - Full-width slim bottom strip (36 px default, vertically resizable for multi-line
-//!   snippets) docked directly above the status bar and below all dock panes.
+//!  snippets) docked directly above the status bar and below all dock panes.
 //! - Left 3-dot grip (`rgb(100, 102, 110)`), dark input well (`rgb(32, 34, 39)`)
-//!   with monospace Luau syntax highlighting (`crate::script_editor::highlight`),
-//!   and right pill cluster (`rgb(19, 19, 22)`) holding:
-//!   1. Saved commands (bookmark) popup
-//!   2. Command history (clock-arrow) popup
-//!   3. Run button (play triangle + "Run", disabled muted state when blank)
+//!  with monospace Luau syntax highlighting (`crate::script_editor::highlight`),
+//!  and right pill cluster (`rgb(19, 19, 22)`) holding:
+//!  1. Saved commands (bookmark) popup
+//!  2. Command history (clock-arrow) popup
+//!  3. Run button (play triangle + "Run", disabled muted state when blank)
 //! - Shortcuts: `Ctrl+9` opens & focuses; `Enter` (single-line) or `Ctrl+Enter`
-//!   (always) runs at `security::COMMAND` identity; `Shift+Enter` inserts newline;
-//!   `Ctrl+Up/Down` (or `Up/Down` on single-line) cycles command history.
+//!  (always) runs at `security::COMMAND` identity; `Shift+Enter` inserts newline;
+//!  `Ctrl+Up/Down` (or `Up/Down` on single-line) cycles command history.
 
 use std::any::Any;
 use std::path::{Path, PathBuf};
 
-use egui::{
-    Align, Color32, CornerRadius, FontId, Key, Layout, Margin, Rect, RichText, Sense, Stroke, Vec2,
-};
+use egui::{Align, Color32, CornerRadius, FontId, Key, Layout, Margin, Rect, RichText, Sense, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
 
 use crate::plugin_host::native::{
@@ -117,8 +114,7 @@ fn popup_border() -> Color32 {
 pub const META: NativePluginMeta = NativePluginMeta {
     id: PLUGIN_ID,
     display_name: "Command Bar",
-    description:
-        "Run Luau commands directly in Edit or Play mode with history and saved snippets (Ctrl+9)",
+    description: "Run Luau commands directly in Edit or Play mode with history and saved snippets (Ctrl+9)",
     builtin_tool: None,
     capability: Some(CAPABILITY),
     widget: None,
@@ -315,18 +311,13 @@ impl CommandBarPlugin {
     }
 
     fn desired_bar_height(&self) -> f32 {
-        let min_h = if rustudio_core::rustudio_settings::touch_device() {
-            44.0
-        } else {
-            MIN_HEIGHT
-        };
         let lines = self.input.lines().count().max(1);
         let auto_h = if lines <= 1 {
-            min_h
+            DEFAULT_HEIGHT
         } else {
-            (18.0 * lines as f32 + 16.0).clamp(min_h, MAX_HEIGHT)
+            (18.0 * lines as f32 + 16.0).clamp(DEFAULT_HEIGHT, MAX_HEIGHT)
         };
-        self.bar_height.max(auto_h).clamp(min_h, MAX_HEIGHT)
+        self.bar_height.max(auto_h).clamp(MIN_HEIGHT, MAX_HEIGHT)
     }
 
     fn paint_grip(painter: &egui::Painter, rect: Rect) {
@@ -364,12 +355,7 @@ impl CommandBarPlugin {
                     .show(ui, |ui| {
                         ui.set_width(width);
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new("Command History")
-                                    .strong()
-                                    .size(12.5)
-                                    .color(theme::text()),
-                            );
+                            ui.label(RichText::new("Command History").strong().size(12.5).color(theme::text()));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if !self.history.is_empty() && ui.small_button("Clear").clicked() {
                                     self.history.clear();
@@ -408,15 +394,9 @@ impl CommandBarPlugin {
                                         continue;
                                     }
                                     let preview = one_line_preview(cmd, 80);
-                                    let touch = rustudio_core::rustudio_settings::touch_device();
-                                    let row_h = if touch { 34.0 } else { 22.0 };
                                     ui.horizontal(|ui| {
-                                        let row_w =
-                                            (ui.available_width() - (row_h + 6.0)).max(120.0);
-                                        let (r, resp) = ui.allocate_exact_size(
-                                            Vec2::new(row_w, row_h),
-                                            Sense::click(),
-                                        );
+                                        let row_w = (ui.available_width() - 28.0).max(120.0);
+                                        let (r, resp) = ui.allocate_exact_size(Vec2::new(row_w, 22.0), Sense::click());
                                         if resp.hovered() {
                                             ui.painter().rect_filled(r, 3.0, icon_btn_hover());
                                         }
@@ -433,10 +413,7 @@ impl CommandBarPlugin {
                                         if resp.double_clicked() {
                                             pick = Some((cmd.clone(), true));
                                         }
-                                        let (pr, presp) = ui.allocate_exact_size(
-                                            Vec2::splat(row_h),
-                                            Sense::click(),
-                                        );
+                                        let (pr, presp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                                         if presp.hovered() {
                                             ui.painter().rect_filled(pr, 3.0, icon_btn_hover());
                                         }
@@ -444,11 +421,7 @@ impl CommandBarPlugin {
                                             ui.painter(),
                                             pr.shrink(5.0),
                                             "player-play-filled",
-                                            if presp.hovered() {
-                                                icon_bright()
-                                            } else {
-                                                icon_dim()
-                                            },
+                                            if presp.hovered() { icon_bright() } else { icon_dim() },
                                         );
                                         if presp.on_hover_text("Run command").clicked() {
                                             pick = Some((cmd.clone(), true));
@@ -472,9 +445,7 @@ impl CommandBarPlugin {
         }
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
         let clicked_out = ctx.input(|i| i.pointer.any_pressed())
-            && ctx
-                .pointer_interact_pos()
-                .is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p));
+            && ctx.pointer_interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p));
         if close || esc || clicked_out {
             self.popup = ActivePopup::None;
         }
@@ -536,11 +507,9 @@ impl CommandBarPlugin {
                             .show(ui, |ui| {
                                 for (idx, cmd) in self.bookmarks.iter().enumerate() {
                                     let preview = one_line_preview(cmd, 74);
-                                    let touch = rustudio_core::rustudio_settings::touch_device();
-                                    let row_h = if touch { 34.0 } else { 22.0 };
                                     ui.horizontal(|ui| {
-                                        let row_w = (ui.available_width() - (row_h * 2.0 + 10.0)).max(120.0);
-                                        let (r, resp) = ui.allocate_exact_size(Vec2::new(row_w, row_h), Sense::click());
+                                        let row_w = (ui.available_width() - 54.0).max(120.0);
+                                        let (r, resp) = ui.allocate_exact_size(Vec2::new(row_w, 22.0), Sense::click());
                                         if resp.hovered() {
                                             ui.painter().rect_filled(r, 3.0, icon_btn_hover());
                                         }
@@ -557,7 +526,7 @@ impl CommandBarPlugin {
                                         if resp.double_clicked() {
                                             pick = Some((cmd.clone(), true));
                                         }
-                                        let (pr, presp) = ui.allocate_exact_size(Vec2::splat(row_h), Sense::click());
+                                        let (pr, presp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                                         if presp.hovered() {
                                             ui.painter().rect_filled(pr, 3.0, icon_btn_hover());
                                         }
@@ -570,7 +539,7 @@ impl CommandBarPlugin {
                                         if presp.on_hover_text("Run command").clicked() {
                                             pick = Some((cmd.clone(), true));
                                         }
-                                        let (dr, dresp) = ui.allocate_exact_size(Vec2::splat(row_h), Sense::click());
+                                        let (dr, dresp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                                         if dresp.hovered() {
                                             ui.painter().rect_filled(dr, 3.0, icon_btn_hover());
                                         }
@@ -608,9 +577,7 @@ impl CommandBarPlugin {
         }
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
         let clicked_out = ctx.input(|i| i.pointer.any_pressed())
-            && ctx
-                .pointer_interact_pos()
-                .is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p));
+            && ctx.pointer_interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p));
         if close || esc || clicked_out {
             self.popup = ActivePopup::None;
         }
@@ -729,9 +696,7 @@ impl NativePlugin for CommandBarPlugin {
                     Stroke::new(1.0, bar_top_border()),
                 );
                 // Top-edge drag handle for expanding into multi-line mode (double-click resets).
-                let touch = rustudio_core::rustudio_settings::touch_device();
-                let resize_h = if touch { 12.0 } else { 4.0 };
-                let resize_rect = Rect::from_min_size(full.min, Vec2::new(full.width(), resize_h));
+                let resize_rect = Rect::from_min_size(full.min, Vec2::new(full.width(), 4.0));
                 let resize_resp = ui
                     .interact(resize_rect, egui::Id::new("command_bar_resize"), Sense::click_and_drag())
                     .on_hover_cursor(egui::CursorIcon::ResizeVertical);
@@ -746,7 +711,7 @@ impl NativePlugin for CommandBarPlugin {
                 Self::paint_grip(ui.painter(), full);
 
                 let play_pill_w = if host_ctx.play_side.is_some() { 54.0 } else { 0.0 };
-                let cluster_w = (if touch { 152.0 } else { 132.0 }) + play_pill_w;
+                let cluster_w = 132.0 + play_pill_w;
                 let left_pad = 11.0;
                 let gap = 4.0;
                 let input_w = (full.width() - left_pad - cluster_w - gap - 4.0).max(120.0);
@@ -850,8 +815,8 @@ impl NativePlugin for CommandBarPlugin {
                     edit_resp.surrender_focus();
                 }
 
-                // Right action pill cluster, vertically centered in the strip.
-                let cluster_h = if touch { 38.0 } else { 30.0 };
+                // Right action pill cluster, vertically centered in the 36px strip.
+                let cluster_h = 30.0;
                 let cluster_rect = Rect::from_min_size(
                     egui::pos2(input_rect.right() + gap, full.top() + (full.height() - cluster_h) * 0.5 + 0.5),
                     Vec2::new(cluster_w, cluster_h),
@@ -868,7 +833,7 @@ impl NativePlugin for CommandBarPlugin {
 
                 let mut x = cluster_rect.left() + 4.0;
                 let btn_y = cluster_rect.top() + 2.0;
-                let btn_h = if touch { 34.0 } else { 26.0 };
+                let btn_h = 26.0;
 
                 // Optional Play-mode DataModel badge (`Server` / `Client`).
                 if let Some(side) = host_ctx.play_side {
@@ -1069,12 +1034,7 @@ mod tests {
         for input in ["  =222+33", "=333+44 -- tail"] {
             let before = ed.game.log.len();
             ed.run_command_bar_luau(input);
-            assert!(ed
-                .game
-                .log
-                .iter()
-                .skip(before)
-                .any(|l| l.level == crate::app::Level::Error));
+            assert!(ed.game.log.iter().skip(before).any(|l| l.level == crate::app::Level::Error));
         }
 
         // Run a Luau command that creates a Part and prints.

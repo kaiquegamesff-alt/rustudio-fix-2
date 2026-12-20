@@ -86,8 +86,7 @@ impl JupiterOp {
     }
 
     pub fn from_json(input: &str) -> Result<Self, String> {
-        let root: Value =
-            serde_json::from_str(input).map_err(|e| format!("invalid JupiterOp JSON: {e}"))?;
+        let root: Value = serde_json::from_str(input).map_err(|e| format!("invalid JupiterOp JSON: {e}"))?;
         let payload = root
             .get("payload")
             .and_then(Value::as_object)
@@ -156,7 +155,10 @@ pub fn diff_to_atoms(old: &str, new: &str) -> Vec<Atom> {
 
     let mut old_end = old_chars.len();
     let mut new_end = new_chars.len();
-    while old_end > prefix && new_end > prefix && old_chars[old_end - 1] == new_chars[new_end - 1] {
+    while old_end > prefix
+        && new_end > prefix
+        && old_chars[old_end - 1] == new_chars[new_end - 1]
+    {
         old_end -= 1;
         new_end -= 1;
     }
@@ -226,10 +228,7 @@ pub fn transform_char_offset(mut offset: usize, atoms: &[Atom]) -> usize {
 }
 
 fn char_slice(s: &str, start: usize, end: usize) -> String {
-    s.chars()
-        .skip(start)
-        .take(end.saturating_sub(start))
-        .collect()
+    s.chars().skip(start).take(end.saturating_sub(start)).collect()
 }
 
 /// Operational transform of concurrent atoms `(a, b)` generated from the same
@@ -616,10 +615,7 @@ mod tests {
     fn jupiter_op_json_roundtrip() {
         let op = JupiterOp {
             atoms: vec![Atom::delete(3, "old"), Atom::insert(3, "new🦊")],
-            timestamps: Timestamps {
-                local: 4,
-                remote: 2,
-            },
+            timestamps: Timestamps { local: 4, remote: 2 },
         };
         let s = op.to_json();
         let parsed = JupiterOp::from_json(&s).unwrap();
@@ -653,9 +649,7 @@ mod tests {
 
         // Concurrent edits on both clients before either hears from server.
         let op_a1 = client_a.local_edit("local x = 100\nprint(x)\n").unwrap();
-        let op_a2 = client_a
-            .local_edit("local x = 100\nprint(x, 'A')\n")
-            .unwrap();
+        let op_a2 = client_a.local_edit("local x = 100\nprint(x, 'A')\n").unwrap();
         let op_b1 = client_b.local_edit("local value = 10\nprint(x)\n").unwrap();
         let op_b2 = client_b.local_edit("local value = 10\nwarn(x)\n").unwrap();
 
@@ -732,13 +726,7 @@ mod tests {
             pos_line: 10,
             pos_col: 9,
         };
-        let c2s = encode_remote_cursor(
-            &[span],
-            Timestamps {
-                local: 1,
-                remote: 2,
-            },
-        );
+        let c2s = encode_remote_cursor(&[span], Timestamps { local: 1, remote: 2 });
         let v: Value = serde_json::from_str(&c2s).unwrap();
         assert_eq!(v["cursors"][0]["anchorLineIndex"], 9);
         assert_eq!(v["cursors"][0]["anchorCursorIndex"], 2);

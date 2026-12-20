@@ -71,10 +71,7 @@ fn write_fixture(dir: &Path) -> std::io::Result<()> {
 "#,
     )?;
     w("src/Server/Hello.server.luau", HELLO)?;
-    w(
-        "src/Server/Hello.meta.json",
-        "{\n  \"properties\": {\n    \"Disabled\": false\n  }\n}\n",
-    )?;
+    w("src/Server/Hello.meta.json", "{\n  \"properties\": {\n    \"Disabled\": false\n  }\n}\n")?;
     w("src/Shared/Mod.luau", "return {}\n")?;
     w("src/Shared/Note.txt", "hello")?;
     w(
@@ -87,13 +84,10 @@ fn write_fixture(dir: &Path) -> std::io::Result<()> {
 /// A child by name.
 fn named(ed: &Editor, parent: Ref, name: &str) -> Option<Ref> {
     let p = ed.game.doc.dom.get_by_ref(parent)?;
-    p.children().iter().copied().find(|c| {
-        ed.game
-            .doc
-            .dom
-            .get_by_ref(*c)
-            .is_some_and(|i| i.name == name)
-    })
+    p.children()
+        .iter()
+        .copied()
+        .find(|c| ed.game.doc.dom.get_by_ref(*c).is_some_and(|i| i.name == name))
 }
 
 /// The fixture's Hello script in the open place.
@@ -121,15 +115,9 @@ impl SelfTest {
                 if ed.game.play.is_some() {
                     ed.stop_play();
                 }
-                let dir = std::env::temp_dir()
-                    .join(format!("rustudio-selftest-project-{}", std::process::id()));
+                let dir = std::env::temp_dir().join(format!("rustudio-selftest-project-{}", std::process::id()));
                 let _ = std::fs::create_dir_all(&dir);
-                self.pj = ProjectTest {
-                    started: f,
-                    dir: dir.clone(),
-                    ok: true,
-                    ..Default::default()
-                };
+                self.pj = ProjectTest { started: f, dir: dir.clone(), ok: true, ..Default::default() };
                 if let Err(e) = write_fixture(&dir) {
                     self.pj.ok = false;
                     self.pj.notes.push(format!("fixture: {e}"));
@@ -146,17 +134,10 @@ impl SelfTest {
                     .iter()
                     .filter(|(p, b)| self.pj.before.get(*p) != Some(*b))
                     .map(|(p, _)| p.display().to_string())
-                    .chain(
-                        self.pj
-                            .before
-                            .keys()
-                            .filter(|p| !after.contains_key(*p))
-                            .map(|p| format!("{} (gone)", p.display())),
-                    )
+                    .chain(self.pj.before.keys().filter(|p| !after.contains_key(*p)).map(|p| format!("{} (gone)", p.display())))
                     .collect();
                 let root = ed.game.doc.dom.root_ref();
-                let shared =
-                    named(ed, root, "ReplicatedStorage").and_then(|rs| named(ed, rs, "Shared"));
+                let shared = named(ed, root, "ReplicatedStorage").and_then(|rs| named(ed, rs, "Shared"));
                 let class = |n: &str| {
                     shared
                         .and_then(|s| named(ed, s, n))
@@ -197,25 +178,16 @@ impl SelfTest {
                 self.pj.started = f;
             }
             98 => {
-                if self.pj.seen_ms.is_none()
-                    && hello(ed).is_some_and(|h| source(ed, h) == HELLO_DISK)
-                {
+                if self.pj.seen_ms.is_none() && hello(ed).is_some_and(|h| source(ed, h) == HELLO_DISK) {
                     self.pj.seen_ms = self.pj.disk_edit_at.map(|i| i.elapsed().as_millis());
                 }
-                let waited = self
-                    .pj
-                    .disk_edit_at
-                    .map(|i| i.elapsed().as_millis())
-                    .unwrap_or(0);
+                let waited = self.pj.disk_edit_at.map(|i| i.elapsed().as_millis()).unwrap_or(0);
                 if self.pj.seen_ms.is_some() || waited > 3000 {
                     let ok = self.pj.seen_ms.is_some_and(|ms| ms <= 1000);
                     self.pj.ok &= ok;
                     self.pj.notes.push(match self.pj.seen_ms {
-                        Some(ms) => format!(
-                            "Hello.server.luau edited on disk: in the open place after {ms} ms"
-                        ),
-                        None => "Hello.server.luau edited on disk: not in the open place after 3 s"
-                            .into(),
+                        Some(ms) => format!("Hello.server.luau edited on disk: in the open place after {ms} ms"),
+                        None => "Hello.server.luau edited on disk: not in the open place after 3 s".into(),
                     });
                     // (c) in rustudio → the file: what the script editor does.
                     self.pj.before = files(&self.pj.dir);

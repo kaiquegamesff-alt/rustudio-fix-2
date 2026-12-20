@@ -15,21 +15,11 @@
 
 use std::path::PathBuf;
 
-#[cfg(all(
-    unix,
-    not(target_os = "macos"),
-    not(target_os = "ios"),
-    not(target_os = "android")
-))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 #[derive(Debug)]
 struct WaylandDroppedFile(PathBuf);
 
-#[cfg(all(
-    unix,
-    not(target_os = "macos"),
-    not(target_os = "ios"),
-    not(target_os = "android")
-))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 impl egui::DroppedFile for WaylandDroppedFile {
     fn path(&self) -> &std::path::Path {
         &self.0
@@ -114,39 +104,19 @@ fn hex_val(b: u8) -> Option<u8> {
 /// # Safety
 /// `display` must be a valid live `wl_display` pointer owned by winit for the
 /// lifetime of the process.
-#[cfg(all(
-    unix,
-    not(target_os = "macos"),
-    not(target_os = "ios"),
-    not(target_os = "android")
-))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 pub unsafe fn init_wayland_display(display: *mut std::ffi::c_void) {
     imp::init(display);
 }
 
-#[cfg(not(all(
-    unix,
-    not(target_os = "macos"),
-    not(target_os = "ios"),
-    not(target_os = "android")
-)))]
+#[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
 pub unsafe fn init_wayland_display(_display: *mut std::ffi::c_void) {}
 
 /// Supplies the `egui::Context` used to wake the UI when a Wayland file drop completes.
 pub fn set_egui_ctx(ctx: egui::Context) {
-    #[cfg(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     imp::set_ctx(ctx);
-    #[cfg(not(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    )))]
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
     let _ = ctx;
 }
 
@@ -154,12 +124,7 @@ pub fn set_egui_ctx(ctx: egui::Context) {
 /// X11, Windows, and macOS.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn init_native_window(raw: eframe::egui_wgpu::wgpu::rwh::RawWindowHandle) {
-    #[cfg(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
         use eframe::egui_wgpu::wgpu::rwh::RawWindowHandle;
         match raw {
@@ -197,12 +162,7 @@ pub fn init_web_canvas() {
 /// appends them to `raw.dropped_files`, also updating the pointer position to
 /// the Wayland drop coordinates.
 pub fn drain_into_raw_input(ctx: &egui::Context, raw: &mut egui::RawInput) {
-    #[cfg(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
         let (paths, raw_pos) = imp::take_dropped();
         if let Some((x, y)) = raw_pos {
@@ -212,16 +172,10 @@ pub fn drain_into_raw_input(ctx: &egui::Context, raw: &mut egui::RawInput) {
             imp::set_last_drop_pos(Some(p));
         }
         for path in paths {
-            raw.dropped_files
-                .push(std::sync::Arc::new(WaylandDroppedFile(path)));
+            raw.dropped_files.push(std::sync::Arc::new(WaylandDroppedFile(path)));
         }
     }
-    #[cfg(not(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    )))]
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
     {
         let _ = (ctx, raw);
     }
@@ -230,12 +184,7 @@ pub fn drain_into_raw_input(ctx: &egui::Context, raw: &mut egui::RawInput) {
 /// Returns the best cursor position (in egui logical points) for a file drop on
 /// the current platform (Wayland, X11, Windows, macOS, or Web).
 pub fn drop_cursor_pos(ctx: &egui::Context) -> Option<egui::Pos2> {
-    #[cfg(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
         if let Some(p) = imp::take_last_drop_pos() {
             return Some(p);
@@ -273,21 +222,11 @@ pub fn drop_cursor_pos(ctx: &egui::Context) -> Option<egui::Pos2> {
 /// `m_vDevices[0]` so `smithay-clipboard` never receives `Selection` offers.
 /// Exposing text reads here keeps Ctrl+V paste working without giving up DnD.
 pub fn read_selection_text() -> Option<String> {
-    #[cfg(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
         imp::read_selection_text()
     }
-    #[cfg(not(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    )))]
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
     {
         None
     }
@@ -298,21 +237,11 @@ pub fn read_selection_text() -> Option<String> {
 /// offer, meaning `smithay-clipboard` did not receive it and any `Event::Paste`
 /// produced by `egui-winit` came from `arboard`'s XWayland fallback.
 pub fn owns_primary_selection() -> bool {
-    #[cfg(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
         crate::hypr::active() && imp::has_selection_offer()
     }
-    #[cfg(not(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    )))]
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
     {
         false
     }
@@ -322,12 +251,7 @@ pub fn owns_primary_selection() -> bool {
 // Linux X11 live pointer query on drop
 // ---------------------------------------------------------------------------
 
-#[cfg(all(
-    unix,
-    not(target_os = "macos"),
-    not(target_os = "ios"),
-    not(target_os = "android")
-))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 mod x11_cursor {
     use std::sync::atomic::{AtomicU32, Ordering};
     use x11rb::protocol::xproto::ConnectionExt as _;
@@ -346,10 +270,7 @@ mod x11_cursor {
         let (conn, _) = x11rb::connect(None).ok()?;
         let reply = conn.query_pointer(win).ok()?.reply().ok()?;
         let ppp = ctx.pixels_per_point().max(0.01);
-        Some(egui::pos2(
-            reply.win_x as f32 / ppp,
-            reply.win_y as f32 / ppp,
-        ))
+        Some(egui::pos2(reply.win_x as f32 / ppp, reply.win_y as f32 / ppp))
     }
 }
 
@@ -437,8 +358,7 @@ mod macos_cursor {
         const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
     }
     unsafe impl Encode for CGRect {
-        const ENCODING: Encoding =
-            Encoding::Struct("CGRect", &[CGPoint::ENCODING, CGSize::ENCODING]);
+        const ENCODING: Encoding = Encoding::Struct("CGRect", &[CGPoint::ENCODING, CGSize::ENCODING]);
     }
 
     pub(super) fn set_ns_view(view: *mut c_void) {
@@ -492,15 +412,9 @@ mod web_cursor {
         if INSTALLED.with(|c| c.replace(true)) {
             return;
         }
-        let Some(window) = web_sys::window() else {
-            return;
-        };
-        let Some(document) = window.document() else {
-            return;
-        };
-        let Some(canvas) = document.get_element_by_id("rustudio_canvas") else {
-            return;
-        };
+        let Some(window) = web_sys::window() else { return };
+        let Some(document) = window.document() else { return };
+        let Some(canvas) = document.get_element_by_id("rustudio_canvas") else { return };
 
         for event_name in ["dragover", "drop"] {
             let canvas_el = canvas.clone();
@@ -538,12 +452,7 @@ mod web_cursor {
 // Linux Wayland native wl_data_device DnD listener
 // ---------------------------------------------------------------------------
 
-#[cfg(all(
-    unix,
-    not(target_os = "macos"),
-    not(target_os = "ios"),
-    not(target_os = "android")
-))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 mod imp {
     use std::collections::HashMap;
     use std::ffi::c_void;
@@ -614,11 +523,7 @@ mod imp {
         let text = String::from_utf8_lossy(raw)
             .replace("\r\n", "\n")
             .replace('\r', "\n");
-        if text.is_empty() {
-            None
-        } else {
-            Some(text)
-        }
+        if text.is_empty() { None } else { Some(text) }
     }
 
     pub(super) fn has_selection_offer() -> bool {
@@ -704,10 +609,7 @@ mod imp {
                 log::warn!("wayland_dnd: initial roundtrip failed: {e}");
                 return;
             }
-            log::info!(
-                "wayland_dnd: bound primary wl_data_device (v{})",
-                device.version()
-            );
+            log::info!("wayland_dnd: bound primary wl_data_device (v{})", device.version());
             let _ = std::thread::Builder::new()
                 .name("rustudio-wl-dnd".into())
                 .spawn(move || run_worker(conn, queue, state, seat, manager, device));
@@ -802,11 +704,7 @@ mod imp {
         unsafe { Some((OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))) }
     }
 
-    pub(super) fn read_fd_with_timeout(
-        fd: OwnedFd,
-        timeout: Duration,
-        max_bytes: usize,
-    ) -> Vec<u8> {
+    pub(super) fn read_fd_with_timeout(fd: OwnedFd, timeout: Duration, max_bytes: usize) -> Vec<u8> {
         let raw_fd = fd.as_raw_fd();
         let mut file = File::from(fd);
         let mut out = Vec::new();
@@ -825,9 +723,7 @@ mod imp {
             // SAFETY: valid single pollfd.
             let rc = unsafe { libc::poll(&mut pfd, 1, ms) };
             if rc <= 0 {
-                if rc < 0
-                    && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
-                {
+                if rc < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
                     continue;
                 }
                 break;
@@ -906,9 +802,7 @@ mod imp {
                         },
                     );
                 }
-                wl_data_device::Event::Enter {
-                    serial, x, y, id, ..
-                } => {
+                wl_data_device::Event::Enter { serial, x, y, id, .. } => {
                     if let Some(old) = state.active.take() {
                         state.offers.remove(&old.offer.id());
                         old.offer.destroy();
@@ -988,18 +882,12 @@ mod imp {
 
                     let offer = active.offer;
                     let drop_pos = active.pos;
-                    let selected_action = meta
-                        .map(|m| m.selected_action)
-                        .unwrap_or(DndAction::empty());
+                    let selected_action = meta.map(|m| m.selected_action).unwrap_or(DndAction::empty());
                     let conn_clone = state.conn.clone().unwrap_or_else(|| conn.clone());
                     let _ = std::thread::Builder::new()
                         .name("rustudio-wl-dnd-read".into())
                         .spawn(move || {
-                            let bytes = read_fd_with_timeout(
-                                read_fd,
-                                Duration::from_secs(3),
-                                MAX_URI_LIST_BYTES,
-                            );
+                            let bytes = read_fd_with_timeout(read_fd, Duration::from_secs(3), MAX_URI_LIST_BYTES);
                             if offer.version() >= 3 && !selected_action.is_empty() {
                                 offer.finish();
                             }
@@ -1069,9 +957,7 @@ mod imp {
                         }
                     }
                 }
-                wl_data_offer::Event::Action {
-                    dnd_action: WEnum::Value(act),
-                } => {
+                wl_data_offer::Event::Action { dnd_action: WEnum::Value(act) } => {
                     if let Some(meta) = state.offers.get_mut(&offer.id()) {
                         meta.selected_action = act;
                     }
@@ -1105,21 +991,12 @@ mod tests {
         );
     }
 
-    #[cfg(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     #[test]
     fn picks_preferred_wayland_text_mime_and_normalizes_line_endings() {
         let s = |v: &[&str]| v.iter().map(|m| m.to_string()).collect::<Vec<_>>();
         assert_eq!(
-            imp::pick_text_mime(&s(&[
-                "text/plain",
-                "UTF8_STRING",
-                "text/plain;charset=utf-8"
-            ])),
+            imp::pick_text_mime(&s(&["text/plain", "UTF8_STRING", "text/plain;charset=utf-8"])),
             Some("text/plain;charset=utf-8".to_string())
         );
         assert_eq!(
@@ -1146,12 +1023,7 @@ mod tests {
         );
     }
 
-    #[cfg(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     #[test]
     fn read_fd_with_timeout_reads_pipe_and_respects_byte_limit() {
         use std::io::Write;

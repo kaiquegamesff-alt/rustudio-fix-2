@@ -24,42 +24,15 @@ pub fn build_demo_place() -> Document {
     let ws = doc.default_parent();
 
     let parts: [(&str, u32, [f32; 3], [f32; 3], [u8; 3]); 6] = [
-        (
-            "Tower",
-            1,
-            [-14.0, 6.0, -10.0],
-            [6.0, 12.0, 6.0],
-            [196, 112, 70],
-        ),
-        (
-            "Ball",
-            0,
-            [-4.0, 2.0, -4.0],
-            [4.0, 4.0, 4.0],
-            [80, 160, 220],
-        ),
-        (
-            "Pipe",
-            2,
-            [8.0, 1.5, -8.0],
-            [10.0, 3.0, 3.0],
-            [110, 190, 120],
-        ),
+        ("Tower", 1, [-14.0, 6.0, -10.0], [6.0, 12.0, 6.0], [196, 112, 70]),
+        ("Ball", 0, [-4.0, 2.0, -4.0], [4.0, 4.0, 4.0], [80, 160, 220]),
+        ("Pipe", 2, [8.0, 1.5, -8.0], [10.0, 3.0, 3.0], [110, 190, 120]),
         ("Step", 1, [10.0, 0.5, 4.0], [8.0, 1.0, 8.0], [230, 200, 90]),
-        (
-            "Bridge",
-            1,
-            [-2.0, 8.0, -18.0],
-            [24.0, 1.0, 4.0],
-            [150, 150, 165],
-        ),
+        ("Bridge", 1, [-2.0, 8.0, -18.0], [24.0, 1.0, 4.0], [150, 150, 165]),
         ("Lamp", 1, [3.0, 3.0, 6.0], [1.0, 6.0, 1.0], [250, 240, 220]),
     ];
     for (name, shape, p, s, c) in parts {
-        doc.insert(
-            ws,
-            doc::new_part(name, shape, Vec3::from(p), Vec3::from(s), c),
-        );
+        doc.insert(ws, doc::new_part(name, shape, Vec3::from(p), Vec3::from(s), c));
     }
 
     let ramp = doc::new_part(
@@ -224,10 +197,7 @@ impl PlaceViewer {
         #[cfg(target_arch = "wasm32")]
         rustudio_core::task::spawn_local(async move {
             let handle = rfd::AsyncFileDialog::new()
-                .add_filter(
-                    "Roblox Places & Models",
-                    &["rbxl", "rbxlx", "rbxm", "rbxmx"],
-                )
+                .add_filter("Roblox Places & Models", &["rbxl", "rbxlx", "rbxm", "rbxmx"])
                 .pick_file()
                 .await;
             if let Some(file) = handle {
@@ -240,10 +210,7 @@ impl PlaceViewer {
         #[cfg(not(target_arch = "wasm32"))]
         let _ = rustudio_core::task::spawn_named("web-open-dialog", move || {
             if let Some(path) = rfd::FileDialog::new()
-                .add_filter(
-                    "Roblox Places & Models",
-                    &["rbxl", "rbxlx", "rbxm", "rbxmx"],
-                )
+                .add_filter("Roblox Places & Models", &["rbxl", "rbxlx", "rbxm", "rbxmx"])
                 .pick_file()
             {
                 let name = path
@@ -375,16 +342,14 @@ impl PlaceViewer {
         }
 
         // Sync voxel terrain whenever the document changes or terrain is marked dirty.
-        if self.terrain_doc_id != Some(self.doc.id) || std::mem::take(&mut self.scene.terrain_dirty)
-        {
+        if self.terrain_doc_id != Some(self.doc.id) || std::mem::take(&mut self.scene.terrain_dirty) {
             self.sync_terrain();
         }
     }
 
     fn sync_terrain(&mut self) {
         self.terrain_doc_id = Some(self.doc.id);
-        let (Some(renderer), Some(rs)) = (self.renderer.as_mut(), self.render_state.as_ref())
-        else {
+        let (Some(renderer), Some(rs)) = (self.renderer.as_mut(), self.render_state.as_ref()) else {
             return;
         };
         let device = rs.device.clone();
@@ -453,8 +418,7 @@ impl PlaceViewer {
 
     pub fn set_clock_time(&mut self, hours: f32) {
         if let Some(l) = self.doc.find_child(self.doc.dom.root_ref(), "Lighting") {
-            self.doc
-                .set_prop_live(l, rbx_dom_weak::ustr("ClockTime"), Variant::Float32(hours));
+            self.doc.set_prop_live(l, rbx_dom_weak::ustr("ClockTime"), Variant::Float32(hours));
         }
     }
 
@@ -476,14 +440,11 @@ impl PlaceViewer {
         });
 
         if resp.dragged_by(PointerButton::Secondary) {
-            self.cam
-                .rotate(pointer_delta.x, pointer_delta.y, &CameraPrefs::default());
+            self.cam.rotate(pointer_delta.x, pointer_delta.y, &CameraPrefs::default());
         } else if resp.dragged_by(PointerButton::Middle) {
-            self.cam
-                .pan(pointer_delta.x, pointer_delta.y, &self.cam_prefs);
+            self.cam.pan(pointer_delta.x, pointer_delta.y, &self.cam_prefs);
         } else if resp.dragged_by(PointerButton::Primary) && (self.orbit_mode || alt) {
-            self.cam
-                .orbit(pointer_delta.x, pointer_delta.y, &CameraPrefs::default());
+            self.cam.orbit(pointer_delta.x, pointer_delta.y, &CameraPrefs::default());
         }
 
         if resp.hovered() && scroll_y.abs() > 0.01 {
@@ -556,13 +517,7 @@ impl PlaceViewer {
         }
         if let Some(sel) = self.selected {
             if let Some(part) = self.scene.get(sel) {
-                push_box_lines(
-                    &mut lines,
-                    part.xf.pos,
-                    part.xf.rot,
-                    part.size,
-                    [0.15, 0.65, 1.0, 1.0],
-                );
+                push_box_lines(&mut lines, part.xf.pos, part.xf.rot, part.size, [0.15, 0.65, 1.0, 1.0]);
             }
         }
 
@@ -600,11 +555,8 @@ impl PlaceViewer {
             fl.sun,
             fl.shadow_softness,
         );
-        (
-            fl.globals.sun_casc,
-            fl.globals.sun_sphere,
-            fl.globals.sun_rect,
-        ) = sun_shadow::uniforms(&cascades);
+        (fl.globals.sun_casc, fl.globals.sun_sphere, fl.globals.sun_rect) =
+            sun_shadow::uniforms(&cascades);
         let shadows = self.show_shadows && fl.shadows;
 
         let elapsed = self.started.elapsed().as_secs_f32();
@@ -668,7 +620,11 @@ impl PlaceViewer {
         // Hover-drop banner when dragging a file over the browser tab
         let hovering_file = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
         if hovering_file {
-            painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(15, 35, 65, 160));
+            painter.rect_filled(
+                rect,
+                0.0,
+                Color32::from_rgba_unmultiplied(15, 35, 65, 160),
+            );
             painter.rect_stroke(
                 rect.shrink(12.0),
                 8.0,
@@ -931,13 +887,7 @@ fn push_box_lines(out: &mut Vec<LineVertex>, pos: Vec3, rot: Mat3, size: Vec3, c
         (3, 7),
     ];
     for (a, b) in EDGES {
-        out.push(LineVertex {
-            pos: c[a].to_array(),
-            color,
-        });
-        out.push(LineVertex {
-            pos: c[b].to_array(),
-            color,
-        });
+        out.push(LineVertex { pos: c[a].to_array(), color });
+        out.push(LineVertex { pos: c[b].to_array(), color });
     }
 }

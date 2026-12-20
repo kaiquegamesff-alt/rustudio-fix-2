@@ -5,7 +5,7 @@
 
 use super::*;
 use rustc_hash::FxHashMap;
-use rustudio_core::terrain::{Voxels, VOXEL};
+use rustudio_core::terrain::{VOXEL, Voxels};
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 
@@ -25,10 +25,7 @@ pub(super) fn bounds(lo: Vec2, hi: Vec2, agent: &Agent) -> (Vec2, Vec2) {
     let side = SIDE as f32;
     // Cover the extra extent used by Field::relabel_modifiers as well.
     let pad = Vec2::splat(halo(agent) + 2.0);
-    (
-        (lo / side).floor() * side - pad,
-        (hi / side).ceil() * side + pad,
-    )
+    ((lo / side).floor() * side - pad, (hi / side).ceil() * side + pad)
 }
 
 /// Axis-aligned boxes spanning the entire padded tile have an identical
@@ -60,13 +57,7 @@ impl Repeat {
 
     #[inline]
     fn index(self, i: usize) -> usize {
-        if self.x {
-            i / SIDE as usize
-        } else if self.z {
-            i % SIDE as usize
-        } else {
-            i
-        }
+        if self.x { i / SIDE as usize } else if self.z { i % SIDE as usize } else { i }
     }
 }
 
@@ -91,12 +82,7 @@ impl Tile {
         for n in &mut nodes {
             n.clear = f32::INFINITY;
         }
-        Self {
-            nodes,
-            spans: f.solids.pop().unwrap(),
-            labels: f.labels,
-            ..Self::default()
-        }
+        Self { nodes, spans: f.solids.pop().unwrap(), labels: f.labels, ..Self::default() }
     }
 
     fn pack(f: Field, pad: usize, repeat: Repeat) -> Self {
@@ -114,8 +100,7 @@ impl Tile {
                 let i = z * f.nx + x;
                 tile.nodes.extend_from_slice(&f.cells[i]);
                 tile.spans.extend_from_slice(&f.solids[i]);
-                tile.offsets
-                    .push((tile.nodes.len() as u32, tile.spans.len() as u32));
+                tile.offsets.push((tile.nodes.len() as u32, tile.spans.len() as u32));
             }
         }
         if tile.spans.is_empty() && tile.nodes.is_empty() {
@@ -128,36 +113,25 @@ impl Tile {
 
     #[inline]
     pub(super) fn cells(&self, i: usize) -> &[Node] {
-        if self.offsets.is_empty() {
-            return &self.nodes;
-        }
+        if self.offsets.is_empty() { return &self.nodes; }
         let i = self.repeat.index(i);
         &self.nodes[self.offsets[i].0 as usize..self.offsets[i + 1].0 as usize]
     }
 
     #[inline]
     pub(super) fn solids(&self, i: usize) -> &[(f32, f32)] {
-        if self.offsets.is_empty() {
-            return &self.spans;
-        }
+        if self.offsets.is_empty() { return &self.spans; }
         let i = self.repeat.index(i);
         &self.spans[self.offsets[i].1 as usize..self.offsets[i + 1].1 as usize]
     }
 
     pub(super) fn label(&self, label: u16) -> &str {
-        self.labels
-            .get(label as usize)
-            .map(String::as_str)
-            .unwrap_or("")
+        self.labels.get(label as usize).map(String::as_str).unwrap_or("")
     }
 
     pub(super) fn bytes(&self) -> usize {
-        size_of::<Self>()
-            + storage(&self.offsets)
-            + storage(&self.nodes)
-            + storage(&self.spans)
-            + storage(&self.labels)
-            + self.labels.iter().map(String::capacity).sum::<usize>()
+        size_of::<Self>() + storage(&self.offsets) + storage(&self.nodes) + storage(&self.spans)
+            + storage(&self.labels) + self.labels.iter().map(String::capacity).sum::<usize>()
     }
 }
 
@@ -187,30 +161,16 @@ struct Contents {
 
 impl Contents {
     fn from_input(g: &FieldInput) -> Self {
-        let obstacles = g
-            .obs
-            .iter()
-            .map(|o| {
-                let mesh = o.mesh.as_ref().map(|m| Snapshot(Arc::downgrade(m)));
-                (o.xf, o.half, o.shape, o.label, mesh)
-            })
-            .collect();
-        let terrain = g
-            .voxels
-            .as_ref()
-            .map(|(v, b)| (Snapshot(Arc::downgrade(v)), *b));
-        Self {
-            obstacles,
-            modifiers: g.modifiers.clone(),
-            labels: g.labels.clone(),
-            terrain,
-        }
+        let obstacles = g.obs.iter().map(|o| {
+            let mesh = o.mesh.as_ref().map(|m| Snapshot(Arc::downgrade(m)));
+            (o.xf, o.half, o.shape, o.label, mesh)
+        }).collect();
+        let terrain = g.voxels.as_ref().map(|(v, b)| (Snapshot(Arc::downgrade(v)), *b));
+        Self { obstacles, modifiers: g.modifiers.clone(), labels: g.labels.clone(), terrain }
     }
 
     fn bytes(&self) -> usize {
-        storage(&self.obstacles)
-            + storage(&self.modifiers)
-            + storage(&self.labels)
+        storage(&self.obstacles) + storage(&self.modifiers) + storage(&self.labels)
             + self.labels.iter().map(String::capacity).sum::<usize>()
     }
 }
@@ -258,8 +218,7 @@ impl Cache {
             return hit;
         }
         // Include the map entries, Arc and tree bookkeeping in the estimate.
-        let bytes =
-            tile.bytes() + contents.bytes() + size_of::<Entry>() + 2 * size_of::<Key>() + 128;
+        let bytes = tile.bytes() + contents.bytes() + size_of::<Entry>() + 2 * size_of::<Key>() + 128;
         if bytes <= budget {
             if let Some(old) = self.entries.remove(&key) {
                 self.bytes -= old.bytes;
@@ -272,15 +231,7 @@ impl Cache {
             self.clock += 1;
             self.bytes += bytes;
             self.lru.insert(self.clock, key);
-            self.entries.insert(
-                key,
-                Entry {
-                    contents,
-                    tile: tile.clone(),
-                    used: self.clock,
-                    bytes,
-                },
-            );
+            self.entries.insert(key, Entry { contents, tile: tile.clone(), used: self.clock, bytes });
         }
         tile
     }
@@ -296,16 +247,8 @@ struct Index {
 
 impl Index {
     fn add(&mut self, id: usize, xf: Xform, half: Vec3, pad: f32) {
-        let ext = xf.rot.x_axis.abs() * half.x
-            + xf.rot.y_axis.abs() * half.y
-            + xf.rot.z_axis.abs() * half.z
-            + Vec3::splat(pad);
-        let coord = |p: Vec3| {
-            (
-                (p.x / SIDE as f32).floor() as i64,
-                (p.z / SIDE as f32).floor() as i64,
-            )
-        };
+        let ext = xf.rot.x_axis.abs() * half.x + xf.rot.y_axis.abs() * half.y + xf.rot.z_axis.abs() * half.z + Vec3::splat(pad);
+        let coord = |p: Vec3| ((p.x / SIDE as f32).floor() as i64, (p.z / SIDE as f32).floor() as i64);
         let (a, b) = (coord(xf.pos - ext), coord(xf.pos + ext));
         if a.0.abs_diff(b.0) > 7 || a.1.abs_diff(b.1) > 7 {
             self.large.push((id, a, b));
@@ -350,13 +293,7 @@ impl<'a> Tiles<'a> {
         for (id, &(xf, half, _)) in input.modifiers.iter().enumerate() {
             index.add(input.obs.len() + id, xf, half, pad + 2.0);
         }
-        Self {
-            input,
-            agent,
-            ylo,
-            yhi,
-            index,
-        }
+        Self { input, agent, ylo, yhi, index }
     }
 
     fn local(&self, coord: Coord, lo: Vec2, hi: Vec2) -> FieldInput {
@@ -376,22 +313,11 @@ impl<'a> Tiles<'a> {
                 modifiers.push((xf, half, label_id(&mut labels, &g.labels[label as usize])));
             }
         }
-        let voxels = g
-            .voxels
-            .as_ref()
-            .filter(|(_, (a, b))| {
-                hi.x >= a[0] as f32 * VOXEL
-                    && lo.x < (b[0] as f32 + 1.0) * VOXEL
-                    && hi.y >= a[2] as f32 * VOXEL
-                    && lo.y < (b[2] as f32 + 1.0) * VOXEL
-            })
-            .cloned();
-        FieldInput {
-            obs,
-            modifiers,
-            labels,
-            voxels,
-        }
+        let voxels = g.voxels.as_ref().filter(|(_, (a, b))| {
+            hi.x >= a[0] as f32 * VOXEL && lo.x < (b[0] as f32 + 1.0) * VOXEL
+                && hi.y >= a[2] as f32 * VOXEL && lo.y < (b[2] as f32 + 1.0) * VOXEL
+        }).cloned();
+        FieldInput { obs, modifiers, labels, voxels }
     }
 
     pub(super) fn get(&self, tx: i64, tz: i64) -> Arc<Tile> {
@@ -414,18 +340,8 @@ impl<'a> Tiles<'a> {
         let anchor = input.obs.first().map(|o| o.xf.pos).unwrap_or_default();
         let key = Key {
             repeat,
-            coord: (
-                if repeat.x {
-                    anchor.x.to_bits() as i64
-                } else {
-                    tx
-                },
-                if repeat.z {
-                    anchor.z.to_bits() as i64
-                } else {
-                    tz
-                },
-            ),
+            coord: (if repeat.x { anchor.x.to_bits() as i64 } else { tx },
+                    if repeat.z { anchor.z.to_bits() as i64 } else { tz }),
             profile: [self.ylo, self.yhi, self.agent.height, self.agent.radius].map(f32::to_bits),
         };
         let contents = Contents::from_input(&input);
@@ -439,17 +355,10 @@ impl<'a> Tiles<'a> {
         let end = if uniform {
             lo + Vec2::ONE
         } else {
-            Vec2::new(
-                if repeat.x { lo.x + strip } else { hi.x },
-                if repeat.z { lo.y + strip } else { hi.y },
-            )
+            Vec2::new(if repeat.x { lo.x + strip } else { hi.x }, if repeat.z { lo.y + strip } else { hi.y })
         };
         let field = Field::rasterise(&input, lo, end, 1.0, self.ylo, self.yhi, self.agent);
-        let tile = Arc::new(if uniform {
-            Tile::uniform(field)
-        } else {
-            Tile::pack(field, pad as usize, repeat)
-        });
+        let tile = Arc::new(if uniform { Tile::uniform(field) } else { Tile::pack(field, pad as usize, repeat) });
         cache().put(key, contents, tile, BUDGET)
     }
 }
@@ -460,14 +369,8 @@ mod tests {
 
     fn block(pos: Vec3, half: Vec3) -> Obstacle {
         Obstacle {
-            xf: Xform {
-                pos,
-                rot: glam::Mat3::IDENTITY,
-            },
-            half,
-            shape: 0,
-            label: 0,
-            mesh: None,
+            xf: Xform { pos, rot: glam::Mat3::IDENTITY },
+            half, shape: 0, label: 0, mesh: None,
         }
     }
 
@@ -491,8 +394,7 @@ mod tests {
     #[test]
     fn uniform_stack_preserves_headroom_and_solid_layers() {
         let mut g = floor();
-        g.obs
-            .push(block(Vec3::Y * 9.0, Vec3::new(4096.0, 1.0, 4096.0)));
+        g.obs.push(block(Vec3::Y * 9.0, Vec3::new(4096.0, 1.0, 4096.0)));
         let agent = Agent::default();
         let tile = load(&g, &agent, -6);
         assert!(tile.offsets.is_empty());
@@ -523,10 +425,7 @@ mod tests {
             assert!(a.cells(edge + x)[0].clear < agent.radius);
             assert!(a.cells(edge + x + 2 * side)[0].clear >= agent.radius);
         }
-        let wider = Agent {
-            radius: 4.0,
-            ..agent
-        };
+        let wider = Agent { radius: 4.0, ..agent };
         assert!(load(&g, &wider, -7).cells(edge + 2 * side)[0].clear < wider.radius);
     }
 
@@ -537,10 +436,7 @@ mod tests {
         let edge = (SIDE * SIDE / 2 + SIDE - 1) as usize;
         let open = load(&g, &agent, -1);
         assert!(open.cells(edge)[0].clear >= agent.radius);
-        g.obs.push(block(
-            Vec3::new(0.5, 5.0, center(-1).z),
-            Vec3::new(0.5, 5.0, 30.0),
-        ));
+        g.obs.push(block(Vec3::new(0.5, 5.0, center(-1).z), Vec3::new(0.5, 5.0, 30.0)));
         let closed = load(&g, &agent, -1);
         assert!(closed.cells(edge)[0].clear < agent.radius);
         assert!(closed.cells(edge - 2)[0].clear >= agent.radius);
@@ -559,7 +455,9 @@ mod tests {
         g.obs[0].label = 1;
         g.obs.push(block(Vec3::splat(1000.0), Vec3::ONE));
         agent.costs.insert("Mud".into(), 10.0);
-        let same = std::thread::scope(|scope| scope.spawn(|| load(&g, &agent, -2)).join().unwrap());
+        let same = std::thread::scope(|scope| {
+            scope.spawn(|| load(&g, &agent, -2)).join().unwrap()
+        });
         assert!(Arc::ptr_eq(&original, &same));
         let first = center(-2) - Vec3::new(1.0, 0.0, 1.0) * (SIDE as f32 * 0.5) + Vec3::splat(0.5);
         g.modifiers.push((block(first, Vec3::ONE).xf, Vec3::ONE, 0));
@@ -575,10 +473,7 @@ mod tests {
     fn mesh_and_agent_changes_cannot_reuse_stale_columns() {
         let mut g = floor();
         let mut agent = Agent::default();
-        g.obs.push(block(
-            center(-3) + Vec3::Y * 5.0,
-            Vec3::new(64.0, 1.0, 64.0),
-        ));
+        g.obs.push(block(center(-3) + Vec3::Y * 5.0, Vec3::new(64.0, 1.0, 64.0)));
         assert_eq!(load(&g, &agent, -3).cells(0)[0].h, 6.0);
         agent.height = 3.0;
         assert_eq!(load(&g, &agent, -3).cells(0)[0].h, 0.0);
@@ -596,11 +491,7 @@ mod tests {
         g.obs.clear();
         let agent = Agent::default();
         let mut voxels = Voxels::empty();
-        let coord = [
-            -4 * SIDE as i32 / VOXEL as i32,
-            0,
-            -23 * SIDE as i32 / VOXEL as i32,
-        ];
+        let coord = [-4 * SIDE as i32 / VOXEL as i32, 0, -23 * SIDE as i32 / VOXEL as i32];
         voxels.set(coord, rustudio_core::terrain::WATER, 1.0);
         g.voxels = Some((Arc::new(voxels), (coord, coord)));
         let before = load(&g, &agent, -4);
@@ -614,11 +505,7 @@ mod tests {
         let g = floor();
         let tile = load(&g, &Agent::default(), -5);
         let mut cache = Cache::default();
-        let key = |x| Key {
-            repeat: Repeat::default(),
-            coord: (x, 0),
-            profile: [0; 4],
-        };
+        let key = |x| Key { repeat: Repeat::default(), coord: (x, 0), profile: [0; 4] };
         let contents = || Contents::from_input(&g);
         cache.put(key(0), contents(), tile.clone(), BUDGET);
         let budget = cache.bytes * 2;

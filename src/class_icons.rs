@@ -32,11 +32,7 @@ const TABLE: &[(&str, &str, Color32)] = &[
     ("Workspace", "world", SERVICE),
     ("Players", "users", Color32::from_rgb(120, 210, 140)),
     ("Lighting", "bulb", LIGHT),
-    (
-        "MaterialService",
-        "texture",
-        Color32::from_rgb(230, 150, 90),
-    ),
+    ("MaterialService", "texture", Color32::from_rgb(230, 150, 90)),
     ("ReplicatedFirst", "arrow-big-down-lines", SERVICE),
     ("ReplicatedStorage", "packages", SERVICE),
     ("ServerScriptService", "server-cog", SERVER),
@@ -48,11 +44,7 @@ const TABLE: &[(&str, &str, Color32)] = &[
     ("StarterCharacterScripts", "user-bolt", CLIENT),
     ("Teams", "users-group", Color32::from_rgb(240, 120, 120)),
     ("SoundService", "volume", SOUND),
-    (
-        "TextChatService",
-        "messages",
-        Color32::from_rgb(200, 200, 220),
-    ),
+    ("TextChatService", "messages", Color32::from_rgb(200, 200, 220)),
     ("Chat", "message-circle", Color32::from_rgb(200, 200, 220)),
     ("LocalizationService", "language", MISC),
     ("TestService", "test-pipe", MISC),
@@ -88,11 +80,7 @@ const TABLE: &[(&str, &str, Color32)] = &[
     ("Seat", "armchair", PART),
     ("VehicleSeat", "steering-wheel", PART),
     ("UnionOperation", "squares-diagonal", PART),
-    (
-        "NegateOperation",
-        "square-minus",
-        Color32::from_rgb(240, 120, 120),
-    ),
+    ("NegateOperation", "square-minus", Color32::from_rgb(240, 120, 120)),
     ("IntersectOperation", "squares-selected", PART),
     ("PartOperation", "squares", PART),
     ("SkateboardPlatform", "skateboarding", PART),
@@ -141,16 +129,8 @@ const TABLE: &[(&str, &str, Color32)] = &[
     ("FileMesh", "file-3d", PART),
     ("Decal", "photo", Color32::from_rgb(120, 200, 255)),
     ("Texture", "texture", Color32::from_rgb(120, 200, 255)),
-    (
-        "SurfaceAppearance",
-        "brush",
-        Color32::from_rgb(120, 200, 255),
-    ),
-    (
-        "MaterialVariant",
-        "palette",
-        Color32::from_rgb(230, 150, 90),
-    ),
+    ("SurfaceAppearance", "brush", Color32::from_rgb(120, 200, 255)),
+    ("MaterialVariant", "palette", Color32::from_rgb(230, 150, 90)),
     ("TerrainDetail", "trees", Color32::from_rgb(110, 190, 110)),
     // Lights
     ("PointLight", "bulb", LIGHT),
@@ -175,21 +155,9 @@ const TABLE: &[(&str, &str, Color32)] = &[
     ("Explosion", "bomb", Color32::from_rgb(255, 120, 60)),
     ("ForceField", "shield", Color32::from_rgb(120, 200, 255)),
     ("Highlight", "highlight", LIGHT),
-    (
-        "SelectionBox",
-        "box-margin",
-        Color32::from_rgb(25, 153, 255),
-    ),
-    (
-        "SelectionSphere",
-        "circle-dashed",
-        Color32::from_rgb(25, 153, 255),
-    ),
-    (
-        "BoxHandleAdornment",
-        "box-padding",
-        Color32::from_rgb(25, 153, 255),
-    ),
+    ("SelectionBox", "box-margin", Color32::from_rgb(25, 153, 255)),
+    ("SelectionSphere", "circle-dashed", Color32::from_rgb(25, 153, 255)),
+    ("BoxHandleAdornment", "box-padding", Color32::from_rgb(25, 153, 255)),
     ("ArcHandles", "rotate-360", Color32::from_rgb(25, 153, 255)),
     ("Handles", "arrows-move", Color32::from_rgb(25, 153, 255)),
     // Sound
@@ -240,22 +208,10 @@ const TABLE: &[(&str, &str, Color32)] = &[
     ("BodyForce", "arrow-bar-up", PHYS),
     ("BodyAngularVelocity", "rotate", PHYS),
     ("ClickDetector", "click", Color32::from_rgb(120, 200, 255)),
-    (
-        "DragDetector",
-        "drag-drop",
-        Color32::from_rgb(120, 200, 255),
-    ),
-    (
-        "ProximityPrompt",
-        "hand-finger",
-        Color32::from_rgb(120, 200, 255),
-    ),
+    ("DragDetector", "drag-drop", Color32::from_rgb(120, 200, 255)),
+    ("ProximityPrompt", "hand-finger", Color32::from_rgb(120, 200, 255)),
     ("Dialog", "message-dots", Color32::from_rgb(120, 200, 255)),
-    (
-        "DialogChoice",
-        "message-2",
-        Color32::from_rgb(120, 200, 255),
-    ),
+    ("DialogChoice", "message-2", Color32::from_rgb(120, 200, 255)),
     // Values
     ("StringValue", "letter-case", VALUE),
     ("IntValue", "number", VALUE),
@@ -275,11 +231,7 @@ const TABLE: &[(&str, &str, Color32)] = &[
     ("UnreliableRemoteEvent", "bolt-off", NET),
     ("RemoteFunction", "arrows-exchange", NET),
     ("BindableEvent", "bell", Color32::from_rgb(200, 160, 255)),
-    (
-        "BindableFunction",
-        "arrows-right-left",
-        Color32::from_rgb(200, 160, 255),
-    ),
+    ("BindableFunction", "arrows-right-left", Color32::from_rgb(200, 160, 255)),
     // GUI
     ("ScreenGui", "app-window", GUI),
     ("SurfaceGui", "device-desktop", GUI),
@@ -295,46 +247,18 @@ const TABLE: &[(&str, &str, Color32)] = &[
     ("ImageLabel", "photo", GUI),
     ("ImageButton", "photo-check", GUI),
     ("UIListLayout", "list", Color32::from_rgb(160, 200, 255)),
-    (
-        "UIGridLayout",
-        "layout-grid",
-        Color32::from_rgb(160, 200, 255),
-    ),
+    ("UIGridLayout", "layout-grid", Color32::from_rgb(160, 200, 255)),
     ("UIPageLayout", "files", Color32::from_rgb(160, 200, 255)),
     ("UITableLayout", "table", Color32::from_rgb(160, 200, 255)),
-    (
-        "UIFlexItem",
-        "arrows-horizontal",
-        Color32::from_rgb(160, 200, 255),
-    ),
+    ("UIFlexItem", "arrows-horizontal", Color32::from_rgb(160, 200, 255)),
     ("UIPadding", "box-padding", Color32::from_rgb(160, 200, 255)),
-    (
-        "UICorner",
-        "border-corner-rounded",
-        Color32::from_rgb(160, 200, 255),
-    ),
+    ("UICorner", "border-corner-rounded", Color32::from_rgb(160, 200, 255)),
     ("UIStroke", "border-outer", Color32::from_rgb(160, 200, 255)),
     ("UIGradient", "gradienter", Color32::from_rgb(160, 200, 255)),
-    (
-        "UIScale",
-        "arrows-maximize",
-        Color32::from_rgb(160, 200, 255),
-    ),
-    (
-        "UIAspectRatioConstraint",
-        "aspect-ratio",
-        Color32::from_rgb(160, 200, 255),
-    ),
-    (
-        "UISizeConstraint",
-        "dimensions",
-        Color32::from_rgb(160, 200, 255),
-    ),
-    (
-        "UITextSizeConstraint",
-        "text-size",
-        Color32::from_rgb(160, 200, 255),
-    ),
+    ("UIScale", "arrows-maximize", Color32::from_rgb(160, 200, 255)),
+    ("UIAspectRatioConstraint", "aspect-ratio", Color32::from_rgb(160, 200, 255)),
+    ("UISizeConstraint", "dimensions", Color32::from_rgb(160, 200, 255)),
+    ("UITextSizeConstraint", "text-size", Color32::from_rgb(160, 200, 255)),
     // Misc
     ("PackageLink", "package", MISC),
 ];
@@ -352,11 +276,7 @@ pub fn icon_for(class: &str) -> (&'static str, Color32) {
         ("GuiButton", "click", GUI),
         ("GuiObject", "square", GUI),
         ("LayerCollector", "app-window", GUI),
-        (
-            "UIComponent",
-            "adjustments",
-            Color32::from_rgb(160, 200, 255),
-        ),
+        ("UIComponent", "adjustments", Color32::from_rgb(160, 200, 255)),
         ("Light", "bulb", LIGHT),
         ("PostEffect", "color-filter", FX),
         ("Constraint", "link", PHYS),
@@ -408,29 +328,9 @@ mod tests {
         let missing: Vec<&str> = super::TABLE
             .iter()
             .map(|(_, i, _)| *i)
-            .chain([
-                "cube",
-                "file-code",
-                "variable",
-                "click",
-                "square",
-                "app-window",
-                "adjustments",
-                "bulb",
-                "color-filter",
-                "link",
-                "arrow-big-right",
-                "adjustments-alt",
-                "cylinder",
-                "photo",
-                "shirt",
-                "hanger",
-                "box-margin",
-                "box",
-                "server",
-                "settings-2",
-                "point",
-            ])
+            .chain(["cube", "file-code", "variable", "click", "square", "app-window", "adjustments",
+                "bulb", "color-filter", "link", "arrow-big-right", "adjustments-alt", "cylinder",
+                "photo", "shirt", "hanger", "box-margin", "box", "server", "settings-2", "point"])
             .filter(|i| !rustudio_engine::ti::has(i))
             .collect();
         assert!(missing.is_empty(), "not in Tabler: {missing:?}");

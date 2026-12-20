@@ -8,9 +8,9 @@ mod anim_expr;
 
 use std::ops::Range;
 
-use super::{me_ref, tracks, LEnumItem, Lua, Mat3, Quat, Rc, Seq, Table, Value, Xform};
-use crate::anim_replicate::{GraphUpdates, Parameter};
 use anim_expr::{CompiledExpr, ExprType, ExprVal, ParamTable};
+use super::{LEnumItem, Lua, Mat3, Quat, Rc, Seq, Table, Value, Xform, me_ref, tracks};
+use crate::anim_replicate::{GraphUpdates, Parameter};
 
 const MAX_DEPTH: usize = 16;
 
@@ -80,7 +80,12 @@ fn parse_numeric(
     (authored, authored_binding)
 }
 
-fn parse_bool(table: &Table, key: &str, default: bool, params: &ParamTable) -> (bool, BoolBinding) {
+fn parse_bool(
+    table: &Table,
+    key: &str,
+    default: bool,
+    params: &ParamTable,
+) -> (bool, BoolBinding) {
     let authored = match table.raw_get::<Value>(key) {
         Ok(Value::Boolean(b)) => b,
         _ => default,
@@ -104,10 +109,7 @@ fn parse_bool(table: &Table, key: &str, default: bool, params: &ParamTable) -> (
 
 fn enum_or_int(value: &Value, default: i32) -> i32 {
     match value {
-        Value::UserData(u) => u
-            .borrow::<LEnumItem>()
-            .map(|e| e.value as i32)
-            .unwrap_or(default),
+        Value::UserData(u) => u.borrow::<LEnumItem>().map(|e| e.value as i32).unwrap_or(default),
         v => number(v).map(|n| n as i32).unwrap_or(default),
     }
 }
@@ -322,9 +324,7 @@ impl GraphPlayback {
     }
 
     pub fn attach(&mut self, index: usize, id: &str, source: Option<Rc<Seq>>, time: f64) {
-        let Some(input) = self.clips.get_mut(index) else {
-            return;
-        };
+        let Some(input) = self.clips.get_mut(index) else { return };
         if input.pending.as_deref() == Some(id) {
             self.pending -= 1;
             input.pending = None;
@@ -408,7 +408,10 @@ impl GraphPlayback {
         if !self.params.set(name, value) {
             return;
         }
-        if self.root.refresh_parameters(&self.params, &mut self.clips) {
+        if self
+            .root
+            .refresh_parameters(&self.params, &mut self.clips)
+        {
             self.compile();
         }
     }
@@ -445,12 +448,14 @@ impl Input {
                 let first_tbl: Table = path.raw_get("first").ok()?;
                 let second =
                     Self::parse(&second_tbl, params, clips, has_state_machines, remaining)?;
-                let first = Self::parse(&first_tbl, params, clips, has_state_machines, remaining)?;
+                let first =
+                    Self::parse(&first_tbl, params, clips, has_state_machines, remaining)?;
                 (first, second)
             } else {
                 let first_tbl: Table = path.raw_get("first").ok()?;
                 let second_tbl: Table = path.raw_get("second").ok()?;
-                let first = Self::parse(&first_tbl, params, clips, has_state_machines, remaining)?;
+                let first =
+                    Self::parse(&first_tbl, params, clips, has_state_machines, remaining)?;
                 let second =
                     Self::parse(&second_tbl, params, clips, has_state_machines, remaining)?;
                 (first, second)
@@ -463,11 +468,7 @@ impl Input {
                 first,
                 second,
                 second_first,
-                composition: Composition {
-                    kind,
-                    weight,
-                    nested,
-                },
+                composition: Composition { kind, weight, nested },
                 binding,
             })));
         }
@@ -512,7 +513,12 @@ impl Input {
 
     // Studio applies each parent's event transform from the child
     // up. Only the second input of Over scales the event.
-    fn route_markers(&self, clips: &mut [ClipNode], weights: &mut [f32; MAX_DEPTH], count: usize) {
+    fn route_markers(
+        &self,
+        clips: &mut [ClipNode],
+        weights: &mut [f32; MAX_DEPTH],
+        count: usize,
+    ) {
         match self {
             Self::Empty => {}
             Self::Clip(i) => {
@@ -531,11 +537,8 @@ impl Input {
                 if over && count < MAX_DEPTH {
                     weights[count] = mix.composition.weight;
                 }
-                mix.second.route_markers(
-                    clips,
-                    weights,
-                    count + usize::from(over && count < MAX_DEPTH),
-                );
+                mix.second
+                    .route_markers(clips, weights, count + usize::from(over && count < MAX_DEPTH));
             }
             Self::StateMachine(sm) => {
                 for (idx, state) in sm.states.iter().enumerate() {
@@ -651,14 +654,10 @@ impl Input {
                         || mix.composition.weight > 0.0);
                 if mix.second_first {
                     let a = mix.second.advance(dt, params, clips, second_fwd, markers);
-                    let b = mix
-                        .first
-                        .advance(dt, params, clips, forward_markers, markers);
+                    let b = mix.first.advance(dt, params, clips, forward_markers, markers);
                     a || b
                 } else {
-                    let a = mix
-                        .first
-                        .advance(dt, params, clips, forward_markers, markers);
+                    let a = mix.first.advance(dt, params, clips, forward_markers, markers);
                     let b = mix.second.advance(dt, params, clips, second_fwd, markers);
                     a || b
                 }
@@ -744,11 +743,7 @@ impl StateMachine {
         if let Ok(trans_tbl) = path.raw_get::<Table>("transitions") {
             for (order, tr_entry) in trans_tbl.sequence_values::<Table>().enumerate() {
                 let tr = tr_entry.ok()?;
-                let to = match tr
-                    .raw_get::<usize>("to")
-                    .ok()
-                    .and_then(|i| i.checked_sub(1))
-                {
+                let to = match tr.raw_get::<usize>("to").ok().and_then(|i| i.checked_sub(1)) {
                     Some(i) if i < states.len() => i,
                     _ => continue,
                 };
@@ -776,10 +771,8 @@ impl StateMachine {
                     .ok()
                     .map(|v| enum_or_int(&v, 0))
                     .unwrap_or(0);
-                let can_transition_to_self = matches!(
-                    tr.raw_get::<Value>("CanTransitionToSelf"),
-                    Ok(Value::Boolean(true))
-                );
+                let can_transition_to_self =
+                    matches!(tr.raw_get::<Value>("CanTransitionToSelf"), Ok(Value::Boolean(true)));
 
                 let condition = parse_transition_condition(&tr, params);
                 transitions.push((
@@ -814,9 +807,7 @@ impl StateMachine {
     }
 
     fn state_finished(&self, state_idx: usize, clips: &[ClipNode]) -> bool {
-        let Some(state) = self.states.get(state_idx) else {
-            return false;
-        };
+        let Some(state) = self.states.get(state_idx) else { return false };
         if state.clip_range.is_empty() {
             return false;
         }
@@ -899,15 +890,13 @@ impl StateMachine {
 
         if let Some(mut tr) = self.transition {
             if tr.from != self.active {
-                let _ =
-                    self.states[tr.from]
-                        .input
-                        .advance(dt, params, clips, forward_markers, markers);
-            }
-            let _ =
-                self.states[self.active]
+                let _ = self.states[tr.from]
                     .input
                     .advance(dt, params, clips, forward_markers, markers);
+            }
+            let _ = self.states[self.active]
+                .input
+                .advance(dt, params, clips, forward_markers, markers);
             tr.elapsed += dt.abs() as f32;
             if tr.elapsed >= tr.duration {
                 self.transition = None;
@@ -916,10 +905,9 @@ impl StateMachine {
             }
             dirty = true;
         } else {
-            dirty |=
-                self.states[self.active]
-                    .input
-                    .advance(dt, params, clips, forward_markers, markers);
+            dirty |= self.states[self.active]
+                .input
+                .advance(dt, params, clips, forward_markers, markers);
             if dt != 0.0 {
                 if let Some(tr_idx) = self.find_transition(params, clips, true) {
                     self.trigger_transition(tr_idx, clips);
@@ -1055,10 +1043,7 @@ impl Composition {
         if !pos.is_finite() || !norm.is_finite() || norm <= 0.0 {
             return base;
         }
-        Some(Xform {
-            pos,
-            rot: Mat3::from_quat(q.normalize()),
-        })
+        Some(Xform { pos, rot: Mat3::from_quat(q.normalize()) })
     }
 }
 
@@ -1235,16 +1220,8 @@ impl ClipNode {
         // Both pose sampling and marker queries
         // map both endpoints using the updated leg.
         let sample = |local| {
-            let t = if clock.returning {
-                duration - local
-            } else {
-                local
-            };
-            if reversed {
-                end - t
-            } else {
-                start + t
-            }
+            let t = if clock.returning { duration - local } else { local };
+            if reversed { end - t } else { start + t }
         };
         clock.time = sample(clock.elapsed);
         clock.previous = sample(before);

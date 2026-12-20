@@ -20,7 +20,7 @@
 //! `Runtime::dispatch`. Engine fires made outside scripts (frame steps,
 //! input) run at the next `dispatch`, before deferred threads.
 //!
-//! Re-entrancy limits (Studio):
+//! Re-entrancy limits :
 //! - Deferred: handlers and task.defer share one invocation depth. A rejected
 //!   wait stays suspended; a rejected Once is consumed just like a normal fire.
 //! - Immediate: "Maximum event re-entrancy depth exceeded for {}.{} when
@@ -201,36 +201,21 @@ fn class_of(lua: &Lua, r: Ref) -> String {
         .unwrap_or_default()
 }
 
-fn deliver_immediate(
-    lua: &Lua,
-    r: Ref,
-    name: rbx_dom_weak::Ustr,
-    args: Vec<Value>,
-    seq: u64,
-) -> bool {
+fn deliver_immediate(lua: &Lua, r: Ref, name: rbx_dom_weak::Ustr, args: Vec<Value>, seq: u64) -> bool {
     let key = (r, name);
-    let depth =
-        match unsafe { lua.with_fast_slot_mut::<SLOT_REENTRY, Reentry, _>(|re| re.enter(key)) } {
-            Some(d) => d,
-            None => return false,
-        };
+    let depth = match unsafe { lua.with_fast_slot_mut::<SLOT_REENTRY, Reentry, _>(|re| re.enter(key)) } {
+        Some(d) => d,
+        None => return false,
+    };
     if depth > MAX_REENTRANCY && has_handlers(lua, &key, seq) {
         let (func, line, src) = signals(lua)
             .ok()
-            .and_then(|s| {
-                s.conns
-                    .get(&key)
-                    .and_then(|v| v.first().map(|c| c.func.info()))
-            })
+            .and_then(|s| s.conns.get(&key).and_then(|v| v.first().map(|c| c.func.info())))
             .map(|i| {
                 (
                     i.name.unwrap_or_default(),
                     i.line_defined.unwrap_or(0),
-                    i.short_src
-                        .or(i.source)
-                        .unwrap_or_default()
-                        .trim_start_matches('=')
-                        .to_string(),
+                    i.short_src.or(i.source).unwrap_or_default().trim_start_matches('=').to_string(),
                 )
             })
             .unwrap_or_default();
@@ -257,30 +242,21 @@ fn deliver_immediate(
 /// At the limit a Wait subscription is consumed at the fire, even though
 /// its thread cannot be resumed. Later subscriptions are unaffected.
 fn reject_waiters(s: &mut Signals, key: &(Ref, rbx_dom_weak::Ustr), seq: u64) -> usize {
-    let Some(list) = s.waiters.get_mut(key) else {
-        return 0;
-    };
+    let Some(list) = s.waiters.get_mut(key) else { return 0 };
     let before = list.len();
     list.retain(|(id, th)| {
-        if *id > seq {
-            return true;
-        }
+        if *id > seq { return true }
         s.waiter_threads.remove(&(th.to_pointer() as usize));
         false
     });
     let count = before - list.len();
-    if list.is_empty() {
-        s.waiters.remove(key);
-    }
+    if list.is_empty() { s.waiters.remove(key); }
     count
 }
 
 fn log_waiter_cuts(w: &mut World, count: usize) {
     for _ in 0..count {
-        w.output.push((
-            Level::Error,
-            format!("Maximum re-entrancy depth ({MAX_REENTRANCY}) exceeded"),
-        ));
+        w.output.push((Level::Error, format!("Maximum re-entrancy depth ({MAX_REENTRANCY}) exceeded")));
     }
 }
 
@@ -290,19 +266,12 @@ pub(super) fn reject_defer(lua: &Lua) {
     // the corresponding handler diagnostics at the next dispatch point.
     if let Ok(mut s) = signals(lua) {
         if !s.waiters.is_empty() {
-            let count = w
-                .events
-                .iter()
-                .filter(|e| e.4 >= MAX_REENTRANCY)
-                .map(|e| reject_waiters(&mut s, &(e.0, e.1), e.3))
-                .sum();
+            let count = w.events.iter().filter(|e| e.4 >= MAX_REENTRANCY)
+                .map(|e| reject_waiters(&mut s, &(e.0, e.1), e.3)).sum();
             log_waiter_cuts(&mut w, count);
         }
     }
-    w.output.push((
-        Level::Error,
-        format!("Maximum re-entrancy depth ({MAX_REENTRANCY}) exceeded calling task.defer"),
-    ));
+    w.output.push((Level::Error, format!("Maximum re-entrancy depth ({MAX_REENTRANCY}) exceeded calling task.defer")));
 }
 
 fn reject_signal(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), seq: u64) {
@@ -311,10 +280,7 @@ fn reject_signal(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), seq: u64) {
     let mut errors = Vec::new();
     for retired in [false, true] {
         let list = if retired {
-            s.retired
-                .get(key)
-                .filter(|(cut, _)| seq <= *cut)
-                .map(|(_, v)| v)
+            s.retired.get(key).filter(|(cut, _)| seq <= *cut).map(|(_, v)| v)
         } else {
             s.conns.get(key).map(|v| &**v)
         };
@@ -324,14 +290,10 @@ fn reject_signal(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), seq: u64) {
             errors.push(c.func.info());
             once |= c.once;
         }
-        if once {
-            s.remove_connections(key, retired, |c| c.once && c.id <= seq);
-        }
+        if once { s.remove_connections(key, retired, |c| c.once && c.id <= seq); }
     }
     drop(s);
-    if waits != 0 || !errors.is_empty() {
-        prune_listener(lua, key.0);
-    }
+    if waits != 0 || !errors.is_empty() { prune_listener(lua, key.0); }
     let name = super::sig_text(lua, key.1.as_str());
     let event = match name.strip_prefix("Changed:") {
         Some(prop) => format!("Object.{prop}Changed"),
@@ -340,11 +302,7 @@ fn reject_signal(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), seq: u64) {
     if let Ok(mut w) = world(lua) {
         log_waiter_cuts(&mut w, waits);
         for info in errors {
-            let func = info
-                .name
-                .as_deref()
-                .filter(|n| !n.is_empty())
-                .unwrap_or("anonymous function");
+            let func = info.name.as_deref().filter(|n| !n.is_empty()).unwrap_or("anonymous function");
             let line = info.line_defined.unwrap_or(0);
             let src = info.short_src.or(info.source).unwrap_or_default();
             w.output.push((Level::Error, format!(
@@ -355,36 +313,21 @@ fn reject_signal(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), seq: u64) {
 }
 
 pub(super) fn deliver_collection(lua: &Lua, args: &[Value], depth: u32) {
-    if depth >= MAX_REENTRANCY {
-        return;
-    }
-    let prev = world(lua)
-        .map(|mut w| std::mem::replace(&mut w.defer_depth, depth + 1))
-        .ok();
+    if depth >= MAX_REENTRANCY { return }
+    let prev = world(lua).map(|mut w| std::mem::replace(&mut w.defer_depth, depth + 1)).ok();
     domains::services::run_collection_hook(lua, args);
-    if let (Some(p), Ok(mut w)) = (prev, world(lua)) {
-        w.defer_depth = p;
-    }
+    if let (Some(p), Ok(mut w)) = (prev, world(lua)) { w.defer_depth = p; }
 }
 
 /// Runs a deferred fire's handlers at a resumption point; fires they make
 /// are one level deeper.
-pub fn deliver_deferred(
-    lua: &Lua,
-    r: Ref,
-    name: rbx_dom_weak::Ustr,
-    args: Vec<Value>,
-    seq: u64,
-    depth: u32,
-) {
+pub fn deliver_deferred(lua: &Lua, r: Ref, name: rbx_dom_weak::Ustr, args: Vec<Value>, seq: u64, depth: u32) {
     let key = (r, name);
     if depth >= MAX_REENTRANCY {
         reject_signal(lua, &key, seq);
         return;
     }
-    let prev = world(lua)
-        .map(|mut w| std::mem::replace(&mut w.defer_depth, depth + 1))
-        .ok();
+    let prev = world(lua).map(|mut w| std::mem::replace(&mut w.defer_depth, depth + 1)).ok();
     deliver(lua, &key, args, seq);
     if let (Some(p), Ok(mut w)) = (prev, world(lua)) {
         w.defer_depth = p;
@@ -397,8 +340,7 @@ fn has_handlers(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), seq: u64) -> bool {
         s.conns.get(key).is_some_and(|v| !v.is_empty())
             || s.waiters.get(key).is_some_and(|v| !v.is_empty())
             || !s.retired.is_empty()
-                && s.retired
-                    .get(key)
+                && s.retired.get(key)
                     .is_some_and(|(cutoff, v)| seq <= *cutoff && !v.is_empty())
     })
 }
@@ -472,12 +414,7 @@ pub(crate) fn deliver_filtered(lua: &Lua, r: Ref, name: &str, args: &[Value], co
 /// Pushes `args` directly onto Luau thread stack `co` (fast primitive C pushes,
 /// zero `MultiValue` / `VecDeque` allocation).
 #[inline]
-unsafe fn push_args_raw(
-    raw: &mlua::state::RawLua,
-    cur: *mut mlua::ffi::lua_State,
-    co: *mut mlua::ffi::lua_State,
-    args: &[Value],
-) -> std::ffi::c_int {
+unsafe fn push_args_raw(raw: &mlua::state::RawLua, cur: *mut mlua::ffi::lua_State, co: *mut mlua::ffi::lua_State, args: &[Value]) -> std::ffi::c_int {
     use mlua::ffi;
     unsafe {
         let n = args.len() as std::ffi::c_int;
@@ -565,18 +502,10 @@ fn run_handler_direct(lua: &Lua, th: &Thread, f: Option<&Function>, args: &[Valu
 
 /// Runs connection `id` of `key` alone, if it is still connected (a fire
 /// replayed for it: runtime.rs replay_equipped); a Once one is used up.
-pub(super) fn run_connection(
-    lua: &Lua,
-    key: &(Ref, rbx_dom_weak::Ustr),
-    id: u64,
-    args: Vec<Value>,
-) {
+pub(super) fn run_connection(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), id: u64, args: Vec<Value>) {
     let (conn, removed) = {
         let Ok(mut s) = signals(lua) else { return };
-        let conn = s
-            .conns
-            .get(key)
-            .and_then(|v| v.iter().find(|c| c.id == id).cloned());
+        let conn = s.conns.get(key).and_then(|v| v.iter().find(|c| c.id == id).cloned());
         let removed = conn.as_ref().is_some_and(|c| c.once) && s.remove_conn_by_id(key, id);
         (conn, removed)
     };
@@ -669,13 +598,7 @@ pub(crate) unsafe fn fire_bindable_direct(
             }
         }
         let Some((immediate, seq)) = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
-            (
-                w.signal_mode != SignalMode::Deferred
-                    && w.now.is_empty()
-                    && w.actor_owner.is_none()
-                    && !w.has_actors,
-                w.conn_seq,
-            )
+            (w.signal_mode != SignalMode::Deferred && w.now.is_empty() && w.actor_owner.is_none() && !w.has_actors, w.conn_seq)
         }) else {
             return false;
         };
@@ -829,11 +752,9 @@ fn deliver_to(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), args: Vec<Value>, seq:
             if !s.dead.is_empty() {
                 s.purge_dead(key);
             }
-            let has_waiters =
-                !s.waiters.is_empty() && s.waiters.get(key).is_some_and(|w| !w.is_empty());
+            let has_waiters = !s.waiters.is_empty() && s.waiters.get(key).is_some_and(|w| !w.is_empty());
             let has_retired = !s.retired.is_empty()
-                && s.retired
-                    .get(key)
+                && s.retired.get(key)
                     .is_some_and(|(cutoff, v)| seq <= *cutoff && !v.is_empty());
             if has_sent || has_waiters || has_retired || in_actor {
                 FastPlan::Fallback
@@ -860,12 +781,7 @@ fn deliver_to(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), args: Vec<Value>, seq:
                     let gen_arc = s.disconnect_gen.clone();
                     let init_gen = gen_arc.load(std::sync::atomic::Ordering::Relaxed);
                     let conns = v.clone();
-                    FastPlan::Many {
-                        conns,
-                        gen_arc,
-                        init_gen,
-                        count,
-                    }
+                    FastPlan::Many { conns, gen_arc, init_gen, count }
                 }
             }
         })
@@ -886,12 +802,7 @@ fn deliver_to(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), args: Vec<Value>, seq:
             }
             return;
         }
-        FastPlan::Many {
-            conns,
-            gen_arc,
-            init_gen,
-            count,
-        } => {
+        FastPlan::Many { conns, gen_arc, init_gen, count } => {
             use std::sync::atomic::Ordering;
             rustudio_core::bench::add("dis_resumes", 0.0, count as u64);
             let has_tables = args.iter().any(|v| matches!(v, Value::Table(_)));
@@ -943,28 +854,28 @@ fn deliver_to(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), args: Vec<Value>, seq:
     // General path: handlers + waiters and/or retired AncestryChanged handlers,
     // interleaved in LIFO (newest-connected first) order.
     enum Target {
-        Handler { conn: Conn, retired: bool },
-        Waiter { id: u64, th: Thread },
+        Handler {
+            conn: Conn,
+            retired: bool,
+        },
+        Waiter {
+            id: u64,
+            th: Thread,
+        },
     }
     let (mut targets, mut removed) = {
         let Ok(mut s) = signals(lua) else { return };
         let mut targets: Vec<Target> = Vec::new();
         if let Some(v) = s.conns.get(key) {
             for c in v.iter().filter(|c| c.id <= seq) {
-                targets.push(Target::Handler {
-                    conn: c.clone(),
-                    retired: false,
-                });
+                targets.push(Target::Handler { conn: c.clone(), retired: false });
             }
         }
         if !s.retired.is_empty() {
             if let Some((cutoff, v)) = s.retired.get(key) {
                 if seq <= *cutoff {
                     for c in v.iter().filter(|c| c.id <= seq) {
-                        targets.push(Target::Handler {
-                            conn: c.clone(),
-                            retired: true,
-                        });
+                        targets.push(Target::Handler { conn: c.clone(), retired: true });
                     }
                 }
             }
@@ -1001,8 +912,7 @@ fn deliver_to(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr), args: Vec<Value>, seq:
                     } else {
                         s.conns.get(key).map(|v| &**v)
                     };
-                    let live =
-                        list.is_some_and(|l| l.iter().any(|c| c.id == id)) && !s.dead.contains(&id);
+                    let live = list.is_some_and(|l| l.iter().any(|c| c.id == id)) && !s.dead.contains(&id);
                     if live && once {
                         removed |= s.remove_connections(key, retired, |c| c.id == id);
                     }
@@ -1067,9 +977,7 @@ mod tests {
         let sss = d.find_child(root, "ServerScriptService").unwrap();
         let s = d.dom.insert(
             sss,
-            InstanceBuilder::new("Script")
-                .with_name("T")
-                .with_property("Source", src.to_string()),
+            InstanceBuilder::new("Script").with_name("T").with_property("Source", src.to_string()),
         );
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
@@ -1083,10 +991,7 @@ mod tests {
 
     fn line(out: &[(Level, String)], tag: &str) -> String {
         out.iter()
-            .find_map(|(_, s)| {
-                s.strip_prefix(tag)
-                    .map(|r| r.split("  —  ").next().unwrap_or(r).trim().to_string())
-            })
+            .find_map(|(_, s)| s.strip_prefix(tag).map(|r| r.split("  —  ").next().unwrap_or(r).trim().to_string()))
             .unwrap_or_else(|| panic!("no {tag} in {out:?}"))
     }
 
@@ -1131,15 +1036,17 @@ mod tests {
     fn signal_behavior_storage_property_is_recognized() {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        d.dom.get_by_ref_mut(ws).unwrap().properties.insert(
-            "SignalBehaviorStorage".into(),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)),
-        );
+        d.dom
+            .get_by_ref_mut(ws)
+            .unwrap()
+            .properties
+            .insert("SignalBehaviorStorage".into(), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)));
         assert_eq!(SignalMode::of(&d), SignalMode::Deferred);
-        d.dom.get_by_ref_mut(ws).unwrap().properties.insert(
-            "SignalBehaviorStorage".into(),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)),
-        );
+        d.dom
+            .get_by_ref_mut(ws)
+            .unwrap()
+            .properties
+            .insert("SignalBehaviorStorage".into(), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)));
         assert_eq!(SignalMode::of(&d), SignalMode::Immediate);
     }
 
@@ -1147,14 +1054,8 @@ mod tests {
     fn immediate_runs_handlers_before_the_call_returns() {
         let out = run(Some(1), ORDER);
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        assert_eq!(
-            line(&out, "SYNC"),
-            "changed5,prop,a,descP,childP,b,bind1,bind2,inner,c"
-        );
-        assert_eq!(
-            line(&out, "LATER"),
-            "changed5,prop,a,descP,childP,b,bind1,bind2,inner,c"
-        );
+        assert_eq!(line(&out, "SYNC"), "changed5,prop,a,descP,childP,b,bind1,bind2,inner,c");
+        assert_eq!(line(&out, "LATER"), "changed5,prop,a,descP,childP,b,bind1,bind2,inner,c");
     }
 
     #[test]
@@ -1162,17 +1063,12 @@ mod tests {
         let out = run(Some(2), ORDER);
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "SYNC"), "a,b,c");
-        assert_eq!(
-            line(&out, "LATER"),
-            "a,b,c,prop,changed5,descP,childP,bind1,inner,bind2"
-        );
+        assert_eq!(line(&out, "LATER"), "a,b,c,prop,changed5,descP,childP,bind1,inner,bind2");
     }
 
     #[test]
     fn deferred_values_only_notify_eligible_listeners_in_class_order() {
-        let out = run(
-            Some(2),
-            r#"
+        let out = run(Some(2), r#"
             local log = {}
             local n = Instance.new('NumberValue')
             local b = Instance.new('BoolValue')
@@ -1190,13 +1086,8 @@ mod tests {
             b.Value = true
             task.wait()
             print('ORDER', table.concat(log, ','))
-        "#,
-        );
-        assert_eq!(
-            line(&out, "ORDER"),
-            "n1,rename,prop,once2,n2,true,bool",
-            "{out:?}"
-        );
+        "#);
+        assert_eq!(line(&out, "ORDER"), "n1,rename,prop,once2,n2,true,bool", "{out:?}");
     }
 
     #[test]
@@ -1204,10 +1095,7 @@ mod tests {
         let out = run(Some(3), ORDER);
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
         assert_eq!(line(&out, "SYNC"), "changed5,prop,a,b,bind1,bind2,inner,c");
-        assert_eq!(
-            line(&out, "LATER"),
-            "changed5,prop,a,b,bind1,bind2,inner,c,descP,childP"
-        );
+        assert_eq!(line(&out, "LATER"), "changed5,prop,a,b,bind1,bind2,inner,c,descP,childP");
     }
 
     #[test]
@@ -1249,16 +1137,11 @@ mod tests {
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(Document::new_place(), RunMode::Run));
         rt.bind_globals().unwrap();
-        rt.lua
-            .load(
-                r#"
+        rt.lua.load(r#"
             local b = Instance.new("BindableEvent")
             task.spawn(function() b.Event:Wait() end)
             b:Destroy()
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         rt.dispatch();
         let s = signals(&rt.lua).unwrap();
         assert!(s.retired.is_empty() && s.waiters.is_empty() && s.waiter_threads.is_empty());
@@ -1288,10 +1171,7 @@ mod tests {
         for mode in [1, 2, 3] {
             let out = run(Some(mode), src);
             assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-            assert_eq!(
-                line(&out, "DELIVERED"),
-                if mode == 2 { "1 1 1 0" } else { "1 1 1 1" }
-            );
+            assert_eq!(line(&out, "DELIVERED"), if mode == 2 { "1 1 1 0" } else { "1 1 1 1" });
         }
     }
 
@@ -1354,29 +1234,12 @@ mod tests {
                 line(&out, "TREE"),
                 "part:Folder->nil | model:Folder->nil | part:Model->nil | model:Model->nil | part:Part->nil"
             );
-            assert_eq!(
-                line(&out, "PARENTS"),
-                if mode == 1 {
-                    "Model,Model,nil"
-                } else {
-                    "nil,nil,nil"
-                }
-            );
-            assert_eq!(
-                line(&out, "MOVE"),
-                "model:Folder->Target | model:Folder->nil"
-            );
-            let expected_self = if mode == 1 {
-                "cancelled:Model->nil | self:Model->nil"
-            } else {
-                "self:Model->nil"
-            };
+            assert_eq!(line(&out, "PARENTS"), if mode == 1 { "Model,Model,nil" } else { "nil,nil,nil" });
+            assert_eq!(line(&out, "MOVE"), "model:Folder->Target | model:Folder->nil");
+            let expected_self = if mode == 1 { "cancelled:Model->nil | self:Model->nil" } else { "self:Model->nil" };
             assert_eq!(line(&out, "SELF"), expected_self);
             assert_eq!(line(&out, "ONCE"), "true");
-            assert_eq!(
-                out.iter().filter(|(_, s)| s.starts_with("ONCE ")).count(),
-                1
-            );
+            assert_eq!(out.iter().filter(|(_, s)| s.starts_with("ONCE ")).count(), 1);
         }
     }
 
@@ -1391,17 +1254,11 @@ mod tests {
     #[test]
     fn immediate_reentrancy_stops_at_the_limit() {
         let out = run(Some(1), RECURSE);
-        assert_eq!(
-            line(&out, "VALUE"),
-            (MAX_REENTRANCY + 1).to_string(),
-            "{out:?}"
-        );
+        assert_eq!(line(&out, "VALUE"), (MAX_REENTRANCY + 1).to_string(), "{out:?}");
         let errs: Vec<_> = out.iter().filter(|(l, _)| *l == Level::Error).collect();
         assert_eq!(errs.len(), 1, "{out:?}");
         assert!(
-            errs[0].1.starts_with(
-                "Maximum event re-entrancy depth exceeded for IntValue.Changed when calling "
-            ),
+            errs[0].1.starts_with("Maximum event re-entrancy depth exceeded for IntValue.Changed when calling "),
             "{out:?}"
         );
     }
@@ -1409,11 +1266,7 @@ mod tests {
     #[test]
     fn deferred_reentrancy_stops_at_the_limit() {
         let out = run(Some(2), RECURSE);
-        assert_eq!(
-            line(&out, "VALUE"),
-            (MAX_REENTRANCY + 1).to_string(),
-            "{out:?}"
-        );
+        assert_eq!(line(&out, "VALUE"), (MAX_REENTRANCY + 1).to_string(), "{out:?}");
         let errs: Vec<_> = out.iter().filter(|(l, _)| *l == Level::Error).collect();
         assert_eq!(errs.len(), 1, "{out:?}");
         assert!(errs[0].1.starts_with("Maximum event re-entrancy depth exceeded for IntValue.Changed when calling anonymous function on line "), "{out:?}");
@@ -1421,9 +1274,7 @@ mod tests {
 
     #[test]
     fn deferred_tasks_and_fires_share_order_and_depth() {
-        let out = run(
-            Some(2),
-            r#"
+        let out = run(Some(2), r#"
             local e, log = Instance.new('BindableEvent'), {}
             local function mark(n) table.insert(log, n) end
             e.Event:Connect(mark)
@@ -1444,21 +1295,14 @@ mod tests {
             task.wait()
             task.wait()
             print('DEPTH', n)
-        "#,
-        );
+        "#);
         assert_eq!(line(&out, "DEPTH"), MAX_REENTRANCY.to_string());
-        assert_eq!(
-            out.iter().filter(|(l, _)| *l == Level::Error).count(),
-            1,
-            "{out:?}"
-        );
+        assert_eq!(out.iter().filter(|(l, _)| *l == Level::Error).count(), 1, "{out:?}");
     }
 
     #[test]
     fn collection_callbacks_ignore_changes_before_entry_and_between_visits() {
-        let out = run(
-            Some(2),
-            r#"
+        let out = run(Some(2), r#"
             local root = Instance.new('Folder', workspace)
             local h = game:GetService('CollectionService'):CreateCollection('.Tracked', root)
             local log = {}
@@ -1477,20 +1321,13 @@ mod tests {
             p.Parent = root
             task.wait()
             print('ORDER', table.concat(log, ','))
-        "#,
-        );
-        assert_eq!(
-            line(&out, "ORDER"),
-            "before,added,Parent,after,Parent",
-            "{out:?}"
-        );
+        "#);
+        assert_eq!(line(&out, "ORDER"), "before,added,Parent,after,Parent", "{out:?}");
     }
 
     #[test]
     fn destroyed_signal_delivers_pending_work_unless_disconnected() {
-        let out = run(
-            Some(2),
-            r#"
+        let out = run(Some(2), r#"
             local e, log = Instance.new('BindableEvent'), {}
             local function mark(n) table.insert(log, n) end
             local removed = e.Event:Connect(mark)
@@ -1501,8 +1338,7 @@ mod tests {
             removed:Disconnect()
             task.wait()
             print('SEEN', table.concat(log, ','))
-        "#,
-        );
+        "#);
         assert_eq!(line(&out, "SEEN"), "first");
     }
 
@@ -1514,26 +1350,14 @@ mod tests {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
         let ws = d.find_child(root, "Workspace").unwrap();
-        d.dom
-            .get_by_ref_mut(ws)
-            .unwrap()
-            .properties
-            .insert(ustr("SignalBehavior2"), Variant::Enum(DomEnum::from_u32(2)));
+        d.dom.get_by_ref_mut(ws).unwrap().properties.insert(ustr("SignalBehavior2"), Variant::Enum(DomEnum::from_u32(2)));
         let sss = d.find_child(root, "ServerScriptService").unwrap();
-        let s = d.dom.insert(
-            sss,
-            InstanceBuilder::new("Script")
-                .with_name("T")
-                .with_property("Source", src.to_string()),
-        );
+        let s = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("T").with_property("Source", src.to_string()));
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(s);
-        let rs = rt
-            .world_mut()
-            .and_then(|w| w.d().find_child(root, "RunService"))
-            .expect("RunService");
+        let rs = rt.world_mut().and_then(|w| w.d().find_child(root, "RunService")).expect("RunService");
         let dt = 1.0 / 60.0;
         for _ in 0..frames {
             rt.step_tasks(dt);
@@ -1572,11 +1396,7 @@ mod tests {
             "#,
             12,
         );
-        assert_eq!(
-            line(&out, "BOUND"),
-            "1 1 3 3 binder binder binder binder",
-            "{out:?}"
-        );
+        assert_eq!(line(&out, "BOUND"), "1 1 3 3 binder binder binder binder", "{out:?}");
     }
 
     /// The legacy queue resumes after Heartbeat, and the work it defers runs
@@ -1648,11 +1468,7 @@ mod tests {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
         let ws = d.find_child(root, "Workspace").unwrap();
-        d.dom
-            .get_by_ref_mut(ws)
-            .unwrap()
-            .properties
-            .insert(ustr("SignalBehavior2"), Variant::Enum(DomEnum::from_u32(2)));
+        d.dom.get_by_ref_mut(ws).unwrap().properties.insert(ustr("SignalBehavior2"), Variant::Enum(DomEnum::from_u32(2)));
         let sss = d.find_child(root, "ServerScriptService").unwrap();
         let s = d.dom.insert(
             sss,
@@ -1698,17 +1514,10 @@ mod tests {
         }
         let out = rt.leave().output;
         assert_eq!(line(&out, "DONE"), "true nil true true", "{out:?}");
-        let errors: Vec<&str> = out
-            .iter()
-            .filter(|(l, _)| *l == Level::Error)
-            .map(|(_, m)| m.as_str())
-            .collect();
+        let errors: Vec<&str> = out.iter().filter(|(l, _)| *l == Level::Error).map(|(_, m)| m.as_str()).collect();
         assert_eq!(errors.len(), 2, "{out:?}");
         assert!(errors[0].starts_with("Script timeout: exhausted allowed execution time for the current resumption point\n"), "{out:?}");
         // (the line of the spin call in the deferred function: 17 of the source)
-        assert!(
-            errors[1].contains(":17: Script timeout: exhausted allowed execution time"),
-            "{out:?}"
-        );
+        assert!(errors[1].contains(":17: Script timeout: exhausted allowed execution time"), "{out:?}");
     }
 }

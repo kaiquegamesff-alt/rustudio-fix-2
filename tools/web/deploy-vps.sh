@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Deploy or update Rustudio Web on an Ubuntu VPS (Vultr / Hetzner / DO / Linode)
 # behind Cloudflare Tunnel.
-#
+
 # Usage:
 #   # Push the locally built dist/ + scripts/ to an SSH host (e.g. `rustudio-web`):
 #   tools/web/deploy-vps.sh --local rustudio-web [--with-packs]
-#
+
 #   # Or run directly on the VPS to pull an official GitHub Release tarball:
 #   sudo tools/web/deploy-vps.sh --release v0.7.6
 set -euo pipefail

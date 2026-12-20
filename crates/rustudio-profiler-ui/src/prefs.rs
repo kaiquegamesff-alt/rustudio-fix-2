@@ -16,13 +16,7 @@ pub enum TabId {
 }
 
 impl TabId {
-    pub const ALL: [TabId; 5] = [
-        TabId::Timeline,
-        TabId::Table,
-        TabId::Counters,
-        TabId::Gpu,
-        TabId::Scripts,
-    ];
+    pub const ALL: [TabId; 5] = [TabId::Timeline, TabId::Table, TabId::Counters, TabId::Gpu, TabId::Scripts];
     pub fn title(self) -> &'static str {
         match self {
             TabId::Timeline => "Timeline",
@@ -60,11 +54,7 @@ pub enum TooltipDetail {
 }
 
 impl TooltipDetail {
-    pub const ALL: [TooltipDetail; 3] = [
-        TooltipDetail::Full,
-        TooltipDetail::Short,
-        TooltipDetail::Off,
-    ];
+    pub const ALL: [TooltipDetail; 3] = [TooltipDetail::Full, TooltipDetail::Short, TooltipDetail::Off];
     pub fn title(self) -> &'static str {
         match self {
             TooltipDetail::Full => "Full",
@@ -147,10 +137,7 @@ impl Prefs {
     pub fn save(&self) {
         let v = serde_json::to_value(self).ok();
         let default = serde_json::to_value(Prefs::default()).ok();
-        rustudio_core::rustudio_settings::set(
-            SETTINGS_KEY,
-            v.filter(|v| Some(v) != default.as_ref()),
-        );
+        rustudio_core::rustudio_settings::set(SETTINGS_KEY, v.filter(|v| Some(v) != default.as_ref()));
     }
 
     pub fn cat_visible(&self, c: Cat) -> bool {
@@ -159,34 +146,12 @@ impl Prefs {
 
     /// The built-in presets, then the user's.
     pub fn all_presets(&self) -> Vec<Preset> {
-        let only = |keep: &[Cat]| {
-            Cat::ALL
-                .iter()
-                .copied()
-                .filter(|c| !keep.contains(c) && *c != Cat::Frame && *c != Cat::Wait)
-                .collect()
-        };
+        let only = |keep: &[Cat]| Cat::ALL.iter().copied().filter(|c| !keep.contains(c) && *c != Cat::Frame && *c != Cat::Wait).collect();
         let mut v = vec![
-            Preset {
-                name: "Everything".into(),
-                hidden_cats: vec![],
-                hidden_lanes: vec![],
-            },
-            Preset {
-                name: "Scripts only".into(),
-                hidden_cats: only(&[Cat::Script]),
-                hidden_lanes: vec![],
-            },
-            Preset {
-                name: "Rendering".into(),
-                hidden_cats: only(&[Cat::Render, Cat::Gpu, Cat::Ui, Cat::Gui]),
-                hidden_lanes: vec![],
-            },
-            Preset {
-                name: "Physics".into(),
-                hidden_cats: only(&[Cat::Physics, Cat::Animation]),
-                hidden_lanes: vec![],
-            },
+            Preset { name: "Everything".into(), hidden_cats: vec![], hidden_lanes: vec![] },
+            Preset { name: "Scripts only".into(), hidden_cats: only(&[Cat::Script]), hidden_lanes: vec![] },
+            Preset { name: "Rendering".into(), hidden_cats: only(&[Cat::Render, Cat::Gpu, Cat::Ui, Cat::Gui]), hidden_lanes: vec![] },
+            Preset { name: "Physics".into(), hidden_cats: only(&[Cat::Physics, Cat::Animation]), hidden_lanes: vec![] },
         ];
         v.extend(self.presets.iter().cloned());
         v

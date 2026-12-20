@@ -1,6 +1,6 @@
 //! The legacy solver (`RUSTUDIO_SOLVER=studio`): what Studio 0.747 runs while
 //! `workspace.NextGenerationPhysicsSolver` = Default. Every island goes to
-//! "Solve Batch" Studio (0.744 addresses): rows from connector vtbl[10]
+//! "Solve Batch" Studio: rows from connector dispatch
 //! (contacts Studio: rows.rs `contact_rows_dual`; joints: JOINT, slot 10),
 //! two lanes per row solved side by side in f64 (velocity v, position p),
 //! projected Gauss–Seidel over the PGS rows and one sparse-LDL correction of the
@@ -23,7 +23,7 @@ use super::rows::DualRow;
 /// Position-lane mass exponent (DUAL §0.5, cfg).
 pub(super) const POSITION_MASS_EXPONENT: f32 = 0.3;
 
-/// The per-batch config (cfg = batch; ctor Studio, rescaled for the
+/// The per-batch config (cfg = batch; constructor, rescaled for the
 /// batch's level by Studio). Fields used by the legacy path, with source.
 #[derive(Debug, Clone, Copy)]
 pub struct LevelCfg {
@@ -31,7 +31,7 @@ pub struct LevelCfg {
     pub level: u8,
     pub dt: f32,
     /// cfg+0 = 20 + round(L−1)·min(SimAdaptiveExtraIterations (live 6), 20)
-    /// (DUAL §3.6, Studio; base = .data int Studio = 20).
+    /// (DUAL §3.6, Studio; base = default 20).
     pub sweeps: u32,
     /// cfg+4 = cfg+0 − 2.
     pub sweeps_pre: u32,
@@ -41,7 +41,7 @@ pub struct LevelCfg {
     pub slop_max: f32,
     pub slop_min: f32,
     pub slop_spin: f32,
-    /// cfg = 1 − powf(0.3, 240·dt) (Studio; .rdata Studio).
+    /// cfg = 1 − powf(0.3, 240·dt) (Studio; ).
     pub depen: f32,
     /// cfg slip range top 20, slide/stick switch 1.0.
     pub slip_top: f32,
@@ -74,7 +74,7 @@ pub struct LevelCfg {
 impl LevelCfg {
     pub fn new(level: u8, h: f32, gravity: f32) -> Self {
         let dt = level as f32 * h;
-        // Studio: x = dt × 240 (.rdata Studio), cfg = 1 − powf(0.3, x).
+        // Studio: x = dt × 240 , cfg = 1 − powf(0.3, x).
         let x = dt * 240.0;
         let extra = 6u32.min(20); // FInt SimAdaptiveExtraIterations, live 6 (DUAL §7)
         let sweeps = 20 + ((x - 1.0).round().max(0.0) as u32) * extra;
@@ -133,7 +133,7 @@ pub struct MassRec {
     pub iw_p: Mat3,
 }
 
-/// Connector types (DUAL §2.1: conn.vtbl[1]): 0 ordinary joints, 1 / 2
+/// Connector types (DUAL §2.1: connector dispatch): 0 ordinary joints, 1 / 2
 /// double / triple-axis velocity constraints, 3 Levitation, 4 contacts.
 pub mod ctype {
     pub const JOINT: u8 = 0;
@@ -292,11 +292,7 @@ fn rcp(a: f32) -> f32 {
     }
     let r = 1.0 / a;
     let r2 = (2.0 - r * a) * r;
-    if r2.is_finite() {
-        r2
-    } else {
-        r
-    }
+    if r2.is_finite() { r2 } else { r }
 }
 
 /// Ĵ·u of one side, four-wide (lin v, lin p, ang v, ang p) over x, y, z (DUAL §6.3:
@@ -342,11 +338,7 @@ fn add_lane(u: &mut [[f32; 12]], pair: [u32; 2], d: [f32; 2], w: &[f32; 24]) {
 fn add_block(u: &mut [[f32; 12]], pair: [u32; 2], d: &[[f32; 2]; 3], w: &[[f32; 24]]) {
     let d4 = |r: usize| Vec4::new(d[r][0], d[r][1], d[r][0], d[r][1]);
     let (d0, d1, d2) = (d4(0), d4(1), d4(2));
-    let (w0, w1, w2) = (
-        w[0].as_chunks::<4>().0,
-        w[1].as_chunks::<4>().0,
-        w[2].as_chunks::<4>().0,
-    );
+    let (w0, w1, w2) = (w[0].as_chunks::<4>().0, w[1].as_chunks::<4>().0, w[2].as_chunks::<4>().0);
     for side in 0..2 {
         if pair[side] == NONE {
             continue;
@@ -411,14 +403,7 @@ impl DualBatch {
 
     #[inline]
     pub fn body(&self, i: u32) -> BodyRec {
-        if i == NONE {
-            BodyRec {
-                r: Mat3::IDENTITY,
-                ..Default::default()
-            }
-        } else {
-            self.rec[i as usize]
-        }
+        if i == NONE { BodyRec { r: Mat3::IDENTITY, ..Default::default() } } else { self.rec[i as usize] }
     }
 
     /// Scratch rows for one connector, pre-filled as Studio step 1 does
@@ -448,16 +433,7 @@ impl DualBatch {
     /// pair (island-local, NONE = static), bilateral mask (conn, bit r = row r
     /// goes to the LDL set), compliance floors (conn,), result target.
     #[allow(clippy::too_many_arguments)]
-    pub fn commit(
-        &mut self,
-        ty: u8,
-        key: u64,
-        pair: [u32; 2],
-        rows: u8,
-        mask: u8,
-        floor: [f32; 2],
-        src: ConnSrc,
-    ) {
+    pub fn commit(&mut self, ty: u8, key: u64, pair: [u32; 2], rows: u8, mask: u8, floor: [f32; 2], src: ConnSrc) {
         self.c_type.push(ty);
         self.c_key.push(key);
         self.c_pair.push(pair);
@@ -468,10 +444,7 @@ impl DualBatch {
         self.c_stage.push((self.stage.len() - rows as usize) as u32);
         if crate::solver::step::row_trace() {
             for r in &self.stage[self.stage.len() - rows as usize..] {
-                eprintln!(
-                    "row ty {ty} key {key} mask {mask} rhs {:?} lo {:?} hi {:?} jv {:?} jp {:?}",
-                    r.rhs, r.lo, r.hi, r.jv, r.jp
-                );
+                eprintln!("row ty {ty} key {key} mask {mask} rhs {:?} lo {:?} hi {:?} jv {:?} jp {:?}", r.rhs, r.lo, r.hi, r.jv, r.jp);
             }
         }
     }
@@ -494,18 +467,12 @@ impl DualBatch {
         // Partition by type (groups 0..4, stable), each group by key ascending
         //.
         let (ty, key) = (&self.c_type, &self.c_key);
-        self.order
-            .sort_unstable_by_key(|&c| (ty[c as usize], key[c as usize]));
+        self.order.sort_unstable_by_key(|&c| (ty[c as usize], key[c as usize]));
         self.c_pgs.resize(n, 0);
         self.c_ldl.resize(n, 0);
         for oi in 0..n {
             let c = self.order[oi] as usize;
-            let (ty, pair, rows, mask) = (
-                self.c_type[c],
-                self.c_pair[c],
-                self.c_rows[c] as usize,
-                self.c_mask[c],
-            );
+            let (ty, pair, rows, mask) = (self.c_type[c], self.c_pair[c], self.c_rows[c] as usize, self.c_mask[c]);
             // §2.1: type 0 with cfg+8 = 0 (stepWorld passes 0): bilateral rows (bit r
             // of conn) → LDL, the rest → PGS; types 1–4: all rows → PGS.
             let mask = if ty == ctype::JOINT { mask } else { 0 };
@@ -513,8 +480,7 @@ impl DualBatch {
             self.c_ldl[c] = self.ldl.len() as u32;
             let n_pgs = (0..rows).filter(|r| mask & (1 << r) == 0).count();
             if n_pgs > 0 {
-                self.pgs_conn
-                    .push((ty, self.st.len() as u32, n_pgs as u8, pair));
+                self.pgs_conn.push((ty, self.st.len() as u32, n_pgs as u8, pair));
             }
             let n_ldl = rows - n_pgs;
             if n_ldl > 0 {
@@ -525,16 +491,8 @@ impl DualBatch {
             // §3.2 damping per connector (groups 0..3): ε = max(cfg, floor) per lane,
             // d = (f64)(1/(ε + 1)) (f32 divide, then widen).
             let fl = self.c_floor[c];
-            let ev = if cfg.comp_v < fl[0] {
-                fl[0]
-            } else {
-                cfg.comp_v
-            };
-            let ep = if cfg.comp_p < fl[1] {
-                fl[1]
-            } else {
-                cfg.comp_p
-            };
+            let ev = if cfg.comp_v < fl[0] { fl[0] } else { cfg.comp_v };
+            let ep = if cfg.comp_p < fl[1] { fl[1] } else { cfg.comp_p };
             let dd = [(1.0 / (ev + 1.0)) as f64, (1.0 / (ep + 1.0)) as f64];
             let first = self.c_stage[c] as usize;
             for r in 0..rows {
@@ -608,16 +566,8 @@ impl DualBatch {
                 mean[1] += self.ldl.diag[r][1];
             }
             let fl = self.c_floor[c];
-            let fv = if cfg.comp_v < fl[0] {
-                fl[0]
-            } else {
-                cfg.comp_v
-            };
-            let fp = if cfg.comp_p < fl[1] {
-                fl[1]
-            } else {
-                cfg.comp_p
-            };
+            let fv = if cfg.comp_v < fl[0] { fl[0] } else { cfg.comp_v };
+            let fp = if cfg.comp_p < fl[1] { fl[1] } else { cfg.comp_p };
             let e = [mean[0] / k as f32 * fv, mean[1] / k as f32 * fp];
             for r in first..first + k {
                 self.ldl.eps[r] = e;
@@ -625,30 +575,13 @@ impl DualBatch {
         }
     }
 
-    fn w_of(
-        j: &[f32; 24],
-        pair: [u32; 2],
-        mass: &[MassRec],
-        scale: &[f32],
-    ) -> ([f32; 24], [f32; 2]) {
+    fn w_of(j: &[f32; 24], pair: [u32; 2], mass: &[MassRec], scale: &[f32]) -> ([f32; 24], [f32; 2]) {
         let mut w = [0.0f32; 24];
         if pair[0] != NONE {
-            side_w(
-                j,
-                0,
-                &mass[pair[0] as usize],
-                scale[pair[0] as usize],
-                &mut w,
-            );
+            side_w(j, 0, &mass[pair[0] as usize], scale[pair[0] as usize], &mut w);
         }
         if pair[1] != NONE {
-            side_w(
-                j,
-                12,
-                &mass[pair[1] as usize],
-                scale[pair[1] as usize],
-                &mut w,
-            );
+            side_w(j, 12, &mass[pair[1] as usize], scale[pair[1] as usize], &mut w);
         }
         // A_ii = J·W per lane (the unscaled W: equal, scale is 1 for sim bodies and
         // the non-sim mass record is zero).
@@ -670,10 +603,7 @@ impl DualBatch {
         // s = rcp(A_ii)·ω; Ĵ = s·J (f32); rhs = (f64)s·rhs (λ not rescaled).
         self.jh.resize(self.j.len(), [0.0; 24]);
         for r in 0..self.j.len() {
-            let s = [
-                rcp(self.diag[r][0]) * self.omega[r][0],
-                rcp(self.diag[r][1]) * self.omega[r][1],
-            ];
+            let s = [rcp(self.diag[r][0]) * self.omega[r][0], rcp(self.diag[r][1]) * self.omega[r][1]];
             for k in 0..24 {
                 self.jh[r][k] = s[k & 1] * self.j[r][k];
             }
@@ -686,10 +616,7 @@ impl DualBatch {
         self.ldl.srhs.resize(nl, [0.0; 2]);
         self.ldl.seps.resize(nl, [0.0; 2]);
         for r in 0..nl {
-            let s = [
-                rcp(self.ldl.diag[r][0] + self.ldl.eps[r][0]),
-                rcp(self.ldl.diag[r][1] + self.ldl.eps[r][1]),
-            ];
+            let s = [rcp(self.ldl.diag[r][0] + self.ldl.eps[r][0]), rcp(self.ldl.diag[r][1] + self.ldl.eps[r][1])];
             for k in 0..24 {
                 self.ldl.jh[r][k] = s[k & 1] * self.ldl.j[r][k];
             }
@@ -709,10 +636,7 @@ impl DualBatch {
         }
         if crate::solver::step::pose_trace() {
             for (b, u) in self.u.iter().enumerate() {
-                eprintln!(
-                    "u warm body {b} dth [{:e} {:e} {:e}] dw [{:e} {:e} {:e}]",
-                    u[3], u[7], u[11], u[2], u[6], u[10]
-                );
+                eprintln!("u warm body {b} dth [{:e} {:e} {:e}] dw [{:e} {:e} {:e}]", u[3], u[7], u[11], u[2], u[6], u[10]);
             }
         }
         // 6: cfg+4 + 1 sweeps (bilateral GS in all but the last), no early exit (§3.6).
@@ -722,10 +646,7 @@ impl DualBatch {
         }
         if crate::solver::step::pose_trace() {
             for (b, u) in self.u.iter().enumerate() {
-                eprintln!(
-                    "u sweeps body {b} dth [{:e} {:e} {:e}] dw [{:e} {:e} {:e}]",
-                    u[3], u[7], u[11], u[2], u[6], u[10]
-                );
+                eprintln!("u sweeps body {b} dth [{:e} {:e} {:e}] dw [{:e} {:e} {:e}]", u[3], u[7], u[11], u[2], u[6], u[10]);
             }
         }
         // 7 / §4.3: residual r = rhs − J·u − ε·λ per LDL row, r ← K⁻¹r
@@ -736,17 +657,10 @@ impl DualBatch {
                 let p = self.ldl.pair[r];
                 let ju = dot_lane(&self.ldl.j[r], &self.u, p);
                 for l in 0..2 {
-                    self.ldl.r[r][l] = self.ldl.rhs[r][l] as f64
-                        - ju[l] as f64
-                        - self.ldl.eps[r][l] as f64 * self.ldl.lambda[r][l];
+                    self.ldl.r[r][l] = self.ldl.rhs[r][l] as f64 - ju[l] as f64 - self.ldl.eps[r][l] as f64 * self.ldl.lambda[r][l];
                 }
             }
-            if ldl_correction(
-                &mut self.ldl_solver,
-                &mut self.ldl,
-                self.n_sim as u32,
-                &mut self.cond,
-            ) {
+            if ldl_correction(&mut self.ldl_solver, &mut self.ldl, self.n_sim as u32, &mut self.cond) {
                 for r in 0..nl {
                     self.ldl.lambda[r][0] += self.ldl.r[r][0];
                     self.ldl.lambda[r][1] += self.ldl.r[r][1];
@@ -757,10 +671,7 @@ impl DualBatch {
         }
         if crate::solver::step::pose_trace() {
             for (b, u) in self.u.iter().enumerate() {
-                eprintln!(
-                    "u ldl body {b} dth [{:e} {:e} {:e}] dw [{:e} {:e} {:e}]",
-                    u[3], u[7], u[11], u[2], u[6], u[10]
-                );
+                eprintln!("u ldl body {b} dth [{:e} {:e} {:e}] dw [{:e} {:e} {:e}]", u[3], u[7], u[11], u[2], u[6], u[10]);
             }
         }
         // §4.3 step 5: it = cfg+4+1 .. cfg+0 − 1, full sweeps incl. Studio.
@@ -782,9 +693,7 @@ impl DualBatch {
                         self.box_row(r);
                     }
                 }
-                ctype::DOUBLE_VEL | ctype::TRIPLE_VEL => {
-                    self.ball_block(first, rows as usize, pair)
-                }
+                ctype::DOUBLE_VEL | ctype::TRIPLE_VEL => self.ball_block(first, rows as usize, pair),
                 _ => {
                     // Group 3 (Levitation Studio): not decoded; no such connector is built.
                     crate::todo_spec!("DUAL §3.5 / Open 2: the type-3 kernel (Levitation)");
@@ -880,9 +789,7 @@ impl DualBatch {
             let ju = dot_lane(&self.ldl.jh[r], &self.u, p);
             let mut dl = [0.0f32; 2];
             for l in 0..2 {
-                let d = self.ldl.srhs[r][l]
-                    - self.ldl.seps[r][l] * self.ldl.lambda[r][l]
-                    - ju[l] as f64;
+                let d = self.ldl.srhs[r][l] - self.ldl.seps[r][l] * self.ldl.lambda[r][l] - ju[l] as f64;
                 self.ldl.lambda[r][l] += d;
                 dl[l] = d as f32;
             }
@@ -893,26 +800,15 @@ impl DualBatch {
     /// The connectors in solve order with their results, for the write-back
     /// (DUAL §5.4 step 5): (src, PGS λ pairs and ω pairs of its PGS rows, LDL λ
     /// pairs of its LDL rows).
-    pub fn results(
-        &self,
-    ) -> impl Iterator<Item = (ConnSrc, &[[f64; 8]], &[[f32; 2]], &[[f64; 2]])> + '_ {
+    pub fn results(&self) -> impl Iterator<Item = (ConnSrc, &[[f64; 8]], &[[f32; 2]], &[[f64; 2]])> + '_ {
         self.order.iter().map(move |&c| {
             let c = c as usize;
             let rows = self.c_rows[c] as usize;
-            let mask = if self.c_type[c] == ctype::JOINT {
-                self.c_mask[c]
-            } else {
-                0
-            };
+            let mask = if self.c_type[c] == ctype::JOINT { self.c_mask[c] } else { 0 };
             let nl = mask.count_ones() as usize;
             let np = rows - nl;
             let (p, l) = (self.c_pgs[c] as usize, self.c_ldl[c] as usize);
-            (
-                self.c_src[c],
-                &self.st[p..p + np],
-                &self.omega[p..p + np],
-                &self.ldl.lambda[l..l + nl],
-            )
+            (self.c_src[c], &self.st[p..p + np], &self.omega[p..p + np], &self.ldl.lambda[l..l + nl])
         })
     }
 }
@@ -924,24 +820,10 @@ impl DualBatch {
 /// in; returns whether `ldl.r` now holds the correction. Without it the batch
 /// still runs every sweep (the bilateral rows are then plain GS), and no
 /// correction is applied.
-pub fn ldl_correction(
-    solver: &mut crate::solver::linsys::DualLdl,
-    ldl: &mut LdlSet,
-    n_sim: u32,
-    cond: &mut [f32],
-) -> bool {
+pub fn ldl_correction(solver: &mut crate::solver::linsys::DualLdl, ldl: &mut LdlSet, n_sim: u32, cond: &mut [f32]) -> bool {
     if ldl.len() == 0 {
         return false;
     }
-    let LdlSet {
-        j,
-        w,
-        eps,
-        conn_first,
-        conn_rows,
-        conn_pair,
-        r,
-        ..
-    } = ldl;
+    let LdlSet { j, w, eps, conn_first, conn_rows, conn_pair, r, .. } = ldl;
     solver.correct(j, w, eps, conn_first, conn_rows, conn_pair, n_sim, r, cond)
 }

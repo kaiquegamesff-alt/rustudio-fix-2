@@ -10,8 +10,8 @@ use egui::{Event, Key, Modifiers, PointerButton, Vec2};
 
 use super::{key, SelfTest, Step};
 use crate::app::Editor;
-use crate::play::game::game_menu::MenuPage;
 use rustudio_core::doc::Document;
+use crate::play::game::game_menu::MenuPage;
 use rustudio_engine::runtime::Side;
 
 /// Every page the hover sweep visits, in order.
@@ -46,11 +46,7 @@ impl SelfTest {
             254 if self.pmenu.started == 0 => {
                 ed.set_document(Document::new_place());
                 ed.start_play(rustudio_engine::runtime::RunMode::Play);
-                self.pmenu = PauseMenuTest {
-                    started: f,
-                    ok: true,
-                    ..Default::default()
-                };
+                self.pmenu = PauseMenuTest { started: f, ok: true, ..Default::default() };
             }
             // A client script holds LockCenter every frame (Place A does in a round)
             // and counts GuiService's menu signals.
@@ -81,9 +77,7 @@ impl SelfTest {
             254 if t == 80 => {
                 let held = ed.game.game_grab.is_some();
                 self.pmenu.ok &= held;
-                self.pmenu
-                    .notes
-                    .push(format!("LockCenter before the menu: grab held {held}"));
+                self.pmenu.notes.push(format!("LockCenter before the menu: grab held {held}"));
                 ed.game.cursor_log.clear();
                 self.queue.push(key(Key::Escape, true, Modifiers::NONE));
                 self.queue.push(key(Key::Escape, false, Modifiers::NONE));
@@ -102,12 +96,7 @@ impl SelfTest {
                     Side::Client,
                     "assert(game:GetService('GuiService').MenuIsOpen, 'MenuIsOpen false'); assert(_G.__menuOpened == 1, 'MenuOpened ' .. _G.__menuOpened)",
                 );
-                let ok = open
-                    && released
-                    && shown
-                    && mb == 1
-                    && log.iter().any(|l| l == "game-grab:menu")
-                    && err.is_none();
+                let ok = open && released && shown && mb == 1 && log.iter().any(|l| l == "game-grab:menu") && err.is_none();
                 self.pmenu.ok &= ok;
                 self.pmenu.notes.push(format!(
                     "Esc: menu open {open}, grab released {released}, cursor shown {shown}, MouseBehavior still {mb} (LockCenter 1), cursor commands {log:?}, GuiService check {}",
@@ -159,27 +148,21 @@ impl SelfTest {
                         .and_then(|shield| ed.game.gui.layout.get(&shield))
                         .filter(|b| b.size[0] > 0.0 && b.size[1] > 0.0)
                         .map(|_| vp)
-                } else {
-                    ed.game.play.as_ref().and_then(|s| {
-                        let r = &s.game.menu.rects;
-                        if matches!(page, MenuPage::ConfirmReset | MenuPage::ConfirmLeave) {
-                            r.get("container").copied()
-                        } else {
-                            r.get("page").copied()
-                        }
-                    })
-                };
+                } else { ed.game.play.as_ref().and_then(|s| {
+                    let r = &s.game.menu.rects;
+                    if matches!(page, MenuPage::ConfirmReset | MenuPage::ConfirmLeave) {
+                        r.get("container").copied()
+                    } else {
+                        r.get("page").copied()
+                    }
+                }) };
                 match (at, area) {
                     // (a frame to draw the page first)
                     (0..=2, _) => {}
                     (3..=26, Some(r)) => {
                         // A zig-zag over the page: rows top to bottom.
                         let i = (at - 3) as f32;
-                        let x = if (at / 4) % 2 == 0 {
-                            r.left() + 8.0 + i * 37.0 % (r.width() - 16.0)
-                        } else {
-                            r.right() - 8.0 - i * 37.0 % (r.width() - 16.0)
-                        };
+                        let x = if (at / 4) % 2 == 0 { r.left() + 8.0 + i * 37.0 % (r.width() - 16.0) } else { r.right() - 8.0 - i * 37.0 % (r.width() - 16.0) };
                         let y = r.top() + 6.0 + (i / 23.0) * (r.height() - 12.0);
                         self.queue.push(Event::PointerMoved(egui::pos2(x, y)));
                         self.queue.push(Event::MouseMoved(Vec2::new(12.0, 7.0)));
@@ -215,15 +198,8 @@ impl SelfTest {
                         let visible = !ed.game.game_cursor_hidden;
                         let mb = ed.game.play.as_ref().map(|s| s.mouse_behavior).unwrap_or(9);
                         let log = std::mem::take(&mut ed.game.cursor_log);
-                        let grabbed = log.iter().any(|l| {
-                            l.contains("grab") && !l.ends_with(":none") && !l.ends_with(":menu")
-                        });
-                        let ok = open
-                            && (core || shown == Some(page))
-                            && free
-                            && visible
-                            && !grabbed
-                            && mb == 1;
+                        let grabbed = log.iter().any(|l| l.contains("grab") && !l.ends_with(":none") && !l.ends_with(":menu"));
+                        let ok = open && (core || shown == Some(page)) && free && visible && !grabbed && mb == 1;
                         self.pmenu.ok &= ok;
                         self.pmenu.notes.push(format!(
                             "hover {page:?}: menu open {open}, page {shown:?}, cursor free {free}, shown {visible}, MouseBehavior {mb}, cursor commands {log:?}"
@@ -238,12 +214,7 @@ impl SelfTest {
                 self.queue.push(key(Key::Escape, false, Modifiers::NONE));
             }
             255 if t == 10 => {
-                match ed
-                    .game
-                    .play
-                    .as_ref()
-                    .and_then(|s| s.game.menu.rects.get("resume").copied())
-                {
+                match ed.game.play.as_ref().and_then(|s| s.game.menu.rects.get("resume").copied()) {
                     Some(r) => {
                         let p = r.center();
                         self.queue.push(Event::PointerMoved(p));

@@ -2,40 +2,22 @@
 //! InExperienceDetailsPromptApp: completion precedes its legacy Teleport call.
 //! Native verification opens metadata dialogs and dismisses X only.
 use super::*;
-pub fn install(lua: &Lua) -> mlua::Result<()> {
-    let ctx = lua.create_table()?;
-    ctx.set(
-        "client",
-        lua.create_function(|lua, ()| Ok(world(lua)?.side == Side::Client))?,
-    )?;
-    ctx.set(
-        "begin",
-        lua.create_function(|lua, (kind, id): (String, i64)| {
-            http::background(lua, move |session, scope| {
-                use rustudio_account::web_social::Read;
-                let read = match kind.as_str() {
-                    "info" => Read::ExperienceInfo(id),
-                    "playability" => Read::ExperiencePlayability(id),
-                    "votes" => Read::ExperienceVotes(id),
-                    "age" => Read::ExperienceAgeRecommendation(id),
-                    _ => return Err("Unknown experience detail request".into()),
-                };
-                read.fetch_in(&session, &scope).map_err(|e| e.to_string())
-            })
-        })?,
-    )?;
-    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    let module: Table = lua
-        .load(SOURCE)
-        .set_name("=rustudio.web_social.details")
-        .call(ctx)?;
-    lua.globals().get::<Table>("__rs_lua_methods")?.set(
-        "PromptExperienceDetailsAsync",
-        module.get::<mlua::Function>("prompt")?,
-    )?;
-    lua.set_named_registry_value("web_social.details", module)
+pub fn install(lua:&Lua)->mlua::Result<()> {
+    let ctx=lua.create_table()?;
+    ctx.set("client",lua.create_function(|lua,()|Ok(world(lua)?.side==Side::Client))?)?;
+    ctx.set("begin",lua.create_function(|lua,(kind,id):(String,i64)| {
+        http::background(lua,move|session,scope| {
+            use rustudio_account::web_social::Read;
+            let read=match kind.as_str(){"info"=>Read::ExperienceInfo(id),"playability"=>Read::ExperiencePlayability(id),"votes"=>Read::ExperienceVotes(id),"age"=>Read::ExperienceAgeRecommendation(id),_=>return Err("Unknown experience detail request".into())};
+            read.fetch_in(&session,&scope).map_err(|e|e.to_string())
+        })
+    })?)?;
+    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    let module:Table=lua.load(SOURCE).set_name("=rustudio.web_social.details").call(ctx)?;
+    lua.globals().get::<Table>("__rs_lua_methods")?.set("PromptExperienceDetailsAsync",module.get::<mlua::Function>("prompt")?)?;
+    lua.set_named_registry_value("web_social.details",module)
 }
-const SOURCE: &str = r#"
+const SOURCE:&str=r#"
 local ctx=...;local module={};local pending={};local active;local cache={}
 local function clock()return ctx.clock and ctx.clock()or os.clock()end
 local function spawn(f)if ctx.spawn then return ctx.spawn(f)end;task.spawn(f)end
@@ -157,9 +139,8 @@ return module
 mod tests {
     use super::*;
     #[test]
-    fn details_cancel_guards_and_metadata_cache_match_native() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("source", SOURCE)?;
+    fn details_cancel_guards_and_metadata_cache_match_native()->mlua::Result<()> {
+        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
         lua.load(r#"
 local player={};local outsider={};local now=0;local jobs={};local calls={};local current;local fail=false;local m
 local ctx={clock=function()return now end,client=function()return true end,player=function()return player end,isplayer=function(v)return v==player or v==outsider end,enum=function(v)return v end,
@@ -191,9 +172,8 @@ local ok,e=pcall(m.prompt,{},player,0);assert(not ok and tostring(e):find('can o
 "#).exec()
     }
     #[test]
-    fn details_join_completes_before_native_legacy_teleport_failure() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("source", SOURCE)?;
+    fn details_join_completes_before_native_legacy_teleport_failure()->mlua::Result<()> {
+        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
         lua.load(r#"
 local player={};local jobs={};local events={};local shown;local destroyed=0;local m
 local ctx={client=function()return true end,player=function()return player end,isplayer=function(v)return v==player end,enum=function(v)return v end,

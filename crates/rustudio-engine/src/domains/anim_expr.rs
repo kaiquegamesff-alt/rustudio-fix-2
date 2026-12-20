@@ -1,8 +1,8 @@
 //! Safe, bounded expression parser and evaluator for Animation Graph value nodes
 //! and state machine transition conditions. Never executes arbitrary code.
 
-use mlua::{Table, Value};
 use std::collections::HashMap;
+use mlua::{Table, Value};
 
 const MAX_EXPR_BYTES: usize = 512;
 const MAX_TOKENS: usize = 128;
@@ -10,9 +10,9 @@ const MAX_DEPTH: usize = 32;
 const MAX_FLOAT: f64 = 3.40282346e38;
 
 const RESERVED_IDENTIFIERS: &[&str] = &[
-    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local",
-    "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", "math", "Vector2",
-    "Vector3", "Color3", "CFrame",
+    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in",
+    "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", "math",
+    "Vector2", "Vector3", "Color3", "CFrame",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,9 +57,7 @@ impl ParamTable {
         let mut table = Self::default();
         for pair in defaults.pairs::<String, Value>() {
             let Ok((name, value)) = pair else { continue };
-            let Some(val) = ExprVal::from_lua(&value) else {
-                continue;
-            };
+            let Some(val) = ExprVal::from_lua(&value) else { continue };
             let idx = table.values.len();
             table.indices.insert(name, idx);
             table.types.push(val.ty());
@@ -78,12 +76,8 @@ impl ParamTable {
     }
 
     pub(super) fn set(&mut self, name: &str, value: &Value) -> bool {
-        let Some(&idx) = self.indices.get(name) else {
-            return false;
-        };
-        let Some(val) = ExprVal::from_lua(value) else {
-            return false;
-        };
+        let Some(&idx) = self.indices.get(name) else { return false };
+        let Some(val) = ExprVal::from_lua(value) else { return false };
         if val.ty() != self.types[idx] {
             return false;
         }
@@ -148,11 +142,7 @@ impl CompiledExpr {
         if tokens.is_empty() {
             return None;
         }
-        let mut parser = Parser {
-            tokens,
-            pos: 0,
-            schema,
-        };
+        let mut parser = Parser { tokens, pos: 0, schema };
         let (node, ty) = parser.parse_or(0)?;
         if parser.pos != parser.tokens.len() || ty != expected {
             return None;
@@ -346,7 +336,9 @@ fn tokenize(src: &str) -> Option<Vec<Token>> {
             b'A'..=b'Z' | b'a'..=b'z' | b'_' => {
                 let start = i;
                 i += 1;
-                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                while i < bytes.len()
+                    && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
+                {
                     i += 1;
                 }
                 let ident = &src[start..i];
@@ -445,10 +437,7 @@ impl<'a> Parser<'a> {
             }
             _ => unreachable!(),
         }
-        Some((
-            ExprNode::Binary(op, Box::new(lhs), Box::new(rhs)),
-            ExprType::Bool,
-        ))
+        Some((ExprNode::Binary(op, Box::new(lhs), Box::new(rhs)), ExprType::Bool))
     }
 
     fn parse_add(&mut self, depth: usize) -> Option<(ExprNode, ExprType)> {
@@ -506,10 +495,7 @@ impl<'a> Parser<'a> {
                 if ty != ExprType::Number {
                     return None;
                 }
-                Some((
-                    ExprNode::Unary(UnaryOp::Neg, Box::new(inner)),
-                    ExprType::Number,
-                ))
+                Some((ExprNode::Unary(UnaryOp::Neg, Box::new(inner)), ExprType::Number))
             }
             Some(Token::Not) => {
                 self.pos += 1;
@@ -517,10 +503,7 @@ impl<'a> Parser<'a> {
                 if ty != ExprType::Bool {
                     return None;
                 }
-                Some((
-                    ExprNode::Unary(UnaryOp::Not, Box::new(inner)),
-                    ExprType::Bool,
-                ))
+                Some((ExprNode::Unary(UnaryOp::Not, Box::new(inner)), ExprType::Bool))
             }
             _ => self.parse_primary(depth + 1),
         }
@@ -545,9 +528,7 @@ impl<'a> Parser<'a> {
                 // Support both `math.clamp(...)` and `clamp(...)`.
                 if name == "math" && matches!(self.peek(), Some(Token::Dot)) {
                     self.pos += 1;
-                    let Token::Ident(fn_name) = self.next()? else {
-                        return None;
-                    };
+                    let Token::Ident(fn_name) = self.next()? else { return None };
                     let func = parse_math_fn(&fn_name)?;
                     return self.parse_call(func, depth + 1);
                 }

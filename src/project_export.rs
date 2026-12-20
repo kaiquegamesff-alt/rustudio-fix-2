@@ -21,8 +21,8 @@ use std::path::{Path, PathBuf};
 use rbx_dom_weak::types::{Ref, Variant};
 use serde_json::{json, Value as J};
 
-use crate::project::{self, FileKind};
 use rustudio_core::doc::Document;
+use crate::project::{self, FileKind};
 use rustudio_core::project_values::{resolve, to_json};
 
 /// The containers offered (path under the DataModel, on by default).
@@ -59,11 +59,7 @@ impl Default for ExportOptions {
     fn default() -> Self {
         ExportOptions {
             name: "game".into(),
-            containers: CONTAINERS
-                .iter()
-                .filter(|c| c.1)
-                .map(|c| c.0.to_string())
-                .collect(),
+            containers: CONTAINERS.iter().filter(|c| c.1).map(|c| c.0.to_string()).collect(),
             lua: false,
             sourcemap: true,
             place_id: None,
@@ -83,17 +79,8 @@ pub struct ExportReport {
 
 /// Properties Studio fills in itself (ids, caches): not worth keeping.
 const IGNORABLE: &[&str] = &[
-    "SourceAssetId",
-    "UniqueId",
-    "HistoryId",
-    "Capabilities",
-    "DefinesCapabilities",
-    "ScriptGuid",
-    "LinkedSource",
-    "ModelMeshCFrame",
-    "ModelMeshSize",
-    "WorldPivotData",
-    "NeedsPivotMigration",
+    "SourceAssetId", "UniqueId", "HistoryId", "Capabilities", "DefinesCapabilities", "ScriptGuid",
+    "LinkedSource", "ModelMeshCFrame", "ModelMeshSize", "WorldPivotData", "NeedsPivotMigration",
 ];
 
 fn is_script(class: &str) -> bool {
@@ -103,13 +90,7 @@ fn is_script(class: &str) -> bool {
 fn file_safe(name: &str) -> String {
     let s: String = name
         .chars()
-        .map(|c| {
-            if "/\\:*?\"<>|\0".contains(c) || c.is_control() {
-                '_'
-            } else {
-                c
-            }
-        })
+        .map(|c| if "/\\:*?\"<>|\0".contains(c) || c.is_control() { '_' } else { c })
         .collect();
     let s = s.trim_end_matches(['.', ' ']).to_string();
     if s.trim().is_empty() || s == "." || s == ".." {
@@ -150,10 +131,7 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn rel(&self, p: &Path) -> String {
-        p.strip_prefix(&self.root)
-            .unwrap_or(p)
-            .display()
-            .to_string()
+        p.strip_prefix(&self.root).unwrap_or(p).display().to_string()
     }
 
     fn write(&mut self, p: &Path, bytes: &[u8]) {
@@ -166,10 +144,7 @@ impl Ctx<'_> {
     }
 
     fn has_scripts(&self, r: Ref) -> bool {
-        self.doc
-            .dom
-            .descendants_of(r)
-            .any(|i| is_script(i.class.as_str()))
+        self.doc.dom.descendants_of(r).any(|i| is_script(i.class.as_str()))
     }
 
     /// A data file's JSON for `r`: className (when `class`), non-default
@@ -203,9 +178,7 @@ impl Ctx<'_> {
         }
         if !lost.is_empty() {
             lost.sort();
-            self.report
-                .warnings
-                .push(format!("{} ({cls}): not kept: {}", i.name, lost.join(", ")));
+            self.report.warnings.push(format!("{} ({cls}): not kept: {}", i.name, lost.join(", ")));
         }
         props.sort_by(|a, b| a.0.cmp(&b.0));
         if !props.is_empty() {
@@ -243,17 +216,12 @@ impl Ctx<'_> {
 
     /// Properties of `r` a data file can't hold (Refs, binary data, ...).
     fn lossy(&self, r: Ref) -> Vec<String> {
-        let Some(i) = self.doc.dom.get_by_ref(r) else {
-            return Vec::new();
-        };
+        let Some(i) = self.doc.dom.get_by_ref(r) else { return Vec::new() };
         let cls = i.class.as_str();
         let mut v: Vec<String> = i
             .properties
             .iter()
-            .filter(|(k, _)| {
-                !matches!(k.as_str(), "Name" | "Attributes" | "Tags" | "Source")
-                    && !IGNORABLE.contains(&k.as_str())
-            })
+            .filter(|(k, _)| !matches!(k.as_str(), "Name" | "Attributes" | "Tags" | "Source") && !IGNORABLE.contains(&k.as_str()))
             .filter(|(k, v)| default_of(cls, k.as_str()).as_deref() != Some(*v))
             .filter(|(_, v)| !matches!(v, Variant::Ref(x) if x.is_none()))
             .filter(|(k, v)| !to_json(cls, k, v).is_some_and(|j| resolve(cls, k, &j).is_ok()))
@@ -272,12 +240,7 @@ impl Ctx<'_> {
 
     fn children(&mut self, parent: Ref, dir: &Path) {
         let _ = std::fs::create_dir_all(dir);
-        let kids = self
-            .doc
-            .dom
-            .get_by_ref(parent)
-            .map(|i| i.children().to_vec())
-            .unwrap_or_default();
+        let kids = self.doc.dom.get_by_ref(parent).map(|i| i.children().to_vec()).unwrap_or_default();
         let mut used: HashSet<String> = HashSet::new();
         for c in kids {
             self.child(c, dir, &mut used);
@@ -285,9 +248,7 @@ impl Ctx<'_> {
     }
 
     fn child(&mut self, r: Ref, dir: &Path, used: &mut HashSet<String>) {
-        let Some(i) = self.doc.dom.get_by_ref(r) else {
-            return;
-        };
+        let Some(i) = self.doc.dom.get_by_ref(r) else { return };
         let name = i.name.clone();
         let class = i.class.to_string();
         let has_kids = !i.children().is_empty();
@@ -301,22 +262,16 @@ impl Ctx<'_> {
         // name and kind (else a safe one plus originalName).
         // An instance with scripts inside becomes a folder (the scripts as
         // files) only when its data file can hold all of it; else one .rbxm.
-        let whole = kind.is_none()
-            && class != "Folder"
-            && {
-                let lost = if self.has_scripts(r) {
-                    self.lossy(r)
-                } else {
-                    vec!["-".into()]
-                };
-                if lost.first().is_some_and(|l| l != "-") {
-                    self.report.warnings.push(format!(
+        let whole = kind.is_none() && class != "Folder" && {
+            let lost = if self.has_scripts(r) { self.lossy(r) } else { vec!["-".into()] };
+            if lost.first().is_some_and(|l| l != "-") {
+                self.report.warnings.push(format!(
                     "{name} ({class}) kept whole as .rbxm, scripts inside it too ({} can't go in a data file)",
                     lost.join(", ")
                 ));
-                }
-                !lost.is_empty()
-            };
+            }
+            !lost.is_empty()
+        };
         let suffix = match (kind, has_kids) {
             (Some(k), false) => suffix_of(k, self.lua),
             _ if whole => ".rbxm",
@@ -368,10 +323,7 @@ impl Ctx<'_> {
                 Err(e) => self.report.warnings.push(format!("{}: {e}", self.rel(&p))),
             }
             if let Some(o) = original {
-                self.write_meta(
-                    &dir.join(format!("{stem}.meta.json")),
-                    Some(json!({ "originalName": o })),
-                );
+                self.write_meta(&dir.join(format!("{stem}.meta.json")), Some(json!({ "originalName": o })));
             }
         } else {
             // A Folder, or an instance with scripts inside: a folder.
@@ -398,13 +350,9 @@ fn suffix_of(k: FileKind, lua: bool) -> &'static str {
 fn find_path(doc: &Document, path: &str) -> Option<Ref> {
     let mut r = doc.dom.root_ref();
     for seg in path.split('/') {
-        r = doc
-            .dom
-            .get_by_ref(r)?
-            .children()
-            .iter()
-            .copied()
-            .find(|c| doc.dom.get_by_ref(*c).is_some_and(|i| i.name == seg))?;
+        r = doc.dom.get_by_ref(r)?.children().iter().copied().find(|c| {
+            doc.dom.get_by_ref(*c).is_some_and(|i| i.name == seg)
+        })?;
     }
     Some(r)
 }
@@ -412,34 +360,18 @@ fn find_path(doc: &Document, path: &str) -> Option<Ref> {
 /// Workspace children that stay in the place file (the place's own).
 fn stays(doc: &Document, container: &str, r: Ref) -> bool {
     container == "Workspace"
-        && doc
-            .dom
-            .get_by_ref(r)
-            .is_some_and(|i| matches!(i.class.as_str(), "Terrain" | "Camera"))
+        && doc.dom.get_by_ref(r).is_some_and(|i| matches!(i.class.as_str(), "Terrain" | "Camera"))
 }
 
 /// Writes `doc` as a project folder at `dir` (new or empty).
 pub fn export(doc: &Document, dir: &Path, o: &ExportOptions) -> Result<ExportReport, String> {
-    if dir.exists()
-        && std::fs::read_dir(dir)
-            .map(|mut r| r.next().is_some())
-            .unwrap_or(true)
-    {
+    if dir.exists() && std::fs::read_dir(dir).map(|mut r| r.next().is_some()).unwrap_or(true) {
         return Err(format!("{} isn't empty", dir.display()));
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let dir = std::fs::canonicalize(dir).map_err(|e| e.to_string())?;
-    let name = if o.name.trim().is_empty() {
-        "game".to_string()
-    } else {
-        o.name.trim().to_string()
-    };
-    let mut ctx = Ctx {
-        doc,
-        lua: o.lua,
-        report: ExportReport::default(),
-        root: dir.clone(),
-    };
+    let name = if o.name.trim().is_empty() { "game".to_string() } else { o.name.trim().to_string() };
+    let mut ctx = Ctx { doc, lua: o.lua, report: ExportReport::default(), root: dir.clone() };
 
     // The project tree, and each container's children as files.
     let mut tree = serde_json::Map::new();
@@ -450,11 +382,7 @@ pub fn export(doc: &Document, dir: &Path, o: &ExportOptions) -> Result<ExportRep
         let src = format!("src/{c}");
         let out = dir.join(&src);
         // Workspace keeps its Terrain and Camera in the place.
-        let kids = doc
-            .dom
-            .get_by_ref(r)
-            .map(|i| i.children().to_vec())
-            .unwrap_or_default();
+        let kids = doc.dom.get_by_ref(r).map(|i| i.children().to_vec()).unwrap_or_default();
         std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
         let mut used = HashSet::new();
         for k in kids {
@@ -469,11 +397,7 @@ pub fn export(doc: &Document, dir: &Path, o: &ExportOptions) -> Result<ExportRep
         let mut cur = doc.dom.root_ref();
         for (n, seg) in segs.iter().enumerate() {
             cur = find_path(doc, &segs[..=n].join("/")).unwrap_or(cur);
-            let class = doc
-                .dom
-                .get_by_ref(cur)
-                .map(|i| i.class.to_string())
-                .unwrap_or_else(|| seg.to_string());
+            let class = doc.dom.get_by_ref(cur).map(|i| i.class.to_string()).unwrap_or_else(|| seg.to_string());
             let entry = node
                 .entry(seg.to_string())
                 .or_insert_with(|| json!({ "$className": class }));
@@ -494,20 +418,13 @@ pub fn export(doc: &Document, dir: &Path, o: &ExportOptions) -> Result<ExportRep
     }
     pj["tree"] = J::Object(tree);
     let project_file = dir.join("default.project.json");
-    ctx.write(
-        &project_file,
-        (serde_json::to_string_pretty(&pj).unwrap_or_default() + "\n").as_bytes(),
-    );
+    ctx.write(&project_file, (serde_json::to_string_pretty(&pj).unwrap_or_default() + "\n").as_bytes());
 
     // The place: everything but what went to files.
     let mut place = doc.clone_for_play(name.clone());
     for (c, _) in &exported {
         if let Some(r) = find_path(&place, c) {
-            let kids = place
-                .dom
-                .get_by_ref(r)
-                .map(|i| i.children().to_vec())
-                .unwrap_or_default();
+            let kids = place.dom.get_by_ref(r).map(|i| i.children().to_vec()).unwrap_or_default();
             for k in kids {
                 if !stays(&place, c, k) {
                     place.dom.destroy(k);
@@ -519,11 +436,7 @@ pub fn export(doc: &Document, dir: &Path, o: &ExportOptions) -> Result<ExportRep
 
     let cfg = crate::project_config::ProjectConfig {
         root: dir.clone(),
-        lua_ext: if o.lua {
-            crate::project_config::LuaExt::Lua
-        } else {
-            crate::project_config::LuaExt::Luau
-        },
+        lua_ext: if o.lua { crate::project_config::LuaExt::Lua } else { crate::project_config::LuaExt::Luau },
         sourcemap: o.sourcemap,
         ..Default::default()
     };
@@ -544,13 +457,7 @@ mod tests {
             Some(Variant::String(s)) => s.clone(),
             _ => String::new(),
         };
-        out.push(format!(
-            "{}{} {} {:?}",
-            " ".repeat(depth),
-            i.class,
-            i.name,
-            src
-        ));
+        out.push(format!("{}{} {} {:?}", " ".repeat(depth), i.class, i.name, src));
         let mut kids: Vec<Ref> = i.children().to_vec();
         kids.sort_by_key(|k| {
             let i = doc.dom.get_by_ref(*k).unwrap();
@@ -569,109 +476,38 @@ mod tests {
         let sss = doc.find_child(root, "ServerScriptService").unwrap();
         let sg = doc.find_child(root, "StarterGui").unwrap();
         let src = |s: &str| Variant::String(s.into());
-        let m = doc.dom.insert(
-            rs,
-            InstanceBuilder::new("ModuleScript")
-                .with_name("Util")
-                .with_property("Source", src("return {}\n")),
-        );
-        doc.dom.insert(
-            m,
-            InstanceBuilder::new("ModuleScript")
-                .with_name("Inner")
-                .with_property("Source", src("return 1\n")),
-        );
-        doc.dom.insert(
-            rs,
-            InstanceBuilder::new("ModuleScript")
-                .with_name("Util")
-                .with_property("Source", src("return 2\n")),
-        );
-        doc.dom.insert(
-            rs,
-            InstanceBuilder::new("ModuleScript")
-                .with_name("a.server")
-                .with_property("Source", src("return 3\n")),
-        );
-        doc.dom
-            .insert(rs, InstanceBuilder::new("Part").with_name("Block"));
-        let f = doc
-            .dom
-            .insert(sss, InstanceBuilder::new("Folder").with_name("Systems"));
-        doc.dom.insert(
-            f,
-            InstanceBuilder::new("Script")
-                .with_name("Main")
-                .with_property("Source", src("print('hi')\n")),
-        );
-        let gui = doc.dom.insert(
-            sg,
-            InstanceBuilder::new("ScreenGui")
-                .with_name("Hud")
-                .with_property("ResetOnSpawn", Variant::Bool(false)),
-        );
-        let btn = doc.dom.insert(
-            gui,
-            InstanceBuilder::new("TextButton")
-                .with_name("Play")
-                .with_property("Text", src("Play!")),
-        );
-        doc.dom.insert(
-            btn,
-            InstanceBuilder::new("LocalScript")
-                .with_name("Click")
-                .with_property("Source", src("-- click\n")),
-        );
+        let m = doc.dom.insert(rs, InstanceBuilder::new("ModuleScript").with_name("Util").with_property("Source", src("return {}\n")));
+        doc.dom.insert(m, InstanceBuilder::new("ModuleScript").with_name("Inner").with_property("Source", src("return 1\n")));
+        doc.dom.insert(rs, InstanceBuilder::new("ModuleScript").with_name("Util").with_property("Source", src("return 2\n")));
+        doc.dom.insert(rs, InstanceBuilder::new("ModuleScript").with_name("a.server").with_property("Source", src("return 3\n")));
+        doc.dom.insert(rs, InstanceBuilder::new("Part").with_name("Block"));
+        let f = doc.dom.insert(sss, InstanceBuilder::new("Folder").with_name("Systems"));
+        doc.dom.insert(f, InstanceBuilder::new("Script").with_name("Main").with_property("Source", src("print('hi')\n")));
+        let gui = doc.dom.insert(sg, InstanceBuilder::new("ScreenGui").with_name("Hud").with_property("ResetOnSpawn", Variant::Bool(false)));
+        let btn = doc.dom.insert(gui, InstanceBuilder::new("TextButton").with_name("Play").with_property("Text", src("Play!")));
+        doc.dom.insert(btn, InstanceBuilder::new("LocalScript").with_name("Click").with_property("Source", src("-- click\n")));
 
         let dir = std::env::temp_dir().join(format!("rustudio-export-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let rep = export(
-            &doc,
-            &dir,
-            &ExportOptions {
-                name: "t".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        let rep = export(&doc, &dir, &ExportOptions { name: "t".into(), ..Default::default() }).unwrap();
         assert_eq!(rep.scripts, 6, "{rep:?}");
         assert!(dir.join("src/ReplicatedStorage/Util/init.luau").is_file());
-        assert!(dir
-            .join("src/ServerScriptService/Systems/Main.server.luau")
-            .is_file());
-        assert!(dir
-            .join("src/StarterGui/Hud/Play/Click.client.luau")
-            .is_file());
+        assert!(dir.join("src/ServerScriptService/Systems/Main.server.luau").is_file());
+        assert!(dir.join("src/StarterGui/Hud/Play/Click.client.luau").is_file());
         assert!(dir.join("src/ReplicatedStorage/Block.rbxm").is_file());
 
         let (back, st) = crate::project_sync::open(&rep.project_file).unwrap();
         crate::project_config::set_active(None);
         for svc in ["ReplicatedStorage", "ServerScriptService", "StarterGui"] {
             let (mut a, mut b) = (Vec::new(), Vec::new());
-            tree(
-                &doc,
-                doc.find_child(doc.dom.root_ref(), svc).unwrap(),
-                &mut a,
-                0,
-            );
-            tree(
-                &back,
-                back.find_child(back.dom.root_ref(), svc).unwrap(),
-                &mut b,
-                0,
-            );
+            tree(&doc, doc.find_child(doc.dom.root_ref(), svc).unwrap(), &mut a, 0);
+            tree(&back, back.find_child(back.dom.root_ref(), svc).unwrap(), &mut b, 0);
             assert_eq!(a, b, "{svc}");
         }
         let hud = back.dom.descendants().find(|i| i.name == "Hud").unwrap();
-        assert_eq!(
-            hud.properties.get(&rbx_dom_weak::ustr("ResetOnSpawn")),
-            Some(&Variant::Bool(false))
-        );
+        assert_eq!(hud.properties.get(&rbx_dom_weak::ustr("ResetOnSpawn")), Some(&Variant::Bool(false)));
         let play = back.dom.descendants().find(|i| i.name == "Play").unwrap();
-        assert_eq!(
-            play.properties.get(&rbx_dom_weak::ustr("Text")),
-            Some(&src("Play!"))
-        );
+        assert_eq!(play.properties.get(&rbx_dom_weak::ustr("Text")), Some(&src("Play!")));
         // The sourcemap lists the scripts with their files.
         let sm = st.sourcemap_json(&back, false).to_string();
         assert!(sm.contains("src/ReplicatedStorage/Util/init.luau"), "{sm}");
@@ -702,11 +538,7 @@ mod real {
             }
         };
         for ch in s.chars() {
-            if ch.is_ascii_digit()
-                || ch == '.'
-                || ch == 'e' && !num.is_empty()
-                || ch == '-' && (num.is_empty() || num.ends_with('e'))
-            {
+            if ch.is_ascii_digit() || ch == '.' || ch == 'e' && !num.is_empty() || ch == '-' && (num.is_empty() || num.ends_with('e')) {
                 num.push(ch);
             } else {
                 flush(&mut num, &mut out);
@@ -720,28 +552,15 @@ mod real {
     /// path → (class, properties) for every instance, sibling duplicates numbered.
     fn flat(doc: &Document) -> std::collections::BTreeMap<String, (String, Vec<(String, String)>)> {
         let mut out = std::collections::BTreeMap::new();
-        fn walk(
-            doc: &Document,
-            r: Ref,
-            path: String,
-            out: &mut std::collections::BTreeMap<String, (String, Vec<(String, String)>)>,
-        ) {
+        fn walk(doc: &Document, r: Ref, path: String, out: &mut std::collections::BTreeMap<String, (String, Vec<(String, String)>)>) {
             let i = doc.dom.get_by_ref(r).unwrap();
             let mut props: Vec<(String, String)> = i
                 .properties
                 .iter()
-                .filter(|(k, v)| {
-                    !matches!(
-                        v,
-                        Variant::Ref(_) | Variant::UniqueId(_) | Variant::SharedString(_)
-                    ) && k.as_str() != "HistoryId"
-                })
+                .filter(|(k, v)| !matches!(v, Variant::Ref(_) | Variant::UniqueId(_) | Variant::SharedString(_)) && k.as_str() != "HistoryId")
                 .filter(|(k, v)| default_of(i.class.as_str(), k.as_str()).as_deref() != Some(*v))
                 .map(|(k, v)| match v {
-                    Variant::Font(f) => (
-                        k.to_string(),
-                        format!("{} {:?} {:?}", f.family, f.weight, f.style),
-                    ),
+                    Variant::Font(f) => (k.to_string(), format!("{} {:?} {:?}", f.family, f.weight, f.style)),
                     v => (k.to_string(), fuzz(&format!("{v:?}"))),
                 })
                 .collect();
@@ -751,32 +570,15 @@ mod real {
             let mut kids = i.children().to_vec();
             kids.sort_by_cached_key(|k| {
                 let c = doc.dom.get_by_ref(*k).unwrap();
-                let mut p: Vec<String> = c
-                    .properties
-                    .iter()
-                    .filter(|(_, v)| {
-                        !matches!(
-                            v,
-                            Variant::Ref(_) | Variant::UniqueId(_) | Variant::SharedString(_)
-                        )
-                    })
-                    .filter(|(n, v)| {
-                        default_of(c.class.as_str(), n.as_str()).as_deref() != Some(*v)
-                    })
+                let mut p: Vec<String> = c.properties.iter()
+                    .filter(|(_, v)| !matches!(v, Variant::Ref(_) | Variant::UniqueId(_) | Variant::SharedString(_)))
+                    .filter(|(n, v)| default_of(c.class.as_str(), n.as_str()).as_deref() != Some(*v))
                     .map(|(n, v)| match v {
-                        Variant::Font(f) => {
-                            format!("{n}={} {:?} {:?}", f.family, f.weight, f.style)
-                        }
+                        Variant::Font(f) => format!("{n}={} {:?} {:?}", f.family, f.weight, f.style),
                         v => format!("{n}={}", fuzz(&format!("{v:?}"))),
-                    })
-                    .collect();
+                    }).collect();
                 p.sort();
-                (
-                    c.name.clone(),
-                    c.class.to_string(),
-                    p.join(","),
-                    doc.dom.descendants_of(*k).count(),
-                )
+                (c.name.clone(), c.class.to_string(), p.join(","), doc.dom.descendants_of(*k).count())
             });
             for k in kids {
                 let c = doc.dom.get_by_ref(k).unwrap();
@@ -797,15 +599,7 @@ mod real {
         let doc = Document::open(Path::new(&place)).unwrap();
         let dir = std::env::temp_dir().join(format!("rustudio-export-real-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let rep = export(
-            &doc,
-            &dir,
-            &ExportOptions {
-                name: "g".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        let rep = export(&doc, &dir, &ExportOptions { name: "g".into(), ..Default::default() }).unwrap();
         let (back, _) = crate::project_sync::open(&rep.project_file).unwrap();
         crate::project_config::set_active(None);
         let (a, b) = (flat(&doc), flat(&back));
@@ -816,24 +610,9 @@ mod real {
                 Some(vb) if vb != va => {
                     let pa: std::collections::BTreeMap<_, _> = va.1.iter().cloned().collect();
                     let pb: std::collections::BTreeMap<_, _> = vb.1.iter().cloned().collect();
-                    let mut d: Vec<String> = pa
-                        .iter()
-                        .filter(|(p, v)| pb.get(*p) != Some(v))
-                        .map(|(p, v)| {
-                            format!(
-                                "{p}: {v:.400} -> {:.400}",
-                                pb.get(p).map(|s| s.as_str()).unwrap_or("<none>")
-                            )
-                        })
-                        .collect();
-                    d.extend(
-                        pb.keys()
-                            .filter(|p| !pa.contains_key(*p))
-                            .map(|p| format!("{p}: <none> -> {:.60}", pb[p])),
-                    );
-                    if va.0 != vb.0 {
-                        d.push(format!("class {} -> {}", va.0, vb.0));
-                    }
+                    let mut d: Vec<String> = pa.iter().filter(|(p, v)| pb.get(*p) != Some(v)).map(|(p, v)| format!("{p}: {v:.400} -> {:.400}", pb.get(p).map(|s| s.as_str()).unwrap_or("<none>"))).collect();
+                    d.extend(pb.keys().filter(|p| !pa.contains_key(*p)).map(|p| format!("{p}: <none> -> {:.60}", pb[p])));
+                    if va.0 != vb.0 { d.push(format!("class {} -> {}", va.0, vb.0)); }
                     diffs.push(format!("{k}: {}", d.join("; ")));
                 }
                 _ => {}
@@ -842,16 +621,7 @@ mod real {
         for k in b.keys().filter(|k| !a.contains_key(*k)) {
             diffs.push(format!("extra {k}"));
         }
-        eprintln!(
-            "{} instances, {} differ; warnings {:?}",
-            a.len(),
-            diffs.len(),
-            rep.warnings
-                .iter()
-                .filter(|w| w.contains("kept whole"))
-                .take(6)
-                .collect::<Vec<_>>()
-        );
+        eprintln!("{} instances, {} differ; warnings {:?}", a.len(), diffs.len(), rep.warnings.iter().filter(|w| w.contains("kept whole")).take(6).collect::<Vec<_>>());
         for d in diffs.iter().take(40) {
             eprintln!("  {d}");
         }

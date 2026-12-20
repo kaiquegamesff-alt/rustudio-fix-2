@@ -21,11 +21,11 @@
 //! [`RuppSocket`] wraps a UDP socket as a `quinn::AsyncUdpSocket` that adds
 //! the header on send and strips it on receive, so quinn speaks plain QUIC.
 
+use std::net::Ipv4Addr;
 #[cfg(not(target_arch = "wasm32"))]
 use std::fmt;
 #[cfg(not(target_arch = "wasm32"))]
 use std::io::{self, IoSliceMut};
-use std::net::Ipv4Addr;
 #[cfg(not(target_arch = "wasm32"))]
 use std::net::SocketAddr;
 #[cfg(not(target_arch = "wasm32"))]
@@ -186,9 +186,7 @@ pub struct RuppSocket {
 #[cfg(not(target_arch = "wasm32"))]
 impl fmt::Debug for RuppSocket {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("RuppSocket")
-            .field("relay", &self.relay)
-            .finish_non_exhaustive()
+        f.debug_struct("RuppSocket").field("relay", &self.relay).finish_non_exhaustive()
     }
 }
 
@@ -197,21 +195,14 @@ impl RuppSocket {
     /// Bind an ephemeral UDP socket for a relay. Must run inside a tokio runtime.
     /// With no `join_token` the socket dials `relay` (then the RCC itself)
     /// directly and adds or strips no RUPP header.
-    pub fn bind(
-        relay: SocketAddr,
-        rcc: (Ipv4Addr, u16),
-        join_token: Option<[u8; 16]>,
-    ) -> io::Result<Arc<RuppSocket>> {
+    pub fn bind(relay: SocketAddr, rcc: (Ipv4Addr, u16), join_token: Option<[u8; 16]>) -> io::Result<Arc<RuppSocket>> {
         let std = std::net::UdpSocket::bind("0.0.0.0:0")?;
         std.set_nonblocking(true)?;
         Ok(Arc::new(RuppSocket {
             io: tokio::net::UdpSocket::from_std(std)?,
             relay,
             rcc,
-            state: Mutex::new(join_token.map(|token| TokenState {
-                kind: TOKEN_TYPE_JOIN,
-                token,
-            })),
+            state: Mutex::new(join_token.map(|token| TokenState { kind: TOKEN_TYPE_JOIN, token })),
             stats: Mutex::new((0, 0, 0)),
         }))
     }
@@ -234,12 +225,7 @@ impl AsyncUdpSocket for RuppSocket {
     }
 
     fn try_send(&self, t: &Transmit) -> io::Result<()> {
-        let hdr_arr = self
-            .state
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|st| client_header_array(st.kind, &st.token, self.rcc));
+        let hdr_arr = self.state.lock().unwrap().as_ref().map(|st| client_header_array(st.kind, &st.token, self.rcc));
         let hdr: &[u8] = hdr_arr.as_ref().map_or(&[][..], |a| &a[..]);
         // one datagram per segment (max_transmit_segments is 1, but be safe)
         let seg = t.segment_size.unwrap_or(t.contents.len()).max(1);
@@ -310,9 +296,7 @@ impl AsyncUdpSocket for RuppSocket {
             let hl = if direct {
                 0
             } else {
-                let Some((hl, tok)) = parse_header(d) else {
-                    continue;
-                };
+                let Some((hl, tok)) = parse_header(d) else { continue };
                 if let Some(t) = tok {
                     if latest_token != Some(t) {
                         latest_token = Some(t);
@@ -326,13 +310,7 @@ impl AsyncUdpSocket for RuppSocket {
                 continue;
             }
             bufs[count][..q.len()].copy_from_slice(q);
-            meta[count] = RecvMeta {
-                addr: self.relay,
-                len: q.len(),
-                stride: q.len(),
-                ecn: None,
-                dst_ip: None,
-            };
+            meta[count] = RecvMeta { addr: self.relay, len: q.len(), stride: q.len(), ecn: None, dst_ip: None };
             count += 1;
             if count >= bufs.len() {
                 break;

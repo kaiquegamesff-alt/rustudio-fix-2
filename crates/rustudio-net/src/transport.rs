@@ -124,10 +124,7 @@ impl QuicTarget {
             if !js.udmux_endpoints.is_empty() {
                 return Err(NetError::JoinScript("bad UDMUX address".into()));
             }
-            relays.push(std::net::SocketAddr::new(
-                std::net::IpAddr::V4(rcc_ip),
-                port,
-            ));
+            relays.push(std::net::SocketAddr::new(std::net::IpAddr::V4(rcc_ip), port));
         }
         Ok(relays
             .into_iter()
@@ -178,9 +175,7 @@ impl rustls::client::danger::ServerCertVerifier for PinnedCert {
         if self.hashes.iter().any(|x| x == &h) {
             Ok(rustls::client::danger::ServerCertVerified::assertion())
         } else {
-            Err(rustls::Error::General(
-                "RCC certificate not pinned by the join script".into(),
-            ))
+            Err(rustls::Error::General("RCC certificate not pinned by the join script".into()))
         }
     }
     fn verify_tls12_signature(
@@ -270,11 +265,7 @@ pub fn build_transport_config() -> quinn_proto::TransportConfig {
 #[cfg(not(target_arch = "wasm32"))]
 pub async fn connect_quic(
     t: &QuicTarget,
-) -> Result<(
-    quinn::Endpoint,
-    quinn::Connection,
-    std::sync::Arc<crate::rupp::RuppSocket>,
-)> {
+) -> Result<(quinn::Endpoint, quinn::Connection, std::sync::Arc<crate::rupp::RuppSocket>)> {
     use std::sync::Arc;
     let mut provider = rustls::crypto::ring::default_provider();
     provider.cipher_suites = vec![
@@ -330,19 +321,15 @@ mod tests {
             let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
                 rustls::crypto::ring::default_provider(),
             ))
-            .with_protocol_versions(&[&rustls::version::TLS13])
-            .unwrap()
+            .with_protocol_versions(&[&rustls::version::TLS13]).unwrap()
             .with_root_certificates(rustls::RootCertStore::empty())
             .with_no_client_auth();
             assert_eq!(cfg.rbx_transport_capabilities, None);
             cfg.rbx_transport_capabilities = capabilities;
             let mut conn = rustls::quic::ClientConnection::new(
-                Arc::new(cfg),
-                rustls::quic::Version::V1,
-                "example.test".try_into().unwrap(),
-                vec![],
-            )
-            .unwrap();
+                Arc::new(cfg), rustls::quic::Version::V1,
+                "example.test".try_into().unwrap(), vec![],
+            ).unwrap();
             let mut hello = Vec::new();
             conn.write_hs(&mut hello);
             assert_eq!(hello[0], 1); // ClientHello handshake, not a TLS record
@@ -359,19 +346,15 @@ mod tests {
                 let ty = u16::from_be_bytes([hello[pos], hello[pos + 1]]);
                 let len = u16::from_be_bytes([hello[pos + 2], hello[pos + 3]]) as usize;
                 pos += 4;
-                if ty == 0xff00 {
-                    found.push(hello[pos..pos + len].to_vec());
-                }
+                if ty == 0xff00 { found.push(hello[pos..pos + len].to_vec()); }
                 pos += len;
             }
             assert_eq!(pos, end);
             found
         }
         assert!(extensions(None).is_empty());
-        assert_eq!(
-            extensions(Some(0x000d_d3e7_50f3_0892)),
-            vec![vec![0x92, 0x08, 0xf3, 0x50, 0xe7, 0xd3, 0x0d, 0x00]]
-        );
+        assert_eq!(extensions(Some(0x000d_d3e7_50f3_0892)),
+            vec![vec![0x92, 0x08, 0xf3, 0x50, 0xe7, 0xd3, 0x0d, 0x00]]);
     }
 
     #[test]

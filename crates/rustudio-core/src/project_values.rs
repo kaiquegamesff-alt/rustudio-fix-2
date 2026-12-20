@@ -83,11 +83,7 @@ fn cframe(v: &J) -> Option<CFrame> {
 
 fn font(v: &J) -> Option<Font> {
     let family = v.get("family")?.as_str()?;
-    let weight = match v
-        .get("weight")
-        .and_then(|w| w.as_str())
-        .unwrap_or("Regular")
-    {
+    let weight = match v.get("weight").and_then(|w| w.as_str()).unwrap_or("Regular") {
         "Thin" => FontWeight::Thin,
         "ExtraLight" => FontWeight::ExtraLight,
         "Light" => FontWeight::Light,
@@ -178,10 +174,7 @@ fn typed(ty: VariantType, v: &J, class: &str, prop: &str) -> Option<Variant> {
         VariantType::UDim2 => {
             let a = v.as_array()?;
             let (x, y) = (nums::<2>(a.first()?)?, nums::<2>(a.get(1)?)?);
-            Variant::UDim2(UDim2::new(
-                UDim::new(x[0], x[1] as i32),
-                UDim::new(y[0], y[1] as i32),
-            ))
+            Variant::UDim2(UDim2::new(UDim::new(x[0], x[1] as i32), UDim::new(y[0], y[1] as i32)))
         }
         VariantType::NumberRange => {
             let a = nums::<2>(v)?;
@@ -189,10 +182,7 @@ fn typed(ty: VariantType, v: &J, class: &str, prop: &str) -> Option<Variant> {
         }
         VariantType::Rect => {
             let a = nums::<4>(v)?;
-            Variant::Rect(Rect::new(
-                Vector2::new(a[0], a[1]),
-                Vector2::new(a[2], a[3]),
-            ))
+            Variant::Rect(Rect::new(Vector2::new(a[0], a[1]), Vector2::new(a[2], a[3])))
         }
         VariantType::Content => Variant::Content(Content::from(v.as_str()?)),
         VariantType::ContentId => Variant::ContentId(ContentId::from(v.as_str()?)),
@@ -337,9 +327,7 @@ pub fn resolve(class: &str, prop: &str, v: &J) -> Result<(String, Variant), Stri
         if o.len() == 1 {
             let (ty, inner) = o.iter().next().expect("one");
             if ty == "Enum" || variant_type(ty).is_some() {
-                let name = descriptor(class, prop)
-                    .map(|d| d.0)
-                    .unwrap_or_else(|| prop.to_string());
+                let name = descriptor(class, prop).map(|d| d.0).unwrap_or_else(|| prop.to_string());
                 return explicit(ty, inner, class, prop)
                     .map(|x| (name, x))
                     .ok_or_else(|| format!("bad {ty} value for {class}.{prop}"));
@@ -397,18 +385,10 @@ pub fn to_json(class: &str, prop: &str, v: &Variant) -> Option<J> {
         Variant::CFrame(c) | Variant::OptionalCFrame(Some(c)) => {
             let (p, o) = (c.position, c.orientation);
             json!([
-                trim(p.x),
-                trim(p.y),
-                trim(p.z),
-                trim(o.x.x),
-                trim(o.x.y),
-                trim(o.x.z),
-                trim(o.y.x),
-                trim(o.y.y),
-                trim(o.y.z),
-                trim(o.z.x),
-                trim(o.z.y),
-                trim(o.z.z)
+                trim(p.x), trim(p.y), trim(p.z),
+                trim(o.x.x), trim(o.x.y), trim(o.x.z),
+                trim(o.y.x), trim(o.y.y), trim(o.y.z),
+                trim(o.z.x), trim(o.z.y), trim(o.z.z)
             ])
         }
         Variant::Color3uint8(c) if is_base_part(class) && prop == "Color" => json!([c.r, c.g, c.b]),
@@ -433,12 +413,8 @@ pub fn to_json(class: &str, prop: &str, v: &Variant) -> Option<J> {
         }
         Variant::Faces(f) => {
             let names: Vec<&str> = [
-                ("Right", Faces::RIGHT),
-                ("Top", Faces::TOP),
-                ("Back", Faces::BACK),
-                ("Left", Faces::LEFT),
-                ("Bottom", Faces::BOTTOM),
-                ("Front", Faces::FRONT),
+                ("Right", Faces::RIGHT), ("Top", Faces::TOP), ("Back", Faces::BACK),
+                ("Left", Faces::LEFT), ("Bottom", Faces::BOTTOM), ("Front", Faces::FRONT),
             ]
             .into_iter()
             .filter(|(_, b)| f.contains(*b))

@@ -128,22 +128,14 @@ impl EditSync {
                 }
             }
         }
-        out.trees.push((
-            r,
-            old.unwrap_or_else(Ref::none),
-            new.unwrap_or_else(Ref::none),
-            below,
-        ));
+        out.trees.push((r, old.unwrap_or_else(Ref::none), new.unwrap_or_else(Ref::none), below));
     }
 
     // Editor plugins attach non-archivable previews to the edit camera.
     // Ordinary Workspace objects and archivable children still represent edits.
     fn camera_preview(d: &Document, r: Ref, parent: Ref) -> bool {
         d.class_of(parent).is_some_and(|c| c.as_str() == "Camera")
-            && matches!(
-                d.prop(r, "Archivable"),
-                Some(rbx_dom_weak::types::Variant::Bool(false))
-            )
+            && matches!(d.prop(r, "Archivable"), Some(rbx_dom_weak::types::Variant::Bool(false)))
     }
 
     fn session_only(d: &Document, mut r: Ref) -> bool {
@@ -186,16 +178,11 @@ impl EditSync {
         if let Marks::Some(list) = d.marks_for(Reader::Plugins) {
             // Snapshot before tree_change removes the old parent links. A
             // widget child moved into Workspace still counts as a real edit.
-            let detached_ui: HashSet<Ref> = list
-                .iter()
-                .filter_map(|mark| {
-                    let Mark::Tree(r) = *mark else { return None };
-                    (self.parents.contains_key(&r)
-                        && !d.is_ancestor(root, r)
-                        && self.was_session_only(d, r))
-                    .then_some(r)
-                })
-                .collect();
+            let detached_ui: HashSet<Ref> = list.iter().filter_map(|mark| {
+                let Mark::Tree(r) = *mark else { return None };
+                (self.parents.contains_key(&r) && !d.is_ancestor(root, r)
+                    && self.was_session_only(d, r)).then_some(r)
+            }).collect();
             let mut sink = Pending::default();
             let mut seen: HashSet<Ref> = HashSet::new();
             for m in list {
@@ -205,20 +192,13 @@ impl EditSync {
                             let before = sink.trees.len();
                             let was_in = self.parents.contains_key(&r);
                             self.tree_change(d, r, &mut sink);
-                            let is_camera = d
-                                .dom
-                                .get_by_ref(r)
-                                .is_some_and(|i| i.class.as_str() == "Camera");
+                            let is_camera = d.dom.get_by_ref(r).is_some_and(|i| i.class.as_str() == "Camera");
                             let t = (was_in || sink.trees.len() > before)
                                 && !is_camera
                                 && !detached_ui.contains(&r)
                                 && !Self::session_only(d, r);
                             if t && std::env::var_os("RUSTUDIO_PLUGIN_DEBUG_MARKS").is_some() {
-                                eprintln!(
-                                    "plugin touched tree {:?} {:?}",
-                                    d.class_of(r),
-                                    d.dom.get_by_ref(r).map(|i| i.name.clone())
-                                );
+                                eprintln!("plugin touched tree {:?} {:?}", d.class_of(r), d.dom.get_by_ref(r).map(|i| i.name.clone()));
                             }
                             touched |= t;
                         }
@@ -226,8 +206,7 @@ impl EditSync {
                     Mark::Prop(r, name) => {
                         let is_camera_prop = d.dom.get_by_ref(r).is_some_and(|i| {
                             i.class.as_str() == "Camera"
-                                || (i.class.as_str() == "Workspace"
-                                    && name.as_str() == "CurrentCamera")
+                                || (i.class.as_str() == "Workspace" && name.as_str() == "CurrentCamera")
                         });
                         let t = (r == root || self.parents.contains_key(&r))
                             && !is_camera_prop
@@ -281,9 +260,7 @@ impl Pending {
         for (r, old, new, below) in self.trees {
             if new.is_none() {
                 let immediate = {
-                    let Ok(mut w) = rustudio_engine::runtime::world(&rt.lua) else {
-                        continue;
-                    };
+                    let Ok(mut w) = rustudio_engine::runtime::world(&rt.lua) else { continue };
                     if w.dm().unlimbo(r) {
                         lent.push(r);
                     }
@@ -303,9 +280,7 @@ impl Pending {
                         ok
                     });
                     if back {
-                        if let Err(e) =
-                            rustudio_engine::runtime::fire_descendant_removing(&rt.lua, old, &below)
-                        {
+                        if let Err(e) = rustudio_engine::runtime::fire_descendant_removing(&rt.lua, old, &below) {
                             rt.report_error(&e);
                         }
                         rt.dispatch();
@@ -314,9 +289,7 @@ impl Pending {
                                 w.dm().dom.transfer_within(r, Ref::none());
                             }
                         }
-                        if let Err(e) = rustudio_engine::runtime::fire_parent_signals_opts(
-                            &rt.lua, r, old, new, below, false,
-                        ) {
+                        if let Err(e) = rustudio_engine::runtime::fire_parent_signals_opts(&rt.lua, r, old, new, below, false) {
                             rt.report_error(&e);
                         }
                         continue;

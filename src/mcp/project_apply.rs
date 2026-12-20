@@ -28,19 +28,9 @@ use super::tree;
 use crate::project::{self, Snap};
 
 pub enum Step {
-    Create {
-        parent: Ref,
-        snap: Box<Snap>,
-        replace: Option<Ref>,
-    },
-    Set {
-        r: Ref,
-        prop: String,
-        value: Variant,
-    },
-    Delete {
-        r: Ref,
-    },
+    Create { parent: Ref, snap: Box<Snap>, replace: Option<Ref> },
+    Set { r: Ref, prop: String, value: Variant },
+    Delete { r: Ref },
 }
 
 #[derive(Default)]
@@ -54,23 +44,9 @@ pub struct Plan {
 pub fn project_file(p: &Path) -> Result<PathBuf, String> {
     if p.is_dir() {
         let files = project::project_files(p);
-        return match files
-            .iter()
-            .find(|f| project::name_of(f) == "default.project.json")
-            .or(files.first())
-        {
-            Some(f) if files.len() == 1 || project::name_of(f) == "default.project.json" => {
-                Ok(f.clone())
-            }
-            Some(_) => Err(format!(
-                "{} has several project files ({}); name one",
-                p.display(),
-                files
-                    .iter()
-                    .map(|f| project::name_of(f))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )),
+        return match files.iter().find(|f| project::name_of(f) == "default.project.json").or(files.first()) {
+            Some(f) if files.len() == 1 || project::name_of(f) == "default.project.json" => Ok(f.clone()),
+            Some(_) => Err(format!("{} has several project files ({}); name one", p.display(), files.iter().map(|f| project::name_of(f)).collect::<Vec<_>>().join(", "))),
             None => Err(format!("{} has no *.project.json", p.display())),
         };
     }
@@ -113,16 +89,10 @@ pub fn plan(doc: &Document, tree: &Snap, delete_extra: bool) -> Plan {
 }
 
 fn walk(doc: &Document, s: &Snap, r: Ref, delete_extra: bool, p: &mut Plan) {
-    let Some(inst) = doc.dom.get_by_ref(r) else {
-        return;
-    };
+    let Some(inst) = doc.dom.get_by_ref(r) else { return };
     for (k, v) in &s.props {
         if doc.prop(r, k).as_ref() != Some(v) {
-            p.steps.push(Step::Set {
-                r,
-                prop: k.clone(),
-                value: v.clone(),
-            });
+            p.steps.push(Step::Set { r, prop: k.clone(), value: v.clone() });
         }
     }
     let mut used: Vec<Ref> = Vec::new();
@@ -131,15 +101,9 @@ fn walk(doc: &Document, s: &Snap, r: Ref, delete_extra: bool, p: &mut Plan) {
             .children()
             .iter()
             .copied()
-            .filter(|k| {
-                !used.contains(k) && doc.dom.get_by_ref(*k).is_some_and(|i| i.name == c.name)
-            })
+            .filter(|k| !used.contains(k) && doc.dom.get_by_ref(*k).is_some_and(|i| i.name == c.name))
             .collect();
-        let same_class = same_name.iter().copied().find(|k| {
-            doc.dom
-                .get_by_ref(*k)
-                .is_some_and(|i| i.class == c.class.as_str())
-        });
+        let same_class = same_name.iter().copied().find(|k| doc.dom.get_by_ref(*k).is_some_and(|i| i.class == c.class.as_str()));
         match same_class {
             Some(k) => {
                 used.push(k);
@@ -149,27 +113,14 @@ fn walk(doc: &Document, s: &Snap, r: Ref, delete_extra: bool, p: &mut Plan) {
                 walk(doc, c, k, delete_extra, p);
             }
             None => {
-                let replace = same_name
-                    .first()
-                    .copied()
-                    .filter(|k| doc.can_edit_structure(*k));
+                let replace = same_name.first().copied().filter(|k| doc.can_edit_structure(*k));
                 if let Some(k) = replace {
                     used.push(k);
                 } else if !same_name.is_empty() {
-                    p.notes.push(format!(
-                        "{}: the place has a {} there that can't be replaced",
-                        tree::path(doc, same_name[0]),
-                        doc.class_of(same_name[0])
-                            .map(|c| c.to_string())
-                            .unwrap_or_default()
-                    ));
+                    p.notes.push(format!("{}: the place has a {} there that can't be replaced", tree::path(doc, same_name[0]), doc.class_of(same_name[0]).map(|c| c.to_string()).unwrap_or_default()));
                     continue;
                 }
-                p.steps.push(Step::Create {
-                    parent: r,
-                    snap: Box::new(clone_snap(c)),
-                    replace,
-                });
+                p.steps.push(Step::Create { parent: r, snap: Box::new(clone_snap(c)), replace });
             }
         }
     }
@@ -199,12 +150,7 @@ pub(crate) fn clone_snap(s: &Snap) -> Snap {
 }
 
 pub(crate) fn count(s: &Snap) -> usize {
-    1 + s.children.iter().map(count).sum::<usize>()
-        + s.dom.as_ref().map_or(0, |(d, kids)| {
-            kids.iter()
-                .map(|k| d.descendants_of(*k).count())
-                .sum::<usize>()
-        })
+    1 + s.children.iter().map(count).sum::<usize>() + s.dom.as_ref().map_or(0, |(d, kids)| kids.iter().map(|k| d.descendants_of(*k).count()).sum::<usize>())
 }
 
 fn short(v: &Variant, class: &str, prop: &str) -> J {
@@ -243,32 +189,19 @@ pub fn report(doc: &Document, p: &Plan) -> J {
 pub(crate) fn create(doc: &mut Document, parent: Ref, s: &Snap) -> Result<Ref, String> {
     if let Some((dom, kids)) = &s.dom {
         let mut bytes = Vec::new();
-        rustudio_core::doc::binary_to_writer(&mut bytes, dom, kids)
-            .map_err(|e| format!("{}: {e}", s.name))?;
+        rustudio_core::doc::binary_to_writer(&mut bytes, dom, kids).map_err(|e| format!("{}: {e}", s.name))?;
         let r = if kids.len() == 1 {
             let refs = doc.paste(&bytes, parent, "Apply project");
-            let r = *refs
-                .first()
-                .ok_or_else(|| format!("{}: its model file didn't paste", s.name))?;
+            let r = *refs.first().ok_or_else(|| format!("{}: its model file didn't paste", s.name))?;
             doc.rename(r, &s.name);
             r
         } else {
-            let f = doc.insert(
-                parent,
-                InstanceBuilder::new("Folder").with_name(s.name.clone()),
-            );
+            let f = doc.insert(parent, InstanceBuilder::new("Folder").with_name(s.name.clone()));
             doc.paste(&bytes, f, "Apply project");
             f
         };
         if !s.props.is_empty() {
-            doc.set_props(
-                "Apply project",
-                s.props
-                    .iter()
-                    .map(|(k, v)| (r, ustr(k), v.clone()))
-                    .collect(),
-                None,
-            );
+            doc.set_props("Apply project", s.props.iter().map(|(k, v)| (r, ustr(k), v.clone())).collect(), None);
         }
         return Ok(r);
     }
@@ -284,11 +217,7 @@ pub(crate) fn create(doc: &mut Document, parent: Ref, s: &Snap) -> Result<Ref, S
     let r = doc.insert(parent, builder(s));
     // Model files inside a new folder: pasted after it.
     fn models(doc: &mut Document, r: Ref, s: &Snap) -> Result<(), String> {
-        let kids: Vec<Ref> = doc
-            .dom
-            .get_by_ref(r)
-            .map(|i| i.children().to_vec())
-            .unwrap_or_default();
+        let kids: Vec<Ref> = doc.dom.get_by_ref(r).map(|i| i.children().to_vec()).unwrap_or_default();
         let mut plain = kids.into_iter();
         for c in &s.children {
             if c.dom.is_some() {
@@ -314,11 +243,7 @@ pub fn apply(doc: &mut Document, p: Plan) -> Result<(usize, usize, usize), Strin
                 sets.push((r, ustr(&prop), value));
                 set += 1;
             }
-            Step::Create {
-                parent,
-                snap,
-                replace,
-            } => {
+            Step::Create { parent, snap, replace } => {
                 if let Some(old) = replace {
                     doc.remove(&[old]);
                     gone += 1;
@@ -342,11 +267,7 @@ mod tests {
     use super::*;
 
     fn project_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "rustudio-mcp-project-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
+        let dir = std::env::temp_dir().join(format!("rustudio-mcp-project-{}-{:?}", std::process::id(), std::thread::current().id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("src/server/Lib")).unwrap();
         std::fs::write(
@@ -365,20 +286,10 @@ mod tests {
         let dir = project_dir();
         let mut doc = Document::empty();
         doc.ensure_services();
-        let sss = doc
-            .find_child(doc.dom.root_ref(), "ServerScriptService")
-            .unwrap();
-        let game = doc
-            .dom
-            .insert(sss, InstanceBuilder::new("Folder").with_name("Game"));
-        doc.dom.insert(
-            game,
-            InstanceBuilder::new("Script")
-                .with_name("Main")
-                .with_property("Source", "print('old')\n"),
-        );
-        doc.dom
-            .insert(game, InstanceBuilder::new("Script").with_name("Stale"));
+        let sss = doc.find_child(doc.dom.root_ref(), "ServerScriptService").unwrap();
+        let game = doc.dom.insert(sss, InstanceBuilder::new("Folder").with_name("Game"));
+        doc.dom.insert(game, InstanceBuilder::new("Script").with_name("Main").with_property("Source", "print('old')\n"));
+        doc.dom.insert(game, InstanceBuilder::new("Script").with_name("Stale"));
         let file = project_file(&dir).unwrap();
         let (tree, warnings) = read(&file).unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
@@ -387,37 +298,17 @@ mod tests {
         assert_eq!(r["set"].as_array().unwrap().len(), 1, "{r}");
         assert_eq!(r["set"][0]["path"], "ServerScriptService.Game.Main");
         assert_eq!(r["set"][0]["property"], "Source");
-        let created: Vec<&str> = r["create"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|c| c["path"].as_str().unwrap())
-            .collect();
-        assert!(
-            created.contains(&"ServerScriptService.Game.Lib")
-                && created.contains(&"ServerScriptService.Game.Added"),
-            "{r}"
-        );
+        let created: Vec<&str> = r["create"].as_array().unwrap().iter().map(|c| c["path"].as_str().unwrap()).collect();
+        assert!(created.contains(&"ServerScriptService.Game.Lib") && created.contains(&"ServerScriptService.Game.Added"), "{r}");
         assert!(r["delete"].as_array().unwrap().is_empty());
         // With delete_extra the stale script goes too.
         let p2 = plan(&doc, &tree, true);
-        assert_eq!(
-            report(&doc, &p2)["delete"][0]["path"],
-            "ServerScriptService.Game.Stale"
-        );
+        assert_eq!(report(&doc, &p2)["delete"][0]["path"], "ServerScriptService.Game.Stale");
         let (made, set, gone) = apply(&mut doc, p2).unwrap();
         assert_eq!((made, set, gone), (2, 1, 1));
         let main = tree::resolve(&doc, "ServerScriptService.Game.Main").unwrap();
-        assert_eq!(
-            doc.prop(main, "Source"),
-            Some(Variant::String("print('new')\n".into()))
-        );
-        assert_eq!(
-            doc.class_of(tree::resolve(&doc, "ServerScriptService.Game.Lib").unwrap())
-                .unwrap()
-                .as_str(),
-            "ModuleScript"
-        );
+        assert_eq!(doc.prop(main, "Source"), Some(Variant::String("print('new')\n".into())));
+        assert_eq!(doc.class_of(tree::resolve(&doc, "ServerScriptService.Game.Lib").unwrap()).unwrap().as_str(), "ModuleScript");
         assert!(tree::resolve(&doc, "ServerScriptService.Game.Stale").is_err());
         // Applied again: nothing left to do.
         let again = plan(&doc, &tree, true);

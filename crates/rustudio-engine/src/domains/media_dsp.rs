@@ -190,17 +190,10 @@ pub fn convert(b: &Buf, to: usize) -> Buf {
 pub fn mix<'a>(bufs: impl IntoIterator<Item = &'a Buf>) -> Option<Buf> {
     let bufs: Vec<&Buf> = bufs.into_iter().collect();
     let ch = bufs.iter().map(|b| b.len()).max()?;
-    let n = bufs
-        .iter()
-        .map(|b| b.first().map_or(0, |c| c.len()))
-        .max()?;
+    let n = bufs.iter().map(|b| b.first().map_or(0, |c| c.len())).max()?;
     let mut out = silence(ch, n);
     for b in bufs {
-        let b = if b.len() == ch {
-            b.clone()
-        } else {
-            convert(b, ch)
-        };
+        let b = if b.len() == ch { b.clone() } else { convert(b, ch) };
         for (o, i) in out.iter_mut().zip(&b) {
             for (x, y) in o.iter_mut().zip(i) {
                 *x += y;
@@ -243,19 +236,12 @@ struct BqState {
 impl Biquad {
     fn norm(b: [f64; 3], a: [f64; 3]) -> Biquad {
         Biquad {
-            b: [
-                (b[0] / a[0]) as f32,
-                (b[1] / a[0]) as f32,
-                (b[2] / a[0]) as f32,
-            ],
+            b: [(b[0] / a[0]) as f32, (b[1] / a[0]) as f32, (b[2] / a[0]) as f32],
             a: [(a[1] / a[0]) as f32, (a[2] / a[0]) as f32],
         }
     }
     fn identity() -> Biquad {
-        Biquad {
-            b: [1.0, 0.0, 0.0],
-            a: [0.0, 0.0],
-        }
+        Biquad { b: [1.0, 0.0, 0.0], a: [0.0, 0.0] }
     }
     /// RBJ Audio EQ Cookbook. `kind`: peak, lowshelf, highshelf, lowpass,
     /// highpass, bandpass (0 dB peak), notch.
@@ -268,10 +254,7 @@ impl Biquad {
         let al = s / (2.0 * q);
         let sq = 2.0 * a_.sqrt() * al;
         let (b, a) = match kind {
-            "peak" => (
-                [1.0 + al * a_, -2.0 * c, 1.0 - al * a_],
-                [1.0 + al / a_, -2.0 * c, 1.0 - al / a_],
-            ),
+            "peak" => ([1.0 + al * a_, -2.0 * c, 1.0 - al * a_], [1.0 + al / a_, -2.0 * c, 1.0 - al / a_]),
             "lowshelf" => (
                 [
                     a_ * ((a_ + 1.0) - (a_ - 1.0) * c + sq),
@@ -296,14 +279,8 @@ impl Biquad {
                     (a_ + 1.0) - (a_ - 1.0) * c - sq,
                 ],
             ),
-            "lowpass" => (
-                [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0],
-                [1.0 + al, -2.0 * c, 1.0 - al],
-            ),
-            "highpass" => (
-                [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0],
-                [1.0 + al, -2.0 * c, 1.0 - al],
-            ),
+            "lowpass" => ([(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al]),
+            "highpass" => ([(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al]),
             "bandpass" => ([al, 0.0, -al], [1.0 + al, -2.0 * c, 1.0 - al]),
             "notch" => ([1.0, -2.0 * c, 1.0], [1.0 + al, -2.0 * c, 1.0 - al]),
             _ => return Biquad::identity(),
@@ -315,15 +292,9 @@ impl Biquad {
         let a = 1.0 - (-TAU * f0.clamp(1.0, RATE * 0.4999) / RATE).exp();
         if high {
             // y = x - lp(x)
-            Biquad {
-                b: [1.0 - a, -(1.0 - a), 0.0],
-                a: [-(1.0 - a), 0.0],
-            }
+            Biquad { b: [1.0 - a, -(1.0 - a), 0.0], a: [-(1.0 - a), 0.0] }
         } else {
-            Biquad {
-                b: [a, 0.0, 0.0],
-                a: [-(1.0 - a), 0.0],
-            }
+            Biquad { b: [a, 0.0, 0.0], a: [-(1.0 - a), 0.0] }
         }
     }
     pub fn magnitude(&self, f: f32) -> f64 {
@@ -340,9 +311,7 @@ impl Biquad {
     }
     #[inline]
     fn tick(&self, st: &mut BqState, x: f32) -> f32 {
-        let y = self.b[0] * x + self.b[1] * st.x1 + self.b[2] * st.x2
-            - self.a[0] * st.y1
-            - self.a[1] * st.y2;
+        let y = self.b[0] * x + self.b[1] * st.x1 + self.b[2] * st.x2 - self.a[0] * st.y1 - self.a[1] * st.y2;
         st.x2 = st.x1;
         st.x1 = x;
         st.y2 = st.y1;
@@ -409,10 +378,7 @@ pub fn filter_stages(kind: u32, freq: f32, q: f32, gain_db: f32) -> Vec<Biquad> 
 
 /// AudioFilter:GetGainAt (dB).
 pub fn filter_gain_at(kind: u32, freq: f32, q: f32, gain_db: f32, at: f32) -> f32 {
-    let m: f64 = filter_stages(kind, freq, q, gain_db)
-        .iter()
-        .map(|s| s.magnitude(at))
-        .product();
+    let m: f64 = filter_stages(kind, freq, q, gain_db).iter().map(|s| s.magnitude(at)).product();
     (20.0 * m.max(1e-300).log10()) as f32
 }
 
@@ -475,16 +441,9 @@ pub fn spectrum(chans: &[Vec<f32>], n: usize) -> Vec<f32> {
     for c in chans {
         let mut re: Vec<f32> = (0..n)
             .map(|i| {
-                let x = c
-                    .get(c.len().wrapping_sub(n).wrapping_add(i))
-                    .copied()
-                    .unwrap_or(0.0);
+                let x = c.get(c.len().wrapping_sub(n).wrapping_add(i)).copied().unwrap_or(0.0);
                 let w = 0.54 - 0.46 * (TAU * i as f32 / (n as f32 - 1.0)).cos();
-                if c.len() >= n {
-                    x * w
-                } else {
-                    0.0
-                }
+                if c.len() >= n { x * w } else { 0.0 }
             })
             .collect();
         if c.len() < n {
@@ -538,11 +497,7 @@ pub struct Delay {
 
 impl Delay {
     fn new(len: usize) -> Self {
-        Delay {
-            buf: Vec::new(),
-            w: 0,
-        }
-        .sized(len)
+        Delay { buf: Vec::new(), w: 0 }.sized(len)
     }
     fn sized(mut self, len: usize) -> Self {
         self.buf = vec![vec![0.0; len.max(2)]];
@@ -579,46 +534,17 @@ impl Delay {
 pub enum Fx {
     Fader,
     Distortion,
-    Chorus {
-        d: Delay,
-        phase: f32,
-    },
-    Flanger {
-        d: Delay,
-        phase: f32,
-    },
-    Echo {
-        d: Delay,
-        cur: f32,
-    },
-    Compressor {
-        env: f32,
-    },
-    Limiter {
-        env: f32,
-    },
-    Gate {
-        env: f32,
-        open: bool,
-        g: f32,
-    },
-    Equalizer {
-        low: Chain,
-        high: Chain,
-        key: [f32; 2],
-    },
-    Filter {
-        chain: Chain,
-        key: (u32, f32, f32, f32),
-    },
-    PitchShifter {
-        d: Delay,
-        phase: f32,
-    },
+    Chorus { d: Delay, phase: f32 },
+    Flanger { d: Delay, phase: f32 },
+    Echo { d: Delay, cur: f32 },
+    Compressor { env: f32 },
+    Limiter { env: f32 },
+    Gate { env: f32, open: bool, g: f32 },
+    Equalizer { low: Chain, high: Chain, key: [f32; 2] },
+    Filter { chain: Chain, key: (u32, f32, f32, f32) },
+    PitchShifter { d: Delay, phase: f32 },
     Reverb(Box<Reverb>),
-    Tremolo {
-        phase: f32,
-    },
+    Tremolo { phase: f32 },
 }
 
 impl Fx {
@@ -626,38 +552,15 @@ impl Fx {
         Some(match class {
             "AudioFader" => Fx::Fader,
             "AudioDistortion" => Fx::Distortion,
-            "AudioChorus" => Fx::Chorus {
-                d: Delay::new((RATE * 0.1) as usize),
-                phase: 0.0,
-            },
-            "AudioFlanger" => Fx::Flanger {
-                d: Delay::new((RATE * 0.03) as usize),
-                phase: 0.0,
-            },
-            "AudioEcho" => Fx::Echo {
-                d: Delay::new((RATE * 5.0) as usize + 4),
-                cur: -1.0,
-            },
+            "AudioChorus" => Fx::Chorus { d: Delay::new((RATE * 0.1) as usize), phase: 0.0 },
+            "AudioFlanger" => Fx::Flanger { d: Delay::new((RATE * 0.03) as usize), phase: 0.0 },
+            "AudioEcho" => Fx::Echo { d: Delay::new((RATE * 5.0) as usize + 4), cur: -1.0 },
             "AudioCompressor" => Fx::Compressor { env: 0.0 },
             "AudioLimiter" => Fx::Limiter { env: 0.0 },
-            "AudioGate" => Fx::Gate {
-                env: 0.0,
-                open: false,
-                g: 0.0,
-            },
-            "AudioEqualizer" => Fx::Equalizer {
-                low: Chain::default(),
-                high: Chain::default(),
-                key: [-1.0; 2],
-            },
-            "AudioFilter" => Fx::Filter {
-                chain: Chain::default(),
-                key: (u32::MAX, 0.0, 0.0, 0.0),
-            },
-            "AudioPitchShifter" => Fx::PitchShifter {
-                d: Delay::new(8192 * 2),
-                phase: 0.0,
-            },
+            "AudioGate" => Fx::Gate { env: 0.0, open: false, g: 0.0 },
+            "AudioEqualizer" => Fx::Equalizer { low: Chain::default(), high: Chain::default(), key: [-1.0; 2] },
+            "AudioFilter" => Fx::Filter { chain: Chain::default(), key: (u32::MAX, 0.0, 0.0, 0.0) },
+            "AudioPitchShifter" => Fx::PitchShifter { d: Delay::new(8192 * 2), phase: 0.0 },
             "AudioReverb" => Fx::Reverb(Box::new(Reverb::new())),
             "AudioTremolo" => Fx::Tremolo { phase: 0.0 },
             _ => return None,
@@ -690,11 +593,7 @@ impl Fx {
             Fx::Chorus { d, phase } | Fx::Flanger { d, phase } => {
                 let flanger = d.len() < (RATE * 0.05) as usize;
                 d.chans(ch);
-                let (rate, depth, mix) = (
-                    p.f("Rate"),
-                    p.f("Depth").clamp(0.0, 1.0),
-                    p.f("Mix").clamp(0.0, 1.0),
-                );
+                let (rate, depth, mix) = (p.f("Rate"), p.f("Depth").clamp(0.0, 1.0), p.f("Mix").clamp(0.0, 1.0));
                 // Chorus: 20 ms ± depth·15 ms; flanger: 1 ms + depth·10 ms sweep with feedback.
                 for i in 0..n {
                     *phase = (*phase + rate / RATE).fract();
@@ -747,10 +646,7 @@ impl Fx {
                 let key = side.unwrap_or(x);
                 let mut gains = vec![0f32; n];
                 for (i, g) in gains.iter_mut().enumerate() {
-                    let peak = key
-                        .iter()
-                        .map(|c| c.get(i).map_or(0.0, |s| s.abs()))
-                        .fold(0.0, f32::max);
+                    let peak = key.iter().map(|c| c.get(i).map_or(0.0, |s| s.abs())).fold(0.0, f32::max);
                     let a = if peak > *env { atk } else { rel };
                     *env = a * *env + (1.0 - a) * peak;
                     let level = 20.0 * env.max(1e-9).log10();
@@ -768,11 +664,7 @@ impl Fx {
                 let rel = (-1.0 / (p.f("Release").max(1e-4) * RATE)).exp();
                 for i in 0..n {
                     let peak = x.iter().map(|c| c[i].abs()).fold(0.0, f32::max);
-                    *env = if peak > *env {
-                        peak
-                    } else {
-                        rel * *env + (1.0 - rel) * peak
-                    };
+                    *env = if peak > *env { peak } else { rel * *env + (1.0 - rel) * peak };
                     let g = if *env > ceil { ceil / *env } else { 1.0 };
                     for c in x.iter_mut() {
                         c[i] *= g;
@@ -786,11 +678,7 @@ impl Fx {
                 let follow = (-1.0 / (0.002 * RATE)).exp();
                 for i in 0..n {
                     let peak = x.iter().map(|c| c[i].abs()).fold(0.0, f32::max);
-                    *env = if peak > *env {
-                        peak
-                    } else {
-                        follow * *env + (1.0 - follow) * peak
-                    };
+                    *env = if peak > *env { peak } else { follow * *env + (1.0 - follow) * peak };
                     let lvl = 20.0 * env.max(1e-9).log10();
                     // Hysteresis: opens above the range's max, closes below its min.
                     if lvl > hi {
@@ -798,11 +686,7 @@ impl Fx {
                     } else if lvl < lo {
                         *open = false;
                     }
-                    *g = if *open {
-                        (*g + atk).min(1.0)
-                    } else {
-                        (*g - rel).max(0.0)
-                    };
+                    *g = if *open { (*g + atk).min(1.0) } else { (*g - rel).max(0.0) };
                     for c in x.iter_mut() {
                         c[i] *= *g;
                     }
@@ -899,19 +783,11 @@ pub fn tremolo_wave(phase: f32, duty: f32, shape: f32, skew: f32, square: f32) -
     }
     let t = phase / duty; // 0..1 inside the pulse
     let peak = (0.5 + 0.5 * skew).clamp(1e-3, 1.0 - 1e-3);
-    let tri = if t < peak {
-        t / peak
-    } else {
-        (1.0 - t) / (1.0 - peak)
-    };
+    let tri = if t < peak { t / peak } else { (1.0 - t) / (1.0 - peak) };
     let cos = 0.5 - 0.5 * (PI * tri).cos();
     let w = cos * (1.0 - shape) + tri * shape;
     // Square: push towards 1 everywhere inside the pulse.
-    let sq = if square > 0.0 {
-        (w / (1.0 - square * 0.999)).min(1.0)
-    } else {
-        w
-    };
+    let sq = if square > 0.0 { (w / (1.0 - square * 0.999)).min(1.0) } else { w };
     sq.clamp(0.0, 1.0)
 }
 
@@ -931,17 +807,12 @@ pub struct Reverb {
     tone_key: [f32; 3],
 }
 
-const FDN: [f32; 8] = [
-    0.0297, 0.0371, 0.0411, 0.0437, 0.0533, 0.0617, 0.0719, 0.0797,
-];
+const FDN: [f32; 8] = [0.0297, 0.0371, 0.0411, 0.0437, 0.0533, 0.0617, 0.0719, 0.0797];
 
 impl Reverb {
     fn new() -> Self {
         Reverb {
-            lines: FDN
-                .iter()
-                .map(|t| vec![0.0; (t * RATE) as usize + 1])
-                .collect(),
+            lines: FDN.iter().map(|t| vec![0.0; (t * RATE) as usize + 1]).collect(),
             pos: vec![0; FDN.len()],
             damp: vec![0.0; FDN.len()],
             pre: Delay::new((RATE * 0.45) as usize),
@@ -964,11 +835,7 @@ impl Reverb {
         let early = p.f("EarlyDelayTime").clamp(0.0, 0.3) * RATE;
         let late = p.f("LateDelayTime").clamp(0.0, 0.1) * RATE;
         let (dry, wet) = (db(p.f("DryLevel")), db(p.f("WetLevel")));
-        let key = [
-            p.f("HighCutFrequency"),
-            p.f("LowShelfFrequency"),
-            p.f("LowShelfGain"),
-        ];
+        let key = [p.f("HighCutFrequency"), p.f("LowShelfFrequency"), p.f("LowShelfGain")];
         if key != self.tone_key {
             self.tone_key = key;
             self.tone.set(vec![
@@ -1079,20 +946,9 @@ pub fn pan(dir_x: f32, d: f32) -> (f32, f32) {
         return (FRAC_1_SQRT_2, FRAC_1_SQRT_2);
     }
     let s = (dir_x / d).clamp(-1.0, 1.0);
-    let f = interp(
-        &[(0.0, 0.0), (0.5, 0.46), (0.866, 0.84), (1.0, 1.0)],
-        s.abs(),
-    ) * s.signum();
+    let f = interp(&[(0.0, 0.0), (0.5, 0.46), (0.866, 0.84), (1.0, 1.0)], s.abs()) * s.signum();
     let g = interp(
-        &[
-            (0.0, 0.0),
-            (0.25, 0.056),
-            (0.5, 0.21),
-            (1.0, 0.596),
-            (2.0, 0.92),
-            (4.0, 0.993),
-            (8.0, 1.0),
-        ],
+        &[(0.0, 0.0), (0.25, 0.056), (0.5, 0.21), (1.0, 0.596), (2.0, 0.92), (4.0, 0.993), (8.0, 1.0)],
         d,
     );
     let theta = PI / 4.0 * (1.0 + f * g);
@@ -1150,9 +1006,7 @@ mod tests {
     use super::*;
 
     fn sine(f: f32, a: f32, n: usize) -> Vec<f32> {
-        (0..n)
-            .map(|i| a * (TAU * f * i as f32 / RATE).sin())
-            .collect()
+        (0..n).map(|i| a * (TAU * f * i as f32 / RATE).sin()).collect()
     }
 
     #[test]
@@ -1211,7 +1065,7 @@ mod tests {
         let back = convert(&st, 1);
         assert!((back[0][0] - 0.25).abs() < 1e-3);
         let six = convert(&mono, 6);
-        assert_eq!(six[2][0], 0.0); // centre stays empty (Studio)
+        assert_eq!(six[2][0], 0.0); // centre stays empty
         assert!((six[0][0] - 0.1768).abs() < 1e-3);
     }
 
@@ -1278,30 +1132,16 @@ mod tests {
                 false
             }
             fn range(&self, k: &str) -> (f32, f32) {
-                if k == "MidRange" {
-                    (400.0, 4000.0)
-                } else {
-                    (-36.0, -24.0)
-                }
+                if k == "MidRange" { (400.0, 4000.0) } else { (-36.0, -24.0) }
             }
             fn e(&self, _: &str) -> u32 {
                 1
             }
         }
         for class in [
-            "AudioFader",
-            "AudioDistortion",
-            "AudioChorus",
-            "AudioFlanger",
-            "AudioEcho",
-            "AudioCompressor",
-            "AudioLimiter",
-            "AudioGate",
-            "AudioEqualizer",
-            "AudioFilter",
-            "AudioPitchShifter",
-            "AudioReverb",
-            "AudioTremolo",
+            "AudioFader", "AudioDistortion", "AudioChorus", "AudioFlanger", "AudioEcho",
+            "AudioCompressor", "AudioLimiter", "AudioGate", "AudioEqualizer", "AudioFilter",
+            "AudioPitchShifter", "AudioReverb", "AudioTremolo",
         ] {
             let mut fx = Fx::new(class).unwrap();
             let mut b = vec![sine(440.0, 0.5, 4800), sine(440.0, 0.5, 4800)];

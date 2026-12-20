@@ -19,9 +19,7 @@
 //!   cap, kept sorted by time).
 //! - Bottom bar with `Time`, `Value`, `Envelope`, `Delete`, `Reset`, `Close`.
 
-use egui::{
-    Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
-};
+use egui::{Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use rbx_dom_weak::types::{NumberSequence, NumberSequenceKeypoint, Ref, Variant};
 use rustudio_engine::theme;
 
@@ -243,11 +241,7 @@ impl NumberSequenceBounds {
             .keypoints
             .iter()
             .map(|k| {
-                let t = if k.time.is_finite() {
-                    k.time.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
+                let t = if k.time.is_finite() { k.time.clamp(0.0, 1.0) } else { 0.0 };
                 let v = self.clamp_value(k.value);
                 let e = self.clamp_envelope(v, k.envelope);
                 NumberSequenceKeypoint::new(t, v, e)
@@ -294,21 +288,11 @@ enum FieldId {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum DragKind {
     Keypoint(usize),
-    EnvelopeTop {
-        idx: usize,
-        y_offset: f32,
-    },
-    EnvelopeBottom {
-        idx: usize,
-        y_offset: f32,
-    },
+    EnvelopeTop { idx: usize, y_offset: f32 },
+    EnvelopeBottom { idx: usize, y_offset: f32 },
     /// Mobile "Env" drag mode: vertical drag anywhere on the graph adjusts
     /// the selected keypoint's envelope smoothly.
-    EnvelopeScrub {
-        idx: usize,
-        start_y: f32,
-        start_env: f32,
-    },
+    EnvelopeScrub { idx: usize, start_y: f32, start_env: f32 },
 }
 
 struct DragState {
@@ -418,10 +402,7 @@ impl NumberSequenceEditor {
 
     pub fn set_instance_name(&mut self, name: String) {
         self.instance_name = name;
-        self.title = format!(
-            "{} \"{}\" {}",
-            self.class_name, self.instance_name, self.prop
-        );
+        self.title = format!("{} \"{}\" {}", self.class_name, self.instance_name, self.prop);
     }
 
     /// Synchronizes editor state from an external document change (e.g. Undo/Redo
@@ -457,11 +438,7 @@ impl NumberSequenceEditor {
         if self.keypoints.len() >= MAX_KEYPOINTS {
             return None;
         }
-        let t = if time.is_finite() {
-            time.clamp(1e-4, 1.0 - 1e-4)
-        } else {
-            0.5
-        };
+        let t = if time.is_finite() { time.clamp(1e-4, 1.0 - 1e-4) } else { 0.5 };
         let v = self.bounds.clamp_value(value);
         let kp = NumberSequenceKeypoint::new(t, v, 0.0);
         // Always insert strictly between endpoints (index 0 at t=0 and last at t=1).
@@ -782,11 +759,7 @@ impl NumberSequenceEditor {
 
         // Keyboard shortcuts when no text field is focused: Delete removes selected
         // interior keypoint; Escape closes the window.
-        if !had_edit_field
-            && self.edit_field.is_none()
-            && !ctx.egui_wants_keyboard_input()
-            && frame_no > self.opened_frame
-        {
+        if !had_edit_field && self.edit_field.is_none() && !ctx.egui_wants_keyboard_input() && frame_no > self.opened_frame {
             let (del, esc) = ctx.input(|i| {
                 (
                     i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace),
@@ -856,9 +829,7 @@ impl NumberSequenceEditor {
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.spacing_mut().item_spacing = Vec2::ZERO;
-                        let col_rect = ui
-                            .allocate_exact_size(Vec2::new(y_col_w, graph_h), Sense::hover())
-                            .0;
+                        let col_rect = ui.allocate_exact_size(Vec2::new(y_col_w, graph_h), Sense::hover()).0;
                         let field_h = 21.0;
                         let top_r = Rect::from_min_size(col_rect.min, Vec2::new(y_col_w, field_h));
                         let bot_r = Rect::from_min_size(
@@ -866,14 +837,10 @@ impl NumberSequenceEditor {
                             Vec2::new(y_col_w, field_h),
                         );
 
-                        if let Some(v) =
-                            self.num_field_at(ui, pal, top_r, FieldId::YMax, self.y_max, true)
-                        {
+                        if let Some(v) = self.num_field_at(ui, pal, top_r, FieldId::YMax, self.y_max, true) {
                             self.set_y_max(v);
                         }
-                        if let Some(v) =
-                            self.num_field_at(ui, pal, bot_r, FieldId::YMin, self.y_min, true)
-                        {
+                        if let Some(v) = self.num_field_at(ui, pal, bot_r, FieldId::YMin, self.y_min, true) {
                             self.set_y_min(v);
                         }
 
@@ -914,27 +881,10 @@ impl NumberSequenceEditor {
                             canvas_rect.min + GRAPH_PAD,
                             canvas_rect.max - GRAPH_PAD,
                         );
-                        self.handle_graph_input(
-                            ui,
-                            canvas_rect,
-                            plot,
-                            &resp,
-                            false,
-                            capture_originals,
-                            action,
-                        );
-                        self.paint_graph(
-                            ui,
-                            pal,
-                            canvas_rect,
-                            plot,
-                            resp.hover_pos(),
-                            false,
-                            false,
-                        );
+                        self.handle_graph_input(ui, canvas_rect, plot, &resp, false, capture_originals, action);
+                        self.paint_graph(ui, pal, canvas_rect, plot, resp.hover_pos(), false, false);
 
-                        let (tick_rect, _) =
-                            ui.allocate_exact_size(Vec2::new(canvas_w, x_labels_h), Sense::hover());
+                        let (tick_rect, _) = ui.allocate_exact_size(Vec2::new(canvas_w, x_labels_h), Sense::hover());
                         paint_x_axis_ticks(ui.painter(), pal, plot, tick_rect);
                     },
                 );
@@ -962,48 +912,24 @@ impl NumberSequenceEditor {
             |ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
 
-                ui.label(
-                    egui::RichText::new("Time")
-                        .size(UI_FONT)
-                        .color(pal.text_dim),
-                );
-                if let Some(v) =
-                    self.num_field(ui, pal, FieldId::Time, sel_kp.time, 52.0, 22.0, !is_ep)
-                {
+                ui.label(egui::RichText::new("Time").size(UI_FONT).color(pal.text_dim));
+                if let Some(v) = self.num_field(ui, pal, FieldId::Time, sel_kp.time, 52.0, 22.0, !is_ep) {
                     if self.set_keypoint_time(sel_idx, v) {
                         *action = EditorAction::CommitDiscrete(self.sequence());
                     }
                 }
 
                 ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new("Value")
-                        .size(UI_FONT)
-                        .color(pal.text_dim),
-                );
-                if let Some(v) =
-                    self.num_field(ui, pal, FieldId::Value, sel_kp.value, 56.0, 22.0, true)
-                {
+                ui.label(egui::RichText::new("Value").size(UI_FONT).color(pal.text_dim));
+                if let Some(v) = self.num_field(ui, pal, FieldId::Value, sel_kp.value, 56.0, 22.0, true) {
                     if self.set_keypoint_value(sel_idx, v) {
                         *action = EditorAction::CommitDiscrete(self.sequence());
                     }
                 }
 
                 ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new("Envelope")
-                        .size(UI_FONT)
-                        .color(pal.text_dim),
-                );
-                if let Some(v) = self.num_field(
-                    ui,
-                    pal,
-                    FieldId::Envelope,
-                    sel_kp.envelope,
-                    52.0,
-                    22.0,
-                    true,
-                ) {
+                ui.label(egui::RichText::new("Envelope").size(UI_FONT).color(pal.text_dim));
+                if let Some(v) = self.num_field(ui, pal, FieldId::Envelope, sel_kp.envelope, 52.0, 22.0, true) {
                     if self.set_keypoint_envelope(sel_idx, v, true) {
                         *action = EditorAction::CommitDiscrete(self.sequence());
                     }
@@ -1012,40 +938,14 @@ impl NumberSequenceEditor {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
                     ui.add_space(10.0);
-                    if studio_btn(
-                        ui,
-                        pal,
-                        "Close",
-                        Vec2::new(56.0, 24.0),
-                        true,
-                        BtnTone::Primary,
-                    )
-                    .clicked()
-                    {
+                    if studio_btn(ui, pal, "Close", Vec2::new(56.0, 24.0), true, BtnTone::Primary).clicked() {
                         *close_clicked = true;
                     }
-                    if studio_btn(
-                        ui,
-                        pal,
-                        "Reset",
-                        Vec2::new(54.0, 24.0),
-                        true,
-                        BtnTone::Normal,
-                    )
-                    .clicked()
-                    {
+                    if studio_btn(ui, pal, "Reset", Vec2::new(54.0, 24.0), true, BtnTone::Normal).clicked() {
                         self.reset();
                         *action = EditorAction::CommitDiscrete(self.sequence());
                     }
-                    if studio_btn(
-                        ui,
-                        pal,
-                        "Delete",
-                        Vec2::new(56.0, 24.0),
-                        can_del,
-                        BtnTone::Normal,
-                    )
-                    .clicked()
+                    if studio_btn(ui, pal, "Delete", Vec2::new(56.0, 24.0), can_del, BtnTone::Normal).clicked()
                         && self.delete_selected()
                     {
                         *action = EditorAction::CommitDiscrete(self.sequence());
@@ -1085,16 +985,7 @@ impl NumberSequenceEditor {
             |ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(4.0, 0.0);
 
-                if studio_btn(
-                    ui,
-                    pal,
-                    "◀",
-                    Vec2::new(28.0, 26.0),
-                    sel_idx > 0,
-                    BtnTone::Normal,
-                )
-                .clicked()
-                {
+                if studio_btn(ui, pal, "◀", Vec2::new(28.0, 26.0), sel_idx > 0, BtnTone::Normal).clicked() {
                     crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
                     self.selected = sel_idx.saturating_sub(1);
                     self.edit_field = None;
@@ -1102,39 +993,16 @@ impl NumberSequenceEditor {
                 let pt_lbl = format!("Pt {}/{}", sel_idx + 1, kp_len);
                 ui.add_sized(
                     [48.0, 26.0],
-                    egui::Label::new(
-                        egui::RichText::new(pt_lbl)
-                            .size(11.5)
-                            .strong()
-                            .color(pal.text),
-                    ),
+                    egui::Label::new(egui::RichText::new(pt_lbl).size(11.5).strong().color(pal.text)),
                 );
-                if studio_btn(
-                    ui,
-                    pal,
-                    "▶",
-                    Vec2::new(28.0, 26.0),
-                    sel_idx + 1 < kp_len,
-                    BtnTone::Normal,
-                )
-                .clicked()
-                {
+                if studio_btn(ui, pal, "▶", Vec2::new(28.0, 26.0), sel_idx + 1 < kp_len, BtnTone::Normal).clicked() {
                     crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
                     self.selected = (sel_idx + 1).min(kp_len - 1);
                     self.edit_field = None;
                 }
 
                 let can_add = kp_len < MAX_KEYPOINTS;
-                if studio_btn(
-                    ui,
-                    pal,
-                    "+ Add",
-                    Vec2::new(50.0, 26.0),
-                    can_add,
-                    BtnTone::Normal,
-                )
-                .clicked()
-                {
+                if studio_btn(ui, pal, "+ Add", Vec2::new(50.0, 26.0), can_add, BtnTone::Normal).clicked() {
                     crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
                     if self.insert_midpoint_keypoint().is_some() {
                         *action = EditorAction::CommitDiscrete(self.sequence());
@@ -1151,11 +1019,7 @@ impl NumberSequenceEditor {
                         "Env",
                         Vec2::new(44.0, 26.0),
                         true,
-                        if env_on {
-                            BtnTone::Primary
-                        } else {
-                            BtnTone::Normal
-                        },
+                        if env_on { BtnTone::Primary } else { BtnTone::Normal },
                     )
                     .clicked()
                     {
@@ -1168,11 +1032,7 @@ impl NumberSequenceEditor {
                         "Point",
                         Vec2::new(48.0, 26.0),
                         true,
-                        if !env_on {
-                            BtnTone::Primary
-                        } else {
-                            BtnTone::Normal
-                        },
+                        if !env_on { BtnTone::Primary } else { BtnTone::Normal },
                     )
                     .clicked()
                     {
@@ -1186,28 +1046,18 @@ impl NumberSequenceEditor {
 
         // 2. Interactive curve graph (full width on portrait with inside-left Y ticks; side Y column on landscape).
         if portrait {
-            let (canvas_rect, resp) =
-                ui.allocate_exact_size(Vec2::new(body_w, graph_h), Sense::click_and_drag());
+            let (canvas_rect, resp) = ui.allocate_exact_size(
+                Vec2::new(body_w, graph_h),
+                Sense::click_and_drag(),
+            );
             let plot = Rect::from_min_max(
                 Pos2::new(canvas_rect.min.x + 34.0, canvas_rect.min.y + GRAPH_PAD.y),
-                Pos2::new(
-                    canvas_rect.max.x - GRAPH_PAD.x,
-                    canvas_rect.max.y - GRAPH_PAD.y,
-                ),
+                Pos2::new(canvas_rect.max.x - GRAPH_PAD.x, canvas_rect.max.y - GRAPH_PAD.y),
             );
-            self.handle_graph_input(
-                ui,
-                canvas_rect,
-                plot,
-                &resp,
-                true,
-                capture_originals,
-                action,
-            );
+            self.handle_graph_input(ui, canvas_rect, plot, &resp, true, capture_originals, action);
             self.paint_graph(ui, pal, canvas_rect, plot, resp.hover_pos(), true, true);
 
-            let (tick_rect, _) =
-                ui.allocate_exact_size(Vec2::new(body_w, x_labels_h), Sense::hover());
+            let (tick_rect, _) = ui.allocate_exact_size(Vec2::new(body_w, x_labels_h), Sense::hover());
             paint_x_axis_ticks(ui.painter(), pal, plot, tick_rect);
         } else {
             let y_col_w = 48.0;
@@ -1223,23 +1073,17 @@ impl NumberSequenceEditor {
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.spacing_mut().item_spacing = Vec2::ZERO;
-                            let col_rect = ui
-                                .allocate_exact_size(Vec2::new(y_col_w, graph_h), Sense::hover())
-                                .0;
+                            let col_rect = ui.allocate_exact_size(Vec2::new(y_col_w, graph_h), Sense::hover()).0;
                             let fh = 22.0;
                             let top_r = Rect::from_min_size(col_rect.min, Vec2::new(y_col_w, fh));
                             let bot_r = Rect::from_min_size(
                                 Pos2::new(col_rect.min.x, col_rect.max.y - fh),
                                 Vec2::new(y_col_w, fh),
                             );
-                            if let Some(v) =
-                                self.num_field_at(ui, pal, top_r, FieldId::YMax, self.y_max, true)
-                            {
+                            if let Some(v) = self.num_field_at(ui, pal, top_r, FieldId::YMax, self.y_max, true) {
                                 self.set_y_max(v);
                             }
-                            if let Some(v) =
-                                self.num_field_at(ui, pal, bot_r, FieldId::YMin, self.y_min, true)
-                            {
+                            if let Some(v) = self.num_field_at(ui, pal, bot_r, FieldId::YMin, self.y_min, true) {
                                 self.set_y_min(v);
                             }
                         },
@@ -1258,28 +1102,9 @@ impl NumberSequenceEditor {
                                 canvas_rect.min + GRAPH_PAD,
                                 canvas_rect.max - GRAPH_PAD,
                             );
-                            self.handle_graph_input(
-                                ui,
-                                canvas_rect,
-                                plot,
-                                &resp,
-                                true,
-                                capture_originals,
-                                action,
-                            );
-                            self.paint_graph(
-                                ui,
-                                pal,
-                                canvas_rect,
-                                plot,
-                                resp.hover_pos(),
-                                true,
-                                false,
-                            );
-                            let (tick_rect, _) = ui.allocate_exact_size(
-                                Vec2::new(canvas_w, x_labels_h),
-                                Sense::hover(),
-                            );
+                            self.handle_graph_input(ui, canvas_rect, plot, &resp, true, capture_originals, action);
+                            self.paint_graph(ui, pal, canvas_rect, plot, resp.hover_pos(), true, false);
+                            let (tick_rect, _) = ui.allocate_exact_size(Vec2::new(canvas_w, x_labels_h), Sense::hover());
                             paint_x_axis_ticks(ui.painter(), pal, plot, tick_rect);
                         },
                     );
@@ -1289,26 +1114,14 @@ impl NumberSequenceEditor {
 
         // Divider.
         let (sep_r, _) = ui.allocate_exact_size(Vec2::new(body_w, sep_h), Sense::hover());
-        ui.painter().hline(
-            sep_r.x_range(),
-            sep_r.center().y,
-            Stroke::new(1.0, pal.divider),
-        );
+        ui.painter().hline(sep_r.x_range(), sep_r.center().y, Stroke::new(1.0, pal.divider));
 
         // 3. Thumb-friendly precision sliders + editable boxes for the selected keypoint.
         let sel_idx = self.selected.min(self.keypoints.len().saturating_sub(1));
         let sel_kp = self.keypoints[sel_idx];
         let is_ep = self.is_endpoint(sel_idx);
-        let time_lo = if sel_idx > 0 {
-            self.keypoints[sel_idx - 1].time
-        } else {
-            0.0
-        };
-        let time_hi = if sel_idx + 1 < self.keypoints.len() {
-            self.keypoints[sel_idx + 1].time
-        } else {
-            1.0
-        };
+        let time_lo = if sel_idx > 0 { self.keypoints[sel_idx - 1].time } else { 0.0 };
+        let time_hi = if sel_idx + 1 < self.keypoints.len() { self.keypoints[sel_idx + 1].time } else { 1.0 };
         let max_env = {
             let span = (self.y_max - self.y_min).max(0.5);
             let bound_cap = match (self.bounds.hard_min, self.bounds.hard_max) {
@@ -1329,18 +1142,8 @@ impl NumberSequenceEditor {
                     ui.spacing_mut().item_spacing = Vec2::new(0.0, 2.0);
                     let mut t_val = sel_kp.time;
                     if self.mobile_slider_row(
-                        ui,
-                        pal,
-                        body_w,
-                        row_h,
-                        "Time",
-                        FieldId::Time,
-                        &mut t_val,
-                        time_lo..=time_hi,
-                        !is_ep,
-                        &mut any_slider_active,
-                        capture_originals,
-                        action,
+                        ui, pal, body_w, row_h, "Time", FieldId::Time, &mut t_val, time_lo..=time_hi, !is_ep,
+                        &mut any_slider_active, capture_originals, action,
                     ) {
                         if self.set_keypoint_time(sel_idx, t_val) {
                             self.emit_slider_or_discrete(any_slider_active, action);
@@ -1350,18 +1153,8 @@ impl NumberSequenceEditor {
                     let sel_idx = self.selected.min(self.keypoints.len().saturating_sub(1));
                     let mut v_val = self.keypoints[sel_idx].value;
                     if self.mobile_slider_row(
-                        ui,
-                        pal,
-                        body_w,
-                        row_h,
-                        "Value",
-                        FieldId::Value,
-                        &mut v_val,
-                        self.y_min..=self.y_max,
-                        true,
-                        &mut any_slider_active,
-                        capture_originals,
-                        action,
+                        ui, pal, body_w, row_h, "Value", FieldId::Value, &mut v_val, self.y_min..=self.y_max, true,
+                        &mut any_slider_active, capture_originals, action,
                     ) {
                         if self.set_keypoint_value(sel_idx, v_val) {
                             self.emit_slider_or_discrete(any_slider_active, action);
@@ -1371,18 +1164,8 @@ impl NumberSequenceEditor {
                     let sel_idx = self.selected.min(self.keypoints.len().saturating_sub(1));
                     let mut e_val = self.keypoints[sel_idx].envelope;
                     if self.mobile_slider_row(
-                        ui,
-                        pal,
-                        body_w,
-                        row_h,
-                        "Env",
-                        FieldId::Envelope,
-                        &mut e_val,
-                        0.0..=max_env,
-                        true,
-                        &mut any_slider_active,
-                        capture_originals,
-                        action,
+                        ui, pal, body_w, row_h, "Env", FieldId::Envelope, &mut e_val, 0.0..=max_env, true,
+                        &mut any_slider_active, capture_originals, action,
                     ) {
                         if self.set_keypoint_envelope(sel_idx, e_val, !any_slider_active) {
                             self.emit_slider_or_discrete(any_slider_active, action);
@@ -1402,18 +1185,8 @@ impl NumberSequenceEditor {
                         ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
                         let mut t_val = sel_kp.time;
                         if self.mobile_slider_row(
-                            ui,
-                            pal,
-                            half_w,
-                            row_h,
-                            "Time",
-                            FieldId::Time,
-                            &mut t_val,
-                            time_lo..=time_hi,
-                            !is_ep,
-                            &mut any_slider_active,
-                            capture_originals,
-                            action,
+                            ui, pal, half_w, row_h, "Time", FieldId::Time, &mut t_val, time_lo..=time_hi, !is_ep,
+                            &mut any_slider_active, capture_originals, action,
                         ) {
                             if self.set_keypoint_time(sel_idx, t_val) {
                                 self.emit_slider_or_discrete(any_slider_active, action);
@@ -1422,18 +1195,8 @@ impl NumberSequenceEditor {
                         let sel_idx = self.selected.min(self.keypoints.len().saturating_sub(1));
                         let mut v_val = self.keypoints[sel_idx].value;
                         if self.mobile_slider_row(
-                            ui,
-                            pal,
-                            half_w,
-                            row_h,
-                            "Val",
-                            FieldId::Value,
-                            &mut v_val,
-                            self.y_min..=self.y_max,
-                            true,
-                            &mut any_slider_active,
-                            capture_originals,
-                            action,
+                            ui, pal, half_w, row_h, "Val", FieldId::Value, &mut v_val, self.y_min..=self.y_max, true,
+                            &mut any_slider_active, capture_originals, action,
                         ) {
                             if self.set_keypoint_value(sel_idx, v_val) {
                                 self.emit_slider_or_discrete(any_slider_active, action);
@@ -1443,18 +1206,8 @@ impl NumberSequenceEditor {
                     let sel_idx = self.selected.min(self.keypoints.len().saturating_sub(1));
                     let mut e_val = self.keypoints[sel_idx].envelope;
                     if self.mobile_slider_row(
-                        ui,
-                        pal,
-                        body_w,
-                        row_h,
-                        "Env",
-                        FieldId::Envelope,
-                        &mut e_val,
-                        0.0..=max_env,
-                        true,
-                        &mut any_slider_active,
-                        capture_originals,
-                        action,
+                        ui, pal, body_w, row_h, "Env", FieldId::Envelope, &mut e_val, 0.0..=max_env, true,
+                        &mut any_slider_active, capture_originals, action,
                     ) {
                         if self.set_keypoint_envelope(sel_idx, e_val, !any_slider_active) {
                             self.emit_slider_or_discrete(any_slider_active, action);
@@ -1487,56 +1240,26 @@ impl NumberSequenceEditor {
                 ui.spacing_mut().item_spacing = Vec2::new(4.0, 0.0);
                 if portrait {
                     ui.label(egui::RichText::new("Y").size(11.5).color(pal.text_dim));
-                    if let Some(v) =
-                        self.num_field(ui, pal, FieldId::YMin, self.y_min, 42.0, 26.0, true)
-                    {
+                    if let Some(v) = self.num_field(ui, pal, FieldId::YMin, self.y_min, 42.0, 26.0, true) {
                         self.set_y_min(v);
                     }
                     ui.label(egui::RichText::new("–").size(11.5).color(pal.text_dim));
-                    if let Some(v) =
-                        self.num_field(ui, pal, FieldId::YMax, self.y_max, 42.0, 26.0, true)
-                    {
+                    if let Some(v) = self.num_field(ui, pal, FieldId::YMax, self.y_max, 42.0, 26.0, true) {
                         self.set_y_max(v);
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(5.0, 0.0);
-                    if studio_btn(
-                        ui,
-                        pal,
-                        "Done",
-                        Vec2::new(56.0, 28.0),
-                        true,
-                        BtnTone::Primary,
-                    )
-                    .clicked()
-                    {
+                    if studio_btn(ui, pal, "Done", Vec2::new(56.0, 28.0), true, BtnTone::Primary).clicked() {
                         crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
                         *close_clicked = true;
                     }
-                    if studio_btn(
-                        ui,
-                        pal,
-                        "Reset",
-                        Vec2::new(52.0, 28.0),
-                        true,
-                        BtnTone::Normal,
-                    )
-                    .clicked()
-                    {
+                    if studio_btn(ui, pal, "Reset", Vec2::new(52.0, 28.0), true, BtnTone::Normal).clicked() {
                         crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
                         self.reset();
                         *action = EditorAction::CommitDiscrete(self.sequence());
                     }
-                    if studio_btn(
-                        ui,
-                        pal,
-                        "Del",
-                        Vec2::new(44.0, 28.0),
-                        can_del,
-                        BtnTone::Danger,
-                    )
-                    .clicked()
+                    if studio_btn(ui, pal, "Del", Vec2::new(44.0, 28.0), can_del, BtnTone::Danger).clicked()
                         && self.delete_selected()
                     {
                         crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
@@ -1585,11 +1308,11 @@ impl NumberSequenceEditor {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
                 ui.add_sized(
                     [label_w, height],
-                    egui::Label::new(egui::RichText::new(label).size(11.5).color(if enabled {
-                        pal.text_dim
-                    } else {
-                        pal.text_dim.gamma_multiply(0.5)
-                    })),
+                    egui::Label::new(
+                        egui::RichText::new(label)
+                            .size(11.5)
+                            .color(if enabled { pal.text_dim } else { pal.text_dim.gamma_multiply(0.5) }),
+                    ),
                 );
                 let lo = *range.start();
                 let hi = (*range.end()).max(lo + 1e-5);
@@ -1650,11 +1373,7 @@ impl NumberSequenceEditor {
         let eid = egui::Id::new(("nseq_field", id as u8));
         let focused = ui.ctx().memory(|m| m.has_focus(eid));
         let p = ui.painter();
-        let bg = if enabled {
-            pal.input_bg
-        } else {
-            pal.input_disabled_bg
-        };
+        let bg = if enabled { pal.input_bg } else { pal.input_disabled_bg };
         let stroke = if focused && enabled {
             Stroke::new(1.2, pal.accent)
         } else {
@@ -1683,12 +1402,7 @@ impl NumberSequenceEditor {
             }
             return None;
         }
-        let (enter, esc) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Escape),
-            )
-        });
+        let (enter, esc) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
         if resp.lost_focus() {
             if matches!(self.edit_field, Some((fid, _)) if fid == id) {
                 self.edit_field = None;
@@ -1735,11 +1449,7 @@ impl NumberSequenceEditor {
 
     /// Screen positions of the selected keypoint's top & bottom envelope handles.
     /// Returns `(Option<(handle_pos, actual_y)>, Option<(handle_pos, actual_y)>)`.
-    fn selected_env_handles(
-        &self,
-        canvas: Rect,
-        plot: Rect,
-    ) -> (Option<(Pos2, f32)>, Option<(Pos2, f32)>) {
+    fn selected_env_handles(&self, canvas: Rect, plot: Rect) -> (Option<(Pos2, f32)>, Option<(Pos2, f32)>) {
         let idx = self.selected.min(self.keypoints.len().saturating_sub(1));
         let kp = self.keypoints[idx];
         let x = self.time_to_x(plot, kp.time);
@@ -1755,33 +1465,22 @@ impl NumberSequenceEditor {
 
         let top = show_top.then(|| {
             let actual_y = self.value_to_y(plot, self.bounds.clamp_value(kp.value + kp.envelope));
-            let handle_y = actual_y
-                .min(cy - min_off)
-                .clamp(canvas.min.y + 6.0, canvas.max.y - 6.0);
+            let handle_y = actual_y.min(cy - min_off).clamp(canvas.min.y + 6.0, canvas.max.y - 6.0);
             (Pos2::new(x, handle_y), actual_y)
         });
         let bot = show_bot.then(|| {
             let actual_y = self.value_to_y(plot, self.bounds.clamp_value(kp.value - kp.envelope));
-            let handle_y = actual_y
-                .max(cy + min_off)
-                .clamp(canvas.min.y + 6.0, canvas.max.y - 6.0);
+            let handle_y = actual_y.max(cy + min_off).clamp(canvas.min.y + 6.0, canvas.max.y - 6.0);
             (Pos2::new(x, handle_y), actual_y)
         });
         (top, bot)
     }
 
     fn hit_test_keypoint(&self, plot: Rect, pos: Pos2) -> Option<usize> {
-        let hit_r = if rustudio_core::rustudio_settings::mobile_ui() {
-            22.0
-        } else {
-            HIT_RADIUS
-        };
+        let hit_r = if rustudio_core::rustudio_settings::mobile_ui() { 22.0 } else { HIT_RADIUS };
         let mut best: Option<(usize, f32)> = None;
         for (i, kp) in self.keypoints.iter().enumerate() {
-            let p = Pos2::new(
-                self.time_to_x(plot, kp.time),
-                self.value_to_y(plot, kp.value),
-            );
+            let p = Pos2::new(self.time_to_x(plot, kp.time), self.value_to_y(plot, kp.value));
             let d = p.distance(pos);
             if d <= hit_r && best.is_none_or(|(_, bd)| d < bd) {
                 best = Some((i, d));
@@ -1791,41 +1490,21 @@ impl NumberSequenceEditor {
     }
 
     fn hit_test_env_handle(&self, canvas: Rect, plot: Rect, pos: Pos2) -> Option<DragKind> {
-        let hit_r = if rustudio_core::rustudio_settings::mobile_ui() {
-            22.0
-        } else {
-            HIT_RADIUS
-        };
+        let hit_r = if rustudio_core::rustudio_settings::mobile_ui() { 22.0 } else { HIT_RADIUS };
         let idx = self.selected.min(self.keypoints.len().saturating_sub(1));
         let (top, bot) = self.selected_env_handles(canvas, plot);
-        let top_d = top
-            .map(|(p, ay)| (p.distance(pos), ay - p.y))
-            .filter(|(d, _)| *d <= hit_r);
-        let bot_d = bot
-            .map(|(p, ay)| (p.distance(pos), ay - p.y))
-            .filter(|(d, _)| *d <= hit_r);
+        let top_d = top.map(|(p, ay)| (p.distance(pos), ay - p.y)).filter(|(d, _)| *d <= hit_r);
+        let bot_d = bot.map(|(p, ay)| (p.distance(pos), ay - p.y)).filter(|(d, _)| *d <= hit_r);
         match (top_d, bot_d) {
             (Some((td, toff)), Some((bd, boff))) => {
                 if td <= bd {
-                    Some(DragKind::EnvelopeTop {
-                        idx,
-                        y_offset: toff,
-                    })
+                    Some(DragKind::EnvelopeTop { idx, y_offset: toff })
                 } else {
-                    Some(DragKind::EnvelopeBottom {
-                        idx,
-                        y_offset: boff,
-                    })
+                    Some(DragKind::EnvelopeBottom { idx, y_offset: boff })
                 }
             }
-            (Some((_, toff)), None) => Some(DragKind::EnvelopeTop {
-                idx,
-                y_offset: toff,
-            }),
-            (None, Some((_, boff))) => Some(DragKind::EnvelopeBottom {
-                idx,
-                y_offset: boff,
-            }),
+            (Some((_, toff)), None) => Some(DragKind::EnvelopeTop { idx, y_offset: toff }),
+            (None, Some((_, boff))) => Some(DragKind::EnvelopeBottom { idx, y_offset: boff }),
             (None, None) => None,
         }
     }
@@ -1928,11 +1607,7 @@ impl NumberSequenceEditor {
                         let env = (kp_val - val_at_ptr).max(0.0);
                         self.set_keypoint_envelope(idx, env, false)
                     }
-                    DragKind::EnvelopeScrub {
-                        idx,
-                        start_y,
-                        start_env,
-                    } => {
+                    DragKind::EnvelopeScrub { idx, start_y, start_env } => {
                         let span = (self.y_max - self.y_min).max(1e-4);
                         let delta_val = ((start_y - pos.y) / plot.height().max(1.0)) * span;
                         let env = (start_env + delta_val).max(0.0);
@@ -2000,12 +1675,7 @@ impl NumberSequenceEditor {
     ) {
         let painter = ui.painter_at(canvas);
         painter.rect_filled(canvas, CornerRadius::same(2), pal.graph_bg);
-        painter.rect_stroke(
-            canvas,
-            CornerRadius::same(2),
-            Stroke::new(1.0, pal.graph_border),
-            StrokeKind::Inside,
-        );
+        painter.rect_stroke(canvas, CornerRadius::same(2), Stroke::new(1.0, pal.graph_border), StrokeKind::Inside);
 
         // Crisp Roblox Studio-style solid 10x4 grid (major lines at 0.2 steps and 25% rows).
         for c in 0..=GRAPH_GRID_COLS {
@@ -2013,14 +1683,7 @@ impl NumberSequenceEditor {
             let major = c % 2 == 0;
             painter.line_segment(
                 [Pos2::new(x, plot.min.y), Pos2::new(x, plot.max.y)],
-                Stroke::new(
-                    1.0,
-                    if major {
-                        pal.grid_major
-                    } else {
-                        pal.grid_minor
-                    },
-                ),
+                Stroke::new(1.0, if major { pal.grid_major } else { pal.grid_minor }),
             );
         }
         for r in 0..=GRAPH_GRID_ROWS {
@@ -2028,18 +1691,10 @@ impl NumberSequenceEditor {
             let major = r == 0 || r == GRAPH_GRID_ROWS || r * 2 == GRAPH_GRID_ROWS;
             painter.line_segment(
                 [Pos2::new(plot.min.x, y), Pos2::new(plot.max.x, y)],
-                Stroke::new(
-                    1.0,
-                    if major {
-                        pal.grid_major
-                    } else {
-                        pal.grid_minor
-                    },
-                ),
+                Stroke::new(1.0, if major { pal.grid_major } else { pal.grid_minor }),
             );
             if inside_y_labels {
-                let val =
-                    self.y_max - (r as f32 / GRAPH_GRID_ROWS as f32) * (self.y_max - self.y_min);
+                let val = self.y_max - (r as f32 / GRAPH_GRID_ROWS as f32) * (self.y_max - self.y_min);
                 painter.text(
                     Pos2::new(plot.min.x - 4.0, y),
                     egui::Align2::RIGHT_CENTER,
@@ -2067,19 +1722,9 @@ impl NumberSequenceEditor {
                     && self.keypoints.len() < MAX_KEYPOINTS
                 {
                     let guide = pal.text_dim.gamma_multiply(0.32);
-                    painter.line_segment(
-                        [Pos2::new(h.x, plot.min.y), Pos2::new(h.x, plot.max.y)],
-                        Stroke::new(1.0, guide),
-                    );
-                    painter.line_segment(
-                        [Pos2::new(plot.min.x, h.y), Pos2::new(plot.max.x, h.y)],
-                        Stroke::new(1.0, guide),
-                    );
-                    painter.circle_stroke(
-                        h,
-                        3.5,
-                        Stroke::new(1.2, pal.accent.gamma_multiply(0.75)),
-                    );
+                    painter.line_segment([Pos2::new(h.x, plot.min.y), Pos2::new(h.x, plot.max.y)], Stroke::new(1.0, guide));
+                    painter.line_segment([Pos2::new(plot.min.x, h.y), Pos2::new(plot.max.x, h.y)], Stroke::new(1.0, guide));
+                    painter.circle_stroke(h, 3.5, Stroke::new(1.2, pal.accent.gamma_multiply(0.75)));
                 }
             }
         }
@@ -2117,14 +1762,8 @@ impl NumberSequenceEditor {
                 }
                 painter.add(egui::Shape::mesh(mesh));
                 for i in 0..self.keypoints.len() - 1 {
-                    painter.line_segment(
-                        [top_pts[i], top_pts[i + 1]],
-                        Stroke::new(1.2, pal.env_stroke),
-                    );
-                    painter.line_segment(
-                        [bot_pts[i], bot_pts[i + 1]],
-                        Stroke::new(1.2, pal.env_stroke),
-                    );
+                    painter.line_segment([top_pts[i], top_pts[i + 1]], Stroke::new(1.2, pal.env_stroke));
+                    painter.line_segment([bot_pts[i], bot_pts[i + 1]], Stroke::new(1.2, pal.env_stroke));
                 }
             }
 
@@ -2132,12 +1771,7 @@ impl NumberSequenceEditor {
             let curve_pts: Vec<Pos2> = self
                 .keypoints
                 .iter()
-                .map(|kp| {
-                    Pos2::new(
-                        self.time_to_x(plot, kp.time),
-                        self.value_to_y(plot, kp.value),
-                    )
-                })
+                .map(|kp| Pos2::new(self.time_to_x(plot, kp.time), self.value_to_y(plot, kp.value)))
                 .collect();
             for seg in curve_pts.windows(2) {
                 painter.line_segment([seg[0], seg[1]], Stroke::new(2.0, pal.curve));
@@ -2173,11 +1807,7 @@ impl NumberSequenceEditor {
                             _ => false,
                         },
                     };
-                let fill = if active {
-                    pal.env_handle_hot
-                } else {
-                    pal.env_handle
-                };
+                let fill = if active { pal.env_handle_hot } else { pal.env_handle };
                 let pts = if is_top {
                     vec![
                         Pos2::new(hp.x, hp.y - tri_h * 0.55),
@@ -2196,11 +1826,7 @@ impl NumberSequenceEditor {
         }
 
         // Authentic Roblox Studio square keypoint handles (selected drawn last on top).
-        let hovered_kp = if mobile {
-            None
-        } else {
-            hover.and_then(|h| self.hit_test_keypoint(plot, h))
-        };
+        let hovered_kp = if mobile { None } else { hover.and_then(|h| self.hit_test_keypoint(plot, h)) };
         let base_sz = if mobile { 11.0 } else { 8.5 };
         let sel_sz = if mobile { 13.5 } else { 10.5 };
         for pass in [false, true] {
@@ -2209,10 +1835,7 @@ impl NumberSequenceEditor {
                 if is_sel != pass {
                     continue;
                 }
-                let center = Pos2::new(
-                    self.time_to_x(plot, kp.time),
-                    self.value_to_y(plot, kp.value),
-                );
+                let center = Pos2::new(self.time_to_x(plot, kp.time), self.value_to_y(plot, kp.value));
                 let sz = if is_sel { sel_sz } else { base_sz };
                 let r = Rect::from_center_size(center, Vec2::splat(sz));
                 if is_sel {
@@ -2222,25 +1845,11 @@ impl NumberSequenceEditor {
                         pal.node_selected.gamma_multiply(0.28),
                     );
                     painter.rect_filled(r, CornerRadius::same(2), pal.node_selected);
-                    painter.rect_stroke(
-                        r,
-                        CornerRadius::same(2),
-                        Stroke::new(1.5, pal.node_selected_ring),
-                        StrokeKind::Outside,
-                    );
+                    painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.5, pal.node_selected_ring), StrokeKind::Outside);
                 } else {
-                    let fill = if hovered_kp == Some(i) {
-                        pal.node_hover
-                    } else {
-                        pal.node_fill
-                    };
+                    let fill = if hovered_kp == Some(i) { pal.node_hover } else { pal.node_fill };
                     painter.rect_filled(r, CornerRadius::same(1), fill);
-                    painter.rect_stroke(
-                        r,
-                        CornerRadius::same(1),
-                        Stroke::new(1.4, pal.node_stroke),
-                        StrokeKind::Inside,
-                    );
+                    painter.rect_stroke(r, CornerRadius::same(1), Stroke::new(1.4, pal.node_stroke), StrokeKind::Inside);
                 }
             }
         }
@@ -2269,12 +1878,7 @@ impl NumberSequenceEditor {
                 galley.size() + pad * 2.0,
             );
             painter.rect_filled(br, CornerRadius::same(4), pal.badge_bg);
-            painter.rect_stroke(
-                br,
-                CornerRadius::same(4),
-                Stroke::new(1.0, pal.graph_border),
-                StrokeKind::Inside,
-            );
+            painter.rect_stroke(br, CornerRadius::same(4), Stroke::new(1.0, pal.graph_border), StrokeKind::Inside);
             painter.galley(br.min + pad, galley, pal.text);
         }
     }
@@ -2295,21 +1899,10 @@ fn studio_btn(
     enabled: bool,
     tone: BtnTone,
 ) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(
-        size,
-        if enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
-        },
-    );
+    let (r, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
     let hot = enabled && (resp.hovered() || resp.is_pointer_button_down_on());
     let (fill, fg, border) = if !enabled {
-        (
-            pal.input_disabled_bg,
-            pal.text_dim.gamma_multiply(0.55),
-            pal.divider.gamma_multiply(0.6),
-        )
+        (pal.input_disabled_bg, pal.text_dim.gamma_multiply(0.55), pal.divider.gamma_multiply(0.6))
     } else {
         match tone {
             BtnTone::Primary => (
@@ -2324,11 +1917,7 @@ fn studio_btn(
                 pal.accent,
             ),
             BtnTone::Danger => (
-                if hot {
-                    pal.danger.gamma_multiply(0.24)
-                } else {
-                    pal.btn_bg
-                },
+                if hot { pal.danger.gamma_multiply(0.24) } else { pal.btn_bg },
                 pal.danger,
                 if hot { pal.danger } else { pal.graph_border },
             ),
@@ -2341,12 +1930,7 @@ fn studio_btn(
     };
     let p = ui.painter();
     p.rect_filled(r, CornerRadius::same(3), fill);
-    p.rect_stroke(
-        r,
-        CornerRadius::same(3),
-        Stroke::new(1.0, border),
-        StrokeKind::Inside,
-    );
+    p.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, border), StrokeKind::Inside);
     p.text(
         r.center(),
         egui::Align2::CENTER_CENTER,
@@ -2367,10 +1951,7 @@ fn paint_x_axis_ticks(painter: &egui::Painter, pal: &Palette, plot: Rect, tick_r
         let major = c % 2 == 0;
         let tick_h = if major { 4.0 } else { 2.5 };
         painter.line_segment(
-            [
-                Pos2::new(x, tick_rect.min.y),
-                Pos2::new(x, tick_rect.min.y + tick_h),
-            ],
+            [Pos2::new(x, tick_rect.min.y), Pos2::new(x, tick_rect.min.y + tick_h)],
             Stroke::new(1.0, if major { pal.text_dim } else { pal.grid_major }),
         );
         if major {
@@ -2400,12 +1981,7 @@ mod tests {
         NumberSequenceKeypoint::new(t, v, e)
     }
 
-    fn make_editor(
-        class: &str,
-        prop: &str,
-        kps: Vec<NumberSequenceKeypoint>,
-        def: Vec<NumberSequenceKeypoint>,
-    ) -> NumberSequenceEditor {
+    fn make_editor(class: &str, prop: &str, kps: Vec<NumberSequenceKeypoint>, def: Vec<NumberSequenceKeypoint>) -> NumberSequenceEditor {
         NumberSequenceEditor::new(
             vec![Ref::new()],
             class.to_string(),
@@ -2421,40 +1997,25 @@ mod tests {
     #[test]
     fn per_property_bounds_and_auto_expansion() {
         let tr = NumberSequenceBounds::for_property("ParticleEmitter", "Transparency");
-        assert_eq!(
-            (tr.hard_min, tr.hard_max, tr.default_min, tr.default_max),
-            (Some(0.0), Some(1.0), 0.0, 1.0)
-        );
+        assert_eq!((tr.hard_min, tr.hard_max, tr.default_min, tr.default_max), (Some(0.0), Some(1.0), 0.0, 1.0));
         assert_eq!(tr.clamp_value(-0.5), 0.0);
         assert_eq!(tr.clamp_value(2.5), 1.0);
 
         let sz = NumberSequenceBounds::for_property("ParticleEmitter", "Size");
-        assert_eq!(
-            (sz.hard_min, sz.hard_max, sz.default_min, sz.default_max),
-            (Some(0.0), None, 0.0, 10.0)
-        );
+        assert_eq!((sz.hard_min, sz.hard_max, sz.default_min, sz.default_max), (Some(0.0), None, 0.0, 10.0));
         assert_eq!(sz.clamp_value(-2.0), 0.0);
         assert_eq!(sz.clamp_value(25.0), 25.0);
 
         let sq = NumberSequenceBounds::for_property("ParticleEmitter", "Squash");
-        assert_eq!(
-            (sq.hard_min, sq.hard_max, sq.default_min, sq.default_max),
-            (None, None, -3.0, 3.0)
-        );
+        assert_eq!((sq.hard_min, sq.hard_max, sq.default_min, sq.default_max), (None, None, -3.0, 3.0));
         assert_eq!(sq.clamp_value(-5.0), -5.0);
 
         let ws = NumberSequenceBounds::for_property("Trail", "WidthScale");
-        assert_eq!(
-            (ws.hard_min, ws.hard_max, ws.default_min, ws.default_max),
-            (Some(0.0), None, 0.0, 1.0)
-        );
+        assert_eq!((ws.hard_min, ws.hard_max, ws.default_min, ws.default_max), (Some(0.0), None, 0.0, 1.0));
 
         // Generic fallback auto-expands to fit value ± envelope.
         let gen = NumberSequenceBounds::for_property("CustomEffect", "Intensity");
-        assert_eq!(
-            (gen.hard_min, gen.hard_max, gen.default_min, gen.default_max),
-            (None, None, 0.0, 1.0)
-        );
+        assert_eq!((gen.hard_min, gen.hard_max, gen.default_min, gen.default_max), (None, None, 0.0, 1.0));
         let (lo, hi) = gen.fit_range(&[kp(0.0, -2.0, 1.5), kp(1.0, 4.0, 2.0)]);
         assert!((lo - -3.5).abs() < 1e-5);
         assert!((hi - 6.0).abs() < 1e-5);
@@ -2502,12 +2063,7 @@ mod tests {
         let mut ed = make_editor(
             "ParticleEmitter",
             "Size",
-            vec![
-                kp(0.0, 1.0, 0.0),
-                kp(0.3, 2.0, 0.0),
-                kp(0.7, 3.0, 0.0),
-                kp(1.0, 4.0, 0.0),
-            ],
+            vec![kp(0.0, 1.0, 0.0), kp(0.3, 2.0, 0.0), kp(0.7, 3.0, 0.0), kp(1.0, 4.0, 0.0)],
             vec![kp(0.0, 1.0, 0.0), kp(1.0, 1.0, 0.0)],
         );
 

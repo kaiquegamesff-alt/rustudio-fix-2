@@ -110,7 +110,7 @@ fn mirror_breakdown_retime_physics_poses_and_luau_export() {
     let mid = evaluate_joint_cframe(&state, "Head", state.playback.playhead);
     assert!((mid.pos.y - 2.5).abs() < 1e-2);
 
-    // Retiming: scale 2x, shift +1f, reverse
+    // Retiming: scale 2x, shift +1f
     assert!(retime_scale(&mut state, 2.0) > 0);
     assert!(retime_shift(&mut state, 1) > 0);
     assert!(retime_reverse(&mut state) > 0);
@@ -659,10 +659,7 @@ fn selected_inactive_keyframe_ghosts_respect_multi_tick_play_state_and_cap() {
     state.rig_cache.root_cframe = Some(root_cf);
     state.rig_cache.rig_scale = 1.0;
     state.rig_cache.hierarchy_order = vec!["UpperTorso".into(), "Head".into()];
-    state
-        .rig_cache
-        .part_refs
-        .insert("HumanoidRootPart".into(), hrp);
+    state.rig_cache.part_refs.insert("HumanoidRootPart".into(), hrp);
     state.rig_cache.part_refs.insert("UpperTorso".into(), torso);
     state.rig_cache.part_refs.insert("Head".into(), head);
     state.rig_cache.joints_by_part.insert(
@@ -742,13 +739,7 @@ fn selected_inactive_keyframe_ghosts_respect_multi_tick_play_state_and_cap() {
     onion.enabled = false;
     onion.solid = false;
     let mut lines = Vec::new();
-    append_onion_and_path_lines(
-        &state,
-        &onion,
-        &MotionPathConfig::default(),
-        &doc,
-        &mut lines,
-    );
+    append_onion_and_path_lines(&state, &onion, &MotionPathConfig::default(), &doc, &mut lines);
     assert!(
         !lines.is_empty(),
         "expected skeleton ghost lines for inactive selected keyframes even with onion skin off"
@@ -780,4 +771,518 @@ fn selected_inactive_keyframe_ghosts_respect_multi_tick_play_state_and_cap() {
     assert_eq!(capped.len(), MAX_SELECTED_KEYFRAME_GHOSTS);
     assert_eq!(*capped.first().unwrap(), 80);
     assert_eq!(*capped.last().unwrap(), 24 * 80);
+}
+
+#[test]
+fn exported_keyframe_sequence_matches_editor_preview_in_animator() {
+    use crate::anim_editor::{rig, selection::select_keyframe, serialization};
+    use rbx_dom_weak::{
+        types::{Enum, Variant},
+        InstanceBuilder,
+    };
+    use rustudio_core::doc::Document;
+    use rustudio_engine::runtime::{RunMode, World};
+
+    let build_rig_doc = || {
+        let mut doc = Document::new_place();
+        let ws = doc.workspace().unwrap();
+        let model = doc.insert(ws, InstanceBuilder::new("Model").with_name("ParityRig"));
+        let hum = doc.insert(
+            model,
+            InstanceBuilder::new("Humanoid")
+                .with_name("Humanoid")
+                .with_property("RigType", Variant::Enum(Enum::from_u32(1)))
+                .with_property("HipHeight", Variant::Float32(3.25)),
+        );
+        let _anim = doc.insert(hum, InstanceBuilder::new("Animator").with_name("Animator"));
+        let hrp = doc.insert(
+            model,
+            InstanceBuilder::new("Part")
+                .with_name("HumanoidRootPart")
+                .with_property("Anchored", Variant::Bool(true))
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+        );
+        let lower = doc.insert(
+            model,
+            InstanceBuilder::new("Part")
+                .with_name("LowerTorso")
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+        );
+        let upper = doc.insert(
+            model,
+            InstanceBuilder::new("Part")
+                .with_name("UpperTorso")
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+        );
+        let arm = doc.insert(
+            model,
+            InstanceBuilder::new("Part")
+                .with_name("RightUpperArm")
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+        );
+        let head = doc.insert(
+            model,
+            InstanceBuilder::new("Part")
+                .with_name("Head")
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+        );
+        let _fc = doc.insert(head, InstanceBuilder::new("FaceControls").with_name("FaceControls"));
+        let j_root = doc.insert(
+            lower,
+            InstanceBuilder::new("Motor6D")
+                .with_name("Root")
+                .with_property("Part0", Variant::Ref(hrp))
+                .with_property("Part1", Variant::Ref(lower)),
+        );
+        let j_waist = doc.insert(
+            upper,
+            InstanceBuilder::new("Motor6D")
+                .with_name("Waist")
+                .with_property("Part0", Variant::Ref(lower))
+                .with_property("Part1", Variant::Ref(upper)),
+        );
+        let j_shoulder = doc.insert(
+            arm,
+            InstanceBuilder::new("Motor6D")
+                .with_name("RightShoulder")
+                .with_property("Part0", Variant::Ref(upper))
+                .with_property("Part1", Variant::Ref(arm)),
+        );
+        let j_neck = doc.insert(
+            head,
+            InstanceBuilder::new("Motor6D")
+                .with_name("Neck")
+                .with_property("Part0", Variant::Ref(upper))
+                .with_property("Part1", Variant::Ref(head)),
+        );
+        doc.set_prop_live(model, rbx_dom_weak::ustr("PrimaryPart"), Variant::Ref(hrp));
+        (doc, model, [j_root, j_waist, j_shoulder, j_neck])
+    };
+
+    let (mut editor_doc, rig_model, _) = build_rig_doc();
+    let rig_cache = rig::build_rig_cache(&editor_doc, rig_model);
+    assert_eq!(rig_cache.humanoid_hip_height, Some(3.25));
+
+    let mut state = EditorState::default();
+    state.active = true;
+    state.frame_rate = 30;
+    state.rig_cache = rig_cache.clone();
+    ace_ops::create_new_animation(&mut state, "ClipPlusParity".into());
+
+    // 1. Multi-axis 120° X -> 120° Y on RightUpperArm (tests SLERP vs rotvec lerp).
+    let arm0 = Xform {
+        pos: Vec3::ZERO,
+        rot: Mat3::from_rotation_x(120.0_f32.to_radians()),
+    };
+    let arm1 = Xform {
+        pos: Vec3::ZERO,
+        rot: Mat3::from_rotation_y(120.0_f32.to_radians()),
+    };
+    write_joint_cframe(&mut state, "RightUpperArm", 0, arm0);
+    write_joint_cframe(&mut state, "RightUpperArm", 2400, arm1);
+
+    // 2. EaseOut on UpperTorso (0° -> 90° Y): must ease OUT (alpha=0.875 at t=0.5), not IN!
+    write_joint_cframe(&mut state, "UpperTorso", 0, Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+    write_joint_cframe(
+        &mut state,
+        "UpperTorso",
+        2400,
+        Xform {
+            pos: Vec3::ZERO,
+            rot: Mat3::from_rotation_y(90.0_f32.to_radians()),
+        },
+    );
+    select_keyframe(&mut state, "Root", &["UpperTorso".into()], 0, false);
+    assert!(apply_easing_preset(&mut state, EasingPreset::EaseOut) > 0);
+    let mid_torso = evaluate_joint_cframe(&state, "UpperTorso", 1200);
+    let mid_torso_y = Quat::from_mat3(&mid_torso.rot).to_euler(EulerRot::YXZ).0.to_degrees();
+    assert!(
+        (mid_torso_y - 90.0 * 0.875).abs() < 0.5,
+        "EaseOut must reach ~78.75° at t=0.5, got {mid_torso_y}°"
+    );
+
+    // 3. Elastic on LowerTorso (tests overshoot outside [0, 1]).
+    write_joint_cframe(&mut state, "LowerTorso", 0, Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+    write_joint_cframe(
+        &mut state,
+        "LowerTorso",
+        2400,
+        Xform {
+            pos: Vec3::new(0.0, 0.5, 0.0),
+            rot: Mat3::from_rotation_z(30.0_f32.to_radians()),
+        },
+    );
+    select_keyframe(&mut state, "Root", &["LowerTorso".into()], 0, false);
+    assert!(apply_easing_preset(&mut state, EasingPreset::Elastic) > 0);
+
+    // 4. Delayed first keyframe on Head (only at t=0.5 and t=1.0, NO key at t=0).
+    write_joint_cframe(
+        &mut state,
+        "Head",
+        1200,
+        Xform {
+            pos: Vec3::ZERO,
+            rot: Mat3::from_rotation_y(45.0_f32.to_radians()),
+        },
+    );
+    write_joint_cframe(
+        &mut state,
+        "Head",
+        2400,
+        Xform {
+            pos: Vec3::ZERO,
+            rot: Mat3::from_rotation_y(-45.0_f32.to_radians()),
+        },
+    );
+    // Delete the auto-inserted t=0 key on Head to simulate shifting / deleting key 0.
+    state
+        .animation_data
+        .as_mut()
+        .unwrap()
+        .get_track_mut("Root", &["Head".into()])
+        .unwrap()
+        .delete_keyframe(0);
+    // Verify editor preview leaves Head at identity before its first keyframe (t=0.25).
+    let pre_head = evaluate_joint_cframe(&state, "Head", 600);
+    assert!(
+        pre_head.rot.x_axis.distance(Vec3::X) < 1e-5
+            && pre_head.rot.y_axis.distance(Vec3::Y) < 1e-5,
+        "Pre-first-key pose track must evaluate to identity before first keyframe"
+    );
+
+    // 5. FACS NumberPose (verifies Float64 serialization works cleanly).
+    ace_ops::value_changed(
+        &mut state,
+        "Root",
+        &["JawDrop".into()],
+        TrackType::Facs,
+        1200,
+        crate::anim_editor::model::KeyframeValue::Facs(0.6),
+        false,
+    );
+
+    let data = state.animation_data.clone().unwrap();
+    let rbxm = serialization::encode_clip_to_rbxm_bytes(&data, Some(&rig_cache))
+        .expect("encode_clip_to_rbxm_bytes must succeed");
+
+    // Verify AuthoredHipHeight persisted in the exported .rbxm.
+    let decoded_dom = Document::decode(&rbxm).expect("decode exported .rbxm");
+    let decoded_doc = Document::from_play_dom(decoded_dom, "check".into());
+    let clip_ref = decoded_doc.dom.root().children()[0];
+    assert_eq!(
+        decoded_doc.prop(clip_ref, "AuthoredHipHeight"),
+        Some(Variant::Float32(3.25))
+    );
+    let roundtrip = serialization::from_keyframe_sequence(&decoded_doc, clip_ref, 30).unwrap();
+    assert_eq!(roundtrip.metadata.authored_hip_height, Some(3.25));
+
+    // Play the exported .rbxm in a real Animator and compare Motor6D.Transform at t=0.25, 0.5, 0.75.
+    let (mut play_doc, _, _) = build_rig_doc();
+    let ss = play_doc
+        .find_child(play_doc.dom.root_ref(), "ServerStorage")
+        .unwrap();
+    let src_dom = Document::decode(&rbxm).unwrap();
+    let src_root = src_dom.root().children()[0];
+    let exported_clip = src_dom.clone_into_external(src_root, &mut play_doc.dom);
+    play_doc.dom.transfer_within(exported_clip, ss);
+    play_doc.dom.get_by_ref_mut(exported_clip).unwrap().name = "ExportedClip".into();
+
+    let sample_ticks: [(i32, f32); 3] = [(600, 0.25), (1200, 0.5), (1800, 0.75)];
+    let joint_names = ["LowerTorso", "UpperTorso", "RightUpperArm", "Head"];
+    let mut expected: Vec<Vec<Xform>> = Vec::new();
+    for &(tick, _) in &sample_ticks {
+        rig::step_rig_animation(&mut editor_doc, &rig_cache, &data, tick);
+        let mut row = Vec::new();
+        for &jname in &joint_names {
+            let mref = rig_cache.motor6d_map[jname];
+            let xf = match editor_doc.prop(mref, "Transform") {
+                Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
+                _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+            };
+            row.push(xf);
+        }
+        expected.push(row);
+    }
+
+    let script_src = r#"
+local rig = workspace.ParityRig
+local animator = rig.Humanoid.Animator
+local clip = game:GetService("ServerStorage").ExportedClip
+local anim = Instance.new("Animation")
+anim.AnimationId = game:GetService("AnimationClipProvider"):RegisterAnimationClip(clip)
+local track = animator:LoadAnimation(anim)
+local motors = {
+    rig.LowerTorso.Root,
+    rig.UpperTorso.Waist,
+    rig.RightUpperArm.RightShoulder,
+    rig.Head.Neck,
+}
+track:Play(0, 1, 0)
+local out = {}
+for _, t in ipairs({0.25, 0.5, 0.75}) do
+    track.TimePosition = t
+    animator:StepAnimations(0)
+    local row = {}
+    for _, m in ipairs(motors) do
+        local c = {m.Transform:GetComponents()}
+        table.insert(row, table.concat(c, ","))
+    end
+    table.insert(out, table.concat(row, ";"))
+end
+return table.concat(out, "|")
+"#;
+    let rt = crate::studio_hooks::new_runtime().unwrap();
+    rt.enter(World::new(play_doc, RunMode::Edit));
+    rt.bind_globals().unwrap();
+    let chunk = rt
+        .lua
+        .load(script_src)
+        .set_name("=kfs_export_parity")
+        .into_function()
+        .unwrap();
+    let th = rt.lua.create_thread(chunk).unwrap();
+    rustudio_engine::runtime::security::set(&th, rustudio_engine::runtime::security::PLUGIN_IDENT);
+    let sampled_str: String = th.resume(()).expect("kfs_export_parity script failed");
+    let _ = rt.leave();
+
+    let rows: Vec<&str> = sampled_str.split('|').collect();
+    assert_eq!(rows.len(), sample_ticks.len());
+    for (ti, row) in rows.iter().enumerate() {
+        let cols: Vec<&str> = row.split(';').collect();
+        assert_eq!(cols.len(), joint_names.len());
+        for (ji, col) in cols.iter().enumerate() {
+            let v: Vec<f32> = col.split(',').map(|s| s.parse::<f32>().unwrap()).collect();
+            assert_eq!(v.len(), 12);
+            let actual = Xform {
+                pos: Vec3::new(v[0], v[1], v[2]),
+                rot: Mat3::from_cols(
+                    Vec3::new(v[3], v[6], v[9]),
+                    Vec3::new(v[4], v[7], v[10]),
+                    Vec3::new(v[5], v[8], v[11]),
+                ),
+            };
+            let exp = expected[ti][ji];
+            assert!(
+                (actual.pos - exp.pos).length() < 1e-3,
+                "pos mismatch at t={} on {}: editor={:?} animator={:?}",
+                sample_ticks[ti].1,
+                joint_names[ji],
+                exp.pos,
+                actual.pos
+            );
+            let q_exp = Quat::from_mat3(&exp.rot).normalize();
+            let q_act = Quat::from_mat3(&actual.rot).normalize();
+            let dot = q_exp.dot(q_act).abs().clamp(0.0, 1.0);
+            let angle_deg = (2.0 * dot.acos()).to_degrees();
+            assert!(
+                angle_deg < 0.25,
+                "rot mismatch at t={} on {}: diff={angle_deg:.3}° (editor={q_exp:?}, animator={q_act:?})",
+                sample_ticks[ti].1,
+                joint_names[ji]
+            );
+        }
+    }
+}
+
+#[test]
+fn clip_plus_curve_presets_and_retime_preserve_exported_curve_animation() {
+    use crate::anim_editor::{rig, serialization};
+    use rbx_dom_weak::{
+        types::{Enum, Variant},
+        InstanceBuilder,
+    };
+    use rustudio_core::doc::Document;
+    use rustudio_engine::runtime::{RunMode, World};
+
+    let build_rig_doc = || {
+        let mut doc = Document::new_place();
+        let ws = doc.workspace().unwrap();
+        let model = doc.insert(ws, InstanceBuilder::new("Model").with_name("CurveRig"));
+        let hum = doc.insert(
+            model,
+            InstanceBuilder::new("Humanoid")
+                .with_name("Humanoid")
+                .with_property("RigType", Variant::Enum(Enum::from_u32(1))),
+        );
+        let _anim = doc.insert(hum, InstanceBuilder::new("Animator").with_name("Animator"));
+        let hrp = doc.insert(
+            model,
+            InstanceBuilder::new("Part")
+                .with_name("HumanoidRootPart")
+                .with_property("Anchored", Variant::Bool(true))
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+        );
+        let head = doc.insert(
+            model,
+            InstanceBuilder::new("Part")
+                .with_name("Head")
+                .with_property("CFrame", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+        );
+        let neck = doc.insert(
+            head,
+            InstanceBuilder::new("Motor6D")
+                .with_name("Neck")
+                .with_property("Part0", Variant::Ref(hrp))
+                .with_property("Part1", Variant::Ref(head)),
+        );
+        doc.set_prop_live(model, rbx_dom_weak::ustr("PrimaryPart"), Variant::Ref(hrp));
+        (doc, model, neck)
+    };
+
+    let (mut editor_doc, rig_model, neck_ref) = build_rig_doc();
+    let rig_cache = rig::build_rig_cache(&editor_doc, rig_model);
+
+    let mut state = EditorState::default();
+    state.active = true;
+    state.frame_rate = 30;
+    state.rig_cache = rig_cache.clone();
+    ace_ops::create_new_animation(&mut state, "CurvePresetClip".into());
+
+    write_joint_cframe(&mut state, "Head", 0, Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+    write_joint_cframe(
+        &mut state,
+        "Head",
+        1200,
+        Xform {
+            pos: Vec3::new(0.0, 2.0, 0.0),
+            rot: Mat3::from_rotation_y(60.0_f32.to_radians()),
+        },
+    );
+    ace_ops::promote_to_curves(&mut state);
+    assert!(state.is_channel_animation());
+
+    // Apply EaseOut in Curve mode -> must synthesize cubic ease-out slopes (y ~ 1.75 at t=0.25s).
+    state.playback.playhead = 0;
+    assert!(apply_easing_preset(&mut state, EasingPreset::EaseOut) > 0);
+    let before_scale_mid = evaluate_joint_cframe(&state, "Head", 600);
+    assert!(
+        (before_scale_mid.pos.y - 2.0 * 0.875).abs() < 0.05,
+        "Curve EaseOut must synthesize cubic out (expected ~1.75, got {})",
+        before_scale_mid.pos.y
+    );
+
+    // Retime scale 2x -> slopes scale by 1/2 so t=1200 matches old t=600!
+    assert!(retime_scale(&mut state, 2.0) > 0);
+    let after_scale_mid = evaluate_joint_cframe(&state, "Head", 1200);
+    assert!(
+        (after_scale_mid.pos.y - before_scale_mid.pos.y).abs() < 0.02,
+        "retime_scale must preserve Hermite shape: before={} after={}",
+        before_scale_mid.pos.y,
+        after_scale_mid.pos.y
+    );
+
+    // Retime reverse -> t=600 on reversed clip must match t=1800 on pre-reversed clip!
+    let pre_rev_quarter = evaluate_joint_cframe(&state, "Head", 1800);
+    assert!(retime_reverse(&mut state) > 0);
+    let post_rev_quarter = evaluate_joint_cframe(&state, "Head", 600);
+    assert!(
+        (post_rev_quarter.pos.y - pre_rev_quarter.pos.y).abs() < 0.02,
+        "retime_reverse must preserve reversed Hermite shape: expected={} got={}",
+        pre_rev_quarter.pos.y,
+        post_rev_quarter.pos.y
+    );
+
+    // Export CurveAnimation to .rbxm and verify Animator matches editor preview!
+    let data = state.animation_data.clone().unwrap();
+    let rbxm = serialization::encode_clip_to_rbxm_bytes(&data, Some(&rig_cache))
+        .expect("encode CurveAnimation .rbxm");
+
+    let (mut play_doc, _, _) = build_rig_doc();
+    let ss = play_doc
+        .find_child(play_doc.dom.root_ref(), "ServerStorage")
+        .unwrap();
+    let src_dom = Document::decode(&rbxm).unwrap();
+    let src_root = src_dom.root().children()[0];
+    let exported_clip = src_dom.clone_into_external(src_root, &mut play_doc.dom);
+    play_doc.dom.transfer_within(exported_clip, ss);
+    play_doc.dom.get_by_ref_mut(exported_clip).unwrap().name = "ExportedCurve".into();
+
+    // Sample at 1/30s-aligned frames so Animator's 30 Hz CurveAnimation cache matches directly.
+    let sample_ticks: [(i32, f32); 3] = [(480, 0.2), (1200, 0.5), (1920, 0.8)];
+    let mut expected = Vec::new();
+    for &(tick, _) in &sample_ticks {
+        rig::step_rig_animation(&mut editor_doc, &rig_cache, &data, tick);
+        let xf = match editor_doc.prop(neck_ref, "Transform") {
+            Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
+            _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+        };
+        expected.push(xf);
+    }
+
+    let script_src = r#"
+local rig = workspace.CurveRig
+local animator = rig.Humanoid.Animator
+local clip = game:GetService("ServerStorage").ExportedCurve
+local anim = Instance.new("Animation")
+anim.AnimationId = game:GetService("AnimationClipProvider"):RegisterAnimationClip(clip)
+local track = animator:LoadAnimation(anim)
+local neck = rig.Head.Neck
+track:Play(0, 1, 0)
+local out = {}
+for _, t in ipairs({0.2, 0.5, 0.8}) do
+    track.TimePosition = t
+    animator:StepAnimations(0)
+    local c = {neck.Transform:GetComponents()}
+    table.insert(out, table.concat(c, ","))
+end
+return table.concat(out, "|")
+"#;
+    let rt = crate::studio_hooks::new_runtime().unwrap();
+    rt.enter(World::new(play_doc, RunMode::Edit));
+    rt.bind_globals().unwrap();
+    let chunk = rt
+        .lua
+        .load(script_src)
+        .set_name("=curve_export_parity")
+        .into_function()
+        .unwrap();
+    let th = rt.lua.create_thread(chunk).unwrap();
+    rustudio_engine::runtime::security::set(&th, rustudio_engine::runtime::security::PLUGIN_IDENT);
+    let sampled_str: String = th.resume(()).expect("curve_export_parity script failed");
+    let _ = rt.leave();
+
+    let rows: Vec<&str> = sampled_str.split('|').collect();
+    assert_eq!(rows.len(), sample_ticks.len());
+    for (ti, row) in rows.iter().enumerate() {
+        let v: Vec<f32> = row.split(',').map(|s| s.parse::<f32>().unwrap()).collect();
+        let actual = Xform {
+            pos: Vec3::new(v[0], v[1], v[2]),
+            rot: Mat3::from_cols(
+                Vec3::new(v[3], v[6], v[9]),
+                Vec3::new(v[4], v[7], v[10]),
+                Vec3::new(v[5], v[8], v[11]),
+            ),
+        };
+        let exp = expected[ti];
+        assert!(
+            (actual.pos - exp.pos).length() < 1e-3,
+            "Curve pos mismatch at t={}: editor={:?} animator={:?}",
+            sample_ticks[ti].1,
+            exp.pos,
+            actual.pos
+        );
+        let q_exp = Quat::from_mat3(&exp.rot).normalize();
+        let q_act = Quat::from_mat3(&actual.rot).normalize();
+        let dot = q_exp.dot(q_act).abs().clamp(0.0, 1.0);
+        let angle_deg = (2.0 * dot.acos()).to_degrees();
+        assert!(
+            angle_deg < 0.25,
+            "Curve rot mismatch at t={}: diff={angle_deg:.3}°",
+            sample_ticks[ti].1
+        );
+    }
+
+    // Also verify Bounce & Elastic presets synthesize interior keys in Curve mode!
+    state.playback.playhead = 0;
+    assert!(apply_easing_preset(&mut state, EasingPreset::Bounce) > 0);
+    let pos_y = state
+        .animation_data
+        .as_ref()
+        .unwrap()
+        .get_track("Root", &["Head".into(), "Position".into(), "Y".into()])
+        .unwrap();
+    assert!(
+        pos_y.keyframes.len() > 2,
+        "Curve Bounce preset must synthesize bounce interior keyframes"
+    );
 }

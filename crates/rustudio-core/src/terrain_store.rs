@@ -31,8 +31,7 @@ const STAND_IN_LEN: usize = 4 + 8 + 8;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-static REGISTRY: LazyLock<Mutex<rustc_hash::FxHashMap<u64, Weak<Shared>>>> =
-    LazyLock::new(Default::default);
+static REGISTRY: LazyLock<Mutex<rustc_hash::FxHashMap<u64, Weak<Shared>>>> = LazyLock::new(Default::default);
 
 /// The chunks each revision changed, newest last; revisions up to `floor`
 /// are no longer listed.
@@ -93,11 +92,7 @@ impl Shared {
     /// Creates a shared grid initialized with `voxels`.
     pub fn from_voxels(voxels: Voxels) -> Arc<Shared> {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let shared = Arc::new(Shared {
-            id,
-            voxels: RwLock::new(voxels),
-            log: Mutex::default(),
-        });
+        let shared = Arc::new(Shared { id, voxels: RwLock::new(voxels), log: Mutex::default() });
         REGISTRY.lock().unwrap().insert(id, Arc::downgrade(&shared));
         shared
     }
@@ -126,8 +121,7 @@ impl Shared {
     /// Include removed chunks even when the new grid is entirely empty.
     pub fn replace(&self, next: Voxels) -> bool {
         let mut old = self.voxels.write().unwrap();
-        let changed = old
-            .chunk_keys()
+        let changed = old.chunk_keys()
             .filter(|&k| !old.chunk_same_raw(&next, k))
             .chain(next.chunk_keys().filter(|&k| !old.contains_chunk(k)))
             .collect::<Vec<_>>();
@@ -142,12 +136,7 @@ impl Shared {
     /// and gone where it doesn't (`Voxels::mirror_chunks`): a grid holding
     /// the chunks of another that are streamed in. The chunks that changed
     /// are listed under a new revision. Whether any did.
-    pub fn mirror(
-        &self,
-        src: &Voxels,
-        keys: impl IntoIterator<Item = [i32; 3]>,
-        keep: impl Fn([i32; 3]) -> bool,
-    ) -> bool {
+    pub fn mirror(&self, src: &Voxels, keys: impl IntoIterator<Item = [i32; 3]>, keep: impl Fn([i32; 3]) -> bool) -> bool {
         let mut voxels = self.voxels.write().unwrap();
         let keys = voxels.mirror_chunks(src, keys, keep);
         self.log(keys)
@@ -165,9 +154,7 @@ impl Shared {
         let rev = log.rev;
         log.entries.extend(keys.into_iter().map(|k| (rev, k)));
         while log.entries.len() > mech::TERRAIN_STORE_LOG_MAX {
-            let Some((dropped, _)) = log.entries.pop_front() else {
-                break;
-            };
+            let Some((dropped, _)) = log.entries.pop_front() else { break };
             log.floor = log.floor.max(dropped);
         }
         true
@@ -228,11 +215,7 @@ impl Shared {
             Some(keys) => voxels.encode_chunks(keys),
             None => voxels.encode(),
         };
-        Encoded {
-            revision,
-            keys,
-            bytes,
-        }
+        Encoded { revision, keys, bytes }
     }
 
     pub fn id(&self) -> u64 {
@@ -278,9 +261,7 @@ fn stand_ins(dom: &WeakDom) -> Vec<rbx_dom_weak::types::Ref> {
 /// Whether Workspace.Terrain holds a stand-in instead of its voxels (the
 /// one Terrain a DataModel has).
 pub fn has_stand_in(dom: &WeakDom) -> bool {
-    crate::terrain::Voxels::smooth_grid_bytes(dom)
-        .and_then(Result::ok)
-        .is_some_and(|b| stand_in_of(b).is_some())
+    crate::terrain::Voxels::smooth_grid_bytes(dom).and_then(Result::ok).is_some_and(|b| stand_in_of(b).is_some())
 }
 
 /// Captures point-in-time copies of any live shared-terrain stand-ins reachable
@@ -296,9 +277,7 @@ pub fn snapshot_stand_ins(
     let mut out = Vec::new();
     let mut stack: Vec<rbx_dom_weak::types::Ref> = roots.to_vec();
     while let Some(r) = stack.pop() {
-        let Some(inst) = dom.get_by_ref(r) else {
-            continue;
-        };
+        let Some(inst) = dom.get_by_ref(r) else { continue };
         if inst.class == "Terrain" {
             if let Some(Variant::BinaryString(b)) = inst.properties.get(&ustr("SmoothGrid")) {
                 if stand_in_of(b.as_ref()).is_some() {
@@ -323,8 +302,7 @@ pub fn materialize_snapshots(
     for (r, voxels) in snapshots {
         let blob = voxels.encode();
         if let Some(i) = dom.get_by_ref_mut(r) {
-            i.properties
-                .insert(ustr("SmoothGrid"), Variant::BinaryString(blob.into()));
+            i.properties.insert(ustr("SmoothGrid"), Variant::BinaryString(blob.into()));
         }
     }
 }
@@ -333,19 +311,13 @@ pub fn materialize_snapshots(
 /// they name (an empty grid where that is gone), for a file.
 pub fn materialize(dom: &mut WeakDom) {
     for r in stand_ins(dom) {
-        let Some(Variant::BinaryString(b)) = dom
-            .get_by_ref(r)
-            .and_then(|i| i.properties.get(&ustr("SmoothGrid")))
-        else {
-            continue;
-        };
+        let Some(Variant::BinaryString(b)) = dom.get_by_ref(r).and_then(|i| i.properties.get(&ustr("SmoothGrid"))) else { continue };
         let blob = match resolve(b.as_ref()) {
             Some(Ok(shared)) => shared.read(Voxels::encode),
             _ => Voxels::empty().encode(),
         };
         if let Some(i) = dom.get_by_ref_mut(r) {
-            i.properties
-                .insert(ustr("SmoothGrid"), Variant::BinaryString(blob.into()));
+            i.properties.insert(ustr("SmoothGrid"), Variant::BinaryString(blob.into()));
         }
     }
 }
@@ -364,13 +336,7 @@ mod tests {
     }
 
     /// Cells of a slab of `mat` (`occ`) over `x` × `z` voxels at height `y`.
-    fn slab(
-        x: std::ops::Range<i32>,
-        y: i32,
-        z: std::ops::Range<i32>,
-        mat: u8,
-        occ: u8,
-    ) -> Vec<([i32; 3], (u8, u8, u16))> {
+    fn slab(x: std::ops::Range<i32>, y: i32, z: std::ops::Range<i32>, mat: u8, occ: u8) -> Vec<([i32; 3], (u8, u8, u16))> {
         let mut cells = Vec::new();
         for xi in x {
             for zi in z.clone() {
@@ -384,11 +350,7 @@ mod tests {
     fn writing_by_chunk_ends_as_a_full_recount_does() {
         let mut whole = Voxels::empty();
         let mut by_chunk = Voxels::empty();
-        for cells in [
-            slab(-40..40, 0, -40..40, rock(), 255),
-            slab(-8..8, 0, -8..8, 0, 0),
-            slab(0..4, 3, 0..4, water(), 128),
-        ] {
+        for cells in [slab(-40..40, 0, -40..40, rock(), 255), slab(-8..8, 0, -8..8, 0, 0), slab(0..4, 3, 0..4, water(), 128)] {
             whole.set_raw_many(cells.clone());
             let changed = by_chunk.write_raw_cells(cells);
             assert!(!changed.is_empty());
@@ -397,10 +359,7 @@ mod tests {
             assert_eq!(by_chunk.chunk_count(), whole.chunk_count());
         }
         // the dug-out area spans the four chunks around the origin
-        assert_eq!(
-            by_chunk.write_raw_cells(slab(-8..8, 1, -8..8, rock(), 255)),
-            vec![[-1, 0, -1], [-1, 0, 0], [0, 0, -1], [0, 0, 0]]
-        );
+        assert_eq!(by_chunk.write_raw_cells(slab(-8..8, 1, -8..8, rock(), 255)), vec![[-1, 0, -1], [-1, 0, 0], [0, 0, -1], [0, 0, 0]]);
     }
 
     #[test]
@@ -413,21 +372,13 @@ mod tests {
         shared.write(slab(0..10, 0, 0..10, 0, 0));
         shared.write(slab(-20..-5, 1, -20..-5, water(), 255));
         shared.write(slab(200..204, 64, 200..204, rock(), 128));
-        let Update::Chunks(changes) = shared.update(&mut copy, &mut synced) else {
-            panic!("expected chunk changes")
-        };
+        let Update::Chunks(changes) = shared.update(&mut copy, &mut synced) else { panic!("expected chunk changes") };
         let (now, rev) = shared.snapshot();
         assert_eq!(synced, rev);
         assert_eq!(copy.encode(), now.encode(), "the copy is the grid");
         assert_eq!(copy.count(), now.count());
-        assert_eq!(
-            changes.solid,
-            crate::terrain::dirty_solid_chunks(&before, &now)
-        );
-        assert_eq!(
-            changes.water,
-            crate::terrain::dirty_water_chunks(&before, &now)
-        );
+        assert_eq!(changes.solid, crate::terrain::dirty_solid_chunks(&before, &now));
+        assert_eq!(changes.water, crate::terrain::dirty_water_chunks(&before, &now));
         assert!(!changes.solid.is_empty() && !changes.water.is_empty());
         assert_eq!(shared.update(&mut copy, &mut synced), Update::Same);
         // writing what is there already changes nothing
@@ -462,33 +413,14 @@ mod tests {
         assert_eq!(Voxels::decode(&stand_in).unwrap().count(), 64);
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let ws = dom.insert(dom.root_ref(), InstanceBuilder::new("Workspace"));
-        let t = dom.insert(
-            ws,
-            InstanceBuilder::new("Terrain").with_property(
-                "SmoothGrid",
-                rbx_dom_weak::types::BinaryString::from(stand_in.clone()),
-            ),
-        );
+        let t = dom.insert(ws, InstanceBuilder::new("Terrain").with_property("SmoothGrid", rbx_dom_weak::types::BinaryString::from(stand_in.clone())));
         assert!(has_stand_in(&dom));
         materialize(&mut dom);
         assert!(!has_stand_in(&dom));
-        let Some(Variant::BinaryString(b)) = dom
-            .get_by_ref(t)
-            .unwrap()
-            .properties
-            .get(&ustr("SmoothGrid"))
-        else {
-            panic!()
-        };
-        assert_eq!(
-            Voxels::decode(b.as_ref()).unwrap().encode(),
-            shared.read(Voxels::encode)
-        );
+        let Some(Variant::BinaryString(b)) = dom.get_by_ref(t).unwrap().properties.get(&ustr("SmoothGrid")) else { panic!() };
+        assert_eq!(Voxels::decode(b.as_ref()).unwrap().encode(), shared.read(Voxels::encode));
         drop(shared);
-        assert!(
-            Voxels::decode(&stand_in).is_err(),
-            "a stand-in for a dropped grid"
-        );
+        assert!(Voxels::decode(&stand_in).is_err(), "a stand-in for a dropped grid");
     }
 
     #[test]

@@ -5,7 +5,7 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "GPL-3.0-only"
-version = "0.11.2"
+version = "0.11.3"
 
 [package]
 name = "rustudio"
@@ -224,7 +224,7 @@ rbx_binary = { path = "vendor/rbx_binary" }
 # rustudio): the Studio solver port (the default; src/solver) runs
 # rapier's collision detection alone and needs its contact recycling to cost
 # what the narrow phase costs inside rapier's own pipeline
-# (checks/humanoid-physics/solver/HARNESS.md "The switch").
+# ( "The switch").
 rapier3d = { path = "vendor/rapier3d" }
 # winit 0.30.13 patched (src/platform_impl/android/mod.rs, keycodes.rs, marked
 # rustudio): emit WindowEvent::MouseWheel / CursorMoved / MouseInput for

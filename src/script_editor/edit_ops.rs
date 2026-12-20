@@ -24,11 +24,7 @@ pub struct FileIndent {
 
 impl FileIndent {
     pub fn unit(self) -> String {
-        if self.spaces {
-            " ".repeat(self.width)
-        } else {
-            "\t".to_string()
-        }
+        if self.spaces { " ".repeat(self.width) } else { "\t".to_string() }
     }
 
     pub fn status_label(self) -> String {
@@ -77,10 +73,7 @@ pub fn detect_file_indent(src: &str, cfg: &indent::Cfg) -> FileIndent {
     }
 
     if tab_lines == 0 && space_lines == 0 {
-        return FileIndent {
-            spaces: cfg.spaces,
-            width: cfg.width,
-        };
+        return FileIndent { spaces: cfg.spaces, width: cfg.width };
     }
     if space_lines > tab_lines {
         let width = if diff_counts.get(&2).copied().unwrap_or(0)
@@ -90,15 +83,9 @@ pub fn detect_file_indent(src: &str, cfg: &indent::Cfg) -> FileIndent {
         } else {
             cfg.width.max(2)
         };
-        FileIndent {
-            spaces: true,
-            width,
-        }
+        FileIndent { spaces: true, width }
     } else {
-        FileIndent {
-            spaces: false,
-            width: cfg.width,
-        }
+        FileIndent { spaces: false, width: cfg.width }
     }
 }
 
@@ -237,11 +224,7 @@ pub fn auto_close_block_keyword(src: &str, at: usize) -> Option<&'static str> {
         prev = Some(w);
     }
 
-    if balance > 0 {
-        Some(closer)
-    } else {
-        None
-    }
+    if balance > 0 { Some(closer) } else { None }
 }
 
 // ------------------------------------------------------------------ keyboard shortcuts
@@ -276,19 +259,11 @@ fn line_end(src: &str, at: usize) -> usize {
     src[at..].find('\n').map_or(src.len(), |p| at + p)
 }
 
-pub(crate) fn push_undo(
-    state: &mut egui::text_edit::TextEditState,
-    snap: &str,
-    sec: usize,
-    pri: usize,
-) {
+pub(crate) fn push_undo(state: &mut egui::text_edit::TextEditState, snap: &str, sec: usize, pri: usize) {
     let r = if pri == sec {
         CCursorRange::one(CCursor::new(char_of(snap, pri)))
     } else {
-        CCursorRange::two(
-            CCursor::new(char_of(snap, sec)),
-            CCursor::new(char_of(snap, pri)),
-        )
+        CCursorRange::two(CCursor::new(char_of(snap, sec)), CCursor::new(char_of(snap, pri)))
     };
     let mut undoer = state.undoer();
     undoer.add_undo(&(r, snap.to_owned()));
@@ -332,15 +307,11 @@ pub fn toggle_comment(text: &mut String, sec: usize, pri: usize) -> (usize, usiz
             out.push_str(&l[..lead]);
             if let Some(rest) = trimmed.strip_prefix("-- ") {
                 out.push_str(rest);
-                if idx == 0 {
-                    first_delta = -3;
-                }
+                if idx == 0 { first_delta = -3; }
                 total_delta -= 3;
             } else if let Some(rest) = trimmed.strip_prefix("--") {
                 out.push_str(rest);
-                if idx == 0 {
-                    first_delta = -2;
-                }
+                if idx == 0 { first_delta = -2; }
                 total_delta -= 2;
             } else {
                 out.push_str(trimmed);
@@ -349,9 +320,7 @@ pub fn toggle_comment(text: &mut String, sec: usize, pri: usize) -> (usize, usiz
             out.push_str(&l[..lead]);
             out.push_str("-- ");
             out.push_str(trimmed);
-            if idx == 0 {
-                first_delta = 3;
-            }
+            if idx == 0 { first_delta = 3; }
             total_delta += 3;
         }
     }
@@ -362,11 +331,7 @@ pub fn toggle_comment(text: &mut String, sec: usize, pri: usize) -> (usize, usiz
     } else {
         let na = ((a as isize + first_delta).max(ls as isize) as usize).min(text.len());
         let nb = ((b as isize + total_delta).max(na as isize) as usize).min(text.len());
-        if sec <= pri {
-            (na, nb)
-        } else {
-            (nb, na)
-        }
+        if sec <= pri { (na, nb) } else { (nb, na) }
     }
 }
 
@@ -374,11 +339,7 @@ pub fn toggle_comment(text: &mut String, sec: usize, pri: usize) -> (usize, usiz
 pub fn move_lines(text: &mut String, sec: usize, pri: usize, up: bool) -> (usize, usize, bool) {
     let (a, b) = (sec.min(pri), sec.max(pri));
     let ls = line_start(text, a);
-    let eff_b = if b > a && b > 0 && text.as_bytes().get(b - 1) == Some(&b'\n') {
-        b - 1
-    } else {
-        b
-    };
+    let eff_b = if b > a && b > 0 && text.as_bytes().get(b - 1) == Some(&b'\n') { b - 1 } else { b };
     let le = line_end(text, eff_b);
     if up {
         if ls == 0 {
@@ -402,11 +363,7 @@ pub fn move_lines(text: &mut String, sec: usize, pri: usize, up: bool) -> (usize
         let replacement = format!("{next_line}\n{cur_block}");
         let shift = next_line.len() + 1;
         text.replace_range(ls..next_le, &replacement);
-        (
-            (sec + shift).min(text.len()),
-            (pri + shift).min(text.len()),
-            true,
-        )
+        ((sec + shift).min(text.len()), (pri + shift).min(text.len()), true)
     }
 }
 
@@ -414,11 +371,7 @@ pub fn move_lines(text: &mut String, sec: usize, pri: usize, up: bool) -> (usize
 pub fn duplicate_lines(text: &mut String, sec: usize, pri: usize, down: bool) -> (usize, usize) {
     let (a, b) = (sec.min(pri), sec.max(pri));
     let ls = line_start(text, a);
-    let eff_b = if b > a && b > 0 && text.as_bytes().get(b - 1) == Some(&b'\n') {
-        b - 1
-    } else {
-        b
-    };
+    let eff_b = if b > a && b > 0 && text.as_bytes().get(b - 1) == Some(&b'\n') { b - 1 } else { b };
     let le = line_end(text, eff_b);
     let block = text[ls..le].to_string();
     let shift = block.len() + 1;
@@ -432,21 +385,10 @@ pub fn duplicate_lines(text: &mut String, sec: usize, pri: usize, down: bool) ->
 }
 
 /// Indent (`outdent = false`) or outdent (`outdent = true`) all lines in `sec..pri`.
-pub fn indent_lines(
-    text: &mut String,
-    sec: usize,
-    pri: usize,
-    unit: &str,
-    width: usize,
-    outdent: bool,
-) -> (usize, usize, bool) {
+pub fn indent_lines(text: &mut String, sec: usize, pri: usize, unit: &str, width: usize, outdent: bool) -> (usize, usize, bool) {
     let (a, b) = (sec.min(pri), sec.max(pri));
     let ls = line_start(text, a);
-    let eff_b = if b > a && b > 0 && text.as_bytes().get(b - 1) == Some(&b'\n') {
-        b - 1
-    } else {
-        b
-    };
+    let eff_b = if b > a && b > 0 && text.as_bytes().get(b - 1) == Some(&b'\n') { b - 1 } else { b };
     let le = line_end(text, eff_b);
     let block = text[ls..le].to_string();
     let lines: Vec<&str> = block.split('\n').collect();
@@ -461,18 +403,14 @@ pub fn indent_lines(
         if outdent {
             if let Some(rest) = l.strip_prefix('\t') {
                 out.push_str(rest);
-                if idx == 0 {
-                    first_delta = -1;
-                }
+                if idx == 0 { first_delta = -1; }
                 total_delta -= 1;
                 changed = true;
             } else {
                 let sp = l.bytes().take(width).take_while(|&b| b == b' ').count();
                 if sp > 0 {
                     out.push_str(&l[sp..]);
-                    if idx == 0 {
-                        first_delta = -(sp as isize);
-                    }
+                    if idx == 0 { first_delta = -(sp as isize); }
                     total_delta -= sp as isize;
                     changed = true;
                 } else {
@@ -482,9 +420,7 @@ pub fn indent_lines(
         } else {
             out.push_str(unit);
             out.push_str(l);
-            if idx == 0 {
-                first_delta = unit.len() as isize;
-            }
+            if idx == 0 { first_delta = unit.len() as isize; }
             total_delta += unit.len() as isize;
             changed = true;
         }
@@ -499,11 +435,7 @@ pub fn indent_lines(
     } else {
         let na = ((a as isize + first_delta).max(ls as isize) as usize).min(text.len());
         let nb = ((b as isize + total_delta).max(na as isize) as usize).min(text.len());
-        if sec <= pri {
-            (na, nb, true)
-        } else {
-            (nb, na, true)
-        }
+        if sec <= pri { (na, nb, true) } else { (nb, na, true) }
     }
 }
 
@@ -759,13 +691,7 @@ fn simple_regex_find_line(line: &str, pat: &str, case_sensitive: bool) -> Vec<Ra
     }
     impl Atom {
         fn matches(&self, c: char, cs: bool) -> bool {
-            let eq = |a: char, b: char| {
-                if cs {
-                    a == b
-                } else {
-                    a.eq_ignore_ascii_case(&b)
-                }
-            };
+            let eq = |a: char, b: char| if cs { a == b } else { a.eq_ignore_ascii_case(&b) };
             match self {
                 Atom::Any => true,
                 Atom::Lit(x) => eq(*x, c),
@@ -774,22 +700,13 @@ fn simple_regex_find_line(line: &str, pat: &str, case_sensitive: bool) -> Vec<Ra
                 Atom::Space => c.is_whitespace(),
                 Atom::Class(chars, neg) => {
                     let hit = chars.iter().any(|&x| eq(x, c));
-                    if *neg {
-                        !hit
-                    } else {
-                        hit
-                    }
+                    if *neg { !hit } else { hit }
                 }
             }
         }
     }
     #[derive(Clone)]
-    enum Quant {
-        One,
-        ZeroOrMore,
-        OneOrMore,
-        Optional,
-    }
+    enum Quant { One, ZeroOrMore, OneOrMore, Optional }
     let mut anchored_start = false;
     let mut anchored_end = false;
     let mut p = pat;
@@ -821,9 +738,7 @@ fn simple_regex_find_line(line: &str, pat: &str, case_sensitive: bool) -> Vec<Ra
             '[' => {
                 i += 1;
                 let neg = pcs.get(i) == Some(&'^');
-                if neg {
-                    i += 1;
-                }
+                if neg { i += 1; }
                 let mut set = Vec::new();
                 while i < pcs.len() && pcs[i] != ']' {
                     if i + 2 < pcs.len() && pcs[i + 1] == '-' && pcs[i + 2] != ']' {
@@ -845,18 +760,9 @@ fn simple_regex_find_line(line: &str, pat: &str, case_sensitive: bool) -> Vec<Ra
         };
         i += 1;
         let quant = match pcs.get(i) {
-            Some('*') => {
-                i += 1;
-                Quant::ZeroOrMore
-            }
-            Some('+') => {
-                i += 1;
-                Quant::OneOrMore
-            }
-            Some('?') => {
-                i += 1;
-                Quant::Optional
-            }
+            Some('*') => { i += 1; Quant::ZeroOrMore }
+            Some('+') => { i += 1; Quant::OneOrMore }
+            Some('?') => { i += 1; Quant::Optional }
             _ => Quant::One,
         };
         seq.push((atom, quant));
@@ -880,11 +786,7 @@ fn simple_regex_find_line(line: &str, pat: &str, case_sensitive: bool) -> Vec<Ra
         }
         *budget -= 1;
         if si == seq.len() {
-            return if !anchored_end || ci == chars.len() {
-                Some(ci)
-            } else {
-                None
-            };
+            return if !anchored_end || ci == chars.len() { Some(ci) } else { None };
         }
         let (atom, quant) = &seq[si];
         match quant {
@@ -897,28 +799,20 @@ fn simple_regex_find_line(line: &str, pat: &str, case_sensitive: bool) -> Vec<Ra
             }
             Quant::Optional => {
                 if ci < chars.len() && atom.matches(chars[ci].1, cs) {
-                    if let Some(end) =
-                        match_at(chars, ci + 1, seq, si + 1, cs, anchored_end, budget)
-                    {
+                    if let Some(end) = match_at(chars, ci + 1, seq, si + 1, cs, anchored_end, budget) {
                         return Some(end);
                     }
                 }
                 match_at(chars, ci, seq, si + 1, cs, anchored_end, budget)
             }
             Quant::ZeroOrMore | Quant::OneOrMore => {
-                let min = if matches!(quant, Quant::OneOrMore) {
-                    1
-                } else {
-                    0
-                };
+                let min = if matches!(quant, Quant::OneOrMore) { 1 } else { 0 };
                 let mut max_ci = ci;
                 while max_ci < chars.len() && atom.matches(chars[max_ci].1, cs) {
                     max_ci += 1;
                 }
                 for try_ci in (ci + min..=max_ci).rev() {
-                    if let Some(end) =
-                        match_at(chars, try_ci, seq, si + 1, cs, anchored_end, budget)
-                    {
+                    if let Some(end) = match_at(chars, try_ci, seq, si + 1, cs, anchored_end, budget) {
                         return Some(end);
                     }
                 }
@@ -932,15 +826,7 @@ fn simple_regex_find_line(line: &str, pat: &str, case_sensitive: bool) -> Vec<Ra
     let limit = if anchored_start { 1 } else { chars.len() };
     while start_ci < limit {
         let mut budget = 2048;
-        if let Some(end_ci) = match_at(
-            &chars,
-            start_ci,
-            &seq,
-            0,
-            case_sensitive,
-            anchored_end,
-            &mut budget,
-        ) {
+        if let Some(end_ci) = match_at(&chars, start_ci, &seq, 0, case_sensitive, anchored_end, &mut budget) {
             if end_ci > start_ci {
                 let a = chars[start_ci].0;
                 let z = chars.get(end_ci).map_or(line.len(), |(b, _)| *b);
@@ -1028,9 +914,7 @@ pub fn search_all_scripts(
         let mut parts = Vec::new();
         let mut cur = r;
         while let Some(i) = dom.get_by_ref(cur) {
-            if cur == root {
-                break;
-            }
+            if cur == root { break; }
             parts.push(i.name.clone());
             cur = i.parent();
         }
@@ -1040,18 +924,14 @@ pub fn search_all_scripts(
 
     let mut hits = Vec::new();
     for inst in dom.descendants() {
-        if !matches!(
-            inst.class.as_str(),
-            "Script" | "LocalScript" | "ModuleScript"
-        ) {
+        if !matches!(inst.class.as_str(), "Script" | "LocalScript" | "ModuleScript") {
             continue;
         }
         let r = inst.referent();
         let owned;
         let text: &str = if let Some(t) = open_texts.get(&r) {
             t.as_str()
-        } else if let Some(Variant::String(s)) = inst.properties.get(&rbx_dom_weak::ustr("Source"))
-        {
+        } else if let Some(Variant::String(s)) = inst.properties.get(&rbx_dom_weak::ustr("Source")) {
             owned = s.as_str();
             owned
         } else {
@@ -1100,31 +980,12 @@ mod tests {
     #[test]
     fn detects_spaces_vs_tabs_indent() {
         let def = indent::Cfg::default();
-        let sp4 =
-            "local function f()\n    local a = 1\n    if a then\n        print(a)\n    end\nend\n";
-        assert_eq!(
-            detect_file_indent(sp4, &def),
-            FileIndent {
-                spaces: true,
-                width: 4
-            }
-        );
+        let sp4 = "local function f()\n    local a = 1\n    if a then\n        print(a)\n    end\nend\n";
+        assert_eq!(detect_file_indent(sp4, &def), FileIndent { spaces: true, width: 4 });
         let sp2 = "local function f()\n  local a = 1\n  if a then\n    print(a)\n  end\nend\n";
-        assert_eq!(
-            detect_file_indent(sp2, &def),
-            FileIndent {
-                spaces: true,
-                width: 2
-            }
-        );
+        assert_eq!(detect_file_indent(sp2, &def), FileIndent { spaces: true, width: 2 });
         let tabs = "local function f()\n\tlocal a = 1\nend\n";
-        assert_eq!(
-            detect_file_indent(tabs, &def),
-            FileIndent {
-                spaces: false,
-                width: 4
-            }
-        );
+        assert_eq!(detect_file_indent(tabs, &def), FileIndent { spaces: false, width: 4 });
     }
 
     #[test]
@@ -1147,26 +1008,15 @@ mod tests {
         let open = "local function foo()\n";
         assert_eq!(auto_close_block_keyword(open, open.len() - 1), Some("end"));
         let closed = "local function foo()\nend";
-        assert_eq!(
-            auto_close_block_keyword(closed, "local function foo()".len()),
-            None
-        );
+        assert_eq!(auto_close_block_keyword(closed, "local function foo()".len()), None);
         let rep = "repeat\n";
-        assert_eq!(
-            auto_close_block_keyword(rep, "repeat".len()),
-            Some("until ")
-        );
+        assert_eq!(auto_close_block_keyword(rep, "repeat".len()), Some("until "));
     }
 
     #[test]
     fn find_matches_plain_whole_word_and_regex() {
         let src = "local rain = 1\nStartRain()\nrain = rain + 1";
-        let mut f = FindState {
-            query: "rain".into(),
-            match_case: false,
-            whole_word: false,
-            ..Default::default()
-        };
+        let mut f = FindState { query: "rain".into(), match_case: false, whole_word: false, ..Default::default() };
         assert_eq!(find_matches(src, &f).len(), 4);
         f.whole_word = true;
         assert_eq!(find_matches(src, &f).len(), 3);

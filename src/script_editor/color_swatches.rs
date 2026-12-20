@@ -75,11 +75,7 @@ pub struct ColorSwatch {
 
 /// Converts HSV (`h`, `s`, `v` in `0.0..=1.0`) to sRGB (`0.0..=1.0`).
 pub fn hsv_to_rgb_f32(h: f32, s: f32, v: f32) -> [f32; 3] {
-    let h = if h.is_finite() {
-        h.rem_euclid(1.0)
-    } else {
-        0.0
-    };
+    let h = if h.is_finite() { h.rem_euclid(1.0) } else { 0.0 };
     let s = s.clamp(0.0, 1.0);
     let v = v.clamp(0.0, 1.0);
     let h6 = h * 6.0;
@@ -300,10 +296,7 @@ pub fn find_swatches(src: &str) -> Vec<ColorSwatch> {
 
 /// Fast helper returning only the sorted start byte offsets of every matched `Color3` swatch.
 pub fn find_swatch_starts(src: &str) -> Vec<usize> {
-    find_swatches(src)
-        .into_iter()
-        .map(|s| s.range.start)
-        .collect()
+    find_swatches(src).into_iter().map(|s| s.range.start).collect()
 }
 
 fn long_bracket_end(src: &str, at: usize) -> Option<usize> {
@@ -527,11 +520,7 @@ pub fn parse_hex_literal(raw: &str) -> Option<(Color32, bool, bool)> {
 
     let color = if digits.len() == 6 {
         let v = u32::from_str_radix(digits, 16).ok()?;
-        Color32::from_rgb(
-            ((v >> 16) & 0xFF) as u8,
-            ((v >> 8) & 0xFF) as u8,
-            (v & 0xFF) as u8,
-        )
+        Color32::from_rgb(((v >> 16) & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, (v & 0xFF) as u8)
     } else {
         let b = digits.as_bytes();
         let nibble = |c: u8| -> Option<u8> {
@@ -569,11 +558,7 @@ fn parse_luau_number(src: &str, start: usize) -> Option<(f64, usize)> {
     }
     // Hex or binary integer literal (`0x...`, `0b...`)
     if b[i] == b'0' && matches!(b.get(i + 1), Some(b'x' | b'X' | b'b' | b'B')) {
-        let radix = if matches!(b[i + 1], b'x' | b'X') {
-            16
-        } else {
-            2
-        };
+        let radix = if matches!(b[i + 1], b'x' | b'X') { 16 } else { 2 };
         i += 2;
         let mut buf = String::new();
         while i < b.len() {
@@ -589,10 +574,7 @@ fn parse_luau_number(src: &str, start: usize) -> Option<(f64, usize)> {
                 break;
             }
         }
-        if buf.is_empty()
-            || b.get(i)
-                .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
-        {
+        if buf.is_empty() || b.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
             return None;
         }
         let val = u64::from_str_radix(&buf, radix).ok()? as f64 * sign;
@@ -658,9 +640,7 @@ fn parse_luau_number(src: &str, start: usize) -> Option<(f64, usize)> {
         }
     }
     // Reject trailing identifier characters like `123abc`
-    if b.get(i)
-        .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
-    {
+    if b.get(i).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') {
         return None;
     }
     let val = buf.parse::<f64>().ok()? * sign;
@@ -800,7 +780,12 @@ pub fn paint_and_interact_swatches(
     }
 }
 
-fn swatch_border_color(fill: Color32, editor_bg: Color32, hovered: bool, active: bool) -> Color32 {
+fn swatch_border_color(
+    fill: Color32,
+    editor_bg: Color32,
+    hovered: bool,
+    active: bool,
+) -> Color32 {
     if active {
         return theme::accent();
     }
@@ -812,8 +797,9 @@ fn swatch_border_color(fill: Color32, editor_bg: Color32, hovered: bool, active:
             Color32::WHITE
         };
     }
-    let bg_lum =
-        0.299 * editor_bg.r() as f32 + 0.587 * editor_bg.g() as f32 + 0.114 * editor_bg.b() as f32;
+    let bg_lum = 0.299 * editor_bg.r() as f32
+        + 0.587 * editor_bg.g() as f32
+        + 0.114 * editor_bg.b() as f32;
     if bg_lum < 128.0 {
         if lum < 52.0 {
             Color32::from_rgba_unmultiplied(215, 220, 232, 145)
@@ -872,12 +858,7 @@ pub struct ColorPickerPopup {
 impl ColorPickerPopup {
     pub fn open(sw: &ColorSwatch, src: &str, anchor: Rect, frame: u64) -> Self {
         let literal = src.get(sw.range.clone()).unwrap_or_default().to_string();
-        let hex_input = format!(
-            "#{:02X}{:02X}{:02X}",
-            sw.color.r(),
-            sw.color.g(),
-            sw.color.b()
-        );
+        let hex_input = format!("#{:02X}{:02X}{:02X}", sw.color.r(), sw.color.g(), sw.color.b());
         Self {
             range: sw.range.clone(),
             kind: sw.kind.clone(),
@@ -950,10 +931,11 @@ pub fn draw_color_picker_popup(
         picker.anchor.min.y - EST_POPUP_H - 4.0
     };
     let pos = Pos2::new(
-        picker.anchor.min.x.clamp(
-            screen.min.x + 6.0,
-            (screen.max.x - POPUP_W - 6.0).max(screen.min.x + 6.0),
-        ),
+        picker
+            .anchor
+            .min
+            .x
+            .clamp(screen.min.x + 6.0, (screen.max.x - POPUP_W - 6.0).max(screen.min.x + 6.0)),
         raw_y.clamp(
             screen.min.y + 6.0,
             (screen.max.y - EST_POPUP_H - 6.0).max(screen.min.y + 6.0),
@@ -989,12 +971,15 @@ pub fn draw_color_picker_popup(
                         let (split_rect, split_resp) =
                             ui.allocate_exact_size(Vec2::new(28.0, 18.0), Sense::click());
                         let mid_x = split_rect.center().x;
-                        let left_half =
-                            Rect::from_min_max(split_rect.min, Pos2::new(mid_x, split_rect.max.y));
-                        let right_half =
-                            Rect::from_min_max(Pos2::new(mid_x, split_rect.min.y), split_rect.max);
-                        ui.painter()
-                            .rect_filled(left_half, 2.0, picker.original_color);
+                        let left_half = Rect::from_min_max(
+                            split_rect.min,
+                            Pos2::new(mid_x, split_rect.max.y),
+                        );
+                        let right_half = Rect::from_min_max(
+                            Pos2::new(mid_x, split_rect.min.y),
+                            split_rect.max,
+                        );
+                        ui.painter().rect_filled(left_half, 2.0, picker.original_color);
                         ui.painter().rect_filled(right_half, 2.0, picker.color);
                         ui.painter().rect_stroke(
                             split_rect,
@@ -1036,8 +1021,8 @@ pub fn draw_color_picker_popup(
                     });
 
                     // 2. 2D Saturation x Value square
-                    let (sv_rect, sv_resp) = ui
-                        .allocate_exact_size(Vec2::new(FIELD_W, FIELD_H), Sense::click_and_drag());
+                    let (sv_rect, sv_resp) =
+                        ui.allocate_exact_size(Vec2::new(FIELD_W, FIELD_H), Sense::click_and_drag());
                     paint_sv_square(ui.painter(), sv_rect, picker.hsv[0]);
                     ui.painter().rect_stroke(
                         sv_rect,
@@ -1056,11 +1041,8 @@ pub fn draw_color_picker_popup(
                     }
                     let cx = sv_rect.min.x + picker.hsv[1] * sv_rect.width();
                     let cy = sv_rect.min.y + (1.0 - picker.hsv[2]) * sv_rect.height();
-                    ui.painter().circle_stroke(
-                        Pos2::new(cx, cy),
-                        5.5,
-                        Stroke::new(1.5, Color32::WHITE),
-                    );
+                    ui.painter()
+                        .circle_stroke(Pos2::new(cx, cy), 5.5, Stroke::new(1.5, Color32::WHITE));
                     ui.painter().circle_stroke(
                         Pos2::new(cx, cy),
                         4.2,
@@ -1107,7 +1089,11 @@ pub fn draw_color_picker_popup(
                         let mut b = picker.color.b();
                         let mut rgb_edited = false;
                         for (lbl, val) in [("R", &mut r), ("G", &mut g), ("B", &mut b)] {
-                            ui.label(egui::RichText::new(lbl).size(10.5).color(theme::text_dim()));
+                            ui.label(
+                                egui::RichText::new(lbl)
+                                    .size(10.5)
+                                    .color(theme::text_dim()),
+                            );
                             if ui
                                 .add(
                                     egui::DragValue::new(val)
@@ -1319,8 +1305,7 @@ mod tests {
 
     #[test]
     fn parses_from_rgb_and_clamps_preview() {
-        let src =
-            "local a = Color3.fromRGB(255, 128, 0)\nlocal b = Color3.fromRGB(300, -12, 64.6)\n";
+        let src = "local a = Color3.fromRGB(255, 128, 0)\nlocal b = Color3.fromRGB(300, -12, 64.6)\n";
         let sw = find_swatches(src);
         assert_eq!(sw.len(), 2);
         assert_eq!(&src[sw[0].range.clone()], "Color3.fromRGB(255, 128, 0)");
@@ -1402,11 +1387,7 @@ mod tests {
             "Color3.fromHSV(0.5, 1, 1)"
         );
         assert_eq!(
-            format_color3(
-                &sw[0].kind,
-                Color32::from_rgb(255, 0, 0),
-                Some([0.25, 0.5, 0.75])
-            ),
+            format_color3(&sw[0].kind, Color32::from_rgb(255, 0, 0), Some([0.25, 0.5, 0.75])),
             "Color3.fromHSV(0.25, 0.5, 0.75)"
         );
     }
@@ -1470,9 +1451,7 @@ mod tests {
 
     #[test]
     fn supports_luau_numeric_literal_forms_and_round_trip_replacement() {
-        let mut src =
-            "local c = Color3.fromRGB(0xFF, 0b1000_0000, 1e1)\nlocal d = Color3.new(.5, 1., 0)"
-                .to_string();
+        let mut src = "local c = Color3.fromRGB(0xFF, 0b1000_0000, 1e1)\nlocal d = Color3.new(.5, 1., 0)".to_string();
         let sw = find_swatches(&src);
         assert_eq!(sw.len(), 2);
         assert_eq!(sw[0].color, Color32::from_rgb(255, 128, 10));

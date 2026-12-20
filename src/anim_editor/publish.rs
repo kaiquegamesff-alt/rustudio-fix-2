@@ -186,9 +186,7 @@ pub async fn fetch_existing_animations_async(
     );
     let (status, text) = api.session.get_text_async(&url).await.map_err(|e| e.0)?;
     if !(200..300).contains(&status) {
-        return Err(format!(
-            "Could not load existing animations (HTTP {status})"
-        ));
+        return Err(format!("Could not load existing animations (HTTP {status})"));
     }
     let val: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("Invalid creations reply: {e}"))?;
@@ -198,10 +196,7 @@ pub async fn fetch_existing_animations_async(
         for entry in arr {
             let Some(id) = entry
                 .get("id")
-                .and_then(|v| {
-                    v.as_u64()
-                        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-                })
+                .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
                 .filter(|&id| id > 0)
             else {
                 continue;
@@ -220,11 +215,7 @@ pub async fn fetch_existing_animations_async(
     if !missing_names.is_empty() {
         let mut names: HashMap<u64, String> = HashMap::new();
         for chunk in missing_names.chunks(50) {
-            let list = chunk
-                .iter()
-                .map(u64::to_string)
-                .collect::<Vec<_>>()
-                .join(",");
+            let list = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
             let durl = format!("{}/v1/assets?assetIds={list}", api.ep.develop);
             if let Ok((200..=299, body)) = api.session.get_text_async(&durl).await {
                 if let Ok(dv) = serde_json::from_str::<serde_json::Value>(&body) {
@@ -315,9 +306,7 @@ pub fn fetch_existing_animations_with(
     );
     let (status, text) = api.session.get(&url).map_err(|e| e.0)?;
     if !(200..300).contains(&status) {
-        return Err(format!(
-            "Could not load existing animations (HTTP {status})"
-        ));
+        return Err(format!("Could not load existing animations (HTTP {status})"));
     }
     let val: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("Invalid creations reply: {e}"))?;
@@ -327,10 +316,7 @@ pub fn fetch_existing_animations_with(
         for entry in arr {
             let Some(id) = entry
                 .get("id")
-                .and_then(|v| {
-                    v.as_u64()
-                        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-                })
+                .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
                 .filter(|&id| id > 0)
             else {
                 continue;
@@ -629,10 +615,7 @@ mod tests {
     #[test]
     fn parse_animation_asset_id_accepts_numbers_uris_and_urls() {
         assert_eq!(parse_animation_asset_id("123456"), Some(123456));
-        assert_eq!(
-            parse_animation_asset_id("  rbxassetid://987654  "),
-            Some(987654)
-        );
+        assert_eq!(parse_animation_asset_id("  rbxassetid://987654  "), Some(987654));
         assert_eq!(
             parse_animation_asset_id("https://create.roblox.com/store/asset/555111/Walk"),
             Some(555111)
@@ -762,24 +745,15 @@ mod tests {
         assert_eq!(
             mine,
             vec![
-                ExistingAnimation {
-                    id: 1001,
-                    name: "Idle".into()
-                },
-                ExistingAnimation {
-                    id: 1002,
-                    name: "Run".into()
-                },
+                ExistingAnimation { id: 1001, name: "Idle".into() },
+                ExistingAnimation { id: 1002, name: "Run".into() },
             ]
         );
 
         let group_anims = fetch_existing_animations_with(&api, Some(100)).unwrap();
         assert_eq!(
             group_anims,
-            vec![ExistingAnimation {
-                id: 2001,
-                name: "GroupAttack".into()
-            }]
+            vec![ExistingAnimation { id: 2001, name: "GroupAttack".into() }]
         );
     }
 }

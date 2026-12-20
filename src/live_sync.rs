@@ -37,32 +37,13 @@ pub enum LiveOp {
         parent: u64,
         props: Vec<(String, PropValue)>,
     },
-    Reparent {
-        reference: Ref,
-        id: u64,
-        parent: u64,
-    },
-    Property {
-        reference: Ref,
-        id: u64,
-        class: String,
-        name: String,
-        value: PropValue,
-    },
+    Reparent { reference: Ref, id: u64, parent: u64 },
+    Property { reference: Ref, id: u64, class: String, name: String, value: PropValue },
     /// A script Source edit: it goes through the draft store, not a property.
-    Source {
-        id: u64,
-        text: String,
-    },
+    Source { id: u64, text: String },
     /// A Terrain.SmoothGrid edit: replicates over 0x8d ClusterItem, not 0x03.
-    Terrain {
-        reference: Ref,
-        id: u64,
-    },
-    Delete {
-        reference: Ref,
-        id: u64,
-    },
+    Terrain { reference: Ref, id: u64 },
+    Delete { reference: Ref, id: u64 },
 }
 
 #[derive(Default, Debug)]
@@ -119,27 +100,14 @@ pub fn plan(
             let mut top = r;
             loop {
                 let parent = doc.dom.get_by_ref(top).map_or(Ref::none(), |i| i.parent());
-                let grandparent = doc
-                    .dom
-                    .get_by_ref(parent)
-                    .map_or(Ref::none(), |i| i.parent());
-                if parent == root
-                    || grandparent == root
-                    || parent.is_none()
-                    || model.server_id(parent).is_some()
-                {
+                let grandparent = doc.dom.get_by_ref(parent).map_or(Ref::none(), |i| i.parent());
+                if parent == root || grandparent == root || parent.is_none() || model.server_id(parent).is_some() {
                     break;
                 }
                 top = parent;
             }
             if doc.dom.get_by_ref(top).is_some_and(|i| i.parent() == root) {
-                out.unsynced.push((
-                    top,
-                    format!(
-                        "{}: a service the Team Create server does not have",
-                        path(doc, top)
-                    ),
-                ));
+                out.unsynced.push((top, format!("{}: a service the Team Create server does not have", path(doc, top))));
                 continue;
             }
             if !create_roots.contains(&top) {
@@ -151,11 +119,7 @@ pub fn plan(
     // Reference properties of new instances, sent once every create is out.
     let mut deferred: Vec<(Ref, String)> = Vec::new();
     for top in create_roots {
-        let Some(parent) = doc
-            .dom
-            .get_by_ref(top)
-            .and_then(|i| model.server_id(i.parent()))
-        else {
+        let Some(parent) = doc.dom.get_by_ref(top).and_then(|i| model.server_id(i.parent())) else {
             out.unsynced.push((
                 top,
                 format!(
@@ -167,9 +131,7 @@ pub fn plan(
         };
         let mut queue = std::collections::VecDeque::from([(top, parent)]);
         while let Some((r, parent)) = queue.pop_front() {
-            let Some(inst) = doc.dom.get_by_ref(r) else {
-                continue;
-            };
+            let Some(inst) = doc.dom.get_by_ref(r) else { continue };
             if is_local_live_instance(doc, model, r) {
                 continue;
             }
@@ -178,14 +140,26 @@ pub fn plan(
                 moves.push(r);
                 continue;
             }
+            // DataModel services and NotCreatable classes cannot be created
+            // over live replication; sending them resets the Team Create
+            // session (receive packet error / 0x104).
+            if !rustudio_core::doc::is_creatable_class(inst.class.as_str()) {
+                out.unsynced.push((
+                    r,
+                    format!(
+                        "{}: class {} is not creatable in Team Create",
+                        path(doc, r),
+                        inst.class
+                    ),
+                ));
+                continue;
+            }
             // A referent the server already uses would take it from that
             // instance (the session's allocator should never hand one out).
             let id = loop {
                 match allocate() {
                     Ok(id) if model.reference(id).is_some() => {
-                        log::warn!(
-                            "Team Create: skipped referent {id:#x}, which an instance already has"
-                        );
+                        log::warn!("Team Create: skipped referent {id:#x}, which an instance already has");
                     }
                     other => break other,
                 }
@@ -200,13 +174,7 @@ pub fn plan(
             model.bind_local(id, r);
             created.insert(r);
             let props = create_props(doc, model, r, &mut out.skipped, &mut deferred);
-            out.ops.push(LiveOp::Create {
-                reference: r,
-                id,
-                class: inst.class.to_string(),
-                parent,
-                props,
-            });
+            out.ops.push(LiveOp::Create { reference: r, id, class: inst.class.to_string(), parent, props });
             queue.extend(inst.children().iter().map(|&c| (c, id)));
         }
     }
@@ -215,22 +183,10 @@ pub fn plan(
         if !moved.insert(r) {
             continue;
         }
-        let (Some(id), Some(inst)) = (model.server_id(r), doc.dom.get_by_ref(r)) else {
-            continue;
-        };
+        let (Some(id), Some(inst)) = (model.server_id(r), doc.dom.get_by_ref(r)) else { continue };
         match model.server_id(inst.parent()) {
-            Some(parent) => out.ops.push(LiveOp::Reparent {
-                reference: r,
-                id,
-                parent,
-            }),
-            None => out.unsynced.push((
-                r,
-                format!(
-                    "{}: moved under an instance that is not on the server",
-                    path(doc, r)
-                ),
-            )),
+            Some(parent) => out.ops.push(LiveOp::Reparent { reference: r, id, parent }),
+            None => out.unsynced.push((r, format!("{}: moved under an instance that is not on the server", path(doc, r)))),
         }
     }
     // A NewObject carrying any Ref-typed property (Motor6D.Part0,
@@ -240,28 +196,10 @@ pub fn plan(
     // create, they can also name instances created later in the same tree
     // (a Model's PrimaryPart).
     for (r, name) in deferred {
-        let (Some(id), Some(inst)) = (model.server_id(r), doc.dom.get_by_ref(r)) else {
-            continue;
-        };
-        match doc
-            .prop(r, &name)
-            .as_ref()
-            .and_then(|v| live_value(v, model))
-        {
-            Some(value) => out.ops.push(LiveOp::Property {
-                reference: r,
-                id,
-                class: inst.class.to_string(),
-                name,
-                value,
-            }),
-            None => out.unsynced.push((
-                r,
-                format!(
-                    "{}.{name}: refers to an instance that is not on the Team Create server",
-                    path(doc, r)
-                ),
-            )),
+        let (Some(id), Some(inst)) = (model.server_id(r), doc.dom.get_by_ref(r)) else { continue };
+        match doc.prop(r, &name).as_ref().and_then(|v| live_value(v, model)) {
+            Some(value) => out.ops.push(LiveOp::Property { reference: r, id, class: inst.class.to_string(), name, value }),
+            None => out.unsynced.push((r, format!("{}.{name}: refers to an instance that is not on the Team Create server", path(doc, r)))),
         }
     }
     let mut props_seen = HashSet::new();
@@ -270,17 +208,12 @@ pub fn plan(
         if created.contains(&r) || !in_place(doc, r) {
             continue;
         }
-        let (Some(id), Some(inst)) = (model.server_id(r), doc.dom.get_by_ref(r)) else {
-            continue;
-        };
+        let (Some(id), Some(inst)) = (model.server_id(r), doc.dom.get_by_ref(r)) else { continue };
         if is_local_live_instance(doc, model, r) {
             continue;
         }
         // Workspace.CurrentCamera naming this client's own camera.
-        if name.as_str() == "CurrentCamera"
-            && local_camera(doc, model)
-                .is_some_and(|c| doc.prop(r, "CurrentCamera") == Some(Variant::Ref(c)))
-        {
+        if name.as_str() == "CurrentCamera" && local_camera(doc, model).is_some_and(|c| doc.prop(r, "CurrentCamera") == Some(Variant::Ref(c))) {
             continue;
         }
         let class = inst.class.as_str();
@@ -308,6 +241,50 @@ pub fn plan(
             } else {
                 doc.prop(r, target_name)
             };
+            if target_name == "SolidMeshHolder" {
+                if let Some(Variant::NetAssetRef(net)) = &value {
+                    if net.data().is_empty() {
+                        continue;
+                    }
+                    if let Some(blob) = solid_mesh_to_csgmdl(net.data()) {
+                        if props_seen.insert((r, rbx_dom_weak::ustr("MeshData2"))) {
+                            out.ops.push(LiveOp::Property {
+                                reference: r,
+                                id,
+                                class: class.to_string(),
+                                name: "MeshData2".to_string(),
+                                value: PropValue::SharedString(blob),
+                            });
+                        }
+                        continue;
+                    }
+                }
+            }
+            if target_name == "MeshData2" {
+                // If MeshData2 was cleared while SolidMeshHolder carries the live
+                // union geometry (regardless of mark order in this batch), do not
+                // emit an empty MeshData2 or block SolidMeshHolder transcoding.
+                let is_empty_md2 = matches!(&value, Some(Variant::SharedString(s)) if s.data().is_empty());
+                if is_empty_md2
+                    && matches!(
+                        doc.prop(r, "SolidMeshHolder"),
+                        Some(Variant::NetAssetRef(net)) if !net.data().is_empty()
+                    )
+                {
+                    props_seen.remove(&(r, prop_ustr));
+                    continue;
+                }
+                if let Some(fixed) = value.as_ref().and_then(repair_legacy_mesh_data2_variant) {
+                    out.ops.push(LiveOp::Property {
+                        reference: r,
+                        id,
+                        class: class.to_string(),
+                        name: "MeshData2".to_string(),
+                        value: PropValue::SharedString(fixed),
+                    });
+                    continue;
+                }
+            }
             match value.as_ref().and_then(|v| live_value(v, model)) {
                 Some(value) => out.ops.push(LiveOp::Property {
                     reference: r,
@@ -318,23 +295,16 @@ pub fn plan(
                 }),
                 None => out.unsynced.push((
                     r,
-                    format!(
-                        "{}.{target_name}: Team Create cannot synchronize this value yet",
-                        path(doc, r)
-                    ),
+                    format!("{}.{target_name}: Team Create cannot synchronize this value yet", path(doc, r)),
                 )),
             }
         }
     }
     // Deepest first, so a child is never named after its server parent went.
-    let depth = |r: Ref| {
-        std::iter::successors(doc.dom.get_by_ref(r), |i| doc.dom.get_by_ref(i.parent())).count()
-    };
+    let depth = |r: Ref| std::iter::successors(doc.dom.get_by_ref(r), |i| doc.dom.get_by_ref(i.parent())).count();
     deletes.sort_by_key(|&r| std::cmp::Reverse(depth(r)));
     for r in deletes {
-        let Some(id) = model.server_id(r) else {
-            continue;
-        };
+        let Some(id) = model.server_id(r) else { continue };
         out.ops.push(LiveOp::Delete { reference: r, id });
         for d in doc.subtree(r) {
             model.unbind(d);
@@ -345,18 +315,9 @@ pub fn plan(
 
 /// A service the editor made itself (GetService) that the server lists.
 fn bind_services(doc: &Document, model: &mut LiveModel) {
-    let unbound: Vec<_> = doc
-        .dom
-        .root()
-        .children()
-        .iter()
-        .copied()
-        .filter(|&c| model.server_id(c).is_none())
-        .collect();
+    let unbound: Vec<_> = doc.dom.root().children().iter().copied().filter(|&c| model.server_id(c).is_none()).collect();
     for c in unbound {
-        let Some(class) = doc.dom.get_by_ref(c).map(|i| i.class.to_string()) else {
-            continue;
-        };
+        let Some(class) = doc.dom.get_by_ref(c).map(|i| i.class.to_string()) else { continue };
         if let Some(id) = model.unbound_service(&class) {
             log::info!("Team Create: bound the local {class} to the server's (referent {id:#x})");
             model.bind_local(id, c);
@@ -384,16 +345,8 @@ fn in_place(doc: &Document, r: Ref) -> bool {
 /// plugin made with RunContext = Legacy and Disabled = false set explicitly,
 /// while ModuleScripts (no such properties) went through. A value without a
 /// wire form is left out and reported; the rest of the instance is created.
-fn create_props(
-    doc: &Document,
-    model: &LiveModel,
-    r: Ref,
-    skipped: &mut Vec<(Ref, String)>,
-    deferred: &mut Vec<(Ref, String)>,
-) -> Vec<(String, PropValue)> {
-    let Some(inst) = doc.dom.get_by_ref(r) else {
-        return Vec::new();
-    };
+fn create_props(doc: &Document, model: &LiveModel, r: Ref, skipped: &mut Vec<(Ref, String)>, deferred: &mut Vec<(Ref, String)>) -> Vec<(String, PropValue)> {
+    let Some(inst) = doc.dom.get_by_ref(r) else { return Vec::new() };
     let class = inst.class.as_str();
     let mut props = vec![("Name".to_string(), PropValue::String(inst.name.clone()))];
     let mut names: Vec<_> = inst.properties.iter().collect();
@@ -412,9 +365,7 @@ fn create_props(
             let value = if target_name == name.as_str() {
                 raw_value
             } else {
-                let Some(v) = doc.prop(r, target_name) else {
-                    continue;
-                };
+                let Some(v) = doc.prop(r, target_name) else { continue };
                 owned = v;
                 &owned
             };
@@ -436,15 +387,31 @@ fn create_props(
                 deferred.push((r, target_name.to_string()));
                 continue;
             }
+            if target_name == "SolidMeshHolder" {
+                if let Variant::NetAssetRef(net) = value {
+                    let has_md2 = matches!(
+                        inst.properties.get(&rbx_dom_weak::ustr("MeshData2")),
+                        Some(Variant::SharedString(s)) if !s.data().is_empty()
+                    );
+                    if !has_md2 {
+                        if let Some(blob) = solid_mesh_to_csgmdl(net.data()) {
+                            if emitted.insert(rbx_dom_weak::ustr("MeshData2")) {
+                                props.push(("MeshData2".to_string(), PropValue::SharedString(blob)));
+                            }
+                            continue;
+                        }
+                    }
+                }
+            }
+            if target_name == "MeshData2" {
+                if let Some(fixed) = repair_legacy_mesh_data2_variant(value) {
+                    props.push(("MeshData2".to_string(), PropValue::SharedString(fixed)));
+                    continue;
+                }
+            }
             match live_value(value, model) {
                 Some(value) => props.push((target_name.to_string(), value)),
-                None => skipped.push((
-                    r,
-                    format!(
-                        "{}.{target_name}: its value has no Team Create form yet",
-                        path(doc, r)
-                    ),
-                )),
+                None => skipped.push((r, format!("{}.{target_name}: its value has no Team Create form yet", path(doc, r)))),
             }
         }
     }
@@ -470,6 +437,77 @@ fn same_default_value(default: &Variant, value: &Variant) -> bool {
     }
 }
 
+/// Converts a `SolidMeshHolder` (`SolidMesh` v0) payload into a `CSGMDL` v5
+/// blob (with tangents) for Team Create `MeshData2` replication while outbound
+/// `0xa5` `NetAssetRef` streaming is not yet implemented.
+fn solid_mesh_to_csgmdl(bytes: &[u8]) -> Option<Vec<u8>> {
+    let m = rustudio_core::mesh::parse(bytes).ok()?;
+    rustudio_core::mesh::encode_csgmdl_v5_from_mesh(&m).ok()
+}
+
+/// Repairs a legacy pre-0.11.2 `MeshData2` (`CSGMDL` v5 with `nt == 0`) into a
+/// Studio-valid `CSGMDL` v5 blob with tangents.
+fn repair_legacy_mesh_data2_variant(value: &Variant) -> Option<Vec<u8>> {
+    let bytes: &[u8] = match value {
+        Variant::SharedString(s) => s.data(),
+        Variant::BinaryString(b) => b.as_ref(),
+        _ => return None,
+    };
+    if !rustudio_core::mesh::csgmdl_missing_tangents(bytes) {
+        return None;
+    }
+    rustudio_core::mesh::repair_csgmdl_missing_tangents(bytes).ok()
+}
+
+/// Finds every server-bound `PartOperation` instance in a live Team Create
+/// session whose `MeshData2` is a legacy pre-0.11.2 `CSGMDL` v5 blob missing
+/// tangents (`nt == 0`) and returns `LiveOp::Property` updates to send to the
+/// server before `TeamCreatePlaceUploadRequest` runs.
+pub fn plan_legacy_union_repairs(doc: &Document, model: &LiveModel) -> Vec<LiveOp> {
+    let mut targets: Vec<(Ref, u64, String, Vec<u8>)> = Vec::new();
+    let root = doc.dom.root_ref();
+    let mut stack = vec![root];
+    while let Some(r) = stack.pop() {
+        let Some(inst) = doc.dom.get_by_ref(r) else { continue };
+        if r != root && !is_local_live_instance(doc, model, r) {
+            if let Some(id) = model.server_id(r) {
+                if let Some(bytes) = rustudio_core::doc::legacy_no_tangent_mesh_data2(inst) {
+                    targets.push((r, id, inst.class.to_string(), bytes.to_vec()));
+                }
+            }
+        }
+        for &child in inst.children().iter().rev() {
+            stack.push(child);
+        }
+    }
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let mut cache: std::collections::HashMap<rbx_types::SharedStringHash, Vec<u8>> =
+        std::collections::HashMap::new();
+    let mut ops = Vec::with_capacity(targets.len());
+    for (r, id, class, raw) in targets {
+        let key = rbx_types::SharedString::new(raw.clone()).hash();
+        let repaired = if let Some(cached) = cache.get(&key) {
+            cached.clone()
+        } else {
+            let Ok(fixed) = rustudio_core::mesh::repair_csgmdl_missing_tangents(&raw) else {
+                continue;
+            };
+            cache.insert(key, fixed.clone());
+            fixed
+        };
+        ops.push(LiveOp::Property {
+            reference: r,
+            id,
+            class,
+            name: "MeshData2".to_string(),
+            value: PropValue::SharedString(repaired),
+        });
+    }
+    ops
+}
+
 /// Non-replicated `rbx_binary` serialization-only alias names that should not
 /// be sent directly in `NewObject` (canonical properties like `FormFactor` and
 /// `Attributes` still map through `writer::wire_name_for` when non-default).
@@ -490,6 +528,7 @@ fn is_materialized_default_base_prop(name: &str, value: &Variant) -> bool {
             "ModelMeshData" | "PhysicalConfigData" | "AeroMeshData" | "MeshData" | "MeshData2",
             Variant::SharedString(s),
         ) => s.data().is_empty(),
+        ("SolidMeshHolder", Variant::NetAssetRef(n)) => n.data().is_empty(),
         ("PrimaryPart", Variant::Ref(r)) => r.is_none(),
         ("NeedsPivotMigration", Variant::Bool(false)) => true,
         ("ModelMeshSize", Variant::Vector3(v)) => v.x == 0.0 && v.y == 0.0 && v.z == 0.0,
@@ -498,10 +537,9 @@ fn is_materialized_default_base_prop(name: &str, value: &Variant) -> bool {
             let mut bytes = Vec::new();
             a.to_writer(&mut bytes).is_ok_and(|()| bytes.is_empty())
         }
-        (
-            "Attributes" | "AttributesSerialize" | "AttributesReplicate",
-            Variant::BinaryString(b),
-        ) => AsRef::<[u8]>::as_ref(b).is_empty(),
+        ("Attributes" | "AttributesSerialize" | "AttributesReplicate", Variant::BinaryString(b)) => {
+            AsRef::<[u8]>::as_ref(b).is_empty()
+        }
         ("Attributes" | "AttributesSerialize" | "AttributesReplicate", Variant::String(s)) => {
             s.is_empty()
         }
@@ -521,11 +559,7 @@ fn is_materialized_default_base_prop(name: &str, value: &Variant) -> bool {
 /// duplicate and insert renew them already; this covers Clone() from
 /// plugins, MCP and the command bar.
 pub fn renew_shared_script_guids(doc: &mut Document, model: &LiveModel, marks: &[Mark]) {
-    let guid_of = |doc: &Document, r: Ref| match doc
-        .dom
-        .get_by_ref(r)
-        .and_then(|i| i.properties.get(&"ScriptGuid".into()))
-    {
+    let guid_of = |doc: &Document, r: Ref| match doc.dom.get_by_ref(r).and_then(|i| i.properties.get(&"ScriptGuid".into())) {
         Some(Variant::String(g)) if !g.is_empty() => Some(g.clone()),
         _ => None,
     };
@@ -551,26 +585,18 @@ pub fn renew_shared_script_guids(doc: &mut Document, model: &LiveModel, marks: &
         }
     }
     for r in fresh {
-        let Some(guid) = guid_of(doc, r) else {
-            continue;
-        };
-        let others = owners
-            .get(&guid)
-            .map_or(0, |v| v.iter().filter(|&&o| o != r).count());
+        let Some(guid) = guid_of(doc, r) else { continue };
+        let others = owners.get(&guid).map_or(0, |v| v.iter().filter(|&&o| o != r).count());
         if others == 0 {
             continue;
         }
         let new = rustudio_core::doc::new_script_guid();
-        log::info!(
-            "Team Create: {} shared ScriptGuid {guid} with another script; sent as {new}",
-            path(doc, r)
-        );
+        log::info!("Team Create: {} shared ScriptGuid {guid} with another script; sent as {new}", path(doc, r));
         if let Some(list) = owners.get_mut(&guid) {
             list.retain(|&o| o != r);
         }
         if let Some(i) = doc.dom.get_by_ref_mut(r) {
-            i.properties
-                .insert("ScriptGuid".into(), Variant::String(new));
+            i.properties.insert("ScriptGuid".into(), Variant::String(new));
         }
     }
 }
@@ -601,22 +627,17 @@ fn canonical_live_props<'a>(class: &str, name: &'a str) -> Vec<&'a str> {
         ("TrussPart", "style") => return vec!["Style"],
         ("Model", "WorldPivot") => return vec!["WorldPivotData"],
         ("UICorner", "CornerRadius") => {
-            return vec![
-                "TopLeftRadius",
-                "TopRightRadius",
-                "BottomLeftRadius",
-                "BottomRightRadius",
-            ];
+            return vec!["TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius"];
         }
         _ => {}
     }
     if class != "CharacterMesh" {
         if let Some(twin) = rustudio_core::doc::content_twin(name) {
             let db = rustudio_core::doc::db();
-            let has_twin = db.classes.get(class).is_some_and(|c| {
-                db.superclasses_iter(c)
-                    .any(|s| s.properties.contains_key(twin))
-            });
+            let has_twin = db
+                .classes
+                .get(class)
+                .is_some_and(|c| db.superclasses_iter(c).any(|s| s.properties.contains_key(twin)));
             if has_twin {
                 return vec![twin];
             }
@@ -674,22 +695,14 @@ pub fn server_owned(class: &str, name: &str) -> bool {
     let has_wire_alias = rustudio_net::writer::wire_name_for(class, name) != name;
     let db = rustudio_core::doc::db();
     if let Some(cls) = db.classes.get(class) {
-        if let Some(p) = db
-            .superclasses_iter(cls)
-            .find_map(|c| c.properties.get(name))
-        {
+        if let Some(p) = db.superclasses_iter(cls).find_map(|c| c.properties.get(name)) {
             if !has_wire_alias
                 && !matches!(name, "Source" | "ScriptGuid")
                 && p.tags.contains(&PropertyTag::NotReplicated)
             {
                 return true;
             }
-            if !matches!(
-                p.kind,
-                PropertyKind::Canonical {
-                    serialization: PropertySerialization::DoesNotSerialize
-                }
-            ) {
+            if !matches!(p.kind, PropertyKind::Canonical { serialization: PropertySerialization::DoesNotSerialize }) {
                 return false;
             }
             return p.tags.contains(&PropertyTag::NotScriptable);
@@ -721,11 +734,7 @@ pub fn path(doc: &Document, r: Ref) -> String {
         current = inst.parent();
     }
     let name = names.into_iter().rev().collect::<Vec<_>>().join(".");
-    if name.is_empty() {
-        format!("(removed instance {r:?})")
-    } else {
-        format!("(removed) {name}")
-    }
+    if name.is_empty() { format!("(removed instance {r:?})") } else { format!("(removed) {name}") }
 }
 
 /// Studio may create services locally when a plugin calls GetService.
@@ -736,13 +745,7 @@ pub fn path(doc: &Document, r: Ref) -> String {
 pub fn local_camera(doc: &Document, model: &LiveModel) -> Option<Ref> {
     let ws = doc.workspace()?;
     match doc.prop(ws, "CurrentCamera") {
-        Some(Variant::Ref(c))
-            if doc.exists(c)
-                && model.server_id(c).is_none()
-                && doc.class_of(c).is_some_and(|k| k == "Camera") =>
-        {
-            Some(c)
-        }
+        Some(Variant::Ref(c)) if doc.exists(c) && model.server_id(c).is_none() && doc.class_of(c).is_some_and(|k| k == "Camera") => Some(c),
         _ => None,
     }
 }
@@ -768,10 +771,7 @@ pub fn is_local_live_instance(doc: &Document, model: &LiveModel, reference: Ref)
         // under `AnnotationsService` replicate via dedicated `AnnotationsService`
         // RPCs (`AnnotationAdded` / `AnnotationEdited` / `AnnotationResolved` /
         // `AnnotationDeleted`) rather than generic DOM journal replication.
-        if matches!(
-            class,
-            "Annotation" | "WorkspaceAnnotation" | "AnnotationsService"
-        ) {
+        if matches!(class, "Annotation" | "WorkspaceAnnotation" | "AnnotationsService") {
             return true;
         }
         if instance.parent() == doc.dom.root_ref() {
@@ -779,14 +779,10 @@ pub fn is_local_live_instance(doc: &Document, model: &LiveModel, reference: Ref)
                 return true;
             }
             return model.server_id(current).is_none()
-                && rustudio_core::doc::db()
-                    .classes
-                    .get(class)
-                    .is_some_and(|descriptor| {
-                        descriptor.tags.contains(&ClassTag::Service)
-                            && (current == reference
-                                || descriptor.tags.contains(&ClassTag::NotReplicated))
-                    });
+                && rustudio_core::doc::db().classes.get(class).is_some_and(|descriptor| {
+                    descriptor.tags.contains(&ClassTag::Service)
+                        && (current == reference || descriptor.tags.contains(&ClassTag::NotReplicated))
+                });
         }
         // Non-replicated classes (e.g. Camera / Accessory.ThumbnailCamera) and
         // anything parented beneath them are never sent to the Team Create server.
@@ -807,40 +803,16 @@ pub fn live_value(value: &Variant, model: &LiveModel) -> Option<PropValue> {
     use rbx_types::Variant as V;
     use rustudio_net::replicator::PropValue as P;
     Some(match value {
-        V::Bool(v) => P::Bool(*v),
-        V::Int32(v) => P::Int(*v as i64),
-        V::Int64(v) => P::Int(*v),
-        V::Float32(v) => P::Float(*v as f64),
-        V::Float64(v) => P::Float(*v),
-        V::Enum(v) => P::Enum(v.to_u32()),
-        V::String(v) => P::String(v.clone()),
-        V::BinaryString(v) => P::BinaryString(v.clone().into_vec()),
-        V::Attributes(v) => {
-            let mut bytes = Vec::new();
-            v.to_writer(&mut bytes).ok()?;
-            P::BinaryString(bytes)
-        }
+        V::Bool(v) => P::Bool(*v), V::Int32(v) => P::Int(*v as i64), V::Int64(v) => P::Int(*v),
+        V::Float32(v) => P::Float(*v as f64), V::Float64(v) => P::Float(*v),
+        V::Enum(v) => P::Enum(v.to_u32()), V::String(v) => P::String(v.clone()),
+        V::BinaryString(v)=>P::BinaryString(v.clone().into_vec()),
+        V::Attributes(v)=>{let mut bytes=Vec::new();v.to_writer(&mut bytes).ok()?;P::BinaryString(bytes)},
         V::SharedString(v) => P::SharedString(v.data().to_vec()),
-        V::Color3(v) => P::Color3([v.r, v.g, v.b]),
-        V::Color3uint8(v) => P::Color3uint8([v.r, v.g, v.b]),
-        V::Vector2(v) => P::Vector2([v.x, v.y]),
-        V::Vector3(v) => P::Vector3([v.x, v.y, v.z]),
-        V::CFrame(v) => P::CFrame {
-            pos: [v.position.x, v.position.y, v.position.z],
-            rot: [
-                v.orientation.x.x,
-                v.orientation.x.y,
-                v.orientation.x.z,
-                v.orientation.y.x,
-                v.orientation.y.y,
-                v.orientation.y.z,
-                v.orientation.z.x,
-                v.orientation.z.y,
-                v.orientation.z.z,
-            ],
-        },
-        V::Ref(v) if v.is_none() => P::Ref(None),
-        V::Ref(v) => P::Ref(Some(model.server_id(*v)?)),
+        V::Color3(v) => P::Color3([v.r, v.g, v.b]), V::Color3uint8(v) => P::Color3uint8([v.r, v.g, v.b]),
+        V::Vector2(v) => P::Vector2([v.x, v.y]), V::Vector3(v) => P::Vector3([v.x, v.y, v.z]),
+        V::CFrame(v) => P::CFrame { pos: [v.position.x, v.position.y, v.position.z], rot: [v.orientation.x.x, v.orientation.x.y, v.orientation.x.z, v.orientation.y.x, v.orientation.y.y, v.orientation.y.z, v.orientation.z.x, v.orientation.z.y, v.orientation.z.z] },
+        V::Ref(v) if v.is_none() => P::Ref(None), V::Ref(v) => P::Ref(Some(model.server_id(*v)?)),
         other => rustudio_net::model::typed_value(other)?,
     })
 }
@@ -885,10 +857,7 @@ pub(crate) fn write_live_terrain(
     };
     let wrote = grid.write_boxes(boxes);
     if !had_lods || !inst_matches_shared || wrote {
-        inst.properties.insert(
-            property,
-            rbx_types::Variant::BinaryString(grid.stand_in().into()),
-        );
+        inst.properties.insert(property, rbx_types::Variant::BinaryString(grid.stand_in().into()));
     }
     applied
 }
@@ -906,12 +875,8 @@ pub(crate) fn collect_live_terrain_boxes(
     let mut applied = 0;
     for mut chunk in chunks {
         let authoritative = chunk.runs.is_empty() || matches!(chunk.mode, None | Some(2));
-        let selected = (authoritative
-            || lods.get(&chunk.origin).is_none_or(|lod| chunk.lod <= *lod))
-            && chunk
-                .runs
-                .iter()
-                .all(|run| material_name(run.material) != "Unknown");
+        let selected = (authoritative || lods.get(&chunk.origin).is_none_or(|lod| chunk.lod <= *lod))
+            && chunk.runs.iter().all(|run| material_name(run.material) != "Unknown");
         if !selected {
             continue;
         }
@@ -930,16 +895,8 @@ pub(crate) fn collect_live_terrain_boxes(
         let cells_total = edge * edge * edge;
         let mut index = 0i32;
         for run in chunk.runs {
-            let water = if run.material > WATER && run.occupancy != 255 {
-                run.water
-            } else {
-                0
-            };
-            let raw = if run.material == 0 {
-                (0, 0, 0)
-            } else {
-                (run.material, run.occupancy, water)
-            };
+            let water = if run.material > WATER && run.occupancy != 255 { run.water } else { 0 };
+            let raw = if run.material == 0 { (0, 0, 0) } else { (run.material, run.occupancy, water) };
             let mut rem = i32::from(run.length).min(cells_total.saturating_sub(index));
             let mut pos = index;
             while rem > 0 {
@@ -970,16 +927,8 @@ pub(crate) fn collect_live_terrain_boxes(
                 };
                 if chunk.boxes.is_empty() {
                     out.push((
-                        [
-                            chunk.origin[0] + l_lo[0],
-                            chunk.origin[1] + l_lo[1],
-                            chunk.origin[2] + l_lo[2],
-                        ],
-                        [
-                            chunk.origin[0] + l_hi[0],
-                            chunk.origin[1] + l_hi[1],
-                            chunk.origin[2] + l_hi[2],
-                        ],
+                        [chunk.origin[0] + l_lo[0], chunk.origin[1] + l_lo[1], chunk.origin[2] + l_lo[2]],
+                        [chunk.origin[0] + l_hi[0], chunk.origin[1] + l_hi[1], chunk.origin[2] + l_hi[2]],
                         raw,
                     ));
                 } else {
@@ -996,16 +945,8 @@ pub(crate) fn collect_live_terrain_boxes(
                         ];
                         if c_lo[0] < c_hi[0] && c_lo[1] < c_hi[1] && c_lo[2] < c_hi[2] {
                             out.push((
-                                [
-                                    chunk.origin[0] + c_lo[0],
-                                    chunk.origin[1] + c_lo[1],
-                                    chunk.origin[2] + c_lo[2],
-                                ],
-                                [
-                                    chunk.origin[0] + c_hi[0],
-                                    chunk.origin[1] + c_hi[1],
-                                    chunk.origin[2] + c_hi[2],
-                                ],
+                                [chunk.origin[0] + c_lo[0], chunk.origin[1] + c_lo[1], chunk.origin[2] + c_lo[2]],
+                                [chunk.origin[0] + c_hi[0], chunk.origin[1] + c_hi[1], chunk.origin[2] + c_hi[2]],
                                 raw,
                             ));
                         }
@@ -1058,18 +999,9 @@ fn encode_dirty_chunk_16(
         let mut i = 0usize;
         while i < cells.len() {
             let (mat, occ, water) = cells[i];
-            let (m, o, w) = if mat == 0 {
-                (0, 0, 0)
-            } else {
-                (mat, occ, water)
-            };
+            let (m, o, w) = if mat == 0 { (0, 0, 0) } else { (mat, occ, water) };
             if w > 0 {
-                runs.push(TerrainRun {
-                    length: 1,
-                    material: m,
-                    occupancy: o,
-                    water: w,
-                });
+                runs.push(TerrainRun { length: 1, material: m, occupancy: o, water: w });
                 i += 1;
                 continue;
             }
@@ -1202,15 +1134,10 @@ mod tests {
         );
         live.set_parent(part, server);
         let plan = live.plan();
-        let Some(LiveOp::Create { props, .. }) = plan.ops.first() else {
-            panic!("{:?}", kinds(&plan))
-        };
+        let Some(LiveOp::Create { props, .. }) = plan.ops.first() else { panic!("{:?}", kinds(&plan)) };
         let names: Vec<_> = props.iter().map(|(n, _)| n.as_str()).collect();
         assert!(names.contains(&"Size"), "{names:?}");
-        assert!(
-            !names.contains(&"NetworkOwnerV3") && !names.contains(&"numExpectedDirectChildren"),
-            "{names:?}"
-        );
+        assert!(!names.contains(&"NetworkOwnerV3") && !names.contains(&"numExpectedDirectChildren"), "{names:?}");
         assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
         assert!(!server_owned("Part", "Size") && !server_owned("Script", "Source"));
     }
@@ -1222,41 +1149,17 @@ mod tests {
         let (mut live, [server, ..]) = Live::new();
         live.start();
         let guid = "{FC4009F0-1F59-4E83-8D70-0C5E9E5357A7}";
-        let a = live.new_inst(
-            InstanceBuilder::new("Script")
-                .with_name("Respawn")
-                .with_property("ScriptGuid", guid),
-        );
-        let b = live.new_inst(
-            InstanceBuilder::new("Script")
-                .with_name("Respawn")
-                .with_property("ScriptGuid", guid),
-        );
+        let a = live.new_inst(InstanceBuilder::new("Script").with_name("Respawn").with_property("ScriptGuid", guid));
+        let b = live.new_inst(InstanceBuilder::new("Script").with_name("Respawn").with_property("ScriptGuid", guid));
         live.set_parent(a, server);
         live.set_parent(b, server);
-        let rustudio_core::doc::Marks::Some(marks) =
-            live.doc.marks_for(rustudio_core::doc::Reader::TeamCreate)
-        else {
-            panic!()
-        };
+        let rustudio_core::doc::Marks::Some(marks) = live.doc.marks_for(rustudio_core::doc::Reader::TeamCreate) else { panic!() };
         renew_shared_script_guids(&mut live.doc, &live.model, &marks);
         let g = |r| live.doc.prop(r, "ScriptGuid");
         assert_ne!(g(a), g(b));
-        assert!(
-            g(a) == Some(Variant::String(guid.into()))
-                || g(b) == Some(Variant::String(guid.into()))
-        );
-        let Some(Variant::String(other)) = [g(a), g(b)]
-            .into_iter()
-            .flatten()
-            .find(|v| *v != Variant::String(guid.into()))
-        else {
-            panic!()
-        };
-        assert!(
-            other.len() == 38 && other.starts_with('{') && other.as_bytes()[15] == b'4',
-            "{other}"
-        );
+        assert!(g(a) == Some(Variant::String(guid.into())) || g(b) == Some(Variant::String(guid.into())));
+        let Some(Variant::String(other)) = [g(a), g(b)].into_iter().flatten().find(|v| *v != Variant::String(guid.into())) else { panic!() };
+        assert!(other.len() == 38 && other.starts_with('{') && other.as_bytes()[15] == b'4', "{other}");
     }
 
     /// A test place's rig: references never ride in a create (any Ref in a
@@ -1267,67 +1170,33 @@ mod tests {
         let (mut live, [server, ..]) = Live::new();
         live.start();
         let rig = live.new_inst(InstanceBuilder::new("Model").with_name("Rig"));
-        let root = live.doc.dom.insert(
-            rig,
-            InstanceBuilder::new("Part").with_name("HumanoidRootPart"),
-        );
-        let torso = live
-            .doc
-            .dom
-            .insert(rig, InstanceBuilder::new("Part").with_name("Torso"));
-        let joint = live
-            .doc
-            .dom
-            .insert(root, InstanceBuilder::new("Motor6D").with_name("RootJoint"));
-        live.doc
-            .dom
-            .get_by_ref_mut(rig)
-            .unwrap()
-            .properties
-            .insert("PrimaryPart".into(), Variant::Ref(root));
+        let root = live.doc.dom.insert(rig, InstanceBuilder::new("Part").with_name("HumanoidRootPart"));
+        let torso = live.doc.dom.insert(rig, InstanceBuilder::new("Part").with_name("Torso"));
+        let joint = live.doc.dom.insert(root, InstanceBuilder::new("Motor6D").with_name("RootJoint"));
+        live.doc.dom.get_by_ref_mut(rig).unwrap().properties.insert("PrimaryPart".into(), Variant::Ref(root));
         let j = live.doc.dom.get_by_ref_mut(joint).unwrap();
         j.properties.insert("Part0".into(), Variant::Ref(root));
         j.properties.insert("Part1".into(), Variant::Ref(torso));
         live.set_parent(rig, server);
         let plan = live.plan();
         assert!(plan.unsynced.is_empty(), "{:?}", plan.unsynced);
-        let creates = plan
-            .ops
-            .iter()
-            .take_while(|op| matches!(op, LiveOp::Create { .. }))
-            .count();
+        let creates = plan.ops.iter().take_while(|op| matches!(op, LiveOp::Create { .. })).count();
         assert_eq!(creates, 4, "{:?}", kinds(&plan));
         for op in &plan.ops[..creates] {
-            let LiveOp::Create { props, .. } = op else {
-                unreachable!()
-            };
-            assert!(
-                props.iter().all(|(_, v)| !matches!(v, PropValue::Ref(_))),
-                "{props:?}"
-            );
+            let LiveOp::Create { props, .. } = op else { unreachable!() };
+            assert!(props.iter().all(|(_, v)| !matches!(v, PropValue::Ref(_))), "{props:?}");
         }
         let id = |r| live.model.server_id(r).unwrap();
-        let mut refs: Vec<(String, u64, Option<u64>)> = plan.ops[creates..]
-            .iter()
-            .map(|op| match op {
-                LiveOp::Property {
-                    id,
-                    name,
-                    value: PropValue::Ref(target),
-                    ..
-                } => (name.clone(), *id, *target),
-                other => panic!("{other:?}"),
-            })
-            .collect();
+        let mut refs: Vec<(String, u64, Option<u64>)> = plan.ops[creates..].iter().map(|op| match op {
+            LiveOp::Property { id, name, value: PropValue::Ref(target), .. } => (name.clone(), *id, *target),
+            other => panic!("{other:?}"),
+        }).collect();
         refs.sort();
-        assert_eq!(
-            refs,
-            vec![
-                ("Part0".into(), id(joint), Some(id(root))),
-                ("Part1".into(), id(joint), Some(id(torso))),
-                ("PrimaryPart".into(), id(rig), Some(id(root))),
-            ]
-        );
+        assert_eq!(refs, vec![
+            ("Part0".into(), id(joint), Some(id(root))),
+            ("Part1".into(), id(joint), Some(id(torso))),
+            ("PrimaryPart".into(), id(rig), Some(id(root))),
+        ]);
     }
 
     struct Live {
@@ -1341,43 +1210,20 @@ mod tests {
         fn new() -> (Self, [Ref; 4]) {
             let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
             let root = dom.root_ref();
-            let sss = dom.insert(
-                root,
-                InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"),
-            );
+            let sss = dom.insert(root, InstanceBuilder::new("ServerScriptService").with_name("ServerScriptService"));
             let server = dom.insert(sss, InstanceBuilder::new("Folder").with_name("Server"));
-            let a = dom.insert(
-                server,
-                InstanceBuilder::new("ModuleScript")
-                    .with_name("A")
-                    .with_property("Source", "return 1"),
-            );
+            let a = dom.insert(server, InstanceBuilder::new("ModuleScript").with_name("A").with_property("Source", "return 1"));
             let config = dom.insert(a, InstanceBuilder::new("Configuration").with_name("Config"));
             let doc = Document::from_play_dom(dom, "Team Create".into());
             let mut model = LiveModel::new();
-            for (id, r) in [
-                (0xd, root),
-                (0x10, sss),
-                (0x11, server),
-                (0x12, a),
-                (0x13, config),
-            ] {
+            for (id, r) in [(0xd, root), (0x10, sss), (0x11, server), (0x12, a), (0x13, config)] {
                 model.bind_local(id, r);
             }
-            (
-                Live {
-                    doc,
-                    model,
-                    next: (8 << 32) | 1,
-                },
-                [server, a, config, root],
-            )
+            (Live { doc, model, next: (8 << 32) | 1 }, [server, a, config, root])
         }
 
         fn plan(&mut self) -> Plan {
-            let rustudio_core::doc::Marks::Some(marks) =
-                self.doc.marks_for(rustudio_core::doc::Reader::TeamCreate)
-            else {
+            let rustudio_core::doc::Marks::Some(marks) = self.doc.marks_for(rustudio_core::doc::Reader::TeamCreate) else {
                 panic!("the journal overflowed");
             };
             let next = &mut self.next;
@@ -1409,10 +1255,7 @@ mod tests {
             .map(|op| match op {
                 LiveOp::Create { props, .. } => format!(
                     "create {}",
-                    props
-                        .iter()
-                        .find(|(n, _)| n == "Name")
-                        .map_or("?".into(), |(_, v)| format!("{v:?}"))
+                    props.iter().find(|(n, _)| n == "Name").map_or("?".into(), |(_, v)| format!("{v:?}"))
                 ),
                 LiveOp::Reparent { id, parent, .. } => format!("move {id:#x} -> {parent:#x}"),
                 LiveOp::Property { name, .. } => format!("prop {name}"),
@@ -1431,11 +1274,7 @@ mod tests {
     fn a_script_replaced_in_one_frame_is_created_moved_into_and_deleted() {
         let (mut live, [server, a, config, _]) = Live::new();
         live.start();
-        let n = live.new_inst(
-            InstanceBuilder::new("ModuleScript")
-                .with_name("A")
-                .with_property("Source", "return 2"),
-        );
+        let n = live.new_inst(InstanceBuilder::new("ModuleScript").with_name("A").with_property("Source", "return 2"));
         live.set_parent(config, n);
         live.set_parent(n, server);
         live.set_parent(a, Ref::none()); // Destroy
@@ -1444,26 +1283,12 @@ mod tests {
         let new_id = live.model.server_id(n).unwrap();
         assert_eq!(
             kinds(&plan),
-            [
-                r#"create String("A")"#.to_string(),
-                format!("move 0x13 -> {new_id:#x}"),
-                "delete 0x12".into()
-            ]
+            [r#"create String("A")"#.to_string(), format!("move 0x13 -> {new_id:#x}"), "delete 0x12".into()]
         );
-        assert!(
-            matches!(&plan.ops[0], LiveOp::Create { parent: 0x11, props, .. }
-            if props.iter().any(|(n, v)| n == "Source" && *v == PropValue::String("return 2".into())))
-        );
-        assert_eq!(
-            live.model.server_id(a),
-            None,
-            "the old script's referent is forgotten"
-        );
-        assert_eq!(
-            live.model.server_id(config),
-            Some(0x13),
-            "the moved child keeps its own"
-        );
+        assert!(matches!(&plan.ops[0], LiveOp::Create { parent: 0x11, props, .. }
+            if props.iter().any(|(n, v)| n == "Source" && *v == PropValue::String("return 2".into()))));
+        assert_eq!(live.model.server_id(a), None, "the old script's referent is forgotten");
+        assert_eq!(live.model.server_id(config), Some(0x13), "the moved child keeps its own");
     }
 
     /// Instance.new, children parented bottom-up, the root last: one create
@@ -1480,23 +1305,9 @@ mod tests {
         live.set_parent(folder, server);
         let plan = live.plan();
         assert!(plan.unsynced.is_empty(), "{:?}", plan.unsynced);
-        assert_eq!(
-            kinds(&plan),
-            [
-                r#"create String("Kit")"#,
-                r#"create String("Sub")"#,
-                r#"create String("Leaf")"#
-            ]
-        );
+        assert_eq!(kinds(&plan), [r#"create String("Kit")"#, r#"create String("Sub")"#, r#"create String("Leaf")"#]);
         let id = |r| live.model.server_id(r).unwrap();
-        let parents: Vec<u64> = plan
-            .ops
-            .iter()
-            .map(|op| match op {
-                LiveOp::Create { parent, .. } => *parent,
-                _ => 0,
-            })
-            .collect();
+        let parents: Vec<u64> = plan.ops.iter().map(|op| match op { LiveOp::Create { parent, .. } => *parent, _ => 0 }).collect();
         assert_eq!(parents, [0x11, id(folder), id(sub)]);
     }
 
@@ -1515,24 +1326,14 @@ mod tests {
         );
         live.set_parent(local, server);
         let plan = live.plan();
-        let LiveOp::Create { props, .. } = &plan.ops[0] else {
-            panic!("{plan:?}")
-        };
+        let LiveOp::Create { props, .. } = &plan.ops[0] else { panic!("{plan:?}") };
         let names: Vec<_> = props.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["Name", "Source"]);
-        let off = live.new_inst(
-            InstanceBuilder::new("LocalScript")
-                .with_name("Off")
-                .with_property("Disabled", true),
-        );
+        let off = live.new_inst(InstanceBuilder::new("LocalScript").with_name("Off").with_property("Disabled", true));
         live.set_parent(off, server);
         let plan = live.plan();
-        let LiveOp::Create { props, .. } = &plan.ops[0] else {
-            panic!("{plan:?}")
-        };
-        assert!(props
-            .iter()
-            .any(|(n, v)| n == "Disabled" && *v == PropValue::Bool(true)));
+        let LiveOp::Create { props, .. } = &plan.ops[0] else { panic!("{plan:?}") };
+        assert!(props.iter().any(|(n, v)| n == "Disabled" && *v == PropValue::Bool(true)));
     }
 
     /// Parent = nil and Explorer deletes (to the undo limbo) both delete;
@@ -1558,30 +1359,17 @@ mod tests {
     #[test]
     fn a_local_service_the_server_lists_is_bound() {
         let (mut live, _) = Live::new();
-        live.model
-            .apply(rustudio_net::replicator::RepOp::Services(vec![(
-                0x2110,
-                "ReplicatedFirst".into(),
-            )]));
-        let made = live
-            .model
-            .reference(0x2110)
-            .expect("the model makes the listed service");
+        live.model.apply(rustudio_net::replicator::RepOp::Services(vec![(0x2110, "ReplicatedFirst".into())]));
+        let made = live.model.reference(0x2110).expect("the model makes the listed service");
         live.model.unbind(made);
         let root = live.doc.dom.root_ref();
-        let rf = live.doc.dom.insert(
-            root,
-            InstanceBuilder::new("ReplicatedFirst").with_name("ReplicatedFirst"),
-        );
+        let rf = live.doc.dom.insert(root, InstanceBuilder::new("ReplicatedFirst").with_name("ReplicatedFirst"));
         live.start();
         let first = live.new_inst(InstanceBuilder::new("Folder").with_name("First"));
         live.set_parent(first, rf);
         let plan = live.plan();
         assert!(plan.unsynced.is_empty(), "{:?}", plan.unsynced);
-        assert!(
-            matches!(&plan.ops[..], [LiveOp::Create { parent: 0x2110, .. }]),
-            "{plan:?}"
-        );
+        assert!(matches!(&plan.ops[..], [LiveOp::Create { parent: 0x2110, .. }]), "{plan:?}");
     }
 
     /// A tree under a local-only parent is reported, not sent.
@@ -1589,21 +1377,14 @@ mod tests {
     fn a_tree_under_a_parent_the_server_lacks_is_reported() {
         let (mut live, _) = Live::new();
         let root = live.doc.dom.root_ref();
-        let rf = live.doc.dom.insert(
-            root,
-            InstanceBuilder::new("ReplicatedFirst").with_name("ReplicatedFirst"),
-        );
+        let rf = live.doc.dom.insert(root, InstanceBuilder::new("ReplicatedFirst").with_name("ReplicatedFirst"));
         live.start();
         let first = live.new_inst(InstanceBuilder::new("Folder").with_name("First"));
         live.set_parent(first, rf);
         let plan = live.plan();
         assert!(plan.ops.is_empty());
         assert_eq!(plan.unsynced.len(), 1);
-        assert!(
-            plan.unsynced[0].1.starts_with("ReplicatedFirst.First"),
-            "{:?}",
-            plan.unsynced
-        );
+        assert!(plan.unsynced[0].1.starts_with("ReplicatedFirst.First"), "{:?}", plan.unsynced);
     }
 
     /// Place A's LocalMapAssets: a new script was given the folder's referent (a
@@ -1618,18 +1399,9 @@ mod tests {
         let mut ids = vec![0x40u64, 0x12];
         let n = live.new_inst(InstanceBuilder::new("ModuleScript").with_name("New"));
         live.set_parent(n, server);
-        let rustudio_core::doc::Marks::Some(marks) =
-            live.doc.marks_for(rustudio_core::doc::Reader::TeamCreate)
-        else {
-            panic!()
-        };
-        let plan = plan(&live.doc, &mut live.model, &marks, &mut || {
-            Ok(ids.pop().unwrap())
-        });
-        assert!(
-            matches!(&plan.ops[..], [LiveOp::Create { id: 0x40, .. }]),
-            "{plan:?}"
-        );
+        let rustudio_core::doc::Marks::Some(marks) = live.doc.marks_for(rustudio_core::doc::Reader::TeamCreate) else { panic!() };
+        let plan = plan(&live.doc, &mut live.model, &marks, &mut || Ok(ids.pop().unwrap()));
+        assert!(matches!(&plan.ops[..], [LiveOp::Create { id: 0x40, .. }]), "{plan:?}");
         assert_eq!(live.model.server_id(a), Some(0x12), "A keeps its referent");
 
         // An instance that did lose its referent (a build before this fix).
@@ -1639,13 +1411,7 @@ mod tests {
         let plan = live.plan();
         assert!(plan.ops.is_empty(), "{plan:?}");
         assert_eq!(plan.unsynced.len(), 1);
-        assert!(
-            plan.unsynced[0]
-                .1
-                .contains("still on the Team Create server"),
-            "{:?}",
-            plan.unsynced
-        );
+        assert!(plan.unsynced[0].1.contains("still on the Team Create server"), "{:?}", plan.unsynced);
     }
 
     /// Built-in plugins write non-replicated runtime properties like
@@ -1675,24 +1441,48 @@ mod tests {
         }
 
         let (mut live, [.., root]) = Live::new();
-        let sg = live.doc.dom.insert(
-            root,
-            InstanceBuilder::new("StarterGui").with_name("StarterGui"),
-        );
+        let sg = live.doc.dom.insert(root, InstanceBuilder::new("StarterGui").with_name("StarterGui"));
         live.model.bind_local(0x2444, sg);
         live.start();
         live.doc.set_props(
             "Plugin",
-            vec![(
-                sg,
-                rbx_dom_weak::ustr("ProcessUserInput"),
-                Variant::Bool(false),
-            )],
+            vec![(sg, rbx_dom_weak::ustr("ProcessUserInput"), Variant::Bool(false))],
             None,
         );
         let plan = live.plan();
         assert!(plan.ops.is_empty(), "{:?}", plan.ops);
         assert!(plan.unsynced.is_empty(), "{:?}", plan.unsynced);
+    }
+
+    #[test]
+    fn nested_non_creatable_and_service_classes_are_rejected_without_creating_children() {
+        let (mut live, [server, ..]) = Live::new();
+        live.start();
+        let bad_pkg = live.new_inst(InstanceBuilder::new("Packages").with_name("Packages"));
+        let child = live.doc.dom.insert(
+            bad_pkg,
+            InstanceBuilder::new("ModuleScript").with_name("GoodSignal"),
+        );
+        let good = live.new_inst(InstanceBuilder::new("Folder").with_name("ValidFolder"));
+        live.set_parent(bad_pkg, server);
+        live.set_parent(good, server);
+
+        let plan = live.plan();
+        assert!(
+            plan.unsynced.iter().any(|(r, m)| *r == bad_pkg && m.contains("not creatable")),
+            "expected Packages to be reported unsynced: {:?}",
+            plan.unsynced
+        );
+        assert!(
+            plan.ops.iter().all(|op| !matches!(op, LiveOp::Create { reference, .. } if *reference == bad_pkg || *reference == child)),
+            "neither Packages nor its child may be sent as Create: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(op, LiveOp::Create { reference, class, .. } if *reference == good && class == "Folder")),
+            "valid sibling Folder should still be created: {:?}",
+            plan.ops
+        );
     }
 }
 
@@ -1704,11 +1494,7 @@ mod studio_parity_tests {
     #[test]
     fn default_name_tables_agree() {
         for class in rustudio_core::doc::db().classes.keys() {
-            assert_eq!(
-                rustudio_net::model::default_instance_name(class),
-                rustudio_core::doc::default_instance_name(class),
-                "{class}"
-            );
+            assert_eq!(rustudio_net::model::default_instance_name(class), rustudio_core::doc::default_instance_name(class), "{class}");
         }
     }
 
@@ -1718,25 +1504,15 @@ mod studio_parity_tests {
     fn the_local_camera_is_never_sent() {
         let mut doc = Document::empty();
         let root = doc.dom.root_ref();
-        let ws = doc.dom.insert(
-            root,
-            rbx_dom_weak::InstanceBuilder::new("Workspace").with_name("Workspace"),
-        );
+        let ws = doc.dom.insert(root, rbx_dom_weak::InstanceBuilder::new("Workspace").with_name("Workspace"));
         let mut model = LiveModel::new();
         model.bind_local(13, root);
         model.bind_local(14, ws);
         let cam = doc.ensure_current_camera().unwrap();
         assert!(local_camera(&doc, &model) == Some(cam));
-        let marks = vec![
-            Mark::Tree(cam),
-            Mark::Prop(ws, rbx_dom_weak::ustr("CurrentCamera")),
-            Mark::Prop(cam, rbx_dom_weak::ustr("CFrame")),
-        ];
+        let marks = vec![Mark::Tree(cam), Mark::Prop(ws, rbx_dom_weak::ustr("CurrentCamera")), Mark::Prop(cam, rbx_dom_weak::ustr("CFrame"))];
         let mut next = 100u64;
-        let p = plan(&doc, &mut model, &marks, &mut || {
-            next += 1;
-            Ok(next)
-        });
+        let p = plan(&doc, &mut model, &marks, &mut || { next += 1; Ok(next) });
         assert!(p.ops.is_empty(), "{:?}", p.ops);
         assert!(p.unsynced.is_empty(), "{:?}", p.unsynced);
     }
@@ -1756,18 +1532,14 @@ mod studio_parity_tests {
     #[ignore = "needs a place file and a captured stream (env)"]
     fn repro_subtree_push_offline() {
         use rustudio_net::replicator::{Decoder, RepOp};
-        let (Ok(file), Ok(stream)) = (
-            std::env::var("RUSTUDIO_TC_REPRO_RBXL"),
-            std::env::var("RUSTUDIO_TC_REPRO_STREAM"),
-        ) else {
+        let (Ok(file), Ok(stream)) = (std::env::var("RUSTUDIO_TC_REPRO_RBXL"), std::env::var("RUSTUDIO_TC_REPRO_STREAM")) else {
             return;
         };
         let data = std::fs::read(stream).unwrap();
         let mut dec = Decoder::new();
         let mut p = 7;
         while p + 4 <= data.len() && dec.schema.is_none() {
-            let len =
-                (u32::from_be_bytes(data[p..p + 4].try_into().unwrap()) & 0x7fff_ffff) as usize;
+            let len = (u32::from_be_bytes(data[p..p + 4].try_into().unwrap()) & 0x7fff_ffff) as usize;
             let f = &data[p + 4..p + 4 + len];
             p += 4 + len;
             if !f.is_empty() {
@@ -1777,27 +1549,15 @@ mod studio_parity_tests {
         let schema = dec.schema.clone().unwrap();
         let mut doc = Document::open(std::path::Path::new(&file)).unwrap();
         let all = doc.subtree(doc.dom.root_ref());
-        let top = match (
-            std::env::var("RUSTUDIO_TC_REPRO_PATH"),
-            std::env::var("RUSTUDIO_TC_REPRO_CHILD"),
-        ) {
+        let top = match (std::env::var("RUSTUDIO_TC_REPRO_PATH"), std::env::var("RUSTUDIO_TC_REPRO_CHILD")) {
             (Ok(want), _) => all.iter().copied().find(|&r| path(&doc, r) == want),
             (_, Ok(child)) => all.iter().copied().find(|&r| {
-                doc.dom
-                    .get_by_ref(r)
-                    .unwrap()
-                    .children()
-                    .iter()
-                    .any(|&c| doc.dom.get_by_ref(c).unwrap().name == child)
+                doc.dom.get_by_ref(r).unwrap().children().iter().any(|&c| doc.dom.get_by_ref(c).unwrap().name == child)
             }),
             _ => None,
         }
         .expect("no such instance");
-        println!(
-            "subtree {} ({} instances)",
-            path(&doc, top),
-            doc.subtree(top).len()
-        );
+        println!("subtree {} ({} instances)", path(&doc, top), doc.subtree(top).len());
         let inside: HashSet<Ref> = doc.subtree(top).into_iter().collect();
         let mut model = LiveModel::new();
         let mut next = 0x100u64;
@@ -1809,11 +1569,7 @@ mod studio_parity_tests {
         }
         let _ = doc.marks_for(rustudio_core::doc::Reader::TeamCreate);
         doc.mark_tree(top);
-        let rustudio_core::doc::Marks::Some(marks) =
-            doc.marks_for(rustudio_core::doc::Reader::TeamCreate)
-        else {
-            panic!()
-        };
+        let rustudio_core::doc::Marks::Some(marks) = doc.marks_for(rustudio_core::doc::Reader::TeamCreate) else { panic!() };
         let mut next = (7u64 << 32) | 1;
         let plan = plan(&doc, &mut model, &marks, &mut || {
             next += 1;
@@ -1827,16 +1583,8 @@ mod studio_parity_tests {
         }
         for op in plan.ops {
             let (reference, class, frame, skipped) = match op {
-                LiveOp::Create {
-                    reference,
-                    id,
-                    class,
-                    parent,
-                    props,
-                } => {
-                    let (frame, skipped) =
-                        rustudio_net::writer::create_partial(&schema, id, &class, parent, &props)
-                            .unwrap();
+                LiveOp::Create { reference, id, class, parent, props } => {
+                    let (frame, skipped) = rustudio_net::writer::create_partial(&schema, id, &class, parent, &props).unwrap();
                     (reference, class, frame, skipped)
                 }
                 other => {
@@ -1848,23 +1596,10 @@ mod studio_parity_tests {
             d.schema = Some(schema.clone());
             let ops = d.decode_frame(frame[0], &frame[1..]);
             let wire: Vec<String> = match ops.first() {
-                Some(RepOp::NewInstance { props, .. }) => props
-                    .iter()
-                    .map(|(n, v)| {
-                        format!(
-                            "{n}={}",
-                            format!("{v:?}").chars().take(60).collect::<String>()
-                        )
-                    })
-                    .collect(),
+                Some(RepOp::NewInstance { props, .. }) => props.iter().map(|(n, v)| format!("{n}={}", format!("{v:?}").chars().take(60).collect::<String>())).collect(),
                 _ => vec![format!("DECODE FAILED {:?}", d.errors)],
             };
-            println!(
-                "{} {class} {} bytes; wire: {}; writer skipped: {skipped:?}",
-                path(&doc, reference),
-                frame.len(),
-                wire.join(" | ")
-            );
+            println!("{} {class} {} bytes; wire: {}; writer skipped: {skipped:?}", path(&doc, reference), frame.len(), wire.join(" | "));
         }
     }
 
@@ -1889,10 +1624,7 @@ mod studio_parity_tests {
             handle,
             InstanceBuilder::new("WrapTarget")
                 .with_name("Wrap")
-                .with_property(
-                    "HSRContent",
-                    Variant::Content(rbx_types::Content::from_uri("rbxassetid://123")),
-                ),
+                .with_property("HSRContent", Variant::Content(rbx_types::Content::from_uri("rbxassetid://123"))),
         );
         let cam = doc.insert(
             acc,
@@ -1907,33 +1639,18 @@ mod studio_parity_tests {
         });
         assert!(p.unsynced.is_empty(), "{:?}", p.unsynced);
         assert!(p.skipped.is_empty(), "{:?}", p.skipped);
-        assert!(
-            model.server_id(cam).is_none(),
-            "ThumbnailCamera must stay local"
-        );
+        assert!(model.server_id(cam).is_none(), "ThumbnailCamera must stay local");
         assert!(model.server_id(mesh).is_some());
         assert!(model.server_id(wrap).is_some());
-        let mesh_op = p
-            .ops
-            .iter()
-            .find_map(|o| match o {
-                LiveOp::Create {
-                    reference, props, ..
-                } if *reference == mesh => Some(props),
-                _ => None,
-            })
-            .unwrap();
+        let mesh_op = p.ops.iter().find_map(|o| match o {
+            LiveOp::Create { reference, props, .. } if *reference == mesh => Some(props),
+            _ => None,
+        }).unwrap();
         assert!(!mesh_op.iter().any(|(n, _)| n == "LODX" || n == "LODY"));
-        let wrap_op = p
-            .ops
-            .iter()
-            .find_map(|o| match o {
-                LiveOp::Create {
-                    reference, props, ..
-                } if *reference == wrap => Some(props),
-                _ => None,
-            })
-            .unwrap();
+        let wrap_op = p.ops.iter().find_map(|o| match o {
+            LiveOp::Create { reference, props, .. } if *reference == wrap => Some(props),
+            _ => None,
+        }).unwrap();
         assert!(!wrap_op.iter().any(|(n, _)| n == "HSRContent"));
     }
 
@@ -1944,10 +1661,7 @@ mod studio_parity_tests {
         // Simulate Team Create join: Lighting holds only TimeOfDay.
         if let Some(inst) = doc.dom.get_by_ref_mut(lighting) {
             inst.properties.remove(&rbx_dom_weak::ustr("ClockTime"));
-            inst.properties.insert(
-                rbx_dom_weak::ustr("TimeOfDay"),
-                Variant::String("07:36:00".into()),
-            );
+            inst.properties.insert(rbx_dom_weak::ustr("TimeOfDay"), Variant::String("07:36:00".into()));
         }
         let mut model = LiveModel::new();
         model.bind_local(1, doc.dom.root_ref());
@@ -1955,70 +1669,25 @@ mod studio_parity_tests {
 
         // Slider drag path (`set_prop_live`).
         let _ = doc.marks_for(rustudio_core::doc::Reader::TeamCreate);
-        doc.set_prop_live(
-            lighting,
-            rbx_dom_weak::ustr("ClockTime"),
-            Variant::Float32(9.0),
-        );
-        let rustudio_core::doc::Marks::Some(marks) =
-            doc.marks_for(rustudio_core::doc::Reader::TeamCreate)
-        else {
-            panic!()
-        };
+        doc.set_prop_live(lighting, rbx_dom_weak::ustr("ClockTime"), Variant::Float32(9.0));
+        let rustudio_core::doc::Marks::Some(marks) = doc.marks_for(rustudio_core::doc::Reader::TeamCreate) else { panic!() };
         let mut next = 100u64;
-        let p = plan(&doc, &mut model, &marks, &mut || {
-            next += 1;
-            Ok(next)
-        });
+        let p = plan(&doc, &mut model, &marks, &mut || { next += 1; Ok(next) });
         assert!(p.unsynced.is_empty(), "{:?}", p.unsynced);
-        let props: Vec<_> = p
-            .ops
-            .iter()
-            .filter_map(|o| match o {
-                LiveOp::Property {
-                    class, name, value, ..
-                } => Some((class.as_str(), name.as_str(), value.clone())),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            props,
-            vec![(
-                "Lighting",
-                "TimeOfDay",
-                PropValue::String("09:00:00".into())
-            )]
-        );
+        let props: Vec<_> = p.ops.iter().filter_map(|o| match o {
+            LiveOp::Property { class, name, value, .. } => Some((class.as_str(), name.as_str(), value.clone())),
+            _ => None,
+        }).collect();
+        assert_eq!(props, vec![("Lighting", "TimeOfDay", PropValue::String("09:00:00".into()))]);
 
         // Even a bare ClockTime mark translates to TimeOfDay without sending ClockTime.
-        let p2 = plan(
-            &doc,
-            &mut model,
-            &[Mark::Prop(lighting, rbx_dom_weak::ustr("ClockTime"))],
-            &mut || {
-                next += 1;
-                Ok(next)
-            },
-        );
+        let p2 = plan(&doc, &mut model, &[Mark::Prop(lighting, rbx_dom_weak::ustr("ClockTime"))], &mut || { next += 1; Ok(next) });
         assert!(p2.unsynced.is_empty(), "{:?}", p2.unsynced);
-        let props2: Vec<_> = p2
-            .ops
-            .iter()
-            .filter_map(|o| match o {
-                LiveOp::Property {
-                    class, name, value, ..
-                } => Some((class.as_str(), name.as_str(), value.clone())),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            props2,
-            vec![(
-                "Lighting",
-                "TimeOfDay",
-                PropValue::String("09:00:00".into())
-            )]
-        );
+        let props2: Vec<_> = p2.ops.iter().filter_map(|o| match o {
+            LiveOp::Property { class, name, value, .. } => Some((class.as_str(), name.as_str(), value.clone())),
+            _ => None,
+        }).collect();
+        assert_eq!(props2, vec![("Lighting", "TimeOfDay", PropValue::String("09:00:00".into()))]);
     }
 
     #[test]
@@ -2037,10 +1706,7 @@ mod studio_parity_tests {
         let model_inst = doc.insert(ws, InstanceBuilder::new("Model").with_name("M"));
         let hum = doc.insert(model_inst, InstanceBuilder::new("Humanoid").with_name("H"));
         let truss = doc.insert(ws, InstanceBuilder::new("TrussPart").with_name("T"));
-        let bc = doc.insert(
-            model_inst,
-            InstanceBuilder::new("BodyColors").with_name("BC"),
-        );
+        let bc = doc.insert(model_inst, InstanceBuilder::new("BodyColors").with_name("BC"));
         let sg = doc.insert(ws, InstanceBuilder::new("ScreenGui").with_name("SG"));
         let corner = doc.insert(sg, InstanceBuilder::new("UICorner").with_name("UC"));
         let sky = doc.insert(lighting, InstanceBuilder::new("Sky").with_name("Sky"));
@@ -2049,104 +1715,39 @@ mod studio_parity_tests {
 
         let mut model = LiveModel::new();
         for (i, r) in [
-            doc.dom.root_ref(),
-            ws,
-            lighting,
-            part,
-            script,
-            fire,
-            smoke,
-            model_inst,
-            hum,
-            truss,
-            bc,
-            sg,
-            corner,
-            sky,
-            decal,
-            weld,
-        ]
-        .into_iter()
-        .enumerate()
-        {
+            doc.dom.root_ref(), ws, lighting, part, script, fire, smoke, model_inst, hum, truss, bc, sg, corner, sky, decal, weld,
+        ].into_iter().enumerate() {
             model.bind_local((i + 1) as u64, r);
         }
 
         let _ = doc.marks_for(rustudio_core::doc::Reader::TeamCreate);
 
-        doc.set_prop_live(
-            part,
-            rbx_dom_weak::ustr("BrickColor"),
-            Variant::BrickColor(BrickColor::BrightRed),
-        );
+        doc.set_prop_live(part, rbx_dom_weak::ustr("BrickColor"), Variant::BrickColor(BrickColor::BrightRed));
         doc.set_prop_live(script, rbx_dom_weak::ustr("Enabled"), Variant::Bool(false));
         doc.set_prop_live(fire, rbx_dom_weak::ustr("Heat"), Variant::Float32(15.0));
         doc.set_prop_live(fire, rbx_dom_weak::ustr("Size"), Variant::Float32(10.0));
         doc.set_prop_live(smoke, rbx_dom_weak::ustr("Opacity"), Variant::Float32(0.8));
-        doc.set_prop_live(
-            smoke,
-            rbx_dom_weak::ustr("RiseVelocity"),
-            Variant::Float32(4.0),
-        );
+        doc.set_prop_live(smoke, rbx_dom_weak::ustr("RiseVelocity"), Variant::Float32(4.0));
         doc.set_prop_live(smoke, rbx_dom_weak::ustr("Size"), Variant::Float32(3.0));
-        doc.set_prop_live(
-            model_inst,
-            rbx_dom_weak::ustr("Scale"),
-            Variant::Float32(2.0),
-        );
+        doc.set_prop_live(model_inst, rbx_dom_weak::ustr("Scale"), Variant::Float32(2.0));
         doc.set_prop_live(hum, rbx_dom_weak::ustr("Health"), Variant::Float32(55.0));
-        doc.set_prop_live(
-            truss,
-            rbx_dom_weak::ustr("Style"),
-            Variant::Enum(Enum::from_u32(1)),
-        );
-        doc.set_prop_live(
-            bc,
-            rbx_dom_weak::ustr("HeadColor"),
-            Variant::BrickColor(BrickColor::BrightBlue),
-        );
-        doc.set_prop_live(
-            sg,
-            rbx_dom_weak::ustr("IgnoreGuiInset"),
-            Variant::Bool(true),
-        );
-        doc.set_prop_live(
-            corner,
-            rbx_dom_weak::ustr("CornerRadius"),
-            Variant::UDim(UDim::new(0.0, 12)),
-        );
-        doc.set_prop_live(
-            sky,
-            rbx_dom_weak::ustr("SkyboxBk"),
-            Variant::ContentId(ContentId::from("rbxassetid://999")),
-        );
-        doc.set_prop_live(
-            decal,
-            rbx_dom_weak::ustr("Texture"),
-            Variant::ContentId(ContentId::from("rbxassetid://888")),
-        );
+        doc.set_prop_live(truss, rbx_dom_weak::ustr("Style"), Variant::Enum(Enum::from_u32(1)));
+        doc.set_prop_live(bc, rbx_dom_weak::ustr("HeadColor"), Variant::BrickColor(BrickColor::BrightBlue));
+        doc.set_prop_live(sg, rbx_dom_weak::ustr("IgnoreGuiInset"), Variant::Bool(true));
+        doc.set_prop_live(corner, rbx_dom_weak::ustr("CornerRadius"), Variant::UDim(UDim::new(0.0, 12)));
+        doc.set_prop_live(sky, rbx_dom_weak::ustr("SkyboxBk"), Variant::ContentId(ContentId::from("rbxassetid://999")));
+        doc.set_prop_live(decal, rbx_dom_weak::ustr("Texture"), Variant::ContentId(ContentId::from("rbxassetid://888")));
         doc.set_prop_live(weld, rbx_dom_weak::ustr("Enabled"), Variant::Bool(false));
 
-        let rustudio_core::doc::Marks::Some(marks) =
-            doc.marks_for(rustudio_core::doc::Reader::TeamCreate)
-        else {
-            panic!()
-        };
+        let rustudio_core::doc::Marks::Some(marks) = doc.marks_for(rustudio_core::doc::Reader::TeamCreate) else { panic!() };
         let mut next = 100u64;
-        let p = plan(&doc, &mut model, &marks, &mut || {
-            next += 1;
-            Ok(next)
-        });
+        let p = plan(&doc, &mut model, &marks, &mut || { next += 1; Ok(next) });
         assert!(p.unsynced.is_empty(), "{:?}", p.unsynced);
 
-        let sent: Vec<(&str, &str)> = p
-            .ops
-            .iter()
-            .filter_map(|o| match o {
-                LiveOp::Property { class, name, .. } => Some((class.as_str(), name.as_str())),
-                _ => None,
-            })
-            .collect();
+        let sent: Vec<(&str, &str)> = p.ops.iter().filter_map(|o| match o {
+            LiveOp::Property { class, name, .. } => Some((class.as_str(), name.as_str())),
+            _ => None,
+        }).collect();
 
         for want in [
             ("Part", "Color"),
@@ -2186,49 +1787,19 @@ mod studio_parity_tests {
             ("Decal", "Texture"),
             ("WeldConstraint", "Enabled"),
         ] {
-            assert!(
-                !sent.contains(&forbidden),
-                "should not send non-replicated {forbidden:?}; got {sent:?}"
-            );
+            assert!(!sent.contains(&forbidden), "should not send non-replicated {forbidden:?}; got {sent:?}");
         }
         // Verify class-aware wire names for Fire/Smoke/Model/TrussPart/Humanoid.
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("Fire", "Heat"),
-            "heat_xml"
-        );
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("Fire", "Size"),
-            "size_xml"
-        );
+        assert_eq!(rustudio_net::writer::wire_name_for("Fire", "Heat"), "heat_xml");
+        assert_eq!(rustudio_net::writer::wire_name_for("Fire", "Size"), "size_xml");
         assert_eq!(rustudio_net::writer::wire_name_for("Part", "Size"), "size");
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("Smoke", "Opacity"),
-            "opacity_xml"
-        );
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("Smoke", "RiseVelocity"),
-            "riseVelocity_xml"
-        );
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("Smoke", "Size"),
-            "size_xml"
-        );
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("Model", "Scale"),
-            "ScaleFactor"
-        );
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("TrussPart", "Style"),
-            "style"
-        );
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("Humanoid", "Health"),
-            "Health_XML"
-        );
-        assert_eq!(
-            rustudio_net::writer::wire_name_for("Sound", "PlaybackSpeed"),
-            "Pitch"
-        );
+        assert_eq!(rustudio_net::writer::wire_name_for("Smoke", "Opacity"), "opacity_xml");
+        assert_eq!(rustudio_net::writer::wire_name_for("Smoke", "RiseVelocity"), "riseVelocity_xml");
+        assert_eq!(rustudio_net::writer::wire_name_for("Smoke", "Size"), "size_xml");
+        assert_eq!(rustudio_net::writer::wire_name_for("Model", "Scale"), "ScaleFactor");
+        assert_eq!(rustudio_net::writer::wire_name_for("TrussPart", "Style"), "style");
+        assert_eq!(rustudio_net::writer::wire_name_for("Humanoid", "Health"), "Health_XML");
+        assert_eq!(rustudio_net::writer::wire_name_for("Sound", "PlaybackSpeed"), "Pitch");
         assert!(!server_owned("Sound", "PlaybackSpeed"));
     }
 
@@ -2239,36 +1810,17 @@ mod studio_parity_tests {
         let mut model = LiveModel::new();
         model.bind_local(1, ws);
 
-        let part = doc.insert(
-            ws,
-            rbx_dom_weak::InstanceBuilder::new("Part").with_name("PastedPart"),
-        );
+        let part = doc.insert(ws, rbx_dom_weak::InstanceBuilder::new("Part").with_name("PastedPart"));
         {
             let inst = doc.dom.get_by_ref_mut(part).unwrap();
-            inst.properties
-                .insert("Tags".into(), Variant::Tags(rbx_types::Tags::new()));
-            inst.properties.insert(
-                "Attributes".into(),
-                Variant::Attributes(rbx_types::Attributes::new()),
-            );
-            inst.properties
-                .insert("SourceAssetId".into(), Variant::Int64(-1));
-            inst.properties.insert(
-                "Capabilities".into(),
-                Variant::SecurityCapabilities(rbx_types::SecurityCapabilities::from_bits(0)),
-            );
-            inst.properties
-                .insert("DefinesCapabilities".into(), Variant::Bool(false));
-            inst.properties.insert(
-                "CustomPhysicalProperties".into(),
-                Variant::PhysicalProperties(rbx_types::PhysicalProperties::Default),
-            );
-            inst.properties
-                .insert("WorldPivotData".into(), Variant::OptionalCFrame(None));
-            inst.properties.insert(
-                "Size".into(),
-                Variant::Vector3(rbx_types::Vector3::new(6.0, 2.0, 4.0)),
-            );
+            inst.properties.insert("Tags".into(), Variant::Tags(rbx_types::Tags::new()));
+            inst.properties.insert("Attributes".into(), Variant::Attributes(rbx_types::Attributes::new()));
+            inst.properties.insert("SourceAssetId".into(), Variant::Int64(-1));
+            inst.properties.insert("Capabilities".into(), Variant::SecurityCapabilities(rbx_types::SecurityCapabilities::from_bits(0)));
+            inst.properties.insert("DefinesCapabilities".into(), Variant::Bool(false));
+            inst.properties.insert("CustomPhysicalProperties".into(), Variant::PhysicalProperties(rbx_types::PhysicalProperties::Default));
+            inst.properties.insert("WorldPivotData".into(), Variant::OptionalCFrame(None));
+            inst.properties.insert("Size".into(), Variant::Vector3(rbx_types::Vector3::new(6.0, 2.0, 4.0)));
         }
         let mut deferred = Vec::new();
         let mut skipped = Vec::new();
@@ -2283,15 +1835,9 @@ mod studio_parity_tests {
             "CustomPhysicalProperties",
             "WorldPivotData",
         ] {
-            assert!(
-                !names.contains(&forbidden),
-                "default/empty {forbidden} should be stripped; got {names:?}"
-            );
+            assert!(!names.contains(&forbidden), "default/empty {forbidden} should be stripped; got {names:?}");
         }
-        assert!(
-            names.contains(&"Size"),
-            "non-default Size should be kept; got {names:?}"
-        );
+        assert!(names.contains(&"Size"), "non-default Size should be kept; got {names:?}");
     }
 
     #[test]
@@ -2306,67 +1852,34 @@ mod studio_parity_tests {
         let mut model = LiveModel::new();
         model.bind_local(1, ws);
 
-        let part = doc.insert(
-            ws,
-            rbx_dom_weak::InstanceBuilder::new("Part").with_name("ClonedPart"),
-        );
+        let part = doc.insert(ws, rbx_dom_weak::InstanceBuilder::new("Part").with_name("ClonedPart"));
         {
             let inst = doc.dom.get_by_ref_mut(part).unwrap();
-            inst.properties.insert(
-                "UniqueId".into(),
-                Variant::UniqueId(rbx_types::UniqueId::new(1, 2, 3)),
-            );
-            inst.properties.insert(
-                "HistoryId".into(),
-                Variant::UniqueId(rbx_types::UniqueId::new(4, 5, 6)),
-            );
+            inst.properties.insert("UniqueId".into(), Variant::UniqueId(rbx_types::UniqueId::new(1, 2, 3)));
+            inst.properties.insert("HistoryId".into(), Variant::UniqueId(rbx_types::UniqueId::new(4, 5, 6)));
             // Materialized default Medium stone grey (163, 162, 165) as Color3uint8.
-            inst.properties.insert(
-                "Color".into(),
-                Variant::Color3uint8(rbx_types::Color3uint8::new(163, 162, 165)),
-            );
-            inst.properties.insert(
-                "formFactorRaw".into(),
-                Variant::Enum(rbx_types::Enum::from_u32(1)),
-            );
-            inst.properties.insert(
-                "formFactor".into(),
-                Variant::Enum(rbx_types::Enum::from_u32(1)),
-            );
-            inst.properties.insert(
-                "AttributesSerialize".into(),
-                Variant::BinaryString(vec![1, 2, 3].into()),
-            );
+            inst.properties.insert("Color".into(), Variant::Color3uint8(rbx_types::Color3uint8::new(163, 162, 165)));
+            inst.properties.insert("formFactorRaw".into(), Variant::Enum(rbx_types::Enum::from_u32(1)));
+            inst.properties.insert("formFactor".into(), Variant::Enum(rbx_types::Enum::from_u32(1)));
+            inst.properties.insert("AttributesSerialize".into(), Variant::BinaryString(vec![1, 2, 3].into()));
         }
         let mut skipped = Vec::new();
         let mut deferred = Vec::new();
         let props = create_props(&doc, &model, part, &mut skipped, &mut deferred);
         let names: Vec<&str> = props.iter().map(|(n, _)| n.as_str()).collect();
-        for forbidden in [
-            "UniqueId",
-            "HistoryId",
-            "Color",
-            "formFactorRaw",
-            "formFactor",
-            "AttributesSerialize",
-        ] {
-            assert!(
-                !names.contains(&forbidden),
-                "{forbidden} should be omitted; got {names:?}"
-            );
+        for forbidden in ["UniqueId", "HistoryId", "Color", "formFactorRaw", "formFactor", "AttributesSerialize"] {
+            assert!(!names.contains(&forbidden), "{forbidden} should be omitted; got {names:?}");
         }
         assert!(skipped.is_empty(), "{skipped:?}");
 
         // Non-default Color3uint8 must still be emitted.
-        doc.dom.get_by_ref_mut(part).unwrap().properties.insert(
-            "Color".into(),
-            Variant::Color3uint8(rbx_types::Color3uint8::new(255, 0, 0)),
-        );
+        doc.dom
+            .get_by_ref_mut(part)
+            .unwrap()
+            .properties
+            .insert("Color".into(), Variant::Color3uint8(rbx_types::Color3uint8::new(255, 0, 0)));
         let props2 = create_props(&doc, &model, part, &mut skipped, &mut deferred);
-        assert!(
-            props2.iter().any(|(n, _)| n == "Color"),
-            "non-default Color must be emitted; got {props2:?}"
-        );
+        assert!(props2.iter().any(|(n, _)| n == "Color"), "non-default Color must be emitted; got {props2:?}");
     }
 
     #[test]
@@ -2385,8 +1898,7 @@ mod studio_parity_tests {
         let mut dec = Decoder::new();
         let mut p = 7;
         while p + 4 <= data.len() && dec.schema.is_none() {
-            let len =
-                (u32::from_be_bytes(data[p..p + 4].try_into().unwrap()) & 0x7fff_ffff) as usize;
+            let len = (u32::from_be_bytes(data[p..p + 4].try_into().unwrap()) & 0x7fff_ffff) as usize;
             let f = &data[p + 4..p + 4 + len];
             p += 4 + len;
             if !f.is_empty() {
@@ -2397,10 +1909,7 @@ mod studio_parity_tests {
         let (tree, _) = crate::mcp::project_apply::read(std::path::Path::new(&project)).unwrap();
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
-        let mut doc = Document::from_play_dom(
-            std::mem::replace(&mut dom, WeakDom::new(InstanceBuilder::new("DataModel"))),
-            "repro".into(),
-        );
+        let mut doc = Document::from_play_dom(std::mem::replace(&mut dom, WeakDom::new(InstanceBuilder::new("DataModel"))), "repro".into());
         let mut model = LiveModel::new();
         model.bind_local(0xd, doc.dom.root_ref());
         let _ = root;
@@ -2410,27 +1919,13 @@ mod studio_parity_tests {
             let mut snap = &tree;
             let mut parent = doc.dom.root_ref();
             for (depth, name) in names.iter().enumerate() {
-                snap = snap
-                    .children
-                    .iter()
-                    .find(|c| c.name == *name)
-                    .unwrap_or_else(|| panic!("{item}: no {name}"));
+                snap = snap.children.iter().find(|c| c.name == *name).unwrap_or_else(|| panic!("{item}: no {name}"));
                 if depth + 1 == names.len() {
                     break;
                 }
-                let existing = doc
-                    .dom
-                    .get_by_ref(parent)
-                    .unwrap()
-                    .children()
-                    .iter()
-                    .copied()
-                    .find(|c| doc.dom.get_by_ref(*c).unwrap().name == *name);
+                let existing = doc.dom.get_by_ref(parent).unwrap().children().iter().copied().find(|c| doc.dom.get_by_ref(*c).unwrap().name == *name);
                 parent = existing.unwrap_or_else(|| {
-                    let r = doc.dom.insert(
-                        parent,
-                        InstanceBuilder::new(snap.class.clone()).with_name(*name),
-                    );
+                    let r = doc.dom.insert(parent, InstanceBuilder::new(snap.class.clone()).with_name(*name));
                     next += 1;
                     model.bind_local(0x1000 + next, r);
                     r
@@ -2438,11 +1933,7 @@ mod studio_parity_tests {
             }
             let _ = doc.marks_for(rustudio_core::doc::Reader::TeamCreate);
             crate::mcp::project_apply::create(&mut doc, parent, snap).unwrap();
-            let rustudio_core::doc::Marks::Some(marks) =
-                doc.marks_for(rustudio_core::doc::Reader::TeamCreate)
-            else {
-                panic!()
-            };
+            let rustudio_core::doc::Marks::Some(marks) = doc.marks_for(rustudio_core::doc::Reader::TeamCreate) else { panic!() };
             let plan = plan(&doc, &mut model, &marks, &mut || {
                 next += 1;
                 Ok(next)
@@ -2451,40 +1942,16 @@ mod studio_parity_tests {
                 println!("SKIPPED {line}");
             }
             for op in plan.ops {
-                let LiveOp::Create {
-                    reference,
-                    id,
-                    class,
-                    parent,
-                    props,
-                } = op
-                else {
-                    continue;
-                };
-                let (frame, skipped) =
-                    rustudio_net::writer::create_partial(&schema, id, &class, parent, &props)
-                        .unwrap();
+                let LiveOp::Create { reference, id, class, parent, props } = op else { continue };
+                let (frame, skipped) = rustudio_net::writer::create_partial(&schema, id, &class, parent, &props).unwrap();
                 let mut d = Decoder::new();
                 d.schema = Some(schema.clone());
                 let ops = d.decode_frame(frame[0], &frame[1..]);
                 let wire: Vec<String> = match ops.first() {
-                    Some(RepOp::NewInstance { props, .. }) => props
-                        .iter()
-                        .map(|(n, v)| {
-                            format!(
-                                "{n}={}",
-                                format!("{v:?}").chars().take(48).collect::<String>()
-                            )
-                        })
-                        .collect(),
+                    Some(RepOp::NewInstance { props, .. }) => props.iter().map(|(n, v)| format!("{n}={}", format!("{v:?}").chars().take(48).collect::<String>())).collect(),
                     _ => vec![format!("DECODE FAILED {:?}", d.errors)],
                 };
-                println!(
-                    "{} {class} {} bytes; wire: {}; writer skipped: {skipped:?}",
-                    path(&doc, reference),
-                    frame.len(),
-                    wire.join(" | ")
-                );
+                println!("{} {class} {} bytes; wire: {}; writer skipped: {skipped:?}", path(&doc, reference), frame.len(), wire.join(" | "));
             }
         }
     }
@@ -2493,34 +1960,13 @@ mod studio_parity_tests {
     fn duplicate_materialized_empty_shared_strings_are_filtered() {
         let empty = Variant::SharedString(rbx_types::SharedString::new(Vec::new()));
         let non_empty = Variant::SharedString(rbx_types::SharedString::new(vec![1, 2, 3]));
-        for prop in [
-            "ModelMeshData",
-            "PhysicalConfigData",
-            "AeroMeshData",
-            "MeshData",
-            "MeshData2",
-        ] {
-            assert!(
-                is_materialized_default_base_prop(prop, &empty),
-                "{prop} empty should be filtered"
-            );
-            assert!(
-                !is_materialized_default_base_prop(prop, &non_empty),
-                "{prop} non-empty must be preserved"
-            );
+        for prop in ["ModelMeshData", "PhysicalConfigData", "AeroMeshData", "MeshData", "MeshData2"] {
+            assert!(is_materialized_default_base_prop(prop, &empty), "{prop} empty should be filtered");
+            assert!(!is_materialized_default_base_prop(prop, &non_empty), "{prop} non-empty must be preserved");
         }
-        assert!(is_materialized_default_base_prop(
-            "PrimaryPart",
-            &Variant::Ref(Ref::none())
-        ));
-        assert!(is_materialized_default_base_prop(
-            "NeedsPivotMigration",
-            &Variant::Bool(false)
-        ));
-        assert!(!is_materialized_default_base_prop(
-            "NeedsPivotMigration",
-            &Variant::Bool(true)
-        ));
+        assert!(is_materialized_default_base_prop("PrimaryPart", &Variant::Ref(Ref::none())));
+        assert!(is_materialized_default_base_prop("NeedsPivotMigration", &Variant::Bool(false)));
+        assert!(!is_materialized_default_base_prop("NeedsPivotMigration", &Variant::Bool(true)));
         assert!(is_materialized_default_base_prop(
             "ModelMeshSize",
             &Variant::Vector3(rbx_types::Vector3::new(0.0, 0.0, 0.0)),
@@ -2529,5 +1975,153 @@ mod studio_parity_tests {
             "ModelMeshCFrame",
             &Variant::CFrame(rbx_types::CFrame::identity()),
         ));
+    }
+
+    fn manifold_tetrahedron_tris() -> Vec<([glam::Vec3; 3], [f32; 3])> {
+        let v = [
+            glam::Vec3::new(0.0, 0.0, 0.0),
+            glam::Vec3::new(2.0, 0.0, 0.0),
+            glam::Vec3::new(0.0, 2.0, 0.0),
+            glam::Vec3::new(0.0, 0.0, 2.0),
+        ];
+        let c = [1.0, 0.25, 0.25];
+        vec![
+            ([v[0], v[2], v[1]], c),
+            ([v[0], v[1], v[3]], c),
+            ([v[1], v[2], v[3]], c),
+            ([v[2], v[0], v[3]], c),
+        ]
+    }
+
+    fn legacy_no_tangent_csgmdl() -> Vec<u8> {
+        let mut b = b"CSGMDL".to_vec();
+        b.extend(5u32.to_le_bytes());
+        let mut x: u32 = 1337;
+        let mut key = [0u8; 31];
+        for kb in &mut key {
+            x = x.wrapping_mul(0x343fd).wrapping_add(0x269ec3);
+            *kb = (((x >> 16) & 0x7fff) % 127) as u8;
+        }
+        for (i, v) in b.iter_mut().enumerate() {
+            *v ^= key[i % key.len()];
+        }
+        b.extend(3u16.to_le_bytes());
+        for v in [0.0f32, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend(0u16.to_le_bytes()); // normals
+        b.extend(0u16.to_le_bytes()); // colors
+        b.extend(3u16.to_le_bytes());
+        b.extend([3u8, 3, 3]);
+        b.extend(3u16.to_le_bytes());
+        for v in [0.0f32, 0.0, 2.0, 0.0, 0.0, -2.0] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend(0u16.to_le_bytes()); // nt == 0 (legacy broken union)
+        b.extend(3u32.to_le_bytes());
+        b.extend(3u32.to_le_bytes());
+        b.extend([0u8, 1, 1]);
+        b.push(2);
+        b.extend(0u32.to_le_bytes());
+        b.extend(3u32.to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn union_solid_mesh_holder_transcodes_to_valid_mesh_data2_for_team_create() {
+        let mut doc = Document::new_place();
+        let ws = doc.workspace().unwrap();
+        let holder = rustudio_core::mesh::encode_solid_mesh_holder(&manifold_tetrahedron_tris())
+            .expect("encode SolidMeshHolder");
+        let u = doc.dom.insert(
+            ws,
+            rbx_dom_weak::InstanceBuilder::new("UnionOperation")
+                .with_name("WallUnion")
+                .with_property("SolidMeshHolder", Variant::NetAssetRef(rbx_types::NetAssetRef::new(holder.clone()))),
+        );
+        let mut model = LiveModel::default();
+        let mut skipped = Vec::new();
+        let mut deferred = Vec::new();
+        let props = create_props(&doc, &model, u, &mut skipped, &mut deferred);
+        assert!(skipped.is_empty(), "unexpected skipped props: {skipped:?}");
+        let md2 = props
+            .iter()
+            .find_map(|(k, v)| match (k.as_str(), v) {
+                ("MeshData2", PropValue::SharedString(b)) => Some(b.as_slice()),
+                _ => None,
+            })
+            .expect("MeshData2 fallback should be emitted for Team Create");
+        assert!(!rustudio_core::mesh::csgmdl_missing_tangents(md2));
+        assert!(rustudio_core::mesh::parse(md2).is_ok());
+
+        // ChangeProperty("SolidMeshHolder") (e.g., SubstituteGeometry) must also
+        // transcode to MeshData2 rather than failing sync.
+        model.bind_local(100, ws);
+        model.bind_local(101, u);
+        let marks = vec![Mark::Prop(u, rbx_dom_weak::ustr("SolidMeshHolder"))];
+        let p = plan(&doc, &mut model, &marks, &mut || Ok(200));
+        assert!(p.unsynced.is_empty(), "unexpected unsynced: {:?}", p.unsynced);
+        assert!(matches!(
+            p.ops.as_slice(),
+            [LiveOp::Property { id: 101, name, value: PropValue::SharedString(b), .. }]
+                if name == "MeshData2" && !rustudio_core::mesh::csgmdl_missing_tangents(b)
+        ));
+    }
+
+    #[test]
+    fn team_create_repairs_legacy_no_tangent_unions_in_place_and_on_create() {
+        let mut doc = Document::new_place();
+        let ws = doc.workspace().unwrap();
+        let broken = legacy_no_tangent_csgmdl();
+        assert!(rustudio_core::mesh::csgmdl_missing_tangents(&broken));
+
+        let old_u = doc.dom.insert(
+            ws,
+            rbx_dom_weak::InstanceBuilder::new("UnionOperation")
+                .with_name("OldServerWall")
+                .with_property("MeshData2", Variant::SharedString(rbx_types::SharedString::new(broken.clone()))),
+        );
+        let cloud_u = doc.dom.insert(
+            ws,
+            rbx_dom_weak::InstanceBuilder::new("UnionOperation")
+                .with_name("CloudWall")
+                .with_property("MeshData2", Variant::SharedString(rbx_types::SharedString::new(broken.clone())))
+                .with_property("AssetId", Variant::ContentId(rbx_types::ContentId::from("rbxassetid://12345"))),
+        );
+        let mut model = LiveModel::default();
+        model.bind_local(10, ws);
+        model.bind_local(11, old_u);
+        model.bind_local(12, cloud_u);
+
+        // Creating/duplicating a legacy union repairs MeshData2 before sending.
+        let mut skipped = Vec::new();
+        let mut deferred = Vec::new();
+        let create_out = create_props(&doc, &model, old_u, &mut skipped, &mut deferred);
+        let created_md2 = create_out
+            .iter()
+            .find_map(|(k, v)| match (k.as_str(), v) {
+                ("MeshData2", PropValue::SharedString(b)) => Some(b.as_slice()),
+                _ => None,
+            })
+            .expect("repaired MeshData2 on create");
+        assert!(!rustudio_core::mesh::csgmdl_missing_tangents(created_md2));
+
+        // Pre-publish Team Create repair fixes existing server unions and skips cloud unions.
+        let repairs = plan_legacy_union_repairs(&doc, &model);
+        assert_eq!(repairs.len(), 1);
+        let repaired_bytes = match &repairs[0] {
+            LiveOp::Property { id: 11, name, value: PropValue::SharedString(b), .. }
+                if name == "MeshData2" && !rustudio_core::mesh::csgmdl_missing_tangents(b) =>
+            {
+                b.clone()
+            }
+            other => panic!("unexpected repair op: {other:?}"),
+        };
+        // Once applied to the local DOM after successful send, a second call is a no-op.
+        doc.dom.get_by_ref_mut(old_u).unwrap().properties.insert(
+            rbx_dom_weak::ustr("MeshData2"),
+            Variant::SharedString(rbx_types::SharedString::new(repaired_bytes)),
+        );
+        assert!(plan_legacy_union_repairs(&doc, &model).is_empty());
     }
 }

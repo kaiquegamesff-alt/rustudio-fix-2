@@ -24,13 +24,7 @@ use rbx_dom_weak::types::{Ref, Variant};
 
 use super::*;
 
-pub fn call(
-    lua: &Lua,
-    class: &str,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     let r = match (class, name) {
         ("Plugin", "CreatePluginAction") => (|| {
             require_args(args, 3)?;
@@ -52,10 +46,7 @@ pub fn call(
                 lua,
                 root,
                 "PluginMenu",
-                vec![
-                    ("Title", Variant::String(title.clone())),
-                    ("Icon", Variant::String(icon.clone())),
-                ],
+                vec![("Title", Variant::String(title.clone())), ("Icon", Variant::String(icon.clone()))],
             )?;
             // (A menu's Name is its id: .)
             if let Some(i) = world(lua)?.dm().dom.get_by_ref_mut(r) {
@@ -65,8 +56,7 @@ pub fn call(
             ret1(inst_value(lua, r)?)
         })(),
         ("PluginMenu", "AddAction" | "AddMenu") => (|| {
-            let item =
-                opt_inst(&argv(args, 1)).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
+            let item = opt_inst(&argv(args, 1)).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
             let (want, err) = if name == "AddAction" {
                 ("PluginAction", "Instance is not a PluginAction")
             } else {
@@ -119,29 +109,15 @@ pub fn call(
 
 /// A PluginAction: its ActionId is `<plugin Name>_<id>` (
 /// F31), one per id per plugin (F32).
-fn new_action(
-    lua: &Lua,
-    root: Ref,
-    id: String,
-    text: String,
-    tip: String,
-    icon: String,
-    allow: bool,
-) -> mlua::Result<Ref> {
+fn new_action(lua: &Lua, root: Ref, id: String, text: String, tip: String, icon: String, allow: bool) -> mlua::Result<Ref> {
     let (dup, pname) = {
         let v = vm::vm(lua).ok_or_else(|| rt_err("This Plugin is not loaded"))?;
-        let p = v
-            .by_root(root)
-            .ok_or_else(|| rt_err("This Plugin is not loaded"))?;
-        let dup = v.ui.iter().any(|u| {
-            u.plugin == p.id && matches!(&u.kind, UiKind::Action { id: i, .. } if *i == id)
-        });
+        let p = v.by_root(root).ok_or_else(|| rt_err("This Plugin is not loaded"))?;
+        let dup = v.ui.iter().any(|u| u.plugin == p.id && matches!(&u.kind, UiKind::Action { id: i, .. } if *i == id));
         (dup, p.name.clone())
     };
     if dup {
-        return Err(rt_err(format!(
-            "This plugin cannot create more than one PluginAction with id: \"{id}\""
-        )));
+        return Err(rt_err(format!("This plugin cannot create more than one PluginAction with id: \"{id}\"")));
     }
     let r = vm::make_owned(
         lua,
@@ -154,18 +130,7 @@ fn new_action(
             ("AllowBinding", Variant::Bool(allow)),
         ],
     )?;
-    vm::record_ui(
-        lua,
-        root,
-        r,
-        UiKind::Action {
-            id,
-            text,
-            status_tip: tip,
-            icon,
-            allow_binding: allow,
-        },
-    );
+    vm::record_ui(lua, root, r, UiKind::Action { id, text, status_tip: tip, icon, allow_binding: allow });
     Ok(r)
 }
 
@@ -183,9 +148,7 @@ fn menu_items(lua: &Lua, menu: Ref, f: impl FnOnce(&mut Vec<MenuItem>)) -> mlua:
     if lua.app_data_ref::<Menus>().is_none() {
         lua.set_app_data(Menus::default());
     }
-    let mut m = lua
-        .app_data_mut::<Menus>()
-        .ok_or_else(|| rt_err("menus missing"))?;
+    let mut m = lua.app_data_mut::<Menus>().ok_or_else(|| rt_err("menus missing"))?;
     f(m.0.entry(menu).or_default());
     drop(m);
     vm::bump_ui_rev(lua);
@@ -193,14 +156,13 @@ fn menu_items(lua: &Lua, menu: Ref, f: impl FnOnce(&mut Vec<MenuItem>)) -> mlua:
 }
 
 pub fn menu_entries(lua: &Lua, menu: Ref) -> Vec<MenuItem> {
-    lua.app_data_ref::<Menus>()
-        .and_then(|m| m.0.get(&menu).cloned())
-        .unwrap_or_default()
+    lua.app_data_ref::<Menus>().and_then(|m| m.0.get(&menu).cloned()).unwrap_or_default()
 }
 
 pub fn prop_get(_lua: &Lua, _r: Ref, _class: &str, _key: &str) -> mlua::Result<Option<Value>> {
     Ok(None)
 }
+
 
 // ------------------------------------------------------------- ShowAsync
 
@@ -234,20 +196,13 @@ pub fn open_menu(lua: &Lua, menu: Ref) -> mlua::Result<Option<u64>> {
     let plugin = vm::vm(lua)
         .and_then(|v| v.owner_of(menu).map(|p| p.id))
         .ok_or_else(|| rt_err("This PluginMenu's plugin is not loaded"))?;
-    if menu_entries(lua, menu)
-        .iter()
-        .all(|e| *e == MenuItem::Separator)
-    {
+    if menu_entries(lua, menu).iter().all(|e| *e == MenuItem::Separator) {
         return Ok(None);
     }
     let mut s = state(lua).ok_or_else(|| rt_err("menus missing"))?;
     s.next += 1;
     let token = s.next;
-    s.open.push(OpenMenu {
-        token,
-        menu,
-        plugin,
-    });
+    s.open.push(OpenMenu { token, menu, plugin });
     drop(s);
     vm::bump_ui_rev(lua);
     Ok(Some(token))
@@ -255,9 +210,7 @@ pub fn open_menu(lua: &Lua, menu: Ref) -> mlua::Result<Option<u64>> {
 
 /// The open popups, bottom first.
 pub fn open_menus(lua: &Lua) -> Vec<OpenMenu> {
-    lua.app_data_ref::<MenuState>()
-        .map(|s| s.open.clone())
-        .unwrap_or_default()
+    lua.app_data_ref::<MenuState>().map(|s| s.open.clone()).unwrap_or_default()
 }
 
 /// Answers an open popup: `choice` is the picked action (nil: dismissed).
@@ -278,11 +231,7 @@ pub fn answer(lua: &Lua, token: u64, choice: Option<Ref>) {
 
 /// Closes every popup of a plugin (it unloaded): their ShowAsync get nil.
 pub fn close_plugin_menus(lua: &Lua, plugin: crate::plugin_host::PluginId) {
-    let toks: Vec<u64> = open_menus(lua)
-        .iter()
-        .filter(|m| m.plugin == plugin)
-        .map(|m| m.token)
-        .collect();
+    let toks: Vec<u64> = open_menus(lua).iter().filter(|m| m.plugin == plugin).map(|m| m.token).collect();
     for t in toks {
         answer(lua, t, None);
     }
@@ -301,9 +250,7 @@ pub fn clear_menus(lua: &Lua, refs: &[Ref]) {
 }
 
 fn poll(lua: &Lua, token: u64) -> (bool, Option<Ref>) {
-    let Some(mut s) = state(lua) else {
-        return (true, None);
-    };
+    let Some(mut s) = state(lua) else { return (true, None) };
     if let Some(c) = s.done.remove(&token) {
         return (true, c);
     }
@@ -313,18 +260,9 @@ fn poll(lua: &Lua, token: u64) -> (bool, Option<Ref>) {
 /// One entry of a menu as a popup shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MenuView {
-    Action {
-        r: Ref,
-        text: String,
-        action_id: String,
-        icon: String,
-    },
+    Action { r: Ref, text: String, action_id: String, icon: String },
     Separator,
-    Sub {
-        r: Ref,
-        title: String,
-        items: Vec<MenuView>,
-    },
+    Sub { r: Ref, title: String, items: Vec<MenuView> },
 }
 
 /// `menu`'s entries, submenus expanded (a menu inside itself stops at a
@@ -341,17 +279,12 @@ pub fn menu_view(lua: &Lua, doc: &rustudio_core::doc::Document, menu: Ref) -> Ve
             .filter_map(|e| match e {
                 MenuItem::Separator => Some(MenuView::Separator),
                 MenuItem::Item(r) => match doc.dom.get_by_ref(r).map(|i| i.class.as_str()) {
-                    Some("PluginAction") => Some(MenuView::Action {
-                        r,
-                        text: s(r, "Text"),
-                        action_id: s(r, "ActionId"),
-                        icon: String::new(),
-                    }),
-                    Some("PluginMenu") if depth < 8 => Some(MenuView::Sub {
-                        r,
-                        title: s(r, "Title"),
-                        items: walk(lua, doc, r, depth + 1),
-                    }),
+                    Some("PluginAction") => {
+                        Some(MenuView::Action { r, text: s(r, "Text"), action_id: s(r, "ActionId"), icon: String::new() })
+                    }
+                    Some("PluginMenu") if depth < 8 => {
+                        Some(MenuView::Sub { r, title: s(r, "Title"), items: walk(lua, doc, r, depth + 1) })
+                    }
                     _ => None,
                 },
             })
@@ -366,14 +299,9 @@ pub fn menu_view(lua: &Lua, doc: &rustudio_core::doc::Document, menu: Ref) -> Ve
 /// is an action's id, full ActionId or Text. Returns whether a popup was
 /// open.
 pub fn answer_top(lua: &Lua, doc: &rustudio_core::doc::Document, choice: &str) -> bool {
-    let Some(top) = open_menus(lua).last().cloned() else {
-        return false;
-    };
+    let Some(top) = open_menus(lua).last().cloned() else { return false };
     let c = choice.trim();
-    if matches!(
-        c.to_ascii_lowercase().as_str(),
-        "" | "0" | "none" | "nil" | "escape"
-    ) {
+    if matches!(c.to_ascii_lowercase().as_str(), "" | "0" | "none" | "nil" | "escape") {
         answer(lua, top.token, None);
         return true;
     }
@@ -394,10 +322,9 @@ pub fn answer_top(lua: &Lua, doc: &rustudio_core::doc::Document, choice: &str) -
     } else {
         fn find(items: &[MenuView], c: &str) -> Option<Ref> {
             items.iter().find_map(|e| match e {
-                MenuView::Action {
-                    r, text, action_id, ..
-                } => (action_id == c || action_id.ends_with(&format!("_{c}")) || text == c)
-                    .then_some(*r),
+                MenuView::Action { r, text, action_id, .. } => {
+                    (action_id == c || action_id.ends_with(&format!("_{c}")) || text == c).then_some(*r)
+                }
                 MenuView::Sub { items, .. } => find(items, c),
                 MenuView::Separator => None,
             })
@@ -431,8 +358,7 @@ end
 
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let open = lua.create_function(|lua, v: Value| {
-        let r = opt_inst(&v)
-            .ok_or_else(|| rt_err("Expected ':' not '.' calling member function ShowAsync"))?;
+        let r = opt_inst(&v).ok_or_else(|| rt_err("Expected ':' not '.' calling member function ShowAsync"))?;
         Ok(open_menu(lua, r)?.map(|t| t as f64))
     })?;
     let poll_f = lua.create_function(|lua, token: f64| {
@@ -449,10 +375,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         }
         Ok(())
     })?;
-    let maker: mlua::Function = lua
-        .load(SHOW_ASYNC)
-        .set_name("=rustudio.plugin_showasync")
-        .into_function()?;
+    let maker: mlua::Function = lua.load(SHOW_ASYNC).set_name("=rustudio.plugin_showasync").into_function()?;
     let f: mlua::Function = maker.call((open, poll_f, trigger))?;
     if let Some(mut c) = lua.app_data_mut::<Cache>() {
         c.overrides.insert("ShowAsync", f);

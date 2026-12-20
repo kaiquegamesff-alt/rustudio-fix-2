@@ -38,13 +38,7 @@ impl Editor {
         let mut r = self.game.doc.dom.root_ref();
         for name in path.split('/').filter(|n| !n.is_empty()) {
             let i = self.game.doc.dom.get_by_ref(r)?;
-            r = i.children().iter().copied().find(|c| {
-                self.game
-                    .doc
-                    .dom
-                    .get_by_ref(*c)
-                    .is_some_and(|c| c.name == name)
-            })?;
+            r = i.children().iter().copied().find(|c| self.game.doc.dom.get_by_ref(*c).is_some_and(|c| c.name == name))?;
         }
         Some(r)
     }
@@ -60,18 +54,9 @@ impl Editor {
             "explorer" => {
                 let r = self.ptr_path(rest).ok_or("no such instance")?;
                 match self.explorer.row_rects.iter().find(|(x, _)| *x == r) {
-                    Some((_, rect)) => Pos2::new(
-                        rect.min.x + 60.0_f32.min(rect.width() / 2.0),
-                        rect.center().y,
-                    ),
+                    Some((_, rect)) => Pos2::new(rect.min.x + 60.0_f32.min(rect.width() / 2.0), rect.center().y),
                     None => {
-                        let mut a = self
-                            .game
-                            .doc
-                            .dom
-                            .get_by_ref(r)
-                            .map(|i| i.parent())
-                            .unwrap_or(Ref::none());
+                        let mut a = self.game.doc.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or(Ref::none());
                         while let Some(i) = self.game.doc.dom.get_by_ref(a) {
                             self.explorer.expanded.insert(a);
                             a = i.parent();
@@ -92,15 +77,7 @@ impl Editor {
                 };
                 found.ok_or("card not drawn")?.1.center()
             }
-            "ask" => self
-                .toolbox
-                .ui
-                .ask_buttons
-                .iter()
-                .find(|(l, _)| l == rest)
-                .ok_or("no such dialog button")?
-                .1
-                .center(),
+            "ask" => self.toolbox.ui.ask_buttons.iter().find(|(l, _)| l == rest).ok_or("no such dialog button")?.1.center(),
             "widget" => {
                 let (who, at) = rest.rsplit_once(':').ok_or("want PLUGIN/WIDGET:X,Y")?;
                 let rect = self.plugin_widget_rect(who).ok_or("widget not drawn")?;
@@ -108,11 +85,7 @@ impl Editor {
                 match at.strip_suffix('%').and_then(|a| a.split_once("%,")) {
                     Some((fx, fy)) => {
                         let f = |v: &str| v.trim().parse::<f32>().map_err(|_| "bad X%,Y%");
-                        rect.min
-                            + Vec2::new(
-                                rect.width() * f(fx)? / 100.0,
-                                rect.height() * f(fy)? / 100.0,
-                            )
+                        rect.min + Vec2::new(rect.width() * f(fx)? / 100.0, rect.height() * f(fy)? / 100.0)
                     }
                     None => rect.min + xy(at).ok_or("bad X,Y")?,
                 }
@@ -127,8 +100,7 @@ impl Editor {
                 let (path, face) = rest.rsplit_once(':').ok_or("want PATH:FACE")?;
                 let r = self.ptr_path(path).ok_or("no such instance")?;
                 let xf = rustudio_render::scene::xform_of(&self.game.doc, r).ok_or("not a part")?;
-                let size = rustudio_render::scene::vec3_of(self.game.doc.prop(r, "Size"))
-                    .ok_or("no Size")?;
+                let size = rustudio_render::scene::vec3_of(self.game.doc.prop(r, "Size")).ok_or("no Size")?;
                 let n = match face {
                     "Right" => glam::Vec3::X,
                     "Top" => glam::Vec3::Y,
@@ -142,11 +114,7 @@ impl Editor {
                 if !self.game.viewport_rect.is_finite() {
                     return Err("no 3D view".into());
                 }
-                self.game
-                    .cam
-                    .project(self.game.viewport_rect, world)
-                    .filter(|p| self.game.viewport_rect.contains(*p))
-                    .ok_or("face not in view")?
+                self.game.cam.project(self.game.viewport_rect, world).filter(|p| self.game.viewport_rect.contains(*p)).ok_or("face not in view")?
             }
             _ => return Err(format!("unknown target kind {kind}")),
         };
@@ -155,14 +123,9 @@ impl Editor {
 
     /// `ptr:VERB:TARGET` (see the module notes). False when `name` isn't one.
     pub fn harness_pointer(&mut self, name: &str, raw: &mut egui::RawInput) -> bool {
-        let Some(rest) = name.strip_prefix("ptr:") else {
-            return false;
-        };
+        let Some(rest) = name.strip_prefix("ptr:") else { return false };
         let Some((verb, target)) = rest.split_once(':') else {
-            self.push_log(
-                Level::Warn,
-                format!("ptr: want ptr:VERB:TARGET, got {name}"),
-            );
+            self.push_log(Level::Warn, format!("ptr: want ptr:VERB:TARGET, got {name}"));
             return true;
         };
         let presses: &[bool] = match verb {
@@ -179,17 +142,9 @@ impl Editor {
             Ok(p) => {
                 raw.events.push(egui::Event::PointerMoved(p));
                 for &pressed in presses {
-                    raw.events.push(egui::Event::PointerButton {
-                        pos: p,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    });
+                    raw.events.push(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
                 }
-                self.push_log(
-                    Level::Info,
-                    format!("ptr: {verb} {target} -> {:.0},{:.0}", p.x, p.y),
-                );
+                self.push_log(Level::Info, format!("ptr: {verb} {target} -> {:.0},{:.0}", p.x, p.y));
             }
             Err(e) => self.push_log(Level::Warn, format!("ptr: {verb} {target}: {e}")),
         }

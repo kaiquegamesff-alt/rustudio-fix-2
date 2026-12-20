@@ -1,6 +1,6 @@
 //! Dragging parts in the 3D view with the Select (or Move) tool: Studio's
 //! freeform drag, ported from its DraggerFramework (SelectDragger.rbxm,
-//! Luau bytecode; docs/MECHANICS.md "Freeform drag parity") and checked against
+//! Luau bytecode) and checked against
 //! 26 drags measured in an offline Studio (the `studio_*` tests below).
 //!
 //! - pressing on a part and dragging moves the selection; an unselected part
@@ -31,9 +31,9 @@ use std::sync::{Arc, Mutex};
 
 use egui::{Pos2, Rect};
 use glam::{Mat3, Vec3};
+use rustudio_core::mech;
 use rbx_dom_weak::types::{Ref, Variant};
 use rbx_dom_weak::ustr;
-use rustudio_core::mech;
 
 use crate::app::Editor;
 use rustudio_core::math::{Ray, Xform};
@@ -294,31 +294,14 @@ impl Solid {
         // Studio's tables are 1-based; these are the same lists, 0-based.
         if self.kind == MeshKind::Wedge {
             let verts = vec![
-                v(1., 1., 1.),
-                v(-1., 1., 1.),
-                v(1., -1., 1.),
-                v(1., -1., -1.),
-                v(-1., -1., 1.),
-                v(-1., -1., -1.),
+                v(1., 1., 1.), v(-1., 1., 1.), v(1., -1., 1.),
+                v(1., -1., -1.), v(-1., -1., 1.), v(-1., -1., -1.),
             ];
-            let edges = vec![
-                (0, 1),
-                (0, 3),
-                (1, 5),
-                (2, 3),
-                (4, 5),
-                (2, 4),
-                (3, 5),
-                (0, 2),
-                (1, 4),
-            ];
+            let edges = vec![(0, 1), (0, 3), (1, 5), (2, 3), (4, 5), (2, 4), (3, 5), (0, 2), (1, 4)];
             let slope = (b * -h.y + u * h.z).normalize_or(u);
             let f = |pt: usize, n: Vec3, d: Vec3, idx: &[usize], id: u8| GFace {
-                point: verts[pt],
-                normal: n,
-                dir: d,
-                verts: idx.iter().map(|i| verts[*i]).collect(),
-                id,
+                point: verts[pt], normal: n, dir: d,
+                verts: idx.iter().map(|i| verts[*i]).collect(), id,
             };
             let faces = vec![
                 f(0, r, b, &[3, 0, 2], 0),
@@ -327,11 +310,7 @@ impl Solid {
                 f(0, b, r, &[0, 1, 4, 2], 2),
                 f(1, slope, slope.cross(r), &[1, 0, 3, 5], 5),
             ];
-            return Geometry {
-                verts,
-                edges,
-                faces,
-            };
+            return Geometry { verts, edges, faces };
         }
         if self.kind == MeshKind::CornerWedge {
             // Studio getGeometry.txt CornerWedge tables (apex at +X, +Y, -Z).
@@ -342,24 +321,12 @@ impl Solid {
                 v(-1., -1., 1.),
                 v(-1., -1., -1.),
             ];
-            let edges = vec![
-                (0, 1),
-                (0, 2),
-                (0, 3),
-                (0, 4),
-                (1, 2),
-                (1, 3),
-                (2, 4),
-                (3, 4),
-            ];
+            let edges = vec![(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (2, 4), (3, 4)];
             let back_slope = (b * h.y + u * h.z).normalize_or(u);
             let left_slope = (-r * h.y + u * h.x).normalize_or(u);
             let f = |pt: usize, n: Vec3, d: Vec3, idx: &[usize], id: u8| GFace {
-                point: verts[pt],
-                normal: n,
-                dir: d,
-                verts: idx.iter().map(|i| verts[*i]).collect(),
-                id,
+                point: verts[pt], normal: n, dir: d,
+                verts: idx.iter().map(|i| verts[*i]).collect(), id,
             };
             let faces = vec![
                 f(0, r, b, &[0, 1, 2], 0),
@@ -368,42 +335,18 @@ impl Solid {
                 f(0, back_slope, r, &[0, 3, 1], 2),
                 f(0, left_slope, b, &[0, 4, 3], 3),
             ];
-            return Geometry {
-                verts,
-                edges,
-                faces,
-            };
+            return Geometry { verts, edges, faces };
         }
         let verts = vec![
-            v(1., 1., 1.),
-            v(1., 1., -1.),
-            v(-1., 1., 1.),
-            v(-1., 1., -1.),
-            v(1., -1., 1.),
-            v(1., -1., -1.),
-            v(-1., -1., 1.),
-            v(-1., -1., -1.),
+            v(1., 1., 1.), v(1., 1., -1.), v(-1., 1., 1.), v(-1., 1., -1.),
+            v(1., -1., 1.), v(1., -1., -1.), v(-1., -1., 1.), v(-1., -1., -1.),
         ];
         let edges = vec![
-            (0, 1),
-            (2, 3),
-            (0, 2),
-            (1, 3),
-            (4, 5),
-            (6, 7),
-            (4, 6),
-            (5, 7),
-            (0, 4),
-            (1, 5),
-            (2, 6),
-            (3, 7),
+            (0, 1), (2, 3), (0, 2), (1, 3), (4, 5), (6, 7), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7),
         ];
         let f = |pt: usize, n: Vec3, d: Vec3, idx: &[usize], id: u8| GFace {
-            point: verts[pt],
-            normal: n,
-            dir: d,
-            verts: idx.iter().map(|i| verts[*i]).collect(),
-            id,
+            point: verts[pt], normal: n, dir: d,
+            verts: idx.iter().map(|i| verts[*i]).collect(), id,
         };
         let faces = vec![
             f(0, r, b, &[4, 5, 1, 0], 0),
@@ -413,11 +356,7 @@ impl Solid {
             f(0, b, r, &[0, 2, 6, 4], 2),
             f(1, -b, r, &[5, 7, 3, 1], 5),
         ];
-        Geometry {
-            verts,
-            edges,
-            faces,
-        }
+        Geometry { verts, edges, faces }
     }
 
     /// Where `ray` enters this solid: (distance, surface normal). A ray that
@@ -449,10 +388,7 @@ impl Solid {
                 let local = inv * (ray.origin - self.xf.pos) + (inv * ray.dir) * t;
                 let half = self.size * 0.5;
                 let i = (0..3)
-                    .max_by(|a, b| {
-                        (local[*a].abs() / half[*a].max(1e-6))
-                            .total_cmp(&(local[*b].abs() / half[*b].max(1e-6)))
-                    })
+                    .max_by(|a, b| (local[*a].abs() / half[*a].max(1e-6)).total_cmp(&(local[*b].abs() / half[*b].max(1e-6))))
                     .unwrap_or(1);
                 let n = self.xf.rot.col(i) * local[i].signum();
                 return Some((t, n));
@@ -537,26 +473,16 @@ pub(crate) fn surface_matrix(g: &Geometry, hit: Vec3, n: Vec3) -> Xform {
     }
     if let Some((a, b, _)) = best {
         let (pa, pb) = (g.verts[a], g.verts[b]);
-        let origin = if (pa - hit).length() < (pb - hit).length() {
-            pa
-        } else {
-            pb
-        };
+        let origin = if (pa - hit).length() < (pb - hit).length() { pa } else { pb };
         let edge = (pb - pa).normalize_or_zero();
         let x = n.cross(edge);
         if x.length() > 1e-5 {
             let x = x.normalize();
-            return Xform {
-                pos: origin,
-                rot: Mat3::from_cols(x, n, x.cross(n)),
-            };
+            return Xform { pos: origin, rot: Mat3::from_cols(x, n, x.cross(n)) };
         }
     }
     let (x, z) = closest_basis(n);
-    Xform {
-        pos: n * hit.dot(n),
-        rot: Mat3::from_cols(x, n, z),
-    }
+    Xform { pos: n * hit.dot(n), rot: Mat3::from_cols(x, n, z) }
 }
 
 /// The selection's box (SelectionInfo.getLocalBoundingBox): a basis frame,
@@ -577,34 +503,18 @@ impl DragBox {
         for (xf, size) in parts {
             let c = inv * (xf.pos - basis.pos);
             let r = inv * xf.rot;
-            let half =
-                (r.col(0).abs() * size.x + r.col(1).abs() * size.y + r.col(2).abs() * size.z) * 0.5;
+            let half = (r.col(0).abs() * size.x + r.col(1).abs() * size.y + r.col(2).abs() * size.z) * 0.5;
             lo = lo.min(c - half);
             hi = hi.max(c + half);
         }
         if !lo.is_finite() {
-            return DragBox {
-                basis,
-                offset: Vec3::ZERO,
-                size: Vec3::ZERO,
-            };
+            return DragBox { basis, offset: Vec3::ZERO, size: Vec3::ZERO };
         }
         let (offset, size) = ((lo + hi) * 0.5, hi - lo);
         if objects != 1 {
-            return DragBox {
-                basis: Xform {
-                    pos: basis.apply(offset),
-                    rot: basis.rot,
-                },
-                offset: Vec3::ZERO,
-                size,
-            };
+            return DragBox { basis: Xform { pos: basis.apply(offset), rot: basis.rot }, offset: Vec3::ZERO, size };
         }
-        DragBox {
-            basis,
-            offset,
-            size,
-        }
+        DragBox { basis, offset, size }
     }
 }
 
@@ -639,17 +549,10 @@ pub(crate) fn surface_matrix_box(s: &Solid, hit: Vec3, n: Vec3) -> (Vec3, Xform)
     let (a, b) = (d.dot(u), d.dot(v));
     let projected = centre + u * a + v * b;
     let (ca, cb) = (a.clamp(-hu, hu), b.clamp(-hv, hv));
-    let corner =
-        centre + u * if ca >= 0.0 { hu } else { -hu } + v * if cb >= 0.0 { hv } else { -hv };
+    let corner = centre + u * if ca >= 0.0 { hu } else { -hu } + v * if cb >= 0.0 { hv } else { -hv };
     let edge = if hu - ca.abs() <= hv - cb.abs() { v } else { u };
     let x = normal.cross(edge).normalize_or_zero();
-    (
-        projected,
-        Xform {
-            pos: corner,
-            rot: Mat3::from_cols(x, normal, x.cross(normal)),
-        },
-    )
+    (projected, Xform { pos: corner, rot: Mat3::from_cols(x, normal, x.cross(normal)) })
 }
 
 /// DragHelper.getSizeInSurface: the target part's extent along the surface
@@ -800,13 +703,7 @@ impl FreeDrag {
     /// surface frame there (rounded on it when grid snap is on). With Use
     /// Bounding Boxes the grab point is the click put on the box face
     /// (dispatchWorldClick.buildFreeformDragInfo).
-    pub fn begin(
-        bbox: DragBox,
-        click: Vec3,
-        clicked: Option<Xform>,
-        grid: Option<f32>,
-        use_bbox: bool,
-    ) -> FreeDrag {
+    pub fn begin(bbox: DragBox, click: Vec3, clicked: Option<Xform>, grid: Option<f32>, use_bbox: bool) -> FreeDrag {
         let mut grab = click;
         if let Some(m) = clicked {
             let l = m.rot.transpose() * (click - m.pos);
@@ -822,13 +719,7 @@ impl FreeDrag {
             }
         }
         let dragged = bbox.basis.rot.transpose() * (grab - bbox.basis.pos);
-        FreeDrag {
-            bbox,
-            dragged,
-            tilt: Mat3::IDENTITY,
-            last_target: None,
-            use_bbox,
-        }
+        FreeDrag { bbox, dragged, tilt: Mat3::IDENTITY, last_target: None, use_bbox }
     }
 
     /// The surface under `ray`: the nearest hit (point, normal, solid), else
@@ -842,11 +733,7 @@ impl FreeDrag {
     pub fn surface_hit(&self, ray: &Ray, hit: Option<DragHit>) -> Option<Surf> {
         match hit {
             Some(DragHit::Solid(p, n, s)) => {
-                let (hit, m) = if self.use_bbox {
-                    surface_matrix_box(&s, p, n)
-                } else {
-                    (p, surface_matrix(&s.geometry(), p, n))
-                };
+                let (hit, m) = if self.use_bbox { surface_matrix_box(&s, p, n) } else { (p, surface_matrix(&s.geometry(), p, n)) };
                 // Studio DragHelper only soft-snaps against Polygon faces (not Ball or
                 // curved Cylinder sides when Use Bounding Boxes is off).
                 let is_polygon_target = self.use_bbox
@@ -860,24 +747,13 @@ impl FreeDrag {
             }
             Some(DragHit::Surface(p, n)) => {
                 let n = n.normalize_or_zero();
-                let n = if n.length_squared() > 1e-6 {
-                    n
-                } else {
-                    Vec3::Y
-                };
+                let n = if n.length_squared() > 1e-6 { n } else { Vec3::Y };
                 let (x, z) = closest_basis(n);
                 // Project the world origin onto the hit plane so `hit - m.pos`
                 // measures world coordinates along the surface axes and snaps
                 // cleanly to the grid (instead of `m.pos == p` giving 0).
-                let m = Xform {
-                    pos: n * p.dot(n),
-                    rot: Mat3::from_cols(x, n, z),
-                };
-                return Some(Surf {
-                    hit: p,
-                    m,
-                    tsize: None,
-                });
+                let m = Xform { pos: n * p.dot(n), rot: Mat3::from_cols(x, n, z) };
+                return Some(Surf { hit: p, m, tsize: None });
             }
             None => {}
         }
@@ -888,22 +764,14 @@ impl FreeDrag {
             return None;
         }
         let t = (m.pos - ray.origin).dot(up) / dn;
-        (t.is_finite() && t > 0.0).then(|| Surf {
-            hit: ray.at(t),
-            m,
-            tsize: None,
-        })
+        (t.is_finite() && t > 0.0).then(|| Surf { hit: ray.at(t), m, tsize: None })
     }
 
     /// The selection's rotation relative to surface `m` (getDragTargetNew's
     /// R7): Align Dragged Objects snaps it to the surface's axes.
     fn relative_rotation(&self, m: &Xform, align: bool) -> Mat3 {
         let r = m.rot.transpose() * self.bbox.basis.rot;
-        if align {
-            snap_rotation_to_primary(r)
-        } else {
-            r
-        }
+        if align { snap_rotation_to_primary(r) } else { r }
     }
 
     /// DragHelper.getDragTargetNew: the transform that carries the selection
@@ -915,30 +783,16 @@ impl FreeDrag {
 
     /// Same as [`Self::target`], also returning any active Freeform soft-snap
     /// alignment segments in world space (`TargetSoftSnapView`).
-    pub fn target_with_snaps(
-        &mut self,
-        surface: Surf,
-        opts: DragOpts,
-    ) -> (Xform, Vec<(Vec3, Vec3)>) {
+    pub fn target_with_snaps(&mut self, surface: Surf, opts: DragOpts) -> (Xform, Vec<(Vec3, Vec3)>) {
         let (pivot_old, pivot_new, trot, snap_lines) = self.target_with_snaps_rel(surface, opts);
-        (
-            Xform {
-                pos: pivot_new - trot * pivot_old,
-                rot: trot,
-            },
-            snap_lines,
-        )
+        (Xform { pos: pivot_new - trot * pivot_old, rot: trot }, snap_lines)
     }
 
     /// Pivot-relative form of [`Self::target_with_snaps`]: returns
     /// `(pivot_old, pivot_new, rot, snap_lines)` so callers can transform parts
     /// via `xf.apply_about(pivot_old, pivot_new, rot)` without world-origin
     /// cancellation at large coordinates.
-    pub fn target_with_snaps_rel(
-        &mut self,
-        surface: Surf,
-        opts: DragOpts,
-    ) -> (Vec3, Vec3, Mat3, Vec<(Vec3, Vec3)>) {
+    pub fn target_with_snaps_rel(&mut self, surface: Surf, opts: DragOpts) -> (Vec3, Vec3, Mat3, Vec<(Vec3, Vec3)>) {
         let Surf { hit, m, tsize } = surface;
         self.last_target = Some(m);
         let b = self.bbox.basis;
@@ -955,22 +809,8 @@ impl FreeDrag {
         let mut target_hs = glam::Vec2::ZERO;
         if let (Some((cpos, cfwd, fov)), Some(ts)) = (opts.soft, tsize) {
             let centre = l + rt * (self.bbox.offset - self.dragged);
-            let thr = 0.02
-                * fov.to_radians().sin()
-                * (hit - cpos).dot(cfwd)
-                * crate::studio_settings::studio(
-                    "DraggerSoftSnapMarginFactor",
-                    rustudio_core::mech::SOFT_SNAP_MARGIN as f64,
-                ) as f32;
-            let sgn = |v: f32| {
-                if v > 0.0 {
-                    1.0
-                } else if v < 0.0 {
-                    -1.0
-                } else {
-                    0.0
-                }
-            };
+            let thr = 0.02 * fov.to_radians().sin() * (hit - cpos).dot(cfwd) * crate::studio_settings::studio("DraggerSoftSnapMarginFactor", rustudio_core::mech::SOFT_SNAP_MARGIN as f64) as f32;
+            let sgn = |v: f32| if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { 0.0 };
             target_cx = sgn(l.x) * 0.5 * ts.x;
             target_cz = sgn(l.z) * 0.5 * ts.y;
             target_hs = ts * 0.5;
@@ -1026,20 +866,14 @@ impl FreeDrag {
                 best = (a, d);
             }
         }
-        self.tilt =
-            round_rotation(Mat3::from_axis_angle(best.0, std::f32::consts::FRAC_PI_2) * self.tilt);
+        self.tilt = round_rotation(Mat3::from_axis_angle(best.0, std::f32::consts::FRAC_PI_2) * self.tilt);
     }
 }
 
 /// `b.rot * tilt` keeps f32 noise; an exactly axis-aligned result is
 /// rounded like Studio's (its CFrames come out exact).
 fn round_rotation_if_exact(m: Mat3) -> Mat3 {
-    let close = |v: Vec3| {
-        (v - Vec3::new(v.x.round(), v.y.round(), v.z.round()))
-            .abs()
-            .max_element()
-            < 1e-6
-    };
+    let close = |v: Vec3| (v - Vec3::new(v.x.round(), v.y.round(), v.z.round())).abs().max_element() < 1e-6;
     if close(m.x_axis) && close(m.y_axis) && close(m.z_axis) {
         round_rotation(m)
     } else {
@@ -1082,15 +916,11 @@ fn edge_intersects_edge(a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3) -> bool {
         let t1 = (a1 - b0).dot(db) / lb / lb;
         return t0.clamp(0.0, 1.0) - t1.clamp(0.0, 1.0) > 0.001;
     }
-    let Some(t) = ray_ray(a0, da, b0, db) else {
-        return false;
-    };
+    let Some(t) = ray_ray(a0, da, b0, db) else { return false };
     if t < ea || t > 1.0 - ea {
         return false;
     }
-    let Some(s) = ray_ray(b0, db, a0, da) else {
-        return false;
-    };
+    let Some(s) = ray_ray(b0, db, a0, da) else { return false };
     ea.max(eb) > 0.0 && eb <= s && s <= 1.0 - eb
 }
 
@@ -1105,16 +935,8 @@ fn edges_intersect(a: &[Vec3], b: &[Vec3]) -> bool {
 /// plus the moved face polygon, or invalid (Ball/Sphere, Cylinder curved side) with
 /// the moved face polygon for red highlight rendering (`Colors.InvalidJoint`).
 enum FaceTouch {
-    Valid {
-        c0: Xform,
-        c1: Xform,
-        fa_id: u8,
-        fb_id: u8,
-        verts: Vec<Vec3>,
-    },
-    Invalid {
-        verts: Vec<Vec3>,
-    },
+    Valid { c0: Xform, c1: Xform, fa_id: u8, fb_id: u8, verts: Vec<Vec3> },
+    Invalid { verts: Vec<Vec3> },
 }
 
 /// JointPairs.tryToCreateJointPair: the first pair of faces that touch
@@ -1134,19 +956,11 @@ fn touch_between_faces(moved: &Solid, other: &Solid) -> Option<FaceTouch> {
     let (ga, gb) = (moved.geometry(), other.geometry());
     for fa in &ga.faces {
         for fb in &gb.faces {
-            if fa.normal.dot(fb.normal) >= -0.999
-                || (fa.point - fb.point).dot(fb.normal).abs() >= 0.05
-            {
+            if fa.normal.dot(fb.normal) >= -0.999 || (fa.point - fb.point).dot(fb.normal).abs() >= 0.05 {
                 continue;
             }
-            let touching = fa
-                .verts
-                .iter()
-                .any(|v| vertex_in_face(*v, &fb.verts, fb.normal))
-                || fb
-                    .verts
-                    .iter()
-                    .any(|v| vertex_in_face(*v, &fa.verts, -fb.normal))
+            let touching = fa.verts.iter().any(|v| vertex_in_face(*v, &fb.verts, fb.normal))
+                || fb.verts.iter().any(|v| vertex_in_face(*v, &fa.verts, -fb.normal))
                 || edges_intersect(&fa.verts, &fb.verts);
             if !touching {
                 continue;
@@ -1159,24 +973,13 @@ fn touch_between_faces(moved: &Solid, other: &Solid) -> Option<FaceTouch> {
                 _ => true,
             };
             if !can_join(moved, fa) || !can_join(other, fb) {
-                return Some(FaceTouch::Invalid {
-                    verts: fa.verts.clone(),
-                });
+                return Some(FaceTouch::Invalid { verts: fa.verts.clone() });
             }
             let c = fa.verts.iter().copied().sum::<Vec3>() / fa.verts.len() as f32;
-            let frame = Xform {
-                pos: c,
-                rot: Mat3::from_cols(fa.dir, fa.normal.cross(fa.dir), fa.normal),
-            };
+            let frame = Xform { pos: c, rot: Mat3::from_cols(fa.dir, fa.normal.cross(fa.dir), fa.normal) };
             let c0 = moved.xf.inverse().mul(&frame);
             let c1 = other.xf.inverse().mul(&frame);
-            return Some(FaceTouch::Valid {
-                c0,
-                c1,
-                fa_id: fa.id,
-                fb_id: fb.id,
-                verts: fa.verts.clone(),
-            });
+            return Some(FaceTouch::Valid { c0, c1, fa_id: fa.id, fb_id: fb.id, verts: fa.verts.clone() });
         }
     }
     None
@@ -1187,10 +990,7 @@ trait XformMul {
 }
 impl XformMul for Xform {
     fn mul(&self, o: &Xform) -> Xform {
-        Xform {
-            pos: self.apply(o.pos),
-            rot: self.rot * o.rot,
-        }
+        Xform { pos: self.apply(o.pos), rot: self.rot * o.rot }
     }
 }
 
@@ -1257,8 +1057,9 @@ fn terrain_chunk_keys_for_aabb(lo: Vec3, hi: Vec3) -> impl Iterator<Item = [i32;
     let pad = rustudio_core::terrain::VOXEL * 2.0;
     let c0 = ((lo - Vec3::splat(pad)) / chunk).floor().as_ivec3();
     let c1 = ((hi + Vec3::splat(pad)) / chunk).floor().as_ivec3();
-    (c0.z..=c1.z)
-        .flat_map(move |z| (c0.y..=c1.y).flat_map(move |y| (c0.x..=c1.x).map(move |x| [x, y, z])))
+    (c0.z..=c1.z).flat_map(move |z| {
+        (c0.y..=c1.y).flat_map(move |y| (c0.x..=c1.x).map(move |x| [x, y, z]))
+    })
 }
 
 /// Exact raycast against the rendered solid terrain triangles (skipping water),
@@ -1277,12 +1078,7 @@ fn ray_terrain_tris(
     let vox = rustudio_core::terrain::VOXEL;
     let pad = vox * 2.0;
     let lo = Vec3::new(vlo[0] as f32, vlo[1] as f32, vlo[2] as f32) * vox - Vec3::splat(pad);
-    let hi = Vec3::new(
-        (vhi[0] + 1) as f32,
-        (vhi[1] + 1) as f32,
-        (vhi[2] + 1) as f32,
-    ) * vox
-        + Vec3::splat(pad);
+    let hi = Vec3::new((vhi[0] + 1) as f32, (vhi[1] + 1) as f32, (vhi[2] + 1) as f32) * vox + Vec3::splat(pad);
 
     let (mut t0, mut t1) = (0.0f32, max_t);
     for k in 0..3 {
@@ -1292,10 +1088,7 @@ fn ray_terrain_tris(
             }
             continue;
         }
-        let (a, b) = (
-            (lo[k] - ray.origin[k]) / dir[k],
-            (hi[k] - ray.origin[k]) / dir[k],
-        );
+        let (a, b) = ((lo[k] - ray.origin[k]) / dir[k], (hi[k] - ray.origin[k]) / dir[k]);
         t0 = t0.max(a.min(b));
         t1 = t1.min(a.max(b));
     }
@@ -1319,13 +1112,7 @@ fn ray_terrain_tris(
                 let verts = rustudio_core::terrain::chunk_triangles(v, key, &|_| false);
                 verts
                     .chunks_exact(3)
-                    .map(|tri| {
-                        [
-                            Vec3::from(tri[0].pos),
-                            Vec3::from(tri[1].pos),
-                            Vec3::from(tri[2].pos),
-                        ]
-                    })
+                    .map(|tri| [Vec3::from(tri[0].pos), Vec3::from(tri[1].pos), Vec3::from(tri[2].pos)])
                     .collect()
             });
             for tri in tris.iter() {
@@ -1390,10 +1177,7 @@ fn terrain_surface_lift(
         for sz in [-1.0f32, 0.0, 1.0] {
             // Lowest point of the OBB at this footprint offset.
             let bot = center - n * proj_half + x_ax * (sx * rx) + z_ax * (sz * rz);
-            let probe_ray = Ray {
-                origin: bot + n * probe_span,
-                dir: -n,
-            };
+            let probe_ray = Ray { origin: bot + n * probe_span, dir: -n };
             if let Some((d, _, _)) = ray_terrain_tris(v, cache, &probe_ray, probe_span) {
                 let pen = probe_span - d;
                 if pen > max_lift {
@@ -1407,12 +1191,7 @@ fn terrain_surface_lift(
 
 /// Whether an OBB (`xf`, `size`) penetrates solid terrain (solid field >= 0.5)
 /// by more than `tol`.
-fn obb_overlaps_terrain(
-    v: &rustudio_core::terrain::Voxels,
-    xf: &Xform,
-    size: Vec3,
-    tol: f32,
-) -> bool {
+fn obb_overlaps_terrain(v: &rustudio_core::terrain::Voxels, xf: &Xform, size: Vec3, tol: f32) -> bool {
     let half = (size * 0.5 - Vec3::splat(tol)).max(Vec3::ZERO);
     let r = xf.rot;
     let world_half = r.col(0).abs() * half.x + r.col(1).abs() * half.y + r.col(2).abs() * half.z;
@@ -1441,8 +1220,7 @@ fn obb_overlaps_terrain(
                 if m == 0 || m == rustudio_core::terrain::WATER || o <= 0.0 {
                     continue;
                 }
-                let wp = Vec3::new(ix as f32 + 0.5, iy as f32 + 0.5, iz as f32 + 0.5)
-                    * rustudio_core::terrain::VOXEL;
+                let wp = Vec3::new(ix as f32 + 0.5, iy as f32 + 0.5, iz as f32 + 0.5) * rustudio_core::terrain::VOXEL;
                 let local = inv * (wp - xf.pos);
                 let closest = local.clamp(-half, half);
                 let world_pt = xf.apply(closest);
@@ -1457,11 +1235,7 @@ fn obb_overlaps_terrain(
 
 impl Editor {
     pub(crate) fn solid_of(&self, sp: &rustudio_render::scene::ScenePart) -> Solid {
-        Solid {
-            xf: sp.xf,
-            size: sp.size,
-            kind: sp.draw.mesh,
-        }
+        Solid { xf: sp.xf, size: sp.size, kind: sp.draw.mesh }
     }
 
     /// The nearest part or terrain surface under `ray` that the drag doesn't
@@ -1473,36 +1247,23 @@ impl Editor {
         terrain_cache: &mut HashMap<[i32; 3], Vec<[Vec3; 3]>>,
     ) -> Option<DragHit> {
         let mut best: Option<(f32, DragHit)> = None;
-        self.game.scene.raycast_candidates(
-            ray.origin,
-            ray.dir,
-            f32::INFINITY,
-            |_idx, sp, max_t| {
-                if carried.contains(&sp.r) {
-                    return max_t;
-                }
-                let Some((t, n)) = self.ray_part(ray, sp) else {
-                    return max_t;
-                };
-                if t >= max_t {
-                    return max_t;
-                }
-                if matches!(
-                    self.game.doc.prop(sp.r, "CanQuery"),
-                    Some(Variant::Bool(false))
-                ) {
-                    return max_t;
-                }
-                let solid = self.solid_of(sp);
-                best = Some((t, DragHit::Solid(ray.at(t), n, solid)));
-                t
-            },
-        );
+        self.game.scene.raycast_candidates(ray.origin, ray.dir, f32::INFINITY, |_idx, sp, max_t| {
+            if carried.contains(&sp.r) {
+                return max_t;
+            }
+            let Some((t, n)) = self.ray_part(ray, sp) else { return max_t };
+            if t >= max_t {
+                return max_t;
+            }
+            if matches!(self.game.doc.prop(sp.r, "CanQuery"), Some(Variant::Bool(false))) {
+                return max_t;
+            }
+            let solid = self.solid_of(sp);
+            best = Some((t, DragHit::Solid(ray.at(t), n, solid)));
+            t
+        });
         if let Some((_, tr, vox)) = self.game.terrain_drawn.as_ref() {
-            if !matches!(
-                self.game.doc.prop(*tr, "CanQuery"),
-                Some(Variant::Bool(false))
-            ) {
+            if !matches!(self.game.doc.prop(*tr, "CanQuery"), Some(Variant::Bool(false))) {
                 let max_t = best.as_ref().map_or(2000.0, |(bt, _)| *bt);
                 if let Some((t, hit, n)) = ray_terrain_tris(vox, terrain_cache, ray, max_t) {
                     best = Some((t, DragHit::Surface(hit, n)));
@@ -1522,13 +1283,7 @@ impl Editor {
         DragOpts {
             grid: if shift { None } else { self.drag_grid() },
             align: self.align_dragged && !alt,
-            soft: (self.part_snap && !shift).then(|| {
-                (
-                    self.game.cam.pos,
-                    self.game.cam.forward(),
-                    self.game.cam.fov_deg,
-                )
-            }),
+            soft: (self.part_snap && !shift).then(|| (self.game.cam.pos, self.game.cam.forward(), self.game.cam.fov_deg)),
         }
     }
 
@@ -1603,21 +1358,13 @@ impl Editor {
         }
         // The box's basis: the only selected object's pivot, or with several
         // the grabbed one's (SelectionInfo.computeInfo, measured in Studio).
-        let objects: Vec<Ref> = self
-            .game
+        let objects: Vec<Ref> = self.game
             .doc
             .top_level(&self.game.doc.selection.clone())
             .into_iter()
-            .filter(|r| {
-                self.game.scene.get(*r).is_some()
-                    || self.game.doc.class_of(*r).is_some_and(|c| c == "Model")
-            })
+            .filter(|r| self.game.scene.get(*r).is_some() || self.game.doc.class_of(*r).is_some_and(|c| c == "Model"))
             .collect();
-        let basis_object = if objects.len() == 1 {
-            objects[0]
-        } else {
-            target
-        };
+        let basis_object = if objects.len() == 1 { objects[0] } else { target };
         let basis = self.object_pivot(basis_object).unwrap_or(clicked.xf);
         let boxes: Vec<(Xform, Vec3)> = parts
             .iter()
@@ -1629,23 +1376,14 @@ impl Editor {
         } else {
             surface_matrix(&clicked.geometry(), click, n)
         };
-        let free = FreeDrag::begin(
-            bbox,
-            click,
-            Some(face),
-            self.drag_grid(),
-            self.use_bounding_boxes,
-        );
+        let free = FreeDrag::begin(bbox, click, Some(face), self.drag_grid(), self.use_bounding_boxes);
         let part_refs: Vec<Ref> = parts.iter().map(|(r, _)| *r).collect();
         let prepared_joints = self.prepare_drag_joints(&part_refs, !self.physical_drag);
         let bbox_center = free.bbox.basis.apply(free.bbox.offset);
         let physical = self.physical_drag.then(|| {
             self.phys_drag_begin(&parts, free.bbox.basis.apply(free.dragged), bbox_center)
         });
-        let originals = parts
-            .iter()
-            .filter_map(|(r, _)| Some((*r, self.game.doc.prop(*r, "CFrame")?)))
-            .collect();
+        let originals = parts.iter().filter_map(|(r, _)| Some((*r, self.game.doc.prop(*r, "CFrame")?))).collect();
         let carried = parts.iter().map(|(r, _)| *r).collect();
         self.part_drag = Some(PartDrag {
             undo_parts: None,
@@ -1703,8 +1441,7 @@ impl Editor {
             return;
         };
         let surf_n = surface.m.rot.col(1);
-        let (pivot_old, mut pivot_new, trot, soft_snap_lines) =
-            free.target_with_snaps_rel(surface, opts);
+        let (pivot_old, mut pivot_new, trot, soft_snap_lines) = free.target_with_snaps_rel(surface, opts);
         if matches!(hit, Some(DragHit::Surface(_, _))) {
             if let Some((_, _, vox)) = self.game.terrain_drawn.as_ref() {
                 let moved_basis = free.bbox.basis.apply_about(pivot_old, pivot_new, trot);
@@ -1729,30 +1466,24 @@ impl Editor {
             .iter()
             .map(|(r, xf)| (*r, xf.apply_about(pivot_old, pivot_new, trot)))
             .collect();
-        let moved = moves.iter().zip(&d.parts).any(|((_, a), (_, b))| {
-            (a.pos - b.pos).length() > 1e-4 || !a.rot.abs_diff_eq(b.rot, 1e-6)
-        });
+        let moved = moves
+            .iter()
+            .zip(&d.parts)
+            .any(|((_, a), (_, b))| (a.pos - b.pos).length() > 1e-4 || !a.rot.abs_diff_eq(b.rot, 1e-6));
         let pivots = d.pivots.clone();
         let already = d.prepared_joints.already_connected.clone();
         let cached_asm = d.prepared_joints.same_assembly.clone();
         let part_refs: Vec<Ref> = d.parts.iter().map(|(r, _)| *r).collect();
         apply_model_pivots_about(&mut self.game.doc, &pivots, pivot_old, pivot_new, trot);
         for (r, xf) in moves {
-            self.game
-                .doc
+            self.game.doc
                 .set_prop_live(r, ustr("CFrame"), Variant::CFrame(xf.to_cframe()));
         }
         let (joint_highlights, computed_asm) = if self.join_surfaces {
             let asm = cached_asm.unwrap_or_else(|| {
-                std::rc::Rc::new(
-                    rigid_assembly(&self.game.doc, &part_refs)
-                        .into_iter()
-                        .collect(),
-                )
+                std::rc::Rc::new(rigid_assembly(&self.game.doc, &part_refs).into_iter().collect())
             });
-            let hl = self
-                .compute_joint_preview(&part_refs, &already, Some(&asm))
-                .highlights;
+            let hl = self.compute_joint_preview(&part_refs, &already, Some(&asm)).highlights;
             (hl, Some(asm))
         } else {
             (Vec::new(), None)
@@ -1773,9 +1504,7 @@ impl Editor {
     /// R (turn) / T (tilt) while dragging: a quarter turn, then the drag is
     /// re-run from the last pointer position.
     pub fn rotate_part_drag(&mut self, tilt: bool) {
-        let Some(d) = self.part_drag.as_ref() else {
-            return;
-        };
+        let Some(d) = self.part_drag.as_ref() else { return };
         // Physical drags don't turn (FreeformDragger.rotate returns when
         // constraints are solved).
         if d.physical.is_some() {
@@ -1799,11 +1528,7 @@ impl Editor {
         if let Some(d) = self.part_drag.as_mut() {
             d.terrain_tris = terrain_cache;
         }
-        let axis = if tilt {
-            Some(self.game.cam.right())
-        } else {
-            m.map(|m| m.rot.col(1))
-        };
+        let axis = if tilt { Some(self.game.cam.right()) } else { m.map(|m| m.rot.col(1)) };
         let Some(axis) = axis else { return };
         let align = self.drag_opts(shift, alt).align;
         if let Some(d) = self.part_drag.as_mut() {
@@ -1816,58 +1541,26 @@ impl Editor {
     /// Ctrl+R (RotateSelectionAction) / Ctrl+T (TiltSelectionAction):
     /// a quarter turn of every selected part about the centre of their
     /// bounding box, measured in the last part's frame. One undo step,
-    /// "SelectionRotate" / "SelectionTilt" (docs/MECHANICS.md "Ctrl+R / Ctrl+T").
+    /// "SelectionRotate" / "SelectionTilt" .
     pub fn rotate_selection(&mut self, tilt: bool) {
         let parts = self.selected_parts();
-        let m = if tilt {
-            tilt_matrix(self.game.cam.forward())
-        } else {
-            ROTATE_MATRIX
-        };
+        let m = if tilt { tilt_matrix(self.game.cam.forward()) } else { ROTATE_MATRIX };
         quarter_turn_selection(&mut self.game.doc, &parts, m, tilt);
     }
 
     pub(crate) fn duplicate_part_drag(&mut self, map: &std::collections::HashMap<Ref, Ref>) {
-        let Some(d) = self.part_drag.as_mut() else {
-            return;
-        };
+        let Some(d) = self.part_drag.as_mut() else { return };
         d.parts.retain_mut(|(r, _)| {
-            if let Some(copy) = map.get(r) {
-                *r = *copy;
-                true
-            } else {
-                false
-            }
+            if let Some(copy) = map.get(r) { *r = *copy; true } else { false }
         });
-        d.pivots.retain_mut(|p| {
-            if let Some(copy) = map.get(&p.r) {
-                p.r = *copy;
-                true
-            } else {
-                false
-            }
-        });
+        d.pivots.retain_mut(|p| { if let Some(copy) = map.get(&p.r) { p.r = *copy; true } else { false } });
         d.undo_pivots = Some(pivot_undo_baseline(&self.game.doc, &d.pivots));
         d.grabbed = map.get(&d.grabbed).copied().unwrap_or(d.grabbed);
         d.carried = d.parts.iter().map(|(r, _)| *r).collect();
-        d.undo_parts = Some(
-            d.parts
-                .iter()
-                .filter_map(|(r, _)| {
-                    let Variant::CFrame(cf) = self
-                        .game
-                        .doc
-                        .dom
-                        .get_by_ref(*r)?
-                        .properties
-                        .get(&ustr("CFrame"))?
-                    else {
-                        return None;
-                    };
-                    Some((*r, Xform::from_cframe(cf)))
-                })
-                .collect(),
-        );
+        d.undo_parts = Some(d.parts.iter().filter_map(|(r, _)| {
+            let Variant::CFrame(cf) = self.game.doc.dom.get_by_ref(*r)?.properties.get(&ustr("CFrame"))? else { return None };
+            Some((*r, Xform::from_cframe(cf)))
+        }).collect());
         d.prepared_joints = PreparedDragJoints::default();
         d.joint_highlights.clear();
         d.soft_snap_lines.clear();
@@ -1907,13 +1600,10 @@ impl Editor {
         }
         let mut seen_cf: HashSet<Ref> = HashSet::new();
         let mut changes: Vec<_> = d
-            .undo_parts
-            .as_ref()
-            .unwrap_or(&d.parts)
+            .undo_parts.as_ref().unwrap_or(&d.parts)
             .iter()
             .filter_map(|(r, xf)| {
-                let new = self
-                    .game
+                let new = self.game
                     .doc
                     .dom
                     .get_by_ref(*r)?
@@ -1921,11 +1611,7 @@ impl Editor {
                     .get(&ustr("CFrame"))
                     .cloned()?;
                 let old = match &d.undo_parts {
-                    None => d
-                        .originals
-                        .iter()
-                        .find(|(o, _)| o == r)
-                        .map(|(_, v)| v.clone()),
+                    None => d.originals.iter().find(|(o, _)| o == r).map(|(_, v)| v.clone()),
                     Some(_) => None,
                 }
                 .unwrap_or_else(|| Variant::CFrame(xf.to_cframe()));
@@ -1933,10 +1619,7 @@ impl Editor {
                 Some((*r, ustr("CFrame"), Some(old), new))
             })
             .collect();
-        changes.extend(pivot_changes(
-            &self.game.doc,
-            d.undo_pivots.as_ref().unwrap_or(&d.pivots),
-        ));
+        changes.extend(pivot_changes(&self.game.doc, d.undo_pivots.as_ref().unwrap_or(&d.pivots)));
         // A physical drag also moved rigidly joined assemblies and pushed contacted mechanisms;
         // record every moved part in the same undo step (no surface joints in Freeform Physical).
         if let Some(ph) = &d.physical {
@@ -1944,13 +1627,7 @@ impl Editor {
                 if !seen_cf.insert(*r) {
                     continue;
                 }
-                if let Some(new) = self
-                    .game
-                    .doc
-                    .dom
-                    .get_by_ref(*r)
-                    .and_then(|i| i.properties.get(&ustr("CFrame")).cloned())
-                {
+                if let Some(new) = self.game.doc.dom.get_by_ref(*r).and_then(|i| i.properties.get(&ustr("CFrame")).cloned()) {
                     changes.push((*r, ustr("CFrame"), Some(old.clone()), new));
                 }
             }
@@ -1967,40 +1644,28 @@ impl Editor {
         } else {
             Vec::new()
         };
-        self.game
-            .doc
-            .record_drag_with_removed("Drag", changes, joints, d.prepared_joints.broken);
+        self.game.doc.record_drag_with_removed("Drag", changes, joints, d.prepared_joints.broken);
     }
 
     /// Studio `PartMover._prepareJoints`: breaks outsider `JointInstance`s (except `Motor6D`)
     /// into document limbo when `break_outsiders` is true (Geometric & Scale drags), keeps
     /// outsider `Motor6D`s for C0/C1 fixup on commit, and records already-connected pairs
     /// (`WeldConstraint`, `Motor6D`, or Physical-mode joints) so Join Surfaces won't duplicate them.
-    pub(crate) fn prepare_drag_joints(
-        &mut self,
-        dragged: &[Ref],
-        break_outsiders: bool,
-    ) -> PreparedDragJoints {
+    pub(crate) fn prepare_drag_joints(&mut self, dragged: &[Ref], break_outsiders: bool) -> PreparedDragJoints {
         let mut out = PreparedDragJoints::default();
         if dragged.is_empty() {
             return out;
         }
         let dragged_set: HashSet<Ref> = dragged.iter().copied().collect();
         let mut to_break: Vec<Ref> = Vec::new();
-        let Some(ws) = self.game.doc.workspace() else {
-            return out;
-        };
+        let Some(ws) = self.game.doc.workspace() else { return out };
         let mut stack = vec![ws];
         while let Some(r) = stack.pop() {
-            let Some(inst) = self.game.doc.dom.get_by_ref(r) else {
-                continue;
-            };
+            let Some(inst) = self.game.doc.dom.get_by_ref(r) else { continue };
             let class = inst.class.as_str();
             let is_weld_constraint = class == "WeldConstraint";
             let is_joint_inst = rustudio_core::doc::is_a(class, "JointInstance");
-            if (is_weld_constraint || is_joint_inst)
-                && rustudio_core::body::joint_enabled(&self.game.doc, r)
-            {
+            if (is_weld_constraint || is_joint_inst) && rustudio_core::body::joint_enabled(&self.game.doc, r) {
                 if let Some((p0, p1)) = rustudio_core::body::joint_parts(&self.game.doc, r) {
                     let in0 = dragged_set.contains(&p0);
                     let in1 = dragged_set.contains(&p1);
@@ -2015,26 +1680,16 @@ impl Editor {
                             let prop_name = if in0 { "C0" } else { "C1" };
                             let orig_part_cf = match self.game.doc.prop(dragged_part, "CFrame") {
                                 Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
-                                _ => Xform {
-                                    pos: Vec3::ZERO,
-                                    rot: Mat3::IDENTITY,
-                                },
+                                _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
                             };
-                            let orig_prop = self.game.doc.prop(r, prop_name).unwrap_or_else(|| {
-                                Variant::CFrame(
-                                    Xform {
-                                        pos: Vec3::ZERO,
-                                        rot: Mat3::IDENTITY,
-                                    }
-                                    .to_cframe(),
-                                )
-                            });
+                            let orig_prop = self
+                                .game
+                                .doc
+                                .prop(r, prop_name)
+                                .unwrap_or_else(|| Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe()));
                             let orig_joint_c = match &orig_prop {
                                 Variant::CFrame(cf) => Xform::from_cframe(cf),
-                                _ => Xform {
-                                    pos: Vec3::ZERO,
-                                    rot: Mat3::IDENTITY,
-                                },
+                                _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
                             };
                             out.motor6ds.push(Motor6dFixup {
                                 joint: r,
@@ -2080,9 +1735,7 @@ impl Editor {
                 continue;
             };
             let new_cf = Xform::from_cframe(&cf);
-            if (new_cf.pos - m.orig_part_cf.pos).length() < 1e-5
-                && new_cf.rot.abs_diff_eq(m.orig_part_cf.rot, 1e-6)
-            {
+            if (new_cf.pos - m.orig_part_cf.pos).length() < 1e-5 && new_cf.rot.abs_diff_eq(m.orig_part_cf.rot, 1e-6) {
                 continue;
             }
             let new_c = new_cf.to_local(&m.orig_part_cf).mul(&m.orig_joint_c);
@@ -2143,9 +1796,7 @@ impl Editor {
         self.game.scene.sync(&mut self.game.doc);
 
         for &a in moved {
-            let Some(sa) = self.game.scene.get(a).map(|sp| self.solid_of(sp)) else {
-                continue;
-            };
+            let Some(sa) = self.game.scene.get(a).map(|sp| self.solid_of(sp)) else { continue };
             let ra = sa.size.length() / 2.0;
             let a_humanoid = in_humanoid_model(&self.game.doc, a);
             let h = sa.size.abs() * 0.5;
@@ -2154,71 +1805,47 @@ impl Editor {
                 + sa.xf.rot.z_axis.abs() * h.z
                 + Vec3::splat(0.06);
             let mut others: Vec<(Ref, Solid)> = Vec::new();
-            self.game
-                .scene
-                .query_aabb(sa.xf.pos - ext, sa.xf.pos + ext, |_idx, sp| {
-                    if !carried.contains(&sp.r)
-                        && !same_assembly.contains(&sp.r)
-                        && (sp.xf.pos - sa.xf.pos).length() <= ra + sp.size.length() / 2.0 + 0.05
-                    {
-                        others.push((sp.r, self.solid_of(sp)));
-                    }
-                    true
-                });
+            self.game.scene.query_aabb(sa.xf.pos - ext, sa.xf.pos + ext, |_idx, sp| {
+                if !carried.contains(&sp.r)
+                    && !same_assembly.contains(&sp.r)
+                    && (sp.xf.pos - sa.xf.pos).length() <= ra + sp.size.length() / 2.0 + 0.05
+                {
+                    others.push((sp.r, self.solid_of(sp)));
+                }
+                true
+            });
             for (b, sb) in others {
                 if already_connected.contains(&(a, b)) || joined(&self.game.doc, a, b) {
                     continue;
                 }
-                let Some(touch) = touch_between_faces(&sa, &sb) else {
-                    continue;
-                };
+                let Some(touch) = touch_between_faces(&sa, &sb) else { continue };
                 match touch {
                     FaceTouch::Invalid { verts } => {
-                        preview.highlights.push(JointHighlight {
-                            verts,
-                            kind: JointVisualKind::Invalid,
-                        });
+                        preview.highlights.push(JointHighlight { verts, kind: JointVisualKind::Invalid });
                     }
-                    FaceTouch::Valid {
-                        c0,
-                        c1,
-                        fa_id,
-                        fb_id,
-                        verts,
-                    } => {
+                    FaceTouch::Valid { c0, c1, fa_id, fb_id, verts } => {
                         if a_humanoid || in_humanoid_model(&self.game.doc, b) {
-                            preview.highlights.push(JointHighlight {
-                                verts,
-                                kind: JointVisualKind::Invalid,
-                            });
+                            preview.highlights.push(JointHighlight { verts, kind: JointVisualKind::Invalid });
                             continue;
                         }
                         let s_a = surface_of(&self.game.doc, a, fa_id);
                         let s_b = surface_of(&self.game.doc, b, fb_id);
-                        let (class, parent, p0, p1, j_c0, j_c1, vis) =
-                            if let Some(cls) = rotating_class(s_a) {
-                                (cls, a, a, b, c0, c1, JointVisualKind::Rotating)
-                            } else if let Some(cls) = rotating_class(s_b) {
-                                (cls, b, b, a, c1, c0, JointVisualKind::Rotating)
-                            } else if s_a == 1 || s_b == 1 {
-                                ("Glue", a, a, b, c0, c1, JointVisualKind::Weld)
-                            } else if matches!(
-                                (s_a, s_b),
-                                (3, 4) | (4, 3) | (3, 5) | (5, 3) | (4, 5) | (5, 4) | (5, 5)
-                            ) {
-                                ("Snap", a, a, b, c0, c1, JointVisualKind::Weld)
-                            } else {
-                                ("Weld", a, a, b, c0, c1, JointVisualKind::Weld)
-                            };
+                        let (class, parent, p0, p1, j_c0, j_c1, vis) = if let Some(cls) = rotating_class(s_a) {
+                            (cls, a, a, b, c0, c1, JointVisualKind::Rotating)
+                        } else if let Some(cls) = rotating_class(s_b) {
+                            (cls, b, b, a, c1, c0, JointVisualKind::Rotating)
+                        } else if s_a == 1 || s_b == 1 {
+                            ("Glue", a, a, b, c0, c1, JointVisualKind::Weld)
+                        } else if matches!(
+                            (s_a, s_b),
+                            (3, 4) | (4, 3) | (3, 5) | (5, 3) | (4, 5) | (5, 4) | (5, 5)
+                        ) {
+                            ("Snap", a, a, b, c0, c1, JointVisualKind::Weld)
+                        } else {
+                            ("Weld", a, a, b, c0, c1, JointVisualKind::Weld)
+                        };
                         preview.highlights.push(JointHighlight { verts, kind: vis });
-                        preview.pending.push(PendingJoint {
-                            class,
-                            parent,
-                            p0,
-                            p1,
-                            c0: j_c0,
-                            c1: j_c1,
-                        });
+                        preview.pending.push(PendingJoint { class, parent, p0, p1, c0: j_c0, c1: j_c1 });
                     }
                 }
             }
@@ -2238,10 +1865,7 @@ impl Editor {
                             parent: a,
                             p0: a,
                             p1: tr,
-                            c0: Xform {
-                                pos: Vec3::ZERO,
-                                rot: Mat3::IDENTITY,
-                            },
+                            c0: Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
                             c1: sa.xf,
                         });
                         // Highlight bottom face of part touching Terrain.
@@ -2315,31 +1939,10 @@ impl Editor {
 
         // Compute selection half-extent along `dir` and build a perpendicular slab OBB
         // padded by +0.2 studs perpendicular to `dir` (Studio `getSoftSnaps`).
-        let sel_half_along = half_extent(
-            &Xform {
-                pos: box_center,
-                rot: box_axes,
-            },
-            box_size,
-            dir,
-        );
+        let sel_half_along = half_extent(&Xform { pos: box_center, rot: box_axes }, box_size, dir);
         let (perp1, perp2) = dir.any_orthonormal_pair();
-        let p1_half = half_extent(
-            &Xform {
-                pos: box_center,
-                rot: box_axes,
-            },
-            box_size,
-            perp1,
-        ) + 0.1;
-        let p2_half = half_extent(
-            &Xform {
-                pos: box_center,
-                rot: box_axes,
-            },
-            box_size,
-            perp2,
-        ) + 0.1;
+        let p1_half = half_extent(&Xform { pos: box_center, rot: box_axes }, box_size, perp1) + 0.1;
+        let p2_half = half_extent(&Xform { pos: box_center, rot: box_axes }, box_size, perp2) + 0.1;
 
         // Reference offsets on the selection along `dir`:
         // - Move: back face (-h), center (0), front face (+h)
@@ -2353,8 +1956,7 @@ impl Editor {
         // to <= MIN_PART_SIZE (e.g. snapping the +Y face down onto a flush
         // Baseplate at the -Y face), which would otherwise poison snap_origin
         // with MIN_PART_SIZE (0.001).
-        let min_valid_scale_dist =
-            -(2.0 * sel_half_along - rustudio_core::mech::MIN_PART_SIZE) + 1e-4;
+        let min_valid_scale_dist = -(2.0 * sel_half_along - rustudio_core::mech::MIN_PART_SIZE) + 1e-4;
 
         let mut raw_snaps: Vec<AxisSoftSnap> = Vec::new();
         let mut seen_dists: Vec<f32> = Vec::new();
@@ -2375,10 +1977,7 @@ impl Editor {
             if carried.contains(&sp.r) {
                 return true;
             }
-            if matches!(
-                self.game.doc.prop(sp.r, "CanQuery"),
-                Some(Variant::Bool(false))
-            ) {
+            if matches!(self.game.doc.prop(sp.r, "CanQuery"), Some(Variant::Bool(false))) {
                 return true;
             }
             // Reject parts whose OBB doesn't overlap our swept slab perpendicular to `dir`.
@@ -2433,16 +2032,9 @@ impl Editor {
                     seen_dists.push(dist);
                     // World point for the snap indicator dot sits at the dragged anchor
                     // shifted by `dist` along `dir` (so the dot is right on the gizmo axis!).
-                    let dot_base = if is_scale {
-                        box_center + dir * sel_half_along
-                    } else {
-                        box_center
-                    };
+                    let dot_base = if is_scale { box_center + dir * sel_half_along } else { box_center };
                     let point = dot_base + dir * dist;
-                    raw_snaps.push(AxisSoftSnap {
-                        distance: dist,
-                        point,
-                    });
+                    raw_snaps.push(AxisSoftSnap { distance: dist, point });
                 }
             }
             true
@@ -2468,12 +2060,7 @@ impl Editor {
 
     /// Studio `JointPairs.renderJoints`: renders highlighted face polygons in
     /// white (`Weld`), blue (`Rotating`), or red (`Invalid`).
-    fn draw_joint_highlights(
-        &self,
-        painter: &egui::Painter,
-        rect: Rect,
-        highlights: &[JointHighlight],
-    ) {
+    fn draw_joint_highlights(&self, painter: &egui::Painter, rect: Rect, highlights: &[JointHighlight]) {
         for h in highlights {
             if h.verts.len() < 2 {
                 continue;
@@ -2487,10 +2074,7 @@ impl Editor {
             for i in 0..h.verts.len() {
                 let a = h.verts[i];
                 let b = h.verts[(i + 1) % h.verts.len()];
-                if let (Some(pa), Some(pb)) = (
-                    self.game.cam.project(rect, a),
-                    self.game.cam.project(rect, b),
-                ) {
+                if let (Some(pa), Some(pb)) = (self.game.cam.project(rect, a), self.game.cam.project(rect, b)) {
                     painter.line_segment([pa, pb], stroke);
                 }
             }
@@ -2499,12 +2083,7 @@ impl Editor {
 
     /// Studio `TargetSoftSnapView`: renders active Freeform soft-snap alignment lines
     /// extended by `1.5 * handle_scale(mid)` at each end in Studio yellow.
-    fn draw_freeform_soft_snaps(
-        &self,
-        painter: &egui::Painter,
-        rect: Rect,
-        lines: &[(Vec3, Vec3)],
-    ) {
+    fn draw_freeform_soft_snaps(&self, painter: &egui::Painter, rect: Rect, lines: &[(Vec3, Vec3)]) {
         if lines.is_empty() {
             return;
         }
@@ -2513,19 +2092,10 @@ impl Editor {
         for &(a, b) in lines {
             let dir = (b - a).normalize_or_zero();
             let mid = (a + b) * 0.5;
-            let ext = 1.5
-                * handle_scale_at(
-                    mid,
-                    self.game.cam.pos,
-                    self.game.cam.forward(),
-                    self.game.cam.fov_deg,
-                );
+            let ext = 1.5 * handle_scale_at(mid, self.game.cam.pos, self.game.cam.forward(), self.game.cam.fov_deg);
             let p0 = a - dir * ext;
             let p1 = b + dir * ext;
-            if let (Some(s0), Some(s1)) = (
-                self.game.cam.project(rect, p0),
-                self.game.cam.project(rect, p1),
-            ) {
+            if let (Some(s0), Some(s1)) = (self.game.cam.project(rect, p0), self.game.cam.project(rect, p1)) {
                 painter.line_segment([s0, s1], stroke);
             }
         }
@@ -2538,9 +2108,7 @@ impl Editor {
             return;
         }
         for (i, snap) in snapper.snaps.iter().enumerate() {
-            let Some(pos) = self.game.cam.project(rect, snap.point) else {
-                continue;
-            };
+            let Some(pos) = self.game.cam.project(rect, snap.point) else { continue };
             if !rect.contains(pos) {
                 continue;
             }
@@ -2552,11 +2120,7 @@ impl Editor {
                 egui::Color32::from_rgba_unmultiplied(255, 255, 255, 210)
             };
             painter.circle_filled(pos, radius, fill);
-            painter.circle_stroke(
-                pos,
-                radius,
-                egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(20, 22, 28, 220)),
-            );
+            painter.circle_stroke(pos, radius, egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(20, 22, 28, 220)));
         }
     }
 }
@@ -2629,19 +2193,10 @@ impl Editor {
     /// with the dragged selection, rigid assemblies, non-rigid constraints, and terrain.
     /// `custom_center` matches Studio `FreeformDragger._initMovers` (`selectionInfo:getBoundingBox().Position`),
     /// while `grab` is the clicked surface point used for the camera-plane drag target.
-    fn phys_drag_begin(
-        &self,
-        parts: &[(Ref, Xform)],
-        grab: Vec3,
-        custom_center: Vec3,
-    ) -> PhysFreeDrag {
+    fn phys_drag_begin(&self, parts: &[(Ref, Xform)], grab: Vec3, custom_center: Vec3) -> PhysFreeDrag {
         let start: Vec<Ref> = parts.iter().map(|(r, _)| *r).collect();
         let ik = IkDragger::new(&self.game.doc, &start, custom_center);
-        PhysFreeDrag {
-            grab,
-            ik: IkSession::new(ik),
-            originals: HashMap::new(),
-        }
+        PhysFreeDrag { grab, ik: IkSession::new(ik), originals: HashMap::new() }
     }
 
     /// FreeformDragger._updatePhysical: DragHelper.getCameraPlaneDragTarget
@@ -2665,14 +2220,9 @@ impl Editor {
             return;
         }
         let want = (ray.origin - grab) + ray.dir * t;
-        let target_delta = Xform {
-            pos: want,
-            rot: Mat3::IDENTITY,
-        };
+        let target_delta = Xform { pos: want, rot: Mat3::IDENTITY };
         let (achieved_delta, moved_parts, orig_cframes) = {
-            let Ok(mut ik) = ik_session.0.lock() else {
-                return;
-            };
+            let Ok(mut ik) = ik_session.0.lock() else { return };
             if ik.is_anchored() {
                 return;
             }
@@ -2693,11 +2243,7 @@ impl Editor {
                 .doc
                 .set_prop_live(*r, ustr("CFrame"), Variant::CFrame(cf.to_cframe()));
         }
-        let pivots = self
-            .part_drag
-            .as_ref()
-            .map(|d| d.pivots.clone())
-            .unwrap_or_default();
+        let pivots = self.part_drag.as_ref().map(|d| d.pivots.clone()).unwrap_or_default();
         apply_model_pivots(&mut self.game.doc, &pivots, achieved_delta);
         if let Some(d) = self.part_drag.as_mut() {
             if let Some(ph) = d.physical.as_mut() {
@@ -2742,12 +2288,10 @@ pub(crate) fn solids_overlap(a: &Solid, b: &Solid, tol: f32) -> bool {
         }
     }
     let span = |g: &Geometry, ax: Vec3| {
-        g.verts
-            .iter()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
-                let d = v.dot(ax);
-                (lo.min(d), hi.max(d))
-            })
+        g.verts.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
+            let d = v.dot(ax);
+            (lo.min(d), hi.max(d))
+        })
     };
     axes.iter().all(|ax| {
         let (a0, a1) = span(&ga, *ax);
@@ -2760,20 +2304,11 @@ pub(crate) fn solids_overlap(a: &Solid, b: &Solid, tol: f32) -> bool {
 /// amount: the wanted amount if it doesn't overlap, else bisect from the
 /// last good amount toward it (32 steps, stopping within `eps`), snapping
 /// back to the last good one when the result is within 0.001 of it.
-pub(crate) fn safe_amount(
-    last_good: f32,
-    wanted: f32,
-    eps: f32,
-    overlaps: impl Fn(f32) -> bool,
-) -> f32 {
+pub(crate) fn safe_amount(last_good: f32, wanted: f32, eps: f32, overlaps: impl Fn(f32) -> bool) -> f32 {
     if !overlaps(wanted) {
         return wanted;
     }
-    let start = if overlaps(last_good) && !overlaps(0.0) {
-        0.0
-    } else {
-        last_good
-    };
+    let start = if overlaps(last_good) && !overlaps(0.0) { 0.0 } else { last_good };
     let (mut a, mut b) = (start, wanted);
     for _ in 0..rustudio_core::mech::COLLISION_STEPS {
         if (a - b).abs() < eps {
@@ -2803,27 +2338,17 @@ impl Editor {
     pub(crate) fn overlaps_others_tol(&self, moved: &[(Ref, Xform, Vec3)], tol: f32) -> bool {
         let skip: HashSet<Ref> = moved.iter().map(|(r, _, _)| *r).collect();
         let terrain = self.game.terrain_drawn.as_ref().filter(|(_, tr, _)| {
-            !matches!(
-                self.game.doc.prop(*tr, "CanCollide"),
-                Some(Variant::Bool(false))
-            )
+            !matches!(self.game.doc.prop(*tr, "CanCollide"), Some(Variant::Bool(false)))
         });
         let aabb_pad = Vec3::splat((-tol).max(0.0) + 1e-3);
         moved.iter().any(|(r, xf, size)| {
-            if terrain.is_some_and(|(_, _, vox)| obb_overlaps_terrain(vox, xf, *size, tol)) {
+            if terrain.is_some_and(|(_, _, vox)| {
+                obb_overlaps_terrain(vox, xf, *size, tol)
+            }) {
                 return true;
             }
-            let kind = self
-                .game
-                .scene
-                .get(*r)
-                .map(|sp| sp.draw.mesh)
-                .unwrap_or(MeshKind::Block);
-            let a = Solid {
-                xf: *xf,
-                size: *size,
-                kind,
-            };
+            let kind = self.game.scene.get(*r).map(|sp| sp.draw.mesh).unwrap_or(MeshKind::Block);
+            let a = Solid { xf: *xf, size: *size, kind };
             let ra = size.length() * 0.5;
             let h = size.abs() * 0.5;
             let ext = xf.rot.x_axis.abs() * h.x
@@ -2831,20 +2356,18 @@ impl Editor {
                 + xf.rot.z_axis.abs() * h.z
                 + aabb_pad;
             let mut hit = false;
-            self.game
-                .scene
-                .query_aabb(xf.pos - ext, xf.pos + ext, |idx, sp| {
-                    if !skip.contains(&sp.r) {
-                        let bd = self.game.scene.bounds[idx];
-                        if (bd.truncate() - xf.pos).length() <= ra + bd.w
-                            && solids_overlap(&a, &self.solid_of(sp), tol)
-                        {
-                            hit = true;
-                            return false;
-                        }
+            self.game.scene.query_aabb(xf.pos - ext, xf.pos + ext, |idx, sp| {
+                if !skip.contains(&sp.r) {
+                    let bd = self.game.scene.bounds[idx];
+                    if (bd.truncate() - xf.pos).length() <= ra + bd.w
+                        && solids_overlap(&a, &self.solid_of(sp), tol)
+                    {
+                        hit = true;
+                        return false;
                     }
-                    true
-                });
+                }
+                true
+            });
             hit
         })
     }
@@ -2852,8 +2375,7 @@ impl Editor {
 
 /// H while dragging hides / shows the hotkey help (Studio keeps it as the
 /// plugin setting HotkeyUsageHidden).
-pub(crate) static HOTKEY_HELP_HIDDEN: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+pub(crate) static HOTKEY_HELP_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl Editor {
     /// DraggingParts._getHotkeyList / HotkeyUsageInfo: the key list Studio
@@ -2884,39 +2406,21 @@ impl Editor {
         ];
         let rows = if self.part_drag.is_some() {
             free
-        } else if self
-            .drag
-            .as_ref()
-            .is_some_and(|d| d.handle.tool == crate::app::Tool::Move)
-        {
+        } else if self.drag.as_ref().is_some_and(|d| d.handle.tool == crate::app::Tool::Move) {
             handle
         } else {
             return;
         };
         let height = 26.8 * rows.len() as f32 - 0.0;
-        let panel = Rect::from_min_size(
-            rect.right_bottom() - egui::vec2(211.0, height + 9.0),
-            egui::vec2(202.0, height),
-        );
+        let panel = Rect::from_min_size(rect.right_bottom() - egui::vec2(211.0, height + 9.0), egui::vec2(202.0, height));
         painter.rect_filled(panel, 4.0, egui::Color32::from_rgb(32, 34, 39));
         let font = egui::FontId::proportional(11.5);
         for (i, (key, what)) in rows.iter().enumerate() {
             let cy = panel.top() + 13.0 + 26.8 * i as f32;
-            let galley = painter.layout_no_wrap(
-                key.to_string(),
-                font.clone(),
-                egui::Color32::from_rgb(235, 236, 240),
-            );
-            let chip = Rect::from_min_size(
-                Pos2::new(panel.left() + 4.0, cy - 9.0),
-                egui::vec2(galley.size().x + 8.0, 18.0),
-            );
+            let galley = painter.layout_no_wrap(key.to_string(), font.clone(), egui::Color32::from_rgb(235, 236, 240));
+            let chip = Rect::from_min_size(Pos2::new(panel.left() + 4.0, cy - 9.0), egui::vec2(galley.size().x + 8.0, 18.0));
             painter.rect_filled(chip, 3.0, egui::Color32::from_rgb(106, 111, 129));
-            painter.galley(
-                Pos2::new(chip.left() + 4.0, cy - galley.size().y / 2.0),
-                galley,
-                egui::Color32::WHITE,
-            );
+            painter.galley(Pos2::new(chip.left() + 4.0, cy - galley.size().y / 2.0), galley, egui::Color32::WHITE);
             painter.text(
                 Pos2::new(chip.right() + 6.0, cy),
                 egui::Align2::LEFT_CENTER,
@@ -2931,8 +2435,7 @@ impl Editor {
 /// Whether an enabled joint or rigid constraint already connects `a` and `b`.
 fn joined(doc: &rustudio_core::doc::Document, a: Ref, b: Ref) -> bool {
     let matches_pair = |r: Ref, class: &str| {
-        (rustudio_core::doc::is_a(class, "JointInstance")
-            || rustudio_core::body::is_rigid_joint(class))
+        (rustudio_core::doc::is_a(class, "JointInstance") || rustudio_core::body::is_rigid_joint(class))
             && rustudio_core::body::joint_enabled(doc, r)
             && rustudio_core::body::joint_parts(doc, r)
                 .is_some_and(|(p0, p1)| (p0 == a && p1 == b) || (p0 == b && p1 == a))
@@ -2955,11 +2458,7 @@ fn in_humanoid_model(doc: &rustudio_core::doc::Document, r: Ref) -> bool {
             if inst.class == "Workspace" || inst.class == "DataModel" {
                 break;
             }
-            if inst
-                .children()
-                .iter()
-                .any(|c| doc.class_of(*c).is_some_and(|k| k == "Humanoid"))
-            {
+            if inst.children().iter().any(|c| doc.class_of(*c).is_some_and(|k| k == "Humanoid")) {
                 return true;
             }
             cur = Some(inst.parent());
@@ -3032,13 +2531,7 @@ pub(crate) fn snap_scale_delta_from(
 /// Single-axis part drag with no soft snap.
 #[cfg(test)]
 pub(crate) fn snap_scale_delta(extent: f32, raw_delta: f32, grid: f32, symmetric: bool) -> f32 {
-    snap_scale_delta_from(
-        (mech::MIN_PART_SIZE - extent, mech::MAX_PART_SIZE - extent),
-        raw_delta,
-        grid,
-        symmetric,
-        0.0,
-    )
+    snap_scale_delta_from((mech::MIN_PART_SIZE - extent, mech::MAX_PART_SIZE - extent), raw_delta, grid, symmetric, 0.0)
 }
 
 /// Scale modifiers from ExtrudeHandlesImplementation: Ctrl centers, Alt scales all axes.
@@ -3074,18 +2567,8 @@ mod tests {
     }
     #[test]
     fn surface_snap_preserves_normal_coordinate() {
-        let face = Xform {
-            pos: Vec3::new(0.5, 3.0, 0.5),
-            rot: Mat3::IDENTITY,
-        };
-        let bbox = DragBox {
-            basis: Xform {
-                pos: Vec3::ZERO,
-                rot: Mat3::IDENTITY,
-            },
-            offset: Vec3::ZERO,
-            size: Vec3::ONE,
-        };
+        let face = Xform { pos: Vec3::new(0.5, 3.0, 0.5), rot: Mat3::IDENTITY };
+        let bbox = DragBox { basis: Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }, offset: Vec3::ZERO, size: Vec3::ONE };
         let d = FreeDrag::begin(bbox, Vec3::new(1.2, 3.0, 2.3), Some(face), Some(1.0), false);
         assert_eq!(d.dragged, Vec3::new(1.5, 3.0, 2.5));
     }
@@ -3145,18 +2628,7 @@ mod tests {
         // must NOT snap to 16.0; it snaps the delta in 8-stud steps: 16.5 -> 8.5 -> 0.5.
         let big = Vec3::splat(16.5);
         assert_eq!(snap_scale_delta(big.x, -1.0, 8.0, false), 0.0);
-        assert_eq!(
-            scaled_size(
-                big,
-                0,
-                snap_scale_delta(big.x, -1.0, 8.0, false),
-                false,
-                false
-            )
-            .0
-            .x,
-            16.5
-        );
+        assert_eq!(scaled_size(big, 0, snap_scale_delta(big.x, -1.0, 8.0, false), false, false).0.x, 16.5);
         let d1 = snap_scale_delta(big.x, -5.0, 8.0, false);
         assert_eq!(d1, -8.0);
         assert_eq!(scaled_size(big, 0, d1, false, false).0.x, 8.5);
@@ -3170,14 +2642,8 @@ mod tests {
 
         // Soft-snap increment rebasing on Scale: after hitting a soft snap at +1.0 with
         // increment 2.0, subsequent grid steps advance to +3.0, +5.0, etc.
-        assert_eq!(
-            snap_scale_delta_from((-3.999, 2044.0), 2.5, 2.0, false, 1.0),
-            3.0
-        );
-        assert_eq!(
-            snap_scale_delta_from((-3.999, 2044.0), 4.6, 2.0, false, 1.0),
-            5.0
-        );
+        assert_eq!(snap_scale_delta_from((-3.999, 2044.0), 2.5, 2.0, false, 1.0), 3.0);
+        assert_eq!(snap_scale_delta_from((-3.999, 2044.0), 4.6, 2.0, false, 1.0), 5.0);
 
         // Default 1.2-tall part with 0.25 snapping steps in exact 0.25 delta increments.
         let base = Vec3::new(4.0, 1.2, 2.0);
@@ -3191,17 +2657,10 @@ mod tests {
         ] {
             let d = snap_scale_delta(base.y, raw_delta, 0.25, false);
             let (s, grow) = scaled_size(base, 1, d, false, false);
-            assert!(
-                (s.y - want_y).abs() < 1e-5,
-                "raw_delta={raw_delta} got={} want={want_y}",
-                s.y
-            );
+            assert!((s.y - want_y).abs() < 1e-5, "raw_delta={raw_delta} got={} want={want_y}", s.y);
             // Bottom face resting on y = 0 (initial pos.y = 0.6) stays anchored at y = 0.
             let new_pos_y = 0.6 + grow * 0.5;
-            assert!(
-                (new_pos_y - want_y * 0.5).abs() < 1e-5,
-                "raw_delta={raw_delta} pos.y={new_pos_y}"
-            );
+            assert!((new_pos_y - want_y * 0.5).abs() < 1e-5, "raw_delta={raw_delta} pos.y={new_pos_y}");
         }
         // Zero motion or tiny drag stays at 0.0.
         assert_eq!(snap_scale_delta(1.2, 0.0, 0.25, false), 0.0);
@@ -3241,64 +2700,30 @@ mod tests {
     #[test]
     fn free_drag_quarter_stud_snaps_flat_floor_and_terrain_cleanly() {
         let baseplate = Solid {
-            xf: Xform {
-                pos: Vec3::new(0.0, -10.0, 0.0),
-                rot: Mat3::IDENTITY,
-            },
+            xf: Xform { pos: Vec3::new(0.0, -10.0, 0.0), rot: Mat3::IDENTITY },
             size: Vec3::new(512.0, 20.0, 512.0),
             kind: MeshKind::Block,
         };
         // Start from an off-grid part like the bug report (-47.058, 0.25, 17.702),
         // size (1.25, 0.5, 6.75), and free-drag onto the flat baseplate with 0.25 snap.
-        let start_xf = Xform {
-            pos: Vec3::new(-47.058, 0.25, 17.702),
-            rot: Mat3::IDENTITY,
-        };
+        let start_xf = Xform { pos: Vec3::new(-47.058, 0.25, 17.702), rot: Mat3::IDENTITY };
         let part_size = Vec3::new(1.25, 0.5, 6.75);
-        let part = Solid {
-            xf: start_xf,
-            size: part_size,
-            kind: MeshKind::Block,
-        };
+        let part = Solid { xf: start_xf, size: part_size, kind: MeshKind::Block };
         let click = Vec3::new(-46.91, 0.5, 18.13);
         let clicked_face = surface_matrix(&part.geometry(), click, Vec3::Y);
         let bbox = DragBox::new(start_xf, &[(start_xf, part_size)], 1);
         let mut d = FreeDrag::begin(bbox, click, Some(clicked_face), Some(0.25), false);
 
         let hit = Vec3::new(-47.058, 0.0, 17.702);
-        let ray = Ray {
-            origin: hit + Vec3::Y * 20.0,
-            dir: -Vec3::Y,
-        };
+        let ray = Ray { origin: hit + Vec3::Y * 20.0, dir: -Vec3::Y };
         let surf = d.surface(&ray, Some((hit, Vec3::Y, baseplate))).unwrap();
-        let moved = d
-            .target(
-                surf,
-                DragOpts {
-                    grid: Some(0.25),
-                    align: true,
-                    soft: None,
-                },
-            )
-            .mul(&start_xf);
-        assert!(
-            (moved.pos.y - 0.25).abs() < 1e-5,
-            "part sits flush on y=0: {:?}",
-            moved.pos
-        );
+        let moved = d.target(surf, DragOpts { grid: Some(0.25), align: true, soft: None }).mul(&start_xf);
+        assert!((moved.pos.y - 0.25).abs() < 1e-5, "part sits flush on y=0: {:?}", moved.pos);
         // All four side faces align to exact multiples of 0.25 (no .058 / .702 residue).
         let min_x = moved.pos.x - part_size.x * 0.5;
         let min_z = moved.pos.z - part_size.z * 0.5;
-        assert!(
-            (min_x / 0.25 - (min_x / 0.25).round()).abs() < 1e-4,
-            "min_x={min_x} pos={:?}",
-            moved.pos
-        );
-        assert!(
-            (min_z / 0.25 - (min_z / 0.25).round()).abs() < 1e-4,
-            "min_z={min_z} pos={:?}",
-            moved.pos
-        );
+        assert!((min_x / 0.25 - (min_x / 0.25).round()).abs() < 1e-4, "min_x={min_x} pos={:?}", moved.pos);
+        assert!((min_z / 0.25 - (min_z / 0.25).round()).abs() < 1e-4, "min_z={min_z} pos={:?}", moved.pos);
 
         // Flat terrain surface (DragHit::Surface) must ALSO snap to the 0.25 world grid,
         // and extending over empty space afterwards must keep the snapped grid.
@@ -3308,62 +2733,25 @@ mod tests {
             .surface_hit(&ray, Some(DragHit::Surface(terrain_hit, Vec3::Y)))
             .unwrap();
         let on_terrain = d_terrain
-            .target(
-                terrain_surf,
-                DragOpts {
-                    grid: Some(0.25),
-                    align: true,
-                    soft: None,
-                },
-            )
+            .target(terrain_surf, DragOpts { grid: Some(0.25), align: true, soft: None })
             .mul(&start_xf);
         let t_min_x = on_terrain.pos.x - part_size.x * 0.5;
         let t_min_z = on_terrain.pos.z - part_size.z * 0.5;
-        assert!(
-            (on_terrain.pos.y - 0.25).abs() < 1e-5,
-            "terrain pos.y={:?}",
-            on_terrain.pos
-        );
-        assert!(
-            (t_min_x / 0.25 - (t_min_x / 0.25).round()).abs() < 1e-4,
-            "t_min_x={t_min_x} pos={:?}",
-            on_terrain.pos
-        );
-        assert!(
-            (t_min_z / 0.25 - (t_min_z / 0.25).round()).abs() < 1e-4,
-            "t_min_z={t_min_z} pos={:?}",
-            on_terrain.pos
-        );
+        assert!((on_terrain.pos.y - 0.25).abs() < 1e-5, "terrain pos.y={:?}", on_terrain.pos);
+        assert!((t_min_x / 0.25 - (t_min_x / 0.25).round()).abs() < 1e-4, "t_min_x={t_min_x} pos={:?}", on_terrain.pos);
+        assert!((t_min_z / 0.25 - (t_min_z / 0.25).round()).abs() < 1e-4, "t_min_z={t_min_z} pos={:?}", on_terrain.pos);
 
         // Extending the terrain plane over empty space still snaps cleanly to 0.25.
         let ext_hit = Vec3::new(-12.314, 0.0, 8.887);
-        let ext_ray = Ray {
-            origin: ext_hit + Vec3::Y * 20.0,
-            dir: -Vec3::Y,
-        };
+        let ext_ray = Ray { origin: ext_hit + Vec3::Y * 20.0, dir: -Vec3::Y };
         let ext_surf = d_terrain.surface_hit(&ext_ray, None).unwrap();
         let on_ext = d_terrain
-            .target(
-                ext_surf,
-                DragOpts {
-                    grid: Some(0.25),
-                    align: true,
-                    soft: None,
-                },
-            )
+            .target(ext_surf, DragOpts { grid: Some(0.25), align: true, soft: None })
             .mul(&start_xf);
         let e_min_x = on_ext.pos.x - part_size.x * 0.5;
         let e_min_z = on_ext.pos.z - part_size.z * 0.5;
-        assert!(
-            (e_min_x / 0.25 - (e_min_x / 0.25).round()).abs() < 1e-4,
-            "e_min_x={e_min_x} pos={:?}",
-            on_ext.pos
-        );
-        assert!(
-            (e_min_z / 0.25 - (e_min_z / 0.25).round()).abs() < 1e-4,
-            "e_min_z={e_min_z} pos={:?}",
-            on_ext.pos
-        );
+        assert!((e_min_x / 0.25 - (e_min_x / 0.25).round()).abs() < 1e-4, "e_min_x={e_min_x} pos={:?}", on_ext.pos);
+        assert!((e_min_z / 0.25 - (e_min_z / 0.25).round()).abs() < 1e-4, "e_min_z={e_min_z} pos={:?}", on_ext.pos);
     }
 
     #[test]
@@ -3400,23 +2788,15 @@ mod tests {
 /// Editor pivot lookup mirrors Model:GetPivot: PrimaryPart (including its
 /// PivotOffset), authored WorldPivotData, then the world bounds of descendants.
 pub(crate) fn editor_model_pivot(doc: &rustudio_core::doc::Document, r: Ref) -> Option<Xform> {
-    if doc.class_of(r)? != "Model" {
-        return None;
-    }
+    if doc.class_of(r)? != "Model" { return None; }
     if let Some(Variant::Ref(pp)) = doc.prop(r, "PrimaryPart") {
         if let Some(Variant::CFrame(cf)) = doc.prop(pp, "CFrame") {
             let base = Xform::from_cframe(&cf);
             let offset = match doc.prop(pp, "PivotOffset") {
                 Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
-                _ => Xform {
-                    pos: Vec3::ZERO,
-                    rot: glam::Mat3::IDENTITY,
-                },
+                _ => Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY },
             };
-            return Some(Xform {
-                pos: base.apply(offset.pos),
-                rot: base.rot * offset.rot,
-            });
+            return Some(Xform { pos: base.apply(offset.pos), rot: base.rot * offset.rot });
         }
     }
     if let Some(Variant::OptionalCFrame(Some(cf))) = doc.prop(r, "WorldPivotData") {
@@ -3424,80 +2804,39 @@ pub(crate) fn editor_model_pivot(doc: &rustudio_core::doc::Document, r: Ref) -> 
     }
     let (mut lo, mut hi) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
     for part in doc.dom.descendants_of(r) {
-        if !rustudio_core::doc::is_a(&part.class, "BasePart") {
-            continue;
-        }
-        let Some(Variant::CFrame(cf)) = doc.prop(part.referent(), "CFrame") else {
-            continue;
-        };
+        if !rustudio_core::doc::is_a(&part.class, "BasePart") { continue; }
+        let Some(Variant::CFrame(cf)) = doc.prop(part.referent(), "CFrame") else { continue };
         let xf = Xform::from_cframe(&cf);
         let size = match doc.prop(part.referent(), "Size") {
-            Some(Variant::Vector3(v)) => rustudio_core::math::v3(v),
-            _ => Vec3::ONE,
+            Some(Variant::Vector3(v)) => rustudio_core::math::v3(v), _ => Vec3::ONE,
         };
-        let half = Vec3::new(
-            half_extent(&xf, size, Vec3::X),
-            half_extent(&xf, size, Vec3::Y),
-            half_extent(&xf, size, Vec3::Z),
-        );
-        lo = lo.min(xf.pos - half);
-        hi = hi.max(xf.pos + half);
+        let half = Vec3::new(half_extent(&xf,size,Vec3::X),half_extent(&xf,size,Vec3::Y),half_extent(&xf,size,Vec3::Z));
+        lo = lo.min(xf.pos-half); hi = hi.max(xf.pos+half);
     }
-    Some(Xform {
-        pos: if lo.is_finite() {
-            (lo + hi) * 0.5
-        } else {
-            Vec3::ZERO
-        },
-        rot: glam::Mat3::IDENTITY,
-    })
+    Some(Xform { pos: if lo.is_finite() { (lo+hi)*0.5 } else { Vec3::ZERO }, rot: glam::Mat3::IDENTITY })
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct PivotSnapshot {
-    pub r: Ref,
-    old: Option<Variant>,
-    xf: Xform,
-}
+pub(crate) struct PivotSnapshot { pub r: Ref, old: Option<Variant>, xf: Xform }
 
 pub(crate) fn selected_model_pivots(doc: &rustudio_core::doc::Document) -> Vec<PivotSnapshot> {
     let mut seen = HashSet::new();
     let mut result = Vec::new();
     for root in &doc.selection {
         for r in std::iter::once(*root).chain(doc.dom.descendants_of(*root).map(|i| i.referent())) {
-            if !seen.insert(r) || !doc.class_of(r).is_some_and(|c| c == "Model") {
-                continue;
-            }
-            if matches!(doc.prop(r,"PrimaryPart"),Some(Variant::Ref(pp)) if doc.dom.get_by_ref(pp).is_some())
-            {
-                continue;
-            }
-            if let Some(xf) = editor_model_pivot(doc, r) {
-                result.push(PivotSnapshot {
-                    r,
-                    old: doc.prop(r, "WorldPivotData"),
-                    xf,
-                });
+            if !seen.insert(r) || !doc.class_of(r).is_some_and(|c| c == "Model") { continue; }
+            if matches!(doc.prop(r,"PrimaryPart"),Some(Variant::Ref(pp)) if doc.dom.get_by_ref(pp).is_some()) { continue; }
+            if let Some(xf) = editor_model_pivot(doc,r) {
+                result.push(PivotSnapshot { r, old: doc.prop(r,"WorldPivotData"), xf });
             }
         }
     }
     result
 }
-pub(crate) fn apply_model_pivots(
-    doc: &mut rustudio_core::doc::Document,
-    pivots: &[PivotSnapshot],
-    delta: Xform,
-) {
+pub(crate) fn apply_model_pivots(doc: &mut rustudio_core::doc::Document, pivots: &[PivotSnapshot], delta: Xform) {
     for p in pivots {
-        let xf = Xform {
-            pos: delta.apply(p.xf.pos),
-            rot: delta.rot * p.xf.rot,
-        };
-        doc.set_prop_live(
-            p.r,
-            ustr("WorldPivotData"),
-            Variant::OptionalCFrame(Some(xf.to_cframe())),
-        );
+        let xf = Xform { pos: delta.apply(p.xf.pos), rot: delta.rot * p.xf.rot };
+        doc.set_prop_live(p.r,ustr("WorldPivotData"),Variant::OptionalCFrame(Some(xf.to_cframe())));
     }
 }
 
@@ -3512,24 +2851,19 @@ pub(crate) fn apply_model_pivots_about(
 ) {
     for p in pivots {
         let xf = p.xf.apply_about(pivot_old, pivot_new, rot);
-        doc.set_prop_live(
-            p.r,
-            ustr("WorldPivotData"),
-            Variant::OptionalCFrame(Some(xf.to_cframe())),
-        );
+        doc.set_prop_live(p.r, ustr("WorldPivotData"), Variant::OptionalCFrame(Some(xf.to_cframe())));
     }
 }
-/// RotateSelectionAction's matrix (Studio): 90° about world +Y.
+/// RotateSelectionAction's matrix : 90° about world +Y.
 pub(crate) const ROTATE_MATRIX: Mat3 = Mat3::from_cols(Vec3::NEG_Z, Vec3::Y, Vec3::X);
 
-/// TiltSelectionAction's matrix (Studio): the camera's
+/// TiltSelectionAction's matrix : the camera's
 /// heading `atan2(back.x, back.z)` in quarters, `floor((θ + 2.25π)·4/2π) & 3`
 /// (quarter 0 is θ ∈ [−45°, 45°)), picks 90° about +X,
 /// −Z, −X or +Z: the world axis nearest the camera's right, turned forwards.
 pub(crate) fn tilt_matrix(cam_forward: Vec3) -> Mat3 {
     let theta = (-cam_forward.x).atan2(-cam_forward.z);
-    let q =
-        ((theta + 2.25 * std::f32::consts::PI) * 4.0 / std::f32::consts::TAU).floor() as i32 & 3;
+    let q = ((theta + 2.25 * std::f32::consts::PI) * 4.0 / std::f32::consts::TAU).floor() as i32 & 3;
     match q {
         0 => Mat3::from_cols(Vec3::X, Vec3::Z, Vec3::NEG_Y),
         1 => Mat3::from_cols(Vec3::NEG_Y, Vec3::X, Vec3::Z),
@@ -3538,7 +2872,7 @@ pub(crate) fn tilt_matrix(cam_forward: Vec3) -> Mat3 {
     }
 }
 
-/// The centre a quarter turn goes about (Studio): the box around every
+/// The centre a quarter turn goes about : the box around every
 /// part's corners in `basis`'s frame, back in world space.
 pub(crate) fn quarter_turn_centre(parts: &[(Xform, Vec3)], basis: &Xform) -> Vec3 {
     let rt = basis.rot.transpose();
@@ -3583,10 +2917,7 @@ pub(crate) fn round_turned(xf: Xform) -> Xform {
     let y = (y - x * x.dot(y)).normalize();
     let z = c(xf.rot.z_axis);
     let z = (z - y * y.dot(z) - x * x.dot(z)).normalize();
-    Xform {
-        pos,
-        rot: Mat3::from_cols(x, y, z),
-    }
+    Xform { pos, rot: Mat3::from_cols(x, y, z) }
 }
 
 /// Turns `parts` (in selection order) by `m` about [`quarter_turn_centre`]
@@ -3595,18 +2926,11 @@ pub(crate) fn round_turned(xf: Xform) -> Xform {
 /// sorted by heap address (a std::set in Studio), so effectively any
 /// part; rustudio uses the last selected part. Locked parts turn too, the
 /// grid is ignored, nothing is pushed out of overlaps.
-pub(crate) fn quarter_turn_selection(
-    doc: &mut rustudio_core::doc::Document,
-    parts: &[Ref],
-    m: Mat3,
-    tilt: bool,
-) {
+pub(crate) fn quarter_turn_selection(doc: &mut rustudio_core::doc::Document, parts: &[Ref], m: Mat3, tilt: bool) {
     let boxes: Vec<(Ref, Xform, Vec3)> = parts
         .iter()
         .filter_map(|&r| {
-            let Some(Variant::CFrame(cf)) = doc.prop(r, "CFrame") else {
-                return None;
-            };
+            let Some(Variant::CFrame(cf)) = doc.prop(r, "CFrame") else { return None };
             let size = match doc.prop(r, "Size") {
                 Some(Variant::Vector3(v)) => rustudio_core::math::v3(v),
                 _ => Vec3::ONE,
@@ -3614,9 +2938,7 @@ pub(crate) fn quarter_turn_selection(
             Some((r, Xform::from_cframe(&cf), size))
         })
         .collect();
-    let Some(&(_, basis, _)) = boxes.last() else {
-        return;
-    };
+    let Some(&(_, basis, _)) = boxes.last() else { return };
     let shapes: Vec<(Xform, Vec3)> = boxes.iter().map(|&(_, xf, size)| (xf, size)).collect();
     let centre = quarter_turn_centre(&shapes, &basis);
     let pivots = selected_model_pivots(doc);
@@ -3629,47 +2951,23 @@ pub(crate) fn quarter_turn_selection(
     }
     apply_model_pivots_about(doc, &pivots, centre, centre, m);
     changes.extend(pivot_changes(doc, &pivots));
-    doc.record_props(
-        if tilt {
-            "SelectionTilt"
-        } else {
-            "SelectionRotate"
-        },
-        changes,
-    );
+    doc.record_props(if tilt { "SelectionTilt" } else { "SelectionRotate" }, changes);
 }
 
-pub(crate) fn pivot_changes(
-    doc: &rustudio_core::doc::Document,
-    pivots: &[PivotSnapshot],
-) -> Vec<(Ref, rbx_dom_weak::Ustr, Option<Variant>, Variant)> {
-    pivots
-        .iter()
-        .filter_map(|p| {
-            Some((
-                p.r,
-                ustr("WorldPivotData"),
-                p.old.clone(),
-                doc.prop(p.r, "WorldPivotData")?,
-            ))
-        })
-        .collect()
+pub(crate) fn pivot_changes(doc: &rustudio_core::doc::Document, pivots: &[PivotSnapshot]) -> Vec<(Ref,rbx_dom_weak::Ustr,Option<Variant>,Variant)> {
+    pivots.iter().filter_map(|p| Some((p.r,ustr("WorldPivotData"),p.old.clone(),doc.prop(p.r,"WorldPivotData")?))).collect()
 }
 
 #[cfg(test)]
 mod quarter_turn_tests {
-    use super::quarter_turn_cases::*;
     use super::*;
+    use super::quarter_turn_cases::*;
     use rbx_dom_weak::InstanceBuilder;
 
     fn xf(c: &[f32; 12]) -> Xform {
         Xform {
             pos: Vec3::new(c[0], c[1], c[2]),
-            rot: Mat3::from_cols(
-                Vec3::new(c[3], c[6], c[9]),
-                Vec3::new(c[4], c[7], c[10]),
-                Vec3::new(c[5], c[8], c[11]),
-            ),
+            rot: Mat3::from_cols(Vec3::new(c[3], c[6], c[9]), Vec3::new(c[4], c[7], c[10]), Vec3::new(c[5], c[8], c[11])),
         }
     }
     fn close(name: &str, what: &str, got: Xform, want: &[f32; 12]) {
@@ -3691,13 +2989,7 @@ mod quarter_turn_tests {
             let mut doc = rustudio_core::doc::Document::empty();
             let root = doc.dom.root_ref();
             let parent = if model {
-                doc.dom.insert(
-                    root,
-                    InstanceBuilder::new("Model").with_name("M").with_property(
-                        "WorldPivotData",
-                        Variant::OptionalCFrame(Some(pivot().to_cframe())),
-                    ),
-                )
+                doc.dom.insert(root, InstanceBuilder::new("Model").with_name("M").with_property("WorldPivotData", Variant::OptionalCFrame(Some(pivot().to_cframe()))))
             } else {
                 root
             };
@@ -3705,33 +2997,18 @@ mod quarter_turn_tests {
             for &p in sel {
                 let (c, size) = part(p);
                 let parent = if model && p != "C" { parent } else { root };
-                let mut b = InstanceBuilder::new("Part")
-                    .with_name(p)
-                    .with_property("CFrame", c.to_cframe())
-                    .with_property(
-                        "Size",
-                        rbx_dom_weak::types::Vector3::new(size[0], size[1], size[2]),
-                    );
+                let mut b = InstanceBuilder::new("Part").with_name(p).with_property("CFrame", c.to_cframe()).with_property("Size", rbx_dom_weak::types::Vector3::new(size[0], size[1], size[2]));
                 if name == "locked_ab" && p == "B" {
                     b = b.with_property("Locked", true);
                 }
                 refs.push((p, doc.dom.insert(parent, b)));
             }
-            doc.selection = if model {
-                vec![parent]
-            } else {
-                refs.iter().map(|r| r.1).collect()
-            };
+            doc.selection = if model { vec![parent] } else { refs.iter().map(|r| r.1).collect() };
             if model && sel.contains(&"C") {
-                doc.selection
-                    .push(refs.iter().find(|r| r.0 == "C").unwrap().1);
+                doc.selection.push(refs.iter().find(|r| r.0 == "C").unwrap().1);
             }
             let fwd = (Vec3::new(0.0, 2.0, 0.0) - Vec3::from(cam_pos)).normalize();
-            let m = if tilt {
-                tilt_matrix(fwd)
-            } else {
-                ROTATE_MATRIX
-            };
+            let m = if tilt { tilt_matrix(fwd) } else { ROTATE_MATRIX };
             let parts: Vec<Ref> = refs.iter().map(|r| r.1).collect();
             quarter_turn_selection(&mut doc, &parts, m, tilt);
             for (n, c) in want.iter() {
@@ -3739,24 +3016,17 @@ mod quarter_turn_tests {
                     super::editor_model_pivot(&doc, parent).unwrap()
                 } else {
                     let r = refs.iter().find(|r| r.0 == *n).unwrap().1;
-                    let Some(Variant::CFrame(cf)) = doc.prop(r, "CFrame") else {
-                        panic!()
-                    };
+                    let Some(Variant::CFrame(cf)) = doc.prop(r, "CFrame") else { panic!() };
                     Xform::from_cframe(&cf)
                 };
                 close(name, n, got, c);
             }
             doc.undo();
             for (p, r) in &refs {
-                let Some(Variant::CFrame(cf)) = doc.prop(*r, "CFrame") else {
-                    panic!()
-                };
+                let Some(Variant::CFrame(cf)) = doc.prop(*r, "CFrame") else { panic!() };
                 let got = Xform::from_cframe(&cf);
                 let want = part(p).0;
-                assert!(
-                    got.pos.abs_diff_eq(want.pos, 1e-5) && got.rot.abs_diff_eq(want.rot, 1e-5),
-                    "{name} {p} after undo"
-                );
+                assert!(got.pos.abs_diff_eq(want.pos, 1e-5) && got.rot.abs_diff_eq(want.rot, 1e-5), "{name} {p} after undo");
             }
         }
     }
@@ -3788,16 +3058,13 @@ mod quarter_turn_tests {
 
     #[test]
     fn turned_cframes_are_rounded_like_studio() {
-        let t = round_turned(Xform {
-            pos: Vec3::new(1.000_000_4, -2.000_000_6, 0.000_004),
-            rot: Mat3::from_rotation_y(0.3),
-        });
+        let t = round_turned(Xform { pos: Vec3::new(1.000_000_4, -2.000_000_6, 0.000_004), rot: Mat3::from_rotation_y(0.3) });
         assert_eq!(t.pos, Vec3::new(1.0, -2.000001, 0.0));
         assert!((t.rot.x_axis.length() - 1.0).abs() < 1e-6);
     }
 }
 
-/// Ctrl+R / Ctrl+T measured in an offline Studio (docs/MECHANICS.md "Ctrl+R /
+/// Ctrl+R / Ctrl+T measured in an offline Studio ( "Ctrl+R /
 /// Ctrl+T"): three anchored parts, the parts in Studio's internal list order
 /// (the last one gives the box frame, see `quarter_turn_selection`), an
 /// optional Model (WorldPivot `pivot()`, no PrimaryPart) holding A and B, the camera at `cam_pos`
@@ -3805,16 +3072,13 @@ mod quarter_turn_tests {
 /// afterwards ("M" = the Model's GetPivot()).
 #[cfg(test)]
 pub(crate) mod quarter_turn_cases {
-    use glam::{Mat3, Vec3};
     use rustudio_core::math::Xform;
+    use glam::{Mat3, Vec3};
 
     pub type Cf = [f32; 12];
     /// `CFrame.new(p) * CFrame.Angles(x, y, z)`.
     pub fn angles(p: [f32; 3], x: f32, y: f32, z: f32) -> Xform {
-        Xform {
-            pos: Vec3::from(p),
-            rot: Mat3::from_rotation_x(x) * Mat3::from_rotation_y(y) * Mat3::from_rotation_z(z),
-        }
+        Xform { pos: Vec3::from(p), rot: Mat3::from_rotation_x(x) * Mat3::from_rotation_y(y) * Mat3::from_rotation_z(z) }
     }
     /// The parts' starting CFrames and sizes.
     pub fn part(name: &str) -> (Xform, [f32; 3]) {
@@ -3831,235 +3095,33 @@ pub(crate) mod quarter_turn_cases {
     const FRONT: [f32; 3] = [0.0, 20.0, 20.0];
     #[allow(clippy::type_complexity)]
     pub const CASES: &[(&str, &[&str], bool, [f32; 3], bool, &[(&str, Cf)])] = &[
-        (
-            "single_r",
-            &["A"],
-            false,
-            FRONT,
-            false,
-            &[(
-                "A",
-                [
-                    1.30000, 2.70000, -0.40000, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642,
-                    -0.25934, -0.87320, 0.08761, -0.47943,
-                ],
-            )],
-        ),
-        (
-            "multi_r_frame_c",
-            &["A", "B", "C"],
-            false,
-            FRONT,
-            false,
-            &[
-                (
-                    "A",
-                    [
-                        0.65142, 2.70000, 1.18967, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642,
-                        -0.25934, -0.87320, 0.08761, -0.47943,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        4.05142, 1.00000, -3.51033, -0.38942, 0.00000, 0.92106, 0.00000, 1.00000,
-                        0.00000, -0.92106, 0.00000, -0.38942,
-                    ],
-                ),
-                (
-                    "C",
-                    [
-                        3.05142, 5.00000, 5.48967, 0.12799, 0.15195, 0.98007, 0.63138, 0.74960,
-                        -0.19867, -0.76484, 0.64422, 0.00000,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "multi_r_frame_a",
-            &["C", "B", "A"],
-            false,
-            FRONT,
-            false,
-            &[
-                (
-                    "A",
-                    [
-                        -1.78487, 2.70000, 2.10988, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642,
-                        -0.25934, -0.87320, 0.08761, -0.47943,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        1.61513, 1.00000, -2.59012, -0.38942, 0.00000, 0.92106, 0.00000, 1.00000,
-                        0.00000, -0.92106, 0.00000, -0.38942,
-                    ],
-                ),
-                (
-                    "C",
-                    [
-                        0.61513, 5.00000, 6.40988, 0.12799, 0.15195, 0.98007, 0.63138, 0.74960,
-                        -0.19867, -0.76484, 0.64422, 0.00000,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_pivot_r",
-            &["A", "B"],
-            true,
-            FRONT,
-            false,
-            &[
-                (
-                    "A",
-                    [
-                        1.66464, 2.70000, 2.01807, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642,
-                        -0.25934, -0.87320, 0.08761, -0.47943,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        5.06465, 1.00000, -2.68193, -0.38942, 0.00000, 0.92106, 0.00000, 1.00000,
-                        0.00000, -0.92106, 0.00000, -0.38942,
-                    ],
-                ),
-                (
-                    "M",
-                    [
-                        3.06465, 7.00000, -1.68193, -0.46987, 0.09525, 0.87758, 0.19867, 0.98007,
-                        0.00000, -0.86009, 0.17435, -0.47943,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_and_part_r",
-            &["A", "B", "C"],
-            true,
-            FRONT,
-            false,
-            &[
-                (
-                    "A",
-                    [
-                        0.65142, 2.70000, 1.18967, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642,
-                        -0.25934, -0.87320, 0.08761, -0.47943,
-                    ],
-                ),
-                (
-                    "C",
-                    [
-                        3.05142, 5.00000, 5.48967, 0.12799, 0.15195, 0.98007, 0.63138, 0.74960,
-                        -0.19867, -0.76484, 0.64422, 0.00000,
-                    ],
-                ),
-                (
-                    "M",
-                    [
-                        2.05142, 7.00000, -2.51033, -0.46987, 0.09525, 0.87758, 0.19867, 0.98007,
-                        0.00000, -0.86009, 0.17435, -0.47943,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "locked_ab",
-            &["B", "A"],
-            false,
-            FRONT,
-            false,
-            &[
-                (
-                    "A",
-                    [
-                        1.92850, 2.70000, 2.85312, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642,
-                        -0.25934, -0.87320, 0.08761, -0.47943,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        5.32850, 1.00000, -1.84688, -0.38942, 0.00000, 0.92106, 0.00000, 1.00000,
-                        0.00000, -0.92106, 0.00000, -0.38942,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "tilt_front",
-            &["A"],
-            false,
-            FRONT,
-            true,
-            &[(
-                "A",
-                [
-                    1.30000, 2.70000, -0.40000, 0.87320, -0.08761, 0.47943, 0.42622, -0.33977,
-                    -0.83839, 0.23635, 0.93642, -0.25934,
-                ],
-            )],
-        ),
-        (
-            "tilt_from_plus_x",
-            &["A"],
-            false,
-            [20.0, 10.0, 5.0],
-            true,
-            &[(
-                "A",
-                [
-                    1.30000, 2.70000, -0.40000, 0.23635, 0.93642, -0.25934, -0.87320, 0.08761,
-                    -0.47943, -0.42622, 0.33977, 0.83839,
-                ],
-            )],
-        ),
-        (
-            "tilt_from_back",
-            &["A"],
-            false,
-            [-6.0, 10.0, -20.0],
-            true,
-            &[(
-                "A",
-                [
-                    1.30000, 2.70000, -0.40000, 0.87320, -0.08761, 0.47943, -0.42622, 0.33977,
-                    0.83839, -0.23635, -0.93642, 0.25934,
-                ],
-            )],
-        ),
-        (
-            "tilt_multi_from_minus_x",
-            &["A", "B", "C"],
-            false,
-            [-20.0, 5.0, 3.0],
-            true,
-            &[
-                (
-                    "A",
-                    [
-                        2.16897, 2.62788, -0.40000, -0.23635, -0.93642, 0.25934, 0.87320, -0.08761,
-                        0.47943, -0.42622, 0.33977, 0.83839,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        3.86897, 7.32788, 3.00000, 0.00000, -1.00000, 0.00000, 0.92106, 0.00000,
-                        0.38942, -0.38942, 0.00000, 0.92106,
-                    ],
-                ),
-                (
-                    "C",
-                    [
-                        -0.13103, -1.67212, 2.00000, -0.63138, -0.74960, 0.19867, 0.76484,
-                        -0.64422, 0.00000, 0.12799, 0.15195, 0.98007,
-                    ],
-                ),
-            ],
-        ),
+        ("single_r", &["A"], false, FRONT, false, &[("A", [1.30000, 2.70000, -0.40000, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642, -0.25934, -0.87320, 0.08761, -0.47943])]),
+        ("multi_r_frame_c", &["A", "B", "C"], false, FRONT, false, &[
+            ("A", [0.65142, 2.70000, 1.18967, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642, -0.25934, -0.87320, 0.08761, -0.47943]),
+            ("B", [4.05142, 1.00000, -3.51033, -0.38942, 0.00000, 0.92106, 0.00000, 1.00000, 0.00000, -0.92106, 0.00000, -0.38942]),
+            ("C", [3.05142, 5.00000, 5.48967, 0.12799, 0.15195, 0.98007, 0.63138, 0.74960, -0.19867, -0.76484, 0.64422, 0.00000])]),
+        ("multi_r_frame_a", &["C", "B", "A"], false, FRONT, false, &[
+            ("A", [-1.78487, 2.70000, 2.10988, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642, -0.25934, -0.87320, 0.08761, -0.47943]),
+            ("B", [1.61513, 1.00000, -2.59012, -0.38942, 0.00000, 0.92106, 0.00000, 1.00000, 0.00000, -0.92106, 0.00000, -0.38942]),
+            ("C", [0.61513, 5.00000, 6.40988, 0.12799, 0.15195, 0.98007, 0.63138, 0.74960, -0.19867, -0.76484, 0.64422, 0.00000])]),
+        ("model_pivot_r", &["A", "B"], true, FRONT, false, &[
+            ("A", [1.66464, 2.70000, 2.01807, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642, -0.25934, -0.87320, 0.08761, -0.47943]),
+            ("B", [5.06465, 1.00000, -2.68193, -0.38942, 0.00000, 0.92106, 0.00000, 1.00000, 0.00000, -0.92106, 0.00000, -0.38942]),
+            ("M", [3.06465, 7.00000, -1.68193, -0.46987, 0.09525, 0.87758, 0.19867, 0.98007, 0.00000, -0.86009, 0.17435, -0.47943])]),
+        ("model_and_part_r", &["A", "B", "C"], true, FRONT, false, &[
+            ("A", [0.65142, 2.70000, 1.18967, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642, -0.25934, -0.87320, 0.08761, -0.47943]),
+            ("C", [3.05142, 5.00000, 5.48967, 0.12799, 0.15195, 0.98007, 0.63138, 0.74960, -0.19867, -0.76484, 0.64422, 0.00000]),
+            ("M", [2.05142, 7.00000, -2.51033, -0.46987, 0.09525, 0.87758, 0.19867, 0.98007, 0.00000, -0.86009, 0.17435, -0.47943])]),
+        ("locked_ab", &["B", "A"], false, FRONT, false, &[
+            ("A", [1.92850, 2.70000, 2.85312, -0.42622, 0.33977, 0.83839, 0.23635, 0.93642, -0.25934, -0.87320, 0.08761, -0.47943]),
+            ("B", [5.32850, 1.00000, -1.84688, -0.38942, 0.00000, 0.92106, 0.00000, 1.00000, 0.00000, -0.92106, 0.00000, -0.38942])]),
+        ("tilt_front", &["A"], false, FRONT, true, &[("A", [1.30000, 2.70000, -0.40000, 0.87320, -0.08761, 0.47943, 0.42622, -0.33977, -0.83839, 0.23635, 0.93642, -0.25934])]),
+        ("tilt_from_plus_x", &["A"], false, [20.0, 10.0, 5.0], true, &[("A", [1.30000, 2.70000, -0.40000, 0.23635, 0.93642, -0.25934, -0.87320, 0.08761, -0.47943, -0.42622, 0.33977, 0.83839])]),
+        ("tilt_from_back", &["A"], false, [-6.0, 10.0, -20.0], true, &[("A", [1.30000, 2.70000, -0.40000, 0.87320, -0.08761, 0.47943, -0.42622, 0.33977, 0.83839, -0.23635, -0.93642, 0.25934])]),
+        ("tilt_multi_from_minus_x", &["A", "B", "C"], false, [-20.0, 5.0, 3.0], true, &[
+            ("A", [2.16897, 2.62788, -0.40000, -0.23635, -0.93642, 0.25934, 0.87320, -0.08761, 0.47943, -0.42622, 0.33977, 0.83839]),
+            ("B", [3.86897, 7.32788, 3.00000, 0.00000, -1.00000, 0.00000, 0.92106, 0.00000, 0.38942, -0.38942, 0.00000, 0.92106]),
+            ("C", [-0.13103, -1.67212, 2.00000, -0.63138, -0.74960, 0.19867, 0.76484, -0.64422, 0.00000, 0.12799, 0.15195, 0.98007])]),
     ];
 }
 
@@ -4070,116 +3132,42 @@ mod model_pivot_tests {
     #[test]
     fn studio_world_pivot_translation_and_undo() {
         let mut doc = rustudio_core::doc::Document::empty();
-        let model = doc.dom.insert(
-            doc.dom.root_ref(),
-            InstanceBuilder::new("Model").with_property(
-                "WorldPivotData",
-                Variant::OptionalCFrame(Some(
-                    Xform {
-                        pos: Vec3::new(23., 5., 1.),
-                        rot: glam::Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                )),
-            ),
-        );
-        let part = doc.dom.insert(
-            model,
-            InstanceBuilder::new("Part").with_property(
-                "CFrame",
-                Xform {
-                    pos: Vec3::new(20., 2., 0.),
-                    rot: glam::Mat3::IDENTITY,
-                }
-                .to_cframe(),
-            ),
-        );
+        let model = doc.dom.insert(doc.dom.root_ref(), InstanceBuilder::new("Model")
+            .with_property("WorldPivotData", Variant::OptionalCFrame(Some(Xform { pos: Vec3::new(23.,5.,1.), rot: glam::Mat3::IDENTITY }.to_cframe()))));
+        let part = doc.dom.insert(model, InstanceBuilder::new("Part")
+            .with_property("CFrame", Xform { pos: Vec3::new(20.,2.,0.), rot: glam::Mat3::IDENTITY }.to_cframe()));
         doc.selection = vec![model];
         let pivots = selected_model_pivots(&doc);
-        apply_model_pivots(
-            &mut doc,
-            &pivots,
-            Xform {
-                pos: Vec3::new(2., 0., 0.),
-                rot: glam::Mat3::IDENTITY,
-            },
-        );
-        assert_eq!(
-            editor_model_pivot(&doc, model).unwrap().pos,
-            Vec3::new(25., 5., 1.)
-        );
-        doc.record_props("Drag", pivot_changes(&doc, &pivots));
+        apply_model_pivots(&mut doc,&pivots,Xform { pos: Vec3::new(2.,0.,0.),rot: glam::Mat3::IDENTITY });
+        assert_eq!(editor_model_pivot(&doc,model).unwrap().pos,Vec3::new(25.,5.,1.));
+        doc.record_props("Drag",pivot_changes(&doc,&pivots));
         doc.undo();
-        assert_eq!(
-            editor_model_pivot(&doc, model).unwrap().pos,
-            Vec3::new(23., 5., 1.)
-        );
-        doc.set_prop_live(model, ustr("PrimaryPart"), Variant::Ref(part));
-        doc.set_prop_live(
-            part,
-            ustr("CFrame"),
-            Variant::CFrame(
-                Xform {
-                    pos: Vec3::new(22., 2., 0.),
-                    rot: glam::Mat3::IDENTITY,
-                }
-                .to_cframe(),
-            ),
-        );
-        doc.set_prop_live(
-            part,
-            ustr("PivotOffset"),
-            Variant::CFrame(
-                Xform {
-                    pos: Vec3::new(1., 2., 3.),
-                    rot: glam::Mat3::IDENTITY,
-                }
-                .to_cframe(),
-            ),
-        );
-        assert_eq!(
-            editor_model_pivot(&doc, model).unwrap().pos,
-            Vec3::new(23., 4., 3.)
-        );
+        assert_eq!(editor_model_pivot(&doc,model).unwrap().pos,Vec3::new(23.,5.,1.));
+        doc.set_prop_live(model,ustr("PrimaryPart"),Variant::Ref(part));
+        doc.set_prop_live(part,ustr("CFrame"),Variant::CFrame(Xform {pos:Vec3::new(22.,2.,0.),rot:glam::Mat3::IDENTITY}.to_cframe()));
+        doc.set_prop_live(part,ustr("PivotOffset"),Variant::CFrame(Xform {pos:Vec3::new(1.,2.,3.),rot:glam::Mat3::IDENTITY}.to_cframe()));
+        assert_eq!(editor_model_pivot(&doc,model).unwrap().pos,Vec3::new(23.,4.,3.));
         assert!(selected_model_pivots(&doc).is_empty());
     }
 }
 
 /// Snapshot the copies at the duplication point without changing drag geometry.
-pub(crate) fn pivot_undo_baseline(
-    doc: &rustudio_core::doc::Document,
-    pivots: &[PivotSnapshot],
-) -> Vec<PivotSnapshot> {
-    pivots
-        .iter()
-        .cloned()
-        .map(|mut p| {
-            p.old = doc.prop(p.r, "WorldPivotData");
-            p
-        })
-        .collect()
+pub(crate) fn pivot_undo_baseline(doc: &rustudio_core::doc::Document, pivots: &[PivotSnapshot]) -> Vec<PivotSnapshot> {
+    pivots.iter().cloned().map(|mut p| { p.old = doc.prop(p.r, "WorldPivotData"); p }).collect()
 }
 
-/// The drags measured in an offline Studio (docs/MECHANICS.md "Freeform drag
+
+/// The drags measured in an offline Studio ( "Freeform drag
 /// parity"), shared by the unit tests and the editor self-test
 /// (selftest/drag_parity.rs): the scenes and Studio's resulting CFrames.
 pub(crate) mod studio_cases {
     use super::*;
 
     pub fn ang(x: f32, y: f32, z: f32) -> Mat3 {
-        Mat3::from_rotation_x(x.to_radians())
-            * Mat3::from_rotation_y(y.to_radians())
-            * Mat3::from_rotation_z(z.to_radians())
+        Mat3::from_rotation_x(x.to_radians()) * Mat3::from_rotation_y(y.to_radians()) * Mat3::from_rotation_z(z.to_radians())
     }
     pub fn solid(pos: [f32; 3], size: [f32; 3], rot: Mat3, kind: MeshKind) -> Solid {
-        Solid {
-            xf: Xform {
-                pos: Vec3::from(pos),
-                rot,
-            },
-            size: Vec3::from(size),
-            kind,
-        }
+        Solid { xf: Xform { pos: Vec3::from(pos), rot }, size: Vec3::from(size), kind }
     }
     pub fn block(pos: [f32; 3], size: [f32; 3]) -> Solid {
         solid(pos, size, Mat3::IDENTITY, MeshKind::Block)
@@ -4196,23 +3184,14 @@ pub(crate) mod studio_cases {
                 b.xf.rot = ang(25.0, 0.0, 0.0);
                 b.xf
             } else if name.starts_with("model_tilt") {
-                Xform {
-                    pos: Vec3::new(5.0, 7.0, 1.0),
-                    rot: ang(30.0, 0.0, 15.0),
-                }
+                Xform { pos: Vec3::new(5.0, 7.0, 1.0), rot: ang(30.0, 0.0, 15.0) }
             } else if name == "model_primary" {
                 b.xf.rot = ang(0.0, 30.0, 0.0);
                 b.xf
             } else if name.starts_with("model_pivot") {
-                Xform {
-                    pos: Vec3::new(5.0, 7.0, 1.0),
-                    rot: ang(0.0, 30.0, 0.0),
-                }
+                Xform { pos: Vec3::new(5.0, 7.0, 1.0), rot: ang(0.0, 30.0, 0.0) }
             } else {
-                Xform {
-                    pos: Vec3::new(1.0, 2.0, 0.0),
-                    rot: id,
-                }
+                Xform { pos: Vec3::new(1.0, 2.0, 0.0), rot: id }
             };
             s.push(("A", block([0.0, 2.0, 0.0], [4.0; 3])));
             s.push(("B", b));
@@ -4220,46 +3199,20 @@ pub(crate) mod studio_cases {
         }
         if name.starts_with("group") {
             let p2 = if name.starts_with("group_tilt") {
-                solid(
-                    [-4.0, 1.5, 3.0],
-                    [2.0; 3],
-                    ang(30.0, 0.0, 20.0),
-                    MeshKind::Block,
-                )
+                solid([-4.0, 1.5, 3.0], [2.0; 3], ang(30.0, 0.0, 20.0), MeshKind::Block)
             } else {
-                solid(
-                    [-4.0, 1.0, 3.0],
-                    [2.0; 3],
-                    ang(0.0, 30.0, 0.0),
-                    MeshKind::Block,
-                )
+                solid([-4.0, 1.0, 3.0], [2.0; 3], ang(0.0, 30.0, 0.0), MeshKind::Block)
             };
             s.push(("Probe", block([0.0, 2.0, 0.0], [4.0; 3])));
             s.push(("Probe2", p2));
-            let grabbed = if name.ends_with("grab_p2") {
-                p2.xf
-            } else {
-                s[1].1.xf
-            };
+            let grabbed = if name.ends_with("grab_p2") { p2.xf } else { s[1].1.xf };
             return (s, vec!["Probe", "Probe2"], grabbed, 2);
         }
-        let rot = if name.starts_with("rotated") {
-            ang(0.0, 30.0, 0.0)
-        } else {
-            id
-        };
+        let rot = if name.starts_with("rotated") { ang(0.0, 30.0, 0.0) } else { id };
         let probe = solid([0.0, 2.0, 0.0], [2.0, 4.0, 6.0], rot, MeshKind::Block);
         s.push(("Probe", probe));
         if name.starts_with("wedge") {
-            s.push((
-                "Wedge",
-                solid(
-                    [8.0, 2.0, -4.0],
-                    [6.0, 4.0, 6.9282],
-                    ang(0.0, 180.0, 0.0),
-                    MeshKind::Wedge,
-                ),
-            ));
+            s.push(("Wedge", solid([8.0, 2.0, -4.0], [6.0, 4.0, 6.9282], ang(0.0, 180.0, 0.0), MeshKind::Wedge)));
         }
         if name.starts_with("part_top") {
             s.push(("Target", block([9.0, 2.0, -8.0], [12.0, 4.0, 12.0])));
@@ -4270,553 +3223,38 @@ pub(crate) mod studio_cases {
         (s, vec!["Probe"], probe.xf, 1)
     }
 
-    pub const CASES: &[(
-        &str,
-        (f32, f32),
-        (f32, f32),
-        Option<f32>,
-        &str,
-        &[(&str, [f32; 12])],
-    )] = &[
-        (
-            "flat_snap1",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            Some(1.0),
-            "",
-            &[(
-                "Probe",
-                [
-                    6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "flat_snap05",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            Some(0.5),
-            "",
-            &[(
-                "Probe",
-                [
-                    7.00000, 2.00000, -7.50000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "flat_snapoff",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "",
-            &[(
-                "Probe",
-                [
-                    6.78342, 2.00000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "flat_rot_r",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            Some(1.0),
-            "r",
-            &[(
-                "Probe",
-                [
-                    6.00000, 2.00000, -5.00000, 0.00000, 0.00000, 1.00000, 0.00000, 1.00000,
-                    0.00000, -1.00000, 0.00000, 0.00000,
-                ],
-            )],
-        ),
-        (
-            "flat_tilt_t",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            Some(1.0),
-            "t",
-            &[(
-                "Probe",
-                [
-                    6.00000, 3.00000, -8.00000, 1.00000, 0.00000, 0.00000, 0.00000, 0.00000,
-                    -1.00000, 0.00000, 1.00000, 0.00000,
-                ],
-            )],
-        ),
-        (
-            "flat_r_t",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "rt",
-            &[(
-                "Probe",
-                [
-                    6.51291, 1.00000, -8.25159, 0.00000, 0.00000, 1.00000, 1.00000, 0.00000,
-                    0.00000, 0.00000, 1.00000, 0.00000,
-                ],
-            )],
-        ),
-        (
-            "wedge30",
-            (441.0, 319.0),
-            (552.0, 300.0),
-            Some(1.0),
-            "",
-            &[(
-                "Probe",
-                [
-                    6.00000, 4.73205, -2.26795, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "wedge30_off",
-            (441.0, 319.0),
-            (552.0, 300.0),
-            None,
-            "",
-            &[(
-                "Probe",
-                [
-                    6.95338, 4.45120, -1.78150, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "part_top",
-            (441.0, 319.0),
-            (583.0, 221.0),
-            Some(1.0),
-            "",
-            &[(
-                "Probe",
-                [
-                    9.00000, 6.00000, -11.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "part_top_off",
-            (441.0, 319.0),
-            (583.0, 221.0),
-            None,
-            "",
-            &[(
-                "Probe",
-                [
-                    9.79344, 6.00000, -10.38101, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "part_side",
-            (441.0, 319.0),
-            (584.0, 232.0),
-            Some(1.0),
-            "",
-            &[(
-                "Probe",
-                [
-                    8.00000, 3.00000, -3.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "part_side_off",
-            (441.0, 319.0),
-            (584.0, 232.0),
-            None,
-            "",
-            &[(
-                "Probe",
-                [
-                    8.75779, 3.20530, -3.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                    0.00000, 0.00000, 0.00000, 1.00000,
-                ],
-            )],
-        ),
-        (
-            "group",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            Some(1.0),
-            "",
-            &[
-                (
-                    "Probe",
-                    [
-                        6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "Probe2",
-                    [
-                        2.00000, 1.00000, -4.00000, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000,
-                        0.00000, -0.50000, 0.00000, 0.86603,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "group_off",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "",
-            &[
-                (
-                    "Probe",
-                    [
-                        6.78342, 2.00000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "Probe2",
-                    [
-                        2.78342, 1.00000, -4.04042, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000,
-                        0.00000, -0.50000, 0.00000, 0.86603,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_nopp",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            Some(1.0),
-            "",
-            &[
-                (
-                    "M",
-                    [
-                        7.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "A",
-                    [
-                        6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        9.00000, 1.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_pivot",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            Some(1.0),
-            "",
-            &[
-                (
-                    "M",
-                    [
-                        11.00000, 7.00000, -6.00000, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000,
-                        0.00000, -0.50000, 0.00000, 0.86603,
-                    ],
-                ),
-                (
-                    "A",
-                    [
-                        6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        9.00000, 1.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_primary",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            Some(1.0),
-            "",
-            &[
-                (
-                    "M",
-                    [
-                        9.00000, 1.00000, -7.00000, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000,
-                        0.00000, -0.50000, 0.00000, 0.86603,
-                    ],
-                ),
-                (
-                    "A",
-                    [
-                        6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        9.00000, 1.00000, -7.00000, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000,
-                        0.00000, -0.50000, 0.00000, 0.86603,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_pivot_off",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "",
-            &[
-                (
-                    "M",
-                    [
-                        11.78342, 7.00000, -6.04042, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000,
-                        0.00000, -0.50000, 0.00000, 0.86603,
-                    ],
-                ),
-                (
-                    "A",
-                    [
-                        6.78342, 2.00000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        9.78342, 1.00000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "group_tilt_off",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "",
-            &[
-                (
-                    "Probe",
-                    [
-                        6.78342, 2.11000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "Probe2",
-                    [
-                        2.78342, 1.61000, -4.04042, 0.93969, -0.34202, 0.00000, 0.29620, 0.81380,
-                        -0.50000, 0.17101, 0.46985, 0.86603,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_tilt_off",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "",
-            &[
-                (
-                    "M",
-                    [
-                        11.78342, 9.62708, -6.04042, 0.96593, -0.25882, 0.00000, 0.22414, 0.83652,
-                        -0.50000, 0.12941, 0.48296, 0.86603,
-                    ],
-                ),
-                (
-                    "A",
-                    [
-                        6.78342, 4.62708, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        9.78342, 3.62708, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_tiltpp_off",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "",
-            &[
-                (
-                    "M",
-                    [
-                        9.78342, 2.53209, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 0.90631,
-                        -0.42262, 0.00000, 0.42262, 0.90631,
-                    ],
-                ),
-                (
-                    "A",
-                    [
-                        6.78342, 3.53209, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        9.78342, 2.53209, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 0.90631,
-                        -0.42262, 0.00000, 0.42262, 0.90631,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "rotated_r",
-            (437.0, 313.0),
-            (538.0, 298.0),
-            None,
-            "r",
-            &[(
-                "Probe",
-                [
-                    7.00563, 2.00000, -5.93604, -0.50000, 0.00000, 0.86603, 0.00000, 1.00000,
-                    0.00000, -0.86603, 0.00000, -0.50000,
-                ],
-            )],
-        ),
-        (
-            "rotated_t",
-            (437.0, 313.0),
-            (538.0, 298.0),
-            None,
-            "t",
-            &[(
-                "Probe",
-                [
-                    6.19330, 3.00000, -7.92103, 0.86603, 0.50000, 0.00000, 0.00000, 0.00000,
-                    -1.00000, -0.50000, 0.86603, 0.00000,
-                ],
-            )],
-        ),
-        (
-            "wedge_r",
-            (441.0, 319.0),
-            (552.0, 300.0),
-            None,
-            "r",
-            &[(
-                "Probe",
-                [
-                    6.68287, 3.01916, -1.30114, 0.00000, 0.00000, 1.00000, 0.00000, 1.00000,
-                    0.00000, -1.00000, 0.00000, 0.00000,
-                ],
-            )],
-        ),
-        (
-            "group_tilt_r",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "rt",
-            &[
-                (
-                    "Probe",
-                    [
-                        6.51291, 5.28171, -8.25159, 0.00000, 0.00000, 1.00000, 1.00000, 0.00000,
-                        0.00000, 0.00000, 1.00000, 0.00000,
-                    ],
-                ),
-                (
-                    "Probe2",
-                    [
-                        9.51291, 1.28171, -8.75159, 0.17101, 0.46985, 0.86603, 0.93969, -0.34202,
-                        0.00000, 0.29620, 0.81380, -0.50000,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "model_tilt_r",
-            (441.0, 319.0),
-            (538.0, 298.0),
-            None,
-            "t",
-            &[
-                (
-                    "M",
-                    [
-                        11.81823, 5.49907, -3.70759, 0.96593, 0.00000, 0.25882, 0.22414, -0.50000,
-                        -0.83652, 0.12941, 0.86603, -0.48296,
-                    ],
-                ),
-                (
-                    "A",
-                    [
-                        6.36854, 4.45521, -8.20327, 0.93301, 0.08710, 0.34914, 0.34592, 0.05024,
-                        -0.93692, -0.09914, 0.99493, 0.01675,
-                    ],
-                ),
-                (
-                    "B",
-                    [
-                        9.08048, 5.44272, -9.49564, 0.93301, 0.08710, 0.34914, 0.34592, 0.05024,
-                        -0.93692, -0.09914, 0.99493, 0.01675,
-                    ],
-                ),
-            ],
-        ),
-        (
-            "group_tilt_grab_p2",
-            (354.0, 383.0),
-            (538.0, 298.0),
-            None,
-            "",
-            &[
-                (
-                    "Probe",
-                    [
-                        11.11370, 5.87141, -10.02208, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000,
-                        0.00000, 0.00000, 0.00000, 1.00000,
-                    ],
-                ),
-                (
-                    "Probe2",
-                    [
-                        7.11370, 5.37141, -7.02208, 0.93969, -0.34202, 0.00000, 0.29620, 0.81380,
-                        -0.50000, 0.17101, 0.46985, 0.86603,
-                    ],
-                ),
-            ],
-        ),
+    pub const CASES: &[(&str, (f32, f32), (f32, f32), Option<f32>, &str, &[(&str, [f32; 12])])] = &[
+        ("flat_snap1", (441.0, 319.0), (538.0, 298.0), Some(1.0), "", &[("Probe", [6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("flat_snap05", (441.0, 319.0), (538.0, 298.0), Some(0.5), "", &[("Probe", [7.00000, 2.00000, -7.50000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("flat_snapoff", (441.0, 319.0), (538.0, 298.0), None, "", &[("Probe", [6.78342, 2.00000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("flat_rot_r", (441.0, 319.0), (538.0, 298.0), Some(1.0), "r", &[("Probe", [6.00000, 2.00000, -5.00000, 0.00000, 0.00000, 1.00000, 0.00000, 1.00000, 0.00000, -1.00000, 0.00000, 0.00000])]),
+        ("flat_tilt_t", (441.0, 319.0), (538.0, 298.0), Some(1.0), "t", &[("Probe", [6.00000, 3.00000, -8.00000, 1.00000, 0.00000, 0.00000, 0.00000, 0.00000, -1.00000, 0.00000, 1.00000, 0.00000])]),
+        ("flat_r_t", (441.0, 319.0), (538.0, 298.0), None, "rt", &[("Probe", [6.51291, 1.00000, -8.25159, 0.00000, 0.00000, 1.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000])]),
+        ("wedge30", (441.0, 319.0), (552.0, 300.0), Some(1.0), "", &[("Probe", [6.00000, 4.73205, -2.26795, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("wedge30_off", (441.0, 319.0), (552.0, 300.0), None, "", &[("Probe", [6.95338, 4.45120, -1.78150, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("part_top", (441.0, 319.0), (583.0, 221.0), Some(1.0), "", &[("Probe", [9.00000, 6.00000, -11.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("part_top_off", (441.0, 319.0), (583.0, 221.0), None, "", &[("Probe", [9.79344, 6.00000, -10.38101, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("part_side", (441.0, 319.0), (584.0, 232.0), Some(1.0), "", &[("Probe", [8.00000, 3.00000, -3.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("part_side_off", (441.0, 319.0), (584.0, 232.0), None, "", &[("Probe", [8.75779, 3.20530, -3.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("group", (441.0, 319.0), (538.0, 298.0), Some(1.0), "", &[("Probe", [6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("Probe2", [2.00000, 1.00000, -4.00000, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000, 0.00000, -0.50000, 0.00000, 0.86603])]),
+        ("group_off", (441.0, 319.0), (538.0, 298.0), None, "", &[("Probe", [6.78342, 2.00000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("Probe2", [2.78342, 1.00000, -4.04042, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000, 0.00000, -0.50000, 0.00000, 0.86603])]),
+        ("model_nopp", (441.0, 319.0), (538.0, 298.0), Some(1.0), "", &[("M", [7.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("A", [6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("B", [9.00000, 1.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("model_pivot", (441.0, 319.0), (538.0, 298.0), Some(1.0), "", &[("M", [11.00000, 7.00000, -6.00000, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000, 0.00000, -0.50000, 0.00000, 0.86603]), ("A", [6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("B", [9.00000, 1.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("model_primary", (441.0, 319.0), (538.0, 298.0), Some(1.0), "", &[("M", [9.00000, 1.00000, -7.00000, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000, 0.00000, -0.50000, 0.00000, 0.86603]), ("A", [6.00000, 2.00000, -7.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("B", [9.00000, 1.00000, -7.00000, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000, 0.00000, -0.50000, 0.00000, 0.86603])]),
+        ("model_pivot_off", (441.0, 319.0), (538.0, 298.0), None, "", &[("M", [11.78342, 7.00000, -6.04042, 0.86603, 0.00000, 0.50000, 0.00000, 1.00000, 0.00000, -0.50000, 0.00000, 0.86603]), ("A", [6.78342, 2.00000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("B", [9.78342, 1.00000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("group_tilt_off", (441.0, 319.0), (538.0, 298.0), None, "", &[("Probe", [6.78342, 2.11000, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("Probe2", [2.78342, 1.61000, -4.04042, 0.93969, -0.34202, 0.00000, 0.29620, 0.81380, -0.50000, 0.17101, 0.46985, 0.86603])]),
+        ("model_tilt_off", (441.0, 319.0), (538.0, 298.0), None, "", &[("M", [11.78342, 9.62708, -6.04042, 0.96593, -0.25882, 0.00000, 0.22414, 0.83652, -0.50000, 0.12941, 0.48296, 0.86603]), ("A", [6.78342, 4.62708, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("B", [9.78342, 3.62708, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000])]),
+        ("model_tiltpp_off", (441.0, 319.0), (538.0, 298.0), None, "", &[("M", [9.78342, 2.53209, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 0.90631, -0.42262, 0.00000, 0.42262, 0.90631]), ("A", [6.78342, 3.53209, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("B", [9.78342, 2.53209, -7.04042, 1.00000, 0.00000, 0.00000, 0.00000, 0.90631, -0.42262, 0.00000, 0.42262, 0.90631])]),
+        ("rotated_r", (437.0, 313.0), (538.0, 298.0), None, "r", &[("Probe", [7.00563, 2.00000, -5.93604, -0.50000, 0.00000, 0.86603, 0.00000, 1.00000, 0.00000, -0.86603, 0.00000, -0.50000])]),
+        ("rotated_t", (437.0, 313.0), (538.0, 298.0), None, "t", &[("Probe", [6.19330, 3.00000, -7.92103, 0.86603, 0.50000, 0.00000, 0.00000, 0.00000, -1.00000, -0.50000, 0.86603, 0.00000])]),
+        ("wedge_r", (441.0, 319.0), (552.0, 300.0), None, "r", &[("Probe", [6.68287, 3.01916, -1.30114, 0.00000, 0.00000, 1.00000, 0.00000, 1.00000, 0.00000, -1.00000, 0.00000, 0.00000])]),
+        ("group_tilt_r", (441.0, 319.0), (538.0, 298.0), None, "rt", &[("Probe", [6.51291, 5.28171, -8.25159, 0.00000, 0.00000, 1.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000]), ("Probe2", [9.51291, 1.28171, -8.75159, 0.17101, 0.46985, 0.86603, 0.93969, -0.34202, 0.00000, 0.29620, 0.81380, -0.50000])]),
+        ("model_tilt_r", (441.0, 319.0), (538.0, 298.0), None, "t", &[("M", [11.81823, 5.49907, -3.70759, 0.96593, 0.00000, 0.25882, 0.22414, -0.50000, -0.83652, 0.12941, 0.86603, -0.48296]), ("A", [6.36854, 4.45521, -8.20327, 0.93301, 0.08710, 0.34914, 0.34592, 0.05024, -0.93692, -0.09914, 0.99493, 0.01675]), ("B", [9.08048, 5.44272, -9.49564, 0.93301, 0.08710, 0.34914, 0.34592, 0.05024, -0.93692, -0.09914, 0.99493, 0.01675])]),
+        ("group_tilt_grab_p2", (354.0, 383.0), (538.0, 298.0), None, "", &[("Probe", [11.11370, 5.87141, -10.02208, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000, 0.00000, 0.00000, 0.00000, 1.00000]), ("Probe2", [7.11370, 5.37141, -7.02208, 0.93969, -0.34202, 0.00000, 0.29620, 0.81380, -0.50000, 0.17101, 0.46985, 0.86603])]),
     ];
 }
 
-/// The drags measured in an offline Studio (docs/MECHANICS.md "Freeform drag
+/// The drags measured in an offline Studio ( "Freeform drag
 /// parity"): 862x675 viewport, Camera.CFrame = lookAt((0,20,20), (0,2,0)),
 /// FieldOfView 70, a 512x4x512 baseplate at (0,-2,0); press / release pixels
 /// and DraggerService.LinearSnapIncrement as used there; R / T pressed
@@ -4824,10 +3262,10 @@ pub(crate) mod studio_cases {
 /// drag (models: their parts; rows are x y z then the rotation row-major).
 #[cfg(test)]
 mod studio_parity_tests {
-    use super::studio_cases::*;
     use super::*;
-    use egui::Vec2;
+    use super::studio_cases::*;
     use rustudio_render::camera::Camera;
+    use egui::Vec2;
 
     const W: f32 = 862.0;
     const H: f32 = 675.0;
@@ -4843,10 +3281,7 @@ mod studio_parity_tests {
         c
     }
     fn ray(px: f32, py: f32) -> Ray {
-        cam().ray(
-            Rect::from_min_size(Pos2::ZERO, Vec2::new(W, H)),
-            Pos2::new(px, py),
-        )
+        cam().ray(Rect::from_min_size(Pos2::ZERO, Vec2::new(W, H)), Pos2::new(px, py))
     }
     fn nearest(s: &[(&str, Solid)], ray: &Ray, skip: &[&str]) -> Option<(Vec3, Vec3, Solid)> {
         s.iter()
@@ -4858,18 +3293,11 @@ mod studio_parity_tests {
 
     /// The editor's drag (start_part_drag / rotate / update_part_drag) on a
     /// plain list of solids.
-    fn simulate(
-        name: &str,
-        press: (f32, f32),
-        release: (f32, f32),
-        grid: Option<f32>,
-        keys: &str,
-    ) -> Vec<(&'static str, Xform)> {
+    fn simulate(name: &str, press: (f32, f32), release: (f32, f32), grid: Option<f32>, keys: &str) -> Vec<(&'static str, Xform)> {
         let (s, sel, basis, objects) = scene(name);
         let pr = ray(press.0, press.1);
         let (click, n, clicked) = nearest(&s, &pr, &[]).expect("press hits a part");
-        let carried: Vec<(&'static str, Solid)> =
-            s.iter().filter(|(n, _)| sel.contains(n)).copied().collect();
+        let carried: Vec<(&'static str, Solid)> = s.iter().filter(|(n, _)| sel.contains(n)).copied().collect();
         let boxes: Vec<(Xform, Vec3)> = carried.iter().map(|(_, so)| (so.xf, so.size)).collect();
         let bbox = DragBox::new(basis, &boxes, objects);
         let face = surface_matrix(&clicked.geometry(), click, n);
@@ -4884,26 +3312,17 @@ mod studio_parity_tests {
             let m = d.surface(&rr, nearest(&s, &rr, &sel)).map(|s| s.m);
             d.turn(axis, m, false);
         }
-        let surface = d
-            .surface(&rr, nearest(&s, &rr, &sel))
-            .expect("release over a surface");
+        let surface = d.surface(&rr, nearest(&s, &rr, &sel)).expect("release over a surface");
         // (Measured with Align Dragged Objects and Snap to Parts off.)
-        let t = d.target(
-            surface,
-            DragOpts {
-                grid,
-                align: false,
-                soft: None,
-            },
-        );
-        let mut out: Vec<(&'static str, Xform)> =
-            carried.iter().map(|(n, so)| (*n, t.mul(&so.xf))).collect();
+        let t = d.target(surface, DragOpts { grid, align: false, soft: None });
+        let mut out: Vec<(&'static str, Xform)> = carried.iter().map(|(n, so)| (*n, t.mul(&so.xf))).collect();
         if name.starts_with("model") {
             // The Model's pivot moves with it (WorldPivot / PrimaryPart).
             out.push(("M", t.mul(&basis)));
         }
         out
     }
+
 
     #[test]
     fn studio_freeform_drags() {
@@ -4915,9 +3334,7 @@ mod studio_parity_tests {
                     bad.push(format!("{name}/{part}: not dragged"));
                     continue;
                 };
-                let pos_err = (xf.pos - Vec3::new(want[0], want[1], want[2]))
-                    .abs()
-                    .max_element();
+                let pos_err = (xf.pos - Vec3::new(want[0], want[1], want[2])).abs().max_element();
                 let mut rot_err = 0.0f32;
                 for i in 0..3 {
                     for j in 0..3 {
@@ -4927,10 +3344,7 @@ mod studio_parity_tests {
                 // Studio prints 5 decimals: position within 0.001, rotation
                 // to the printed precision.
                 if pos_err > 0.001 || rot_err > 2e-5 {
-                    bad.push(format!(
-                        "{name}/{part}: pos {:?} rot err {rot_err} pos err {pos_err}",
-                        xf.pos
-                    ));
+                    bad.push(format!("{name}/{part}: pos {:?} rot err {rot_err} pos err {pos_err}", xf.pos));
                 }
             }
         }
@@ -4946,16 +3360,10 @@ mod studio_parity_tests {
         let check = |moved: Solid, other: Solid, c0: [f32; 12], c1: [f32; 12]| {
             let (a, b) = joint_between(&moved, &other).expect("touching faces weld");
             for (xf, w) in [(a, c0), (b, c1)] {
-                assert!(
-                    (xf.pos - Vec3::new(w[0], w[1], w[2])).abs().max_element() < 1e-3,
-                    "{xf:?} vs {w:?}"
-                );
+                assert!((xf.pos - Vec3::new(w[0], w[1], w[2])).abs().max_element() < 1e-3, "{xf:?} vs {w:?}");
                 for i in 0..3 {
                     for j in 0..3 {
-                        assert!(
-                            (xf.rot.col(j)[i] - w[3 + i * 3 + j]).abs() < 1e-4,
-                            "{xf:?} vs {w:?}"
-                        );
+                        assert!((xf.rot.col(j)[i] - w[3 + i * 3 + j]).abs() < 1e-4, "{xf:?} vs {w:?}");
                     }
                 }
             }
@@ -4968,56 +3376,19 @@ mod studio_parity_tests {
             o
         };
         // Probe dropped on the baseplate (snap 1) and snapped off.
-        check(
-            probe([6.0, 2.0, -7.0]),
-            base,
-            cat([0.0, -2.0, 0.0], down),
-            cat([6.0, 2.0, -7.0], down),
-        );
-        check(
-            probe([6.78342, 2.0, -7.04042]),
-            base,
-            cat([0.0, -2.0, 0.0], down),
-            cat([6.7834, 2.0, -7.0404], down),
-        );
+        check(probe([6.0, 2.0, -7.0]), base, cat([0.0, -2.0, 0.0], down), cat([6.0, 2.0, -7.0], down));
+        check(probe([6.78342, 2.0, -7.04042]), base, cat([0.0, -2.0, 0.0], down), cat([6.7834, 2.0, -7.0404], down));
         // On top of Target (12x4x12 at (9,2,-8)).
-        check(
-            probe([9.0, 6.0, -11.0]),
-            block([9.0, 2.0, -8.0], [12.0, 4.0, 12.0]),
-            cat([0.0, -2.0, 0.0], down),
-            cat([0.0, 2.0, -3.0], down),
-        );
+        check(probe([9.0, 6.0, -11.0]), block([9.0, 2.0, -8.0], [12.0, 4.0, 12.0]), cat([0.0, -2.0, 0.0], down), cat([0.0, 2.0, -3.0], down));
         // Against Wall's +Z face (8x8x4 at (8,4,-8)).
         let front = [1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0];
-        check(
-            probe([8.0, 3.0, -3.0]),
-            block([8.0, 4.0, -8.0], [8.0, 8.0, 4.0]),
-            cat([0.0, 0.0, -3.0], front),
-            cat([0.0, -1.0, 2.0], front),
-        );
+        check(probe([8.0, 3.0, -3.0]), block([8.0, 4.0, -8.0], [8.0, 8.0, 4.0]), cat([0.0, 0.0, -3.0], front), cat([0.0, -1.0, 2.0], front));
         // The group's rotated cube.
-        let p2 = solid(
-            [2.0, 1.0, -4.0],
-            [2.0; 3],
-            ang(0.0, 30.0, 0.0),
-            MeshKind::Block,
-        );
-        check(
-            p2,
-            base,
-            cat([0.0, -1.0, 0.0], down),
-            cat(
-                [2.0, 2.0, -4.0],
-                [0.866, 0.5, 0.0, 0.0, 0.0, -1.0, -0.5, 0.866, 0.0],
-            ),
-        );
+        let p2 = solid([2.0, 1.0, -4.0], [2.0; 3], ang(0.0, 30.0, 0.0), MeshKind::Block);
+        check(p2, base, cat([0.0, -1.0, 0.0], down), cat([2.0, 2.0, -4.0], [0.866, 0.5, 0.0, 0.0, 0.0, -1.0, -0.5, 0.866, 0.0]));
         // Not touching: lifted 0.1 off the baseplate, or a wall face beside it.
         assert!(joint_between(&probe([6.0, 2.1, -7.0]), &base).is_none());
-        assert!(joint_between(
-            &probe([6.0, 2.0, -7.0]),
-            &block([20.0, 2.0, -7.0], [4.0; 3])
-        )
-        .is_none());
+        assert!(joint_between(&probe([6.0, 2.0, -7.0]), &block([20.0, 2.0, -7.0], [4.0; 3])).is_none());
     }
 
     /// Collisions on a Move handle (Studio: a 4-stud cube at the origin
@@ -5031,27 +3402,15 @@ mod studio_parity_tests {
         // The mouse passes through intermediate points as Studio's did.
         let mut good = 0.0;
         for i in 1..=16 {
-            good = safe_amount(
-                good,
-                7.98286 * i as f32 / 16.0,
-                rustudio_core::mech::COLLISION_EPS,
-                hits,
-            );
+            good = safe_amount(good, 7.98286 * i as f32 / 16.0, rustudio_core::mech::COLLISION_EPS, hits);
         }
         assert!((good - 5.00074).abs() < 0.001, "{good}");
         assert!(good <= 5.001);
         // Flush faces only touch; a jump past the wall is allowed.
         assert!(!hits(5.0) && hits(5.01));
-        assert_eq!(
-            safe_amount(5.0, 12.0022, rustudio_core::mech::COLLISION_EPS, hits),
-            12.0022
-        );
+        assert_eq!(safe_amount(5.0, 12.0022, rustudio_core::mech::COLLISION_EPS, hits), 12.0022);
         // The baseplate under the cube is touching, not overlapping.
-        assert!(!solids_overlap(
-            &at(0.0),
-            &block([0.0, -2.0, 0.0], [512.0, 4.0, 512.0]),
-            rustudio_core::mech::COLLISION_OVERLAP
-        ));
+        assert!(!solids_overlap(&at(0.0), &block([0.0, -2.0, 0.0], [512.0, 4.0, 512.0]), rustudio_core::mech::COLLISION_OVERLAP));
     }
 
     /// The camera ray is Studio's ViewportPointToRay: the centre pixel looks
@@ -5067,13 +3426,13 @@ mod studio_parity_tests {
 
 /// Dragger settings measured in a Studio (checks/dragger-modes/
 /// findings.md): 1506x842 viewport, Camera.CFrame = lookAt((0,20,20),
-/// (0,0,−5)) (Studio re-aimed the set camera at its Focus), FieldOfView 70, the 512x4x512 baseplate at (0,−2,0), the
+/// (0,0,−5)) (Studio parity-aimed the set camera at its Focus), FieldOfView 70, the 512x4x512 baseplate at (0,−2,0), the
 /// 2x4x6 Probe at (0,2,0); drags with a scripted mouse `drag` (press, release pixels
 /// as Camera:ViewportPointToRay takes them). Expected: Probe's
 /// CFrame:GetComponents().
 pub(crate) mod mode_cases {
-    use super::studio_cases::{ang, block, solid};
     use super::*;
+    use super::studio_cases::{ang, block, solid};
 
     pub const W: f32 = 1506.0;
     pub const H: f32 = 842.0;
@@ -5081,25 +3440,10 @@ pub(crate) mod mode_cases {
     /// The scene: named solids (Probe first after the baseplate).
     pub fn scene(name: &str) -> Vec<(&'static str, Solid)> {
         let mut s = vec![("Baseplate", block([0.0, -2.0, 0.0], [512.0, 4.0, 512.0]))];
-        let yaw = if name.starts_with("rot30") {
-            ang(0.0, 30.0, 0.0)
-        } else {
-            Mat3::IDENTITY
-        };
-        s.push((
-            "Probe",
-            solid([0.0, 2.0, 0.0], [2.0, 4.0, 6.0], yaw, MeshKind::Block),
-        ));
+        let yaw = if name.starts_with("rot30") { ang(0.0, 30.0, 0.0) } else { Mat3::IDENTITY };
+        s.push(("Probe", solid([0.0, 2.0, 0.0], [2.0, 4.0, 6.0], yaw, MeshKind::Block)));
         if name.starts_with("wedge") {
-            s.push((
-                "Wedge",
-                solid(
-                    [8.0, 2.0, -4.0],
-                    [6.0, 4.0, 6.9282],
-                    ang(0.0, 180.0, 0.0),
-                    MeshKind::Wedge,
-                ),
-            ));
+            s.push(("Wedge", solid([8.0, 2.0, -4.0], [6.0, 4.0, 6.9282], ang(0.0, 180.0, 0.0), MeshKind::Wedge)));
         }
         if name.starts_with("target") {
             s.push(("Target", block([9.0, 2.0, -8.0], [12.0, 4.0, 12.0])));
@@ -5112,98 +3456,23 @@ pub(crate) mod mode_cases {
 
     /// (name, press, release, grid, align, use bounding boxes, snap to parts, expected Probe CFrame)
     #[allow(clippy::type_complexity)]
-    pub const CASES: &[(
-        &str,
-        (f32, f32),
-        (f32, f32),
-        Option<f32>,
-        bool,
-        bool,
-        bool,
-        [f32; 12],
-    )] = &[
-        (
-            "wedge_align",
-            (753.0, 500.0),
-            (914.0, 420.0),
-            Some(1.0),
-            true,
-            false,
-            false,
-            [
-                8.0, 4.73205, -4.73205, 1.0, 0.0, 0.0, 0.0, 0.86603, -0.5, 0.0, 0.5, 0.86603,
-            ],
-        ),
-        (
-            "wedge_noalign",
-            (753.0, 500.0),
-            (914.0, 420.0),
-            Some(1.0),
-            false,
-            false,
-            false,
-            [
-                8.0, 5.59808, -3.76795, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-            ],
-        ),
-        (
-            "wedge_bbox",
-            (753.0, 500.0),
-            (914.0, 420.0),
-            Some(1.0),
-            true,
-            true,
-            false,
-            [
-                8.0, 6.0, -6.5359, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-            ],
-        ),
-        (
-            "target_partsnap_off",
-            (753.0, 500.0),
-            (1043.0, 357.0),
-            None,
-            true,
-            false,
-            false,
-            [
-                14.24963, 6.0, -8.03405, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-            ],
-        ),
-        (
-            "target_partsnap_on",
-            (753.0, 500.0),
-            (1043.0, 357.0),
-            None,
-            true,
-            false,
-            true,
-            [14.0, 6.0, -8.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-        ),
+    pub const CASES: &[(&str, (f32, f32), (f32, f32), Option<f32>, bool, bool, bool, [f32; 12])] = &[
+        ("wedge_align", (753.0, 500.0), (914.0, 420.0), Some(1.0), true, false, false,
+            [8.0, 4.73205, -4.73205, 1.0, 0.0, 0.0, 0.0, 0.86603, -0.5, 0.0, 0.5, 0.86603]),
+        ("wedge_noalign", (753.0, 500.0), (914.0, 420.0), Some(1.0), false, false, false,
+            [8.0, 5.59808, -3.76795, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
+        ("wedge_bbox", (753.0, 500.0), (914.0, 420.0), Some(1.0), true, true, false,
+            [8.0, 6.0, -6.5359, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
+        ("target_partsnap_off", (753.0, 500.0), (1043.0, 357.0), None, true, false, false,
+            [14.24963, 6.0, -8.03405, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
+        ("target_partsnap_on", (753.0, 500.0), (1043.0, 357.0), None, true, false, true,
+            [14.0, 6.0, -8.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
         // Collisions ticked: Studio's geometric free drag still overlaps the
         // Target (FreeformDragger._updateGeometric never checks).
-        (
-            "target_overlap",
-            (753.0, 500.0),
-            (810.0, 520.0),
-            None,
-            true,
-            false,
-            false,
-            [
-                2.51709, 2.0, -1.00173, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
-            ],
-        ),
-        (
-            "rot30_align",
-            (753.0, 500.0),
-            (951.0, 500.0),
-            Some(1.0),
-            true,
-            false,
-            false,
-            [10.0, 2.0, -1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-        ),
+        ("target_overlap", (753.0, 500.0), (810.0, 520.0), None, true, false, false,
+            [2.51709, 2.0, -1.00173, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
+        ("rot30_align", (753.0, 500.0), (951.0, 500.0), Some(1.0), true, false, false,
+            [10.0, 2.0, -1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
     ];
 
     /// Camera:ViewportPointToRay(px).Direction in that Studio for the pixels
@@ -5219,9 +3488,7 @@ pub(crate) mod mode_cases {
             ((951.0, 500.0), [0.310382, -0.685484, -0.658616]),
             ((700.0, 380.0), [-0.087607, -0.567931, -0.818401]),
         ];
-        t.iter()
-            .find(|(p, _)| *p == (px, py))
-            .map(|(_, d)| Vec3::from(*d))
+        t.iter().find(|(p, _)| *p == (px, py)).map(|(_, d)| Vec3::from(*d))
     }
 
     pub fn camera() -> rustudio_render::camera::Camera {
@@ -5237,17 +3504,14 @@ pub(crate) mod mode_cases {
 
 #[cfg(test)]
 mod mode_tests {
-    use super::mode_cases::*;
     use super::*;
+    use super::mode_cases::*;
 
     /// Studio's own mouse ray for the pixel (the rays are what the drags
     /// depend on; see `studio_ray`).
     fn ray(px: f32, py: f32) -> Ray {
         let d = studio_ray(px, py).expect("a measured pixel");
-        Ray {
-            origin: camera().pos,
-            dir: d.normalize(),
-        }
+        Ray { origin: camera().pos, dir: d.normalize() }
     }
     fn nearest(s: &[(&str, Solid)], ray: &Ray, skip: &str) -> Option<(Vec3, Vec3, Solid)> {
         s.iter()
@@ -5266,29 +3530,13 @@ mod mode_tests {
             let probe = s[1].1;
             let pr = ray(press.0, press.1);
             let (click, n, clicked) = nearest(&s, &pr, "").unwrap();
-            let face = if *bbox {
-                surface_matrix_box(&clicked, click, n).1
-            } else {
-                surface_matrix(&clicked.geometry(), click, n)
-            };
-            let mut d = FreeDrag::begin(
-                DragBox::new(probe.xf, &[(probe.xf, probe.size)], 1),
-                click,
-                Some(face),
-                *grid,
-                *bbox,
-            );
+            let face = if *bbox { surface_matrix_box(&clicked, click, n).1 } else { surface_matrix(&clicked.geometry(), click, n) };
+            let mut d = FreeDrag::begin(DragBox::new(probe.xf, &[(probe.xf, probe.size)], 1), click, Some(face), *grid, *bbox);
             let rr = ray(release.0, release.1);
             let surf = d.surface(&rr, nearest(&s, &rr, "Probe")).unwrap();
-            let opts = DragOpts {
-                grid: *grid,
-                align: *align,
-                soft: snap.then(|| (cam.pos, cam.forward(), cam.fov_deg)),
-            };
+            let opts = DragOpts { grid: *grid, align: *align, soft: snap.then(|| (cam.pos, cam.forward(), cam.fov_deg)) };
             let xf = d.target(surf, opts).mul(&probe.xf);
-            let pos_err = (xf.pos - Vec3::new(want[0], want[1], want[2]))
-                .abs()
-                .max_element();
+            let pos_err = (xf.pos - Vec3::new(want[0], want[1], want[2])).abs().max_element();
             let mut rot_err = 0.0f32;
             for i in 0..3 {
                 for j in 0..3 {
@@ -5296,10 +3544,7 @@ mod mode_tests {
                 }
             }
             if pos_err > 0.002 || rot_err > 2e-5 {
-                bad.push(format!(
-                    "{name}: got {:?} rot {:?} (pos err {pos_err}, rot err {rot_err})",
-                    xf.pos, xf.rot
-                ));
+                bad.push(format!("{name}: got {:?} rot {:?} (pos err {pos_err}, rot err {rot_err})", xf.pos, xf.rot));
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
@@ -5310,10 +3555,7 @@ mod mode_tests {
         let m = snap_rotation_to_primary(studio_cases::ang(10.0, 30.0, -20.0));
         assert!(m.abs_diff_eq(Mat3::IDENTITY, 1e-6), "{m:?}");
         let m = snap_rotation_to_primary(studio_cases::ang(0.0, 80.0, 0.0));
-        assert!(
-            m.abs_diff_eq(Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2), 1e-6),
-            "{m:?}"
-        );
+        assert!(m.abs_diff_eq(Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2), 1e-6), "{m:?}");
     }
 
     #[test]
@@ -5325,26 +3567,13 @@ mod mode_tests {
                 vox.set([x, 1, z], rustudio_core::terrain::WATER, 1.0); // Water above is ignored
             }
         }
-        let ray = Ray {
-            origin: Vec3::new(0.0, 20.0, 0.0),
-            dir: -Vec3::Y,
-        };
-        let (t, hit, n) =
-            ray_terrain_surface(&vox, &ray, 100.0).expect("ray hits solid terrain through water");
-        assert!(
-            t > 12.0 && t < 16.0,
-            "expected hit on rendered top mesh near y=6, got t={t} hit={hit:?}"
-        );
-        assert!(
-            hit.y >= 5.5 && hit.y <= 6.5,
-            "hit should sit on actual rendered top (~6.0), got {hit:?}"
-        );
+        let ray = Ray { origin: Vec3::new(0.0, 20.0, 0.0), dir: -Vec3::Y };
+        let (t, hit, n) = ray_terrain_surface(&vox, &ray, 100.0).expect("ray hits solid terrain through water");
+        assert!(t > 12.0 && t < 16.0, "expected hit on rendered top mesh near y=6, got t={t} hit={hit:?}");
+        assert!(hit.y >= 5.5 && hit.y <= 6.5, "hit should sit on actual rendered top (~6.0), got {hit:?}");
         assert!(n.y > 0.9, "expected upward normal, got {n:?}");
 
-        let part_xf = Xform {
-            pos: Vec3::new(0.0, 10.0, 0.0),
-            rot: Mat3::IDENTITY,
-        };
+        let part_xf = Xform { pos: Vec3::new(0.0, 10.0, 0.0), rot: Mat3::IDENTITY };
         let part_size = Vec3::new(4.0, 2.0, 4.0);
         let mut d = FreeDrag::begin(
             DragBox::new(part_xf, &[(part_xf, part_size)], 1),
@@ -5353,41 +3582,11 @@ mod mode_tests {
             None,
             false,
         );
-        let surf = d
-            .surface_hit(&ray, Some(DragHit::Surface(hit, n)))
-            .expect("surface on terrain");
-        let moved = d
-            .target(
-                surf,
-                DragOpts {
-                    grid: None,
-                    align: true,
-                    soft: None,
-                },
-            )
-            .mul(&part_xf);
+        let surf = d.surface_hit(&ray, Some(DragHit::Surface(hit, n))).expect("surface on terrain");
+        let moved = d.target(surf, DragOpts { grid: None, align: true, soft: None }).mul(&part_xf);
         // Bottom of the 2-stud-tall part rests directly on the rendered terrain mesh (never sunk under it).
-        assert!(
-            (moved.pos.y - (hit.y + 1.0)).abs() < 0.05,
-            "part should sit flush on terrain: {moved:?} vs hit {hit:?}"
-        );
-        assert!(obb_overlaps_terrain(
-            &vox,
-            &Xform {
-                pos: Vec3::new(0.0, 4.0, 0.0),
-                rot: Mat3::IDENTITY
-            },
-            part_size,
-            0.02
-        ));
-        assert!(!obb_overlaps_terrain(
-            &vox,
-            &Xform {
-                pos: Vec3::new(0.0, 10.0, 0.0),
-                rot: Mat3::IDENTITY
-            },
-            part_size,
-            0.02
-        ));
+        assert!((moved.pos.y - (hit.y + 1.0)).abs() < 0.05, "part should sit flush on terrain: {moved:?} vs hit {hit:?}");
+        assert!(obb_overlaps_terrain(&vox, &Xform { pos: Vec3::new(0.0, 4.0, 0.0), rot: Mat3::IDENTITY }, part_size, 0.02));
+        assert!(!obb_overlaps_terrain(&vox, &Xform { pos: Vec3::new(0.0, 10.0, 0.0), rot: Mat3::IDENTITY }, part_size, 0.02));
     }
 }

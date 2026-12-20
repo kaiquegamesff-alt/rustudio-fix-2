@@ -36,16 +36,8 @@ fn member_claims() {
     let mut pair_code = String::new();
     for (table, root, doc) in [
         ("CLAIMS", "prop_get", "the names its prop_get can answer"),
-        (
-            "CALL_CLAIMS",
-            "call",
-            "the method names its call can answer",
-        ),
-        (
-            "NEWINDEX_CLAIMS",
-            "newindex",
-            "the names its newindex can take",
-        ),
+        ("CALL_CLAIMS", "call", "the method names its call can answer"),
+        ("NEWINDEX_CLAIMS", "newindex", "the names its newindex can take"),
     ] {
         code += &format!(
             "/// Per answerer (domains in src/domains/mod.rs order, then runtime_ext):\n\
@@ -77,6 +69,7 @@ fn member_claims() {
     std::fs::write(out, code).unwrap();
     println!("cargo:rerun-if-changed=src");
 }
+
 
 fn main() {
     member_claims();

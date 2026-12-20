@@ -44,10 +44,7 @@ fn shown_under(d: &Document, r: Ref, ws: Option<Ref>, pg: Option<Ref>) -> bool {
 impl LegacyMessages {
     pub(super) fn sync(&mut self, d: &Document, marks: &doc::Marks, pg: Option<Ref>) {
         let ws = d.workspace();
-        let rebuild = !matches!(marks, doc::Marks::Some(_))
-            || d.id != self.doc
-            || pg != self.player_gui
-            || ws != self.workspace;
+        let rebuild = !matches!(marks, doc::Marks::Some(_)) || d.id != self.doc || pg != self.player_gui || ws != self.workspace;
         if rebuild {
             self.doc = d.id;
             self.player_gui = pg;
@@ -55,19 +52,11 @@ impl LegacyMessages {
             self.list = [ws, pg]
                 .into_iter()
                 .flatten()
-                .flat_map(|top| {
-                    d.dom
-                        .descendants_of(top)
-                        .filter(|i| i.class == "Message" || i.class == "Hint")
-                        .map(|i| i.referent())
-                        .collect::<Vec<_>>()
-                })
+                .flat_map(|top| d.dom.descendants_of(top).filter(|i| i.class == "Message" || i.class == "Hint").map(|i| i.referent()).collect::<Vec<_>>())
                 .collect();
             return;
         }
-        let doc::Marks::Some(marks) = marks else {
-            return;
-        };
+        let doc::Marks::Some(marks) = marks else { return };
         for m in marks {
             let doc::Mark::Tree(t) = m else { continue };
             if !d.exists(*t) || !shown_under(d, *t, ws, pg) {
@@ -79,33 +68,20 @@ impl LegacyMessages {
                 }
             }
         }
-        self.list
-            .retain(|r| d.exists(*r) && is_message(d, *r) && shown_under(d, *r, ws, pg));
+        self.list.retain(|r| d.exists(*r) && is_message(d, *r) && shown_under(d, *r, ws, pg));
     }
 }
 
 impl Gui {
     /// Draws the shown Messages and Hints over `rect` (the 3D view), before
     /// the game's GUIs. Call once a frame while the view's GUIs show.
-    pub(super) fn draw_messages(
-        &mut self,
-        ctx: &egui::Context,
-        painter: &egui::Painter,
-        store: &mut AssetStore,
-        d: &Document,
-        rect: Rect,
-    ) {
+    pub(super) fn draw_messages(&mut self, ctx: &egui::Context, painter: &egui::Painter, store: &mut AssetStore, d: &Document, rect: Rect) {
         let _p = rustudio_core::bench::scope("gui_messages");
         if self.messages.list.is_empty() || !rect.is_positive() {
             return;
         }
         let painter = painter.with_clip_rect(rect);
-        let font = self.core_font(
-            ctx,
-            store,
-            "Legacy",
-            mech::GUI_MESSAGE_TEXT_SIZE * mech::GUI_LEGACY_TEXT_SCALE,
-        );
+        let font = self.core_font(ctx, store, "Legacy", mech::GUI_MESSAGE_TEXT_SIZE * mech::GUI_LEGACY_TEXT_SCALE);
         for r in self.messages.list.iter().copied() {
             let text = match d.prop(r, "Text") {
                 Some(Variant::String(s)) => s,
@@ -113,13 +89,7 @@ impl Gui {
             };
             let hint = d.class_of(r).is_some_and(|c| c == "Hint");
             let (area, stroke) = if hint {
-                let bar = Rect::from_min_max(
-                    rect.min,
-                    Pos2::new(
-                        rect.max.x,
-                        (rect.min.y + mech::GUI_HINT_HEIGHT).min(rect.max.y),
-                    ),
-                );
+                let bar = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, (rect.min.y + mech::GUI_HINT_HEIGHT).min(rect.max.y)));
                 painter.rect_filled(bar, 0.0, Color32::BLACK);
                 (bar, false)
             } else {
@@ -140,11 +110,7 @@ impl Gui {
                     let a = std::f32::consts::TAU * k as f32 / 8.0;
                     painter.add(egui::epaint::TextShape {
                         override_text_color: Some(Color32::BLACK),
-                        ..egui::epaint::TextShape::new(
-                            at + egui::vec2(a.cos(), a.sin()),
-                            galley.clone(),
-                            Color32::BLACK,
-                        )
+                        ..egui::epaint::TextShape::new(at + egui::vec2(a.cos(), a.sin()), galley.clone(), Color32::BLACK)
                     });
                 }
             }
@@ -163,10 +129,7 @@ mod tests {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
         let hint = d.dom.insert(ws, InstanceBuilder::new("Hint"));
-        let message = d.dom.insert(
-            ws,
-            InstanceBuilder::new("Message").with_property("Text", "Message".to_string()),
-        );
+        let message = d.dom.insert(ws, InstanceBuilder::new("Message").with_property("Text", "Message".to_string()));
         let empty = d.dom.insert(ws, InstanceBuilder::new("Message"));
         let mut gui = Gui::default();
         gui.sync_roots(&mut d);
@@ -180,24 +143,13 @@ mod tests {
             gui.draw_messages(ctx, &painter, &mut store, &d, rect);
         });
         output.textures_delta.clear();
-        let boxes: Vec<_> = output
-            .shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                egui::Shape::Rect(r) => Some((shape.clip_rect, r.rect, r.fill)),
-                _ => None,
-            })
-            .collect();
+        let boxes: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::Rect(r) => Some((shape.clip_rect, r.rect, r.fill)),
+            _ => None,
+        }).collect();
         assert_eq!(boxes.len(), 2);
         assert_eq!(boxes[0], (rect, rect, Color32::BLACK));
-        assert_eq!(
-            boxes[1],
-            (
-                rect,
-                rect,
-                Color32::from_rgba_unmultiplied(128, 128, 128, 128)
-            )
-        );
+        assert_eq!(boxes[1], (rect, rect, Color32::from_rgba_unmultiplied(128, 128, 128, 128)));
 
         d.dom.transfer_within(hint, Ref::none());
         d.mark_tree(hint);

@@ -126,10 +126,7 @@ fn parse_base(bytes: &[u8]) -> Option<Arc<Base>> {
         let center = (m.max + m.min) * 0.5;
         let colors = m.gpu_colors();
         let (firsts, corner_unique) = uniques(&skin.corner_vertex, m.positions.len());
-        let whole = skin
-            .corner_weights
-            .iter()
-            .all(|w| (w.iter().sum::<f32>() - 1.0).abs() < 1e-3);
+        let whole = skin.corner_weights.iter().all(|w| (w.iter().sum::<f32>() - 1.0).abs() < 1e-3);
         Some(Arc::new(Base {
             whole,
             firsts,
@@ -164,11 +161,7 @@ pub fn forget_base(id: &str) {
 /// base as it now is, or None when there is nothing to patch in place (not
 /// parsed yet, held elsewhere right now, no vertex colours in it, or the
 /// corners don't line up) and the caller rebuilds from fresh bytes.
-pub fn patch_base(
-    id: &str,
-    colors: &[(u32, [f32; 4])],
-    uvs: &[(u32, [f32; 2])],
-) -> Option<Arc<Base>> {
+pub fn patch_base(id: &str, colors: &[(u32, [f32; 4])], uvs: &[(u32, [f32; 2])]) -> Option<Arc<Base>> {
     let mut g = BASES.lock().ok()?;
     let arc = g.get_mut(id)?.as_mut()?;
     let b = Arc::get_mut(arc)?;
@@ -198,10 +191,7 @@ pub fn cached_base(id: &str) -> Option<Arc<Base>> {
 /// Tests: `id`'s skinned base, as if parsed from its bytes.
 #[cfg(test)]
 pub(crate) fn cache_base(id: &str, base: Base) {
-    BASES
-        .lock()
-        .expect("bases")
-        .insert(id.to_string(), Some(Arc::new(base)));
+    BASES.lock().expect("bases").insert(id.to_string(), Some(Arc::new(base)));
 }
 
 /// A skinned part's triangles as drawn this frame (unit box, like
@@ -244,10 +234,7 @@ fn rig_scope(doc: &Document, part: Ref) -> Option<Ref> {
     let mut cur = doc.dom.get_by_ref(part)?.parent();
     while let Some(i) = doc.dom.get_by_ref(cur) {
         let cls = i.class.as_str();
-        if matches!(
-            cls,
-            "Workspace" | "DataModel" | "WorldModel" | "ViewportFrame"
-        ) {
+        if matches!(cls, "Workspace" | "DataModel" | "WorldModel" | "ViewportFrame") {
             break;
         }
         if rustudio_core::doc::is_a(cls, "Model") {
@@ -265,16 +252,10 @@ fn rig_scope(doc: &Document, part: Ref) -> Option<Ref> {
 /// Collects enabled rigid joints parented directly under `part` (used when a
 /// part has no `Model` ancestor, e.g. directly under `Workspace`).
 fn local_joint_edges(doc: &Document, part: Ref, out: &mut Vec<(Ref, Ref, Ref)>) {
-    let Some(inst) = doc.dom.get_by_ref(part) else {
-        return;
-    };
+    let Some(inst) = doc.dom.get_by_ref(part) else { return };
     for &c in inst.children() {
-        let Some(ci) = doc.dom.get_by_ref(c) else {
-            continue;
-        };
-        if rustudio_core::body::is_rigid_joint(&ci.class)
-            && rustudio_core::body::joint_enabled(doc, c)
-        {
+        let Some(ci) = doc.dom.get_by_ref(c) else { continue };
+        if rustudio_core::body::is_rigid_joint(&ci.class) && rustudio_core::body::joint_enabled(doc, c) {
             if let Some((a, b)) = rustudio_core::body::joint_parts(doc, c) {
                 if a != b {
                     out.push((a, b, c));
@@ -291,9 +272,7 @@ pub fn bone_hosts(doc: &Document, part: Ref) -> Vec<Ref> {
     let mut edges = Vec::new();
     if let Some(model) = rig_scope(doc, part) {
         for i in doc.dom.descendants_of(model) {
-            if rustudio_core::body::is_rigid_joint(&i.class)
-                && rustudio_core::body::joint_enabled(doc, i.referent())
-            {
+            if rustudio_core::body::is_rigid_joint(&i.class) && rustudio_core::body::joint_enabled(doc, i.referent()) {
                 if let Some((a, b)) = rustudio_core::body::joint_parts(doc, i.referent()) {
                     edges.push((a, b));
                 }
@@ -350,16 +329,9 @@ pub fn has_bones(doc: &Document, part: Ref) -> bool {
     }
     let index = all.entry(doc.id).or_default();
     if index.gen != gen {
-        *index = RigIndex {
-            gen,
-            ..Default::default()
-        };
+        *index = RigIndex { gen, ..Default::default() };
     }
-    if *index
-        .parts
-        .entry(part)
-        .or_insert_with(|| rigged_below(doc, part, true))
-    {
+    if *index.parts.entry(part).or_insert_with(|| rigged_below(doc, part, true)) {
         return true;
     }
     // A Bone under another part of its assembly (`bone_hosts`): the joints
@@ -368,20 +340,13 @@ pub fn has_bones(doc: &Document, part: Ref) -> bool {
         // Part outside any Model (e.g. directly under Workspace): inspect only
         // its local rigid-joint neighborhood without scanning Workspace.
         let hosts = bone_hosts(doc, part);
-        return hosts
-            .into_iter()
-            .skip(1)
-            .any(|h| rigged_below(doc, h, false));
+        return hosts.into_iter().skip(1).any(|h| rigged_below(doc, h, false));
     };
     let rig = index.models.entry(model).or_insert_with(|| {
         let _s = rustudio_core::bench::scope("skin_model_rig");
         rigged_below(doc, model, false).then(|| ModelRig::build(doc, model))
     });
-    rig.as_ref().is_some_and(|rig| {
-        rig.group
-            .get(&part)
-            .is_some_and(|g| rig.with_bones[*g as usize])
-    })
+    rig.as_ref().is_some_and(|rig| rig.group.get(&part).is_some_and(|g| rig.with_bones[*g as usize]))
 }
 
 /// Whether `part` is jointed to at least one other part inside its assembly
@@ -399,10 +364,7 @@ pub fn part_in_jointed_model(doc: &Document, part: Ref) -> bool {
     }
     let index = all.entry(doc.id).or_default();
     if index.gen != gen {
-        *index = RigIndex {
-            gen,
-            ..Default::default()
-        };
+        *index = RigIndex { gen, ..Default::default() };
     }
     // (a model `has_bones` found no Bone below is grouped now: its groups
     // all without bones, as has_bones would have them)
@@ -411,8 +373,7 @@ pub fn part_in_jointed_model(doc: &Document, part: Ref) -> bool {
         let _s = rustudio_core::bench::scope("skin_model_rig");
         *rig = Some(ModelRig::build(doc, model));
     }
-    rig.as_ref()
-        .is_some_and(|rig| rig.group.contains_key(&part))
+    rig.as_ref().is_some_and(|rig| rig.group.contains_key(&part))
 }
 
 /// Rest-pose CFrame of every BasePart in `part`'s jointed assembly, relative
@@ -423,10 +384,7 @@ pub fn part_in_jointed_model(doc: &Document, part: Ref) -> bool {
 /// rest pose and `FastCluster` BasePart skinning.
 /// Also returns the rigid joints traversed in `part`'s connected component.
 fn assembly_rest_poses(doc: &Document, part: Ref) -> (HashMap<Ref, Xform>, Vec<Ref>) {
-    let ident = Xform {
-        pos: Vec3::ZERO,
-        rot: Mat3::IDENTITY,
-    };
+    let ident = Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY };
     let mut rest = HashMap::new();
     rest.insert(part, ident);
     let mut used_joints = Vec::new();
@@ -434,9 +392,7 @@ fn assembly_rest_poses(doc: &Document, part: Ref) -> (HashMap<Ref, Xform>, Vec<R
         let mut chain = Vec::new();
         let mut cur = a;
         while cur != p {
-            let Some(i) = doc.dom.get_by_ref(cur) else {
-                break;
-            };
+            let Some(i) = doc.dom.get_by_ref(cur) else { break };
             if rustudio_core::doc::is_a(&i.class, "Attachment") {
                 chain.push(cf(doc, cur, "CFrame"));
             }
@@ -461,14 +417,12 @@ fn assembly_rest_poses(doc: &Document, part: Ref) -> (HashMap<Ref, Xform>, Vec<R
                 Some(Variant::Ref(x)) if x.is_some() => Some(x),
                 _ => None,
             };
-            pr("Attachment0")
-                .zip(pr("Attachment1"))
-                .and_then(|(a0, a1)| {
-                    let p0 = rustudio_core::body::attachment_part(doc, a0)?;
-                    let p1 = rustudio_core::body::attachment_part(doc, a1)?;
-                    let rel = mul(&att_local(a0, p0), &inv(&att_local(a1, p1)));
-                    Some((p0, p1, rel))
-                })
+            pr("Attachment0").zip(pr("Attachment1")).and_then(|(a0, a1)| {
+                let p0 = rustudio_core::body::attachment_part(doc, a0)?;
+                let p1 = rustudio_core::body::attachment_part(doc, a1)?;
+                let rel = mul(&att_local(a0, p0), &inv(&att_local(a1, p1)));
+                Some((p0, p1, rel))
+            })
         } else {
             rustudio_core::body::joint_frames(doc, j)
                 .map(|(p0, p1, c0, c1)| (p0, p1, mul(&c0, &inv(&c1))))
@@ -492,13 +446,9 @@ fn assembly_rest_poses(doc: &Document, part: Ref) -> (HashMap<Ref, Xform>, Vec<R
         }
     } else {
         for h in bone_hosts(doc, part) {
-            let Some(inst) = doc.dom.get_by_ref(h) else {
-                continue;
-            };
+            let Some(inst) = doc.dom.get_by_ref(h) else { continue };
             for &c in inst.children() {
-                let Some(ci) = doc.dom.get_by_ref(c) else {
-                    continue;
-                };
+                let Some(ci) = doc.dom.get_by_ref(c) else { continue };
                 if !rustudio_core::body::is_rigid_joint(&ci.class)
                     || !rustudio_core::body::joint_enabled(doc, c)
                 {
@@ -555,9 +505,7 @@ struct ModelRig {
 
 /// Whether a Bone (or, with `face`, a FaceControls) is below `r`.
 fn rigged_below(doc: &Document, r: Ref, face: bool) -> bool {
-    doc.dom
-        .descendants_of(r)
-        .any(|i| i.class == "Bone" || (face && i.class == "FaceControls"))
+    doc.dom.descendants_of(r).any(|i| i.class == "Bone" || (face && i.class == "FaceControls"))
 }
 
 impl ModelRig {
@@ -572,9 +520,7 @@ impl ModelRig {
             i
         }
         for i in doc.dom.descendants_of(model) {
-            if rustudio_core::body::is_rigid_joint(&i.class)
-                && rustudio_core::body::joint_enabled(doc, i.referent())
-            {
+            if rustudio_core::body::is_rigid_joint(&i.class) && rustudio_core::body::joint_enabled(doc, i.referent()) {
                 if let Some((a, b)) = rustudio_core::body::joint_parts(doc, i.referent()) {
                     let mut at = |r: Ref| {
                         *slot.entry(r).or_insert_with(|| {
@@ -626,11 +572,7 @@ pub fn deps_of(doc: &Document, part: Ref, mesh: Option<&str>) -> Vec<Ref> {
 }
 
 fn face_controls(doc: &Document, part: Ref) -> Vec<Ref> {
-    doc.dom
-        .descendants_of(part)
-        .filter(|i| i.class == "FaceControls")
-        .map(|i| i.referent())
-        .collect()
+    doc.dom.descendants_of(part).filter(|i| i.class == "FaceControls").map(|i| i.referent()).collect()
 }
 
 /// Bumped when Bones or FaceControls are added, removed, or moved (invalidates
@@ -640,6 +582,11 @@ static BONE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 /// Bumped when rigid joints or Bones/FaceControls change topology (invalidates
 /// per-model joint groups and bone lookups without re-walking the whole DOM).
 static RIG_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Current rigid/articulated joint topology generation.
+pub fn rig_gen() -> u64 {
+    RIG_GEN.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 pub fn rig_changed() {
     BONE_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -665,9 +612,20 @@ pub fn bone_class(class: &str) -> bool {
     matches!(class, "Bone" | "FaceControls")
 }
 
-/// Whether instances of this class change which Bones skin a part.
+/// Whether instances of this class change which Bones/parts skin a part
+/// (including articulating ragdoll constraints like `BallSocketConstraint`).
 pub fn rig_class(class: &str) -> bool {
-    bone_class(class) || rustudio_core::body::is_rigid_joint(class)
+    bone_class(class)
+        || rustudio_core::body::is_rigid_joint(class)
+        || matches!(
+            class,
+            "BallSocketConstraint"
+                | "HingeConstraint"
+                | "UniversalConstraint"
+                | "CylindricalConstraint"
+                | "PrismaticConstraint"
+                | "RodConstraint"
+        )
 }
 
 /// What drives one mesh bone: a Bone instance, or a BasePart in the same
@@ -724,12 +682,7 @@ pub fn lookup(doc: &Document, part: Ref, base: &Base) -> Arc<Lookup> {
     let mut rest_map: HashMap<Ref, Xform> = HashMap::new();
     let mut rest_joints: Vec<Ref> = Vec::new();
     let mut part_by_name: HashMap<&str, Ref> = HashMap::new();
-    if base
-        .skin
-        .bones
-        .iter()
-        .any(|b| !own_bones.contains_key(b.name.as_str()))
-    {
+    if base.skin.bones.iter().any(|b| !own_bones.contains_key(b.name.as_str())) {
         (rest_map, rest_joints) = assembly_rest_poses(doc, part);
         if rest_map.len() > 1 {
             if let Some(i) = doc.dom.get_by_ref(part) {
@@ -813,14 +766,7 @@ pub fn lookup(doc: &Document, part: Ref, base: &Base) -> Arc<Lookup> {
             }
         }
     }
-    let l = Arc::new(Lookup {
-        gen,
-        doc: doc.id,
-        bones,
-        part_rest,
-        deps,
-        any,
-    });
+    let l = Arc::new(Lookup { gen, doc: doc.id, bones, part_rest, deps, any });
     if let Ok(mut m) = LOOKUPS.lock() {
         m.insert(part, (key, l.clone()));
     }
@@ -896,12 +842,11 @@ pub fn clear_slots() {
 fn facs_offsets(doc: &Document, part: Ref, base: &Base, scale: Vec3) -> HashMap<String, Xform> {
     let mut out = HashMap::new();
     let Some(f) = &base.facs else { return out };
-    let Some(fc) = doc.dom.get_by_ref(part).and_then(|i| {
-        i.children()
-            .iter()
-            .copied()
-            .find(|c| doc.class_of(*c).is_some_and(|k| k == "FaceControls"))
-    }) else {
+    let Some(fc) = doc
+        .dom
+        .get_by_ref(part)
+        .and_then(|i| i.children().iter().copied().find(|c| doc.class_of(*c).is_some_and(|k| k == "FaceControls")))
+    else {
         return out;
     };
     let value = |c: &str| {
@@ -918,19 +863,8 @@ fn facs_offsets(doc: &Document, part: Ref, base: &Base, scale: Vec3) -> HashMap<
         if p == [0.0; 3] && r == [0.0; 3] {
             continue;
         }
-        let rot = Mat3::from_euler(
-            glam::EulerRot::XYZ,
-            r[0].to_radians(),
-            r[1].to_radians(),
-            r[2].to_radians(),
-        );
-        out.insert(
-            name,
-            Xform {
-                pos: Vec3::from(p) * scale,
-                rot,
-            },
-        );
+        let rot = Mat3::from_euler(glam::EulerRot::XYZ, r[0].to_radians(), r[1].to_radians(), r[2].to_radians());
+        out.insert(name, Xform { pos: Vec3::from(p) * scale, rot });
     }
     out
 }
@@ -940,39 +874,24 @@ fn facs_offsets(doc: &Document, part: Ref, base: &Base, scale: Vec3) -> HashMap<
 pub fn bones_of(doc: &Document, part: Ref) -> Vec<Ref> {
     bone_hosts(doc, part)
         .into_iter()
-        .flat_map(|h| {
-            doc.dom
-                .descendants_of(h)
-                .filter(|i| i.class == "Bone")
-                .map(|i| i.referent())
-                .collect::<Vec<_>>()
-        })
+        .flat_map(|h| doc.dom.descendants_of(h).filter(|i| i.class == "Bone").map(|i| i.referent()).collect::<Vec<_>>())
         .collect()
 }
 
 fn cf(doc: &Document, r: Ref, k: &str) -> Xform {
     match doc.prop(r, k) {
         Some(Variant::CFrame(c)) => Xform::from_cframe(&c),
-        _ => Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::IDENTITY,
-        },
+        _ => Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY },
     }
 }
 
 fn mul(a: &Xform, b: &Xform) -> Xform {
-    Xform {
-        pos: a.pos + a.rot * b.pos,
-        rot: a.rot * b.rot,
-    }
+    Xform { pos: a.pos + a.rot * b.pos, rot: a.rot * b.rot }
 }
 
 fn inv(a: &Xform) -> Xform {
     let rt = a.rot.transpose();
-    Xform {
-        pos: -(rt * a.pos),
-        rot: rt,
-    }
+    Xform { pos: -(rt * a.pos), rot: rt }
 }
 
 /// TransformedWorldCFrames of Bones, memoised up the chain (one pass per
@@ -993,13 +912,8 @@ struct WorldMemo {
     memo: rustc_hash::FxHashMap<Ref, Xform>,
 }
 
-static WORLD: std::sync::LazyLock<Mutex<WorldMemo>> = std::sync::LazyLock::new(|| {
-    Mutex::new(WorldMemo {
-        doc: 0,
-        revision: 0,
-        memo: Default::default(),
-    })
-});
+static WORLD: std::sync::LazyLock<Mutex<WorldMemo>> =
+    std::sync::LazyLock::new(|| Mutex::new(WorldMemo { doc: 0, revision: 0, memo: Default::default() }));
 
 impl Frames<'_> {
     fn world_with_facs(&mut self, r: Ref, facs: Option<&HashMap<String, Xform>>) -> Xform {
@@ -1007,13 +921,8 @@ impl Frames<'_> {
             return *x;
         }
         let doc = self.doc;
-        let id = Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::IDENTITY,
-        };
-        let Some(i) = doc.dom.get_by_ref(r) else {
-            return id;
-        };
+        let id = Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY };
+        let Some(i) = doc.dom.get_by_ref(r) else { return id };
         let mut local = cf(doc, r, "CFrame");
         if i.class == "Bone" {
             let bone_tr = cf(doc, r, "Transform");
@@ -1032,9 +941,7 @@ impl Frames<'_> {
         // The nearest Attachment / BasePart above (Models and folders skipped).
         let mut up = i.parent();
         let parent = loop {
-            let Some(p) = doc.dom.get_by_ref(up) else {
-                break id;
-            };
+            let Some(p) = doc.dom.get_by_ref(up) else { break id };
             if rustudio_core::doc::is_a(&p.class, "Attachment") {
                 break self.world_with_facs(up, facs);
             }
@@ -1056,12 +963,21 @@ impl Frames<'_> {
 /// The skinning matrices (current × bind⁻¹, in part space), or None when
 /// every bone is at its bind pose.
 pub fn matrices(doc: &Document, part: Ref, base: &Base, scale: Vec3) -> Option<Vec<Xform>> {
+    matrices_with_offset(doc, part, base, scale, Vec3::ZERO)
+}
+
+/// `matrices`, shifted into a draw space whose origin is `part.CFrame * draw_offset`
+/// (off-center EditableMesh MeshParts whose `PartDraw.xf.pos` is shifted by
+/// `base.center * scale` so bones at `b.pos * scale` stay at rest).
+pub fn matrices_with_offset(
+    doc: &Document,
+    part: Ref,
+    base: &Base,
+    scale: Vec3,
+    draw_offset: Vec3,
+) -> Option<Vec<Xform>> {
     let look = lookup(doc, part, base);
-    let facs = if base.facs.is_some() {
-        facs_offsets(doc, part, base, scale)
-    } else {
-        HashMap::new()
-    };
+    let facs = if base.facs.is_some() { facs_offsets(doc, part, base, scale) } else { HashMap::new() };
     let mut world = WORLD.lock().unwrap_or_else(|e| e.into_inner());
     if world.doc != doc.id || world.revision != doc.revision {
         world.doc = doc.id;
@@ -1070,18 +986,12 @@ pub fn matrices(doc: &Document, part: Ref, base: &Base, scale: Vec3) -> Option<V
     }
     let mut facs_memo = rustc_hash::FxHashMap::default();
     let mut frames = if facs.is_empty() {
-        Frames {
-            doc,
-            memo: &mut world.memo,
-        }
+        Frames { doc, memo: &mut world.memo }
     } else {
         // Keep FACS-posed bone frames isolated from the shared skeleton cache
         // while propagating parent FACS offsets hierarchically to child Bones.
         drop(world);
-        Frames {
-            doc,
-            memo: &mut facs_memo,
-        }
+        Frames { doc, memo: &mut facs_memo }
     };
     let facs_opt = (!facs.is_empty()).then_some(&facs);
     let n = base.skin.bones.len();
@@ -1089,17 +999,17 @@ pub fn matrices(doc: &Document, part: Ref, base: &Base, scale: Vec3) -> Option<V
         .skin
         .bones
         .iter()
-        .map(|b| Xform {
-            pos: (b.pos - base.center) * scale,
-            rot: b.rot,
-        })
+        .map(|b| Xform { pos: (b.pos - base.center) * scale, rot: b.rot })
         .collect();
     let bind_inv: Vec<Xform> = bind.iter().map(inv).collect();
-    let ident = Xform {
-        pos: Vec3::ZERO,
-        rot: Mat3::IDENTITY,
+    let ident = Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY };
+    let part_xf = rustudio_core::doc::xform_of(doc, part).unwrap_or(ident);
+    let draw_xf = if draw_offset == Vec3::ZERO {
+        part_xf
+    } else {
+        Xform { pos: part_xf.pos + part_xf.rot * draw_offset, rot: part_xf.rot }
     };
-    let part_inv = inv(&rustudio_core::doc::xform_of(doc, part).unwrap_or(ident));
+    let part_inv = inv(&draw_xf);
     let mut mats: Vec<Option<Xform>> = vec![None; n];
     // Parents come before children in Roblox meshes; resolve in passes.
     for _ in 0..n.max(1) {
@@ -1219,11 +1129,19 @@ pub fn deform(base: &Base, mats: &[Xform], scale: Vec3, origin: Vec3) -> (Vec<Ve
 
 /// The world origin in a part's space (studs).
 pub fn origin_of(doc: &Document, part: Ref) -> Vec3 {
-    let xf = rustudio_core::doc::xform_of(doc, part).unwrap_or(Xform {
-        pos: Vec3::ZERO,
-        rot: Mat3::IDENTITY,
-    });
-    inv(&xf).pos
+    origin_of_with_offset(doc, part, Vec3::ZERO)
+}
+
+/// The world origin in a draw-offset part's space (studs).
+pub fn origin_of_with_offset(doc: &Document, part: Ref, draw_offset: Vec3) -> Vec3 {
+    let xf = rustudio_core::doc::xform_of(doc, part)
+        .unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+    let draw_xf = if draw_offset == Vec3::ZERO {
+        xf
+    } else {
+        Xform { pos: xf.pos + xf.rot * draw_offset, rot: xf.rot }
+    };
+    inv(&draw_xf).pos
 }
 
 /// Explicit `InitialSize` or `MeshSize` stored on `part` (ignoring reflection
@@ -1265,24 +1183,12 @@ static LAST: std::sync::LazyLock<Mutex<HashMap<(Ref, u32), (usize, Vec<Xform>, V
 
 /// Whether slot (`part`, `tag`) already holds this pose of `base`; if not,
 /// remembers it as the one about to be drawn.
-pub fn same_pose(
-    part: Ref,
-    tag: u32,
-    base: &Base,
-    palette: &[Xform],
-    scale: Vec3,
-    origin: Vec3,
-) -> bool {
+pub fn same_pose(part: Ref, tag: u32, base: &Base, palette: &[Xform], scale: Vec3, origin: Vec3) -> bool {
     let Ok(mut m) = LAST.lock() else { return false };
     let key = base as *const Base as usize;
     let eq = |a: &Xform, b: &Xform| a.pos == b.pos && a.rot == b.rot;
     if let Some((k, p, s, o)) = m.get(&(part, tag)) {
-        if *k == key
-            && *s == scale
-            && *o == origin
-            && p.len() == palette.len()
-            && p.iter().zip(palette).all(|(a, b)| eq(a, b))
-        {
+        if *k == key && *s == scale && *o == origin && p.len() == palette.len() && p.iter().zip(palette).all(|(a, b)| eq(a, b)) {
             return true;
         }
     }
@@ -1336,10 +1242,14 @@ pub fn cpu_skinning() -> bool {
 /// This frame's pose of a skinned part: the palette (current × bind⁻¹ per
 /// mesh bone, part space) and the part's scale, or None at rest.
 pub fn pose(doc: &Document, part: Ref, base: &Base) -> Option<(Vec<Xform>, Vec3, Vec3)> {
+    pose_with_offset(doc, part, base, Vec3::ZERO)
+}
+
+pub fn pose_with_offset(doc: &Document, part: Ref, base: &Base, draw_offset: Vec3) -> Option<(Vec<Xform>, Vec3, Vec3)> {
     let scale = scale_of(doc, part, base);
     let _sc = rustudio_core::bench::scope("skin_matrices");
-    let mats = matrices(doc, part, base, scale)?;
-    Some((mats, scale, origin_of(doc, part)))
+    let mats = matrices_with_offset(doc, part, base, scale, draw_offset)?;
+    Some((mats, scale, origin_of_with_offset(doc, part, draw_offset)))
 }
 
 /// The part's deformed-copy slot from an earlier frame.
@@ -1352,13 +1262,7 @@ pub fn set_slot(part: Ref, idx: u32, corners: usize) {
 }
 
 pub fn slot_of_tag(part: Ref, tag: u32, corners: usize) -> Option<u32> {
-    SLOTS
-        .lock()
-        .ok()?
-        .get(&(part, tag))
-        .copied()
-        .filter(|(_, len)| *len == corners)
-        .map(|(i, _)| i)
+    SLOTS.lock().ok()?.get(&(part, tag)).copied().filter(|(_, len)| *len == corners).map(|(i, _)| i)
 }
 
 pub fn set_slot_tag(part: Ref, tag: u32, idx: u32, corners: usize) {
@@ -1407,12 +1311,11 @@ pub fn decal_base(base: &Base, key: &str, face: u32) -> Option<Arc<Base>> {
     for t in 0..base.positions.len() / 3 {
         let p: [Vec3; 3] = std::array::from_fn(|k| base.positions[t * 3 + k]);
         // (normalized positions × extent = mesh space)
-        let geo = (p[1] - p[0]).cross(p[2] - p[0])
-            * Vec3::new(
-                base.extent.y * base.extent.z,
-                base.extent.x * base.extent.z,
-                base.extent.x * base.extent.y,
-            );
+        let geo = (p[1] - p[0]).cross(p[2] - p[0]) * Vec3::new(
+            base.extent.y * base.extent.z,
+            base.extent.x * base.extent.z,
+            base.extent.x * base.extent.y,
+        );
         if crate::scene::decal_face_of(geo) != Some(face) {
             continue;
         }
@@ -1425,10 +1328,7 @@ pub fn decal_base(base: &Base, key: &str, face: u32) -> Option<Arc<Base>> {
             // bounds: Studio's rows on the minifig, bounds centre y 2.95,
             // sit 2.95 studs off a centred projection; past the image's
             // edge it clamps)
-            out.uvs.push(crate::scene::decal_face_uv(
-                face,
-                *v + base.center / base.extent,
-            ));
+            out.uvs.push(crate::scene::decal_face_uv(face, *v + base.center / base.extent));
             out.skin.corner_bones.push(base.skin.corner_bones[c]);
             out.skin.corner_weights.push(base.skin.corner_weights[c]);
             if with_ids {
@@ -1490,18 +1390,8 @@ mod tests {
             corner_unique: vec![0, 1],
             skin: Skin {
                 bones: vec![
-                    SkinBone {
-                        name: "Root".into(),
-                        parent: None,
-                        rot: Mat3::IDENTITY,
-                        pos: Vec3::ZERO,
-                    },
-                    SkinBone {
-                        name: "Jaw".into(),
-                        parent: Some(0),
-                        rot: Mat3::IDENTITY,
-                        pos: Vec3::new(0.0, -0.5, 0.0),
-                    },
+                    SkinBone { name: "Root".into(), parent: None, rot: Mat3::IDENTITY, pos: Vec3::ZERO },
+                    SkinBone { name: "Jaw".into(), parent: Some(0), rot: Mat3::IDENTITY, pos: Vec3::new(0.0, -0.5, 0.0) },
                 ],
                 corner_bones: vec![[0, 0, 0, 0], [1, 0, 0, 0]],
                 corner_weights: vec![[1.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]],
@@ -1519,29 +1409,13 @@ mod tests {
         // corner sitting on the jaw origin stays, so move it off first.
         let mut b2 = base();
         b2.positions[1] = Vec3::new(0.0, -0.5, 0.25);
-        let jaw_now = Xform {
-            pos: Vec3::new(0.0, -0.5, 0.0),
-            rot: Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2),
-        };
-        let bind_jaw = Xform {
-            pos: Vec3::new(0.0, -0.5, 0.0),
-            rot: Mat3::IDENTITY,
-        };
-        let mats = vec![
-            Xform {
-                pos: Vec3::ZERO,
-                rot: Mat3::IDENTITY,
-            },
-            mul(&jaw_now, &inv(&bind_jaw)),
-        ];
+        let jaw_now = Xform { pos: Vec3::new(0.0, -0.5, 0.0), rot: Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2) };
+        let bind_jaw = Xform { pos: Vec3::new(0.0, -0.5, 0.0), rot: Mat3::IDENTITY };
+        let mats = vec![Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }, mul(&jaw_now, &inv(&bind_jaw))];
         let (p, _) = deform(&b2, &mats, Vec3::ONE, Vec3::ZERO);
         assert!(p[0].abs_diff_eq(Vec3::new(0.0, 0.5, 0.0), 1e-5));
         // (0,0,0.25) relative to the jaw turned 90° about X → (0,-0.25,0).
-        assert!(
-            p[1].abs_diff_eq(Vec3::new(0.0, -0.75, 0.0), 1e-5),
-            "{:?}",
-            p[1]
-        );
+        assert!(p[1].abs_diff_eq(Vec3::new(0.0, -0.75, 0.0), 1e-5), "{:?}", p[1]);
         let _ = b;
     }
 
@@ -1561,42 +1435,20 @@ mod tests {
             let ws = doc.workspace().unwrap();
             let model = doc.dom.insert(ws, InstanceBuilder::new("Model"));
             let parts: Vec<Ref> = (0..6)
-                .map(|i| {
-                    doc.dom.insert(
-                        model,
-                        InstanceBuilder::new("MeshPart").with_name(format!("P{i}")),
-                    )
-                })
+                .map(|i| doc.dom.insert(model, InstanceBuilder::new("MeshPart").with_name(format!("P{i}"))))
                 .collect();
-            let loose = doc
-                .dom
-                .insert(ws, InstanceBuilder::new("MeshPart").with_name("Loose"));
+            let loose = doc.dom.insert(ws, InstanceBuilder::new("MeshPart").with_name("Loose"));
             // P0-P1-P2 welded; P3-P4 welded; P5 alone.
             for (a, b) in [(0, 1), (1, 2), (3, 4)] {
-                doc.dom.insert(
-                    model,
-                    InstanceBuilder::new("Weld")
-                        .with_property("Part0", parts[a])
-                        .with_property("Part1", parts[b]),
-                );
+                doc.dom.insert(model, InstanceBuilder::new("Weld")
+                    .with_property("Part0", parts[a])
+                    .with_property("Part1", parts[b]));
             }
             match case {
-                1 => {
-                    doc.dom
-                        .insert(parts[2], InstanceBuilder::new("Bone").with_name("B"));
-                }
-                2 => {
-                    doc.dom
-                        .insert(parts[4], InstanceBuilder::new("FaceControls"));
-                }
-                3 => {
-                    doc.dom
-                        .insert(parts[5], InstanceBuilder::new("Bone").with_name("C"));
-                }
-                4 => {
-                    doc.dom
-                        .insert(loose, InstanceBuilder::new("Bone").with_name("D"));
-                }
+                1 => { doc.dom.insert(parts[2], InstanceBuilder::new("Bone").with_name("B")); }
+                2 => { doc.dom.insert(parts[4], InstanceBuilder::new("FaceControls")); }
+                3 => { doc.dom.insert(parts[5], InstanceBuilder::new("Bone").with_name("C")); }
+                4 => { doc.dom.insert(loose, InstanceBuilder::new("Bone").with_name("D")); }
                 _ => {}
             }
             rig_changed();
@@ -1604,11 +1456,7 @@ mod tests {
                 assert_eq!(deps_of(&doc, p, None), walk(&doc, p), "case {case}");
             }
             // (the welded group finds its Bone through the joints)
-            assert_eq!(
-                !deps_of(&doc, parts[0], None).is_empty(),
-                case == 1,
-                "case {case}"
-            );
+            assert_eq!(!deps_of(&doc, parts[0], None).is_empty(), case == 1, "case {case}");
         }
     }
 
@@ -1622,46 +1470,21 @@ mod tests {
         let mut doc = rustudio_core::doc::Document::new_place();
         let ws = doc.workspace().unwrap();
         let model = doc.dom.insert(ws, InstanceBuilder::new("Model"));
-        let torso = doc.dom.insert(
-            model,
-            InstanceBuilder::new("MeshPart").with_name("UpperTorso"),
-        );
-        let arm = doc.dom.insert(
-            model,
-            InstanceBuilder::new("MeshPart").with_name("LeftUpperArm"),
-        );
-        let clavicle = doc.dom.insert(
-            torso,
-            InstanceBuilder::new("Bone")
-                .with_property("CFrame", cfv(Vec3::new(-1.0, 1.0, 0.0), Mat3::IDENTITY))
-                .with_property(
-                    "Transform",
-                    cfv(Vec3::new(0.0, 5.0, 0.0), Mat3::from_rotation_z(1.0)),
-                ),
-        );
-        let a0 = doc.dom.insert(
-            clavicle,
-            InstanceBuilder::new("Attachment")
-                .with_property("CFrame", cfv(Vec3::new(-0.5, 0.0, 0.0), Mat3::IDENTITY)),
-        );
-        let a1 = doc.dom.insert(
-            arm,
-            InstanceBuilder::new("Attachment")
-                .with_property("CFrame", cfv(Vec3::new(0.0, 0.5, 0.0), Mat3::IDENTITY)),
-        );
-        doc.dom.insert(
-            arm,
-            InstanceBuilder::new("AnimationConstraint")
-                .with_property("Attachment0", a0)
-                .with_property("Attachment1", a1),
-        );
+        let torso = doc.dom.insert(model, InstanceBuilder::new("MeshPart").with_name("UpperTorso"));
+        let arm = doc.dom.insert(model, InstanceBuilder::new("MeshPart").with_name("LeftUpperArm"));
+        let clavicle = doc.dom.insert(torso, InstanceBuilder::new("Bone")
+            .with_property("CFrame", cfv(Vec3::new(-1.0, 1.0, 0.0), Mat3::IDENTITY))
+            .with_property("Transform", cfv(Vec3::new(0.0, 5.0, 0.0), Mat3::from_rotation_z(1.0))));
+        let a0 = doc.dom.insert(clavicle, InstanceBuilder::new("Attachment")
+            .with_property("CFrame", cfv(Vec3::new(-0.5, 0.0, 0.0), Mat3::IDENTITY)));
+        let a1 = doc.dom.insert(arm, InstanceBuilder::new("Attachment")
+            .with_property("CFrame", cfv(Vec3::new(0.0, 0.5, 0.0), Mat3::IDENTITY)));
+        doc.dom.insert(arm, InstanceBuilder::new("AnimationConstraint")
+            .with_property("Attachment0", a0)
+            .with_property("Attachment1", a1));
         let (rest, _) = assembly_rest_poses(&doc, torso);
         let at = rest.get(&arm).expect("the arm is in the torso's assembly");
-        assert!(
-            at.pos.abs_diff_eq(Vec3::new(-1.5, 0.5, 0.0), 1e-5),
-            "{:?}",
-            at.pos
-        );
+        assert!(at.pos.abs_diff_eq(Vec3::new(-1.5, 0.5, 0.0), 1e-5), "{:?}", at.pos);
         assert!(at.rot.abs_diff_eq(Mat3::IDENTITY, 1e-5));
     }
 
@@ -1670,54 +1493,24 @@ mod tests {
         use rbx_dom_weak::InstanceBuilder;
         let mut doc = rustudio_core::doc::Document::new_place();
         let ws = doc.workspace().unwrap();
-        let part = doc.dom.insert(
-            ws,
-            InstanceBuilder::new("MeshPart")
-                .with_name("Head")
-                .with_property("Size", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0))
-                .with_property(
-                    "InitialSize",
-                    rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0),
-                ),
-        );
-        let bind = Xform {
-            pos: Vec3::new(0.0, -0.5, 0.0),
-            rot: Mat3::IDENTITY,
-        };
-        let turn = Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2),
-        };
-        doc.dom.insert(
-            part,
-            InstanceBuilder::new("Bone")
-                .with_name("Jaw")
-                .with_property("CFrame", bind.to_cframe())
-                .with_property("Transform", turn.to_cframe()),
-        );
+        let part = doc.dom.insert(ws, InstanceBuilder::new("MeshPart").with_name("Head")
+            .with_property("Size", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0))
+            .with_property("InitialSize", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0)));
+        let bind = Xform { pos: Vec3::new(0.0, -0.5, 0.0), rot: Mat3::IDENTITY };
+        let turn = Xform { pos: Vec3::ZERO, rot: Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2) };
+        doc.dom.insert(part, InstanceBuilder::new("Bone").with_name("Jaw")
+            .with_property("CFrame", bind.to_cframe())
+            .with_property("Transform", turn.to_cframe()));
         let mut b = base();
         b.positions[1] = Vec3::new(0.0, -0.5, 0.25);
         assert!(has_bones(&doc, part));
         let mats = matrices(&doc, part, &b, Vec3::ONE).expect("a moved bone");
         let (p, _) = deform(&b, &mats, Vec3::ONE, Vec3::ZERO);
         assert!(p[0].abs_diff_eq(Vec3::new(0.0, 0.5, 0.0), 1e-5));
-        assert!(
-            p[1].abs_diff_eq(Vec3::new(0.0, -0.75, 0.0), 1e-5),
-            "{:?}",
-            p[1]
-        );
+        assert!(p[1].abs_diff_eq(Vec3::new(0.0, -0.75, 0.0), 1e-5), "{:?}", p[1]);
         // Back at rest: the shared mesh draws.
         let jaw = doc.dom.get_by_ref(part).unwrap().children()[0];
-        doc.dom.get_by_ref_mut(jaw).unwrap().properties.insert(
-            rbx_dom_weak::ustr("Transform"),
-            Variant::CFrame(
-                Xform {
-                    pos: Vec3::ZERO,
-                    rot: Mat3::IDENTITY,
-                }
-                .to_cframe(),
-            ),
-        );
+        doc.dom.get_by_ref_mut(jaw).unwrap().properties.insert(rbx_dom_weak::ustr("Transform"), Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe()));
         // A property write is journalled (it bumps the revision the Bone frame memo keys on).
         doc.mark_prop(jaw, rbx_dom_weak::ustr("Transform"));
         assert!(matrices(&doc, part, &b, Vec3::ONE).is_none());
@@ -1728,36 +1521,19 @@ mod tests {
         use rbx_dom_weak::InstanceBuilder;
         let mut doc = rustudio_core::doc::Document::new_place();
         let ws = doc.workspace().unwrap();
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Avatar"));
-        let lower_rest = Xform {
-            pos: Vec3::new(0.0, 2.0, 0.0),
-            rot: Mat3::IDENTITY,
-        };
-        let upper_rest = Xform {
-            pos: Vec3::new(0.0, 3.0, 0.0),
-            rot: Mat3::IDENTITY,
-        };
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Avatar"));
+        let lower_rest = Xform { pos: Vec3::new(0.0, 2.0, 0.0), rot: Mat3::IDENTITY };
+        let upper_rest = Xform { pos: Vec3::new(0.0, 3.0, 0.0), rot: Mat3::IDENTITY };
         // Joint at world y = 2.5: C0 = (0, +0.5, 0) in LowerTorso, C1 = (0, -0.5, 0) in UpperTorso.
-        let c0 = Xform {
-            pos: Vec3::new(0.0, 0.5, 0.0),
-            rot: Mat3::IDENTITY,
-        };
-        let c1 = Xform {
-            pos: Vec3::new(0.0, -0.5, 0.0),
-            rot: Mat3::IDENTITY,
-        };
+        let c0 = Xform { pos: Vec3::new(0.0, 0.5, 0.0), rot: Mat3::IDENTITY };
+        let c1 = Xform { pos: Vec3::new(0.0, -0.5, 0.0), rot: Mat3::IDENTITY };
         let lower = doc.dom.insert(
             model,
             InstanceBuilder::new("MeshPart")
                 .with_name("LowerTorso")
                 .with_property("CFrame", lower_rest.to_cframe())
                 .with_property("Size", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0))
-                .with_property(
-                    "InitialSize",
-                    rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0),
-                ),
+                .with_property("InitialSize", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0)),
         );
         let upper = doc.dom.insert(
             model,
@@ -1765,10 +1541,7 @@ mod tests {
                 .with_name("UpperTorso")
                 .with_property("CFrame", upper_rest.to_cframe())
                 .with_property("Size", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0))
-                .with_property(
-                    "InitialSize",
-                    rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0),
-                ),
+                .with_property("InitialSize", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0)),
         );
         doc.dom.insert(
             upper,
@@ -1796,24 +1569,9 @@ mod tests {
             corner_unique: vec![0],
             skin: Skin {
                 bones: vec![
-                    SkinBone {
-                        name: "Root".into(),
-                        parent: None,
-                        rot: Mat3::IDENTITY,
-                        pos: Vec3::ZERO,
-                    },
-                    SkinBone {
-                        name: "LowerTorso".into(),
-                        parent: Some(0),
-                        rot: blender_rot,
-                        pos: Vec3::new(1.0, -2.0, 0.3),
-                    },
-                    SkinBone {
-                        name: "UpperTorso".into(),
-                        parent: Some(1),
-                        rot: blender_rot.transpose(),
-                        pos: Vec3::new(-0.4, 0.8, 0.2),
-                    },
+                    SkinBone { name: "Root".into(), parent: None, rot: Mat3::IDENTITY, pos: Vec3::ZERO },
+                    SkinBone { name: "LowerTorso".into(), parent: Some(0), rot: blender_rot, pos: Vec3::new(1.0, -2.0, 0.3) },
+                    SkinBone { name: "UpperTorso".into(), parent: Some(1), rot: blender_rot.transpose(), pos: Vec3::new(-0.4, 0.8, 0.2) },
                 ],
                 corner_bones: vec![[1, 2, 0, 0]],
                 corner_weights: vec![[0.5, 0.5, 0.0, 0.0]],
@@ -1834,21 +1592,16 @@ mod tests {
         assert!(matrices(&doc, upper, &upper_base, Vec3::ONE).is_none());
         // Both parts depend on both LowerTorso and UpperTorso so either moving re-skins both.
         let ldeps = &lookup(&doc, lower, &lower_base).deps;
-        assert!(
-            ldeps.contains(&lower) && ldeps.contains(&upper),
-            "{ldeps:?}"
-        );
+        assert!(ldeps.contains(&lower) && ldeps.contains(&upper), "{ldeps:?}");
 
         // 2. Bend Waist 45° around X + 20° around Z: UpperTorso = LowerTorso * C0 * T * inv(C1).
-        let t = Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::from_euler(glam::EulerRot::XYZ, 0.785, 0.0, 0.35),
-        };
+        let t = Xform { pos: Vec3::ZERO, rot: Mat3::from_euler(glam::EulerRot::XYZ, 0.785, 0.0, 0.35) };
         let upper_now = mul(&mul(&mul(&lower_rest, &c0), &t), &inv(&c1));
-        doc.dom.get_by_ref_mut(upper).unwrap().properties.insert(
-            rbx_dom_weak::ustr("CFrame"),
-            Variant::CFrame(upper_now.to_cframe()),
-        );
+        doc.dom
+            .get_by_ref_mut(upper)
+            .unwrap()
+            .properties
+            .insert(rbx_dom_weak::ustr("CFrame"), Variant::CFrame(upper_now.to_cframe()));
         doc.mark_prop(upper, rbx_dom_weak::ustr("CFrame"));
 
         let lm = matrices(&doc, lower, &lower_base, Vec3::ONE).expect("lower deforms");
@@ -1875,15 +1628,10 @@ mod tests {
     fn s15_limb_follows_its_bone_parts_across_animation_constraints() {
         use rbx_dom_weak::InstanceBuilder;
         let v3 = |x: f32, y: f32, z: f32| rbx_dom_weak::types::Vector3::new(x, y, z);
-        let at = |p: Vec3| Xform {
-            pos: p,
-            rot: Mat3::IDENTITY,
-        };
+        let at = |p: Vec3| Xform { pos: p, rot: Mat3::IDENTITY };
         let mut doc = rustudio_core::doc::Document::new_place();
         let ws = doc.workspace().unwrap();
-        let model = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+        let model = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
         let upper_rest = at(Vec3::new(1.5, 0.5, 0.0));
         let lower_rest = at(Vec3::new(1.5, -0.5, 0.0));
         let limb = |name: &str, cf: Xform, elbow_y: f32| {
@@ -1898,16 +1646,9 @@ mod tests {
                         .with_property("CFrame", at(Vec3::new(0.0, elbow_y, 0.0)).to_cframe()),
                 )
         };
-        let upper = doc
-            .dom
-            .insert(model, limb("RightUpperArm", upper_rest, -0.5));
-        let lower = doc
-            .dom
-            .insert(model, limb("RightLowerArm", lower_rest, 0.5));
-        let (a0, a1) = (
-            doc.dom.get_by_ref(upper).unwrap().children()[0],
-            doc.dom.get_by_ref(lower).unwrap().children()[0],
-        );
+        let upper = doc.dom.insert(model, limb("RightUpperArm", upper_rest, -0.5));
+        let lower = doc.dom.insert(model, limb("RightLowerArm", lower_rest, 0.5));
+        let (a0, a1) = (doc.dom.get_by_ref(upper).unwrap().children()[0], doc.dom.get_by_ref(lower).unwrap().children()[0]);
         doc.dom.insert(
             lower,
             InstanceBuilder::new("AnimationConstraint")
@@ -1918,57 +1659,44 @@ mod tests {
         // A weld whose Part1 is gone (a tool's handle destroyed while it was
         // welded) holds nothing: the rig is read past it (it panicked in
         // `descendants_of` before).
-        let gone = doc
-            .dom
-            .insert(model, InstanceBuilder::new("Part").with_name("Handle"));
-        doc.dom.insert(
-            model,
-            InstanceBuilder::new("Weld")
-                .with_property("Part0", Variant::Ref(upper))
-                .with_property("Part1", Variant::Ref(gone)),
-        );
+        let gone = doc.dom.insert(model, InstanceBuilder::new("Part").with_name("Handle"));
+        doc.dom.insert(model, InstanceBuilder::new("Weld").with_property("Part0", Variant::Ref(upper)).with_property("Part1", Variant::Ref(gone)));
         doc.dom.destroy(gone);
         rig_changed();
         // The mesh's bones as the file has them (mesh space = the part's,
         // the limb bones turned 180° about X), one vertex at the elbow seam
         // split between the two bones and one below it on RightLowerArm.
         let flip = Mat3::from_diagonal(Vec3::new(1.0, -1.0, -1.0));
-        let arm_base =
-            |verts: Vec<Vec3>, bones: Vec<[u16; 4]>, weights: Vec<[f32; 4]>, part_y: f32| {
-                let n = verts.len();
-                // (bone positions in this mesh's space: the part's centre at part_y)
-                let bone = |name: &str, parent: Option<usize>, rot: Mat3, y: f32| SkinBone {
-                    name: name.into(),
-                    parent,
-                    rot,
-                    pos: Vec3::new(0.0, y - part_y, 0.0),
-                };
-                Base {
-                    positions: verts,
-                    normals: vec![Vec3::Z; n],
-                    uvs: vec![Vec2::ZERO; n],
-                    colors: Vec::new(),
-                    extent: Vec3::ONE,
-                    center: Vec3::ZERO,
-                    facs: None,
-                    whole: true,
-                    firsts: (0..n as u32).collect(),
-                    corner_unique: (0..n as u32).collect(),
-                    skin: Skin {
-                        bones: vec![
-                            bone("Root", None, Mat3::IDENTITY, -1.0),
-                            bone("HumanoidRootNode", Some(0), Mat3::IDENTITY, -1.0),
-                            bone("RightUpperArm", Some(1), flip, 0.75),
-                            bone("RightLowerArm", Some(2), flip, 0.0),
-                        ],
-                        corner_bones: bones,
-                        corner_weights: weights,
-                        corner_vertex: (0..n as u32).collect(),
-                        vertex_bones: Vec::new(),
-                        vertex_weights: Vec::new(),
-                    },
-                }
-            };
+        let arm_base = |verts: Vec<Vec3>, bones: Vec<[u16; 4]>, weights: Vec<[f32; 4]>, part_y: f32| {
+            let n = verts.len();
+            // (bone positions in this mesh's space: the part's centre at part_y)
+            let bone = |name: &str, parent: Option<usize>, rot: Mat3, y: f32| SkinBone { name: name.into(), parent, rot, pos: Vec3::new(0.0, y - part_y, 0.0) };
+            Base {
+                positions: verts,
+                normals: vec![Vec3::Z; n],
+                uvs: vec![Vec2::ZERO; n],
+                colors: Vec::new(),
+                extent: Vec3::ONE,
+                center: Vec3::ZERO,
+                facs: None,
+                whole: true,
+                firsts: (0..n as u32).collect(),
+                corner_unique: (0..n as u32).collect(),
+                skin: Skin {
+                    bones: vec![
+                        bone("Root", None, Mat3::IDENTITY, -1.0),
+                        bone("HumanoidRootNode", Some(0), Mat3::IDENTITY, -1.0),
+                        bone("RightUpperArm", Some(1), flip, 0.75),
+                        bone("RightLowerArm", Some(2), flip, 0.0),
+                    ],
+                    corner_bones: bones,
+                    corner_weights: weights,
+                    corner_vertex: (0..n as u32).collect(),
+                    vertex_bones: Vec::new(),
+                    vertex_weights: Vec::new(),
+                },
+            }
+        };
         let half = [0.5, 0.5, 0.0, 0.0];
         let whole = [1.0, 0.0, 0.0, 0.0];
         // Upper arm mesh: seam (0.3, 0, 0.2) world → local y -0.5; overlap at y -0.7.
@@ -1978,43 +1706,20 @@ mod tests {
             vec![half, whole],
             0.5,
         );
-        let lower_base = arm_base(
-            vec![Vec3::new(0.3, 0.5, 0.2)],
-            vec![[2, 3, 0, 0]],
-            vec![half],
-            -0.5,
-        );
+        let lower_base = arm_base(vec![Vec3::new(0.3, 0.5, 0.2)], vec![[2, 3, 0, 0]], vec![half], -0.5);
 
         // AnimationConstraint-jointed parts are one jointed model: skinned.
-        assert_eq!(
-            rustudio_core::body::joint_parts(
-                &doc,
-                doc.dom.get_by_ref(lower).unwrap().children()[1]
-            ),
-            Some((upper, lower))
-        );
+        assert_eq!(rustudio_core::body::joint_parts(&doc, doc.dom.get_by_ref(lower).unwrap().children()[1]), Some((upper, lower)));
         assert!(part_in_jointed_model(&doc, upper));
         assert!(lookup(&doc, upper, &upper_base).any);
         assert!(lookup(&doc, upper, &upper_base).deps.contains(&lower));
-        assert!(
-            matrices(&doc, upper, &upper_base, Vec3::ONE).is_none(),
-            "at rest"
-        );
+        assert!(matrices(&doc, upper, &upper_base, Vec3::ONE).is_none(), "at rest");
 
         // Bend the elbow 90° about X (the constraint's Transform):
         // lower = upper × Attachment0 × T × Attachment1⁻¹.
-        let t = Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2),
-        };
-        let lower_now = mul(
-            &mul(&mul(&upper_rest, &at(Vec3::new(0.0, -0.5, 0.0))), &t),
-            &inv(&at(Vec3::new(0.0, 0.5, 0.0))),
-        );
-        doc.dom.get_by_ref_mut(lower).unwrap().properties.insert(
-            rbx_dom_weak::ustr("CFrame"),
-            Variant::CFrame(lower_now.to_cframe()),
-        );
+        let t = Xform { pos: Vec3::ZERO, rot: Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2) };
+        let lower_now = mul(&mul(&mul(&upper_rest, &at(Vec3::new(0.0, -0.5, 0.0))), &t), &inv(&at(Vec3::new(0.0, 0.5, 0.0))));
+        doc.dom.get_by_ref_mut(lower).unwrap().properties.insert(rbx_dom_weak::ustr("CFrame"), Variant::CFrame(lower_now.to_cframe()));
         doc.mark_prop(lower, rbx_dom_weak::ustr("CFrame"));
 
         let um = matrices(&doc, upper, &upper_base, Vec3::ONE).expect("the upper arm deforms");
@@ -2025,18 +1730,11 @@ mod tests {
         // lower arm's frame, carried by the lower arm's pose now.
         let rest_world = upper_rest.apply(Vec3::new(0.3, -0.7, 0.2));
         let follows = lower_now.apply(inv(&lower_rest).apply(rest_world));
-        assert!(
-            upper_rest.apply(up[1]).abs_diff_eq(follows, 1e-5),
-            "{:?} vs {follows:?}",
-            upper_rest.apply(up[1])
-        );
+        assert!(upper_rest.apply(up[1]).abs_diff_eq(follows, 1e-5), "{:?} vs {follows:?}", upper_rest.apply(up[1]));
         assert!(!follows.abs_diff_eq(rest_world, 1e-2), "the bend moves it");
         // Both meshes put the seam vertex at the same place.
         let (us, ls) = (upper_rest.apply(up[0]), lower_now.apply(lp[0]));
-        assert!(
-            us.abs_diff_eq(ls, 1e-5),
-            "seam gap: upper {us:?} lower {ls:?}"
-        );
+        assert!(us.abs_diff_eq(ls, 1e-5), "seam gap: upper {us:?} lower {ls:?}");
     }
 
     #[test]
@@ -2046,9 +1744,7 @@ mod tests {
 
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let p_none = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("MeshPart").with_name("NoInit"));
+        let p_none = doc.dom.insert(ws, InstanceBuilder::new("MeshPart").with_name("NoInit"));
         assert_eq!(initial_size_of(&doc, p_none), None);
 
         let p_zero = doc.dom.insert(
@@ -2058,10 +1754,7 @@ mod tests {
                 .with_property("InitialSize", Vector3::new(0.0, 0.0, 0.0))
                 .with_property("MeshSize", Vector3::new(2.0, 4.0, 2.0)),
         );
-        assert_eq!(
-            initial_size_of(&doc, p_zero),
-            Some(Vec3::new(2.0, 4.0, 2.0))
-        );
+        assert_eq!(initial_size_of(&doc, p_zero), Some(Vec3::new(2.0, 4.0, 2.0)));
     }
 
     #[test]
@@ -2072,49 +1765,26 @@ mod tests {
 
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let m = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("S15"));
+        let m = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("S15"));
         let torso = doc.dom.insert(
             m,
             InstanceBuilder::new("MeshPart")
                 .with_name("UpperTorso")
                 .with_property("Size", Vector3::new(2.0, 2.0, 1.0))
-                .with_property(
-                    "CFrame",
-                    Xform {
-                        pos: Vec3::new(0.0, 2.0, 0.0),
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                ),
+                .with_property("CFrame", Xform { pos: Vec3::new(0.0, 2.0, 0.0), rot: Mat3::IDENTITY }.to_cframe()),
         );
         let head = doc.dom.insert(
             m,
             InstanceBuilder::new("MeshPart")
                 .with_name("Head")
                 .with_property("Size", Vector3::new(1.2, 1.2, 1.2))
-                .with_property(
-                    "CFrame",
-                    Xform {
-                        pos: Vec3::new(0.0, 3.6, 0.0),
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                ),
+                .with_property("CFrame", Xform { pos: Vec3::new(0.0, 3.6, 0.0), rot: Mat3::IDENTITY }.to_cframe()),
         );
         doc.dom.insert(
             head,
             InstanceBuilder::new("Bone")
                 .with_name("Head")
-                .with_property(
-                    "CFrame",
-                    Xform {
-                        pos: Vec3::new(0.0, -0.2, 0.0),
-                        rot: Mat3::from_rotation_x(0.8),
-                    }
-                    .to_cframe(),
-                ),
+                .with_property("CFrame", Xform { pos: Vec3::new(0.0, -0.2, 0.0), rot: Mat3::from_rotation_x(0.8) }.to_cframe()),
         );
         doc.dom.insert(
             head,
@@ -2122,22 +1792,8 @@ mod tests {
                 .with_name("Neck")
                 .with_property("Part0", Variant::Ref(torso))
                 .with_property("Part1", Variant::Ref(head))
-                .with_property(
-                    "C0",
-                    Xform {
-                        pos: Vec3::new(0.0, 1.0, 0.0),
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                )
-                .with_property(
-                    "C1",
-                    Xform {
-                        pos: Vec3::new(0.0, -0.6, 0.0),
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                ),
+                .with_property("C0", Xform { pos: Vec3::new(0.0, 1.0, 0.0), rot: Mat3::IDENTITY }.to_cframe())
+                .with_property("C1", Xform { pos: Vec3::new(0.0, -0.6, 0.0), rot: Mat3::IDENTITY }.to_cframe()),
         );
 
         let base = Base {
@@ -2149,18 +1805,8 @@ mod tests {
             center: Vec3::ZERO,
             skin: Skin {
                 bones: vec![
-                    SkinBone {
-                        name: "UpperTorso".into(),
-                        parent: None,
-                        pos: Vec3::ZERO,
-                        rot: Mat3::IDENTITY,
-                    },
-                    SkinBone {
-                        name: "Head".into(),
-                        parent: Some(0),
-                        pos: Vec3::new(0.0, 1.6, 0.0),
-                        rot: Mat3::IDENTITY,
-                    },
+                    SkinBone { name: "UpperTorso".into(), parent: None, pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+                    SkinBone { name: "Head".into(), parent: Some(0), pos: Vec3::new(0.0, 1.6, 0.0), rot: Mat3::IDENTITY },
                 ],
                 corner_bones: vec![[0, 1, 0, 0]; 3],
                 corner_weights: vec![[0.5, 0.5, 0.0, 0.0]; 3],
@@ -2193,14 +1839,7 @@ mod tests {
             ws,
             InstanceBuilder::new("MeshPart")
                 .with_name("Head")
-                .with_property(
-                    "CFrame",
-                    Xform {
-                        pos: Vec3::ZERO,
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                )
+                .with_property("CFrame", Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())
                 .with_property("Size", rbx_dom_weak::types::Vector3::new(2.0, 2.0, 2.0)),
         );
         let anim_tr = Xform {
@@ -2211,36 +1850,15 @@ mod tests {
             head,
             InstanceBuilder::new("Bone")
                 .with_name("Jaw")
-                .with_property(
-                    "CFrame",
-                    Xform {
-                        pos: Vec3::ZERO,
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                )
+                .with_property("CFrame", Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())
                 .with_property("Transform", anim_tr.to_cframe()),
         );
         let _lip = dom.insert(
             jaw,
             InstanceBuilder::new("Bone")
                 .with_name("LowerLip")
-                .with_property(
-                    "CFrame",
-                    Xform {
-                        pos: Vec3::new(0.0, -0.2, 0.0),
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                )
-                .with_property(
-                    "Transform",
-                    Xform {
-                        pos: Vec3::ZERO,
-                        rot: Mat3::IDENTITY,
-                    }
-                    .to_cframe(),
-                ),
+                .with_property("CFrame", Xform { pos: Vec3::new(0.0, -0.2, 0.0), rot: Mat3::IDENTITY }.to_cframe())
+                .with_property("Transform", Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe()),
         );
         let _fc = dom.insert(
             head,
@@ -2254,14 +1872,7 @@ mod tests {
             bones: vec!["Jaw".into()],
             controls: vec!["JawDrop".into()],
             cols: 1,
-            mats: [
-                vec![0.0],
-                vec![-0.25],
-                vec![0.0],
-                vec![0.0],
-                vec![0.0],
-                vec![0.0],
-            ],
+            mats: [vec![0.0], vec![-0.25], vec![0.0], vec![0.0], vec![0.0], vec![0.0]],
             two: vec![],
             three: vec![],
         };
@@ -2274,18 +1885,8 @@ mod tests {
             center: Vec3::ZERO,
             skin: Skin {
                 bones: vec![
-                    SkinBone {
-                        name: "Jaw".into(),
-                        parent: None,
-                        pos: Vec3::ZERO,
-                        rot: Mat3::IDENTITY,
-                    },
-                    SkinBone {
-                        name: "LowerLip".into(),
-                        parent: Some(0),
-                        pos: Vec3::new(0.0, -0.2, 0.0),
-                        rot: Mat3::IDENTITY,
-                    },
+                    SkinBone { name: "Jaw".into(), parent: None, pos: Vec3::ZERO, rot: Mat3::IDENTITY },
+                    SkinBone { name: "LowerLip".into(), parent: Some(0), pos: Vec3::new(0.0, -0.2, 0.0), rot: Mat3::IDENTITY },
                 ],
                 corner_bones: vec![[0, 1, 0, 0]; 3],
                 corner_weights: vec![[0.5, 0.5, 0.0, 0.0]; 3],
@@ -2301,37 +1902,21 @@ mod tests {
 
         // 1. Animated Jaw (pos.y = +0.5) + FACS JawDrop (pos.y = -0.25) -> net pos.y = +0.25,
         //    and child LowerLip inherits Jaw's composed transform.
-        let mats =
-            matrices(&doc, head, &base, Vec3::ONE).expect("animated + FACS must produce matrices");
-        assert!(
-            (mats[0].pos.y - 0.25).abs() < 1e-4,
-            "expected Jaw pos.y=0.25, got {:?}",
-            mats[0].pos
-        );
-        assert!(
-            (mats[1].pos.y - 0.25).abs() < 1e-4,
-            "expected child LowerLip to inherit Jaw FACS, got {:?}",
-            mats[1].pos
-        );
+        let mats = matrices(&doc, head, &base, Vec3::ONE).expect("animated + FACS must produce matrices");
+        assert!((mats[0].pos.y - 0.25).abs() < 1e-4, "expected Jaw pos.y=0.25, got {:?}", mats[0].pos);
+        assert!((mats[1].pos.y - 0.25).abs() < 1e-4, "expected child LowerLip to inherit Jaw FACS, got {:?}", mats[1].pos);
 
         // 2. When avatar_face::step() already baked the exact FACS offset into Bone.Transform,
         //    matrices() must NOT double-apply it (pos.y stays -0.25, not -0.50).
-        let facs_only = Xform {
-            pos: Vec3::new(0.0, -0.25, 0.0),
-            rot: Mat3::IDENTITY,
-        };
-        doc.dom.get_by_ref_mut(jaw).unwrap().properties.insert(
-            rbx_dom_weak::ustr("Transform"),
-            Variant::CFrame(facs_only.to_cframe()),
-        );
+        let facs_only = Xform { pos: Vec3::new(0.0, -0.25, 0.0), rot: Mat3::IDENTITY };
+        doc.dom
+            .get_by_ref_mut(jaw)
+            .unwrap()
+            .properties
+            .insert(rbx_dom_weak::ustr("Transform"), Variant::CFrame(facs_only.to_cframe()));
         doc.revision += 1;
-        let mats2 =
-            matrices(&doc, head, &base, Vec3::ONE).expect("baked FACS must produce matrices");
-        assert!(
-            (mats2[0].pos.y - (-0.25)).abs() < 1e-4,
-            "must not double-apply baked FACS, got {:?}",
-            mats2[0].pos
-        );
+        let mats2 = matrices(&doc, head, &base, Vec3::ONE).expect("baked FACS must produce matrices");
+        assert!((mats2[0].pos.y - (-0.25)).abs() < 1e-4, "must not double-apply baked FACS, got {:?}", mats2[0].pos);
     }
 
     #[test]
@@ -2344,16 +1929,10 @@ mod tests {
         // 1. Character Model with RootPart holding a Bone, and skinned MeshParts
         //    under an Accessory, a Folder, and a nested sub-Model.
         let character = dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
-        let root_part = dom.insert(
-            character,
-            InstanceBuilder::new("MeshPart").with_name("RootPart"),
-        );
+        let root_part = dom.insert(character, InstanceBuilder::new("MeshPart").with_name("RootPart"));
         let _root_bone = dom.insert(root_part, InstanceBuilder::new("Bone").with_name("Spine"));
 
-        let acc = dom.insert(
-            character,
-            InstanceBuilder::new("Accessory").with_name("Coat"),
-        );
+        let acc = dom.insert(character, InstanceBuilder::new("Accessory").with_name("Coat"));
         let acc_handle = dom.insert(acc, InstanceBuilder::new("MeshPart").with_name("Handle"));
         dom.insert(
             acc_handle,
@@ -2372,10 +1951,7 @@ mod tests {
         );
 
         let sub_model = dom.insert(character, InstanceBuilder::new("Model").with_name("SubRig"));
-        let sub_part = dom.insert(
-            sub_model,
-            InstanceBuilder::new("MeshPart").with_name("Limb"),
-        );
+        let sub_part = dom.insert(sub_model, InstanceBuilder::new("MeshPart").with_name("Limb"));
         dom.insert(
             sub_part,
             InstanceBuilder::new("WeldConstraint")
@@ -2402,15 +1978,9 @@ mod tests {
             ("Workspace", ws_child, ws_root),
         ] {
             let hosts = bone_hosts(&doc, part);
-            assert!(
-                hosts.contains(&expected_host),
-                "{label}: bone_hosts missing root host"
-            );
+            assert!(hosts.contains(&expected_host), "{label}: bone_hosts missing root host");
             assert!(has_bones(&doc, part), "{label}: has_bones should be true");
-            assert!(
-                part_in_jointed_model(&doc, part),
-                "{label}: part_in_jointed_model should be true"
-            );
+            assert!(part_in_jointed_model(&doc, part), "{label}: part_in_jointed_model should be true");
         }
     }
 
@@ -2428,12 +1998,7 @@ mod tests {
             extent: Vec3::ONE,
             center: Vec3::ZERO,
             skin: Skin {
-                bones: vec![SkinBone {
-                    name: "Root".into(),
-                    parent: None,
-                    pos: Vec3::ZERO,
-                    rot: Mat3::IDENTITY,
-                }],
+                bones: vec![SkinBone { name: "Root".into(), parent: None, pos: Vec3::ZERO, rot: Mat3::IDENTITY }],
                 corner_bones: vec![[0, 0, 0, 0]; 3],
                 corner_weights: vec![[1.0, 0.0, 0.0, 0.0]; 3],
                 corner_vertex: vec![0, 1, 2],
@@ -2447,17 +2012,11 @@ mod tests {
         };
         let scale = Vec3::new(2.0, 1.0, 1.0);
         let to_part = base.extent * scale;
-        let mats = vec![Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::from_rotation_z(std::f32::consts::FRAC_PI_2),
-        }];
+        let mats = vec![Xform { pos: Vec3::ZERO, rot: Mat3::from_rotation_z(std::f32::consts::FRAC_PI_2) }];
         let (_pos, nrm) = deform(&base, &mats, scale, Vec3::ZERO);
         // Vertex shader divides `v.normal` by `s = to_part` and normalizes.
         let shaded = (nrm[0] / to_part).normalize();
-        assert!(
-            (shaded - Vec3::Y).length() < 1e-5,
-            "expected +Y normal, got {shaded:?}"
-        );
+        assert!((shaded - Vec3::Y).length() < 1e-5, "expected +Y normal, got {shaded:?}");
     }
 }
 
@@ -2467,34 +2026,17 @@ mod cache_probe {
     #[test]
     #[ignore]
     fn probe_mesh_file() {
-        let Ok(p) = std::env::var("SKIN_PROBE") else {
-            return;
-        };
+        let Ok(p) = std::env::var("SKIN_PROBE") else { return };
         let b = std::fs::read(p).unwrap();
         let m = rustudio_core::mesh::parse(&b).unwrap();
-        println!(
-            "corners {} skin {:?}",
-            m.positions.len(),
-            m.skin
-                .as_ref()
-                .map(|s| (s.bones.len(), s.corner_bones.len()))
-        );
+        println!("corners {} skin {:?}", m.positions.len(), m.skin.as_ref().map(|s| (s.bones.len(), s.corner_bones.len())));
         if let Some(s) = &m.skin {
             for bn in s.bones.iter().take(8) {
                 println!("bone {} parent {:?} pos {:?}", bn.name, bn.parent, bn.pos);
             }
         }
         let f = rustudio_core::mesh::parse_mesh_facs(&b);
-        println!(
-            "facs {:?}",
-            f.as_ref().map(|f| (
-                f.bones.len(),
-                f.controls.len(),
-                f.cols,
-                f.two.len(),
-                f.three.len()
-            ))
-        );
+        println!("facs {:?}", f.as_ref().map(|f| (f.bones.len(), f.controls.len(), f.cols, f.two.len(), f.three.len())));
         if let Some(f) = f {
             println!("controls {:?}", &f.controls);
             println!("bones {:?}", &f.bones[..f.bones.len().min(12)]);

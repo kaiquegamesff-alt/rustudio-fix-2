@@ -4,8 +4,7 @@ fn main() {
     let mut a = std::env::args().skip(1);
     let id: u64 = a.next().unwrap().parse().unwrap();
     let place: u64 = a.next().unwrap().parse().unwrap();
-    let c =
-        rustudio_account::Client::open(rustudio_account::AccountConfig::load().unwrap()).unwrap();
+    let c = rustudio_account::Client::open(rustudio_account::AccountConfig::load().unwrap()).unwrap();
     let s = &c.session;
     for (ctx, url) in [
         (0, format!("https://assetdelivery.roblox.com/v1/asset/?id={id}")),
@@ -20,10 +19,5 @@ fn main() {
         }
     }
     rustudio_account::session::set_place_context(place);
-    println!(
-        "v2: {:?}",
-        s.download_asset(id, None)
-            .map(|b| b.len())
-            .map_err(|e| e.to_string())
-    );
+    println!("v2: {:?}", s.download_asset(id, None).map(|b| b.len()).map_err(|e| e.to_string()));
 }

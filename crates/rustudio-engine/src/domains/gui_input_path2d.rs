@@ -15,9 +15,7 @@
 //! - GetBoundingRect is the curve's extent in screen pixels grown by
 //!   Thickness / 2 + 0.5 (none at zero thickness); with no segment it is ±FLT_MAX.
 
-use mlua::{
-    Lua, MetaMethod, MultiValue, ObjectLike, UserData, UserDataFields, UserDataMethods, Value,
-};
+use mlua::{Lua, MetaMethod, MultiValue, ObjectLike, UserData, UserDataFields, UserDataMethods, Value};
 use rbx_dom_weak::types::Ref;
 use std::collections::HashMap;
 
@@ -35,16 +33,7 @@ pub struct LPath2DControlPoint {
 }
 
 fn zero() -> LUDim2 {
-    LUDim2 {
-        x: LUDim {
-            scale: 0.0,
-            offset: 0,
-        },
-        y: LUDim {
-            scale: 0.0,
-            offset: 0,
-        },
-    }
+    LUDim2 { x: LUDim { scale: 0.0, offset: 0 }, y: LUDim { scale: 0.0, offset: 0 } }
 }
 
 fn udim2_text(u: &LUDim2) -> String {
@@ -55,13 +44,7 @@ fn udim2_text(u: &LUDim2) -> String {
             format!("{x}")
         }
     };
-    format!(
-        "{{{}, {}}}, {{{}, {}}}",
-        n(u.x.scale),
-        u.x.offset,
-        n(u.y.scale),
-        u.y.offset
-    )
+    format!("{{{}, {}}}, {{{}, {}}}", n(u.x.scale), u.x.offset, n(u.y.scale), u.y.offset)
 }
 
 impl UserData for LPath2DControlPoint {
@@ -70,39 +53,24 @@ impl UserData for LPath2DControlPoint {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
-        m.add_meta_method(MetaMethod::Index, |_, this, key: String| {
-            match key.as_str() {
-                "Position" => Ok(this.pos),
-                "LeftTangent" => Ok(this.left),
-                "RightTangent" => Ok(this.right),
-                _ => Err(rt_err(format!(
-                    "'{key}' is not a valid member of Path2DControlPoint"
-                ))),
-            }
+        m.add_meta_method(MetaMethod::Index, |_, this, key: String| match key.as_str() {
+            "Position" => Ok(this.pos),
+            "LeftTangent" => Ok(this.left),
+            "RightTangent" => Ok(this.right),
+            _ => Err(rt_err(format!("'{key}' is not a valid member of Path2DControlPoint"))),
         });
-        m.add_meta_method_mut(
-            MetaMethod::NewIndex,
-            |lua, this, (key, v): (String, Value)| {
-                let slot = match key.as_str() {
-                    "Position" => &mut this.pos,
-                    "LeftTangent" => &mut this.left,
-                    "RightTangent" => &mut this.right,
-                    _ => {
-                        return Err(rt_err(format!(
-                            "{key} is not a valid member of Path2DControlPoint"
-                        )))
-                    }
-                };
-                *slot = udim2_of(&v).ok_or_else(|| {
-                    rt_err(format!(
-                        "{}invalid argument #3 (UDim2 expected, got {})",
-                        caller_loc(lua),
-                        lua_type(&v)
-                    ))
-                })?;
-                Ok(())
-            },
-        );
+        m.add_meta_method_mut(MetaMethod::NewIndex, |lua, this, (key, v): (String, Value)| {
+            let slot = match key.as_str() {
+                "Position" => &mut this.pos,
+                "LeftTangent" => &mut this.left,
+                "RightTangent" => &mut this.right,
+                _ => return Err(rt_err(format!("{key} is not a valid member of Path2DControlPoint"))),
+            };
+            *slot = udim2_of(&v).ok_or_else(|| {
+                rt_err(format!("{}invalid argument #3 (UDim2 expected, got {})", caller_loc(lua), lua_type(&v)))
+            })?;
+            Ok(())
+        });
         m.add_meta_method(MetaMethod::ToString, |_, this, ()| {
             Ok(format!(
                 "Path2DControlPoint {{ Position = {}, LeftTangent = {}, RightTangent = {} }}",
@@ -147,11 +115,7 @@ fn caller_loc(lua: &Lua) -> String {
     (0..24)
         .map_while(|level| {
             lua.inspect_stack(level, |d| {
-                let src = d
-                    .source()
-                    .short_src
-                    .map(|s| s.trim_start_matches(['=', '@']).to_string())
-                    .unwrap_or_default();
+                let src = d.source().short_src.map(|s| s.trim_start_matches(['=', '@']).to_string()).unwrap_or_default();
                 (src, d.current_line().unwrap_or(0))
             })
         })
@@ -171,21 +135,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     let mut v = [zero(); 3];
                     for (i, a) in args.iter().enumerate() {
                         v[i] = udim2_of(a).ok_or_else(|| {
-                            rt_err(format!(
-                                "{}invalid argument #{} to 'new' (UDim2 expected, got {})",
-                                caller_loc(lua),
-                                i + 1,
-                                lua_type(a)
-                            ))
+                            rt_err(format!("{}invalid argument #{} to 'new' (UDim2 expected, got {})", caller_loc(lua), i + 1, lua_type(a)))
                         })?;
                     }
                     (v[0], v[1], v[2])
                 }
-                _ => {
-                    return Err(rt_err(
-                        "Trying to create a Path2DControlPoint with wrong number of arguments",
-                    ))
-                }
+                _ => return Err(rt_err("Trying to create a Path2DControlPoint with wrong number of arguments")),
             };
             Ok(LPath2DControlPoint { pos, left, right })
         })?,
@@ -221,46 +176,16 @@ fn decode_points(buf: &[u8]) -> Vec<LPath2DControlPoint> {
         let f = |o: usize| f32::from_le_bytes(chunk[o..o + 4].try_into().unwrap());
         let i = |o: usize| i32::from_le_bytes(chunk[o..o + 4].try_into().unwrap());
         out.push(LPath2DControlPoint {
-            pos: LUDim2 {
-                x: LUDim {
-                    scale: f(0),
-                    offset: i(4),
-                },
-                y: LUDim {
-                    scale: f(8),
-                    offset: i(12),
-                },
-            },
-            left: LUDim2 {
-                x: LUDim {
-                    scale: f(16),
-                    offset: i(20),
-                },
-                y: LUDim {
-                    scale: f(24),
-                    offset: i(28),
-                },
-            },
-            right: LUDim2 {
-                x: LUDim {
-                    scale: f(32),
-                    offset: i(36),
-                },
-                y: LUDim {
-                    scale: f(40),
-                    offset: i(44),
-                },
-            },
+            pos: LUDim2 { x: LUDim { scale: f(0), offset: i(4) }, y: LUDim { scale: f(8), offset: i(12) } },
+            left: LUDim2 { x: LUDim { scale: f(16), offset: i(20) }, y: LUDim { scale: f(24), offset: i(28) } },
+            right: LUDim2 { x: LUDim { scale: f(32), offset: i(36) }, y: LUDim { scale: f(40), offset: i(44) } },
         });
     }
     out
 }
 
 fn points(lua: &Lua, r: Ref) -> Vec<LPath2DControlPoint> {
-    if let Some(v) = lua
-        .app_data_ref::<Paths>()
-        .and_then(|p| p.points.get(&r).cloned())
-    {
+    if let Some(v) = lua.app_data_ref::<Paths>().and_then(|p| p.points.get(&r).cloned()) {
         return v;
     }
     if let Ok(w) = world(lua) {
@@ -282,24 +207,9 @@ fn store_points(lua: &Lua, r: Ref, v: Vec<LPath2DControlPoint>) {
     let shared_pts: Vec<crate::gui::Path2DPointData> = v
         .iter()
         .map(|p| crate::gui::Path2DPointData {
-            pos: [
-                p.pos.x.scale,
-                p.pos.x.offset as f32,
-                p.pos.y.scale,
-                p.pos.y.offset as f32,
-            ],
-            left: [
-                p.left.x.scale,
-                p.left.x.offset as f32,
-                p.left.y.scale,
-                p.left.y.offset as f32,
-            ],
-            right: [
-                p.right.x.scale,
-                p.right.x.offset as f32,
-                p.right.y.scale,
-                p.right.y.offset as f32,
-            ],
+            pos: [p.pos.x.scale, p.pos.x.offset as f32, p.pos.y.scale, p.pos.y.offset as f32],
+            left: [p.left.x.scale, p.left.x.offset as f32, p.left.y.scale, p.left.y.offset as f32],
+            right: [p.right.x.scale, p.right.x.offset as f32, p.right.y.scale, p.right.y.offset as f32],
         })
         .collect();
     let encoded = encode_points(&v);
@@ -354,11 +264,7 @@ impl Seg {
             }
             Seg::Cubic(p0, p1, p2, p3) => {
                 let (p0, p1, p2, p3) = (c(p0), c(p1), c(p2), c(p3));
-                (
-                    (p3 - p0) + 3.0 * (p1 - p2),
-                    3.0 * p0 - 6.0 * p1 + 3.0 * p2,
-                    3.0 * p1 - 3.0 * p0,
-                )
+                ((p3 - p0) + 3.0 * (p1 - p2), 3.0 * p0 - 6.0 * p1 + 3.0 * p2, 3.0 * p1 - 3.0 * p0)
             }
         }
     }
@@ -410,8 +316,7 @@ impl Seg {
                     if excess <= 1e-5 || !excess.is_finite() || depth >= 18 {
                         return halves;
                     }
-                    span(s, from, mid_t, start, mid, depth + 1)
-                        + span(s, mid_t, to, mid, end, depth + 1)
+                    span(s, from, mid_t, start, mid, depth + 1) + span(s, mid_t, to, mid, end, depth + 1)
                 }
                 span(self, 0.0, 1.0, self.reach(0.0), self.reach(1.0), 0)
             }
@@ -461,12 +366,7 @@ impl Seg {
                     }
                 }
                 Seg::Cubic(start, first, second, end) => {
-                    let (p0, p1, p2, p3) = (
-                        c(start, axis),
-                        c(first, axis),
-                        c(second, axis),
-                        c(end, axis),
-                    );
+                    let (p0, p1, p2, p3) = (c(start, axis), c(first, axis), c(second, axis), c(end, axis));
                     let a = (p3 - p0) + 3.0 * (p1 - p2);
                     let b = p0 - 2.0 * p1 + p2;
                     let cc = p1 - p0;
@@ -495,14 +395,8 @@ fn parent_box(lua: &Lua, r: Ref) -> mlua::Result<(Vec2, Vec2)> {
     let parent = {
         let w = world(lua)?;
         let d = w.d();
-        let p = d
-            .dom
-            .get_by_ref(r)
-            .map(|i| i.parent())
-            .unwrap_or_else(Ref::none);
-        let ok = d
-            .class_of(p)
-            .is_some_and(|c| rustudio_core::doc::is_a(&c, "GuiBase2d"));
+        let p = d.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none);
+        let ok = d.class_of(p).is_some_and(|c| rustudio_core::doc::is_a(&c, "GuiBase2d"));
         ok.then_some(p)
     };
     let p = parent.ok_or_else(|| rt_err("Attempting to use Path2D with invalid parent"))?;
@@ -519,24 +413,14 @@ fn parent_box(lua: &Lua, r: Ref) -> mlua::Result<(Vec2, Vec2)> {
 }
 
 fn resolve(u: &LUDim2, size: Vec2) -> Vec2 {
-    Vec2::new(
-        u.x.scale * size.x + u.x.offset as f32,
-        u.y.scale * size.y + u.y.offset as f32,
-    )
+    Vec2::new(u.x.scale * size.x + u.x.offset as f32, u.y.scale * size.y + u.y.offset as f32)
 }
 
 fn segments(lua: &Lua, r: Ref, pts: &[LPath2DControlPoint], origin: Vec2, size: Vec2) -> Vec<Seg> {
-    let closed = matches!(
-        world(lua).ok().and_then(|w| w.d().prop(r, "Closed")),
-        Some(Variant::Bool(true))
-    );
+    let closed = matches!(world(lua).ok().and_then(|w| w.d().prop(r, "Closed")), Some(Variant::Bool(true)));
     let n = pts.len();
     let mut out = Vec::new();
-    let count = if closed && n > 2 {
-        n
-    } else {
-        n.saturating_sub(1)
-    };
+    let count = if closed && n > 2 { n } else { n.saturating_sub(1) };
     for i in 0..count {
         let a = &pts[i];
         let b = &pts[(i + 1) % n];
@@ -555,10 +439,7 @@ fn segments(lua: &Lua, r: Ref, pts: &[LPath2DControlPoint], origin: Vec2, size: 
 }
 
 fn seg_count(lua: &Lua, r: Ref, n: usize) -> usize {
-    let closed = matches!(
-        world(lua).ok().and_then(|w| w.d().prop(r, "Closed")),
-        Some(Variant::Bool(true))
-    );
+    let closed = matches!(world(lua).ok().and_then(|w| w.d().prop(r, "Closed")), Some(Variant::Bool(true)));
     if closed && n > 2 {
         n
     } else {
@@ -575,10 +456,7 @@ fn number(args: &MultiValue, i: usize, what: &str) -> mlua::Result<f64> {
             .ok()
             .and_then(|s| s.trim().parse().ok())
             .ok_or_else(|| rt_err(format!("Unable to cast string to {what}"))),
-        Some(v) => Err(rt_err(format!(
-            "Unable to cast {} to {what}",
-            v.type_name()
-        ))),
+        Some(v) => Err(rt_err(format!("Unable to cast {} to {what}", v.type_name()))),
         None => Err(rt_err(format!("Argument {i} missing or nil"))),
     }
 }
@@ -587,14 +465,7 @@ fn number(args: &MultiValue, i: usize, what: &str) -> mlua::Result<f64> {
 /// (`World::gui_inset`).
 fn screen_shift(lua: &Lua) -> mlua::Result<Vec2> {
     let w = world(lua)?;
-    Ok(Vec2::new(
-        0.0,
-        if w.side == Side::Client {
-            w.gui_inset()
-        } else {
-            0.0
-        },
-    ))
+    Ok(Vec2::new(0.0, if w.side == Side::Client { w.gui_inset() } else { 0.0 }))
 }
 
 /// A point of the curve as Studio gives it: UDim2 of the parent's size, or
@@ -605,30 +476,17 @@ fn as_udim2(lua: &Lua, p: Vec2, origin: Vec2, size: Vec2) -> mlua::Result<Value>
     let rel = p - origin;
     let u = if size.x * size.y == 0.0 {
         let at = p + screen_shift(lua)?;
-        world(lua)?.output.push((
-            rustudio_core::log::Level::Warn,
-            "Path2D parent rectangle has zero area.".into(),
-        ));
+        world(lua)?
+            .output
+            .push((rustudio_core::log::Level::Warn, "Path2D parent rectangle has zero area.".into()));
         LUDim2 {
-            x: LUDim {
-                scale: 0.0,
-                offset: at.x as i32,
-            },
-            y: LUDim {
-                scale: 0.0,
-                offset: at.y as i32,
-            },
+            x: LUDim { scale: 0.0, offset: at.x as i32 },
+            y: LUDim { scale: 0.0, offset: at.y as i32 },
         }
     } else {
         LUDim2 {
-            x: LUDim {
-                scale: rel.x / size.x,
-                offset: 0,
-            },
-            y: LUDim {
-                scale: rel.y / size.y,
-                offset: 0,
-            },
+            x: LUDim { scale: rel.x / size.x, offset: 0 },
+            y: LUDim { scale: rel.y / size.y, offset: 0 },
         }
     };
     Ok(Value::UserData(lua.create_userdata(u)?))
@@ -692,12 +550,7 @@ fn rbx_type(v: &Value) -> String {
 fn point_arg(args: &MultiValue, i: usize) -> mlua::Result<LPath2DControlPoint> {
     match args.get(i) {
         None | Some(Value::Nil) => Err(rt_err(format!("Argument {i} missing or nil"))),
-        Some(v) => cp_of(v).ok_or_else(|| {
-            rt_err(format!(
-                "Unable to cast {} to Path2DControlPoint",
-                rbx_type(v)
-            ))
-        }),
+        Some(v) => cp_of(v).ok_or_else(|| rt_err(format!("Unable to cast {} to Path2DControlPoint", rbx_type(v)))),
     }
 }
 
@@ -709,9 +562,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
     let index = |i: usize, what: &str, n: usize| -> mlua::Result<usize> {
         let k = index_arg(args, i)?;
         if k < 1 || k as usize > n {
-            return Err(rt_err(format!(
-                "Path2D:{what}() at index {k} access out of bounds"
-            )));
+            return Err(rt_err(format!("Path2D:{what}() at index {k} access out of bounds")));
         }
         Ok(k as usize - 1)
     };
@@ -773,9 +624,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             }
             set_points(lua, this, v)?;
             if over {
-                return Err(rt_err(
-                    "Path2D:SetControlPoints() only supports 100 control points.",
-                ));
+                return Err(rt_err("Path2D:SetControlPoints() only supports 100 control points."));
             }
             Ok(MultiValue::new())
         }
@@ -783,14 +632,10 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             let k = index_arg(args, 1)?;
             let n = pts.len() as i64;
             if k < 1 || k > n + 1 {
-                return Err(rt_err(format!(
-                    "Path2D:InsertControlPoint() at index {k} access out of bounds"
-                )));
+                return Err(rt_err(format!("Path2D:InsertControlPoint() at index {k} access out of bounds")));
             }
             if n >= MAX_POINTS as i64 {
-                return Err(rt_err(
-                    "Path2D:InsertControlPoint() only supports 100 control points.",
-                ));
+                return Err(rt_err("Path2D:InsertControlPoint() only supports 100 control points."));
             }
             let p = point_arg(args, 2)?;
             parent_box(lua, this)?;
@@ -815,9 +660,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
                         );
                     }
                 }
-                return Err(rt_err(format!(
-                    "Spline inserting control point at index {idx0} access out of bounds"
-                )));
+                return Err(rt_err(format!("Spline inserting control point at index {idx0} access out of bounds")));
             }
             if let Some(mut st) = lua.app_data_mut::<Paths>() {
                 st.spline.insert(this, spline_len + 1);
@@ -848,9 +691,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
                         );
                     }
                 }
-                return Err(rt_err(format!(
-                    "Spline updating control point at index {i} access out of bounds"
-                )));
+                return Err(rt_err(format!("Spline updating control point at index {i} access out of bounds")));
             }
             set_points(lua, this, v)?;
             Ok(MultiValue::new())
@@ -859,9 +700,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             let k = index_arg(args, 1)?;
             let n = pts.len() as i64;
             if k < 1 || (n > 0 && k > n) {
-                return Err(rt_err(format!(
-                    "Path2D:RemoveControlPoint() at index {k} access out of bounds"
-                )));
+                return Err(rt_err(format!("Path2D:RemoveControlPoint() at index {k} access out of bounds")));
             }
             let idx0 = (k - 1) as usize;
             let mut v = pts;
@@ -891,9 +730,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
                         }
                     }
                 }
-                return Err(rt_err(format!(
-                    "Spline removing control point at index {idx0} access out of bounds"
-                )));
+                return Err(rt_err(format!("Spline removing control point at index {idx0} access out of bounds")));
             }
             if let Some(mut st) = lua.app_data_mut::<Paths>() {
                 st.spline.insert(this, spline_len - 1);
@@ -914,18 +751,12 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             if seg_count(lua, this, pts.len()) == 0 {
                 return one(Value::Number(0.0));
             }
-            let len: f32 = segments(lua, this, &pts, o, s)
-                .iter()
-                .map(Seg::length)
-                .sum();
+            let len: f32 = segments(lua, this, &pts, o, s).iter().map(Seg::length).sum();
             one(Value::Number(len as f64))
         }
         "GetBoundingRect" => {
             let m = f32::MAX;
-            let unbounded = LRect {
-                min: Vec2::splat(-m),
-                max: Vec2::splat(m),
-            };
+            let unbounded = LRect { min: Vec2::splat(-m), max: Vec2::splat(m) };
             if pts.is_empty() {
                 return one(Value::UserData(lua.create_userdata(unbounded)?));
             }
@@ -949,21 +780,13 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             // (in screen pixels: REE tools/parity/expected/path2d_layout.txt
             // "frame rect -> Rect(49 29 251 111)", the frame at (50, -28))
             let shift = screen_shift(lua)?;
-            one(Value::UserData(lua.create_userdata(LRect {
-                min: lo - pad + shift,
-                max: hi + pad + shift,
-            })?))
+            one(Value::UserData(lua.create_userdata(LRect { min: lo - pad + shift, max: hi + pad + shift })?))
         }
-        "GetPositionOnCurve"
-        | "GetTangentOnCurve"
-        | "GetPositionOnCurveArcLength"
-        | "GetTangentOnCurveArcLength" => {
+        "GetPositionOnCurve" | "GetTangentOnCurve" | "GetPositionOnCurveArcLength" | "GetTangentOnCurveArcLength" => {
             let t = number(args, 1, "float")? as f32;
             let n = seg_count(lua, this, pts.len());
             if n == 0 {
-                return Err(rt_err(format!(
-                    "Path2D:{name}() attempting to query with zero segments"
-                )));
+                return Err(rt_err(format!("Path2D:{name}() attempting to query with zero segments")));
             }
             let (o, s) = parent_box(lua, this)?;
             if let Some(mut st) = lua.app_data_mut::<Paths>() {
@@ -979,9 +802,7 @@ pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result
             if name.starts_with("GetPosition") {
                 one(as_udim2(lua, segs[i].at(lt), o, s)?)
             } else {
-                one(Value::UserData(
-                    lua.create_userdata(LVector2(segs[i].tangent(lt)))?,
-                ))
+                one(Value::UserData(lua.create_userdata(LVector2(segs[i].tangent(lt)))?))
             }
         }
         _ => Err(rt_err(format!("{name} is not a valid member of Path2D"))),
@@ -995,19 +816,9 @@ mod tests {
     #[test]
     fn path2d_lengths_as_studio() {
         // Studio: 141.42135 (midpoint on the chord) and 408.86673.
-        let s = Seg::Cubic(
-            Vec2::ZERO,
-            Vec2::new(50.0, 0.0),
-            Vec2::new(50.0, 100.0),
-            Vec2::new(100.0, 100.0),
-        );
+        let s = Seg::Cubic(Vec2::ZERO, Vec2::new(50.0, 0.0), Vec2::new(50.0, 100.0), Vec2::new(100.0, 100.0));
         assert!((s.length() - 141.42135).abs() < 1e-3, "{}", s.length());
-        let l = Seg::Cubic(
-            Vec2::ZERO,
-            Vec2::new(300.0, 0.0),
-            Vec2::new(100.0, 300.0),
-            Vec2::new(100.0, 0.0),
-        );
+        let l = Seg::Cubic(Vec2::ZERO, Vec2::new(300.0, 0.0), Vec2::new(100.0, 300.0), Vec2::new(100.0, 0.0));
         assert!((l.length() - 408.8667).abs() < 0.05, "{}", l.length());
         // Arc 1.0 of the first stops short of the end: (91.97, 99.07).
         let (i, t) = walk(&[s], s.length());

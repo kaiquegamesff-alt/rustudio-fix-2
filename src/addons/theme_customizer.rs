@@ -13,8 +13,8 @@ use egui::{
     Stroke, StrokeKind, Vec2,
 };
 use rustudio_addons::{
-    contrast_ratio, AddonSource, Appearance, Rgba, ScriptTheme, TokenStyle, UiTheme,
-    STUDIO_SETTINGS_SCRIPT_THEME_ID,
+    AddonSource, Appearance, Rgba, STUDIO_SETTINGS_SCRIPT_THEME_ID, ScriptTheme, TokenStyle,
+    UiTheme, contrast_ratio,
 };
 use rustudio_engine::{theme, ti};
 
@@ -491,10 +491,7 @@ impl ThemeCustomizerDialog {
                 }
                 CustomizerTab::Script => {
                     ctx.copy_text(self.script_draft.to_toml());
-                    self.status = Some((
-                        false,
-                        "Copied Script Editor theme TOML to clipboard.".into(),
-                    ));
+                    self.status = Some((false, "Copied Script Editor theme TOML to clipboard.".into()));
                 }
             }
         }
@@ -512,10 +509,7 @@ impl ThemeCustomizerDialog {
             }
             self.hex_edits.clear();
             self.dirty = self.draft != self.baseline || self.script_draft != self.script_baseline;
-            self.status = Some((
-                false,
-                "Reset current tab changes to starting preset.".into(),
-            ));
+            self.status = Some((false, "Reset current tab changes to starting preset.".into()));
             ctx.request_repaint();
         }
 
@@ -546,10 +540,7 @@ impl ThemeCustomizerDialog {
                     };
                     self.status = Some((
                         false,
-                        format!(
-                            "Saved and activated {scope} \"{}\".",
-                            self.draft.name.trim()
-                        ),
+                        format!("Saved and activated {scope} \"{}\".", self.draft.name.trim()),
                     ));
                     ctx.request_repaint();
                 }
@@ -585,360 +576,63 @@ impl ThemeCustomizerDialog {
             .id_salt("tc_sec_surfaces")
             .default_open(true)
             .show(ui, |ui| {
-                if self.ui_color_row(
-                    ui,
-                    "bg",
-                    "Window Background",
-                    "Outer viewport & dock background",
-                    |t| &mut t.bg,
-                    |t| t.bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "panel",
-                    "Panel Surface",
-                    "Main panel & modal background",
-                    |t| &mut t.panel,
-                    |t| t.panel,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "panel_dark",
-                    "Panel Header / Recessed",
-                    "Section headers, rails, and recessed wells",
-                    |t| &mut t.panel_dark,
-                    |t| t.panel_dark,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "panel_alt",
-                    "Input & Button Fill",
-                    "Text fields, buttons, and secondary surfaces",
-                    |t| &mut t.panel_alt,
-                    |t| t.panel_alt,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "menu_bar",
-                    "Menu & Toolbar",
-                    "Top menu bar and ribbon chrome",
-                    |t| &mut t.menu_bar,
-                    |t| t.menu_bar,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "active_tab",
-                    "Active Tab / Toggled",
-                    "Selected dock tab and pressed toolbar buttons",
-                    |t| &mut t.active_tab,
-                    |t| t.active_tab,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "faint_bg",
-                    "Striped Row Fill",
-                    "Alternating table and tree rows",
-                    |t| &mut t.faint_bg,
-                    |t| t.faint_bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "hover_bg",
-                    "Hover Highlight",
-                    "Hovered rows, tabs, and menu items",
-                    |t| &mut t.hover_bg,
-                    |t| t.hover_bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "divider",
-                    "Borders & Dividers",
-                    "Panel borders, strokes, and separators",
-                    |t| &mut t.divider,
-                    |t| t.divider,
-                ) {
-                    changed = true;
-                }
+                if self.ui_color_row(ui, "bg", "Window Background", "Outer viewport & dock background", |t| &mut t.bg, |t| t.bg) { changed = true; }
+                if self.ui_color_row(ui, "panel", "Panel Surface", "Main panel & modal background", |t| &mut t.panel, |t| t.panel) { changed = true; }
+                if self.ui_color_row(ui, "panel_dark", "Panel Header / Recessed", "Section headers, rails, and recessed wells", |t| &mut t.panel_dark, |t| t.panel_dark) { changed = true; }
+                if self.ui_color_row(ui, "panel_alt", "Input & Button Fill", "Text fields, buttons, and secondary surfaces", |t| &mut t.panel_alt, |t| t.panel_alt) { changed = true; }
+                if self.ui_color_row(ui, "menu_bar", "Menu & Toolbar", "Top menu bar and ribbon chrome", |t| &mut t.menu_bar, |t| t.menu_bar) { changed = true; }
+                if self.ui_color_row(ui, "active_tab", "Active Tab / Toggled", "Selected dock tab and pressed toolbar buttons", |t| &mut t.active_tab, |t| t.active_tab) { changed = true; }
+                if self.ui_color_row(ui, "faint_bg", "Striped Row Fill", "Alternating table and tree rows", |t| &mut t.faint_bg, |t| t.faint_bg) { changed = true; }
+                if self.ui_color_row(ui, "hover_bg", "Hover Highlight", "Hovered rows, tabs, and menu items", |t| &mut t.hover_bg, |t| t.hover_bg) { changed = true; }
+                if self.ui_color_row(ui, "divider", "Borders & Dividers", "Panel borders, strokes, and separators", |t| &mut t.divider, |t| t.divider) { changed = true; }
             });
 
         egui::CollapsingHeader::new(RichText::new("Text & Accents").strong())
             .id_salt("tc_sec_text_accents")
             .default_open(true)
             .show(ui, |ui| {
-                if self.ui_color_row(
-                    ui,
-                    "text",
-                    "Primary Text",
-                    "Main UI text, icons, and Output prints",
-                    |t| &mut t.text,
-                    |t| t.text,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "text_dim",
-                    "Secondary Text",
-                    "Hints, captions, and subtle icons",
-                    |t| &mut t.text_dim,
-                    |t| t.text_dim,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "accent",
-                    "Primary Accent",
-                    "Primary action buttons and highlights",
-                    |t| &mut t.accent,
-                    |t| t.accent,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "on_accent",
-                    "Text on Accent",
-                    "Text/icons painted over accent fills",
-                    |t| &mut t.on_accent,
-                    |t| t.on_accent,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "select",
-                    "Selection Accent",
-                    "Focus rings, toggles, and active indicators",
-                    |t| &mut t.select,
-                    |t| t.select,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "select_bg",
-                    "Selection Fill",
-                    "Selected Explorer rows and list items",
-                    |t| &mut t.select_bg,
-                    |t| t.select_bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "selection_text",
-                    "Selection Text",
-                    "Text inside selected rows",
-                    |t| &mut t.selection_text,
-                    |t| t.selection_text,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "hover_3d",
-                    "3D Hover Outline",
-                    "Viewport hover highlight color",
-                    |t| &mut t.hover_3d,
-                    |t| t.hover_3d,
-                ) {
-                    changed = true;
-                }
+                if self.ui_color_row(ui, "text", "Primary Text", "Main UI text, icons, and Output prints", |t| &mut t.text, |t| t.text) { changed = true; }
+                if self.ui_color_row(ui, "text_dim", "Secondary Text", "Hints, captions, and subtle icons", |t| &mut t.text_dim, |t| t.text_dim) { changed = true; }
+                if self.ui_color_row(ui, "accent", "Primary Accent", "Primary action buttons and highlights", |t| &mut t.accent, |t| t.accent) { changed = true; }
+                if self.ui_color_row(ui, "on_accent", "Text on Accent", "Text/icons painted over accent fills", |t| &mut t.on_accent, |t| t.on_accent) { changed = true; }
+                if self.ui_color_row(ui, "select", "Selection Accent", "Focus rings, toggles, and active indicators", |t| &mut t.select, |t| t.select) { changed = true; }
+                if self.ui_color_row(ui, "select_bg", "Selection Fill", "Selected Explorer rows and list items", |t| &mut t.select_bg, |t| t.select_bg) { changed = true; }
+                if self.ui_color_row(ui, "selection_text", "Selection Text", "Text inside selected rows", |t| &mut t.selection_text, |t| t.selection_text) { changed = true; }
+                if self.ui_color_row(ui, "hover_3d", "3D Hover Outline", "Viewport hover highlight color", |t| &mut t.hover_3d, |t| t.hover_3d) { changed = true; }
             });
 
         egui::CollapsingHeader::new(RichText::new("Status & Semantic").strong())
             .id_salt("tc_sec_semantic")
             .default_open(false)
             .show(ui, |ui| {
-                if self.ui_color_row(
-                    ui,
-                    "info",
-                    "Info",
-                    "Output info lines and informational status",
-                    |t| &mut t.info,
-                    |t| t.info,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "success",
-                    "Success",
-                    "Saved indicators and positive status",
-                    |t| &mut t.success,
-                    |t| t.success,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "warn",
-                    "Warning",
-                    "Output warnings, script squiggles, and caution badges",
-                    |t| &mut t.warn,
-                    |t| t.warn,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "error",
-                    "Error",
-                    "Output errors, script squiggles, and destructive actions",
-                    |t| &mut t.error,
-                    |t| t.error,
-                ) {
-                    changed = true;
-                }
+                if self.ui_color_row(ui, "info", "Info", "Output info lines and informational status", |t| &mut t.info, |t| t.info) { changed = true; }
+                if self.ui_color_row(ui, "success", "Success", "Saved indicators and positive status", |t| &mut t.success, |t| t.success) { changed = true; }
+                if self.ui_color_row(ui, "warn", "Warning", "Output warnings, script squiggles, and caution badges", |t| &mut t.warn, |t| t.warn) { changed = true; }
+                if self.ui_color_row(ui, "error", "Error", "Output errors, script squiggles, and destructive actions", |t| &mut t.error, |t| t.error) { changed = true; }
             });
 
         egui::CollapsingHeader::new(RichText::new("Toasts").strong())
             .id_salt("tc_sec_toasts")
             .default_open(false)
             .show(ui, |ui| {
-                if self.ui_color_row(
-                    ui,
-                    "toast_bg",
-                    "Toast Background",
-                    "Floating notification background",
-                    |t| &mut t.toast_bg,
-                    |t| t.toast_bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "toast_text",
-                    "Toast Text",
-                    "Floating notification text",
-                    |t| &mut t.toast_text,
-                    |t| t.toast_text,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "toast_action",
-                    "Toast Action",
-                    "Notification link/action color",
-                    |t| &mut t.toast_action,
-                    |t| t.toast_action,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "toast_border",
-                    "Toast Border",
-                    "Notification outline color",
-                    |t| &mut t.toast_border,
-                    |t| t.toast_border,
-                ) {
-                    changed = true;
-                }
+                if self.ui_color_row(ui, "toast_bg", "Toast Background", "Floating notification background", |t| &mut t.toast_bg, |t| t.toast_bg) { changed = true; }
+                if self.ui_color_row(ui, "toast_text", "Toast Text", "Floating notification text", |t| &mut t.toast_text, |t| t.toast_text) { changed = true; }
+                if self.ui_color_row(ui, "toast_action", "Toast Action", "Notification link/action color", |t| &mut t.toast_action, |t| t.toast_action) { changed = true; }
+                if self.ui_color_row(ui, "toast_border", "Toast Border", "Notification outline color", |t| &mut t.toast_border, |t| t.toast_border) { changed = true; }
             });
 
         egui::CollapsingHeader::new(RichText::new("Device Simulator").strong())
             .id_salt("tc_sec_device")
             .default_open(false)
             .show(ui, |ui| {
-                if self.ui_color_row(
-                    ui,
-                    "device_bar_bg",
-                    "Simulator Bar",
-                    "Top device bar background",
-                    |t| &mut t.device_bar_bg,
-                    |t| t.device_bar_bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "device_pill_bg",
-                    "Device Pill",
-                    "Device selector pill fill",
-                    |t| &mut t.device_pill_bg,
-                    |t| t.device_pill_bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "device_pill_open_bg",
-                    "Open Pill Fill",
-                    "Open device selector pill fill",
-                    |t| &mut t.device_pill_open_bg,
-                    |t| t.device_pill_open_bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "device_chip_bg",
-                    "Size Chip",
-                    "Resolution chip background",
-                    |t| &mut t.device_chip_bg,
-                    |t| t.device_chip_bg,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "device_frame_body",
-                    "Frame Body",
-                    "Device bezel black body",
-                    |t| &mut t.device_frame_body,
-                    |t| t.device_frame_body,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "device_frame_body_grey",
-                    "Frame Body (Grey)",
-                    "Device bezel dark grey body",
-                    |t| &mut t.device_frame_body_grey,
-                    |t| t.device_frame_body_grey,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "device_side_button",
-                    "Side Button",
-                    "Hardware side button color",
-                    |t| &mut t.device_side_button,
-                    |t| t.device_side_button,
-                ) {
-                    changed = true;
-                }
-                if self.ui_color_row(
-                    ui,
-                    "device_bezel_feature",
-                    "Bezel Feature",
-                    "Camera/speaker notch details",
-                    |t| &mut t.device_bezel_feature,
-                    |t| t.device_bezel_feature,
-                ) {
-                    changed = true;
-                }
+                if self.ui_color_row(ui, "device_bar_bg", "Simulator Bar", "Top device bar background", |t| &mut t.device_bar_bg, |t| t.device_bar_bg) { changed = true; }
+                if self.ui_color_row(ui, "device_pill_bg", "Device Pill", "Device selector pill fill", |t| &mut t.device_pill_bg, |t| t.device_pill_bg) { changed = true; }
+                if self.ui_color_row(ui, "device_pill_open_bg", "Open Pill Fill", "Open device selector pill fill", |t| &mut t.device_pill_open_bg, |t| t.device_pill_open_bg) { changed = true; }
+                if self.ui_color_row(ui, "device_chip_bg", "Size Chip", "Resolution chip background", |t| &mut t.device_chip_bg, |t| t.device_chip_bg) { changed = true; }
+                if self.ui_color_row(ui, "device_frame_body", "Frame Body", "Device bezel black body", |t| &mut t.device_frame_body, |t| t.device_frame_body) { changed = true; }
+                if self.ui_color_row(ui, "device_frame_body_grey", "Frame Body (Grey)", "Device bezel dark grey body", |t| &mut t.device_frame_body_grey, |t| t.device_frame_body_grey) { changed = true; }
+                if self.ui_color_row(ui, "device_side_button", "Side Button", "Hardware side button color", |t| &mut t.device_side_button, |t| t.device_side_button) { changed = true; }
+                if self.ui_color_row(ui, "device_bezel_feature", "Bezel Feature", "Camera/speaker notch details", |t| &mut t.device_bezel_feature, |t| t.device_bezel_feature) { changed = true; }
             });
 
         egui::CollapsingHeader::new(RichText::new("Layout & Shape").strong())
@@ -962,508 +656,67 @@ impl ThemeCustomizerDialog {
             .id_salt("tc_sc_tokens")
             .default_open(true)
             .show(ui, |ui| {
-                if self.token_row(
-                    ui,
-                    "st_plain",
-                    "Plain Text",
-                    "Identifiers and default code text",
-                    |s| &mut s.tokens.plain,
-                    |s| s.tokens.plain,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_keyword",
-                    "Keywords",
-                    "local, function, if, then, return, end",
-                    |s| &mut s.tokens.keyword,
-                    |s| s.tokens.keyword,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_bool_nil",
-                    "Booleans & nil",
-                    "true, false, nil",
-                    |s| &mut s.tokens.bool_nil,
-                    |s| s.tokens.bool_nil,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_type_kw",
-                    "Type Keywords",
-                    "type, export, typeof",
-                    |s| &mut s.tokens.type_keyword,
-                    |s| s.tokens.type_keyword,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_type_ann",
-                    "Type Annotations",
-                    "string, number, boolean, custom types",
-                    |s| &mut s.tokens.type_annotation,
-                    |s| s.tokens.type_annotation,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_global",
-                    "Globals",
-                    "game, workspace, script, math, task",
-                    |s| &mut s.tokens.global,
-                    |s| s.tokens.global,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_fn_call",
-                    "Function Calls",
-                    "Function declarations and calls",
-                    |s| &mut s.tokens.function_call,
-                    |s| s.tokens.function_call,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_method",
-                    "Method Calls",
-                    "Colon method calls like :GetService()",
-                    |s| &mut s.tokens.method_call,
-                    |s| s.tokens.method_call,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_prop",
-                    "Properties",
-                    "Dot-accessed fields and properties",
-                    |s| &mut s.tokens.property,
-                    |s| s.tokens.property,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_self",
-                    "self",
-                    "The self parameter",
-                    |s| &mut s.tokens.self_var,
-                    |s| s.tokens.self_var,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_string",
-                    "Strings",
-                    "Quoted and interpolated strings",
-                    |s| &mut s.tokens.string,
-                    |s| s.tokens.string,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_str_esc",
-                    "String Escapes",
-                    "Escape sequences like \\n and \\t",
-                    |s| &mut s.tokens.string_escape,
-                    |s| s.tokens.string_escape,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_number",
-                    "Numbers",
-                    "Numeric literals",
-                    |s| &mut s.tokens.number,
-                    |s| s.tokens.number,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_comment",
-                    "Comments",
-                    "Line and block comments",
-                    |s| &mut s.tokens.comment,
-                    |s| s.tokens.comment,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_operator",
-                    "Operators",
-                    "+, -, ==, ~=, .., ::",
-                    |s| &mut s.tokens.operator,
-                    |s| s.tokens.operator,
-                ) {
-                    changed = true;
-                }
-                if self.token_row(
-                    ui,
-                    "st_bracket",
-                    "Brackets",
-                    "(), {}, []",
-                    |s| &mut s.tokens.bracket,
-                    |s| s.tokens.bracket,
-                ) {
-                    changed = true;
-                }
+                if self.token_row(ui, "st_plain", "Plain Text", "Identifiers and default code text", |s| &mut s.tokens.plain, |s| s.tokens.plain) { changed = true; }
+                if self.token_row(ui, "st_keyword", "Keywords", "local, function, if, then, return, end", |s| &mut s.tokens.keyword, |s| s.tokens.keyword) { changed = true; }
+                if self.token_row(ui, "st_bool_nil", "Booleans & nil", "true, false, nil", |s| &mut s.tokens.bool_nil, |s| s.tokens.bool_nil) { changed = true; }
+                if self.token_row(ui, "st_type_kw", "Type Keywords", "type, export, typeof", |s| &mut s.tokens.type_keyword, |s| s.tokens.type_keyword) { changed = true; }
+                if self.token_row(ui, "st_type_ann", "Type Annotations", "string, number, boolean, custom types", |s| &mut s.tokens.type_annotation, |s| s.tokens.type_annotation) { changed = true; }
+                if self.token_row(ui, "st_global", "Globals", "game, workspace, script, math, task", |s| &mut s.tokens.global, |s| s.tokens.global) { changed = true; }
+                if self.token_row(ui, "st_fn_call", "Function Calls", "Function declarations and calls", |s| &mut s.tokens.function_call, |s| s.tokens.function_call) { changed = true; }
+                if self.token_row(ui, "st_method", "Method Calls", "Colon method calls like :GetService()", |s| &mut s.tokens.method_call, |s| s.tokens.method_call) { changed = true; }
+                if self.token_row(ui, "st_prop", "Properties", "Dot-accessed fields and properties", |s| &mut s.tokens.property, |s| s.tokens.property) { changed = true; }
+                if self.token_row(ui, "st_self", "self", "The self parameter", |s| &mut s.tokens.self_var, |s| s.tokens.self_var) { changed = true; }
+                if self.token_row(ui, "st_string", "Strings", "Quoted and interpolated strings", |s| &mut s.tokens.string, |s| s.tokens.string) { changed = true; }
+                if self.token_row(ui, "st_str_esc", "String Escapes", "Escape sequences like \\n and \\t", |s| &mut s.tokens.string_escape, |s| s.tokens.string_escape) { changed = true; }
+                if self.token_row(ui, "st_number", "Numbers", "Numeric literals", |s| &mut s.tokens.number, |s| s.tokens.number) { changed = true; }
+                if self.token_row(ui, "st_comment", "Comments", "Line and block comments", |s| &mut s.tokens.comment, |s| s.tokens.comment) { changed = true; }
+                if self.token_row(ui, "st_operator", "Operators", "+, -, ==, ~=, .., ::", |s| &mut s.tokens.operator, |s| s.tokens.operator) { changed = true; }
+                if self.token_row(ui, "st_bracket", "Brackets", "(), {}, []", |s| &mut s.tokens.bracket, |s| s.tokens.bracket) { changed = true; }
             });
 
         egui::CollapsingHeader::new(RichText::new("Editor Surface & Chrome").strong())
             .id_salt("tc_sc_chrome")
             .default_open(true)
             .show(ui, |ui| {
-                if self.script_color_row(
-                    ui,
-                    "sc_bg",
-                    "Editor Background",
-                    "Main code canvas background",
-                    |s| &mut s.chrome.background,
-                    |s| s.chrome.background,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_gbg",
-                    "Gutter Background",
-                    "Line number gutter background",
-                    |s| &mut s.chrome.gutter_bg,
-                    |s| s.chrome.gutter_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_gfg",
-                    "Line Numbers",
-                    "Inactive line number text",
-                    |s| &mut s.chrome.gutter_fg,
-                    |s| s.chrome.gutter_fg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_gact",
-                    "Active Line Number",
-                    "Current line number text",
-                    |s| &mut s.chrome.gutter_active_fg,
-                    |s| s.chrome.gutter_active_fg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_line",
-                    "Active Line Fill",
-                    "Highlight behind the cursor line",
-                    |s| &mut s.chrome.active_line_bg,
-                    |s| s.chrome.active_line_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_ind",
-                    "Indent Guide",
-                    "Vertical indentation guides",
-                    |s| &mut s.chrome.indent_guide,
-                    |s| s.chrome.indent_guide,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_inda",
-                    "Active Indent Guide",
-                    "Current scope indentation guide",
-                    |s| &mut s.chrome.indent_guide_active,
-                    |s| s.chrome.indent_guide_active,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_brk",
-                    "Bracket Match",
-                    "Matching bracket highlight",
-                    |s| &mut s.chrome.bracket_match_bg,
-                    |s| s.chrome.bracket_match_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_find",
-                    "Search Match",
-                    "Find-in-script match highlight",
-                    |s| &mut s.chrome.search_match_bg,
-                    |s| s.chrome.search_match_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_finda",
-                    "Active Search Match",
-                    "Current selected search match",
-                    |s| &mut s.chrome.search_active_bg,
-                    |s| s.chrome.search_active_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_derr",
-                    "Error Highlight",
-                    "Background tint on error spans",
-                    |s| &mut s.chrome.diag_error_bg,
-                    |s| s.chrome.diag_error_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_dwrn",
-                    "Warning Highlight",
-                    "Background tint on warning spans",
-                    |s| &mut s.chrome.diag_warn_bg,
-                    |s| s.chrome.diag_warn_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_dadd",
-                    "Diff Added",
-                    "Gutter marker for added lines",
-                    |s| &mut s.chrome.diff_added,
-                    |s| s.chrome.diff_added,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_dmod",
-                    "Diff Modified",
-                    "Gutter marker for modified lines",
-                    |s| &mut s.chrome.diff_modified,
-                    |s| s.chrome.diff_modified,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_drem",
-                    "Diff Removed",
-                    "Gutter marker for removed lines",
-                    |s| &mut s.chrome.diff_removed,
-                    |s| s.chrome.diff_removed,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_thmb",
-                    "Overview Thumb",
-                    "Minimap / overview scrollbar thumb",
-                    |s| &mut s.chrome.overview_thumb,
-                    |s| s.chrome.overview_thumb,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "sc_cr",
-                    "Overview Caret",
-                    "Minimap / overview caret marker",
-                    |s| &mut s.chrome.overview_caret,
-                    |s| s.chrome.overview_caret,
-                ) {
-                    changed = true;
-                }
+                if self.script_color_row(ui, "sc_bg", "Editor Background", "Main code canvas background", |s| &mut s.chrome.background, |s| s.chrome.background) { changed = true; }
+                if self.script_color_row(ui, "sc_gbg", "Gutter Background", "Line number gutter background", |s| &mut s.chrome.gutter_bg, |s| s.chrome.gutter_bg) { changed = true; }
+                if self.script_color_row(ui, "sc_gfg", "Line Numbers", "Inactive line number text", |s| &mut s.chrome.gutter_fg, |s| s.chrome.gutter_fg) { changed = true; }
+                if self.script_color_row(ui, "sc_gact", "Active Line Number", "Current line number text", |s| &mut s.chrome.gutter_active_fg, |s| s.chrome.gutter_active_fg) { changed = true; }
+                if self.script_color_row(ui, "sc_line", "Active Line Fill", "Highlight behind the cursor line", |s| &mut s.chrome.active_line_bg, |s| s.chrome.active_line_bg) { changed = true; }
+                if self.script_color_row(ui, "sc_ind", "Indent Guide", "Vertical indentation guides", |s| &mut s.chrome.indent_guide, |s| s.chrome.indent_guide) { changed = true; }
+                if self.script_color_row(ui, "sc_inda", "Active Indent Guide", "Current scope indentation guide", |s| &mut s.chrome.indent_guide_active, |s| s.chrome.indent_guide_active) { changed = true; }
+                if self.script_color_row(ui, "sc_brk", "Bracket Match", "Matching bracket highlight", |s| &mut s.chrome.bracket_match_bg, |s| s.chrome.bracket_match_bg) { changed = true; }
+                if self.script_color_row(ui, "sc_find", "Search Match", "Find-in-script match highlight", |s| &mut s.chrome.search_match_bg, |s| s.chrome.search_match_bg) { changed = true; }
+                if self.script_color_row(ui, "sc_finda", "Active Search Match", "Current selected search match", |s| &mut s.chrome.search_active_bg, |s| s.chrome.search_active_bg) { changed = true; }
+                if self.script_color_row(ui, "sc_derr", "Error Highlight", "Background tint on error spans", |s| &mut s.chrome.diag_error_bg, |s| s.chrome.diag_error_bg) { changed = true; }
+                if self.script_color_row(ui, "sc_dwrn", "Warning Highlight", "Background tint on warning spans", |s| &mut s.chrome.diag_warn_bg, |s| s.chrome.diag_warn_bg) { changed = true; }
+                if self.script_color_row(ui, "sc_dadd", "Diff Added", "Gutter marker for added lines", |s| &mut s.chrome.diff_added, |s| s.chrome.diff_added) { changed = true; }
+                if self.script_color_row(ui, "sc_dmod", "Diff Modified", "Gutter marker for modified lines", |s| &mut s.chrome.diff_modified, |s| s.chrome.diff_modified) { changed = true; }
+                if self.script_color_row(ui, "sc_drem", "Diff Removed", "Gutter marker for removed lines", |s| &mut s.chrome.diff_removed, |s| s.chrome.diff_removed) { changed = true; }
+                if self.script_color_row(ui, "sc_thmb", "Overview Thumb", "Minimap / overview scrollbar thumb", |s| &mut s.chrome.overview_thumb, |s| s.chrome.overview_thumb) { changed = true; }
+                if self.script_color_row(ui, "sc_cr", "Overview Caret", "Minimap / overview caret marker", |s| &mut s.chrome.overview_caret, |s| s.chrome.overview_caret) { changed = true; }
             });
 
         egui::CollapsingHeader::new(RichText::new("Autocomplete Popup").strong())
             .id_salt("tc_sc_ac")
             .default_open(false)
             .show(ui, |ui| {
-                if self.script_color_row(
-                    ui,
-                    "ac_bg",
-                    "Menu Background",
-                    "Autocomplete popup surface",
-                    |s| &mut s.autocomplete.menu_bg,
-                    |s| s.autocomplete.menu_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_sel",
-                    "Selected Row",
-                    "Highlighted completion row fill",
-                    |s| &mut s.autocomplete.selected_bg,
-                    |s| s.autocomplete.selected_bg,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_pri",
-                    "Primary Text",
-                    "Completion label text",
-                    |s| &mut s.autocomplete.primary_text,
-                    |s| s.autocomplete.primary_text,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_sec",
-                    "Secondary Text",
-                    "Completion detail/type text",
-                    |s| &mut s.autocomplete.secondary_text,
-                    |s| s.autocomplete.secondary_text,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_selt",
-                    "Selected Text",
-                    "Text on the selected completion row",
-                    |s| &mut s.autocomplete.selected_text,
-                    |s| s.autocomplete.selected_text,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_kw",
-                    "Badge: Keyword",
-                    "Keyword item icon color",
-                    |s| &mut s.autocomplete.kind_keyword,
-                    |s| s.autocomplete.kind_keyword,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_loc",
-                    "Badge: Local",
-                    "Local variable icon color",
-                    |s| &mut s.autocomplete.kind_local,
-                    |s| s.autocomplete.kind_local,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_fn",
-                    "Badge: Function",
-                    "Function icon color",
-                    |s| &mut s.autocomplete.kind_function,
-                    |s| s.autocomplete.kind_function,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_mth",
-                    "Badge: Method",
-                    "Method icon color",
-                    |s| &mut s.autocomplete.kind_method,
-                    |s| s.autocomplete.kind_method,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_prp",
-                    "Badge: Property",
-                    "Property icon color",
-                    |s| &mut s.autocomplete.kind_property,
-                    |s| s.autocomplete.kind_property,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_evt",
-                    "Badge: Event",
-                    "Event icon color",
-                    |s| &mut s.autocomplete.kind_event,
-                    |s| s.autocomplete.kind_event,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_svc",
-                    "Badge: Service",
-                    "Service icon color",
-                    |s| &mut s.autocomplete.kind_service,
-                    |s| s.autocomplete.kind_service,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_cls",
-                    "Badge: Class",
-                    "Class icon color",
-                    |s| &mut s.autocomplete.kind_class,
-                    |s| s.autocomplete.kind_class,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_enm",
-                    "Badge: Enum",
-                    "Enum icon color",
-                    |s| &mut s.autocomplete.kind_enum,
-                    |s| s.autocomplete.kind_enum,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_typ",
-                    "Badge: Type",
-                    "Type icon color",
-                    |s| &mut s.autocomplete.kind_type,
-                    |s| s.autocomplete.kind_type,
-                ) {
-                    changed = true;
-                }
-                if self.script_color_row(
-                    ui,
-                    "ac_snp",
-                    "Badge: Snippet",
-                    "Snippet icon color",
-                    |s| &mut s.autocomplete.kind_snippet,
-                    |s| s.autocomplete.kind_snippet,
-                ) {
-                    changed = true;
-                }
+                if self.script_color_row(ui, "ac_bg", "Menu Background", "Autocomplete popup surface", |s| &mut s.autocomplete.menu_bg, |s| s.autocomplete.menu_bg) { changed = true; }
+                if self.script_color_row(ui, "ac_sel", "Selected Row", "Highlighted completion row fill", |s| &mut s.autocomplete.selected_bg, |s| s.autocomplete.selected_bg) { changed = true; }
+                if self.script_color_row(ui, "ac_pri", "Primary Text", "Completion label text", |s| &mut s.autocomplete.primary_text, |s| s.autocomplete.primary_text) { changed = true; }
+                if self.script_color_row(ui, "ac_sec", "Secondary Text", "Completion detail/type text", |s| &mut s.autocomplete.secondary_text, |s| s.autocomplete.secondary_text) { changed = true; }
+                if self.script_color_row(ui, "ac_selt", "Selected Text", "Text on the selected completion row", |s| &mut s.autocomplete.selected_text, |s| s.autocomplete.selected_text) { changed = true; }
+                if self.script_color_row(ui, "ac_kw", "Badge: Keyword", "Keyword item icon color", |s| &mut s.autocomplete.kind_keyword, |s| s.autocomplete.kind_keyword) { changed = true; }
+                if self.script_color_row(ui, "ac_loc", "Badge: Local", "Local variable icon color", |s| &mut s.autocomplete.kind_local, |s| s.autocomplete.kind_local) { changed = true; }
+                if self.script_color_row(ui, "ac_fn", "Badge: Function", "Function icon color", |s| &mut s.autocomplete.kind_function, |s| s.autocomplete.kind_function) { changed = true; }
+                if self.script_color_row(ui, "ac_mth", "Badge: Method", "Method icon color", |s| &mut s.autocomplete.kind_method, |s| s.autocomplete.kind_method) { changed = true; }
+                if self.script_color_row(ui, "ac_prp", "Badge: Property", "Property icon color", |s| &mut s.autocomplete.kind_property, |s| s.autocomplete.kind_property) { changed = true; }
+                if self.script_color_row(ui, "ac_evt", "Badge: Event", "Event icon color", |s| &mut s.autocomplete.kind_event, |s| s.autocomplete.kind_event) { changed = true; }
+                if self.script_color_row(ui, "ac_svc", "Badge: Service", "Service icon color", |s| &mut s.autocomplete.kind_service, |s| s.autocomplete.kind_service) { changed = true; }
+                if self.script_color_row(ui, "ac_cls", "Badge: Class", "Class icon color", |s| &mut s.autocomplete.kind_class, |s| s.autocomplete.kind_class) { changed = true; }
+                if self.script_color_row(ui, "ac_enm", "Badge: Enum", "Enum icon color", |s| &mut s.autocomplete.kind_enum, |s| s.autocomplete.kind_enum) { changed = true; }
+                if self.script_color_row(ui, "ac_typ", "Badge: Type", "Type icon color", |s| &mut s.autocomplete.kind_type, |s| s.autocomplete.kind_type) { changed = true; }
+                if self.script_color_row(ui, "ac_snp", "Badge: Snippet", "Snippet icon color", |s| &mut s.autocomplete.kind_snippet, |s| s.autocomplete.kind_snippet) { changed = true; }
             });
 
         changed
@@ -1482,11 +735,9 @@ impl ThemeCustomizerDialog {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new("Quick Palette").strong().size(12.5));
                 ui.label(
-                    RichText::new(
-                        "Pick an accent or base surface to harmonize the whole theme in one click.",
-                    )
-                    .small()
-                    .color(theme::text_dim()),
+                    RichText::new("Pick an accent or base surface to harmonize the whole theme in one click.")
+                        .small()
+                        .color(theme::text_dim()),
                 );
                 ui.add_space(6.0);
 
@@ -1496,8 +747,7 @@ impl ThemeCustomizerDialog {
                     for (name, [r, g, b]) in QUICK_ACCENTS {
                         let col = Color32::from_rgb(*r, *g, *b);
                         let is_cur = self.draft.accent == Rgba::rgb(*r, *g, *b);
-                        let (rect, resp) =
-                            ui.allocate_exact_size(Vec2::splat(18.0), Sense::click());
+                        let (rect, resp) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::click());
                         ui.painter().rect_filled(rect, 9.0, col);
                         if is_cur {
                             ui.painter().rect_stroke(
@@ -1538,9 +788,8 @@ impl ThemeCustomizerDialog {
                             self.hex_edits.clear();
                             changed = true;
                         }
-                        ui.label(RichText::new("Accent").small()).on_hover_text(
-                            "Automatically updates accent, selection, focus, and contrast text",
-                        );
+                        ui.label(RichText::new("Accent").small())
+                            .on_hover_text("Automatically updates accent, selection, focus, and contrast text");
                     });
 
                     ui.horizontal(|ui| {
@@ -1551,9 +800,8 @@ impl ThemeCustomizerDialog {
                             self.hex_edits.clear();
                             changed = true;
                         }
-                        ui.label(RichText::new("Surface").small()).on_hover_text(
-                            "Automatically derives panels, headers, tabs, hover, and dividers",
-                        );
+                        ui.label(RichText::new("Surface").small())
+                            .on_hover_text("Automatically derives panels, headers, tabs, hover, and dividers");
                     });
 
                     ui.horizontal(|ui| {
@@ -1564,9 +812,8 @@ impl ThemeCustomizerDialog {
                             self.hex_edits.clear();
                             changed = true;
                         }
-                        ui.label(RichText::new("Text").small()).on_hover_text(
-                            "Automatically updates primary text, muted text, and toast text",
-                        );
+                        ui.label(RichText::new("Text").small())
+                            .on_hover_text("Automatically updates primary text, muted text, and toast text");
                     });
                 });
             });
@@ -1585,15 +832,7 @@ impl ThemeCustomizerDialog {
         let base_val = get_base(&self.baseline);
         let cur_val = *get_mut(&mut self.draft);
         let mut next = cur_val;
-        let changed = draw_rgba_row(
-            ui,
-            &mut self.hex_edits,
-            key,
-            label,
-            hint,
-            &mut next,
-            base_val,
-        );
+        let changed = draw_rgba_row(ui, &mut self.hex_edits, key, label, hint, &mut next, base_val);
         if changed {
             *get_mut(&mut self.draft) = next;
         }
@@ -1612,15 +851,7 @@ impl ThemeCustomizerDialog {
         let base_val = get_base(&self.script_baseline);
         let cur_val = *get_mut(&mut self.script_draft);
         let mut next = cur_val;
-        let changed = draw_rgba_row(
-            ui,
-            &mut self.hex_edits,
-            key,
-            label,
-            hint,
-            &mut next,
-            base_val,
-        );
+        let changed = draw_rgba_row(ui, &mut self.hex_edits, key, label, hint, &mut next, base_val);
         if changed {
             *get_mut(&mut self.script_draft) = next;
         }
@@ -1728,10 +959,7 @@ impl ThemeCustomizerDialog {
             .show(ui, |ui| {
                 ui.label(RichText::new("Window Radius").small());
                 if ui
-                    .add(
-                        egui::Slider::new(&mut self.draft.corner_radius_window, 0..=24)
-                            .suffix(" px"),
-                    )
+                    .add(egui::Slider::new(&mut self.draft.corner_radius_window, 0..=24).suffix(" px"))
                     .changed()
                 {
                     changed = true;
@@ -1740,10 +968,7 @@ impl ThemeCustomizerDialog {
 
                 ui.label(RichText::new("Widget Radius").small());
                 if ui
-                    .add(
-                        egui::Slider::new(&mut self.draft.corner_radius_widget, 0..=16)
-                            .suffix(" px"),
-                    )
+                    .add(egui::Slider::new(&mut self.draft.corner_radius_widget, 0..=16).suffix(" px"))
                     .changed()
                 {
                     changed = true;
@@ -1752,11 +977,7 @@ impl ThemeCustomizerDialog {
 
                 ui.label(RichText::new("Item Spacing X").small());
                 if ui
-                    .add(
-                        egui::Slider::new(&mut self.draft.item_spacing[0], 0.0..=20.0)
-                            .step_by(0.5)
-                            .suffix(" px"),
-                    )
+                    .add(egui::Slider::new(&mut self.draft.item_spacing[0], 0.0..=20.0).step_by(0.5).suffix(" px"))
                     .changed()
                 {
                     changed = true;
@@ -1765,11 +986,7 @@ impl ThemeCustomizerDialog {
 
                 ui.label(RichText::new("Item Spacing Y").small());
                 if ui
-                    .add(
-                        egui::Slider::new(&mut self.draft.item_spacing[1], 0.0..=20.0)
-                            .step_by(0.5)
-                            .suffix(" px"),
-                    )
+                    .add(egui::Slider::new(&mut self.draft.item_spacing[1], 0.0..=20.0).step_by(0.5).suffix(" px"))
                     .changed()
                 {
                     changed = true;
@@ -1778,11 +995,7 @@ impl ThemeCustomizerDialog {
 
                 ui.label(RichText::new("Button Padding X").small());
                 if ui
-                    .add(
-                        egui::Slider::new(&mut self.draft.button_padding[0], 0.0..=20.0)
-                            .step_by(0.5)
-                            .suffix(" px"),
-                    )
+                    .add(egui::Slider::new(&mut self.draft.button_padding[0], 0.0..=20.0).step_by(0.5).suffix(" px"))
                     .changed()
                 {
                     changed = true;
@@ -1791,11 +1004,7 @@ impl ThemeCustomizerDialog {
 
                 ui.label(RichText::new("Button Padding Y").small());
                 if ui
-                    .add(
-                        egui::Slider::new(&mut self.draft.button_padding[1], 0.0..=14.0)
-                            .step_by(0.5)
-                            .suffix(" px"),
-                    )
+                    .add(egui::Slider::new(&mut self.draft.button_padding[1], 0.0..=14.0).step_by(0.5).suffix(" px"))
                     .changed()
                 {
                     changed = true;
@@ -1804,11 +1013,7 @@ impl ThemeCustomizerDialog {
 
                 ui.label(RichText::new("Tab Bar Height").small());
                 if ui
-                    .add(
-                        egui::Slider::new(&mut self.draft.tab_bar_height, 16.0..=40.0)
-                            .step_by(1.0)
-                            .suffix(" px"),
-                    )
+                    .add(egui::Slider::new(&mut self.draft.tab_bar_height, 16.0..=40.0).step_by(1.0).suffix(" px"))
                     .changed()
                 {
                     changed = true;
@@ -1817,11 +1022,7 @@ impl ThemeCustomizerDialog {
 
                 ui.label(RichText::new("Dock Separator").small());
                 if ui
-                    .add(
-                        egui::Slider::new(&mut self.draft.dock_separator_width, 1.0..=8.0)
-                            .step_by(0.5)
-                            .suffix(" px"),
-                    )
+                    .add(egui::Slider::new(&mut self.draft.dock_separator_width, 1.0..=8.0).step_by(0.5).suffix(" px"))
                     .changed()
                 {
                     changed = true;
@@ -1936,18 +1137,9 @@ fn draw_mini_preview(ui: &mut egui::Ui, t: &UiTheme) {
         },
         menu_bar,
     );
-    let tab_r = Rect::from_min_size(
-        Pos2::new(bar.min.x + 8.0, bar.min.y + 3.0),
-        Vec2::new(56.0, 15.0),
-    );
+    let tab_r = Rect::from_min_size(Pos2::new(bar.min.x + 8.0, bar.min.y + 3.0), Vec2::new(56.0, 15.0));
     p.rect_filled(tab_r, wid_r, active_tab);
-    p.text(
-        tab_r.center(),
-        Align2::CENTER_CENTER,
-        "Home",
-        FontId::proportional(9.5),
-        text,
-    );
+    p.text(tab_r.center(), Align2::CENTER_CENTER, "Home", FontId::proportional(9.5), text);
     p.text(
         Pos2::new(tab_r.max.x + 12.0, bar.center().y),
         Align2::LEFT_CENTER,
@@ -1964,33 +1156,17 @@ fn draw_mini_preview(ui: &mut egui::Ui, t: &UiTheme) {
         );
     }
 
-    let body = Rect::from_min_max(
-        Pos2::new(rect.min.x + 1.0, bar.max.y),
-        Pos2::new(rect.max.x - 1.0, rect.max.y - 1.0),
-    );
+    let body = Rect::from_min_max(Pos2::new(rect.min.x + 1.0, bar.max.y), Pos2::new(rect.max.x - 1.0, rect.max.y - 1.0));
     let side_w = (w * 0.34).min(130.0);
     let side = Rect::from_min_max(body.min, Pos2::new(body.min.x + side_w, body.max.y));
     let main = Rect::from_min_max(Pos2::new(side.max.x + 1.0, body.min.y), body.max);
     p.rect_filled(side, 0.0, panel_dark);
     p.rect_filled(main, 0.0, panel);
-    p.line_segment(
-        [
-            Pos2::new(side.max.x + 0.5, body.min.y),
-            Pos2::new(side.max.x + 0.5, body.max.y),
-        ],
-        Stroke::new(1.0, divider),
-    );
+    p.line_segment([Pos2::new(side.max.x + 0.5, body.min.y), Pos2::new(side.max.x + 0.5, body.max.y)], Stroke::new(1.0, divider));
 
-    let sel_row = Rect::from_min_size(
-        Pos2::new(side.min.x + 4.0, side.min.y + 5.0),
-        Vec2::new(side.width() - 8.0, 15.0),
-    );
+    let sel_row = Rect::from_min_size(Pos2::new(side.min.x + 4.0, side.min.y + 5.0), Vec2::new(side.width() - 8.0, 15.0));
     p.rect_filled(sel_row, wid_r, select_bg);
-    p.rect_filled(
-        Rect::from_min_size(sel_row.min, Vec2::new(2.0, sel_row.height())),
-        1.0,
-        select,
-    );
+    p.rect_filled(Rect::from_min_size(sel_row.min, Vec2::new(2.0, sel_row.height())), 1.0, select);
     p.text(
         Pos2::new(sel_row.min.x + 6.0, sel_row.center().y),
         Align2::LEFT_CENTER,
@@ -2006,10 +1182,7 @@ fn draw_mini_preview(ui: &mut egui::Ui, t: &UiTheme) {
         text_dim,
     );
 
-    let field = Rect::from_min_size(
-        Pos2::new(main.min.x + 8.0, main.min.y + 10.0),
-        Vec2::new((main.width() - 78.0).max(50.0), 22.0),
-    );
+    let field = Rect::from_min_size(Pos2::new(main.min.x + 8.0, main.min.y + 10.0), Vec2::new((main.width() - 78.0).max(50.0), 22.0));
     p.rect_filled(field, wid_r, panel_alt);
     p.rect_stroke(field, wid_r, Stroke::new(1.0, divider), StrokeKind::Inside);
     p.text(
@@ -2020,18 +1193,9 @@ fn draw_mini_preview(ui: &mut egui::Ui, t: &UiTheme) {
         text,
     );
 
-    let btn = Rect::from_min_size(
-        Pos2::new(field.max.x + 6.0, field.min.y),
-        Vec2::new(56.0, 22.0),
-    );
+    let btn = Rect::from_min_size(Pos2::new(field.max.x + 6.0, field.min.y), Vec2::new(56.0, 22.0));
     p.rect_filled(btn, wid_r, accent);
-    p.text(
-        btn.center(),
-        Align2::CENTER_CENTER,
-        "Play",
-        FontId::proportional(10.0),
-        on_accent,
-    );
+    p.text(btn.center(), Align2::CENTER_CENTER, "Play", FontId::proportional(10.0), on_accent);
 }
 
 /// Live tokenized Luau syntax preview inside the Script Editor tab header.
@@ -2053,12 +1217,7 @@ fn draw_script_preview(ui: &mut egui::Ui, st: &ScriptTheme) {
     p.rect_filled(rect, 4.0, resolved.background);
     p.rect_filled(
         gutter_rect,
-        CornerRadius {
-            nw: 4,
-            sw: 4,
-            ne: 0,
-            se: 0,
-        },
+        CornerRadius { nw: 4, sw: 4, ne: 0, se: 0 },
         resolved.gutter_bg,
     );
 
@@ -2066,10 +1225,7 @@ fn draw_script_preview(ui: &mut egui::Ui, st: &ScriptTheme) {
     let active_idx = 4usize;
     let active_y = rect.min.y + pad_y + active_idx as f32 * line_h;
     p.rect_filled(
-        Rect::from_min_size(
-            Pos2::new(code_rect.min.x, active_y),
-            Vec2::new(code_rect.width() - 1.0, line_h),
-        ),
+        Rect::from_min_size(Pos2::new(code_rect.min.x, active_y), Vec2::new(code_rect.width() - 1.0, line_h)),
         0.0,
         resolved.decor.active_line_bg,
     );
@@ -2102,18 +1258,9 @@ fn draw_script_preview(ui: &mut egui::Ui, st: &ScriptTheme) {
         &resolved,
     );
     let galley = ui.fonts_mut(|f| f.layout_job(job));
-    p.galley(
-        Pos2::new(code_rect.min.x + 8.0, rect.min.y + pad_y),
-        galley,
-        Color32::TRANSPARENT,
-    );
+    p.galley(Pos2::new(code_rect.min.x + 8.0, rect.min.y + pad_y), galley, Color32::TRANSPARENT);
 
-    p.rect_stroke(
-        rect,
-        4.0,
-        Stroke::new(1.0, theme::divider()),
-        StrokeKind::Inside,
-    );
+    p.rect_stroke(rect, 4.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
 }
 
 // ------------------------------------------------------------------ Color harmony helpers
@@ -2124,11 +1271,7 @@ fn color32_to_rgba(c: Color32) -> Rgba {
 
 fn mix_rgba(a: Rgba, b: Rgba, t: f32) -> Rgba {
     let t = t.clamp(0.0, 1.0);
-    let lerp = |x: u8, y: u8| -> u8 {
-        ((x as f32) * (1.0 - t) + (y as f32) * t)
-            .round()
-            .clamp(0.0, 255.0) as u8
-    };
+    let lerp = |x: u8, y: u8| -> u8 { ((x as f32) * (1.0 - t) + (y as f32) * t).round().clamp(0.0, 255.0) as u8 };
     Rgba::rgba(
         lerp(a.0[0], b.0[0]),
         lerp(a.0[1], b.0[1]),
@@ -2154,23 +1297,18 @@ fn sync_script_chrome_from_ui(script: &mut ScriptTheme, ui: &UiTheme) {
     script.chrome.gutter_bg = ui.panel_dark;
     script.chrome.gutter_fg = ui.text_dim;
     script.chrome.gutter_active_fg = ui.text;
-    script.chrome.active_line_bg =
-        Rgba::rgba(ui.hover_bg.0[0], ui.hover_bg.0[1], ui.hover_bg.0[2], 96);
+    script.chrome.active_line_bg = Rgba::rgba(ui.hover_bg.0[0], ui.hover_bg.0[1], ui.hover_bg.0[2], 96);
     script.chrome.indent_guide = Rgba::rgba(ui.divider.0[0], ui.divider.0[1], ui.divider.0[2], 128);
-    script.chrome.indent_guide_active =
-        Rgba::rgba(ui.select.0[0], ui.select.0[1], ui.select.0[2], 140);
-    script.chrome.bracket_match_bg =
-        Rgba::rgba(ui.select_bg.0[0], ui.select_bg.0[1], ui.select_bg.0[2], 150);
+    script.chrome.indent_guide_active = Rgba::rgba(ui.select.0[0], ui.select.0[1], ui.select.0[2], 140);
+    script.chrome.bracket_match_bg = Rgba::rgba(ui.select_bg.0[0], ui.select_bg.0[1], ui.select_bg.0[2], 150);
     script.chrome.search_match_bg = Rgba::rgba(ui.warn.0[0], ui.warn.0[1], ui.warn.0[2], 70);
-    script.chrome.search_active_bg =
-        Rgba::rgba(ui.accent.0[0], ui.accent.0[1], ui.accent.0[2], 120);
+    script.chrome.search_active_bg = Rgba::rgba(ui.accent.0[0], ui.accent.0[1], ui.accent.0[2], 120);
     script.chrome.diag_error_bg = Rgba::rgba(ui.error.0[0], ui.error.0[1], ui.error.0[2], 48);
     script.chrome.diag_warn_bg = Rgba::rgba(ui.warn.0[0], ui.warn.0[1], ui.warn.0[2], 44);
     script.chrome.diff_added = ui.success;
     script.chrome.diff_modified = ui.select;
     script.chrome.diff_removed = ui.error;
-    script.chrome.overview_thumb =
-        Rgba::rgba(ui.text_dim.0[0], ui.text_dim.0[1], ui.text_dim.0[2], 120);
+    script.chrome.overview_thumb = Rgba::rgba(ui.text_dim.0[0], ui.text_dim.0[1], ui.text_dim.0[2], 120);
     script.chrome.overview_caret = ui.select;
 
     script.autocomplete.menu_bg = ui.panel_dark;

@@ -64,12 +64,7 @@ impl SelfTest {
                 ed.game.play_shows_client = true;
                 ed.set_document(Document::new_place());
                 ed.start_play(rustudio_engine::runtime::RunMode::Play);
-                self.gmodal = GuiModalTest {
-                    started: f,
-                    ok: true,
-                    showed_client,
-                    ..Default::default()
-                };
+                self.gmodal = GuiModalTest { started: f, ok: true, showed_client, ..Default::default() };
             }
             246 if t == 60 => {
                 run(self, ed, SETUP);
@@ -91,11 +86,7 @@ impl SelfTest {
             }
             247 if t == 125 => {
                 self.modal_check(ed, true, "Modal button hidden again");
-                run(
-                    self,
-                    ed,
-                    "_G.__modalButton.Visible = true; _G.__modalButton.Parent.Enabled = false",
-                );
+                run(self, ed, "_G.__modalButton.Visible = true; _G.__modalButton.Parent.Enabled = false");
             }
             247 if t == 140 => {
                 self.modal_check(ed, true, "its ScreenGui disabled");

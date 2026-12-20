@@ -117,8 +117,8 @@ pub fn path_value(path: &[String]) -> f64 {
 }
 
 pub(crate) fn generate_guid() -> String {
-    use rustudio_core::time::{SystemTime, UNIX_EPOCH};
     use std::sync::atomic::{AtomicU64, Ordering};
+    use rustudio_core::time::{SystemTime, UNIX_EPOCH};
     static COUNTER: AtomicU64 = AtomicU64::new(1);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1198,6 +1198,8 @@ pub struct Metadata {
     pub is_channel_animation: bool,
     pub guid: String,
     pub ik_targets: BTreeMap<String, bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authored_hip_height: Option<f32>,
 }
 
 impl Default for Metadata {
@@ -1212,6 +1214,7 @@ impl Default for Metadata {
             is_channel_animation: false,
             guid: generate_guid(),
             ik_targets: BTreeMap::new(),
+            authored_hip_height: None,
         }
     }
 }
@@ -1804,27 +1807,7 @@ macro_rules! wire {
         }
     };
 }
-wire!(
-    vec3_wire,
-    Vec3,
-    [f32; 3],
-    |v: Vec3| v.to_array(),
-    Vec3::from_array
-);
-wire!(
-    quat_wire,
-    Quat,
-    [f32; 4],
-    |q: Quat| q.to_array(),
-    Quat::from_array
-);
-wire!(
-    xform_wire,
-    Xform,
-    ([f32; 3], [f32; 9]),
-    |x: Xform| (x.pos.to_array(), x.rot.to_cols_array()),
-    |(pos, rot)| Xform {
-        pos: Vec3::from_array(pos),
-        rot: Mat3::from_cols_array(&rot)
-    }
-);
+wire!(vec3_wire, Vec3, [f32;3], |v: Vec3| v.to_array(), Vec3::from_array);
+wire!(quat_wire, Quat, [f32;4], |q: Quat| q.to_array(), Quat::from_array);
+wire!(xform_wire, Xform, ([f32;3],[f32;9]), |x: Xform| (x.pos.to_array(), x.rot.to_cols_array()),
+    |(pos,rot)| Xform {pos: Vec3::from_array(pos), rot: Mat3::from_cols_array(&rot)});

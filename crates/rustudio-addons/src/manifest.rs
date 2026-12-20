@@ -217,6 +217,8 @@ pub enum Capability {
     /// Apply undoable edits to the open place (create, rename, reparent, delete,
     /// properties/attributes/tags, selection, open scripts) and Explorer context actions.
     DocWrite,
+    /// Send outbound HTTP(S) requests to domains allowlisted in `permissions.http_domains`.
+    Http,
 }
 
 impl Capability {
@@ -230,6 +232,7 @@ impl Capability {
         Capability::ScriptEditorEdit,
         Capability::DocRead,
         Capability::DocWrite,
+        Capability::Http,
     ];
 
     /// Parses a manifest capability name (accepts canonical names and dotted aliases).
@@ -247,6 +250,7 @@ impl Capability {
             }
             "doc.read" | "doc_read" | "document.read" => Some(Capability::DocRead),
             "doc.write" | "doc_write" | "document.write" => Some(Capability::DocWrite),
+            "http" | "network" | "net.http" => Some(Capability::Http),
             _ => None,
         }
     }
@@ -262,6 +266,7 @@ impl Capability {
             Capability::ScriptEditorEdit => "script_editor.edit",
             Capability::DocRead => "doc.read",
             Capability::DocWrite => "doc.write",
+            Capability::Http => "http",
         }
     }
 
@@ -276,6 +281,7 @@ impl Capability {
             Capability::ScriptEditorEdit => "Edit Scripts & Keymaps",
             Capability::DocRead => "Read Place & Selection",
             Capability::DocWrite => "Modify Place (Undoable)",
+            Capability::Http => "HTTP Network Requests",
         }
     }
 
@@ -306,6 +312,9 @@ impl Capability {
             Capability::DocWrite => {
                 "Create, rename, reparent, delete, or edit instances and selection in the open place using undoable transactions."
             }
+            Capability::Http => {
+                "Send outbound HTTP(S) requests to domains explicitly allowlisted in the addon manifest."
+            }
         }
     }
 
@@ -316,10 +325,10 @@ impl Capability {
             | Capability::Ui
             | Capability::Storage
             | Capability::Notifications => "Low",
-            Capability::ScriptEditorRead | Capability::ScriptEditorEdit | Capability::DocRead => {
-                "Medium"
-            }
-            Capability::DocWrite => "High",
+            Capability::ScriptEditorRead
+            | Capability::ScriptEditorEdit
+            | Capability::DocRead => "Medium",
+            Capability::DocWrite | Capability::Http => "High",
         }
     }
 }
@@ -428,9 +437,7 @@ impl AddonManifest {
         }
         for cap in &self.permissions.capabilities {
             if cap.trim().is_empty() {
-                return Err(
-                    "addon `permissions.capabilities` must not contain empty entries".into(),
-                );
+                return Err("addon `permissions.capabilities` must not contain empty entries".into());
             }
         }
         Ok(())
@@ -475,7 +482,9 @@ pub fn validate_addon_id(id: &str) -> Result<(), String> {
         .iter()
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
     {
-        return Err(format!("addon `id` {id:?} may only contain [a-z0-9._-]"));
+        return Err(format!(
+            "addon `id` {id:?} may only contain [a-z0-9._-]"
+        ));
     }
     Ok(())
 }
@@ -544,10 +553,7 @@ external_editor = false
         assert_eq!(m.contributes.ui_themes, vec!["themes/mocha-ui.toml"]);
         assert_eq!(m.contributes.snippets, vec!["snippets/luau.json"]);
         assert_eq!(m.runtime.as_ref().unwrap().engine, "luau");
-        assert_eq!(
-            m.permissions.capabilities,
-            vec!["ui.panels", "storage.local"]
-        );
+        assert_eq!(m.permissions.capabilities, vec!["ui.panels", "storage.local"]);
         assert!(m.supports_current_platform());
     }
 
@@ -619,18 +625,9 @@ capabilities = ["  "]"#
         assert_eq!(Capability::parse("ui"), Some(Capability::Ui));
         assert_eq!(Capability::parse("ui.panels"), Some(Capability::Ui));
         assert_eq!(Capability::parse("storage"), Some(Capability::Storage));
-        assert_eq!(
-            Capability::parse("storage.local"),
-            Some(Capability::Storage)
-        );
-        assert_eq!(
-            Capability::parse("notifications"),
-            Some(Capability::Notifications)
-        );
-        assert_eq!(
-            Capability::parse("ui.notifications"),
-            Some(Capability::Notifications)
-        );
+        assert_eq!(Capability::parse("storage.local"), Some(Capability::Storage));
+        assert_eq!(Capability::parse("notifications"), Some(Capability::Notifications));
+        assert_eq!(Capability::parse("ui.notifications"), Some(Capability::Notifications));
         assert_eq!(Capability::parse("unknown.cap"), None);
 
         let spec = PermissionsSpec {
@@ -675,10 +672,7 @@ forcefield_style = "{raw}"
 "#
             );
             let m = AddonManifest::parse_toml(&src).expect("valid visuals manifest");
-            assert_eq!(
-                m.contributes.visuals.parsed_forcefield_style(),
-                Some(expected)
-            );
+            assert_eq!(m.contributes.visuals.parsed_forcefield_style(), Some(expected));
             assert!(!m.contributes.visuals.is_empty());
             assert!(m.contributes.has_any());
         }
@@ -724,10 +718,7 @@ color_picker_style = "{raw}"
 "#
             );
             let m = AddonManifest::parse_toml(&src).expect("valid color picker manifest");
-            assert_eq!(
-                m.contributes.visuals.parsed_color_picker_style(),
-                Some(expected)
-            );
+            assert_eq!(m.contributes.visuals.parsed_color_picker_style(), Some(expected));
             assert!(!m.contributes.visuals.is_empty());
             assert!(m.contributes.has_any());
         }

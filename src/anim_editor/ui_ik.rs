@@ -40,12 +40,8 @@ pub fn show_ik_window(ctx: &egui::Context, state: &mut EditorState, theme: &AceT
 fn clear_pins_button(ui: &mut egui::Ui, state: &mut EditorState) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let count = state.ik.pinned_parts.len();
-        let button =
-            egui::Button::new(egui::RichText::new(format!("Clear Pins ({count})")).small());
-        if ui
-            .add_enabled(state.ik.mode == IkMode::FullBody && count > 0, button)
-            .clicked()
-        {
+        let button = egui::Button::new(egui::RichText::new(format!("Clear Pins ({count})")).small());
+        if ui.add_enabled(state.ik.mode == IkMode::FullBody && count > 0, button).clicked() {
             state.ik.pinned_parts.clear();
         }
     });
@@ -106,7 +102,7 @@ fn show_ik_window_contents(ui: &mut egui::Ui, state: &mut EditorState, theme: &A
 
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
-        .show(ui, |ui| {
+        .show_inside(ui, |ui| {
             if !r6 {
                 ui.horizontal(|ui| {
                     let rig_label = match state.rig_cache.rig_type {

@@ -240,25 +240,37 @@ impl Painter {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let val_scope = render_state
-                .device
-                .push_error_scope(wgpu::ErrorFilter::Validation);
-            let oom_scope = render_state
-                .device
-                .push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-            let int_scope = render_state
-                .device
-                .push_error_scope(wgpu::ErrorFilter::Internal);
-            surface_state
-                .surface
-                .configure(&render_state.device, &surf_config);
-            let int_err = pop_error_scope_sync(int_scope);
-            let oom_err = pop_error_scope_sync(oom_scope);
-            let val_err = pop_error_scope_sync(val_scope);
-            if let Some(err) = int_err.or(oom_err).or(val_err) {
-                log::warn!("Surface::configure failed ({err}); scheduling surface recreate");
-                surface_state.needs_recreate = true;
-                return false;
+            let try_configure = |surface: &wgpu::Surface<'static>| {
+                let val_scope = render_state
+                    .device
+                    .push_error_scope(wgpu::ErrorFilter::Validation);
+                let oom_scope = render_state
+                    .device
+                    .push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+                let int_scope = render_state
+                    .device
+                    .push_error_scope(wgpu::ErrorFilter::Internal);
+                surface.configure(&render_state.device, &surf_config);
+                let int_err = pop_error_scope_sync(int_scope);
+                let oom_err = pop_error_scope_sync(oom_scope);
+                let val_err = pop_error_scope_sync(val_scope);
+                int_err.or(oom_err).or(val_err)
+            };
+            if let Some(first_err) = try_configure(&surface_state.surface) {
+                // On mobile Vulkan (e.g. Android rotation mid-frame), `Surface::configure`
+                // can transiently fail waiting for the GPU to go idle. Drain the device
+                // and retry configuring once before escalating to a full surface recreate.
+                log::warn!(
+                    "Surface::configure failed ({first_err}); waiting for GPU idle before retry"
+                );
+                let _ = render_state
+                    .device
+                    .poll(wgpu::PollType::wait_indefinitely());
+                if let Some(err) = try_configure(&surface_state.surface) {
+                    log::warn!("Surface::configure retry failed ({err}); scheduling surface recreate");
+                    surface_state.needs_recreate = true;
+                    return false;
+                }
             }
         }
         #[cfg(target_arch = "wasm32")]
@@ -269,6 +281,36 @@ impl Painter {
         }
         surface_state.painted_frames = 0;
         true
+    }
+
+    fn try_create_surface(
+        &self,
+        window: Arc<winit::window::Window>,
+    ) -> Result<wgpu::Surface<'static>, crate::WgpuError> {
+        // `wgpu-hal` calls `.expect("AndroidSurface failed")` on
+        // `vkCreateAndroidSurfaceKHR`, which panics on transient driver errors
+        // such as `ERROR_NATIVE_WINDOW_IN_USE_KHR` during Android rotation/resume.
+        // Convert any panic into an error so callers can retry on the next frame.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                self.instance.create_surface(window)
+            })) {
+                Ok(res) => res.map_err(Into::into),
+                Err(payload) => {
+                    let msg = payload
+                        .downcast_ref::<&str>()
+                        .map(|s| (*s).to_owned())
+                        .or_else(|| payload.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "create_surface panicked".to_owned());
+                    Err(crate::WgpuError::CustomNativeAdapterSelectionError(msg))
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.instance.create_surface(window).map_err(Into::into)
+        }
     }
 
     /// Drop the existing [`wgpu::Surface`] for `viewport_id` and create a fresh one for the
@@ -283,32 +325,50 @@ impl Painter {
     ) -> Result<(), crate::WgpuError> {
         profiling::function_scope!();
 
-        let Some(mut old_state) = self.surfaces.remove(&viewport_id) else {
+        let Some(old_state) = self.surfaces.remove(&viewport_id) else {
             return Ok(());
         };
+        let old_width = old_state.width;
+        let old_height = old_state.height;
+        let old_resizing = old_state.resizing;
 
-        let surface = match self.instance.create_surface(Arc::clone(window)) {
+        // Release attachments, drain in-flight GPU work, and DROP the old
+        // `wgpu::Surface` BEFORE creating a new one. On Android Vulkan
+        // (`VK_KHR_android_surface`), a single `ANativeWindow` cannot have two
+        // `VkSurfaceKHR` handles attached simultaneously (`ERROR_NATIVE_WINDOW_IN_USE_KHR`).
+        self.depth_texture_view.remove(&viewport_id);
+        self.msaa_texture_view.remove(&viewport_id);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(render_state) = self.render_state.as_ref() {
+            let _ = render_state
+                .device
+                .poll(wgpu::PollType::wait_indefinitely());
+        }
+        drop(old_state);
+
+        let surface = match self.try_create_surface(Arc::clone(window)) {
             Ok(surface) => surface,
             Err(err) => {
-                // Keep the surface entry registered with `needs_recreate = true`
-                // so a transient failure (e.g. Android ANativeWindow swap during
-                // resume/rotation) retries on the next frame instead of
-                // permanently dropping `ViewportId::ROOT` into a black screen.
-                old_state.needs_recreate = true;
-                self.surfaces.insert(viewport_id, old_state);
-                self.context.request_repaint_of(viewport_id);
-                return Err(err.into());
+                // `viewport_id` is absent from `self.surfaces`, so the recovery
+                // block at the start of `paint_and_update_textures` will retry
+                // creating the surface on the next repaint instead of stranding
+                // `ViewportId::ROOT` on a black screen.
+                self.context.request_repaint_after_for(
+                    std::time::Duration::from_millis(50),
+                    viewport_id,
+                );
+                return Err(err);
             }
         };
         let size = window.inner_size();
-        let width = if size.width > 0 { size.width } else { old_state.width };
-        let height = if size.height > 0 { size.height } else { old_state.height };
+        let width = if size.width > 0 { size.width } else { old_width };
+        let height = if size.height > 0 { size.height } else { old_height };
         self.install_surface(
             surface,
             viewport_id,
             width,
             height,
-            old_state.resizing,
+            old_resizing,
         );
         Ok(())
     }
@@ -369,11 +429,10 @@ impl Painter {
                     android_fallback_backend
                 {
                     let primary_res: Result<(), crate::WgpuError> = match self
-                        .instance
-                        .create_surface(Arc::clone(&window))
+                        .try_create_surface(Arc::clone(&window))
                     {
                         Ok(surface) => self.add_surface(surface, viewport_id, size).await,
-                        Err(err) => Err(err.into()),
+                        Err(err) => Err(err),
                     };
                     let configure_failed = self
                         .surfaces
@@ -490,11 +549,19 @@ impl Painter {
                     .await?;
                     return Ok(());
                 }
-                let surface = self.instance.create_surface(window)?;
+                let surface = self.try_create_surface(window)?;
                 self.add_surface(surface, viewport_id, size).await?;
             }
         } else {
             log::warn!("No window - clearing all surfaces");
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(render_state) = self.render_state.as_ref() {
+                let _ = render_state
+                    .device
+                    .poll(wgpu::PollType::wait_indefinitely());
+            }
+            self.depth_texture_view.clear();
+            self.msaa_texture_view.clear();
             self.surfaces.clear();
         }
         Ok(())
@@ -809,6 +876,10 @@ impl Painter {
                 width_in_pixels,
                 height_in_pixels,
             );
+        } else if self.render_state.is_some() {
+            // Surface recreate is pending (e.g. Android rotation/resume); wake paint
+            // so `paint_and_update_textures` creates the surface at the new size.
+            self.context.request_repaint_of(viewport_id);
         } else {
             log::warn!(
                 "Ignoring window resize notification with no surface created via Painter::set_window()"
@@ -866,6 +937,9 @@ impl Painter {
                 for id in textures_delta.free.drain() {
                     renderer.free_texture(&id);
                 }
+                if uploaded {
+                    renderer.flush_pending_mips(&render_state.device, &render_state.queue);
+                }
             }
             if uploaded {
                 render_state.queue.submit([]);
@@ -903,7 +977,7 @@ impl Painter {
         // leaving `self.surfaces` without an entry for `viewport_id`. Recover
         // here instead of permanently returning 0.0 into a black screen.
         if !self.surfaces.contains_key(&viewport_id) && self.render_state.is_some() {
-            match self.instance.create_surface(Arc::clone(window)) {
+            match self.try_create_surface(Arc::clone(window)) {
                 Ok(surface) => {
                     let size = window.inner_size();
                     self.install_surface(surface, viewport_id, size.width, size.height, false);

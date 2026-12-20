@@ -1,23 +1,15 @@
-//! Studio's scene environment probe: the indoor reflection cube that
-//! DefaultUnifiedTiledFS samples as PrefilteredEnvIndoorTexture and blends
-//! toward PrefilteredEnvBlendTargetTexture by CB0[32].w.
+//! Indoor scene environment probe: captures and filters the indoor reflection
+//! cube and blends between probe slots as the camera moves.
 //!
-//! Every step is ported from the Studio binary (0.744) and checked
-//! against RenderDoc captures of the Laser Tag template
-//! (checks/laser-tag-parity/render/findings.md):
-//!
-//! * Region (Studio tracker, Studio trigger, Studio step,
-//!   Studio ray, Studio filter, Studio commit, Studio
-//!   sight check): 32 rays on a Fibonacci sphere from the camera, one a
-//!   frame, 256 studs; at least 85 % must hit; hits further than 1.5 x IQR
-//!   outside the 25th..75th distance percentiles are dropped; the box of the
-//!   rest and the seed, merged with the current box when that's smaller.
-//! * Capture (Studio faces, Studio FastConvolution): the box
-//!   centre, one 90-degree face a frame, then the convolution of mips 1 and
-//!   2 (one face a frame for mip 1, two for mip 2). Mips 3+ keep the default
-//!   indoor cube both slots start with.
-//! * Blend: CB0[32].w climbs by min(0.05 x turn + 0.05 x
-//!   move, 0.2) + 0.05 x dt a frame; at 1 the slots swap.
+//! * Region: 32 rays on a Fibonacci sphere from the camera, one a frame,
+//!  256 studs; at least 85 % must hit; hits further than 1.5 x IQR outside
+//!  the 25th..75th distance percentiles are dropped; the box of the rest and
+//!  the seed is merged with the current box when smaller.
+//! * Capture: captures one 90-degree face a frame from the box centre, then
+//!  convolves mips 1 and 2 (one face a frame for mip 1, two for mip 2).
+//!  Mips 3+ keep the default indoor cube both slots start with.
+//! * Blend: blend weight climbs by min(0.05 x turn + 0.05 x move, 0.2) +
+//!  0.05 x dt a frame; at 1 the slots swap.
 
 use glam::Vec3;
 
@@ -29,7 +21,7 @@ use rustudio_render::render::env_probe_gpu::{capture_tasks, ProbeFrame, Task};
 pub const RAYS: usize = 32;
 /// FInt Studio: ray length, studs.
 pub const RAY_LENGTH: f32 = 256.0;
-/// FInt Studio: percent of the rays that must hit (Studio = 100).
+/// FInt Studio: percent of the rays that must hit (default 100).
 pub const MIN_HIT_PERCENT: f32 = 85.0;
 /// Studio: distance quantiles; Studio: fence.
 pub const Q_LO: f64 = 0.25;
@@ -118,13 +110,10 @@ pub fn filter(hits: &[Vec3], seed: Vec3) -> Vec<Vec3> {
     let lo = d[((n as f64 * Q_LO) as usize).min(n - 1)];
     let hi = d[((n as f64 * Q_HI) as usize).min(n - 1)];
     let fence = (hi - lo) * FENCE;
-    hits.iter()
-        .copied()
-        .filter(|h| {
-            let x = h.distance(seed);
-            lo - fence <= x && x <= fence + hi
-        })
-        .collect()
+    hits.iter().copied().filter(|h| {
+        let x = h.distance(seed);
+        lo - fence <= x && x <= fence + hi
+    }).collect()
 }
 
 fn volume(min: Vec3, max: Vec3) -> f32 {
@@ -142,7 +131,7 @@ impl EnvProbe {
     }
 
     /// One frame. `ray(origin, dir, len)` is the world ray (Studio's raycast
-    /// at Studio): the distance to the first part hit. `revision` is
+    /// ): the distance to the first part hit. `revision` is
     /// the scene's content generation (Studio's world revision).
     pub fn update(
         &mut self,
@@ -154,10 +143,7 @@ impl EnvProbe {
         ray: &dyn Fn(Vec3, Vec3, f32) -> Option<f32>,
     ) -> ProbeFrame {
         self.frame += 1;
-        let mut out = ProbeFrame {
-            centre: self.centre(),
-            ..Default::default()
-        };
+        let mut out = ProbeFrame { centre: self.centre(), ..Default::default() };
 
         // Studio: start (or continue) a region pass.
         if self.region.ready.is_none() && !self.dirs.is_empty() {
@@ -202,8 +188,7 @@ impl EnvProbe {
             // speed the blend up, at most 0.2 a frame, plus 0.05 a second.
             let (pp, pd) = self.last_cam.unwrap_or((cam, cam_dir));
             let turn = cam_dir.dot(pd).min(1.0).acos();
-            let motion =
-                (turn * BLEND_MOTION + cam.distance(pp) * BLEND_MOTION).min(BLEND_MOTION_MAX);
+            let motion = (turn * BLEND_MOTION + cam.distance(pp) * BLEND_MOTION).min(BLEND_MOTION_MAX);
             let t = (t + motion + dt * BLEND_PER_SECOND).min(1.0);
             if t < 1.0 {
                 self.blending = Some(t);
@@ -287,9 +272,7 @@ fn commit(
         return None;
     }
     let u = (cur.0.min(new.0), cur.1.max(new.1));
-    if volume(u.0, u.1) < volume(cur.0, cur.1) + volume(new.0, new.1)
-        && in_sight(seed, (u.0 + u.1) * 0.5, ray)
-    {
+    if volume(u.0, u.1) < volume(cur.0, cur.1) + volume(new.0, new.1) && in_sight(seed, (u.0 + u.1) * 0.5, ray) {
         return Some(u);
     }
     Some(new)
@@ -300,13 +283,7 @@ fn commit(
 /// (runtime_ext.rs cast_swept, plain rays): CanQuery only counts once
 /// CanCollide is off; stored collision pieces, then the mesh, then the box
 /// for MeshParts and unions; exact balls, cylinders and wedges.
-pub fn world_ray(
-    d: &rustudio_core::doc::Document,
-    scene: &rustudio_render::scene::Scene,
-    o: Vec3,
-    dir: Vec3,
-    len: f32,
-) -> Option<f32> {
+pub fn world_ray(d: &rustudio_core::doc::Document, scene: &rustudio_render::scene::Scene, o: Vec3, dir: Vec3, len: f32) -> Option<f32> {
     use rbx_dom_weak::types::Variant;
     let ray = rustudio_core::math::Ray { origin: o, dir };
     let mut best: Option<f32> = None;
@@ -314,10 +291,7 @@ pub fn world_ray(
         if let Some(b) = scene.bounds.get(idx) {
             let oc = b.truncate() - o;
             let along = oc.dot(dir);
-            if oc.length_squared() - along * along > b.w * b.w
-                || along < -b.w
-                || along - b.w > cur_max_t
-            {
+            if oc.length_squared() - along * along > b.w * b.w || along < -b.w || along - b.w > cur_max_t {
                 return cur_max_t;
             }
         }
@@ -326,22 +300,14 @@ pub fn world_ray(
         if !query && !collide {
             return cur_max_t;
         }
-        let Some(class) = d.class_of(sp.r) else {
-            return cur_max_t;
-        };
-        let Some(xf) = rustudio_render::scene::xform_of(d, sp.r) else {
-            return cur_max_t;
-        };
+        let Some(class) = d.class_of(sp.r) else { return cur_max_t };
+        let Some(xf) = rustudio_render::scene::xform_of(d, sp.r) else { return cur_max_t };
         let size = sp.size;
         let mesh_class = class == "MeshPart" || rustudio_core::doc::is_a(&class, "PartOperation");
         let t = if mesh_class {
             let fidelity = rustudio_physics::physics_mesh::fidelity(d, sp.r);
             let pieces = match rustudio_physics::physics_mesh::of_part_id(d, sp.r) {
-                Some((rustudio_physics::physics_mesh::Geometry::Pieces(_), id))
-                    if fidelity != Some(rustudio_physics::physics_mesh::FIDELITY_BOX) =>
-                {
-                    Some(id)
-                }
+                Some((rustudio_physics::physics_mesh::Geometry::Pieces(_), id)) if fidelity != Some(rustudio_physics::physics_mesh::FIDELITY_BOX) => Some(id),
                 _ => None,
             };
             if let Some(id) = pieces {
@@ -353,9 +319,7 @@ pub fn world_ray(
                 if ray.hit_obb(&xf, size).is_none() {
                     return cur_max_t;
                 }
-                rustudio_physics::physics_mesh::pieces(id)
-                    .and_then(|p| rustudio_physics::physics_mesh::ray(&p, &xf, scale, o, dir, len))
-                    .map(|h| h.0)
+                rustudio_physics::physics_mesh::pieces(id).and_then(|p| rustudio_physics::physics_mesh::ray(&p, &xf, scale, o, dir, len)).map(|h| h.0)
             } else {
                 let id = if class == "MeshPart" {
                     rustudio_render::scene::content_string(d.prop(sp.r, "MeshId"))
@@ -363,10 +327,7 @@ pub fn world_ray(
                     rustudio_core::mesh::union_mesh(d, sp.r).map(|m| m.id)
                 };
                 let gxf = match &id {
-                    Some(id) => rustudio_core::math::Xform {
-                        pos: xf.pos + xf.rot * (rustudio_core::mesh_bvh::union_offset(id) * size),
-                        rot: xf.rot,
-                    },
+                    Some(id) => rustudio_core::math::Xform { pos: xf.pos + xf.rot * (rustudio_core::mesh_bvh::union_offset(id) * size), rot: xf.rot },
                     None => xf,
                 };
                 if fidelity == Some(rustudio_physics::physics_mesh::FIDELITY_BOX) {
@@ -375,16 +336,11 @@ pub fn world_ray(
                     if ray.hit_obb(&gxf, size).is_none() {
                         return cur_max_t;
                     }
-                    match id
-                        .as_deref()
-                        .filter(|i| !i.is_empty())
-                        .and_then(rustudio_core::mesh_bvh::for_mesh)
-                    {
+                    match id.as_deref().filter(|i| !i.is_empty()).and_then(rustudio_core::mesh_bvh::for_mesh) {
                         Some(bvh) => {
                             let inv = gxf.rot.transpose();
                             let s = size.max(Vec3::splat(1e-4));
-                            bvh.ray_normal((inv * (o - gxf.pos)) / s, (inv * dir) / s)
-                                .map(|h| h.0)
+                            bvh.ray_normal((inv * (o - gxf.pos)) / s, (inv * dir) / s).map(|h| h.0)
                         }
                         None => ray.enter_obb(&gxf, size),
                     }
@@ -427,9 +383,7 @@ mod tests {
 
     #[test]
     fn quartile_fences_drop_far_hits() {
-        let mut hits: Vec<Vec3> = (0..30)
-            .map(|i| Vec3::new(10.0 + i as f32 * 0.1, 0.0, 0.0))
-            .collect();
+        let mut hits: Vec<Vec3> = (0..30).map(|i| Vec3::new(10.0 + i as f32 * 0.1, 0.0, 0.0)).collect();
         hits.push(Vec3::new(250.0, 0.0, 0.0));
         let kept = filter(&hits, Vec3::ZERO);
         assert_eq!(kept.len(), 30);
@@ -444,9 +398,7 @@ mod tests {
             for k in 0..3 {
                 if d[k].abs() > 1e-6 {
                     let t = ((half[k] * d[k].signum()) - o[k]) / d[k];
-                    if t > 0.0 {
-                        best = best.min(t);
-                    }
+                    if t > 0.0 { best = best.min(t); }
                 }
             }
             (best <= len).then_some(best)
@@ -454,27 +406,12 @@ mod tests {
         let mut p = EnvProbe::default();
         let mut frame = ProbeFrame::default();
         for i in 0..40 {
-            frame = p.update(
-                Vec3::new(1.0, 2.0, 3.0),
-                Vec3::NEG_Z,
-                1.0 / 60.0,
-                i as f64 / 60.0,
-                0,
-                &ray,
-            );
-            if !frame.tasks.is_empty() {
-                break;
-            }
+            frame = p.update(Vec3::new(1.0, 2.0, 3.0), Vec3::NEG_Z, 1.0 / 60.0, i as f64 / 60.0, 0, &ray);
+            if !frame.tasks.is_empty() { break; }
         }
         assert_eq!(frame.tasks, vec![Task::Face(0)]);
         assert!(p.has_box());
-        assert!(
-            p.min.cmple(Vec3::new(-15.0, -9.0, -12.0)).all()
-                && p.max.cmpge(Vec3::new(15.0, 9.0, 12.0)).all(),
-            "{:?} {:?}",
-            p.min,
-            p.max
-        );
+        assert!(p.min.cmple(Vec3::new(-15.0, -9.0, -12.0)).all() && p.max.cmpge(Vec3::new(15.0, 9.0, 12.0)).all(), "{:?} {:?}", p.min, p.max);
     }
 
     #[test]
@@ -484,19 +421,9 @@ mod tests {
         let mut tasks = Vec::new();
         let mut swapped = false;
         for i in 0..2000 {
-            let f = p.update(
-                Vec3::ZERO,
-                Vec3::NEG_Z,
-                1.0 / 60.0,
-                i as f64 / 60.0,
-                0,
-                &ray,
-            );
+            let f = p.update(Vec3::ZERO, Vec3::NEG_Z, 1.0 / 60.0, i as f64 / 60.0, 0, &ray);
             tasks.extend(f.tasks);
-            if f.swap {
-                swapped = true;
-                break;
-            }
+            if f.swap { swapped = true; break; }
         }
         assert_eq!(tasks, capture_tasks());
         assert!(swapped);

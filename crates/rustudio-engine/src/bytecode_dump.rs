@@ -332,11 +332,7 @@ pub fn compile_source_remarks(
 
 /// Whether native CodeGen (IR / ASM) disassembly is supported on this platform.
 pub const fn native_disasm_supported() -> bool {
-    !cfg!(any(
-        target_arch = "wasm32",
-        target_os = "ios",
-        target_os = "android"
-    ))
+    !cfg!(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))
 }
 
 /// Generates Luau CodeGen IR and/or native assembly text from compiled bytecode.
@@ -597,11 +593,7 @@ pub fn format_hex_dump(bytes: &[u8]) -> String {
         }
         out.push_str(" |");
         for &b in chunk {
-            let ch = if (0x20..=0x7e).contains(&b) {
-                b as char
-            } else {
-                '.'
-            };
+            let ch = if (0x20..=0x7e).contains(&b) { b as char } else { '.' };
             out.push(ch);
         }
         out.push_str("|\n");
@@ -627,22 +619,10 @@ mod tests {
     #[test]
     fn optimization_level_changes_output() {
         let src = "local function sq(x) return x * x end\nreturn sq(7)\n";
-        let o0 = compile_dump(
-            src,
-            &BytecodeDumpOptions {
-                opt_level: 0,
-                ..Default::default()
-            },
-        )
-        .expect("o0");
-        let o2 = compile_dump(
-            src,
-            &BytecodeDumpOptions {
-                opt_level: 2,
-                ..Default::default()
-            },
-        )
-        .expect("o2");
+        let o0 = compile_dump(src, &BytecodeDumpOptions { opt_level: 0, ..Default::default() })
+            .expect("o0");
+        let o2 = compile_dump(src, &BytecodeDumpOptions { opt_level: 2, ..Default::default() })
+            .expect("o2");
         assert_ne!(o0.dump, o2.dump);
         assert!(
             o2.remarks.contains("-- remark:") || o2.dump.contains("REMARK"),
@@ -655,14 +635,8 @@ mod tests {
     #[test]
     fn folds_roblox_vector3_constructor() {
         let src = "local v = Vector3.new(1, 2, 3)\nreturn v\n";
-        let out = compile_dump(
-            src,
-            &BytecodeDumpOptions {
-                opt_level: 2,
-                ..Default::default()
-            },
-        )
-        .expect("vector3");
+        let out = compile_dump(src, &BytecodeDumpOptions { opt_level: 2, ..Default::default() })
+            .expect("vector3");
         // With Roblox's Vector3.new vector ctor configured, constant Vector3 folds to LOADK vector constant.
         assert!(
             out.dump.contains("LOADK") && out.dump.contains("1, 2, 3"),
@@ -694,15 +668,8 @@ mod tests {
         let ir = compile_native_disasm(&out.bytecode, "dot", NativeTarget::Host, true, false, true)
             .expect("ir");
         assert!(ir.contains("bb_"), "expected IR basic blocks:\n{ir}");
-        let asm = compile_native_disasm(
-            &out.bytecode,
-            "dot",
-            NativeTarget::X64SystemV,
-            false,
-            true,
-            false,
-        )
-        .expect("asm");
+        let asm = compile_native_disasm(&out.bytecode, "dot", NativeTarget::X64SystemV, false, true, false)
+            .expect("asm");
         assert!(!asm.is_empty(), "expected non-empty x64 asm");
 
         let (_, ann_asm) = compile_native_disasm_annotated(

@@ -34,6 +34,29 @@ pub fn property(
 /// that only this client had sent.
 pub type SharedSent = std::collections::HashMap<[u8; 16], Vec<u8>>;
 
+/// Hashes of shared strings already received inline from the server on this
+/// connection, eligible for compact `<hash> 0x01` client → server echoes.
+pub type SharedReceived = std::collections::HashSet<[u8; 16]>;
+
+/// Maximum Team Create client payload size for a single shared string (96 MB).
+pub const MAX_SHARED_STRING_BYTES: usize = 96_000_000;
+
+/// Target maximum payload size for a coalesced `0x83` replication packet
+/// (1200-byte QUIC MTU minus 200 bytes of framing headroom).
+pub const ADJUSTED_MTU: usize = 1000;
+
+/// Minimum `0x83` packet size before attempting `0xa9` LZ4 compression.
+pub const COMPRESS_MIN_BYTES: usize = 256;
+
+/// Maximum `0x83` packet size eligible for `0xa9` LZ4 compression.
+///
+/// Team Create servers reject any `0xa9` frame whose uncompressed length reaches
+/// 10,000 bytes, closing the session with disconnect code `0x104` ("Error while
+/// receiving data"). Capping at 9,900 bytes keeps every outgoing `0xa9` frame
+/// strictly below the server limit while larger `0x83` packets (such as large
+/// script diff operations) go out uncompressed.
+pub const COMPRESS_MAX_BYTES: usize = 9_900;
+
 /// [`property`], with this connection's [`SharedSent`].
 pub fn property_with(
     schema: &Schema,
@@ -43,19 +66,28 @@ pub fn property_with(
     value: &PropValue,
     sent: &mut SharedSent,
 ) -> Result<Vec<u8>, String> {
+    property_with_received(schema, id, class, name, value, sent, None)
+}
+
+/// [`property_with`], optionally echoing server-known shared string hashes.
+pub fn property_with_received(
+    schema: &Schema,
+    id: u64,
+    class: &str,
+    name: &str,
+    value: &PropValue,
+    sent: &mut SharedSent,
+    received: Option<&SharedReceived>,
+) -> Result<Vec<u8>, String> {
     // The wire renames apply per class (a Part's Color is Color3uint8, a
     // light's is Color; a Part's Size is size, a GUI's is Size): the renamed
     // property is used when the class has it, else the editor's name.
     let find = |name: &str| {
-        schema
-            .global_props
-            .iter()
-            .enumerate()
-            .find_map(|(global, &(ci, pi))| {
-                let cls = &schema.classes[ci as usize];
-                let prop = &cls.props[pi as usize];
-                (cls.name == class && prop.name == name).then_some((global, prop.ty))
-            })
+        schema.global_props.iter().enumerate().find_map(|(global, &(ci, pi))| {
+            let cls = &schema.classes[ci as usize];
+            let prop = &cls.props[pi as usize];
+            (cls.name == class && prop.name == name).then_some((global, prop.ty))
+        })
     };
     let (global, ty) = find(wire_name_for(class, name))
         .or_else(|| find(name))
@@ -65,55 +97,28 @@ pub fn property_with(
     let mut out = vec![0x83, 3];
     put_reference(&mut out, id);
     out.extend_from_slice(&global.to_le_bytes());
-    out.push(0); // Client-origin version byte (verified against Studio c2s).
+    out.push(0); // Client-origin unversioned flag byte.
     let value = prepare_value(ty, &collision_group_wire(name, value))?;
     encode_value(&mut out, schema, ty, &value, true)?;
-    append_shared(&mut out, &value, sent);
+    append_shared(&mut out, &value, sent, received);
     out.push(0); // End of item list.
     Ok(out)
 }
 
 /// Invoke a replicated event using the server's negotiated argument types.
-pub fn event(
-    schema: &Schema,
-    id: u64,
-    class: &str,
-    name: &str,
-    args: &[PropValue],
-) -> Result<Vec<u8>, String> {
-    let (global, descriptor) = schema
-        .global_events
-        .iter()
-        .enumerate()
-        .find_map(|(global, &(ci, ei))| {
-            let cls = &schema.classes[ci as usize];
-            let event = &cls.events[ei as usize];
-            (cls.name == class && event.name == name).then_some((global, event))
-        })
-        .ok_or_else(|| format!("{class}.{name} is not replicated by this server"))?;
-    if args.len() != descriptor.arg_types.len() {
-        return Err(format!("{class}.{name} argument count"));
-    }
-    let mut out = vec![0x83, 7];
-    put_reference(&mut out, id);
-    out.extend_from_slice(
-        &u16::try_from(global)
-            .map_err(|_| "event index range")?
-            .to_le_bytes(),
-    );
-    for (value, ty) in args.iter().zip(&descriptor.arg_types) {
-        encode_value(&mut out, schema, *ty, value, true)?;
-    }
-    out.push(0);
-    Ok(out)
+pub fn event(schema: &Schema, id: u64, class: &str, name: &str, args: &[PropValue]) -> Result<Vec<u8>, String> {
+    let (global, descriptor)=schema.global_events.iter().enumerate().find_map(|(global,&(ci,ei))| {
+        let cls=&schema.classes[ci as usize];let event=&cls.events[ei as usize];
+        (cls.name==class && event.name==name).then_some((global,event))
+    }).ok_or_else(|| format!("{class}.{name} is not replicated by this server"))?;
+    if args.len()!=descriptor.arg_types.len() {return Err(format!("{class}.{name} argument count"));}
+    let mut out=vec![0x83,7];put_reference(&mut out,id);
+    out.extend_from_slice(&u16::try_from(global).map_err(|_| "event index range")?.to_le_bytes());
+    for (value,ty) in args.iter().zip(&descriptor.arg_types) {encode_value(&mut out,schema,*ty,value,true)?;}
+    out.push(0);Ok(out)
 }
 
-fn encode_tagged(
-    out: &mut Vec<u8>,
-    schema: &Schema,
-    value: &PropValue,
-    compress_content: bool,
-) -> Result<(), String> {
+fn encode_tagged(out: &mut Vec<u8>, schema: &Schema, value: &PropValue, compress_content: bool) -> Result<(), String> {
     // nil in a tuple, array or dictionary is the bare tag 0x00, as the
     // decoder reads a server's (tagged_value). Tagged 0x03 instead, a server
     // couldn't read it: a RemoteFunction:InvokeServer(nil) closed the session
@@ -124,24 +129,14 @@ fn encode_tagged(
         out.push(0x00);
         return Ok(());
     }
-    let ty = match value {
-        PropValue::Bool(_) => 0x09,
-        PropValue::Int(_) | PropValue::Int64(_) => 0x2c,
-        PropValue::Float(_) => 0x0c,
-        PropValue::Float32(_) => 0x0b,
-        PropValue::String(_) => 0x02,
-        PropValue::BinaryString(_) => 0x08,
-        PropValue::Array(_) => 0x1e,
-        PropValue::Dictionary(_) => 0x1f,
-        PropValue::Ref(_) => 0x1c,
-        PropValue::Enum(_) | PropValue::EnumItem { .. } => 0x07,
-        PropValue::Color3(_) => 0x13,
-        PropValue::Color3uint8(_) => 0x14,
-        PropValue::Vector3(_) => 0x16,
-        PropValue::Vector2(_) => 0x15,
-        PropValue::CFrame { .. } => 0x1a,
+    let ty=match value {
+        PropValue::Bool(_)=>0x09,PropValue::Int(_) | PropValue::Int64(_)=>0x2c,PropValue::Float(_)=>0x0c,PropValue::Float32(_)=>0x0b,
+        PropValue::String(_)=>0x02,PropValue::BinaryString(_)=>0x08,PropValue::Array(_)=>0x1e,PropValue::Dictionary(_)=>0x1f,
+        PropValue::Ref(_)=>0x1c,PropValue::Enum(_) | PropValue::EnumItem { .. }=>0x07,
+        PropValue::Color3(_)=>0x13,PropValue::Color3uint8(_)=>0x14,
+        PropValue::Vector3(_)=>0x16,PropValue::Vector2(_)=>0x15,PropValue::CFrame {..}=>0x1a,
         PropValue::Typed { ty, .. } => *ty,
-        _ => return Err("Unsupported event container value".into()),
+        _=>return Err("Unsupported event container value".into()),
     };
     out.push(ty);
     // Container elements with tag 0x07 carry a u16 LE enum id before the
@@ -160,16 +155,16 @@ fn encode_tagged(
         };
         out.extend_from_slice(&index.to_le_bytes());
     }
-    encode_value(out, schema, ty, value, compress_content)
+    encode_value(out,schema,ty,value,compress_content)
 }
 
 /// A part's CollisionGroup as the wire's CollisionGroupReplicate: the
 /// group's index byte, then its name (empty for Default). An index of -1
 /// (0xff) leaves the receiver to find the group by name, as a server sends
 /// for a group it hasn't registered [verified: Studio 0.748
-/// `BasePart::getCollisionGroupReplicateCallback`@0x100ca56d2 writes the
-/// index byte then the name; `deprecatedSetCollisionGroupReplicateCallback`
-/// @0x100ca54f8 reads the index from byte 0 (negative → -1) and the name
+/// `collision group replication` writes the
+/// index byte then the name; `collision group replication`
+///  reads the index from byte 0 (negative → -1) and the name
 /// from the rest; a game server sent "\x06Corpse" and "\xffMap"].
 fn collision_group_wire<'a>(name: &str, value: &'a PropValue) -> std::borrow::Cow<'a, PropValue> {
     match value {
@@ -216,7 +211,7 @@ pub fn wire_name_for<'a>(class: &str, name: &'a str) -> &'a str {
 
 pub fn wire_name(name: &str) -> &str {
     match name {
-        "Attributes" => "AttributesReplicate",
+        "Attributes"=>"AttributesReplicate",
         "Size" => "size",
         "Shape" => "shape",
         "FormFactor" => "formFactorRaw",
@@ -235,35 +230,41 @@ pub fn wire_name(name: &str) -> &str {
 }
 
 fn prepare_value(ty: u8, value: &PropValue) -> Result<PropValue, String> {
-    use blake2::digest::{Update, VariableOutput};
-    let bytes = match (ty, value) {
-        (0x06 | 0x2f, PropValue::String(source)) => Some(source.as_bytes()),
-        (0x06 | 0x2e | 0x2f, PropValue::SharedString(bytes)) => Some(bytes.as_slice()),
-        _ => None,
+    use blake2::digest::{Update,VariableOutput};
+    let bytes=match (ty,value) {
+        (0x06 | 0x2f,PropValue::String(source))=>Some(source.as_bytes()),
+        (0x06 | 0x2e | 0x2f,PropValue::SharedString(bytes))=>Some(bytes.as_slice()),
+        _=>None,
     };
-    if let Some(bytes) = bytes {
-        let mut hash = [0; 16];
-        let mut state = blake2::Blake2bVar::new(16).map_err(|_| "shared hash size")?;
-        state.update(bytes);
-        state
-            .finalize_variable(&mut hash)
-            .map_err(|_| "shared hash output")?;
-        Ok(PropValue::CachedSharedString {
-            hash,
-            bytes: bytes.to_vec(),
-        })
-    } else {
-        Ok(value.clone())
-    }
+    if let Some(bytes)=bytes {
+        if bytes.len() > MAX_SHARED_STRING_BYTES {
+            return Err(format!(
+                "Shared string payload ({} bytes) exceeds maximum limit ({MAX_SHARED_STRING_BYTES} bytes)",
+                bytes.len()
+            ));
+        }
+        let mut hash=[0;16];let mut state=blake2::Blake2bVar::new(16).map_err(|_| "shared hash size")?;
+        state.update(bytes);state.finalize_variable(&mut hash).map_err(|_| "shared hash output")?;
+        Ok(PropValue::CachedSharedString {hash,bytes:bytes.to_vec()})
+    } else {Ok(value.clone())}
 }
 
-fn append_shared(out: &mut Vec<u8>, value: &PropValue, sent: &mut SharedSent) {
+fn append_shared(
+    out: &mut Vec<u8>,
+    value: &PropValue,
+    sent: &mut SharedSent,
+    received: Option<&SharedReceived>,
+) {
     if let PropValue::CachedSharedString { hash, bytes } = value {
         if !sent.contains_key(hash) {
             sent.insert(*hash, bytes.clone());
             out.extend_from_slice(hash);
-            out.push(0);
-            put_varstr(out, bytes);
+            if received.is_some_and(|r| r.contains(hash)) {
+                out.push(1);
+            } else {
+                out.push(0);
+                put_varstr(out, bytes);
+            }
         }
     }
 }
@@ -304,22 +305,10 @@ pub(crate) fn encode_value(
     compress_content: bool,
 ) -> Result<(), String> {
     if let PropValue::Typed { bytes, .. } = value {
-        return encode_value(
-            out,
-            schema,
-            ty,
-            &PropValue::Raw(bytes.clone()),
-            compress_content,
-        );
+        return encode_value(out, schema, ty, &PropValue::Raw(bytes.clone()), compress_content);
     }
     if let PropValue::Float32(v) = value {
-        return encode_value(
-            out,
-            schema,
-            ty,
-            &PropValue::Float(f64::from(*v)),
-            compress_content,
-        );
+        return encode_value(out, schema, ty, &PropValue::Float(f64::from(*v)), compress_content);
     }
     match (ty, value) {
         (0x03, PropValue::Raw(bytes)) if bytes.is_empty() => {}
@@ -338,9 +327,7 @@ pub(crate) fn encode_value(
         }
         (0x09, PropValue::Bool(v)) => out.push(u8::from(*v)),
         (0x0a | 0x2c, PropValue::Int(v) | PropValue::Int64(v)) => put_varint(out, zigzag(*v)),
-        (0x07, PropValue::Enum(v) | PropValue::EnumItem { value: v, .. }) => {
-            put_varint(out, u64::from(*v))
-        }
+        (0x07, PropValue::Enum(v) | PropValue::EnumItem { value: v, .. }) => put_varint(out, u64::from(*v)),
         (0x0b, PropValue::Float(v)) => out.extend_from_slice(&(*v as f32).to_le_bytes()),
         (0x0c, PropValue::Float(v)) => out.extend_from_slice(&v.to_le_bytes()),
         (0x02, PropValue::BinaryString(v)) => put_varstr(out, v),
@@ -428,10 +415,9 @@ pub(crate) fn encode_value(
             }
             None => out.push(0),
         },
-        (
-            0x06 | 0x2e | 0x2f,
-            PropValue::CachedSharedString { hash, .. } | PropValue::SharedHash(hash),
-        ) => out.extend_from_slice(hash),
+        (0x06 | 0x2e | 0x2f, PropValue::CachedSharedString { hash, .. } | PropValue::SharedHash(hash)) => {
+            out.extend_from_slice(hash)
+        }
         (0x08, PropValue::Raw(bytes) | PropValue::BinaryString(bytes)) => {
             put_varint(out, bytes.len() as u64);
             out.extend_from_slice(bytes);
@@ -493,13 +479,7 @@ pub(crate) fn encode_value(
             let f = |i: usize| f32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
             let pos = [f(0), f(1), f(2)];
             let rot = [f(3), f(4), f(5), f(6), f(7), f(8), f(9), f(10), f(11)];
-            return encode_value(
-                out,
-                schema,
-                ty,
-                &PropValue::CFrame { pos, rot },
-                compress_content,
-            );
+            return encode_value(out, schema, ty, &PropValue::CFrame { pos, rot }, compress_content);
         }
         (0x33, PropValue::CFrame { pos, rot }) => {
             match basic_rotation_id(rot) {
@@ -532,34 +512,9 @@ pub(crate) fn encode_value(
             }
         }
         (
-            0x0d
-            | 0x0e
-            | 0x0f
-            | 0x10
-            | 0x11
-            | 0x18
-            | 0x19
-            | 0x1d..=0x20
-            | 0x24
-            | 0x25
-            | 0x27
-            | 0x28
-            | 0x2a
-            | 0x2b
-            | 0x30
-            | 0x34
-            | 0x35
-            | 0x36
-            | 0x37
-            | 0x39
-            | 0x3a
-            | 0x3b
-            | 0x3c
-            | 0x3e
-            | 0x3f
-            | 0x41..=0x44
-            | 0x46
-            | 0x47,
+            0x0d | 0x0e | 0x0f | 0x10 | 0x11 | 0x18 | 0x19 | 0x1d..=0x20 | 0x24 | 0x25 | 0x27
+            | 0x28 | 0x2a | 0x2b | 0x30 | 0x34 | 0x35 | 0x36 | 0x37 | 0x39 | 0x3a | 0x3b | 0x3c
+            | 0x3e | 0x3f | 0x41..=0x44 | 0x46 | 0x47,
             PropValue::Raw(bytes),
         ) => out.extend_from_slice(bytes),
         _ => return Err(format!("Wire value type {ty:#x} is not supported yet")),
@@ -570,13 +525,7 @@ pub(crate) fn encode_value(
 /// The basic rotation id of a row-major rotation that is axis-aligned
 /// (within float noise), as the reader's `rotation` reads it back.
 fn basic_rotation_id(rot: &[f32; 9]) -> Option<u8> {
-    let r = rot.map(|v| {
-        if (v - v.round()).abs() < 1e-4 {
-            v.round()
-        } else {
-            v
-        }
-    });
+    let r = rot.map(|v| if (v - v.round()).abs() < 1e-4 { v.round() } else { v });
     let v = |i: usize| rbx_types::Vector3::new(r[i], r[i + 1], r[i + 2]);
     rbx_types::Matrix3::new(v(0), v(3), v(6)).to_basic_rotation_id()
 }
@@ -602,25 +551,13 @@ fn put_packed_rotation(out: &mut Vec<u8>, rot: &[f32; 9]) {
         let s = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
         [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s]
     };
-    let n = q
-        .iter()
-        .map(|v| v * v)
-        .sum::<f32>()
-        .sqrt()
-        .max(f32::EPSILON);
+    let n = q.iter().map(|v| v * v).sum::<f32>().sqrt().max(f32::EPSILON);
     q = q.map(|v| v / n);
-    let largest = (0..4)
-        .max_by(|&a, &b| q[a].abs().total_cmp(&q[b].abs()))
-        .unwrap_or(3);
+    let largest = (0..4).max_by(|&a, &b| q[a].abs().total_cmp(&q[b].abs())).unwrap_or(3);
     if q[largest] < 0.0 {
         q = q.map(|v| -v);
     }
-    let field = |v: f32| {
-        ((v / std::f32::consts::FRAC_1_SQRT_2 * 16383.0)
-            .round()
-            .clamp(-16383.0, 16383.0) as i32 as u32)
-            & 0x7fff
-    };
+    let field = |v: f32| ((v / std::f32::consts::FRAC_1_SQRT_2 * 16383.0).round().clamp(-16383.0, 16383.0) as i32 as u32) & 0x7fff;
     let others = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]][largest];
     let a = field(q[others[0]]) as u16;
     let b = ((largest as u32) << 30) | (field(q[others[1]]) << 15) | field(q[others[2]]);
@@ -640,15 +577,7 @@ pub fn create(
     parent: u64,
     props: &[(String, PropValue)],
 ) -> Result<Vec<u8>, String> {
-    let (frame, skipped) = new_object(
-        schema,
-        id,
-        class,
-        parent,
-        props,
-        &mut SharedSent::default(),
-        true,
-    )?;
+    let (frame, skipped) = new_object(schema, id, class, parent, props, &mut SharedSent::default(), None, true)?;
     match skipped.into_iter().next() {
         Some((_, reason)) => Err(reason),
         None => Ok(frame),
@@ -681,7 +610,20 @@ pub fn create_partial_with(
     props: &[(String, PropValue)],
     sent: &mut SharedSent,
 ) -> Result<(Vec<u8>, Skipped), String> {
-    new_object(schema, id, class, parent, props, sent, false)
+    new_object(schema, id, class, parent, props, sent, None, false)
+}
+
+/// [`create_partial_with`], optionally echoing server-known shared string hashes.
+pub fn create_partial_with_received(
+    schema: &Schema,
+    id: u64,
+    class: &str,
+    parent: u64,
+    props: &[(String, PropValue)],
+    sent: &mut SharedSent,
+    received: Option<&SharedReceived>,
+) -> Result<(Vec<u8>, Skipped), String> {
+    new_object(schema, id, class, parent, props, sent, received, false)
 }
 
 /// The NewObjectItem; `references`: whether Ref-typed properties go in it
@@ -693,8 +635,14 @@ fn new_object(
     parent: u64,
     props: &[(String, PropValue)],
     sent: &mut SharedSent,
+    received: Option<&SharedReceived>,
     references: bool,
 ) -> Result<(Vec<u8>, Skipped), String> {
+    if !rustudio_core::doc::is_creatable_class(class) {
+        return Err(format!(
+            "Class {class} is not creatable and cannot be sent as a replicated instance"
+        ));
+    }
     let (ci, cls) = schema
         .classes
         .iter()
@@ -705,46 +653,23 @@ fn new_object(
     let mut out = vec![0x83, 2];
     put_reference(&mut out, id);
     out.extend_from_slice(&ci.to_le_bytes());
-    let mut encoded = Vec::new();
-    let mut skipped = Vec::new();
-    for (name, value) in props {
-        let find = |n: &str| cls.props.iter().enumerate().find(|(_, p)| p.name == n);
-        let Some((pi, prop)) = find(wire_name_for(class, name)).or_else(|| find(name)) else {
-            skipped.push((
-                name.clone(),
-                format!("{class}.{name} is not replicated by this server"),
-            ));
+    let mut encoded=Vec::new();
+    let mut skipped=Vec::new();
+    for (name,value) in props {
+        let find=|n: &str| cls.props.iter().enumerate().find(|(_,p)| p.name==n);
+        let Some((pi,prop))=find(wire_name_for(class, name)).or_else(|| find(name)) else {
+            skipped.push((name.clone(),format!("{class}.{name} is not replicated by this server")));
             continue;
         };
-        if pi >= 255 {
-            skipped.push((name.clone(), "Property index exceeds protocol range".into()));
-            continue;
-        }
+        if pi>=255 {skipped.push((name.clone(),"Property index exceeds protocol range".into()));continue;}
         // Team Create: any Ref-typed property (0x1c or 0x45) in a NewObject,
         // nil included, resets the session (0x104); as a property change after
         // the create it is applied (live probes on a test place, 2026-11-21).
         // Callers send references that way (live_sync defers them past every create).
-        if matches!(prop.ty, 0x1c | 0x45) && !references {
-            skipped.push((
-                name.clone(),
-                format!(
-                    "{class}.{name} is a reference: send it as a property change after the create"
-                ),
-            ));
-            continue;
-        }
+        if matches!(prop.ty, 0x1c | 0x45) && !references {skipped.push((name.clone(),format!("{class}.{name} is a reference: send it as a property change after the create")));continue;}
         // Encode once here so a value without a wire form drops only itself.
-        let value = match prepare_value(prop.ty, &collision_group_wire(name, value)) {
-            Ok(v) => v,
-            Err(e) => {
-                skipped.push((name.clone(), e));
-                continue;
-            }
-        };
-        if let Err(e) = encode_value(&mut Vec::new(), schema, prop.ty, &value, prop.ty == 0x21) {
-            skipped.push((name.clone(), format!("{class}.{name}: {e}")));
-            continue;
-        }
+        let value=match prepare_value(prop.ty,&collision_group_wire(name,value)) {Ok(v)=>v,Err(e)=>{skipped.push((name.clone(),e));continue;}};
+        if let Err(e)=encode_value(&mut Vec::new(),schema,prop.ty,&value,prop.ty==0x21) {skipped.push((name.clone(),format!("{class}.{name}: {e}")));continue;}
         let canonical = name.as_str() == prop.name.as_str();
         encoded.push((pi as u8, canonical, prop.ty, value));
     }
@@ -769,13 +694,11 @@ fn new_object(
     // gets the session closed (0x104).
     let first = |ty: u8| matches!(ty, 0x03 | 0x06 | 0x1c | 0x21 | 0x22 | 0x2f | 0x45);
     for &(pi, _, ty, ref value) in encoded.iter().filter(|(_, _, ty, _)| first(*ty)) {
-        out.push(pi);
-        encode_value(&mut out, schema, ty, value, ty == 0x21)?;
+        out.push(pi);encode_value(&mut out,schema,ty,value,ty==0x21)?;
     }
     out.push(0xff);
     for &(pi, _, ty, ref value) in encoded.iter().filter(|(_, _, ty, _)| !first(*ty)) {
-        out.push(pi);
-        encode_value(&mut out, schema, ty, value, ty == 0x21)?;
+        out.push(pi);encode_value(&mut out,schema,ty,value,ty==0x21)?;
     }
     out.push(0xff);
     for (_, _, _, value) in encoded
@@ -783,7 +706,7 @@ fn new_object(
         .filter(|(_, _, ty, _)| first(*ty))
         .chain(encoded.iter().filter(|(_, _, ty, _)| !first(*ty)))
     {
-        append_shared(&mut out, value, sent);
+        append_shared(&mut out, value, sent, received);
     }
     put_reference(&mut out, parent);
     out.push(0);
@@ -798,7 +721,9 @@ pub fn delete(id: u64) -> Vec<u8> {
 }
 
 /// `0x15 ChangeAttributeItem` incremental attribute update (`value_bytes` empty
-/// or `[0x01]` removes the attribute; `cloud_edit` appends the version byte).
+/// or `[0x01]` removes the attribute; `cloud_edit` appends a `0x00`
+/// client-origin unversioned flag byte — `0x01` would indicate a following
+/// signed-varint version number).
 pub fn change_attribute(id: u64, name: &str, value_bytes: &[u8], cloud_edit: bool) -> Vec<u8> {
     let mut out = vec![0x83, 0x15];
     put_reference(&mut out, id);
@@ -807,10 +732,209 @@ pub fn change_attribute(id: u64, name: &str, value_bytes: &[u8], cloud_edit: boo
     put_varint(&mut out, value_bytes.len() as u64);
     out.extend_from_slice(value_bytes);
     if cloud_edit {
-        out.push(1);
+        out.push(0);
     }
     out.push(0);
     out
+}
+
+/// Coalesces consecutive single-item `0x83 ... 0x00` replication frames into
+/// multi-item packets sized to the adjusted transport MTU (`ADJUSTED_MTU`),
+/// preserving strict causal ordering across non-`0x83` packets (such as `0x8d`
+/// terrain packets).
+pub struct ItemPacketizer {
+    max_packet_bytes: usize,
+    current: Vec<u8>,
+}
+
+impl Default for ItemPacketizer {
+    fn default() -> Self {
+        Self::new(ADJUSTED_MTU)
+    }
+}
+
+impl ItemPacketizer {
+    pub fn new(max_packet_bytes: usize) -> Self {
+        let cap = max_packet_bytes.max(64);
+        Self {
+            max_packet_bytes: cap,
+            current: Vec::with_capacity(cap + 16),
+        }
+    }
+
+    /// Appends one encoded packet. Consecutive `0x83 ... 0x00` item packets are
+    /// merged into a single `0x83` stream up to `max_packet_bytes`; non-`0x83`
+    /// packets flush any buffered `0x83` items first so ordering is preserved.
+    pub fn push(&mut self, frame: Vec<u8>, out: &mut Vec<Vec<u8>>) {
+        let is_data_item = frame.len() >= 3
+            && frame[0] == crate::replicator::packet_id::DATA
+            && frame[frame.len() - 1] == 0x00;
+        if !is_data_item {
+            self.flush(out);
+            out.push(frame);
+            return;
+        }
+        let body = &frame[1..frame.len() - 1];
+        if !self.current.is_empty() && self.current.len() + body.len() + 1 > self.max_packet_bytes {
+            self.flush(out);
+        }
+        if self.current.is_empty() {
+            self.current.push(crate::replicator::packet_id::DATA);
+        }
+        self.current.extend_from_slice(body);
+        if self.current.len() + 1 >= self.max_packet_bytes {
+            self.flush(out);
+        }
+    }
+
+    /// Flushes any buffered `0x83` items as a single `0x00`-terminated packet.
+    pub fn flush(&mut self, out: &mut Vec<Vec<u8>>) {
+        if self.current.len() > 1 {
+            self.current.push(0x00);
+            let pkt = std::mem::replace(
+                &mut self.current,
+                Vec::with_capacity(self.max_packet_bytes + 16),
+            );
+            out.push(pkt);
+        } else {
+            self.current.clear();
+        }
+    }
+}
+
+/// Pure-Rust raw LZ4 block compressor compatible with `replicator::lz4_block`.
+pub fn compress_lz4_block(src: &[u8]) -> Vec<u8> {
+    const MIN_MATCH: usize = 4;
+    const MFLIMIT: usize = 12;
+    const LAST_LITERALS: usize = 5;
+    const HASH_LOG: usize = 12;
+    const HASH_SIZE: usize = 1 << HASH_LOG;
+    const MAX_DISTANCE: usize = 65_535;
+
+    let mut out = Vec::with_capacity(src.len().saturating_add(src.len() / 255 + 16));
+    let len = src.len();
+    if len < MFLIMIT {
+        write_lz4_literals(&mut out, src, true);
+        return out;
+    }
+
+    let mut table = [0u32; HASH_SIZE];
+    let match_limit = len - LAST_LITERALS;
+    let mf_limit = len - MFLIMIT;
+    let mut anchor = 0usize;
+    let mut ip = 0usize;
+
+    let hash4 = |pos: usize| -> usize {
+        let v = u32::from_le_bytes([src[pos], src[pos + 1], src[pos + 2], src[pos + 3]]);
+        ((v.wrapping_mul(2_654_435_761)) >> (32 - HASH_LOG)) as usize
+    };
+
+    table[hash4(0)] = 0;
+    ip += 1;
+
+    while ip <= mf_limit {
+        let mut step = 1usize;
+        let mut search_match_nb = 64usize;
+        let mut matched = None;
+        while ip <= mf_limit {
+            let h = hash4(ip);
+            let candidate = table[h] as usize;
+            table[h] = ip as u32;
+            if ip > candidate
+                && ip - candidate <= MAX_DISTANCE
+                && src[candidate..candidate + 4] == src[ip..ip + 4]
+            {
+                matched = Some(candidate);
+                break;
+            }
+            ip += step;
+            search_match_nb += 1;
+            step = search_match_nb >> 6;
+        }
+        let Some(mut candidate) = matched else {
+            break;
+        };
+
+        // Extend match backwards where possible.
+        while ip > anchor && candidate > 0 && src[ip - 1] == src[candidate - 1] {
+            ip -= 1;
+            candidate -= 1;
+        }
+
+        let lit_len = ip - anchor;
+        let offset = (ip - candidate) as u16;
+
+        // Extend match forwards.
+        let mut match_end = ip + MIN_MATCH;
+        let mut cand_end = candidate + MIN_MATCH;
+        while match_end < match_limit && src[match_end] == src[cand_end] {
+            match_end += 1;
+            cand_end += 1;
+        }
+        let match_len = match_end - ip - MIN_MATCH;
+
+        let tok_lit = lit_len.min(15) as u8;
+        let tok_match = match_len.min(15) as u8;
+        out.push((tok_lit << 4) | tok_match);
+        if lit_len >= 15 {
+            write_lz4_extra_len(&mut out, lit_len - 15);
+        }
+        out.extend_from_slice(&src[anchor..ip]);
+        out.extend_from_slice(&offset.to_le_bytes());
+        if match_len >= 15 {
+            write_lz4_extra_len(&mut out, match_len - 15);
+        }
+
+        ip = match_end;
+        anchor = ip;
+        if ip > mf_limit {
+            break;
+        }
+        table[hash4(ip - 2)] = (ip - 2) as u32;
+    }
+
+    write_lz4_literals(&mut out, &src[anchor..], true);
+    out
+}
+
+fn write_lz4_extra_len(out: &mut Vec<u8>, mut rem: usize) {
+    while rem >= 255 {
+        out.push(255);
+        rem -= 255;
+    }
+    out.push(rem as u8);
+}
+
+fn write_lz4_literals(out: &mut Vec<u8>, lits: &[u8], final_run: bool) {
+    if lits.is_empty() && !final_run {
+        return;
+    }
+    let lit_len = lits.len();
+    let tok = (lit_len.min(15) as u8) << 4;
+    out.push(tok);
+    if lit_len >= 15 {
+        write_lz4_extra_len(out, lit_len - 15);
+    }
+    out.extend_from_slice(lits);
+}
+
+/// Wraps an outgoing `0x83` replication packet in a `0xa9` LZ4-compressed
+/// frame (`0xa9 + varint(uncompressed_len) + raw LZ4 block`) when compression
+/// reduces the wire length. Returns `None` if the packet is outside the size
+/// bounds, not a `0x83` packet, or does not shrink.
+pub fn compress_packet(packet: &[u8]) -> Option<Vec<u8>> {
+    if packet.len() < COMPRESS_MIN_BYTES
+        || packet.len() > COMPRESS_MAX_BYTES
+        || packet.first() != Some(&crate::replicator::packet_id::DATA)
+    {
+        return None;
+    }
+    let compressed = compress_lz4_block(packet);
+    let mut out = Vec::with_capacity(1 + 5 + compressed.len());
+    out.push(crate::replicator::packet_id::COMPRESSED);
+    put_varint(&mut out, packet.len() as u64);
+    out.extend_from_slice(&compressed);
+    (out.len() < packet.len()).then_some(out)
 }
 
 /// `0x1c StreamQuotaItem` dynamic streaming instance-allowance replenishment.
@@ -1006,8 +1130,8 @@ pub fn terrain(
             }
         }
 
-        let box_count =
-            u8::try_from(chunk.boxes.len()).map_err(|_| "terrain chunk box count exceeds u8")?;
+        let box_count = u8::try_from(chunk.boxes.len())
+            .map_err(|_| "terrain chunk box count exceeds u8")?;
         raw.push(box_count);
         for &(min, max) in &chunk.boxes {
             for a in 0..3 {
@@ -1051,159 +1175,45 @@ mod tests {
     fn struct_values_round_trip_through_the_wire() {
         use rbx_types::{self as t, Variant as V};
         let cases: Vec<(&str, &str, u8, V)> = vec![
-            (
-                "Frame",
-                "Size",
-                0x0e,
-                V::UDim2(t::UDim2::new(
-                    t::UDim::new(0.5, -10),
-                    t::UDim::new(0.25, 40),
-                )),
-            ),
-            (
-                "UIPadding",
-                "PaddingLeft",
-                0x0d,
-                V::UDim(t::UDim::new(0.1, 8)),
-            ),
-            (
-                "ImageLabel",
-                "SliceCenter",
-                0x28,
-                V::Rect(t::Rect::new(
-                    t::Vector2::new(10.0, 12.0),
-                    t::Vector2::new(90.0, 88.0),
-                )),
-            ),
-            (
-                "ParticleEmitter",
-                "Size",
-                0x23,
-                V::NumberSequence(t::NumberSequence {
-                    keypoints: vec![
-                        t::NumberSequenceKeypoint::new(0.0, 1.0, 0.0),
-                        t::NumberSequenceKeypoint::new(1.0, 3.5, 0.5),
-                    ],
-                }),
-            ),
-            (
-                "ParticleEmitter",
-                "Color",
-                0x26,
-                V::ColorSequence(t::ColorSequence {
-                    keypoints: vec![
-                        t::ColorSequenceKeypoint::new(0.0, t::Color3::new(1.0, 0.0, 0.0)),
-                        t::ColorSequenceKeypoint::new(1.0, t::Color3::new(0.0, 0.0, 1.0)),
-                    ],
-                }),
-            ),
-            (
-                "ParticleEmitter",
-                "Lifetime",
-                0x25,
-                V::NumberRange(t::NumberRange::new(1.0, 2.5)),
-            ),
-            (
-                "Part",
-                "CustomPhysicalProperties",
-                0x29,
-                V::PhysicalProperties(t::PhysicalProperties::Custom(
-                    t::CustomPhysicalProperties::new(0.7, 0.3, 0.5, 1.0, 1.0, 0.2),
-                )),
-            ),
-            (
-                "Part",
-                "CustomPhysicalProperties",
-                0x29,
-                V::PhysicalProperties(t::PhysicalProperties::Default),
-            ),
-            (
-                "TextLabel",
-                "FontFace",
-                0x36,
-                V::Font(t::Font::new(
-                    "rbxasset://fonts/families/GothamSSm.json",
-                    t::FontWeight::Bold,
-                    t::FontStyle::Italic,
-                )),
-            ),
-            (
-                "Decal",
-                "TextureContent",
-                0x3d,
-                V::Content(t::Content::from_uri("rbxassetid://123")),
-            ),
-            (
-                "Decal",
-                "TextureContent",
-                0x3d,
-                V::Content(t::Content::default()),
-            ),
-            (
-                "PointLight",
-                "Color",
-                0x13,
-                V::Color3(t::Color3::new(1.0, 0.5, 0.25)),
-            ),
-            (
-                "TerrainRegion",
-                "ExtentsMin",
-                0x19,
-                V::Vector3int16(t::Vector3int16::new(-4, 8, 300)),
-            ),
-            (
-                "MeshPart",
-                "PhysicalConfigData",
-                0x2e,
-                V::SharedString(t::SharedString::new(b"CSGPHS\x08\x00test".to_vec())),
-            ),
+            ("Frame", "Size", 0x0e, V::UDim2(t::UDim2::new(t::UDim::new(0.5, -10), t::UDim::new(0.25, 40)))),
+            ("UIPadding", "PaddingLeft", 0x0d, V::UDim(t::UDim::new(0.1, 8))),
+            ("ImageLabel", "SliceCenter", 0x28, V::Rect(t::Rect::new(t::Vector2::new(10.0, 12.0), t::Vector2::new(90.0, 88.0)))),
+            ("ParticleEmitter", "Size", 0x23, V::NumberSequence(t::NumberSequence { keypoints: vec![
+                t::NumberSequenceKeypoint::new(0.0, 1.0, 0.0), t::NumberSequenceKeypoint::new(1.0, 3.5, 0.5)] })),
+            ("ParticleEmitter", "Color", 0x26, V::ColorSequence(t::ColorSequence { keypoints: vec![
+                t::ColorSequenceKeypoint::new(0.0, t::Color3::new(1.0, 0.0, 0.0)), t::ColorSequenceKeypoint::new(1.0, t::Color3::new(0.0, 0.0, 1.0))] })),
+            ("ParticleEmitter", "Lifetime", 0x25, V::NumberRange(t::NumberRange::new(1.0, 2.5))),
+            ("Part", "CustomPhysicalProperties", 0x29, V::PhysicalProperties(t::PhysicalProperties::Custom(t::CustomPhysicalProperties::new(0.7, 0.3, 0.5, 1.0, 1.0, 0.2)))),
+            ("Part", "CustomPhysicalProperties", 0x29, V::PhysicalProperties(t::PhysicalProperties::Default)),
+            ("TextLabel", "FontFace", 0x36, V::Font(t::Font::new("rbxasset://fonts/families/GothamSSm.json", t::FontWeight::Bold, t::FontStyle::Italic))),
+            ("Decal", "TextureContent", 0x3d, V::Content(t::Content::from_uri("rbxassetid://123"))),
+            ("Decal", "TextureContent", 0x3d, V::Content(t::Content::default())),
+            ("PointLight", "Color", 0x13, V::Color3(t::Color3::new(1.0, 0.5, 0.25))),
+            ("TerrainRegion", "ExtentsMin", 0x19, V::Vector3int16(t::Vector3int16::new(-4, 8, 300))),
+            ("MeshPart", "PhysicalConfigData", 0x2e, V::SharedString(t::SharedString::new(b"CSGPHS\x08\x00test".to_vec()))),
         ];
         for (class, name, ty, value) in cases {
             let schema = Schema {
-                classes: vec![SchemaClass {
-                    name: class.into(),
-                    props: vec![SchemaProp {
-                        name: name.into(),
-                        ty,
-                    }],
-                    events: vec![],
-                }],
+                classes: vec![SchemaClass { name: class.into(), props: vec![SchemaProp { name: name.into(), ty }], events: vec![] }],
                 global_props: vec![(0, 0)],
                 // as a parsed schema always has it: tag 0, no prefix
                 content_prefixes: vec![String::new()],
                 ..Default::default()
             };
             let wire = crate::model::typed_value(&value)
-                .or_else(|| match &value {
-                    V::Color3(c) => Some(PropValue::Color3([c.r, c.g, c.b])),
-                    _ => None,
-                })
+                .or_else(|| match &value { V::Color3(c) => Some(PropValue::Color3([c.r, c.g, c.b])), _ => None })
                 .unwrap_or_else(|| panic!("{class}.{name}: no wire value"));
             let mut dec = Decoder::new();
             dec.schema = Some(schema.clone());
             let mut model = crate::model::LiveModel::new();
-            model.apply(RepOp::NewInstance {
-                id: 1,
-                class: "DataModel".into(),
-                parent: None,
-                props: vec![],
-            });
+            model.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
             let frame = create(&schema, 7, class, 1, &[]).unwrap();
-            for op in dec.decode_frame(frame[0], &frame[1..]) {
-                model.apply(op);
-            }
-            let frame = property(&schema, 7, class, name, &wire)
-                .unwrap_or_else(|e| panic!("{class}.{name}: {e}"));
-            for op in dec.decode_frame(frame[0], &frame[1..]) {
-                model.apply(op);
-            }
+            for op in dec.decode_frame(frame[0], &frame[1..]) { model.apply(op); }
+            let frame = property(&schema, 7, class, name, &wire).unwrap_or_else(|e| panic!("{class}.{name}: {e}"));
+            for op in dec.decode_frame(frame[0], &frame[1..]) { model.apply(op); }
             assert!(dec.errors.is_empty(), "{class}.{name}: {:?}", dec.errors);
             let inst = model.dom().get_by_ref(model.reference(7).unwrap()).unwrap();
-            let got = inst
-                .properties
-                .iter()
-                .find(|(k, _)| k.as_str() == name)
-                .map(|(_, v)| v.clone());
+            let got = inst.properties.iter().find(|(k, _)| k.as_str() == name).map(|(_, v)| v.clone());
             assert_eq!(got.as_ref(), Some(&value), "{class}.{name}");
         }
     }
@@ -1213,159 +1223,48 @@ mod tests {
     fn renames_apply_only_where_the_class_has_them() {
         let schema = Schema {
             classes: vec![
-                SchemaClass {
-                    name: "Part".into(),
-                    props: vec![
-                        SchemaProp {
-                            name: "Color3uint8".into(),
-                            ty: 0x14,
-                        },
-                        SchemaProp {
-                            name: "size".into(),
-                            ty: 0x16,
-                        },
-                    ],
-                    events: vec![],
-                },
-                SchemaClass {
-                    name: "Frame".into(),
-                    props: vec![SchemaProp {
-                        name: "Size".into(),
-                        ty: 0x0e,
-                    }],
-                    events: vec![],
-                },
+                SchemaClass { name: "Part".into(), props: vec![SchemaProp { name: "Color3uint8".into(), ty: 0x14 }, SchemaProp { name: "size".into(), ty: 0x16 }], events: vec![] },
+                SchemaClass { name: "Frame".into(), props: vec![SchemaProp { name: "Size".into(), ty: 0x0e }], events: vec![] },
             ],
             global_props: vec![(0, 0), (0, 1), (1, 0)],
             ..Default::default()
         };
-        let frame = property(
-            &schema,
-            7,
-            "Part",
-            "Color",
-            &PropValue::Color3([1.0, 0.5, 0.0]),
-        )
-        .unwrap();
+        let frame = property(&schema, 7, "Part", "Color", &PropValue::Color3([1.0, 0.5, 0.0])).unwrap();
         assert!(frame.windows(3).any(|w| w == [255, 128, 0]));
-        assert!(property(
-            &schema,
-            7,
-            "Part",
-            "Size",
-            &PropValue::Vector3([1.0, 2.0, 3.0])
-        )
-        .is_ok());
-        assert!(property(
-            &schema,
-            8,
-            "Frame",
-            "Size",
-            &crate::model::typed_value(&rbx_types::Variant::UDim2(rbx_types::UDim2::new(
-                rbx_types::UDim::new(1.0, 0),
-                rbx_types::UDim::new(0.0, 50)
-            )))
-            .unwrap()
-        )
-        .is_ok());
+        assert!(property(&schema, 7, "Part", "Size", &PropValue::Vector3([1.0, 2.0, 3.0])).is_ok());
+        assert!(property(&schema, 8, "Frame", "Size", &crate::model::typed_value(&rbx_types::Variant::UDim2(rbx_types::UDim2::new(rbx_types::UDim::new(1.0, 0), rbx_types::UDim::new(0.0, 50)))).unwrap()).is_ok());
     }
     #[test]
     fn binary_attributes_survive_wire_and_become_editable_attributes() {
-        let attributes = rbx_types::Attributes::new()
-            .with("RustudioSyncProbe", true)
-            .with("non_ascii", rbx_types::BinaryString::from("🦊".as_bytes()))
-            .with("value", 123.456f64);
-        let mut bytes = Vec::new();
-        attributes.to_writer(&mut bytes).unwrap();
+        let attributes=rbx_types::Attributes::new().with("RustudioSyncProbe",true).with("non_ascii",rbx_types::BinaryString::from("🦊".as_bytes())).with("value",123.456f64);
+        let mut bytes=Vec::new();attributes.to_writer(&mut bytes).unwrap();
         assert!(String::from_utf8(bytes.clone()).is_err());
-        let schema = Schema {
-            classes: vec![SchemaClass {
-                name: "ModuleScript".into(),
-                props: vec![SchemaProp {
-                    name: "AttributesReplicate".into(),
-                    ty: 2,
-                }],
-                events: vec![],
-            }],
-            global_props: vec![(0, 0)],
-            ..Default::default()
-        };
-        let frame = create(
-            &schema,
-            7,
-            "ModuleScript",
-            1,
-            &[("Attributes".into(), PropValue::BinaryString(bytes))],
-        )
-        .unwrap();
-        let mut decoder = Decoder::new();
-        decoder.schema = Some(schema);
-        let mut model = crate::model::LiveModel::new();
-        model.apply(RepOp::NewInstance {
-            id: 1,
-            class: "DataModel".into(),
-            parent: None,
-            props: vec![],
-        });
-        for op in decoder.decode_frame(frame[0], &frame[1..]) {
-            model.apply(op);
-        }
+        let schema=Schema {classes:vec![SchemaClass {name:"ModuleScript".into(),props:vec![SchemaProp {name:"AttributesReplicate".into(),ty:2}],events:vec![]}],global_props:vec![(0,0)],..Default::default()};
+        let frame=create(&schema,7,"ModuleScript",1,&[("Attributes".into(),PropValue::BinaryString(bytes))]).unwrap();
+        let mut decoder=Decoder::new();decoder.schema=Some(schema);
+        let mut model=crate::model::LiveModel::new();
+        model.apply(RepOp::NewInstance {id:1,class:"DataModel".into(),parent:None,props:vec![]});
+        for op in decoder.decode_frame(frame[0],&frame[1..]) {model.apply(op);}
         assert!(decoder.errors.is_empty());
-        let script = model.dom().get_by_ref(model.reference(7).unwrap()).unwrap();
-        assert_eq!(
-            script.properties.get(&"Attributes".into()),
-            Some(&rbx_types::Variant::Attributes(attributes))
-        );
+        let script=model.dom().get_by_ref(model.reference(7).unwrap()).unwrap();
+        assert_eq!(script.properties.get(&"Attributes".into()),Some(&rbx_types::Variant::Attributes(attributes)));
     }
 
     #[test]
     fn source_hash_matches_studio_and_inline_record_is_consumed() {
-        let schema = Schema {
-            classes: vec![SchemaClass {
-                name: "ModuleScript".into(),
-                props: vec![SchemaProp {
-                    name: "Source".into(),
-                    ty: 6,
-                }],
-                events: vec![],
-            }],
-            global_props: vec![(0, 0)],
-            ..Default::default()
-        };
-        let source = "-- rustudio synchronization probe\nreturn 2\n";
-        let frame = property(
-            &schema,
-            (5u64 << 32) | 7,
-            "ModuleScript",
-            "Source",
-            &PropValue::String(source.into()),
-        )
-        .unwrap();
-        let hash = [
-            0x69, 0xac, 0xbd, 0x1f, 0x4b, 0x55, 0x3f, 0xe1, 0xe1, 0x33, 0x24, 0xeb, 0xcd, 0x80,
-            0x88, 0xbf,
-        ];
-        assert_eq!(&frame[10..26], &hash);
-        let mut dec = Decoder::new();
-        dec.schema = Some(schema.clone());
-        let ops = dec.decode_frame(frame[0], &frame[1..]);
-        assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        assert!(
-            matches!(&ops[0],RepOp::ChangeProperty {value:PropValue::CachedSharedString {hash:h,bytes},..} if h==&hash && bytes==source.as_bytes())
-        );
-        let frame = create(
-            &schema,
-            (5u64 << 32) | 8,
-            "ModuleScript",
-            1,
-            &[("Source".into(), PropValue::String(source.into()))],
-        )
-        .unwrap();
-        let ops = dec.decode_frame(frame[0], &frame[1..]);
-        assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        assert!(
-            matches!(&ops[0],RepOp::NewInstance {props,..} if matches!(&props[0].1,PropValue::CachedSharedString {hash:h,bytes} if h==&hash && bytes==source.as_bytes()))
-        );
+        let schema=Schema {classes:vec![SchemaClass {name:"ModuleScript".into(),props:vec![SchemaProp{name:"Source".into(),ty:6}],events:vec![]}],global_props:vec![(0,0)],..Default::default()};
+        let source="-- rustudio synchronization probe\nreturn 2\n";
+        let frame=property(&schema,(5u64<<32)|7,"ModuleScript","Source",&PropValue::String(source.into())).unwrap();
+        let hash=[0x69,0xac,0xbd,0x1f,0x4b,0x55,0x3f,0xe1,0xe1,0x33,0x24,0xeb,0xcd,0x80,0x88,0xbf];
+        assert_eq!(&frame[10..26],&hash);
+        let mut dec=Decoder::new();dec.schema=Some(schema.clone());
+        let ops=dec.decode_frame(frame[0],&frame[1..]);
+        assert!(dec.errors.is_empty(),"{:?}",dec.errors);
+        assert!(matches!(&ops[0],RepOp::ChangeProperty {value:PropValue::CachedSharedString {hash:h,bytes},..} if h==&hash && bytes==source.as_bytes()));
+        let frame=create(&schema,(5u64<<32)|8,"ModuleScript",1,&[("Source".into(),PropValue::String(source.into()))]).unwrap();
+        let ops=dec.decode_frame(frame[0],&frame[1..]);
+        assert!(dec.errors.is_empty(),"{:?}",dec.errors);
+        assert!(matches!(&ops[0],RepOp::NewInstance {props,..} if matches!(&props[0].1,PropValue::CachedSharedString {hash:h,bytes} if h==&hash && bytes==source.as_bytes())));
     }
 
     #[test]
@@ -1373,48 +1272,18 @@ mod tests {
         // A live place, 2026-11-21: after File Sync pushed Sources, the server echoed one
         // as `03 <ref> <prop> 00 <hash>` with no inline copy, then another
         // item; the decoder used to read that item as the copy and stop TC.
-        let schema = Schema {
-            classes: vec![SchemaClass {
-                name: "ModuleScript".into(),
-                props: vec![SchemaProp {
-                    name: "Source".into(),
-                    ty: 6,
-                }],
-                events: vec![],
-            }],
-            global_props: vec![(0, 0)],
-            ..Default::default()
-        };
-        let first = property(
-            &schema,
-            7,
-            "ModuleScript",
-            "Source",
-            &PropValue::String("return 1\n".into()),
-        )
-        .unwrap();
-        let second = property(
-            &schema,
-            8,
-            "ModuleScript",
-            "Source",
-            &PropValue::String("return 2\n".into()),
-        )
-        .unwrap();
-        let mut frame = first[..26].to_vec();
-        assert_eq!(&frame[10..26], &first[26..42]);
+        let schema=Schema {classes:vec![SchemaClass {name:"ModuleScript".into(),props:vec![SchemaProp{name:"Source".into(),ty:6}],events:vec![]}],global_props:vec![(0,0)],..Default::default()};
+        let first=property(&schema,7,"ModuleScript","Source",&PropValue::String("return 1\n".into())).unwrap();
+        let second=property(&schema,8,"ModuleScript","Source",&PropValue::String("return 2\n".into())).unwrap();
+        let mut frame=first[..26].to_vec();
+        assert_eq!(&frame[10..26],&first[26..42]);
         frame.extend_from_slice(&second[1..]);
-        let mut dec = Decoder::new();
-        dec.schema = Some(schema);
-        let ops = dec.decode_frame(frame[0], &frame[1..]);
-        assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        assert_eq!(ops.len(), 2);
-        assert!(
-            matches!(&ops[0],RepOp::ChangeProperty {id:7,value:PropValue::SharedHash(h),..} if h[..]==frame[10..26])
-        );
-        assert!(
-            matches!(&ops[1],RepOp::ChangeProperty {id:8,value:PropValue::CachedSharedString {bytes,..},..} if bytes==b"return 2\n")
-        );
+        let mut dec=Decoder::new();dec.schema=Some(schema);
+        let ops=dec.decode_frame(frame[0],&frame[1..]);
+        assert!(dec.errors.is_empty(),"{:?}",dec.errors);
+        assert_eq!(ops.len(),2);
+        assert!(matches!(&ops[0],RepOp::ChangeProperty {id:7,value:PropValue::SharedHash(h),..} if h[..]==frame[10..26]));
+        assert!(matches!(&ops[1],RepOp::ChangeProperty {id:8,value:PropValue::CachedSharedString {bytes,..},..} if bytes==b"return 2\n"));
     }
 
     /// A test place, 2026-11-21: a second pasted rig re-sent the Animate
@@ -1423,141 +1292,52 @@ mod tests {
     /// one decoder reading both frames (as the server does) has the Source.
     #[test]
     fn a_shared_string_is_sent_once_per_connection() {
-        let schema = Schema {
-            classes: vec![SchemaClass {
-                name: "LocalScript".into(),
-                props: vec![
-                    SchemaProp {
-                        name: "Name".into(),
-                        ty: 2,
-                    },
-                    SchemaProp {
-                        name: "Source".into(),
-                        ty: 6,
-                    },
-                ],
-                events: vec![],
-            }],
-            global_props: vec![(0, 0), (0, 1)],
-            ..Default::default()
-        };
-        let props = vec![
-            ("Name".to_string(), PropValue::String("Animate".into())),
-            (
-                "Source".to_string(),
-                PropValue::String("-- animate\n".repeat(50)),
-            ),
-        ];
-        let mut sent = SharedSent::default();
-        let (first, _) =
-            create_partial_with(&schema, 0x501, "LocalScript", 0xe, &props, &mut sent).unwrap();
-        let (second, _) =
-            create_partial_with(&schema, 0x502, "LocalScript", 0xe, &props, &mut sent).unwrap();
-        assert!(
-            second.len() + 500 < first.len(),
-            "{} vs {}",
-            second.len(),
-            first.len()
-        );
-        let mut dec = Decoder::new();
-        dec.schema = Some(schema.clone());
-        let mut ops = dec.decode_frame(first[0], &first[1..]);
-        ops.extend(dec.decode_frame(second[0], &second[1..]));
-        assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        assert_eq!(ops.len(), 2, "{ops:?}");
+        let schema=Schema {classes:vec![SchemaClass {name:"LocalScript".into(),props:vec![SchemaProp{name:"Name".into(),ty:2},SchemaProp{name:"Source".into(),ty:6}],events:vec![]}],global_props:vec![(0,0),(0,1)],..Default::default()};
+        let props=vec![("Name".to_string(),PropValue::String("Animate".into())),("Source".to_string(),PropValue::String("-- animate\n".repeat(50)))];
+        let mut sent=SharedSent::default();
+        let (first,_)=create_partial_with(&schema,0x501,"LocalScript",0xe,&props,&mut sent).unwrap();
+        let (second,_)=create_partial_with(&schema,0x502,"LocalScript",0xe,&props,&mut sent).unwrap();
+        assert!(second.len()+500<first.len(),"{} vs {}",second.len(),first.len());
+        let mut dec=Decoder::new();dec.schema=Some(schema.clone());
+        let mut ops=dec.decode_frame(first[0],&first[1..]);
+        ops.extend(dec.decode_frame(second[0],&second[1..]));
+        assert!(dec.errors.is_empty(),"{:?}",dec.errors);
+        assert_eq!(ops.len(),2,"{ops:?}");
         // A fresh connection sends the contents again.
-        let (third, _) = create_partial_with(
-            &schema,
-            0x503,
-            "LocalScript",
-            0xe,
-            &props,
-            &mut SharedSent::default(),
-        )
-        .unwrap();
-        assert_eq!(third.len(), first.len());
+        let (third,_)=create_partial_with(&schema,0x503,"LocalScript",0xe,&props,&mut SharedSent::default()).unwrap();
+        assert_eq!(third.len(),first.len());
     }
 
     #[test]
     fn publish_event_preserves_typed_options_and_response_metadata() {
         use crate::replicator::SchemaEvent;
-        let schema = Schema {
-            classes: vec![SchemaClass {
-                name: "TeamCreatePublishService".into(),
-                props: vec![],
-                events: vec![
-                    SchemaEvent {
-                        name: "TeamCreatePlaceUploadRequest".into(),
-                        arg_types: vec![0x1f],
-                    },
-                    SchemaEvent {
-                        name: "TeamCreatePlaceUploadResponse".into(),
-                        arg_types: vec![9, 0x1f],
-                    },
-                ],
-            }],
-            global_events: vec![(0, 0), (0, 1)],
-            ..Default::default()
-        };
-        let options = PropValue::Dictionary(vec![
-            ("publish".into(), PropValue::Bool(false)),
-            ("upload_to_edge".into(), PropValue::Bool(false)),
-        ]);
-        let frame = event(
-            &schema,
-            341653,
-            "TeamCreatePublishService",
-            "TeamCreatePlaceUploadRequest",
-            &[options.clone()],
-        )
-        .unwrap();
-        assert!(frame.windows(7).any(|w| w == b"publish"));
-        let mut dec = Decoder::new();
-        dec.schema = Some(schema.clone());
-        let ops = dec.decode_frame(frame[0], &frame[1..]);
+        let schema=Schema {classes:vec![SchemaClass{name:"TeamCreatePublishService".into(),props:vec![],events:vec![
+            SchemaEvent{name:"TeamCreatePlaceUploadRequest".into(),arg_types:vec![0x1f]},
+            SchemaEvent{name:"TeamCreatePlaceUploadResponse".into(),arg_types:vec![9,0x1f]},
+        ]}],global_events:vec![(0,0),(0,1)],..Default::default()};
+        let options=PropValue::Dictionary(vec![("publish".into(),PropValue::Bool(false)),("upload_to_edge".into(),PropValue::Bool(false))]);
+        let frame=event(&schema,341653,"TeamCreatePublishService","TeamCreatePlaceUploadRequest",&[options.clone()]).unwrap();
+        assert!(frame.windows(7).any(|w| w==b"publish"));
+        let mut dec=Decoder::new();dec.schema=Some(schema.clone());
+        let ops=dec.decode_frame(frame[0],&frame[1..]);
         assert!(dec.errors.is_empty());
         assert!(matches!(&ops[0],RepOp::Event {args,..} if args==&vec![options]));
-        let metadata =
-            PropValue::Dictionary(vec![("version_number".into(), PropValue::Int64(456))]);
-        let frame = event(
-            &schema,
-            341653,
-            "TeamCreatePublishService",
-            "TeamCreatePlaceUploadResponse",
-            &[PropValue::Bool(true), metadata.clone()],
-        )
-        .unwrap();
-        let ops = dec.decode_frame(frame[0], &frame[1..]);
-        assert!(
-            matches!(&ops[0],RepOp::Event {args,..} if args==&vec![PropValue::Bool(true),metadata])
-        );
-        assert!(event(
-            &schema,
-            1,
-            "TeamCreatePublishService",
-            "TeamCreatePlaceUploadRequest",
-            &[]
-        )
-        .is_err());
+        let metadata=PropValue::Dictionary(vec![("version_number".into(),PropValue::Int64(456))]);
+        let frame=event(&schema,341653,"TeamCreatePublishService","TeamCreatePlaceUploadResponse",&[PropValue::Bool(true),metadata.clone()]).unwrap();
+        let ops=dec.decode_frame(frame[0],&frame[1..]);
+        assert!(matches!(&ops[0],RepOp::Event {args,..} if args==&vec![PropValue::Bool(true),metadata]));
+        assert!(event(&schema,1,"TeamCreatePublishService","TeamCreatePlaceUploadRequest",&[]).is_err());
     }
 
     /// Properties go out in ascending schema index, whatever order the
     /// caller gives (Name first used to come before lower indices).
     #[test]
     fn create_writes_properties_in_schema_order() {
-        let prop = |name: &str, ty| SchemaProp {
-            name: name.into(),
-            ty,
-        };
+        let prop = |name: &str, ty| SchemaProp { name: name.into(), ty };
         let schema = Schema {
             classes: vec![SchemaClass {
                 name: "SurfaceAppearance".into(),
-                props: vec![
-                    prop("AlphaMode", 0x07),
-                    prop("ColorMapContent", 0x3d),
-                    prop("EmissiveStrength", 0x0b),
-                    prop("Name", 0x31),
-                ],
+                props: vec![prop("AlphaMode", 0x07), prop("ColorMapContent", 0x3d), prop("EmissiveStrength", 0x0b), prop("Name", 0x31)],
                 events: vec![],
             }],
             ..Default::default()
@@ -1566,10 +1346,7 @@ mod tests {
             ("Name".to_string(), PropValue::String("Look".into())),
             ("EmissiveStrength".to_string(), PropValue::Float(0.0)),
             ("AlphaMode".to_string(), PropValue::Enum(1)),
-            (
-                "ColorMapContent".to_string(),
-                PropValue::String("rbxassetid://1".into()),
-            ),
+            ("ColorMapContent".to_string(), PropValue::String("rbxassetid://1".into())),
         ];
         let frame = create(&schema, 7, "SurfaceAppearance", 1, &props).unwrap();
         // 83 02, reference (01 + u32), u16 class, empty early group (ff),
@@ -1579,29 +1356,17 @@ mod tests {
         dec.schema = Some(schema);
         let ops = dec.decode_frame(frame[0], &frame[1..]);
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        let RepOp::NewInstance { props: got, .. } = &ops[0] else {
-            panic!()
-        };
+        let RepOp::NewInstance { props: got, .. } = &ops[0] else { panic!() };
         let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(
-            names,
-            ["AlphaMode", "ColorMapContent", "EmissiveStrength", "Name"]
-        );
+        assert_eq!(names, ["AlphaMode", "ColorMapContent", "EmissiveStrength", "Name"]);
     }
 
     /// Parent 0 is written as nil (scope 0), not as referent 0.
     #[test]
     fn reparent_to_nil() {
-        let schema = Schema {
-            global_props: vec![(0, 0); 3],
-            ..Default::default()
-        };
+        let schema = Schema { global_props: vec![(0, 0); 3], ..Default::default() };
         let frame = reparent(&schema, (5u64 << 32) | 2, 0).unwrap();
-        assert_eq!(
-            &frame[frame.len() - 2..],
-            &[0, 0],
-            "nil reference, then the end of the item list"
-        );
+        assert_eq!(&frame[frame.len() - 2..], &[0, 0], "nil reference, then the end of the item list");
         let mut dec = Decoder::new();
         dec.schema = Some(schema);
         let _ops = dec.decode_frame(frame[0], &frame[1..]);
@@ -1653,13 +1418,7 @@ mod tests {
         let props = vec![
             ("Name".into(), PropValue::String("Kept".into())),
             ("size".into(), PropValue::Vector3([2., 3., 4.])),
-            (
-                "UniqueId".into(),
-                PropValue::Typed {
-                    ty: 0x34,
-                    bytes: vec![42; 16],
-                },
-            ),
+            ("UniqueId".into(), PropValue::Typed { ty: 0x34, bytes: vec![42; 16] }),
         ];
         let frame = create(&schema, id, "Part", parent, &props).unwrap();
         let mut dec = Decoder::new();
@@ -1791,10 +1550,7 @@ mod tests {
         // 0x03 Void / nil
         assert_eq!(
             check_roundtrip(&schema, 0x03, &[], true),
-            PropValue::Typed {
-                ty: 0x03,
-                bytes: vec![]
-            }
+            PropValue::Typed { ty: 0x03, bytes: vec![] }
         );
         // 0x06 ProtectedString, 0x2e SharedString, 0x2f ProtectedString alt
         for ty in [0x06u8, 0x2e, 0x2f] {
@@ -1815,15 +1571,9 @@ mod tests {
             PropValue::BinaryString(vec![0xff, 0x00, 0xab])
         );
         // 0x09 bool
-        assert_eq!(
-            check_roundtrip(&schema, 0x09, &[1], true),
-            PropValue::Bool(true)
-        );
+        assert_eq!(check_roundtrip(&schema, 0x09, &[1], true), PropValue::Bool(true));
         // 0x0a int32 (zigzag -7 = 13 = 0x0d)
-        assert_eq!(
-            check_roundtrip(&schema, 0x0a, &[13], true),
-            PropValue::Int(-7)
-        );
+        assert_eq!(check_roundtrip(&schema, 0x0a, &[13], true), PropValue::Int(-7));
         // 0x0b float
         assert_eq!(
             check_roundtrip(&schema, 0x0b, &1.5f32.to_le_bytes(), true),
@@ -1849,10 +1599,7 @@ mod tests {
             &schema,
             0x0e,
             &b,
-            V::UDim2(t::UDim2::new(
-                t::UDim::new(0.25, 10),
-                t::UDim::new(0.75, -20),
-            )),
+            V::UDim2(t::UDim2::new(t::UDim::new(0.25, 10), t::UDim::new(0.75, -20))),
         );
         // 0x0f Ray
         let mut b = Vec::new();
@@ -1863,10 +1610,7 @@ mod tests {
             &schema,
             0x0f,
             &b,
-            V::Ray(t::Ray::new(
-                t::Vector3::new(1.0, 2.0, 3.0),
-                t::Vector3::new(0.0, 1.0, 0.0),
-            )),
+            V::Ray(t::Ray::new(t::Vector3::new(1.0, 2.0, 3.0), t::Vector3::new(0.0, 1.0, 0.0))),
         );
         // 0x10 Faces (u32 LE)
         check_variant(
@@ -1926,23 +1670,13 @@ mod tests {
         for v in [-5i16, 12] {
             b.extend_from_slice(&v.to_le_bytes());
         }
-        check_variant(
-            &schema,
-            0x18,
-            &b,
-            V::Vector2int16(t::Vector2int16::new(-5, 12)),
-        );
+        check_variant(&schema, 0x18, &b, V::Vector2int16(t::Vector2int16::new(-5, 12)));
         // 0x19 Vector3int16
         let mut b = Vec::new();
         for v in [-5i16, 12, 300] {
             b.extend_from_slice(&v.to_le_bytes());
         }
-        check_variant(
-            &schema,
-            0x19,
-            &b,
-            V::Vector3int16(t::Vector3int16::new(-5, 12, 300)),
-        );
+        check_variant(&schema, 0x19, &b, V::Vector3int16(t::Vector3int16::new(-5, 12, 300)));
         // 0x1a CFrame (full matrix + basic rotation id)
         let mut b = Vec::new();
         for v in [1.0f32, 2.0, 3.0] {
@@ -1982,10 +1716,7 @@ mod tests {
         );
         // 0x1c Object & 0x45 InstanceRef
         for ty in [0x1cu8, 0x45] {
-            assert_eq!(
-                check_roundtrip(&schema, ty, &[0], true),
-                PropValue::Ref(None)
-            );
+            assert_eq!(check_roundtrip(&schema, ty, &[0], true), PropValue::Ref(None));
             assert_eq!(
                 check_roundtrip(&schema, ty, &[1, 0x34, 0x12, 0, 0], true),
                 PropValue::Ref(Some(0x1234))
@@ -2005,13 +1736,7 @@ mod tests {
         for ty in [0x1d, 0x1e] {
             assert_eq!(
                 check_roundtrip(&schema, ty, &[2, 0x00, 0x09, 1], true),
-                PropValue::Array(vec![
-                    PropValue::Typed {
-                        ty: 0x03,
-                        bytes: vec![]
-                    },
-                    PropValue::Bool(true)
-                ])
+                PropValue::Array(vec![PropValue::Typed { ty: 0x03, bytes: vec![] }, PropValue::Bool(true)])
             );
         }
         // 0x1f Dictionary, 0x20 Map
@@ -2042,10 +1767,7 @@ mod tests {
             PropValue::String("foo".into())
         );
         // 0x22 SystemAddress
-        assert_eq!(
-            check_roundtrip(&schema, 0x22, &[2], true),
-            PropValue::Int(2)
-        );
+        assert_eq!(check_roundtrip(&schema, 0x22, &[2], true), PropValue::Int(2));
         // 0x23 NumberSequence
         let mut b = Vec::new();
         b.extend_from_slice(&1u32.to_le_bytes());
@@ -2066,12 +1788,7 @@ mod tests {
         let mut b = Vec::new();
         b.extend_from_slice(&1.0f32.to_le_bytes());
         b.extend_from_slice(&5.0f32.to_le_bytes());
-        check_variant(
-            &schema,
-            0x25,
-            &b,
-            V::NumberRange(t::NumberRange::new(1.0, 5.0)),
-        );
+        check_variant(&schema, 0x25, &b, V::NumberRange(t::NumberRange::new(1.0, 5.0)));
         // 0x26 ColorSequence
         let mut b = Vec::new();
         b.extend_from_slice(&1u32.to_le_bytes());
@@ -2083,10 +1800,7 @@ mod tests {
             0x26,
             &b,
             V::ColorSequence(t::ColorSequence {
-                keypoints: vec![t::ColorSequenceKeypoint::new(
-                    0.5,
-                    t::Color3::new(1.0, 0.5, 0.0),
-                )],
+                keypoints: vec![t::ColorSequenceKeypoint::new(0.5, t::Color3::new(1.0, 0.5, 0.0))],
             }),
         );
         // 0x27 ColorSequenceKeypoint
@@ -2100,18 +1814,10 @@ mod tests {
             &schema,
             0x28,
             &b,
-            V::Rect(t::Rect::new(
-                t::Vector2::new(1.0, 2.0),
-                t::Vector2::new(3.0, 4.0),
-            )),
+            V::Rect(t::Rect::new(t::Vector2::new(1.0, 2.0), t::Vector2::new(3.0, 4.0))),
         );
         // 0x29 PhysicalProperties
-        check_variant(
-            &schema,
-            0x29,
-            &[0],
-            V::PhysicalProperties(t::PhysicalProperties::Default),
-        );
+        check_variant(&schema, 0x29, &[0], V::PhysicalProperties(t::PhysicalProperties::Default));
         let mut b = vec![3u8];
         for v in [0.7f32, 0.3, 0.5, 1.0, 1.0, 0.2] {
             b.extend_from_slice(&v.to_le_bytes());
@@ -2133,10 +1839,7 @@ mod tests {
             &schema,
             0x2a,
             &b,
-            V::Region3(t::Region3::new(
-                t::Vector3::new(-1.0, -2.0, -3.0),
-                t::Vector3::new(4.0, 5.0, 6.0),
-            )),
+            V::Region3(t::Region3::new(t::Vector3::new(-1.0, -2.0, -3.0), t::Vector3::new(4.0, 5.0, 6.0))),
         );
         // 0x2b Region3int16
         let mut b = Vec::new();
@@ -2153,10 +1856,7 @@ mod tests {
             )),
         );
         // 0x2c int64
-        assert_eq!(
-            check_roundtrip(&schema, 0x2c, &[1], true),
-            PropValue::Int64(-1)
-        );
+        assert_eq!(check_roundtrip(&schema, 0x2c, &[1], true), PropValue::Int64(-1));
         // 0x30 DateTime
         check_roundtrip(&schema, 0x30, &1_700_000_000_000u64.to_le_bytes(), true);
         // 0x31 Name
@@ -2182,9 +1882,7 @@ mod tests {
         // 0x32 OptionalCFrame
         check_variant(&schema, 0x32, &[0], V::OptionalCFrame(None));
         let mut b = vec![0x80u8];
-        for v in [
-            1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 7.0, 8.0, 9.0,
-        ] {
+        for v in [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 7.0, 8.0, 9.0] {
             b.extend_from_slice(&v.to_le_bytes());
         }
         check_variant(
@@ -2203,16 +1901,8 @@ mod tests {
         for v in [7.0f32, 8.0, 9.0] {
             b.extend_from_slice(&v.to_le_bytes());
         }
-        assert_eq!(
-            check_raw(&schema, 0x33, &[0], true),
-            PropValue::Typed {
-                ty: 0x32,
-                bytes: vec![]
-            }
-        );
-        let PropValue::Typed { ty: 0x32, bytes } = check_raw(&schema, 0x33, &b, true) else {
-            panic!()
-        };
+        assert_eq!(check_raw(&schema, 0x33, &[0], true), PropValue::Typed { ty: 0x32, bytes: vec![] });
+        let PropValue::Typed { ty: 0x32, bytes } = check_raw(&schema, 0x33, &b, true) else { panic!() };
         assert_eq!(
             typed_variant(0x32, &bytes),
             Some(V::OptionalCFrame(Some(t::CFrame::new(
@@ -2248,11 +1938,7 @@ mod tests {
             &schema,
             0x36,
             &b,
-            V::Font(t::Font::new(
-                "fams",
-                t::FontWeight::Bold,
-                t::FontStyle::Italic,
-            )),
+            V::Font(t::Font::new("fams", t::FontWeight::Bold, t::FontStyle::Italic)),
         );
         // 0x37 SecurityCapabilities
         check_variant(
@@ -2277,10 +1963,7 @@ mod tests {
         );
         // 0x39 ReplicationPV v1 and v2
         check_roundtrip(&schema, 0x39, &[0x01, 0x00, 1, 2, 3, 4, 0x00, 0x00], true);
-        let schema_pv2 = Schema {
-            replication_pv_v2: true,
-            ..schema.clone()
-        };
+        let schema_pv2 = Schema { replication_pv_v2: true, ..schema.clone() };
         check_roundtrip(&schema_pv2, 0x39, &[0x69, 1, 2, 3, 4], true);
         // 0x3a FacsReplicationData
         check_roundtrip(&schema, 0x3a, &[0, 1, 2, 3, 4, 5, 6, 2, 0xaa, 0xbb], true);
@@ -2295,17 +1978,11 @@ mod tests {
             b.push(7);
             assert_eq!(
                 check_roundtrip(&schema, ty, &b, true),
-                PropValue::NetAssetHandle(Some(NetAssetId {
-                    guid: 0x1234,
-                    index: 7
-                }))
+                PropValue::NetAssetHandle(Some(NetAssetId { guid: 0x1234, index: 7 }))
             );
         }
         // 0x3d Content
-        assert_eq!(
-            check_roundtrip(&schema, 0x3d, &[0], true),
-            PropValue::String(String::new())
-        );
+        assert_eq!(check_roundtrip(&schema, 0x3d, &[0], true), PropValue::String(String::new()));
         assert_eq!(
             check_roundtrip(&schema, 0x3d, &[1, 3, 0xf6, 0x01], true),
             PropValue::String("rbxassetid://123".into())
@@ -2355,10 +2032,7 @@ mod tests {
     fn container_enums_keep_their_type() {
         let mut enums = vec![String::new(); 0x209];
         enums.push("TextChatMessageStatus".into());
-        let schema = Schema {
-            enums,
-            ..Default::default()
-        };
+        let schema = Schema { enums, ..Default::default() };
         let mut d = vec![1u8];
         put_varstr(&mut d, b"status");
         d.extend_from_slice(&[0x07, 0x09, 0x02, 0x02]);
@@ -2366,10 +2040,7 @@ mod tests {
         assert_eq!(used, d.len());
         let want = PropValue::Dictionary(vec![(
             "status".into(),
-            PropValue::EnumItem {
-                enum_type: "TextChatMessageStatus".into(),
-                value: 2,
-            },
+            PropValue::EnumItem { enum_type: "TextChatMessageStatus".into(), value: 2 },
         )]);
         assert_eq!(v, want);
         let mut out = Vec::new();
@@ -2388,64 +2059,33 @@ mod tests {
         let (s, w) = (0.25f32.sin(), 0.25f32.cos());
         let (x, y, z) = (s / n, 2.0 * s / n, 3.0 * s / n);
         let oblique = [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
+            1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w),
+            2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w),
+            2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y),
         ];
         let m = rbx_types::Matrix3::from_basic_rotation_id(6).unwrap();
-        let basic = [
-            m.x.x, m.x.y, m.x.z, m.y.x, m.y.y, m.y.z, m.z.x, m.z.y, m.z.z,
-        ];
+        let basic = [m.x.x, m.x.y, m.x.z, m.y.x, m.y.y, m.y.z, m.z.x, m.z.y, m.z.z];
         let close = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
         for rot in [oblique, basic] {
-            let cf = PropValue::CFrame {
-                pos: [1.0, -2.0, 3.0],
-                rot,
-            };
+            let cf = PropValue::CFrame { pos: [1.0, -2.0, 3.0], rot };
             let mut out = Vec::new();
             encode_value(&mut out, &schema, 0x1b, &cf, false).unwrap();
             let (back, used) = schema.decode_value_bytes(0x1b, &out, false).unwrap();
             assert_eq!(used, out.len());
-            let PropValue::CFrame { pos, rot: got } = back else {
-                panic!("{back:?}")
-            };
-            assert!(
-                pos == [1.0, -2.0, 3.0] && close(&got, &rot),
-                "{got:?} vs {rot:?}"
-            );
+            let PropValue::CFrame { pos, rot: got } = back else { panic!("{back:?}") };
+            assert!(pos == [1.0, -2.0, 3.0] && close(&got, &rot), "{got:?} vs {rot:?}");
             let mut out = Vec::new();
             encode_value(&mut out, &schema, 0x33, &cf, false).unwrap();
             let (back, used) = schema.decode_value_bytes(0x33, &out, false).unwrap();
             assert_eq!(used, out.len());
-            let PropValue::Typed { ty: 0x32, bytes } = back else {
-                panic!("{back:?}")
-            };
-            let f: Vec<f32> = bytes
-                .chunks(4)
-                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
-                .collect();
+            let PropValue::Typed { ty: 0x32, bytes } = back else { panic!("{back:?}") };
+            let f: Vec<f32> = bytes.chunks(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
             assert!(f[..3] == [1.0, -2.0, 3.0] && close(&f[3..], &rot), "{f:?}");
         }
         // Basic ids go as one byte: ids 6 and 27 are a Roblox client's weld
         // C0 / C1 [verified: capture].
         let mut out = Vec::new();
-        encode_value(
-            &mut out,
-            &schema,
-            0x1b,
-            &PropValue::CFrame {
-                pos: [0.0; 3],
-                rot: basic,
-            },
-            false,
-        )
-        .unwrap();
+        encode_value(&mut out, &schema, 0x1b, &PropValue::CFrame { pos: [0.0; 3], rot: basic }, false).unwrap();
         assert_eq!(out.len(), 13);
         assert_eq!(out[12], 6);
     }
@@ -2457,16 +2097,7 @@ mod tests {
         let schema = Schema {
             classes: vec![SchemaClass {
                 name: "Decal".into(),
-                props: vec![
-                    SchemaProp {
-                        name: "Texture".into(),
-                        ty: 0x21,
-                    },
-                    SchemaProp {
-                        name: "Transparency".into(),
-                        ty: 0x0b,
-                    },
-                ],
+                props: vec![SchemaProp { name: "Texture".into(), ty: 0x21 }, SchemaProp { name: "Transparency".into(), ty: 0x0b }],
                 events: vec![],
             }],
             content_prefixes: vec![String::new()],
@@ -2474,10 +2105,7 @@ mod tests {
         };
         let props = vec![
             ("Transparency".to_string(), PropValue::Float32(0.5)),
-            (
-                "Texture".to_string(),
-                PropValue::String("rbxassetid://1".into()),
-            ),
+            ("Texture".to_string(), PropValue::String("rbxassetid://1".into())),
         ];
         let out = create(&schema, 7, "Decal", 1, &props).unwrap();
         // 83 02, ref (01 + u32), u16 class 0, then [00 Texture (prefix 0 + varstr)] ff [01 f32] ff.
@@ -2504,23 +2132,14 @@ mod tests {
                 SchemaClass {
                     name: "CharacterMesh".into(),
                     props: vec![
-                        SchemaProp {
-                            name: "MeshId".into(),
-                            ty: 0x21,
-                        },
-                        SchemaProp {
-                            name: "OverlayTextureContent".into(),
-                            ty: 0x3d,
-                        },
+                        SchemaProp { name: "MeshId".into(), ty: 0x21 },
+                        SchemaProp { name: "OverlayTextureContent".into(), ty: 0x3d },
                     ],
                     events: vec![],
                 },
                 SchemaClass {
                     name: "Sound".into(),
-                    props: vec![SchemaProp {
-                        name: "Pitch".into(),
-                        ty: 0x0b,
-                    }],
+                    props: vec![SchemaProp { name: "Pitch".into(), ty: 0x0b }],
                     events: vec![],
                 },
             ],
@@ -2528,62 +2147,30 @@ mod tests {
             ..Default::default()
         };
         let cm_props = vec![
-            (
-                "MeshId".to_string(),
-                PropValue::String("rbxassetid://12345".into()),
-            ),
-            (
-                "OverlayTextureContent".to_string(),
-                PropValue::String("rbxassetid://67890".into()),
-            ),
+            ("MeshId".to_string(), PropValue::String("rbxassetid://12345".into())),
+            ("OverlayTextureContent".to_string(), PropValue::String("rbxassetid://67890".into())),
         ];
         let frame = create(&schema, 7, "CharacterMesh", 1, &cm_props).unwrap();
         let mut dec = Decoder::new();
         dec.schema = Some(schema.clone());
         let ops = dec.decode_frame(frame[0], &frame[1..]);
-        assert!(
-            dec.errors.is_empty(),
-            "character mesh decode errors: {:?}",
-            dec.errors
-        );
+        assert!(dec.errors.is_empty(), "character mesh decode errors: {:?}", dec.errors);
         match &ops[0] {
             RepOp::NewInstance { props, .. } => {
-                assert!(
-                    props.iter().any(|(n, v)| n == "MeshId"
-                        && matches!(v, PropValue::String(s) if s == "rbxassetid://12345")),
-                    "props={props:?}"
-                );
-                assert!(
-                    props.iter().any(|(n, v)| n == "OverlayTextureContent"
-                        && matches!(v, PropValue::String(s) if s == "rbxassetid://67890")),
-                    "props={props:?}"
-                );
+                assert!(props.iter().any(|(n, v)| n == "MeshId" && matches!(v, PropValue::String(s) if s == "rbxassetid://12345")), "props={props:?}");
+                assert!(props.iter().any(|(n, v)| n == "OverlayTextureContent" && matches!(v, PropValue::String(s) if s == "rbxassetid://67890")), "props={props:?}");
             }
             other => panic!("expected NewInstance, got {other:?}"),
         }
 
-        let sound_frame = property(
-            &schema,
-            8,
-            "Sound",
-            "PlaybackSpeed",
-            &PropValue::Float32(1.75),
-        )
-        .unwrap();
+        let sound_frame = property(&schema, 8, "Sound", "PlaybackSpeed", &PropValue::Float32(1.75)).unwrap();
         let sound_ops = dec.decode_frame(sound_frame[0], &sound_frame[1..]);
-        assert!(
-            dec.errors.is_empty(),
-            "sound decode errors: {:?}",
-            dec.errors
-        );
-        assert!(
-            matches!(
-                &sound_ops[0],
-                RepOp::ChangeProperty { id: 8, name, value: PropValue::Float32(v) }
-                    if name == "Pitch" && (*v - 1.75).abs() < 1e-6
-            ),
-            "got {sound_ops:?}"
-        );
+        assert!(dec.errors.is_empty(), "sound decode errors: {:?}", dec.errors);
+        assert!(matches!(
+            &sound_ops[0],
+            RepOp::ChangeProperty { id: 8, name, value: PropValue::Float32(v) }
+                if name == "Pitch" && (*v - 1.75).abs() < 1e-6
+        ), "got {sound_ops:?}");
     }
 
     /// A game client's RightGrip weld goes with its Part0 / Part1 in the
@@ -2592,20 +2179,11 @@ mod tests {
     /// Create's partial create still leaves references out.
     #[test]
     fn client_weld_new_object_carries_its_parts() {
-        let prop = |name: &str, ty| SchemaProp {
-            name: name.into(),
-            ty,
-        };
+        let prop = |name: &str, ty| SchemaProp { name: name.into(), ty };
         let schema = Schema {
             classes: vec![SchemaClass {
                 name: "Weld".into(),
-                props: vec![
-                    prop("C0", 0x1b),
-                    prop("C1", 0x1b),
-                    prop("Name", 0x02),
-                    prop("Part0", 0x1c),
-                    prop("Part1", 0x1c),
-                ],
+                props: vec![prop("C0", 0x1b), prop("C1", 0x1b), prop("Name", 0x02), prop("Part0", 0x1c), prop("Part1", 0x1c)],
                 events: vec![],
             }],
             ..Default::default()
@@ -2623,28 +2201,13 @@ mod tests {
         dec.schema = Some(schema.clone());
         let ops = dec.decode_frame(frame[0], &frame[1..]);
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        let RepOp::NewInstance { props: got, .. } = &ops[0] else {
-            panic!("{ops:?}")
-        };
+        let RepOp::NewInstance { props: got, .. } = &ops[0] else { panic!("{ops:?}") };
         let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(
-            names,
-            ["Part0", "Part1", "Name"],
-            "references in the first group, in schema order"
-        );
+        assert_eq!(names, ["Part0", "Part1", "Name"], "references in the first group, in schema order");
         let part = |name: &str| got.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
-        assert_eq!(
-            (part("Part0"), part("Part1")),
-            (
-                Some(PropValue::Ref(Some(hand))),
-                Some(PropValue::Ref(Some(handle)))
-            )
-        );
+        assert_eq!((part("Part0"), part("Part1")), (Some(PropValue::Ref(Some(hand))), Some(PropValue::Ref(Some(handle)))));
         let (_, skipped) = create_partial(&schema, id, "Weld", parent, &props).unwrap();
-        assert_eq!(
-            skipped.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
-            ["Part0", "Part1"]
-        );
+        assert_eq!(skipped.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["Part0", "Part1"]);
     }
 
     /// CreateMeshPartAsync writes both MeshId and MeshContent onto a MeshPart;
@@ -2653,10 +2216,7 @@ mod tests {
     /// its alias (MeshId) regardless of input order, avoiding a 0x104 reset.
     #[test]
     fn create_deduplicates_alias_and_canonical_wire_property() {
-        let prop = |name: &str, ty| SchemaProp {
-            name: name.into(),
-            ty,
-        };
+        let prop = |name: &str, ty| SchemaProp { name: name.into(), ty };
         let schema = Schema {
             classes: vec![SchemaClass {
                 name: "MeshPart".into(),
@@ -2679,25 +2239,13 @@ mod tests {
         for props in [
             vec![
                 ("Name".to_string(), PropValue::String("PartA".into())),
-                (
-                    "MeshId".to_string(),
-                    PropValue::String("rbxassetid://111".into()),
-                ),
-                (
-                    "MeshContent".to_string(),
-                    PropValue::String("rbxassetid://222".into()),
-                ),
+                ("MeshId".to_string(), PropValue::String("rbxassetid://111".into())),
+                ("MeshContent".to_string(), PropValue::String("rbxassetid://222".into())),
                 ("PhysicalConfigData".to_string(), phys.clone()),
             ],
             vec![
-                (
-                    "MeshContent".to_string(),
-                    PropValue::String("rbxassetid://222".into()),
-                ),
-                (
-                    "MeshId".to_string(),
-                    PropValue::String("rbxassetid://111".into()),
-                ),
+                ("MeshContent".to_string(), PropValue::String("rbxassetid://222".into())),
+                ("MeshId".to_string(), PropValue::String("rbxassetid://111".into())),
                 ("Name".to_string(), PropValue::String("PartA".into())),
                 ("PhysicalConfigData".to_string(), phys.clone()),
             ],
@@ -2707,55 +2255,35 @@ mod tests {
             dec.schema = Some(schema.clone());
             let ops = dec.decode_frame(frame[0], &frame[1..]);
             assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-            let RepOp::NewInstance { props: got, .. } = &ops[0] else {
-                panic!()
-            };
+            let RepOp::NewInstance { props: got, .. } = &ops[0] else { panic!() };
             let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
             assert_eq!(names, ["MeshContent", "Name", "PhysicalConfigData"]);
             assert_eq!(got[0].1, PropValue::String("rbxassetid://222".into()));
 
             let mut model = crate::model::LiveModel::new();
-            model.apply(RepOp::NewInstance {
-                id: 1,
-                class: "DataModel".into(),
-                parent: None,
-                props: vec![],
-            });
+            model.apply(RepOp::NewInstance { id: 1, class: "DataModel".into(), parent: None, props: vec![] });
             for op in ops {
                 model.apply(op);
             }
             let inst = model.dom().get_by_ref(model.reference(7).unwrap()).unwrap();
             assert_eq!(
                 inst.properties.get(&"PhysicalConfigData".into()),
-                Some(&rbx_types::Variant::SharedString(
-                    rbx_types::SharedString::new(blob.clone())
-                ))
+                Some(&rbx_types::Variant::SharedString(rbx_types::SharedString::new(blob.clone())))
             );
         }
 
         // Alias alone (no canonical MeshContent present) still encodes as MeshContent.
         let alias_only = vec![
             ("Name".to_string(), PropValue::String("PartB".into())),
-            (
-                "MeshId".to_string(),
-                PropValue::String("rbxassetid://333".into()),
-            ),
+            ("MeshId".to_string(), PropValue::String("rbxassetid://333".into())),
         ];
         let frame = create(&schema, 8, "MeshPart", 1, &alias_only).unwrap();
         let mut dec = Decoder::new();
         dec.schema = Some(schema);
         let ops = dec.decode_frame(frame[0], &frame[1..]);
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        let RepOp::NewInstance { props: got, .. } = &ops[0] else {
-            panic!()
-        };
-        assert_eq!(
-            got[0],
-            (
-                "MeshContent".into(),
-                PropValue::String("rbxassetid://333".into())
-            )
-        );
+        let RepOp::NewInstance { props: got, .. } = &ops[0] else { panic!() };
+        assert_eq!(got[0], ("MeshContent".into(), PropValue::String("rbxassetid://333".into())));
     }
 
     #[test]
@@ -2765,26 +2293,29 @@ mod tests {
         assert_eq!(quota[1], 0x1c);
         assert_eq!(*quota.last().unwrap(), 0x00);
 
-        let attr = change_attribute(7, "TeamTag", &[0x01, 0x02], true);
+        let attr = change_attribute(7, "TeamTag", &[0x02, 0x01, 0x00, 0x00, 0x00, b'a'], true);
         assert_eq!(attr[0], 0x83);
         assert_eq!(attr[1], 0x15);
-        assert_eq!(*attr.last().unwrap(), 0x00);
+        // Client-origin unversioned attribute update ends with [0x00 (unversioned), 0x00 (end)].
+        assert_eq!(&attr[attr.len() - 2..], &[0x00, 0x00]);
+        let mut dec = Decoder::new();
+        let ops = dec.decode_frame(attr[0], &attr[1..]);
+        assert!(dec.errors.is_empty(), "{:?}", dec.errors);
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::ChangeAttribute { id: 7, name, value }]
+                if name == "TeamTag" && value == &[0x02, 0x01, 0x00, 0x00, 0x00, b'a']
+        ));
     }
 
     #[test]
     fn create_partial_skips_0x45_instance_refs() {
         let schema = Schema {
             classes: vec![SchemaClass {
-                name: "Constraint".into(),
+                name: "RigidConstraint".into(),
                 props: vec![
-                    SchemaProp {
-                        name: "Attachment0".into(),
-                        ty: 0x45,
-                    },
-                    SchemaProp {
-                        name: "Name".into(),
-                        ty: 0x02,
-                    },
+                    SchemaProp { name: "Attachment0".into(), ty: 0x45 },
+                    SchemaProp { name: "Name".into(), ty: 0x02 },
                 ],
                 events: vec![],
             }],
@@ -2795,7 +2326,7 @@ mod tests {
             ("Name".to_string(), PropValue::String("Weld".into())),
             ("Attachment0".to_string(), PropValue::Ref(Some(99))),
         ];
-        let (frame, skipped) = create_partial(&schema, 12, "Constraint", 1, &props).unwrap();
+        let (frame, skipped) = create_partial(&schema, 12, "RigidConstraint", 1, &props).unwrap();
         assert_eq!(skipped.len(), 1, "{skipped:?}");
         assert_eq!(skipped[0].0, "Attachment0");
 
@@ -2803,28 +2334,17 @@ mod tests {
         dec.schema = Some(schema.clone());
         let ops = dec.decode_frame(frame[0], &frame[1..]);
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-        let RepOp::NewInstance { props: got, .. } = &ops[0] else {
-            panic!()
-        };
-        assert_eq!(
-            got,
-            &vec![("Name".into(), PropValue::String("Weld".into()))]
-        );
+        let RepOp::NewInstance { props: got, .. } = &ops[0] else { panic!() };
+        assert_eq!(got, &vec![("Name".into(), PropValue::String("Weld".into()))]);
 
         // Full `create` (game client) still allows 0x45 references.
-        let full = create(&schema, 12, "Constraint", 1, &props).unwrap();
+        let full = create(&schema, 12, "RigidConstraint", 1, &props).unwrap();
         let mut dec2 = Decoder::new();
         dec2.schema = Some(schema);
         let ops2 = dec2.decode_frame(full[0], &full[1..]);
         assert!(dec2.errors.is_empty(), "{:?}", dec2.errors);
-        let RepOp::NewInstance { props: got2, .. } = &ops2[0] else {
-            panic!()
-        };
-        assert!(
-            got2.iter()
-                .any(|(n, v)| n == "Attachment0" && *v == PropValue::Ref(Some(99))),
-            "{got2:?}"
-        );
+        let RepOp::NewInstance { props: got2, .. } = &ops2[0] else { panic!() };
+        assert!(got2.iter().any(|(n, v)| n == "Attachment0" && *v == PropValue::Ref(Some(99))), "{got2:?}");
     }
 
     #[test]
@@ -2852,9 +2372,7 @@ mod tests {
         assert!(dec.errors.is_empty(), "{:?}", dec.errors);
         assert!(matches!(
             ops.as_slice(),
-            [RepOp::Unhandled {
-                kind: crate::replicator::ItemKind::Ping
-            }]
+            [RepOp::Unhandled { kind: crate::replicator::ItemKind::Ping }]
         ));
         // Must never be mistaken for an incoming 0x05 PingItem (prevents echo loops).
         assert!(crate::replicator::decode_ping_packet(&frame, true).is_none());
@@ -2871,25 +2389,17 @@ mod tests {
         assert!(ops.is_empty());
 
         // Frame ACK for channel 0x01 frame 0x394 (varint: 94 07)
-        assert_eq!(
-            large_replicator_ack(0x01, 0x394),
-            vec![0xa5, 0x07, 0x01, 0x94, 0x07]
-        );
+        assert_eq!(large_replicator_ack(0x01, 0x394), vec![0xa5, 0x07, 0x01, 0x94, 0x07]);
         // Frame ACK for channel 0x0c frame 0 (varint: 00)
         assert_eq!(large_replicator_ack(0x0c, 0), vec![0xa5, 0x07, 0x0c, 0x00]);
         // Larger frame id (> 14 bits)
-        assert_eq!(
-            large_replicator_ack(0x01, 72_000),
-            vec![0xa5, 0x07, 0x01, 0xc0, 0xb2, 0x04]
-        );
+        assert_eq!(large_replicator_ack(0x01, 72_000), vec![0xa5, 0x07, 0x01, 0xc0, 0xb2, 0x04]);
     }
 
     #[test]
     fn zstd_store_raw_decodes_with_native_zstd_and_ruzstd() {
         for len in [0usize, 1, 17, 4096, 150_000] {
-            let input: Vec<u8> = (0..len)
-                .map(|i| (i.wrapping_mul(31) & 0xff) as u8)
-                .collect();
+            let input: Vec<u8> = (0..len).map(|i| (i.wrapping_mul(31) & 0xff) as u8).collect();
             let frame = zstd_store_raw(&input).unwrap();
             let native = zstd::bulk::decompress(&frame, len.max(1)).unwrap();
             assert_eq!(native, input, "native zstd mismatch for len={len}");
@@ -2909,24 +2419,9 @@ mod tests {
                 size_log2: 4,
                 lod: 0,
                 runs: vec![
-                    TerrainRun {
-                        length: 100,
-                        material: 2,
-                        occupancy: 255,
-                        water: 0,
-                    },
-                    TerrainRun {
-                        length: 1,
-                        material: 2,
-                        occupancy: 128,
-                        water: 40,
-                    },
-                    TerrainRun {
-                        length: 3995,
-                        material: 0,
-                        occupancy: 0,
-                        water: 0,
-                    },
+                    TerrainRun { length: 100, material: 2, occupancy: 255, water: 0 },
+                    TerrainRun { length: 1, material: 2, occupancy: 128, water: 40 },
+                    TerrainRun { length: 3995, material: 0, occupancy: 0, water: 0 },
                 ],
                 boxes: vec![([1, 2, 3], [5, 6, 7])],
             },
@@ -2947,16 +2442,8 @@ mod tests {
             let mut dec = Decoder::new();
             dec.terrain_streaming = streaming;
             let ops = dec.decode_frame(frame[0], &frame[1..]);
-            assert!(
-                dec.errors.is_empty(),
-                "streaming={streaming}: {:?}",
-                dec.errors
-            );
-            let [RepOp::Terrain {
-                id,
-                chunks: decoded,
-            }] = ops.as_slice()
-            else {
+            assert!(dec.errors.is_empty(), "streaming={streaming}: {:?}", dec.errors);
+            let [RepOp::Terrain { id, chunks: decoded }] = ops.as_slice() else {
                 panic!("expected RepOp::Terrain, got {ops:?}");
             };
             assert_eq!(*id, 0x2f86);
@@ -2974,5 +2461,267 @@ mod tests {
             assert_eq!(decoded[1].origin, [16 * 300, -32, 48]);
             assert!(decoded[1].runs.is_empty());
         }
+    }
+
+    #[test]
+    fn non_creatable_and_service_classes_are_rejected_even_when_in_schema() {
+        let schema = Schema {
+            classes: vec![
+                SchemaClass {
+                    name: "Packages".into(),
+                    props: vec![SchemaProp { name: "Name".into(), ty: 0x31 }],
+                    events: vec![],
+                },
+                SchemaClass {
+                    name: "Workspace".into(),
+                    props: vec![SchemaProp { name: "Name".into(), ty: 0x31 }],
+                    events: vec![],
+                },
+                SchemaClass {
+                    name: "DataModel".into(),
+                    props: vec![SchemaProp { name: "Name".into(), ty: 0x31 }],
+                    events: vec![],
+                },
+            ],
+            ..Default::default()
+        };
+        for bad in ["Packages", "Workspace", "DataModel"] {
+            let err = create_partial(&schema, 7, bad, 1, &[("Name".into(), PropValue::String(bad.into()))])
+                .unwrap_err();
+            assert!(err.contains("not creatable"), "{bad}: {err}");
+            assert!(create(&schema, 7, bad, 1, &[]).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn new_object_round_trips_group2_content_id_and_group1_content_together() {
+        let schema = Schema {
+            classes: vec![SchemaClass {
+                name: "Decal".into(),
+                props: vec![
+                    SchemaProp { name: "Name".into(), ty: 0x31 },
+                    SchemaProp { name: "LegacyUrl".into(), ty: 0x21 },
+                    SchemaProp { name: "TextureContent".into(), ty: 0x3d },
+                ],
+                events: vec![],
+            }],
+            content_prefixes: vec![String::new(), "rbxassetid://".into()],
+            ..Default::default()
+        };
+        let props = vec![
+            ("Name".into(), PropValue::String("Logo".into())),
+            ("LegacyUrl".into(), PropValue::String("rbxassetid://123456".into())),
+            ("TextureContent".into(), PropValue::String("rbxassetid://789012".into())),
+        ];
+        let frame = create(&schema, 42, "Decal", 1, &props).unwrap();
+        let mut dec = Decoder::new();
+        dec.schema = Some(schema);
+        let ops = dec.decode_frame(frame[0], &frame[1..]);
+        assert!(dec.errors.is_empty(), "{:?}", dec.errors);
+        let RepOp::NewInstance { props: got, .. } = &ops[0] else { panic!("{ops:?}") };
+        assert!(got.contains(&("Name".into(), PropValue::String("Logo".into()))), "{got:?}");
+        assert!(
+            got.contains(&("LegacyUrl".into(), PropValue::String("rbxassetid://123456".into()))),
+            "{got:?}"
+        );
+        assert!(
+            got.contains(&("TextureContent".into(), PropValue::String("rbxassetid://789012".into()))),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn item_packetizer_coalesces_splits_at_mtu_and_preserves_order_across_terrain() {
+        let schema = Schema {
+            classes: vec![SchemaClass {
+                name: "Folder".into(),
+                props: vec![SchemaProp { name: "Name".into(), ty: 0x31 }],
+                events: vec![],
+            }],
+            ..Default::default()
+        };
+        let mut pack = ItemPacketizer::new(128);
+        let mut out = Vec::new();
+        for i in 1..=20u64 {
+            let f = create(
+                &schema,
+                (5u64 << 32) | i,
+                "Folder",
+                1,
+                &[("Name".into(), PropValue::String(format!("F{i}")))],
+            )
+            .unwrap();
+            pack.push(f, &mut out);
+        }
+        // Interleave a non-0x83 packet (0x8d terrain): must flush buffered 0x83 items first.
+        let terrain_pkt = vec![0x8d, 0x01, 0x02, 0x03];
+        pack.push(terrain_pkt.clone(), &mut out);
+        pack.push(delete((5u64 << 32) | 1), &mut out);
+        pack.flush(&mut out);
+
+        assert!(out.len() < 15, "expected coalescing, got {} packets", out.len());
+        let terrain_pos = out.iter().position(|p| p == &terrain_pkt).unwrap();
+        assert!(terrain_pos > 0 && terrain_pos + 1 == out.len() - 1);
+
+        // Decode every coalesced 0x83 packet in order and verify all 20 creates + 1 delete arrive.
+        let mut dec = Decoder::new();
+        dec.schema = Some(schema);
+        let mut creates = Vec::new();
+        let mut deletes = Vec::new();
+        for pkt in &out {
+            if pkt[0] == 0x83 {
+                assert!(pkt.len() <= 128, "small items must stay within MTU: {}", pkt.len());
+                for op in dec.decode_frame(pkt[0], &pkt[1..]) {
+                    match op {
+                        RepOp::NewInstance { id, .. } => creates.push(id),
+                        RepOp::DeleteInstance { id } => deletes.push(id),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert!(dec.errors.is_empty(), "{:?}", dec.errors);
+        assert_eq!(creates.len(), 20);
+        assert_eq!(deletes, vec![(5u64 << 32) | 1]);
+    }
+
+    #[test]
+    fn compress_packet_lz4_round_trips_luau_scripts_and_skips_incompressible() {
+        let schema = Schema {
+            classes: vec![SchemaClass {
+                name: "ModuleScript".into(),
+                props: vec![
+                    SchemaProp { name: "Name".into(), ty: 0x31 },
+                    SchemaProp { name: "Source".into(), ty: 0x06 },
+                ],
+                events: vec![],
+            }],
+            ..Default::default()
+        };
+        let src = "local function compute(a, b)\n\treturn a + b * 2\nend\n".repeat(40);
+        let raw = create(
+            &schema,
+            100,
+            "ModuleScript",
+            1,
+            &[
+                ("Name".into(), PropValue::String("Math".into())),
+                ("Source".into(), PropValue::String(src.clone())),
+            ],
+        )
+        .unwrap();
+        let comp = compress_packet(&raw).expect("repetitive Luau packet should compress");
+        assert_eq!(comp[0], crate::replicator::packet_id::COMPRESSED);
+        assert!(comp.len() * 3 < raw.len(), "raw={} comp={}", raw.len(), comp.len());
+
+        let decompressed = crate::replicator::decompress_packet(&comp[1..]).unwrap();
+        assert_eq!(decompressed, raw);
+
+        let mut dec = Decoder::new();
+        dec.schema = Some(schema);
+        let ops = dec.decode_frame(comp[0], &comp[1..]);
+        assert!(dec.errors.is_empty(), "{:?}", dec.errors);
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::NewInstance { id: 100, props, .. }]
+                if props.iter().any(|(n, v)| n == "Source"
+                    && matches!(v, PropValue::CachedSharedString { bytes, .. } if bytes == src.as_bytes()))
+        ));
+
+        // Too-small packets and non-0x83 packets are not compressed.
+        assert!(compress_packet(&[0x83, 1, 1, 2, 0, 0, 0, 0]).is_none());
+        assert!(compress_packet(&vec![0x8d; 1024]).is_none());
+
+        // Pseudo-random incompressible payload returns None instead of expanding.
+        let mut noisy = Vec::with_capacity(512);
+        noisy.push(0x83);
+        let mut x: u32 = 0x1234_5678;
+        for _ in 0..511 {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            noisy.push((x & 0xff) as u8);
+        }
+        assert!(compress_packet(&noisy).is_none());
+
+        // Packets at or above the 10,000-byte server decompression limit must
+        // stay uncompressed so Team Create never rejects them with 0x104.
+        let mut at_cap = vec![b'a'; COMPRESS_MAX_BYTES];
+        at_cap[0] = crate::replicator::packet_id::DATA;
+        assert!(compress_packet(&at_cap).is_some());
+
+        let mut over_cap = vec![b'a'; COMPRESS_MAX_BYTES + 1];
+        over_cap[0] = crate::replicator::packet_id::DATA;
+        assert!(compress_packet(&over_cap).is_none());
+
+        let mut large_atomic_op = vec![b'a'; 25_508];
+        large_atomic_op[0] = crate::replicator::packet_id::DATA;
+        assert!(compress_packet(&large_atomic_op).is_none());
+    }
+
+    #[test]
+    fn shared_string_echo_uses_compact_marker_when_server_already_sent_hash() {
+        let schema = Schema {
+            classes: vec![SchemaClass {
+                name: "ModuleScript".into(),
+                props: vec![
+                    SchemaProp { name: "Name".into(), ty: 0x31 },
+                    SchemaProp { name: "Source".into(), ty: 0x06 },
+                ],
+                events: vec![],
+            }],
+            ..Default::default()
+        };
+        let src = "return 'shared module source body'\n".repeat(20);
+        let mut server_sent = SharedSent::default();
+        let (server_frame, _) = create_partial_with(
+            &schema,
+            10,
+            "ModuleScript",
+            1,
+            &[
+                ("Name".into(), PropValue::String("Orig".into())),
+                ("Source".into(), PropValue::String(src.clone())),
+            ],
+            &mut server_sent,
+        )
+        .unwrap();
+
+        let received = std::sync::Arc::new(std::sync::Mutex::new(SharedReceived::default()));
+        let mut client_dec = Decoder::new();
+        client_dec.schema = Some(schema.clone());
+        client_dec.set_received_shared(received.clone());
+        let _ = client_dec.decode_frame(server_frame[0], &server_frame[1..]);
+        assert_eq!(received.lock().unwrap().len(), 1);
+
+        let mut client_sent = SharedSent::default();
+        let recv_guard = received.lock().unwrap();
+        let (echo_frame, _) = create_partial_with_received(
+            &schema,
+            11,
+            "ModuleScript",
+            1,
+            &[
+                ("Name".into(), PropValue::String("Copy".into())),
+                ("Source".into(), PropValue::String(src.clone())),
+            ],
+            &mut client_sent,
+            Some(&recv_guard),
+        )
+        .unwrap();
+        assert!(echo_frame.len() + 500 < server_frame.len());
+
+        // Server decoder (with server_sent attached) resolves the client's 0x01 echo marker.
+        let mut server_dec = Decoder::new();
+        server_dec.schema = Some(schema);
+        server_dec.set_sent_shared(std::sync::Arc::new(std::sync::Mutex::new(server_sent)));
+        let ops = server_dec.decode_frame(echo_frame[0], &echo_frame[1..]);
+        assert!(server_dec.errors.is_empty(), "{:?}", server_dec.errors);
+        assert!(matches!(
+            ops.as_slice(),
+            [RepOp::NewInstance { id: 11, props, .. }]
+                if props.iter().any(|(n, v)| n == "Source"
+                    && matches!(v, PropValue::CachedSharedString { bytes, .. } if bytes == src.as_bytes()))
+        ));
     }
 }

@@ -278,7 +278,7 @@ local user_features = {
     UserNavigationClickToMoveSkipPassedWaypoints = true, UserNewPoppercam4 = true, UserNoMoreKeyboardPan = true,
     UserNoUpdateOnLoop = true, UserPointerActionsInPlayerScripts = false, UserPoppercamLooseOpacityThreshold = true,
     UserTheMovementModeInquisition = true, UserThirdGamepadZoomStep = true, UserTouchSensitivityAdjust = true,
-    -- Studio 0.747 (Vinegar, 2026-11-12: checks/humanoid-physics/feel), the
+    -- Studio 0.747 (Vinegar, 2026-11-12:), the
     -- flags its StarterPlayer.PlayerModule and Animate ask for.
     UserAbilitiesUserInterfaceA = true, UserAbilitiesUserInterfaceB = true, UserAbilitiesUserInterfaceC = false,
     UserCCLNoSwimAnimationsFix = true, UserControlModuleDisabledUpdate = false, UserDisableForceLocalHumanoidPrediction = true,
@@ -2169,7 +2169,7 @@ function __rs_input_event(state, uit, key, x, y, z, dx, dy, gpe, pointer)
     -- Mouse motion reaches scripts scaled by UserGameSettings.MouseSensitivity
     -- (Studio 0.747: 10 px of motion with sensitivity 0.52 is Delta 5.2, and
     -- UserInputService:GetMouseDelta() the same:
-    -- checks/humanoid-physics/feel/traces/studio-ias.log); the input action
+    -- ); the input action
     -- system's MouseDelta takes the raw pixels (domains/gui_input.luau).
     if uit == "MouseMovement" then
         local sens = tonumber(ugs_values.MouseSensitivity) or 1
@@ -2622,15 +2622,19 @@ function M.Move(self, dir_arg, rel_arg)
         h = ch and ch:FindFirstChildOfClass("Humanoid")
         if not h then
             if not ch then
-                if not player_move_warned[self] then
-                    player_move_warned[self] = true
+                if player_move_warned[self] ~= "char" then
+                    player_move_warned[self] = "char"
                     warn("Player:Move called, but player currently has no character.")
                 end
             else
-                warn("Player:Move called, but player currently has no humanoid.")
+                if player_move_warned[self] ~= "hum" then
+                    player_move_warned[self] = "hum"
+                    warn("Player:Move called, but player currently has no humanoid.")
+                end
             end
             return
         end
+        player_move_warned[self] = nil
     end
     if not h:IsDescendantOf(game) then return end
     if relative then
@@ -2675,92 +2679,7 @@ function M.Move(self, dir_arg, rel_arg)
     end
 end
 
--- WorldRoot:BulkMoveTo: each part to its CFrame (the mode only changes which
--- events Roblox fires; Changed fires here either way).
-local function bulk_cast_name(v)
-    local t = typeof(v)
-    if t == "number" then return "double"
-    elseif t == "boolean" then return "bool"
-    elseif t == "function" then return "Function"
-    elseif t == "EnumItem" then return tostring(v.EnumType)
-    elseif t == "table" then
-        local n = #v
-        local count = 0
-        for _ in pairs(v) do count += 1 end
-        if count > n then return "Dictionary" end
-        return "Array"
-    end
-    return t
-end
-
-local function is_dict_table(t)
-    local n = #t
-    local count = 0
-    for k in pairs(t) do
-        count += 1
-        if type(k) ~= "number" or k < 1 or k > n or k ~= math.floor(k) then
-            return true
-        end
-    end
-    return count > n
-end
-
-function M.BulkMoveTo(self, parts, cframes, mode)
-    if mode ~= nil then
-        local mt = typeof(mode)
-        if mt == "EnumItem" then
-            if mode.EnumType ~= Enum.BulkMoveMode then
-                error("Unable to cast " .. tostring(mode.EnumType) .. " to BulkMoveMode", 0)
-            end
-        elseif mt == "string" then
-            if mode ~= "FireAllEvents" and mode ~= "FireCFrameChanged" then
-                error("Unable to cast string to BulkMoveMode", 0)
-            end
-        elseif mt == "number" then
-            local iv = math.floor(mode)
-            if iv ~= 0 and iv ~= 1 then
-                error("Unable to cast double to BulkMoveMode", 0)
-            end
-        else
-            error("Unable to cast " .. bulk_cast_name(mode) .. " to BulkMoveMode", 0)
-        end
-    end
-    if cframes == nil then
-        error("Argument 2 missing or nil", 0)
-    end
-    if type(cframes) ~= "table" then
-        error("Unable to cast " .. bulk_cast_name(cframes) .. " to Array", 0)
-    end
-    if is_dict_table(cframes) then
-        error("Unable to cast Dictionary to Array", 0)
-    end
-    if type(parts) ~= "table" then
-        error("Expected table argument, got " .. type(parts), 0)
-    end
-    local np = #parts
-    local nc = #cframes
-    for i = 1, np do
-        local p = parts[i]
-        if p ~= nil and typeof(p) ~= "Instance" then
-            error("Unable to cast value to Object", 0)
-        end
-    end
-    if np ~= nc then
-        error(string.format("Length of part list (%d) and length of CFrame list (%d) do not match.", np, nc), 0)
-    end
-    for i = 1, nc do
-        local cf = cframes[i]
-        if typeof(cf) ~= "CFrame" then
-            error(string.format("CFrame list must only contain CFrames, cframeList[%d] is a %s.", i, bulk_cast_name(cf)), 0)
-        end
-    end
-    for i = 1, np do
-        local p = parts[i]
-        if p ~= nil and p:IsA("BasePart") then
-            p.CFrame = cframes[i]
-        end
-    end
-end
+-- (WorldRoot:BulkMoveTo lives natively in runtime_ext.rs + runtime_routes.rs.)
 
 -- The Content datatype (asset references): kept as its URI string here;
 -- Content properties take strings.
@@ -2792,18 +2711,28 @@ local function render_sort()
         return a.n < b.n
     end)
 end
-local function run_render_steps(dt)
+local function run_render_steps(dt, before_post_character)
     local snap = render_order
+    local hook_ran = false
     for _, e in snap do
         if e.active then
+            if before_post_character and not hook_ran and e.p > 300 then
+                hook_ran = true
+                before_post_character()
+            end
             __rs_run_bound(e.name, e.ident, 0, e.binder, e.fn, dt)
         end
     end
+    if before_post_character and not hook_ran then
+        before_post_character()
+    end
 end
-__rs_run_render_steps = function(dt)
+__rs_run_render_steps = function(dt, before_post_character)
     if #render_order > 0 then
         render_ran = true
-        run_render_steps(dt)
+        run_render_steps(dt, before_post_character)
+    elseif before_post_character then
+        before_post_character()
     end
 end
 local render_seq = 0

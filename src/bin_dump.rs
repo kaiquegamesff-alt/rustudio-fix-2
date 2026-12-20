@@ -91,41 +91,17 @@ mod client_copy {
     #[test]
     #[ignore]
     fn client_copy_root() {
-        let Ok(path) = std::env::var("RUSTUDIO_PLACE") else {
-            return;
-        };
+        let Ok(path) = std::env::var("RUSTUDIO_PLACE") else { return };
         let doc = rustudio_core::doc::Document::open(std::path::Path::new(&path)).expect("open");
         let root = doc.dom.root_ref();
-        let kids: Vec<String> = doc
-            .dom
-            .get_by_ref(root)
-            .unwrap()
-            .children()
-            .iter()
-            .filter_map(|c| doc.dom.get_by_ref(*c))
-            .map(|i| format!("{}:{}", i.class, i.name))
-            .collect();
-        println!(
-            "server root children ({}): {:?}",
-            kids.len(),
-            &kids[..kids.len().min(40)]
-        );
+        let kids: Vec<String> = doc.dom.get_by_ref(root).unwrap().children().iter()
+            .filter_map(|c| doc.dom.get_by_ref(*c)).map(|i| format!("{}:{}", i.class, i.name)).collect();
+        println!("server root children ({}): {:?}", kids.len(), &kids[..kids.len().min(40)]);
         println!("server workspace {:?}", doc.workspace());
         let (c, _) = rustudio_engine::replicate::initial_client(&doc, "c".into());
-        let ckids: Vec<String> = c
-            .dom
-            .get_by_ref(c.dom.root_ref())
-            .unwrap()
-            .children()
-            .iter()
-            .filter_map(|x| c.dom.get_by_ref(*x))
-            .map(|i| format!("{}:{}", i.class, i.name))
-            .collect();
-        println!(
-            "client root children ({}): {:?}",
-            ckids.len(),
-            &ckids[..ckids.len().min(40)]
-        );
+        let ckids: Vec<String> = c.dom.get_by_ref(c.dom.root_ref()).unwrap().children().iter()
+            .filter_map(|x| c.dom.get_by_ref(*x)).map(|i| format!("{}:{}", i.class, i.name)).collect();
+        println!("client root children ({}): {:?}", ckids.len(), &ckids[..ckids.len().min(40)]);
         println!("client workspace {:?}", c.workspace());
     }
 }
@@ -140,9 +116,7 @@ mod light_dump {
     #[test]
     #[ignore]
     fn dump_lights() {
-        let Ok(path) = std::env::var("RUSTUDIO_PLACE") else {
-            return;
-        };
+        let Ok(path) = std::env::var("RUSTUDIO_PLACE") else { return };
         let doc = rustudio_core::doc::Document::open(std::path::Path::new(&path)).expect("open");
         let l = doc.find_child(doc.dom.root_ref(), "Lighting").unwrap();
         let li = doc.dom.get_by_ref(l).unwrap();
@@ -150,10 +124,7 @@ mod light_dump {
             println!("Lighting.{k} = {:?}", li.properties.get(&ustr(k)));
         }
         for i in doc.dom.descendants() {
-            if !matches!(
-                i.class.as_str(),
-                "PointLight" | "SpotLight" | "SurfaceLight"
-            ) {
+            if !matches!(i.class.as_str(), "PointLight" | "SpotLight" | "SurfaceLight") {
                 continue;
             }
             let p = |k: &str| match i.properties.get(&ustr(k)) {
@@ -163,11 +134,7 @@ mod light_dump {
                 Some(Variant::Enum(e)) => format!("{}", e.to_u32()),
                 _ => "-".into(),
             };
-            let parent = doc
-                .dom
-                .get_by_ref(i.parent())
-                .map(|p| p.name.clone())
-                .unwrap_or_default();
+            let parent = doc.dom.get_by_ref(i.parent()).map(|p| p.name.clone()).unwrap_or_default();
             println!(
                 "{} in {parent}: B {} R {} A {} face {} col {} shadows {} enabled {}",
                 i.class,
@@ -191,10 +158,7 @@ mod project_diff {
     #[test]
     #[ignore]
     fn diff_project_place() {
-        let (Ok(proj), Ok(place)) = (
-            std::env::var("RUSTUDIO_PROJECT"),
-            std::env::var("RUSTUDIO_PLACE"),
-        ) else {
+        let (Ok(proj), Ok(place)) = (std::env::var("RUSTUDIO_PROJECT"), std::env::var("RUSTUDIO_PLACE")) else {
             return;
         };
         let files = crate::project::project_files(std::path::Path::new(&proj));
@@ -230,48 +194,14 @@ mod project_diff {
             .map(|(k, v)| format!("{k}: {} vs {}", v.0, pb[k].0))
             .collect();
         println!("project {} / place {}", pa.len(), pb.len());
-        println!(
-            "only in project ({}): {:?}",
-            only_a.len(),
-            &only_a[..only_a.len().min(25)]
-        );
-        println!(
-            "only in place ({}): {:?}",
-            only_b.len(),
-            &only_b[..only_b.len().min(40)]
-        );
-        println!(
-            "differ ({}): {:?}",
-            differ.len(),
-            &differ[..differ.len().min(25)]
-        );
-        for (k, v) in pa
-            .iter()
-            .filter(|(k, v)| pb.get(*k).is_some_and(|w| w.1 != v.1))
-            .take(2)
-        {
-            let (x, y) = (
-                v.1.clone().unwrap_or_default(),
-                pb[k].1.clone().unwrap_or_default(),
-            );
-            let at = x
-                .chars()
-                .zip(y.chars())
-                .position(|(a, b)| a != b)
-                .unwrap_or(x.len().min(y.len()));
-            let ctx = |s: &str| {
-                s.chars()
-                    .skip(at.saturating_sub(60))
-                    .take(140)
-                    .collect::<String>()
-            };
-            println!(
-                "source {k} differs at {at} (lengths {} / {}):\n  project: {:?}\n  place:   {:?}",
-                x.len(),
-                y.len(),
-                ctx(&x),
-                ctx(&y)
-            );
+        println!("only in project ({}): {:?}", only_a.len(), &only_a[..only_a.len().min(25)]);
+        println!("only in place ({}): {:?}", only_b.len(), &only_b[..only_b.len().min(40)]);
+        println!("differ ({}): {:?}", differ.len(), &differ[..differ.len().min(25)]);
+        for (k, v) in pa.iter().filter(|(k, v)| pb.get(*k).is_some_and(|w| w.1 != v.1)).take(2) {
+            let (x, y) = (v.1.clone().unwrap_or_default(), pb[k].1.clone().unwrap_or_default());
+            let at = x.chars().zip(y.chars()).position(|(a, b)| a != b).unwrap_or(x.len().min(y.len()));
+            let ctx = |s: &str| s.chars().skip(at.saturating_sub(60)).take(140).collect::<String>();
+            println!("source {k} differs at {at} (lengths {} / {}):\n  project: {:?}\n  place:   {:?}", x.len(), y.len(), ctx(&x), ctx(&y));
         }
         // Every property, by path (first instance of a path wins).
         let props = |d: &rustudio_core::doc::Document| {
@@ -289,12 +219,7 @@ mod project_diff {
                 let e = m.entry(p).or_default();
                 if e.is_empty() {
                     for (k, v) in &i.properties {
-                        if !matches!(
-                            v,
-                            rbx_dom_weak::types::Variant::Ref(_)
-                                | rbx_dom_weak::types::Variant::UniqueId(_)
-                                | rbx_dom_weak::types::Variant::SharedString(_)
-                        ) {
+                        if !matches!(v, rbx_dom_weak::types::Variant::Ref(_) | rbx_dom_weak::types::Variant::UniqueId(_) | rbx_dom_weak::types::Variant::SharedString(_)) {
                             e.insert(k.to_string(), format!("{v:?}").chars().take(80).collect());
                         }
                     }
@@ -325,10 +250,7 @@ mod attr_dump {
     #[test]
     #[ignore]
     fn dump_attributes() {
-        let (Ok(path), Ok(name)) = (
-            std::env::var("RUSTUDIO_PLACE"),
-            std::env::var("RUSTUDIO_NAME"),
-        ) else {
+        let (Ok(path), Ok(name)) = (std::env::var("RUSTUDIO_PLACE"), std::env::var("RUSTUDIO_NAME")) else {
             return;
         };
         let doc = rustudio_core::doc::Document::open(std::path::Path::new(&path)).expect("open");

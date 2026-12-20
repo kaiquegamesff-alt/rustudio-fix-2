@@ -35,17 +35,12 @@ const BUTTONS: &[(&str, &str)] = &[
 ];
 const TRIGGERS: &[(&str, &str)] = &[("E", "ButtonL2"), ("P", "ButtonR2")];
 /// (stick, up, left, down, right)
-const STICKS: &[(&str, &str, &str, &str, &str)] = &[
-    ("Thumbstick1", "W", "A", "S", "D"),
-    ("Thumbstick2", "I", "J", "K", "L"),
-];
+const STICKS: &[(&str, &str, &str, &str, &str)] = &[("Thumbstick1", "W", "A", "S", "D"), ("Thumbstick2", "I", "J", "K", "L")];
 
 /// Whether a key (Roblox KeyCode name) is one of the controller's.
 pub fn is_mapped(key: &str) -> bool {
     BUTTONS.iter().chain(TRIGGERS).any(|(k, _)| *k == key)
-        || STICKS
-            .iter()
-            .any(|(_, u, l, d, r)| [u, l, d, r].contains(&&key))
+        || STICKS.iter().any(|(_, u, l, d, r)| [u, l, d, r].contains(&&key))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -66,12 +61,7 @@ pub struct VirtualPad {
 impl VirtualPad {
     pub fn set_on(&mut self, on: bool) {
         if self.on != on {
-            *self = Self {
-                on,
-                slot: self.slot,
-                heard: self.heard,
-                ..Default::default()
-            };
+            *self = Self { on, slot: self.slot, heard: self.heard, ..Default::default() };
         }
     }
 
@@ -79,13 +69,7 @@ impl VirtualPad {
     /// ended: names and gameProcessedEvent) and returns the gamepad input
     /// they make. Unmapped keys go too, while it's on; with a TextBox
     /// focused (`typing`) nothing is taken, and what was held lets go.
-    pub fn take(
-        &mut self,
-        keys: &mut HashSet<String>,
-        began: &mut Vec<(String, bool)>,
-        ended: &mut Vec<(String, bool)>,
-        typing: bool,
-    ) -> Vec<Input> {
+    pub fn take(&mut self, keys: &mut HashSet<String>, began: &mut Vec<(String, bool)>, ended: &mut Vec<(String, bool)>, typing: bool) -> Vec<Input> {
         if !self.on {
             return Vec::new();
         }
@@ -134,13 +118,7 @@ impl VirtualPad {
     fn step(&mut self, now: HashSet<String>, tapped: &[String]) -> Vec<Input> {
         let mut out = Vec::new();
         let slot = self.slot.unwrap_or(0);
-        let ev = |key: &'static str, state: &'static str, position: Vec3| Input {
-            slot,
-            key,
-            state,
-            position,
-            delta: glam::Vec2::ZERO,
-        };
+        let ev = |key: &'static str, state: &'static str, position: Vec3| Input { slot, key, state, position, delta: glam::Vec2::ZERO };
         let down = |k: &str| now.contains(k);
         let was = |k: &str, held: &HashSet<String>| held.contains(k);
         for &(k, name) in BUTTONS {
@@ -194,29 +172,16 @@ impl VirtualPad {
 mod tests {
     use super::*;
 
-    fn frame(
-        p: &mut VirtualPad,
-        held: &[&str],
-        began: &[&str],
-        ended: &[&str],
-    ) -> (Vec<(String, String, Vec3)>, usize) {
+    fn frame(p: &mut VirtualPad, held: &[&str], began: &[&str], ended: &[&str]) -> (Vec<(String, String, Vec3)>, usize) {
         let mut keys: HashSet<String> = held.iter().map(|s| s.to_string()).collect();
         let mut b: Vec<(String, bool)> = began.iter().map(|s| (s.to_string(), false)).collect();
         let mut e: Vec<(String, bool)> = ended.iter().map(|s| (s.to_string(), false)).collect();
         let out = p.take(&mut keys, &mut b, &mut e, false);
-        (
-            out.into_iter()
-                .map(|i| (i.key.to_string(), i.state.to_string(), i.position))
-                .collect(),
-            keys.len() + b.len() + e.len(),
-        )
+        (out.into_iter().map(|i| (i.key.to_string(), i.state.to_string(), i.position)).collect(), keys.len() + b.len() + e.len())
     }
 
     fn on() -> VirtualPad {
-        let mut p = VirtualPad {
-            heard: true,
-            ..Default::default()
-        };
+        let mut p = VirtualPad { heard: true, ..Default::default() };
         p.set_on(true);
         p
     }
@@ -225,14 +190,7 @@ mod tests {
     fn w_moves_thumbstick1_up() {
         let mut p = on();
         let (ev, left) = frame(&mut p, &["W"], &["W"], &[]);
-        assert_eq!(
-            ev,
-            [(
-                "Thumbstick1".into(),
-                "Change".into(),
-                Vec3::new(0.0, 1.0, 0.0)
-            )]
-        );
+        assert_eq!(ev, [("Thumbstick1".into(), "Change".into(), Vec3::new(0.0, 1.0, 0.0))]);
         assert_eq!(left, 0);
         let (ev, _) = frame(&mut p, &[], &[], &["W"]);
         assert_eq!(ev, [("Thumbstick1".into(), "End".into(), Vec3::ZERO)]);
@@ -249,45 +207,24 @@ mod tests {
     #[test]
     fn nine_is_button_a_with_z() {
         let mut p = on();
-        assert_eq!(
-            frame(&mut p, &["Nine"], &["Nine"], &[]).0,
-            [("ButtonA".into(), "Begin".into(), Vec3::Z)]
-        );
-        assert_eq!(
-            frame(&mut p, &[], &[], &["Nine"]).0,
-            [("ButtonA".into(), "End".into(), Vec3::ZERO)]
-        );
+        assert_eq!(frame(&mut p, &["Nine"], &["Nine"], &[]).0, [("ButtonA".into(), "Begin".into(), Vec3::Z)]);
+        assert_eq!(frame(&mut p, &[], &[], &["Nine"]).0, [("ButtonA".into(), "End".into(), Vec3::ZERO)]);
     }
 
     #[test]
     fn e_is_l2_change_then_begin() {
         let mut p = on();
         let (ev, _) = frame(&mut p, &["E"], &["E"], &[]);
-        assert_eq!(
-            ev,
-            [
-                ("ButtonL2".into(), "Change".into(), Vec3::Z),
-                ("ButtonL2".into(), "Begin".into(), Vec3::Z)
-            ]
-        );
+        assert_eq!(ev, [("ButtonL2".into(), "Change".into(), Vec3::Z), ("ButtonL2".into(), "Begin".into(), Vec3::Z)]);
         let (ev, _) = frame(&mut p, &[], &[], &["E"]);
-        assert_eq!(
-            ev,
-            [
-                ("ButtonL2".into(), "Change".into(), Vec3::ZERO),
-                ("ButtonL2".into(), "End".into(), Vec3::ZERO)
-            ]
-        );
+        assert_eq!(ev, [("ButtonL2".into(), "Change".into(), Vec3::ZERO), ("ButtonL2".into(), "End".into(), Vec3::ZERO)]);
     }
 
     #[test]
     fn a_tap_within_one_frame_presses_and_lets_go() {
         let mut p = on();
         let (ev, _) = frame(&mut p, &[], &["Nine"], &["Nine"]);
-        assert_eq!(
-            ev.iter().map(|e| e.1.as_str()).collect::<Vec<_>>(),
-            ["Begin", "End"]
-        );
+        assert_eq!(ev.iter().map(|e| e.1.as_str()).collect::<Vec<_>>(), ["Begin", "End"]);
     }
 
     #[test]
@@ -332,19 +269,8 @@ mod tests {
     fn release_all_lets_go_of_everything_held() {
         let mut p = on();
         frame(&mut p, &["W", "E"], &["W", "E"], &[]);
-        let ev: Vec<_> = p
-            .release_all()
-            .iter()
-            .map(|i| (i.key, i.state, i.position))
-            .collect();
-        assert_eq!(
-            ev,
-            [
-                ("ButtonL2", "Change", Vec3::ZERO),
-                ("ButtonL2", "End", Vec3::ZERO),
-                ("Thumbstick1", "End", Vec3::ZERO)
-            ]
-        );
+        let ev: Vec<_> = p.release_all().iter().map(|i| (i.key, i.state, i.position)).collect();
+        assert_eq!(ev, [("ButtonL2", "Change", Vec3::ZERO), ("ButtonL2", "End", Vec3::ZERO), ("Thumbstick1", "End", Vec3::ZERO)]);
         assert!(p.release_all().is_empty());
         assert!(p.used);
     }

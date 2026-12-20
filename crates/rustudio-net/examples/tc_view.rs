@@ -51,7 +51,7 @@ fn main() {
             for (global, &(ci, pi)) in schema.global_props.iter().enumerate() {
                 let cls = &schema.classes[ci as usize];
                 let p = &cls.props[pi as usize];
-                if class.split(',').any(|wanted| cls.name == wanted) || p.name == "Parent" {
+                if class.split(',').any(|wanted|cls.name==wanted) || p.name == "Parent" {
                     println!("schema {global} {pi} {} {:02x}", p.name, p.ty);
                 }
             }
@@ -59,164 +59,78 @@ fn main() {
     }
     if let Ok(class) = std::env::var("RUSTUDIO_SCHEMA_CLASS") {
         if let Some(schema) = &dec.schema {
-            for (global, &(ci, ei)) in schema.global_events.iter().enumerate() {
-                let cls = &schema.classes[ci as usize];
-                let event = &cls.events[ei as usize];
-                if class.split(',').any(|wanted| cls.name == wanted) {
-                    println!("event {global} {} {:?}", event.name, event.arg_types);
-                }
+            for (global, &(ci,ei)) in schema.global_events.iter().enumerate() {
+                let cls=&schema.classes[ci as usize];let event=&cls.events[ei as usize];
+                if class.split(',').any(|wanted|cls.name==wanted) {println!("event {global} {} {:?}",event.name,event.arg_types);}
             }
         }
-        for inst in model
-            .dom()
-            .descendants()
-            .filter(|i| class.split(',').any(|wanted| i.class.as_str() == wanted))
-        {
-            println!(
-                "service {} id {:?}",
-                inst.name,
-                model.server_id(inst.referent())
-            );
+        for inst in model.dom().descendants().filter(|i| class.split(',').any(|wanted|i.class.as_str()==wanted)) {
+            println!("service {} id {:?}",inst.name,model.server_id(inst.referent()));
         }
     }
     if let Ok(query) = std::env::var("RUSTUDIO_FIND_INSTANCE") {
-        for inst in model
-            .dom()
-            .descendants()
-            .filter(|i| i.name.to_lowercase().contains(&query.to_lowercase()))
-        {
-            println!(
-                "instance {} {:?} id {:?}",
-                inst.class,
-                inst.name,
-                model.server_id(inst.referent())
-            );
+        for inst in model.dom().descendants().filter(|i| i.name.to_lowercase().contains(&query.to_lowercase())) {
+            println!("instance {} {:?} id {:?}",inst.class,inst.name,model.server_id(inst.referent()));
         }
     }
     if std::env::var("RUSTUDIO_EMITTERS").is_ok() {
         let mut on = 0;
         let mut off = 0;
         let mut missing = 0;
-        for inst in model
-            .dom()
-            .descendants()
-            .filter(|i| i.class.as_str() == "ParticleEmitter")
-        {
+        for inst in model.dom().descendants().filter(|i| i.class.as_str() == "ParticleEmitter") {
             match inst.properties.get(&rbx_dom_weak::ustr("Enabled")) {
                 Some(rbx_types::Variant::Bool(true)) => on += 1,
                 Some(rbx_types::Variant::Bool(false)) => off += 1,
                 other => {
                     missing += 1;
                     if missing <= 3 {
-                        println!(
-                            "emitter {:?} Enabled = {other:?}; props: {:?}",
-                            inst.name,
-                            inst.properties
-                                .keys()
-                                .map(|k| k.as_str())
-                                .collect::<Vec<_>>()
-                        );
+                        println!("emitter {:?} Enabled = {other:?}; props: {:?}", inst.name, inst.properties.keys().map(|k| k.as_str()).collect::<Vec<_>>());
                     }
                 }
             }
         }
         if let Ok(name) = std::env::var("RUSTUDIO_EMITTERS") {
-            for inst in model
-                .dom()
-                .descendants()
-                .filter(|i| i.class.as_str() == "ParticleEmitter" && i.name == name)
-                .take(2)
-            {
+            for inst in model.dom().descendants().filter(|i| i.class.as_str() == "ParticleEmitter" && i.name == name).take(2) {
                 let mut path = vec![inst.name.clone()];
                 let mut p = inst.parent();
-                while let Some(pi) = model.dom().get_by_ref(p) {
-                    path.push(pi.name.clone());
-                    p = pi.parent();
-                }
+                while let Some(pi) = model.dom().get_by_ref(p) { path.push(pi.name.clone()); p = pi.parent(); }
                 path.reverse();
                 println!("== {}", path.join("."));
                 let mut props: Vec<_> = inst.properties.iter().collect();
                 props.sort_by_key(|(k, _)| k.as_str().to_string());
-                for (k, v) in props {
-                    println!("   {} = {:?}", k.as_str(), v);
-                }
+                for (k, v) in props { println!("   {} = {:?}", k.as_str(), v); }
             }
         }
         println!("ParticleEmitter Enabled: true {on}, false {off}, missing/other {missing}");
     }
     if std::env::var("RUSTUDIO_LIGHTING").is_ok() {
-        for inst in model
-            .dom()
-            .descendants()
-            .filter(|i| i.class.as_str() == "Lighting")
-        {
+        for inst in model.dom().descendants().filter(|i| i.class.as_str() == "Lighting") {
             let mut props: Vec<_> = inst.properties.iter().collect();
             props.sort_by_key(|(k, _)| k.as_str().to_string());
-            for (k, v) in props {
-                println!("Lighting.{} = {:?}", k.as_str(), v);
-            }
+            for (k, v) in props { println!("Lighting.{} = {:?}", k.as_str(), v); }
         }
     }
     if std::env::var("RUSTUDIO_UNIONS").is_ok() {
         let mut c = std::collections::BTreeMap::new();
-        for inst in model
-            .dom()
-            .descendants()
-            .filter(|i| i.class.as_str() == "UnionOperation")
-        {
-            let k = format!(
-                "holder={} md2={}",
-                inst.properties
-                    .get(&rbx_dom_weak::ustr("SolidMeshHolder"))
-                    .map(|v| format!("{:?}", v.ty()))
-                    .unwrap_or("-".into()),
-                inst.properties
-                    .get(&rbx_dom_weak::ustr("MeshData2"))
-                    .map(|v| match v {
-                        rbx_types::Variant::SharedString(s) => format!("{} bytes", s.data().len()),
-                        o => format!("{:?}", o.ty()),
-                    })
-                    .unwrap_or("-".into())
-            );
+        for inst in model.dom().descendants().filter(|i| i.class.as_str() == "UnionOperation") {
+            let k = format!("holder={} md2={}",
+                inst.properties.get(&rbx_dom_weak::ustr("SolidMeshHolder")).map(|v| format!("{:?}", v.ty())).unwrap_or("-".into()),
+                inst.properties.get(&rbx_dom_weak::ustr("MeshData2")).map(|v| match v { rbx_types::Variant::SharedString(s) => format!("{} bytes", s.data().len()), o => format!("{:?}", o.ty()) }).unwrap_or("-".into()));
             *c.entry(k).or_insert(0) += 1;
         }
-        for (k, v) in c {
-            println!("{v} {k}");
-        }
+        for (k, v) in c { println!("{v} {k}"); }
         if let Ok(path) = std::env::var("RUSTUDIO_DUMP_HOLDER") {
-            if let Some(rbx_types::Variant::NetAssetRef(h)) = model
-                .dom()
-                .descendants()
+            if let Some(rbx_types::Variant::NetAssetRef(h)) = model.dom().descendants()
                 .filter(|i| i.class.as_str() == "UnionOperation")
-                .find_map(|i| {
-                    i.properties
-                        .get(&rbx_dom_weak::ustr("SolidMeshHolder"))
-                        .cloned()
-                        .filter(|v| matches!(v, rbx_types::Variant::NetAssetRef(_)))
-                })
+                .find_map(|i| i.properties.get(&rbx_dom_weak::ustr("SolidMeshHolder")).cloned().filter(|v| matches!(v, rbx_types::Variant::NetAssetRef(_))))
             {
                 std::fs::write(&path, h.data()).unwrap();
             }
         }
-        for inst in model
-            .dom()
-            .descendants()
-            .filter(|i| i.class.as_str() == "UnionOperation")
-            .take(8)
-        {
-            if let Some(rbx_types::Variant::BinaryString(b)) =
-                inst.properties.get(&rbx_dom_weak::ustr("SolidMeshHolder"))
-            {
+        for inst in model.dom().descendants().filter(|i| i.class.as_str() == "UnionOperation").take(8) {
+            if let Some(rbx_types::Variant::BinaryString(b)) = inst.properties.get(&rbx_dom_weak::ustr("SolidMeshHolder")) {
                 let b: &[u8] = b.as_ref();
-                println!(
-                    "holder {:?} id {:?}: {}",
-                    inst.name,
-                    model.server_id(inst.referent()),
-                    b.iter()
-                        .map(|x| format!("{x:02x}"))
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                );
+                println!("holder {:?} id {:?}: {}", inst.name, model.server_id(inst.referent()), b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" "));
             }
         }
     }

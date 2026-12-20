@@ -79,15 +79,8 @@ impl Permissions {
                 .unwrap_or_default()
         };
         #[cfg(not(target_arch = "wasm32"))]
-        let plugins = std::fs::read(&file)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
-        Permissions {
-            file: Some(file),
-            plugins,
-            prompts: Vec::new(),
-        }
+        let plugins = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Permissions { file: Some(file), plugins, prompts: Vec::new() }
     }
 
     fn save(&self) {
@@ -112,9 +105,7 @@ impl Permissions {
     }
 
     pub fn http(&self, plugin_id: &str, domain: &str) -> Option<bool> {
-        self.plugins
-            .get(plugin_id)
-            .and_then(|p| p.http.get(&domain_of(domain)).copied())
+        self.plugins.get(plugin_id).and_then(|p| p.http.get(&domain_of(domain)).copied())
     }
 
     pub fn script_injection(&self, plugin_id: &str) -> Option<bool> {
@@ -129,11 +120,7 @@ impl Permissions {
             Some(true) => Access::Allowed,
             Some(false) => Access::Denied,
             None => {
-                self.queue(Prompt {
-                    plugin_id: plugin_id.into(),
-                    plugin_name: plugin_name.into(),
-                    ask: Ask::Http(d),
-                });
+                self.queue(Prompt { plugin_id: plugin_id.into(), plugin_name: plugin_name.into(), ask: Ask::Http(d) });
                 Access::Pending
             }
         }
@@ -144,11 +131,7 @@ impl Permissions {
             Some(true) => Access::Allowed,
             Some(false) => Access::Denied,
             None => {
-                self.queue(Prompt {
-                    plugin_id: plugin_id.into(),
-                    plugin_name: plugin_name.into(),
-                    ask: Ask::ScriptInjection,
-                });
+                self.queue(Prompt { plugin_id: plugin_id.into(), plugin_name: plugin_name.into(), ask: Ask::ScriptInjection });
                 Access::Pending
             }
         }
@@ -161,24 +144,15 @@ impl Permissions {
     }
 
     pub fn set_http(&mut self, plugin_id: &str, domain: &str, allowed: bool) {
-        self.plugins
-            .entry(plugin_id.into())
-            .or_default()
-            .http
-            .insert(domain_of(domain), allowed);
+        self.plugins.entry(plugin_id.into()).or_default().http.insert(domain_of(domain), allowed);
         let d = domain_of(domain);
-        self.prompts
-            .retain(|p| !(p.plugin_id == plugin_id && p.ask == Ask::Http(d.clone())));
+        self.prompts.retain(|p| !(p.plugin_id == plugin_id && p.ask == Ask::Http(d.clone())));
         self.save();
     }
 
     pub fn set_script_injection(&mut self, plugin_id: &str, allowed: bool) {
-        self.plugins
-            .entry(plugin_id.into())
-            .or_default()
-            .script_injection = Some(allowed);
-        self.prompts
-            .retain(|p| !(p.plugin_id == plugin_id && p.ask == Ask::ScriptInjection));
+        self.plugins.entry(plugin_id.into()).or_default().script_injection = Some(allowed);
+        self.prompts.retain(|p| !(p.plugin_id == plugin_id && p.ask == Ask::ScriptInjection));
         self.save();
     }
 
@@ -203,10 +177,7 @@ impl Permissions {
     pub fn merge_cloud(&mut self, rows: &[rustudio_account::plugins::CloudPermission]) {
         let mut changed = false;
         for r in rows {
-            let e = self
-                .plugins
-                .entry(super::cloud_id(r.plugin_id))
-                .or_default();
+            let e = self.plugins.entry(super::cloud_id(r.plugin_id)).or_default();
             match (r.kind.as_str(), &r.domain) {
                 ("ScriptInjection", _) if e.script_injection.is_none() => {
                     e.script_injection = Some(r.allowed);
@@ -254,10 +225,7 @@ pub fn check_http(plugin_id: &str, plugin_name: &str, url: &str) -> Access {
     if !plugin_id.starts_with("cloud_") {
         return Access::Allowed;
     }
-    global()
-        .lock()
-        .map(|mut g| g.request_http(plugin_id, plugin_name, url))
-        .unwrap_or(Access::Denied)
+    global().lock().map(|mut g| g.request_http(plugin_id, plugin_name, url)).unwrap_or(Access::Denied)
 }
 
 /// For the host's script-source paths: may `plugin_id` inject scripts?
@@ -266,10 +234,7 @@ pub fn check_script_injection(plugin_id: &str, plugin_name: &str) -> Access {
     if !plugin_id.starts_with("cloud_") {
         return Access::Allowed;
     }
-    global()
-        .lock()
-        .map(|mut g| g.request_script_injection(plugin_id, plugin_name))
-        .unwrap_or(Access::Denied)
+    global().lock().map(|mut g| g.request_script_injection(plugin_id, plugin_name)).unwrap_or(Access::Denied)
 }
 
 #[cfg(test)]
@@ -278,10 +243,7 @@ mod tests {
 
     #[test]
     fn local_plugins_are_not_gated() {
-        assert_eq!(
-            check_http("user_x.lua", "x", "https://example.com"),
-            Access::Allowed
-        );
+        assert_eq!(check_http("user_x.lua", "x", "https://example.com"), Access::Allowed);
         assert_eq!(check_script_injection("user_x.lua", "x"), Access::Allowed);
     }
 
@@ -299,40 +261,20 @@ mod tests {
         let d = super::super::tests::tmp("perms");
         let f = d.join("PluginPermissions.json");
         let mut p = Permissions::load(f.clone());
-        assert_eq!(
-            p.request_http("cloud_1", "One", "https://a.com/x"),
-            Access::Pending
-        );
-        assert_eq!(
-            p.request_http("cloud_1", "One", "https://a.com/y"),
-            Access::Pending
-        );
+        assert_eq!(p.request_http("cloud_1", "One", "https://a.com/x"), Access::Pending);
+        assert_eq!(p.request_http("cloud_1", "One", "https://a.com/y"), Access::Pending);
         assert_eq!(p.prompts.len(), 1, "one prompt per domain");
         let pr = p.prompts[0].clone();
         p.answer(&pr, true);
         assert!(p.prompts.is_empty());
-        assert_eq!(
-            p.request_http("cloud_1", "One", "http://A.com"),
-            Access::Allowed
-        );
+        assert_eq!(p.request_http("cloud_1", "One", "http://A.com"), Access::Allowed);
         assert_eq!(p.request_http("cloud_1", "One", "b.com"), Access::Pending);
-        assert_eq!(
-            p.request_script_injection("user_x.lua", "x"),
-            Access::Pending
-        );
+        assert_eq!(p.request_script_injection("user_x.lua", "x"), Access::Pending);
         p.set_script_injection("user_x.lua", false);
         let mut q = Permissions::load(f);
         assert_eq!(q.request_http("cloud_1", "One", "a.com"), Access::Allowed);
-        assert_eq!(
-            q.request_script_injection("user_x.lua", "x"),
-            Access::Denied
-        );
-        q.merge_cloud(&[rustudio_account::plugins::CloudPermission {
-            plugin_id: 1,
-            kind: "ScriptInjection".into(),
-            allowed: true,
-            domain: None,
-        }]);
+        assert_eq!(q.request_script_injection("user_x.lua", "x"), Access::Denied);
+        q.merge_cloud(&[rustudio_account::plugins::CloudPermission { plugin_id: 1, kind: "ScriptInjection".into(), allowed: true, domain: None }]);
         assert_eq!(q.script_injection("cloud_1"), Some(true));
         q.forget("cloud_1");
         assert_eq!(q.http("cloud_1", "a.com"), None);

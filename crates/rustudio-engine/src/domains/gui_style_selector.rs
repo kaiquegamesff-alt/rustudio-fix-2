@@ -218,11 +218,7 @@ impl<'a> Parser<'a> {
         Ok((!emptied && !segments.is_empty()).then_some(Group { segments }))
     }
 
-    fn segment(
-        &mut self,
-        combinator: Combinator,
-        explicit: bool,
-    ) -> Result<(Segment, bool, bool), Cow<'static, str>> {
+    fn segment(&mut self, combinator: Combinator, explicit: bool) -> Result<(Segment, bool, bool), Cow<'static, str>> {
         if combinator == Combinator::Pseudo {
             return self.pseudo_segment(explicit);
         }
@@ -305,35 +301,20 @@ impl<'a> Parser<'a> {
                 self.bare = true;
                 return Ok((segment, false, true));
             }
-            return Err(Cow::Borrowed(if comparators == 0 {
-                EXPECTED_PART
-            } else {
-                INVALID
-            }));
+            return Err(Cow::Borrowed(if comparators == 0 { EXPECTED_PART } else { INVALID }));
         }
         Ok((segment, false, false))
     }
 
-    fn pseudo_segment(
-        &mut self,
-        explicit: bool,
-    ) -> Result<(Segment, bool, bool), Cow<'static, str>> {
+    fn pseudo_segment(&mut self, explicit: bool) -> Result<(Segment, bool, bool), Cow<'static, str>> {
         let mut segment = Segment::new(Combinator::Pseudo, explicit);
         let Some(text) = self.ident() else {
             return Err(Cow::Borrowed(EXPECTED_PART));
         };
         let (class, problem) = if !class_exists(text) {
-            (
-                None,
-                Some(Cow::Owned(format!("No class named `{text}` exists"))),
-            )
+            (None, Some(Cow::Owned(format!("No class named `{text}` exists"))))
         } else if !PSEUDO_CLASSES.contains(&text) {
-            (
-                None,
-                Some(Cow::Owned(format!(
-                    "Class {text} is not allowed as a pseudo-selector"
-                ))),
-            )
+            (None, Some(Cow::Owned(format!("Class {text} is not allowed as a pseudo-selector"))))
         } else {
             (Some(ustr(text)), None)
         };
@@ -359,9 +340,7 @@ impl<'a> Parser<'a> {
                     )));
                 }
                 Some(b'.' | b'@' | b'[') => return Err(Cow::Borrowed(PSEUDO_PART)),
-                Some(b':') if self.peek_at(1) != Some(b':') => {
-                    return Err(Cow::Borrowed(PSEUDO_PART))
-                }
+                Some(b':') if self.peek_at(1) != Some(b':') => return Err(Cow::Borrowed(PSEUDO_PART)),
                 _ => {
                     self.at = before;
                     break;
@@ -405,28 +384,18 @@ fn pseudo_error(group: &Group) -> Option<Cow<'static, str>> {
         }
         let name = segment.class.map_or("", |c| c.as_str());
         if let Some(tag) = segment.tags.first() {
-            return Some(Cow::Owned(format!(
-                "Pseudo-element `::{name}` cannot contain tags (.{tag})."
-            )));
+            return Some(Cow::Owned(format!("Pseudo-element `::{name}` cannot contain tags (.{tag}).")));
         }
         if segment.states != 0 {
-            return Some(Cow::Owned(format!(
-                "Pseudo-element `::{name}` cannot contain states (:)."
-            )));
+            return Some(Cow::Owned(format!("Pseudo-element `::{name}` cannot contain states (:).")));
         }
         if let Some(query) = segment.queries.first() {
-            return Some(Cow::Owned(format!(
-                "Pseudo-element `::{name}` cannot contain queries (@{query})."
-            )));
+            return Some(Cow::Owned(format!("Pseudo-element `::{name}` cannot contain queries (@{query}).")));
         }
         if let Some(next) = group.segments.get(index + 1) {
             return Some(Cow::Owned(match next.combinator {
-                Combinator::Child => {
-                    format!("Pseudo-element `::{name}` cannot contain children (>).")
-                }
-                Combinator::Descendant => {
-                    format!("Pseudo-element `::{name}` cannot contain descendants (>>).")
-                }
+                Combinator::Child => format!("Pseudo-element `::{name}` cannot contain children (>)."),
+                Combinator::Descendant => format!("Pseudo-element `::{name}` cannot contain descendants (>>)."),
                 Combinator::Pseudo => {
                     let child = next.class.map_or("", |c| c.as_str());
                     format!("Pseudo-element `::{child}` is not a valid child of `::{name}`.")
@@ -513,23 +482,15 @@ pub(crate) fn compose(parent: &ParsedSelector, child: &ParsedSelector) -> Parsed
                 continue;
             }
             let mut segments = base.segments.clone();
-            let Some(last) = segments.last_mut() else {
-                continue;
-            };
+            let Some(last) = segments.last_mut() else { continue };
             if last.combinator == Combinator::Pseudo && syntax.is_none() {
                 let name = last.class.map_or("", |c| c.as_str());
                 if let Some(tag) = first.tags.first() {
-                    syntax = Some(Cow::Owned(format!(
-                        "Pseudo-element `::{name}` cannot contain tags (.{tag})."
-                    )));
+                    syntax = Some(Cow::Owned(format!("Pseudo-element `::{name}` cannot contain tags (.{tag}).")));
                 } else if first.states != 0 {
-                    syntax = Some(Cow::Owned(format!(
-                        "Pseudo-element `::{name}` cannot contain states (:)."
-                    )));
+                    syntax = Some(Cow::Owned(format!("Pseudo-element `::{name}` cannot contain states (:).")));
                 } else if let Some(query) = first.queries.first() {
-                    syntax = Some(Cow::Owned(format!(
-                        "Pseudo-element `::{name}` cannot contain queries (@{query})."
-                    )));
+                    syntax = Some(Cow::Owned(format!("Pseudo-element `::{name}` cannot contain queries (@{query}).")));
                 }
                 if let Some(msg) = &syntax {
                     note(msg.clone());
@@ -679,9 +640,7 @@ pub(crate) fn pseudo_target(
     text: &str,
 ) -> Result<PseudoTarget, String> {
     if text.is_empty() || !pseudo_capable {
-        return Err(format!(
-            "GetStyled(): Selectors are not supported on class {class}"
-        ));
+        return Err(format!("GetStyled(): Selectors are not supported on class {class}"));
     }
     if !active {
         return Err(format!(
@@ -700,9 +659,7 @@ pub(crate) fn pseudo_target(
         ));
     }
     if parsed.groups.len() > 1 {
-        return Err(
-            "GetStyled: Invalid selector: Trailing characters after parsed selector".into(),
-        );
+        return Err("GetStyled: Invalid selector: Trailing characters after parsed selector".into());
     }
     const ONLY: &str = "GetStyled: Selector must only contain pseudo-instances (e.g. '::UIStroke')";
     match parsed.groups.first() {

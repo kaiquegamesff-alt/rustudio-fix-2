@@ -8,50 +8,25 @@
 pub enum EditAction {
     InsertText(String),
     Paste(String),
-    Backspace {
-        word: bool,
-    },
-    Delete {
-        word: bool,
-    },
-    Left {
-        shift: bool,
-        word: bool,
-    },
-    Right {
-        shift: bool,
-        word: bool,
-    },
-    Home {
-        shift: bool,
-    },
-    End {
-        shift: bool,
-    },
-    Up {
-        shift: bool,
-    },
-    Down {
-        shift: bool,
-    },
+    Backspace { word: bool },
+    Delete { word: bool },
+    Left { shift: bool, word: bool },
+    Right { shift: bool, word: bool },
+    Home { shift: bool },
+    End { shift: bool },
+    Up { shift: bool },
+    Down { shift: bool },
     SelectAll,
     Copy,
     Cut,
     Enter,
     Escape,
     /// Click placed the caret at 1-based UTF-8 byte position `pos`.
-    ClickAt {
-        pos: usize,
-        shift: bool,
-    },
+    ClickAt { pos: usize, shift: bool },
     /// Double-click at 1-based UTF-8 byte position `pos` selects the word there.
-    DoubleClickAt {
-        pos: usize,
-    },
+    DoubleClickAt { pos: usize },
     /// Drag extended selection to 1-based UTF-8 byte position `pos`.
-    DragTo {
-        pos: usize,
-    },
+    DragTo { pos: usize },
 }
 
 /// Snapshot of a TextBox's editing state.
@@ -645,15 +620,9 @@ mod tests {
         ro.apply(EditAction::Backspace { word: false });
         assert_eq!(ro.text, "readonly text");
 
-        ro.apply(EditAction::Left {
-            shift: false,
-            word: false,
-        });
+        ro.apply(EditAction::Left { shift: false, word: false });
         assert_eq!(ro.cursor, 13);
-        ro.apply(EditAction::Left {
-            shift: true,
-            word: false,
-        });
+        ro.apply(EditAction::Left { shift: true, word: false });
         assert_eq!((ro.cursor, ro.selection_start), (12, 13));
         ro.apply(EditAction::SelectAll);
         assert_eq!((ro.cursor, ro.selection_start), (14, 1));
@@ -673,17 +642,11 @@ mod tests {
         assert_eq!(tb.cursor, 20);
 
         for expected in [13, 7, 1, 1] {
-            tb.apply(EditAction::Left {
-                shift: false,
-                word: true,
-            });
+            tb.apply(EditAction::Left { shift: false, word: true });
             assert_eq!(tb.cursor, expected);
         }
         for expected in [7, 13, 20, 20] {
-            tb.apply(EditAction::Right {
-                shift: false,
-                word: true,
-            });
+            tb.apply(EditAction::Right { shift: false, word: true });
             assert_eq!(tb.cursor, expected);
         }
 
@@ -714,43 +677,25 @@ mod tests {
         tb.clear_text_on_focus = false;
         tb.focus(None);
         tb.cursor = 6;
-        tb.apply(EditAction::Left {
-            shift: true,
-            word: false,
-        });
-        tb.apply(EditAction::Left {
-            shift: true,
-            word: false,
-        });
+        tb.apply(EditAction::Left { shift: true, word: false });
+        tb.apply(EditAction::Left { shift: true, word: false });
         assert_eq!((tb.cursor, tb.selection_start), (4, 6));
         // Left collapses to lo
-        tb.apply(EditAction::Left {
-            shift: false,
-            word: false,
-        });
+        tb.apply(EditAction::Left { shift: false, word: false });
         assert_eq!((tb.cursor, tb.selection_start), (4, -1));
         // Shift+Right x3 then Right collapses to hi
         for _ in 0..3 {
-            tb.apply(EditAction::Right {
-                shift: true,
-                word: false,
-            });
+            tb.apply(EditAction::Right { shift: true, word: false });
         }
         assert_eq!((tb.cursor, tb.selection_start), (7, 4));
-        tb.apply(EditAction::Right {
-            shift: false,
-            word: false,
-        });
+        tb.apply(EditAction::Right { shift: false, word: false });
         assert_eq!((tb.cursor, tb.selection_start), (7, -1));
 
         // Ctrl+A + typing replaces selection
         tb.apply(EditAction::SelectAll);
         assert_eq!((tb.cursor, tb.selection_start), (20, 1));
         let o = tb.apply(EditAction::InsertText("a".into()));
-        assert_eq!(
-            (tb.text.as_str(), tb.cursor, tb.selection_start),
-            ("a", 2, -1)
-        );
+        assert_eq!((tb.text.as_str(), tb.cursor, tb.selection_start), ("a", 2, -1));
         assert!(o.changed_cursor && o.changed_selection && o.changed_text);
 
         // Cut & Paste
@@ -759,10 +704,7 @@ mod tests {
         tb.cursor = 5;
         let cut = tb.apply(EditAction::Cut);
         assert_eq!(cut.copied.as_deref(), Some("bcd"));
-        assert_eq!(
-            (tb.text.as_str(), tb.cursor, tb.selection_start),
-            ("aef", 2, -1)
-        );
+        assert_eq!((tb.text.as_str(), tb.cursor, tb.selection_start), ("aef", 2, -1));
         tb.apply(EditAction::End { shift: false });
         tb.apply(EditAction::Paste(cut.copied.unwrap()));
         assert_eq!((tb.text.as_str(), tb.cursor), ("aefbcd", 7));
@@ -823,21 +765,12 @@ mod tests {
         u.clear_text_on_focus = false;
         u.focus(None);
         assert_eq!(u.cursor, 7); // 'é' is 2 bytes -> len=6 -> pos=7
-        u.apply(EditAction::Left {
-            shift: false,
-            word: false,
-        });
+        u.apply(EditAction::Left { shift: false, word: false });
         assert_eq!(u.cursor, 6);
         u.apply(EditAction::Home { shift: false });
-        u.apply(EditAction::Right {
-            shift: false,
-            word: false,
-        }); // past 'h'
+        u.apply(EditAction::Right { shift: false, word: false }); // past 'h'
         assert_eq!(u.cursor, 2);
-        u.apply(EditAction::Right {
-            shift: false,
-            word: false,
-        }); // past 'é' (2 bytes)
+        u.apply(EditAction::Right { shift: false, word: false }); // past 'é' (2 bytes)
         assert_eq!(u.cursor, 4);
         u.apply(EditAction::Backspace { word: false }); // deletes 'é'
         assert_eq!((u.text.as_str(), u.cursor), ("hllo", 2));

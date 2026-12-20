@@ -33,9 +33,7 @@ const MAX_ACTOR_VMS: usize = 64;
 /// script runs in the side's own VM instead (the Actor VM limit, or a VM
 /// that failed to start).
 pub(super) fn start(rt: &Runtime, actor: Ref, script: Ref, ident: u8) -> bool {
-    let Some(host) = host(&rt.lua) else {
-        return false;
-    };
+    let Some(host) = host(&rt.lua) else { return false };
     first_actor(&rt.lua);
     let mut scheduler = host.borrow_mut();
     let id = match scheduler.workers.iter().position(|(id, _)| *id == actor) {
@@ -46,14 +44,8 @@ pub(super) fn start(rt: &Runtime, actor: Ref, script: Ref, ident: u8) -> bool {
         }
         None => {
             let resources = (
-                rt.lua
-                    .app_data_ref::<crate::sharedtable::Realm>()
-                    .map(|r| r.clone())
-                    .unwrap_or_default(),
-                rt.lua
-                    .app_data_ref::<domains::assets_cloud::scene::Blocked>()
-                    .map(|b| b.clone())
-                    .unwrap_or_default(),
+                rt.lua.app_data_ref::<crate::sharedtable::Realm>().map(|r| r.clone()).unwrap_or_default(),
+                rt.lua.app_data_ref::<domains::assets_cloud::scene::Blocked>().map(|b| b.clone()).unwrap_or_default(),
             );
             match Worker::new(actor, resources) {
                 Ok(w) => {
@@ -63,10 +55,7 @@ pub(super) fn start(rt: &Runtime, actor: Ref, script: Ref, ident: u8) -> bool {
                 Err(e) => {
                     if let Ok(mut w) = world(&rt.lua) {
                         let name = w.full_name(actor);
-                        w.output.push((
-                            Level::Warn,
-                            format!("Actor {name}: {e}; its scripts run serially"),
-                        ));
+                        w.output.push((Level::Warn, format!("Actor {name}: {e}; its scripts run serially")));
                     }
                     scheduler.fallback.insert(actor);
                     return false;
@@ -86,38 +75,22 @@ pub(super) fn workers(lua: &Lua) -> usize {
 
 /// Whether `actor` has its own VM.
 pub(super) fn has_worker(lua: &Lua, actor: Ref) -> bool {
-    host(lua).is_some_and(|h| {
-        h.try_borrow()
-            .is_ok_and(|s| s.workers.iter().any(|(a, _)| *a == actor))
-    })
+    host(lua).is_some_and(|h| h.try_borrow().is_ok_and(|s| s.workers.iter().any(|(a, _)| *a == actor)))
 }
 
 /// The side's first Actor: from now on every VM records what it listens to
 /// (World::note_actor_listener); the side VM's earlier connections and
 /// waiters are recorded here.
 fn first_actor(lua: &Lua) {
-    let Some(mut w) = lua.app_data_mut::<World>() else {
-        return;
-    };
+    let Some(mut w) = lua.app_data_mut::<World>() else { return };
     if w.has_actors {
         return;
     }
     w.has_actors = true;
-    let Some(s) = lua.app_data_ref::<Signals>() else {
-        return;
-    };
+    let Some(s) = lua.app_data_ref::<Signals>() else { return };
     let seq = s.next_id;
-    let keys = s
-        .conns
-        .iter()
-        .filter(|(_, v)| !v.is_empty())
-        .map(|(k, _)| *k)
-        .chain(
-            s.waiters
-                .iter()
-                .filter(|(_, v)| !v.is_empty())
-                .map(|(k, _)| *k),
-        )
+    let keys = s.conns.iter().filter(|(_, v)| !v.is_empty()).map(|(k, _)| *k)
+        .chain(s.waiters.iter().filter(|(_, v)| !v.is_empty()).map(|(k, _)| *k))
         .collect::<Vec<_>>();
     drop(s);
     for (r, name) in keys {
@@ -130,9 +103,7 @@ impl Scheduler {
     /// One serial job on worker `i`: the side's DataModel moves to its VM
     /// and back. A worker that died has its Actor's scripts stopped.
     fn run(&mut self, lua: &Lua, i: usize, action: Serial) {
-        let w = lua
-            .remove_app_data::<World>()
-            .expect("host owns serial DataModel");
+        let w = lua.remove_app_data::<World>().expect("host owns serial DataModel");
         let (s, local) = w.split();
         let (s, pending) = self.workers[i].1.serial(s, action);
         lua.set_app_data(World::join(s, local));
@@ -152,14 +123,8 @@ impl Scheduler {
 
     fn pump(&mut self, lua: &Lua) -> bool {
         let (messages, events, stops) = {
-            let Some(mut w) = lua.app_data_mut::<World>() else {
-                return false;
-            };
-            (
-                std::mem::take(&mut w.actor_messages),
-                std::mem::take(&mut w.actor_events),
-                std::mem::take(&mut w.actor_stops),
-            )
+            let Some(mut w) = lua.app_data_mut::<World>() else { return false };
+            (std::mem::take(&mut w.actor_messages), std::mem::take(&mut w.actor_events), std::mem::take(&mut w.actor_stops))
         };
         let work = !(messages.is_empty()
             && events.is_empty()
@@ -175,22 +140,10 @@ impl Scheduler {
             }
         }
         for event in events {
-            if let Some(i) = self
-                .workers
-                .iter()
-                .position(|(a, _)| Some(*a) == event.target)
-            {
-                self.run(
-                    lua,
-                    i,
-                    Serial::Event(event.r, event.name, event.args, event.seq),
-                );
+            if let Some(i) = self.workers.iter().position(|(a, _)| Some(*a) == event.target) {
+                self.run(lua, i, Serial::Event(event.r, event.name, event.args, event.seq));
             } else if event.target.is_none() {
-                let args = event
-                    .args
-                    .iter()
-                    .map(|x| x.unpack(lua))
-                    .collect::<mlua::Result<Vec<_>>>();
+                let args = event.args.iter().map(|x| x.unpack(lua)).collect::<mlua::Result<Vec<_>>>();
                 match args {
                     Ok(args) => {
                         let key = sig_key_name(lua, &event.name);
@@ -205,11 +158,7 @@ impl Scheduler {
                 self.run(lua, i, Serial::Message(m));
             } else {
                 // (An Actor whose scripts run in this VM.)
-                let args = m
-                    .args
-                    .iter()
-                    .map(|x| super::table_copy::message_arg(lua, x))
-                    .collect::<mlua::Result<Vec<_>>>();
+                let args = m.args.iter().map(|x| super::table_copy::message_arg(lua, x)).collect::<mlua::Result<Vec<_>>>();
                 match args {
                     Ok(args) => {
                         let seq = world(lua).map(|w| w.conn_seq).unwrap_or(0);
@@ -231,34 +180,29 @@ impl Scheduler {
             };
             // Up to one runnable Actor per core at once, each batch sent
             // before waiting for any one of them.
-            let width = std::thread::available_parallelism()
-                .map_or(2, |n| n.get())
-                .max(2);
+            let width = std::thread::available_parallelism().map_or(2, |n| n.get()).max(2);
             let runnable: Vec<usize> = std::mem::take(&mut self.parallel).into_iter().collect();
             for batch in runnable.chunks(width) {
-                let pending: Vec<_> = batch
-                    .iter()
-                    .map(|&i| (i, self.workers[i].1.parallel(Arc::clone(&snapshot))))
-                    .collect();
-                for (i, rx) in pending {
-                    // (A worker that died answers nothing: its Actor just stops.)
-                    let Some(result) = rx.recv() else { continue };
-                    let mut w = lua.app_data_mut::<World>().expect("host world");
-                    w.output.extend(result.output);
-                    w.actor_messages.extend(result.messages);
-                    w.actor_disconnects.extend(result.disconnects);
-                    for ((r, name), listeners) in result.listeners {
-                        w.note_touch_interest(r, &name);
-                        w.listening.insert(r);
-                        w.actor_listeners
-                            .entry((r, name))
-                            .or_default()
-                            .extend(listeners);
-                    }
-                    if result.serial {
-                        self.serial.insert(i);
-                    }
+            let pending: Vec<_> = batch
+                .iter()
+                .map(|&i| (i, self.workers[i].1.parallel(Arc::clone(&snapshot))))
+                .collect();
+            for (i, rx) in pending {
+                // (A worker that died answers nothing: its Actor just stops.)
+                let Some(result) = rx.recv() else { continue };
+                let mut w = lua.app_data_mut::<World>().expect("host world");
+                w.output.extend(result.output);
+                w.actor_messages.extend(result.messages);
+                w.actor_disconnects.extend(result.disconnects);
+                for ((r, name), listeners) in result.listeners {
+                    w.note_touch_interest(r, &name);
+                    w.listening.insert(r);
+                    w.actor_listeners.entry((r, name)).or_default().extend(listeners);
                 }
+                if result.serial {
+                    self.serial.insert(i);
+                }
+            }
             }
             // Every job has replied or its worker is gone (its sender
             // dropped with the snapshot), so the lease is back.
@@ -273,9 +217,7 @@ impl Scheduler {
     /// Actors destroyed or whose VM failed: their workers end (joined),
     /// their listeners go.
     fn retire_destroyed(&mut self, lua: &Lua) {
-        let Some(mut w) = lua.app_data_mut::<World>() else {
-            return;
-        };
+        let Some(mut w) = lua.app_data_mut::<World>() else { return };
         for i in (0..self.workers.len()).rev() {
             let actor = self.workers[i].0;
             if self.workers[i].1.take_failure() {
@@ -302,10 +244,7 @@ impl Scheduler {
 
 /// Runs the Actors' pending work (the side VM's dispatch); whether any ran.
 pub(super) fn pump(lua: &Lua) -> bool {
-    if !lua
-        .app_data_ref::<World>()
-        .is_some_and(|w| w.has_actors && w.actor_owner.is_none())
-    {
+    if !lua.app_data_ref::<World>().is_some_and(|w| w.has_actors && w.actor_owner.is_none()) {
         return false;
     }
     host(lua).is_some_and(|s| s.borrow_mut().pump(lua))
@@ -313,10 +252,7 @@ pub(super) fn pump(lua: &Lua) -> bool {
 
 /// Each Actor's due waits and delays (the side VM's frame).
 pub(super) fn timers(lua: &Lua, dt: f64) {
-    if !lua
-        .app_data_ref::<World>()
-        .is_some_and(|w| w.has_actors && w.actor_owner.is_none())
-    {
+    if !lua.app_data_ref::<World>().is_some_and(|w| w.has_actors && w.actor_owner.is_none()) {
         return;
     }
     if let Some(host) = host(lua) {
@@ -333,12 +269,7 @@ pub(super) fn roots(lua: &Lua) -> (HashSet<Ref>, Vec<Ref>) {
     let mut roots = HashSet::new();
     let mut fresh = Vec::new();
     if let Some(host) = host(lua) {
-        let pending: Vec<_> = host
-            .borrow()
-            .workers
-            .iter()
-            .map(|(_, w)| w.roots())
-            .collect();
+        let pending: Vec<_> = host.borrow().workers.iter().map(|(_, w)| w.roots()).collect();
         for rx in pending {
             if let Some((r, f)) = rx.recv() {
                 roots.extend(r);
@@ -365,10 +296,7 @@ pub(super) type Listeners = HashMap<(Ref, String), HashMap<Option<Ref>, u64>>;
 
 pub(super) fn listen(w: &mut World, r: Ref, name: &str, seq: u64) {
     let owner = w.actor_owner;
-    w.actor_listeners
-        .entry((r, name.to_owned()))
-        .or_default()
-        .insert(owner, seq);
+    w.actor_listeners.entry((r, name.to_owned())).or_default().insert(owner, seq);
 }
 
 /// Whether a VM other than this one listens to `(r, event)`.
@@ -381,18 +309,12 @@ pub(super) fn heard_elsewhere(w: &World, r: Ref, event: &str) -> bool {
 /// This VM stopped listening to `key` (its last connection or waiter there
 /// went).
 pub(super) fn forget(lua: &Lua, key: &(Ref, rbx_dom_weak::Ustr)) {
-    let Some(signals) = lua.app_data_ref::<Signals>() else {
-        return;
-    };
-    if signals.conns.get(key).is_some_and(|v| !v.is_empty())
-        || signals.waiters.get(key).is_some_and(|v| !v.is_empty())
-    {
+    let Some(signals) = lua.app_data_ref::<Signals>() else { return };
+    if signals.conns.get(key).is_some_and(|v| !v.is_empty()) || signals.waiters.get(key).is_some_and(|v| !v.is_empty()) {
         return;
     }
     drop(signals);
-    let Some(mut w) = lua.app_data_mut::<World>() else {
-        return;
-    };
+    let Some(mut w) = lua.app_data_mut::<World>() else { return };
     if !w.has_actors {
         return;
     }
@@ -411,17 +333,11 @@ pub(super) fn multicast(w: &mut World, r: Ref, name: &str, args: &[Value]) {
     if !w.has_actors {
         return;
     }
-    let Some(list) = w.actor_listeners.get(&(r, name.to_owned())) else {
-        return;
-    };
+    let Some(list) = w.actor_listeners.get(&(r, name.to_owned())) else { return };
     if !list.keys().any(|&target| target != w.actor_owner) {
         return;
     }
-    let args = match args
-        .iter()
-        .map(actor_value::Payload::pack)
-        .collect::<mlua::Result<Vec<_>>>()
-    {
+    let args = match args.iter().map(actor_value::Payload::pack).collect::<mlua::Result<Vec<_>>>() {
         Ok(args) => args,
         Err(e) => {
             w.output.push((Level::Error, describe_error(&e)));
@@ -431,13 +347,7 @@ pub(super) fn multicast(w: &mut World, r: Ref, name: &str, args: &[Value]) {
     let events: Vec<Event> = list
         .iter()
         .filter(|(target, _)| **target != w.actor_owner)
-        .map(|(&target, &seq)| Event {
-            target,
-            r,
-            name: name.into(),
-            args: args.clone(),
-            seq,
-        })
+        .map(|(&target, &seq)| Event { target, r, name: name.into(), args: args.clone(), seq })
         .collect();
     w.actor_events.extend(events);
 }

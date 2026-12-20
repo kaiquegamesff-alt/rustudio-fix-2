@@ -100,11 +100,7 @@ impl DeviceSim {
         s.shown = v["shown"].as_bool().unwrap_or(false);
         // (a custom device is checked once they are loaded: load_custom)
         s.device = v["device"].as_str().map(str::to_string);
-        s.orientation = if v["portrait"].as_bool() == Some(true) {
-            Orientation::Portrait
-        } else {
-            Orientation::Landscape
-        };
+        s.orientation = if v["portrait"].as_bool() == Some(true) { Orientation::Portrait } else { Orientation::Landscape };
         s.scaling = match v["scaling"].as_str() {
             Some("actual") => Scaling::ActualResolution,
             Some("physical") => Scaling::PhysicalSize,
@@ -169,9 +165,7 @@ impl DeviceSim {
     /// (iPhone 14, Current device, Xbox One, Meta Quest 3; estimate from
     /// the devices Studio showed).
     pub fn switch_form(&mut self, b: FormButton) {
-        let last = self.last_per_form[form_index(b)]
-            .clone()
-            .filter(|id| self.find(id).is_some());
+        let last = self.last_per_form[form_index(b)].clone().filter(|id| self.find(id).is_some());
         let id = last.or_else(|| match b {
             FormButton::Mobile => Some("iphone_14".into()),
             FormButton::Desktop => None,
@@ -203,15 +197,7 @@ impl DeviceSim {
         }
         let d = self.current()?;
         let extent = devices::frame_art(&d.id).map_or(Insets::default(), |f| f.extent(d.size));
-        let mut v = DeviceView::layout(
-            panel,
-            d,
-            self.orientation,
-            self.scaling,
-            extent,
-            self.dpi,
-            ppp,
-        );
+        let mut v = DeviceView::layout(panel, d, self.orientation, self.scaling, extent, self.dpi, ppp);
         // A device bigger than the panel scrolls (Studio's scroll bars).
         let content = Self::content(&v, extent);
         let over = (content.size() - panel.size()).max(egui::Vec2::ZERO);
@@ -235,16 +221,12 @@ impl DeviceSim {
             extent
         };
         let k = v.k;
-        Rect::from_min_max(
-            v.screen_win.min - egui::vec2(e.left, e.top) * k,
-            v.screen_win.max + egui::vec2(e.right, e.bottom) * k,
-        )
+        Rect::from_min_max(v.screen_win.min - egui::vec2(e.left, e.top) * k, v.screen_win.max + egui::vec2(e.right, e.bottom) * k)
     }
 
     /// How far the device overflows the panel (0: it fits).
     pub fn overflow(&self, v: &DeviceView, panel: Rect) -> egui::Vec2 {
-        let extent =
-            devices::frame_art(&v.device.id).map_or(Insets::default(), |f| f.extent(v.device.size));
+        let extent = devices::frame_art(&v.device.id).map_or(Insets::default(), |f| f.extent(v.device.size));
         (Self::content(v, extent).size() - panel.size()).max(egui::Vec2::ZERO)
     }
 
@@ -252,11 +234,7 @@ impl DeviceSim {
     pub fn load_custom(&mut self) {
         self.persist = true;
         self.custom = devices::load_custom(&devices::custom_path());
-        if self
-            .device
-            .as_deref()
-            .is_some_and(|id| self.find(id).is_none())
-        {
+        if self.device.as_deref().is_some_and(|id| self.find(id).is_none()) {
             self.device = None;
         }
     }
@@ -280,12 +258,7 @@ impl crate::app::Editor {
 
     /// The bar's popups and the simulator's dialogs, then the actions the
     /// bar and they asked for.
-    pub(crate) fn device_sim_windows(
-        &mut self,
-        ctx: &egui::Context,
-        panel: Rect,
-        mut actions: Vec<String>,
-    ) {
+    pub(crate) fn device_sim_windows(&mut self, ctx: &egui::Context, panel: Rect, mut actions: Vec<String>) {
         if let Some(which) = self.device_sim.popup {
             let key = match which {
                 Popup::Devices => "devsim.pill",
@@ -294,12 +267,7 @@ impl crate::app::Editor {
                 Popup::Lan => "devsim.lan",
                 Popup::Quality => "devsim.quality",
             };
-            match self
-                .ui_rects
-                .get(key)
-                .copied()
-                .filter(|_| self.device_sim.shown)
-            {
+            match self.ui_rects.get(key).copied().filter(|_| self.device_sim.shown) {
                 Some(anchor) => {
                     let max_h = if rustudio_core::rustudio_settings::mobile_ui() {
                         (ctx.content_rect().max.y - anchor.max.y - 16.0).clamp(160.0, 420.0)
@@ -330,12 +298,7 @@ impl crate::app::Editor {
             let out = manage::window(ctx, &mut m, &mut self.device_sim.custom);
             if out.changed {
                 self.device_sim.save_custom();
-                if self
-                    .device_sim
-                    .device
-                    .as_deref()
-                    .is_some_and(|id| self.device_sim.find(id).is_none())
-                {
+                if self.device_sim.device.as_deref().is_some_and(|id| self.device_sim.find(id).is_none()) {
                     self.device_sim.device = None;
                 }
             }
@@ -358,25 +321,17 @@ impl crate::app::Editor {
                 if !self.game.is_playing() {
                     if on {
                         self.mobile_open_controller_drawer();
-                    } else if self.mobile_ui.open_drawer
-                        == Some(crate::mobile_ui::MobileDrawer::Controller)
-                    {
+                    } else if self.mobile_ui.open_drawer == Some(crate::mobile_ui::MobileDrawer::Controller) {
                         self.mobile_ui.open_drawer = None;
                     }
                 }
             } else if !self.harness.run.no_ui {
-                self.ui
-                    .panel_requests
-                    .push((crate::app::Tab::ControllerEmulator, Some(on)));
+                self.ui.panel_requests.push((crate::app::Tab::ControllerEmulator, Some(on)));
             }
             return true;
         }
         if let Some(l) = a.strip_prefix("device_pad_layout:") {
-            self.device_sim.pad_layout = Some(if l == "xbox" {
-                controller::PadLayout::Xbox
-            } else {
-                controller::PadLayout::GenericGamepad
-            });
+            self.device_sim.pad_layout = Some(if l == "xbox" { controller::PadLayout::Xbox } else { controller::PadLayout::GenericGamepad });
             return true;
         }
         let sim = &mut self.device_sim;
@@ -395,12 +350,7 @@ impl crate::app::Editor {
                     sim.shown = true;
                     sim.select((id != "none").then_some(id));
                 } else if let Some(f) = a.strip_prefix("device_form:") {
-                    let Some(b) = toolbar::FORMS
-                        .into_iter()
-                        .find(|b| toolbar::form_key(*b) == f)
-                    else {
-                        return true;
-                    };
+                    let Some(b) = toolbar::FORMS.into_iter().find(|b| toolbar::form_key(*b) == f) else { return true };
                     sim.switch_form(b);
                 } else if let Some(m) = a.strip_prefix("device_scaling:") {
                     sim.scroll = egui::Vec2::ZERO;
@@ -417,11 +367,7 @@ impl crate::app::Editor {
                         "lan" => Popup::Lan,
                         _ => Popup::Quality,
                     };
-                    sim.popup = if sim.popup == Some(want) {
-                        None
-                    } else {
-                        Some(want)
-                    };
+                    sim.popup = if sim.popup == Some(want) { None } else { Some(want) };
                     return true;
                 } else if a == "device_back" {
                     // Android's back button opens Roblox's in-game menu
@@ -448,10 +394,7 @@ mod tests {
     #[test]
     fn controller_toggle_follows_the_panel() {
         use controller::PadLayout;
-        let mut s = DeviceSim {
-            shown: true,
-            ..Default::default()
-        };
+        let mut s = DeviceSim { shown: true, ..Default::default() };
         s.select(Some("iphone_14"));
         assert!(s.toggle_controller());
         assert_eq!(s.pad_layout(), PadLayout::GenericGamepad);
@@ -469,10 +412,7 @@ mod tests {
     #[test]
     fn device_sim_keeps_orientation_across_phones() {
         let panel = Rect::from_min_size(pos2(0.0, 0.0), vec2(1914.0, 718.0));
-        let mut s = DeviceSim {
-            shown: true,
-            ..Default::default()
-        };
+        let mut s = DeviceSim { shown: true, ..Default::default() };
         s.select(Some("iphone_14"));
         s.rotate();
         s.select(Some("iphone_16"));
@@ -497,10 +437,7 @@ mod tests {
 
     #[test]
     fn form_switch_remembers_the_last_device() {
-        let mut s = DeviceSim {
-            shown: true,
-            ..Default::default()
-        };
+        let mut s = DeviceSim { shown: true, ..Default::default() };
         s.select(Some("samsung_galaxy_a16"));
         s.switch_form(FormButton::Console);
         assert_eq!(s.device.as_deref(), Some("xbox"));
@@ -515,10 +452,7 @@ mod tests {
     fn fit_includes_the_frame() {
         // Studio's iPhone 14 in a 718 px panel: scaled 1.53, 843 x 389 (measured)
         let panel = Rect::from_min_size(pos2(0.0, 0.0), vec2(1906.0, 718.0));
-        let mut s = DeviceSim {
-            shown: true,
-            ..Default::default()
-        };
+        let mut s = DeviceSim { shown: true, ..Default::default() };
         s.select(Some("iphone_14"));
         let v = s.view(panel, 1.0).unwrap();
         assert!((v.k - 1.5308).abs() < 0.01, "{}", v.k);

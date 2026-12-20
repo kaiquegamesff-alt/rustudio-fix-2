@@ -125,10 +125,7 @@ impl SelfTest {
                 sss,
                 InstanceBuilder::new("Script")
                     .with_name("AnimKfs")
-                    .with_property(
-                        "Source",
-                        format!("return (function(...)\n{KFS_SRC}\nend)({idle})"),
-                    ),
+                    .with_property("Source", format!("return (function(...)\n{KFS_SRC}\nend)({idle})")),
             );
             ed.set_document(doc);
             // The place's avatar setting decides (an earlier step picked R15).
@@ -228,9 +225,9 @@ impl SelfTest {
 
 #[cfg(test)]
 mod semantics {
-    use rbx_dom_weak::InstanceBuilder;
     use rustudio_core::doc::Document;
     use rustudio_engine::runtime::{RunMode, World};
+    use rbx_dom_weak::InstanceBuilder;
 
     // Registered assets keep this regression independent of network/cache state.
     const PROBE: &str = r#"
@@ -423,20 +420,11 @@ print('animation-semantics-pass')
         }
         let clip = d.dom.insert(
             ws,
-            InstanceBuilder::new("CurveAnimation")
-                .with_name("V1Clip")
-                .with_property("Loop", false),
+            InstanceBuilder::new("CurveAnimation").with_name("V1Clip").with_property("Loop", false),
         );
-        let root = d
-            .dom
-            .insert(clip, InstanceBuilder::new("Folder").with_name("Root"));
-        let limb = d
-            .dom
-            .insert(root, InstanceBuilder::new("Folder").with_name("Limb"));
-        let pos = d.dom.insert(
-            limb,
-            InstanceBuilder::new("Vector3Curve").with_name("Position"),
-        );
+        let root = d.dom.insert(clip, InstanceBuilder::new("Folder").with_name("Root"));
+        let limb = d.dom.insert(root, InstanceBuilder::new("Folder").with_name("Limb"));
+        let pos = d.dom.insert(limb, InstanceBuilder::new("Vector3Curve").with_name("Position"));
         let mut b = Vec::new();
         le(&mut b, &[1, 3]);
         for (v, left) in [(0f32, 0f32), (3., 30.), (3., 0.)] {
@@ -473,7 +461,7 @@ print('animation-semantics-pass')
     }
 
     /// The Laser Tag blaster rules measured in Studio 0.744 through Studio
-    /// (checks/laser-tag-parity/anim/findings.md).
+    /// .
     #[test]
     fn laser_tag_blaster_animation_semantics() {
         run(r#"

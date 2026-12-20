@@ -33,16 +33,8 @@ fn json(s: &Session, url: &str) -> Result<serde_json::Value> {
 /// falling back to `v1` if needed): assets (with `meta` adjustments in v3),
 /// bodyColors, `scale` and playerAvatarType.
 pub fn outfit_details(s: &Session, id: u64) -> Result<serde_json::Value> {
-    let mut v = json(
-        s,
-        &format!("https://avatar.roblox.com/v3/outfits/{id}/details"),
-    )
-    .or_else(|_| {
-        json(
-            s,
-            &format!("https://avatar.roblox.com/v1/outfits/{id}/details"),
-        )
-    })?;
+    let mut v = json(s, &format!("https://avatar.roblox.com/v3/outfits/{id}/details"))
+        .or_else(|_| json(s, &format!("https://avatar.roblox.com/v1/outfits/{id}/details")))?;
     if let Some(scale) = v.get("scale").cloned() {
         v["scales"] = scale;
     }
@@ -52,10 +44,7 @@ pub fn outfit_details(s: &Session, id: u64) -> Result<serde_json::Value> {
 /// Anyone's current avatar (`avatar.roblox.com/v2/avatar/users/{id}/avatar`,
 /// which includes per-accessory `meta` adjustments).
 pub fn user_avatar(s: &Session, user_id: u64) -> Result<serde_json::Value> {
-    json(
-        s,
-        &format!("https://avatar.roblox.com/v2/avatar/users/{user_id}/avatar"),
-    )
+    json(s, &format!("https://avatar.roblox.com/v2/avatar/users/{user_id}/avatar"))
 }
 
 /// The person's saved avatar outfits (first 50).
@@ -68,19 +57,11 @@ pub fn outfits(s: &Session, user_id: u64) -> Result<Vec<Outfit>> {
         .and_then(|d| d.as_array())
         .into_iter()
         .flatten()
-        .filter(|o| {
-            o.get("outfitType")
-                .and_then(|t| t.as_str())
-                .is_none_or(|t| t == "Avatar")
-        })
+        .filter(|o| o.get("outfitType").and_then(|t| t.as_str()).is_none_or(|t| t == "Avatar"))
         .filter_map(|o| {
             Some(Outfit {
                 id: o.get("id")?.as_u64()?,
-                name: o
-                    .get("name")
-                    .and_then(|n| n.as_str())
-                    .unwrap_or("")
-                    .to_string(),
+                name: o.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
             })
         })
         .collect())
@@ -94,16 +75,8 @@ fn people(v: &serde_json::Value) -> Vec<Person> {
         .filter_map(|p| {
             Some(Person {
                 id: p.get("id")?.as_u64()?,
-                name: p
-                    .get("name")
-                    .and_then(|n| n.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-                display: p
-                    .get("displayName")
-                    .and_then(|n| n.as_str())
-                    .unwrap_or("")
-                    .to_string(),
+                name: p.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
+                display: p.get("displayName").and_then(|n| n.as_str()).unwrap_or("").to_string(),
             })
         })
         .collect()
@@ -128,10 +101,7 @@ pub fn search(s: &Session, query: &str) -> Result<Vec<Person>> {
         })
         .collect();
     if q.len() >= 3 {
-        if let Ok(v) = json(
-            s,
-            &format!("https://users.roblox.com/v1/users/search?keyword={enc}&limit=25"),
-        ) {
+        if let Ok(v) = json(s, &format!("https://users.roblox.com/v1/users/search?keyword={enc}&limit=25")) {
             out.extend(people(&v));
         }
     }
@@ -148,9 +118,7 @@ pub fn names(ids: &[u64]) -> Result<Vec<Person>> {
     let mut out = Vec::new();
     for chunk in ids.chunks(100) {
         let body = serde_json::json!({ "userIds": chunk, "excludeBannedUsers": true });
-        let mut r = agent()
-            .post("https://users.roblox.com/v1/users")
-            .send_json(&body)?;
+        let mut r = agent().post("https://users.roblox.com/v1/users").send_json(&body)?;
         let text = r.body_mut().read_to_string()?;
         let v: serde_json::Value = serde_json::from_str(&text)?;
         out.extend(people(&v));
@@ -162,10 +130,7 @@ pub fn names(ids: &[u64]) -> Result<Vec<Person>> {
 
 /// The person's friends, with names.
 pub fn friends(s: &Session, user_id: u64) -> Result<Vec<Person>> {
-    let v = json(
-        s,
-        &format!("https://friends.roblox.com/v1/users/{user_id}/friends"),
-    )?;
+    let v = json(s, &format!("https://friends.roblox.com/v1/users/{user_id}/friends"))?;
     let ids: Vec<u64> = people(&v).into_iter().map(|p| p.id).collect();
     let mut list = names(&ids)?;
     list.sort_by_key(|p| p.display.to_lowercase());
@@ -217,10 +182,7 @@ pub fn thumbnails(kind: Thumb, ids: &[u64]) -> Result<Vec<(u64, Vec<u8>)>> {
             .filter_map(|t| {
                 Some((
                     t.get("targetId")?.as_u64()?,
-                    t.get("imageUrl")?
-                        .as_str()
-                        .filter(|u| !u.is_empty())?
-                        .to_string(),
+                    t.get("imageUrl")?.as_str().filter(|u| !u.is_empty())?.to_string(),
                 ))
             })
             .collect();
@@ -233,9 +195,7 @@ pub fn thumbnails(kind: Thumb, ids: &[u64]) -> Result<Vec<(u64, Vec<u8>)>> {
                     for (id, img) in part {
                         if let Ok(mut r) = agent.get(img.as_str()).call() {
                             if r.status().as_u16() == 200 {
-                                if let Ok(bytes) =
-                                    r.body_mut().with_config().limit(4 << 20).read_to_vec()
-                                {
+                                if let Ok(bytes) = r.body_mut().with_config().limit(4 << 20).read_to_vec() {
                                     got.lock().unwrap().push((*id, bytes));
                                 }
                             }
@@ -277,9 +237,7 @@ mod tests {
 /// isPlayerChoice).
 pub fn game_start_info(universe_id: u64) -> Result<serde_json::Value> {
     let mut r = agent()
-        .get(&format!(
-            "https://avatar.roblox.com/v1/game-start-info?universeId={universe_id}"
-        ))
+        .get(&format!("https://avatar.roblox.com/v1/game-start-info?universeId={universe_id}"))
         .call()?;
     let text = r.body_mut().read_to_string()?;
     Ok(serde_json::from_str(&text)?)

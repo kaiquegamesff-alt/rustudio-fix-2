@@ -4,22 +4,25 @@
 //! client; property changes, creations, reparents and destroys stream over;
 //! client changes stay on the client.
 
-use rustudio_core::time::{Duration, Instant};
 use std::collections::{HashMap, VecDeque};
+use rustudio_core::time::{Duration, Instant};
 
 use rbx_dom_weak::types::{Ref, Variant};
 use rbx_dom_weak::{ustr, InstanceBuilder, Ustr, WeakDom};
 
-use crate::replicate_streaming::{self, Streaming};
-use crate::runtime::{RemoteMsg, RepOp, Runtime};
 use rustudio_core::apply_budget::ApplyBudget;
 use rustudio_core::doc::Document;
+use crate::runtime::{RemoteMsg, RepOp, Runtime};
+use crate::replicate_streaming::{self, Streaming};
 
 #[path = "replicate_peer.rs"]
 mod peer;
 pub use peer::Departure;
 
-pub use crate::replicate_streaming::{pauses_at_join, sample_stream_pressure, StreamRequest};
+pub use crate::replicate_streaming::{
+    enabled as streaming_enabled, pauses_at_join, sample_stream_pressure, SharedStreamingIndex,
+    StreamRequest, StreamingIndex,
+};
 
 /// Services whose contents never reach the client.
 pub const SERVER_ONLY: &[&str] = &["ServerStorage", "ServerScriptService"];
@@ -40,7 +43,10 @@ pub const NEVER_REPLICATED: &[&str] = &["Camera"];
 /// other `Player` objects, their `leaderstats`, `Backpack`, `StarterGear`, and
 /// `Character` in `Workspace`, but never another player's `PlayerGui` or
 /// `PlayerScripts`).
-pub const PLAYER_PRIVATE_CONTAINERS: &[&str] = &["PlayerGui", "PlayerScripts"];
+pub const PLAYER_PRIVATE_CONTAINERS: &[&str] = &[
+    "PlayerGui",
+    "PlayerScripts",
+];
 
 /// Properties that never replicate: the client keeps its own value (a
 /// server Camera would be unknown there anyway; a client works its
@@ -122,11 +128,7 @@ fn from_axes(x: (usize, f32), y: (usize, f32)) -> Rot {
         v
     };
     let (x, y) = (axis(x), axis(y));
-    let z = [
-        x[1] * y[2] - x[2] * y[1],
-        x[2] * y[0] - x[0] * y[2],
-        x[0] * y[1] - x[1] * y[0],
-    ];
+    let z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
     [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]]
 }
 
@@ -135,12 +137,7 @@ fn quat_from_rot(r: &Rot) -> [f32; 4] {
     if trace > 0.0 {
         let s = (trace + 1.0).sqrt();
         let k = 0.5 / s;
-        return [
-            (r[2][1] - r[1][2]) * k,
-            (r[0][2] - r[2][0]) * k,
-            (r[1][0] - r[0][1]) * k,
-            s * 0.5,
-        ];
+        return [(r[2][1] - r[1][2]) * k, (r[0][2] - r[2][0]) * k, (r[1][0] - r[0][1]) * k, s * 0.5];
     }
     let i = if r[0][0] > r[1][1] && r[0][0] > r[2][2] {
         0
@@ -169,11 +166,7 @@ fn rot_from_quat(q: [f32; 4]) -> Rot {
     let (xx, xy, xz) = (x * x2, x * y2, x * z2);
     let (yy, yz, zz) = (y * y2, y * z2, z * z2);
     let (wx, wy, wz) = (w * x2, w * y2, w * z2);
-    [
-        [1.0 - (yy + zz), xy - wz, xz + wy],
-        [xy + wz, 1.0 - (xx + zz), yz - wx],
-        [xz - wy, yz + wx, 1.0 - (xx + yy)],
-    ]
+    [[1.0 - (yy + zz), xy - wz, xz + wy], [xy + wz, 1.0 - (xx + zz), yz - wx], [xz - wy, yz + wx, 1.0 - (xx + yy)]]
 }
 
 fn replicated_rot(rows: Rot) -> Rot {
@@ -205,11 +198,7 @@ fn replicated_rot(rows: Rot) -> Rot {
         let steps = (q[i] * scale + 0.5).floor();
         let steps = if steps.is_nan() { 0.0 } else { steps };
         out[i] = (steps / STEPS) * std::f32::consts::FRAC_1_SQRT_2;
-        squares = if first {
-            out[i] * out[i]
-        } else {
-            squares + out[i] * out[i]
-        };
+        squares = if first { out[i] * out[i] } else { squares + out[i] * out[i] };
         first = false;
     }
     out[big] = (1.0 - squares).max(0.0).sqrt();
@@ -219,9 +208,7 @@ fn replicated_rot(rows: Rot) -> Rot {
 fn attribute_replicated_rot(rows: Rot) -> Rot {
     let axis = |column: usize| {
         let at = unit_axis(&rows, column)?;
-        (0..3)
-            .all(|row| row == at.0 || rows[row][column] == 0.0)
-            .then_some(at)
+        (0..3).all(|row| row == at.0 || rows[row][column] == 0.0).then_some(at)
     };
     match (axis(0), axis(1), axis(2)) {
         (Some(x), Some(y), Some(z)) if x.0 != y.0 && x.0 != z.0 && y.0 != z.0 => from_axes(x, y),
@@ -231,26 +218,12 @@ fn attribute_replicated_rot(rows: Rot) -> Rot {
 
 /// Encodes a `CFrame` as it crosses the Roblox network wire (adapted from
 /// `roblox-engine-emulator` `project/received.rs`).
-pub fn replicated_cframe(
-    cf: &rbx_dom_weak::types::CFrame,
-    attribute: bool,
-) -> rbx_dom_weak::types::CFrame {
+pub fn replicated_cframe(cf: &rbx_dom_weak::types::CFrame, attribute: bool) -> rbx_dom_weak::types::CFrame {
     let o = &cf.orientation;
-    let rows = [
-        [o.x.x, o.x.y, o.x.z],
-        [o.y.x, o.y.y, o.y.z],
-        [o.z.x, o.z.y, o.z.z],
-    ];
-    let out = if attribute {
-        attribute_replicated_rot(rows)
-    } else {
-        replicated_rot(rows)
-    };
+    let rows = [[o.x.x, o.x.y, o.x.z], [o.y.x, o.y.y, o.y.z], [o.z.x, o.z.y, o.z.z]];
+    let out = if attribute { attribute_replicated_rot(rows) } else { replicated_rot(rows) };
     let row = |r: [f32; 3]| rbx_dom_weak::types::Vector3::new(r[0], r[1], r[2]);
-    rbx_dom_weak::types::CFrame::new(
-        cf.position,
-        rbx_dom_weak::types::Matrix3::new(row(out[0]), row(out[1]), row(out[2])),
-    )
+    rbx_dom_weak::types::CFrame::new(cf.position, rbx_dom_weak::types::Matrix3::new(row(out[0]), row(out[1]), row(out[2])))
 }
 
 /// Applies wire encoding to a property `Variant` (CFrames and Attributes).
@@ -266,13 +239,7 @@ fn wire_prop_variant(class: &str, prop: &str, v: Variant) -> Variant {
             let stored = if prop != "CFrame" && !matches!(prop, "C0" | "C1") {
                 None
             } else if prop == "CFrame" && rustudio_core::doc::is_a(class, "Attachment") {
-                Some(cf32::stored_attachment(
-                    Xform {
-                        pos: glam::Vec3::ZERO,
-                        rot: glam::Mat3::IDENTITY,
-                    },
-                    Xform::from_cframe(&cf),
-                ))
+                Some(cf32::stored_attachment(Xform { pos: glam::Vec3::ZERO, rot: glam::Mat3::IDENTITY }, Xform::from_cframe(&cf)))
             } else if prop == "CFrame" && rustudio_core::doc::is_a(class, "BasePart") {
                 Some(cf32::stored_part(Xform::from_cframe(&cf)))
             } else if prop != "CFrame" && rustudio_core::doc::is_a(class, "JointInstance") {
@@ -282,9 +249,7 @@ fn wire_prop_variant(class: &str, prop: &str, v: Variant) -> Variant {
             };
             Variant::CFrame(stored.map_or(cf, |x| x.to_cframe()))
         }
-        Variant::OptionalCFrame(Some(cf)) => {
-            Variant::OptionalCFrame(Some(replicated_cframe(&cf, false)))
-        }
+        Variant::OptionalCFrame(Some(cf)) => Variant::OptionalCFrame(Some(replicated_cframe(&cf, false))),
         Variant::Attributes(mut attrs) => {
             let mut updates: Vec<(String, Variant)> = Vec::new();
             for (k, av) in attrs.iter() {
@@ -304,11 +269,7 @@ fn wire_prop_variant(class: &str, prop: &str, v: Variant) -> Variant {
 /// Studio rounds underflows on the wire to signed zero.
 #[inline]
 fn flush_sub_f32(x: f32) -> f32 {
-    if x != 0.0 && x.abs() < f32::MIN_POSITIVE {
-        0.0_f32.copysign(x)
-    } else {
-        x
-    }
+    if x != 0.0 && x.abs() < f32::MIN_POSITIVE { 0.0_f32.copysign(x) } else { x }
 }
 
 /// Applies Roblox wire encoding to remote arguments in place.
@@ -352,8 +313,7 @@ pub fn wire_xfer(args: &mut [crate::runtime::Xfer]) {
     }
 }
 fn never_replicated(dom: &WeakDom, r: Ref) -> bool {
-    dom.get_by_ref(r)
-        .is_some_and(|i| NEVER_REPLICATED.contains(&i.class.as_str()))
+    dom.get_by_ref(r).is_some_and(|i| NEVER_REPLICATED.contains(&i.class.as_str()))
 }
 
 fn is_other_player_private(dom: &WeakDom, r: Ref, for_player: Option<Ref>) -> bool {
@@ -420,17 +380,33 @@ pub struct RepMap {
     streaming: Option<Streaming>,
     host_stream: Option<Box<peer::Host>>,
     guest_stream: Option<Box<peer::Guest>>,
-    /// Server changes not yet applied to the client, oldest first.
+    /// Live server changes not yet applied to the client, oldest first.
+    /// Always drains ahead of Workspace streaming arrivals so character motion,
+    /// property edits, and reliable remotes never suffer head-of-line blocking.
     queue: VecDeque<Pending>,
-    /// Ops enqueued so far (each op's sequence number).
+    /// Urgent Workspace streaming arrivals (`StreamingMinRadius`, active
+    /// `RequestStreamAroundAsync` calls, `GameplayPaused` recovery, persistent
+    /// models), drained after `queue` and ahead of background `stream_queue`.
+    stream_urgent: VecDeque<Pending>,
+    /// Background `StreamingTargetRadius` Workspace streaming arrivals, drained
+    /// within a tight per-tick streaming budget and paused under peer backpressure.
+    stream_queue: VecDeque<Pending>,
+    /// Ops enqueued so far across all lanes (monotonic sequence number).
     seq: u64,
     /// Prop / Attr / Tag / CFrame ops waiting in the queue (a newer one adds
     /// nothing: the value is read from the server when the op is applied).
     queued_props: rustc_hash::FxHashSet<(Ref, RepKey)>,
-    /// Streaming arrival refs already waiting in `queue` (prevents repeated
-    /// `update_streaming` steps from re-enqueuing tens of thousands of
-    /// duplicate `RepOp::Parent` ops while the backlog drains).
+    /// Streaming arrival refs already waiting in `stream_urgent` / `stream_queue`
+    /// (prevents repeated `update_streaming` steps from re-enqueuing duplicates).
     queued_arrivals: rustc_hash::FxHashSet<Ref>,
+    /// Pause area already promoted from `stream_queue` into `stream_urgent`.
+    promoted_pause_area: Option<([i32; 3], [i32; 3])>,
+    /// True when the local in-process peer has unread `HostMsg::Update`s queued,
+    /// pausing background `stream_queue` arrivals until the guest catches up.
+    streaming_backpressure: bool,
+    /// True on a Guest `RepMap` attached to a `StreamingEnabled` mirror so
+    /// passive Workspace subtrees take `arrive()`'s direct-insertion fast path.
+    guest_direct_streaming: bool,
     /// Server → client reliable remote calls waiting for the replication sent
     /// before them (and any simulated server→client lag).
     held: VecDeque<(u64, f64, RemoteMsg)>,
@@ -494,15 +470,21 @@ struct Pending {
     kind: PendingKind,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum QueueLane {
+    Live,
+    StreamUrgent,
+    StreamNormal,
+}
+
 enum PendingKind {
     Op(RepOp),
+    /// Background or min-radius Workspace streaming arrival for server ref `r`.
+    StreamArrive(Ref),
     /// A big new subtree arriving in pieces: the server children of `s`
     /// from index `next` on are still to come (Studio streams new
     /// instances over several packets, parents first).
-    Attach {
-        s: Ref,
-        next: usize,
-    },
+    Attach { s: Ref, next: usize },
 }
 /// Instances per piece when a big new subtree streams over (about what a
 /// few of Studio's packets carry); smaller subtrees arrive whole.
@@ -537,15 +519,66 @@ impl RepMap {
         }
     }
 
+    /// Pauses background `StreamingTargetRadius` arrivals while an in-process
+    /// local guest already has unread `HostMsg::Update` packets in flight.
+    pub fn set_streaming_backpressure(&mut self, congested: bool) {
+        self.streaming_backpressure = congested;
+    }
+
+    pub fn streaming_backpressure(&self) -> bool {
+        self.streaming_backpressure
+    }
+
+    /// Enables `arrive()`'s passive Workspace direct-insertion fast path on a
+    /// Guest `RepMap` whose server place uses `StreamingEnabled`.
+    pub fn set_guest_direct_streaming(&mut self, on: bool) {
+        self.guest_direct_streaming = on;
+    }
+
+    pub fn guest_direct_streaming(&self) -> bool {
+        self.guest_direct_streaming
+    }
+
+    fn lane(&self, lane: QueueLane) -> &VecDeque<Pending> {
+        match lane {
+            QueueLane::Live => &self.queue,
+            QueueLane::StreamUrgent => &self.stream_urgent,
+            QueueLane::StreamNormal => &self.stream_queue,
+        }
+    }
+
+    fn lane_mut(&mut self, lane: QueueLane) -> &mut VecDeque<Pending> {
+        match lane {
+            QueueLane::Live => &mut self.queue,
+            QueueLane::StreamUrgent => &mut self.stream_urgent,
+            QueueLane::StreamNormal => &mut self.stream_queue,
+        }
+    }
+
     pub fn streaming_collider_revision(&self) -> Option<u64> {
         self.streaming.as_ref().map(|s| s.collider_revision)
     }
 
-    pub fn unstreamed_parts(&self) -> impl Iterator<Item = Ref> + '_ {
+    pub fn streaming_index(&self) -> Option<SharedStreamingIndex> {
+        self.streaming.as_ref().map(Streaming::shared_index)
+    }
+
+    pub fn unstreamed_parts(&self) -> Vec<Ref> {
         self.streaming
-            .iter()
-            .flat_map(Streaming::part_refs)
-            .filter(|r| !self.s2c.contains_key(r))
+            .as_ref()
+            .map(|s| s.unstreamed_parts(&self.s2c))
+            .unwrap_or_default()
+    }
+
+    pub fn clear_unstreamed_deltas(&mut self) {
+        if let Some(state) = &mut self.streaming {
+            state.clear_unstreamed_deltas();
+        }
+    }
+
+    pub fn take_streaming_visibility_updates(&mut self) -> Option<(u64, bool, Vec<(Ref, bool)>)> {
+        let state = self.streaming.as_mut()?;
+        Some(state.take_unstreamed_updates(&self.s2c))
     }
 
     pub fn gameplay_paused(&self) -> bool {
@@ -589,17 +622,11 @@ impl RepMap {
     }
 
     pub fn remote_server_ref(&self, c: Ref) -> Option<Ref> {
-        self.c2s
-            .get(&c)
-            .or_else(|| self.retired_client.get(&c))
-            .copied()
+        self.c2s.get(&c).or_else(|| self.retired_client.get(&c)).copied()
     }
 
     pub fn reliable_event_target(&self, s: Ref) -> Option<Ref> {
-        self.s2c
-            .get(&s)
-            .or_else(|| self.detached_events.get(&s))
-            .copied()
+        self.s2c.get(&s).or_else(|| self.detached_events.get(&s)).copied()
     }
 
     fn allowed(&self, r: Ref) -> bool {
@@ -615,11 +642,7 @@ impl RepMap {
     /// client's (their sources mapped to the server's refs when already
     /// linked, or held in `stitch_client_deferred` to be resolved lazily
     /// once a same-frame parent/source stitches).
-    pub fn add_stitch_keys(
-        &mut self,
-        server: Vec<(Ref, crate::stitch::StitchKey)>,
-        client: Vec<(Ref, crate::stitch::StitchKey)>,
-    ) {
+    pub fn add_stitch_keys(&mut self, server: Vec<(Ref, crate::stitch::StitchKey)>, client: Vec<(Ref, crate::stitch::StitchKey)>) {
         for (r, key) in server {
             self.stitch_server.insert(r, key);
         }
@@ -627,8 +650,7 @@ impl RepMap {
             let frame = key.frame;
             match key.source.mapped(&self.c2s) {
                 Some(source) => {
-                    self.stitch_client
-                        .insert(crate::stitch::StitchKey { source, ..key }, (c, frame));
+                    self.stitch_client.insert(crate::stitch::StitchKey { source, ..key }, (c, frame));
                 }
                 None => {
                     self.stitch_client_deferred.push((c, key));
@@ -647,8 +669,7 @@ impl RepMap {
         for (c, key) in self.stitch_client_deferred.drain(..) {
             let frame = key.frame;
             if let Some(source) = key.source.mapped(&self.c2s) {
-                self.stitch_client
-                    .insert(crate::stitch::StitchKey { source, ..key }, (c, frame));
+                self.stitch_client.insert(crate::stitch::StitchKey { source, ..key }, (c, frame));
             } else {
                 remaining.push((c, key));
             }
@@ -724,6 +745,10 @@ impl RepMap {
     }
 
     fn link(&mut self, s: Ref, c: Ref) {
+        self.link_with_index(s, c, None);
+    }
+
+    fn link_with_index(&mut self, s: Ref, c: Ref, stream_idx: Option<&StreamingIndex>) {
         self.revision += 1;
         if let Some(host) = &mut self.host_stream {
             host.held.remove(&c);
@@ -731,7 +756,16 @@ impl RepMap {
         self.s2c.insert(s, c);
         self.c2s.insert(c, s);
         if let Some(state) = &mut self.streaming {
-            state.part_mapping_changed(s);
+            match stream_idx {
+                Some(idx) => {
+                    state.part_mapping_changed_with_index(idx, s);
+                    state.on_mapped_with_index(idx, s);
+                }
+                None => {
+                    state.part_mapping_changed(s);
+                    state.on_mapped(s);
+                }
+            }
         }
         if self.pending_refs.contains_key(&s) {
             self.arrived.push(s);
@@ -758,16 +792,8 @@ impl RepMap {
     /// Sets asymmetric simulated one-way network latency in seconds:
     /// `s2c_secs` (server → client) and `c2s_secs` (client → server).
     pub fn set_network_lag(&mut self, s2c_secs: f64, c2s_secs: f64) {
-        self.s2c_lag_s = if s2c_secs.is_finite() && s2c_secs > 0.0 {
-            s2c_secs
-        } else {
-            0.0
-        };
-        self.c2s_lag_s = if c2s_secs.is_finite() && c2s_secs > 0.0 {
-            c2s_secs
-        } else {
-            0.0
-        };
+        self.s2c_lag_s = if s2c_secs.is_finite() && s2c_secs > 0.0 { s2c_secs } else { 0.0 };
+        self.c2s_lag_s = if c2s_secs.is_finite() && c2s_secs > 0.0 { c2s_secs } else { 0.0 };
     }
 
     pub fn s2c_lag(&self) -> f64 {
@@ -804,32 +830,121 @@ impl RepMap {
         self.frame_items = 0;
     }
 
-    /// This frame's step's allowance, starting the step if it hasn't.
+    /// This frame's step's allowance for live replication ops, starting the step
+    /// if it hasn't.
     fn frame_limit(&mut self) -> Duration {
         if let Some(dt) = self.frame_dt.take() {
-            let oldest = self
-                .queue
-                .front()
-                .map_or(Duration::ZERO, |p| p.at.elapsed());
+            let oldest = self.queue.front().map_or(Duration::ZERO, |p| p.at.elapsed());
             let allowance = self.budget.start(dt, self.queue.len(), oldest);
             // On single-threaded wasm32, never let catch-up replication starve
             // the frame loop into an 80+ ms/frame (6 FPS) death spiral.
             #[cfg(target_arch = "wasm32")]
-            let allowance = allowance.min(Duration::from_micros(if self.budget.catching_up() {
-                3500
-            } else {
-                3000
-            }));
+            let allowance = allowance.min(Duration::from_micros(if self.budget.catching_up() { 3500 } else { 3000 }));
             self.frame_allowance = Some(allowance);
         }
-        self.frame_budget
-            .or(self.frame_allowance)
-            .unwrap_or(Duration::MAX)
+        self.frame_budget.or(self.frame_allowance).unwrap_or(Duration::MAX)
     }
 
-    /// Whether server changes are still waiting to reach the client.
+    /// Per-tick time budget for Workspace streaming arrival lanes.
+    /// Urgent (`StreamingMinRadius` / `GameplayPaused`) gets slightly more
+    /// headroom so pauses clear immediately; background target-radius streaming
+    /// stays tightly capped so a single server tick never floods the local
+    /// client, physics, or render snapshot.
+    fn stream_limit(&mut self, urgent: bool) -> Duration {
+        if let Some(explicit) = self.frame_budget {
+            return explicit;
+        }
+        let base = self.frame_limit();
+        #[cfg(target_arch = "wasm32")]
+        let cap = Duration::from_micros(if urgent { 3500 } else { 3000 });
+        #[cfg(not(target_arch = "wasm32"))]
+        let cap = Duration::from_micros(if urgent { 6000 } else { 3500 });
+        base.min(cap)
+    }
+
+    /// Total server changes (live + streaming arrivals) waiting to reach the client.
     pub fn backlog(&self) -> usize {
+        self.queue.len() + self.stream_urgent.len() + self.stream_queue.len()
+    }
+
+    /// Number of queued live (non-streaming) replication ops.
+    pub fn live_backlog(&self) -> usize {
         self.queue.len()
+    }
+
+    /// Number of queued Workspace streaming arrivals (urgent + background).
+    pub fn stream_backlog(&self) -> usize {
+        self.stream_urgent.len() + self.stream_queue.len()
+    }
+
+    fn enqueue_stream_arrivals(&mut self, urgent: Vec<Ref>, normal: Vec<Ref>) {
+        if urgent.is_empty() && normal.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        let deliver_at = if self.s2c_lag_s > 0.0 {
+            self.sim_time + self.s2c_lag_s
+        } else {
+            0.0
+        };
+        for r in urgent {
+            if self.queued_arrivals.insert(r) {
+                self.seq += 1;
+                self.stream_urgent.push_back(Pending {
+                    seq: self.seq,
+                    at: now,
+                    deliver_at,
+                    kind: PendingKind::StreamArrive(r),
+                });
+            }
+        }
+        for r in normal {
+            if self.queued_arrivals.insert(r) {
+                self.seq += 1;
+                self.stream_queue.push_back(Pending {
+                    seq: self.seq,
+                    at: now,
+                    deliver_at,
+                    kind: PendingKind::StreamArrive(r),
+                });
+            }
+        }
+    }
+
+    /// Promotes any already-queued background `stream_queue` arrivals that fall
+    /// inside the current `GameplayPaused` required `pause_area` (plus their
+    /// unmapped ancestor chain) to `stream_urgent` so `GameplayPaused` clears
+    /// immediately instead of waiting behind stale target-radius arrivals.
+    fn promote_pause_arrivals(&mut self, server: &Document) {
+        let Some(state) = self.streaming.as_ref() else {
+            return;
+        };
+        if !state.paused || self.stream_queue.is_empty() {
+            return;
+        }
+        let area = state.pause_area();
+        if self.promoted_pause_area == area && !self.stream_urgent.is_empty() {
+            return;
+        }
+        self.promoted_pause_area = area;
+        let missing = state.collect_pause_missing(server, &self.s2c);
+        if missing.is_empty() {
+            return;
+        }
+        let mut remaining = VecDeque::with_capacity(self.stream_queue.len());
+        while let Some(item) = self.stream_queue.pop_front() {
+            let is_urgent = match &item.kind {
+                PendingKind::StreamArrive(r) => missing.contains(r),
+                PendingKind::Attach { s, .. } => missing.contains(s),
+                PendingKind::Op(_) => false,
+            };
+            if is_urgent {
+                self.stream_urgent.push_back(item);
+            } else {
+                remaining.push_back(item);
+            }
+        }
+        self.stream_queue = remaining;
     }
 
     fn enqueue(&mut self, ops: Vec<RepOp>) {
@@ -854,12 +969,7 @@ impl RepMap {
             } else {
                 0.0
             };
-            self.queue.push_back(Pending {
-                seq: self.seq,
-                at: now,
-                deliver_at,
-                kind: PendingKind::Op(op),
-            });
+            self.queue.push_back(Pending { seq: self.seq, at: now, deliver_at, kind: PendingKind::Op(op) });
         }
     }
 
@@ -954,12 +1064,7 @@ pub fn replicated_for(server: &Document, r: Ref, for_player: Option<Ref>) -> boo
     replicated_for_opts(server, r, for_player, false)
 }
 
-fn replicated_for_opts(
-    server: &Document,
-    r: Ref,
-    for_player: Option<Ref>,
-    initial_join: bool,
-) -> bool {
+fn replicated_for_opts(server: &Document, r: Ref, for_player: Option<Ref>, initial_join: bool) -> bool {
     let root = server.dom.root_ref();
     if r == root {
         return true;
@@ -1009,10 +1114,7 @@ fn builder_of(dom: &WeakDom, r: Ref, streaming: bool) -> Option<InstanceBuilder>
                 props.insert(*key, value.clone());
             }
         }
-        props.insert(
-            ustr("SmoothGrid"),
-            Variant::BinaryString(rustudio_core::terrain::Voxels::empty().encode().into()),
-        );
+        props.insert(ustr("SmoothGrid"), Variant::BinaryString(rustudio_core::terrain::Voxels::empty().encode().into()));
         props
     } else {
         i.properties.clone()
@@ -1025,10 +1127,7 @@ fn builder_of(dom: &WeakDom, r: Ref, streaming: bool) -> Option<InstanceBuilder>
             strip.push(*k);
             continue;
         }
-        if matches!(
-            v,
-            Variant::CFrame(_) | Variant::OptionalCFrame(Some(_)) | Variant::Attributes(_)
-        ) {
+        if matches!(v, Variant::CFrame(_) | Variant::OptionalCFrame(Some(_)) | Variant::Attributes(_)) {
             let wire_v = wire_prop_variant(class, ks, v.clone());
             if !rbx_dom_weak::same_variant(v, &wire_v) {
                 wire_updates.push((*k, wire_v));
@@ -1041,12 +1140,7 @@ fn builder_of(dom: &WeakDom, r: Ref, streaming: bool) -> Option<InstanceBuilder>
     for (k, v) in wire_updates {
         props.insert(k, v);
     }
-    Some(
-        InstanceBuilder::empty()
-            .with_class(i.class)
-            .with_name(i.name.clone())
-            .with_prop_map(props),
-    )
+    Some(InstanceBuilder::empty().with_class(i.class).with_name(i.name.clone()).with_prop_map(props))
 }
 /// Copies a server subtree into the client DOM (parent `parent`, may be
 /// none), recording the pairs. Returns the client root of the copy.
@@ -1058,11 +1152,21 @@ fn copy_subtree(
     map: &mut RepMap,
     created: &mut Vec<Ref>,
 ) -> Option<Ref> {
-    let c = copy_one(src, r, dst, parent, map, created)?;
+    copy_subtree_with_index(src, r, dst, parent, map, created, None)
+}
+
+fn copy_subtree_with_index(
+    src: &WeakDom,
+    r: Ref,
+    dst: &mut WeakDom,
+    parent: Ref,
+    map: &mut RepMap,
+    created: &mut Vec<Ref>,
+    stream_idx: Option<&StreamingIndex>,
+) -> Option<Ref> {
+    let c = copy_one_with_index(src, r, dst, parent, map, created, stream_idx)?;
     // A stack, children pushed last-first: each parent gets its children in
-    // the server's order (Roblox's GetChildren is the file's order; Place B
-    // Newer's Fast Travel list, LayoutOrder ties, read upside down when the
-    // client got them reversed).
+    // the server's order.
     let mut queue: Vec<(Ref, Ref)> = src
         .get_by_ref(r)?
         .children()
@@ -1071,14 +1175,11 @@ fn copy_subtree(
         .map(|k| (*k, c))
         .collect();
     while let Some((s, cp)) = queue.pop() {
-        // (one the client has a copy of, out of the containers: not in the
-        // new tree; it comes back after it, REE loopback/replicate.rs
-        // `enter_new`)
         if !map.hidden.is_empty() && map.hidden.contains_key(&s) {
             map.reentering.push((s, cp));
             continue;
         }
-        let Some(cc) = copy_one(src, s, dst, cp, map, created) else {
+        let Some(cc) = copy_one_with_index(src, s, dst, cp, map, created, stream_idx) else {
             continue;
         };
         if let Some(i) = src.get_by_ref(s) {
@@ -1088,45 +1189,42 @@ fn copy_subtree(
     Some(c)
 }
 
-fn copy_one(
-    src: &WeakDom,
-    r: Ref,
-    dst: &mut WeakDom,
-    parent: Ref,
-    map: &mut RepMap,
+fn copy_one_with_index(
+    src: &WeakDom, r: Ref, dst: &mut WeakDom, parent: Ref, map: &mut RepMap,
     created: &mut Vec<Ref>,
+    stream_idx: Option<&StreamingIndex>,
 ) -> Option<Ref> {
-    if map.streaming() && (!map.allowed(r) || map.s2c.contains_key(&r)) {
-        return None;
+    if let Some(st) = map.streaming.as_ref() {
+        let allowed = match stream_idx {
+            Some(idx) => st.allowed_with_index(idx, r),
+            None => st.allowed(r),
+        };
+        if !allowed || map.s2c.contains_key(&r) {
+            return None;
+        }
     }
     let i = src.get_by_ref(r)?;
-    if NEVER_REPLICATED.contains(&i.class.as_str())
-        || is_other_player_private(src, r, map.for_player)
-    {
+    if NEVER_REPLICATED.contains(&i.class.as_str()) || is_other_player_private(src, r, map.for_player) {
         return None;
     }
-    let retained = map
-        .streaming
-        .as_mut()
-        .and_then(|s| {
-            let c = s.parked.remove(&r)?;
-            s.parked_client.remove(&c);
-            Some(c)
-        })
-        .or_else(|| map.guest_stream.as_mut()?.resume(r));
+    let retained = map.streaming.as_mut().and_then(|s| {
+        let c = s.parked.remove(&r)?;
+        s.parked_client.remove(&c);
+        Some(c)
+    }).or_else(|| map.guest_stream.as_mut()?.resume(r));
     let c = if let Some(c) = retained.filter(|c| dst.get_by_ref(*c).is_some()) {
         let children = dst.get_by_ref(c)?.children().to_vec();
         for child in children {
             // Parked server children that are no longer eligible may
             // need their own independent arrival later.
-            let parked = map
-                .streaming
-                .as_ref()
-                .and_then(|s| s.parked_client.get(&child).copied())
+            let parked = map.streaming.as_ref().and_then(|s| s.parked_client.get(&child).copied())
                 .or_else(|| map.guest_stream.as_ref()?.wire(child));
-            if parked.is_some_and(|sr| {
-                !map.allowed(sr) || src.get_by_ref(sr).is_none_or(|i| i.parent() != r)
-            }) {
+            let allowed = |sr| match (map.streaming.as_ref(), stream_idx) {
+                (Some(st), Some(idx)) => st.allowed_with_index(idx, sr),
+                (Some(st), None) => st.allowed(sr),
+                (None, _) => true,
+            };
+            if parked.is_some_and(|sr| !allowed(sr) || src.get_by_ref(sr).is_none_or(|i| i.parent() != r)) {
                 dst.transfer_within(child, Ref::none());
             }
         }
@@ -1138,7 +1236,7 @@ fn copy_one(
     } else {
         dst.insert(parent, builder_of(src, r, map.streaming())?)
     };
-    map.link(r, c);
+    map.link_with_index(r, c, stream_idx);
     if i.class == "ViewportFrame" {
         if let (Some(mirror), Some(copy)) = (camera_mirror(src, r), dst.get_by_ref_mut(c)) {
             copy.properties.extend(mirror);
@@ -1146,33 +1244,49 @@ fn copy_one(
     }
     created.push(c);
     if i.class == "Animator" {
-        if let Some(ci) = dst.get_by_ref_mut(c) {
-            let for_player = map.for_player;
-            let mut drop_keys: Vec<Ustr> = Vec::new();
-            for key in ci.properties.keys().copied() {
-                let s = key.as_str();
-                if crate::anim_replicate::is_slot_origin_prop(s).is_some() {
-                    drop_keys.push(key);
-                } else if let Some(slot) = crate::anim_replicate::is_slot_prop(s) {
-                    if crate::anim_replicate::slot_origin(src, r, slot)
-                        .is_some_and(|origin| for_player == Some(origin))
-                    {
-                        drop_keys.push(key);
-                    }
+        if let Some(ci) = dst.get_by_ref(c) {
+            let (drop_keys, slots) = animator_fixup(src, r, &ci.properties, map.for_player);
+            if let Some(ci) = dst.get_by_ref_mut(c) {
+                for key in drop_keys {
+                    ci.properties.remove(&key);
                 }
             }
-            for key in drop_keys {
-                ci.properties.remove(&key);
-            }
-            for slot in 0..crate::anim_replicate::SLOTS {
-                let id_key = ustr(&format!("AnimationId{slot}"));
-                if matches!(ci.properties.get(&id_key), Some(Variant::String(s)) if !s.is_empty()) {
-                    map.anim_dirty.push((c, slot));
-                }
-            }
+            map.anim_dirty.extend(slots.into_iter().map(|slot| (c, slot)));
         }
     }
     Some(c)
+}
+
+/// An Animator copy's slot properties that stay on the server (the slot
+/// origins, and slots this player itself originated) and the slots whose
+/// AnimationId the client must start playing.
+fn animator_fixup(
+    src: &WeakDom,
+    r: Ref,
+    props: &rbx_dom_weak::PropMap,
+    for_player: Option<Ref>,
+) -> (Vec<Ustr>, Vec<usize>) {
+    let mut drop_keys: Vec<Ustr> = Vec::new();
+    for key in props.keys().copied() {
+        let s = key.as_str();
+        if crate::anim_replicate::is_slot_origin_prop(s).is_some() {
+            drop_keys.push(key);
+        } else if let Some(slot) = crate::anim_replicate::is_slot_prop(s) {
+            if crate::anim_replicate::slot_origin(src, r, slot)
+                .is_some_and(|origin| for_player == Some(origin))
+            {
+                drop_keys.push(key);
+            }
+        }
+    }
+    let slots = (0..crate::anim_replicate::SLOTS)
+        .filter(|slot| {
+            let id_key = ustr(&format!("AnimationId{slot}"));
+            !drop_keys.contains(&id_key)
+                && matches!(props.get(&id_key), Some(Variant::String(s)) if !s.is_empty())
+        })
+        .collect();
+    (drop_keys, slots)
 }
 
 /// A ViewportFrame's `CameraCFrame` and `CameraFieldOfView` (radians), the
@@ -1181,8 +1295,7 @@ fn copy_one(
 /// `vf_camera` has the evidence). None without a camera: the frame's own
 /// values, if any, stand.
 fn camera_mirror(dom: &WeakDom, vpf: Ref) -> Option<[(Ustr, Variant); 2]> {
-    let Some(Variant::Ref(cam)) = dom.get_by_ref(vpf)?.properties.get(&ustr("CurrentCamera"))
-    else {
+    let Some(Variant::Ref(cam)) = dom.get_by_ref(vpf)?.properties.get(&ustr("CurrentCamera")) else {
         return None;
     };
     let cam = dom.get_by_ref(*cam)?;
@@ -1193,13 +1306,7 @@ fn camera_mirror(dom: &WeakDom, vpf: Ref) -> Option<[(Ustr, Variant); 2]> {
         Some(Variant::Float32(f)) => *f,
         _ => 70.0,
     };
-    Some([
-        (ustr("CameraCFrame"), Variant::CFrame(*cf)),
-        (
-            ustr("CameraFieldOfView"),
-            Variant::Float32(fov.to_radians()),
-        ),
-    ])
+    Some([(ustr("CameraCFrame"), Variant::CFrame(*cf)), (ustr("CameraFieldOfView"), Variant::Float32(fov.to_radians()))])
 }
 
 /// Sends ViewportFrame `vpf`'s camera mirror (`camera_mirror`) to its
@@ -1209,17 +1316,11 @@ fn camera_mirror(dom: &WeakDom, vpf: Ref) -> Option<[(Ustr, Variant); 2]> {
 fn send_camera_mirror(server: &Document, client: &Runtime, map: &RepMap, vpf: Ref) {
     let Some(&c) = map.s2c.get(&vpf) else { return };
     let mirror = camera_mirror(&server.dom, vpf).unwrap_or([
-        (
-            ustr("CameraCFrame"),
-            Variant::CFrame(rbx_dom_weak::types::CFrame::new(
-                rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0),
-                rbx_dom_weak::types::Matrix3::identity(),
-            )),
-        ),
-        (
-            ustr("CameraFieldOfView"),
-            Variant::Float32(70f32.to_radians()),
-        ),
+        (ustr("CameraCFrame"), Variant::CFrame(rbx_dom_weak::types::CFrame::new(
+            rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0),
+            rbx_dom_weak::types::Matrix3::identity(),
+        ))),
+        (ustr("CameraFieldOfView"), Variant::Float32(70f32.to_radians())),
     ]);
     // (hidden properties: stored as they arrive, read by the frame's draw)
     if let Some(mut w) = client.world_mut() {
@@ -1234,10 +1335,7 @@ fn send_camera_mirror(server: &Document, client: &Runtime, map: &RepMap, vpf: Re
 /// is nil until it arrives, as in Studio; one that never replicates stays nil.
 fn remap_refs(server: Option<&Document>, dst: &mut WeakDom, created: &[Ref], map: &mut RepMap) {
     for c in created {
-        if dst
-            .get_by_ref(*c)
-            .is_none_or(|i| !i.properties.has_non_none_ref())
-        {
+        if dst.get_by_ref(*c).is_none_or(|i| !i.properties.has_non_none_ref()) {
             continue;
         }
         let Some(i) = dst.get_by_ref_mut(*c) else {
@@ -1250,14 +1348,8 @@ fn remap_refs(server: Option<&Document>, dst: &mut WeakDom, created: &[Ref], map
             if let Variant::Ref(target) = v {
                 let target = *target;
                 let t = map.s2c.get(&target).copied().unwrap_or_else(Ref::none);
-                if t.is_none()
-                    && target.is_some()
-                    && server.is_some_and(|s| replicated_for(s, target, map.for_player))
-                {
-                    map.pending_refs
-                        .entry(target)
-                        .or_default()
-                        .push((*c, k.to_string()));
+                if t.is_none() && target.is_some() && server.is_some_and(|s| replicated_for(s, target, map.for_player)) {
+                    map.pending_refs.entry(target).or_default().push((*c, k.to_string()));
                 }
                 if t != target {
                     changes.push((*k, t));
@@ -1270,13 +1362,9 @@ fn remap_refs(server: Option<&Document>, dst: &mut WeakDom, created: &[Ref], map
     }
     // (an attribute holding an instance: `attribute_ref`)
     for c in created {
-        let Some(i) = dst.get_by_ref_mut(*c) else {
-            continue;
-        };
+        let Some(i) = dst.get_by_ref_mut(*c) else { continue };
         let key = ustr("Attributes");
-        let Some(Variant::Attributes(a)) = i.properties.get(&key) else {
-            continue;
-        };
+        let Some(Variant::Attributes(a)) = i.properties.get(&key) else { continue };
         if !a.iter().any(|(_, v)| matches!(v, Variant::Ref(_))) {
             continue;
         }
@@ -1310,10 +1398,7 @@ fn remap_value(server: &Document, c: Ref, name: &str, v: Variant, map: &mut RepM
         Variant::Ref(t) => {
             let ct = map.s2c.get(&t).copied().unwrap_or_else(Ref::none);
             if ct.is_none() && t.is_some() && replicated_for(server, t, map.for_player) {
-                map.pending_refs
-                    .entry(t)
-                    .or_default()
-                    .push((c, name.to_string()));
+                map.pending_refs.entry(t).or_default().push((c, name.to_string()));
             }
             if ct.is_some() && name == "Value" {
                 let holders = map.value_refs.entry(ct).or_default();
@@ -1334,18 +1419,11 @@ fn remap_value(server: &Document, c: Ref, name: &str, v: Variant, map: &mut RepM
 /// known-loopback.json replication_client_moved "direct events: Direct
 /// Destroying, KeptDirect Destroying, ..."). Returns the client subtree the
 /// destroy takes.
-fn gather_moved(
-    client: &Runtime,
-    map: &RepMap,
-    below: &[(Ref, Ref)],
-    mut subtree: Vec<Ref>,
-) -> Vec<Ref> {
+fn gather_moved(client: &Runtime, map: &RepMap, below: &[(Ref, Ref)], mut subtree: Vec<Ref>) -> Vec<Ref> {
     let inside: rustc_hash::FxHashSet<Ref> = subtree.iter().copied().collect();
     let mut moved: Vec<(Ref, Ref)> = Vec::new();
     for &(s, sp) in below {
-        let (Some(&d), Some(&dp)) = (map.s2c.get(&s), map.s2c.get(&sp)) else {
-            continue;
-        };
+        let (Some(&d), Some(&dp)) = (map.s2c.get(&s), map.s2c.get(&sp)) else { continue };
         if !inside.contains(&d) && (inside.contains(&dp) || moved.iter().any(|m| m.0 == dp)) {
             moved.push((d, dp));
         }
@@ -1355,18 +1433,13 @@ fn gather_moved(
     }
     let mut parents: Vec<Ref> = Vec::new();
     for &(d, dp) in &moved {
-        let old = client
-            .world_mut()
-            .and_then(|w| w.d().dom.get_by_ref(d).map(|i| i.parent()));
+        let old = client.world_mut().and_then(|w| w.d().dom.get_by_ref(d).map(|i| i.parent()));
         let Some(old) = old else { continue };
         if old == dp {
             continue;
         }
         if old.is_some() {
-            let gone: Vec<Ref> = client
-                .world_mut()
-                .map(|w| w.d().dom.descendants_of(d).map(|i| i.referent()).collect())
-                .unwrap_or_default();
+            let gone: Vec<Ref> = client.world_mut().map(|w| w.d().dom.descendants_of(d).map(|i| i.referent()).collect()).unwrap_or_default();
             let ancestors: Vec<Ref> = client
                 .world_mut()
                 .map(|w| w.d().dom.ancestors_of(old).map(|i| i.referent()).collect())
@@ -1388,26 +1461,16 @@ fn gather_moved(
     }
     // (each touched list in the server's order, the client's own after)
     for dp in parents {
-        let Some(sp) = map.c2s.get(&dp).copied() else {
-            continue;
-        };
-        let Some(mut w) = client.world_mut() else {
-            continue;
-        };
-        let Some(kids) = w.d().dom.get_by_ref(dp).map(|i| i.children().to_vec()) else {
-            continue;
-        };
+        let Some(sp) = map.c2s.get(&dp).copied() else { continue };
+        let Some(mut w) = client.world_mut() else { continue };
+        let Some(kids) = w.d().dom.get_by_ref(dp).map(|i| i.children().to_vec()) else { continue };
         let mut order: Vec<Ref> = below
             .iter()
             .filter(|&&(_, p)| p == sp)
             .filter_map(|&(s, _)| map.s2c.get(&s).copied())
             .filter(|d| kids.contains(d))
             .collect();
-        let rest: Vec<Ref> = kids
-            .iter()
-            .copied()
-            .filter(|k| !order.contains(k))
-            .collect();
+        let rest: Vec<Ref> = kids.iter().copied().filter(|k| !order.contains(k)).collect();
         order.extend(rest);
         for &k in kids.iter().rev() {
             w.dm().dom.transfer_within(k, Ref::none());
@@ -1428,9 +1491,7 @@ fn forget_value_refs(client: &Runtime, map: &mut RepMap, gone: &[Ref]) {
     if map.value_refs.is_empty() {
         return;
     }
-    let Some(mut w) = client.world_mut() else {
-        return;
-    };
+    let Some(mut w) = client.world_mut() else { return };
     let key = ustr("Value");
     for d in gone {
         for holder in map.value_refs.remove(d).unwrap_or_default() {
@@ -1446,12 +1507,8 @@ fn forget_value_refs(client: &Runtime, map: &mut RepMap, gone: &[Ref]) {
 /// Sets the Ref properties that were waiting for instances that arrived.
 fn flush_refs(client: &Runtime, map: &mut RepMap) {
     while let Some(s) = map.arrived.pop() {
-        let Some(waiting) = map.pending_refs.remove(&s) else {
-            continue;
-        };
-        let Some(ct) = map.s2c.get(&s).copied() else {
-            continue;
-        };
+        let Some(waiting) = map.pending_refs.remove(&s) else { continue };
+        let Some(ct) = map.s2c.get(&s).copied() else { continue };
         for (c, name) in waiting {
             if map.c2s.contains_key(&c) {
                 client.apply_prop_arrived(c, &name, Variant::Ref(ct));
@@ -1467,25 +1524,13 @@ fn flush_refs(client: &Runtime, map: &mut RepMap) {
 /// from the start, made by the engine, the client's own) comes right after
 /// the child before it (REE src/loopback/replicate.rs `rank_children`;
 /// loopback/child_order "ready").
-pub fn join_order(
-    ranks: &rustc_hash::FxHashMap<Ref, u64>,
-    server: &Document,
-    client: &mut Document,
-    map: &RepMap,
-) {
-    let parents: rustc_hash::FxHashSet<Ref> = ranks
-        .keys()
-        .filter_map(|&r| server.dom.get_by_ref(r))
-        .map(|i| i.parent())
-        .collect();
+pub fn join_order(ranks: &rustc_hash::FxHashMap<Ref, u64>, server: &Document, client: &mut Document, map: &RepMap) {
+    let parents: rustc_hash::FxHashSet<Ref> =
+        ranks.keys().filter_map(|&r| server.dom.get_by_ref(r)).map(|i| i.parent()).collect();
     let mut keyed: Vec<(u64, Ref)> = Vec::new();
     for sp in parents {
-        let Some(&cp) = map.s2c.get(&sp) else {
-            continue;
-        };
-        let Some(kids) = client.dom.get_by_ref(cp).map(|i| i.children()) else {
-            continue;
-        };
+        let Some(&cp) = map.s2c.get(&sp) else { continue };
+        let Some(kids) = client.dom.get_by_ref(cp).map(|i| i.children()) else { continue };
         keyed.clear();
         let (mut key, mut sorted) = (0, true);
         for &c in kids {
@@ -1527,18 +1572,162 @@ pub fn initial_client_for(
     title: String,
     for_player: Option<Ref>,
 ) -> (Document, RepMap) {
+    initial_client_for_with_index(server, title, for_player, None)
+}
+
+/// Like [`initial_client_for`], reusing an already-built server-shared
+/// [`StreamingIndex`] when `StreamingEnabled` is active.
+pub fn initial_client_for_with_index(
+    server: &Document,
+    title: String,
+    for_player: Option<Ref>,
+    shared_index: Option<SharedStreamingIndex>,
+) -> (Document, RepMap) {
     initial_copy(
         server,
         title,
         for_player,
         replicate_streaming::enabled(server),
+        shared_index,
     )
 }
 
-/// This source has already passed the host's per-player streaming filter.
-/// Build the usual ref map without running a second interest calculation.
-pub fn initial_streamed_client(server: &Document, player: Ref) -> (Document, RepMap) {
-    initial_copy(server, server.title.clone(), Some(player), false)
+/// A guest's starting client DataModel from its host-filtered `mirror`,
+/// sharing the mirror's instances instead of copying them: the client DOM is
+/// a copy-on-write clone in which every replicated instance keeps its mirror
+/// ref (`s2c` and `c2s` are identities), so property maps stay shared until
+/// either side writes one. The mirror has already passed the host's
+/// per-player and streaming filters. What a client never takes is still
+/// removed here (never-replicated classes, other players' private
+/// containers, non-replicated properties, refs to instances it lacks), and
+/// the client makes its own CurrentCamera and NetworkClient.
+pub fn initial_streamed_client_cow(mirror: &mut Document, player: Ref) -> (Document, RepMap) {
+    mirror.dom.share_properties();
+    let mut dom = mirror.dom.clone();
+    let mut map = RepMap::default();
+    map.for_player = Some(player);
+    map.guest_direct_streaming = replicate_streaming::enabled(mirror);
+    map.s2c.reserve(dom.len());
+    map.c2s.reserve(dom.len());
+
+    let not_replicated_keys: Vec<Ustr> = {
+        let mut keys: Vec<Ustr> = NOT_REPLICATED_PROPS.iter().map(|(_, p)| ustr(p)).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        keys
+    };
+    let mut removed_roots: Vec<Ref> = Vec::new();
+    let mut strip: Vec<(Ref, Ustr)> = Vec::new();
+    let mut with_refs: Vec<Ref> = Vec::new();
+    let mut animators: Vec<Ref> = Vec::new();
+    let root = dom.root_ref();
+    let mut stack = vec![root];
+    while let Some(r) = stack.pop() {
+        let Some(i) = dom.get_by_ref(r) else { continue };
+        let class = i.class.as_str();
+        if NEVER_REPLICATED.contains(&class) || is_other_player_private(&dom, r, Some(player)) {
+            removed_roots.push(r);
+            continue;
+        }
+        map.s2c.insert(r, r);
+        map.c2s.insert(r, r);
+        for key in &not_replicated_keys {
+            if i.properties.get(key).is_some() && is_not_replicated_prop(class, key.as_str()) {
+                strip.push((r, *key));
+            }
+        }
+        if i.properties.has_non_none_ref()
+            || matches!(i.properties.get(&ustr("Attributes")), Some(Variant::Attributes(_)))
+        {
+            with_refs.push(r);
+        }
+        if class == "Animator" {
+            animators.push(r);
+        }
+        // Match `initial_copy`: keep server-only and non-replicated service
+        // shells linked, but never inherit their children (e.g. a host
+        // proxy's CoreGui stand-ins or ServerStorage / ServerScriptService).
+        if i.parent() == root && (SERVER_ONLY.contains(&class) || !REPLICATED_SERVICES.contains(&class)) {
+            removed_roots.extend(i.children().iter().copied());
+            continue;
+        }
+        stack.extend(i.children().iter().rev().copied());
+    }
+    for r in removed_roots {
+        dom.destroy(r);
+    }
+    for (r, key) in strip {
+        if let Some(i) = dom.get_by_ref_mut(r) {
+            i.properties.remove(&key);
+        }
+    }
+    // A ref to an instance this client lacks reads nil, as on any arrival.
+    let attributes_key = ustr("Attributes");
+    for r in with_refs {
+        let Some(i) = dom.get_by_ref(r) else { continue };
+        let mut dangling: Vec<Ustr> = Vec::new();
+        for (k, v) in i.properties.iter() {
+            if let Variant::Ref(t) = v {
+                if t.is_some() && !map.s2c.contains_key(t) {
+                    dangling.push(*k);
+                }
+            }
+        }
+        let attrs = match i.properties.get(&attributes_key) {
+            Some(Variant::Attributes(a))
+                if a.iter().any(|(_, v)| matches!(v, Variant::Ref(t) if t.is_some() && !map.s2c.contains_key(t))) =>
+            {
+                let mut a = a.clone();
+                let names: Vec<String> = a
+                    .iter()
+                    .filter_map(|(n, v)| match v {
+                        Variant::Ref(t) if t.is_some() && !map.s2c.contains_key(t) => Some(n.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                for name in names {
+                    a.insert(name, Variant::Ref(Ref::none()));
+                }
+                Some(a)
+            }
+            _ => None,
+        };
+        if dangling.is_empty() && attrs.is_none() {
+            continue;
+        }
+        if let Some(i) = dom.get_by_ref_mut(r) {
+            for k in dangling {
+                i.properties.insert(k, Variant::Ref(Ref::none()));
+            }
+            if let Some(a) = attrs {
+                i.properties.insert(attributes_key, Variant::Attributes(a));
+            }
+        }
+    }
+    for r in animators {
+        let Some(i) = dom.get_by_ref(r) else { continue };
+        let (drop_keys, slots) = animator_fixup(&mirror.dom, r, &i.properties, Some(player));
+        if !drop_keys.is_empty() {
+            if let Some(i) = dom.get_by_ref_mut(r) {
+                for key in drop_keys {
+                    i.properties.remove(&key);
+                }
+            }
+        }
+        map.anim_dirty.extend(slots.into_iter().map(|slot| (r, slot)));
+    }
+    map.revision += 1;
+    let mut doc = Document::from_play_dom(dom, mirror.title.clone());
+    doc.ensure_current_camera();
+    let root = doc.dom.root_ref();
+    if doc.find_child(root, "NetworkClient").is_none() {
+        let nc = doc
+            .dom
+            .insert(root, InstanceBuilder::new("NetworkClient").with_name("NetworkClient"));
+        doc.mark_tree(nc);
+    }
+    doc.revision += 1;
+    (doc, map)
 }
 
 fn initial_copy(
@@ -1546,12 +1735,19 @@ fn initial_copy(
     title: String,
     for_player: Option<Ref>,
     streaming: bool,
+    shared_index: Option<SharedStreamingIndex>,
 ) -> (Document, RepMap) {
     let mut map = RepMap::default();
     map.for_player = for_player;
     if streaming {
-        map.streaming = Some(Streaming::new(server));
+        let state = match shared_index {
+            Some(index) => Streaming::with_index(index, server),
+            None => Streaming::new(server),
+        };
+        map.streaming = Some(state);
     }
+    let idx_handle = map.streaming_index();
+    let idx_guard = idx_handle.as_ref().map(|i| i.lock().unwrap());
     let sroot = server.dom.root();
     let root_b = InstanceBuilder::empty()
         .with_class(sroot.class)
@@ -1567,7 +1763,7 @@ fn initial_copy(
         created.reserve(est);
     }
     let croot = dom.root_ref();
-    map.link(sroot.referent(), croot);
+    map.link_with_index(sroot.referent(), croot, idx_guard.as_deref());
     for child in sroot.children().to_vec() {
         let class = server
             .dom
@@ -1577,12 +1773,21 @@ fn initial_copy(
         if SERVER_ONLY.contains(&class.as_str()) || !REPLICATED_SERVICES.contains(&class.as_str()) {
             if let Some(b) = builder_of(&server.dom, child, false) {
                 let c = dom.insert(croot, b);
-                map.link(child, c);
+                map.link_with_index(child, c, idx_guard.as_deref());
             }
         } else {
-            copy_subtree(&server.dom, child, &mut dom, croot, &mut map, &mut created);
+            copy_subtree_with_index(
+                &server.dom,
+                child,
+                &mut dom,
+                croot,
+                &mut map,
+                &mut created,
+                idx_guard.as_deref(),
+            );
         }
     }
+    drop(idx_guard);
     let source = map.streaming().then_some(server);
     remap_refs(source, &mut dom, &created, &mut map);
     let mut doc = Document::from_play_dom(dom, title);
@@ -1597,10 +1802,9 @@ fn initial_copy(
     // (NotReplicated; creating it from game scripts requires Plugin capability).
     let root = doc.dom.root_ref();
     if doc.find_child(root, "NetworkClient").is_none() {
-        let nc = doc.dom.insert(
-            root,
-            InstanceBuilder::new("NetworkClient").with_name("NetworkClient"),
-        );
+        let nc = doc
+            .dom
+            .insert(root, InstanceBuilder::new("NetworkClient").with_name("NetworkClient"));
         doc.mark_tree(nc);
     }
     doc.revision += 1;
@@ -1624,27 +1828,18 @@ pub fn pair_starting_services(server: &Document, client: &mut Document, map: &mu
         if map.s2c.contains_key(&s) {
             continue;
         }
-        let Some(class) = server.class_of(s) else {
-            continue;
-        };
+        let Some(class) = server.class_of(s) else { continue };
         if !REPLICATED_SERVICES.contains(&class.as_str()) {
             continue;
         }
         let own = client.dom.get_by_ref(croot).and_then(|i| {
-            i.children().iter().copied().find(|&c| {
-                client
-                    .dom
-                    .get_by_ref(c)
-                    .is_some_and(|ci| ci.class == class.as_str())
-            })
+            i.children().iter().copied().find(|&c| client.dom.get_by_ref(c).is_some_and(|ci| ci.class == class.as_str()))
         });
         match own {
             Some(c) if !map.c2s.contains_key(&c) => map.link(s, c),
             Some(_) => {}
             None => {
-                if let Some(c) =
-                    copy_subtree(&server.dom, s, &mut client.dom, croot, map, &mut created)
-                {
+                if let Some(c) = copy_subtree(&server.dom, s, &mut client.dom, croot, map, &mut created) {
                     client.mark_tree(c);
                 }
             }
@@ -1655,44 +1850,37 @@ pub fn pair_starting_services(server: &Document, client: &mut Document, map: &mu
 
 /// Updates Workspace interest before the normal ordered replication drain.
 pub fn update_streaming(
-    server: &Document,
-    client: &Runtime,
-    map: &mut RepMap,
-    player: Ref,
+    server: &Document, client: &Runtime, map: &mut RepMap, player: Ref,
     physics: Option<&rustudio_physics::physics::Physics>,
-    ops: &mut Vec<RepOp>,
-    mut requests: Vec<StreamRequest>,
+    ops: &mut Vec<RepOp>, requests: Vec<StreamRequest>,
 ) {
-    let Some(state) = &mut map.streaming else {
-        return;
-    };
-    let Some(mut world) = client.world_mut() else {
-        return;
-    };
+    update_streaming_batched(server, client, map, player, physics, ops, requests, None);
+}
+
+/// Like [`update_streaming`], accepting a server-tick `batch_id` so the shared
+/// [`StreamingIndex`] processes each tick's `ops` at most once across all peers.
+#[allow(clippy::too_many_arguments)]
+pub fn update_streaming_batched(
+    server: &Document, client: &Runtime, map: &mut RepMap, player: Ref,
+    physics: Option<&rustudio_physics::physics::Physics>,
+    ops: &mut Vec<RepOp>, mut requests: Vec<StreamRequest>,
+    batch_id: Option<u64>,
+) {
+    let Some(state) = &mut map.streaming else { return };
+    let Some(mut world) = client.world_mut() else { return };
     requests.extend(world.stream_requests.drain(..).map(|mut request| {
-        request.player = map
-            .c2s
-            .get(&request.player)
-            .copied()
-            .unwrap_or_else(Ref::none);
+        request.player = map.c2s.get(&request.player).copied().unwrap_or_else(Ref::none);
         request
     }));
     let time = world.time;
     state.player = player;
     {
         let _sc = rustudio_core::bench::scope("rep_str_chg");
-        state.changed(server, ops);
+        state.changed_batched(server, batch_id, ops);
     }
     let changed = {
         let _sc = rustudio_core::bench::scope("rep_str_step");
-        state.step(
-            server,
-            time,
-            requests,
-            &map.s2c,
-            physics,
-            Some((world.d(), &map.c2s)),
-        )
+        state.step(server, time, requests, &map.s2c, physics, Some((world.d(), &map.c2s)))
     };
     drop(world);
     let paused = state.paused;
@@ -1703,11 +1891,7 @@ pub fn update_streaming(
             let d = w.dm();
             for s in std::mem::take(&mut state.departures) {
                 let Some(&c) = map.s2c.get(&s) else { continue };
-                let cp = d
-                    .dom
-                    .get_by_ref(c)
-                    .map(|i| i.parent())
-                    .unwrap_or_else(Ref::none);
+                let cp = d.dom.get_by_ref(c).map(|i| i.parent()).unwrap_or_else(Ref::none);
                 if map.c2s.get(&cp).is_none_or(|p| state.allowed(*p)) {
                     departures.push(c);
                 }
@@ -1725,23 +1909,17 @@ pub fn update_streaming(
                 park(client, map, c);
             }
         }
-        let arrivals = {
+        let (urgent, normal) = {
             let _sc = rustudio_core::bench::scope("rep_str_arr");
             map.streaming
-                .as_ref()
+                .as_mut()
                 .unwrap()
-                .arrivals_unseen(&map.s2c, &map.queued_arrivals)
+                .take_arrivals_unseen(server, &map.s2c, &map.queued_arrivals)
         };
-        for r in arrivals {
-            if map.queued_arrivals.insert(r) {
-                ops.push(RepOp::Parent(r));
-            }
-        }
+        map.enqueue_stream_arrivals(urgent, normal);
     }
     if let Some(stand_in) = terrain {
-        let terrain = server
-            .workspace()
-            .and_then(|ws| server.find_child(ws, "Terrain"));
+        let terrain = server.workspace().and_then(|ws| server.find_child(ws, "Terrain"));
         match terrain.and_then(|r| map.s2c.get(&r).copied()) {
             Some(c) => client.apply_prop(c, "SmoothGrid", Variant::BinaryString(stand_in.into())),
             // (the client's Terrain isn't there yet: it takes the grid once it is)
@@ -1754,12 +1932,7 @@ pub fn update_streaming(
     }
     if let Some(&c) = map.s2c.get(&player) {
         let value = Variant::Bool(paused);
-        let changed = client.world_mut().is_some_and(|w| {
-            w.d()
-                .prop(c, "GameplayPaused")
-                .unwrap_or(Variant::Bool(false))
-                != value
-        });
+        let changed = client.world_mut().is_some_and(|w| w.d().prop(c, "GameplayPaused").unwrap_or(Variant::Bool(false)) != value);
         if changed {
             client.apply_prop(c, "GameplayPaused", value);
         }
@@ -1767,10 +1940,7 @@ pub fn update_streaming(
 }
 
 fn park(client: &Runtime, map: &mut RepMap, root: Ref) {
-    let subtree = client
-        .world_mut()
-        .map(|mut w| w.dm().subtree(root))
-        .unwrap_or_default();
+    let subtree = client.world_mut().map(|mut w| w.dm().subtree(root)).unwrap_or_default();
     client.apply_parent(root, Ref::none());
     if let Some(host) = &mut map.host_stream {
         host.generation = host.generation.wrapping_add(1);
@@ -1794,11 +1964,34 @@ fn park_mapping(map: &mut RepMap, c: Ref) {
 }
 
 pub fn finish_streaming(server: &Document, client: &Runtime, map: &mut RepMap) {
-    let Some(state) = &mut map.streaming else {
-        return;
-    };
-    let first_waiting = map.queue.front().map(|p| p.seq);
-    if state.finish_delivery(map.seq, first_waiting, &map.s2c) {
+    let Some(state) = &mut map.streaming else { return };
+    let first_waiting = [
+        map.queue.front().map(|p| p.seq),
+        map.stream_urgent.front().map(|p| p.seq),
+        map.stream_queue.front().map(|p| p.seq),
+    ]
+    .into_iter()
+    .flatten()
+    .min();
+    let player = state.player;
+    let was_paused = state.paused;
+    if was_paused {
+        state.refresh_pause_after_delivery(server, &map.s2c);
+    }
+    let now_paused = state.paused;
+    let persistent_ready = state.finish_delivery(map.seq, first_waiting, &map.s2c);
+    if was_paused && !now_paused {
+        if let Some(&c) = map.s2c.get(&player) {
+            let value = Variant::Bool(false);
+            let changed = client
+                .world_mut()
+                .is_some_and(|w| w.d().prop(c, "GameplayPaused").unwrap_or(Variant::Bool(false)) != value);
+            if changed {
+                client.apply_prop(c, "GameplayPaused", value);
+            }
+        }
+    }
+    if persistent_ready {
         if let Some(ws) = server.workspace().and_then(|w| map.s2c.get(&w).copied()) {
             if let Some(mut w) = client.world_mut() {
                 if let Some(peer) = &mut w.play_peer {
@@ -1817,14 +2010,14 @@ pub fn finish_streaming(server: &Document, client: &Runtime, map: &mut RepMap) {
 /// instances created.
 pub fn apply(server: &Document, client: &Runtime, map: &mut RepMap, ops: Vec<RepOp>) -> Vec<Ref> {
     map.enqueue(ops);
-    drain(server, client, map, false, false)
+    drain(server, client, map, false, false, true)
 }
 
 /// Applies `ops` immediately ahead of any buffered streaming backlog, then
-/// appends `deferred` streaming arrivals to the backlog for budgeted delivery.
-/// Used when interactive Play spawns a character or resets PlayerGui while
-/// `StreamingEnabled` has thousands of workspace parts queued: the character
-/// arrives in <2 ms instead of blocking the frame to drain the entire map.
+/// appends `deferred` streaming arrivals to the streaming lane for budgeted
+/// delivery. Used when interactive Play spawns a character or resets PlayerGui
+/// while `StreamingEnabled` has thousands of workspace parts queued: the
+/// character arrives in <2 ms instead of blocking the frame to drain the map.
 pub fn apply_immediate_with_deferred(
     server: &Document,
     client: &Runtime,
@@ -1833,27 +2026,37 @@ pub fn apply_immediate_with_deferred(
     deferred: Vec<RepOp>,
 ) -> Vec<Ref> {
     let saved_queue = std::mem::take(&mut map.queue);
-    let created = apply(server, client, map, ops);
+    map.enqueue(ops);
+    let created = drain(server, client, map, false, false, false);
     map.queue = saved_queue;
     if !deferred.is_empty() {
-        map.enqueue(deferred);
+        let mut stream_refs = Vec::new();
+        let mut live_ops = Vec::new();
+        for op in deferred {
+            match op {
+                RepOp::Parent(r) => stream_refs.push(r),
+                other => live_ops.push(other),
+            }
+        }
+        if !stream_refs.is_empty() {
+            map.enqueue_stream_arrivals(Vec::new(), stream_refs);
+        }
+        if !live_ops.is_empty() {
+            map.enqueue(live_ops);
+        }
     }
     created
 }
 
 /// Applies server changes within this frame's budget (`RepMap::begin_frame`),
-/// as Studio's ProcessPacketsJob does: what doesn't fit waits for the next
-/// frame, in order. Fixed-step runs (no wall clock) apply everything.
-pub fn apply_budgeted(
-    server: &Document,
-    client: &Runtime,
-    map: &mut RepMap,
-    ops: Vec<RepOp>,
-) -> Vec<Ref> {
+/// draining live simulation ops first and spending remaining streaming budget
+/// on urgent (`StreamingMinRadius` / `GameplayPaused`) then background
+/// (`StreamingTargetRadius`) Workspace streaming arrivals.
+pub fn apply_budgeted(server: &Document, client: &Runtime, map: &mut RepMap, ops: Vec<RepOp>) -> Vec<Ref> {
     map.enqueue(ops);
     let realtime = client.world_mut().is_some_and(|w| w.realtime);
     let respect_lag = map.s2c_lag_s > 0.0;
-    drain(server, client, map, realtime && map.budgeting, respect_lag)
+    drain(server, client, map, realtime && map.budgeting, respect_lag, true)
 }
 
 fn drain(
@@ -1862,22 +2065,108 @@ fn drain(
     map: &mut RepMap,
     budgeted: bool,
     respect_lag: bool,
+    include_streams: bool,
 ) -> Vec<Ref> {
     let mut created = Vec::new();
-    if map.queue.is_empty() {
+    let has_streams = include_streams && (!map.stream_urgent.is_empty() || !map.stream_queue.is_empty());
+    if map.queue.is_empty() && !has_streams {
         return created;
     }
     let start = Instant::now();
-    let limit = if budgeted {
-        map.frame_limit()
-    } else {
-        Duration::MAX
-    };
     let used = map.frame_used;
+    let mut seen_props = rustc_hash::FxHashSet::default();
+
+    // 1. Live simulation lane: always drains first with zero head-of-line
+    //    blocking behind Workspace streaming arrivals.
+    if !map.queue.is_empty() {
+        let live_limit = if budgeted { map.frame_limit() } else { Duration::MAX };
+        drain_live_lane(
+            server,
+            client,
+            map,
+            budgeted,
+            respect_lag,
+            start,
+            used,
+            live_limit,
+            &mut seen_props,
+            &mut created,
+        );
+    }
+
+    // 2. Streaming lanes: urgent (`StreamingMinRadius` / `GameplayPaused` /
+    //    active `RequestStreamAroundAsync` / persistent) first, then background
+    //    `StreamingTargetRadius` arrivals.
+    if include_streams && (!map.stream_urgent.is_empty() || !map.stream_queue.is_empty()) {
+        if map.gameplay_paused() && !map.stream_queue.is_empty() {
+            map.promote_pause_arrivals(server);
+        }
+        if !map.stream_urgent.is_empty() {
+            let urgent_limit = if budgeted { map.stream_limit(true) } else { Duration::MAX };
+            drain_stream_lane(
+                server,
+                client,
+                map,
+                QueueLane::StreamUrgent,
+                budgeted,
+                respect_lag,
+                start,
+                used,
+                urgent_limit,
+                true,
+                &mut created,
+            );
+        }
+        if !map.stream_queue.is_empty() && !(budgeted && map.streaming_backpressure) {
+            let bg_limit = if budgeted { map.stream_limit(false) } else { Duration::MAX };
+            drain_stream_lane(
+                server,
+                client,
+                map,
+                QueueLane::StreamNormal,
+                budgeted,
+                respect_lag,
+                start,
+                used,
+                bg_limit,
+                false,
+                &mut created,
+            );
+        }
+    }
+
+    let elapsed = start.elapsed();
+    map.frame_used += elapsed;
+    let is_proxy = client.world_mut().is_some_and(|w| w.play_peer.is_some());
+    if is_proxy {
+        // Host-side peer proxy only mirrors hidden Animator slot properties to
+        // feed `Publisher::collect`; the Guest runs `anim_replicate::sync` and
+        // steps its own AnimationTracks.
+        map.anim_dirty.clear();
+    } else {
+        crate::anim_replicate::sync(&client.lua, std::mem::take(&mut map.anim_dirty));
+    }
+    seat_occupants(client, &created);
+    note_server_humanoids(client, &created);
+    created
+}
+
+#[allow(clippy::too_many_arguments)]
+fn drain_live_lane(
+    server: &Document,
+    client: &Runtime,
+    map: &mut RepMap,
+    budgeted: bool,
+    respect_lag: bool,
+    start: Instant,
+    used: Duration,
+    limit: Duration,
+    seen_props: &mut rustc_hash::FxHashSet<(Ref, RepKey)>,
+    created: &mut Vec<Ref>,
+) {
     // At least one piece a frame, as Studio's job always takes a packet.
     // On wasm32, also cap items per frame so browsers with coarsened timers
-    // (e.g. Firefox privacy.resistFingerprinting's 16.67 ms clock step) cannot
-    // overrun a 4 ms budget into 20–90 ms stalls.
+    // cannot overrun a 4 ms budget into 20–90 ms stalls.
     let over = |map: &RepMap| {
         if !budgeted || map.frame_items == 0 {
             return false;
@@ -1888,7 +2177,6 @@ fn drain(
         }
         used + start.elapsed() >= limit
     };
-    let mut seen_props = rustc_hash::FxHashSet::default();
     let cframe = ustr("CFrame");
     while let Some(p) = map.queue.front() {
         if respect_lag && p.deliver_at > map.sim_time + 1e-9 {
@@ -1911,12 +2199,7 @@ fn drain(
             // were most of a moved part's cost.)
             let mut net_bytes = 0u64;
             for _ in 0..MOVE_BATCH {
-                let Some(Pending {
-                    deliver_at,
-                    kind: PendingKind::Op(RepOp::Moved(r)),
-                    ..
-                }) = map.queue.front()
-                else {
+                let Some(Pending { deliver_at, kind: PendingKind::Op(RepOp::Moved(r)), .. }) = map.queue.front() else {
                     break;
                 };
                 if respect_lag && *deliver_at > map.sim_time + 1e-9 {
@@ -1931,10 +2214,7 @@ fn drain(
                 }
                 let (Some(&target), Some(value)) = (
                     map.s2c.get(&r),
-                    server
-                        .dom
-                        .get_by_ref(r)
-                        .and_then(|i| i.properties.get(&cframe)),
+                    server.dom.get_by_ref(r).and_then(|i| i.properties.get(&cframe)),
                 ) else {
                     continue;
                 };
@@ -1943,8 +2223,7 @@ fn drain(
                 // if that root has not been replicated to this client (e.g. welded to a
                 // high-RootPriority part inside a server-only Camera, Chrono CFrameLock),
                 // native server->client physics CFrame replication is suppressed.
-                let asm_root =
-                    crate::runtime::domains::world::part::with_graph(server, |g| g.root(server, r));
+                let asm_root = crate::runtime::domains::world::part::with_graph(server, |g| g.root(server, r));
                 if asm_root != r && !map.s2c.contains_key(&asm_root) {
                     continue;
                 }
@@ -1976,23 +2255,17 @@ fn drain(
         let p = map.queue.pop_front().unwrap();
         map.frame_items += 1;
         let _sc = rustudio_core::bench::scope(match &p.kind {
-            PendingKind::Op(RepOp::Parent(_) | RepOp::ParentTo(..)) => "rep_parent",
+            PendingKind::Op(RepOp::Parent(_) | RepOp::ParentTo(..)) | PendingKind::StreamArrive(_) => "rep_parent",
             PendingKind::Op(RepOp::Destroy(_)) => "rep_destroy",
             PendingKind::Op(_) => "rep_prop",
             PendingKind::Attach { .. } => "rep_attach",
         });
-        let traced = rustudio_core::load_trace::on().then(|| {
-            (
-                Instant::now(),
-                match &p.kind {
-                    PendingKind::Op(
-                        RepOp::Parent(r) | RepOp::ParentTo(r, ..) | RepOp::Destroy(r),
-                    ) => *r,
-                    PendingKind::Attach { s, .. } => *s,
-                    _ => Ref::none(),
-                },
-            )
-        });
+        let traced = rustudio_core::load_trace::on().then(|| (Instant::now(), match &p.kind {
+            PendingKind::Op(RepOp::Parent(r) | RepOp::ParentTo(r, ..) | RepOp::Destroy(r))
+            | PendingKind::StreamArrive(r) => *r,
+            PendingKind::Attach { s, .. } => *s,
+            _ => Ref::none(),
+        }));
         match p.kind {
             PendingKind::Op(op) => {
                 match &op {
@@ -2005,52 +2278,130 @@ fn drain(
                     RepOp::Tag(r, t) => {
                         map.queued_props.remove(&(*r, RepKey::Tag(ustr(t))));
                     }
-                    RepOp::Parent(r) | RepOp::ParentTo(r, ..) => {
+                    RepOp::Parent(r) | RepOp::ParentTo(r, ..) | RepOp::Destroy(r) => {
                         map.queued_arrivals.remove(r);
                     }
                     _ => {}
                 }
-                apply_op(
-                    server,
-                    client,
-                    map,
-                    op,
-                    p.seq,
-                    budgeted,
-                    &mut seen_props,
-                    &mut created,
-                );
+                apply_op(server, client, map, op, p.seq, budgeted, QueueLane::Live, seen_props, created);
+            }
+            PendingKind::StreamArrive(r) => {
+                map.queued_arrivals.remove(&r);
+                apply_stream_arrival(server, client, map, r, p.seq, budgeted, QueueLane::Live, created);
             }
             PendingKind::Attach { s, next } => {
-                attach(server, client, map, s, next, p.seq, &over, &mut created);
+                attach(server, client, map, s, next, p.seq, QueueLane::Live, &over, created);
             }
         }
         // RUSTUDIO_LOAD_TRACE: which instance a slow structural op was.
         if let Some((t0, r)) = traced.filter(|(t0, _)| t0.elapsed().as_secs_f64() > 0.02) {
-            let (class, name) = server
-                .dom
-                .get_by_ref(r)
-                .map(|i| (i.class.to_string(), i.name.clone()))
-                .unwrap_or_default();
+            let (class, name) = server.dom.get_by_ref(r).map(|i| (i.class.to_string(), i.name.clone())).unwrap_or_default();
             rustudio_core::load_trace::mark(&format!(
                 "slow rep op {:.1} ms: {class} {name:?} under {:?}, {} below",
                 t0.elapsed().as_secs_f64() * 1000.0,
-                server
-                    .dom
-                    .get_by_ref(r)
-                    .and_then(|i| server.dom.get_by_ref(i.parent()))
-                    .map(|p| p.name.clone()),
+                server.dom.get_by_ref(r).and_then(|i| server.dom.get_by_ref(i.parent())).map(|p| p.name.clone()),
                 server.dom.descendants_of(r).count().saturating_sub(1),
             ));
         }
         flush_refs(client, map);
     }
-    let elapsed = start.elapsed();
-    map.frame_used += elapsed;
-    crate::anim_replicate::sync(&client.lua, std::mem::take(&mut map.anim_dirty));
-    seat_occupants(client, &created);
-    note_server_humanoids(client, &created);
-    created
+}
+
+#[allow(clippy::too_many_arguments)]
+fn drain_stream_lane(
+    server: &Document,
+    client: &Runtime,
+    map: &mut RepMap,
+    lane: QueueLane,
+    budgeted: bool,
+    respect_lag: bool,
+    start: Instant,
+    used: Duration,
+    limit: Duration,
+    guarantee_one_urgent: bool,
+    created: &mut Vec<Ref>,
+) {
+    let mut lane_work = 0u32;
+    let explicit_zero = map.frame_budget == Some(Duration::ZERO);
+    let over_lane = |map: &RepMap, lane_work: u32| {
+        if !budgeted {
+            return false;
+        }
+        if map.frame_items == 0 {
+            return false;
+        }
+        if guarantee_one_urgent && lane_work == 0 && !explicit_zero {
+            return false;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if map.frame_items >= 16 {
+            return true;
+        }
+        used + start.elapsed() >= limit
+    };
+    while let Some(p) = map.lane(lane).front() {
+        if respect_lag && p.deliver_at > map.sim_time + 1e-9 {
+            break;
+        }
+        if over_lane(map, lane_work) {
+            break;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if budgeted && !created.is_empty() && created.len() >= 24 {
+            break;
+        }
+        let p = map.lane_mut(lane).pop_front().unwrap();
+        match p.kind {
+            PendingKind::StreamArrive(r) => {
+                map.queued_arrivals.remove(&r);
+                // Skip no-op arrivals (already mapped by a live op, destroyed,
+                // or streamed back out) without consuming the tick's budget.
+                if map.s2c.contains_key(&r) || !map.allowed(r) || server.dom.get_by_ref(r).is_none() {
+                    continue;
+                }
+                map.frame_items += 1;
+                lane_work += 1;
+                let _sc = rustudio_core::bench::scope("rep_parent");
+                apply_stream_arrival(server, client, map, r, p.seq, budgeted, lane, created);
+            }
+            PendingKind::Attach { s, next } => {
+                map.frame_items += 1;
+                lane_work += 1;
+                let _sc = rustudio_core::bench::scope("rep_attach");
+                let over = |m: &RepMap| over_lane(m, lane_work);
+                attach(server, client, map, s, next, p.seq, lane, &over, created);
+            }
+            PendingKind::Op(_) => unreachable!("live ops never enter streaming lanes"),
+        }
+        flush_refs(client, map);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_stream_arrival(
+    server: &Document,
+    client: &Runtime,
+    map: &mut RepMap,
+    r: Ref,
+    seq: u64,
+    budgeted: bool,
+    lane: QueueLane,
+    created: &mut Vec<Ref>,
+) {
+    if !map.allowed(r) || map.s2c.contains_key(&r) {
+        return;
+    }
+    let Some(inst) = server.dom.get_by_ref(r) else {
+        return;
+    };
+    let sp = inst.parent();
+    if !replicated_for_opts(server, r, map.for_player, !map.joined) {
+        return;
+    }
+    let Some(cp) = map.s2c.get(&sp).copied() else {
+        return;
+    };
+    arrive(server, client, map, r, cp, !budgeted, seq, lane, created);
 }
 
 /// A SeatWeld arriving under a Seat / VehicleSeat seats its humanoid on this
@@ -2078,23 +2429,12 @@ fn seat_occupants(client: &Runtime, created: &[Ref]) {
                     return None;
                 }
                 let seat = i.parent();
-                if !d
-                    .class_of(seat)
-                    .is_some_and(|k| k == "Seat" || k == "VehicleSeat")
-                {
+                if !d.class_of(seat).is_some_and(|k| k == "Seat" || k == "VehicleSeat") {
                     return None;
                 }
-                let Some(Variant::Ref(part)) = d.prop(c, "Part1") else {
-                    return None;
-                };
+                let Some(Variant::Ref(part)) = d.prop(c, "Part1") else { return None };
                 let model = d.dom.get_by_ref(part)?.parent();
-                let humanoid = d
-                    .dom
-                    .get_by_ref(model)?
-                    .children()
-                    .iter()
-                    .copied()
-                    .find(|k| d.class_of(*k).is_some_and(|k| k == "Humanoid"))?;
+                let humanoid = d.dom.get_by_ref(model)?.children().iter().copied().find(|k| d.class_of(*k).is_some_and(|k| k == "Humanoid"))?;
                 Some((seat, humanoid))
             })
             .collect()
@@ -2102,14 +2442,8 @@ fn seat_occupants(client: &Runtime, created: &[Ref]) {
     let name = |n: &str| client.lua.create_string(n).map(mlua::Value::String);
     for (seat, humanoid) in seated {
         if let (Ok(occupant), Ok(seat_part)) = (name("Occupant"), name("SeatPart")) {
-            client.spawn_global(
-                "__rs_set_raw",
-                vec![client.inst(seat), occupant, client.inst(humanoid)],
-            );
-            client.spawn_global(
-                "__rs_set_raw",
-                vec![client.inst(humanoid), seat_part, client.inst(seat)],
-            );
+            client.spawn_global("__rs_set_raw", vec![client.inst(seat), occupant, client.inst(humanoid)]);
+            client.spawn_global("__rs_set_raw", vec![client.inst(humanoid), seat_part, client.inst(seat)]);
         }
     }
 }
@@ -2120,14 +2454,8 @@ pub fn note_server_humanoids(client: &Runtime, created: &[Ref]) {
     if created.is_empty() {
         return;
     }
-    let Some(mut w) = client.world_mut() else {
-        return;
-    };
-    let found: Vec<Ref> = created
-        .iter()
-        .copied()
-        .filter(|&c| w.d().class_of(c).is_some_and(|k| k == "Humanoid"))
-        .collect();
+    let Some(mut w) = client.world_mut() else { return };
+    let found: Vec<Ref> = created.iter().copied().filter(|&c| w.d().class_of(c).is_some_and(|k| k == "Humanoid")).collect();
     w.server_humanoids.extend(found);
 }
 
@@ -2142,15 +2470,16 @@ fn arrive(
     cp: Ref,
     whole: bool,
     seq: u64,
+    lane: QueueLane,
     created: &mut Vec<Ref>,
 ) -> bool {
     // (a copy the client knows, coming back: `restore_hidden`)
-    if map.hidden.contains_key(&r) && restore_hidden(server, client, map, r, cp, seq, created) {
+    if map.hidden.contains_key(&r) && restore_hidden(server, client, map, r, cp, seq, lane, created) {
         return true;
     }
     // Server Authority: the client already made this instance in a
     // simulation callback (stitch.rs); the two become one.
-    if stitch_arrive(server, client, map, r, cp, seq) {
+    if stitch_arrive(server, client, map, r, cp, seq, lane) {
         return true;
     }
     // The client made its own PlayerGui as it joined (Roblox: the join's
@@ -2158,26 +2487,16 @@ fn arrive(
     // player before ReplicatedFirst starts). The server's, when it arrives,
     // becomes that one: its children come in under it [estimate: how a
     // Roblox client reconciles the two was not found].
-    let own = server
-        .dom
-        .get_by_ref(r)
-        .filter(|i| i.class == "PlayerGui")
-        .and_then(|_| {
-            let w = client.world_mut()?;
-            let d = w.d();
-            d.dom.get_by_ref(cp)?.children().iter().copied().find(|k| {
-                !map.c2s.contains_key(k)
-                    && d.dom.get_by_ref(*k).is_some_and(|i| i.class == "PlayerGui")
-            })
-        });
+    let own = server.dom.get_by_ref(r).filter(|i| i.class == "PlayerGui").and_then(|_| {
+        let w = client.world_mut()?;
+        let d = w.d();
+        d.dom.get_by_ref(cp)?.children().iter().copied().find(|k| {
+            !map.c2s.contains_key(k) && d.dom.get_by_ref(*k).is_some_and(|i| i.class == "PlayerGui")
+        })
+    });
     if let Some(c) = own {
         map.link(r, c);
-        map.queue.push_front(Pending {
-            seq,
-            at: Instant::now(),
-            deliver_at: 0.0,
-            kind: PendingKind::Attach { s: r, next: 0 },
-        });
+        map.lane_mut(lane).push_front(Pending { seq, at: Instant::now(), deliver_at: 0.0, kind: PendingKind::Attach { s: r, next: 0 } });
         return true;
     }
     // Reconcile a replicated RightGrip Weld with any unmapped local RightGrip
@@ -2218,10 +2537,7 @@ fn arrive(
         return true;
     }
     let atomic = map.streaming.as_ref().is_some_and(|state| state.atomic(r));
-    let parked = map
-        .streaming
-        .as_ref()
-        .is_some_and(|state| state.parked.contains_key(&r))
+    let parked = map.streaming.as_ref().is_some_and(|state| state.parked.contains_key(&r))
         || map.guest_stream.as_ref().is_some_and(|g| g.contains(r));
     let big = !whole && !atomic && !parked && server.dom.descendants_of(r).nth(PIECE).is_some();
     let first_created = created.len();
@@ -2230,27 +2546,21 @@ fn arrive(
         let Some(mut w) = client.world_mut() else {
             return false;
         };
-        // A fresh leaf BasePart under Workspace (or a Folder/Model inside it)
-        // has no client instance for existing joints or scripts to reference yet.
-        // Put it directly under `cp` and fire the same parent signals after
+        // A fresh passive BasePart (with optional visual/data leaf children)
+        // or small passive Folder/Model under Workspace has no client scripts,
+        // tools, joints, sounds, humanoids, or custom collision groups. Put it
+        // directly under `cp` and fire the exact same hierarchy signals after
         // remapping its properties, avoiding full set_parent_opts overhead.
         let direct_parent = w.d().workspace().is_some_and(|ws| {
             cp == ws
-                || (w
-                    .d()
-                    .dom
-                    .get_by_ref(cp)
-                    .is_some_and(|p| matches!(p.class.as_str(), "Folder" | "Model"))
+                || (w.d().dom.get_by_ref(cp).is_some_and(|p| matches!(p.class.as_str(), "Folder" | "Model"))
                     && w.d().is_ancestor(ws, cp))
         });
-        let direct = map.streaming()
+        let direct = (map.streaming() || map.guest_direct_streaming)
             && !parked
+            && !big
             && direct_parent
-            && server.dom.get_by_ref(r).is_some_and(|instance| {
-                instance.children().is_empty()
-                    && instance.class != "Terrain"
-                    && rustudio_core::doc::is_a(&instance.class, "BasePart")
-            });
+            && is_passive_stream_subtree(&server.dom, r);
         let copy = {
             let _sc = rustudio_core::bench::scope("rep_arr_copy");
             if big {
@@ -2273,21 +2583,21 @@ fn arrive(
         w.structure_changed = true;
         if let Some(c) = copy.filter(|_| direct) {
             w.dm().mark_tree(c);
-            // Direct insertion bypasses the normal reparent hook. A single
-            // part cast could already hit this leaf, but grid queries missed it.
-            crate::spatial_grid::on_streamed_leaf(&client.lua, w.d(), c);
+            // Direct insertion bypasses the normal reparent hook; register
+            // every newly inserted BasePart in the spatial grid.
+            for &part in new_refs {
+                if w.d().dom.get_by_ref(part).is_some_and(|i| {
+                    i.class != "Terrain" && rustudio_core::doc::is_a(&i.class, "BasePart")
+                }) {
+                    crate::spatial_grid::on_streamed_leaf(&client.lua, w.d(), part);
+                }
+            }
         }
         // A new instance: class, name, parent and every property.
         let bytes: u64 = new_refs
             .iter()
             .filter_map(|c| w.d().dom.get_by_ref(*c))
-            .map(|i| {
-                10 + i.name.len() as u64
-                    + i.properties
-                        .values()
-                        .map(|v| 2 + crate::runtime::domains::services::perf::value_bytes(v))
-                        .sum::<u64>()
-            })
+            .map(|i| 10 + i.name.len() as u64 + i.properties.values().map(|v| 2 + crate::runtime::domains::services::perf::value_bytes(v)).sum::<u64>())
             .sum();
         crate::runtime::domains::services::perf::net(true, false, bytes);
         (copy, direct)
@@ -2295,22 +2605,114 @@ fn arrive(
     if let Some(c) = copy {
         if attached {
             let _sc = rustudio_core::bench::scope("rep_arr_notify");
-            client.notify_parent(c, Ref::none(), cp, vec![c]);
+            let descendants = created[first_created..].to_vec();
+            client.notify_parent(c, Ref::none(), cp, descendants);
         } else {
             let _sc = rustudio_core::bench::scope("rep_arr_parent");
             client.apply_parent_replicated(c, cp);
         }
     }
     for (s, parent) in std::mem::take(&mut map.reentering) {
-        restore_hidden(server, client, map, s, parent, seq, created);
+        restore_hidden(server, client, map, s, parent, seq, lane, created);
     }
     if big {
-        map.queue.push_front(Pending {
-            seq,
-            at: Instant::now(),
-            deliver_at: 0.0,
-            kind: PendingKind::Attach { s: r, next: 0 },
+        map.lane_mut(lane).push_front(Pending { seq, at: Instant::now(), deliver_at: 0.0, kind: PendingKind::Attach { s: r, next: 0 } });
+    }
+    true
+}
+
+/// Whether `r` in `dom` is a provably passive streamed subtree (BasePart with
+/// purely visual/value leaf children, or a small Folder/Model of them) that
+/// needs none of `set_parent_opts`'s tool, joint, weld, script, sound, or
+/// custom-collision-group hooks when inserted directly under Workspace.
+fn is_passive_stream_subtree(dom: &rbx_dom_weak::WeakDom, r: Ref) -> bool {
+    const MAX_DIRECT_NODES: usize = 64;
+    let cg_key = ustr("CollisionGroup");
+    let has_custom_cg = |inst: &rbx_dom_weak::Instance| {
+        matches!(
+            inst.properties.get(&cg_key),
+            Some(Variant::String(s)) if !s.is_empty() && s != rustudio_core::collision_groups::DEFAULT
+        )
+    };
+    let is_passive_leaf = |class: &str| {
+        matches!(
+            class,
+            "SurfaceAppearance"
+                | "Decal"
+                | "Texture"
+                | "SpecialMesh"
+                | "BlockMesh"
+                | "CylinderMesh"
+                | "Attachment"
+                | "PointLight"
+                | "SpotLight"
+                | "SurfaceLight"
+                | "SelectionBox"
+                | "Highlight"
+                | "StringValue"
+                | "IntValue"
+                | "NumberValue"
+                | "BoolValue"
+                | "Color3Value"
+                | "Vector3Value"
+                | "BrickColorValue"
+                | "CFrameValue"
+                | "ObjectValue"
+        )
+    };
+    let Some(root) = dom.get_by_ref(r) else { return false };
+    let root_cls = root.class.as_str();
+    let root_is_part = root_cls != "Terrain" && rustudio_core::doc::is_a(root_cls, "BasePart");
+    if root_is_part {
+        if has_custom_cg(root) {
+            return false;
+        }
+        if root.children().is_empty() {
+            return true;
+        }
+        if root.children().len() >= MAX_DIRECT_NODES {
+            return false;
+        }
+        return root.children().iter().all(|&ch| {
+            dom.get_by_ref(ch)
+                .is_some_and(|ci| ci.children().is_empty() && is_passive_leaf(ci.class.as_str()))
         });
+    }
+    if !matches!(root_cls, "Folder" | "Model") {
+        return false;
+    }
+    let mut stack = vec![r];
+    let mut visited = 0usize;
+    while let Some(cur) = stack.pop() {
+        visited += 1;
+        if visited > MAX_DIRECT_NODES {
+            return false;
+        }
+        let Some(inst) = dom.get_by_ref(cur) else { return false };
+        let cls = inst.class.as_str();
+        if matches!(cls, "Folder" | "Model") {
+            stack.extend_from_slice(inst.children());
+        } else if cls != "Terrain" && rustudio_core::doc::is_a(cls, "BasePart") {
+            if has_custom_cg(inst) {
+                return false;
+            }
+            for &ch in inst.children() {
+                visited += 1;
+                if visited > MAX_DIRECT_NODES {
+                    return false;
+                }
+                if !dom
+                    .get_by_ref(ch)
+                    .is_some_and(|ci| ci.children().is_empty() && is_passive_leaf(ci.class.as_str()))
+                {
+                    return false;
+                }
+            }
+        } else if inst.children().is_empty() && is_passive_leaf(cls) {
+            continue;
+        } else {
+            return false;
+        }
     }
     true
 }
@@ -2329,26 +2731,17 @@ fn stitch_arrive(
     r: Ref,
     cp: Ref,
     seq: u64,
+    lane: QueueLane,
 ) -> bool {
     if map.stitch_server.is_empty() {
         return false;
     }
     map.promote_deferred_stitches();
-    let Some(key) = map.stitch_server.remove(&r) else {
-        return false;
-    };
-    let Some(&(c, _)) = map.stitch_client.get(&key) else {
-        return false;
-    };
-    let Some(inst) = server.dom.get_by_ref(r) else {
-        return false;
-    };
+    let Some(key) = map.stitch_server.remove(&r) else { return false };
+    let Some(&(c, _)) = map.stitch_client.get(&key) else { return false };
+    let Some(inst) = server.dom.get_by_ref(r) else { return false };
     let ok = client.world_mut().is_some_and(|w| {
-        w.d()
-            .dom
-            .get_by_ref(c)
-            .is_some_and(|ci| ci.class == inst.class)
-            && !map.c2s.contains_key(&c)
+        w.d().dom.get_by_ref(c).is_some_and(|ci| ci.class == inst.class) && !map.c2s.contains_key(&c)
     });
     if !ok {
         return false;
@@ -2372,9 +2765,7 @@ fn stitch_arrive(
                 ci.properties
                     .keys()
                     .copied()
-                    .filter(|k| {
-                        *k != attrs_key && *k != tags_key && !inst.properties.contains_key(k)
-                    })
+                    .filter(|k| *k != attrs_key && *k != tags_key && !inst.properties.contains_key(k))
                     .collect(),
             )
         })
@@ -2385,19 +2776,14 @@ fn stitch_arrive(
     // 2. Apply server properties that differ on the client.
     let name = inst.name.clone();
     for (k, v) in props {
-        let same = client.world_mut().is_some_and(|w| {
-            w.d().dom.get_by_ref(c).and_then(|i| i.properties.get(&k)) == Some(&v)
-        });
+        let same = client.world_mut().is_some_and(|w| w.d().dom.get_by_ref(c).and_then(|i| i.properties.get(&k)) == Some(&v));
         if same {
             continue;
         }
         let v = remap_value(server, c, k.as_str(), v, map);
         client.apply_prop(c, k.as_str(), v);
     }
-    if client
-        .world_mut()
-        .is_some_and(|w| w.d().dom.get_by_ref(c).is_some_and(|i| i.name != name))
-    {
+    if client.world_mut().is_some_and(|w| w.d().dom.get_by_ref(c).is_some_and(|i| i.name != name)) {
         client.apply_name(c, &name);
     }
     // 3. Reconcile Attributes: apply server attributes and clear any client-only
@@ -2405,8 +2791,7 @@ fn stitch_arrive(
     let stale_attrs: Vec<String> = client
         .world_mut()
         .and_then(|w| {
-            let Variant::Attributes(ca) = w.d().dom.get_by_ref(c)?.properties.get(&attrs_key)?
-            else {
+            let Variant::Attributes(ca) = w.d().dom.get_by_ref(c)?.properties.get(&attrs_key)? else {
                 return None;
             };
             let sa = match inst.properties.get(&attrs_key) {
@@ -2432,12 +2817,10 @@ fn stitch_arrive(
     // 4. Reconcile CollectionService Tags.
     let client_tags: Vec<String> = client
         .world_mut()
-        .and_then(
-            |w| match w.d().dom.get_by_ref(c)?.properties.get(&tags_key) {
-                Some(Variant::Tags(t)) => Some(t.iter().map(str::to_string).collect()),
-                _ => None,
-            },
-        )
+        .and_then(|w| match w.d().dom.get_by_ref(c)?.properties.get(&tags_key) {
+            Some(Variant::Tags(t)) => Some(t.iter().map(str::to_string).collect()),
+            _ => None,
+        })
         .unwrap_or_default();
     let server_tags: Vec<String> = match inst.properties.get(&tags_key) {
         Some(Variant::Tags(t)) => t.iter().map(str::to_string).collect(),
@@ -2453,9 +2836,7 @@ fn stitch_arrive(
             client.apply_tag(c, t, true);
         }
     }
-    let parent = client
-        .world_mut()
-        .and_then(|w| w.d().dom.get_by_ref(c).map(|i| i.parent()));
+    let parent = client.world_mut().and_then(|w| w.d().dom.get_by_ref(c).map(|i| i.parent()));
     if parent != Some(cp) {
         client.apply_parent_replicated(c, cp);
     }
@@ -2464,12 +2845,7 @@ fn stitch_arrive(
         w.predicted.client_made.remove(&c);
     }
     if !inst.children().is_empty() {
-        map.queue.push_front(Pending {
-            seq,
-            at: Instant::now(),
-            deliver_at: 0.0,
-            kind: PendingKind::Attach { s: r, next: 0 },
-        });
+        map.lane_mut(lane).push_front(Pending { seq, at: Instant::now(), deliver_at: 0.0, kind: PendingKind::Attach { s: r, next: 0 } });
     }
     true
 }
@@ -2485,12 +2861,11 @@ fn attach(
     s: Ref,
     next: usize,
     seq: u64,
+    lane: QueueLane,
     over: &dyn Fn(&RepMap) -> bool,
     created: &mut Vec<Ref>,
 ) {
-    let Some(cs) = map.s2c.get(&s).copied() else {
-        return;
-    };
+    let Some(cs) = map.s2c.get(&s).copied() else { return };
     let kids: Vec<Ref> = match server.dom.get_by_ref(s) {
         Some(i) if replicated_for(server, s, map.for_player) => i.children().to_vec(),
         _ => return,
@@ -2518,32 +2893,22 @@ fn attach(
         }
         did = true;
         map.frame_items += 1;
-        let len = map.queue.len();
-        arrive(server, client, map, sc, cs, false, seq, created);
-        if map.queue.len() > len {
+        let len = map.lane(lane).len();
+        arrive(server, client, map, sc, cs, false, seq, lane, created);
+        if map.lane(lane).len() > len {
             // `sc` streams in pieces first; the rest of `s` comes after it.
-            let piece = map.queue.pop_front();
+            let piece = map.lane_mut(lane).pop_front();
             if k < kids.len() {
-                map.queue.push_front(Pending {
-                    seq,
-                    at: Instant::now(),
-                    deliver_at: 0.0,
-                    kind: PendingKind::Attach { s, next: k },
-                });
+                map.lane_mut(lane).push_front(Pending { seq, at: Instant::now(), deliver_at: 0.0, kind: PendingKind::Attach { s, next: k } });
             }
             if let Some(piece) = piece {
-                map.queue.push_front(piece);
+                map.lane_mut(lane).push_front(piece);
             }
             return;
         }
     }
     if k < kids.len() {
-        map.queue.push_front(Pending {
-            seq,
-            at: Instant::now(),
-            deliver_at: 0.0,
-            kind: PendingKind::Attach { s, next: k },
-        });
+        map.lane_mut(lane).push_front(Pending { seq, at: Instant::now(), deliver_at: 0.0, kind: PendingKind::Attach { s, next: k } });
     }
 }
 
@@ -2555,15 +2920,13 @@ fn apply_op(
     op: RepOp,
     seq: u64,
     budgeted: bool,
+    lane: QueueLane,
     seen_props: &mut rustc_hash::FxHashSet<(Ref, RepKey)>,
     created: &mut Vec<Ref>,
 ) {
     match op {
         RepOp::Prop(r, name) => {
-            if name == "SmoothGrid"
-                && map.streaming()
-                && server.class_of(r).is_some_and(|c| c == "Terrain")
-            {
+            if name == "SmoothGrid" && map.streaming() && server.class_of(r).is_some_and(|c| c == "Terrain") {
                 return;
             }
             if !seen_props.insert((r, RepKey::Prop(ustr(&name)))) {
@@ -2572,17 +2935,10 @@ fn apply_op(
             // A server Camera's move reaches the client only as the
             // CameraCFrame of the frames showing it; a camera such a frame
             // shows sits inside it, here looked for among its ancestors.
-            if (name == "CFrame" || name == "FieldOfView")
-                && server.class_of(r).is_some_and(|k| k == "Camera")
-            {
-                let mut cur = server
-                    .dom
-                    .get_by_ref(r)
-                    .map_or_else(Ref::none, |i| i.parent());
+            if (name == "CFrame" || name == "FieldOfView") && server.class_of(r).is_some_and(|k| k == "Camera") {
+                let mut cur = server.dom.get_by_ref(r).map_or_else(Ref::none, |i| i.parent());
                 while let Some(i) = server.dom.get_by_ref(cur) {
-                    if i.class == "ViewportFrame"
-                        && i.properties.get(&ustr("CurrentCamera")) == Some(&Variant::Ref(r))
-                    {
+                    if i.class == "ViewportFrame" && i.properties.get(&ustr("CurrentCamera")) == Some(&Variant::Ref(r)) {
                         send_camera_mirror(server, client, map, cur);
                     }
                     cur = i.parent();
@@ -2610,11 +2966,7 @@ fn apply_op(
                 return;
             };
             let v = wire_prop_variant(&class_str, &name, v);
-            crate::runtime::domains::services::perf::net(
-                true,
-                false,
-                crate::runtime::domains::services::perf::prop_bytes(&v),
-            );
+            crate::runtime::domains::services::perf::net(true, false, crate::runtime::domains::services::perf::prop_bytes(&v));
             // A rule's tables (style_wire.rs): stored without Changed, then
             // the client's style tables follow them.
             if class_str == "StyleRule" && crate::runtime::domains::style_wire::is_table(&name) {
@@ -2643,9 +2995,7 @@ fn apply_op(
                         // clear it so that track stops cleanly.
                         let id_key = ustr(&format!("AnimationId{slot}"));
                         let had_track = client.world_mut().is_some_and(|mut w| {
-                            let Some(i) = w.dm().dom.get_by_ref_mut(c) else {
-                                return false;
-                            };
+                            let Some(i) = w.dm().dom.get_by_ref_mut(c) else { return false };
                             let non_empty = matches!(
                                 i.properties.get(&id_key),
                                 Some(Variant::String(s)) if !s.is_empty()
@@ -2683,13 +3033,11 @@ fn apply_op(
             // from one it lacks to another, it changes nothing; REE loopback/
             // replicated_values "existing heard 28 changes", no ObjServerOnly)
             if let Variant::Ref(t) = v {
-                let same = client
-                    .world_mut()
-                    .is_some_and(|w| match w.d().prop(c, &name) {
-                        Some(Variant::Ref(cur)) => cur == t,
-                        None => t.is_none(),
-                        _ => false,
-                    });
+                let same = client.world_mut().is_some_and(|w| match w.d().prop(c, &name) {
+                    Some(Variant::Ref(cur)) => cur == t,
+                    None => t.is_none(),
+                    _ => false,
+                });
                 if same {
                     return;
                 }
@@ -2717,11 +3065,7 @@ fn apply_op(
                 }),
                 _ => None,
             };
-            let bytes = 6
-                + name.len() as u64
-                + val
-                    .as_ref()
-                    .map_or(1, crate::runtime::domains::services::perf::value_bytes);
+            let bytes = 6 + name.len() as u64 + val.as_ref().map_or(1, crate::runtime::domains::services::perf::value_bytes);
             crate::runtime::domains::services::perf::net(true, false, bytes);
             client.apply_attr(c, &name, val);
         }
@@ -2754,11 +3098,7 @@ fn apply_op(
             }
             if let (Some(c), Some(i)) = (map.s2c.get(&r).copied(), server.dom.get_by_ref(r)) {
                 client.apply_name(c, &i.name);
-                crate::runtime::domains::services::perf::net(
-                    true,
-                    false,
-                    6 + i.name.len() as u64 + 2,
-                );
+                crate::runtime::domains::services::perf::net(true, false, 6 + i.name.len() as u64 + 2);
             }
         }
         RepOp::Persistence(_, _, _) | RepOp::ReplicationFocus(_, _, _) => {}
@@ -2773,12 +3113,8 @@ fn apply_op(
         }
         RepOp::Destroy(r) => {
             if let Some(state) = &mut map.streaming {
-                state.persistence.remove(&r);
                 if let Some(c) = state.parked.remove(&r) {
-                    let subtree = client
-                        .world_mut()
-                        .map(|mut w| w.dm().subtree(c))
-                        .unwrap_or_default();
+                    let subtree = client.world_mut().map(|mut w| w.dm().subtree(c)).unwrap_or_default();
                     if let Some(host) = &mut map.host_stream {
                         host.notices.push(Departure::Destroy(c));
                         host.held.remove(&c);
@@ -2821,19 +3157,11 @@ fn apply_op(
                 .world_mut()
                 .map(|mut w| w.dm().subtree(c))
                 .unwrap_or_default();
-            let in_tree = client.world_mut().is_some_and(|w| {
-                w.d()
-                    .dom
-                    .get_by_ref(c)
-                    .is_some_and(|i| i.parent().is_some())
-            });
-            let called =
-                |s: Ref| map.calls_in_flight.contains(&s) || map.held.iter().any(|h| h.2.inst == s);
-            if in_tree
-                && !subtree
-                    .iter()
-                    .any(|d| map.c2s.get(d).is_some_and(|&s| called(s)))
-            {
+            let in_tree = client
+                .world_mut()
+                .is_some_and(|w| w.d().dom.get_by_ref(c).is_some_and(|i| i.parent().is_some()));
+            let called = |s: Ref| map.calls_in_flight.contains(&s) || map.held.iter().any(|h| h.2.inst == s);
+            if in_tree && !subtree.iter().any(|d| map.c2s.get(d).is_some_and(|&s| called(s))) {
                 if let Some(below) = below {
                     subtree = gather_moved(client, map, &below, subtree);
                 }
@@ -2856,24 +3184,10 @@ fn apply_op(
             }
         }
         RepOp::Parent(r) => {
-            let sp = server
-                .dom
-                .get_by_ref(r)
-                .map(|i| i.parent())
-                .unwrap_or_else(Ref::none);
-            apply_parent_op(server, client, map, r, sp, None, seq, budgeted, created);
+            let sp = server.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none);
+            apply_parent_op(server, client, map, r, sp, None, seq, budgeted, lane, created);
         }
-        RepOp::ParentTo(r, p, inside) => apply_parent_op(
-            server,
-            client,
-            map,
-            r,
-            p,
-            Some(inside),
-            seq,
-            budgeted,
-            created,
-        ),
+        RepOp::ParentTo(r, p, inside) => apply_parent_op(server, client, map, r, p, Some(inside), seq, budgeted, lane, created),
     }
 }
 
@@ -2882,13 +3196,9 @@ fn apply_op(
 /// with the old model. Keep the parked pairs for its eventual arrival.
 fn detach_moved_parked(client: &Runtime, map: &mut RepMap, r: Ref, parent: Ref) {
     let Some(state) = &map.streaming else { return };
-    let Some(&c) = state.parked.get(&r) else {
-        return;
-    };
+    let Some(&c) = state.parked.get(&r) else { return };
     let moved = client.world_mut().is_some_and(|w| {
-        w.d()
-            .dom
-            .get_by_ref(c)
+        w.d().dom.get_by_ref(c)
             .and_then(|i| state.parked_client.get(&i.parent()))
             .is_some_and(|&old| old != parent)
     });
@@ -2914,6 +3224,7 @@ fn apply_parent_op(
     moved: Option<bool>,
     seq: u64,
     budgeted: bool,
+    lane: QueueLane,
     created: &mut Vec<Ref>,
 ) {
     if !map.allowed(r) {
@@ -2936,9 +3247,7 @@ fn apply_parent_op(
                     && if now == Some(sp) {
                         replicated_for_opts(server, r, map.for_player, !map.joined)
                     } else {
-                        server
-                            .class_of(r)
-                            .is_some_and(|k| !NEVER_REPLICATED.contains(&k.as_str()))
+                        server.class_of(r).is_some_and(|k| !NEVER_REPLICATED.contains(&k.as_str()))
                             && replicated_for_opts(server, sp, map.for_player, !map.joined)
                     }
             }
@@ -2948,6 +3257,9 @@ fn apply_parent_op(
         // (an adopted copy whose client instance is gone: `RepMap::adopt`)
         (true, Some(c), Some(_)) if client.world_mut().is_some_and(|w| !w.d().exists(c)) => {}
         (true, Some(c), Some(cp)) => {
+            if client.world_mut().is_some_and(|w| w.d().dom.get_by_ref(c).is_some_and(|i| i.parent() == cp)) {
+                return;
+            }
             let _sc = rustudio_core::bench::scope("rep_reparent");
             crate::runtime::domains::services::perf::net(true, false, 10);
             client.apply_parent_replicated(c, cp)
@@ -2969,19 +3281,9 @@ fn apply_parent_op(
                     });
                     if let Some(existing_c) = existing {
                         map.link(r, existing_c);
-                        crate::runtime::domains::services::note_replicated_service(
-                            &client.lua,
-                            existing_c,
-                        );
-                        if REPLICATED_SERVICES.contains(&cls.as_str())
-                            && (!map.joined || cls != "ReplicatedFirst")
-                        {
-                            map.queue.push_front(Pending {
-                                seq,
-                                at: Instant::now(),
-                                deliver_at: 0.0,
-                                kind: PendingKind::Attach { s: r, next: 0 },
-                            });
+                        crate::runtime::domains::services::note_replicated_service(&client.lua, existing_c);
+                        if REPLICATED_SERVICES.contains(&cls.as_str()) && (!map.joined || cls != "ReplicatedFirst") {
+                            map.lane_mut(lane).push_front(Pending { seq, at: Instant::now(), deliver_at: 0.0, kind: PendingKind::Attach { s: r, next: 0 } });
                         }
                         return;
                     }
@@ -2989,14 +3291,12 @@ fn apply_parent_op(
             }
             // Previously hidden instance returning to a replicated parent:
             // reuse the same client instance and reconcile its state.
-            if restore_hidden(server, client, map, r, cp, seq, created) {
+            if restore_hidden(server, client, map, r, cp, seq, lane, created) {
                 return;
             }
             // (a service whose children never replicate comes alone)
             if sp == server.dom.root_ref()
-                && server
-                    .class_of(r)
-                    .is_some_and(|k| !REPLICATED_SERVICES.contains(&k.as_str()))
+                && server.class_of(r).is_some_and(|k| !REPLICATED_SERVICES.contains(&k.as_str()))
             {
                 let copy = client.world_mut().and_then(|mut w| {
                     let b = builder_of(&server.dom, r, false)?;
@@ -3014,7 +3314,7 @@ fn apply_parent_op(
             }
             // New to the client: copy it (unparented), then parent it
             // so events fire. A big one streams over in pieces.
-            arrive(server, client, map, r, cp, !budgeted, seq, created);
+            arrive(server, client, map, r, cp, !budgeted, seq, lane, created);
             if sp == server.dom.root_ref() {
                 if let Some(&c) = map.s2c.get(&r) {
                     crate::runtime::domains::services::note_replicated_service(&client.lua, c);
@@ -3056,18 +3356,17 @@ fn own_grip(server: &Document, client: &Runtime, map: &RepMap, r: Ref, cp: Ref) 
     if si.name != "RightGrip" || !rustudio_core::doc::is_a(&si.class, "Weld") {
         return None;
     }
-    let Some(Variant::Ref(handle)) = si.properties.get(&ustr("Part1")) else {
-        return None;
-    };
+    let Some(Variant::Ref(handle)) = si.properties.get(&ustr("Part1")) else { return None };
     let handle = *map.s2c.get(handle)?;
     let w = client.world_mut()?;
     let d = w.d();
     d.dom.get_by_ref(cp)?.children().iter().copied().find(|&c| {
-        !map.c2s.contains_key(&c) && d.dom.get_by_ref(c).is_some_and(|i| {
-            i.name == "RightGrip"
-                && rustudio_core::doc::is_a(&i.class, "Weld")
-                && matches!(i.properties.get(&ustr("Part1")), Some(Variant::Ref(p)) if *p == handle)
-        })
+        !map.c2s.contains_key(&c)
+            && d.dom.get_by_ref(c).is_some_and(|i| {
+                i.name == "RightGrip"
+                    && rustudio_core::doc::is_a(&i.class, "Weld")
+                    && matches!(i.properties.get(&ustr("Part1")), Some(Variant::Ref(p)) if *p == handle)
+            })
     })
 }
 
@@ -3082,6 +3381,7 @@ fn own_grip(server: &Document, client: &Runtime, map: &RepMap, r: Ref, cp: Ref) 
 /// out) arrives in its place, one the server took out meanwhile stays out,
 /// and one moved elsewhere in the tree enters there (REE src/loopback/
 /// replicate.rs `re_enter`; loopback/replication_reentry_tree).
+#[allow(clippy::too_many_arguments)]
 fn restore_hidden(
     server: &Document,
     client: &Runtime,
@@ -3089,16 +3389,13 @@ fn restore_hidden(
     r: Ref,
     cp: Ref,
     seq: u64,
+    lane: QueueLane,
     created: &mut Vec<Ref>,
 ) -> bool {
     let Some(&c) = map.hidden.get(&r) else {
         return false;
     };
-    let exists = |client: &Runtime, c: Ref| {
-        client
-            .world_mut()
-            .is_some_and(|w| w.d().dom.get_by_ref(c).is_some())
-    };
+    let exists = |client: &Runtime, c: Ref| client.world_mut().is_some_and(|w| w.d().dom.get_by_ref(c).is_some());
     if !exists(client, c) {
         map.hidden.remove(&r);
         map.hidden_client.remove(&c);
@@ -3125,7 +3422,7 @@ fn restore_hidden(
     while let Some((sr, pc)) = stack.pop() {
         let Some(cr) = map.s2c.get(&sr).copied() else {
             if replicated_for(server, sr, map.for_player) {
-                arrive(server, client, map, sr, pc, true, seq, created);
+                arrive(server, client, map, sr, pc, true, seq, lane, created);
             }
             continue;
         };
@@ -3160,9 +3457,7 @@ fn restore_hidden(
 fn take_values(server: &Document, client: &Runtime, map: &mut RepMap, sr: Ref, cr: Ref, top: bool) {
     let attrs_key = ustr("Attributes");
     let tags_key = ustr("Tags");
-    let Some(si) = server.dom.get_by_ref(sr) else {
-        return;
-    };
+    let Some(si) = server.dom.get_by_ref(sr) else { return };
     if top {
         if let Some(Variant::Attributes(sa)) = si.properties.get(&attrs_key) {
             let mut enc = sa.clone();
@@ -3183,31 +3478,18 @@ fn take_values(server: &Document, client: &Runtime, map: &mut RepMap, sr: Ref, c
         }
     }
     let cls = si.class.as_str();
-    if client.world_mut().is_some_and(|w| {
-        w.d()
-            .dom
-            .get_by_ref(cr)
-            .is_some_and(|ci| ci.name != si.name)
-    }) {
+    if client.world_mut().is_some_and(|w| w.d().dom.get_by_ref(cr).is_some_and(|ci| ci.name != si.name)) {
         client.apply_name(cr, &si.name);
     }
     let props: Vec<(Ustr, Variant)> = si
         .properties
         .iter()
-        .filter(|(k, _)| {
-            **k != attrs_key && **k != tags_key && !is_not_replicated_prop(cls, k.as_str())
-        })
+        .filter(|(k, _)| **k != attrs_key && **k != tags_key && !is_not_replicated_prop(cls, k.as_str()))
         .map(|(k, v)| (*k, wire_prop_variant(cls, k.as_str(), v.clone())))
         .collect();
     for (k, v) in props {
         let v = remap_value(server, cr, k.as_str(), v, map);
-        let same = client.world_mut().is_some_and(|w| {
-            w.d()
-                .dom
-                .get_by_ref(cr)
-                .and_then(|ci| ci.properties.get(&k))
-                == Some(&v)
-        });
+        let same = client.world_mut().is_some_and(|w| w.d().dom.get_by_ref(cr).and_then(|ci| ci.properties.get(&k)) == Some(&v));
         if !same {
             client.apply_prop(cr, k.as_str(), v);
         }
@@ -3238,6 +3520,155 @@ mod tests {
     use super::*;
 
     use crate::runtime::{RunMode, Side, World};
+
+    #[test]
+    fn cow_guest_client_shares_instances_and_strips_what_a_client_never_takes() {
+        use rbx_dom_weak::types::{CFrame, Vector3};
+        let mut mirror = Document::new_place();
+        mirror.ensure_services();
+        let root = mirror.dom.root_ref();
+        let ws = mirror.workspace().unwrap();
+        let players = mirror.find_child(root, "Players").unwrap();
+        let player = mirror.dom.insert(players, InstanceBuilder::new("Player").with_name("Me"));
+        let other = mirror.dom.insert(players, InstanceBuilder::new("Player").with_name("Other"));
+        let other_gui = mirror.dom.insert(other, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let own_gui = mirror.dom.insert(player, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let server_cam = mirror.dom.insert(ws, InstanceBuilder::new("Camera").with_name("ServerCam"));
+        let parts: Vec<Ref> = (0..32)
+            .map(|i| {
+                mirror.dom.insert(
+                    ws,
+                    InstanceBuilder::new("Part").with_property(
+                        "CFrame",
+                        CFrame::new(Vector3::new(i as f32, 0.0, 0.0), CFrame::identity().orientation),
+                    ),
+                )
+            })
+            .collect();
+        let hidden_part = parts[0];
+        mirror
+            .dom
+            .get_by_ref_mut(hidden_part)
+            .unwrap()
+            .properties
+            .insert(ustr("LocalTransparencyModifier"), Variant::Float32(0.5));
+        let value = mirror.dom.insert(
+            ws,
+            InstanceBuilder::new("ObjectValue")
+                .with_property("Value", Variant::Ref(Ref::new())),
+        );
+        let to_part = mirror.dom.insert(
+            ws,
+            InstanceBuilder::new("ObjectValue").with_property("Value", Variant::Ref(parts[1])),
+        );
+        let to_cam = mirror.dom.insert(
+            ws,
+            InstanceBuilder::new("ObjectValue").with_property("Value", Variant::Ref(server_cam)),
+        );
+        mirror
+            .dom
+            .get_by_ref_mut(ws)
+            .unwrap()
+            .properties
+            .insert(ustr("CurrentCamera"), Variant::Ref(server_cam));
+
+        let (client, map) = initial_streamed_client_cow(&mut mirror, player);
+        assert_ne!(client.id, mirror.id);
+        // Identity pairs for everything the client takes.
+        for r in [root, ws, players, player, own_gui, other, value, to_part, to_cam] {
+            assert_eq!(map.s2c.get(&r), Some(&r));
+            assert_eq!(map.c2s.get(&r), Some(&r));
+            assert!(client.dom.get_by_ref(r).is_some());
+        }
+        // Never-replicated and other players' private containers are gone.
+        for r in [server_cam, other_gui] {
+            assert!(!map.s2c.contains_key(&r));
+            assert!(client.dom.get_by_ref(r).is_none());
+            assert!(mirror.dom.get_by_ref(r).is_some(), "the mirror keeps its own");
+        }
+        // The client's own CurrentCamera, never the server's.
+        let cam = match client.prop(ws, "CurrentCamera") {
+            Some(Variant::Ref(c)) => c,
+            other => panic!("client camera {other:?}"),
+        };
+        assert!(cam.is_some() && cam != server_cam && client.exists(cam) && !map.c2s.contains_key(&cam));
+        assert!(client.find_child(client.dom.root_ref(), "NetworkClient").is_some());
+        // Non-replicated properties and dangling refs.
+        let props = |d: &Document, r: Ref| d.dom.get_by_ref(r).unwrap().properties.clone();
+        assert!(props(&client, hidden_part).get(&ustr("LocalTransparencyModifier")).is_none());
+        assert!(props(&mirror, hidden_part).get(&ustr("LocalTransparencyModifier")).is_some());
+        assert_eq!(client.prop(value, "Value"), Some(Variant::Ref(Ref::none())));
+        assert_eq!(client.prop(to_cam, "Value"), Some(Variant::Ref(Ref::none())));
+        assert_eq!(client.prop(to_part, "Value"), Some(Variant::Ref(parts[1])));
+        // Untouched instances keep sharing the mirror's property storage.
+        for &p in &parts[1..] {
+            let a = &mirror.dom.get_by_ref(p).unwrap().properties;
+            let b = &client.dom.get_by_ref(p).unwrap().properties;
+            assert!(a.ptr_eq(b), "part properties were copied");
+        }
+    }
+
+    #[test]
+    fn cow_guest_client_strips_non_replicated_service_children() {
+        let mut mirror = Document::new_place();
+        mirror.ensure_services();
+        let root = mirror.dom.root_ref();
+        let ws = mirror.workspace().unwrap();
+        let rs = mirror.find_child(root, "ReplicatedStorage").unwrap();
+        let players = mirror.find_child(root, "Players").unwrap();
+        let player = mirror.dom.insert(players, InstanceBuilder::new("Player").with_name("Me"));
+        let ws_part = mirror.dom.insert(ws, InstanceBuilder::new("Part").with_name("Floor"));
+        let rs_folder = mirror.dom.insert(rs, InstanceBuilder::new("Folder").with_name("Shared"));
+
+        // Non-replicated & server-only services holding children that must not
+        // leak from a host proxy into a guest DataModel.
+        let core_gui = mirror
+            .find_child(root, "CoreGui")
+            .unwrap_or_else(|| mirror.dom.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")));
+        let standin_rg = mirror.dom.insert(
+            core_gui,
+            InstanceBuilder::new("ScreenGui")
+                .with_name("RobloxGui")
+                .with_property("DisplayOrder", Variant::Int32(100000)),
+        );
+        let standin_child = mirror
+            .dom
+            .insert(standin_rg, InstanceBuilder::new("Frame").with_name("ControlFrame"));
+        let server_storage = mirror.find_child(root, "ServerStorage").unwrap();
+        let secret_item = mirror
+            .dom
+            .insert(server_storage, InstanceBuilder::new("Folder").with_name("Secret"));
+        let sss = mirror.find_child(root, "ServerScriptService").unwrap();
+        let server_script = mirror
+            .dom
+            .insert(sss, InstanceBuilder::new("Script").with_name("ServerMain"));
+
+        let (client, map) = initial_streamed_client_cow(&mut mirror, player);
+
+        // Empty service shells stay present and linked.
+        for svc in [core_gui, server_storage, sss] {
+            assert_eq!(map.s2c.get(&svc), Some(&svc));
+            assert_eq!(map.c2s.get(&svc), Some(&svc));
+            assert!(client.dom.get_by_ref(svc).is_some());
+            assert!(
+                client.dom.get_by_ref(svc).unwrap().children().is_empty(),
+                "non-replicated service children must be stripped"
+            );
+        }
+        // Children of CoreGui / ServerStorage / ServerScriptService are stripped.
+        for leaked in [standin_rg, standin_child, secret_item, server_script] {
+            assert!(!map.s2c.contains_key(&leaked));
+            assert!(!map.c2s.contains_key(&leaked));
+            assert!(client.dom.get_by_ref(leaked).is_none());
+            assert!(mirror.dom.get_by_ref(leaked).is_some(), "mirror keeps its own");
+        }
+        // Replicated services keep their children.
+        for kept in [ws_part, rs_folder] {
+            assert_eq!(map.s2c.get(&kept), Some(&kept));
+            assert!(client.dom.get_by_ref(kept).is_some());
+        }
+    }
+
 
     /// A server and a client runtime over a fresh place, as Play pairs them.
     fn pair() -> (Runtime, Runtime, RepMap) {
@@ -3277,16 +3708,11 @@ mod tests {
     #[test]
     fn retired_remote_arguments_are_weak_and_not_active_routes() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load("local item = Instance.new('Folder', workspace); item.Name = 'SharedItem'")
-            .exec()
-            .unwrap();
+        s.lua.load("local item = Instance.new('Folder', workspace); item.Name = 'SharedItem'").exec().unwrap();
         sync(&s, &c, &mut map, false);
         let sr = {
             let w = s.world_mut().unwrap();
-            w.d()
-                .find_named(w.d().dom.root_ref(), "SharedItem")
-                .unwrap()
+            w.d().find_named(w.d().dom.root_ref(), "SharedItem").unwrap()
         };
         let cr = map.s2c[&sr];
         s.lua.load("workspace.SharedItem:Destroy()").exec().unwrap();
@@ -3303,20 +3729,10 @@ mod tests {
     fn frame_remote_channels_keep_send_order_within_each_channel() {
         use crate::runtime::RemoteKind::{Event, UnreliableEvent};
         let mut map = RepMap::default();
-        let msgs: Vec<_> = [UnreliableEvent, Event, UnreliableEvent, Event]
-            .into_iter()
-            .map(|kind| RemoteMsg {
-                inst: Ref::new(),
-                target: None,
-                kind,
-                args: Vec::new(),
-            })
-            .collect();
+        let msgs: Vec<_> = [UnreliableEvent, Event, UnreliableEvent, Event].into_iter()
+            .map(|kind| RemoteMsg { inst: Ref::new(), target: None, kind, args: Vec::new() }).collect();
         let expected = [msgs[1].inst, msgs[3].inst, msgs[0].inst, msgs[2].inst];
-        for batch in [
-            map.gate_remotes(msgs.clone()),
-            map.gate_client_remotes(msgs),
-        ] {
+        for batch in [map.gate_remotes(msgs.clone()), map.gate_client_remotes(msgs)] {
             assert!(batch.iter().map(|m| m.inst).eq(expected));
         }
     }
@@ -3324,15 +3740,9 @@ mod tests {
     #[test]
     fn replicated_service_children_are_visible_to_find_service() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load("Instance.new('Folder', game:GetService('LocalizationService')).Name = 'Ready'")
-            .exec()
-            .unwrap();
+        s.lua.load("Instance.new('Folder', game:GetService('LocalizationService')).Name = 'Ready'").exec().unwrap();
         sync(&s, &c, &mut map, false);
-        c.lua
-            .load("assert(game:FindService('LocalizationService'):FindFirstChild('Ready'))")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(game:FindService('LocalizationService'):FindFirstChild('Ready'))").exec().unwrap();
     }
 
     /// A SeatWeld the server adds under a VehicleSeat fills the client's
@@ -3341,30 +3751,20 @@ mod tests {
     #[test]
     fn a_replicated_seat_weld_fills_the_seat_on_arrival() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local car = Instance.new("Model") car.Name = "Car"
             local seat = Instance.new("VehicleSeat") seat.Name = "Seat" seat.Parent = car
             local ch = Instance.new("Model") ch.Name = "Ch"
             local root = Instance.new("Part") root.Name = "HumanoidRootPart" root.Parent = ch
             Instance.new("Humanoid").Parent = ch
             ch.Parent = workspace car.Parent = workspace
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local w = Instance.new("Weld") w.Name = "SeatWeld"
             w.Part0 = workspace.Car.Seat w.Part1 = workspace.Ch.HumanoidRootPart
             w.Parent = workspace.Car.Seat
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
         let got: String = c.lua.load("return tostring(workspace.Car.Seat.Occupant) .. ' ' .. tostring(workspace.Ch.Humanoid.SeatPart)").eval().unwrap();
         assert_eq!(got, "Humanoid Seat");
@@ -3373,10 +3773,7 @@ mod tests {
     #[test]
     fn batched_workspace_stream_out_preserves_survivors_and_signal_order() {
         let (_, client, _) = pair();
-        client
-            .lua
-            .load(
-                r#"
+        client.lua.load(r#"
             for n = 1, 9 do
                 local part = Instance.new("Part")
                 part.Name = "StreamPart" .. n
@@ -3387,28 +3784,17 @@ mod tests {
             workspace.ChildRemoved:Connect(function(instance)
                 table.insert(_G.departed, instance.Name .. ":" .. tostring(instance.Parent))
             end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         let refs = {
             let world = client.world_mut().unwrap();
             let doc = world.d();
             let workspace = doc.workspace().unwrap();
-            (1..=9)
-                .map(|n| {
-                    doc.find_named(workspace, &format!("StreamPart{n}"))
-                        .unwrap()
-                })
-                .collect::<Vec<_>>()
+            (1..=9).map(|n| doc.find_named(workspace, &format!("StreamPart{n}")).unwrap()).collect::<Vec<_>>()
         };
         let removed = [refs[3], refs[1], refs[7], refs[4]];
         assert!(client.stream_out_workspace_parts(&removed));
         client.dispatch();
-        let actual: String = client
-            .lua
-            .load(
-                r#"
+        let actual: String = client.lua.load(r#"
             local survivors = {}
             for _, instance in workspace:GetChildren() do
                 if instance.Name:match("^StreamPart") then
@@ -3416,10 +3802,7 @@ mod tests {
                 end
             end
             return table.concat(survivors, ",") .. "|" .. table.concat(_G.departed, ",")
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(
             actual,
             "StreamPart1,StreamPart3,StreamPart6,StreamPart7,StreamPart9|StreamPart4:nil,StreamPart2:nil,StreamPart8:nil,StreamPart5:nil",
@@ -3428,25 +3811,15 @@ mod tests {
 
     fn streaming_probe(mode: &str) -> (Runtime, Runtime, RepMap, Ref) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../checks/streaming/places")
-            .join(format!("{mode}.rbxlx"));
+            .join("../../checks/streaming/places").join(format!("{mode}.rbxlx"));
         let mut sd = Document::open(&path).unwrap();
         sd.ensure_services();
         let ws = sd.workspace().unwrap();
-        let model = sd
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Character"));
-        sd.dom.insert(
-            model,
-            InstanceBuilder::new("Part").with_name("HumanoidRootPart"),
-        );
+        let model = sd.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+        sd.dom.insert(model, InstanceBuilder::new("Part").with_name("HumanoidRootPart"));
         let players = sd.find_child(sd.dom.root_ref(), "Players").unwrap();
-        let player = sd.dom.insert(
-            players,
-            InstanceBuilder::new("Player")
-                .with_name("Tester")
-                .with_property("Character", Variant::Ref(model)),
-        );
+        let player = sd.dom.insert(players, InstanceBuilder::new("Player")
+            .with_name("Tester").with_property("Character", Variant::Ref(model)));
         let (cd, map) = initial_client(&sd, "client".into());
         assert!(map.streaming());
         let mut sw = World::new(sd, RunMode::Play);
@@ -3511,15 +3884,9 @@ mod tests {
             m.Parent = workspace").exec().unwrap();
         let mut o = ops(&s);
         drain_weld_map(&s, &c, &mut map, &mut o);
-        let joined: String = c
-            .lua
-            .load(
-                "local m = workspace.Map local n = 0\n\
+        let joined: String = c.lua.load("local m = workspace.Map local n = 0\n\
             for _, p in m:GetChildren() do if p.AssemblyRootPart == m.Base then n += 1 end end\n\
-            return n .. ' ' .. #m:GetChildren()",
-            )
-            .eval()
-            .unwrap();
+            return n .. ' ' .. #m:GetChildren()").eval().unwrap();
         assert_eq!(joined, "3001 3001");
     }
 
@@ -3541,15 +3908,8 @@ mod tests {
         let mut o = ops(&s);
         rustudio_core::bench::take_sections();
         drain_weld_map(&s, &c, &mut map, &mut o);
-        let walked: f64 = rustudio_core::bench::take_sections()
-            .iter()
-            .filter(|e| e.0 == "count: jp_walked")
-            .map(|e| e.1)
-            .sum();
-        assert!(
-            walked <= 2.0 * 3001.0,
-            "{walked} parts walked to pose a 3001-part map"
-        );
+        let walked: f64 = rustudio_core::bench::take_sections().iter().filter(|e| e.0 == "count: jp_walked").map(|e| e.1).sum();
+        assert!(walked <= 2.0 * 3001.0, "{walked} parts walked to pose a 3001-part map");
         let last: String = c.lua.load("return tostring(workspace.Map.P3000.Position) .. ' ' .. workspace.Map.P3000.AssemblyRootPart.Name").eval().unwrap();
         assert_eq!(last, "3000, 0, 0 Base");
     }
@@ -3574,15 +3934,8 @@ mod tests {
         let mut o = ops(&s);
         rustudio_core::bench::take_sections();
         drain_weld_map(&s, &c, &mut map, &mut o);
-        let walked: f64 = rustudio_core::bench::take_sections()
-            .iter()
-            .filter(|e| e.0 == "count: jp_walked")
-            .map(|e| e.1)
-            .sum();
-        assert!(
-            walked < 10_000.0,
-            "{walked} parts walked to pose a 3001-part two-sided map"
-        );
+        let walked: f64 = rustudio_core::bench::take_sections().iter().filter(|e| e.0 == "count: jp_walked").map(|e| e.1).sum();
+        assert!(walked < 10_000.0, "{walked} parts walked to pose a 3001-part two-sided map");
         let last: String = c.lua.load("return tostring(workspace.Map.P3000.Position) .. ' ' .. workspace.Map.P3000.AssemblyRootPart.Name").eval().unwrap();
         assert_eq!(last, "3000, 0, 0 Base");
     }
@@ -3594,10 +3947,7 @@ mod tests {
         let (s, c, mut map) = pair();
         s.lua.load("local h = Instance.new('Part') h.Name = 'Hand' h.Size = Vector3.new(4, 4, 4) h.Position = Vector3.new(0, 10, 0) h.Parent = workspace").exec().unwrap();
         sync(&s, &c, &mut map, false);
-        c.lua
-            .load("workspace.Hand.CFrame = CFrame.new(5, 10, 0)")
-            .exec()
-            .unwrap();
+        c.lua.load("workspace.Hand.CFrame = CFrame.new(5, 10, 0)").exec().unwrap();
         s.lua.load("local a = Instance.new('Part') a.Name = 'Hat' a.Position = Vector3.new(0, 12, 0)\n\
             local w = Instance.new('Weld') w.Part0 = workspace.Hand w.Part1 = a w.C0 = CFrame.new(0, 2, 0) w.Parent = a\n\
             a.Parent = workspace").exec().unwrap();
@@ -3626,32 +3976,17 @@ mod tests {
         let mut o = ops(&s);
         rustudio_core::bench::take_sections();
         drain_weld_map(&s, &c, &mut map, &mut o);
-        let walked: f64 = rustudio_core::bench::take_sections()
-            .iter()
-            .filter(|e| e.0 == "count: jp_walked")
-            .map(|e| e.1)
-            .sum();
+        let walked: f64 = rustudio_core::bench::take_sections().iter().filter(|e| e.0 == "count: jp_walked").map(|e| e.1).sum();
         assert_eq!(walked, 0.0, "{walked} parts walked for already-posed welds");
-        let root: String = c
-            .lua
-            .load("return workspace.Map.P400.AssemblyRootPart.Name")
-            .eval()
-            .unwrap();
+        let root: String = c.lua.load("return workspace.Map.P400.AssemblyRootPart.Name").eval().unwrap();
         assert_eq!(root, "Base");
     }
 
     #[test]
     fn streamed_leaves_enter_an_already_queried_grid() {
         let (server, client, mut map, player) = streaming_probe("grid");
-        client
-            .lua
-            .load("workspace:Raycast(Vector3.zero, Vector3.yAxis)")
-            .exec()
-            .unwrap();
-        server
-            .lua
-            .load(
-                r#"
+        client.lua.load("workspace:Raycast(Vector3.zero, Vector3.yAxis)").exec().unwrap();
+        server.lua.load(r#"
             for i = 1, 5 do
                 local p = Instance.new("Part")
                 p.Name = "Panel" .. i
@@ -3660,15 +3995,9 @@ mod tests {
                 p.Position = Vector3.new(i * 4, 10, 0)
                 p.Parent = workspace
             end
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         stream_at(&server, &client, &mut map, player, 1.0);
-        client
-            .lua
-            .load(
-                r#"
+        client.lua.load(r#"
             local panels = {}
             for i = 1, 5 do panels[i] = workspace["Panel" .. i] end
             local params = RaycastParams.new()
@@ -3682,19 +4011,13 @@ mod tests {
             assert(hit and hit.Instance == direct.Instance and hit.Normal == Vector3.zAxis)
             local nearby = workspace:GetPartBoundsInBox(panels[3].CFrame, Vector3.one)
             assert(table.find(nearby, panels[3]))
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
     }
 
     #[test]
     fn fresh_streamed_leaf_has_parent_and_properties_when_signaled() {
         let (server, client, mut map, player) = streaming_probe("grid");
-        client
-            .lua
-            .load(
-                r#"
+        client.lua.load(r#"
             _G.leafEvents = {}
             local function observe(event, part)
                 if part.Name == "FixtureLeaf" then
@@ -3704,28 +4027,15 @@ mod tests {
             end
             workspace.ChildAdded:Connect(function(part) observe("child", part) end)
             workspace.DescendantAdded:Connect(function(part) observe("descendant", part) end)
-        "#,
-            )
-            .exec()
-            .unwrap();
-        server
-            .lua
-            .load(
-                r#"
+        "#).exec().unwrap();
+        server.lua.load(r#"
             local part = Instance.new("Part")
             part.Name = "FixtureLeaf"
             part.Anchored = true
             part.Parent = workspace
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         stream_at(&server, &client, &mut map, player, 1.0);
-        let events: String = client
-            .lua
-            .load("return table.concat(_G.leafEvents, ',')")
-            .eval()
-            .unwrap();
+        let events: String = client.lua.load("return table.concat(_G.leafEvents, ',')").eval().unwrap();
         // DescendantAdded is queued before ChildAdded (Studio, REE hierarchy).
         assert_eq!(events, "descendant:true:true,child:true:true");
     }
@@ -3733,9 +4043,7 @@ mod tests {
     #[test]
     fn streaming_focus_events_models_terrain_and_persistence() {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             assert(workspace:GetStreamingEnabled())
             assert(workspace.Always and not workspace:FindFirstChild("Ring32"))
             assert(not workspace:FindFirstChild("DefaultDistant"))
@@ -3745,10 +4053,7 @@ mod tests {
             workspace.DescendantRemoving:Connect(function(i)
                 if i.Name == "Ring32" then _G.removed = true end
             end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         s.lua.load(r#"
             workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)
             workspace.Terrain:FillBlock(CFrame.new(16,46,0), Vector3.new(8,8,8), Enum.Material.Grass)
@@ -3772,52 +4077,32 @@ mod tests {
             assert(_G.hasTerrain(16) and not _G.hasTerrain(1024))
         "#).exec().unwrap();
 
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local player = game.Players.Tester
             workspace.PerPlayerDistant:AddPersistentPlayer(player)
             assert(workspace.PerPlayerDistant:GetPersistentPlayers()[1] == player)
             player.ReplicationFocus = workspace.Focus
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         stream_at(&s, &c, &mut map, player, 1.0);
         stream_at(&s, &c, &mut map, player, 6.2);
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             assert(_G.removed and _G.original.Parent == nil)
             assert(workspace.FocusNeighbor and workspace.Character.HumanoidRootPart)
             assert(workspace.PerPlayerDistant.PerPlayerRemote)
             assert(not workspace:FindFirstChild("Atomic"))
-        "#,
-            )
-            .exec()
-            .unwrap();
-        s.lua
-            .load(
-                r#"
+        "#).exec().unwrap();
+        s.lua.load(r#"
             local player = game.Players.Tester
             workspace.PerPlayerDistant:RemovePersistentPlayer(player)
             assert(#workspace.PerPlayerDistant:GetPersistentPlayers() == 0)
             player.ReplicationFocus = nil
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         stream_at(&s, &c, &mut map, player, 7.0);
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             assert(not workspace:FindFirstChild("PerPlayerDistant"))
             assert(workspace.Ring32 == _G.original and workspace.Ring32.Ring32Gui)
             assert(workspace.PersistentDistant.PersistentRemote)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
     }
 
     #[test]
@@ -3872,7 +4157,8 @@ mod tests {
         let sw = s.world_mut().unwrap();
         let source = sw.d();
         let (local, local_map) = initial_client(source, "local".into());
-        let (remote, remote_map) = initial_streamed_client(source, player);
+        let mut mirror = Document::from_play_dom(source.dom.clone(), "remote".into());
+        let (remote, remote_map) = initial_streamed_client_cow(&mut mirror, player);
         assert!(local_map.streaming() && !remote_map.streaming());
         let count = |d: &Document| Voxels::from_dom(&d.dom).unwrap().unwrap().count();
         assert!(count(source) > 0);
@@ -3918,90 +4204,49 @@ mod tests {
         // Server operations are fanned out to every RepMap.
         let other = Ref::new();
         let ws = s.world_mut().unwrap().d().workspace().unwrap();
-        let remote = s
-            .world_mut()
-            .unwrap()
-            .d()
-            .find_named(ws, "Ring1536")
-            .unwrap();
-        s.world_mut()
-            .unwrap()
-            .rep
-            .push(RepOp::ReplicationFocus(other, remote, true));
+        let remote = s.world_mut().unwrap().d().find_named(ws, "Ring1536").unwrap();
+        s.world_mut().unwrap().rep.push(RepOp::ReplicationFocus(other, remote, true));
         stream_at(&s, &c, &mut map, player, 0.41);
         assert!(!map.gameplay_paused());
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             assert(workspace.Ring32 and workspace.FocusNeighbor and workspace.Ring768)
             assert(_G.focusTerrain() and not workspace:FindFirstChild("Ring1536"))
-        "#,
-            )
-            .exec()
-            .unwrap();
-        s.lua
-            .load(
-                r#"
+        "#).exec().unwrap();
+        s.lua.load(r#"
             local p = game.Players.Tester
             p:RemoveReplicationFocus(workspace.Focus)
             workspace.Ring768.Position = Vector3.new(1536, 55, 0)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.42);
-        c.lua
-            .load("assert(workspace.Ring1536 and workspace.FocusNeighbor and _G.focusTerrain())")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(workspace.Ring1536 and workspace.FocusNeighbor and _G.focusTerrain())").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 6.0);
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             assert(workspace.Ring32 and workspace.Ring1536)
             assert(not workspace:FindFirstChild("FocusNeighbor") and not _G.focusTerrain())
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         s.lua.load("workspace.Ring768:Destroy()").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 6.1);
         stream_at(&s, &c, &mut map, player, 12.0);
-        c.lua
-            .load("assert(workspace.Ring32 and not workspace:FindFirstChild('Ring1536'))")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(workspace.Ring32 and not workspace:FindFirstChild('Ring1536'))").exec().unwrap();
     }
 
     #[test]
     fn streaming_removed_replication_focus_unloads_promptly_while_movement_keeps_grace() {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0, 55, 0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0, 55, 0)").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.1);
         stream_at(&s, &c, &mut map, player, 0.4);
-        s.lua
-            .load("game.Players.Tester:AddReplicationFocus(workspace.Focus)")
-            .exec()
-            .unwrap();
+        s.lua.load("game.Players.Tester:AddReplicationFocus(workspace.Focus)").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.5);
         c.lua.load("assert(workspace:FindFirstChild('Focus') and workspace:FindFirstChild('FocusNeighbor') and workspace:FindFirstChild('Ring32'))").exec().unwrap();
-        s.lua
-            .load("game.Players.Tester:RemoveReplicationFocus(workspace.Focus)")
-            .exec()
-            .unwrap();
+        s.lua.load("game.Players.Tester:RemoveReplicationFocus(workspace.Focus)").exec().unwrap();
         // Present at removal frame (t=0.000), unloaded by the 0.25s follow-up check.
         stream_at(&s, &c, &mut map, player, 0.51);
         c.lua.load("assert(workspace:FindFirstChild('Focus') and workspace:FindFirstChild('FocusNeighbor') and workspace:FindFirstChild('Ring32'))").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.76);
         c.lua.load("assert(not workspace:FindFirstChild('Focus') and not workspace:FindFirstChild('FocusNeighbor') and workspace:FindFirstChild('Ring32'))").exec().unwrap();
         // Primary focus movement retains the 5s stream-out grace.
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(768, 55, 0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(768, 55, 0)").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 1.0);
         stream_at(&s, &c, &mut map, player, 3.0);
         c.lua.load("assert(workspace:FindFirstChild('Ring32') and workspace:FindFirstChild('Ring768'))").exec().unwrap();
@@ -4012,10 +4257,7 @@ mod tests {
     #[test]
     fn streaming_pause_tracks_delivery_of_the_focus_region_only() {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.1);
         stream_at(&s, &c, &mut map, player, 0.4);
         assert!(!map.gameplay_paused());
@@ -4029,46 +4271,28 @@ mod tests {
             apply_budgeted(sw.d(), &c, map, changes);
             finish_streaming(sw.d(), &c, map);
         };
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(768,55,0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(768,55,0)").exec().unwrap();
         tick(&mut map, 1.0, 0.0);
         tick(&mut map, 1.3, 0.3);
         assert!(map.gameplay_paused());
         c.lua.load("assert(game.Players.Tester.GameplayPaused and not workspace:FindFirstChild('Ring768'))").exec().unwrap();
-        s.lua
-            .load("workspace.Always.Value = 'later'")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Always.Value = 'later'").exec().unwrap();
         tick(&mut map, 1.5, 0.2);
         tick(&mut map, 1.51, 0.01);
         assert!(map.backlog() > 0 && !map.gameplay_paused());
-        c.lua
-            .load("assert(workspace.Ring768 and not game.Players.Tester.GameplayPaused)")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(workspace.Ring768 and not game.Players.Tester.GameplayPaused)").exec().unwrap();
         // Returning during grace is already loaded. A new explicit focus
         // remains unresolved until the client gets that part.
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)").exec().unwrap();
         tick(&mut map, 1.52, 0.01);
         assert!(!map.gameplay_paused());
-        s.lua
-            .load("game.Players.Tester.ReplicationFocus = workspace.Focus")
-            .exec()
-            .unwrap();
+        s.lua.load("game.Players.Tester.ReplicationFocus = workspace.Focus").exec().unwrap();
         tick(&mut map, 1.53, 0.01);
         assert!(!map.gameplay_paused());
         tick(&mut map, 2.1, 0.57);
         tick(&mut map, 2.11, 0.01);
         assert!(!map.gameplay_paused());
-        s.lua
-            .load("workspace.Focus.Position = Vector3.new(1536,55,0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Focus.Position = Vector3.new(1536,55,0)").exec().unwrap();
         tick(&mut map, 2.12, 0.01);
         assert!(map.gameplay_paused());
     }
@@ -4076,32 +4300,19 @@ mod tests {
     #[test]
     fn streaming_default_retains_loaded_parts_and_requests_load_minimum_region() {
         let (s, c, mut map, player) = streaming_probe("default");
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.1);
         stream_at(&s, &c, &mut map, player, 0.4);
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             assert(workspace.DefaultDistant and #workspace.DefaultDistant:GetChildren() == 0)
             assert(workspace.Ring32 and not workspace:FindFirstChild("Ring1024"))
-        "#,
-            )
-            .exec()
-            .unwrap();
-        s.lua
-            .load(
-                r#"
+        "#).exec().unwrap();
+        s.lua.load(r#"
             task.spawn(function()
                 game.Players.Tester:RequestStreamAroundAsync(Vector3.new(1024,55,0), 2)
                 _G.request_done = true
             end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         let mut changes = ops(&s);
         let mut sw = s.world_mut().unwrap();
         let requests = std::mem::take(&mut sw.stream_requests);
@@ -4111,31 +4322,14 @@ mod tests {
         finish_streaming(sw.d(), &c, &mut map);
         drop(sw);
         s.step(1.0 / 60.0);
-        c.lua
-            .load("assert(workspace.Ring1024 and workspace.DefaultDistant.DefaultRemote)")
-            .exec()
-            .unwrap();
-        assert!(s
-            .lua
-            .load("return _G.request_done == true")
-            .eval::<bool>()
-            .unwrap());
-        s.lua
-            .load("game.Players.Tester.ReplicationFocus = workspace.Focus")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(workspace.Ring1024 and workspace.DefaultDistant.DefaultRemote)").exec().unwrap();
+        assert!(s.lua.load("return _G.request_done == true").eval::<bool>().unwrap());
+        s.lua.load("game.Players.Tester.ReplicationFocus = workspace.Focus").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 20.0);
-        c.lua
-            .load("assert(workspace.Ring32 and workspace.Ring1024 and workspace.FocusNeighbor)")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(workspace.Ring32 and workspace.Ring1024 and workspace.FocusNeighbor)").exec().unwrap();
     }
 
-    fn lagged_stream_tick<'a>(
-        s: &'a Runtime,
-        c: &'a Runtime,
-        player: Ref,
-    ) -> impl Fn(&mut RepMap, f64, f64) + 'a {
+    fn lagged_stream_tick<'a>(s: &'a Runtime, c: &'a Runtime, player: Ref) -> impl Fn(&mut RepMap, f64, f64) + 'a {
         move |map, time, dt| {
             map.begin_frame(dt);
             c.world_mut().unwrap().time = time;
@@ -4159,9 +4353,7 @@ mod tests {
 
     fn move_parked_subtree(refocus_immediately: bool) {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)
             local old = workspace.PerPlayerDistant
             local item = old.PerPlayerRemote
@@ -4170,81 +4362,47 @@ mod tests {
             sibling.Parent = old
             Instance.new("Attachment", item)
             old:AddPersistentPlayer(game.Players.Tester)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.1);
         stream_at(&s, &c, &mut map, player, 0.4);
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             local old = workspace.PerPlayerDistant
             _G.item = old.PerPlayerRemote
             _G.attachment = _G.item.Attachment
             _G.item.Destroying:Connect(function() _G.destroyed = true end)
             _G.attachment.Destroying:Connect(function() _G.destroyed = true end)
             assert(old.Sibling and not workspace:FindFirstChild("AtomicDistant"))
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         map.set_one_way_lag(0.5);
         let tick = lagged_stream_tick(&s, &c, player);
-        s.lua
-            .load("workspace.PerPlayerDistant:RemovePersistentPlayer(game.Players.Tester)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.PerPlayerDistant:RemovePersistentPlayer(game.Players.Tester)").exec().unwrap();
         tick(&mut map, 1.0, 0.0);
-        c.lua
-            .load("assert(_G.item.Parent.Parent == nil)")
-            .exec()
-            .unwrap();
-        s.lua
-            .load(
-                r#"
+        c.lua.load("assert(_G.item.Parent.Parent == nil)").exec().unwrap();
+        s.lua.load(r#"
             local old = workspace.PerPlayerDistant
             old.PerPlayerRemote.Parent = workspace.AtomicDistant
             old:Destroy()
-        "#,
-            )
-            .exec()
-            .unwrap();
-        let refocus =
-            "game.Players.Tester:AddReplicationFocus(workspace.AtomicDistant.AtomicRemote)";
+        "#).exec().unwrap();
+        let refocus = "game.Players.Tester:AddReplicationFocus(workspace.AtomicDistant.AtomicRemote)";
         if refocus_immediately {
             // The destination is allowed but awaits its own arrival.
             s.lua.load(refocus).exec().unwrap();
         }
         tick(&mut map, 1.5, 0.5);
-        c.lua
-            .load("assert(_G.item.Parent and not _G.destroyed)")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(_G.item.Parent and not _G.destroyed)").exec().unwrap();
         tick(&mut map, 2.0, 0.5);
-        c.lua
-            .load("assert(not _G.destroyed and _G.attachment.Parent == _G.item)")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(not _G.destroyed and _G.attachment.Parent == _G.item)").exec().unwrap();
         if !refocus_immediately {
-            c.lua
-                .load("assert(not workspace:FindFirstChild('AtomicDistant'))")
-                .exec()
-                .unwrap();
+            c.lua.load("assert(not workspace:FindFirstChild('AtomicDistant'))").exec().unwrap();
             s.lua.load(refocus).exec().unwrap();
             tick(&mut map, 2.5, 0.5);
             tick(&mut map, 3.0, 0.5);
         }
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             local item = workspace.AtomicDistant.PerPlayerRemote
             assert(item == _G.item and item.Attachment == _G.attachment)
             assert(not _G.destroyed and not workspace:FindFirstChild("PerPlayerDistant"))
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         let state = map.streaming.as_ref().unwrap();
         assert!(state.parked.is_empty() && state.parked_client.is_empty());
     }
@@ -4252,89 +4410,60 @@ mod tests {
     #[test]
     fn streaming_persistent_loaded_fires_once_with_a_busy_queue() {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)")
-            .exec()
-            .unwrap();
-        c.lua
-            .load(
-                r#"
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)").exec().unwrap();
+        c.lua.load(r#"
             _G.loaded = 0
             workspace.PersistentLoaded:Connect(function() _G.loaded += 1 end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         map.set_one_way_lag(0.5);
         let tick = lagged_stream_tick(&s, &c, player);
         tick(&mut map, 0.1, 0.0);
         tick(&mut map, 0.4, 0.3);
-        s.lua
-            .load("workspace.Always.Value = 'later'")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Always.Value = 'later'").exec().unwrap();
         tick(&mut map, 0.65, 0.25);
         c.lua.load("assert(_G.loaded == 0)").exec().unwrap();
         tick(&mut map, 0.9, 0.25);
         assert!(map.backlog() > 0);
         c.lua.load("assert(_G.loaded == 1 and workspace.PersistentDistant and workspace.Always.Value ~= 'later')").exec().unwrap();
         tick(&mut map, 1.15, 0.25);
-        c.lua
-            .load("assert(_G.loaded == 1 and workspace.Always.Value == 'later')")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(_G.loaded == 1 and workspace.Always.Value == 'later')").exec().unwrap();
     }
 
     #[test]
     fn streaming_disconnect_releases_a_waiter_and_rejects_new_requests() {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
         map.set_one_way_lag(1.0);
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             _G.player = game.Players.Tester
             task.spawn(function()
                 _G.player:RequestStreamAroundAsync(Vector3.new(1024,55,0))
                 _G.resumed = true
             end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         lagged_stream_tick(&s, &c, player)(&mut map, 0.1, 0.);
         s.lua.load("assert(not _G.resumed)").exec().unwrap();
         drop(map);
         s.step(1.0 / 60.0);
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             assert(_G.resumed)
             _G.player.Parent = nil
             local ok, err = pcall(function()
                 _G.player:RequestStreamAroundAsync(Vector3.zero)
             end)
             assert(not ok and err:find("Player is disconnecting", 1, true))
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         assert!(s.world_mut().unwrap().stream_requests.is_empty());
     }
 
     #[test]
     fn streaming_timeout_does_not_cancel_an_unbounded_call_to_the_same_region() {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.1);
         stream_at(&s, &c, &mut map, player, 0.4);
         map.set_one_way_lag(0.5);
         let tick = lagged_stream_tick(&s, &c, player);
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             local pos = Vector3.new(768,55,0)
             for _, timeout in {0, 0.05} do
                 task.spawn(function()
@@ -4342,84 +4471,51 @@ mod tests {
                     _G[timeout] = true
                 end)
             end
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         tick(&mut map, 1.0, 0.0);
         tick(&mut map, 1.25, 0.25);
-        c.lua
-            .load("assert(_G[0.05] and not _G[0] and not workspace:FindFirstChild('Ring768'))")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(_G[0.05] and not _G[0] and not workspace:FindFirstChild('Ring768'))").exec().unwrap();
         tick(&mut map, 1.5, 0.25);
-        c.lua
-            .load("assert(_G[0] and workspace.Ring768)")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(_G[0] and workspace.Ring768)").exec().unwrap();
     }
 
     #[test]
     fn streaming_requests_finish_in_delivery_order_with_a_busy_queue() {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
-        s.lua
-            .load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)").exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.1);
         stream_at(&s, &c, &mut map, player, 0.4);
         map.set_one_way_lag(0.5);
         let tick = lagged_stream_tick(&s, &c, player);
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             task.spawn(function()
                 game.Players.Tester:RequestStreamAroundAsync(Vector3.new(768,55,0), 2)
                 _G.done = true
             end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         tick(&mut map, 1.0, 0.0);
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             task.spawn(function()
                 game.Players.Tester:RequestStreamAroundAsync(Vector3.new(1024,55,0), 2)
                 _G.done = true
             end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         tick(&mut map, 1.25, 0.25);
         s.lua.load("assert(not _G.done)").exec().unwrap();
-        c.lua
-            .load("assert(not _G.done and not workspace:FindFirstChild('Ring768'))")
-            .exec()
-            .unwrap();
-        s.lua
-            .load("workspace.Always.Value = 'later'")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(not _G.done and not workspace:FindFirstChild('Ring768'))").exec().unwrap();
+        s.lua.load("workspace.Always.Value = 'later'").exec().unwrap();
         tick(&mut map, 1.5, 0.25);
         c.lua.load("assert(workspace.Ring768 and not _G.done and not workspace:FindFirstChild('Ring1024'))").exec().unwrap();
         s.lua.load("assert(_G.done)").exec().unwrap();
         tick(&mut map, 1.75, 0.25);
         assert!(map.backlog() > 0);
-        c.lua
-            .load("assert(workspace.Ring1024 and _G.done and workspace.Always.Value ~= 'later')")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(workspace.Ring1024 and _G.done and workspace.Always.Value ~= 'later')").exec().unwrap();
     }
 
     #[test]
     fn client_stream_request_and_unanchored_assembly() {
         let (s, c, mut map, player) = streaming_probe("opportunistic");
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             workspace.Character.HumanoidRootPart.Position = Vector3.new(0,55,0)
             local a = Instance.new("Part")
             a.Name = "WeldedNear"
@@ -4432,15 +4528,10 @@ mod tests {
             local weld = Instance.new("WeldConstraint")
             weld.Part0, weld.Part1 = a, b
             weld.Parent = a
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.05);
         stream_at(&s, &c, &mut map, player, 0.25);
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             assert(workspace.WeldedNear and workspace.WeldedFar)
             assert(workspace.WeldedNear.WeldConstraint.Part1 == workspace.WeldedFar)
             assert(not workspace:FindFirstChild("Ring1024"))
@@ -4448,23 +4539,13 @@ mod tests {
                 game.Players.Tester:RequestStreamAroundAsync(Vector3.new(1024,55,0), 2)
                 _G.client_request_done = true
             end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         stream_at(&s, &c, &mut map, player, 0.4);
-        c.lua
-            .load("assert(_G.client_request_done and workspace.Ring1024)")
-            .exec()
-            .unwrap();
+        c.lua.load("assert(_G.client_request_done and workspace.Ring1024)").exec().unwrap();
     }
 
     fn names(d: &Document, r: Ref) -> Vec<String> {
-        d.dom
-            .descendants_of(r)
-            .skip(1)
-            .map(|i| i.name.clone())
-            .collect()
+        d.dom.descendants_of(r).skip(1).map(|i| i.name.clone()).collect()
     }
 
     /// A server Destroy reaches the client as one op (Studio's
@@ -4475,16 +4556,11 @@ mod tests {
     #[test]
     fn destroy_replicates_as_one_op() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load(
-                "local m = Instance.new('Model') m.Name = 'Map'\n\
+        s.lua.load("local m = Instance.new('Model') m.Name = 'Map'\n\
             for i = 1, 300 do local p = Instance.new('Part') p.Name = 'P' .. i\n\
             local a = Instance.new('Attachment') a.Parent = p p.Parent = m end\n\
             game:GetService('CollectionService'):AddTag(m, 'Vehicle')\n\
-            m.Parent = workspace",
-            )
-            .exec()
-            .unwrap();
+            m.Parent = workspace").exec().unwrap();
         sync(&s, &c, &mut map, false);
         c.lua.load("_G.log = {} local m = workspace:FindFirstChild('Map')\n\
             m.Destroying:Connect(function() table.insert(_G.log, 'destroying') end)\n\
@@ -4493,16 +4569,8 @@ mod tests {
             _G.m = m _G.p = m:FindFirstChild('P7')").exec().unwrap();
         s.lua.load("workspace.Map:Destroy()").exec().unwrap();
         let o = ops(&s);
-        assert_eq!(
-            o.iter().filter(|x| matches!(x, RepOp::Destroy(_))).count(),
-            1,
-            "{o:?}"
-        );
-        assert!(
-            o.len() <= 2,
-            "one Destroy and the root's Parent, not one per descendant: {}",
-            o.len()
-        );
+        assert_eq!(o.iter().filter(|x| matches!(x, RepOp::Destroy(_))).count(), 1, "{o:?}");
+        assert!(o.len() <= 2, "one Destroy and the root's Parent, not one per descendant: {}", o.len());
         {
             let w = s.world_mut().unwrap();
             apply(w.d(), &c, &mut map, o);
@@ -4515,10 +4583,7 @@ mod tests {
             tostring(pcall(function() p.Parent = workspace end))").eval::<String>().map(|x| vec![x]).unwrap();
         assert_eq!(out[0], "destroying,removed:true|nil|nil|0|0|false");
         let w = c.world_mut().unwrap();
-        assert!(w
-            .d()
-            .find_named(w.d().workspace().unwrap(), "Map")
-            .is_none());
+        assert!(w.d().find_named(w.d().workspace().unwrap(), "Map").is_none());
         assert_eq!(map.c2s.len(), map.s2c.len());
     }
 
@@ -4546,20 +4611,9 @@ mod tests {
             apply_budgeted(w.d(), &c, &mut map, o);
         }
         c.dispatch();
-        assert!(
-            map.backlog() > 0,
-            "2461 instances don't fit a 0.3 ms budget"
-        );
-        let msg = RemoteMsg {
-            inst: Ref::none(),
-            target: None,
-            kind: crate::runtime::RemoteKind::Event,
-            args: vec![],
-        };
-        assert!(
-            map.gate_remotes(vec![msg]).is_empty(),
-            "a remote waits for the replication before it"
-        );
+        assert!(map.backlog() > 0, "2461 instances don't fit a 0.3 ms budget");
+        let msg = RemoteMsg { inst: Ref::none(), target: None, kind: crate::runtime::RemoteKind::Event, args: vec![] };
+        assert!(map.gate_remotes(vec![msg]).is_empty(), "a remote waits for the replication before it");
         while map.backlog() > 0 && frames < 10_000 {
             frames += 1;
             let w = s.world_mut().unwrap();
@@ -4570,11 +4624,7 @@ mod tests {
             c.dispatch();
         }
         assert!(frames > 1, "{frames}");
-        assert_eq!(
-            map.gate_remotes(vec![]).len(),
-            1,
-            "the remote goes once all of it arrived"
-        );
+        assert_eq!(map.gate_remotes(vec![]).len(), 1, "the remote goes once all of it arrived");
         let (sn, sm) = {
             let w = s.world_mut().unwrap();
             let m = w.d().find_named(w.d().workspace().unwrap(), "Map").unwrap();
@@ -4595,10 +4645,7 @@ mod tests {
             Some(Variant::Ref(r)) => r,
             other => panic!("PrimaryPart {other:?}"),
         };
-        assert_eq!(
-            w.d().dom.get_by_ref(pp).map(|i| i.name.as_str()),
-            Some("P60_40")
-        );
+        assert_eq!(w.d().dom.get_by_ref(pp).map(|i| i.name.as_str()), Some("P60_40"));
         drop(w);
         // DescendantAdded saw each parent before its children.
         let order: String = c.lua.load("local pos = {} for i, n in _G.seen do pos[n] = i end\n\
@@ -4618,31 +4665,16 @@ mod tests {
         let d = server.dm();
         let ws = d.workspace().unwrap();
         let model = d.dom.insert(ws, InstanceBuilder::new("Model"));
-        let value =
-            |x| Variant::CFrame(CFrame::new(Vector3::new(x, 0.0, 0.0), Matrix3::identity()));
-        let parts: Vec<_> = (0..40)
-            .map(|_| {
-                d.dom.insert(
-                    model,
-                    InstanceBuilder::new("Part").with_property("CFrame", value(0.0)),
-                )
-            })
-            .collect();
+        let value = |x| Variant::CFrame(CFrame::new(Vector3::new(x, 0.0, 0.0), Matrix3::identity()));
+        let parts: Vec<_> = (0..40).map(|_| {
+            d.dom.insert(model, InstanceBuilder::new("Part").with_property("CFrame", value(0.0)))
+        }).collect();
         apply(d, &c, &mut map, vec![RepOp::Parent(model)]);
         for &part in &parts {
-            d.dom
-                .get_by_ref_mut(part)
-                .unwrap()
-                .properties
-                .insert(ustr("CFrame"), value(10.0));
+            d.dom.get_by_ref_mut(part).unwrap().properties.insert(ustr("CFrame"), value(10.0));
         }
         map.buffered.insert(parts[0]);
-        let moves = parts
-            .iter()
-            .copied()
-            .chain([parts[35]])
-            .map(RepOp::Moved)
-            .collect();
+        let moves = parts.iter().copied().chain([parts[35]]).map(RepOp::Moved).collect();
         map.begin_frame(1.0 / 60.0);
         map.frame_budget = Some(Duration::ZERO);
         apply_budgeted(d, &c, &mut map, moves);
@@ -4654,27 +4686,15 @@ mod tests {
             assert_eq!(read(1), Some(value(10.0)));
             assert_eq!(read(35), Some(value(0.0)));
         }
-        let remote = RemoteMsg {
-            inst: Ref::none(),
-            target: None,
-            kind: crate::runtime::RemoteKind::Event,
-            args: vec![],
-        };
+        let remote = RemoteMsg { inst: Ref::none(), target: None, kind: crate::runtime::RemoteKind::Event, args: vec![] };
         assert!(map.gate_remotes(vec![remote]).is_empty());
 
-        d.dom
-            .get_by_ref_mut(parts[35])
-            .unwrap()
-            .properties
-            .insert(ustr("CFrame"), value(20.0));
+        d.dom.get_by_ref_mut(parts[35]).unwrap().properties.insert(ustr("CFrame"), value(20.0));
         apply(d, &c, &mut map, vec![]);
         assert_eq!(map.backlog(), 0);
         assert_eq!(map.gate_remotes(vec![]).len(), 1);
         let client = c.world_mut().unwrap();
-        assert_eq!(
-            client.d().prop(map.s2c[&parts[35]], "CFrame"),
-            Some(value(20.0))
-        );
+        assert_eq!(client.d().prop(map.s2c[&parts[35]], "CFrame"), Some(value(20.0)));
     }
 
     #[test]
@@ -4710,11 +4730,7 @@ mod tests {
         let list = s.dom.insert(ws, f);
         let (c, map) = initial_client(&s, "c".into());
         let kids = |r: Ref| -> Vec<String> {
-            c.dom
-                .get_by_ref(r)
-                .unwrap()
-                .children()
-                .iter()
+            c.dom.get_by_ref(r).unwrap().children().iter()
                 .map(|k| c.dom.get_by_ref(*k).unwrap().name.clone())
                 .collect()
         };
@@ -4730,47 +4746,27 @@ mod tests {
     #[test]
     fn server_player_gui_arrives_as_the_clients_own() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load("local f = Instance.new('Folder') f.Name = 'Me' f.Parent = workspace")
-            .exec()
-            .unwrap();
+        s.lua.load("local f = Instance.new('Folder') f.Name = 'Me' f.Parent = workspace").exec().unwrap();
         sync(&s, &c, &mut map, false);
         let (sme, cme) = {
             let w = s.world_mut().unwrap();
             let sme = w.d().find_named(w.d().workspace().unwrap(), "Me").unwrap();
             (sme, map.s2c[&sme])
         };
-        let own = c.world_mut().unwrap().dm().dom.insert(
-            cme,
-            InstanceBuilder::new("PlayerGui").with_name("PlayerGui"),
-        );
+        let own = c.world_mut().unwrap().dm().dom.insert(cme, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
         {
             let mut w = s.world_mut().unwrap();
-            let g = w.dm().dom.insert(
-                sme,
-                InstanceBuilder::new("PlayerGui")
-                    .with_name("PlayerGui")
-                    .with_child(InstanceBuilder::new("ScreenGui").with_name("Hud")),
-            );
+            let g = w.dm().dom.insert(sme, InstanceBuilder::new("PlayerGui").with_name("PlayerGui")
+                .with_child(InstanceBuilder::new("ScreenGui").with_name("Hud")));
             w.record(RepOp::Parent(g));
         }
         sync(&s, &c, &mut map, false);
         let w = c.world_mut().unwrap();
         let d = w.d();
-        let guis: Vec<Ref> = d
-            .dom
-            .get_by_ref(cme)
-            .unwrap()
-            .children()
-            .iter()
-            .copied()
-            .filter(|k| d.dom.get_by_ref(*k).is_some_and(|i| i.class == "PlayerGui"))
-            .collect();
+        let guis: Vec<Ref> = d.dom.get_by_ref(cme).unwrap().children().iter().copied()
+            .filter(|k| d.dom.get_by_ref(*k).is_some_and(|i| i.class == "PlayerGui")).collect();
         assert_eq!(guis, vec![own], "one PlayerGui, the client's");
-        assert!(
-            d.find_child(own, "ScreenGui").is_some(),
-            "the server's children came into it"
-        );
+        assert!(d.find_child(own, "ScreenGui").is_some(), "the server's children came into it");
     }
 
     /// Attributes replicate one name at a time: client-local attributes
@@ -4779,16 +4775,13 @@ mod tests {
     #[test]
     fn attributes_replicate_per_name_without_wiping_client_locals() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load("local p = Instance.new('Part'); p.Name = 'Target'; p.Parent = workspace")
-            .exec()
-            .unwrap();
+        s.lua.load(
+            "local p = Instance.new('Part'); p.Name = 'Target'; p.Parent = workspace",
+        ).exec().unwrap();
         sync(&s, &c, &mut map, false);
 
         // Client sets local attributes and listens for AttributeChanged.
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             local p = workspace:FindFirstChild("Target")
             p:SetAttribute("LocalFly", true)
             p:SetAttribute("Shared", "client")
@@ -4796,27 +4789,16 @@ mod tests {
             _G.fly_hits = 0
             p.AttributeChanged:Connect(function(k) table.insert(_G.changed, k) end)
             p:GetAttributeChangedSignal("LocalFly"):Connect(function() _G.fly_hits += 1 end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
 
         // 1. Server sets different attributes: client-local ones survive.
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local p = workspace.Target
             p:SetAttribute("AimPitch", 1)
             p:SetAttribute("Keep", "srv")
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
-        let res: String = c
-            .lua
-            .load(
-                r#"
+        let res: String = c.lua.load(r#"
             local p = workspace.Target
             table.sort(_G.changed)
             local out = table.concat({
@@ -4829,22 +4811,13 @@ mod tests {
             }, "|")
             _G.changed = {}
             return out
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(res, "true|client|1|srv|0|AimPitch,Keep");
 
         // 2. Server clears one attribute to nil: only that name is removed.
-        s.lua
-            .load("workspace.Target:SetAttribute('AimPitch', nil)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Target:SetAttribute('AimPitch', nil)").exec().unwrap();
         sync(&s, &c, &mut map, false);
-        let res: String = c
-            .lua
-            .load(
-                r#"
+        let res: String = c.lua.load(r#"
             local p = workspace.Target
             local out = table.concat({
                 tostring(p:GetAttribute("LocalFly")),
@@ -4856,22 +4829,13 @@ mod tests {
             }, "|")
             _G.changed = {}
             return out
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(res, "true|client|nil|srv|0|AimPitch");
 
         // 3. Server writes a name the client also set locally: server wins.
-        s.lua
-            .load("workspace.Target:SetAttribute('Shared', 'server')")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Target:SetAttribute('Shared', 'server')").exec().unwrap();
         sync(&s, &c, &mut map, false);
-        let res: String = c
-            .lua
-            .load(
-                r#"
+        let res: String = c.lua.load(r#"
             local p = workspace.Target
             local out = table.concat({
                 tostring(p:GetAttribute("LocalFly")),
@@ -4882,24 +4846,16 @@ mod tests {
             }, "|")
             _G.changed = {}
             return out
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(res, "true|server|srv|0|Shared");
 
         // 4. Server sets an attribute named after a real property in the same
         //    frame as that property: neither deduplicates the other.
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local p = workspace.Target
             p.Transparency = 0.5
             p:SetAttribute("Transparency", 99)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
         let res: String = c.lua.load(r#"
             local p = workspace.Target
@@ -4908,34 +4864,23 @@ mod tests {
         assert_eq!(res, "0.5|99|true");
 
         // 5. Initial replication of a new instance carries all of its attributes.
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local fresh = Instance.new("Folder")
             fresh.Name = "Fresh"
             fresh:SetAttribute("A", 1)
             fresh:SetAttribute("B", "two")
             fresh:SetAttribute("C", true)
             fresh.Parent = workspace
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
-        let res: String = c
-            .lua
-            .load(
-                r#"
+        let res: String = c.lua.load(r#"
             local f = workspace:FindFirstChild("Fresh")
             return table.concat({
                 tostring(f:GetAttribute("A")),
                 tostring(f:GetAttribute("B")),
                 tostring(f:GetAttribute("C")),
             }, "|")
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(res, "1|two|true");
     }
 
@@ -4945,37 +4890,23 @@ mod tests {
     #[test]
     fn binary_string_attributes_replicate_byte_exact() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local p = Instance.new("Part")
             p.Name = "Packed"
             local b = buffer.create(96)
             for i = 0, 11 do buffer.writef64(b, i * 8, i - 5.25) end
             p:SetAttribute("Orientation", buffer.tostring(b))
             p.Parent = workspace
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
-        let res: String = c
-            .lua
-            .load(
-                r#"
+        let res: String = c.lua.load(r#"
             local s = workspace.Packed:GetAttribute("Orientation")
             local b = buffer.fromstring(s)
             local out = { tostring(#s) }
             for i = 0, 11 do table.insert(out, tostring(buffer.readf64(b, i * 8))) end
             return table.concat(out, ",")
-        "#,
-            )
-            .eval()
-            .unwrap();
-        assert_eq!(
-            res,
-            "96,-5.25,-4.25,-3.25,-2.25,-1.25,-0.25,0.75,1.75,2.75,3.75,4.75,5.75"
-        );
+        "#).eval().unwrap();
+        assert_eq!(res, "96,-5.25,-4.25,-3.25,-2.25,-1.25,-0.25,0.75,1.75,2.75,3.75,4.75,5.75");
     }
 
     /// CollectionService tags replicate per tag: client-local tags survive
@@ -4983,15 +4914,10 @@ mod tests {
     #[test]
     fn tags_replicate_per_tag_without_wiping_client_locals() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load("local p = Instance.new('Part'); p.Name = 'Tagged'; p.Parent = workspace")
-            .exec()
-            .unwrap();
+        s.lua.load("local p = Instance.new('Part'); p.Name = 'Tagged'; p.Parent = workspace").exec().unwrap();
         sync(&s, &c, &mut map, false);
 
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             local CS = game:GetService("CollectionService")
             local p = workspace:FindFirstChild("Tagged")
             p:AddTag("ClientOnly")
@@ -4999,20 +4925,11 @@ mod tests {
             _G.removed = 0
             CS:GetInstanceAddedSignal("ServerTag"):Connect(function() _G.added += 1 end)
             CS:GetInstanceRemovedSignal("ServerTag"):Connect(function() _G.removed += 1 end)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
 
-        s.lua
-            .load("workspace.Tagged:AddTag('ServerTag'); workspace.Tagged:AddTag('KeepTag')")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Tagged:AddTag('ServerTag'); workspace.Tagged:AddTag('KeepTag')").exec().unwrap();
         sync(&s, &c, &mut map, false);
-        let res: String = c
-            .lua
-            .load(
-                r#"
+        let res: String = c.lua.load(r#"
             local CS = game:GetService("CollectionService")
             local p = workspace.Tagged
             return table.concat({
@@ -5023,21 +4940,12 @@ mod tests {
                 tostring(_G.added),
                 tostring(_G.removed),
             }, "|")
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(res, "true|true|true|1|1|0");
 
-        s.lua
-            .load("workspace.Tagged:RemoveTag('ServerTag')")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Tagged:RemoveTag('ServerTag')").exec().unwrap();
         sync(&s, &c, &mut map, false);
-        let res: String = c
-            .lua
-            .load(
-                r#"
+        let res: String = c.lua.load(r#"
             local CS = game:GetService("CollectionService")
             local p = workspace.Tagged
             return table.concat({
@@ -5048,19 +4956,14 @@ mod tests {
                 tostring(_G.added),
                 tostring(_G.removed),
             }, "|")
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(res, "true|false|true|0|1|1");
     }
 
     /// Where Cameras named `name` (and Parts named `name .. "Part"`) are
     /// on one side, as "Parent.Name" paths ("" when none).
     fn camera_paths(rt: &Runtime, name: &str) -> String {
-        rt.lua
-            .load(format!(
-                r#"
+        rt.lua.load(format!(r#"
             local out = {{}}
             for _, d in game:GetDescendants() do
                 if (d:IsA("Camera") and d.Name == "{name}") or d.Name == "{name}Part" then
@@ -5069,10 +4972,7 @@ mod tests {
             end
             table.sort(out)
             return table.concat(out, ",")
-        "#
-            ))
-            .eval()
-            .unwrap()
+        "#)).eval().unwrap()
     }
 
     /// A server Camera never reaches the client, nor what it holds: not in
@@ -5087,46 +4987,25 @@ mod tests {
         let ws = sd.workspace().unwrap();
         let rs = sd.find_child(root, "ReplicatedStorage").unwrap();
         for parent in [ws, rs] {
-            let cam = sd
-                .dom
-                .insert(parent, InstanceBuilder::new("Camera").with_name("Joined"));
-            sd.dom
-                .insert(cam, InstanceBuilder::new("Part").with_name("JoinedPart"));
+            let cam = sd.dom.insert(parent, InstanceBuilder::new("Camera").with_name("Joined"));
+            sd.dom.insert(cam, InstanceBuilder::new("Part").with_name("JoinedPart"));
         }
         // The server's own Workspace.Camera stays on the server too.
         let server_cam = match sd.prop(ws, "CurrentCamera") {
             Some(Variant::Ref(c)) if sd.exists(c) => c,
             _ => {
-                let c = sd
-                    .dom
-                    .insert(ws, InstanceBuilder::new("Camera").with_name("Camera"));
-                sd.dom
-                    .get_by_ref_mut(ws)
-                    .unwrap()
-                    .properties
-                    .insert(ustr("CurrentCamera"), Variant::Ref(c));
+                let c = sd.dom.insert(ws, InstanceBuilder::new("Camera").with_name("Camera"));
+                sd.dom.get_by_ref_mut(ws).unwrap().properties.insert(ustr("CurrentCamera"), Variant::Ref(c));
                 c
             }
         };
         let (cd, mut map) = initial_client(&sd, "c".into());
         assert!(!map.s2c.contains_key(&server_cam));
         // Its one Camera is its own, made with it and current there.
-        let cams: Vec<Ref> = cd
-            .dom
-            .descendants_of(cd.dom.root_ref())
-            .filter(|i| i.class == "Camera")
-            .map(|i| i.referent())
-            .collect();
-        assert_eq!(
-            cams.len(),
-            1,
-            "the join copy holds only the client's own Camera"
-        );
+        let cams: Vec<Ref> = cd.dom.descendants_of(cd.dom.root_ref()).filter(|i| i.class == "Camera").map(|i| i.referent()).collect();
+        assert_eq!(cams.len(), 1, "the join copy holds only the client's own Camera");
         assert!(!map.c2s.contains_key(&cams[0]));
-        assert_eq!(
-            cd.prop(cd.workspace().unwrap(), "CurrentCamera"),
-            Some(Variant::Ref(cams[0]))
-        );
+        assert_eq!(cd.prop(cd.workspace().unwrap(), "CurrentCamera"), Some(Variant::Ref(cams[0])));
         let s = Runtime::new().unwrap();
         let mut sw = World::new(sd, RunMode::Run);
         sw.has_peer = true;
@@ -5138,15 +5017,10 @@ mod tests {
         cw.has_peer = true;
         c.enter(cw);
         c.bind_globals().unwrap();
-        assert_eq!(
-            camera_paths(&s, "Joined"),
-            "Joined.JoinedPart,Joined.JoinedPart,ReplicatedStorage.Joined,Workspace.Joined"
-        );
+        assert_eq!(camera_paths(&s, "Joined"), "Joined.JoinedPart,Joined.JoinedPart,ReplicatedStorage.Joined,Workspace.Joined");
         assert_eq!(camera_paths(&c, "Joined"), "");
 
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             for _, parent in {workspace, game:GetService("ReplicatedStorage")} do
                 local cam = Instance.new("Camera")
                 cam.Name = "Made"
@@ -5164,39 +5038,25 @@ mod tests {
             local out = Instance.new("Part")
             out.Name = "LeavesPart"
             out.Parent = workspace
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, true);
         assert_eq!(camera_paths(&c, "Made"), "");
         assert_eq!(camera_paths(&c, "Leaves"), "Workspace.LeavesPart");
 
         // Into a replicated container, and a replicated Part into a Camera.
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             game:GetService("ServerStorage").Moved.Parent = workspace
             workspace.LeavesPart.Parent = workspace.Made
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
         assert_eq!(camera_paths(&s, "Moved"), "Moved.MovedPart,Workspace.Moved");
         assert_eq!(camera_paths(&c, "Moved"), "");
         assert_eq!(camera_paths(&c, "Leaves"), "");
-        let cameras: i64 = c
-            .lua
-            .load(
-                r#"
+        let cameras: i64 = c.lua.load(r#"
             local n = 0
             for _, d in game:GetDescendants() do if d:IsA("Camera") then n += 1 end end
             return n
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(cameras, 1, "only the client's own");
     }
 
@@ -5208,9 +5068,7 @@ mod tests {
     #[test]
     fn references_to_server_cameras_read_nil_on_the_client() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local rs = game:GetService("ReplicatedStorage")
             local gui = Instance.new("ScreenGui")
             gui.Name = "Gui"
@@ -5225,10 +5083,7 @@ mod tests {
             ov.Value = cam
             ov.Parent = rs
             gui.Parent = rs
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
         let got: String = c.lua.load(r#"
             local rs = game:GetService("ReplicatedStorage")
@@ -5238,41 +5093,25 @@ mod tests {
 
         // Later changes: the ObjectValue stays nil, and the client's own
         // ViewportFrame camera is kept.
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             local vf = game:GetService("ReplicatedStorage").Gui.View
             local mine = Instance.new("Camera")
             mine.Name = "Mine"
             mine.Parent = vf
             vf.CurrentCamera = mine
-        "#,
-            )
-            .exec()
-            .unwrap();
-        s.lua
-            .load(
-                r#"
+        "#).exec().unwrap();
+        s.lua.load(r#"
             local rs = game:GetService("ReplicatedStorage")
             local other = Instance.new("Camera")
             other.Parent = workspace
             rs.Gui.View.CurrentCamera = other
             rs.Points.Value = other
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
-        let got: String = c
-            .lua
-            .load(
-                r#"
+        let got: String = c.lua.load(r#"
             local rs = game:GetService("ReplicatedStorage")
             return tostring(rs.Gui.View.CurrentCamera) .. "|" .. tostring(rs.Points.Value)
-        "#,
-            )
-            .eval()
-            .unwrap();
+        "#).eval().unwrap();
         assert_eq!(got, "Mine|nil");
     }
 
@@ -5282,9 +5121,7 @@ mod tests {
     #[test]
     fn server_viewport_frame_cameras_arrive_as_the_frames_view() {
         let (s, c, mut map) = pair();
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local gui = Instance.new("ScreenGui")
             gui.Name = "Gui"
             local vf = Instance.new("ViewportFrame")
@@ -5296,19 +5133,14 @@ mod tests {
             vf.CurrentCamera = cam
             vf.Parent = gui
             gui.Parent = game:GetService("ReplicatedStorage")
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
         let view = |c: &Runtime| {
             let w = c.world_mut().unwrap();
             let d = w.d();
             let rs = d.find_child(d.dom.root_ref(), "ReplicatedStorage").unwrap();
             // (find_child goes by class)
-            let v = d
-                .find_child(d.find_child(rs, "ScreenGui").unwrap(), "ViewportFrame")
-                .unwrap();
+            let v = d.find_child(d.find_child(rs, "ScreenGui").unwrap(), "ViewportFrame").unwrap();
             let pos = match d.prop(v, "CameraCFrame") {
                 Some(Variant::CFrame(cf)) => [cf.position.x, cf.position.y, cf.position.z],
                 other => panic!("{other:?}"),
@@ -5320,22 +5152,14 @@ mod tests {
             (pos, fov)
         };
         assert_eq!(view(&c), ([1.0, 2.0, 3.0], 30.0));
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local cam = game:GetService("ReplicatedStorage").Gui.View.Camera
             cam.CFrame = CFrame.new(4, 5, 6)
             cam.FieldOfView = 50
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
         assert_eq!(view(&c), ([4.0, 5.0, 6.0], 50.0));
-        s.lua
-            .load(r#"game:GetService("ReplicatedStorage").Gui.View.CurrentCamera = nil"#)
-            .exec()
-            .unwrap();
+        s.lua.load(r#"game:GetService("ReplicatedStorage").Gui.View.CurrentCamera = nil"#).exec().unwrap();
         sync(&s, &c, &mut map, false);
         assert_eq!(view(&c), ([0.0, 0.0, 0.0], 70.0));
     }
@@ -5345,19 +5169,14 @@ mod tests {
     #[test]
     fn client_cameras_stay_on_the_client() {
         let (s, c, mut map) = pair();
-        c.lua
-            .load(
-                r#"
+        c.lua.load(r#"
             local cam = Instance.new("Camera")
             cam.Name = "Local"
             local p = Instance.new("Part")
             p.Name = "LocalPart"
             p.Parent = cam
             cam.Parent = workspace
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         sync(&s, &c, &mut map, false);
         assert_eq!(camera_paths(&c, "Local"), "Local.LocalPart,Workspace.Local");
         assert_eq!(camera_paths(&s, "Local"), "");
@@ -5403,50 +5222,21 @@ mod tests {
         let (p1, p2, tool, p1_bp, char1) = {
             let mut sw = s.world_mut().unwrap();
             let d = sw.dm();
-            let p1 = d
-                .dom
-                .insert(players, InstanceBuilder::new("Player").with_name("Player1"));
-            let p1_gui = d
-                .dom
-                .insert(p1, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
-            d.dom.insert(
-                p1_gui,
-                InstanceBuilder::new("ScreenGui").with_name("SecretHud1"),
-            );
-            let p1_bp = d
-                .dom
-                .insert(p1, InstanceBuilder::new("Backpack").with_name("Backpack"));
-            let tool = d
-                .dom
-                .insert(p1_bp, InstanceBuilder::new("Tool").with_name("Sword"));
-            d.dom.insert(
-                p1,
-                InstanceBuilder::new("StarterGear").with_name("StarterGear"),
-            );
-            let p1_stats = d
-                .dom
-                .insert(p1, InstanceBuilder::new("Folder").with_name("leaderstats"));
-            d.dom.insert(
-                p1_stats,
-                InstanceBuilder::new("IntValue").with_name("Score"),
-            );
+            let p1 = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Player1"));
+            let p1_gui = d.dom.insert(p1, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+            d.dom.insert(p1_gui, InstanceBuilder::new("ScreenGui").with_name("SecretHud1"));
+            let p1_bp = d.dom.insert(p1, InstanceBuilder::new("Backpack").with_name("Backpack"));
+            let tool = d.dom.insert(p1_bp, InstanceBuilder::new("Tool").with_name("Sword"));
+            d.dom.insert(p1, InstanceBuilder::new("StarterGear").with_name("StarterGear"));
+            let p1_stats = d.dom.insert(p1, InstanceBuilder::new("Folder").with_name("leaderstats"));
+            d.dom.insert(p1_stats, InstanceBuilder::new("IntValue").with_name("Score"));
 
-            let p2 = d
-                .dom
-                .insert(players, InstanceBuilder::new("Player").with_name("Player2"));
-            let p2_gui = d
-                .dom
-                .insert(p2, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
-            d.dom.insert(
-                p2_gui,
-                InstanceBuilder::new("ScreenGui").with_name("SecretHud2"),
-            );
-            d.dom
-                .insert(p2, InstanceBuilder::new("Backpack").with_name("Backpack"));
+            let p2 = d.dom.insert(players, InstanceBuilder::new("Player").with_name("Player2"));
+            let p2_gui = d.dom.insert(p2, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+            d.dom.insert(p2_gui, InstanceBuilder::new("ScreenGui").with_name("SecretHud2"));
+            d.dom.insert(p2, InstanceBuilder::new("Backpack").with_name("Backpack"));
 
-            let char1 = d
-                .dom
-                .insert(ws, InstanceBuilder::new("Model").with_name("Player1"));
+            let char1 = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Player1"));
             sw.record(RepOp::Parent(p1));
             sw.record(RepOp::Parent(p2));
             sw.record(RepOp::Parent(char1));
@@ -5469,9 +5259,7 @@ mod tests {
         c2.dispatch();
 
         let check = |rt: &Runtime| -> String {
-            rt.lua
-                .load(
-                    r#"
+            rt.lua.load(r#"
                 local ps = game:GetService("Players")
                 local p1, p2 = ps:FindFirstChild("Player1"), ps:FindFirstChild("Player2")
                 local c1 = workspace:FindFirstChild("Player1")
@@ -5486,10 +5274,7 @@ mod tests {
                     tostring(p2 and p2:FindFirstChild("Backpack") ~= nil),
                     tostring(c1 and c1:FindFirstChild("Sword") ~= nil),
                 }, "|")
-            "#,
-                )
-                .eval()
-                .unwrap()
+            "#).eval().unwrap()
         };
 
         // Client 1 sees its own PlayerGui, both Players and their Backpack/StarterGear/leaderstats,
@@ -5540,15 +5325,10 @@ mod tests {
         let (s, c, mut map) = pair();
         // 100 ms RTT = 50 ms one-way lag = 3 frames at 60 Hz.
         map.set_one_way_lag(0.05);
-        s.lua
-            .load(
-                r#"
+        s.lua.load(r#"
             local rs = game:GetService("ReplicatedStorage")
             rs:SetAttribute("PingCheck", 42)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         let dummy_remote = RemoteMsg {
             inst: Ref::none(),
             kind: crate::runtime::RemoteKind::Event,
@@ -5560,11 +5340,7 @@ mod tests {
         sync(&s, &c, &mut map, true);
         assert!(map.gate_remotes(vec![dummy_remote.clone()]).is_empty());
         assert!(map.gate_client_remotes(vec![dummy_remote]).is_empty());
-        let before: Option<i64> = c
-            .lua
-            .load(r#"return game:GetService("ReplicatedStorage"):GetAttribute("PingCheck")"#)
-            .eval()
-            .unwrap();
+        let before: Option<i64> = c.lua.load(r#"return game:GetService("ReplicatedStorage"):GetAttribute("PingCheck")"#).eval().unwrap();
         assert_eq!(before, None);
 
         // Advance 2 frames (33.3 ms < 50 ms): still held.
@@ -5574,21 +5350,13 @@ mod tests {
             assert!(map.gate_remotes(vec![]).is_empty());
             assert!(map.gate_client_remotes(vec![]).is_empty());
         }
-        let mid: Option<i64> = c
-            .lua
-            .load(r#"return game:GetService("ReplicatedStorage"):GetAttribute("PingCheck")"#)
-            .eval()
-            .unwrap();
+        let mid: Option<i64> = c.lua.load(r#"return game:GetService("ReplicatedStorage"):GetAttribute("PingCheck")"#).eval().unwrap();
         assert_eq!(mid, None);
 
         // Frame 3 (50.0 ms >= 50 ms): replication lands first, then remotes release.
         map.begin_frame(1.0 / 60.0);
         sync(&s, &c, &mut map, true);
-        let after: Option<i64> = c
-            .lua
-            .load(r#"return game:GetService("ReplicatedStorage"):GetAttribute("PingCheck")"#)
-            .eval()
-            .unwrap();
+        let after: Option<i64> = c.lua.load(r#"return game:GetService("ReplicatedStorage"):GetAttribute("PingCheck")"#).eval().unwrap();
         assert_eq!(after, Some(42));
         assert_eq!(map.gate_remotes(vec![]).len(), 1);
         assert_eq!(map.gate_client_remotes(vec![]).len(), 1);
@@ -5618,15 +5386,10 @@ mod tests {
         };
 
         // Enqueue a replication op that will be held (un-drained) plus both remotes.
-        s.lua
-            .load(r#"game:GetService("ReplicatedStorage"):SetAttribute("Barrier", 1)"#)
-            .exec()
-            .unwrap();
+        s.lua.load(r#"game:GetService("ReplicatedStorage"):SetAttribute("Barrier", 1)"#).exec().unwrap();
         let o = ops(&s);
         map.enqueue(o);
-        assert!(map
-            .gate_remotes(vec![reliable.clone(), unreliable])
-            .is_empty());
+        assert!(map.gate_remotes(vec![reliable.clone(), unreliable]).is_empty());
         assert!(map.gate_client_remotes(vec![reliable]).is_empty());
 
         // Advance 2 frames (33.3 ms >= 20 ms s2c, < 60 ms c2s) WITHOUT draining replication:
@@ -5637,20 +5400,14 @@ mod tests {
         map.begin_frame(1.0 / 60.0);
         let released_s2c = map.gate_remotes(vec![]);
         assert_eq!(released_s2c.len(), 1);
-        assert!(matches!(
-            released_s2c[0].kind,
-            crate::runtime::RemoteKind::UnreliableEvent
-        ));
+        assert!(matches!(released_s2c[0].kind, crate::runtime::RemoteKind::UnreliableEvent));
         assert!(map.gate_client_remotes(vec![]).is_empty());
 
         // Draining replication now releases the reliable s2c remote; c2s still waits.
         sync(&s, &c, &mut map, true);
         let released_reliable = map.gate_remotes(vec![]);
         assert_eq!(released_reliable.len(), 1);
-        assert!(matches!(
-            released_reliable[0].kind,
-            crate::runtime::RemoteKind::Event
-        ));
+        assert!(matches!(released_reliable[0].kind, crate::runtime::RemoteKind::Event));
         assert!(map.gate_client_remotes(vec![]).is_empty());
 
         // Advance 2 more frames (66.7 ms >= 60 ms c2s): c2s remote releases.
@@ -5688,12 +5445,7 @@ mod tests {
         let root = sd.dom.root_ref();
         let dict = sd
             .find_child(root, "CSGDictionaryService")
-            .unwrap_or_else(|| {
-                sd.dom.insert(
-                    root,
-                    InstanceBuilder::new("CSGDictionaryService").with_name("CSGDictionaryService"),
-                )
-            });
+            .unwrap_or_else(|| sd.dom.insert(root, InstanceBuilder::new("CSGDictionaryService").with_name("CSGDictionaryService")));
         sd.dom.insert(
             dict,
             InstanceBuilder::new("BinaryStringValue")
@@ -5705,19 +5457,13 @@ mod tests {
             ws,
             InstanceBuilder::new("UnionOperation")
                 .with_name("LegacyUnion")
-                .with_property(
-                    "MeshData",
-                    rbx_dom_weak::types::BinaryString::from(KEY.as_bytes().to_vec()),
-                ),
+                .with_property("MeshData", rbx_dom_weak::types::BinaryString::from(KEY.as_bytes().to_vec())),
         );
         sd.mark_tree(dict);
         sd.mark_tree(u);
         assert!(rustudio_core::mesh::union_mesh(&sd, u).is_some(), "server");
         let (cd, map) = initial_client(&sd, "c".into());
-        assert!(
-            rustudio_core::mesh::union_mesh(&cd, map.s2c[&u]).is_some(),
-            "client"
-        );
+        assert!(rustudio_core::mesh::union_mesh(&cd, map.s2c[&u]).is_some(), "client");
     }
 
     /// A replicated property change counts toward Stats.DataSendKbps (as
@@ -5727,24 +5473,208 @@ mod tests {
     fn a_replicated_property_change_counts_toward_data_send_kbps() {
         use crate::runtime::domains::services::perf;
         let (s, c, mut map) = pair();
-        s.lua
-            .load(r#"local v = Instance.new("StringValue") v.Name = "Big" v.Parent = workspace"#)
-            .exec()
-            .unwrap();
+        s.lua.load(r#"local v = Instance.new("StringValue") v.Name = "Big" v.Parent = workspace"#).exec().unwrap();
         sync(&s, &c, &mut map, false);
-        s.lua
-            .load("workspace.Big.Value = string.rep('x', 1000000)")
-            .exec()
-            .unwrap();
+        s.lua.load("workspace.Big.Value = string.rep('x', 1000000)").exec().unwrap();
         let before = perf::thread_bytes(true, false);
         sync(&s, &c, &mut map, false);
-        assert_eq!(
-            c.lua
-                .load("return #workspace.Big.Value")
-                .eval::<i64>()
-                .unwrap(),
-            1_000_000
-        );
+        assert_eq!(c.lua.load("return #workspace.Big.Value").eval::<i64>().unwrap(), 1_000_000);
         assert_eq!(perf::thread_bytes(true, false) - before, 1_000_008);
+    }
+
+    /// Live simulation ops (`RepOp::Moved`, property writes, and reliable
+    /// `RemoteEvent`s) must deliver on tick 1 without head-of-line blocking
+    /// behind thousands of queued Workspace streaming arrivals.
+    #[test]
+    fn live_moves_and_remotes_bypass_queued_streaming_arrivals() {
+        let (s, c, mut map, player) = streaming_probe("default");
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0, 55, 0)").exec().unwrap();
+        stream_at(&s, &c, &mut map, player, 0.1);
+        stream_at(&s, &c, &mut map, player, 0.4);
+
+        // Seed 5,000 Workspace parts inside StreamingTargetRadius=1024 (beyond MinRadius=64).
+        let (hrp, remote) = {
+            let mut sw = s.world_mut().unwrap();
+            let ws = sw.d().workspace().unwrap();
+            sw.dm().set_prop_live(ws, ustr("StreamingTargetRadius"), Variant::Int32(1024));
+            sw.record(RepOp::Prop(ws, "StreamingTargetRadius".into()));
+            let rs = sw.d().find_child(sw.d().dom.root_ref(), "ReplicatedStorage").unwrap();
+            let remote = sw.dm().dom.insert(rs, InstanceBuilder::new("RemoteEvent").with_name("Ping"));
+            sw.dm().mark_tree(remote);
+            sw.record(RepOp::Parent(remote));
+            let hrp = sw.d().find_named(ws, "HumanoidRootPart").unwrap();
+            let mut created_parts = Vec::with_capacity(5000);
+            for i in 0..5000 {
+                let x = 256.0 + (i % 50) as f32 * 8.0;
+                let z = (i / 50) as f32 * 4.0;
+                let p = sw.dm().dom.insert(
+                    ws,
+                    InstanceBuilder::new("Part")
+                        .with_name(format!("Track{i}"))
+                        .with_property("Anchored", true)
+                        .with_property(
+                            "CFrame",
+                            Variant::CFrame(rbx_dom_weak::types::CFrame::new(
+                                rbx_dom_weak::types::Vector3::new(x, 0.0, z),
+                                rbx_dom_weak::types::CFrame::identity().orientation,
+                            )),
+                        ),
+                );
+                created_parts.push(p);
+            }
+            for p in created_parts {
+                sw.record(RepOp::Parent(p));
+            }
+            (hrp, remote)
+        };
+        // Replicate the RemoteEvent + register the 5,000 parts in StreamingIndex,
+        // leaving them queued in `stream_queue` by budgeting to 1 ms.
+        c.world_mut().unwrap().realtime = true;
+        c.world_mut().unwrap().time = 0.6;
+        map.begin_frame(1.0 / 60.0);
+        map.frame_budget = Some(Duration::from_millis(1));
+        {
+            let sw = s.world_mut().unwrap();
+            let mut initial_ops = vec![RepOp::Parent(remote)];
+            update_streaming(sw.d(), &c, &mut map, player, None, &mut initial_ops, Vec::new());
+            apply_budgeted(sw.d(), &c, &mut map, initial_ops);
+            finish_streaming(sw.d(), &c, &mut map);
+        }
+        // Enqueue the 5,000 parts directly into the streaming index & stream_queue.
+        {
+            let mut changes = ops(&s);
+            let sw = s.world_mut().unwrap();
+            let mut parent_only = Vec::new();
+            std::mem::swap(&mut changes, &mut parent_only);
+            // Index the new parts in StreamingIndex without pushing them as live ops.
+            map.streaming.as_mut().unwrap().changed(sw.d(), &parent_only);
+            c.world_mut().unwrap().time = 0.8;
+            map.begin_frame(1.0 / 60.0);
+            map.frame_budget = Some(Duration::from_micros(500));
+            let mut empty = Vec::new();
+            update_streaming(sw.d(), &c, &mut map, player, None, &mut empty, Vec::new());
+            apply_budgeted(sw.d(), &c, &mut map, empty);
+            finish_streaming(sw.d(), &c, &mut map);
+        }
+        assert!(
+            map.stream_backlog() > 1000,
+            "expected >1000 streaming arrivals queued, got {}",
+            map.stream_backlog()
+        );
+
+        // Next tick: move the character (`RepOp::Moved`) AND send a reliable RemoteEvent.
+        // Both must reach the client on tick 1 even though >1000 streaming arrivals remain queued!
+        let new_cf = rbx_dom_weak::types::CFrame::new(
+            rbx_dom_weak::types::Vector3::new(12.0, 55.0, 0.0),
+            rbx_dom_weak::types::CFrame::identity().orientation,
+        );
+        {
+            let mut sw = s.world_mut().unwrap();
+            sw.dm().set_prop_live(hrp, ustr("CFrame"), Variant::CFrame(new_cf));
+        }
+        c.world_mut().unwrap().time = 0.82;
+        map.begin_frame(1.0 / 60.0);
+        map.frame_budget = Some(Duration::from_micros(500));
+        {
+            let sw = s.world_mut().unwrap();
+            let mut live = vec![RepOp::Moved(hrp)];
+            update_streaming(sw.d(), &c, &mut map, player, None, &mut live, Vec::new());
+            apply_budgeted(sw.d(), &c, &mut map, live);
+            finish_streaming(sw.d(), &c, &mut map);
+        }
+        let gated = map.gate_remotes(vec![RemoteMsg {
+            inst: remote,
+            target: Some(player),
+            kind: crate::runtime::RemoteKind::Event,
+            args: Vec::new(),
+        }]);
+        assert_eq!(gated.len(), 1, "reliable RemoteEvent must not stall behind streaming backlog");
+        assert_eq!(map.live_backlog(), 0, "live RepOp::Moved must drain on tick 1");
+        assert!(map.stream_backlog() > 500, "background streaming arrivals remain budgeted");
+        let client_x = c
+            .lua
+            .load("return workspace.Character.HumanoidRootPart.Position.X")
+            .eval::<f64>()
+            .unwrap();
+        assert!((client_x - 12.0).abs() < 0.05, "character move must apply on tick 1, got x={client_x}");
+    }
+
+    /// When `GameplayPaused` triggers after jumping into a new cell while
+    /// thousands of stale `StreamingTargetRadius` arrivals sit in `stream_queue`,
+    /// promoting `StreamingMinRadius` parts to `stream_urgent` clears
+    /// `GameplayPaused` immediately without draining stale target-radius parts first.
+    #[test]
+    fn min_radius_promotion_clears_gameplay_paused_ahead_of_stale_target_radius() {
+        let (s, c, mut map, player) = streaming_probe("opportunistic");
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(0, 55, 0)").exec().unwrap();
+        stream_at(&s, &c, &mut map, player, 0.1);
+        stream_at(&s, &c, &mut map, player, 0.4);
+        assert!(!map.gameplay_paused());
+
+        // Populate 3,000 distant target-radius parts around x=256..556 (inside TargetRadius=1024,
+        // beyond MinRadius=64) and one min-radius part at x=768 (`Ring768`).
+        let mut stale_parts = Vec::with_capacity(3000);
+        {
+            let mut sw = s.world_mut().unwrap();
+            let ws = sw.d().workspace().unwrap();
+            sw.dm().set_prop_live(ws, ustr("StreamingTargetRadius"), Variant::Int32(1024));
+            stale_parts.push(RepOp::Prop(ws, "StreamingTargetRadius".into()));
+            for i in 0..3000 {
+                let x = 256.0 + (i % 30) as f32 * 10.0;
+                let z = (i / 30) as f32 * 4.0;
+                let p = sw.dm().dom.insert(
+                    ws,
+                    InstanceBuilder::new("Part")
+                        .with_name(format!("Stale{i}"))
+                        .with_property("Anchored", true)
+                        .with_property(
+                            "CFrame",
+                            Variant::CFrame(rbx_dom_weak::types::CFrame::new(
+                                rbx_dom_weak::types::Vector3::new(x, 0.0, z),
+                                rbx_dom_weak::types::CFrame::identity().orientation,
+                            )),
+                        ),
+                );
+                stale_parts.push(RepOp::Parent(p));
+            }
+            map.streaming.as_mut().unwrap().changed(sw.d(), &stale_parts);
+        }
+        // Step at x=0 with tiny budget so the 3,000 stale parts (and Ring768!) pile into `stream_queue`.
+        c.world_mut().unwrap().realtime = true;
+        c.world_mut().unwrap().time = 0.6;
+        map.begin_frame(1.0 / 60.0);
+        map.frame_budget = Some(Duration::from_micros(200));
+        {
+            let sw = s.world_mut().unwrap();
+            let mut empty = Vec::new();
+            update_streaming(sw.d(), &c, &mut map, player, None, &mut empty, Vec::new());
+            apply_budgeted(sw.d(), &c, &mut map, empty);
+            finish_streaming(sw.d(), &c, &mut map);
+        }
+        assert!(map.stream_backlog() > 2000, "expected >2000 stale parts queued");
+
+        // Jump the character to x=768 where `Ring768` is in `StreamingMinRadius`.
+        s.lua.load("workspace.Character.HumanoidRootPart.Position = Vector3.new(768, 55, 0)").exec().unwrap();
+        let live_ops = ops(&s);
+        c.world_mut().unwrap().time = 0.8;
+        map.begin_frame(1.0 / 60.0);
+        map.frame_budget = None; // Use normal desktop streaming limits (urgent=6ms, bg=3.5ms).
+        {
+            let sw = s.world_mut().unwrap();
+            let mut live = live_ops;
+            update_streaming(sw.d(), &c, &mut map, player, None, &mut live, Vec::new());
+            apply_budgeted(sw.d(), &c, &mut map, live);
+            finish_streaming(sw.d(), &c, &mut map);
+        }
+        assert!(
+            !map.gameplay_paused(),
+            "GameplayPaused must clear immediately on the tick min-radius parts are promoted"
+        );
+        c.lua.load("assert(workspace:FindFirstChild('Ring768') and not game.Players.Tester.GameplayPaused)").exec().unwrap();
+        assert!(
+            map.stream_backlog() > 500,
+            "stale target-radius parts should still remain budgeted in stream_queue (got {})",
+            map.stream_backlog()
+        );
     }
 }

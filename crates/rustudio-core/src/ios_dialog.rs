@@ -8,10 +8,10 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
-#[cfg(target_os = "android")]
-use crate::android_ffi as ffi;
 #[cfg(target_os = "ios")]
 use crate::ios_ffi as ffi;
+#[cfg(target_os = "android")]
+use crate::android_ffi as ffi;
 
 #[derive(Clone, Debug)]
 pub struct FileHandle {
@@ -120,9 +120,7 @@ impl AsyncFileDialog {
                         self.file_name.trim()
                     };
                     let safe = raw.replace(['/', '\\'], "_");
-                    return Some(FileHandle {
-                        path: dir.join(safe),
-                    });
+                    return Some(FileHandle { path: dir.join(safe) });
                 }
             }
             ffi::file_dialog(3, &self.title, &self.file_name, &exts)

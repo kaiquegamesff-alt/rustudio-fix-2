@@ -43,11 +43,11 @@ for a local example, test commands and limits.
 Mostly for automated testing and benchmarking.
 
 ```sh
-rustudio --screenshot out.png    # draw ~120 frames, save the window, exit
-rustudio --self-test out.json    # drive the editor with scripted input, exit
-rustudio place.rbxl --bench out.json [--play] [--seconds 10]   # frame times (avg, 1% low, slowest frames)
-rustudio --stats place.rbxl      # what's in a place (counts by class)
-rustudio --camera X,Y,Z,YAW,PITCH ...   # start the camera somewhere (degrees)
+rustudio --screenshot out.png # draw ~120 frames, save the window, exit
+rustudio --self-test out.json # drive the editor with scripted input, exit
+rustudio place.rbxl --bench out.json [--play] [--seconds 10] # frame times (avg, 1% low, slowest frames)
+rustudio --stats place.rbxl # what's in a place (counts by class)
+rustudio --camera X,Y,Z,YAW,PITCH ... # start the camera somewhere (degrees)
 # Play a place and look at it like Studio's 863×675 view: click at 40 s, run
 # Luau on the client at 45 s, screenshot (plus FILE.view.png) and Output at 50 s
 rustudio place.rbxl --play --window 1148x1072 --click 110,143@40 \
@@ -79,8 +79,8 @@ rustudio place.rbxl --play-only --window 1914x718 --device iphone_14 --portrait 
 # heights and TextBounds follow the device px as Roblox's do.
 rustudio place.rbxl --headless --play-only --window 1200x900 --device-scale 1.5 \
   --screenshot hidpi.png --shot-after 2
-rustudio --write-corpus tools/fidelity/corpus   # regenerate the demo / control places
-cargo test --workspace           # unit tests (undo/redo, files, Luau runtime, physics, meshes, FBX, GUI, PKCE)
+rustudio --write-corpus tools/fidelity/corpus # regenerate the demo / control places
+cargo test --workspace # unit tests (undo/redo, files, Luau runtime, physics, meshes, FBX, GUI, PKCE)
 ```
 `RUSTUDIO_DETERMINISTIC=1` makes a run reproducible, for comparing with REE:
 the Play VM's random seed is fixed, objects get ids in creation order, and
@@ -190,7 +190,7 @@ Use `cargo check --workspace --all-targets` and `cargo test --workspace` to chec
 | `src/account_ui.rs` | the account window (background threads) |
 | `src/selftest.rs` | `--self-test` scripted input driver |
 | `crates/rustudio-engine/src/runtime.rs`, `crates/rustudio-engine/src/ltypes.rs` | Luau runtime: Instance API, signals, scheduler; Roblox datatypes |
-| `crates/rustudio-player/src/play.rs`, `crates/rustudio-physics/src/physics.rs` | Play / Run / Stop, character, rapier3d physics; `physics::move_humanoid` is Studio's Humanoid controller (floor rays, hip spring, body box; docs/MECHANICS.md "Round 22") |
+| `crates/rustudio-player/src/play.rs`, `crates/rustudio-physics/src/physics.rs` | Play / Run / Stop, character, physics; `physics::move_humanoid` is the Humanoid controller (floor rays, hip spring, body box) |
 | `src/script_editor.rs` | script tabs: highlighting, line numbers, syntax check |
 | `crates/rustudio-engine/src/replicate.rs` | server → client copy and per-frame replication |
 | `crates/rustudio-engine/src/rig.rs`, `crates/rustudio-engine/src/avatar.rs` | R15 / R6 rigs, posing from Motor6D.Transform, states; avatar loading and dressing |

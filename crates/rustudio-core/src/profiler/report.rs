@@ -59,20 +59,12 @@ fn frame_of(frames: &[FrameRec], t: u64) -> Option<usize> {
 pub fn collect(cap: &Capture) -> Data {
     let frames: Vec<FrameRec> = cap.render_frames().iter().copied().collect();
     let n = frames.len();
-    let instr = cap.meta.instr_mode
-        && cap
-            .tracks
-            .iter()
-            .any(|t| t.spans.iter().any(|s| s.instr > 0));
+    let instr = cap.meta.instr_mode && cap.tracks.iter().any(|t| t.spans.iter().any(|s| s.instr > 0));
     let mut by: FxHashMap<&str, ScopeAgg> = FxHashMap::default();
     let main_id = analysis::main_track(cap).map(|t| t.id);
     let mut main_ms = vec![0.0; n];
     let mut main_minstr = vec![0.0; n];
-    for t in cap
-        .tracks
-        .iter()
-        .filter(|t| t.kind == TrackKind::Thread || t.kind == TrackKind::Gpu)
-    {
+    for t in cap.tracks.iter().filter(|t| t.kind == TrackKind::Thread || t.kind == TrackKind::Gpu) {
         // self time and self instructions, end order (children before parents)
         let mut acc_ns = [0u64; 257];
         let mut acc_in = [0u64; 257];
@@ -84,9 +76,7 @@ pub fn collect(cap: &Capture) -> Data {
             acc_in[d] += s.instr;
             let own_ns = s.dur().saturating_sub(child_ns);
             let own_in = s.instr.saturating_sub(child_in);
-            let Some(f) = frame_of(&frames, s.start) else {
-                continue;
-            };
+            let Some(f) = frame_of(&frames, s.start) else { continue };
             let name = cap.name(s.name);
             let e = by.entry(name).or_insert_with(|| ScopeAgg {
                 name: name.to_string(),
@@ -135,29 +125,15 @@ pub fn collect(cap: &Capture) -> Data {
         s.call_ms.sort_by(f64::total_cmp);
     }
     scopes.sort_by(|a, b| mean(primary_self(b, instr)).total_cmp(&mean(primary_self(a, instr))));
-    Data {
-        frames,
-        scopes,
-        main_ms,
-        main_minstr: if instr { main_minstr } else { Vec::new() },
-        instr,
-    }
+    Data { frames, scopes, main_ms, main_minstr: if instr { main_minstr } else { Vec::new() }, instr }
 }
 
 fn primary_self(s: &ScopeAgg, instr: bool) -> &[f64] {
-    if instr {
-        &s.self_minstr
-    } else {
-        &s.self_ms
-    }
+    if instr { &s.self_minstr } else { &s.self_ms }
 }
 
 pub fn mean(v: &[f64]) -> f64 {
-    if v.is_empty() {
-        0.0
-    } else {
-        v.iter().sum::<f64>() / v.len() as f64
-    }
+    if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 }
 }
 
 /// Sample variance.
@@ -262,15 +238,9 @@ pub fn spikes(d: &Data, n: usize) -> Vec<Value> {
 /// The script lane's table (capture extension "scripts"), summarised:
 /// the top scripts and functions by self time.
 fn scripts_json(cap: &Capture, top: usize) -> Value {
-    let Some(v) = cap.extensions.get("scripts") else {
-        return Value::Null;
-    };
+    let Some(v) = cap.extensions.get("scripts") else { return Value::Null };
     let take = |key: &str| -> Value {
-        let mut rows: Vec<Value> = v
-            .get(key)
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+        let mut rows: Vec<Value> = v.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
         rows.sort_by(|a, b| {
             let f = |x: &Value| x.get("self_ms").and_then(Value::as_f64).unwrap_or(0.0);
             f(b).total_cmp(&f(a))
@@ -309,12 +279,7 @@ pub fn report_json(cap: &Capture, top: usize, spikes_n: usize) -> Value {
         .tracks
         .iter()
         .map(|t| {
-            let busy: u64 = t
-                .spans
-                .iter()
-                .filter(|s| s.depth == 0)
-                .map(|s| s.dur())
-                .sum();
+            let busy: u64 = t.spans.iter().filter(|s| s.depth == 0).map(|s| s.dur()).sum();
             json!({
                 "name": t.name,
                 "title": analysis::lane_info(&t.name).0,
@@ -415,29 +380,10 @@ pub fn report_text(cap: &Capture, top: usize, spikes_n: usize) -> String {
     let mut o = String::new();
     let c = &v["capture"];
     let s = |x: &Value| x.as_str().unwrap_or("").to_string();
-    let _ = writeln!(
-        o,
-        "{}  build {}  {}  {}  {} cpus{}",
-        s(&c["app"]),
-        if s(&c["build"]).is_empty() {
-            "?".into()
-        } else {
-            s(&c["build"])
-        },
-        s(&c["platform"]),
-        s(&c["host"]),
-        c["cpus"],
-        match c["load_avg"].as_array() {
-            Some(a) => format!(
-                "  load {}",
-                a.iter()
-                    .map(|x| format!("{:.1}", x.as_f64().unwrap_or(0.0)))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            None => String::new(),
-        }
-    );
+    let _ = writeln!(o, "{}  build {}  {}  {}  {} cpus{}", s(&c["app"]), if s(&c["build"]).is_empty() { "?".into() } else { s(&c["build"]) }, s(&c["platform"]), s(&c["host"]), c["cpus"], match c["load_avg"].as_array() {
+        Some(a) => format!("  load {}", a.iter().map(|x| format!("{:.1}", x.as_f64().unwrap_or(0.0))).collect::<Vec<_>>().join(" ")),
+        None => String::new(),
+    });
     if !s(&c["context"]).is_empty() || !s(&c["gpu"]).is_empty() {
         let _ = writeln!(o, "{}  {}", s(&c["context"]), s(&c["gpu"]));
     }
@@ -449,203 +395,68 @@ pub fn report_text(cap: &Capture, top: usize, spikes_n: usize) -> String {
         c["spans"],
         c["display_frames"],
         if instr { "instructions (M)" } else { "ms" },
-        if instr && s(&c["instr_unit"]) == "cycles" {
-            " [Windows: CPU cycles]"
-        } else {
-            ""
-        }
+        if instr && s(&c["instr_unit"]) == "cycles" { " [Windows: CPU cycles]" } else { "" }
     );
-    let _ = writeln!(
-        o,
-        "\nframes            count     /s    mean ± sd     p50     p95     p99     max  (ms)"
-    );
+    let _ = writeln!(o, "\nframes            count     /s    mean ± sd     p50     p95     p99     max  (ms)");
     if let Some(f) = v["frames"].as_object() {
         for (k, x) in f {
             let g = |n: &str| x[n].as_f64().unwrap_or(0.0);
-            let _ = writeln!(
-                o,
-                "  {:<12} {:>8} {:>6.1} {:>7.2} ± {:<5.2} {:>7.2} {:>7.2} {:>7.2} {:>7.2}",
-                k,
-                x["count"],
-                g("per_second"),
-                g("mean_ms"),
-                g("stddev_ms"),
-                g("p50_ms"),
-                g("p95_ms"),
-                g("p99_ms"),
-                g("max_ms")
-            );
+            let _ = writeln!(o, "  {:<12} {:>8} {:>6.1} {:>7.2} ± {:<5.2} {:>7.2} {:>7.2} {:>7.2} {:>7.2}", k, x["count"], g("per_second"), g("mean_ms"), g("stddev_ms"), g("p50_ms"), g("p95_ms"), g("p99_ms"), g("max_ms"));
         }
         if let Some(r) = f.get("render") {
             if let Some(mi) = r.get("main_busy_minstr_mean") {
-                let _ = writeln!(
-                    o,
-                    "  main lane busy per frame: {:.2} M instr ± {:.2}",
-                    mi.as_f64().unwrap_or(0.0),
-                    r["main_busy_minstr_stddev"].as_f64().unwrap_or(0.0)
-                );
+                let _ = writeln!(o, "  main lane busy per frame: {:.2} M instr ± {:.2}", mi.as_f64().unwrap_or(0.0), r["main_busy_minstr_stddev"].as_f64().unwrap_or(0.0));
             }
-            let _ = writeln!(
-                o,
-                "  main lane busy per frame: {:.2} ms",
-                r["main_busy_ms_mean"].as_f64().unwrap_or(0.0)
-            );
+            let _ = writeln!(o, "  main lane busy per frame: {:.2} ms", r["main_busy_ms_mean"].as_f64().unwrap_or(0.0));
         }
     }
     let _ = writeln!(o, "\nlanes");
     for l in v["lanes"].as_array().into_iter().flatten() {
-        let _ = writeln!(
-            o,
-            "  {:<26} {:>8} spans  busy {:>5.1} %{}{}",
-            trunc(&s(&l["title"]), 26),
-            l["spans"],
-            l["busy_pct"].as_f64().unwrap_or(0.0),
-            if l["display_frames"] == true {
-                "  (display frames)"
-            } else {
-                ""
-            },
-            if l["dropped"].as_u64().unwrap_or(0) > 0 {
-                format!("  {} dropped", l["dropped"])
-            } else {
-                String::new()
-            }
-        );
+        let _ = writeln!(o, "  {:<26} {:>8} spans  busy {:>5.1} %{}{}", trunc(&s(&l["title"]), 26), l["spans"], l["busy_pct"].as_f64().unwrap_or(0.0), if l["display_frames"] == true { "  (display frames)" } else { "" }, if l["dropped"].as_u64().unwrap_or(0) > 0 { format!("  {} dropped", l["dropped"]) } else { String::new() });
     }
     let unit = if instr { "M instr" } else { "ms" };
-    let _ = writeln!(
-        o,
-        "\nhottest scopes, per display frame ({unit}; call times in ms)"
-    );
-    let _ = writeln!(
-        o,
-        "  {:<34} {:>9} {:>7} {:>9} {:>7} {:>8} {:>8} {:>8}  {:<9} source",
-        "scope", "self", "± sd", "incl", "calls", "call p50", "call p95", "call max", "category"
-    );
+    let _ = writeln!(o, "\nhottest scopes, per display frame ({unit}; call times in ms)");
+    let _ = writeln!(o, "  {:<34} {:>9} {:>7} {:>9} {:>7} {:>8} {:>8} {:>8}  {:<9} source", "scope", "self", "± sd", "incl", "calls", "call p50", "call p95", "call max", "category");
     for x in v["scopes"].as_array().into_iter().flatten() {
         let g = |n: &str| x[n].as_f64().unwrap_or(0.0);
-        let (sf, sd, inc) = if instr {
-            (
-                g("self_minstr_per_frame"),
-                g("self_minstr_stddev"),
-                g("incl_minstr_per_frame"),
-            )
-        } else {
-            (
-                g("self_ms_per_frame"),
-                g("self_ms_stddev"),
-                g("incl_ms_per_frame"),
-            )
-        };
+        let (sf, sd, inc) = if instr { (g("self_minstr_per_frame"), g("self_minstr_stddev"), g("incl_minstr_per_frame")) } else { (g("self_ms_per_frame"), g("self_ms_stddev"), g("incl_ms_per_frame")) };
         let src = match (&x["source"], x["source_sites"].as_u64()) {
             (Value::String(p), Some(n)) if n > 1 => format!("{p} (+more)"),
             (Value::String(p), _) => p.clone(),
             _ => String::new(),
         };
-        let _ = writeln!(
-            o,
-            "  {:<34} {:>9.3} {:>7.3} {:>9.3} {:>7.1} {:>8.3} {:>8.3} {:>8.3}  {:<9} {}",
-            trunc(&s(&x["name"]), 34),
-            sf,
-            sd,
-            inc,
-            g("calls_per_frame"),
-            g("call_ms_p50"),
-            g("call_ms_p95"),
-            g("call_ms_max"),
-            s(&x["category"]),
-            src
-        );
+        let _ = writeln!(o, "  {:<34} {:>9.3} {:>7.3} {:>9.3} {:>7.1} {:>8.3} {:>8.3} {:>8.3}  {:<9} {}", trunc(&s(&x["name"]), 34), sf, sd, inc, g("calls_per_frame"), g("call_ms_p50"), g("call_ms_p95"), g("call_ms_max"), s(&x["category"]), src);
     }
     if let Some(sp) = v["spikes"].as_array().filter(|a| !a.is_empty()) {
         let _ = writeln!(o, "\nworst frames and what made them slow (scopes over their own p95 self time that frame)");
         for f in sp {
-            let _ = writeln!(
-                o,
-                "  frame {:>5} at {:>7.3} s  {:>8.2} ms  (main busy {:.2} ms)",
-                f["frame"],
-                f["t_s"].as_f64().unwrap_or(0.0),
-                f["ms"].as_f64().unwrap_or(0.0),
-                f["main_busy_ms"].as_f64().unwrap_or(0.0)
-            );
+            let _ = writeln!(o, "  frame {:>5} at {:>7.3} s  {:>8.2} ms  (main busy {:.2} ms)", f["frame"], f["t_s"].as_f64().unwrap_or(0.0), f["ms"].as_f64().unwrap_or(0.0), f["main_busy_ms"].as_f64().unwrap_or(0.0));
             for cu in f["culprits"].as_array().into_iter().flatten() {
                 let g = |n: &str| cu[n].as_f64().unwrap_or(0.0);
-                let _ = writeln!(
-                    o,
-                    "      {:<34} self {:>7.2} ms  (p95 {:>6.2}, +{:>6.2})  {}  {}",
-                    trunc(&s(&cu["name"]), 34),
-                    g("self_ms"),
-                    g("frame_p95_ms"),
-                    g("excess_ms"),
-                    s(&cu["category"]),
-                    s(&cu["source"])
-                );
+                let _ = writeln!(o, "      {:<34} self {:>7.2} ms  (p95 {:>6.2}, +{:>6.2})  {}  {}", trunc(&s(&cu["name"]), 34), g("self_ms"), g("frame_p95_ms"), g("excess_ms"), s(&cu["category"]), s(&cu["source"]));
             }
         }
     }
     let ctr = v["counters"].as_array().cloned().unwrap_or_default();
     if !ctr.is_empty() {
-        let _ = writeln!(
-            o,
-            "\ncounters                          min           mean            max   unit"
-        );
+        let _ = writeln!(o, "\ncounters                          min           mean            max   unit");
         for x in ctr {
             let g = |n: &str| x[n].as_f64().unwrap_or(0.0);
-            let _ = writeln!(
-                o,
-                "  {:<28} {:>12.2} {:>14.2} {:>14.2}   {}",
-                trunc(&s(&x["name"]), 28),
-                g("min"),
-                g("mean"),
-                g("max"),
-                s(&x["unit"])
-            );
+            let _ = writeln!(o, "  {:<28} {:>12.2} {:>14.2} {:>14.2}   {}", trunc(&s(&x["name"]), 28), g("min"), g("mean"), g("max"), s(&x["unit"]));
         }
     }
     if let Some(sc) = v["scripts"].as_object() {
-        let _ = writeln!(
-            o,
-            "\nscripts (script profiler, {} s recorded)",
-            sc.get("recorded_s")
-                .and_then(Value::as_f64)
-                .map(|x| format!("{x:.1}"))
-                .unwrap_or("?".into())
-        );
-        for x in sc
-            .get("scripts")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        let _ = writeln!(o, "\nscripts (script profiler, {} s recorded)", sc.get("recorded_s").and_then(Value::as_f64).map(|x| format!("{x:.1}")).unwrap_or("?".into()));
+        for x in sc.get("scripts").and_then(Value::as_array).into_iter().flatten() {
             let g = |n: &str| x[n].as_f64().unwrap_or(0.0);
-            let _ = writeln!(
-                o,
-                "  {:<48} self {:>8.2} ms  {:>6.3} ms/frame  {}",
-                trunc(&s(&x["path"]), 48),
-                g("self_ms"),
-                g("ms_per_frame"),
-                s(&x["vm"])
-            );
+            let _ = writeln!(o, "  {:<48} self {:>8.2} ms  {:>6.3} ms/frame  {}", trunc(&s(&x["path"]), 48), g("self_ms"), g("ms_per_frame"), s(&x["vm"]));
         }
-        let funcs = sc
-            .get("functions")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+        let funcs = sc.get("functions").and_then(Value::as_array).cloned().unwrap_or_default();
         if !funcs.is_empty() {
             let _ = writeln!(o, "  functions:");
             for x in funcs {
                 let g = |n: &str| x[n].as_f64().unwrap_or(0.0);
-                let _ = writeln!(
-                    o,
-                    "    {:<52} self {:>8.2} ms  total {:>8.2} ms",
-                    trunc(
-                        &format!("{}:{} {}", s(&x["script"]), x["line"], s(&x["name"])),
-                        52
-                    ),
-                    g("self_ms"),
-                    g("total_ms")
-                );
+                let _ = writeln!(o, "    {:<52} self {:>8.2} ms  total {:>8.2} ms", trunc(&format!("{}:{} {}", s(&x["script"]), x["line"], s(&x["name"])), 52), g("self_ms"), g("total_ms"));
             }
         }
     }
@@ -680,13 +491,7 @@ fn verdict(a: &[f64], b: &[f64], floor: f64, min_pct: f64) -> (f64, f64, &'stati
     let d = mb - ma;
     let (ba, bb) = (block_means(a, 10), block_means(b, 10));
     let se = (var(&ba) / ba.len() as f64 + var(&bb) / bb.len() as f64).sqrt();
-    let pct = if ma.abs() > 1e-12 {
-        d / ma * 100.0
-    } else if d.abs() > 1e-12 {
-        f64::INFINITY
-    } else {
-        0.0
-    };
+    let pct = if ma.abs() > 1e-12 { d / ma * 100.0 } else if d.abs() > 1e-12 { f64::INFINITY } else { 0.0 };
     let tag = if d.abs() <= 3.0 * se || d.abs() < floor || pct.abs() < min_pct {
         "noise"
     } else if d > 0.0 {
@@ -710,10 +515,7 @@ pub fn diff_json(a: &Capture, b: &Capture, top: usize) -> Value {
         notes.push("one capture counted instructions and the other didn't: compared in ms".into());
     }
     if instr && a.meta.instr_unit != b.meta.instr_unit {
-        notes.push(format!(
-            "instruction units differ ({} vs {}): don't compare across machines",
-            a.meta.instr_unit, b.meta.instr_unit
-        ));
+        notes.push(format!("instruction units differ ({} vs {}): don't compare across machines", a.meta.instr_unit, b.meta.instr_unit));
     }
     if !instr {
         notes.push("times in ms move with the machine's load: a change under 15 % reads as noise; confirm smaller ones with --instr captures or repeated runs".into());
@@ -723,13 +525,7 @@ pub fn diff_json(a: &Capture, b: &Capture, top: usize) -> Value {
             notes.push(format!("load average differed ({la:.1} vs {lb:.1}): time changes may be the machine, use --instr captures"));
         }
     }
-    let pick = |s: &ScopeAgg| -> Vec<f64> {
-        if instr {
-            s.self_minstr.clone()
-        } else {
-            s.self_ms.clone()
-        }
-    };
+    let pick = |s: &ScopeAgg| -> Vec<f64> { if instr { s.self_minstr.clone() } else { s.self_ms.clone() } };
     let mut frames = serde_json::Map::new();
     for k in FrameKind::ALL {
         let fa: Vec<f64> = a.frames_of(k).iter().map(|f| f.ms()).collect();
@@ -738,14 +534,11 @@ pub fn diff_json(a: &Capture, b: &Capture, top: usize) -> Value {
             continue;
         }
         let (d, pct, tag) = verdict(&fa, &fb, 0.01, 15.0);
-        frames.insert(
-            kind_key(k).into(),
-            json!({
-                "a_mean_ms": r3(mean(&fa)), "b_mean_ms": r3(mean(&fb)),
-                "a_p95_ms": r3(q(&fa, 0.95)), "b_p95_ms": r3(q(&fb, 0.95)),
-                "delta_ms": r3(d), "delta_pct": r3(pct), "verdict": tag,
-            }),
-        );
+        frames.insert(kind_key(k).into(), json!({
+            "a_mean_ms": r3(mean(&fa)), "b_mean_ms": r3(mean(&fb)),
+            "a_p95_ms": r3(q(&fa, 0.95)), "b_p95_ms": r3(q(&fb, 0.95)),
+            "delta_ms": r3(d), "delta_pct": r3(pct), "verdict": tag,
+        }));
     }
     let main = if instr {
         let (d, pct, tag) = verdict(&da.main_minstr, &db.main_minstr, floor, min_pct);
@@ -787,12 +580,8 @@ pub fn diff_json(a: &Capture, b: &Capture, top: usize) -> Value {
     rows.sort_by(|x, y| y.0.total_cmp(&x.0));
     let mut ctr = Vec::new();
     for c in &a.counters {
-        let Some(cb) = b.counter(&c.name) else {
-            continue;
-        };
-        let (Some(x), Some(y)) = (c.range_stats(0, u64::MAX), cb.range_stats(0, u64::MAX)) else {
-            continue;
-        };
+        let Some(cb) = b.counter(&c.name) else { continue };
+        let (Some(x), Some(y)) = (c.range_stats(0, u64::MAX), cb.range_stats(0, u64::MAX)) else { continue };
         if (x.2 - y.2).abs() > 1e-9 {
             ctr.push(json!({"name": c.name, "a_mean": r3(x.2), "b_mean": r3(y.2), "delta": r3(y.2 - x.2), "delta_pct": if x.2.abs() > 1e-12 { json!(r3((y.2 - x.2) / x.2 * 100.0)) } else { Value::Null }}));
         }
@@ -814,99 +603,33 @@ pub fn diff_text(a: &Capture, b: &Capture, top: usize) -> String {
     let v = diff_json(a, b, top);
     let mut o = String::new();
     let s = |x: &Value| x.as_str().unwrap_or("").to_string();
-    let _ = writeln!(
-        o,
-        "A: {} (build {}, {} frames)\nB: {} (build {}, {} frames)",
-        s(&v["a"]["file"]),
-        s(&v["a"]["build"]),
-        v["a"]["display_frames"],
-        s(&v["b"]["file"]),
-        s(&v["b"]["build"]),
-        v["b"]["display_frames"]
-    );
+    let _ = writeln!(o, "A: {} (build {}, {} frames)\nB: {} (build {}, {} frames)", s(&v["a"]["file"]), s(&v["a"]["build"]), v["a"]["display_frames"], s(&v["b"]["file"]), s(&v["b"]["build"]), v["b"]["display_frames"]);
     let instr = v["unit"] == "instr";
-    let _ = writeln!(
-        o,
-        "unit: {}",
-        if instr {
-            "M instructions per frame"
-        } else {
-            "ms per frame"
-        }
-    );
+    let _ = writeln!(o, "unit: {}", if instr { "M instructions per frame" } else { "ms per frame" });
     for n in v["notes"].as_array().into_iter().flatten() {
         let _ = writeln!(o, "note: {}", s(n));
     }
-    let _ = writeln!(
-        o,
-        "\nframes (ms)     A mean    B mean     delta       %   verdict"
-    );
+    let _ = writeln!(o, "\nframes (ms)     A mean    B mean     delta       %   verdict");
     for (k, x) in v["frames"].as_object().into_iter().flatten() {
         let g = |n: &str| x[n].as_f64().unwrap_or(0.0);
-        let _ = writeln!(
-            o,
-            "  {:<12} {:>8.3} {:>9.3} {:>+9.3} {:>+7.1}   {}",
-            k,
-            g("a_mean_ms"),
-            g("b_mean_ms"),
-            g("delta_ms"),
-            g("delta_pct"),
-            s(&x["verdict"])
-        );
+        let _ = writeln!(o, "  {:<12} {:>8.3} {:>9.3} {:>+9.3} {:>+7.1}   {}", k, g("a_mean_ms"), g("b_mean_ms"), g("delta_ms"), g("delta_pct"), s(&x["verdict"]));
     }
     let m = &v["main_lane_busy_per_frame"];
     let g = |n: &str| m[n].as_f64().unwrap_or(0.0);
-    let _ = writeln!(
-        o,
-        "  main busy    {:>8.3} {:>9.3} {:>+9.3} {:>+7.1}   {}  ({})",
-        g("a"),
-        g("b"),
-        g("delta"),
-        g("delta_pct"),
-        s(&m["verdict"]),
-        s(&m["unit"])
-    );
+    let _ = writeln!(o, "  main busy    {:>8.3} {:>9.3} {:>+9.3} {:>+7.1}   {}  ({})", g("a"), g("b"), g("delta"), g("delta_pct"), s(&m["verdict"]), s(&m["unit"]));
     let _ = writeln!(o, "\nscopes by size of change (self per frame)");
-    let _ = writeln!(
-        o,
-        "  {:<34} {:>9} {:>9} {:>9} {:>8}  {:<7} {:<9} source",
-        "scope", "A", "B", "delta", "%", "verdict", "category"
-    );
+    let _ = writeln!(o, "  {:<34} {:>9} {:>9} {:>9} {:>8}  {:<7} {:<9} source", "scope", "A", "B", "delta", "%", "verdict", "category");
     for x in v["scopes"].as_array().into_iter().flatten() {
         let g = |n: &str| x[n].as_f64().unwrap_or(0.0);
-        let pct = x["delta_pct"]
-            .as_f64()
-            .map(|p| format!("{p:+.1}"))
-            .unwrap_or_else(|| "—".into());
-        let _ = writeln!(
-            o,
-            "  {:<34} {:>9.3} {:>9.3} {:>+9.3} {:>8}  {:<7} {:<9} {}",
-            trunc(&s(&x["name"]), 34),
-            g("a_self"),
-            g("b_self"),
-            g("delta"),
-            pct,
-            s(&x["verdict"]),
-            s(&x["category"]),
-            s(&x["source"])
-        );
+        let pct = x["delta_pct"].as_f64().map(|p| format!("{p:+.1}")).unwrap_or_else(|| "—".into());
+        let _ = writeln!(o, "  {:<34} {:>9.3} {:>9.3} {:>+9.3} {:>8}  {:<7} {:<9} {}", trunc(&s(&x["name"]), 34), g("a_self"), g("b_self"), g("delta"), pct, s(&x["verdict"]), s(&x["category"]), s(&x["source"]));
     }
     let ctr = v["counters"].as_array().cloned().unwrap_or_default();
     if !ctr.is_empty() {
-        let _ = writeln!(
-            o,
-            "\ncounters (mean)                    A              B          delta"
-        );
+        let _ = writeln!(o, "\ncounters (mean)                    A              B          delta");
         for x in ctr {
             let g = |n: &str| x[n].as_f64().unwrap_or(0.0);
-            let _ = writeln!(
-                o,
-                "  {:<28} {:>12.2} {:>14.2} {:>+14.2}",
-                trunc(&s(&x["name"]), 28),
-                g("a_mean"),
-                g("b_mean"),
-                g("delta")
-            );
+            let _ = writeln!(o, "  {:<28} {:>12.2} {:>14.2} {:>+14.2}", trunc(&s(&x["name"]), 28), g("a_mean"), g("b_mean"), g("delta"));
         }
     }
     o

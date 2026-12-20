@@ -2,9 +2,9 @@
 //! assets, memory, the renderer's own tallies, audio). Engine-side counters
 //! (physics, GUI, draws, network, Luau heaps) are set where they happen.
 
+use std::sync::Mutex;
 use rbx_dom_weak::types::Ref;
 use rustudio_core::time::Instant;
-use std::sync::Mutex;
 
 use rustudio_core::profiler::{self, counter, counter_unit, Cat, Unit};
 
@@ -80,11 +80,7 @@ impl Slow {
         let _c = profiler::scope("profiler_count_instances", Cat::Other);
         let d = &doc.dom;
         // Finish small documents in a single slice; time-slice large places.
-        let limit = if d.len() <= budget * 2 {
-            usize::MAX
-        } else {
-            budget
-        };
+        let limit = if d.len() <= budget * 2 { usize::MAX } else { budget };
         let max_nodes = d.len().saturating_mul(2).max(16);
         let mut last: Option<(rbx_dom_weak::Ustr, bool)> = None;
         let mut visited = 0usize;
@@ -149,11 +145,7 @@ pub fn sample(game: &Game) {
     counter_unit("memory (resident)", Cat::Other, Unit::Bytes, s.rss);
     drop(s);
 
-    counter(
-        "asset downloads pending",
-        Cat::Assets,
-        game.assets.pending_count() as f64,
-    );
+    counter("asset downloads pending", Cat::Assets, game.assets.pending_count() as f64);
     let (decoding, textures) = game.textures.counts();
     counter("textures decoding", Cat::Assets, decoding as f64);
     counter("textures loaded", Cat::Assets, textures as f64);
@@ -162,16 +154,8 @@ pub fn sample(game: &Game) {
         let st = &r.stats;
         counter("render items", Cat::Render, st.items as f64);
         counter("render batches", Cat::Render, st.batches as f64);
-        counter(
-            "render instances drawn",
-            Cat::Render,
-            st.drawn_instances as f64,
-        );
-        counter(
-            "render batches culled",
-            Cat::Render,
-            st.culled_batches as f64,
-        );
+        counter("render instances drawn", Cat::Render, st.drawn_instances as f64);
+        counter("render batches culled", Cat::Render, st.culled_batches as f64);
     }
     if let Some(p) = game.play.as_ref() {
         counter("audio voices", Cat::Audio, p.game.audio_voices() as f64);

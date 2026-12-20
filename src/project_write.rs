@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use rbx_dom_weak::types::{Ref, Variant};
 
 use super::ProjectState;
-use crate::project::{self, data_path_for_file, FileKind, Origin};
 use rustudio_core::doc::{self, Document, Marks};
+use crate::project::{self, data_path_for_file, FileKind, Origin};
 use rustudio_core::project_values::to_json;
 
 /// The line endings to write over a file's bytes: the project's setting,
@@ -137,10 +137,8 @@ impl ProjectState {
     /// anything outside the project's mapped paths.
     pub(super) fn write(&mut self, path: &Path, bytes: Vec<u8>) {
         if !self.writable(path) {
-            self.log.push(format!(
-                "not written (outside the mapped paths): {}",
-                path.display()
-            ));
+            self.log
+                .push(format!("not written (outside the mapped paths): {}", path.display()));
             return;
         }
         if std::fs::read(path).ok().as_deref() == Some(bytes.as_slice()) {
@@ -167,51 +165,33 @@ impl ProjectState {
             return;
         }
         if !self.config.trash {
-            let gone = if path.is_dir() {
-                std::fs::remove_dir_all(path)
-            } else {
-                std::fs::remove_file(path)
-            };
+            let gone = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
             match gone {
                 Ok(()) => {
                     self.log.push(format!("deleted {}", path.display()));
                     let p = path.to_path_buf();
                     self.disk.retain(|k, _| !k.starts_with(&p));
                 }
-                Err(e) => self
-                    .warnings
-                    .push(format!("couldn't delete {}: {e}", path.display())),
+                Err(e) => self.warnings.push(format!("couldn't delete {}: {e}", path.display())),
             }
             return;
         }
         // RUSTUDIO_TRASH_DIR: an XDG-layout trash folder used on every
         // system instead of the desktop's own (tests).
-        let own = std::env::var_os("RUSTUDIO_TRASH_DIR")
-            .filter(|d| !d.is_empty())
-            .map(PathBuf::from);
-        if let Some(r) = own
-            .is_none()
-            .then(|| rustudio_core::platform::native_trash(path))
-            .flatten()
-        {
+        let own = std::env::var_os("RUSTUDIO_TRASH_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
+        if let Some(r) = own.is_none().then(|| rustudio_core::platform::native_trash(path)).flatten() {
             match r {
                 Ok(()) => {
                     self.log.push(format!("moved to trash: {}", path.display()));
                     let p = path.to_path_buf();
                     self.disk.retain(|k, _| !k.starts_with(&p));
                 }
-                Err(e) => self.warnings.push(format!(
-                    "couldn't move {} to the trash: {e}",
-                    path.display()
-                )),
+                Err(e) => self.warnings.push(format!("couldn't move {} to the trash: {e}", path.display())),
             }
             return;
         }
         let base = own.unwrap_or_else(|| {
-            std::env::var_os("XDG_DATA_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(rustudio_core::paths::data)
-                .join("Trash")
+            std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(rustudio_core::paths::data).join("Trash")
         });
         let (files, info) = (base.join("files"), base.join("info"));
         let _ = std::fs::create_dir_all(&files);
@@ -225,11 +205,7 @@ impl ProjectState {
         }
         let _ = std::fs::write(
             info.join(format!("{name}.trashinfo")),
-            format!(
-                "[Trash Info]\nPath={}\nDeletionDate={}\n",
-                path.display(),
-                now_iso()
-            ),
+            format!("[Trash Info]\nPath={}\nDeletionDate={}\n", path.display(), now_iso()),
         );
         let dest = files.join(&name);
         let moved = std::fs::rename(path, &dest).is_ok()
@@ -305,9 +281,7 @@ impl ProjectState {
             }
             return;
         };
-        let Some(inst) = doc.dom.get_by_ref(r) else {
-            return;
-        };
+        let Some(inst) = doc.dom.get_by_ref(r) else { return };
         let class = inst.class.to_string();
         match &origin {
             Origin::InModel { file } | Origin::Model { file, .. } => {
@@ -371,10 +345,7 @@ impl ProjectState {
             None => return,
         };
         let (key, val) = match prop {
-            "Attributes" | "Tags" => (
-                prop.to_ascii_lowercase(),
-                value.as_ref().and_then(|v| attr_or_tags(v)),
-            ),
+            "Attributes" | "Tags" => (prop.to_ascii_lowercase(), value.as_ref().and_then(|v| attr_or_tags(v))),
             _ => ("properties".to_string(), None),
         };
         if key != "properties" {
@@ -390,9 +361,7 @@ impl ProjectState {
             let props = obj
                 .entry("properties")
                 .or_insert_with(|| serde_json::json!({}));
-            let Some(p) = props.as_object_mut() else {
-                return;
-            };
+            let Some(p) = props.as_object_mut() else { return };
             match value.as_ref().and_then(|v| to_json(class, prop, v)) {
                 Some(j) => {
                     p.insert(prop.to_string(), j);
@@ -420,12 +389,8 @@ impl ProjectState {
         if prop == "Name" || json_path.is_empty() {
             return; // (renaming a project node would rewrite the tree's keys)
         }
-        let Ok(bytes) = std::fs::read(project) else {
-            return;
-        };
-        let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
-            return;
-        };
+        let Ok(bytes) = std::fs::read(project) else { return };
+        let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return };
         let mut node = match json.get_mut("tree") {
             Some(n) => n,
             None => return,
@@ -436,15 +401,11 @@ impl ProjectState {
                 None => return,
             };
         }
-        let Some(obj) = node.as_object_mut() else {
-            return;
-        };
+        let Some(obj) = node.as_object_mut() else { return };
         let props = obj
             .entry("$properties")
             .or_insert_with(|| serde_json::json!({}));
-        let Some(p) = props.as_object_mut() else {
-            return;
-        };
+        let Some(p) = props.as_object_mut() else { return };
         match doc.prop(r, prop).and_then(|v| to_json(class, prop, &v)) {
             Some(j) => {
                 p.insert(prop.to_string(), j);
@@ -474,10 +435,7 @@ impl ProjectState {
         let bytes = if name.ends_with(".model.json") {
             let j = json_model(doc, root, false);
             let old = std::fs::read(file).unwrap_or_default();
-            with_endings(
-                &(serde_json::to_string_pretty(&j).unwrap_or_default() + "\n"),
-                crlf(&old),
-            )
+            with_endings(&(serde_json::to_string_pretty(&j).unwrap_or_default() + "\n"), crlf(&old))
         } else {
             let mut out = Vec::new();
             let ok = if name.ends_with(".rbxmx") {
@@ -511,20 +469,11 @@ impl ProjectState {
             }
             return;
         }
-        let parent = doc
-            .dom
-            .get_by_ref(r)
-            .map(|i| i.parent())
-            .unwrap_or_else(Ref::none);
+        let parent = doc.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none);
         let container = self.container_dir(parent);
         // Inside a model file: that file changes.
-        if let Some(Origin::InModel { file }) | Some(Origin::Model { file, .. }) =
-            self.map.get(&parent).cloned()
-        {
-            if !matches!(
-                origin,
-                Some(Origin::Model { .. }) | Some(Origin::File { .. }) | Some(Origin::Dir { .. })
-            ) {
+        if let Some(Origin::InModel { file }) | Some(Origin::Model { file, .. }) = self.map.get(&parent).cloned() {
+            if !matches!(origin, Some(Origin::Model { .. }) | Some(Origin::File { .. }) | Some(Origin::Dir { .. })) {
                 self.map_into_model(doc, r, &file);
                 models.insert(file);
                 return;
@@ -570,12 +519,7 @@ impl ProjectState {
 
     fn map_into_model(&mut self, doc: &Document, r: Ref, file: &Path) {
         for d in doc.dom.descendants_of(r) {
-            self.map.insert(
-                d.referent(),
-                Origin::InModel {
-                    file: file.to_path_buf(),
-                },
-            );
+            self.map.insert(d.referent(), Origin::InModel { file: file.to_path_buf() });
         }
     }
 
@@ -596,9 +540,7 @@ impl ProjectState {
     /// (or a folder with init.* when it has children), a folder for a
     /// Folder, else a .model.json holding it and its descendants.
     fn create_files(&mut self, doc: &Document, r: Ref, dir: &Path) {
-        let Some(inst) = doc.dom.get_by_ref(r) else {
-            return;
-        };
+        let Some(inst) = doc.dom.get_by_ref(r) else { return };
         let class = inst.class.to_string();
         let (safe, renamed) = file_safe(&inst.name);
         let has_kids = !inst.children().is_empty();
@@ -632,14 +574,7 @@ impl ProjectState {
                 let init = d.join(format!("init{}", suffix_of(kind, lua)));
                 let data = d.join("init.meta.json");
                 self.mapped.push(d.clone());
-                self.map.insert(
-                    r,
-                    Origin::Dir {
-                        dir: d.clone(),
-                        init: Some((init.clone(), kind)),
-                        data: data.clone(),
-                    },
-                );
+                self.map.insert(r, Origin::Dir { dir: d.clone(), init: Some((init.clone(), kind)), data: data.clone() });
                 self.write_contents(doc, r, &init, kind);
                 if renamed {
                     self.write_original_name(&data, &inst.name);
@@ -649,22 +584,10 @@ impl ProjectState {
                 }
             } else {
                 let (f, renamed) = free(safe.clone(), suffix_of(kind, lua));
-                let data = data_path_for_file(
-                    &f,
-                    &project::classify(project::name_of(&f))
-                        .map(|x| x.0)
-                        .unwrap_or(safe),
-                );
+                let data = data_path_for_file(&f, &project::classify(project::name_of(&f)).map(|x| x.0).unwrap_or(safe));
                 self.mapped.push(f.clone());
                 self.mapped.push(data.clone());
-                self.map.insert(
-                    r,
-                    Origin::File {
-                        file: f.clone(),
-                        kind,
-                        data: data.clone(),
-                    },
-                );
+                self.map.insert(r, Origin::File { file: f.clone(), kind, data: data.clone() });
                 self.write_contents(doc, r, &f, kind);
                 if renamed {
                     self.write_original_name(&data, &inst.name);
@@ -675,14 +598,7 @@ impl ProjectState {
             let data = d.join("init.meta.json");
             self.mapped.push(d.clone());
             let _ = std::fs::create_dir_all(&d);
-            self.map.insert(
-                r,
-                Origin::Dir {
-                    dir: d.clone(),
-                    init: None,
-                    data: data.clone(),
-                },
-            );
+            self.map.insert(r, Origin::Dir { dir: d.clone(), init: None, data: data.clone() });
             self.log.push(format!("created {}", d.display()));
             if renamed {
                 self.write_original_name(&data, &inst.name);
@@ -694,28 +610,11 @@ impl ProjectState {
             let (f, renamed) = free(safe.clone(), ".model.json");
             let data = data_path_for_file(&f, &safe);
             self.mapped.push(f.clone());
-            self.map.insert(
-                r,
-                Origin::Model {
-                    file: f.clone(),
-                    kind: FileKind::JsonModel,
-                    data,
-                },
-            );
+            self.map.insert(r, Origin::Model { file: f.clone(), kind: FileKind::JsonModel, data });
             self.map_into_model(doc, r, &f);
-            self.map.insert(
-                r,
-                Origin::Model {
-                    file: f.clone(),
-                    kind: FileKind::JsonModel,
-                    data: f.with_extension("meta.json"),
-                },
-            );
+            self.map.insert(r, Origin::Model { file: f.clone(), kind: FileKind::JsonModel, data: f.with_extension("meta.json") });
             let j = json_model(doc, r, renamed);
-            self.write(
-                &f,
-                (serde_json::to_string_pretty(&j).unwrap_or_default() + "\n").into_bytes(),
-            );
+            self.write(&f, (serde_json::to_string_pretty(&j).unwrap_or_default() + "\n").into_bytes());
         }
     }
 
@@ -728,10 +627,7 @@ impl ProjectState {
             o.insert("originalName".into(), serde_json::json!(name));
         }
         self.mapped.push(data.to_path_buf());
-        self.write(
-            data,
-            (serde_json::to_string_pretty(&json).unwrap_or_default() + "\n").into_bytes(),
-        );
+        self.write(data, (serde_json::to_string_pretty(&json).unwrap_or_default() + "\n").into_bytes());
     }
 
     /// The project writes .lua when its folder already does (else .luau).
@@ -754,16 +650,12 @@ impl ProjectState {
 
     /// Renames an instance's file or folder (keeping its extension).
     fn rename(&mut self, doc: &Document, r: Ref, o: &Origin) {
-        let Some(name) = doc.dom.get_by_ref(r).map(|i| i.name.clone()) else {
-            return;
-        };
+        let Some(name) = doc.dom.get_by_ref(r).map(|i| i.name.clone()) else { return };
         let (safe, _) = file_safe(&name);
         let (from, to) = match o {
             Origin::File { file, .. } | Origin::Model { file, .. } => {
                 let old = project::name_of(file).to_string();
-                let Some((stem, _)) = project::classify(&old) else {
-                    return;
-                };
+                let Some((stem, _)) = project::classify(&old) else { return };
                 let ext = old[stem.len()..].to_string();
                 (file.clone(), file.with_file_name(format!("{safe}{ext}")))
             }
@@ -772,32 +664,19 @@ impl ProjectState {
         };
         // A case-only rename finds `to` already there on a case-insensitive
         // disk: it is the same file, and renaming it changes the case.
-        if from == to
-            || (to.exists() && !rustudio_core::platform::same_file(&from, &to))
-            || !self.writable(&from)
-            || !self.writable(&to.parent().unwrap_or(Path::new("/")).join(""))
-        {
+        if from == to || (to.exists() && !rustudio_core::platform::same_file(&from, &to)) || !self.writable(&from) || !self.writable(&to.parent().unwrap_or(Path::new("/")).join("")) {
             return;
         }
         if std::fs::rename(&from, &to).is_err() {
-            self.warnings.push(format!(
-                "couldn't rename {} to {}",
-                from.display(),
-                to.display()
-            ));
+            self.warnings.push(format!("couldn't rename {} to {}", from.display(), to.display()));
             return;
         }
-        self.log
-            .push(format!("renamed {} → {}", from.display(), to.display()));
+        self.log.push(format!("renamed {} → {}", from.display(), to.display()));
         // Its data file follows (X.meta.json → Y.meta.json).
         if let Origin::File { data, .. } | Origin::Model { data, .. } = o {
             if data.is_file() {
                 let dn = project::name_of(data).to_string();
-                let tail = if dn.ends_with(".data.json") {
-                    ".data.json"
-                } else {
-                    ".meta.json"
-                };
+                let tail = if dn.ends_with(".data.json") { ".data.json" } else { ".meta.json" };
                 let nd = data.with_file_name(format!("{safe}{tail}"));
                 let _ = std::fs::rename(data, &nd);
             }
@@ -807,16 +686,13 @@ impl ProjectState {
 
     /// Moves an instance's files into another mapped folder.
     fn move_files(&mut self, _doc: &Document, _r: Ref, o: &Origin, dir: &Path) {
-        let Some(from) = o.key().map(Path::to_path_buf) else {
-            return;
-        };
+        let Some(from) = o.key().map(Path::to_path_buf) else { return };
         let to = dir.join(project::name_of(&from));
         if to.exists() || !self.writable(&from) || !self.writable(&to) {
             return;
         }
         if std::fs::rename(&from, &to).is_ok() {
-            self.log
-                .push(format!("moved {} → {}", from.display(), to.display()));
+            self.log.push(format!("moved {} → {}", from.display(), to.display()));
             if let Origin::File { data, .. } | Origin::Model { data, .. } = o {
                 if data.is_file() {
                     let _ = std::fs::rename(data, dir.join(project::name_of(data)));
@@ -838,10 +714,7 @@ impl ProjectState {
                         let fname = project::name_of(from);
                         let stem = project::classify(fname).map(|x| x.0).unwrap_or_default();
                         let pn = project::name_of(p);
-                        if !stem.is_empty()
-                            && pn.starts_with(&format!("{stem}."))
-                            && project::is_data_file(pn)
-                        {
+                        if !stem.is_empty() && pn.starts_with(&format!("{stem}.")) && project::is_data_file(pn) {
                             let tname = project::name_of(to);
                             let tstem = project::classify(tname).map(|x| x.0).unwrap_or_default();
                             return p.with_file_name(format!("{tstem}{}", &pn[stem.len()..]));
@@ -932,11 +805,7 @@ fn json_model(doc: &Document, r: Ref, with_name: bool) -> serde_json::Value {
         o.insert("Properties".into(), serde_json::Value::Object(p));
     }
     for key in ["Attributes", "Tags"] {
-        if let Some(j) = i
-            .properties
-            .get(&rbx_dom_weak::ustr(key))
-            .and_then(attr_or_tags)
-        {
+        if let Some(j) = i.properties.get(&rbx_dom_weak::ustr(key)).and_then(attr_or_tags) {
             o.insert(key.into(), j);
         }
     }

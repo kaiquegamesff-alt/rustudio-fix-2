@@ -1,8 +1,6 @@
 //! Studio's viewport menu. Commands share the ribbon's availability and dispatch.
 use crate::app::Editor;
-use egui::{
-    Key, Layout, PointerButton, Popup, PopupAnchor, PopupCloseBehavior, PopupKind, Response, Ui,
-};
+use egui::{Key, Layout, PointerButton, Popup, PopupAnchor, PopupCloseBehavior, PopupKind, Response, Ui};
 
 impl Editor {
     pub(crate) fn viewport_context_menu(&mut self, ui: &mut Ui, response: &Response) {
@@ -13,17 +11,23 @@ impl Editor {
         }
 
         let ctx = ui.ctx().clone();
-        let (esc_pressed, focused, primary_pressed, middle_pressed, secondary_pressed, press_pos) =
-            ctx.input(|i| {
-                (
-                    i.key_pressed(Key::Escape),
-                    i.focused,
-                    i.pointer.primary_pressed(),
-                    i.pointer.button_pressed(PointerButton::Middle),
-                    i.pointer.secondary_pressed(),
-                    i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()),
-                )
-            });
+        let (
+            esc_pressed,
+            focused,
+            primary_pressed,
+            middle_pressed,
+            secondary_pressed,
+            press_pos,
+        ) = ctx.input(|i| {
+            (
+                i.key_pressed(Key::Escape),
+                i.focused,
+                i.pointer.primary_pressed(),
+                i.pointer.button_pressed(PointerButton::Middle),
+                i.pointer.secondary_pressed(),
+                i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()),
+            )
+        });
 
         let prev_rect = self.ui.viewport_menu_rect;
         let was_open = self.ui.viewport_menu_pos.is_some();
@@ -32,7 +36,9 @@ impl Editor {
         // right-click spamming or right-drag camera look never leaves the menu stuck),
         // or a primary/middle press outside the open menu rect.
         if was_open {
-            let press_inside_menu = press_pos.zip(prev_rect).is_some_and(|(p, r)| r.contains(p));
+            let press_inside_menu = press_pos
+                .zip(prev_rect)
+                .is_some_and(|(p, r)| r.contains(p));
             if esc_pressed
                 || !focused
                 || secondary_pressed
@@ -50,10 +56,7 @@ impl Editor {
             && self.drag.is_none()
             && self.part_drag.is_none()
         {
-            if let Some(p) = response
-                .interact_pointer_pos()
-                .or_else(|| response.hover_pos())
-            {
+            if let Some(p) = response.interact_pointer_pos().or_else(|| response.hover_pos()) {
                 let clicked_old_menu = was_open && prev_rect.is_some_and(|r| r.contains(p));
                 if !clicked_old_menu {
                     let hit = self
@@ -74,11 +77,7 @@ impl Editor {
             return;
         };
 
-        let group_label = if self
-            .game
-            .doc
-            .should_group_as_frame(&self.game.doc.selection)
-        {
+        let group_label = if self.game.doc.should_group_as_frame(&self.game.doc.selection) {
             "Group as Frame"
         } else {
             "Group as Model"
@@ -102,100 +101,57 @@ impl Editor {
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut item = |ui: &mut Ui, label: &str, shortcut: &str, command: &'static str| {
                 let enabled = match command {
-                    "parents" => self.game.doc.selection.iter().any(|r| {
-                        self.game
-                            .doc
-                            .dom
-                            .get_by_ref(*r)
-                            .is_some_and(|i| i.parent().is_some())
-                    }),
-                    "children" => self.game.doc.selection.iter().any(|r| {
-                        self.game
-                            .doc
-                            .dom
-                            .get_by_ref(*r)
-                            .is_some_and(|i| !i.children().is_empty())
-                    }),
+                    "parents" => self.game.doc.selection.iter().any(|r| self.game.doc.dom.get_by_ref(*r).is_some_and(|i| i.parent().is_some())),
+                    "children" => self.game.doc.selection.iter().any(|r| self.game.doc.dom.get_by_ref(*r).is_some_and(|i| !i.children().is_empty())),
                     "focus" => self.selection_bounds().is_some(),
                     "comment" => !self.game.doc.selection.is_empty(),
                     _ => self.action_state(command).0,
                 };
                 // Checkable items (Align Dragged Objects) show their tick.
-                let checked = if command == "align_dragged" {
-                    self.action_state(command).1
-                } else {
-                    None
-                };
+                let checked = if command == "align_dragged" { self.action_state(command).1 } else { None };
                 let eff_sc = self.ui.shortcuts.menu_display_shortcut(command, shortcut);
-                if crate::studio_actions::menu_item_at(
-                    ui, label, &eff_sc, enabled, checked, 182.0, 254.0,
-                )
-                .clicked()
-                {
+                if crate::studio_actions::menu_item_at(ui, label, &eff_sc, enabled, checked, 182.0, 254.0).clicked() {
                     action = Some(command);
                 }
             };
-            item(ui, "Cut", "Ctrl+X", "cut");
-            item(ui, "Copy", "Ctrl+C", "copy");
-            ui.add_enabled_ui(false, |ui| {
-                ui.menu_button(crate::studio_actions::sub_label("Copy As"), |_| {});
-            });
-            item(ui, "Paste", "Ctrl+V", "paste");
-            item(ui, "Paste Into", "Ctrl+Shift+V", "paste_into");
-            item(ui, "Paste at Original Location", "", "paste_original");
-            item(
-                ui,
-                "Paste into at Original Location",
-                "",
-                "paste_into_original",
-            );
-            item(ui, "Duplicate", "Ctrl+D", "duplicate");
-            item(ui, "Delete", "Del", "delete");
+            item(ui,"Cut","Ctrl+X","cut");
+            item(ui,"Copy","Ctrl+C","copy");
+            ui.add_enabled_ui(false, |ui| { ui.menu_button(crate::studio_actions::sub_label("Copy As"), |_| {}); });
+            item(ui,"Paste","Ctrl+V","paste");
+            item(ui,"Paste Into","Ctrl+Shift+V","paste_into");
+            item(ui,"Paste at Original Location","","paste_original");
+            item(ui,"Paste into at Original Location","","paste_into_original");
+            item(ui,"Duplicate","Ctrl+D","duplicate");
+            item(ui,"Delete","Del","delete");
             ui.separator();
-            item(ui, group_label, "Ctrl+G", "group");
-            item(ui, "Group as Folder", "Ctrl+Alt+G", "group_folder");
-            item(ui, "Ungroup", "Ctrl+U", "ungroup");
-            item(ui, "Union", "Ctrl+Shift+G", "union");
-            item(ui, "Intersect", "Ctrl+Shift+I", "intersect");
-            item(ui, "Negate", "Ctrl+Shift+N", "negate");
-            item(ui, "Separate", "Ctrl+Shift+U", "separate");
-            ui.add_enabled_ui(false, |ui| {
-                ui.menu_button(crate::studio_actions::sub_label("Generate"), |_| {});
-            });
-            item(ui, "Select Parent(s)", "", "parents");
-            item(ui, "Select Children", "", "children");
-            item(ui, "Zoom to", "F", "focus");
-            item(ui, "Add Comment…", "", "comment");
-            item(
-                ui,
-                "Show Orientation Indicator",
-                "",
-                "orientation_indicator",
-            );
-            item(ui, "Align Dragged Objects", "", "align_dragged");
+            item(ui,group_label,"Ctrl+G","group");
+            item(ui,"Group as Folder","Ctrl+Alt+G","group_folder");
+            item(ui,"Ungroup","Ctrl+U","ungroup");
+            item(ui,"Union","Ctrl+Shift+G","union");
+            item(ui,"Intersect","Ctrl+Shift+I","intersect");
+            item(ui,"Negate","Ctrl+Shift+N","negate");
+            item(ui,"Separate","Ctrl+Shift+U","separate");
+            ui.add_enabled_ui(false, |ui| { ui.menu_button(crate::studio_actions::sub_label("Generate"), |_| {}); });
+            item(ui,"Select Parent(s)","","parents");
+            item(ui,"Select Children","","children");
+            item(ui,"Zoom to","F","focus");
+            item(ui,"Add Comment…","","comment");
+            item(ui,"Show Orientation Indicator","","orientation_indicator");
+            item(ui,"Align Dragged Objects","","align_dragged");
             ui.separator();
-            item(ui, "Select Connections", "Alt+C", "connections");
-            item(ui, "Select Connection 0", "Alt+1", "connection_0");
-            item(ui, "Select Connection 1", "Alt+2", "connection_1");
-            item(ui, "Swap Attachments", "", "swap_attachments");
+            item(ui,"Select Connections","Alt+C","connections");
+            item(ui,"Select Connection 0","Alt+1","connection_0");
+            item(ui,"Select Connection 1","Alt+2","connection_1");
+            item(ui,"Swap Attachments","","swap_attachments");
             ui.separator();
-            item(ui, "Insert Part", "", "part");
-            item(ui, "Insert Object…", "Ctrl+I", "insert_object");
+            item(ui,"Insert Part","","part");
+            item(ui,"Insert Object…","Ctrl+I","insert_object");
             ui.separator();
-            for label in [
-                "Convert to Package",
-                "Publish to Package",
-                "Undo Changes to Package",
-                "Get Latest Package",
-                "View Script Changes…",
-                "Package Details",
-                "Update All",
-                "Compare Package Versions",
-            ] {
-                item(ui, label, "", "unsupported_package");
+            for label in ["Convert to Package", "Publish to Package", "Undo Changes to Package", "Get Latest Package", "View Script Changes…", "Package Details", "Update All", "Compare Package Versions"] {
+                item(ui,label,"","unsupported_package");
             }
             ui.separator();
-            item(ui, "Help", "", "documentation");
+            item(ui,"Help","","documentation");
         });
         if let Some(ir) = popup_resp {
             self.ui.viewport_menu_rect = Some(ir.response.rect);
@@ -209,15 +165,9 @@ impl Editor {
                     for r in &self.game.doc.selection {
                         if let Some(i) = self.game.doc.dom.get_by_ref(*r) {
                             if action == "parents" {
-                                if i.parent().is_some() && !refs.contains(&i.parent()) {
-                                    refs.push(i.parent());
-                                }
+                                if i.parent().is_some() && !refs.contains(&i.parent()) { refs.push(i.parent()); }
                             } else {
-                                for r in i.children() {
-                                    if !refs.contains(r) {
-                                        refs.push(*r);
-                                    }
-                                }
+                                for r in i.children() { if !refs.contains(r) { refs.push(*r); } }
                             }
                         }
                     }
@@ -238,7 +188,7 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{pos2, vec2, Event, Modifiers, Pos2, RawInput, Rect, Sense};
+    use egui::{Event, Modifiers, Pos2, RawInput, Rect, Sense, pos2, vec2};
 
     fn run_frame(ctx: &egui::Context, ed: &mut Editor, events: Vec<Event>, time: f64) {
         let mut raw = RawInput {
@@ -260,11 +210,7 @@ mod tests {
                     });
                 let resp = ui.allocate_rect(
                     rect,
-                    if over_ui {
-                        Sense::hover()
-                    } else {
-                        Sense::click_and_drag()
-                    },
+                    if over_ui { Sense::hover() } else { Sense::click_and_drag() },
                 );
                 ed.viewport_context_menu(ui, &resp);
             });
@@ -358,10 +304,7 @@ mod tests {
             ],
             t,
         );
-        assert!(
-            ed.ui.viewport_menu_pos.is_none(),
-            "secondary press must close old menu"
-        );
+        assert!(ed.ui.viewport_menu_pos.is_none(), "secondary press must close old menu");
         t += 0.05;
         run_frame(
             &ctx,
@@ -377,10 +320,7 @@ mod tests {
             ],
             t,
         );
-        assert!(
-            ed.ui.viewport_menu_pos.is_none(),
-            "drag release must not reopen menu"
-        );
+        assert!(ed.ui.viewport_menu_pos.is_none(), "drag release must not reopen menu");
 
         // 4. Open again, then left-click outside dismisses immediately.
         right_click(&ctx, ed, pos2(150.0, 150.0), &mut t);
@@ -401,9 +341,6 @@ mod tests {
             ],
             t,
         );
-        assert!(
-            ed.ui.viewport_menu_pos.is_none(),
-            "primary press outside must dismiss menu"
-        );
+        assert!(ed.ui.viewport_menu_pos.is_none(), "primary press outside must dismiss menu");
     }
 }

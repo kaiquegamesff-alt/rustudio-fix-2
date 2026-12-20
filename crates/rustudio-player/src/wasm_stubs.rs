@@ -48,7 +48,10 @@ pub mod gamepad {
 
     /// W3C Standard Gamepad stick axes: `(KeyCode, x_axis_index, y_axis_index)`.
     /// W3C Y axes are -1 up / +1 down; inverted to Roblox's +1 up / -1 down.
-    const STICKS: [(&str, usize, usize); 2] = [("Thumbstick1", 0, 1), ("Thumbstick2", 2, 3)];
+    const STICKS: [(&str, usize, usize); 2] = [
+        ("Thumbstick1", 0, 1),
+        ("Thumbstick2", 2, 3),
+    ];
 
     /// Pure platform-independent snapshot of one browser `GamepadButton`.
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -77,10 +80,7 @@ pub mod gamepad {
                 buttons: raw
                     .buttons
                     .into_iter()
-                    .map(|b| ButtonSnapshot {
-                        pressed: b.pressed,
-                        value: b.value,
-                    })
+                    .map(|b| ButtonSnapshot { pressed: b.pressed, value: b.value })
                     .collect(),
                 axes: raw.axes,
             }
@@ -132,17 +132,9 @@ pub mod gamepad {
     /// Converts raw W3C stick axes `(x, raw_y)` into Roblox stick coordinates
     /// (`+X` right, `+Y` up) with a rescaled radial deadzone.
     pub fn apply_stick_deadzone(raw_x: f32, raw_y: f32) -> Vec2 {
-        let x = if raw_x.is_finite() {
-            raw_x.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+        let x = if raw_x.is_finite() { raw_x.clamp(-1.0, 1.0) } else { 0.0 };
         // W3C Gamepad API uses -1.0 up / +1.0 down; Roblox uses +1.0 up / -1.0 down.
-        let y = if raw_y.is_finite() {
-            (-raw_y).clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+        let y = if raw_y.is_finite() { (-raw_y).clamp(-1.0, 1.0) } else { 0.0 };
         let v = Vec2::new(x, y);
         let len = v.length();
         if len <= STICK_DEADZONE {
@@ -158,11 +150,7 @@ pub mod gamepad {
 
     /// Converts a raw W3C analog trigger button into `(down, z)` in `0.0..=1.0`.
     pub fn apply_trigger_deadzone(pressed: bool, raw_value: f32) -> (bool, f32) {
-        let val = if raw_value.is_finite() {
-            raw_value.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let val = if raw_value.is_finite() { raw_value.clamp(0.0, 1.0) } else { 0.0 };
         if val > TRIGGER_DEADZONE {
             let scaled = ((val - TRIGGER_DEADZONE) / (1.0 - TRIGGER_DEADZONE)).clamp(0.0, 1.0);
             (true, scaled)
@@ -234,12 +222,7 @@ pub mod gamepad {
                 if !snap.connected {
                     continue;
                 }
-                if self
-                    .slots
-                    .iter()
-                    .flatten()
-                    .any(|(existing, _)| *existing == snap.index)
-                {
+                if self.slots.iter().flatten().any(|(existing, _)| *existing == snap.index) {
                     continue;
                 }
                 let Some(slot) = free_slot(&self.slots, self.reserved) else {
@@ -256,20 +239,16 @@ pub mod gamepad {
             frame.connected = self.connected();
             for slot in 0..8 {
                 if self.slots[slot].is_some() || self.reserved == Some(slot) {
-                    frame.devices[slot] =
-                        Some(rustudio_engine::runtime::ext::GamepadDevice::standard());
+                    frame.devices[slot] = Some(rustudio_engine::runtime::ext::GamepadDevice::standard());
                 }
             }
             frame
         }
 
         fn connected(&self) -> u8 {
-            self.slots
-                .iter()
-                .enumerate()
-                .fold(0, |mask, (slot, entry)| {
-                    mask | (u8::from(entry.is_some() || self.reserved == Some(slot)) << slot)
-                })
+            self.slots.iter().enumerate().fold(0, |mask, (slot, entry)| {
+                mask | (u8::from(entry.is_some() || self.reserved == Some(slot)) << slot)
+            })
         }
     }
 
@@ -284,10 +263,7 @@ pub mod gamepad {
 
     /// The first slot a newly plugged-in host pad takes: never the simulated pad's.
     fn free_slot<T>(slots: &[Option<T>; 8], reserved: Option<usize>) -> Option<usize> {
-        slots
-            .iter()
-            .enumerate()
-            .position(|(i, s)| s.is_none() && reserved != Some(i))
+        slots.iter().enumerate().position(|(i, s)| s.is_none() && reserved != Some(i))
     }
 
     impl State {
@@ -425,23 +401,14 @@ pub mod gamepad {
                 (15, "DPadRight"),
             ];
             for &(idx, _) in &expected {
-                snap.buttons[idx] = ButtonSnapshot {
-                    pressed: true,
-                    value: 1.0,
-                };
+                snap.buttons[idx] = ButtonSnapshot { pressed: true, value: 1.0 };
             }
-            snap.buttons[16] = ButtonSnapshot {
-                pressed: true,
-                value: 1.0,
-            };
+            snap.buttons[16] = ButtonSnapshot { pressed: true, value: 1.0 };
 
             let f1 = pads.poll_snapshots(&[snap.clone()], true);
             assert_eq!(f1.inputs.len(), expected.len());
             for (ev, &(_, key)) in f1.inputs.iter().zip(&expected) {
-                assert_eq!(
-                    (ev.slot, ev.key, ev.state, ev.position),
-                    (0, key, "Begin", Vec3::ZERO)
-                );
+                assert_eq!((ev.slot, ev.key, ev.state, ev.position), (0, key, "Begin", Vec3::ZERO));
             }
 
             // Holding produces no duplicate Begin events.
@@ -453,10 +420,7 @@ pub mod gamepad {
             let f3 = pads.poll_snapshots(&[released], true);
             assert_eq!(f3.inputs.len(), expected.len());
             for (ev, &(_, key)) in f3.inputs.iter().zip(&expected) {
-                assert_eq!(
-                    (ev.slot, ev.key, ev.state, ev.position),
-                    (0, key, "End", Vec3::ZERO)
-                );
+                assert_eq!((ev.slot, ev.key, ev.state, ev.position), (0, key, "End", Vec3::ZERO));
             }
         }
 
@@ -467,78 +431,39 @@ pub mod gamepad {
             let _ = pads.poll_snapshots(&[snap.clone()], true);
 
             // Below deadzone: ignored.
-            snap.buttons[6] = ButtonSnapshot {
-                pressed: false,
-                value: 0.03,
-            };
+            snap.buttons[6] = ButtonSnapshot { pressed: false, value: 0.03 };
             assert!(pads.poll_snapshots(&[snap.clone()], true).inputs.is_empty());
 
             // Half pull on L2 -> Change + Begin with Z > 0.
-            snap.buttons[6] = ButtonSnapshot {
-                pressed: true,
-                value: 0.525,
-            };
+            snap.buttons[6] = ButtonSnapshot { pressed: true, value: 0.525 };
             let f1 = pads.poll_snapshots(&[snap.clone()], true);
             assert_eq!(f1.inputs.len(), 2);
-            assert_eq!(
-                (f1.inputs[0].key, f1.inputs[0].state),
-                ("ButtonL2", "Change")
-            );
-            assert_eq!(
-                (f1.inputs[1].key, f1.inputs[1].state),
-                ("ButtonL2", "Begin")
-            );
+            assert_eq!((f1.inputs[0].key, f1.inputs[0].state), ("ButtonL2", "Change"));
+            assert_eq!((f1.inputs[1].key, f1.inputs[1].state), ("ButtonL2", "Begin"));
             assert!((f1.inputs[0].position.z - 0.5).abs() < 1e-4);
             assert!((f1.inputs[1].position.z - 0.5).abs() < 1e-4);
 
             // Deeper pull -> Change only, no duplicate Begin.
-            snap.buttons[6] = ButtonSnapshot {
-                pressed: true,
-                value: 1.0,
-            };
+            snap.buttons[6] = ButtonSnapshot { pressed: true, value: 1.0 };
             let f2 = pads.poll_snapshots(&[snap.clone()], true);
             assert_eq!(f2.inputs.len(), 1);
-            assert_eq!(
-                (f2.inputs[0].key, f2.inputs[0].state),
-                ("ButtonL2", "Change")
-            );
+            assert_eq!((f2.inputs[0].key, f2.inputs[0].state), ("ButtonL2", "Change"));
             assert!((f2.inputs[0].position.z - 1.0).abs() < 1e-4);
 
             // Digital-only R2 (`pressed = true, value = 0.0`) -> Z = 1.0.
-            snap.buttons[7] = ButtonSnapshot {
-                pressed: true,
-                value: 0.0,
-            };
+            snap.buttons[7] = ButtonSnapshot { pressed: true, value: 0.0 };
             let f3 = pads.poll_snapshots(&[snap.clone()], true);
             assert_eq!(f3.inputs.len(), 2);
-            assert_eq!(
-                (f3.inputs[0].key, f3.inputs[0].state, f3.inputs[0].position),
-                ("ButtonR2", "Change", Vec3::Z)
-            );
-            assert_eq!(
-                (f3.inputs[1].key, f3.inputs[1].state, f3.inputs[1].position),
-                ("ButtonR2", "Begin", Vec3::Z)
-            );
+            assert_eq!((f3.inputs[0].key, f3.inputs[0].state, f3.inputs[0].position), ("ButtonR2", "Change", Vec3::Z));
+            assert_eq!((f3.inputs[1].key, f3.inputs[1].state, f3.inputs[1].position), ("ButtonR2", "Begin", Vec3::Z));
 
             // Release both -> Change(0) + End(0) each.
             let f4 = pads.poll_snapshots(&[standard_pad(0)], true);
             assert_eq!(f4.inputs.len(), 4);
-            assert_eq!(
-                (f4.inputs[0].key, f4.inputs[0].state, f4.inputs[0].position),
-                ("ButtonL2", "Change", Vec3::ZERO)
-            );
-            assert_eq!(
-                (f4.inputs[1].key, f4.inputs[1].state, f4.inputs[1].position),
-                ("ButtonL2", "End", Vec3::ZERO)
-            );
-            assert_eq!(
-                (f4.inputs[2].key, f4.inputs[2].state, f4.inputs[2].position),
-                ("ButtonR2", "Change", Vec3::ZERO)
-            );
-            assert_eq!(
-                (f4.inputs[3].key, f4.inputs[3].state, f4.inputs[3].position),
-                ("ButtonR2", "End", Vec3::ZERO)
-            );
+            assert_eq!((f4.inputs[0].key, f4.inputs[0].state, f4.inputs[0].position), ("ButtonL2", "Change", Vec3::ZERO));
+            assert_eq!((f4.inputs[1].key, f4.inputs[1].state, f4.inputs[1].position), ("ButtonL2", "End", Vec3::ZERO));
+            assert_eq!((f4.inputs[2].key, f4.inputs[2].state, f4.inputs[2].position), ("ButtonR2", "Change", Vec3::ZERO));
+            assert_eq!((f4.inputs[3].key, f4.inputs[3].state, f4.inputs[3].position), ("ButtonR2", "End", Vec3::ZERO));
         }
 
         #[test]
@@ -586,14 +511,8 @@ pub mod gamepad {
         fn disconnect_and_inactive_release_held_inputs_cleanly() {
             let mut pads = Gamepads::new();
             let mut snap = standard_pad(0);
-            snap.buttons[0] = ButtonSnapshot {
-                pressed: true,
-                value: 1.0,
-            }; // ButtonA
-            snap.buttons[7] = ButtonSnapshot {
-                pressed: true,
-                value: 1.0,
-            }; // ButtonR2
+            snap.buttons[0] = ButtonSnapshot { pressed: true, value: 1.0 }; // ButtonA
+            snap.buttons[7] = ButtonSnapshot { pressed: true, value: 1.0 }; // ButtonR2
             snap.axes = vec![0.0, -1.0, 0.0, 0.0]; // Thumbstick1 up
 
             let f0 = pads.poll_snapshots(&[snap.clone()], true);
@@ -603,17 +522,9 @@ pub mod gamepad {
             // Window unfocused (`active = false`): stays connected, releases all inputs.
             let f1 = pads.poll_snapshots(&[snap.clone()], false);
             assert_eq!((f1.connected, f1.added, f1.removed), (0b1, 0, 0));
-            assert!(f1
-                .inputs
-                .iter()
-                .any(|i| i.key == "ButtonA" && i.state == "End"));
-            assert!(f1
-                .inputs
-                .iter()
-                .any(|i| i.key == "ButtonR2" && i.state == "End" && i.position == Vec3::ZERO));
-            assert!(f1.inputs.iter().any(|i| i.key == "Thumbstick1"
-                && i.state == "Change"
-                && i.position == Vec3::ZERO));
+            assert!(f1.inputs.iter().any(|i| i.key == "ButtonA" && i.state == "End"));
+            assert!(f1.inputs.iter().any(|i| i.key == "ButtonR2" && i.state == "End" && i.position == Vec3::ZERO));
+            assert!(f1.inputs.iter().any(|i| i.key == "Thumbstick1" && i.state == "Change" && i.position == Vec3::ZERO));
 
             // Focus regained while still held -> re-engages.
             let f2 = pads.poll_snapshots(&[snap], true);
@@ -622,17 +533,9 @@ pub mod gamepad {
             // Controller disconnects -> releases all held inputs AND removes slot.
             let f3 = pads.poll_snapshots(&[], true);
             assert_eq!((f3.connected, f3.added, f3.removed), (0, 0, 0b1));
-            assert!(f3
-                .inputs
-                .iter()
-                .any(|i| i.key == "ButtonA" && i.state == "End"));
-            assert!(f3
-                .inputs
-                .iter()
-                .any(|i| i.key == "ButtonR2" && i.state == "End" && i.position == Vec3::ZERO));
-            assert!(f3.inputs.iter().any(|i| i.key == "Thumbstick1"
-                && i.state == "Change"
-                && i.position == Vec3::ZERO));
+            assert!(f3.inputs.iter().any(|i| i.key == "ButtonA" && i.state == "End"));
+            assert!(f3.inputs.iter().any(|i| i.key == "ButtonR2" && i.state == "End" && i.position == Vec3::ZERO));
+            assert!(f3.inputs.iter().any(|i| i.key == "Thumbstick1" && i.state == "Change" && i.position == Vec3::ZERO));
         }
 
         #[test]
@@ -645,10 +548,7 @@ pub mod gamepad {
             // Reserving Gamepad1 vacates host pad from slot 0 to slot 1.
             assert_eq!(pads.reserve(true), Some(0));
             let f1 = pads.poll_snapshots(&[p0.clone()], true);
-            assert_eq!(
-                (f1.connected, f1.vacated, f1.added, f1.removed),
-                (0b11, 0b1, 0b10, 0)
-            );
+            assert_eq!((f1.connected, f1.vacated, f1.added, f1.removed), (0b11, 0b1, 0b10, 0));
 
             // Releasing reserve leaves only the host pad at slot 1.
             assert_eq!(pads.reserve(false), None);
@@ -676,14 +576,14 @@ pub mod play_teleport {
 }
 
 pub mod play_worker {
-    use crate::game::Game;
     use rbx_dom_weak::types::Ref;
+    use crate::game::Game;
 
     pub struct ThreadedPlay;
     pub struct PendingPlayStart;
 
-    #[derive(Default)]
-    pub(crate) struct PlayView {
+    #[derive(Clone, Default)]
+    pub struct PlayView {
         pub(crate) has_character: bool,
         pub(crate) skip: rustc_hash::FxHashSet<Ref>,
         pub(crate) chat_on: bool,
@@ -700,6 +600,9 @@ pub mod play_worker {
             false
         }
         pub fn has_play_worker(&self) -> bool {
+            false
+        }
+        pub fn is_parallel_play(&self) -> bool {
             false
         }
         pub fn is_play_starting(&self) -> bool {
@@ -742,17 +645,10 @@ pub mod play_worker {
             _host: &mut dyn crate::game::GameHost,
         ) {
         }
-        pub(crate) fn add_worker_client(
-            &mut self,
-            _host: &mut dyn crate::game::GameHost,
-        ) -> Option<usize> {
+        pub(crate) fn add_worker_client(&mut self, _host: &mut dyn crate::game::GameHost) -> Option<usize> {
             None
         }
-        pub(crate) fn remove_worker_client(
-            &mut self,
-            _idx: usize,
-            _host: &mut dyn crate::game::GameHost,
-        ) -> bool {
+        pub(crate) fn remove_worker_client(&mut self, _idx: usize, _host: &mut dyn crate::game::GameHost) -> bool {
             false
         }
         pub(crate) fn threaded_step(
@@ -779,11 +675,7 @@ pub mod play_worker {
             None
         }
         pub(crate) fn threaded_status(&self) -> Option<String> {
-            self.play
-                .as_ref()?
-                .presentation
-                .as_ref()
-                .map(|view| view.status.clone())
+            self.play.as_ref()?.presentation.as_ref().map(|view| view.status.clone())
         }
         pub(crate) fn play_worker_step(
             &mut self,
@@ -861,7 +753,7 @@ pub mod run_harness {
         pub shot_lines: Vec<String>,
         pub from_play: bool,
         pub play_started: Option<rustudio_core::time::Instant>,
-        pub play_game_time: Option<f32>,
+        pub play_game_time: Option<f64>,
         pub frame_ms: Vec<f32>,
         pub last_frame: Option<rustudio_core::time::Instant>,
         pub no_ui: bool,
@@ -881,17 +773,19 @@ pub mod run_harness {
     }
 
     impl RunHarness {
+        pub fn advance_play_game_time(&mut self, step: f32, fixed_dt: Option<f32>) {
+            let dt = match (fixed_dt, rustudio_core::sim_clock::dt_f64()) {
+                (Some(f), Some(exact)) if (step - f).abs() <= f32::EPSILON => exact,
+                _ => f64::from(step),
+            };
+            *self.play_game_time.get_or_insert(0.0) += dt;
+        }
+
         pub fn unheld_now(&self) -> f32 {
             rustudio_core::sim_clock::since(self.started).as_secs_f32()
         }
 
-        pub fn bench_frame(
-            &mut self,
-            _game: &mut crate::game::Game,
-            _ctx: &egui::Context,
-            _work_ms: f32,
-            _dt: f32,
-        ) -> bool {
+        pub fn bench_frame(&mut self, _game: &mut crate::game::Game, _ctx: &egui::Context, _work_ms: f32, _dt: f32) -> bool {
             false
         }
     }

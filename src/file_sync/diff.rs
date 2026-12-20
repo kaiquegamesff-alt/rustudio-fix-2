@@ -19,12 +19,7 @@ pub fn diff(old: &str, new: &str, context: usize) -> Vec<Row> {
     let a: Vec<&str> = old.lines().collect();
     let b: Vec<&str> = new.lines().collect();
     let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let suf = a[pre..]
-        .iter()
-        .rev()
-        .zip(b[pre..].iter().rev())
-        .take_while(|(x, y)| x == y)
-        .count();
+    let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| x == y).count();
     let (am, bm) = (&a[pre..a.len() - suf], &b[pre..b.len() - suf]);
     let mut rows: Vec<Row> = a[..pre].iter().map(|l| Row::Same(l.to_string())).collect();
     if am.len().saturating_mul(bm.len()) <= LCS_CELLS {
@@ -33,11 +28,7 @@ pub fn diff(old: &str, new: &str, context: usize) -> Vec<Row> {
         let mut t = vec![0u32; (n + 1) * (m + 1)];
         for i in (0..n).rev() {
             for j in (0..m).rev() {
-                t[i * (m + 1) + j] = if am[i] == bm[j] {
-                    t[(i + 1) * (m + 1) + j + 1] + 1
-                } else {
-                    t[(i + 1) * (m + 1) + j].max(t[i * (m + 1) + j + 1])
-                };
+                t[i * (m + 1) + j] = if am[i] == bm[j] { t[(i + 1) * (m + 1) + j + 1] + 1 } else { t[(i + 1) * (m + 1) + j].max(t[i * (m + 1) + j + 1]) };
             }
         }
         let (mut i, mut j) = (0, 0);
@@ -104,10 +95,7 @@ mod tests {
 
     #[test]
     fn changes_are_found_and_unchanged_runs_folded() {
-        let old = (1..=20)
-            .map(|i| format!("l{i}"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let old = (1..=20).map(|i| format!("l{i}")).collect::<Vec<_>>().join("\n");
         let new = old.replace("l10", "ten").replace("l3\n", "");
         let rows = diff(&old, &new, 1);
         assert_eq!(stat(&rows), (1, 2));
@@ -126,9 +114,7 @@ mod tests {
                 Row::Fold(9),
             ]
         );
-        assert!(diff("a\nb", "a\nb", 3)
-            .iter()
-            .all(|r| matches!(r, Row::Fold(_))));
+        assert!(diff("a\nb", "a\nb", 3).iter().all(|r| matches!(r, Row::Fold(_))));
         assert_eq!(stat(&diff("", "x\ny", 3)), (2, 0));
     }
 }

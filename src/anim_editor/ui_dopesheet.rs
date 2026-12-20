@@ -79,11 +79,7 @@ fn dopesheet_hit_x_radius() -> f32 {
     }
 }
 
-fn find_dope_event_hit<'a>(
-    hits: &'a [DopeEventHit],
-    event_rect: Rect,
-    pos: Pos2,
-) -> Option<&'a DopeEventHit> {
+fn find_dope_event_hit<'a>(hits: &'a [DopeEventHit], event_rect: Rect, pos: Pos2) -> Option<&'a DopeEventHit> {
     if !event_rect.expand2(Vec2::new(0.0, 4.0)).contains(pos) {
         return None;
     }
@@ -97,10 +93,7 @@ fn find_dope_event_hit<'a>(
         .map(|(_, h)| h)
 }
 
-fn find_dope_keyframe_hit<'a>(
-    hits: &'a [DopeKeyframeHit],
-    pos: Pos2,
-) -> Option<&'a DopeKeyframeHit> {
+fn find_dope_keyframe_hit<'a>(hits: &'a [DopeKeyframeHit], pos: Pos2) -> Option<&'a DopeKeyframeHit> {
     let rx = dopesheet_hit_x_radius();
     // 1. Exact row match first (closest horizontally within the row).
     if let Some(best) = hits
@@ -243,9 +236,7 @@ pub fn show_dopesheet(
     }
 
     // 7. Hover feedback (Grab cursor + tooltip) when not dragging
-    if state.drag_context.is_none()
-        && !state.curve_editor.is_dragging_marquee
-        && sheet_resp.hovered()
+    if state.drag_context.is_none() && !state.curve_editor.is_dragging_marquee && sheet_resp.hovered()
     {
         if let Some(hover_pos) = ui.input(|i| i.pointer.hover_pos()) {
             if !filter_rect.contains(hover_pos) {
@@ -255,7 +246,9 @@ pub fn show_dopesheet(
                 } else {
                     None
                 }
-                .or_else(|| find_dope_keyframe_hit(&kf_hits, hover_pos).map(|h| h.tooltip.clone()));
+                .or_else(|| {
+                    find_dope_keyframe_hit(&kf_hits, hover_pos).map(|h| h.tooltip.clone())
+                });
                 if let Some(tip) = hovered_tip {
                     ui.ctx().set_cursor_icon(CursorIcon::Grab);
                     egui::Tooltip::always_open(
@@ -507,9 +500,7 @@ pub fn show_dopesheet(
                         }
                     }
                 } else if tracks_rect.contains(pos) {
-                    let slot = ((pos.y - tracks_rect.min.y) / TRACK_HEIGHT)
-                        .floor()
-                        .max(0.0) as usize;
+                    let slot = ((pos.y - tracks_rect.min.y) / TRACK_HEIGHT).floor().max(0.0) as usize;
                     if let Some(row) = rows.get(start_idx + slot) {
                         state.right_click_context.instance_name = Some(row.instance.clone());
                         state.right_click_context.path = Some(row.path.clone());
@@ -590,10 +581,7 @@ fn handle_pan_and_zoom(
                     apply_horizontal_wheel_zoom(state, scroll_y, rel_x);
                 }
             } else {
-                let max_top = total_rows
-                    .saturating_sub(visible_rows)
-                    .saturating_add(1)
-                    .max(1);
+                let max_top = total_rows.saturating_sub(visible_rows).saturating_add(1).max(1);
                 state.apply_vertical_scroll(scroll_y, TRACK_HEIGHT, max_top);
             }
         }
@@ -761,8 +749,10 @@ fn draw_event_track_row(
         let x = metrics.tick_to_x(*tick);
         let center = Pos2::new(x, rect.center().y);
         let selected = state.selected_events.contains(tick);
-        let marker_rect =
-            Rect::from_center_size(center, Vec2::new(EVENT_MARKER_SIZE.0, EVENT_MARKER_SIZE.1));
+        let marker_rect = Rect::from_center_size(
+            center,
+            Vec2::new(EVENT_MARKER_SIZE.0, EVENT_MARKER_SIZE.1),
+        );
         let border_rect = Rect::from_center_size(
             center,
             Vec2::new(EVENT_MARKER_BORDER_SIZE.0, EVENT_MARKER_BORDER_SIZE.1),

@@ -55,10 +55,10 @@ use mlua::{Lua, MultiValue, Value};
 use rbx_dom_weak::types::{Ref, Variant};
 
 use super::util::*;
-use crate::ltypes::*;
-use crate::runtime::*;
 use rustudio_core::doc;
+use crate::ltypes::*;
 use rustudio_core::math::Xform;
+use crate::runtime::*;
 
 thread_local! {
     /// JointsService's join-after-move (instance, target) per document.
@@ -82,14 +82,9 @@ fn dragger(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<
                     return Err(missing(i));
                 }
             }
-            let part =
-                opt_inst(&arg(args, 1)).ok_or_else(|| rt_err("Unable to cast value to Object"))?;
+            let part = opt_inst(&arg(args, 1)).ok_or_else(|| rt_err("Unable to cast value to Object"))?;
             let parts: Vec<Ref> = match arg(args, 3) {
-                Value::Table(t) => t
-                    .sequence_values::<Value>()
-                    .flatten()
-                    .filter_map(|v| opt_inst(&v))
-                    .collect(),
+                Value::Table(t) => t.sequence_values::<Value>().flatten().filter_map(|v| opt_inst(&v)).collect(),
                 _ => return Err(rt_err("Unable to cast value to Objects")),
             };
             DRAG.with(|d| d.borrow_mut().insert((id, this), (part, parts, true)));
@@ -108,8 +103,7 @@ fn dragger(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<
                 Value::Nil => return Err(missing(1)),
                 v => ud::<LRay>(&v).ok_or_else(|| rt_err("Unable to cast value to Ray"))?,
             };
-            let Some((part, parts, down)) = DRAG.with(|d| d.borrow().get(&(id, this)).cloned())
-            else {
+            let Some((part, parts, down)) = DRAG.with(|d| d.borrow().get(&(id, this)).cloned()) else {
                 return Err(rt_err("Call to LuaDragger::mouseMove without mouseDown"));
             };
             if !down {
@@ -118,45 +112,25 @@ fn dragger(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<
             let moves: Vec<(Ref, Xform)> = {
                 let w = world(lua)?;
                 let d = w.d();
-                let r = rustudio_core::math::Ray {
-                    origin: ray.origin,
-                    dir: ray.direction,
-                };
-                let Some(ws) = d.workspace() else {
-                    return none();
-                };
+                let r = rustudio_core::math::Ray { origin: ray.origin, dir: ray.direction };
+                let Some(ws) = d.workspace() else { return none() };
                 let mut best: Option<(f32, Ref)> = None;
                 for i in d.dom.descendants_of(ws) {
                     let q = i.referent();
-                    if !doc::is_a(&i.class, "BasePart")
-                        || i.class == "Terrain"
-                        || parts.contains(&q)
-                    {
+                    if !doc::is_a(&i.class, "BasePart") || i.class == "Terrain" || parts.contains(&q) {
                         continue;
                     }
-                    let (Some(x), Some(sz)) = (xf(d, q, "CFrame"), v3p(d, q, "Size")) else {
-                        continue;
-                    };
-                    let max_t = if r.dir.dot(r.dir) <= 1.01 {
-                        2000.0
-                    } else {
-                        1.0
-                    };
-                    if let Some(t) = r.hit_obb(&x, sz).filter(|t| *t >= 0.0 && *t <= max_t) {
+                    let (Some(x), Some(sz)) = (xf(d, q, "CFrame"), v3p(d, q, "Size")) else { continue };
+                    if let Some(t) = r.hit_obb(&x, sz).filter(|t| *t <= 1.0) {
                         if best.is_none_or(|b| t < b.0) {
                             best = Some((t, q));
                         }
                     }
                 }
-                let Some((t, hit_part)) = best else {
-                    return none();
-                };
+                let Some((t, hit_part)) = best else { return none() };
                 let hit = r.at(t);
                 // The hit face's normal.
-                let hx = xf(d, hit_part, "CFrame").unwrap_or(Xform {
-                    pos: Vec3::ZERO,
-                    rot: Mat3::IDENTITY,
-                });
+                let hx = xf(d, hit_part, "CFrame").unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
                 let hs = v3p(d, hit_part, "Size").unwrap_or(Vec3::ONE) * 0.5;
                 let l = hx.rot.transpose() * (hit - hx.pos) / hs.max(Vec3::splat(1e-4));
                 let a = l.abs();
@@ -167,27 +141,13 @@ fn dragger(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<
                 } else {
                     hx.rot.z_axis * l.z.signum()
                 };
-                let (Some(px), Some(ps)) = (xf(d, part, "CFrame"), v3p(d, part, "Size")) else {
-                    return none();
-                };
+                let (Some(px), Some(ps)) = (xf(d, part, "CFrame"), v3p(d, part, "Size")) else { return none() };
                 let h = ps * 0.5;
-                let ext = px.rot.x_axis.dot(n).abs() * h.x
-                    + px.rot.y_axis.dot(n).abs() * h.y
-                    + px.rot.z_axis.dot(n).abs() * h.z;
+                let ext = px.rot.x_axis.dot(n).abs() * h.x + px.rot.y_axis.dot(n).abs() * h.y + px.rot.z_axis.dot(n).abs() * h.z;
                 let delta = hit + n * ext - px.pos;
                 parts
                     .iter()
-                    .filter_map(|q| {
-                        xf(d, *q, "CFrame").map(|x| {
-                            (
-                                *q,
-                                Xform {
-                                    pos: x.pos + delta,
-                                    rot: x.rot,
-                                },
-                            )
-                        })
-                    })
+                    .filter_map(|q| xf(d, *q, "CFrame").map(|x| (*q, Xform { pos: x.pos + delta, rot: x.rot })))
                     .collect()
             };
             for (q, x) in moves {
@@ -217,24 +177,14 @@ fn dragger(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<
                     .collect();
                 for (_, x, s) in &boxes {
                     let h = *s * 0.5;
-                    let e = x.rot.x_axis.abs() * h.x
-                        + x.rot.y_axis.abs() * h.y
-                        + x.rot.z_axis.abs() * h.z;
+                    let e = x.rot.x_axis.abs() * h.x + x.rot.y_axis.abs() * h.y + x.rot.z_axis.abs() * h.z;
                     lo = lo.min(x.pos - e);
                     hi = hi.max(x.pos + e);
                 }
                 let c = (lo + hi) * 0.5;
                 boxes
                     .into_iter()
-                    .map(|(q, x, _)| {
-                        (
-                            q,
-                            Xform {
-                                pos: c + turn * (x.pos - c),
-                                rot: turn * x.rot,
-                            },
-                        )
-                    })
+                    .map(|(q, x, _)| (q, Xform { pos: c + turn * (x.pos - c), rot: turn * x.rot }))
                     .collect()
             };
             for (q, x) in moves {
@@ -255,13 +205,7 @@ pub struct Wire {
 
 /// Every wireframe with geometry on a document (the renderer's view).
 pub fn wireframes(doc: u64) -> Vec<(Ref, Wire)> {
-    WIREFRAMES.with(|m| {
-        m.borrow()
-            .iter()
-            .filter(|((d, _), w)| *d == doc && (!w.lines.is_empty() || !w.texts.is_empty()))
-            .map(|((_, r), w)| (*r, w.clone()))
-            .collect()
-    })
+    WIREFRAMES.with(|m| m.borrow().iter().filter(|((d, _), w)| *d == doc && (!w.lines.is_empty() || !w.texts.is_empty())).map(|((_, r), w)| (*r, w.clone())).collect())
 }
 
 /// What the viewport draws for the wireframes of a document: line
@@ -269,12 +213,7 @@ pub fn wireframes(doc: u64) -> Vec<(Ref, Wire)> {
 /// on top: the line shader reads those flags) and texts (world point,
 /// text, pixel size, colour).
 #[allow(clippy::type_complexity)]
-pub fn wire_geometry(
-    d: &rustudio_core::doc::Document,
-) -> (
-    Vec<([f32; 3], [f32; 4])>,
-    Vec<(Vec3, String, f32, [f32; 4])>,
-) {
+pub fn wire_geometry(d: &rustudio_core::doc::Document) -> (Vec<([f32; 3], [f32; 4])>, Vec<(Vec3, String, f32, [f32; 4])>) {
     let mut lines = Vec::new();
     let mut texts = Vec::new();
     let root = d.dom.root_ref();
@@ -283,9 +222,7 @@ pub fn wire_geometry(
             continue;
         }
         // No Adornee: Studio draws nothing.
-        let Some(adornee) = refp(d, r, "Adornee") else {
-            continue;
-        };
+        let Some(adornee) = refp(d, r, "Adornee") else { continue };
         let base = if is_part(d, adornee) {
             xf(d, adornee, "CFrame")
         } else if d
@@ -294,48 +231,29 @@ pub fn wire_geometry(
         {
             rustudio_core::attachment::world(d, adornee, true)
         } else {
-            match d.dom.get_by_ref(adornee).and_then(|i| {
-                i.properties
-                    .get(&rbx_dom_weak::ustr("WorldPivotData"))
-                    .cloned()
-            }) {
+            match d.dom.get_by_ref(adornee).and_then(|i| i.properties.get(&rbx_dom_weak::ustr("WorldPivotData")).cloned()) {
                 Some(Variant::OptionalCFrame(Some(cf))) => Some(Xform::from_cframe(&cf)),
                 _ => None,
             }
         };
         let Some(base) = base else { continue };
-        let own = xf(d, r, "CFrame").unwrap_or(Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::IDENTITY,
-        });
+        let own = xf(d, r, "CFrame").unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
         let frame = mul(&base, &own);
         let scale = v3p(d, r, "Scale").unwrap_or(Vec3::ONE);
         let rgb = match d.prop(r, "Color3") {
             Some(Variant::Color3(c)) => [c.r, c.g, c.b],
-            Some(Variant::Color3uint8(c)) => {
-                [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0]
-            }
+            Some(Variant::Color3uint8(c)) => [c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0],
             _ => [0.05, 0.41, 0.67],
         };
         let alpha = (1.0 - f32p(d, r, "Transparency", 0.0)).clamp(0.0, 1.0);
         let top = boolp(d, r, "AlwaysOnTop", false);
-        let flagged = [
-            rgb[0],
-            rgb[1],
-            rgb[2],
-            alpha + 2.0 + if top { 2.0 } else { 0.0 },
-        ];
+        let flagged = [rgb[0], rgb[1], rgb[2], alpha + 2.0 + if top { 2.0 } else { 0.0 }];
         for (a, b) in &w.lines {
             lines.push((frame.apply(*a * scale).to_array(), flagged));
             lines.push((frame.apply(*b * scale).to_array(), flagged));
         }
         for (p, t, size) in &w.texts {
-            texts.push((
-                own.apply(*p),
-                t.clone(),
-                *size,
-                [rgb[0], rgb[1], rgb[2], alpha],
-            ));
+            texts.push((own.apply(*p), t.clone(), *size, [rgb[0], rgb[1], rgb[2], alpha]));
         }
     }
     (lines, texts)
@@ -345,13 +263,7 @@ fn points_arg(args: &MultiValue, i: usize) -> mlua::Result<Vec<Vec3>> {
     match arg(args, i) {
         Value::Table(t) => t
             .sequence_values::<Value>()
-            .map(|v| {
-                v.and_then(|v| {
-                    ud::<LVector3>(&v)
-                        .map(|v| v.0)
-                        .ok_or_else(|| rt_err("Unable to cast value to Vector3"))
-                })
-            })
+            .map(|v| v.and_then(|v| ud::<LVector3>(&v).map(|v| v.0).ok_or_else(|| rt_err("Unable to cast value to Vector3"))))
             .collect(),
         Value::Nil => Err(missing(i)),
         v => Err(rt_err(format!("Unable to cast {} to Array", v.type_name()))),
@@ -384,12 +296,7 @@ fn wireframe(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resul
                 Value::Number(n) => n.to_string(),
                 Value::Integer(n) => n.to_string(),
                 Value::Nil => return Err(missing(2)),
-                v => {
-                    return Err(rt_err(format!(
-                        "Unable to cast {} to string",
-                        v.type_name()
-                    )))
-                }
+                v => return Err(rt_err(format!("Unable to cast {} to string", v.type_name()))),
             };
             text = Some((at, s, num_arg(args, 3).unwrap_or(12.0) as f32));
         }
@@ -411,11 +318,7 @@ fn wireframe(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resul
 
 /// A DragDetector's SetDragStyleFunction / SetPermissionPolicyFunction function.
 pub fn drag_fn(doc: u64, det: Ref, which: &str) -> Option<mlua::Function> {
-    DRAG_FNS.with(|m| {
-        m.borrow()
-            .get(&(doc, det))
-            .and_then(|v| v.iter().find(|(k, _)| k == which).map(|(_, f)| f.clone()))
-    })
+    DRAG_FNS.with(|m| m.borrow().get(&(doc, det)).and_then(|v| v.iter().find(|(k, _)| k == which).map(|(_, f)| f.clone())))
 }
 
 /// A DragDetector's constraint functions still connected, lowest priority
@@ -423,9 +326,7 @@ pub fn drag_fn(doc: u64, det: Ref, which: &str) -> Option<mlua::Function> {
 pub fn drag_constraints(doc: u64, det: Ref) -> Vec<mlua::Function> {
     DRAG_CONSTRAINTS.with(|m| {
         let mut m = m.borrow_mut();
-        let Some(v) = m.get_mut(&(doc, det)) else {
-            return Vec::new();
-        };
+        let Some(v) = m.get_mut(&(doc, det)) else { return Vec::new() };
         v.retain(|(_, _, c)| match c {
             Value::UserData(u) => mlua::ObjectLike::get::<bool>(u, "Connected").unwrap_or(true),
             _ => true,
@@ -454,27 +355,17 @@ fn g3d_look_at(look: Vec3, up: Vec3) -> Option<Mat3> {
 }
 
 fn grip(lua: &Lua, r: Ref) -> mlua::Result<Xform> {
-    Ok(xf(world(lua)?.d(), r, "Grip").unwrap_or(Xform {
-        pos: Vec3::ZERO,
-        rot: Mat3::IDENTITY,
-    }))
+    Ok(xf(world(lua)?.d(), r, "Grip").unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }))
 }
 
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    class: &str,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     Some(match (class, name) {
         ("Lighting", "GetMinutesAfterMidnight" | "getMinutesAfterMidnight") => {
             crate::runtime::ext::clock_hours(lua, this)
                 .and_then(|hours| one(Value::Number(f64::from(hours) * 60.0)))
         }
         ("Lighting", "SetMinutesAfterMidnight" | "setMinutesAfterMidnight") => {
-            let minutes =
-                num_arg(args, 1).ok_or_else(|| rt_err(format!("{name}: number expected")));
+            let minutes = num_arg(args, 1).ok_or_else(|| rt_err(format!("{name}: number expected")));
             minutes.and_then(|minutes| {
                 crate::runtime::ext::set_clock(lua, this, minutes as f32 / 60.0)?;
                 none()
@@ -482,11 +373,7 @@ pub fn call(
         }
         ("Beam", "SetTextureOffset") => {
             let id = world(lua).ok()?.d().id;
-            rustudio_render::effects::set_texture_offset(
-                id,
-                this,
-                num_arg(args, 1).unwrap_or(0.0) as f32,
-            );
+            rustudio_render::effects::set_texture_offset(id, this, num_arg(args, 1).unwrap_or(0.0) as f32);
             none()
         }
         ("Trail", "Clear") => {
@@ -496,10 +383,7 @@ pub fn call(
         }
         ("ProceduralModel", "ForceGeneration") => one(Value::Boolean(true)),
         ("ProceduralModel", "WaitForGenerationAsync") => {
-            let inside = world(lua)
-                .ok()?
-                .d()
-                .is_ancestor(world(lua).ok()?.d().dom.root_ref(), this);
+            let inside = world(lua).ok()?.d().is_ancestor(world(lua).ok()?.d().dom.root_ref(), this);
             if inside {
                 one(Value::Boolean(true))
             } else {
@@ -534,33 +418,19 @@ pub fn call(
             none()
         })(),
         ("JointsService", "ShowPermissibleJoints") => none(),
-        ("Dragger", "MouseDown" | "MouseMove" | "MouseUp" | "AxisRotate") => {
-            dragger(lua, name, this, args)
-        }
-        ("WireframeHandleAdornment", "AddLine" | "AddLines" | "AddPath" | "AddText" | "Clear") => {
-            wireframe(lua, name, this, args)
-        }
+        ("Dragger", "MouseDown" | "MouseMove" | "MouseUp" | "AxisRotate") => dragger(lua, name, this, args),
+        ("WireframeHandleAdornment", "AddLine" | "AddLines" | "AddPath" | "AddText" | "Clear") => wireframe(lua, name, this, args),
         ("DragDetector", "GetReferenceFrame") => (|| {
             let x = {
                 let w = world(lua)?;
                 let d = w.d();
-                let id = Xform {
-                    pos: Vec3::ZERO,
-                    rot: Mat3::IDENTITY,
-                };
+                let id = Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY };
                 match refp(d, this, "ReferenceInstance") {
-                    Some(r)
-                        if d.class_of(r)
-                            .is_some_and(|c| c == "Attachment" || c == "Bone") =>
-                    {
+                    Some(r) if d.class_of(r).is_some_and(|c| c == "Attachment" || c == "Bone") => {
                         attachment_world(d, r).unwrap_or(id)
                     }
                     Some(r) if d.class_of(r).is_some_and(|c| doc::is_a(&c, "PVInstance")) => {
-                        if is_part(d, r) {
-                            xf(d, r, "CFrame").unwrap_or(id)
-                        } else {
-                            model_pivot(&w, r)
-                        }
+                        if is_part(d, r) { xf(d, r, "CFrame").unwrap_or(id) } else { model_pivot(&w, r) }
                     }
                     _ => id,
                 }
@@ -589,19 +459,11 @@ pub fn call(
             let prio = num_arg(args, 1).ok_or_else(|| missing(1))?;
             // The connection is a signal connection the detector keeps.
             let sig: mlua::Function = lua.globals().get("__rs_new_signal")?;
-            let s: mlua::AnyUserData =
-                sig.call((inst_value(lua, this)?, format!("__DragConstraint{prio}")))?;
-            let connect: mlua::Function = lua
-                .load("return function(s, f) return s:Connect(f) end")
-                .eval()?;
+            let s: mlua::AnyUserData = sig.call((inst_value(lua, this)?, format!("__DragConstraint{prio}")))?;
+            let connect: mlua::Function = lua.load("return function(s, f) return s:Connect(f) end").eval()?;
             let conn: Value = connect.call((s, f.clone()))?;
             let id = world(lua)?.d().id;
-            DRAG_CONSTRAINTS.with(|m| {
-                m.borrow_mut()
-                    .entry((id, this))
-                    .or_default()
-                    .push((prio, f, conn.clone()))
-            });
+            DRAG_CONSTRAINTS.with(|m| m.borrow_mut().entry((id, this)).or_default().push((prio, f, conn.clone())));
             one(conn)
         })(),
         ("DragDetector", "RestartDrag") => super::drag::restart(lua, this).and_then(|_| none()),
@@ -616,9 +478,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
         ("Tool", "GripRight") => vec3(lua, grip(lua, r)?.rot.x_axis)?,
         ("Tool", "GripUp") => vec3(lua, grip(lua, r)?.rot.y_axis)?,
         ("Decal", "ResampleMode") => {
-            match rustudio_render::scene::enum_u32(world(lua)?.d().prop(r, key))
-                .and_then(|v| LEnumItem::from_value("ResamplerMode", v))
-            {
+            match rustudio_render::scene::enum_u32(world(lua)?.d().prop(r, key)).and_then(|v| LEnumItem::from_value("ResamplerMode", v)) {
                 Some(e) => enum_value(lua, e)?,
                 None => enum_item(lua, "ResamplerMode", "Default")?,
             }
@@ -633,14 +493,12 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
                     for p in &parts {
                         for j in g.joints_of(*p) {
                             let Some(cls) = d.class_of(j) else { continue };
-                            let enabled =
-                                !matches!(d.prop(j, "Enabled"), Some(Variant::Bool(false)));
+                            let enabled = !matches!(d.prop(j, "Enabled"), Some(Variant::Bool(false)));
                             if !enabled {
                                 continue;
                             }
                             let is_hinge = (cls == "HingeConstraint"
-                                && rustudio_render::scene::enum_u32(d.prop(j, "ActuatorType"))
-                                    == Some(1))
+                                && rustudio_render::scene::enum_u32(d.prop(j, "ActuatorType")) == Some(1))
                                 || cls == "Rotate";
                             if is_hinge {
                                 seen.insert(j);
@@ -662,23 +520,16 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
     match (class, key) {
         ("Tool", "GripPos" | "GripForward" | "GripRight" | "GripUp") => {
             let v = ud::<LVector3>(value).map(|v| v.0).ok_or_else(|| {
-                rt_err(format!(
-                    "Unable to assign property {key}. Vector3 expected, got {}",
-                    value.type_name()
-                ))
+                rt_err(format!("Unable to assign property {key}. Vector3 expected, got {}", value.type_name()))
             })?;
             let g = grip(lua, r)?;
             let new = match key {
                 "GripPos" => Some(Xform { pos: v, rot: g.rot }),
                 "GripForward" => g3d_look_at(v, g.rot.y_axis).map(|m| Xform { pos: g.pos, rot: m }),
-                "GripRight" => g3d_look_at(v, g.rot.y_axis).map(|m| Xform {
-                    pos: g.pos,
-                    rot: Mat3::from_cols(-m.z_axis, m.y_axis, m.x_axis),
-                }),
-                _ => g3d_look_at(v, g.rot.x_axis).map(|m| Xform {
-                    pos: g.pos,
-                    rot: Mat3::from_cols(m.y_axis, -m.z_axis, -m.x_axis),
-                }),
+                "GripRight" => g3d_look_at(v, g.rot.y_axis)
+                    .map(|m| Xform { pos: g.pos, rot: Mat3::from_cols(-m.z_axis, m.y_axis, m.x_axis) }),
+                _ => g3d_look_at(v, g.rot.x_axis)
+                    .map(|m| Xform { pos: g.pos, rot: Mat3::from_cols(m.y_axis, -m.z_axis, -m.x_axis) }),
             };
             if let Some(x) = new {
                 store_prop(lua, r, "Grip", Variant::CFrame(x.to_cframe()))?;
@@ -687,17 +538,9 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
         }
         ("Decal", "ResampleMode") => {
             let v = enum_of(value, "ResamplerMode").ok_or_else(|| {
-                rt_err(format!(
-                    "Unable to assign property {key}. EnumItem expected, got {}",
-                    value.type_name()
-                ))
+                rt_err(format!("Unable to assign property {key}. EnumItem expected, got {}", value.type_name()))
             })?;
-            store_prop(
-                lua,
-                r,
-                key,
-                Variant::Enum(rbx_dom_weak::types::Enum::from_u32(v)),
-            )?;
+            store_prop(lua, r, key, Variant::Enum(rbx_dom_weak::types::Enum::from_u32(v)))?;
             Ok(true)
         }
         _ => Ok(false),
@@ -726,16 +569,9 @@ pub fn flag_capture(d: &doc::Document, a: Ref, b: Ref) -> Option<(Ref, Ref)> {
     }
     let character = d.dom.get_by_ref(flag)?.parent();
     let players = d.find_child(d.dom.root_ref(), "Players")?;
-    let player = d
-        .dom
-        .get_by_ref(players)?
-        .children()
-        .iter()
-        .copied()
-        .find(|p| {
-            class(*p) == Some("Player")
-                && matches!(d.prop(*p, "Character"), Some(Variant::Ref(c)) if c == character)
-        })?;
+    let player = d.dom.get_by_ref(players)?.children().iter().copied().find(|p| {
+        class(*p) == Some("Player") && matches!(d.prop(*p, "Character"), Some(Variant::Ref(c)) if c == character)
+    })?;
     let color = |r: Ref| match d.prop(r, "TeamColor") {
         Some(Variant::BrickColor(c)) => Some(c),
         _ => Some(rbx_dom_weak::types::BrickColor::MediumStoneGrey),
@@ -747,11 +583,9 @@ pub fn flag_capture(d: &doc::Document, a: Ref, b: Ref) -> Option<(Ref, Ref)> {
 /// Fires FlagStand.FlagCaptured(player) for a touch that began between `a`
 /// and `b` (play.rs, with rig.rs's Humanoid.Touched).
 pub fn flag_captured(rt: &Runtime, a: Ref, b: Ref) {
-    let hit = rt.world_mut().and_then(|w| {
-        (w.side == Side::Server)
-            .then(|| flag_capture(w.d(), a, b))
-            .flatten()
-    });
+    let hit = rt
+        .world_mut()
+        .and_then(|w| (w.side == Side::Server).then(|| flag_capture(w.d(), a, b)).flatten());
     if let Some((stand, player)) = hit {
         rt.fire(stand, "FlagCaptured", vec![rt.inst(player)]);
     }
@@ -773,9 +607,7 @@ mod tests {
         let ws = d.workspace().unwrap();
         let (red, blue) = (BrickColor::BrightRed, BrickColor::BrightBlue);
         let players = d.find_child(root, "Players").unwrap();
-        let character = d
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Hero"));
+        let character = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Hero"));
         d.dom.insert(character, InstanceBuilder::new("Humanoid"));
         let player = d.dom.insert(
             players,
@@ -785,26 +617,17 @@ mod tests {
                 .with_property("Character", character),
         );
         let flag = |d: &mut Document, parent: Ref, color: BrickColor| {
-            let f = d.dom.insert(
-                parent,
-                InstanceBuilder::new("Flag").with_property("TeamColor", color),
-            );
-            d.dom
-                .insert(f, InstanceBuilder::new("Part").with_name("Handle"))
+            let f = d.dom.insert(parent, InstanceBuilder::new("Flag").with_property("TeamColor", color));
+            d.dom.insert(f, InstanceBuilder::new("Part").with_name("Handle"))
         };
         let blue_handle = flag(&mut d, character, blue);
         let red_flag_handle = flag(&mut d, character, red);
         let dropped = flag(&mut d, ws, blue);
-        let arm = d.dom.insert(
-            character,
-            InstanceBuilder::new("Part").with_name("RightArm"),
-        );
+        let arm = d.dom.insert(character, InstanceBuilder::new("Part").with_name("RightArm"));
         let stand = |d: &mut Document, name: &str, color: BrickColor| {
             d.dom.insert(
                 ws,
-                InstanceBuilder::new("FlagStand")
-                    .with_name(name)
-                    .with_property("TeamColor", color),
+                InstanceBuilder::new("FlagStand").with_name(name).with_property("TeamColor", color),
             )
         };
         let red_stand = stand(&mut d, "RedStand", red);
@@ -863,10 +686,7 @@ end
         let runtime = Runtime::new().unwrap();
         runtime.enter(World::new(Document::new_place(), RunMode::Run));
         runtime.bind_globals().unwrap();
-        runtime
-            .lua
-            .load(
-                r#"
+        runtime.lua.load(r#"
             local lighting = game:GetService("Lighting")
             assert(lighting.getMinutesAfterMidnight ~= lighting.GetMinutesAfterMidnight)
             assert(lighting.setMinutesAfterMidnight ~= lighting.SetMinutesAfterMidnight)
@@ -876,10 +696,7 @@ end
             assert(math.abs(lighting:GetMinutesAfterMidnight() - 87) < 1e-4)
             lighting:SetMinutesAfterMidnight(432)
             assert(math.abs(lighting:getMinutesAfterMidnight() - 432) < 1e-4)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         runtime.leave();
     }
 }

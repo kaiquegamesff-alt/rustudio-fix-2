@@ -6,6 +6,7 @@
 //! session, and executes tool calls against Rustudio's live editor & Luau VM.
 
 pub mod byok;
+pub mod skills;
 pub mod tools;
 pub mod ui;
 
@@ -19,13 +20,13 @@ use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[cfg(not(target_arch = "wasm32"))]
-use rustudio_account::assistant::RealtimeConnection;
 use rustudio_account::assistant::{
     self as api, ApiMessage, AssistantMode, ContentBlock, ConversationPayload,
     CreateConversationRequest, LlmConfig, QuotaSummary, SequenceBuffer, StreamEvent,
     SystemPromptRequest,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use rustudio_account::assistant::RealtimeConnection;
 use rustudio_core::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as J};
@@ -34,11 +35,34 @@ use crate::account::client_snapshot;
 use crate::app::Editor;
 use crate::mcp::Op;
 
-pub use byok::{AssistantProvider, ByokConfig, ModelOption};
+pub use byok::{
+    AssistantProvider, ByokConfig, CustomOpenAiProvider, ModelOption, OpenAiApiMode, ProviderKey,
+    ReasoningEffort, LOWER_INFERENCE_BASE_URL, LOWER_INFERENCE_REFERRAL_URL,
+};
 
+#[cfg(target_os = "ios")]
+const MAX_SAVED_THREADS: usize = 20;
+#[cfg(not(target_os = "ios"))]
 const MAX_SAVED_THREADS: usize = 40;
 const MAX_TRANSIENT_RETRIES: u8 = 2;
-const MAX_TOOL_RESULT_CHARS: usize = 64_000;
+#[cfg(target_os = "ios")]
+pub(crate) const MAX_TOOL_RESULT_CHARS: usize = 32_000;
+#[cfg(not(target_os = "ios"))]
+pub(crate) const MAX_TOOL_RESULT_CHARS: usize = 64_000;
+#[cfg(target_os = "ios")]
+const MAX_API_TOOL_CONTEXT_CHARS: usize = 180_000;
+#[cfg(not(target_os = "ios"))]
+const MAX_API_TOOL_CONTEXT_CHARS: usize = 480_000;
+#[cfg(target_os = "ios")]
+const MAX_PERSISTED_ACTIVE_TOOL_CHARS: usize = 16_000;
+#[cfg(not(target_os = "ios"))]
+const MAX_PERSISTED_ACTIVE_TOOL_CHARS: usize = 32_000;
+#[cfg(target_os = "ios")]
+const MAX_PERSISTED_INACTIVE_TOOL_CHARS: usize = 4_096;
+#[cfg(not(target_os = "ios"))]
+const MAX_PERSISTED_INACTIVE_TOOL_CHARS: usize = 8_000;
+#[cfg(not(target_arch = "wasm32"))]
+const ASSISTANT_WORKER_STACK_BYTES: usize = 4 * 1024 * 1024;
 const AUTO_RETRY_MAX_PARTIAL_TEXT: usize = 800;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -217,7 +241,7 @@ impl Thread {
             }
             for tc in &msg.tool_calls {
                 chars += tc.name.len() + tc.output_preview.len() + 32;
-                chars += tc.input.to_string().len();
+                chars += json_estimated_bytes(&tc.input);
                 for item in &tc.result_content {
                     if item.get("type").and_then(|v| v.as_str()) == Some("text") {
                         chars += item
@@ -269,6 +293,43 @@ impl Thread {
             .rev()
             .find(|(_, m)| m.role == "user" && m.attachments.iter().any(|a| a.is_image))
             .map(|(mi, _)| mi);
+
+        // Budget total historical tool-result bytes sent on the wire so reading
+        // many large scripts in one session never blows up memory or payload size
+        // (especially on iOS). Walk backwards so the newest tool results keep full
+        // fidelity while older ones compact cleanly once the budget is filled.
+        let mut full_tool_results: HashSet<(usize, usize)> = HashSet::new();
+        let mut tool_budget_used: usize = 0;
+        let mut last_assistant_with_tools: Option<usize> = None;
+        for (mi, msg) in self.messages.iter().enumerate().rev() {
+            if msg.role != "assistant" || msg.tool_calls.is_empty() {
+                continue;
+            }
+            let is_latest_tool_turn = last_assistant_with_tools.is_none();
+            if is_latest_tool_turn {
+                last_assistant_with_tools = Some(mi);
+            }
+            for (ti, tc) in msg.tool_calls.iter().enumerate().rev() {
+                if !matches!(
+                    tc.status,
+                    ToolCallStatus::Done | ToolCallStatus::Error | ToolCallStatus::Denied
+                ) {
+                    continue;
+                }
+                let est_bytes: usize = tc
+                    .result_content
+                    .iter()
+                    .filter_map(|b| {
+                        (b.get("type").and_then(|v| v.as_str()) == Some("text"))
+                            .then(|| b.get("text").and_then(|v| v.as_str()).map_or(0, |s| s.len().min(MAX_TOOL_RESULT_CHARS)))
+                    })
+                    .sum();
+                if is_latest_tool_turn || tool_budget_used.saturating_add(est_bytes) <= MAX_API_TOOL_CONTEXT_CHARS {
+                    full_tool_results.insert((mi, ti));
+                    tool_budget_used = tool_budget_used.saturating_add(est_bytes);
+                }
+            }
+        }
 
         let mut out: Vec<ApiMessage> = Vec::new();
         for (mi, msg) in self.messages.iter().enumerate() {
@@ -356,11 +417,14 @@ impl Thread {
                         thought_signature: tc.thought_signature.clone(),
                     });
                     let keep_img = latest_img_loc == Some((mi, ti));
-                    let mut content: Vec<J> = tc
-                        .result_content
-                        .iter()
-                        .filter_map(|b| sanitize_tool_result_block(b, keep_img))
-                        .collect();
+                    let mut content: Vec<J> = if full_tool_results.contains(&(mi, ti)) {
+                        tc.result_content
+                            .iter()
+                            .filter_map(|b| sanitize_tool_result_block(b, keep_img, MAX_TOOL_RESULT_CHARS))
+                            .collect()
+                    } else {
+                        vec![compact_historical_tool_result(tc)]
+                    };
                     if content.is_empty() {
                         let fallback = if tc.output_preview.trim().is_empty() {
                             "[Tool completed]".to_string()
@@ -406,6 +470,8 @@ impl Thread {
 struct SavedStore {
     version: u32,
     auto_approve: bool,
+    #[serde(default)]
+    lower_inference_promo_dismissed: bool,
     active_thread: Option<String>,
     threads: Vec<Thread>,
 }
@@ -536,7 +602,7 @@ enum ActiveToolKind {
     },
 }
 
-type ModelsFetchMsg = (AssistantProvider, String, Result<Vec<ModelOption>, String>);
+type ModelsFetchMsg = (ProviderKey, String, Result<Vec<ModelOption>, String>);
 
 /// Editor-owned state for the native Roblox + BYOK AI Assistant panel.
 pub struct Assistant {
@@ -545,17 +611,19 @@ pub struct Assistant {
     pub active_thread_id: String,
     pub mode: AssistantMode,
     pub auto_approve: bool,
+    pub lower_inference_promo_dismissed: bool,
     pub byok: ByokConfig,
     pub settings_open: bool,
-    pub models: HashMap<AssistantProvider, Vec<ModelOption>>,
-    pub models_loading: HashSet<AssistantProvider>,
-    pub models_error: HashMap<AssistantProvider, String>,
+    pub models: HashMap<ProviderKey, Vec<ModelOption>>,
+    pub models_loading: HashSet<ProviderKey>,
+    pub models_error: HashMap<ProviderKey, String>,
     pub model_filter: String,
-    models_fingerprint: HashMap<AssistantProvider, String>,
+    models_fingerprint: HashMap<ProviderKey, String>,
     models_dirty_since: Option<Instant>,
     models_tx: Option<Sender<ModelsFetchMsg>>,
     models_rx: Option<Receiver<ModelsFetchMsg>>,
     pub input: String,
+    pub editing_message: Option<(String, usize, String)>,
     pub pending_attachments: Vec<ComposerAttachment>,
     pub conn_state: ConnState,
     pub quota: Option<QuotaSummary>,
@@ -572,6 +640,8 @@ pub struct Assistant {
     pending_turn_after_tools: Option<(String, usize)>,
     pub(crate) pending_retry: Option<PendingRetry>,
     last_quota_fetch: Option<Instant>,
+    pub skills_cache: Vec<skills::Skill>,
+    pub skills_disabled_cache: std::collections::BTreeSet<String>,
 }
 
 impl Default for Assistant {
@@ -584,6 +654,7 @@ impl Default for Assistant {
             active_thread_id: id,
             mode: AssistantMode::Agent,
             auto_approve: false,
+            lower_inference_promo_dismissed: false,
             byok: ByokConfig::default(),
             settings_open: false,
             models: HashMap::new(),
@@ -595,6 +666,7 @@ impl Default for Assistant {
             models_tx: None,
             models_rx: None,
             input: String::new(),
+            editing_message: None,
             pending_attachments: Vec::new(),
             conn_state: ConnState::SignedOut,
             quota: None,
@@ -611,7 +683,17 @@ impl Default for Assistant {
             pending_turn_after_tools: None,
             pending_retry: None,
             last_quota_fetch: None,
+            skills_cache: Vec::new(),
+            skills_disabled_cache: std::collections::BTreeSet::new(),
         }
+    }
+}
+
+impl Assistant {
+    /// Refreshes the cached local skills list and disabled set from disk.
+    pub fn refresh_skills_cache(&mut self) {
+        self.skills_cache = skills::list();
+        self.skills_disabled_cache = skills::disabled();
     }
 }
 
@@ -640,6 +722,7 @@ impl Assistant {
         if self.threads.len() > MAX_SAVED_THREADS {
             self.threads.truncate(MAX_SAVED_THREADS);
         }
+        self.editing_message = None;
         self.last_error = None;
         self.save_store();
     }
@@ -652,6 +735,7 @@ impl Assistant {
         if let Some(t) = self.threads.iter().find(|t| t.id == id) {
             self.active_thread_id = t.id.clone();
             self.mode = t.mode;
+            self.editing_message = None;
             self.last_error = None;
             self.scroll_to_bottom = true;
         }
@@ -680,30 +764,38 @@ impl Assistant {
         self.models_dirty_since = Some(Instant::now());
     }
 
+    pub fn remove_custom_provider(&mut self, id: &str) {
+        let key = ProviderKey::Custom(id.to_string());
+        self.byok.remove_custom_provider(id);
+        self.byok.save();
+        self.models.remove(&key);
+        self.models_loading.remove(&key);
+        self.models_error.remove(&key);
+        self.models_fingerprint.remove(&key);
+    }
+
     pub fn refresh_all_configured_models(&mut self, force: bool) {
-        for prov in [
-            AssistantProvider::Anthropic,
-            AssistantProvider::OpenAI,
-            AssistantProvider::Gemini,
-        ] {
-            self.refresh_provider_models(prov, force);
+        let keys = self.byok.all_byok_keys();
+        let valid: HashSet<ProviderKey> = keys.iter().cloned().collect();
+        self.models.retain(|k, _| valid.contains(k));
+        self.models_loading.retain(|k| valid.contains(k));
+        self.models_error.retain(|k, _| valid.contains(k));
+        self.models_fingerprint.retain(|k, _| valid.contains(k));
+        for key in keys {
+            self.refresh_provider_models(&key, force);
         }
     }
 
-    pub fn refresh_provider_models(&mut self, provider: AssistantProvider, force: bool) {
-        if !provider.is_byok() {
+    pub fn refresh_provider_models(&mut self, key: &ProviderKey, force: bool) {
+        if !self.byok.has_credentials_for_key(key) {
+            self.models.remove(key);
+            self.models_error.remove(key);
+            self.models_loading.remove(key);
+            self.models_fingerprint.remove(key);
             return;
         }
-        if !self.byok.has_credentials_for(provider) {
-            self.models.remove(&provider);
-            self.models_error.remove(&provider);
-            self.models_loading.remove(&provider);
-            self.models_fingerprint.remove(&provider);
-            return;
-        }
-        let fp = self.byok.credential_fingerprint(provider);
-        if !force && self.models_fingerprint.get(&provider).map(String::as_str) == Some(fp.as_str())
-        {
+        let fp = self.byok.credential_fingerprint_for_key(key);
+        if !force && self.models_fingerprint.get(key).map(String::as_str) == Some(fp.as_str()) {
             return;
         }
         if self.models_tx.is_none() {
@@ -714,19 +806,22 @@ impl Assistant {
         let Some(tx) = self.models_tx.clone() else {
             return;
         };
-        self.models_fingerprint.insert(provider, fp.clone());
-        self.models_loading.insert(provider);
-        self.models_error.remove(&provider);
+        self.models_fingerprint.insert(key.clone(), fp.clone());
+        self.models_loading.insert(key.clone());
+        self.models_error.remove(key);
 
         let cfg = self.byok.clone();
+        let key_owned = key.clone();
+        let thread_label = cfg.provider_label(key);
         let ctx_opt = self.egui_ctx.clone();
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = std::thread::Builder::new()
-                .name(format!("rustudio-models-{}", provider.label()))
+                .name(format!("rustudio-models-{thread_label}"))
+                .stack_size(ASSISTANT_WORKER_STACK_BYTES)
                 .spawn(move || {
-                    let res = byok::fetch_models_native(&cfg, provider);
-                    let _ = tx.send((provider, fp, res));
+                    let res = byok::fetch_models_native(&cfg, &key_owned);
+                    let _ = tx.send((key_owned, fp, res));
                     if let Some(c) = &ctx_opt {
                         c.request_repaint();
                     }
@@ -734,9 +829,10 @@ impl Assistant {
         }
         #[cfg(target_arch = "wasm32")]
         {
+            let _ = thread_label;
             wasm_bindgen_futures::spawn_local(async move {
-                let res = byok::fetch_models_web(&cfg, provider).await;
-                let _ = tx.send((provider, fp, res));
+                let res = byok::fetch_models_web(&cfg, &key_owned).await;
+                let _ = tx.send((key_owned, fp, res));
                 if let Some(c) = &ctx_opt {
                     c.request_repaint();
                 }
@@ -747,26 +843,26 @@ impl Assistant {
     fn poll_model_fetches(&mut self, panel_open: bool) {
         if let Some(rx) = &self.models_rx {
             let msgs: Vec<ModelsFetchMsg> = rx.try_iter().collect();
-            for (prov, fp, res) in msgs {
+            for (key, fp, res) in msgs {
                 // Ignore stale responses if the key changed while in flight.
-                if self.byok.credential_fingerprint(prov) != fp {
+                if self.byok.credential_fingerprint_for_key(&key) != fp {
                     continue;
                 }
-                self.models_loading.remove(&prov);
+                self.models_loading.remove(&key);
                 match res {
                     Ok(list) => {
-                        self.models_error.remove(&prov);
-                        if self.byok.model_for(prov).is_empty() {
+                        self.models_error.remove(&key);
+                        if self.byok.model_for_key(&key).is_empty() {
                             if let Some(first) = list.first() {
-                                self.byok.set_model_for(prov, first.id.clone());
+                                self.byok.set_model_for_key(&key, first.id.clone());
                                 self.byok.save();
                             }
                         }
-                        self.models.insert(prov, list);
+                        self.models.insert(key, list);
                     }
                     Err(e) => {
-                        self.models.remove(&prov);
-                        self.models_error.insert(prov, e);
+                        self.models.remove(&key);
+                        self.models_error.insert(key, e);
                     }
                 }
             }
@@ -796,6 +892,7 @@ impl Assistant {
             self.active_thread_id = self.threads[0].id.clone();
             self.mode = self.threads[0].mode;
         }
+        self.editing_message = None;
         self.last_error = None;
         self.save_store();
     }
@@ -826,10 +923,7 @@ impl Assistant {
         if let Some(thread) = self.active_thread_mut() {
             for msg in &mut thread.messages {
                 for tc in &mut msg.tool_calls {
-                    if matches!(
-                        tc.status,
-                        ToolCallStatus::AwaitingApproval | ToolCallStatus::Running
-                    ) {
+                    if matches!(tc.status, ToolCallStatus::AwaitingApproval | ToolCallStatus::Running) {
                         tc.status = ToolCallStatus::Denied;
                         tc.output_preview = "Cancelled by user.".into();
                         tc.is_error = true;
@@ -850,35 +944,45 @@ impl Assistant {
         }
         self.loaded = true;
         self.byok = ByokConfig::load();
-        let raw_opt: Option<String> = {
+        let store_opt: Option<SavedStore> = {
             #[cfg(not(target_arch = "wasm32"))]
             {
-                Self::store_path().and_then(|p| std::fs::read_to_string(p).ok())
+                Self::store_path().and_then(|p| {
+                    let file = std::fs::File::open(p).ok()?;
+                    serde_json::from_reader(std::io::BufReader::new(file)).ok()
+                })
             }
             #[cfg(target_arch = "wasm32")]
             {
                 rustudio_account::store::load_str("rustudio_assistant_threads_v1")
+                    .and_then(|raw| serde_json::from_str::<SavedStore>(&raw).ok())
             }
         };
-        let Some(raw) = raw_opt else { return };
-        let Ok(mut store) = serde_json::from_str::<SavedStore>(&raw) else {
-            return;
-        };
+        let Some(mut store) = store_opt else { return };
+        self.lower_inference_promo_dismissed = store.lower_inference_promo_dismissed;
         if store.threads.is_empty() {
             return;
         }
-        // Clean up any unfinished tool states from a prior crash/close.
+        store.threads.truncate(MAX_SAVED_THREADS);
+        // Clean up any unfinished tool states from a prior crash/close and cap
+        // any oversized legacy tool-result payloads so bloated stores self-heal.
+        let mut compacted_legacy = false;
         for t in &mut store.threads {
             for m in &mut t.messages {
                 for tc in &mut m.tool_calls {
-                    if matches!(
-                        tc.status,
-                        ToolCallStatus::AwaitingApproval | ToolCallStatus::Running
-                    ) {
+                    if matches!(tc.status, ToolCallStatus::AwaitingApproval | ToolCallStatus::Running) {
                         tc.status = ToolCallStatus::Denied;
                         if tc.output_preview.is_empty() {
                             tc.output_preview = "Interrupted before completion.".into();
                         }
+                    }
+                    let (capped, changed) = cap_tool_content_for_memory(
+                        std::mem::take(&mut tc.result_content),
+                        MAX_TOOL_RESULT_CHARS,
+                    );
+                    tc.result_content = capped;
+                    if changed {
+                        compacted_legacy = true;
                     }
                 }
             }
@@ -897,43 +1001,189 @@ impl Assistant {
         if let Some(t) = self.active_thread() {
             self.mode = t.mode;
         }
+        if compacted_legacy {
+            self.save_store();
+        }
     }
 
-    fn save_store(&self) {
-        // Strip raw base64 image payloads before persisting to disk / localStorage.
-        let mut threads: Vec<Thread> = self
-            .threads
-            .iter()
-            .take(MAX_SAVED_THREADS)
-            .cloned()
-            .collect();
-        for t in &mut threads {
-            for m in &mut t.messages {
-                for tc in &mut m.tool_calls {
-                    tc.result_content
-                        .retain(|b| b.get("type").and_then(|v| v.as_str()) != Some("image"));
+    /// Reclaims optional in-RAM thread memory under OS memory pressure (iOS
+    /// Jetsam / Android LMK): strips superseded screenshots & user photo
+    /// base64 blobs, trims inactive threads' tool results down to the compact
+    /// persisted cap, and (when `aggressive`) compacts historical active-thread
+    /// tool outputs beyond `MAX_API_TOOL_CONTEXT_CHARS` (which `to_api_messages`
+    /// already omits on the wire). Returns an estimate of reclaimed bytes.
+    pub fn trim_memory(&mut self, aggressive: bool) -> usize {
+        let active_id = self.active_thread_id.clone();
+        let mut reclaimed: usize = 0;
+
+        for t in &mut self.threads {
+            let is_active = t.id == active_id;
+
+            // Keep at most the single newest screenshot and single newest photo
+            // message in the active thread; drop all image payloads in inactive threads.
+            let latest_shot = if is_active {
+                let mut found = None;
+                for (mi, msg) in t.messages.iter().enumerate() {
+                    for (ti, tc) in msg.tool_calls.iter().enumerate() {
+                        if tc
+                            .result_content
+                            .iter()
+                            .any(|b| b.get("type").and_then(|v| v.as_str()) == Some("image"))
+                        {
+                            found = Some((mi, ti));
+                        }
+                    }
+                }
+                found
+            } else {
+                None
+            };
+            let latest_user_img = if is_active {
+                t.messages
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .find(|(_, m)| m.role == "user" && m.attachments.iter().any(|a| a.is_image && !a.data_b64.is_empty()))
+                    .map(|(mi, _)| mi)
+            } else {
+                None
+            };
+
+            // Under aggressive pressure, compute which active-thread tool calls
+            // still fit within `MAX_API_TOOL_CONTEXT_CHARS` so anything older
+            // can be compacted in RAM to match `to_api_messages()`.
+            let mut keep_full_active: HashSet<(usize, usize)> = HashSet::new();
+            if is_active && aggressive {
+                let mut budget_used: usize = 0;
+                let mut last_tool_msg: Option<usize> = None;
+                for (mi, msg) in t.messages.iter().enumerate().rev() {
+                    if msg.role != "assistant" || msg.tool_calls.is_empty() {
+                        continue;
+                    }
+                    let is_latest = last_tool_msg.is_none();
+                    if is_latest {
+                        last_tool_msg = Some(mi);
+                    }
+                    for (ti, tc) in msg.tool_calls.iter().enumerate().rev() {
+                        if !matches!(
+                            tc.status,
+                            ToolCallStatus::Done | ToolCallStatus::Error | ToolCallStatus::Denied
+                        ) {
+                            continue;
+                        }
+                        let est_bytes: usize = tc
+                            .result_content
+                            .iter()
+                            .filter_map(|b| {
+                                (b.get("type").and_then(|v| v.as_str()) == Some("text"))
+                                    .then(|| b.get("text").and_then(|v| v.as_str()).map_or(0, |s| s.len().min(MAX_TOOL_RESULT_CHARS)))
+                            })
+                            .sum();
+                        if is_latest || budget_used.saturating_add(est_bytes) <= MAX_API_TOOL_CONTEXT_CHARS {
+                            keep_full_active.insert((mi, ti));
+                            budget_used = budget_used.saturating_add(est_bytes);
+                        }
+                    }
+                }
+            }
+
+            for (mi, msg) in t.messages.iter_mut().enumerate() {
+                if latest_user_img != Some(mi) {
+                    for att in &mut msg.attachments {
+                        if !att.data_b64.is_empty() {
+                            reclaimed = reclaimed.saturating_add(att.data_b64.capacity());
+                            att.data_b64 = String::new();
+                        }
+                    }
+                }
+                for (ti, tc) in msg.tool_calls.iter_mut().enumerate() {
+                    let keep_img = latest_shot == Some((mi, ti));
+                    if !keep_img {
+                        let before: usize = tc
+                            .result_content
+                            .iter()
+                            .filter(|b| b.get("type").and_then(|v| v.as_str()) == Some("image"))
+                            .map(json_estimated_bytes)
+                            .sum();
+                        if before > 0 {
+                            tc.result_content
+                                .retain(|b| b.get("type").and_then(|v| v.as_str()) != Some("image"));
+                            tc.result_content.shrink_to_fit();
+                            reclaimed = reclaimed.saturating_add(before);
+                        }
+                    }
+                    if !is_active {
+                        let before: usize = tc.result_content.iter().map(json_estimated_bytes).sum();
+                        let (capped, changed) = cap_tool_content_for_memory(
+                            std::mem::take(&mut tc.result_content),
+                            MAX_PERSISTED_INACTIVE_TOOL_CHARS,
+                        );
+                        tc.result_content = capped;
+                        if changed {
+                            tc.result_content.shrink_to_fit();
+                            let after: usize = tc.result_content.iter().map(json_estimated_bytes).sum();
+                            reclaimed = reclaimed.saturating_add(before.saturating_sub(after));
+                        }
+                    } else if aggressive
+                        && matches!(
+                            tc.status,
+                            ToolCallStatus::Done | ToolCallStatus::Error | ToolCallStatus::Denied
+                        )
+                        && !keep_full_active.contains(&(mi, ti))
+                        && !keep_img
+                    {
+                        let before: usize = tc.result_content.iter().map(json_estimated_bytes).sum();
+                        let compacted = compact_historical_tool_result(tc);
+                        let after = json_estimated_bytes(&compacted);
+                        if before > after {
+                            tc.result_content = vec![compacted];
+                            reclaimed = reclaimed.saturating_add(before - after);
+                        }
+                    }
                 }
             }
         }
-        let store = SavedStore {
+        reclaimed
+    }
+
+    fn save_store(&self) {
+        // Stream compact JSON directly from borrowed threads without cloning
+        // history or allocating a multi-megabyte pretty-printed String on the
+        // main thread (critical on iOS where large games sit close to Jetsam).
+        let store_ref = SavedStoreRef {
             version: 1,
             auto_approve: self.auto_approve,
-            active_thread: Some(self.active_thread_id.clone()),
-            threads,
-        };
-        let Ok(text) = serde_json::to_string_pretty(&store) else {
-            return;
+            lower_inference_promo_dismissed: self.lower_inference_promo_dismissed,
+            active_thread: Some(self.active_thread_id.as_str()),
+            threads: SavedThreadsRef {
+                threads: &self.threads[..self.threads.len().min(MAX_SAVED_THREADS)],
+                active_id: self.active_thread_id.as_str(),
+            },
         };
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = Self::store_path() {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let _ = std::fs::write(path, text);
+            let tmp = path.with_extension("json.tmp");
+            if let Ok(file) = std::fs::File::create(&tmp) {
+                let mut writer = std::io::BufWriter::with_capacity(16 * 1024, file);
+                if serde_json::to_writer(&mut writer, &store_ref).is_ok()
+                    && std::io::Write::flush(&mut writer).is_ok()
+                {
+                    drop(writer);
+                    let _ = std::fs::rename(&tmp, &path);
+                } else {
+                    drop(writer);
+                    let _ = std::fs::remove_file(&tmp);
+                }
+            }
         }
         #[cfg(target_arch = "wasm32")]
         {
-            rustudio_account::store::save_str("rustudio_assistant_threads_v1", &text);
+            if let Ok(text) = serde_json::to_string(&store_ref) {
+                rustudio_account::store::save_str("rustudio_assistant_threads_v1", &text);
+            }
         }
     }
 }
@@ -941,9 +1191,7 @@ impl Assistant {
 impl Editor {
     /// Opens the AI Assistant panel and optionally pre-fills & sends a prompt.
     pub fn open_assistant_with_prompt(&mut self, prompt: Option<String>) {
-        self.ui
-            .panel_requests
-            .push((crate::app::Tab::Assistant, Some(true)));
+        self.ui.panel_requests.push((crate::app::Tab::Assistant, Some(true)));
         if let Some(p) = prompt {
             if !p.trim().is_empty() {
                 self.assistant_send_user_message(p);
@@ -954,10 +1202,11 @@ impl Editor {
     /// Computes live context window occupancy for the active thread and model.
     pub fn assistant_context_snapshot(&self) -> ContextSnapshot {
         let prov = self.assistant.byok.provider;
+        let active_key = self.assistant.byok.active_provider_key();
         let active_model = self.assistant.byok.active_model();
         let model_label = if prov.is_byok() {
             if active_model.is_empty() {
-                prov.label().to_string()
+                self.assistant.byok.active_provider_label()
             } else {
                 active_model.to_string()
             }
@@ -965,10 +1214,10 @@ impl Editor {
             "Roblox Assistant".to_string()
         };
 
-        let discovered_window = if prov.is_byok() && !active_model.is_empty() {
-            self.assistant
-                .models
-                .get(&prov)
+        let discovered_window = if !active_model.is_empty() {
+            active_key
+                .as_ref()
+                .and_then(|k| self.assistant.models.get(k))
                 .and_then(|list| list.iter().find(|m| m.id == active_model))
                 .and_then(|m| m.context_window)
         } else {
@@ -1012,25 +1261,15 @@ impl Editor {
                 } else {
                     0
                 };
-                let used = last_in
-                    .saturating_add(last_out)
-                    .saturating_add(delta_msgs)
-                    .saturating_add(draft_est);
+                let used = last_in.saturating_add(last_out).saturating_add(delta_msgs).saturating_add(draft_est);
                 let sys = base_overhead.min(used);
                 (used, true, sys, used.saturating_sub(sys))
             } else {
-                let conv = thread
-                    .estimate_conversation_tokens(0)
-                    .saturating_add(draft_est);
+                let conv = thread.estimate_conversation_tokens(0).saturating_add(draft_est);
                 if thread.messages.is_empty() && draft_est == 0 {
                     (0, false, 0, 0)
                 } else {
-                    (
-                        base_overhead.saturating_add(conv),
-                        false,
-                        base_overhead,
-                        conv,
-                    )
+                    (base_overhead.saturating_add(conv), false, base_overhead, conv)
                 }
             };
 
@@ -1060,10 +1299,7 @@ impl Editor {
         let signed_in_id = self.game.account.active_id();
 
         // Sync Roblox worker lifecycle with signed-in account.
-        match (
-            signed_in_id,
-            self.assistant.worker.as_ref().map(|w| w.account_id),
-        ) {
+        match (signed_in_id, self.assistant.worker.as_ref().map(|w| w.account_id)) {
             (None, Some(_)) => {
                 if let Some(w) = self.assistant.worker.take() {
                     let _ = w.tx.send(WorkerCmd::Shutdown);
@@ -1141,7 +1377,8 @@ impl Editor {
             .is_some_and(|s| s.last_event.elapsed() > Duration::from_secs(120))
         {
             self.assistant.cancel_active();
-            self.assistant.last_error = Some("Timed out waiting for Assistant response.".into());
+            self.assistant.last_error =
+                Some("Timed out waiting for Assistant response.".into());
         }
 
         // Fire any scheduled transient-error retry once its backoff elapses.
@@ -1165,7 +1402,7 @@ impl Editor {
         self.assistant_poll_active_tool(ctx);
 
         // Advance queued tool calls or fire follow-up conversation turn.
-        self.assistant_advance_tool_queue();
+        self.assistant_advance_tool_queue(ctx);
 
         // Keep redrawing smoothly while streaming, running tools, or discovering models.
         if self.assistant.is_busy()
@@ -1202,6 +1439,7 @@ impl Editor {
         {
             let _ = std::thread::Builder::new()
                 .name("rustudio-assistant".into())
+                .stack_size(ASSISTANT_WORKER_STACK_BYTES)
                 .spawn(move || run_worker(session, cmd_rx, evt_tx, ctx));
         }
         #[cfg(target_arch = "wasm32")]
@@ -1221,19 +1459,13 @@ impl Editor {
             .add_filter(
                 "Photos & Files",
                 &[
-                    "png", "jpg", "jpeg", "webp", "gif", "bmp", "luau", "lua", "txt", "md", "json",
-                    "toml", "xml", "csv", "yaml", "yml", "log",
+                    "png", "jpg", "jpeg", "webp", "gif", "bmp", "luau", "lua", "txt", "md",
+                    "json", "toml", "xml", "csv", "yaml", "yml", "log",
                 ],
             )
             .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "bmp"])
-            .add_filter(
-                "Text & Scripts",
-                &[
-                    "luau", "lua", "txt", "md", "json", "toml", "xml", "csv", "log",
-                ],
-            );
-        self.dialogs
-            .start_multi(crate::file_dialog::Purpose::AssistantAttach, d);
+            .add_filter("Text & Scripts", &["luau", "lua", "txt", "md", "json", "toml", "xml", "csv", "log"]);
+        self.dialogs.start_multi(crate::file_dialog::Purpose::AssistantAttach, d);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1279,6 +1511,41 @@ impl Editor {
         }
     }
 
+    fn assistant_check_ready_to_send(&mut self) -> bool {
+        if self.assistant.byok.provider.is_byok() {
+            let Some(key) = self.assistant.byok.active_provider_key() else {
+                self.assistant.settings_open = true;
+                self.assistant.last_error =
+                    Some("Configure an API provider in API keys to send messages.".into());
+                return false;
+            };
+            if !self.assistant.byok.has_credentials_for_key(&key) {
+                self.assistant.settings_open = true;
+                self.assistant.last_error = Some(format!(
+                    "Add your {} credentials in API keys to send messages.",
+                    self.assistant.byok.provider_label(&key)
+                ));
+                return false;
+            }
+            if self.assistant.byok.active_model().is_empty() {
+                self.assistant.refresh_all_configured_models(false);
+                self.assistant.last_error = Some(
+                    "Pick a model from the model selector (or set a model ID in API keys).".into(),
+                );
+                return false;
+            }
+            true
+        } else if self.game.account.active_id().is_none() {
+            self.assistant.last_error = Some(
+                "Sign in to your Roblox account (or configure your own API key in the model menu) to use AI Assistant."
+                    .into(),
+            );
+            false
+        } else {
+            true
+        }
+    }
+
     /// Sends a new user prompt in the active thread.
     pub fn assistant_send_user_message(&mut self, raw_text: String) {
         let mut text = raw_text.trim().to_string();
@@ -1289,31 +1556,11 @@ impl Editor {
         if text.is_empty() && has_attachments {
             text = "Please inspect the attached file(s).".into();
         }
-        if self.assistant.byok.provider.is_byok() {
-            let prov = self.assistant.byok.provider;
-            if !self.assistant.byok.has_credentials_for(prov) {
-                self.assistant.settings_open = true;
-                self.assistant.last_error = Some(format!(
-                    "Add your {} API key in API keys to send messages.",
-                    prov.display_name()
-                ));
-                return;
-            }
-            if self.assistant.byok.active_model().is_empty() {
-                self.assistant.refresh_all_configured_models(false);
-                self.assistant.last_error = Some(
-                    "Pick a model from the model selector (models may still be loading).".into(),
-                );
-                return;
-            }
-        } else if self.game.account.active_id().is_none() {
-            self.assistant.last_error = Some(
-                "Sign in to your Roblox account (or configure your own API key in the model menu) to use AI Assistant."
-                    .into(),
-            );
+        if !self.assistant_check_ready_to_send() {
             return;
         }
         self.assistant.cancel_active();
+        self.assistant.editing_message = None;
         self.assistant.last_error = None;
 
         let attachments = std::mem::take(&mut self.assistant.pending_attachments);
@@ -1321,10 +1568,7 @@ impl Editor {
         let mut context_note = tools::build_studio_context_reminder(self);
         for att in &attachments {
             if let Some(txt) = &att.text_content {
-                context_note.push_str(&format!(
-                    "\n\n[Attached file: {}]\n```\n{}\n```",
-                    att.name, txt
-                ));
+                context_note.push_str(&format!("\n\n[Attached file: {}]\n```\n{}\n```", att.name, txt));
             } else if att.is_image {
                 context_note.push_str(&format!("\n\n[User attached photo: {}]", att.name));
             }
@@ -1362,6 +1606,72 @@ impl Editor {
         self.assistant.scroll_to_bottom = true;
         self.assistant.save_store();
         self.assistant_dispatch_turn(is_first);
+    }
+
+    /// Retries from a specific user prompt in the active thread, discarding all
+    /// subsequent replies and regenerating from that prompt.
+    pub fn assistant_retry_user_message(&mut self, msg_idx: usize) {
+        if !self.assistant_check_ready_to_send() {
+            return;
+        }
+        self.assistant.cancel_active();
+        self.assistant.editing_message = None;
+        self.assistant.last_error = None;
+        self.assistant.pending_retry = None;
+
+        let now = now_ms();
+        let mode = self.assistant.mode;
+        let Some(first_message) = self
+            .assistant
+            .active_thread_mut()
+            .and_then(|t| truncate_thread_for_user_prompt(t, msg_idx, None, mode, now))
+        else {
+            return;
+        };
+
+        self.assistant.scroll_to_bottom = true;
+        self.assistant.save_store();
+        self.assistant_dispatch_turn_with_retry(first_message, 0);
+    }
+
+    /// Updates a specific user prompt in the active thread, discards all subsequent
+    /// replies, and immediately sends the edited prompt.
+    pub fn assistant_edit_and_resend_user_message(&mut self, msg_idx: usize, raw_text: String) {
+        let trimmed = raw_text.trim().to_string();
+        let has_attachments = self
+            .assistant
+            .active_thread()
+            .and_then(|t| t.messages.get(msg_idx))
+            .is_some_and(|m| !m.attachments.is_empty() || !m.attachment_labels.is_empty());
+        if trimmed.is_empty() && !has_attachments {
+            return;
+        }
+        if !self.assistant_check_ready_to_send() {
+            return;
+        }
+        self.assistant.cancel_active();
+        self.assistant.editing_message = None;
+        self.assistant.last_error = None;
+        self.assistant.pending_retry = None;
+
+        let text = if trimmed.is_empty() {
+            "Please inspect the attached file(s).".to_string()
+        } else {
+            trimmed
+        };
+        let now = now_ms();
+        let mode = self.assistant.mode;
+        let Some(first_message) = self
+            .assistant
+            .active_thread_mut()
+            .and_then(|t| truncate_thread_for_user_prompt(t, msg_idx, Some(text), mode, now))
+        else {
+            return;
+        };
+
+        self.assistant.scroll_to_bottom = true;
+        self.assistant.save_store();
+        self.assistant_dispatch_turn_with_retry(first_message, 0);
     }
 
     /// Retries the latest failed or incomplete assistant turn in the active thread.
@@ -1417,19 +1727,23 @@ impl Editor {
         let has_roblox_session = self.game.account.active_id().is_some();
 
         if is_byok {
-            let prov = self.assistant.byok.provider;
-            if !self.assistant.byok.has_credentials_for(prov) {
+            let Some(key) = self.assistant.byok.active_provider_key() else {
+                self.assistant.settings_open = true;
+                self.assistant.last_error = Some("Configure an API provider first.".into());
+                return;
+            };
+            if !self.assistant.byok.has_credentials_for_key(&key) {
                 self.assistant.settings_open = true;
                 self.assistant.last_error = Some(format!(
-                    "Configure your {} API key first.",
-                    prov.display_name()
+                    "Configure your {} credentials first.",
+                    self.assistant.byok.provider_label(&key)
                 ));
                 return;
             }
             if self.assistant.byok.active_model().is_empty() {
                 self.assistant.refresh_all_configured_models(false);
                 self.assistant.last_error = Some(
-                    "Pick a model from the model selector (models may still be loading).".into(),
+                    "Pick a model from the model selector (or set a model ID in API keys).".into(),
                 );
                 return;
             }
@@ -1487,12 +1801,13 @@ impl Editor {
             {
                 let _ = std::thread::Builder::new()
                     .name("rustudio-assistant-byok".into())
+                    .stack_size(ASSISTANT_WORKER_STACK_BYTES)
                     .spawn(move || {
                         let req_id_ev = request_id.clone();
                         let res = byok::stream_turn_native(
                             &cfg,
                             &system,
-                            &api_messages,
+                            api_messages,
                             &tool_defs,
                             &cancel,
                             |ev| {
@@ -1577,11 +1892,7 @@ impl Editor {
             return;
         };
         let thread_id = thread.id.clone();
-        let use_agentic_mode = if first_message {
-            false
-        } else {
-            thread.agentic_mode
-        };
+        let use_agentic_mode = if first_message { false } else { thread.agentic_mode };
         let api_messages = thread.to_api_messages(false);
 
         // Append empty assistant placeholder message to stream into.
@@ -1641,23 +1952,13 @@ impl Editor {
             WorkerEvt::Quota(q) => {
                 self.assistant.quota = Some(q);
             }
-            WorkerEvt::TurnSendError {
-                request_id,
-                message,
-            } => {
+            WorkerEvt::TurnSendError { request_id, message } => {
                 let stream_loc = self
                     .assistant
                     .stream
                     .as_ref()
                     .filter(|s| s.request_id == request_id)
-                    .map(|s| {
-                        (
-                            s.thread_id.clone(),
-                            s.msg_index,
-                            s.first_message,
-                            s.retry_attempt,
-                        )
-                    });
+                    .map(|s| (s.thread_id.clone(), s.msg_index, s.first_message, s.retry_attempt));
                 if let Some((thread_id, msg_index, first_message, retry_attempt)) = stream_loc {
                     self.assistant.stream = None;
                     log::warn!(
@@ -1666,12 +1967,7 @@ impl Editor {
                         retry_attempt + 1,
                         MAX_TRANSIENT_RETRIES + 1,
                     );
-                    if let Some(t) = self
-                        .assistant
-                        .threads
-                        .iter_mut()
-                        .find(|t| t.id == thread_id)
-                    {
+                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                         cleanup_failed_assistant_turn(t, msg_index);
                     }
                     let can_auto_retry = is_retryable_turn_send_error(&message)
@@ -1695,10 +1991,7 @@ impl Editor {
             WorkerEvt::Stream { request_id, event } => {
                 self.assistant_apply_stream_event(&request_id, event);
             }
-            WorkerEvt::AssetSearchDone {
-                tool_call_id,
-                result,
-            } => {
+            WorkerEvt::AssetSearchDone { tool_call_id, result } => {
                 if self
                     .assistant
                     .active_tool
@@ -1829,12 +2122,7 @@ impl Editor {
 
         match event {
             StreamEvent::MessageStart { metadata } => {
-                if let Some(t) = self
-                    .assistant
-                    .threads
-                    .iter_mut()
-                    .find(|t| t.id == thread_id)
-                {
+                if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                     if let Some(am) = metadata.agentic_mode {
                         t.agentic_mode = am;
                     }
@@ -1854,12 +2142,7 @@ impl Editor {
             } => {
                 stream.cur_block_kind.insert(content_id, block_type.clone());
                 if block_type == "thinking" {
-                    if let Some(t) = self
-                        .assistant
-                        .threads
-                        .iter_mut()
-                        .find(|t| t.id == thread_id)
-                    {
+                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                         if let Some(m) = t.messages.get_mut(msg_index) {
                             let idx = m.thinking_blocks.len();
                             m.thinking_blocks.push(ThinkingBlock {
@@ -1883,12 +2166,7 @@ impl Editor {
                     } else {
                         ToolCallStatus::Running
                     };
-                    if let Some(t) = self
-                        .assistant
-                        .threads
-                        .iter_mut()
-                        .find(|t| t.id == thread_id)
-                    {
+                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                         if let Some(m) = t.messages.get_mut(msg_index) {
                             let idx = m.tool_calls.len();
                             m.tool_calls.push(ToolCallRecord {
@@ -1909,12 +2187,7 @@ impl Editor {
                 }
             }
             StreamEvent::TextDelta { text, .. } => {
-                if let Some(t) = self
-                    .assistant
-                    .threads
-                    .iter_mut()
-                    .find(|t| t.id == thread_id)
-                {
+                if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                     if let Some(m) = t.messages.get_mut(msg_index) {
                         m.text.push_str(&text);
                     }
@@ -1925,28 +2198,19 @@ impl Editor {
                 thinking,
                 signature,
             } => {
-                if let Some(t) = self
-                    .assistant
-                    .threads
-                    .iter_mut()
-                    .find(|t| t.id == thread_id)
-                {
+                if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                     if let Some(m) = t.messages.get_mut(msg_index) {
-                        let tb_idx =
-                            *stream
-                                .cur_thinking_idx
-                                .entry(content_id)
-                                .or_insert_with(|| {
-                                    let idx = m.thinking_blocks.len();
-                                    if idx > 0 && !m.thinking.is_empty() {
-                                        m.thinking.push_str("\n\n");
-                                    }
-                                    m.thinking_blocks.push(ThinkingBlock {
-                                        thinking: String::new(),
-                                        signature: None,
-                                    });
-                                    idx
-                                });
+                        let tb_idx = *stream.cur_thinking_idx.entry(content_id).or_insert_with(|| {
+                            let idx = m.thinking_blocks.len();
+                            if idx > 0 && !m.thinking.is_empty() {
+                                m.thinking.push_str("\n\n");
+                            }
+                            m.thinking_blocks.push(ThinkingBlock {
+                                thinking: String::new(),
+                                signature: None,
+                            });
+                            idx
+                        });
                         if let Some(tb) = m.thinking_blocks.get_mut(tb_idx) {
                             tb.thinking.push_str(&thinking);
                             if let Some(sig) = signature.as_deref() {
@@ -1986,12 +2250,7 @@ impl Editor {
                             _ => json!({ "_raw": raw_json }),
                         }
                     };
-                    if let Some(t) = self
-                        .assistant
-                        .threads
-                        .iter_mut()
-                        .find(|t| t.id == thread_id)
-                    {
+                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                         if let Some(m) = t.messages.get_mut(msg_index) {
                             if let Some(tc) = m.tool_calls.get_mut(tc_idx) {
                                 tc.input = parsed;
@@ -2019,12 +2278,7 @@ impl Editor {
                 if cache_read_tokens.is_some() {
                     stream.turn_cache_read_tokens = cache_read_tokens;
                 }
-                if let Some(t) = self
-                    .assistant
-                    .threads
-                    .iter_mut()
-                    .find(|t| t.id == thread_id)
-                {
+                if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                     if let Some(v) = input_tokens {
                         t.usage.last_input_tokens = Some(v);
                         t.usage.last_usage_msg_count = t.messages.len();
@@ -2054,15 +2308,9 @@ impl Editor {
             let retry_attempt = finished.as_ref().map_or(0, |s| s.retry_attempt);
             let first_message = finished.as_ref().is_some_and(|s| s.first_message);
             if let Some(st) = &finished {
-                let turn_sum =
-                    st.turn_input_tokens.unwrap_or(0) + st.turn_output_tokens.unwrap_or(0);
+                let turn_sum = st.turn_input_tokens.unwrap_or(0) + st.turn_output_tokens.unwrap_or(0);
                 if turn_sum > 0 {
-                    if let Some(t) = self
-                        .assistant
-                        .threads
-                        .iter_mut()
-                        .find(|t| t.id == thread_id)
-                    {
+                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                         t.usage.total_tokens = t.usage.total_tokens.saturating_add(turn_sum);
                         if let Some(v) = st.turn_input_tokens {
                             t.usage.last_input_tokens = Some(v);
@@ -2094,9 +2342,7 @@ impl Editor {
                         let executed = m.tool_calls.iter().any(|tc| {
                             matches!(
                                 tc.status,
-                                ToolCallStatus::Done
-                                    | ToolCallStatus::Error
-                                    | ToolCallStatus::Denied
+                                ToolCallStatus::Done | ToolCallStatus::Error | ToolCallStatus::Denied
                             )
                         });
                         (m.text.len(), executed)
@@ -2110,14 +2356,8 @@ impl Editor {
                     && self.assistant.active_thread_id == thread_id;
 
                 if can_auto_retry {
-                    if let Some(t) = self
-                        .assistant
-                        .threads
-                        .iter_mut()
-                        .find(|t| t.id == thread_id)
-                    {
-                        if msg_index < t.messages.len() && t.messages[msg_index].role == "assistant"
-                        {
+                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
+                        if msg_index < t.messages.len() && t.messages[msg_index].role == "assistant" {
                             t.messages.remove(msg_index);
                         }
                     }
@@ -2144,12 +2384,7 @@ impl Editor {
                         format!("Roblox Assistant error ({code}): {message}")
                     };
                     self.assistant.last_error = Some(msg);
-                    if let Some(t) = self
-                        .assistant
-                        .threads
-                        .iter_mut()
-                        .find(|t| t.id == thread_id)
-                    {
+                    if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
                         cleanup_failed_assistant_turn(t, msg_index);
                     }
                 }
@@ -2232,7 +2467,7 @@ impl Editor {
         }
     }
 
-    fn assistant_advance_tool_queue(&mut self) {
+    fn assistant_advance_tool_queue(&mut self, ctx: &egui::Context) {
         if self.assistant.stream.is_some() || self.assistant.active_tool.is_some() {
             return;
         }
@@ -2257,15 +2492,7 @@ impl Editor {
                             ToolCallStatus::AwaitingApproval | ToolCallStatus::Running
                         )
                     })
-                    .map(|(i, tc)| {
-                        (
-                            i,
-                            tc.id.clone(),
-                            tc.name.clone(),
-                            tc.input.clone(),
-                            tc.status.clone(),
-                        )
-                    })
+                    .map(|(i, tc)| (i, tc.id.clone(), tc.name.clone(), tc.input.clone(), tc.status.clone()))
             });
 
         match next {
@@ -2273,14 +2500,7 @@ impl Editor {
                 // Wait for the user to click Allow or Deny in the UI.
             }
             Some((tool_idx, tool_id, tool_name, tool_input, ToolCallStatus::Running)) => {
-                self.assistant_run_one_tool(
-                    &thread_id,
-                    msg_index,
-                    tool_idx,
-                    &tool_id,
-                    &tool_name,
-                    &tool_input,
-                );
+                self.assistant_run_one_tool(ctx, &thread_id, msg_index, tool_idx, &tool_id, &tool_name, &tool_input);
             }
             None => {
                 // Every tool call in this turn has completed! Send results back to the LLM.
@@ -2295,6 +2515,7 @@ impl Editor {
 
     fn assistant_run_one_tool(
         &mut self,
+        ctx: &egui::Context,
         thread_id: &str,
         msg_index: usize,
         tool_index: usize,
@@ -2302,7 +2523,7 @@ impl Editor {
         name: &str,
         input: &J,
     ) {
-        match tools::execute_tool(self, name, input) {
+        match tools::execute_tool(self, ctx, name, input) {
             tools::ToolExec::Done { content, is_error } => {
                 if (name == "screen_capture" || name == "screenshot") && !is_error {
                     let active = ActiveToolOp {
@@ -2316,9 +2537,7 @@ impl Editor {
                     };
                     self.assistant_handle_screenshot_result(active, content);
                 } else {
-                    self.assistant_complete_tool(
-                        thread_id, msg_index, tool_index, content, is_error,
-                    );
+                    self.assistant_complete_tool(thread_id, msg_index, tool_index, content, is_error);
                 }
             }
             tools::ToolExec::McpOp {
@@ -2461,6 +2680,23 @@ impl Editor {
             } else {
                 format!("Captured viewport screenshot ({dimensions}).")
             };
+            // Drop superseded screenshot image blocks from this thread in RAM;
+            // `to_api_messages` only ever sends the newest screenshot anyway.
+            if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == active.thread_id) {
+                for m in &mut t.messages {
+                    for tc in &mut m.tool_calls {
+                        if tc
+                            .result_content
+                            .iter()
+                            .any(|b| b.get("type").and_then(|v| v.as_str()) == Some("image"))
+                        {
+                            tc.result_content
+                                .retain(|b| b.get("type").and_then(|v| v.as_str()) != Some("image"));
+                            tc.result_content.shrink_to_fit();
+                        }
+                    }
+                }
+            }
             self.assistant_complete_tool(
                 &active.thread_id,
                 active.msg_index,
@@ -2477,12 +2713,7 @@ impl Editor {
         // Gather any explicit `question` arg on the screen_capture tool call + the latest user prompt
         // so the vision subagent directly answers what the user/assistant is checking.
         let mut focus_parts: Vec<String> = Vec::new();
-        if let Some(t) = self
-            .assistant
-            .threads
-            .iter()
-            .find(|t| t.id == active.thread_id)
-        {
+        if let Some(t) = self.assistant.threads.iter().find(|t| t.id == active.thread_id) {
             if let Some(q) = t
                 .messages
                 .get(active.msg_index)
@@ -2545,13 +2776,9 @@ impl Editor {
         content: Vec<J>,
         is_error: bool,
     ) {
-        let preview = summarize_tool_content(&content);
-        if let Some(t) = self
-            .assistant
-            .threads
-            .iter_mut()
-            .find(|t| t.id == thread_id)
-        {
+        let (capped_content, _) = cap_tool_content_for_memory(content, MAX_TOOL_RESULT_CHARS);
+        let preview = summarize_tool_content(&capped_content);
+        if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
             if let Some(m) = t.messages.get_mut(msg_index) {
                 if let Some(tc) = m.tool_calls.get_mut(tool_index) {
                     tc.status = if is_error {
@@ -2561,7 +2788,7 @@ impl Editor {
                     };
                     tc.is_error = is_error;
                     tc.output_preview = preview;
-                    tc.result_content = content;
+                    tc.result_content = capped_content;
                 }
             }
         }
@@ -2569,23 +2796,12 @@ impl Editor {
     }
 
     /// User clicked Allow / Deny / Always Allow on a pending tool call card.
-    pub fn assistant_decide_tool(
-        &mut self,
-        msg_index: usize,
-        tool_index: usize,
-        allow: bool,
-        always: bool,
-    ) {
+    pub fn assistant_decide_tool(&mut self, msg_index: usize, tool_index: usize, allow: bool, always: bool) {
         if always {
             self.assistant.auto_approve = true;
         }
         let thread_id = self.assistant.active_thread_id.clone();
-        if let Some(t) = self
-            .assistant
-            .threads
-            .iter_mut()
-            .find(|t| t.id == thread_id)
-        {
+        if let Some(t) = self.assistant.threads.iter_mut().find(|t| t.id == thread_id) {
             if let Some(m) = t.messages.get_mut(msg_index) {
                 if let Some(tc) = m.tool_calls.get_mut(tool_index) {
                     if allow {
@@ -2704,8 +2920,7 @@ fn run_worker(
                 }
                 Err(mpsc::TryRecvError::Empty) => break,
                 Ok(WorkerCmd::FetchQuota) => {
-                    if let Ok(q) = api::fetch_quota_summary(&session, api::ASSISTANT_QUOTA_PRODUCT)
-                    {
+                    if let Ok(q) = api::fetch_quota_summary(&session, api::ASSISTANT_QUOTA_PRODUCT) {
                         notify(WorkerEvt::Quota(q));
                     }
                 }
@@ -2849,9 +3064,7 @@ fn run_worker(
                                 notify(WorkerEvt::VisionAnalysisDone {
                                     tool_call_id,
                                     dimensions,
-                                    result: Err(format!(
-                                        "Could not connect to Roblox Realtime: {e}"
-                                    )),
+                                    result: Err(format!("Could not connect to Roblox Realtime: {e}")),
                                 });
                                 continue;
                             }
@@ -2872,8 +3085,7 @@ fn run_worker(
                         user_prompt.push_str(user_question.trim());
                     }
 
-                    let build_req = |model: &str| {
-                        CreateConversationRequest {
+                    let build_req = |model: &str| CreateConversationRequest {
                         thread_id: format!("rs-vis-thread-{ts}"),
                         message_id: format!("rs-vis-msg-{ts}"),
                         request_id: req_id.clone(),
@@ -2905,7 +3117,6 @@ fn run_worker(
                         new_quota_checking: Some(true),
                         place_id: None,
                         universe_id: None,
-                    }
                     };
 
                     let send_res = api::send_subagent_conversation(
@@ -2978,8 +3189,7 @@ fn run_worker(
                                     StreamEvent::MessageStop => {
                                         let trimmed = vs.text.trim().to_string();
                                         vision_done = Some(if trimmed.is_empty() {
-                                            Err("Vision subagent returned an empty description."
-                                                .into())
+                                            Err("Vision subagent returned an empty description.".into())
                                         } else {
                                             Ok(trimmed)
                                         });
@@ -3045,8 +3255,7 @@ fn run_worker(
                         ));
                     }
                     StreamEvent::Error { code, message } => {
-                        finished_vision_ids
-                            .push((req_id.clone(), Err(format!("{code}: {message}"))));
+                        finished_vision_ids.push((req_id.clone(), Err(format!("{code}: {message}"))));
                     }
                     _ => {}
                 }
@@ -3121,8 +3330,8 @@ async fn run_web_worker(
         let ws_scheme = if proto == "http:" { "ws" } else { "wss" };
         let url = format!("{ws_scheme}://{host}/__rbx_ws/realtime-signalr.roblox.com{path}");
 
-        let ws =
-            web_sys::WebSocket::new(&url).map_err(|e| format!("WebSocket open failed: {e:?}"))?;
+        let ws = web_sys::WebSocket::new(&url)
+            .map_err(|e| format!("WebSocket open failed: {e:?}"))?;
         let queue: Rc<RefCell<VecDeque<WsMsg>>> = Rc::new(RefCell::new(VecDeque::new()));
 
         let ws_open = ws.clone();
@@ -3337,8 +3546,7 @@ async fn run_web_worker(
                     limit,
                 }) => {
                     let result =
-                        tools::run_bg_asset_search_async(&session, &query, &asset_type, limit)
-                            .await;
+                        tools::run_bg_asset_search_async(&session, &query, &asset_type, limit).await;
                     notify(WorkerEvt::AssetSearchDone {
                         tool_call_id,
                         result,
@@ -3400,8 +3608,7 @@ async fn run_web_worker(
                         user_prompt.push_str("\n\n");
                         user_prompt.push_str(user_question.trim());
                     }
-                    let build_req = |model: &str| {
-                        CreateConversationRequest {
+                    let build_req = |model: &str| CreateConversationRequest {
                         thread_id: format!("rs-vis-thread-{ts}"),
                         message_id: format!("rs-vis-msg-{ts}"),
                         request_id: req_id.clone(),
@@ -3433,7 +3640,6 @@ async fn run_web_worker(
                         new_quota_checking: Some(true),
                         place_id: None,
                         universe_id: None,
-                    }
                     };
 
                     let send_res = match api::send_subagent_conversation_async(
@@ -3591,8 +3797,7 @@ async fn run_web_worker(
                         ));
                     }
                     StreamEvent::Error { code, message } => {
-                        finished_vision_ids
-                            .push((req_id.clone(), Err(format!("{code}: {message}"))));
+                        finished_vision_ids.push((req_id.clone(), Err(format!("{code}: {message}"))));
                     }
                     _ => {}
                 }
@@ -3641,10 +3846,7 @@ fn build_composer_attachment(name: &str, bytes: &[u8]) -> Result<ComposerAttachm
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default();
-    let is_image_ext = matches!(
-        ext.as_str(),
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp"
-    );
+    let is_image_ext = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp");
     if is_image_ext || image::guess_format(bytes).is_ok() {
         if bytes.len() > MAX_ASSISTANT_IMAGE_FILE_BYTES {
             return Err(format!("Photo {name} is larger than 16 MB."));
@@ -3693,16 +3895,8 @@ fn base64_encode(bytes: &[u8]) -> String {
             | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18 & 63) as usize] as char);
         out.push(T[(n >> 12 & 63) as usize] as char);
-        out.push(if c.len() > 1 {
-            T[(n >> 6 & 63) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if c.len() > 2 {
-            T[(n & 63) as usize] as char
-        } else {
-            '='
-        });
+        out.push(if c.len() > 1 { T[(n >> 6 & 63) as usize] as char } else { '=' });
+        out.push(if c.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
     }
     out
 }
@@ -3731,15 +3925,248 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn json_estimated_bytes(v: &J) -> usize {
+    match v {
+        J::Null => 4,
+        J::Bool(b) => if *b { 4 } else { 5 },
+        J::Number(_) => 8,
+        J::String(s) => s.len() + 2,
+        J::Array(arr) => 2 + arr.iter().map(|x| json_estimated_bytes(x) + 1).sum::<usize>(),
+        J::Object(map) => {
+            2 + map
+                .iter()
+                .map(|(k, x)| k.len() + 4 + json_estimated_bytes(x))
+                .sum::<usize>()
+        }
+    }
+}
+
+/// Zero-clone borrowed serialization wrappers for `save_store()`, stripping
+/// base64 images and capping persisted tool-result text blocks on the fly.
+#[derive(Serialize)]
+struct SavedStoreRef<'a> {
+    version: u32,
+    auto_approve: bool,
+    lower_inference_promo_dismissed: bool,
+    active_thread: Option<&'a str>,
+    threads: SavedThreadsRef<'a>,
+}
+
+struct SavedThreadsRef<'a> {
+    threads: &'a [Thread],
+    active_id: &'a str,
+}
+
+impl Serialize for SavedThreadsRef<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq as _;
+        let mut seq = serializer.serialize_seq(Some(self.threads.len()))?;
+        for t in self.threads {
+            let max_tool_chars = if t.id == self.active_id {
+                MAX_PERSISTED_ACTIVE_TOOL_CHARS
+            } else {
+                MAX_PERSISTED_INACTIVE_TOOL_CHARS
+            };
+            seq.serialize_element(&SavedThreadRef {
+                id: &t.id,
+                title: &t.title,
+                created_ms: t.created_ms,
+                updated_ms: t.updated_ms,
+                mode: t.mode,
+                agentic_mode: t.agentic_mode,
+                messages: SavedMessagesRef {
+                    messages: &t.messages,
+                    max_tool_chars,
+                },
+                plan: &t.plan,
+                usage: &t.usage,
+            })?;
+        }
+        seq.end()
+    }
+}
+
+#[derive(Serialize)]
+struct SavedThreadRef<'a> {
+    id: &'a str,
+    title: &'a str,
+    created_ms: u64,
+    updated_ms: u64,
+    mode: AssistantMode,
+    agentic_mode: bool,
+    messages: SavedMessagesRef<'a>,
+    plan: &'a Option<PlanState>,
+    usage: &'a ThreadUsage,
+}
+
+struct SavedMessagesRef<'a> {
+    messages: &'a [ChatMessage],
+    max_tool_chars: usize,
+}
+
+impl Serialize for SavedMessagesRef<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq as _;
+        let mut seq = serializer.serialize_seq(Some(self.messages.len()))?;
+        for m in self.messages {
+            seq.serialize_element(&SavedMessageRef {
+                id: &m.id,
+                role: &m.role,
+                text: &m.text,
+                thinking: &m.thinking,
+                thinking_signature: &m.thinking_signature,
+                thinking_blocks: &m.thinking_blocks,
+                tool_calls: SavedToolCallsRef {
+                    tool_calls: &m.tool_calls,
+                    max_tool_chars: self.max_tool_chars,
+                },
+                model_name: &m.model_name,
+                context_note: &m.context_note,
+                attachment_labels: &m.attachment_labels,
+            })?;
+        }
+        seq.end()
+    }
+}
+
+#[derive(Serialize)]
+struct SavedMessageRef<'a> {
+    id: &'a str,
+    role: &'a str,
+    text: &'a str,
+    thinking: &'a str,
+    thinking_signature: &'a Option<String>,
+    thinking_blocks: &'a [ThinkingBlock],
+    tool_calls: SavedToolCallsRef<'a>,
+    model_name: &'a Option<String>,
+    context_note: &'a Option<String>,
+    attachment_labels: &'a [String],
+}
+
+struct SavedToolCallsRef<'a> {
+    tool_calls: &'a [ToolCallRecord],
+    max_tool_chars: usize,
+}
+
+impl Serialize for SavedToolCallsRef<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq as _;
+        let mut seq = serializer.serialize_seq(Some(self.tool_calls.len()))?;
+        for tc in self.tool_calls {
+            seq.serialize_element(&SavedToolCallRef {
+                id: &tc.id,
+                name: &tc.name,
+                input: &tc.input,
+                thought_signature: &tc.thought_signature,
+                status: &tc.status,
+                output_preview: &tc.output_preview,
+                result_content: SavedToolContentRef {
+                    blocks: &tc.result_content,
+                    max_chars: self.max_tool_chars,
+                },
+                is_error: tc.is_error,
+            })?;
+        }
+        seq.end()
+    }
+}
+
+#[derive(Serialize)]
+struct SavedToolCallRef<'a> {
+    id: &'a str,
+    name: &'a str,
+    input: &'a J,
+    thought_signature: &'a Option<String>,
+    status: &'a ToolCallStatus,
+    output_preview: &'a str,
+    result_content: SavedToolContentRef<'a>,
+    is_error: bool,
+}
+
+struct SavedToolContentRef<'a> {
+    blocks: &'a [J],
+    max_chars: usize,
+}
+
+impl Serialize for SavedToolContentRef<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq as _;
+        let mut seq = serializer.serialize_seq(None)?;
+        for b in self.blocks {
+            if b.get("type").and_then(|v| v.as_str()) == Some("image") {
+                continue;
+            }
+            if let Some(sanitized) = sanitize_tool_result_block(b, false, self.max_chars) {
+                seq.serialize_element(&sanitized)?;
+            }
+        }
+        seq.end()
+    }
+}
+
+/// Bounds raw text blocks in a completed tool result before retaining it in
+/// thread memory (preventing multi-MB script dumps from piling up in RAM on iOS).
+fn cap_tool_content_for_memory(content: Vec<J>, max_chars: usize) -> (Vec<J>, bool) {
+    let mut changed = false;
+    let mut out = Vec::with_capacity(content.len());
+    for mut block in content {
+        if block.get("type").and_then(|v| v.as_str()) == Some("text") {
+            let needs_cap = block
+                .get("text")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| s.len() > max_chars);
+            if needs_cap {
+                if let Some(s) = block.get("text").and_then(|v| v.as_str()) {
+                    let end = s.floor_char_boundary(max_chars);
+                    let omitted = s.len() - end;
+                    let truncated = format!("{}\n… [truncated {omitted} chars]", &s[..end]);
+                    block = json!({ "type": "text", "text": truncated });
+                    changed = true;
+                }
+            }
+        }
+        out.push(block);
+    }
+    (out, changed)
+}
+
+fn compact_historical_tool_result(tc: &ToolCallRecord) -> J {
+    let preview = if !tc.output_preview.trim().is_empty() {
+        let cut = tc.output_preview.floor_char_boundary(600);
+        let head = &tc.output_preview[..cut];
+        if cut < tc.output_preview.len() {
+            format!("{head}…\n[earlier {} output compacted to save context; re-read if needed]", tc.name)
+        } else {
+            format!("{head}\n[earlier {} output compacted to save context; re-read if needed]", tc.name)
+        }
+    } else {
+        format!("[earlier {} output compacted to save context; re-read if needed]", tc.name)
+    };
+    json!({ "type": "text", "text": preview })
+}
+
 fn summarize_tool_content(content: &[J]) -> String {
-    let mut parts = Vec::new();
+    const PREVIEW_LIMIT: usize = 2400;
+    let mut out = String::new();
+    let mut total_len = 0usize;
     let mut has_image = false;
     for block in content {
         match block.get("type").and_then(|v| v.as_str()) {
             Some("text") => {
                 if let Some(t) = block.get("text").and_then(|v| v.as_str()) {
                     if !t.trim().is_empty() {
-                        parts.push(t.to_string());
+                        if total_len > 0 {
+                            total_len += 1;
+                            if out.len() < PREVIEW_LIMIT {
+                                out.push('\n');
+                            }
+                        }
+                        total_len += t.len();
+                        if out.len() < PREVIEW_LIMIT {
+                            let rem = PREVIEW_LIMIT - out.len();
+                            let cut = t.floor_char_boundary(rem.min(t.len()));
+                            out.push_str(&t[..cut]);
+                        }
                     }
                 }
             }
@@ -3749,15 +4176,13 @@ fn summarize_tool_content(content: &[J]) -> String {
             _ => {}
         }
     }
-    if has_image && parts.is_empty() {
-        parts.push("Captured viewport screenshot.".into());
+    if has_image && total_len == 0 {
+        return "Captured viewport screenshot.".into();
     }
-    let joined = parts.join("\n");
-    if joined.len() > 2400 {
-        let end = joined.floor_char_boundary(2400);
-        format!("{}… ({} chars)", &joined[..end], joined.len())
+    if total_len > PREVIEW_LIMIT {
+        format!("{out}… ({total_len} chars)")
     } else {
-        joined
+        out
     }
 }
 
@@ -3778,17 +4203,11 @@ fn make_thread_title(prompt: &str) -> String {
 /// strips raw `image` blocks unless `keep_img` is true, drops empty text blocks
 /// (which upstream Anthropic/Roblox rejects with HTTP 400), drops unrecognized
 /// block types, and truncates oversized text payloads safely on a UTF-8 boundary.
-fn sanitize_tool_result_block(b: &J, keep_img: bool) -> Option<J> {
+fn sanitize_tool_result_block(b: &J, keep_img: bool, max_chars: usize) -> Option<J> {
     match b.get("type").and_then(|v| v.as_str()) {
         Some("image") if keep_img => {
-            let data = b
-                .get("data")
-                .and_then(|v| v.as_str())
-                .filter(|s| !s.is_empty())?;
-            let mime = b
-                .get("mimeType")
-                .and_then(|v| v.as_str())
-                .unwrap_or("image/png");
+            let data = b.get("data").and_then(|v| v.as_str()).filter(|s| !s.is_empty())?;
+            let mime = b.get("mimeType").and_then(|v| v.as_str()).unwrap_or("image/png");
             Some(json!({ "type": "image", "mimeType": mime, "data": data }))
         }
         Some("text") => {
@@ -3796,8 +4215,8 @@ fn sanitize_tool_result_block(b: &J, keep_img: bool) -> Option<J> {
             if text.is_empty() {
                 return None;
             }
-            if text.len() > MAX_TOOL_RESULT_CHARS {
-                let end = text.floor_char_boundary(MAX_TOOL_RESULT_CHARS);
+            if text.len() > max_chars {
+                let end = text.floor_char_boundary(max_chars);
                 let omitted = text.len() - end;
                 Some(json!({
                     "type": "text",
@@ -3874,8 +4293,7 @@ fn is_retryable_turn_send_error(message: &str) -> bool {
 
     msg_lc.contains("rejected by edge proxy")
         || (msg_lc.contains("http 400")
-            && (msg_lc.contains("<html")
-                || msg_lc.contains("your browser sent an invalid request")))
+            && (msg_lc.contains("<html") || msg_lc.contains("your browser sent an invalid request")))
         || msg_lc.contains("http 500")
         || msg_lc.contains("http 502")
         || msg_lc.contains("http 503")
@@ -4029,10 +4447,7 @@ mod tests {
             ContentBlock::ToolResult { content, .. } => {
                 assert_eq!(content.len(), 1);
                 assert_eq!(content[0]["type"], "text");
-                assert_eq!(
-                    content[0]["text"],
-                    "Viewport screenshot: bright red baseplate"
-                );
+                assert_eq!(content[0]["text"], "Viewport screenshot: bright red baseplate");
             }
             other => panic!("expected ToolResult, got {other:?}"),
         }
@@ -4232,17 +4647,11 @@ mod tests {
 
         let api = t.to_api_messages(false);
         assert_eq!(api.len(), 4); // user, assistant(a1), user(tool_result), assistant(a2+a3 merged)
-                                  // a1 must contain 2 distinct signed Thinking blocks + Text + ToolUse with coerced object input
+        // a1 must contain 2 distinct signed Thinking blocks + Text + ToolUse with coerced object input
         assert_eq!(api[1].content.len(), 4);
-        assert!(
-            matches!(&api[1].content[0], ContentBlock::Thinking { thinking, signature } if thinking == "thought one" && signature == "sig-1")
-        );
-        assert!(
-            matches!(&api[1].content[1], ContentBlock::Thinking { thinking, signature } if thinking == "thought two" && signature == "sig-2")
-        );
-        assert!(
-            matches!(&api[1].content[3], ContentBlock::ToolUse { input, .. } if input.is_object())
-        );
+        assert!(matches!(&api[1].content[0], ContentBlock::Thinking { thinking, signature } if thinking == "thought one" && signature == "sig-1"));
+        assert!(matches!(&api[1].content[1], ContentBlock::Thinking { thinking, signature } if thinking == "thought two" && signature == "sig-2"));
+        assert!(matches!(&api[1].content[3], ContentBlock::ToolUse { input, .. } if input.is_object()));
         // ToolResult must drop empty text block and truncate the oversized one.
         match &api[2].content[0] {
             ContentBlock::ToolResult { content, .. } => {
@@ -4263,14 +4672,8 @@ mod tests {
         assert!(is_retryable_stream_error("api_status_error", "HTTP 529"));
         assert!(is_retryable_stream_error("overloaded_error", "Overloaded"));
         assert!(!is_retryable_stream_error("api_status_error", "HTTP 400"));
-        assert!(!is_retryable_stream_error(
-            "api_status_error",
-            "Quota exceeded"
-        ));
-        assert!(!is_retryable_stream_error(
-            "invalid_request_error",
-            "bad input"
-        ));
+        assert!(!is_retryable_stream_error("api_status_error", "Quota exceeded"));
+        assert!(!is_retryable_stream_error("invalid_request_error", "bad input"));
     }
 
     #[test]
@@ -4284,18 +4687,14 @@ mod tests {
         assert!(is_retryable_turn_send_error(
             "Roblox Assistant request failed (HTTP 502): 502 Bad Gateway"
         ));
-        assert!(is_retryable_turn_send_error(
-            "io error: connection reset by peer"
-        ));
+        assert!(is_retryable_turn_send_error("io error: connection reset by peer"));
         assert!(!is_retryable_turn_send_error(
             r#"Roblox Assistant request failed (HTTP 400): {"error":"invalid_request"}"#
         ));
         assert!(!is_retryable_turn_send_error(
             "Assistant authentication failed (HTTP 401): please sign in again."
         ));
-        assert!(!is_retryable_turn_send_error(
-            "Roblox Assistant quota exceeded."
-        ));
+        assert!(!is_retryable_turn_send_error("Roblox Assistant quota exceeded."));
         assert!(!is_retryable_turn_send_error(
             r#"Roblox Assistant request failed (HTTP 422): {"detail":[]}"#
         ));
@@ -4329,11 +4728,8 @@ mod tests {
         // Minimal 2x2 PNG photo attachment
         let mut png_bytes = Vec::new();
         let img = image::RgbImage::from_pixel(2, 2, image::Rgb([255, 0, 0]));
-        img.write_to(
-            &mut std::io::Cursor::new(&mut png_bytes),
-            image::ImageFormat::Png,
-        )
-        .unwrap();
+        img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
         let photo = build_composer_attachment("ref.png", &png_bytes).expect("photo");
         assert!(photo.is_image);
         assert_eq!(photo.mime_type, "image/jpeg");
@@ -4356,13 +4752,379 @@ mod tests {
         });
         let api = t.to_api_messages(false);
         assert_eq!(api.len(), 1);
-        assert!(api[0]
-            .content
-            .iter()
-            .any(|b| matches!(b, ContentBlock::Image { .. })));
-        assert!(api[0]
-            .content
-            .iter()
-            .any(|b| matches!(b, ContentBlock::Text { text } if text == "Look at this")));
+        assert!(api[0].content.iter().any(|b| matches!(b, ContentBlock::Image { .. })));
+        assert!(api[0].content.iter().any(|b| matches!(b, ContentBlock::Text { text } if text == "Look at this")));
     }
+
+    #[test]
+    fn to_api_messages_compacts_old_tool_outputs_past_context_budget_while_keeping_latest() {
+        let mut t = Thread::new(AssistantMode::Agent);
+        let chunk = "a".repeat(MAX_TOOL_RESULT_CHARS);
+        let turns = (MAX_API_TOOL_CONTEXT_CHARS / MAX_TOOL_RESULT_CHARS) + 3;
+        for i in 0..turns {
+            t.messages.push(ChatMessage {
+                id: format!("u-{i}"),
+                role: "user".into(),
+                text: format!("read script {i}"),
+                thinking: String::new(),
+                thinking_signature: None,
+                thinking_blocks: Vec::new(),
+                tool_calls: Vec::new(),
+                model_name: None,
+                context_note: None,
+                attachment_labels: Vec::new(),
+                attachments: Vec::new(),
+                thinking_expanded: false,
+            });
+            t.messages.push(ChatMessage {
+                id: format!("a-{i}"),
+                role: "assistant".into(),
+                text: String::new(),
+                thinking: String::new(),
+                thinking_signature: None,
+                thinking_blocks: Vec::new(),
+                tool_calls: vec![ToolCallRecord {
+                    id: format!("tc-{i}"),
+                    name: "script_read".into(),
+                    input: json!({ "target_file": format!("Script{i}") }),
+                    thought_signature: None,
+                    status: ToolCallStatus::Done,
+                    output_preview: format!("-- Script{i} preview"),
+                    result_content: vec![json!({ "type": "text", "text": chunk.clone() })],
+                    is_error: false,
+                    expanded: false,
+                }],
+                model_name: None,
+                context_note: None,
+                attachment_labels: Vec::new(),
+                attachments: Vec::new(),
+                thinking_expanded: false,
+            });
+        }
+
+        let api = t.to_api_messages(false);
+        let tool_texts: Vec<&str> = api
+            .iter()
+            .flat_map(|m| m.content.iter())
+            .filter_map(|b| match b {
+                ContentBlock::ToolResult { content, .. } => {
+                    content.first().and_then(|v| v.get("text")).and_then(|v| v.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(tool_texts.len(), turns);
+        // Earliest tool result must be compacted; latest tool result must remain intact.
+        assert!(tool_texts[0].contains("compacted to save context"));
+        assert_eq!(tool_texts[turns - 1].len(), MAX_TOOL_RESULT_CHARS);
+    }
+
+    #[test]
+    fn streaming_saved_store_roundtrips_and_caps_persisted_tool_content() {
+        let mut active = Thread::new(AssistantMode::Agent);
+        active.id = "t-active".into();
+        active.messages.push(ChatMessage {
+            id: "a1".into(),
+            role: "assistant".into(),
+            text: "ok".into(),
+            thinking: String::new(),
+            thinking_signature: None,
+            thinking_blocks: Vec::new(),
+            tool_calls: vec![ToolCallRecord {
+                id: "tc1".into(),
+                name: "script_read".into(),
+                input: json!({ "target_file": "Main" }),
+                thought_signature: None,
+                status: ToolCallStatus::Done,
+                output_preview: "preview".into(),
+                result_content: vec![
+                    json!({ "type": "image", "mimeType": "image/jpeg", "data": "AAAA" }),
+                    json!({ "type": "text", "text": "z".repeat(MAX_PERSISTED_ACTIVE_TOOL_CHARS + 500) }),
+                ],
+                is_error: false,
+                expanded: false,
+            }],
+            model_name: None,
+            context_note: None,
+            attachment_labels: Vec::new(),
+            attachments: Vec::new(),
+            thinking_expanded: false,
+        });
+        let threads = vec![active];
+        let store_ref = SavedStoreRef {
+            version: 1,
+            auto_approve: true,
+            lower_inference_promo_dismissed: true,
+            active_thread: Some("t-active"),
+            threads: SavedThreadsRef {
+                threads: &threads,
+                active_id: "t-active",
+            },
+        };
+        let encoded = serde_json::to_string(&store_ref).expect("serialize");
+        let decoded: SavedStore = serde_json::from_str(&encoded).expect("deserialize");
+        assert_eq!(decoded.version, 1);
+        assert!(decoded.auto_approve);
+        assert!(decoded.lower_inference_promo_dismissed);
+        let tc = &decoded.threads[0].messages[0].tool_calls[0];
+        // Image block stripped, oversized text block truncated.
+        assert_eq!(tc.result_content.len(), 1);
+        assert!(tc.result_content[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("truncated 500 chars"));
+    }
+
+    #[test]
+    fn saved_store_defaults_lower_inference_promo_dismissed_to_false() {
+        let legacy = r#"{"version":1,"auto_approve":false,"active_thread":null,"threads":[]}"#;
+        let decoded: SavedStore = serde_json::from_str(legacy).expect("deserialize legacy");
+        assert!(!decoded.lower_inference_promo_dismissed);
+    }
+
+    #[test]
+    fn truncate_thread_for_user_prompt_retries_and_edits_cleanly() {
+        let mut t = Thread::new(AssistantMode::Agent);
+        t.title = "First question".into();
+        t.agentic_mode = true;
+        t.usage.last_input_tokens = Some(1200);
+        t.usage.last_output_tokens = Some(300);
+        t.usage.last_usage_msg_count = 4;
+        for (id, role, text) in [
+            ("u1", "user", "First question"),
+            ("a1", "assistant", "First answer"),
+            ("u2", "user", "Second question"),
+            ("a2", "assistant", "Second answer"),
+        ] {
+            t.messages.push(ChatMessage {
+                id: id.into(),
+                role: role.into(),
+                text: text.into(),
+                thinking: String::new(),
+                thinking_signature: None,
+                thinking_blocks: Vec::new(),
+                tool_calls: Vec::new(),
+                model_name: None,
+                context_note: None,
+                attachment_labels: Vec::new(),
+                attachments: Vec::new(),
+                thinking_expanded: false,
+            });
+        }
+
+        // Retrying the second user message drops a2 and keeps u1, a1, u2.
+        let is_first =
+            truncate_thread_for_user_prompt(&mut t, 2, None, AssistantMode::Agent, 100).unwrap();
+        assert!(!is_first);
+        assert_eq!(t.messages.len(), 3);
+        assert_eq!(t.messages[2].text, "Second question");
+        assert_eq!(t.usage.last_input_tokens, None);
+
+        // Editing the first user message updates text + title and resets agentic_mode.
+        let is_first = truncate_thread_for_user_prompt(
+            &mut t,
+            0,
+            Some("Edited first prompt".into()),
+            AssistantMode::Plan,
+            200,
+        )
+        .unwrap();
+        assert!(is_first);
+        assert_eq!(t.messages.len(), 1);
+        assert_eq!(t.messages[0].text, "Edited first prompt");
+        assert_eq!(t.title, "Edited first prompt");
+        assert!(!t.agentic_mode);
+        assert_eq!(t.mode, AssistantMode::Plan);
+
+        // Passing an assistant index or out-of-bounds index returns None.
+        assert!(truncate_thread_for_user_prompt(&mut t, 5, None, AssistantMode::Agent, 300).is_none());
+    }
+
+    #[test]
+    fn trim_memory_reclaims_superseded_images_and_overbudget_tool_history() {
+        let mut assistant = Assistant::default();
+        let mut active = Thread::new(AssistantMode::Agent);
+        active.id = "active".into();
+        let big_img = "A".repeat(120_000);
+        let big_text = "x".repeat(MAX_TOOL_RESULT_CHARS);
+
+        // Two user messages with photo attachments; only the newer one should stay.
+        active.messages.push(ChatMessage {
+            id: "u0".into(),
+            role: "user".into(),
+            text: "old photo".into(),
+            thinking: String::new(),
+            thinking_signature: None,
+            thinking_blocks: Vec::new(),
+            tool_calls: Vec::new(),
+            model_name: None,
+            context_note: None,
+            attachment_labels: vec!["old.jpg".into()],
+            attachments: vec![ComposerAttachment {
+                name: "old.jpg".into(),
+                mime_type: "image/jpeg".into(),
+                is_image: true,
+                data_b64: big_img.clone(),
+                text_content: None,
+            }],
+            thinking_expanded: false,
+        });
+        active.messages.push(ChatMessage {
+            id: "u1".into(),
+            role: "user".into(),
+            text: "new photo".into(),
+            thinking: String::new(),
+            thinking_signature: None,
+            thinking_blocks: Vec::new(),
+            tool_calls: Vec::new(),
+            model_name: None,
+            context_note: None,
+            attachment_labels: vec!["new.jpg".into()],
+            attachments: vec![ComposerAttachment {
+                name: "new.jpg".into(),
+                mime_type: "image/jpeg".into(),
+                is_image: true,
+                data_b64: big_img.clone(),
+                text_content: None,
+            }],
+            thinking_expanded: false,
+        });
+
+        // Enough tool turns to exceed `MAX_API_TOOL_CONTEXT_CHARS`, plus two screenshots.
+        let turns = (MAX_API_TOOL_CONTEXT_CHARS / MAX_TOOL_RESULT_CHARS) + 3;
+        for i in 0..turns {
+            let mut rc = vec![json!({ "type": "text", "text": big_text.clone() })];
+            if i == 0 || i == turns - 1 {
+                rc.push(json!({ "type": "image", "mimeType": "image/jpeg", "data": big_img.clone() }));
+            }
+            active.messages.push(ChatMessage {
+                id: format!("a{i}"),
+                role: "assistant".into(),
+                text: String::new(),
+                thinking: String::new(),
+                thinking_signature: None,
+                thinking_blocks: Vec::new(),
+                tool_calls: vec![ToolCallRecord {
+                    id: format!("tc{i}"),
+                    name: "script_read".into(),
+                    input: json!({}),
+                    thought_signature: None,
+                    status: ToolCallStatus::Done,
+                    output_preview: format!("preview {i}"),
+                    result_content: rc,
+                    is_error: false,
+                    expanded: false,
+                }],
+                model_name: None,
+                context_note: None,
+                attachment_labels: Vec::new(),
+                attachments: Vec::new(),
+                thinking_expanded: false,
+            });
+        }
+
+        // Inactive thread with an image and oversized text.
+        let mut inactive = Thread::new(AssistantMode::Agent);
+        inactive.id = "inactive".into();
+        inactive.messages.push(ChatMessage {
+            id: "ia0".into(),
+            role: "assistant".into(),
+            text: String::new(),
+            thinking: String::new(),
+            thinking_signature: None,
+            thinking_blocks: Vec::new(),
+            tool_calls: vec![ToolCallRecord {
+                id: "itc0".into(),
+                name: "script_read".into(),
+                input: json!({}),
+                thought_signature: None,
+                status: ToolCallStatus::Done,
+                output_preview: "inactive".into(),
+                result_content: vec![
+                    json!({ "type": "image", "mimeType": "image/jpeg", "data": big_img.clone() }),
+                    json!({ "type": "text", "text": "y".repeat(MAX_PERSISTED_INACTIVE_TOOL_CHARS + 5_000) }),
+                ],
+                is_error: false,
+                expanded: false,
+            }],
+            model_name: None,
+            context_note: None,
+            attachment_labels: Vec::new(),
+            attachments: Vec::new(),
+            thinking_expanded: false,
+        });
+
+        assistant.active_thread_id = "active".into();
+        assistant.threads = vec![active, inactive];
+
+        let reclaimed = assistant.trim_memory(true);
+        assert!(reclaimed > 300_000, "expected substantial reclaim, got {reclaimed}");
+
+        let active_t = &assistant.threads[0];
+        assert!(active_t.messages[0].attachments[0].data_b64.is_empty());
+        assert!(!active_t.messages[1].attachments[0].data_b64.is_empty());
+        // Oldest tool turn compacted & screenshot stripped; latest tool turn keeps full text + screenshot.
+        let oldest_tc = &active_t.messages[2].tool_calls[0];
+        assert!(oldest_tc
+            .result_content
+            .iter()
+            .all(|b| b.get("type").and_then(|v| v.as_str()) != Some("image")));
+        assert!(oldest_tc.result_content[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("compacted to save context"));
+        let newest_tc = &active_t.messages.last().unwrap().tool_calls[0];
+        assert!(newest_tc
+            .result_content
+            .iter()
+            .any(|b| b.get("type").and_then(|v| v.as_str()) == Some("image")));
+        assert_eq!(
+            newest_tc.result_content[0]["text"].as_str().unwrap().len(),
+            MAX_TOOL_RESULT_CHARS
+        );
+
+        // Inactive thread has no image and text capped.
+        let inactive_tc = &assistant.threads[1].messages[0].tool_calls[0];
+        assert_eq!(inactive_tc.result_content.len(), 1);
+        assert!(inactive_tc.result_content[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("truncated 5000 chars"));
+    }
+}
+
+/// Truncates `thread` to end right at user message `msg_idx` (optionally replacing its text),
+/// returning `Some(first_message)` if `msg_idx` is a valid user message.
+fn truncate_thread_for_user_prompt(
+    thread: &mut Thread,
+    msg_idx: usize,
+    new_text: Option<String>,
+    mode: AssistantMode,
+    now_ms: u64,
+) -> Option<bool> {
+    let msg = thread.messages.get_mut(msg_idx)?;
+    if msg.role != "user" {
+        return None;
+    }
+    if let Some(text) = new_text {
+        msg.text = text;
+        if msg_idx == 0 {
+            thread.title = make_thread_title(&msg.text);
+        }
+    }
+    thread.messages.truncate(msg_idx + 1);
+    thread.mode = mode;
+    thread.updated_ms = now_ms;
+    if msg_idx == 0 {
+        thread.agentic_mode = false;
+        thread.plan = None;
+    }
+    if thread.usage.last_usage_msg_count > msg_idx {
+        thread.usage.last_input_tokens = None;
+        thread.usage.last_output_tokens = None;
+        thread.usage.last_cache_read_tokens = None;
+        thread.usage.last_usage_msg_count = 0;
+    }
+    let first_message = !thread.messages.iter().any(|m| m.role == "assistant");
+    Some(first_message)
 }

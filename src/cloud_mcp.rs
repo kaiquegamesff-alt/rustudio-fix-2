@@ -42,22 +42,9 @@ pub enum DraftState {
 
 impl crate::app::Editor {
     pub(crate) fn live_draft_state(&self, reference: Ref) -> DraftState {
-        let Some(live) = self
-            .cloud
-            .live
-            .as_ref()
-            .filter(|l| l.document_id == Some(self.game.doc.id))
-        else {
-            return DraftState::NotLive;
-        };
-        let Some(id) = live.model.server_id(reference) else {
-            return DraftState::NotLive;
-        };
-        if live
-            .script_commits
-            .values()
-            .any(|(script, _, _, _)| *script == id)
-        {
+        let Some(live) = self.cloud.live.as_ref().filter(|l| l.document_id == Some(self.game.doc.id)) else { return DraftState::NotLive };
+        let Some(id) = live.model.server_id(reference) else { return DraftState::NotLive };
+        if live.script_commits.values().any(|(script, _, _, _)| *script == id) {
             return DraftState::Committing;
         }
         match live.drafts.get(id) {
@@ -89,15 +76,8 @@ impl crate::app::Editor {
 
     /// Unsynced Team Create edits recorded from `since..`, returning the new
     /// total length and `(reference, path)` for each new entry.
-    pub(crate) fn live_unsynced_since(
-        &self,
-        since: usize,
-    ) -> Option<(usize, Vec<(Option<Ref>, Option<String>)>)> {
-        let live = self
-            .cloud
-            .live
-            .as_ref()
-            .filter(|l| l.document_id == Some(self.game.doc.id))?;
+    pub(crate) fn live_unsynced_since(&self, since: usize) -> Option<(usize, Vec<(Option<Ref>, Option<String>)>)> {
+        let live = self.cloud.live.as_ref().filter(|l| l.document_id == Some(self.game.doc.id))?;
         let total = live.unsynced.len();
         let items = live
             .unsynced
@@ -111,25 +91,14 @@ impl crate::app::Editor {
 
     /// Scripts of the live document with a draft.
     pub(crate) fn mcp_live_drafts(&self) -> Vec<Ref> {
-        let Some(live) = self
-            .cloud
-            .live
-            .as_ref()
-            .filter(|l| l.document_id == Some(self.game.doc.id))
-        else {
-            return Vec::new();
-        };
+        let Some(live) = self.cloud.live.as_ref().filter(|l| l.document_id == Some(self.game.doc.id)) else { return Vec::new() };
         self.game
             .doc
             .dom
             .descendants()
             .filter(|i| matches!(i.class.as_str(), "Script" | "LocalScript" | "ModuleScript"))
             .map(|i| i.referent())
-            .filter(|r| {
-                live.model
-                    .server_id(*r)
-                    .is_some_and(|id| live.drafts.get(id).is_some())
-            })
+            .filter(|r| live.model.server_id(*r).is_some_and(|id| live.drafts.get(id).is_some()))
             .collect()
     }
 
@@ -162,6 +131,7 @@ impl crate::app::Editor {
         let recent = live.sent.recent(Instant::now(), UNCONFIRMED_WINDOW);
         json!({
             "state": state,
+            "read_only": live.read_only,
             "universe_id": live.universe,
             "place_id": live.place,
             "place_name": live.origin.as_ref().map(|o| o.name.clone()),
@@ -194,112 +164,54 @@ impl crate::app::Editor {
             .doc
             .class_of(reference)
             .is_some_and(|c| rustudio_core::doc::is_a(c.as_str(), "LuaSourceContainer"));
-        let live = self
-            .cloud
-            .live
-            .as_mut()
-            .filter(|l| l.document_id == Some(doc_id))
-            .ok_or("This window isn't in a live Team Create session")?;
+        let live = self.cloud.live.as_mut().filter(|l| l.document_id == Some(doc_id)).ok_or("This window isn't in a live Team Create session")?;
+        if live.read_only {
+            return Err("Team Create is in Read-Only mode; script edits stay local and cannot be committed to the server".into());
+        }
         if !is_script {
             return Err("That instance isn't a script".into());
         }
-        let id = live
-            .model
-            .server_id(reference)
-            .ok_or("That script isn't on the Team Create server yet")?;
+        let id = live.model.server_id(reference).ok_or("That script isn't on the Team Create server yet")?;
         let Some(draft) = live.drafts.get(id).cloned() else {
-            if live
-                .script_commits
-                .values()
-                .any(|(script, _, _, _)| *script == id)
-            {
+            if live.script_commits.values().any(|(script, _, _, _)| *script == id) {
                 return Ok(if collab_editing {
                     "a commit is already waiting for the server".into()
                 } else {
-                    "Live Scripting is active; update already sent and waiting for the server"
-                        .into()
+                    "Live Scripting is active; update already sent and waiting for the server".into()
                 });
             }
             if !collab_editing {
-                return Ok(
-                    "Live Scripting is active; script edits sync automatically without drafts"
-                        .into(),
-                );
+                return Ok("Live Scripting is active; script edits sync automatically without drafts".into());
             }
             return Err("That script has no draft".into());
         };
         if draft.submitted {
             return Ok("already sent".into());
         }
-        if live
-            .script_commits
-            .values()
-            .any(|(script, _, _, _)| *script == id)
-        {
+        if live.script_commits.values().any(|(script, _, _, _)| *script == id) {
             return Ok("a commit is already waiting for the server".into());
         }
         let conflict = live.drafts.conflict(id);
         let text = live.drafts.commit_text(id, conflict || replace)?;
-        let inst = self
-            .game
-            .doc
-            .dom
-            .get_by_ref(reference)
-            .ok_or("The script was removed")?;
-        let guid = inst.properties.get(&"ScriptGuid".into()).and_then(|v| {
-            if let rbx_types::Variant::String(g) = v {
-                Some(g.clone())
-            } else {
-                None
-            }
-        });
+        let inst = self.game.doc.dom.get_by_ref(reference).ok_or("The script was removed")?;
+        let guid = inst.properties.get(&"ScriptGuid".into()).and_then(|v| if let rbx_types::Variant::String(g) = v { Some(g.clone()) } else { None });
         let class = inst.class.to_string();
         if let (Some(service), Some(guid)) = (live.script_service, guid) {
             if !live.script_configuration_sent {
                 live.session
-                    .send_event(
-                        service,
-                        "LiveScriptingService".into(),
-                        "LiveEditingClientConfiguration".into(),
-                        vec![rustudio_net::scripts::client_configuration()],
-                    )
+                    .send_event(service, "LiveScriptingService".into(), "LiveEditingClientConfiguration".into(), vec![rustudio_net::scripts::client_configuration()])
                     .map_err(|e| e.to_string())?;
                 live.script_configuration_sent = true;
             }
             let request = live.next_script_request;
-            live.next_script_request = live
-                .next_script_request
-                .checked_add(1)
-                .ok_or("Script request counter exhausted")?;
-            let base = live
-                .drafts
-                .source(id)
-                .ok_or("The server source is unavailable")?;
+            live.next_script_request = live.next_script_request.checked_add(1).ok_or("Script request counter exhausted")?;
+            let base = live.drafts.source(id).ok_or("The server source is unavailable")?;
             let args = rustudio_net::scripts::replace(request, &guid, base, &text);
-            live.session
-                .send_event(
-                    service,
-                    "LiveScriptingService".into(),
-                    "SendAtomicOperation".into(),
-                    args,
-                )
-                .map_err(|e| e.to_string())?;
-            live.script_commits
-                .insert(request, (id, Instant::now(), text, false));
-            Ok(if conflict {
-                "commit sent, replacing a newer server version; waiting for the server".into()
-            } else {
-                "commit sent; waiting for the server".into()
-            })
+            live.session.send_event(service, "LiveScriptingService".into(), "SendAtomicOperation".into(), args).map_err(|e| e.to_string())?;
+            live.script_commits.insert(request, (id, Instant::now(), text, false));
+            Ok(if conflict { "commit sent, replacing a newer server version; waiting for the server".into() } else { "commit sent; waiting for the server".into() })
         } else {
-            live.session
-                .send_property(
-                    id,
-                    class,
-                    "Source".into(),
-                    rustudio_net::replicator::PropValue::String(text),
-                )
-                .map_err(|e| e.to_string())?;
+            live.session.send_property(id, class, "Source".into(), rustudio_net::replicator::PropValue::String(text)).map_err(|e| e.to_string())?;
             live.drafts.submitted(id);
             Ok("draft sent as a Source property".into())
         }

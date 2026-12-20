@@ -103,6 +103,12 @@ pub static TOOLS: &[ToolDef] = &[
     tool!("team_create_status", Read, false, false,
         "The live Team Create session of this window, if any: joining / connected, place and universe, script_editing_mode (\"live\" for Live Scripting vs \"drafts\" for Collaborative Editing), instance count, edits that could not be sent (unsynced) and why, the edits sent in the last 10 s (a disconnect may still drop those), script drafts (path, submitted, conflicting) and script commits waiting for the server. The server doesn't acknowledge plain edits: a rejected one ends the connection, and edits that can't be sent are warned about in the Output (team_create_wait collects them).",
         "{}", []),
+    tool!("gpu_memory", Read, false, false,
+        "What this window holds in graphics memory (on an integrated GPU that is system RAM): bytes allocated and reserved, and the allocations grouped by label, largest first (count, bytes). Use it to find what a place costs before and after a change.",
+        r#"{"top": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Groups to list (default 30)"}}"#, []),
+    tool!("mesh_cost", Read, false, false,
+        "Which meshes the place spends its triangles on: per mesh asset the parts that use it, its triangles at full detail and at each coarser level it carries (none: it draws at full detail from any distance), and parts x triangles, largest first, with one part as an example. Meshes not loaded yet are counted as unloaded.",
+        r#"{"top": {"type": "integer", "minimum": 1, "maximum": 500, "description": "Meshes to list (default 30)"}}"#, []),
     tool!("capture_profile", Read, false, false,
         "Records a live MicroProfiler + Luau Script Profiler capture from this window for `seconds` (default 3) and returns the structured JSON report (frame times, lanes, hottest scopes with self/incl ms & source locations, frame spikes with culprits, counters, and top Luau scripts/functions). Works in Edit or Play mode. Pass `save_path` to also write a `.rsprof` (opens in View > MicroProfiler or profile_diff) or `.json` Chrome trace.",
         r#"{"seconds": {"type": "number", "minimum": 0.2, "maximum": 60, "description": "Duration to record in seconds (default 3)"},
@@ -126,6 +132,46 @@ pub static TOOLS: &[ToolDef] = &[
             "x": {"type": "integer", "minimum": 0, "description": "Display texture X pixel coordinate (overrides u when set)"},
             "y": {"type": "integer", "minimum": 0, "description": "Display texture Y pixel coordinate (overrides v when set)"},
             "include_shader_probe": {"type": "boolean", "description": "Also capture WGSL @group(3) shading terms and overdraw count when supported (default true)"}}"#, []),
+    tool!("get_badge", Read, false, false,
+        "Gets full details for a Roblox badge by `badge_id` (name, description, displayName, displayDescription, enabled, iconImageId, icon_content_id, created, updated, award statistics, and awardingUniverse). Optionally also fetches all localizations (`include_localizations`) and thumbnail URL (`include_thumbnail`).",
+        r#"{"badge_id": {"type": "integer", "minimum": 1, "description": "Roblox badge ID"},
+            "include_localizations": {"type": "boolean", "description": "Also fetch localized names, descriptions, and icons (default false)"},
+            "include_thumbnail": {"type": "boolean", "description": "Also fetch the badge icon thumbnail URL (default false)"}}"#, ["badge_id"]),
+    tool!("list_badges", Read, false, false,
+        "Lists badges belonging to a Roblox experience (`universe_id`, defaulting to the open cloud place's universe). Supports sorting by `Rank` or `DateCreated`, pagination (`limit`, `cursor`), or `all: true` to fetch every page automatically.",
+        r#"{"universe_id": {"type": "integer", "minimum": 1, "description": "Experience universe ID (defaults to the open Roblox place's universe)"},
+            "sort_by": {"enum": ["Rank", "DateCreated"], "description": "Sort key"},
+            "sort_order": {"enum": ["Asc", "Desc"], "description": "Sort direction"},
+            "limit": {"type": "integer", "enum": [10, 25, 50, 100], "description": "Page size (default 50)"},
+            "cursor": {"type": "string", "description": "Pagination cursor from a previous call"},
+            "all": {"type": "boolean", "description": "Auto-paginate through all pages (default false)"}}"#, []),
+    tool!("get_badge_metadata", Read, false, false,
+        "Gets Roblox badge system metadata (creation price, max name/description lengths, default badge icon asset ID) plus, when `universe_id` is passed or a Roblox place is open, the experience's remaining daily free-badge quota (`free_badges_quota`) and whether the signed-in user is authorized to reorder badges (`reorder_authorization`).",
+        r#"{"universe_id": {"type": "integer", "minimum": 1, "description": "Optional experience universe ID (defaults to the open Roblox place's universe if one is open)"}}"#, []),
+    tool!("get_user_badges", Read, false, false,
+        "Queries a Roblox user's awarded badges (`user_id`, defaulting to the signed-in account). With neither `badge_id` nor `badge_ids`, lists all badges awarded to the user (paged or `all: true`). With `badge_id`, returns whether/when that single badge was awarded. With `badge_ids`, batch-checks awarded dates (auto-chunked in batches of 100).",
+        r#"{"user_id": {"type": "integer", "minimum": 1, "description": "Roblox user ID (defaults to the signed-in user)"},
+            "badge_id": {"type": "integer", "minimum": 1, "description": "Check awarded status/date for a single badge"},
+            "badge_ids": {"type": "array", "items": {"type": "integer", "minimum": 1}, "description": "Batch-check awarded dates for multiple badge IDs"},
+            "limit": {"type": "integer", "enum": [10, 25, 50, 100], "description": "Page size when listing user badges (default 50)"},
+            "cursor": {"type": "string", "description": "Pagination cursor when listing user badges"},
+            "sort_order": {"enum": ["Asc", "Desc"], "description": "Sort direction when listing user badges"},
+            "all": {"type": "boolean", "description": "Auto-paginate through all pages when listing user badges (default false)"}}"#, []),
+    tool!("get_badge_icons", Read, false, false,
+        "Gets badge icon thumbnail URLs (`thumbnails.roblox.com/v1/badges/icons`) for `badge_ids` (auto-chunked in batches of 100) and/or localized badge icons (`gameinternationalization.roblox.com/v1/badges/{badgeId}/icons`) for `badge_id`.",
+        r#"{"badge_ids": {"type": "array", "items": {"type": "integer", "minimum": 1}, "description": "Badge IDs to fetch thumbnail URLs for"},
+            "size": {"enum": ["150x150"], "description": "Thumbnail size (default \"150x150\")"},
+            "format": {"enum": ["Png", "Webp"], "description": "Thumbnail format (default \"Png\")"},
+            "is_circular": {"type": "boolean", "description": "Circular badge thumbnail (default false)"},
+            "badge_id": {"type": "integer", "minimum": 1, "description": "Badge ID to fetch all localized icons for"},
+            "width": {"type": "integer", "minimum": 1, "description": "Optional width filter for localized icons"},
+            "height": {"type": "integer", "minimum": 1, "description": "Optional height filter for localized icons"}}"#, []),
+    tool!("get_badge_localizations", Read, false, false,
+        "Gets all localized names, descriptions, and (by default) localized icons configured for a Roblox badge (`badge_id`).",
+        r#"{"badge_id": {"type": "integer", "minimum": 1, "description": "Roblox badge ID"},
+            "include_icons": {"type": "boolean", "description": "Also fetch localized icon entries (default true)"},
+            "width": {"type": "integer", "minimum": 1, "description": "Optional width filter for localized icons"},
+            "height": {"type": "integer", "minimum": 1, "description": "Optional height filter for localized icons"}}"#, ["badge_id"]),
     // ---- edit
     tool!("run_luau", Edit, true, false,
         "Runs Luau like the Command Bar and returns the chunk's return values (as JSON; Instances as full names) and the Output printed while it ran. target \"edit\" (default) runs in the edit DataModel (needs no Play; on a live Team Create place its writes reach the server and need the live group); \"server\" / \"client\" run in the Play DataModels (Play group). The chunk may yield (task.wait); it is waited for up to `timeout` seconds.",
@@ -185,6 +231,12 @@ pub static TOOLS: &[ToolDef] = &[
     tool!("send_input", Play, true, false,
         "Sends keyboard and mouse input to the window as a person would (in Play the game gets it). Each step: {\"key\": \"W\", \"hold\": 0.5} (egui key names: A-Z, Num0-9, Space, Enter, Escape, Tab, ArrowUp…, F1…), {\"click\": [x, y]} (3D view pixels), {\"type\": \"text\"}, {\"wheel\": notches}, {\"move\": [dx, dy]} (raw mouse motion), with optional \"at\" seconds from now. Waits until the last step has happened.",
         r#"{"steps": {"type": "array", "items": {"type": "object"}}}"#, ["steps"]),
+    tool!("frame_shot", Play, true, false,
+        "Frames an instance (or a point and radius) and returns a screenshot of it: tries camera positions round it (elevation and bearing), keeps the first from which parts and terrain don't hide it, and moves the editor camera there. For checking one spot in a big place without placing the camera by hand. Returns the PNG; with `path` it is also saved there.",
+        r#"{"target": {"type": "string", "description": "Instance path (GetFullName) or id; its parts' bounds are framed"}, "point": {"type": "array", "items": {"type": "number"}, "description": "[x, y, z] to frame instead of a target"}, "radius": {"type": "number", "description": "Studs round `point` to keep in view (default 8)"}, "bearing": {"type": "number", "description": "Preferred compass bearing in degrees to look from (default: the current camera's)"}, "path": {"type": "string", "description": "Also save the PNG here (absolute path)"}}"#, []),
+    tool!("shot_path", Play, true, false,
+        "Renders one frame per camera pose into a folder (0000.png, 0001.png, ...): a flight, a ride line or a turntable for review or a video. Each pose is {\"position\": [x, y, z], \"look_at\": [x, y, z]}; each frame is drawn after its pose is set. At most 3000 poses. Refuses to overwrite existing target PNGs unless `overwrite` is true.",
+        r#"{"poses": {"type": "array", "items": {"type": "object"}}, "dir": {"type": "string", "description": "Folder for the PNGs (absolute path; made if missing)"}, "overwrite": {"type": "boolean", "description": "Allow overwriting existing 0000.png.. files in dir (default false)"}}"#, ["poses", "dir"]),
     tool!("set_camera", Play, true, false,
         "Moves the editor camera (edit mode or the server view): position [x, y, z], yaw and pitch in degrees, optional vertical fov.",
         r#"{"position": {"type": "array", "items": {"type": "number"}}, "yaw": {"type": "number"}, "pitch": {"type": "number"}, "fov": {"type": "number"}}"#, ["position"]),
@@ -196,8 +248,8 @@ pub static TOOLS: &[ToolDef] = &[
         "Opens a place from Roblox (as File > Open from Roblox), optionally a version or as a local copy, and waits until it has loaded.",
         r#"{"place_id": {"type": "integer"}, "version": {"type": "integer"}, "local_copy": {"type": "boolean"}, "discard_changes": {"type": "boolean"}}"#, ["place_id"]),
     tool!("join_team_create", Places, true, false,
-        "Joins a Team Create session (universe and place ids) and waits until its DataModel is in (up to 3 minutes).",
-        r#"{"universe_id": {"type": "integer"}, "place_id": {"type": "integer"}, "discard_changes": {"type": "boolean"}}"#, ["universe_id", "place_id"]),
+        "Joins a Team Create session (universe and place ids) and waits until its DataModel is in (up to 3 minutes). Pass read_only: true to join in Read-Only safe mode (no outgoing edits, script commits, comments, or cloud saves).",
+        r#"{"universe_id": {"type": "integer"}, "place_id": {"type": "integer"}, "read_only": {"type": "boolean"}, "discard_changes": {"type": "boolean"}}"#, ["universe_id", "place_id"]),
     tool!("save_place", Places, true, false,
         "Writes the open place to a file (.rbxl binary or .rbxlx XML by extension). By default a copy: the window keeps its place (a live Team Create session stays live). copy=false makes the file the place's own (as File > Save As), not allowed for live places.",
         r#"{"file": {"type": "string", "description": "Absolute path"}, "copy": {"type": "boolean", "description": "Default true"}}"#, ["file"]),
@@ -221,6 +273,42 @@ pub static TOOLS: &[ToolDef] = &[
             "resolve_image_id": {"type": "boolean", "description": "For Decal/Image uploads, also resolve the underlying Image asset ID (default true)"},
             "concurrency": {"type": "integer", "minimum": 1, "maximum": 32, "description": "Parallel upload workers (default 12)"},
             "manifest_path": {"type": "string", "description": "Optional absolute path to also save the resulting JSON manifest"}}"#, []),
+    tool!("create_badge", Places, true, false,
+        "Creates a new Roblox badge under an experience (`universe_id`, defaulting to the open Roblox place's universe). Pass `icon_file` (absolute path to .png/.jpg/.jpeg/.bmp/.tga) or omit it to use Roblox's default badge icon. `expected_cost` defaults to 0 so it uses the daily free quota and will not spend Robux unless you explicitly pass the expected Robux cost (check `get_badge_metadata` first).",
+        r#"{"universe_id": {"type": "integer", "minimum": 1, "description": "Experience universe ID (defaults to the open Roblox place's universe)"},
+            "name": {"type": "string", "description": "Badge name (up to 50 characters)"},
+            "description": {"type": "string", "description": "Badge description (default empty)"},
+            "icon_file": {"type": "string", "description": "Optional absolute path to a local icon image (.png, .jpg, .jpeg, .bmp, .tga); omit for Roblox's default badge icon"},
+            "payment_source": {"enum": ["User", "Group"], "description": "Funds source if creation costs Robux (default \"User\")"},
+            "expected_cost": {"type": "integer", "minimum": 0, "description": "Expected Robux cost (default 0; protects against unintended charges when daily free quota is 0)"},
+            "is_active": {"type": "boolean", "description": "Whether the badge is enabled on creation (default true)"},
+            "idempotency_key": {"type": "string", "description": "Optional UUID idempotency key to prevent duplicate charges on retries"}}"#, ["name"]),
+    tool!("update_badge", Places, true, false,
+        "Updates an existing Roblox badge's configuration (`name`, `description`, `enabled`) and/or overwrites its icon (`icon_file`). Omitted metadata fields are preserved automatically by reading the current badge first.",
+        r#"{"badge_id": {"type": "integer", "minimum": 1, "description": "Roblox badge ID to update"},
+            "name": {"type": "string", "description": "New badge name"},
+            "description": {"type": "string", "description": "New badge description"},
+            "enabled": {"type": "boolean", "description": "Enable or disable the badge"},
+            "icon_file": {"type": "string", "description": "Optional absolute path to a local image (.png, .jpg, .jpeg, .bmp, .tga) to overwrite the badge icon"}}"#, ["badge_id"]),
+    tool!("reorder_badges", Places, true, false,
+        "Reorders badges for a Roblox experience (`universe_id`, defaulting to the open Roblox place's universe). Pass either a flat `badge_ids` list (with optional `upper_bound` / `lower_bound` neighbor badge IDs) or raw `ordering_bins` ({ids, upper_bound?, lower_bound?}).",
+        r#"{"universe_id": {"type": "integer", "minimum": 1, "description": "Experience universe ID (defaults to the open Roblox place's universe)"},
+            "badge_ids": {"type": "array", "items": {"type": "integer", "minimum": 1}, "description": "Ordered list of badge IDs to move into one ordering bin"},
+            "upper_bound": {"type": "integer", "minimum": 1, "description": "Optional badge ID immediately above `badge_ids`"},
+            "lower_bound": {"type": "integer", "minimum": 1, "description": "Optional badge ID immediately below `badge_ids`"},
+            "ordering_bins": {"type": "array", "items": {"type": "object", "required": ["ids"], "properties": {"ids": {"type": "array", "items": {"type": "integer", "minimum": 1}}, "upper_bound": {"type": "integer", "minimum": 1}, "lower_bound": {"type": "integer", "minimum": 1}}}, "description": "Explicit multi-bin ordering payload for PATCH /v1/universes/{universeId}/badges"}}"#, []),
+    tool!("manage_badge_localization", Places, true, false,
+        "Sets or deletes localized name, description, and/or icon for a Roblox badge in a given `language_code` (e.g. \"es\", \"fr\", \"ja\", \"pt-br\").",
+        r#"{"badge_id": {"type": "integer", "minimum": 1, "description": "Roblox badge ID"},
+            "language_code": {"type": "string", "description": "Target locale code (e.g. \"es\", \"fr\", \"de\", \"ja\", \"pt-br\")"},
+            "action": {"enum": ["set", "delete"], "description": "Whether to set or delete the localization (default \"set\")"},
+            "name": {"type": "string", "description": "Localized badge name (for action \"set\")"},
+            "description": {"type": "string", "description": "Localized badge description (for action \"set\")"},
+            "icon_file": {"type": "string", "description": "Absolute path to a localized badge icon image (.png/.jpg/.jpeg/.bmp/.tga, for action \"set\")"},
+            "target": {"enum": ["text", "icon", "all"], "description": "What to delete when action is \"delete\" (default \"all\")"}}"#, ["badge_id", "language_code"]),
+    tool!("remove_user_badge", Places, true, false,
+        "Removes a badge (`badge_id`) from the signed-in Roblox user's own inventory (`DELETE /v1/user/badges/{badgeId}`).",
+        r#"{"badge_id": {"type": "integer", "minimum": 1, "description": "Roblox badge ID to remove from the signed-in user"}}"#, ["badge_id"]),
     // ---- live
     tool!("team_create_commit_drafts", Live, true, false,
         "Commits live script drafts to the Team Create server (all of them, or the given scripts), as the script tab's Commit button. Only needed when Collaborative Editing (Drafts) is enabled; in Live Scripting mode script edits sync automatically. Reports what was sent; the server confirms commits asynchronously (see team_create_status).",
@@ -252,10 +340,22 @@ pub fn available_on_target(name: &str) -> bool {
                 | "list_plugins"
                 | "profile_diff"
                 | "send_input"
+                | "shot_path"
                 | "open_place"
                 | "save_place"
                 | "upload_asset"
                 | "upload_assets"
+                | "get_badge"
+                | "list_badges"
+                | "get_badge_metadata"
+                | "get_user_badges"
+                | "get_badge_icons"
+                | "get_badge_localizations"
+                | "create_badge"
+                | "update_badge"
+                | "reorder_badges"
+                | "manage_badge_localization"
+                | "remove_user_badge"
         )
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -266,9 +366,7 @@ pub fn available_on_target(name: &str) -> bool {
 }
 
 pub fn find(name: &str) -> Option<&'static ToolDef> {
-    TOOLS
-        .iter()
-        .find(|t| t.name == name && available_on_target(t.name))
+    TOOLS.iter().find(|t| t.name == name && available_on_target(t.name))
 }
 
 /// The `tools/list` entries.
@@ -277,11 +375,7 @@ pub fn list() -> Vec<J> {
         .iter()
         .filter(|t| available_on_target(t.name))
         .map(|t| {
-            let props: J = serde_json::from_str(&t.props.replace("PATH", PATH).replace(
-                "VEC3",
-                r#"{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}"#,
-            ))
-            .expect("tool schema JSON");
+            let props: J = serde_json::from_str(&t.props.replace("PATH", PATH).replace("VEC3", r#"{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}"#)).expect("tool schema JSON");
             let mut schema = json!({ "type": "object", "properties": props });
             if !t.required.is_empty() {
                 schema["required"] = json!(t.required);
@@ -314,23 +408,12 @@ mod tests {
         assert_eq!(names.len(), TOOLS.len());
         for t in &list {
             let props = t["inputSchema"]["properties"].as_object().unwrap();
-            for r in t["inputSchema"]["required"]
-                .as_array()
-                .into_iter()
-                .flatten()
-            {
-                assert!(
-                    props.contains_key(r.as_str().unwrap()),
-                    "{}: required {r} isn't a property",
-                    t["name"]
-                );
+            for r in t["inputSchema"]["required"].as_array().into_iter().flatten() {
+                assert!(props.contains_key(r.as_str().unwrap()), "{}: required {r} isn't a property", t["name"]);
             }
         }
         // Read tools never write; live tools are the live group's.
-        assert!(TOOLS
-            .iter()
-            .filter(|t| t.group == Group::Read)
-            .all(|t| !t.write && !t.doc_write));
+        assert!(TOOLS.iter().filter(|t| t.group == Group::Read).all(|t| !t.write && !t.doc_write));
         assert!(find("team_create_commit_drafts").is_some_and(|t| t.group == Group::Live));
     }
 }

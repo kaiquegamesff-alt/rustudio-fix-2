@@ -104,8 +104,7 @@ fn smart_edit(text: &mut String, a: usize, b: usize, key: &str) -> Option<(usize
     let pos = match key {
         "Enter" => {
             // The auto-paired ')' in pcall(function()|) belongs after the new end.
-            if cfg.auto_close_blocks
-                && text[b..].starts_with(')')
+            if cfg.auto_close_blocks && text[b..].starts_with(')')
                 && text[..a].trim_end().ends_with(')')
                 && edit_ops::auto_close_block_keyword(text, a) == Some("end")
             {
@@ -115,13 +114,7 @@ fn smart_edit(text: &mut String, a: usize, b: usize, key: &str) -> Option<(usize
         }
         "Tab" if a == b => {
             let unit = if file.spaces {
-                let column = text[..a]
-                    .rsplit('\n')
-                    .next()?
-                    .rsplit('\t')
-                    .next()?
-                    .chars()
-                    .count();
+                let column = text[..a].rsplit('\n').next()?.rsplit('\t').next()?.chars().count();
                 " ".repeat(file.width - column % file.width)
             } else {
                 file.unit()
@@ -130,8 +123,7 @@ fn smart_edit(text: &mut String, a: usize, b: usize, key: &str) -> Option<(usize
             a + unit.len()
         }
         "Tab" | "ShiftTab" => {
-            let (start, end, _) =
-                edit_ops::indent_lines(text, a, b, &file.unit(), file.width, key == "ShiftTab");
+            let (start, end, _) = edit_ops::indent_lines(text, a, b, &file.unit(), file.width, key == "ShiftTab");
             return Some((start, end));
         }
         "Backspace" if a == b => {
@@ -154,9 +146,7 @@ fn smart_edit(text: &mut String, a: usize, b: usize, key: &str) -> Option<(usize
             // Let the browser perform ordinary typing unless a closer changes indentation.
             text.replace_range(a..b, key);
             let pos = indent::after_typing(text, a + 1, key, &cfg);
-            if pos == a + 1 {
-                return None;
-            }
+            if pos == a + 1 { return None; }
             pos
         }
         _ => return None,
@@ -236,12 +226,7 @@ mod imp {
         if let Some(obj) = js_obj() {
             if let Ok(f) = js_sys::Reflect::get(&obj, &"isFocused".into()) {
                 if let Some(func) = f.dyn_ref::<js_sys::Function>() {
-                    if func
-                        .call0(&obj)
-                        .ok()
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false)
-                    {
+                    if func.call0(&obj).ok().and_then(|v| v.as_bool()).unwrap_or(false) {
                         return true;
                     }
                 }
@@ -309,12 +294,8 @@ mod imp {
                     };
                     let result = js_sys::Array::new();
                     result.push(&JsValue::from_str(&text));
-                    result.push(&JsValue::from_f64(
-                        text[..left].encode_utf16().count() as f64
-                    ));
-                    result.push(&JsValue::from_f64(
-                        text[..right].encode_utf16().count() as f64
-                    ));
+                    result.push(&JsValue::from_f64(text[..left].encode_utf16().count() as f64));
+                    result.push(&JsValue::from_f64(text[..right].encode_utf16().count() as f64));
                     result.into()
                 },
             );
@@ -515,13 +496,7 @@ mod imp {
         if c.a() == 255 {
             format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
         } else {
-            format!(
-                "rgba({},{},{},{:.3})",
-                c.r(),
-                c.g(),
-                c.b(),
-                c.a() as f32 / 255.0
-            )
+            format!("rgba({},{},{},{:.3})", c.r(), c.g(), c.b(), c.a() as f32 / 255.0)
         }
     }
 
@@ -531,7 +506,11 @@ mod imp {
         ColorDialog { bounds: Rect, modern: bool },
     }
 
-    fn editor_overlay(ctx: &egui::Context, rect: Rect, host_layer_id: egui::LayerId) -> Overlay {
+    fn editor_overlay(
+        ctx: &egui::Context,
+        rect: Rect,
+        host_layer_id: egui::LayerId,
+    ) -> Overlay {
         if egui::Popup::is_any_open(ctx) {
             return Overlay::Hidden;
         }
@@ -593,8 +572,7 @@ mod imp {
         // DOM editor's typography and scroll offsets around the actual dialog.
         let mut result = Overlay::Clear;
         for (layer, bounds) in overlays {
-            let bounds = ctx
-                .layer_transform_to_global(layer)
+            let bounds = ctx.layer_transform_to_global(layer)
                 .map_or(bounds, |t| t.mul_rect(bounds));
             if !bounds.is_positive() || layer.id == egui::Id::new("color_dialog_block") {
                 continue;
@@ -671,10 +649,8 @@ mod imp {
             let dialog = js_sys::Object::new();
             let bounds = bounds.translate(-frame.code_rect.min.to_vec2());
             for (key, value) in [
-                ("left", bounds.left()),
-                ("top", bounds.top()),
-                ("right", bounds.right()),
-                ("bottom", bounds.bottom()),
+                ("left", bounds.left()), ("top", bounds.top()),
+                ("right", bounds.right()), ("bottom", bounds.bottom()),
                 ("radius", if modern { 10.0 } else { 0.0 }),
             ] {
                 set(&dialog, key, JsValue::from_f64((value * zoom) as f64));
@@ -690,39 +666,15 @@ mod imp {
             set(&cfg, "colorDialog", dialog.into());
         }
         set(&cfg, "scriptId", JsValue::from_str(&frame.script_id));
-        set(
-            &cfg,
-            "x",
-            JsValue::from_f64((frame.code_rect.min.x * zoom) as f64),
-        );
-        set(
-            &cfg,
-            "y",
-            JsValue::from_f64((frame.code_rect.min.y * zoom) as f64),
-        );
-        set(
-            &cfg,
-            "w",
-            JsValue::from_f64((frame.code_rect.width() * zoom) as f64),
-        );
-        set(
-            &cfg,
-            "h",
-            JsValue::from_f64((frame.code_rect.height() * zoom) as f64),
-        );
-        set(
-            &cfg,
-            "fontPx",
-            JsValue::from_f64((frame.font_pt * zoom) as f64),
-        );
+        set(&cfg, "x", JsValue::from_f64((frame.code_rect.min.x * zoom) as f64));
+        set(&cfg, "y", JsValue::from_f64((frame.code_rect.min.y * zoom) as f64));
+        set(&cfg, "w", JsValue::from_f64((frame.code_rect.width() * zoom) as f64));
+        set(&cfg, "h", JsValue::from_f64((frame.code_rect.height() * zoom) as f64));
+        set(&cfg, "fontPx", JsValue::from_f64((frame.font_pt * zoom) as f64));
         set(&cfg, "tabSize", JsValue::from_f64(frame.tab_size as f64));
         set(&cfg, "readOnly", JsValue::from_bool(frame.read_only));
         set(&cfg, "text", JsValue::from_str(&frame.text));
-        set(
-            &cfg,
-            "textVersion",
-            JsValue::from_f64(frame.text_version as f64),
-        );
+        set(&cfg, "textVersion", JsValue::from_f64(frame.text_version as f64));
 
         // Theme colors
         let t = &frame.theme;
@@ -793,11 +745,7 @@ mod imp {
             }
         }
         set(&cfg, "acOpen", JsValue::from_bool(frame.ac_open));
-        set(
-            &cfg,
-            "acSelected",
-            JsValue::from_f64(frame.ac_selected as f64),
-        );
+        set(&cfg, "acSelected", JsValue::from_f64(frame.ac_selected as f64));
         set(&cfg, "acSig", JsValue::from_str(&ac_sig));
         set(&cfg, "acItems", ac_arr.into());
 
@@ -860,6 +808,7 @@ mod imp {
 
 pub use imp::*;
 
+
 #[cfg(test)]
 mod web_edit_tests {
     use super::smart_edit;
@@ -875,14 +824,10 @@ mod web_edit_tests {
 
     #[test]
     fn enter_closes_functions_and_preserves_outer_call() {
-        assert_eq!(
-            press("local function moveto(target)|", "Enter"),
-            "local function moveto(target)\n\t|\nend"
-        );
-        assert_eq!(
-            press("local a, b = pcall(function()|)", "Enter"),
-            "local a, b = pcall(function()\n\t|\nend)"
-        );
+        assert_eq!(press("local function moveto(target)|", "Enter"),
+            "local function moveto(target)\n\t|\nend");
+        assert_eq!(press("local a, b = pcall(function()|)", "Enter"),
+            "local a, b = pcall(function()\n\t|\nend)");
         assert_eq!(press("if ok then|\nend", "Enter"), "if ok then\n\t|\nend");
     }
 
@@ -892,13 +837,7 @@ mod web_edit_tests {
         assert_eq!(press("print(|)", "\""), "print(\"|\")");
         assert_eq!(press("print(\"é\"|)", ")"), "print(\"é\")|");
         assert_eq!(press("print(|)", "Backspace"), "print|");
-        assert_eq!(
-            press("if ok then\n    x()\n        |", "Backspace"),
-            "if ok then\n    x()\n    |"
-        );
-        assert_eq!(
-            press("if ok then\n    x()\n    |", "ShiftTab"),
-            "if ok then\n    x()\n|"
-        );
+        assert_eq!(press("if ok then\n    x()\n        |", "Backspace"), "if ok then\n    x()\n    |");
+        assert_eq!(press("if ok then\n    x()\n    |", "ShiftTab"), "if ok then\n    x()\n|");
     }
 }

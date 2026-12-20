@@ -18,15 +18,16 @@
 //!   and keeps nothing, as Studio.
 #![allow(unused_imports, unused_variables)]
 
+
 use mlua::{Function, Lua, MultiValue, Table, Value};
 use rbx_dom_weak::types::{Ref, Variant};
 
 use crate::runtime::*;
 
-#[path = "players_chat_loc.rs"]
-pub mod loc;
 #[path = "players_chat_web.rs"]
 mod web;
+#[path = "players_chat_loc.rs"]
+pub mod loc;
 
 const LUAU: &str = include_str!("players_chat.luau");
 const LUAU_UI: &str = include_str!("players_chat_ui.luau");
@@ -95,10 +96,7 @@ pub const METHODS: &[(&str, &str)] = &[
     ("GetCorescriptLocalizations", "LocalizationService"),
     ("GetIsLoadingInternalTranslations", "LocalizationService"),
     ("SetRobloxLocaleId", "LocalizationService"),
-    (
-        "IsLoadingInternalTranslationsSettingChanged",
-        "LocalizationService",
-    ),
+    ("IsLoadingInternalTranslationsSettingChanged", "LocalizationService"),
     ("StartTextScraper", "LocalizationService"),
     ("StopTextScraper", "LocalizationService"),
     // Player / Players CoreScript members
@@ -299,11 +297,7 @@ fn enum_val(lua: &Lua, e: &str, item: &str) -> mlua::Result<Value> {
 }
 
 fn color(lua: &Lua, r: f32, g: f32, b: f32) -> mlua::Result<Value> {
-    variant_to_lua(
-        lua,
-        &Variant::Color3(rbx_dom_weak::types::Color3::new(r, g, b)),
-        None,
-    )
+    variant_to_lua(lua, &Variant::Color3(rbx_dom_weak::types::Color3::new(r, g, b)), None)
 }
 
 /// `Player:GetCameraState()` under Server Authority: `{ CFrame,
@@ -318,30 +312,21 @@ fn camera_state(lua: &Lua, this: Ref) -> mlua::Result<MultiValue> {
         (w.side, w.authority.server)
     };
     if !server {
-        return Err(rt_err(
-            "GetCameraState requires Server Authority to be enabled",
-        ));
+        return Err(rt_err("GetCameraState requires Server Authority to be enabled"));
     }
     let state = if side == Side::Server {
-        world(lua)?
-            .camera_states
-            .get(&this)
-            .copied()
-            .unwrap_or_default()
+        world(lua)?.camera_states.get(&this).copied().unwrap_or_default()
     } else {
         let local = {
             let w = world(lua)?;
             let d = w.d();
-            d.find_child(d.dom.root_ref(), "Players")
-                .and_then(|p| match d.prop(p, "LocalPlayer") {
-                    Some(Variant::Ref(r)) => Some(r),
-                    _ => None,
-                })
+            d.find_child(d.dom.root_ref(), "Players").and_then(|p| match d.prop(p, "LocalPlayer") {
+                Some(Variant::Ref(r)) => Some(r),
+                _ => None,
+            })
         };
         if local != Some(this) {
-            return Err(rt_err(
-                "GetCameraState can only be called on the local player from the client",
-            ));
+            return Err(rt_err("GetCameraState can only be called on the local player from the client"));
         }
         crate::input_stream::client_camera(lua).unwrap_or_default()
     };
@@ -353,9 +338,7 @@ fn camera_state(lua: &Lua, this: Ref) -> mlua::Result<MultiValue> {
 }
 
 fn vec2(lua: &Lua, v: [f32; 2]) -> mlua::Result<Value> {
-    Ok(Value::UserData(
-        lua.create_userdata(LVector2(glam::Vec2::new(v[0], v[1])))?,
-    ))
+    Ok(Value::UserData(lua.create_userdata(LVector2(glam::Vec2::new(v[0], v[1])))?))
 }
 
 fn json_to_lua(lua: &Lua, v: &serde_json::Value) -> mlua::Result<Value> {
@@ -383,13 +366,7 @@ fn json_to_lua(lua: &Lua, v: &serde_json::Value) -> mlua::Result<Value> {
 }
 
 /// A property the domain answers: what's stored, else Studio's default.
-fn stored_or(
-    lua: &Lua,
-    r: Ref,
-    key: &str,
-    enum_name: Option<&str>,
-    dflt: impl FnOnce() -> mlua::Result<Value>,
-) -> mlua::Result<Option<Value>> {
+fn stored_or(lua: &Lua, r: Ref, key: &str, enum_name: Option<&str>, dflt: impl FnOnce() -> mlua::Result<Value>) -> mlua::Result<Option<Value>> {
     let v = world(lua)?.d().prop(r, key);
     match v {
         Some(v) => Ok(Some(variant_to_lua(lua, &v, enum_name)?)),
@@ -428,12 +405,7 @@ fn character_of(lua: &Lua, player: Ref) -> mlua::Result<Option<Ref>> {
     })
 }
 
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     if let Some(r) = loc::call(lua, name, this, args) {
         return Some(r);
     }
@@ -441,10 +413,7 @@ pub fn call(
         return None;
     }
     let class = inst_meta(lua, this).map(|m| m.0).unwrap_or_default();
-    if !METHODS
-        .iter()
-        .any(|(m, b)| *m == name && rustudio_core::doc::is_a(&class, b))
-    {
+    if !METHODS.iter().any(|(m, b)| *m == name && rustudio_core::doc::is_a(&class, b)) {
         return None;
     }
     Some(call_inner(lua, name, this, args))
@@ -457,24 +426,13 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
             // left Workspace before the server removes its focus.
             let mut w = world(lua)?;
             let part = opt_inst(&arg(args, 1))
-                .filter(|&p| {
-                    w.d()
-                        .class_of(p)
-                        .is_some_and(|c| rustudio_core::doc::is_a(&c, "BasePart"))
-                })
+                .filter(|&p| w.d().class_of(p).is_some_and(|c| rustudio_core::doc::is_a(&c, "BasePart")))
                 .ok_or_else(|| rt_err("Invalid replication focus"))?;
             if !crate::replicate_streaming::enabled(w.d()) {
-                return Err(rt_err(format!(
-                    "Workspace.StreamingEnabled is false, cannot {name}"
-                )));
+                return Err(rt_err(format!("Workspace.StreamingEnabled is false, cannot {name}")));
             }
             let add = name == "AddReplicationFocus";
-            if add
-                && !w
-                    .d()
-                    .workspace()
-                    .is_some_and(|ws| w.d().is_ancestor(ws, part))
-            {
+            if add && !w.d().workspace().is_some_and(|ws| w.d().is_ancestor(ws, part)) {
                 return Err(rt_err("Replication focus must be under Workspace"));
             }
             if w.side == Side::Client {
@@ -513,9 +471,7 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
         },
         "IsVerified" => {
             if world(lua)?.side == Side::Client {
-                return Err(rt_err(
-                    "isVerified() can only be called by the backend server",
-                ));
+                return Err(rt_err("isVerified() can only be called by the backend server"));
             }
             one(Value::Boolean(false))
         }
@@ -547,15 +503,13 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
             deprecated_persistence(lua)?;
             one(Value::Nil)
         }
-        "SaveBoolean" | "SaveNumber" | "SaveString" | "SaveInstance" | "saveBoolean"
-        | "saveNumber" | "saveString" | "saveInstance" => {
+        "SaveBoolean" | "SaveNumber" | "SaveString" | "SaveInstance" | "saveBoolean" | "saveNumber"
+        | "saveString" | "saveInstance" => {
             deprecated_persistence(lua)?;
             none()
         }
         "WaitForDataReady" | "waitForDataReady" => one(Value::Boolean(true)),
-        "GetIsLoadingInternalTranslations" | "HasBlockedPlayer" | "GetUnder13" => {
-            one(Value::Boolean(false))
-        }
+        "GetIsLoadingInternalTranslations" | "HasBlockedPlayer" | "GetUnder13" => one(Value::Boolean(false)),
         "GetBlockListInitialized" | "GetCanManageAsync" => one(Value::Boolean(true)),
         "GetFriendStatus" => one(enum_val(lua, "FriendStatus", "NotFriend")?),
         "GetGlobalUserId" => {
@@ -597,17 +551,15 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                     Value::UserData(u) => u
                         .borrow::<crate::ltypes::LEnumItem>()
                         .is_ok_and(|e| e.enum_type == "ChatColor"),
-                    Value::String(s) => s.to_str().ok().is_some_and(|t| {
-                        crate::ltypes::LEnumItem::from_name("ChatColor", &t).is_some()
-                    }),
-                    Value::Integer(n) => {
-                        crate::ltypes::LEnumItem::from_value("ChatColor", *n as u32).is_some()
-                    }
+                    Value::String(s) => s
+                        .to_str()
+                        .ok()
+                        .is_some_and(|t| crate::ltypes::LEnumItem::from_name("ChatColor", &t).is_some()),
+                    Value::Integer(n) => crate::ltypes::LEnumItem::from_value("ChatColor", *n as u32).is_some(),
                     Value::Number(f) => {
                         *f >= 0.0
                             && f.fract() == 0.0
-                            && crate::ltypes::LEnumItem::from_value("ChatColor", *f as u32)
-                                .is_some()
+                            && crate::ltypes::LEnumItem::from_value("ChatColor", *f as u32).is_some()
                     }
                     _ => false,
                 };
@@ -638,8 +590,7 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
             let in_ws = {
                 let w = world(lua)?;
                 let d = w.d();
-                d.workspace()
-                    .is_some_and(|ws| part == ws || d.is_ancestor(ws, part))
+                d.workspace().is_some_and(|ws| part == ws || d.is_ancestor(ws, part))
             };
             if !in_ws {
                 return Err(rt_err("partOrCharacter must be in the Workspace"));
@@ -662,23 +613,17 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
         | "RequestModerationModeEnabled" => none(),
         "GetShouldUseLuaChat" => one(Value::Boolean(true)),
         "SetAbsolutePosition" | "SetAbsoluteSize" => {
-            let v = opt_ud::<LVector2>(&arg(args, 1))
-                .map(|u| u.0)
-                .unwrap_or(glam::Vec2::ZERO);
-            let k = if name == "SetAbsolutePosition" {
-                "AbsolutePosition"
-            } else {
-                "AbsoluteSize"
-            };
+            let v = opt_ud::<LVector2>(&arg(args, 1)).map(|u| u.0).unwrap_or(glam::Vec2::ZERO);
+            let k = if name == "SetAbsolutePosition" { "AbsolutePosition" } else { "AbsoluteSize" };
             if let Ok(f) = lua.globals().get::<Function>("__rs_pc_set_layout") {
                 let _ = f.call::<()>(("ChannelTabsConfiguration", k, v.x as f64, v.y as f64));
             }
             none()
         }
         "GetTextChannelWindows" | "GetPresetsAsync" => one(Value::Table(lua.create_table()?)),
-        "HasAllocatedUniverseChatContext"
-        | "IsProtectedChatEnabled"
-        | "setModerationModeEnabled" => one(Value::Boolean(false)),
+        "HasAllocatedUniverseChatContext" | "IsProtectedChatEnabled" | "setModerationModeEnabled" => {
+            one(Value::Boolean(false))
+        }
         "HasSpawnEffectPlayed" => {
             let played = world(lua)
                 .ok()
@@ -693,12 +638,7 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                 let d = w.d();
                 d.find_child(d.dom.root_ref(), "Players")
                     .and_then(|p| d.dom.get_by_ref(p))
-                    .map(|i| {
-                        i.children()
-                            .iter()
-                            .filter(|c| d.class_of(**c).as_deref() == Some("Player"))
-                            .count()
-                    })
+                    .map(|i| i.children().iter().filter(|c| d.class_of(**c).as_deref() == Some("Player")).count())
                     .unwrap_or(1)
             };
             one(crate::lua_int(n as i64))
@@ -717,10 +657,8 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
         }
         "GetUserThumbnailAsync" => {
             let id = crate::runtime::domains::web_social::user::parse_user_arg(&arg(args, 1), 1)?;
-            let kind = opt_ud::<LEnumItem>(&arg(args, 2))
-                .ok_or_else(|| rt_err("Argument 2 missing or nil"))?;
-            let size = opt_ud::<LEnumItem>(&arg(args, 3))
-                .ok_or_else(|| rt_err("Argument 3 missing or nil"))?;
+            let kind = opt_ud::<LEnumItem>(&arg(args, 2)).ok_or_else(|| rt_err("Argument 2 missing or nil"))?;
+            let size = opt_ud::<LEnumItem>(&arg(args, 3)).ok_or_else(|| rt_err("Argument 3 missing or nil"))?;
             let t = match kind.name.as_str() {
                 "HeadShot" => "AvatarHeadShot",
                 "AvatarBust" => "AvatarBust",
@@ -746,8 +684,7 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
         | "CreateHumanoidModelFromDescriptionAsync"
         | "CreateHumanoidModelFromUserIdAsync" => {
             let base = name.trim_end_matches("Async");
-            crate::runtime::ext::call(lua, base, this, args)
-                .unwrap_or_else(|| Err(rt_err(format!("{name} is not available"))))
+            crate::runtime::ext::call(lua, base, this, args).unwrap_or_else(|| Err(rt_err(format!("{name} is not available"))))
         }
         "GetCharacterAppearanceAsync" => {
             let uid = match arg(args, 1) {
@@ -836,11 +773,7 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                     entry.set("meta", meta)?;
                     assets.raw_push(entry)?;
                 }
-            } else if let Some(l) = world(lua)?
-                .avatar
-                .clone()
-                .filter(|l| l.user_id as i64 == uid)
-            {
+            } else if let Some(l) = world(lua)?.avatar.clone().filter(|l| l.user_id as i64 == uid) {
                 for (k, c) in [
                     ("headColorId", l.colors.head),
                     ("torsoColorId", l.colors.torso),
@@ -872,21 +805,11 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
                     assets.raw_push(entry)?;
                     Ok(())
                 };
-                if let Some(id) = l.shirt_id {
-                    push_asset(id, "Shirt")?;
-                }
-                if let Some(id) = l.pants_id {
-                    push_asset(id, "Pants")?;
-                }
-                if let Some(id) = l.tshirt_id {
-                    push_asset(id, "TShirt")?;
-                }
-                if let Some(id) = l.face_id {
-                    push_asset(id, "Face")?;
-                }
-                if let Some(id) = l.head_id {
-                    push_asset(id, "Head")?;
-                }
+                if let Some(id) = l.shirt_id { push_asset(id, "Shirt")?; }
+                if let Some(id) = l.pants_id { push_asset(id, "Pants")?; }
+                if let Some(id) = l.tshirt_id { push_asset(id, "TShirt")?; }
+                if let Some(id) = l.face_id { push_asset(id, "Face")?; }
+                if let Some(id) = l.head_id { push_asset(id, "Head")?; }
                 for (kind, id) in &l.body_part_ids {
                     push_asset(*id, kind)?;
                 }
@@ -917,9 +840,7 @@ fn call_inner(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resu
         }
         "GetDeviceCameraCFrame" => {
             if world(lua)?.side == Side::Server {
-                return Err(rt_err(
-                    "GetDeviceCameraCFrame must be called from the client",
-                ));
+                return Err(rt_err("GetDeviceCameraCFrame must be called from the client"));
             }
             if opt_inst(&arg(args, 1)).is_none() {
                 return Err(rt_err("No player specified"));
@@ -947,23 +868,9 @@ fn character_appearance_model(lua: &Lua, uid: u64) -> mlua::Result<Ref> {
         .as_ref()
         .map(|l| {
             let c = &l.colors;
-            [
-                c.head,
-                c.torso,
-                c.left_arm,
-                c.right_arm,
-                c.left_leg,
-                c.right_leg,
-            ]
+            [c.head, c.torso, c.left_arm, c.right_arm, c.left_leg, c.right_leg]
         })
-        .unwrap_or([
-            [245, 205, 48],
-            [13, 105, 172],
-            [245, 205, 48],
-            [245, 205, 48],
-            [164, 189, 71],
-            [164, 189, 71],
-        ]);
+        .unwrap_or([[245, 205, 48], [13, 105, 172], [245, 205, 48], [245, 205, 48], [164, 189, 71], [164, 189, 71]]);
     let mut scales: [(&'static str, f64); 6] = own
         .as_ref()
         .map(|l| {
@@ -988,12 +895,9 @@ fn character_appearance_model(lua: &Lua, uid: u64) -> mlua::Result<Ref> {
     let mut fetched_assets: Vec<(String, Vec<u8>)> = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
     if uid >= 1 {
-        let info_opt = crate::runtime::outside_budget(
-            lua,
-            || -> Option<rustudio_account::avatar::AvatarInfo> {
-                crate::runtime::domains::avatar::web::fetch_user_avatar_cached(uid)
-            },
-        );
+        let info_opt = crate::runtime::outside_budget(lua, || -> Option<rustudio_account::avatar::AvatarInfo> {
+            crate::runtime::domains::avatar::web::fetch_user_avatar_cached(uid)
+        });
         if let Some(info) = info_opt {
             r15 = info.r15;
             colors = info.colors;
@@ -1020,9 +924,7 @@ fn character_appearance_model(lua: &Lua, uid: u64) -> mlua::Result<Ref> {
             fetched_assets = crate::runtime::outside_budget(lua, || {
                 let mut out = Vec::new();
                 for (kind, id) in wanted {
-                    if let Some(bytes) =
-                        crate::runtime::domains::avatar::web::fetch_asset_format_cached(id, None)
-                    {
+                    if let Some(bytes) = crate::runtime::domains::avatar::web::fetch_asset_format_cached(id, None) {
                         out.push((kind, (*bytes).clone()));
                     }
                 }
@@ -1078,21 +980,9 @@ fn character_appearance_model(lua: &Lua, uid: u64) -> mlua::Result<Ref> {
     }
 
     const R15_PARTS: &[&str] = &[
-        "Head",
-        "UpperTorso",
-        "LowerTorso",
-        "LeftUpperArm",
-        "LeftLowerArm",
-        "LeftHand",
-        "RightUpperArm",
-        "RightLowerArm",
-        "RightHand",
-        "LeftUpperLeg",
-        "LeftLowerLeg",
-        "LeftFoot",
-        "RightUpperLeg",
-        "RightLowerLeg",
-        "RightFoot",
+        "Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+        "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg",
+        "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot",
     ];
     let mut loose_r15_folder: Option<Ref> = None;
     for (kind, bytes) in fetched_assets {
@@ -1102,11 +992,7 @@ fn character_appearance_model(lua: &Lua, uid: u64) -> mlua::Result<Ref> {
         let top = tmp.root().children().to_vec();
         for c in top {
             let (class, cname, child_count) = match tmp.get_by_ref(c) {
-                Some(inst) => (
-                    inst.class.as_str().to_string(),
-                    inst.name.clone(),
-                    inst.children().len(),
-                ),
+                Some(inst) => (inst.class.as_str().to_string(), inst.name.clone(), inst.children().len()),
                 None => continue,
             };
             if class == "Folder" && cname == "R6" && child_count == 0 {
@@ -1115,10 +1001,7 @@ fn character_appearance_model(lua: &Lua, uid: u64) -> mlua::Result<Ref> {
             if class == "MeshPart" {
                 if R15_PARTS.contains(&cname.as_str()) {
                     let folder = *loose_r15_folder.get_or_insert_with(|| {
-                        d.insert(
-                            model,
-                            InstanceBuilder::new("Folder").with_name("R15ArtistIntent"),
-                        )
+                        d.insert(model, InstanceBuilder::new("Folder").with_name("R15ArtistIntent"))
                     });
                     tmp.transfer(c, &mut d.dom, folder);
                 }
@@ -1179,11 +1062,7 @@ fn studio_default(lua: &Lua, class: &str, key: &str) -> mlua::Result<Option<Valu
         lua.load(r#"return Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium)"#).eval()
     };
     let vec3_zero = || -> mlua::Result<Value> {
-        variant_to_lua(
-            lua,
-            &Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0)),
-            None,
-        )
+        variant_to_lua(lua, &Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0)), None)
     };
     let s = |v: &str| Ok(Value::String(lua.create_string(v)?));
     let n = |v: f64| Ok(Value::Number(v));
@@ -1197,9 +1076,7 @@ fn studio_default(lua: &Lua, class: &str, key: &str) -> mlua::Result<Option<Valu
         // Player CoreScript chat defaults (Studio overrides rbx_reflection defaults)
         ("Player", "ChatAvailabilityStatus") => s("AllUsers"),
         ("Player", "ChatMode") => enum_val(lua, "ChatMode", "TextAndMenu"),
-        ("Player", "ThirdPartyTextChatRestrictionStatus") => {
-            enum_val(lua, "ChatRestrictionStatus", "NotRestricted")
-        }
+        ("Player", "ThirdPartyTextChatRestrictionStatus") => enum_val(lua, "ChatRestrictionStatus", "NotRestricted"),
         ("Player", "UnfilteredChat") => b(false),
         ("Player", "VoiceChatVolume") => n(1.0),
         // TextChatService translation defaults (disabled in local Studio sessions so
@@ -1230,19 +1107,13 @@ fn studio_default(lua: &Lua, class: &str, key: &str) -> mlua::Result<Option<Valu
         ("ChatWindowConfiguration", "Enabled") => b(true),
         ("ChatWindowConfiguration", "FontFace") => builder_med(),
         ("ChatWindowConfiguration", "HeightScale" | "WidthScale") => n(1.0),
-        ("ChatWindowConfiguration", "HorizontalAlignment") => {
-            enum_val(lua, "HorizontalAlignment", "Left")
-        }
-        ("ChatWindowConfiguration", "TextChannelDisplayMode") => {
-            enum_val(lua, "TextChannelDisplayMode", "AllTextChannels")
-        }
+        ("ChatWindowConfiguration", "HorizontalAlignment") => enum_val(lua, "HorizontalAlignment", "Left"),
+        ("ChatWindowConfiguration", "TextChannelDisplayMode") => enum_val(lua, "TextChannelDisplayMode", "AllTextChannels"),
         ("ChatWindowConfiguration", "TextColor3") => rgb(255.0, 255.0, 255.0),
         ("ChatWindowConfiguration", "TextSize") => n(18.0),
         ("ChatWindowConfiguration", "TextStrokeColor3") => rgb(0.0, 0.0, 0.0),
         ("ChatWindowConfiguration", "TextStrokeTransparency") => n(0.5),
-        ("ChatWindowConfiguration", "VerticalAlignment") => {
-            enum_val(lua, "VerticalAlignment", "Top")
-        }
+        ("ChatWindowConfiguration", "VerticalAlignment") => enum_val(lua, "VerticalAlignment", "Top"),
         // ChatInputBarConfiguration (measured in Studio)
         ("ChatInputBarConfiguration", "AutocompleteEnabled") => b(true),
         ("ChatInputBarConfiguration", "BackgroundColor3") => rgb(25.0, 27.0, 29.0),
@@ -1281,21 +1152,10 @@ fn studio_default(lua: &Lua, class: &str, key: &str) -> mlua::Result<Option<Valu
         ("Player", "Guest" | "Teleported" | "TeleportedIn" | "VREnabled") => b(false),
         ("Player", "OsPlatform" | "PlatformName") => s("Windows"),
         ("Player", "VRDevice") => s(""),
-        (
-            "LocalizationService",
-            "ForcePlayModeGameLocaleId"
-            | "ForcePlayModeRobloxLocaleId"
-            | "RobloxForcePlayModeGameLocaleId"
-            | "RobloxForcePlayModeRobloxLocaleId",
-        ) => s(""),
+        ("LocalizationService", "ForcePlayModeGameLocaleId" | "ForcePlayModeRobloxLocaleId" | "RobloxForcePlayModeGameLocaleId" | "RobloxForcePlayModeRobloxLocaleId") => s(""),
         ("LocalizationService", "IsTextScraperRunning") => b(false),
         // MessageProperties defaults (measured in Studio)
-        (
-            "TextChatMessageProperties"
-            | "BubbleChatMessageProperties"
-            | "ChatWindowMessageProperties",
-            "PrefixText" | "Translation" | "Text",
-        ) => s(""),
+        ("TextChatMessageProperties" | "BubbleChatMessageProperties" | "ChatWindowMessageProperties", "PrefixText" | "Translation" | "Text") => s(""),
         ("BubbleChatMessageProperties", "BackgroundColor3") => rgb(250.0, 250.0, 250.0),
         ("BubbleChatMessageProperties", "BackgroundTransparency") => n(0.1),
         ("BubbleChatMessageProperties", "FontFace") => gotham_med(),
@@ -1329,9 +1189,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
     match (class, key) {
         // Play's local player carries the account's (play.rs create_player);
         // a Player without them reads as Studio's offline answer.
-        ("Player", "MembershipType") => stored_or(lua, r, key, Some("MembershipType"), || {
-            enum_val(lua, "MembershipType", "None")
-        }),
+        ("Player", "MembershipType") => stored_or(lua, r, key, Some("MembershipType"), || enum_val(lua, "MembershipType", "None")),
         ("Player", "AccountAge") => stored_or(lua, r, key, None, || Ok(Value::Number(0.0))),
         ("Player", "CharacterAppearanceId") => stored_or(lua, r, key, None, || {
             Ok(match world(lua)?.d().prop(r, "UserId") {
@@ -1339,26 +1197,10 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
                 _ => Value::Number(0.0),
             })
         }),
-        ("Player", "AgeChecked" | "ageChecked") => {
-            stored_or(lua, r, "AgeChecked", Some("AgeCheckStatus"), || {
-                enum_val(lua, "AgeCheckStatus", "Unchecked")
-            })
-        }
-        ("Player", "FrustumStreaming" | "frustumStreaming") => stored_or(
-            lua,
-            r,
-            "FrustumStreaming",
-            Some("FrustumStreamingMode"),
-            || enum_val(lua, "FrustumStreamingMode", "Default"),
-        ),
-        ("Player", "DeviceTrustLevel" | "deviceTrustLevel") => {
-            Ok(Some(enum_val(lua, "PlayerDeviceTrustLevel", "Pending")?))
-        }
-        ("Player", "HasRobloxSubscription" | "hasRobloxSubscription") => {
-            stored_or(lua, r, "HasRobloxSubscription", None, || {
-                Ok(Value::Boolean(false))
-            })
-        }
+        ("Player", "AgeChecked" | "ageChecked") => stored_or(lua, r, "AgeChecked", Some("AgeCheckStatus"), || enum_val(lua, "AgeCheckStatus", "Unchecked")),
+        ("Player", "FrustumStreaming" | "frustumStreaming") => stored_or(lua, r, "FrustumStreaming", Some("FrustumStreamingMode"), || enum_val(lua, "FrustumStreamingMode", "Default")),
+        ("Player", "DeviceTrustLevel" | "deviceTrustLevel") => Ok(Some(enum_val(lua, "PlayerDeviceTrustLevel", "Pending")?)),
+        ("Player", "HasRobloxSubscription" | "hasRobloxSubscription") => stored_or(lua, r, "HasRobloxSubscription", None, || Ok(Value::Boolean(false))),
         ("Player", "User" | "user") => {
             let (game_id, uid, is_server) = {
                 let w = world(lua)?;
@@ -1374,23 +1216,11 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
                 };
                 (gid, uid, w.side == Side::Server)
             };
-            Ok(Some(
-                crate::runtime::domains::web_social::user::player_user(
-                    lua, game_id, uid, is_server,
-                )?,
-            ))
+            Ok(Some(crate::runtime::domains::web_social::user::player_user(lua, game_id, uid, is_server)?))
         }
-        ("Player", "ChatAvailabilityStatus") => stored_or(lua, r, key, None, || {
-            Ok(Value::String(lua.create_string("AllUsers")?))
-        }),
-        ("Player", "ChatMode") => stored_or(lua, r, key, Some("ChatMode"), || {
-            enum_val(lua, "ChatMode", "TextAndMenu")
-        }),
-        ("Player", "ThirdPartyTextChatRestrictionStatus") => {
-            stored_or(lua, r, key, Some("ChatRestrictionStatus"), || {
-                enum_val(lua, "ChatRestrictionStatus", "NotRestricted")
-            })
-        }
+        ("Player", "ChatAvailabilityStatus") => stored_or(lua, r, key, None, || Ok(Value::String(lua.create_string("AllUsers")?))),
+        ("Player", "ChatMode") => stored_or(lua, r, key, Some("ChatMode"), || enum_val(lua, "ChatMode", "TextAndMenu")),
+        ("Player", "ThirdPartyTextChatRestrictionStatus") => stored_or(lua, r, key, Some("ChatRestrictionStatus"), || enum_val(lua, "ChatRestrictionStatus", "NotRestricted")),
         ("Player", "UnfilteredChat") => stored_or(lua, r, key, None, || Ok(Value::Boolean(false))),
         ("Player", "VoiceChatVolume") => stored_or(lua, r, key, None, || Ok(Value::Number(1.0))),
         ("Players", "BubbleChat") => stored_or(lua, r, key, None, || Ok(Value::Boolean(false))),
@@ -1398,23 +1228,14 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
         // A local / unpublished place's server size in Studio.
         ("Players", "MaxPlayers") => stored_or(lua, r, key, None, || Ok(Value::Number(12.0))),
         ("Players", "PreferredPlayers") => stored_or(lua, r, key, None, || Ok(Value::Number(0.0))),
-        ("StarterPlayer", "LoadCharacterLayeredClothing ")
-        | ("StarterPlayer", "LoadCharacterLayeredClothing") => stored_or(
-            lua,
-            r,
-            "LoadCharacterLayeredClothing",
-            Some("LoadCharacterLayeredClothing"),
-            || enum_val(lua, "LoadCharacterLayeredClothing", "Default"),
-        ),
-        ("TextChatService", "ChatTranslationEnabled") => {
-            stored_or(lua, r, key, None, || Ok(Value::Boolean(false)))
+        ("StarterPlayer", "LoadCharacterLayeredClothing ") | ("StarterPlayer", "LoadCharacterLayeredClothing") => {
+            stored_or(lua, r, "LoadCharacterLayeredClothing", Some("LoadCharacterLayeredClothing"), || {
+                enum_val(lua, "LoadCharacterLayeredClothing", "Default")
+            })
         }
-        ("TextChatService", "ChatTranslationToggleEnabled") => {
-            stored_or(lua, r, key, None, || Ok(Value::Boolean(false)))
-        }
-        ("TextChatService", "ChatTranslationFTUXShown") => {
-            stored_or(lua, r, key, None, || Ok(Value::Boolean(true)))
-        }
+        ("TextChatService", "ChatTranslationEnabled") => stored_or(lua, r, key, None, || Ok(Value::Boolean(false))),
+        ("TextChatService", "ChatTranslationToggleEnabled") => stored_or(lua, r, key, None, || Ok(Value::Boolean(false))),
+        ("TextChatService", "ChatTranslationFTUXShown") => stored_or(lua, r, key, None, || Ok(Value::Boolean(true))),
         ("Team", "ChildOrder") => {
             let idx = {
                 let w = world(lua)?;
@@ -1427,19 +1248,13 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
                 if let Some(n) = stored_i {
                     n
                 } else {
-                    let parent = d
-                        .dom
-                        .get_by_ref(r)
-                        .map(|i| i.parent())
-                        .unwrap_or(Ref::none());
+                    let parent = d.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or(Ref::none());
                     d.dom
                         .get_by_ref(parent)
                         .and_then(|p| {
                             p.children()
                                 .iter()
-                                .filter(|&&c| {
-                                    d.dom.get_by_ref(c).is_some_and(|i| i.class == "Team")
-                                })
+                                .filter(|&&c| d.dom.get_by_ref(c).is_some_and(|i| i.class == "Team"))
                                 .position(|&c| c == r)
                         })
                         .unwrap_or(0) as i64
@@ -1447,19 +1262,10 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
             };
             Ok(Some(crate::lua_int(idx)))
         }
-        ("TextChannel", "DirectChatRequester") => {
-            Ok(Some(lua_prop(lua, r, key)?.unwrap_or(Value::Nil)))
-        }
+        ("TextChannel", "DirectChatRequester") => Ok(Some(lua_prop(lua, r, key)?.unwrap_or(Value::Nil))),
         ("TextChannel", "IsDefaultTextChannel") => {
-            let nm = world(lua)?
-                .d()
-                .dom
-                .get_by_ref(r)
-                .map(|i| i.name.clone())
-                .unwrap_or_default();
-            Ok(Some(Value::Boolean(
-                nm == "RBXGeneral" || nm == "RBXSystem" || nm.starts_with("RBXTeam"),
-            )))
+            let nm = world(lua)?.d().dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default();
+            Ok(Some(Value::Boolean(nm == "RBXGeneral" || nm == "RBXSystem" || nm.starts_with("RBXTeam"))))
         }
         ("TextChatMessage", _) => {
             let mapped = match key {
@@ -1472,41 +1278,21 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
                 return Ok(Some(v));
             }
             let v = match key {
-                "MessageId"
-                | "Metadata"
-                | "PrefixText"
-                | "Text"
-                | "Translation"
-                | "PrefixTextInternal"
-                | "TextInternal"
-                | "TranslationInternal"
-                | "OriginalText"
-                | "RewrittenText"
-                | "RewrittenTranslation"
-                | "ChatActionType"
-                | "PresetChatVersion"
-                | "PresetId" => Value::String(lua.create_string("")?),
-                "ForModeration" | "IsHiddenMessage" | "IsHistorical" | "WasRewritten" => {
-                    Value::Boolean(false)
-                }
+                "MessageId" | "Metadata" | "PrefixText" | "Text" | "Translation"
+                | "PrefixTextInternal" | "TextInternal" | "TranslationInternal"
+                | "OriginalText" | "RewrittenText" | "RewrittenTranslation"
+                | "ChatActionType" | "PresetChatVersion" | "PresetId" => Value::String(lua.create_string("")?),
+                "ForModeration" | "IsHiddenMessage" | "IsHistorical" | "WasRewritten" => Value::Boolean(false),
                 "Status" => enum_val(lua, "TextChatMessageStatus", "Unknown")?,
                 "Timestamp" => lua.load("return DateTime.fromUnixTimestamp(0)").eval()?,
-                "TextChannel"
-                | "TextSource"
-                | "BubbleChatMessageProperties"
-                | "ChatWindowMessageProperties" => Value::Nil,
+                "TextChannel" | "TextSource" | "BubbleChatMessageProperties" | "ChatWindowMessageProperties" => Value::Nil,
                 _ => return Ok(None),
             };
             Ok(Some(v))
         }
-        (
-            "TextChatMessageProperties"
-            | "BubbleChatMessageProperties"
-            | "ChatWindowMessageProperties",
-            "PrefixText" | "Translation" | "Text",
-        ) => stored_or(lua, r, key, None, || {
-            Ok(Value::String(lua.create_string("")?))
-        }),
+        ("TextChatMessageProperties" | "BubbleChatMessageProperties" | "ChatWindowMessageProperties", "PrefixText" | "Translation" | "Text") => {
+            stored_or(lua, r, key, None, || Ok(Value::String(lua.create_string("")?)))
+        }
         ("ChatWindowMessageProperties", "PrefixTextProperties") => {
             let v = match world(lua)?.d().prop(r, key) {
                 Some(Variant::Ref(x)) if !x.is_none() => Some(x),
@@ -1514,10 +1300,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
             };
             Ok(Some(opt_ref_value(lua, v)?))
         }
-        (
-            "ChatInputBarConfiguration" | "ChatWindowConfiguration" | "ChannelTabsConfiguration",
-            "AbsolutePosition" | "AbsoluteSize" | "AbsolutePositionWrite" | "AbsoluteSizeWrite",
-        ) => {
+        ("ChatInputBarConfiguration" | "ChatWindowConfiguration" | "ChannelTabsConfiguration", "AbsolutePosition" | "AbsoluteSize" | "AbsolutePositionWrite" | "AbsoluteSizeWrite") => {
             if world(lua)?.side != Side::Client {
                 return Ok(Some(vec2(lua, [0.0, 0.0])?));
             }
@@ -1573,14 +1356,7 @@ fn character_write(lua: &Lua, player: Ref, value: &Value) -> mlua::Result<bool> 
     let new = match value {
         Value::Nil => Ref::none(),
         v => match opt_inst(v) {
-            Some(m)
-                if world(lua)?
-                    .d()
-                    .class_of(m)
-                    .is_some_and(|c| doc::is_a(&c, "Model")) =>
-            {
-                m
-            }
+            Some(m) if world(lua)?.d().class_of(m).is_some_and(|c| doc::is_a(&c, "Model")) => m,
             // (the generic write's cast and its error)
             _ => return Ok(false),
         },
@@ -1593,11 +1369,7 @@ fn character_write(lua: &Lua, player: Ref, value: &Value) -> mlua::Result<bool> 
             _ => Ref::none(),
         };
         let root = d.dom.root_ref();
-        (
-            old,
-            d.dom.get_by_ref(old).map_or_else(Ref::none, |i| i.parent()),
-            new.is_some() && d.is_ancestor(root, new),
-        )
+        (old, d.dom.get_by_ref(old).map_or_else(Ref::none, |i| i.parent()), new.is_some() && d.is_ancestor(root, new))
     };
     if old == new {
         return Ok(true);
@@ -1614,23 +1386,14 @@ fn character_write(lua: &Lua, player: Ref, value: &Value) -> mlua::Result<bool> 
         if old_parent.is_some() {
             crate::runtime::set_parent(lua, old, Ref::none())?;
         }
-        call(
-            "__rs_character_retire",
-            MultiValue::from_vec(vec![inst_value(lua, old)?]),
-        )?;
+        call("__rs_character_retire", MultiValue::from_vec(vec![inst_value(lua, old)?]))?;
     }
     if new.is_some() {
-        call(
-            "__rs_respawn_backpack",
-            MultiValue::from_vec(vec![inst_value(lua, player)?]),
-        )?;
+        call("__rs_respawn_backpack", MultiValue::from_vec(vec![inst_value(lua, player)?]))?;
         let arg = inst_value(lua, new)?;
         world(lua)?.fire(player, "CharacterAdded", vec![arg]);
         if in_dm {
-            call(
-                "__rs_spawn_player_gui",
-                MultiValue::from_vec(vec![inst_value(lua, player)?]),
-            )?;
+            call("__rs_spawn_player_gui", MultiValue::from_vec(vec![inst_value(lua, player)?]))?;
         }
     }
     world(lua)?.record(RepOp::Event(player, "CharacterWrite"));
@@ -1653,9 +1416,7 @@ pub fn player_leaving(lua: &Lua, player: Ref, new_parent: Ref) -> mlua::Result<b
             return Ok(false);
         }
         let d = w.d();
-        let Some(i) = d.dom.get_by_ref(player) else {
-            return Ok(false);
-        };
+        let Some(i) = d.dom.get_by_ref(player) else { return Ok(false) };
         if i.class != "Player" {
             return Ok(false);
         }
@@ -1667,9 +1428,7 @@ pub fn player_leaving(lua: &Lua, player: Ref, new_parent: Ref) -> mlua::Result<b
             Some(Variant::Ref(c)) if d.exists(c) => c,
             _ => Ref::none(),
         };
-        let gui = d
-            .find_child(player, "PlayerGui")
-            .filter(|g| d.class_of(*g).is_some_and(|c| c == "PlayerGui"));
+        let gui = d.find_child(player, "PlayerGui").filter(|g| d.class_of(*g).is_some_and(|c| c == "PlayerGui"));
         (character, gui, old)
     };
     let v = inst_value(lua, player)?;
@@ -1677,11 +1436,7 @@ pub fn player_leaving(lua: &Lua, player: Ref, new_parent: Ref) -> mlua::Result<b
     if character.is_some() {
         let arg = inst_value(lua, character)?;
         world(lua)?.fire(player, "CharacterRemoving", vec![arg]);
-        let parent = world(lua)?
-            .d()
-            .dom
-            .get_by_ref(character)
-            .map_or_else(Ref::none, |i| i.parent());
+        let parent = world(lua)?.d().dom.get_by_ref(character).map_or_else(Ref::none, |i| i.parent());
         if parent.is_some() {
             crate::runtime::set_parent(lua, character, Ref::none())?;
         }
@@ -1699,12 +1454,7 @@ pub fn player_leaving(lua: &Lua, player: Ref, new_parent: Ref) -> mlua::Result<b
         // ChildRemoved: REE "gui Destroying, player.DescendantRemoving gui,
         // Players.DescendantRemoving gui, game.DescendantRemoving gui,
         // player.ChildRemoved gui")
-        let subtree: Vec<Ref> = world(lua)?
-            .d()
-            .dom
-            .descendants_of(gui)
-            .map(|i| i.referent())
-            .collect();
+        let subtree: Vec<Ref> = world(lua)?.d().dom.descendants_of(gui).map(|i| i.referent()).collect();
         crate::runtime::destroy_inst(lua, gui)?;
         crate::runtime::fire_descendant_removing(lua, player, &subtree)?;
         let v = inst_value(lua, gui)?;
@@ -1734,9 +1484,7 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
         return Ok(true);
     }
     match (class, key) {
-        ("Player", "Character")
-            if world(lua)?.side == Side::Server && world(lua)?.mode != RunMode::Edit =>
-        {
+        ("Player", "Character") if world(lua)?.side == Side::Server && world(lua)?.mode != RunMode::Edit => {
             character_write(lua, r, value)
         }
         // Setting Player.Team [verified: matches Roblox]: the team
@@ -1766,25 +1514,15 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
             let team_color = {
                 let w = world(lua)?;
                 let d = w.d();
-                let parent_class =
-                    |x: Ref| d.dom.get_by_ref(x).and_then(|i| d.class_of(i.parent()));
+                let parent_class = |x: Ref| d.dom.get_by_ref(x).and_then(|i| d.class_of(i.parent()));
                 if parent_class(r).is_none_or(|c| c != "Players") {
-                    let name = d
-                        .dom
-                        .get_by_ref(r)
-                        .map(|i| i.name.clone())
-                        .unwrap_or_default();
-                    return Err(rt_err(format!(
-                        "Failed to set {name}'s team because the player left the game"
-                    )));
+                    let name = d.dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default();
+                    return Err(rt_err(format!("Failed to set {name}'s team because the player left the game")));
                 }
                 if new_team.is_some() && parent_class(new_team).is_none_or(|c| c != "Teams") {
                     return Err(rt_err("Setting Player.Team failed because team must be a child of the Teams service"));
                 }
-                new_team
-                    .is_some()
-                    .then(|| team_brick_color(d, new_team))
-                    .flatten()
+                new_team.is_some().then(|| team_brick_color(d, new_team)).flatten()
             };
             match team_color {
                 Some(bc) => {
@@ -1801,13 +1539,8 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
             set_callback(lua, r, key, value.clone())?;
             Ok(true)
         }
-        (
-            "ChatInputBarConfiguration" | "ChatWindowConfiguration",
-            "AbsolutePositionWrite" | "AbsoluteSizeWrite",
-        ) => {
-            let v = opt_ud::<LVector2>(value)
-                .map(|u| u.0)
-                .unwrap_or(glam::Vec2::ZERO);
+        ("ChatInputBarConfiguration" | "ChatWindowConfiguration", "AbsolutePositionWrite" | "AbsoluteSizeWrite") => {
+            let v = opt_ud::<LVector2>(value).map(|u| u.0).unwrap_or(glam::Vec2::ZERO);
             let k = key.trim_end_matches("Write");
             if let Ok(f) = lua.globals().get::<Function>("__rs_pc_set_layout") {
                 let _ = f.call::<()>((class, k, v.x as f64, v.y as f64));
@@ -1832,47 +1565,25 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
                         crate::cmeta::type_name(value)
                     )));
                 };
-                let cls = world(lua)?
-                    .d()
-                    .class_of(x)
-                    .map(|c| c.to_string())
-                    .unwrap_or_default();
+                let cls = world(lua)?.d().class_of(x).map(|c| c.to_string()).unwrap_or_default();
                 if cls != "Player" {
-                    return Err(rt_err(format!(
-                        "Expected Player got {cls} for TextChannel.{key}."
-                    )));
+                    return Err(rt_err(format!("Expected Player got {cls} for TextChannel.{key}.")));
                 }
             }
-            Err(rt_err(format!(
-                "Unable to assign property {key}. Property is read only"
-            )))
+            Err(rt_err(format!("Unable to assign property {key}. Property is read only")))
         }
         ("TextSource", "UserId")
         | ("ChatInputBarConfiguration", "IsFocused" | "AbsolutePosition" | "AbsoluteSize")
         | ("ChatWindowConfiguration", "AbsolutePosition" | "AbsoluteSize")
-        | ("ChannelTabsConfiguration", "AbsolutePosition" | "AbsoluteSize") => Err(rt_err(
-            format!("Unable to assign property {key}. Property is read only"),
-        )),
+        | ("ChannelTabsConfiguration", "AbsolutePosition" | "AbsoluteSize") => {
+            Err(rt_err(format!("Unable to assign property {key}. Property is read only")))
+        }
         ("Player", "DeviceTrustLevel") => {
-            let _ = lua_to_variant(
-                "DeviceTrustLevel",
-                value,
-                rbx_dom_weak::types::VariantType::Enum,
-                Some("PlayerDeviceTrustLevel"),
-                None,
-            )?;
-            Err(rt_err(
-                "Unable to assign property DeviceTrustLevel. Property is read only",
-            ))
+            let _ = lua_to_variant("DeviceTrustLevel", value, rbx_dom_weak::types::VariantType::Enum, Some("PlayerDeviceTrustLevel"), None)?;
+            Err(rt_err("Unable to assign property DeviceTrustLevel. Property is read only"))
         }
         ("Player", "FrustumStreaming") => {
-            let v = lua_to_variant(
-                "FrustumStreaming",
-                value,
-                rbx_dom_weak::types::VariantType::Enum,
-                Some("FrustumStreamingMode"),
-                None,
-            )?;
+            let v = lua_to_variant("FrustumStreaming", value, rbx_dom_weak::types::VariantType::Enum, Some("FrustumStreamingMode"), None)?;
             store_prop(lua, r, "FrustumStreaming", v)?;
             Ok(true)
         }
@@ -1904,18 +1615,12 @@ pub fn write_acts(class: &str, key: &str) -> bool {
             | ("BubbleChatConfiguration", "Font")
             | ("TextChatMessage", _)
             | ("LocalizationTable", "Root")
-            | (
-                "ChatInputBarConfiguration" | "ChatWindowConfiguration",
-                "AbsolutePositionWrite" | "AbsoluteSizeWrite"
-            )
+            | ("ChatInputBarConfiguration" | "ChatWindowConfiguration", "AbsolutePositionWrite" | "AbsoluteSizeWrite")
             | ("ChatInputBarConfiguration", "IsFocusedWrite")
     )
 }
 
-fn team_brick_color(
-    d: &rustudio_core::doc::Document,
-    r: Ref,
-) -> Option<rbx_dom_weak::types::BrickColor> {
+fn team_brick_color(d: &rustudio_core::doc::Document, r: Ref) -> Option<rbx_dom_weak::types::BrickColor> {
     match d.prop(r, "TeamColor") {
         Some(Variant::BrickColor(bc)) => Some(bc),
         Some(Variant::Int32(n)) => rbx_dom_weak::types::BrickColor::from_number(n as u16),
@@ -1927,19 +1632,11 @@ fn team_brick_color(
 /// A service by its class among the DataModel's children.
 fn service_of(d: &rustudio_core::doc::Document, class: &str) -> Option<Ref> {
     let root = d.dom.root_ref();
-    d.dom
-        .get_by_ref(root)?
-        .children()
-        .iter()
-        .copied()
-        .find(|c| d.class_of(*c).is_some_and(|k| k == class))
+    d.dom.get_by_ref(root)?.children().iter().copied().find(|c| d.class_of(*c).is_some_and(|k| k == class))
 }
 
 /// The first Team in Teams with that colour [verified: matches Roblox].
-fn find_team_by_color(
-    d: &rustudio_core::doc::Document,
-    bc: rbx_dom_weak::types::BrickColor,
-) -> Option<Ref> {
+fn find_team_by_color(d: &rustudio_core::doc::Document, bc: rbx_dom_weak::types::BrickColor) -> Option<Ref> {
     let inst = d.dom.get_by_ref(service_of(d, "Teams")?)?;
     inst.children().iter().copied().find(|c| {
         d.class_of(*c).is_some_and(|k| k == "Team") && team_brick_color(d, *c) == Some(bc)
@@ -1961,9 +1658,7 @@ fn team_of(d: &rustudio_core::doc::Document, player: Ref) -> Ref {
     if matches!(d.prop(player, "Neutral"), Some(Variant::Bool(true))) {
         return Ref::none();
     }
-    team_brick_color(d, player)
-        .and_then(|bc| find_team_by_color(d, bc))
-        .unwrap_or_else(Ref::none)
+    team_brick_color(d, player).and_then(|bc| find_team_by_color(d, bc)).unwrap_or_else(Ref::none)
 }
 
 /// Relinking a player's team [verified: matches Roblox]: when the Team the
@@ -1977,10 +1672,7 @@ pub(crate) fn relink_team(lua: &Lua, player: Ref) -> mlua::Result<()> {
     let (old, new) = {
         let w = world(lua)?;
         let d = w.d();
-        let in_players = d
-            .dom
-            .get_by_ref(player)
-            .is_some_and(|i| d.class_of(i.parent()).is_some_and(|c| c == "Players"));
+        let in_players = d.dom.get_by_ref(player).is_some_and(|i| d.class_of(i.parent()).is_some_and(|c| c == "Players"));
         if !in_players {
             return Ok(());
         }
@@ -2014,13 +1706,7 @@ pub(crate) fn relink_all_teams(lua: &Lua) -> mlua::Result<()> {
         let d = w.d();
         service_of(d, "Players")
             .and_then(|p| d.dom.get_by_ref(p))
-            .map(|i| {
-                i.children()
-                    .iter()
-                    .copied()
-                    .filter(|c| d.class_of(*c).is_some_and(|k| k == "Player"))
-                    .collect()
-            })
+            .map(|i| i.children().iter().copied().filter(|c| d.class_of(*c).is_some_and(|k| k == "Player")).collect())
             .unwrap_or_default()
     };
     for p in players {
@@ -2031,12 +1717,7 @@ pub(crate) fn relink_all_teams(lua: &Lua) -> mlua::Result<()> {
 
 /// What a store of `name` on `r` (a `class`) relinks: a player's own
 /// TeamColor / Neutral, or every player for a Team's TeamColor.
-pub(crate) fn team_link_after_store(
-    lua: &Lua,
-    r: Ref,
-    class: &str,
-    name: &str,
-) -> mlua::Result<()> {
+pub(crate) fn team_link_after_store(lua: &Lua, r: Ref, class: &str, name: &str) -> mlua::Result<()> {
     match (class, name) {
         ("Player", "TeamColor" | "Neutral") => relink_team(lua, r),
         ("Team", "TeamColor") => relink_all_teams(lua),
@@ -2049,12 +1730,7 @@ pub(crate) fn team_link_after_store(
 /// entering Players takes the
 /// team its TeamColor and Neutral name [estimate: with Team.PlayerAdded, as
 /// for any later change].
-pub(crate) fn team_link_after_parent(
-    lua: &Lua,
-    r: Ref,
-    old: Ref,
-    new_parent: Ref,
-) -> mlua::Result<()> {
+pub(crate) fn team_link_after_parent(lua: &Lua, r: Ref, old: Ref, new_parent: Ref) -> mlua::Result<()> {
     let (team_moved, player_in) = {
         let w = world(lua)?;
         let d = w.d();
@@ -2074,47 +1750,55 @@ pub(crate) fn team_link_after_parent(
     Ok(())
 }
 
+/// Reads positive clothing and face asset IDs from a `HumanoidDescription`
+/// (`Shirt`, `Pants`, `GraphicTShirt`, `Face`) so async prefetch fetches them
+/// off the simulation thread before `dress_clothing_from_description` runs.
+fn desc_clothing_ids(d: &rustudio_core::doc::Document, desc: Ref) -> Vec<u64> {
+    let mut ids = Vec::with_capacity(4);
+    for prop in ["Shirt", "Pants", "GraphicTShirt", "Face"] {
+        let id = match d.prop(desc, prop) {
+            Some(Variant::Int64(v)) => v,
+            Some(Variant::Int32(v)) => v as i64,
+            Some(Variant::Float64(v)) => v as i64,
+            Some(Variant::Float32(v)) => v as i64,
+            _ => 0,
+        };
+        if id > 0 {
+            ids.push(id as u64);
+        }
+    }
+    ids
+}
+
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let r = lua.create_table()?;
-    r.set(
-        "stream_around",
-        lua.create_function(|lua, (player, position): (Value, Value)| {
-            use std::sync::{
-                atomic::{AtomicBool, Ordering},
-                Arc,
-            };
-            let player = opt_inst(&player).ok_or_else(|| rt_err("Player expected"))?;
-            let position = opt_ud::<LVector3>(&position)
-                .ok_or_else(|| rt_err("Unable to cast value to Vector3"))?
-                .0;
-            let mut w = world(lua)?;
-            let complete = Arc::new(AtomicBool::new(!w.has_peer));
-            if w.has_peer {
-                w.stream_requests.push(crate::replicate::StreamRequest {
-                    player,
-                    position,
-                    complete: complete.clone(),
-                });
+    r.set("stream_around", lua.create_function(|lua, (player, position): (Value, Value)| {
+        use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+        let player = opt_inst(&player).ok_or_else(|| rt_err("Player expected"))?;
+        let position = opt_ud::<LVector3>(&position)
+            .ok_or_else(|| rt_err("Unable to cast value to Vector3"))?.0;
+        let mut w = world(lua)?;
+        let complete = Arc::new(AtomicBool::new(!w.has_peer));
+        if w.has_peer {
+            w.stream_requests.push(crate::replicate::StreamRequest {
+                player, position, complete: complete.clone(),
+            });
+        }
+        drop(w);
+        lua.create_function(move |_, expired: bool| {
+            if expired {
+                complete.store(true, Ordering::Relaxed);
             }
-            drop(w);
-            lua.create_function(move |_, expired: bool| {
-                if expired {
-                    complete.store(true, Ordering::Relaxed);
-                }
-                // The player can disconnect with a request in flight. After
-                // the map retires the waiter is the only remaining owner.
-                Ok(complete.load(Ordering::Relaxed) || Arc::strong_count(&complete) == 1)
-            })
-        })?,
-    )?;
+            // The player can disconnect with a request in flight. After
+            // the map retires the waiter is the only remaining owner.
+            Ok(complete.load(Ordering::Relaxed) || Arc::strong_count(&complete) == 1)
+        })
+    })?)?;
     r.set(
         "fire",
         lua.create_function(|lua, args: MultiValue| {
             let mut it = args.into_iter();
-            let inst = it
-                .next()
-                .and_then(|v| opt_inst(&v))
-                .ok_or_else(|| rt_err("fire: instance expected"))?;
+            let inst = it.next().and_then(|v| opt_inst(&v)).ok_or_else(|| rt_err("fire: instance expected"))?;
             let name = match it.next() {
                 Some(Value::String(s)) => s.to_str()?.to_string(),
                 _ => return Err(rt_err("fire: event name expected")),
@@ -2123,12 +1807,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 // The avatar loader checks the character after its last
                 // yield. Publish completion before dispatching the server
                 // callback, including for clients joining after this frame.
-                store_prop(
-                    lua,
-                    inst,
-                    "InternalCharacterAppearanceLoaded",
-                    Variant::Bool(true),
-                )?;
+                store_prop(lua, inst, "InternalCharacterAppearanceLoaded", Variant::Bool(true))?;
             }
             world(lua)?.fire(inst, &name, it.collect());
             flush_immediate(lua);
@@ -2140,15 +1819,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     r.set(
         "appearance_loaded",
         lua.create_function(|lua, player: Value| {
-            let Some(p) = opt_inst(&player) else {
-                return Ok(());
-            };
-            store_prop(
-                lua,
-                p,
-                "InternalCharacterAppearanceLoaded",
-                Variant::Bool(true),
-            )
+            let Some(p) = opt_inst(&player) else { return Ok(()) };
+            store_prop(lua, p, "InternalCharacterAppearanceLoaded", Variant::Bool(true))
         })?,
     )?;
     for (fn_name, core_only) in [("fire_game", false), ("fire_core", true)] {
@@ -2156,10 +1828,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             fn_name,
             lua.create_function(move |lua, args: MultiValue| {
                 let mut it = args.into_iter();
-                let inst = it
-                    .next()
-                    .and_then(|v| opt_inst(&v))
-                    .ok_or_else(|| rt_err("fire: instance expected"))?;
+                let inst = it.next().and_then(|v| opt_inst(&v)).ok_or_else(|| rt_err("fire: instance expected"))?;
                 let name = match it.next() {
                     Some(Value::String(s)) => s.to_str()?.to_string(),
                     _ => return Err(rt_err("fire: event name expected")),
@@ -2185,10 +1854,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         lua.create_function(|_, ()| {
             use rustudio_core::mech;
             let off = rustudio_core::assets::offline();
-            Ok((
-                off.then_some(mech::NO_WEB_REQUEST_S),
-                off.then_some(mech::NO_WEB_LOAD_APPEARANCE_FRAMES),
-            ))
+            Ok((off.then_some(mech::NO_WEB_REQUEST_S), off.then_some(mech::NO_WEB_LOAD_APPEARANCE_FRAMES)))
         })?,
     )?;
     // The chat step's per-frame reads, natively (players_chat.luau
@@ -2206,17 +1872,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Value::Integer(n) => n as f64,
                 _ => return Ok(Value::Nil),
             };
-            let Some(ch) = opt_inst(&ch) else {
-                return Ok(Value::Nil);
-            };
+            let Some(ch) = opt_inst(&ch) else { return Ok(Value::Nil) };
             let found = {
                 let w = world(lua)?;
                 let d = w.d();
                 d.dom.get_by_ref(ch).and_then(|i| {
                     i.children().iter().copied().find(|c| {
-                        d.dom
-                            .get_by_ref(*c)
-                            .is_some_and(|ci| rustudio_core::doc::is_a(&ci.class, "TextSource"))
+                        d.dom.get_by_ref(*c).is_some_and(|ci| rustudio_core::doc::is_a(&ci.class, "TextSource"))
                             && match d.prop(*c, "UserId") {
                                 Some(Variant::Int64(n)) => n as f64 == uid,
                                 Some(Variant::Int32(n)) => n as f64 == uid,
@@ -2246,10 +1908,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     let d = w.d();
                     d.dom
                         .descendants_of(root)
-                        .filter(|i| {
-                            i.referent() != root
-                                && rustudio_core::doc::is_a(&i.class, "TextChannel")
-                        })
+                        .filter(|i| i.referent() != root && rustudio_core::doc::is_a(&i.class, "TextChannel"))
                         .map(|i| i.referent())
                         .collect()
                 }
@@ -2298,9 +1957,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     r.set(
         "pages",
         lua.create_function(|lua, (inst, rows, size): (Value, Table, usize)| {
-            let Some(r) = opt_inst(&inst) else {
-                return Ok(());
-            };
+            let Some(r) = opt_inst(&inst) else { return Ok(()) };
             let mut pages = Vec::new();
             let mut cur = lua.create_table()?;
             for v in rows.sequence_values::<Value>() {
@@ -2346,22 +2003,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             }
             let poll_res = match kind.as_str() {
                 "groups" => web::poll(&format!("groups:{}", int(&a)), web::groups(int(&a))),
-                "friend" => web::poll(
-                    &format!("friend:{}:{}", int(&a), int(&b)),
-                    web::friend_status(int(&a), int(&b)),
-                ),
-                "friends_online" => {
-                    web::poll(&format!("online:{}", int(&a)), web::friends_online(int(&a)))
-                }
+                "friend" => web::poll(&format!("friend:{}:{}", int(&a), int(&b)), web::friend_status(int(&a), int(&b))),
+                "friends_online" => web::poll(&format!("online:{}", int(&a)), web::friends_online(int(&a))),
                 "friends" => web::poll(&format!("friends:{}", int(&a)), web::friends(int(&a))),
-                "id_by_name" => web::poll_public(
-                    &format!("id:{}", text(&a).to_lowercase()),
-                    web::user_id_from_name(text(&a)),
-                ),
-                "name_by_id" => web::poll_public(
-                    &format!("name:{}", int(&a)),
-                    web::name_from_user_id(int(&a)),
-                ),
+                "id_by_name" => web::poll_public(&format!("id:{}", text(&a).to_lowercase()), web::user_id_from_name(text(&a))),
+                "name_by_id" => web::poll_public(&format!("name:{}", int(&a)), web::name_from_user_id(int(&a))),
                 _ => return Err(rt_err(format!("unknown lookup {kind}"))),
             };
             Ok(match poll_res {
@@ -2380,10 +2026,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 let root = d.dom.root_ref();
                 match d.find_child(root, "CoreGui") {
                     Some(r) => r,
-                    None => d.insert(
-                        root,
-                        rbx_dom_weak::InstanceBuilder::new("CoreGui").with_name("CoreGui"),
-                    ),
+                    None => d.insert(root, rbx_dom_weak::InstanceBuilder::new("CoreGui").with_name("CoreGui")),
                 }
             };
             inst_value(lua, cg)
@@ -2391,7 +2034,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     r.set(
         "core_gui_enabled",
-        lua.create_function(|lua, name: String| Ok(!world(lua)?.core_gui_off.contains(&name)))?,
+        lua.create_function(|lua, name: String| {
+            Ok(!world(lua)?.core_gui_off.contains(&name))
+        })?,
     )?;
     r.set(
         "is_focused",
@@ -2419,9 +2064,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     r.set(
         "core_scripts_active",
-        lua.create_function(|lua, ()| {
-            Ok(world(lua).is_ok_and(|w| !w.core_scripts.scripts.is_empty()))
-        })?,
+        lua.create_function(|lua, ()| Ok(world(lua).is_ok_and(|w| !w.core_scripts.scripts.is_empty())))?,
     )?;
     r.set(
         "mark_dirty",
@@ -2505,13 +2148,16 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 for a in accs {
                     if a.asset_id > 0 {
                         if r15 {
-                            reqs.push((
-                                a.asset_id as u64,
-                                Some("avatar_meshpart_accessory".to_string()),
-                            ));
+                            reqs.push((a.asset_id as u64, Some("avatar_meshpart_accessory".to_string())));
                         }
                         reqs.push((a.asset_id as u64, None));
                     }
+                }
+            }
+            {
+                let w = world(lua)?;
+                for id in desc_clothing_ids(w.d(), desc) {
+                    reqs.push((id, None));
                 }
             }
             Ok(crate::runtime::domains::avatar::web::start_prefetch_assets(reqs) as f64)
@@ -2548,11 +2194,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                         reqs.push((*id, None));
                     }
                 }
+                for id in [look.shirt_id, look.pants_id, look.tshirt_id, look.face_id]
+                    .into_iter()
+                    .flatten()
+                {
+                    if id > 0 {
+                        reqs.push((id, None));
+                    }
+                }
             } else {
                 #[cfg(not(target_arch = "wasm32"))]
-                if let Some(Some(info)) =
-                    crate::runtime::domains::avatar::web::cached_user_avatar(u)
-                {
+                if let Some(Some(info)) = crate::runtime::domains::avatar::web::cached_user_avatar(u) {
                     let r15 = info.r15;
                     for a in &info.assets {
                         if a.id == 0 {
@@ -2565,19 +2217,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                         if !appearance_only && r15 {
                             if kind == "Head" || kind == "DynamicHead" {
                                 reqs.push((a.id, Some("avatar_meshpart_head".to_string())));
-                            } else if !matches!(
-                                kind.as_str(),
-                                "Torso"
-                                    | "LeftArm"
-                                    | "RightArm"
-                                    | "LeftLeg"
-                                    | "RightLeg"
-                                    | "Shirt"
-                                    | "Pants"
-                                    | "ShirtGraphic"
-                                    | "TShirt"
-                                    | "Face"
-                            ) {
+                            } else if !matches!(kind.as_str(), "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg" | "Shirt" | "Pants" | "ShirtGraphic" | "TShirt" | "Face") {
                                 reqs.push((a.id, Some("avatar_meshpart_accessory".to_string())));
                             }
                         }
@@ -2591,9 +2231,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     r.set(
         "prefetch_poll",
         lua.create_function(|_, job: f64| {
-            Ok(crate::runtime::domains::avatar::web::poll_prefetch(
-                job as u64,
-            ))
+            Ok(crate::runtime::domains::avatar::web::poll_prefetch(job as u64))
         })?,
     )?;
     r.set(
@@ -2726,10 +2364,7 @@ impl Default for PlayersChatStep {
 
 fn find_service_ref(d: &Document, cached: &mut Option<Ref>, class: &str) -> Option<Ref> {
     if let Some(r) = *cached {
-        if d.dom
-            .get_by_ref(r)
-            .is_some_and(|i| i.class == class && i.parent() == d.dom.root_ref())
-        {
+        if d.dom.get_by_ref(r).is_some_and(|i| i.class == class && i.parent() == d.dom.root_ref()) {
             return Some(r);
         }
         *cached = None;
@@ -2782,9 +2417,7 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
         lua.set_app_data(PlayersChatStep::default());
     }
     let should_run = {
-        let mut st = lua
-            .app_data_mut::<PlayersChatStep>()
-            .expect("players_chat step state");
+        let mut st = lua.app_data_mut::<PlayersChatStep>().expect("players_chat step state");
         let mut w = world(lua)?;
         let core_scripts = !w.core_scripts.scripts.is_empty();
         let d = w.dm();
@@ -2846,11 +2479,9 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
         return Ok(());
     }
     let f: Option<Function> = {
-        let cached = lua.app_data_ref::<PlayersChatStep>().and_then(|st| {
-            st.step_fn
-                .as_ref()
-                .and_then(|k| lua.registry_value::<Function>(k).ok())
-        });
+        let cached = lua
+            .app_data_ref::<PlayersChatStep>()
+            .and_then(|st| st.step_fn.as_ref().and_then(|k| lua.registry_value::<Function>(k).ok()));
         match cached {
             Some(f) => Some(f),
             None => match lua.globals().get::<Function>("__rs_pc_step") {
@@ -2878,10 +2509,7 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
                 if let Some(mut st) = lua.app_data_mut::<PlayersChatStep>() {
                     st.wants_tick = true;
                 }
-                world(lua)?.output.push((
-                    rustudio_core::log::Level::Error,
-                    crate::runtime::error_message(&e),
-                ));
+                world(lua)?.output.push((rustudio_core::log::Level::Error, crate::runtime::error_message(&e)));
             }
         }
     }
@@ -2931,9 +2559,7 @@ pub fn account_identity(uid: i64, max: std::time::Duration) -> Option<Identity> 
                     })
                 }
                 web::Poll::Failed(_) => return None,
-                web::Poll::Pending if t0.elapsed() < max => {
-                    std::thread::sleep(std::time::Duration::from_millis(20))
-                }
+                web::Poll::Pending if t0.elapsed() < max => std::thread::sleep(std::time::Duration::from_millis(20)),
                 web::Poll::Pending => return None,
             }
         }
@@ -3005,10 +2631,7 @@ pub fn server_receive(lua: &Lua, player: Ref, channel: Option<Ref>, m: &Outgoing
         Ok(v) => v,
         Err(e) => {
             if let Ok(mut w) = world(lua) {
-                w.output.push((
-                    rustudio_core::log::Level::Error,
-                    crate::runtime::error_message(&e),
-                ));
+                w.output.push((rustudio_core::log::Level::Error, crate::runtime::error_message(&e)));
             }
             Vec::new()
         }
@@ -3038,10 +2661,7 @@ pub fn client_receive(lua: &Lua, channel: Option<Ref>, sender: i64, m: &Outgoing
     })();
     if let Err(e) = r {
         if let Ok(mut w) = world(lua) {
-            w.output.push((
-                rustudio_core::log::Level::Error,
-                crate::runtime::error_message(&e),
-            ));
+            w.output.push((rustudio_core::log::Level::Error, crate::runtime::error_message(&e)));
         }
     }
 }
@@ -3138,10 +2758,7 @@ mod tests {
             teams,
             rbx_dom_weak::InstanceBuilder::new("Team")
                 .with_name("Red")
-                .with_property(
-                    "TeamColor",
-                    Variant::BrickColor(rbx_dom_weak::types::BrickColor::ReallyRed),
-                ),
+                .with_property("TeamColor", Variant::BrickColor(rbx_dom_weak::types::BrickColor::ReallyRed)),
         );
         let player = |name: &str, display: &str, id: i64| {
             rbx_dom_weak::InstanceBuilder::new("Player")
@@ -3149,16 +2766,12 @@ mod tests {
                 .with_property("DisplayName", display.to_string())
                 .with_property("UserId", Variant::Int64(id))
         };
-        doc.dom
-            .insert(players, player("Builderman", "Builder", 156));
+        doc.dom.insert(players, player("Builderman", "Builder", 156));
         doc.dom.insert(
             players,
             player("Teamed", "OnRed", 157)
                 .with_property("Team", Variant::Ref(red))
-                .with_property(
-                    "TeamColor",
-                    Variant::BrickColor(rbx_dom_weak::types::BrickColor::ReallyRed),
-                )
+                .with_property("TeamColor", Variant::BrickColor(rbx_dom_weak::types::BrickColor::ReallyRed))
                 .with_property("Neutral", false),
         );
         let rt = Runtime::new().expect("runtime");
@@ -3180,10 +2793,7 @@ mod tests {
             )
             .eval()
             .expect("messages");
-        assert_eq!(
-            res,
-            r##"<font color="#6b327c">Builder:</font>|<font color="#ff0000">OnRed:</font>"##
-        );
+        assert_eq!(res, r##"<font color="#6b327c">Builder:</font>|<font color="#ff0000">OnRed:</font>"##);
     }
 
     #[test]
@@ -3264,10 +2874,7 @@ mod tests {
             )
             .eval()
             .expect("team sync test");
-        assert!(
-            res.contains("-Spec:P1") && res.contains("+RED:P1") && res.contains("-RED:P1"),
-            "got {res}"
-        );
+        assert!(res.contains("-Spec:P1") && res.contains("+RED:P1") && res.contains("-RED:P1"), "got {res}");
     }
 
     /// A client's players follow the TeamColor and Neutral the server sends
@@ -3284,25 +2891,14 @@ mod tests {
         let players = doc.find_child(root, "Players").unwrap();
         let lobby = doc.find_child(root, "ReplicatedStorage").unwrap();
         let team = |name: &str, bc: BrickColor| {
-            rbx_dom_weak::InstanceBuilder::new("Team")
-                .with_name(name)
-                .with_property("TeamColor", Variant::BrickColor(bc))
+            rbx_dom_weak::InstanceBuilder::new("Team").with_name(name).with_property("TeamColor", Variant::BrickColor(bc))
         };
         doc.dom.insert(teams, team("Citizens", BrickColor::White));
-        doc.dom
-            .insert(teams, team("Police", BrickColor::BrightBlue));
+        doc.dom.insert(teams, team("Police", BrickColor::BrightBlue));
         // As a networked server sends them: White and Neutral are the defaults,
         // so a Citizen comes with Neutral false alone.
-        let citizen = doc.dom.insert(
-            lobby,
-            rbx_dom_weak::InstanceBuilder::new("Player")
-                .with_name("Citizen")
-                .with_property("Neutral", false),
-        );
-        let loner = doc.dom.insert(
-            lobby,
-            rbx_dom_weak::InstanceBuilder::new("Player").with_name("Loner"),
-        );
+        let citizen = doc.dom.insert(lobby, rbx_dom_weak::InstanceBuilder::new("Player").with_name("Citizen").with_property("Neutral", false));
+        let loner = doc.dom.insert(lobby, rbx_dom_weak::InstanceBuilder::new("Player").with_name("Loner"));
         let rt = Runtime::new().expect("runtime");
         let mut w = World::new(doc, RunMode::Play);
         w.side = Side::Client;
@@ -3310,12 +2906,7 @@ mod tests {
         rt.bind_globals().expect("globals");
         rt.apply_parent(citizen, players);
         rt.apply_parent(loner, players);
-        let check = |code: &str| -> String {
-            rt.lua
-                .load(code)
-                .eval::<String>()
-                .unwrap_or_else(|e| panic!("{e}"))
-        };
+        let check = |code: &str| -> String { rt.lua.load(code).eval::<String>().unwrap_or_else(|e| panic!("{e}")) };
         assert_eq!(
             check(
                 r#"
@@ -3336,16 +2927,9 @@ mod tests {
         );
         let log = |rt: &Runtime| -> String {
             rt.dispatch();
-            rt.lua
-                .load("local s = table.concat(_G.log, ',') _G.log = {} return s")
-                .eval()
-                .unwrap()
+            rt.lua.load("local s = table.concat(_G.log, ',') _G.log = {} return s").eval().unwrap()
         };
-        rt.apply_prop(
-            citizen,
-            "TeamColor",
-            Variant::BrickColor(BrickColor::BrightBlue),
-        );
+        rt.apply_prop(citizen, "TeamColor", Variant::BrickColor(BrickColor::BrightBlue));
         assert_eq!(log(&rt), "-Citizens:Citizen,+Police:Citizen,Team=Police");
         rt.apply_prop(citizen, "Neutral", Variant::Bool(true));
         assert_eq!(log(&rt), "-Police:Citizen,Team=nil");
@@ -3374,9 +2958,7 @@ mod tests {
         );
         assert_eq!(log(&rt), "-Police:Citizen,+Swat:Citizen,Team=Swat");
         // A Team changing its colour lets go of the player.
-        check(
-            r#"game:GetService("Teams").Swat.TeamColor = BrickColor.new("Lime green") return """#,
-        );
+        check(r#"game:GetService("Teams").Swat.TeamColor = BrickColor.new("Lime green") return """#);
         assert_eq!(log(&rt), "-Swat:Citizen,Team=nil");
     }
 
@@ -3388,10 +2970,7 @@ mod tests {
         doc.ensure_services();
         let root = doc.dom.root_ref();
         let players = doc.find_child(root, "Players").unwrap();
-        doc.dom.insert(
-            players,
-            rbx_dom_weak::InstanceBuilder::new("Player").with_name("P"),
-        );
+        doc.dom.insert(players, rbx_dom_weak::InstanceBuilder::new("Player").with_name("P"));
         let rt = Runtime::new().expect("runtime");
         rt.enter(World::new(doc, RunMode::Play));
         rt.bind_globals().expect("globals");
@@ -3435,13 +3014,10 @@ mod tests {
         let new = session();
         // (CoreScript identity: neither a game script nor the command bar may
         // create a Player, REE identity_four "new Player error ... WritePlayer")
-        crate::runtime::security::with_main_identity(
-            &old.lua,
-            crate::runtime::security::CORE,
-            || {
-                old.lua
-                    .load(
-                        r#"
+        crate::runtime::security::with_main_identity(&old.lua, crate::runtime::security::CORE, || {
+            old.lua
+                .load(
+                    r#"
                     local players = game:GetService("Players")
                     local p1 = Instance.new("Player")
                     p1.Parent = players
@@ -3450,17 +3026,12 @@ mod tests {
                     p2.Parent = players
                     p2:Kick("second kick")
                     "#,
-                    )
-                    .exec()
-            },
-        )
+                )
+                .exec()
+        })
         .expect("kick in old session");
 
-        assert_eq!(
-            take_kick(&new.lua),
-            None,
-            "a separate World starts with no kick"
-        );
+        assert_eq!(take_kick(&new.lua), None, "a separate World starts with no kick");
 
         let first = take_kick(&old.lua).expect("first kick present in old World");
         assert!(first.0.is_some(), "kicked Player Ref preserved");
@@ -3494,39 +3065,22 @@ mod removed_player_tests {
     fn chat_sources_of_a_removed_player_go_without_errors() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let players = d.find_child(root, "Players").unwrap_or_else(|| {
-            d.dom
-                .insert(root, InstanceBuilder::new("Players").with_name("Players"))
-        });
+        let players = d.find_child(root, "Players").unwrap_or_else(|| d.dom.insert(root, InstanceBuilder::new("Players").with_name("Players")));
         let player = d.dom.insert(
             players,
-            InstanceBuilder::new("Player")
-                .with_name("Leaver")
-                .with_property("UserId", Variant::Int64(42)),
+            InstanceBuilder::new("Player").with_name("Leaver").with_property("UserId", Variant::Int64(42)),
         );
-        let tcs = d.find_child(root, "TextChatService").unwrap_or_else(|| {
-            d.dom.insert(
-                root,
-                InstanceBuilder::new("TextChatService").with_name("TextChatService"),
-            )
-        });
+        let tcs = d
+            .find_child(root, "TextChatService")
+            .unwrap_or_else(|| d.dom.insert(root, InstanceBuilder::new("TextChatService").with_name("TextChatService")));
         if let Some(i) = d.dom.get_by_ref_mut(tcs) {
-            i.properties
-                .insert("ChatVersion".into(), Variant::Enum(Enum::from_u32(1)));
-            i.properties
-                .insert("CreateDefaultTextChannels".into(), Variant::Bool(true));
+            i.properties.insert("ChatVersion".into(), Variant::Enum(Enum::from_u32(1)));
+            i.properties.insert("CreateDefaultTextChannels".into(), Variant::Bool(true));
         }
         // A game's own channel, a folder down, that adds players as they join
         // (`server_sources` finds it among the service's descendants).
-        let folder = d
-            .dom
-            .insert(tcs, InstanceBuilder::new("Folder").with_name("Custom"));
-        d.dom.insert(
-            folder,
-            InstanceBuilder::new("TextChannel")
-                .with_name("Lobby")
-                .with_property("AddPlayersOnJoin", Variant::Bool(true)),
-        );
+        let folder = d.dom.insert(tcs, InstanceBuilder::new("Folder").with_name("Custom"));
+        d.dom.insert(folder, InstanceBuilder::new("TextChannel").with_name("Lobby").with_property("AddPlayersOnJoin", Variant::Bool(true)));
         let rt = Runtime::new().unwrap();
         let mut w = World::new(d, RunMode::Play);
         w.side = Side::Server;
@@ -3538,16 +3092,9 @@ mod removed_player_tests {
         let sources = |rt: &Runtime| {
             let w = rt.world_mut().unwrap();
             let d = w.d();
-            d.dom
-                .descendants()
-                .filter(|i| i.class == "TextSource")
-                .count()
+            d.dom.descendants().filter(|i| i.class == "TextSource").count()
         };
-        assert_eq!(
-            sources(&rt),
-            3,
-            "RBXSystem, RBXGeneral and Lobby sources for the player"
-        );
+        assert_eq!(sources(&rt), 3, "RBXSystem, RBXGeneral and Lobby sources for the player");
         // (found again every frame, never made twice)
         for _ in 0..5 {
             rt.step(1.0 / 60.0);
@@ -3566,10 +3113,7 @@ mod removed_player_tests {
     fn core_can_write_chat_translation_enabled_while_user_scripts_cannot() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        d.dom.insert(
-            root,
-            InstanceBuilder::new("TextChatService").with_name("TextChatService"),
-        );
+        d.dom.insert(root, InstanceBuilder::new("TextChatService").with_name("TextChatService"));
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Play));
         rt.bind_globals().unwrap();
@@ -3590,11 +3134,8 @@ mod removed_player_tests {
         assert!(user_ok);
 
         // CoreScript (CORE / RobloxScriptSecurity identity): writable.
-        let core_ok: bool = crate::runtime::security::with_main_identity(
-            &rt.lua,
-            crate::runtime::security::CORE,
-            || {
-                rt.lua
+        let core_ok: bool = crate::runtime::security::with_main_identity(&rt.lua, crate::runtime::security::CORE, || {
+            rt.lua
                 .load(
                     r#"
                     local T = game:GetService("TextChatService")
@@ -3607,8 +3148,7 @@ mod removed_player_tests {
                 )
                 .eval()
                 .expect("CoreScript write should succeed")
-            },
-        );
+        });
         assert!(core_ok);
     }
 
@@ -3620,27 +3160,18 @@ mod removed_player_tests {
     fn fallback_chat_ui_transparency_does_not_flicker_while_active() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        d.dom
-            .insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
+        d.dom.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
         let tcs = d.dom.insert(
             root,
             InstanceBuilder::new("TextChatService")
                 .with_name("TextChatService")
                 .with_property("CreateDefaultTextChannels", Variant::Bool(true)),
         );
-        d.dom.insert(
-            tcs,
-            InstanceBuilder::new("ChatWindowConfiguration").with_name("ChatWindowConfiguration"),
-        );
-        d.dom.insert(
-            tcs,
-            InstanceBuilder::new("ChatInputBarConfiguration")
-                .with_name("ChatInputBarConfiguration"),
-        );
-        let players = d.find_child(root, "Players").unwrap_or_else(|| {
-            d.dom
-                .insert(root, InstanceBuilder::new("Players").with_name("Players"))
-        });
+        d.dom.insert(tcs, InstanceBuilder::new("ChatWindowConfiguration").with_name("ChatWindowConfiguration"));
+        d.dom.insert(tcs, InstanceBuilder::new("ChatInputBarConfiguration").with_name("ChatInputBarConfiguration"));
+        let players = d
+            .find_child(root, "Players")
+            .unwrap_or_else(|| d.dom.insert(root, InstanceBuilder::new("Players").with_name("Players")));
         let lp = d.dom.insert(
             players,
             InstanceBuilder::new("Player")
@@ -3665,24 +3196,20 @@ mod removed_player_tests {
             rt.step(1.0 / 30.0);
         }
         let read_bg_t = |rt: &Runtime| -> f64 {
-            crate::runtime::security::with_main_identity(
-                &rt.lua,
-                crate::runtime::security::CORE,
-                || {
-                    rt.lua
-                        .load(
-                            r#"
+            crate::runtime::security::with_main_identity(&rt.lua, crate::runtime::security::CORE, || {
+                rt.lua
+                    .load(
+                        r#"
                         local ec = game:GetService("CoreGui"):FindFirstChild("ExperienceChat")
                         assert(ec, "ExperienceChat mounted")
                         local al = ec:FindFirstChild("appLayout")
                         assert(al, "appLayout mounted")
                         return al.BackgroundTransparency
                         "#,
-                        )
-                        .eval()
-                        .unwrap()
-                },
-            )
+                    )
+                    .eval()
+                    .unwrap()
+            })
         };
         let first = read_bg_t(&rt);
         assert!(
@@ -3708,31 +3235,17 @@ mod removed_player_tests {
     fn client_chat_step_does_not_index_nil_core_gui_without_fallback_ui() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        d.dom
-            .insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
+        d.dom.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
         let tcs = d.dom.insert(
             root,
             InstanceBuilder::new("TextChatService")
                 .with_name("TextChatService")
                 .with_property("CreateDefaultTextChannels", Variant::Bool(true)),
         );
-        d.dom.insert(
-            tcs,
-            InstanceBuilder::new("ChatWindowConfiguration").with_name("ChatWindowConfiguration"),
-        );
-        d.dom.insert(
-            tcs,
-            InstanceBuilder::new("ChatInputBarConfiguration")
-                .with_name("ChatInputBarConfiguration"),
-        );
-        let tc = d.dom.insert(
-            tcs,
-            InstanceBuilder::new("Folder").with_name("TextChannels"),
-        );
-        d.dom.insert(
-            tc,
-            InstanceBuilder::new("TextChannel").with_name("RBXGeneral"),
-        );
+        d.dom.insert(tcs, InstanceBuilder::new("ChatWindowConfiguration").with_name("ChatWindowConfiguration"));
+        d.dom.insert(tcs, InstanceBuilder::new("ChatInputBarConfiguration").with_name("ChatInputBarConfiguration"));
+        let tc = d.dom.insert(tcs, InstanceBuilder::new("Folder").with_name("TextChannels"));
+        d.dom.insert(tc, InstanceBuilder::new("TextChannel").with_name("RBXGeneral"));
 
         let rt = Runtime::new().unwrap();
         let mut w = World::new(d, RunMode::Play);
@@ -3768,29 +3281,19 @@ mod removed_player_tests {
     fn get_core_chat_active_follows_the_fallback_chat_ui() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        d.dom
-            .insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
+        d.dom.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
         let tcs = d.dom.insert(
             root,
             InstanceBuilder::new("TextChatService")
                 .with_name("TextChatService")
                 .with_property("CreateDefaultTextChannels", Variant::Bool(true)),
         );
-        d.dom.insert(
-            tcs,
-            InstanceBuilder::new("ChatWindowConfiguration").with_name("ChatWindowConfiguration"),
-        );
-        d.dom.insert(
-            tcs,
-            InstanceBuilder::new("ChatInputBarConfiguration")
-                .with_name("ChatInputBarConfiguration"),
-        );
+        d.dom.insert(tcs, InstanceBuilder::new("ChatWindowConfiguration").with_name("ChatWindowConfiguration"));
+        d.dom.insert(tcs, InstanceBuilder::new("ChatInputBarConfiguration").with_name("ChatInputBarConfiguration"));
         let players = d.find_child(root, "Players").unwrap();
         let lp = d.dom.insert(
             players,
-            InstanceBuilder::new("Player")
-                .with_name("Tester")
-                .with_property("UserId", Variant::Int64(1)),
+            InstanceBuilder::new("Player").with_name("Tester").with_property("UserId", Variant::Int64(1)),
         );
         if let Some(i) = d.dom.get_by_ref_mut(players) {
             i.properties.insert("LocalPlayer".into(), Variant::Ref(lp));
@@ -3802,10 +3305,7 @@ mod removed_player_tests {
         rt.enter(w);
         rt.bind_globals().unwrap();
         // The chat UI's own close path (what its topbar button calls).
-        rt.lua
-            .load(r#"__rs_pc_set_core("ChatActive", false)"#)
-            .exec()
-            .unwrap();
+        rt.lua.load(r#"__rs_pc_set_core("ChatActive", false)"#).exec().unwrap();
         rt.step(1.0 / 30.0);
         let active: Option<bool> = rt
             .lua
@@ -3813,5 +3313,30 @@ mod removed_player_tests {
             .eval()
             .unwrap();
         assert_eq!(active, Some(false));
+    }
+
+    #[test]
+    fn desc_clothing_ids_collects_shirt_pants_tshirt_and_face() {
+        let mut d = Document::new_place();
+        let root = d.dom.root_ref();
+        let desc = d.dom.insert(
+            root,
+            InstanceBuilder::new("HumanoidDescription")
+                .with_name("HumanoidDescription")
+                .with_property("Shirt", Variant::Int64(111))
+                .with_property("Pants", Variant::Int32(222))
+                .with_property("GraphicTShirt", Variant::Float64(333.0))
+                .with_property("Face", Variant::Int64(444)),
+        );
+        assert_eq!(super::desc_clothing_ids(&d, desc), vec![111, 222, 333, 444]);
+
+        let empty = d.dom.insert(
+            root,
+            InstanceBuilder::new("HumanoidDescription")
+                .with_name("Empty")
+                .with_property("Shirt", Variant::Int64(0))
+                .with_property("Pants", Variant::Int64(-5)),
+        );
+        assert!(super::desc_clothing_ids(&d, empty).is_empty());
     }
 }

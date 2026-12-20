@@ -5,7 +5,8 @@
 //! `cargo check --workspace` and local UI iteration work seamlessly.
 
 #[cfg(target_arch = "wasm32")]
-static WASM_MAIN_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WASM_MAIN_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
@@ -102,16 +103,11 @@ fn main() {
                             .collect();
                         params.push("webgl=1");
                         let webgl_url = format!("{path}?{}{hash}", params.join("&"));
-                        if let Some(btn) =
-                            overlay.query_selector("#rsw_reload_webgl").ok().flatten()
-                        {
+                        if let Some(btn) = overlay.query_selector("#rsw_reload_webgl").ok().flatten() {
                             let _ = btn.set_attribute("href", &webgl_url);
                         }
-                        if let Some(btn) = overlay.query_selector("#rsw_reload_page").ok().flatten()
-                        {
-                            let href = loc
-                                .href()
-                                .unwrap_or_else(|_| format!("{path}{raw_search}{hash}"));
+                        if let Some(btn) = overlay.query_selector("#rsw_reload_page").ok().flatten() {
+                            let href = loc.href().unwrap_or_else(|_| format!("{path}{raw_search}{hash}"));
                             let _ = btn.set_attribute("href", &href);
                         }
                     }
@@ -131,11 +127,7 @@ fn main() {
     let search_str = web_sys::window()
         .and_then(|w| w.location().search().ok())
         .unwrap_or_default();
-    if search_str
-        .trim_start_matches('?')
-        .split('&')
-        .any(|p| p == "perf=1" || p == "perf=true")
-    {
+    if search_str.trim_start_matches('?').split('&').any(|p| p == "perf=1" || p == "perf=true") {
         rustudio_core::load_trace::set_web_perf(true);
     }
     let is_mobile_boot = web_sys::window()
@@ -177,22 +169,11 @@ fn main() {
             let (k, v) = pair.split_once('=')?;
             (k == "max_tex").then(|| v.parse::<u32>().ok()).flatten()
         })
-        .or_else(|| {
-            Some(if is_mobile_boot || is_xbox_boot || is_mobile_gpu_boot {
-                2048
-            } else {
-                4096
-            })
-        });
-    if let egui_wgpu::WgpuSetup::CreateNew(ref mut create_new) = web_options.wgpu_options.wgpu_setup
-    {
+        .or_else(|| Some(if is_mobile_boot || is_xbox_boot || is_mobile_gpu_boot { 2048 } else { 4096 }));
+    if let egui_wgpu::WgpuSetup::CreateNew(ref mut create_new) = web_options.wgpu_options.wgpu_setup {
         let query_params: Vec<&str> = search_str.trim_start_matches('?').split('&').collect();
-        let force_webgl = query_params
-            .iter()
-            .any(|p| *p == "webgl=1" || *p == "backend=webgl");
-        let force_webgpu = query_params
-            .iter()
-            .any(|p| *p == "webgpu=1" || *p == "backend=webgpu");
+        let force_webgl = query_params.iter().any(|p| *p == "webgl=1" || *p == "backend=webgl");
+        let force_webgpu = query_params.iter().any(|p| *p == "webgpu=1" || *p == "backend=webgpu");
         // Default to WebGL2 (when available, unless `?webgpu=1` is passed) on:
         // - Firefox/LibreWolf Linux: Gecko's experimental Wayland/dmabuf WebGPU
         //   swapchain currently renders a blank transparent canvas on RADV/Mesa.
@@ -252,8 +233,7 @@ fn main() {
             }
             egui_wgpu::wgpu::DeviceDescriptor {
                 label: Some("rustudio-web wgpu device"),
-                required_features: adapter.features()
-                    & egui_wgpu::wgpu::Features::DEPTH_CLIP_CONTROL,
+                required_features: adapter.features() & egui_wgpu::wgpu::Features::DEPTH_CLIP_CONTROL,
                 required_limits,
                 ..Default::default()
             }
@@ -266,11 +246,7 @@ fn main() {
             .document()
             .expect("no browser document");
 
-        if let Some(sub) = document
-            .query_selector("#loading_overlay .subtitle")
-            .ok()
-            .flatten()
-        {
+        if let Some(sub) = document.query_selector("#loading_overlay .subtitle").ok().flatten() {
             sub.set_text_content(Some("Loading Roblox Studio assets…"));
         }
         let mut use_cdn_packs = false;
@@ -282,11 +258,7 @@ fn main() {
             Err(e) => {
                 log::info!("Local studio-boot.pack.gz unavailable ({e}); fetching Studio content from Roblox CDN…");
                 use_cdn_packs = true;
-                if let Some(sub) = document
-                    .query_selector("#loading_overlay .subtitle")
-                    .ok()
-                    .flatten()
-                {
+                if let Some(sub) = document.query_selector("#loading_overlay .subtitle").ok().flatten() {
                     sub.set_text_content(Some("Downloading Roblox Studio assets from CDN…"));
                 }
                 match rustudio_core::studio_vfs::cdn::load_boot_from_cdn().await {
@@ -295,11 +267,7 @@ fn main() {
                 }
             }
         }
-        if let Some(sub) = document
-            .query_selector("#loading_overlay .subtitle")
-            .ok()
-            .flatten()
-        {
+        if let Some(sub) = document.query_selector("#loading_overlay .subtitle").ok().flatten() {
             sub.set_text_content(Some("Initializing WebGPU / WebGL2…"));
         }
 
@@ -345,9 +313,7 @@ fn main() {
             .start(
                 canvas,
                 web_options,
-                Box::new(move |cc| {
-                    Ok(Box::new(rustudio::app::RustudioApp::new_web(cc, open_demo)))
-                }),
+                Box::new(move |cc| Ok(Box::new(rustudio::app::RustudioApp::new_web(cc, open_demo)))),
             )
             .await;
 
@@ -362,23 +328,17 @@ fn main() {
                     // sounds, UI textures) silently in the background once interactive.
                     wasm_bindgen_futures::spawn_local(async move {
                         let loaded_local = if !use_cdn_packs {
-                            match rustudio_core::studio_vfs::fetch_url_bytes(
-                                "./studio-extra.pack.gz",
-                            )
-                            .await
-                            {
-                                Ok(bytes) => {
-                                    match rustudio_core::studio_vfs::install_bundle(&bytes) {
-                                        Ok(n) => {
-                                            log::info!("Loaded extra Studio assets in background ({n} files)");
-                                            true
-                                        }
-                                        Err(e) => {
-                                            log::warn!("Extra Studio asset unpack failed: {e}");
-                                            false
-                                        }
+                            match rustudio_core::studio_vfs::fetch_url_bytes("./studio-extra.pack.gz").await {
+                                Ok(bytes) => match rustudio_core::studio_vfs::install_bundle(&bytes) {
+                                    Ok(n) => {
+                                        log::info!("Loaded extra Studio assets in background ({n} files)");
+                                        true
                                     }
-                                }
+                                    Err(e) => {
+                                        log::warn!("Extra Studio asset unpack failed: {e}");
+                                        false
+                                    }
+                                },
                                 Err(e) => {
                                     log::info!("Local studio-extra.pack.gz unavailable ({e}); falling back to Roblox CDN");
                                     false
@@ -389,9 +349,7 @@ fn main() {
                         };
                         if !loaded_local {
                             match rustudio_core::studio_vfs::cdn::load_extra_from_cdn().await {
-                                Ok(n) => log::info!(
-                                    "Loaded extra Studio assets from Roblox CDN ({n} files)"
-                                ),
+                                Ok(n) => log::info!("Loaded extra Studio assets from Roblox CDN ({n} files)"),
                                 Err(e) => log::warn!("Extra Studio CDN fetch failed: {e}"),
                             }
                         }
@@ -415,11 +373,7 @@ fn main() {
                 if will_load_core {
                     wasm_bindgen_futures::spawn_local(async move {
                         let loaded_local_ui = if !use_cdn_packs {
-                            match rustudio_core::studio_vfs::fetch_url_bytes(
-                                "./studio-coreui.pack.gz",
-                            )
-                            .await
-                            {
+                            match rustudio_core::studio_vfs::fetch_url_bytes("./studio-coreui.pack.gz").await {
                                 Ok(bytes) => {
                                     let res = rustudio_core::studio_vfs::install_bundle(&bytes);
                                     drop(bytes);
@@ -441,9 +395,7 @@ fn main() {
                         };
                         if !loaded_local_ui {
                             match rustudio_core::studio_vfs::cdn::load_coreui_from_cdn().await {
-                                Ok(n) => log::info!(
-                                    "Loaded CoreGui UI sprites from Roblox CDN ({n} files)"
-                                ),
+                                Ok(n) => log::info!("Loaded CoreGui UI sprites from Roblox CDN ({n} files)"),
                                 Err(e) => log::warn!("CoreGui UI sprites CDN fetch failed: {e}"),
                             }
                         }
@@ -453,8 +405,7 @@ fn main() {
                                 .ok()
                                 .and_then(|v| v.dyn_into::<js_sys::Promise>().ok());
                             if p.is_some() {
-                                let _ =
-                                    js_sys::Reflect::delete_property(&w, &"__rswCorePatch".into());
+                                let _ = js_sys::Reflect::delete_property(&w, &"__rswCorePatch".into());
                             }
                             p
                         });
@@ -467,25 +418,17 @@ fn main() {
                                         arr.copy_to(&mut buf);
                                         Ok(buf)
                                     }
-                                    _ => {
-                                        rustudio_core::studio_vfs::fetch_url_bytes(
-                                            "./DataModelPatch.rbxm",
-                                        )
-                                        .await
-                                    }
+                                    _ => rustudio_core::studio_vfs::fetch_url_bytes("./DataModelPatch.rbxm").await,
                                 }
                             } else {
-                                rustudio_core::studio_vfs::fetch_url_bytes("./DataModelPatch.rbxm")
-                                    .await
+                                rustudio_core::studio_vfs::fetch_url_bytes("./DataModelPatch.rbxm").await
                             }
                         } else {
                             Err("static CDN mode".to_string())
                         };
                         let bytes_res = match bytes_res {
                             Ok(bytes) => Ok(bytes),
-                            Err(_) => {
-                                rustudio_core::studio_vfs::cdn::load_core_patch_from_cdn().await
-                            }
+                            Err(_) => rustudio_core::studio_vfs::cdn::load_core_patch_from_cdn().await,
                         };
                         match bytes_res {
                             Ok(bytes) => {

@@ -1,24 +1,11 @@
 //! Native editor export jobs. The DOM snapshot preserves instance references;
 //! no live document, VM or GPU state is handed to the worker.
-use crate::mesh_export::{GltfExporter, MeshExporter, ObjExporter};
-use egui::{
-    vec2, Align, Align2, Color32, CornerRadius, Frame, Id, Layout, Margin, Order, RichText, Sense,
-    Shadow, Stroke, Vec2,
-};
+use std::{cell::RefCell, fs::{self, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering}, mpsc}, time::{Duration, Instant}};
+use egui::{Align, Align2, Color32, CornerRadius, Frame, Id, Layout, Margin, Order, RichText, Sense, Shadow, Stroke, Vec2, vec2};
 use rbx_dom_weak::types::Ref;
 use rustudio_core::doc::Document;
 use rustudio_engine::{theme, ti};
-use std::{
-    cell::RefCell,
-    fs::{self, OpenOptions},
-    io::{self, Write},
-    path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
-        mpsc, Arc,
-    },
-    time::{Duration, Instant},
-};
+use crate::mesh_export::{MeshExporter, ObjExporter, GltfExporter};
 
 const CANCELLED: &str = "Export cancelled";
 const LONG_JOB: Duration = Duration::from_secs(1);
@@ -26,127 +13,59 @@ const AUTO_DISMISS: Duration = Duration::from_secs(5);
 const CHUNK: usize = 64 * 1024;
 
 #[derive(Clone, Copy)]
-pub(crate) enum Format {
-    Obj,
-    Gltf,
-    Roblox,
-    Bundle,
-}
+pub(crate) enum Format { Obj, Gltf, Roblox, Bundle }
 impl Format {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Obj => "OBJ",
-            Self::Gltf => "glTF / GLB",
-            Self::Roblox => "Roblox model",
-            Self::Bundle => "Model and assets",
-        }
-    }
+    fn label(self) -> &'static str { match self { Self::Obj => "OBJ", Self::Gltf => "glTF / GLB", Self::Roblox => "Roblox model", Self::Bundle => "Model and assets" } }
 }
 #[derive(Clone)]
-struct Progress {
-    label: String,
-    fraction: Option<f32>,
-    detail: String,
-}
-struct Report {
-    message: String,
-    skipped: usize,
-}
-enum Event {
-    Progress(Progress),
-    Finished(Result<Report, String>),
-}
+struct Progress { label: String, fraction: Option<f32>, detail: String }
+struct Report { message: String, skipped: usize }
+enum Event { Progress(Progress), Finished(Result<Report, String>) }
 struct Reporter {
-    tx: mpsc::Sender<Event>,
-    ctx: egui::Context,
-    cancel: Arc<AtomicBool>,
-    last: Option<Instant>,
-    progress: Progress,
+    tx: mpsc::Sender<Event>, ctx: egui::Context, cancel: Arc<AtomicBool>,
+    last: Option<Instant>, progress: Progress,
 }
 thread_local! { static REPORTER: RefCell<Option<Reporter>> = const { RefCell::new(None) }; }
 
 pub(crate) fn check() -> Result<(), String> {
     REPORTER.with(|slot| {
-        if slot
-            .borrow()
-            .as_ref()
-            .is_some_and(|r| r.cancel.load(Ordering::Relaxed))
-        {
-            Err(CANCELLED.into())
-        } else {
-            Ok(())
-        }
+        if slot.borrow().as_ref().is_some_and(|r| r.cancel.load(Ordering::Relaxed)) { Err(CANCELLED.into()) } else { Ok(()) }
     })
 }
 fn due() -> bool {
-    REPORTER.with(|s| {
-        s.borrow().as_ref().is_some_and(|r| {
-            r.last
-                .is_none_or(|last| last.elapsed() >= Duration::from_millis(50))
-        })
-    })
+    REPORTER.with(|s| s.borrow().as_ref().is_some_and(|r| r.last.is_none_or(|last| last.elapsed() >= Duration::from_millis(50))))
 }
 fn publish(r: &mut Reporter, force: bool) {
     let now = Instant::now();
-    if force
-        || r.last
-            .is_none_or(|last| now.duration_since(last) >= Duration::from_millis(50))
-    {
+    if force || r.last.is_none_or(|last| now.duration_since(last) >= Duration::from_millis(50)) {
         let _ = r.tx.send(Event::Progress(r.progress.clone()));
         r.last = Some(now);
         r.ctx.request_repaint();
     }
 }
 pub(crate) fn phase(label: &str, detail: &str) {
-    REPORTER.with(|s| {
-        if let Some(r) = s.borrow_mut().as_mut() {
-            let changed = r.last.is_none();
-            r.progress = Progress {
-                label: label.into(),
-                fraction: None,
-                detail: detail.into(),
-            };
-            publish(r, changed);
-        }
+    REPORTER.with(|s| if let Some(r) = s.borrow_mut().as_mut() {
+        let changed = r.last.is_none();
+        r.progress = Progress { label: label.into(), fraction: None, detail: detail.into() };
+        publish(r, changed);
     });
 }
 pub(crate) fn item(label: &str, detail: &str, done: usize, total: usize) {
-    REPORTER.with(|s| {
-        if let Some(r) = s.borrow_mut().as_mut() {
-            r.progress = Progress {
-                label: label.into(),
-                fraction: (total > 0).then(|| (done as f32 / total as f32).clamp(0.0, 1.0)),
-                detail: format!("{detail} ({done}/{total})"),
-            };
-            publish(r, false);
-        }
+    REPORTER.with(|s| if let Some(r) = s.borrow_mut().as_mut() {
+        r.progress = Progress { label: label.into(), fraction: (total > 0).then(|| (done as f32 / total as f32).clamp(0.0, 1.0)), detail: format!("{detail} ({done}/{total})") };
+        publish(r, false);
     });
 }
-pub(crate) fn active() -> bool {
-    REPORTER.with(|s| s.borrow().is_some())
-}
+pub(crate) fn active() -> bool { REPORTER.with(|s| s.borrow().is_some()) }
 
 /// Bounded writes make cancellation effective during large output files, not
 /// just between objects. The caller owns the temporary file and its cleanup.
-pub(crate) struct CancelWriter<W> {
-    inner: W,
-    label: String,
-    written: usize,
-    total: Option<usize>,
-}
+pub(crate) struct CancelWriter<W> { inner: W, label: String, written: usize, total: Option<usize> }
 impl<W> CancelWriter<W> {
     pub(crate) fn new(inner: W, label: String, total: Option<usize>) -> Self {
-        if let Some(total) = total {
-            item("Writing bytes", &label, 0, total);
-        } else {
-            phase("Writing", &label);
-        }
-        Self {
-            inner,
-            label,
-            written: 0,
-            total,
-        }
+        if let Some(total) = total { item("Writing bytes", &label, 0, total); }
+        else { phase("Writing", &label); }
+        Self { inner, label, written: 0, total }
     }
 }
 impl<W: Write> Write for CancelWriter<W> {
@@ -155,21 +74,12 @@ impl<W: Write> Write for CancelWriter<W> {
         let n = self.inner.write(&buf[..buf.len().min(CHUNK)])?;
         self.written = self.written.saturating_add(n);
         if due() {
-            if let Some(total) = self.total {
-                item("Writing bytes", &self.label, self.written, total);
-            } else {
-                phase(
-                    "Writing",
-                    &format!("{} — {} bytes", self.label, self.written),
-                );
-            }
+            if let Some(total) = self.total { item("Writing bytes", &self.label, self.written, total); }
+            else { phase("Writing", &format!("{} — {} bytes", self.label, self.written)); }
         }
         Ok(n)
     }
-    fn flush(&mut self) -> io::Result<()> {
-        check().map_err(io::Error::other)?;
-        self.inner.flush()
-    }
+    fn flush(&mut self) -> io::Result<()> { check().map_err(io::Error::other)?; self.inner.flush() }
 }
 
 // Use the existing Roblox serializers, with identical root selection and
@@ -182,11 +92,7 @@ fn roblox(doc: &Document, roots: &[Ref], path: &Path) -> Result<Report, String> 
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let (temp, mut file) = loop {
         check()?;
-        let p = path.with_file_name(format!(
-            ".rustudio_model_{}_{}.tmp",
-            std::process::id(),
-            SEQ.fetch_add(1, Ordering::Relaxed)
-        ));
+        let p = path.with_file_name(format!(".rustudio_model_{}_{}.tmp", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
         match OpenOptions::new().write(true).create_new(true).open(&p) {
             Ok(f) => break (p, f),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -194,20 +100,11 @@ fn roblox(doc: &Document, roots: &[Ref], path: &Path) -> Result<Report, String> 
         }
     };
     struct Cleanup(PathBuf);
-    impl Drop for Cleanup {
-        fn drop(&mut self) {
-            let _ = fs::remove_file(&self.0);
-        }
-    }
+    impl Drop for Cleanup { fn drop(&mut self) { let _ = fs::remove_file(&self.0); } }
     let _cleanup = Cleanup(temp.clone());
     {
-        let mut out = io::BufWriter::with_capacity(
-            CHUNK,
-            CancelWriter::new(&mut file, path.display().to_string(), None),
-        );
-        let xml = path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("rbxmx"));
+        let mut out = io::BufWriter::with_capacity(CHUNK, CancelWriter::new(&mut file, path.display().to_string(), None));
+        let xml = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("rbxmx"));
         rustudio_core::doc::local_to_writer(&doc.dom, &roots, xml, &mut out)?;
         out.flush().map_err(|e| e.to_string())?;
     }
@@ -216,10 +113,7 @@ fn roblox(doc: &Document, roots: &[Ref], path: &Path) -> Result<Report, String> 
     drop(file);
     check()?;
     fs::rename(&temp, path).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(Report {
-        message: format!("Saved to '{}'", path.display()),
-        skipped: 0,
-    })
+    Ok(Report { message: format!("Saved to '{}'", path.display()), skipped: 0 })
 }
 
 struct Job {
@@ -232,24 +126,11 @@ struct Job {
     last_tick: Option<Instant>,
 }
 #[derive(Default)]
-pub(crate) struct ExportJobs {
-    job: Option<Job>,
-}
+pub(crate) struct ExportJobs { job: Option<Job> }
 impl ExportJobs {
-    pub(crate) fn busy(&self) -> bool {
-        self.job.as_ref().is_some_and(|j| j.result.is_none())
-    }
-    pub(crate) fn start(
-        &mut self,
-        doc: &Document,
-        roots: Vec<Ref>,
-        path: PathBuf,
-        format: Format,
-        ctx: egui::Context,
-    ) -> Result<(), String> {
-        if self.busy() {
-            return Err("An export is already running".into());
-        }
+    pub(crate) fn busy(&self) -> bool { self.job.as_ref().is_some_and(|j| j.result.is_none()) }
+    pub(crate) fn start(&mut self, doc: &Document, roots: Vec<Ref>, path: PathBuf, format: Format, ctx: egui::Context) -> Result<(), String> {
+        if self.busy() { return Err("An export is already running".into()); }
         // WeakDom::clone keeps IDs and the shared property maps. Taking the
         // snapshot on the editor thread is required for a consistent revision.
         let dom = doc.dom.clone();
@@ -259,78 +140,33 @@ impl ExportJobs {
         let (tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = cancel.clone();
-        let initial = Progress {
-            label: "Preparing export".into(),
-            fraction: None,
-            detail: path.display().to_string(),
-        };
+        let initial = Progress { label: "Preparing export".into(), fraction: None, detail: path.display().to_string() };
         let progress = initial.clone();
-        std::thread::Builder::new()
-            .name("rustudio-export".into())
-            .spawn(move || {
-                REPORTER.with(|s| {
-                    *s.borrow_mut() = Some(Reporter {
-                        tx: tx.clone(),
-                        ctx: ctx.clone(),
-                        cancel: worker_cancel.clone(),
-                        last: None,
-                        progress,
-                    })
-                });
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    check()?;
-                    let mut snapshot = Document::from_weak_dom(dom);
-                    snapshot.path = doc_path;
-                    snapshot.kind = kind;
-                    snapshot.cloud = cloud;
-                    let scale = |key| {
-                        std::env::var(key)
-                            .ok()
-                            .map(|s| s.parse::<f32>().unwrap_or(f32::NAN))
-                            .unwrap_or(0.28)
-                    };
-                    let report = match format {
-                        Format::Obj => (ObjExporter {
-                            meters_per_stud: scale("RUSTUDIO_OBJ_METERS_PER_STUD"),
-                        })
-                        .export(&snapshot, &roots, &path),
-                        Format::Gltf => (GltfExporter {
-                            meters_per_stud: scale("RUSTUDIO_GLTF_METERS_PER_STUD"),
-                        })
-                        .export(&snapshot, &roots, &path),
-                        Format::Bundle => {
-                            let bundle = crate::asset_bundle::build(&snapshot, &roots)?;
-                            crate::mesh_export::write_atomic(&path, &bundle.bytes)?;
-                            return Ok(Report {
-                                message: bundle.summary(&path.display().to_string()),
-                                skipped: 0,
-                            });
-                        }
-                        Format::Roblox => return roblox(&snapshot, &roots, &path),
-                    }?;
-                    Ok(Report {
-                        message: format!(
-                            "Exported {} objects to {}",
-                            report.count,
-                            report.path.display()
-                        ),
-                        skipped: report.skipped,
-                    })
-                }))
-                .unwrap_or_else(|_| Err("Export worker panicked".into()));
-                // A completed atomic rename wins over a late cancellation request.
-                let result = result.map_err(|e| {
-                    if worker_cancel.load(Ordering::Relaxed) {
-                        CANCELLED.into()
-                    } else {
-                        e
+        std::thread::Builder::new().name("rustudio-export".into()).spawn(move || {
+            REPORTER.with(|s| *s.borrow_mut() = Some(Reporter { tx: tx.clone(), ctx: ctx.clone(), cancel: worker_cancel.clone(), last: None, progress }));
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                check()?;
+                let mut snapshot = Document::from_weak_dom(dom);
+                snapshot.path = doc_path; snapshot.kind = kind; snapshot.cloud = cloud;
+                let scale = |key| std::env::var(key).ok().map(|s| s.parse::<f32>().unwrap_or(f32::NAN)).unwrap_or(0.28);
+                let report = match format {
+                    Format::Obj => (ObjExporter { meters_per_stud: scale("RUSTUDIO_OBJ_METERS_PER_STUD") }).export(&snapshot, &roots, &path),
+                    Format::Gltf => (GltfExporter { meters_per_stud: scale("RUSTUDIO_GLTF_METERS_PER_STUD") }).export(&snapshot, &roots, &path),
+                    Format::Bundle => {
+                        let bundle = crate::asset_bundle::build(&snapshot, &roots)?;
+                        crate::mesh_export::write_atomic(&path, &bundle.bytes)?;
+                        return Ok(Report { message: bundle.summary(&path.display().to_string()), skipped: 0 });
                     }
-                });
-                REPORTER.with(|s| *s.borrow_mut() = None);
-                let _ = tx.send(Event::Finished(result));
-                ctx.request_repaint();
-            })
-            .map_err(|e| format!("Unable to start export worker: {e}"))?;
+                    Format::Roblox => return roblox(&snapshot, &roots, &path),
+                }?;
+                Ok(Report { message: format!("Exported {} objects to {}", report.count, report.path.display()), skipped: report.skipped })
+            })).unwrap_or_else(|_| Err("Export worker panicked".into()));
+            // A completed atomic rename wins over a late cancellation request.
+            let result = result.map_err(|e| if worker_cancel.load(Ordering::Relaxed) { CANCELLED.into() } else { e });
+            REPORTER.with(|s| *s.borrow_mut() = None);
+            let _ = tx.send(Event::Finished(result));
+            ctx.request_repaint();
+        }).map_err(|e| format!("Unable to start export worker: {e}"))?;
         self.job = Some(Job {
             rx,
             cancel,
@@ -344,16 +180,12 @@ impl ExportJobs {
     }
     pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Option<Result<(String, usize), String>> {
         let job = self.job.as_mut()?;
-        if job.result.is_some() {
-            return None;
-        }
+        if job.result.is_some() { return None; }
         loop {
             match job.rx.try_recv() {
                 Ok(Event::Progress(p)) => job.progress = p,
                 Ok(Event::Finished(result)) => {
-                    if let Ok(report) = &result {
-                        job.progress.detail = report.message.clone();
-                    }
+                    if let Ok(report) = &result { job.progress.detail = report.message.clone(); }
                     job.result = Some(result.as_ref().map(|_| ()).map_err(|e| e.clone()));
                     job.dismiss_elapsed = Duration::ZERO;
                     job.last_tick = Some(Instant::now());
@@ -381,8 +213,7 @@ impl ExportJobs {
         if has_tabler {
             ti::paint(ui.painter(), rect, name, color);
         } else {
-            ui.painter()
-                .circle_filled(rect.center(), size * 0.32, color);
+            ui.painter().circle_filled(rect.center(), size * 0.32, color);
         }
     }
 
@@ -391,11 +222,7 @@ impl ExportJobs {
         if resp.hovered() {
             ui.painter().rect_filled(rect, 4.0, theme::hover_bg());
         }
-        let col = if resp.hovered() {
-            theme::text()
-        } else {
-            theme::text_dim()
-        };
+        let col = if resp.hovered() { theme::text() } else { theme::text_dim() };
         let has_tabler = ui.ctx().fonts(|f| {
             f.definitions()
                 .families
@@ -406,10 +233,8 @@ impl ExportJobs {
         } else {
             let r = rect.shrink(6.0);
             let s = Stroke::new(1.5, col);
-            ui.painter()
-                .line_segment([r.left_top(), r.right_bottom()], s);
-            ui.painter()
-                .line_segment([r.right_top(), r.left_bottom()], s);
+            ui.painter().line_segment([r.left_top(), r.right_bottom()], s);
+            ui.painter().line_segment([r.right_top(), r.left_bottom()], s);
         }
         resp.on_hover_text("Dismiss").clicked()
     }
@@ -423,9 +248,11 @@ impl ExportJobs {
                 theme::success(),
                 format!("{} exported", job.format.label()),
             ),
-            Some(Err(e)) if e == CANCELLED => {
-                (Some("circle-x"), theme::text_dim(), CANCELLED.to_string())
-            }
+            Some(Err(e)) if e == CANCELLED => (
+                Some("circle-x"),
+                theme::text_dim(),
+                CANCELLED.to_string(),
+            ),
             Some(Err(_)) => (
                 Some("alert-circle"),
                 theme::error(),
@@ -456,12 +283,7 @@ impl ExportJobs {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 3.0;
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(&title)
-                            .size(12.5)
-                            .strong()
-                            .color(theme::text()),
-                    );
+                    ui.label(RichText::new(&title).size(12.5).strong().color(theme::text()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if job.result.is_some() {
                             if Self::close_button(ui) {
@@ -496,8 +318,10 @@ impl ExportJobs {
                     }
                     Some(Err(e)) if e != CANCELLED => {
                         ui.add(
-                            egui::Label::new(RichText::new(e).size(11.5).color(theme::error()))
-                                .wrap(),
+                            egui::Label::new(
+                                RichText::new(e).size(11.5).color(theme::error()),
+                            )
+                            .wrap(),
                         );
                     }
                     Some(Err(_)) => {}
@@ -508,10 +332,8 @@ impl ExportJobs {
                             job.progress.detail.as_str()
                         };
                         ui.add(
-                            egui::Label::new(
-                                RichText::new(sub).size(11.5).color(theme::text_dim()),
-                            )
-                            .truncate(),
+                            egui::Label::new(RichText::new(sub).size(11.5).color(theme::text_dim()))
+                                .truncate(),
                         )
                         .on_hover_text(sub);
                         if let Some(f) = job.progress.fraction {
@@ -531,8 +353,10 @@ impl ExportJobs {
         // Subtle countdown hairline along the bottom for auto-dismissing toasts.
         if let Some(frac) = remaining_frac {
             ui.add_space(6.0);
-            let (bar_rect, _) =
-                ui.allocate_exact_size(vec2(ui.available_width().max(1.0), 2.0), Sense::hover());
+            let (bar_rect, _) = ui.allocate_exact_size(
+                vec2(ui.available_width().max(1.0), 2.0),
+                Sense::hover(),
+            );
             let p = ui.painter();
             p.rect_filled(bar_rect, 1.0, theme::divider().gamma_multiply(0.55));
             let fill_rect = egui::Rect::from_min_size(
@@ -549,9 +373,7 @@ impl ExportJobs {
     /// or shifts the workspace layout, and auto-dismisses after 5s on success/cancel
     /// (pausing while hovered). Errors stay visible until explicitly dismissed.
     pub(crate) fn toast(&mut self, ctx: &egui::Context) {
-        let Some(job) = self.job.as_mut() else {
-            return;
-        };
+        let Some(job) = self.job.as_mut() else { return; };
         let auto_dismiss = matches!(&job.result, Some(Ok(())))
             || matches!(&job.result, Some(Err(e)) if e == CANCELLED);
         let remaining_frac = if auto_dismiss {
@@ -596,9 +418,7 @@ impl ExportJobs {
             let now = Instant::now();
             if let Some(prev) = job.last_tick {
                 if !hovered {
-                    job.dismiss_elapsed = job
-                        .dismiss_elapsed
-                        .saturating_add(now.saturating_duration_since(prev));
+                    job.dismiss_elapsed = job.dismiss_elapsed.saturating_add(now.saturating_duration_since(prev));
                 }
             }
             job.last_tick = Some(now);
@@ -619,48 +439,24 @@ impl ExportJobs {
             self.toast(ctx);
             return;
         }
-        let Some(job) = self.job.as_ref() else {
-            return;
-        };
+        let Some(job) = self.job.as_ref() else { return; };
         let response = egui::Modal::new(Id::new("export_progress")).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 48.0).clamp(240.0, 340.0));
             Self::card_body(job, ui, None)
         });
-        if response.inner {
-            self.job = None;
-        }
+        if response.inner { self.job = None; }
     }
 }
 impl Drop for ExportJobs {
-    fn drop(&mut self) {
-        if let Some(job) = &self.job {
-            job.cancel.store(true, Ordering::Relaxed);
-        }
-    }
+    fn drop(&mut self) { if let Some(job) = &self.job { job.cancel.store(true, Ordering::Relaxed); } }
 }
 
 #[cfg(test)]
 pub(crate) fn with_test_reporter<T>(cancel: Arc<AtomicBool>, f: impl FnOnce() -> T) -> T {
     let (tx, _rx) = mpsc::channel();
-    REPORTER.with(|s| {
-        *s.borrow_mut() = Some(Reporter {
-            tx,
-            ctx: egui::Context::default(),
-            cancel,
-            last: None,
-            progress: Progress {
-                label: String::new(),
-                fraction: None,
-                detail: String::new(),
-            },
-        })
-    });
+    REPORTER.with(|s| *s.borrow_mut() = Some(Reporter { tx, ctx: egui::Context::default(), cancel, last: None, progress: Progress { label: String::new(), fraction: None, detail: String::new() } }));
     struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            REPORTER.with(|s| *s.borrow_mut() = None);
-        }
-    }
+    impl Drop for Reset { fn drop(&mut self) { REPORTER.with(|s| *s.borrow_mut() = None); } }
     let _reset = Reset;
     f()
 }
@@ -668,8 +464,7 @@ pub(crate) fn with_test_reporter<T>(cancel: Arc<AtomicBool>, f: impl FnOnce() ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn export_writer_checks_cancel_between_chunks() {
+    #[test] fn export_writer_checks_cancel_between_chunks() {
         let cancel = Arc::new(AtomicBool::new(false));
         with_test_reporter(cancel.clone(), || {
             let mut data = Vec::new();
@@ -681,13 +476,8 @@ mod tests {
             assert_eq!(data.len(), CHUNK);
         });
     }
-    #[test]
-    fn export_roblox_model_cancel_does_not_replace_destination() {
-        let path = std::env::temp_dir().join(format!(
-            "rustudio-export-cancel-{}-{}.rbxmx",
-            std::process::id(),
-            rbx_dom_weak::types::Ref::new()
-        ));
+    #[test] fn export_roblox_model_cancel_does_not_replace_destination() {
+        let path = std::env::temp_dir().join(format!("rustudio-export-cancel-{}-{}.rbxmx", std::process::id(), rbx_dom_weak::types::Ref::new()));
         fs::write(&path, b"existing").unwrap();
         let cancel = Arc::new(AtomicBool::new(true));
         let doc = Document::empty();
@@ -696,8 +486,7 @@ mod tests {
         fs::remove_file(path).unwrap();
     }
 
-    #[test]
-    fn export_toast_renders_and_auto_dismisses_on_success_only() {
+    #[test] fn export_toast_renders_and_auto_dismisses_on_success_only() {
         let ctx = egui::Context::default();
         let (_tx, rx) = mpsc::channel();
         let mut jobs = ExportJobs {
@@ -719,20 +508,14 @@ mod tests {
             jobs.toast(ui.ctx());
         });
         out.textures_delta.clear();
-        assert!(
-            jobs.job.is_some(),
-            "toast stays visible before AUTO_DISMISS"
-        );
+        assert!(jobs.job.is_some(), "toast stays visible before AUTO_DISMISS");
 
         jobs.job.as_mut().unwrap().dismiss_elapsed = AUTO_DISMISS;
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             jobs.toast(ui.ctx());
         });
         out.textures_delta.clear();
-        assert!(
-            jobs.job.is_none(),
-            "success toast auto-dismisses after AUTO_DISMISS"
-        );
+        assert!(jobs.job.is_none(), "success toast auto-dismisses after AUTO_DISMISS");
 
         let (_tx2, rx2) = mpsc::channel();
         let mut err_jobs = ExportJobs {
@@ -754,9 +537,6 @@ mod tests {
             err_jobs.toast(ui.ctx());
         });
         out.textures_delta.clear();
-        assert!(
-            err_jobs.job.is_some(),
-            "error toast stays visible until manually dismissed"
-        );
+        assert!(err_jobs.job.is_some(), "error toast stays visible until manually dismissed");
     }
 }

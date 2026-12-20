@@ -225,9 +225,9 @@ pub const BUILTIN_ADDONS: &[BuiltinAddon] = &[
 mod tests {
     use super::*;
     use crate::{
-        parse_codepoints_txt, AddonManifest, AddonRegistry, Appearance, ColorPickerStyleSpec,
-        DiscoveryConfig, FontPack, ForceFieldStyleSpec, IconPack, KeymapPreset, Rgba, ScriptTheme,
-        SnippetPack, UiTheme,
+        AddonManifest, AddonRegistry, Appearance, ColorPickerStyleSpec, DiscoveryConfig, FontPack,
+        ForceFieldStyleSpec, IconPack, KeymapPreset, Rgba, ScriptTheme, SnippetPack, UiTheme,
+        parse_codepoints_txt,
     };
 
     fn relative_luminance(c: Rgba) -> f64 {
@@ -420,14 +420,8 @@ mod tests {
 
         let rose_vampire_script = &reg.find_script_theme(ROSE_VAMPIRE_ADDON_ID).unwrap().theme;
         assert_eq!(rose_vampire_script.appearance, Appearance::Dark);
-        assert_eq!(
-            rose_vampire_script.chrome.background,
-            Rgba::rgb(0x0c, 0x0e, 0x15)
-        );
-        assert_eq!(
-            rose_vampire_script.tokens.keyword.color,
-            Rgba::rgb(0xe0, 0x3e, 0x5c)
-        );
+        assert_eq!(rose_vampire_script.chrome.background, Rgba::rgb(0x0c, 0x0e, 0x15));
+        assert_eq!(rose_vampire_script.tokens.keyword.color, Rgba::rgb(0xe0, 0x3e, 0x5c));
         assert!(rose_vampire_script.tokens.keyword.bold);
         assert!(rose_vampire_script.tokens.comment.italic);
 
@@ -438,134 +432,47 @@ mod tests {
         let retro_script = &reg.find_script_theme(RETRO_2013_ADDON_ID).unwrap().theme;
         assert_eq!(retro_script.appearance, Appearance::Light);
         assert_eq!(retro_script.chrome.background, Rgba::rgb(0xff, 0xff, 0xff));
-        assert_eq!(
-            retro_script.tokens.keyword.color,
-            Rgba::rgb(0x00, 0x00, 0xff)
-        );
-        assert_eq!(
-            retro_script.tokens.comment.color,
-            Rgba::rgb(0x00, 0x80, 0x00)
-        );
-        assert_eq!(
-            retro_script.tokens.string.color,
-            Rgba::rgb(0x80, 0x00, 0x80)
-        );
-        assert_eq!(
-            retro_script.tokens.number.color,
-            Rgba::rgb(0x00, 0x80, 0x80)
-        );
+        assert_eq!(retro_script.tokens.keyword.color, Rgba::rgb(0x00, 0x00, 0xff));
+        assert_eq!(retro_script.tokens.comment.color, Rgba::rgb(0x00, 0x80, 0x00));
+        assert_eq!(retro_script.tokens.string.color, Rgba::rgb(0x80, 0x00, 0x80));
+        assert_eq!(retro_script.tokens.number.color, Rgba::rgb(0x00, 0x80, 0x80));
 
-        let mocha_script = &reg
-            .find_script_theme(CATPPUCCIN_MOCHA_ADDON_ID)
-            .unwrap()
-            .theme;
+        let mocha_script = &reg.find_script_theme(CATPPUCCIN_MOCHA_ADDON_ID).unwrap().theme;
         assert_eq!(mocha_script.appearance, Appearance::Dark);
         assert!(mocha_script.tokens.comment.italic);
         assert!(mocha_script.tokens.keyword.bold);
-        assert_eq!(
-            mocha_script.tokens.keyword.color,
-            Rgba::rgb(0xcb, 0xa6, 0xf7)
-        );
-        assert_eq!(
-            mocha_script.tokens.number.color,
-            Rgba::rgb(0xfa, 0xb3, 0x87)
-        );
-        assert_eq!(
-            mocha_script.tokens.string.color,
-            Rgba::rgb(0xa6, 0xe3, 0xa1)
-        );
-        assert_eq!(
-            mocha_script.tokens.function_call.color,
-            Rgba::rgb(0x89, 0xb4, 0xfa)
-        );
-        assert_eq!(
-            mocha_script.tokens.type_annotation.color,
-            Rgba::rgb(0xf9, 0xe2, 0xaf)
-        );
-        assert_eq!(
-            mocha_script.tokens.operator.color,
-            Rgba::rgb(0x89, 0xdc, 0xeb)
-        );
-        assert_eq!(
-            mocha_script.tokens.self_var.color,
-            Rgba::rgb(0xf5, 0xe0, 0xdc)
-        );
+        assert_eq!(mocha_script.tokens.keyword.color, Rgba::rgb(0xcb, 0xa6, 0xf7));
+        assert_eq!(mocha_script.tokens.number.color, Rgba::rgb(0xfa, 0xb3, 0x87));
+        assert_eq!(mocha_script.tokens.string.color, Rgba::rgb(0xa6, 0xe3, 0xa1));
+        assert_eq!(mocha_script.tokens.function_call.color, Rgba::rgb(0x89, 0xb4, 0xfa));
+        assert_eq!(mocha_script.tokens.type_annotation.color, Rgba::rgb(0xf9, 0xe2, 0xaf));
+        assert_eq!(mocha_script.tokens.operator.color, Rgba::rgb(0x89, 0xdc, 0xeb));
+        assert_eq!(mocha_script.tokens.self_var.color, Rgba::rgb(0xf5, 0xe0, 0xdc));
 
         let one_dark_script = &reg.find_script_theme(ONE_DARK_ADDON_ID).unwrap().theme;
         assert_eq!(one_dark_script.appearance, Appearance::Dark);
-        assert_eq!(
-            one_dark_script.tokens.keyword.color,
-            Rgba::rgb(0xc6, 0x78, 0xdd)
-        );
-        assert_eq!(
-            one_dark_script.tokens.string.color,
-            Rgba::rgb(0x98, 0xc3, 0x79)
-        );
-        assert_eq!(
-            one_dark_script.tokens.number.color,
-            Rgba::rgb(0xd1, 0x9a, 0x66)
-        );
-        assert_eq!(
-            one_dark_script.tokens.function_call.color,
-            Rgba::rgb(0x61, 0xaf, 0xef)
-        );
-        assert_eq!(
-            one_dark_script.tokens.type_annotation.color,
-            Rgba::rgb(0xe5, 0xc0, 0x7b)
-        );
-        assert_eq!(
-            one_dark_script.tokens.property.color,
-            Rgba::rgb(0xe0, 0x6c, 0x75)
-        );
-        assert_eq!(
-            one_dark_script.tokens.self_var.color,
-            Rgba::rgb(0xe0, 0x6c, 0x75)
-        );
-        assert_eq!(
-            one_dark_script.tokens.comment.color,
-            Rgba::rgb(0x5c, 0x63, 0x70)
-        );
+        assert_eq!(one_dark_script.tokens.keyword.color, Rgba::rgb(0xc6, 0x78, 0xdd));
+        assert_eq!(one_dark_script.tokens.string.color, Rgba::rgb(0x98, 0xc3, 0x79));
+        assert_eq!(one_dark_script.tokens.number.color, Rgba::rgb(0xd1, 0x9a, 0x66));
+        assert_eq!(one_dark_script.tokens.function_call.color, Rgba::rgb(0x61, 0xaf, 0xef));
+        assert_eq!(one_dark_script.tokens.type_annotation.color, Rgba::rgb(0xe5, 0xc0, 0x7b));
+        assert_eq!(one_dark_script.tokens.property.color, Rgba::rgb(0xe0, 0x6c, 0x75));
+        assert_eq!(one_dark_script.tokens.self_var.color, Rgba::rgb(0xe0, 0x6c, 0x75));
+        assert_eq!(one_dark_script.tokens.comment.color, Rgba::rgb(0x5c, 0x63, 0x70));
         assert!(one_dark_script.tokens.comment.italic);
 
         let monokai_script = &reg.find_script_theme(MONOKAI_ADDON_ID).unwrap().theme;
         assert_eq!(monokai_script.appearance, Appearance::Dark);
-        assert_eq!(
-            monokai_script.chrome.background,
-            Rgba::rgb(0x27, 0x28, 0x22)
-        );
-        assert_eq!(
-            monokai_script.tokens.keyword.color,
-            Rgba::rgb(0xf9, 0x26, 0x72)
-        );
-        assert_eq!(
-            monokai_script.tokens.operator.color,
-            Rgba::rgb(0xf9, 0x26, 0x72)
-        );
-        assert_eq!(
-            monokai_script.tokens.function_call.color,
-            Rgba::rgb(0xa6, 0xe2, 0x2e)
-        );
-        assert_eq!(
-            monokai_script.tokens.string.color,
-            Rgba::rgb(0xe6, 0xdb, 0x74)
-        );
-        assert_eq!(
-            monokai_script.tokens.number.color,
-            Rgba::rgb(0xae, 0x81, 0xff)
-        );
-        assert_eq!(
-            monokai_script.tokens.bool_nil.color,
-            Rgba::rgb(0xae, 0x81, 0xff)
-        );
-        assert_eq!(
-            monokai_script.tokens.type_annotation.color,
-            Rgba::rgb(0x66, 0xd9, 0xef)
-        );
+        assert_eq!(monokai_script.chrome.background, Rgba::rgb(0x27, 0x28, 0x22));
+        assert_eq!(monokai_script.tokens.keyword.color, Rgba::rgb(0xf9, 0x26, 0x72));
+        assert_eq!(monokai_script.tokens.operator.color, Rgba::rgb(0xf9, 0x26, 0x72));
+        assert_eq!(monokai_script.tokens.function_call.color, Rgba::rgb(0xa6, 0xe2, 0x2e));
+        assert_eq!(monokai_script.tokens.string.color, Rgba::rgb(0xe6, 0xdb, 0x74));
+        assert_eq!(monokai_script.tokens.number.color, Rgba::rgb(0xae, 0x81, 0xff));
+        assert_eq!(monokai_script.tokens.bool_nil.color, Rgba::rgb(0xae, 0x81, 0xff));
+        assert_eq!(monokai_script.tokens.type_annotation.color, Rgba::rgb(0x66, 0xd9, 0xef));
         assert!(monokai_script.tokens.type_annotation.italic);
-        assert_eq!(
-            monokai_script.tokens.comment.color,
-            Rgba::rgb(0x75, 0x71, 0x5e)
-        );
+        assert_eq!(monokai_script.tokens.comment.color, Rgba::rgb(0x75, 0x71, 0x5e));
         assert!(monokai_script.tokens.comment.italic);
 
         // Classic Class Colors icon pack
@@ -727,10 +634,7 @@ mod tests {
         assert_eq!(addon.manifest.name, "Enhanced ForceField");
         assert_eq!(addon.manifest.version, "1.0.0");
         assert_eq!(addon.manifest.author, "RusTudio");
-        assert!(
-            !addon.default_enabled,
-            "Enhanced ForceField must be disabled by default"
-        );
+        assert!(!addon.default_enabled, "Enhanced ForceField must be disabled by default");
         assert!(addon.manifest.contributes.has_any());
         assert_eq!(
             addon.manifest.contributes.visuals.parsed_forcefield_style(),
@@ -761,11 +665,7 @@ mod tests {
         assert!(addon.manifest.contributes.has_any());
         assert!(!addon.manifest.contributes.visuals.is_empty());
         assert_eq!(
-            addon
-                .manifest
-                .contributes
-                .visuals
-                .parsed_color_picker_style(),
+            addon.manifest.contributes.visuals.parsed_color_picker_style(),
             Some(ColorPickerStyleSpec::Modern)
         );
         assert!(addon.manifest.supports_current_platform());

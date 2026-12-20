@@ -5,14 +5,11 @@ use crate::runtime::*;
 use mlua::{Lua, MultiValue, Table, Value};
 use rbx_dom_weak::types::Ref;
 #[cfg(not(target_arch = "wasm32"))]
-#[path = "web_social_ads.rs"]
-mod ads;
-#[cfg(not(target_arch = "wasm32"))]
 #[path = "web_social_bulk.rs"]
 mod bulk;
 #[cfg(not(target_arch = "wasm32"))]
-#[path = "web_social_cancel_subscription.rs"]
-mod cancel_subscription;
+#[path = "web_social_shop.rs"]
+mod shop;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "web_social_details.rs"]
 mod details;
@@ -20,40 +17,40 @@ mod details;
 #[path = "web_social_feedback.rs"]
 mod feedback;
 #[cfg(not(target_arch = "wasm32"))]
-#[path = "web_social_group.rs"]
-mod group;
-#[cfg(not(target_arch = "wasm32"))]
-#[path = "web_social_http.rs"]
-mod http;
-#[cfg(not(target_arch = "wasm32"))]
-#[path = "web_social_moderation.rs"]
-mod moderation;
-#[cfg(not(target_arch = "wasm32"))]
-#[path = "web_social_purchase.rs"]
-pub(crate) mod purchase;
+#[path = "web_social_rsvp.rs"]
+mod rsvp;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "web_social_recommendation_logs.rs"]
 mod recommendation_logs;
 #[cfg(not(target_arch = "wasm32"))]
-#[path = "web_social_rsvp.rs"]
-mod rsvp;
+#[path = "web_social_moderation.rs"]
+mod moderation;
 #[cfg(not(target_arch = "wasm32"))]
-#[path = "web_social_shop.rs"]
-mod shop;
+#[path = "web_social_group.rs"]
+mod group;
 #[path = "web_social_user.rs"]
 pub(crate) mod user;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "web_social_cancel_subscription.rs"]
+mod cancel_subscription;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "web_social_ads.rs"]
+mod ads;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "web_social_http.rs"]
+mod http;
 #[cfg(target_arch = "wasm32")]
 #[path = "web_social_web.rs"]
 mod web_http;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "web_social_purchase.rs"]
+pub(crate) mod purchase;
 #[cfg(not(target_arch = "wasm32"))]
 pub use purchase::{engine_message, is_engine_msg};
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod purchase {
     use mlua::{AnyUserData, Function, Lua};
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    };
+    use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
     #[derive(Clone)]
     pub(crate) struct HandlerConnection(Arc<AtomicBool>);
     #[derive(Default)]
@@ -63,20 +60,14 @@ pub(crate) mod purchase {
             Some(mut d) => {
                 let mut callbacks = Vec::new();
                 d.0.retain(|(live, f)| {
-                    if !live.load(Ordering::Acquire) {
-                        callbacks.push(f.clone());
-                        false
-                    } else {
-                        Arc::strong_count(live) > 1
-                    }
+                    if !live.load(Ordering::Acquire) { callbacks.push(f.clone()); false }
+                    else { Arc::strong_count(live) > 1 }
                 });
                 callbacks
             }
             None => return Ok(()),
         };
-        for f in callbacks {
-            f.call::<()>(())?;
-        }
+        for f in callbacks { f.call::<()>(())?; }
         Ok(())
     }
     impl mlua::UserData for HandlerConnection {
@@ -95,30 +86,18 @@ pub(crate) mod purchase {
         }
     }
     pub(super) fn connection(lua: &Lua, disconnect: Function) -> mlua::Result<AnyUserData> {
-        if lua.app_data_ref::<Disconnects>().is_none() {
-            lua.set_app_data(Disconnects::default());
-        }
+        if lua.app_data_ref::<Disconnects>().is_none() { lua.set_app_data(Disconnects::default()); }
         let live = Arc::new(AtomicBool::new(true));
-        lua.app_data_mut::<Disconnects>()
-            .expect("disconnect queue installed")
-            .0
-            .push((live.clone(), disconnect));
+        lua.app_data_mut::<Disconnects>().expect("disconnect queue installed").0.push((live.clone(), disconnect));
         lua.create_userdata(HandlerConnection(live))
     }
 }
 #[cfg(target_arch = "wasm32")]
-pub fn is_engine_msg(_args: &[Xfer]) -> bool {
-    false
-}
+pub fn is_engine_msg(_args: &[Xfer]) -> bool { false }
 #[cfg(target_arch = "wasm32")]
-pub fn engine_message(
-    _rt: &Runtime,
-    _inst: Ref,
-    _player: Ref,
-    _args: &[Xfer],
-    _map: &dyn Fn(Ref) -> Option<Ref>,
-) {
-}
+pub fn engine_message(_rt: &Runtime, _inst: Ref, _player: Ref, _args: &[Xfer], _map: &dyn Fn(Ref) -> Option<Ref>) {}
+#[path = "web_social_studio.rs"]
+pub(crate) mod studio;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "web_social_prompts.rs"]
 mod prompts;
@@ -128,8 +107,6 @@ mod recommendations;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "web_social_social_prompts.rs"]
 mod social_prompts;
-#[path = "web_social_studio.rs"]
-pub(crate) mod studio;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "web_social_teleport.rs"]
 mod teleport;
@@ -199,10 +176,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("PromptSubscriptionPurchaseFinished", "MarketplaceService"),
     // Current online CoreScripts route Premium through the Roblox Plus flow.
     ("PromptPremiumPurchaseFinished", "MarketplaceService"),
-    (
-        "PromptRobloxSubscriptionPurchaseFinished",
-        "MarketplaceService",
-    ),
+    ("PromptRobloxSubscriptionPurchaseFinished", "MarketplaceService"),
     ("TeleportInitFailed", "TeleportService"),
 ];
 
@@ -294,14 +268,10 @@ pub fn call(
                 return Ok(MultiValue::new());
             }
             // The arriving player's teleport data, on the client (play_teleport.rs).
-            "GetLocalPlayerTeleportData" => {
-                match crate::play_teleport::arrival().and_then(|a| a.data()) {
-                    Some(d) if world(lua)?.side == Side::Client => {
-                        crate::runtime::ext::from_json(lua, &d)?
-                    }
-                    _ => Value::Nil,
-                }
-            }
+            "GetLocalPlayerTeleportData" => match crate::play_teleport::arrival().and_then(|a| a.data()) {
+                Some(d) if world(lua)?.side == Side::Client => crate::runtime::ext::from_json(lua, &d)?,
+                _ => Value::Nil,
+            },
             "SetTeleportGui" => {
                 let value = arg(args, 1);
                 if !value.is_nil() && opt_inst(&value).is_none() {
@@ -316,18 +286,13 @@ pub fn call(
     })())
 }
 pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Option<Value>> {
-    if class == "TeleportAsyncResult"
-        && matches!(key, "PrivateServerId" | "ReservedServerAccessCode")
-    {
+    if class == "TeleportAsyncResult" && matches!(key, "PrivateServerId" | "ReservedServerAccessCode") {
         // initializes the result's string storage
         // empty. Engine-produced results replace these with returned server IDs.
-        let value = world(lua)?
-            .d()
-            .dom
-            .get_by_ref(r)
-            .and_then(|instance| instance.properties.get(&key.into()).cloned())
-            .unwrap_or_else(|| Variant::String(String::new()));
-        return Ok(Some(variant_to_lua(lua, &value, None)?));
+        let value=world(lua)?.d().dom.get_by_ref(r)
+            .and_then(|instance|instance.properties.get(&key.into()).cloned())
+            .unwrap_or_else(||Variant::String(String::new()));
+        return Ok(Some(variant_to_lua(lua,&value,None)?));
     }
     if class == "AdPortal" && key == "PortalInvalidReason" {
         return Err(rt_err(format!(
@@ -369,9 +334,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
 pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlua::Result<bool> {
     if class == "MarketplaceService" && key == "ProcessReceipt" {
         if world(lua)?.side == Side::Client {
-            return Err(rt_err(
-                "Can only register ProcessReceipt callback on server",
-            ));
+            return Err(rt_err("Can only register ProcessReceipt callback on server"));
         }
         crate::runtime::set_callback(lua, r, key, value.clone())?;
         return Ok(true);
@@ -389,22 +352,22 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        http::install(lua)?;
-        user::install_service(lua)?;
-        group::install(lua)?;
-        moderation::install(lua)?;
-        purchase::install(lua)?;
-        ads::install(lua)?;
-        prompts::install(lua)?;
-        social_prompts::install(lua)?;
-        rsvp::install(lua)?;
-        feedback::install(lua)?;
-        details::install(lua)?;
-        shop::install(lua)?;
-        recommendations::install(lua)?;
-        recommendation_logs::install(lua)?;
-        cancel_subscription::install(lua)?;
-        teleport::install(lua)
+    http::install(lua)?;
+    user::install_service(lua)?;
+    group::install(lua)?;
+    moderation::install(lua)?;
+    purchase::install(lua)?;
+    ads::install(lua)?;
+    prompts::install(lua)?;
+    social_prompts::install(lua)?;
+    rsvp::install(lua)?;
+    feedback::install(lua)?;
+    details::install(lua)?;
+    shop::install(lua)?;
+    recommendations::install(lua)?;
+    recommendation_logs::install(lua)?;
+    cancel_subscription::install(lua)?;
+    teleport::install(lua)
     }
 }
 pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
@@ -418,30 +381,20 @@ mod tests {
     use super::*;
     #[test]
     fn teleport_result_reads_engine_storage_and_empty_native_defaults() -> mlua::Result<()> {
-        let mut d = rustudio_core::doc::Document::new_place();
-        let root = d.dom.root_ref();
-        let result = d.dom.insert(
-            root,
-            rbx_dom_weak::InstanceBuilder::new("TeleportAsyncResult"),
-        );
-        let rt = Runtime::new().map_err(rt_err)?;
-        rt.enter(World::new(d, RunMode::Run));
-        rt.bind_globals()?;
-        for key in ["PrivateServerId", "ReservedServerAccessCode"] {
-            let value = prop_get(&rt.lua, result, "TeleportAsyncResult", key)?.unwrap();
+        let mut d=rustudio_core::doc::Document::new_place();
+        let root=d.dom.root_ref();
+        let result=d.dom.insert(root,rbx_dom_weak::InstanceBuilder::new("TeleportAsyncResult"));
+        let rt=Runtime::new().map_err(rt_err)?;rt.enter(World::new(d,RunMode::Run));rt.bind_globals()?;
+        for key in ["PrivateServerId","ReservedServerAccessCode"] {
+            let value=prop_get(&rt.lua,result,"TeleportAsyncResult",key)?.unwrap();
             assert!(matches!(value,Value::String(ref value)if value.to_str()?.is_empty()));
-            store_prop(&rt.lua, result, key, Variant::String(format!("mock-{key}")))?;
-            let value = prop_get(&rt.lua, result, "TeleportAsyncResult", key)?.unwrap();
-            assert!(
-                matches!(value,Value::String(ref value)if value.to_str()?.as_ref()==format!("mock-{key}"))
-            );
+            store_prop(&rt.lua,result,key,Variant::String(format!("mock-{key}")))?;
+            let value=prop_get(&rt.lua,result,"TeleportAsyncResult",key)?.unwrap();
+            assert!(matches!(value,Value::String(ref value)if value.to_str()?.as_ref()==format!("mock-{key}")));
         }
-        rt.lua
-            .globals()
-            .set("result", inst_value(&rt.lua, result)?)?;
+        rt.lua.globals().set("result",inst_value(&rt.lua,result)?)?;
         rt.lua.load("local ok,e=pcall(function()result.PrivateServerId='write'end);assert(not ok and string.find(tostring(e),'read only',1,true),tostring(e))").exec()?;
-        rt.leave();
-        Ok(())
+        rt.leave();Ok(())
     }
     #[test]
     fn studio_points_and_matchmaking_state() -> mlua::Result<()> {
@@ -482,9 +435,7 @@ mod tests {
     }
     #[test]
     fn notification_permission_uses_backend_only_for_published_universes() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("__rs_lua_methods", lua.create_table()?)?;
-        http::install(&lua)?;
+        let lua=Lua::new();lua.globals().set("__rs_lua_methods",lua.create_table()?)?;http::install(&lua)?;
         lua.load(r#"
 local client=true;local calls=0;local response={canPrompt=true};local failure
 task={wait=function()end}
@@ -507,8 +458,8 @@ client=false;local before=calls;local ok,e=pcall(can,{});assert(not ok and calls
     }
     #[test]
     fn party_locations_merge_local_players_sort_and_throttle() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("__rs_lua_methods", lua.create_table()?)?;
+        let lua=Lua::new();
+        lua.globals().set("__rs_lua_methods",lua.create_table()?)?;
         http::install(&lua)?;
         lua.load(r#"
 local id='00000000-0000-0000-0000-000000000000'
@@ -569,11 +520,9 @@ assert(out[1].HasStarted and not out[1].HasEnded and out[1].UserRsvpStatus=='goi
 "#).exec()
     }
     #[test]
-    fn event_read_ids_edit_context_missing_and_foreign_records() -> mlua::Result<()> {
-        let lua = Lua::new();
-        crate::ltypes::install(&lua, &lua.globals())?;
-        lua.globals().set("__rs_lua_methods", lua.create_table()?)?;
-        http::install(&lua)?;
+    fn event_read_ids_edit_context_missing_and_foreign_records()->mlua::Result<()> {
+        let lua=Lua::new();crate::ltypes::install(&lua,&lua.globals())?;
+        lua.globals().set("__rs_lua_methods",lua.create_table()?)?;http::install(&lua)?;
         lua.load(r#"
 Enum={ExperienceEventStatus={Active='active',Unknown='unknown'},RsvpStatus={None='none',Going='going',NotGoing='notGoing'}}
 local client=false;local edit=true;local response;local failure;local called=0
@@ -887,10 +836,7 @@ mod callback_tests {
         world.side = Side::Server;
         runtime.enter(world);
         runtime.bind_globals().unwrap();
-        runtime
-            .lua
-            .load(
-                r#"
+        runtime.lua.load(r#"
             local service = game:GetService("MarketplaceService")
             local receipt = { ProductId = 123 }
             service.ProcessReceipt = function(data)
@@ -906,24 +852,15 @@ mod callback_tests {
             service.ProcessReceipt = callback
             service.ProcessReceipt = nil
             assert(__rs_get_callback(service, "ProcessReceipt") == nil)
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         runtime.world_mut().unwrap().side = Side::Client;
-        runtime
-            .lua
-            .load(
-                r#"
+        runtime.lua.load(r#"
             local service = game:GetService("MarketplaceService")
             local ok, message = pcall(function()
                 service.ProcessReceipt = function() end
             end)
             assert(not ok and message == "Can only register ProcessReceipt callback on server")
-        "#,
-            )
-            .exec()
-            .unwrap();
+        "#).exec().unwrap();
         runtime.leave();
     }
 }

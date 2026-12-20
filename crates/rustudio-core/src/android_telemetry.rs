@@ -435,11 +435,7 @@ fn upload_previous_crashes() {
     }
     if !newly_marked.is_empty() {
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&marker)
-        {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&marker) {
             for name in newly_marked {
                 let _ = writeln!(f, "{name}");
             }
@@ -490,9 +486,7 @@ fn worker_loop() {
             let mut bytes = 0usize;
             while let Some(front) = q.lines.front() {
                 let add = front.len() + 1;
-                if !out.is_empty()
-                    && (out.len() >= BATCH_MAX_LINES || bytes + add > BATCH_MAX_BYTES)
-                {
+                if !out.is_empty() && (out.len() >= BATCH_MAX_LINES || bytes + add > BATCH_MAX_BYTES) {
                     break;
                 }
                 if let Some(line) = q.lines.pop_front() {

@@ -26,14 +26,24 @@ use rustudio_core::doc::Document;
 use rustudio_core::time::{Duration, Instant};
 use rustudio_engine::{theme, ti};
 
-use super::doc_bridge::{DocCommand, DocNode, DocSnapshot, DocValue};
-use super::permissions::{self, PendingPermissionPrompt, PermissionStatus};
 use super::AddonsSnapshot;
+use super::doc_bridge::{DocCommand, DocMeta, DocNode, DocSnapshot, DocValue};
+use super::permissions::{self, PendingPermissionPrompt, PermissionStatus};
 
 /// Maximum wall-clock budget for initial chunk evaluation, `activate()`, and place rescans.
-pub const ACTIVATE_BUDGET: Duration = Duration::from_millis(120);
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub const ACTIVATE_BUDGET: Duration = Duration::from_millis(300);
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub const ACTIVATE_BUDGET: Duration = Duration::from_millis(150);
+
 /// Maximum wall-clock budget for per-frame `on_render`, command callbacks, and `deactivate()`.
-pub const CALLBACK_BUDGET: Duration = Duration::from_millis(24);
+///
+/// Mobile targets use a wider budget to absorb slower ARM CPUs, app-resume surface rebuilds,
+/// and low-memory trims without falsely tripping on normal addon UI frames.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub const CALLBACK_BUDGET: Duration = Duration::from_millis(120);
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub const CALLBACK_BUDGET: Duration = Duration::from_millis(48);
 /// Consecutive callback timeouts before an addon is automatically paused.
 const MAX_CONSECUTIVE_TIMEOUTS: u32 = 3;
 /// Maximum serialized JSON size for per-addon KV storage (1 MiB).
@@ -53,6 +63,19 @@ const MAX_ADDON_MEMORY_BYTES: usize = 64 * 1024 * 1024;
 const MAX_ADDON_MEMORY_BYTES: usize = 24 * 1024 * 1024;
 /// Minimum interval between automatic `explorer.on_badges` refreshes during streaming edits.
 const BADGE_REFRESH_DEBOUNCE: Duration = Duration::from_millis(400);
+/// Maximum concurrent in-flight `rustudio.http.request` calls per addon.
+const MAX_CONCURRENT_HTTP: usize = 16;
+/// Maximum HTTP response body size returned to an addon (8 MiB).
+const MAX_HTTP_BODY_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+struct AddonHttpResponse {
+    ok: bool,
+    status: u16,
+    body: Vec<u8>,
+    headers: HashMap<String, String>,
+    error: Option<String>,
+}
 
 /// Severity / visual style for `rustudio.notify(message, kind?)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -641,12 +664,109 @@ struct AddonTextureCache {
     entries: HashMap<String, (usize, usize, bool, egui::TextureHandle)>,
 }
 
+/// Shared lazy document snapshot cell owned by [`AddonHost`] and borrowed by every [`AddonBridge`].
+///
+/// Tracks O(1) [`DocMeta`] on every Edit-mode tick and defers building the expensive full
+/// [`DocSnapshot`] tree until a Luau addon actually calls a tree-reading `rustudio.doc.*` API
+/// or queues document commands.
+struct DocSnapshotCell {
+    meta: DocMeta,
+    snapshot: Rc<DocSnapshot>,
+    snapshot_dirty: bool,
+    /// Non-null ONLY during synchronous [`AddonHost::with_doc`] scopes on this thread.
+    live_doc: Option<*const Document>,
+    /// Monotonic count of full `DocSnapshot::from_document` builds (for diagnostics & tests).
+    full_build_count: u64,
+}
+
+impl Default for DocSnapshotCell {
+    fn default() -> Self {
+        Self {
+            meta: DocMeta::default(),
+            snapshot: Rc::new(DocSnapshot::default()),
+            snapshot_dirty: false,
+            live_doc: None,
+            full_build_count: 0,
+        }
+    }
+}
+
+impl DocSnapshotCell {
+    fn ensure_snapshot(&mut self) -> (Rc<DocSnapshot>, Option<Duration>) {
+        let mut build_elapsed = None;
+        if self.snapshot_dirty {
+            if let Some(ptr) = self.live_doc {
+                // SAFETY: `live_doc` is only populated inside `AddonHost::with_doc(doc, ...)`
+                // while `doc: &Document` is immutably borrowed on this thread, and restored
+                // unconditionally by `LiveDocGuard::drop`.
+                let doc = unsafe { &*ptr };
+                let t0 = Instant::now();
+                let snap = if !self.snapshot.nodes.is_empty()
+                    && self.snapshot.root_ref == Some(doc.dom.root_ref())
+                    && self.snapshot.journal_end == doc.journal_end()
+                {
+                    let mut next = self.snapshot.with_updated_selection(doc);
+                    next.title = doc.title.clone();
+                    next.cloud = super::doc_bridge::snapshot_cloud_info(doc);
+                    Rc::new(next)
+                } else {
+                    self.full_build_count = self.full_build_count.saturating_add(1);
+                    Rc::new(DocSnapshot::from_document(doc))
+                };
+                build_elapsed = Some(t0.elapsed());
+                self.snapshot = snap;
+                self.snapshot_dirty = false;
+            }
+        }
+        (Rc::clone(&self.snapshot), build_elapsed)
+    }
+
+    fn ensure_snapshot_for_lua(&mut self, lua: &Lua) -> Rc<DocSnapshot> {
+        let (snap, elapsed) = self.ensure_snapshot();
+        if let Some(dt) = elapsed {
+            // Host-side DOM snapshot materialization should not eat into the addon's
+            // Lua instruction callback budget on large places.
+            if let Some(cell) = lua.app_data_ref::<RefCell<CallBudget>>() {
+                let mut b = cell.borrow_mut();
+                if b.active {
+                    b.start += dt;
+                }
+            }
+        }
+        snap
+    }
+}
+
+struct LiveDocGuard {
+    cell: Rc<RefCell<DocSnapshotCell>>,
+    prev: Option<*const Document>,
+}
+
+impl LiveDocGuard {
+    fn enter(cell: &Rc<RefCell<DocSnapshotCell>>, doc: &Document) -> Self {
+        let prev = cell.borrow_mut().live_doc.replace(doc as *const Document);
+        Self {
+            cell: Rc::clone(cell),
+            prev,
+        }
+    }
+}
+
+impl Drop for LiveDocGuard {
+    fn drop(&mut self) {
+        self.cell.borrow_mut().live_doc = self.prev;
+    }
+}
+
 struct AddonBridge {
     addon_id: String,
     addon_name: String,
     granted: BTreeSet<Capability>,
+    http_domains: Vec<String>,
+    next_http_id: u64,
+    pending_http: HashMap<u64, std::sync::mpsc::Receiver<AddonHttpResponse>>,
     storage: AddonKvStore,
-    doc_snapshot: Rc<RefCell<Rc<DocSnapshot>>>,
+    doc_cell: Rc<RefCell<DocSnapshotCell>>,
     pending_doc_commands: Vec<DocCommand>,
     commands: BTreeMap<String, CommandSlot>,
     panels: BTreeMap<String, PanelSlot>,
@@ -756,6 +876,7 @@ impl AddonInstance {
         }
         br.editor_cursor_style = None;
         br.editor_status = None;
+        br.pending_http.clear();
     }
 }
 
@@ -765,7 +886,7 @@ pub struct AddonHost {
     synced_rev: u64,
     /// Enabled addon load order (top = highest precedence) for deterministic hook dispatch.
     load_order: Vec<String>,
-    doc_snapshot: Rc<RefCell<Rc<DocSnapshot>>>,
+    doc_cell: Rc<RefCell<DocSnapshotCell>>,
     pending_doc_commands: Vec<DocCommand>,
     last_badge_refresh: Option<Instant>,
     badges_dirty: bool,
@@ -807,7 +928,7 @@ impl Default for AddonHost {
         Self {
             synced_rev: u64::MAX,
             load_order: Vec::new(),
-            doc_snapshot: Rc::new(RefCell::new(Rc::new(DocSnapshot::default()))),
+            doc_cell: Rc::new(RefCell::new(DocSnapshotCell::default())),
             pending_doc_commands: Vec::new(),
             last_badge_refresh: None,
             badges_dirty: false,
@@ -973,7 +1094,7 @@ impl AddonHost {
         }
 
         self.sync_shared_panel_titles();
-        if self.doc_snapshot.borrow().root_ref.is_some() {
+        if self.doc_cell.borrow().meta.root_ref.is_some() && self.has_explorer_badge_hooks() {
             self.refresh_explorer_badges();
         }
     }
@@ -1001,7 +1122,7 @@ impl AddonHost {
                 }
                 self.statuses.insert(id, AddonRuntimeStatus::Running);
                 self.sync_shared_panel_titles();
-                if self.doc_snapshot.borrow().root_ref.is_some() {
+                if self.doc_cell.borrow().meta.root_ref.is_some() && self.has_explorer_badge_hooks() {
                     self.refresh_explorer_badges();
                 }
                 Ok(())
@@ -1026,7 +1147,7 @@ impl AddonHost {
             }
         }
         self.sync_shared_panel_titles();
-        if self.doc_snapshot.borrow().root_ref.is_some() {
+        if self.doc_cell.borrow().meta.root_ref.is_some() && self.has_explorer_badge_hooks() {
             self.refresh_explorer_badges();
         }
     }
@@ -1124,13 +1245,16 @@ impl AddonHost {
         };
 
         // Check if this panel previously errored.
-        let prior_error = self.instances.get(&owner_id).and_then(|inst| {
-            inst.bridge
-                .borrow()
-                .panels
-                .get(full_panel_id)
-                .and_then(|s| s.last_error.clone())
-        });
+        let prior_error = self
+            .instances
+            .get(&owner_id)
+            .and_then(|inst| {
+                inst.bridge
+                    .borrow()
+                    .panels
+                    .get(full_panel_id)
+                    .and_then(|s| s.last_error.clone())
+            });
         if let Some(err) = prior_error {
             return draw_panel_error_banner(ui, &owner_id, &err);
         }
@@ -1157,6 +1281,7 @@ impl AddonHost {
             }
         };
 
+        let mut transient_timeout = false;
         if let Some(inst) = self.instances.get_mut(&owner_id) {
             if timed_out {
                 inst.consecutive_timeouts += 1;
@@ -1166,15 +1291,37 @@ impl AddonHost {
             if let Err(ref e) = call_res {
                 let err_str = e.to_string();
                 let mut br = inst.bridge.borrow_mut();
-                br.push_log(true, format!("panel {full_panel_id:?} error: {err_str}"));
-                if let Some(slot) = br.panels.get_mut(full_panel_id) {
-                    slot.last_error = Some(err_str);
+                if timed_out && inst.consecutive_timeouts < MAX_CONSECUTIVE_TIMEOUTS {
+                    transient_timeout = true;
+                    br.push_log(
+                        true,
+                        format!(
+                            "panel {full_panel_id:?} transient timeout ({}/{MAX_CONSECUTIVE_TIMEOUTS}): {err_str}",
+                            inst.consecutive_timeouts
+                        ),
+                    );
+                } else {
+                    br.push_log(true, format!("panel {full_panel_id:?} error: {err_str}"));
+                    if let Some(slot) = br.panels.get_mut(full_panel_id) {
+                        slot.last_error = Some(err_str);
+                    }
                 }
             }
         }
 
         if let Some(br) = self.instances.get(&owner_id).map(|i| Rc::clone(&i.bridge)) {
+            if !br.borrow().pending_http.is_empty() {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(80));
+            }
             self.drain_bridge_events(&br);
+        }
+
+        if transient_timeout {
+            // Transient single-frame hiccup (e.g. mobile app resume / memory trim):
+            // retry cleanly on the next frame rather than permanently latching an error banner.
+            ui.ctx().request_repaint();
+            return PanelUiAction::None;
         }
 
         if let Err(e) = call_res {
@@ -1360,8 +1507,7 @@ impl AddonHost {
                             ..Default::default()
                         })),
                         Value::Table(res_tbl) => {
-                            let consumed =
-                                res_tbl.get::<Option<bool>>("consumed")?.unwrap_or(false);
+                            let consumed = res_tbl.get::<Option<bool>>("consumed")?.unwrap_or(false);
                             let mut edits = Vec::new();
                             if let Some(edits_tbl) = res_tbl.get::<Option<Table>>("edits")? {
                                 for pair in edits_tbl.sequence_values::<Table>() {
@@ -1510,10 +1656,8 @@ impl AddonHost {
                                 let d = item?;
                                 let line = d.get::<Option<usize>>("line")?.unwrap_or(1).max(1);
                                 let col = d.get::<Option<usize>>("col")?.unwrap_or(1).max(1);
-                                let end_line = d
-                                    .get::<Option<usize>>("end_line")?
-                                    .unwrap_or(line)
-                                    .max(line);
+                                let end_line =
+                                    d.get::<Option<usize>>("end_line")?.unwrap_or(line).max(line);
                                 let end_col =
                                     d.get::<Option<usize>>("end_col")?.unwrap_or(col).max(1);
                                 let sev = d
@@ -1535,8 +1679,9 @@ impl AddonHost {
                             for item in gtbl.sequence_values::<Table>() {
                                 let g = item?;
                                 let line = g.get::<Option<usize>>("line")?.unwrap_or(1).max(1);
-                                let text =
-                                    g.get::<Option<String>>("text")?.filter(|s| !s.is_empty());
+                                let text = g
+                                    .get::<Option<String>>("text")?
+                                    .filter(|s| !s.is_empty());
                                 let color = g
                                     .get::<Option<String>>("color")?
                                     .and_then(|c| parse_hex_color32(&c));
@@ -1557,8 +1702,7 @@ impl AddonHost {
                         }
                     }
                     Ok((diags, decor))
-                })(
-                );
+                })();
                 (res, guard.timed_out())
             };
 
@@ -1706,10 +1850,7 @@ impl AddonHost {
                             if title.is_empty() {
                                 Ok(None)
                             } else {
-                                Ok(Some(AddonHoverInfo {
-                                    title,
-                                    detail: None,
-                                }))
+                                Ok(Some(AddonHoverInfo { title, detail: None }))
                             }
                         }
                         _ => Ok(None),
@@ -1791,9 +1932,37 @@ impl AddonHost {
 
     // ------------------------------------------------------------------ Phase 2C: Document, Explorer & Properties Hooks
 
-    /// Lazily refreshes the shared [`DocSnapshot`] when `doc` or its selection changed,
-    /// firing `doc.on_place_opened`, `doc.on_selection_changed`, and `explorer.on_badges`.
-    pub fn sync_document(&mut self, doc: &Document) {
+    /// Scopes an immutable reference to `doc` for synchronous addon callbacks so any
+    /// `rustudio.doc.*` tree read can lazily materialize a fresh [`DocSnapshot`] on demand.
+    pub fn with_doc<R>(&mut self, doc: &Document, f: impl FnOnce(&mut Self) -> R) -> R {
+        let _guard = LiveDocGuard::enter(&self.doc_cell, doc);
+        f(self)
+    }
+
+    fn has_on_place_opened_hooks(&self) -> bool {
+        self.instances
+            .values()
+            .any(|i| i.bridge.borrow().on_place_opened.is_some())
+    }
+
+    fn has_on_selection_changed_hooks(&self) -> bool {
+        self.instances
+            .values()
+            .any(|i| i.bridge.borrow().on_selection_changed.is_some())
+    }
+
+    fn has_explorer_badge_hooks(&self) -> bool {
+        self.instances
+            .values()
+            .any(|i| i.bridge.borrow().on_explorer_badges.is_some())
+    }
+
+    /// Lazily tracks `doc` metadata and fires `doc.on_place_opened`, `doc.on_selection_changed`,
+    /// and debounced `explorer.on_badges` hooks without eagerly cloning the full DOM tree.
+    ///
+    /// Full [`DocSnapshot`] materialization is deferred until a Luau hook or interactive
+    /// callback (wrapped in [`Self::with_doc`]) actually reads a tree-level `rustudio.doc.*` API.
+    pub fn sync_document_lazy(&mut self, doc: &Document) {
         if self.instances.is_empty() {
             return;
         }
@@ -1804,56 +1973,87 @@ impl AddonHost {
         if !needs_doc_access {
             return;
         }
-        let prev = Rc::clone(&self.doc_snapshot.borrow());
-        if prev.matches_document(doc) {
+        if self.doc_cell.borrow().meta.matches_document(doc) {
             if self.badges_dirty
+                && self.has_explorer_badge_hooks()
                 && self
                     .last_badge_refresh
                     .is_none_or(|t| t.elapsed() >= BADGE_REFRESH_DEBOUNCE)
             {
                 self.badges_dirty = false;
-                self.refresh_explorer_badges();
+                self.with_doc(doc, |h| h.refresh_explorer_badges());
             }
             return;
         }
 
-        let place_changed = prev.root_ref != Some(doc.dom.root_ref())
-            || (prev.root_ref.is_some() && prev.title != doc.title);
-        let selection_changed = prev.selection_refs != doc.selection;
-        let tree_changed =
-            place_changed || prev.journal_end != doc.journal_end() || prev.root_ref.is_none();
+        let (place_changed, selection_changed, tree_changed, had_root, next_meta) = {
+            let mut cell = self.doc_cell.borrow_mut();
+            let had_root = cell.meta.root_ref.is_some();
+            let place_changed = cell.meta.root_ref != Some(doc.dom.root_ref())
+                || (had_root && cell.meta.title != doc.title);
+            let selection_changed = cell.meta.selection_refs != doc.selection;
+            let tree_changed =
+                place_changed || cell.meta.journal_end != doc.journal_end() || !had_root;
 
-        let next = if !tree_changed && selection_changed {
-            Rc::new(prev.with_updated_selection(doc))
-        } else {
-            Rc::new(DocSnapshot::from_document(doc))
-        };
-        *self.doc_snapshot.borrow_mut() = Rc::clone(&next);
+            let next_meta = DocMeta::from_document(doc);
+            cell.meta = next_meta.clone();
 
-        if place_changed {
-            self.fire_place_opened(&next);
-        }
-        if selection_changed {
-            self.fire_selection_changed(&next);
-        }
-        if tree_changed {
-            let immediate = place_changed
-                || prev.root_ref.is_none()
-                || self
-                    .last_badge_refresh
-                    .is_none_or(|t| t.elapsed() >= BADGE_REFRESH_DEBOUNCE);
-            if immediate {
-                self.badges_dirty = false;
-                self.refresh_explorer_badges();
-            } else {
-                self.badges_dirty = true;
+            if tree_changed {
+                cell.snapshot_dirty = true;
+            } else if selection_changed && !cell.snapshot_dirty {
+                let updated = cell.snapshot.with_updated_selection(doc);
+                cell.snapshot = Rc::new(updated);
             }
+            (place_changed, selection_changed, tree_changed, had_root, next_meta)
+        };
+
+        let fire_place = place_changed && self.has_on_place_opened_hooks();
+        let fire_sel = selection_changed && self.has_on_selection_changed_hooks();
+        let has_badges = self.has_explorer_badge_hooks();
+        let fire_badges = tree_changed && has_badges;
+
+        if fire_place || fire_sel || fire_badges {
+            self.with_doc(doc, |host| {
+                if fire_place {
+                    host.fire_place_opened(&next_meta);
+                }
+                if fire_sel {
+                    host.fire_selection_changed(&next_meta);
+                }
+                if fire_badges {
+                    let immediate = place_changed
+                        || !had_root
+                        || host
+                            .last_badge_refresh
+                            .is_none_or(|t| t.elapsed() >= BADGE_REFRESH_DEBOUNCE);
+                    if immediate {
+                        host.badges_dirty = false;
+                        host.refresh_explorer_badges();
+                    } else {
+                        host.badges_dirty = true;
+                    }
+                }
+            });
         }
     }
 
-    /// Returns the latest shared [`DocSnapshot`].
+    /// Synchronizes `doc` and eagerly ensures the cached [`DocSnapshot`] is materialized
+    /// (for callers/tests that invoke addon commands later without [`Self::with_doc`]).
+    pub fn sync_document(&mut self, doc: &Document) {
+        self.sync_document_lazy(doc);
+        if self.doc_cell.borrow().snapshot_dirty {
+            let _ = self.doc_snapshot_for(doc);
+        }
+    }
+
+    /// Returns the latest cached [`DocSnapshot`] (materializing it if inside [`Self::with_doc`]).
     pub fn doc_snapshot(&self) -> Rc<DocSnapshot> {
-        Rc::clone(&self.doc_snapshot.borrow())
+        self.doc_cell.borrow_mut().ensure_snapshot().0
+    }
+
+    /// Ensures and returns a fresh [`DocSnapshot`] for `doc`.
+    pub fn doc_snapshot_for(&mut self, doc: &Document) -> Rc<DocSnapshot> {
+        self.with_doc(doc, |h| h.doc_cell.borrow_mut().ensure_snapshot().0)
     }
 
     /// Drains all undoable [`DocCommand`]s queued by active addons since the last drain.
@@ -1870,7 +2070,7 @@ impl AddonHost {
         std::mem::take(&mut self.pending_doc_commands)
     }
 
-    fn fire_place_opened(&mut self, snap: &DocSnapshot) {
+    fn fire_place_opened(&mut self, meta: &DocMeta) {
         let ids = self.ordered_instance_ids();
         for addon_id in ids {
             let (call_res, timed_out) = {
@@ -1889,8 +2089,8 @@ impl AddonHost {
                 let guard = BudgetGuard::enter(&inst.lua, CALLBACK_BUDGET);
                 let res: LuaResult<()> = (|| {
                     let info = inst.lua.create_table()?;
-                    info.set("title", snap.title.as_str())?;
-                    info.set("root_id", snap.root_id.as_str())?;
+                    info.set("title", meta.title.as_str())?;
+                    info.set("root_id", meta.root_id.as_str())?;
                     func.call::<()>(info)
                 })();
                 (res, guard.timed_out())
@@ -1899,7 +2099,7 @@ impl AddonHost {
         }
     }
 
-    fn fire_selection_changed(&mut self, snap: &DocSnapshot) {
+    fn fire_selection_changed(&mut self, meta: &DocMeta) {
         let ids = self.ordered_instance_ids();
         for addon_id in ids {
             let (call_res, timed_out) = {
@@ -1918,7 +2118,7 @@ impl AddonHost {
                 let guard = BudgetGuard::enter(&inst.lua, CALLBACK_BUDGET);
                 let res: LuaResult<()> = (|| {
                     let tbl = inst.lua.create_table()?;
-                    for (idx, id) in snap.selection.iter().enumerate() {
+                    for (idx, id) in meta.selection.iter().enumerate() {
                         tbl.set(idx + 1, id.as_str())?;
                     }
                     func.call::<()>(tbl)
@@ -1988,6 +2188,13 @@ impl AddonHost {
 
     /// Returns up to 3 right-aligned Explorer row badges for `ref_id` across active addons.
     pub fn explorer_badges_for(&self, ref_id: &str) -> Vec<ExplorerBadge> {
+        if !self
+            .instances
+            .values()
+            .any(|i| !i.bridge.borrow().explorer_badges.is_empty())
+        {
+            return Vec::new();
+        }
         let mut out = Vec::new();
         for addon_id in self.ordered_instance_ids() {
             let Some(inst) = self.instances.get(&addon_id) else {
@@ -2067,7 +2274,7 @@ impl AddonHost {
             };
             let guard = BudgetGuard::enter(&inst.lua, CALLBACK_BUDGET);
             let target_meta = {
-                let snap = self.doc_snapshot.borrow();
+                let snap = self.doc_cell.borrow_mut().ensure_snapshot_for_lua(&inst.lua);
                 snap.nodes
                     .get(target_id)
                     .map(|n| (n.name.clone(), n.class.clone()))
@@ -2210,11 +2417,8 @@ impl AddonHost {
             .interactable(true)
             .show(ctx, |ui| {
                 let (r, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-                ui.painter().rect_filled(
-                    r,
-                    0.0,
-                    egui::Color32::from_rgba_unmultiplied(0, 0, 0, 110),
-                );
+                ui.painter()
+                    .rect_filled(r, 0.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 110));
             });
 
         for (addon_id, full_id, title, width, height) in open_modals {
@@ -2818,8 +3022,11 @@ impl AddonHost {
             addon_id: addon.manifest.id.clone(),
             addon_name: addon.manifest.name.clone(),
             granted: granted.clone(),
+            http_domains: addon.manifest.permissions.http_domains.clone(),
+            next_http_id: 1,
+            pending_http: HashMap::new(),
             storage,
-            doc_snapshot: Rc::clone(&self.doc_snapshot),
+            doc_cell: Rc::clone(&self.doc_cell),
             pending_doc_commands: Vec::new(),
             commands: BTreeMap::new(),
             panels: BTreeMap::new(),
@@ -3030,8 +3237,8 @@ fn install_sandboxed_globals(
         rs_tbl.set(
             "has_capability",
             lua.create_function(move |_, name: String| {
-                let granted =
-                    Capability::parse(&name).is_some_and(|cap| br.borrow().granted.contains(&cap));
+                let granted = Capability::parse(&name)
+                    .is_some_and(|cap| br.borrow().granted.contains(&cap));
                 Ok(granted)
             })?,
         )?;
@@ -3187,13 +3394,7 @@ fn install_sandboxed_globals(
                         shortcut,
                         description,
                     };
-                    if let Some(old) = b.commands.insert(
-                        full_id,
-                        CommandSlot {
-                            meta,
-                            callback: key,
-                        },
-                    ) {
+                    if let Some(old) = b.commands.insert(full_id, CommandSlot { meta, callback: key }) {
                         let _ = lua.remove_registry_value(old.callback);
                     }
                     Ok(())
@@ -3230,7 +3431,9 @@ fn install_sandboxed_globals(
                 move |lua, (local_id, opts, render_fn): (String, Table, Function)| {
                     let local_id = local_id.trim().to_string();
                     if local_id.is_empty() {
-                        return Err(LuaError::RuntimeError("panel id must not be empty".into()));
+                        return Err(LuaError::RuntimeError(
+                            "panel id must not be empty".into(),
+                        ));
                     }
                     let mut b = br.borrow_mut();
                     require_cap(&b, Capability::Ui)?;
@@ -3242,9 +3445,7 @@ fn install_sandboxed_globals(
                     let dock = opts
                         .get::<Option<String>>("dock")?
                         .map(|s| s.trim().to_ascii_lowercase())
-                        .filter(|s| {
-                            matches!(s.as_str(), "center" | "bottom" | "left" | "right" | "float")
-                        })
+                        .filter(|s| matches!(s.as_str(), "center" | "bottom" | "left" | "right" | "float"))
                         .unwrap_or_else(|| "right".to_string());
                     let full_id = format!("{}:{local_id}", b.addon_id);
                     let key = lua.create_registry_value(render_fn)?;
@@ -3462,7 +3663,10 @@ fn install_sandboxed_globals(
         "unregister_toolbar_button",
         unregister_toolbar_btn_fn.clone(),
     )?;
-    ui_tbl.set("set_toolbar_button_state", set_toolbar_btn_state_fn.clone())?;
+    ui_tbl.set(
+        "set_toolbar_button_state",
+        set_toolbar_btn_state_fn.clone(),
+    )?;
 
     // Custom modal dialogs (`rustudio.ui.register_modal` / `open_modal` / `close_modal`)
     {
@@ -3473,7 +3677,9 @@ fn install_sandboxed_globals(
                 move |lua, (local_id, opts, render_fn): (String, Table, Function)| {
                     let local_id = local_id.trim().to_string();
                     if local_id.is_empty() {
-                        return Err(LuaError::RuntimeError("modal id must not be empty".into()));
+                        return Err(LuaError::RuntimeError(
+                            "modal id must not be empty".into(),
+                        ));
                     }
                     let mut b = br.borrow_mut();
                     require_cap(&b, Capability::Ui)?;
@@ -3481,14 +3687,8 @@ fn install_sandboxed_globals(
                         .get::<Option<String>>("title")?
                         .filter(|s| !s.trim().is_empty())
                         .unwrap_or_else(|| local_id.clone());
-                    let width = opts
-                        .get::<Option<f32>>("width")?
-                        .unwrap_or(440.0)
-                        .clamp(260.0, 1200.0);
-                    let height = opts
-                        .get::<Option<f32>>("height")?
-                        .unwrap_or(320.0)
-                        .clamp(140.0, 900.0);
+                    let width = opts.get::<Option<f32>>("width")?.unwrap_or(440.0).clamp(260.0, 1200.0);
+                    let height = opts.get::<Option<f32>>("height")?.unwrap_or(320.0).clamp(140.0, 900.0);
                     let full_id = format!("{}:{local_id}", b.addon_id);
                     let key = lua.create_registry_value(render_fn)?;
                     let was_open = b.modals.get(&full_id).is_some_and(|s| s.open);
@@ -3766,8 +3966,29 @@ fn install_sandboxed_globals(
             lua.create_function(move |_, ()| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let title = b.doc_snapshot.borrow().title.clone();
+                let title = b.doc_cell.borrow().meta.title.clone();
                 Ok(title)
+            })?,
+        )?;
+    }
+    {
+        let br = Rc::clone(bridge);
+        doc_tbl.set(
+            "cloud_info",
+            lua.create_function(move |lua, ()| {
+                let b = br.borrow();
+                require_cap(&b, Capability::DocRead)?;
+                let cell = b.doc_cell.borrow();
+                let Some(ref cloud) = cell.meta.cloud else {
+                    return Ok(Value::Nil);
+                };
+                let tbl = lua.create_table()?;
+                tbl.set("place_id", cloud.place_id)?;
+                tbl.set("universe_id", cloud.universe_id)?;
+                tbl.set("creator_id", cloud.creator_id)?;
+                tbl.set("is_group", cloud.is_group)?;
+                tbl.set("creator_name", cloud.creator_name.as_str())?;
+                Ok(Value::Table(tbl))
             })?,
         )?;
     }
@@ -3778,8 +3999,8 @@ fn install_sandboxed_globals(
             lua.create_function(move |_, ()| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
-                Ok((!snap.root_id.is_empty()).then(|| snap.root_id.clone()))
+                let cell = b.doc_cell.borrow();
+                Ok((!cell.meta.root_id.is_empty()).then(|| cell.meta.root_id.clone()))
             })?,
         )?;
     }
@@ -3790,7 +4011,7 @@ fn install_sandboxed_globals(
             lua.create_function(move |lua, id: String| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
                 match snap.nodes.get(&id) {
                     Some(node) => doc_node_to_lua(lua, node).map(Value::Table),
                     None => Ok(Value::Nil),
@@ -3802,21 +4023,30 @@ fn install_sandboxed_globals(
         let br = Rc::clone(bridge);
         doc_tbl.set(
             "children",
-            lua.create_function(move |lua, id: Option<String>| {
-                let b = br.borrow();
-                require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
-                let target = id.as_deref().unwrap_or(snap.root_id.as_str());
-                let tbl = lua.create_table()?;
-                if let Some(node) = snap.nodes.get(target) {
-                    for (idx, cid) in node.children_ids.iter().enumerate() {
-                        if let Some(ch) = snap.nodes.get(cid) {
-                            tbl.set(idx + 1, doc_node_to_lua(lua, ch)?)?;
+            lua.create_function(
+                move |lua, (id, offset, limit): (Option<String>, Option<usize>, Option<usize>)| {
+                    let b = br.borrow();
+                    require_cap(&b, Capability::DocRead)?;
+                    let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
+                    let target = id.as_deref().unwrap_or(snap.root_id.as_str());
+                    let tbl = lua.create_table()?;
+                    if let Some(node) = snap.nodes.get(target) {
+                        let start = offset.unwrap_or(0).min(node.children_ids.len());
+                        let end = match limit {
+                            Some(lim) => start.saturating_add(lim).min(node.children_ids.len()),
+                            None => node.children_ids.len(),
+                        };
+                        let mut out_idx = 1usize;
+                        for cid in &node.children_ids[start..end] {
+                            if let Some(ch) = snap.nodes.get(cid) {
+                                tbl.set(out_idx, doc_node_to_lua(lua, ch)?)?;
+                                out_idx += 1;
+                            }
                         }
                     }
-                }
-                Ok(tbl)
-            })?,
+                    Ok(tbl)
+                },
+            )?,
         )?;
     }
     {
@@ -3826,7 +4056,7 @@ fn install_sandboxed_globals(
             lua.create_function(move |lua, id: Option<String>| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
                 let target = id.as_deref().unwrap_or(snap.root_id.as_str());
                 let tbl = lua.create_table()?;
                 for (idx, node) in snap.descendants_of(target).into_iter().enumerate() {
@@ -3838,39 +4068,88 @@ fn install_sandboxed_globals(
     }
     {
         let br = Rc::clone(bridge);
-        let find_classes_fn = lua.create_function(move |lua, class_arg: Value| {
-            let b = br.borrow();
-            require_cap(&b, Capability::DocRead)?;
-            let mut wanted: Vec<String> = Vec::new();
-            match class_arg {
-                Value::String(s) => wanted.push(s.to_str()?.to_string()),
-                Value::Table(tbl) => {
-                    for s in tbl.sequence_values::<String>() {
-                        wanted.push(s?);
+        let find_classes_fn = lua.create_function(
+            move |lua, (class_arg, offset, limit): (Value, Option<usize>, Option<usize>)| {
+                let b = br.borrow();
+                require_cap(&b, Capability::DocRead)?;
+                let mut wanted: Vec<String> = Vec::new();
+                match class_arg {
+                    Value::String(s) => wanted.push(s.to_str()?.to_string()),
+                    Value::Table(tbl) => {
+                        for s in tbl.sequence_values::<String>() {
+                            wanted.push(s?);
+                        }
+                    }
+                    _ => {
+                        return Err(LuaError::RuntimeError(
+                            "find_by_class expects a class name string or list of class names"
+                                .into(),
+                        ));
                     }
                 }
-                _ => {
-                    return Err(LuaError::RuntimeError(
-                        "find_by_class expects a class name string or list of class names".into(),
-                    ));
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
+                let tbl = lua.create_table()?;
+                let skip = offset.unwrap_or(0);
+                let max_out = limit.unwrap_or(usize::MAX);
+                if max_out == 0 {
+                    return Ok(tbl);
                 }
-            }
-            let snap = b.doc_snapshot.borrow();
-            let tbl = lua.create_table()?;
-            let mut out_idx = 1usize;
-            for id in &snap.order {
-                if let Some(node) = snap.nodes.get(id) {
-                    if wanted
-                        .iter()
-                        .any(|cls| node.class == *cls || rustudio_core::doc::is_a(&node.class, cls))
-                    {
-                        tbl.set(out_idx, doc_node_to_lua(lua, node)?)?;
-                        out_idx += 1;
+                // Match against the small set of distinct class names present in the snapshot
+                // instead of scanning every instance in the place with `is_a` reflection checks.
+                let matching_classes: Vec<&str> = snap
+                    .by_class
+                    .keys()
+                    .filter(|cls_key| {
+                        wanted.iter().any(|w| {
+                            cls_key.as_str() == w.as_str()
+                                || rustudio_core::doc::is_a(cls_key, w)
+                        })
+                    })
+                    .map(String::as_str)
+                    .collect();
+
+                if matching_classes.is_empty() {
+                    return Ok(tbl);
+                }
+                if matching_classes.len() == 1 {
+                    // Fast O(limit) path for concrete classes (e.g. Animation, Sound, Script):
+                    // `by_class` entries are already stored in DFS pre-order.
+                    if let Some(ids) = snap.by_class.get(matching_classes[0]) {
+                        let start = skip.min(ids.len());
+                        let end = start.saturating_add(max_out).min(ids.len());
+                        let mut out_idx = 1usize;
+                        for id in &ids[start..end] {
+                            if let Some(node) = snap.nodes.get(id) {
+                                tbl.set(out_idx, doc_node_to_lua(lua, node)?)?;
+                                out_idx += 1;
+                            }
+                        }
+                    }
+                    return Ok(tbl);
+                }
+
+                // Multi-class path (e.g. BasePart or an array of classes): preserve DFS order
+                // with O(1) HashSet class membership checks.
+                let class_set: HashSet<&str> = matching_classes.into_iter().collect();
+                let mut matched = 0usize;
+                let mut out_idx = 1usize;
+                for id in snap.order.iter() {
+                    if out_idx - 1 >= max_out {
+                        break;
+                    }
+                    if let Some(node) = snap.nodes.get(id) {
+                        if class_set.contains(node.class.as_str()) {
+                            if matched >= skip {
+                                tbl.set(out_idx, doc_node_to_lua(lua, node)?)?;
+                                out_idx += 1;
+                            }
+                            matched += 1;
+                        }
                     }
                 }
-            }
-            Ok(tbl)
-        })?;
+                Ok(tbl)
+            },
+        )?;
         doc_tbl.set("find_by_class", find_classes_fn.clone())?;
         doc_tbl.set("find_by_classes", find_classes_fn)?;
     }
@@ -3881,9 +4160,9 @@ fn install_sandboxed_globals(
             lua.create_function(move |lua, ()| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let cell = b.doc_cell.borrow();
                 let tbl = lua.create_table()?;
-                for (idx, id) in snap.selection.iter().enumerate() {
+                for (idx, id) in cell.meta.selection.iter().enumerate() {
                     tbl.set(idx + 1, id.as_str())?;
                 }
                 Ok(tbl)
@@ -3897,7 +4176,8 @@ fn install_sandboxed_globals(
             lua.create_function(move |_, (class_name, base_class): (String, String)| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                Ok(class_name == base_class || rustudio_core::doc::is_a(&class_name, &base_class))
+                Ok(class_name == base_class
+                    || rustudio_core::doc::is_a(&class_name, &base_class))
             })?,
         )?;
     }
@@ -3905,10 +4185,10 @@ fn install_sandboxed_globals(
         let br = Rc::clone(bridge);
         doc_tbl.set(
             "full_path",
-            lua.create_function(move |_, id: String| {
+            lua.create_function(move |lua, id: String| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
                 Ok(snap.nodes.get(&id).map(|n| n.full_path.clone()))
             })?,
         )?;
@@ -3920,7 +4200,7 @@ fn install_sandboxed_globals(
             lua.create_function(move |lua, (id, prop): (String, String)| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
                 let Some(node) = snap.nodes.get(&id) else {
                     return Ok(Value::Nil);
                 };
@@ -3950,7 +4230,7 @@ fn install_sandboxed_globals(
             lua.create_function(move |lua, id: String| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
                 let tbl = lua.create_table()?;
                 if let Some(node) = snap.nodes.get(&id) {
                     for (k, v) in &node.props {
@@ -3968,7 +4248,7 @@ fn install_sandboxed_globals(
             lua.create_function(move |lua, (id, attr): (String, String)| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
                 match snap.nodes.get(&id).and_then(|n| n.attributes.get(&attr)) {
                     Some(v) => doc_value_to_lua(lua, v),
                     None => Ok(Value::Nil),
@@ -3983,7 +4263,7 @@ fn install_sandboxed_globals(
             lua.create_function(move |lua, id: String| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
                 let tbl = lua.create_table()?;
                 if let Some(node) = snap.nodes.get(&id) {
                     for (k, v) in &node.attributes {
@@ -4001,7 +4281,7 @@ fn install_sandboxed_globals(
             lua.create_function(move |lua, id: String| {
                 let b = br.borrow();
                 require_cap(&b, Capability::DocRead)?;
-                let snap = b.doc_snapshot.borrow();
+                let snap = b.doc_cell.borrow_mut().ensure_snapshot_for_lua(lua);
                 let tbl = lua.create_table()?;
                 if let Some(node) = snap.nodes.get(&id) {
                     for (i, t) in node.tags.iter().enumerate() {
@@ -4117,6 +4397,34 @@ fn install_sandboxed_globals(
     {
         let br = Rc::clone(bridge);
         doc_tbl.set(
+            "batch_set_props",
+            lua.create_function(move |_, (label, edits_tbl): (String, Table)| {
+                let mut b = br.borrow_mut();
+                require_cap(&b, Capability::DocWrite)?;
+                let mut edits = Vec::new();
+                for entry in edits_tbl.sequence_values::<Table>() {
+                    let row = entry?;
+                    let ref_id: String = row.get("id")?;
+                    let prop: String = row.get("prop")?;
+                    let val: Value = row.get("value")?;
+                    let Some(dv) = lua_to_doc_value(val)? else {
+                        return Err(LuaError::RuntimeError(format!(
+                            "unsupported property value for {prop:?}"
+                        )));
+                    };
+                    edits.push((ref_id, prop, dv));
+                }
+                if !edits.is_empty() {
+                    b.pending_doc_commands
+                        .push(DocCommand::BatchSetProps { label, edits });
+                }
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let br = Rc::clone(bridge);
+        doc_tbl.set(
             "set_attribute",
             lua.create_function(move |_, (ref_id, name, val): (String, String, Value)| {
                 let mut b = br.borrow_mut();
@@ -4216,6 +4524,179 @@ fn install_sandboxed_globals(
         )?;
     }
     rs_tbl.set("doc", doc_tbl)?;
+
+    // `rustudio.http` (non-blocking outbound HTTP(S) gated by `http` + `permissions.http_domains`)
+    let http_tbl = lua.create_table()?;
+    {
+        let br = Rc::clone(bridge);
+        http_tbl.set(
+            "request",
+            lua.create_function(move |_, opts: Table| {
+                let mut b = br.borrow_mut();
+                require_cap(&b, Capability::Http)?;
+                if b.pending_http.len() >= MAX_CONCURRENT_HTTP {
+                    return Err(LuaError::RuntimeError(format!(
+                        "too many concurrent HTTP requests (limit {MAX_CONCURRENT_HTTP})"
+                    )));
+                }
+                let url: String = opts.get("url")?;
+                let host = extract_http_url_host(&url).ok_or_else(|| {
+                    LuaError::RuntimeError(format!(
+                        "invalid HTTP(S) url {url:?}: expected http:// or https://"
+                    ))
+                })?;
+                if !is_http_host_allowed(&host, &b.http_domains) {
+                    return Err(LuaError::RuntimeError(format!(
+                        "HTTP host {host:?} is not allowlisted in permissions.http_domains"
+                    )));
+                }
+                let method = opts
+                    .get::<Option<String>>("method")?
+                    .unwrap_or_else(|| "GET".to_string())
+                    .trim()
+                    .to_ascii_uppercase();
+                if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
+                    return Err(LuaError::RuntimeError(format!(
+                        "unsupported HTTP method {method:?}"
+                    )));
+                }
+                let body = opts
+                    .get::<Option<mlua::LuaString>>("body")?
+                    .map(|s| s.as_bytes().to_vec());
+                let mut headers: Vec<(String, String)> = Vec::new();
+                if let Some(hdr_tbl) = opts.get::<Option<Table>>("headers")? {
+                    for pair in hdr_tbl.pairs::<String, String>() {
+                        let (k, v) = pair?;
+                        if !k.trim().is_empty() {
+                            headers.push((k, v));
+                        }
+                    }
+                }
+                let timeout_ms = opts
+                    .get::<Option<u64>>("timeout_ms")?
+                    .unwrap_or(15_000)
+                    .clamp(500, 120_000);
+                let req_id = b.next_http_id;
+                b.next_http_id = b.next_http_id.wrapping_add(1).max(1);
+                let rx = spawn_addon_http_request(method, url, body, headers, timeout_ms);
+                b.pending_http.insert(req_id, rx);
+                Ok(req_id)
+            })?,
+        )?;
+    }
+    {
+        let br = Rc::clone(bridge);
+        http_tbl.set(
+            "poll",
+            lua.create_function(move |lua, req_id: u64| {
+                let mut b = br.borrow_mut();
+                require_cap(&b, Capability::Http)?;
+                let Some(rx) = b.pending_http.get(&req_id) else {
+                    return Ok(Value::Nil);
+                };
+                match rx.try_recv() {
+                    Ok(resp) => {
+                        b.pending_http.remove(&req_id);
+                        let tbl = lua.create_table()?;
+                        tbl.set("ok", resp.ok)?;
+                        tbl.set("status", resp.status)?;
+                        tbl.set("body", lua.create_string(&resp.body)?)?;
+                        let hdrs = lua.create_table()?;
+                        for (k, v) in resp.headers {
+                            hdrs.set(k, v)?;
+                        }
+                        tbl.set("headers", hdrs)?;
+                        if let Some(err) = resp.error {
+                            tbl.set("error", err)?;
+                        }
+                        Ok(Value::Table(tbl))
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => Ok(Value::Nil),
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        b.pending_http.remove(&req_id);
+                        let tbl = lua.create_table()?;
+                        tbl.set("ok", false)?;
+                        tbl.set("status", 0)?;
+                        tbl.set("body", "")?;
+                        tbl.set("headers", lua.create_table()?)?;
+                        tbl.set("error", "request worker exited unexpectedly")?;
+                        Ok(Value::Table(tbl))
+                    }
+                }
+            })?,
+        )?;
+    }
+    {
+        let br = Rc::clone(bridge);
+        http_tbl.set(
+            "cancel",
+            lua.create_function(move |_, req_id: u64| {
+                let mut b = br.borrow_mut();
+                require_cap(&b, Capability::Http)?;
+                Ok(b.pending_http.remove(&req_id).is_some())
+            })?,
+        )?;
+    }
+    {
+        let br = Rc::clone(bridge);
+        http_tbl.set(
+            "allowed_domains",
+            lua.create_function(move |lua, ()| {
+                let b = br.borrow();
+                require_cap(&b, Capability::Http)?;
+                let tbl = lua.create_table()?;
+                for (i, d) in b.http_domains.iter().enumerate() {
+                    tbl.set(i + 1, d.as_str())?;
+                }
+                Ok(tbl)
+            })?,
+        )?;
+    }
+    http_tbl.set(
+        "json_encode",
+        lua.create_function(|_, val: Value| {
+            let jv = lua_to_json(val, 0)?;
+            serde_json::to_string(&jv)
+                .map_err(|e| LuaError::RuntimeError(format!("json_encode failed: {e}")))
+        })?,
+    )?;
+    http_tbl.set(
+        "json_decode",
+        lua.create_function(|lua, raw: String| {
+            let jv: serde_json::Value = serde_json::from_str(&raw)
+                .map_err(|e| LuaError::RuntimeError(format!("json_decode failed: {e}")))?;
+            json_to_lua(lua, &jv)
+        })?,
+    )?;
+    http_tbl.set(
+        "base64_encode",
+        lua.create_function(|_, raw: mlua::LuaString| {
+            Ok(encode_base64_bytes(raw.as_bytes().as_ref()))
+        })?,
+    )?;
+    http_tbl.set(
+        "gunzip",
+        lua.create_function(|lua, raw: mlua::LuaString| {
+            let bytes = raw.as_bytes();
+            if bytes.starts_with(&[0x1f, 0x8b]) {
+                use std::io::Read;
+                let mut out = Vec::new();
+                let mut dec = flate2::read::GzDecoder::new(bytes.as_ref());
+                dec.take((MAX_HTTP_BODY_BYTES as u64) + 1)
+                    .read_to_end(&mut out)
+                    .map_err(|e| LuaError::RuntimeError(format!("gunzip failed: {e}")))?;
+                if out.len() > MAX_HTTP_BODY_BYTES {
+                    return Err(LuaError::RuntimeError(
+                        "gunzip output exceeded size limit".into(),
+                    ));
+                }
+                lua.create_string(&out)
+            } else {
+                lua.create_string(bytes.as_ref())
+            }
+        })?,
+    )?;
+    rs_tbl.set("http", http_tbl)?;
 
     // `rustudio.explorer` (Explorer row badges & context-menu contributions)
     let explorer_tbl = lua.create_table()?;
@@ -4509,7 +4990,10 @@ fn invoke_ui_callback(lua: &Lua, ui: &mut egui::Ui, func: &Function) -> LuaResul
     })
 }
 
-fn with_nested_ui(lua: &Lua, f: impl FnOnce() -> Option<LuaError>) -> LuaResult<()> {
+fn with_nested_ui(
+    lua: &Lua,
+    f: impl FnOnce() -> Option<LuaError>,
+) -> LuaResult<()> {
     {
         let Some(cell) = lua.app_data_ref::<RefCell<UiNestingDepth>>() else {
             return Err(LuaError::RuntimeError("UI state unavailable".into()));
@@ -4537,6 +5021,12 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
     lua.register_userdata_type::<egui::Ui>(|reg| {
         reg.add_method("available_width", |_, ui, ()| Ok(ui.available_width()));
         reg.add_method("available_height", |_, ui, ()| Ok(ui.available_height()));
+        reg.add_method_mut("request_repaint", |_, ui, ms: Option<u64>| {
+            let delay = ms.unwrap_or(150).clamp(50, 5000);
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(delay));
+            Ok(())
+        });
         reg.add_method_mut("label", |_, ui, text: String| {
             ui.label(text);
             Ok(())
@@ -4574,16 +5064,19 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 Ok(val)
             },
         );
-        reg.add_method_mut("slider", |_, ui, (mut val, min, max): (f64, f64, f64)| {
-            if !val.is_finite() || !min.is_finite() || !max.is_finite() {
-                return Err(LuaError::RuntimeError(
-                    "ui:slider arguments must be finite numbers".into(),
-                ));
-            }
-            let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
-            ui.add(egui::Slider::new(&mut val, lo..=hi));
-            Ok(val)
-        });
+        reg.add_method_mut(
+            "slider",
+            |_, ui, (mut val, min, max): (f64, f64, f64)| {
+                if !val.is_finite() || !min.is_finite() || !max.is_finite() {
+                    return Err(LuaError::RuntimeError(
+                        "ui:slider arguments must be finite numbers".into(),
+                    ));
+                }
+                let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+                ui.add(egui::Slider::new(&mut val, lo..=hi));
+                Ok(val)
+            },
+        );
         reg.add_method_mut("separator", |_, ui, ()| {
             ui.separator();
             Ok(())
@@ -4624,35 +5117,32 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 err
             })
         });
-        reg.add_method_mut(
-            "allocate_ui",
-            |lua, ui, (w, h, func): (f32, f32, Function)| {
-                let cw = if w.is_finite() && w > 0.0 {
-                    w.clamp(24.0, 4096.0)
-                } else {
-                    ui.available_width().max(24.0)
-                };
-                let ch = if h.is_finite() && h > 0.0 {
-                    h.clamp(24.0, 4096.0)
-                } else {
-                    ui.available_height().max(24.0)
-                };
-                with_nested_ui(lua, || {
-                    let mut err = None;
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(cw, ch),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |child| {
-                            child.set_max_width(cw);
-                            if let Err(e) = invoke_ui_callback(lua, child, &func) {
-                                err = Some(e);
-                            }
-                        },
-                    );
-                    err
-                })
-            },
-        );
+        reg.add_method_mut("allocate_ui", |lua, ui, (w, h, func): (f32, f32, Function)| {
+            let cw = if w.is_finite() && w > 0.0 {
+                w.clamp(24.0, 4096.0)
+            } else {
+                ui.available_width().max(24.0)
+            };
+            let ch = if h.is_finite() && h > 0.0 {
+                h.clamp(24.0, 4096.0)
+            } else {
+                ui.available_height().max(24.0)
+            };
+            with_nested_ui(lua, || {
+                let mut err = None;
+                ui.allocate_ui_with_layout(
+                    egui::vec2(cw, ch),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |child| {
+                        child.set_max_width(cw);
+                        if let Err(e) = invoke_ui_callback(lua, child, &func) {
+                            err = Some(e);
+                        }
+                    },
+                );
+                err
+            })
+        });
         reg.add_method_mut("horizontal_wrapped", |lua, ui, func: Function| {
             with_nested_ui(lua, || {
                 let mut err = None;
@@ -4692,11 +5182,13 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
         reg.add_method_mut("scroll", |lua, ui, (id, func): (String, Function)| {
             with_nested_ui(lua, || {
                 let mut err = None;
-                egui::ScrollArea::vertical().id_salt(id).show(ui, |child| {
-                    if let Err(e) = invoke_ui_callback(lua, child, &func) {
-                        err = Some(e);
-                    }
-                });
+                egui::ScrollArea::vertical()
+                    .id_salt(id)
+                    .show(ui, |child| {
+                        if let Err(e) = invoke_ui_callback(lua, child, &func) {
+                            err = Some(e);
+                        }
+                    });
                 err
             })
         });
@@ -4711,9 +5203,10 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 Ok(())
             },
         );
-        reg.add_method_mut("selectable", |_, ui, (selected, label): (bool, String)| {
-            Ok(ui.selectable_label(selected, label).clicked())
-        });
+        reg.add_method_mut(
+            "selectable",
+            |_, ui, (selected, label): (bool, String)| Ok(ui.selectable_label(selected, label).clicked()),
+        );
         reg.add_method_mut("pill", |_, ui, (label, color): (String, Option<String>)| {
             let tint = color
                 .as_deref()
@@ -4733,13 +5226,7 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 Stroke::new(0.8, tint.gamma_multiply(0.45)),
                 egui::StrokeKind::Inside,
             );
-            p.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                label,
-                font,
-                tint,
-            );
+            p.text(rect.center(), egui::Align2::CENTER_CENTER, label, font, tint);
             Ok(())
         });
         reg.add_method_mut(
@@ -4927,10 +5414,7 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                 .get::<Option<String>>("stroke")?
                 .and_then(|c| parse_hex_color32(&c))
                 .unwrap_or_else(theme::divider);
-            let rounding = opts
-                .get::<Option<f32>>("rounding")?
-                .unwrap_or(4.0)
-                .clamp(0.0, 24.0) as u8;
+            let rounding = opts.get::<Option<f32>>("rounding")?.unwrap_or(4.0).clamp(0.0, 24.0) as u8;
             let pad = opts.get::<Option<i8>>("padding")?.unwrap_or(8).clamp(0, 32);
             with_nested_ui(lua, || {
                 let mut err = None;
@@ -5098,9 +5582,8 @@ fn register_egui_ui_type(lua: &Lua) -> LuaResult<()> {
                     0.0
                 };
                 let _ = id;
-                let pointer_down =
-                    (resp.hovered() || resp.dragged() || resp.is_pointer_button_down_on())
-                        && ui.input(|i| i.pointer.primary_down());
+                let pointer_down = (resp.hovered() || resp.dragged() || resp.is_pointer_button_down_on())
+                    && ui.input(|i| i.pointer.primary_down());
                 let mut canvas_ctx = AddonCanvasCtx {
                     ctx: ui.ctx().clone(),
                     rect,
@@ -5203,9 +5686,7 @@ fn register_canvas_type(lua: &Lua) -> LuaResult<()> {
         reg.add_method("double_clicked", |_, c, ()| Ok(c.double_clicked));
         reg.add_method("dragged", |_, c, ()| Ok(c.dragged));
         reg.add_method("pointer_down", |_, c, ()| Ok(c.pointer_down));
-        reg.add_method("drag_delta", |_, c, ()| {
-            Ok((c.drag_delta.x, c.drag_delta.y))
-        });
+        reg.add_method("drag_delta", |_, c, ()| Ok((c.drag_delta.x, c.drag_delta.y)));
         reg.add_method("scroll_delta", |_, c, ()| Ok(c.scroll_delta));
         reg.add_method("pointer_pos", |_, c, ()| match c.pointer_local {
             Some(p) => Ok((Some(p.x), Some(p.y))),
@@ -5250,11 +5731,8 @@ fn register_canvas_type(lua: &Lua) -> LuaResult<()> {
                     let head = (7.0 + w).min(len * 0.45);
                     let left = p2 - u * head + n * (head * 0.45);
                     let right = p2 - u * head - n * (head * 0.45);
-                    c.painter.add(egui::Shape::convex_polygon(
-                        vec![p2, left, right],
-                        col,
-                        Stroke::NONE,
-                    ));
+                    c.painter
+                        .add(egui::Shape::convex_polygon(vec![p2, left, right], col, Stroke::NONE));
                 }
                 Ok(())
             },
@@ -5286,13 +5764,12 @@ fn register_canvas_type(lua: &Lua) -> LuaResult<()> {
                     c.rect.min + egui::vec2(x2, y2),
                 ];
                 let w = width.clamp(0.5, 24.0);
-                c.painter
-                    .add(egui::epaint::CubicBezierShape::from_points_stroke(
-                        pts,
-                        false,
-                        egui::Color32::TRANSPARENT,
-                        Stroke::new(w, col),
-                    ));
+                c.painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                    pts,
+                    false,
+                    egui::Color32::TRANSPARENT,
+                    Stroke::new(w, col),
+                ));
                 // Small arrowhead at the curve endpoint pointing along tangent (p3 - p2).
                 let tan = pts[3] - pts[2];
                 let tlen = tan.length();
@@ -5489,14 +5966,7 @@ fn register_viewport_type(lua: &Lua) -> LuaResult<()> {
             if found {
                 let c = (lo + hi) * 0.5;
                 let s = hi - lo;
-                Ok((
-                    Some(c.x),
-                    Some(c.y),
-                    Some(c.z),
-                    Some(s.x),
-                    Some(s.y),
-                    Some(s.z),
-                ))
+                Ok((Some(c.x), Some(c.y), Some(c.z), Some(s.x), Some(s.y), Some(s.z)))
             } else {
                 Ok((None, None, None, None, None, None))
             }
@@ -5558,11 +6028,7 @@ fn register_viewport_type(lua: &Lua) -> LuaResult<()> {
                         let n = egui::vec2(-u.y, u.x);
                         let head = (8.0 + w).min(len * 0.4);
                         v.painter.add(egui::Shape::convex_polygon(
-                            vec![
-                                b,
-                                b - u * head + n * (head * 0.45),
-                                b - u * head - n * (head * 0.45),
-                            ],
+                            vec![b, b - u * head + n * (head * 0.45), b - u * head - n * (head * 0.45)],
                             col,
                             Stroke::NONE,
                         ));
@@ -5605,18 +6071,9 @@ fn register_viewport_type(lua: &Lua) -> LuaResult<()> {
                 ];
                 let proj: [Option<egui::Pos2>; 8] = corners.map(|c| v.cam.project(v.rect, c));
                 const EDGES: [(usize, usize); 12] = [
-                    (0, 1),
-                    (1, 2),
-                    (2, 3),
-                    (3, 0),
-                    (4, 5),
-                    (5, 6),
-                    (6, 7),
-                    (7, 4),
-                    (0, 4),
-                    (1, 5),
-                    (2, 6),
-                    (3, 7),
+                    (0, 1), (1, 2), (2, 3), (3, 0),
+                    (4, 5), (5, 6), (6, 7), (7, 4),
+                    (0, 4), (1, 5), (2, 6), (3, 7),
                 ];
                 for (a, b) in EDGES {
                     if let (Some(pa), Some(pb)) = (proj[a], proj[b]) {
@@ -5848,12 +6305,18 @@ fn lua_to_doc_value(val: Value) -> LuaResult<Option<DocValue>> {
         Value::Number(f) if f.is_finite() => Ok(Some(DocValue::Float(f))),
         Value::String(s) => Ok(Some(DocValue::String(s.to_str()?.to_string()))),
         Value::Table(t) => {
-            if let (Ok(x), Ok(y), Ok(z)) = (t.get::<f32>("x"), t.get::<f32>("y"), t.get::<f32>("z"))
-            {
+            if let (Ok(x), Ok(y), Ok(z)) = (
+                t.get::<f32>("x"),
+                t.get::<f32>("y"),
+                t.get::<f32>("z"),
+            ) {
                 return Ok(Some(DocValue::Vector3([x, y, z])));
             }
-            if let (Ok(r), Ok(g), Ok(b)) = (t.get::<f32>("r"), t.get::<f32>("g"), t.get::<f32>("b"))
-            {
+            if let (Ok(r), Ok(g), Ok(b)) = (
+                t.get::<f32>("r"),
+                t.get::<f32>("g"),
+                t.get::<f32>("b"),
+            ) {
                 return Ok(Some(DocValue::Color3([r, g, b])));
             }
             Ok(None)
@@ -5956,6 +6419,200 @@ fn parse_explorer_badge_map(tbl: &Table) -> LuaResult<HashMap<String, Vec<Explor
 
 // ------------------------------------------------------------------ JSON <-> Lua conversion
 
+fn extract_http_url_host(url: &str) -> Option<String> {
+    let trimmed = url.trim();
+    let rest = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        let end = bracketed.find(']')?;
+        &bracketed[..end]
+    } else {
+        authority.split(':').next()?
+    };
+    let host = host.trim();
+    if host.is_empty() {
+        return None;
+    }
+    Some(host.to_ascii_lowercase())
+}
+
+fn is_http_host_allowed(host: &str, allowed_domains: &[String]) -> bool {
+    let host = host.trim().to_ascii_lowercase();
+    for raw in allowed_domains {
+        let pat = raw.trim().to_ascii_lowercase();
+        if pat.is_empty() {
+            continue;
+        }
+        if let Some(suffix) = pat.strip_prefix("*.") {
+            if !suffix.is_empty() && host.ends_with(&format!(".{suffix}")) {
+                return true;
+            }
+        } else if host == pat {
+            return true;
+        }
+    }
+    false
+}
+
+fn encode_base64_bytes(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let mut i = 0;
+    while i + 3 <= input.len() {
+        let n = ((input[i] as u32) << 16) | ((input[i + 1] as u32) << 8) | (input[i + 2] as u32);
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(TABLE[((n >> 6) & 63) as usize] as char);
+        out.push(TABLE[(n & 63) as usize] as char);
+        i += 3;
+    }
+    let rem = input.len() - i;
+    if rem == 1 {
+        let n = (input[i] as u32) << 16;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push('=');
+        out.push('=');
+    } else if rem == 2 {
+        let n = ((input[i] as u32) << 16) | ((input[i + 1] as u32) << 8);
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(TABLE[((n >> 6) & 63) as usize] as char);
+        out.push('=');
+    }
+    out
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn spawn_addon_http_request(
+    method: String,
+    url: String,
+    body: Option<Vec<u8>>,
+    headers: Vec<(String, String)>,
+    timeout_ms: u64,
+) -> std::sync::mpsc::Receiver<AddonHttpResponse> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let config = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(std::time::Duration::from_millis(timeout_ms)))
+            .build();
+        let agent = ureq::Agent::new_with_config(config);
+        let result = match method.as_str() {
+            "GET" => {
+                let mut req = agent.get(&url);
+                for (k, v) in &headers {
+                    req = req.header(k.as_str(), v.as_str());
+                }
+                req.call()
+            }
+            "DELETE" => {
+                let mut req = agent.delete(&url);
+                for (k, v) in &headers {
+                    req = req.header(k.as_str(), v.as_str());
+                }
+                req.call()
+            }
+            "POST" => {
+                let mut req = agent.post(&url);
+                for (k, v) in &headers {
+                    req = req.header(k.as_str(), v.as_str());
+                }
+                req.send(body.as_deref().unwrap_or(&[]))
+            }
+            "PUT" => {
+                let mut req = agent.put(&url);
+                for (k, v) in &headers {
+                    req = req.header(k.as_str(), v.as_str());
+                }
+                req.send(body.as_deref().unwrap_or(&[]))
+            }
+            "PATCH" => {
+                let mut req = agent.patch(&url);
+                for (k, v) in &headers {
+                    req = req.header(k.as_str(), v.as_str());
+                }
+                req.send(body.as_deref().unwrap_or(&[]))
+            }
+            other => {
+                let _ = tx.send(AddonHttpResponse {
+                    ok: false,
+                    status: 0,
+                    body: Vec::new(),
+                    headers: HashMap::new(),
+                    error: Some(format!("unsupported HTTP method {other}")),
+                });
+                return;
+            }
+        };
+        let resp = match result {
+            Ok(mut r) => {
+                let status = r.status().as_u16();
+                let mut resp_headers = HashMap::new();
+                for (k, v) in r.headers() {
+                    if let Ok(val) = v.to_str() {
+                        resp_headers.insert(k.as_str().to_ascii_lowercase(), val.to_string());
+                    }
+                }
+                match r
+                    .body_mut()
+                    .with_config()
+                    .limit(MAX_HTTP_BODY_BYTES as u64)
+                    .read_to_vec()
+                {
+                    Ok(bytes) => AddonHttpResponse {
+                        ok: (200..300).contains(&status),
+                        status,
+                        body: bytes,
+                        headers: resp_headers,
+                        error: None,
+                    },
+                    Err(e) => AddonHttpResponse {
+                        ok: false,
+                        status,
+                        body: Vec::new(),
+                        headers: resp_headers,
+                        error: Some(format!("failed to read HTTP body: {e}")),
+                    },
+                }
+            }
+            Err(e) => AddonHttpResponse {
+                ok: false,
+                status: 0,
+                body: Vec::new(),
+                headers: HashMap::new(),
+                error: Some(e.to_string()),
+            },
+        };
+        let _ = tx.send(resp);
+    });
+    rx
+}
+
+#[cfg(target_arch = "wasm32")]
+fn spawn_addon_http_request(
+    _method: String,
+    _url: String,
+    _body: Option<Vec<u8>>,
+    _headers: Vec<(String, String)>,
+    _timeout_ms: u64,
+) -> std::sync::mpsc::Receiver<AddonHttpResponse> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = tx.send(AddonHttpResponse {
+        ok: false,
+        status: 0,
+        body: Vec::new(),
+        headers: HashMap::new(),
+        error: Some("rustudio.http is only available on Desktop/Mobile native builds".to_string()),
+    });
+    rx
+}
+
 fn lua_to_json(val: Value, depth: usize) -> LuaResult<serde_json::Value> {
     if depth > 16 {
         return Err(LuaError::RuntimeError(
@@ -5966,9 +6623,20 @@ fn lua_to_json(val: Value, depth: usize) -> LuaResult<serde_json::Value> {
         Value::Nil => Ok(serde_json::Value::Null),
         Value::Boolean(b) => Ok(serde_json::Value::Bool(b)),
         Value::Integer(i) => Ok(serde_json::Value::Number(i.into())),
-        Value::Number(n) => serde_json::Number::from_f64(n)
-            .map(serde_json::Value::Number)
-            .ok_or_else(|| LuaError::RuntimeError("cannot store NaN or infinite number".into())),
+        Value::Number(n) => {
+            if n.is_finite()
+                && n.fract() == 0.0
+                && (-9_007_199_254_740_992.0..=9_007_199_254_740_992.0).contains(&n)
+            {
+                Ok(serde_json::Value::Number((n as i64).into()))
+            } else {
+                serde_json::Number::from_f64(n)
+                    .map(serde_json::Value::Number)
+                    .ok_or_else(|| {
+                        LuaError::RuntimeError("cannot store NaN or infinite number".into())
+                    })
+            }
+        }
         Value::String(s) => Ok(serde_json::Value::String(s.to_str()?.to_string())),
         Value::Table(t) => {
             let mut int_entries: Vec<(i64, serde_json::Value)> = Vec::new();
@@ -6084,12 +6752,7 @@ mod tests {
     use super::*;
     use rustudio_addons::{AddonManifest, Contributes, PermissionsSpec, Platform, RuntimeSpec};
 
-    fn make_addon(
-        id: &str,
-        entry_source: &str,
-        modules: &[(&str, &str)],
-        caps: &[&str],
-    ) -> LoadedAddon {
+    fn make_addon(id: &str, entry_source: &str, modules: &[(&str, &str)], caps: &[&str]) -> LoadedAddon {
         LoadedAddon {
             manifest: AddonManifest {
                 schema: 1,
@@ -6325,17 +6988,19 @@ mod tests {
 
         host.invoke_command("test.cmd:greet")
             .expect("command invocation should succeed");
-        assert!(host
-            .addon_logs("test.cmd")
-            .iter()
-            .any(|l| l.message == "Hello, RusTudio"));
+        assert!(
+            host.addon_logs("test.cmd")
+                .iter()
+                .any(|l| l.message == "Hello, RusTudio")
+        );
 
         host.deactivate_addon("test.cmd");
         assert!(host.commands().is_empty());
-        assert!(host
-            .addon_logs("test.cmd")
-            .iter()
-            .any(|l| l.message == "deactivated cleanly"));
+        assert!(
+            host.addon_logs("test.cmd")
+                .iter()
+                .any(|l| l.message == "deactivated cleanly")
+        );
     }
 
     #[test]
@@ -6475,12 +7140,8 @@ mod tests {
         )
         .expect("script editor addon should activate");
 
-        let (diags, decor) = host.collect_script_analysis(
-            "ref:1",
-            "Main",
-            "Script",
-            "-- TODO: clean up\nlocal MagicConst = 7",
-        );
+        let (diags, decor) =
+            host.collect_script_analysis("ref:1", "Main", "Script", "-- TODO: clean up\nlocal MagicConst = 7");
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].message, "Resolve TODO");
         assert!(!diags[0].is_error);
@@ -6610,21 +7271,10 @@ mod tests {
             Some("INSERT".into())
         );
         let passthrough = apply_key(&mut host, &mut src, &mut cursor, &mut anchor, true, "", "z");
-        assert!(
-            !passthrough.consumed,
-            "Insert mode must pass normal typing through"
-        );
+        assert!(!passthrough.consumed, "Insert mode must pass normal typing through");
 
         // `Escape` returns to Normal mode with Block cursor!
-        let esc = apply_key(
-            &mut host,
-            &mut src,
-            &mut cursor,
-            &mut anchor,
-            false,
-            "Escape",
-            "",
-        );
+        let esc = apply_key(&mut host, &mut src, &mut cursor, &mut anchor, false, "Escape", "");
         assert!(esc.consumed);
         assert_eq!(host.editor_cursor_style(), EditorCursorStyle::Block);
         assert_eq!(
@@ -6671,8 +7321,8 @@ mod tests {
 
     #[test]
     fn doc_read_and_undoable_write_commands_round_trip() {
-        use rbx_dom_weak::types::Variant;
         use rbx_dom_weak::InstanceBuilder;
+        use rbx_dom_weak::types::Variant;
         use rustudio_core::doc::Document;
 
         let mut doc = Document::new_place();
@@ -6761,10 +7411,11 @@ mod tests {
             Some(Variant::Float32(f)) if (*f - 0.5).abs() < 1e-4
         ));
         let bucket_children = doc.dom.get_by_ref(folder).unwrap().children();
-        assert!(bucket_children.iter().any(|&r| doc
-            .dom
-            .get_by_ref(r)
-            .is_some_and(|i| i.name == "SpawnedPart")));
+        assert!(
+            bucket_children
+                .iter()
+                .any(|&r| doc.dom.get_by_ref(r).is_some_and(|i| i.name == "SpawnedPart"))
+        );
 
         // Verify undo reverts addon mutations cleanly!
         assert!(doc.undo().is_some()); // undo reparent
@@ -6846,10 +7497,7 @@ mod tests {
             host.drain_doc_commands(),
         );
         assert_eq!(doc.dom.get_by_ref(part).unwrap().name, "[X] TaggedPart");
-        assert_eq!(
-            effects.open_panels,
-            vec!["test.decor:inspector".to_string()]
-        );
+        assert_eq!(effects.open_panels, vec!["test.decor:inspector".to_string()]);
 
         // Properties section matches Part (not Folder) and renders cleanly
         assert!(host.has_properties_sections_for("Part"));
@@ -6857,13 +7505,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                host.render_properties_sections(
-                    ui,
-                    &part_id,
-                    "Part",
-                    "[X] TaggedPart",
-                    &[part_id.clone()],
-                );
+                host.render_properties_sections(ui, &part_id, "Part", "[X] TaggedPart", &[part_id.clone()]);
             });
         });
         out.textures_delta.clear();
@@ -6980,16 +7622,15 @@ mod tests {
 
         // Invoking panel-backed button with no callback returns its bound panel ID
         assert_eq!(
-            host.invoke_toolbar_button("test.ribbon:toggle_panel")
-                .as_deref(),
+            host.invoke_toolbar_button("test.ribbon:toggle_panel").as_deref(),
             Some("test.ribbon:main")
         );
     }
 
     #[test]
     fn viewport_overlay_api_projects_and_draws_3d_primitives() {
-        use rbx_dom_weak::types::{CFrame, Matrix3, Variant, Vector3};
         use rbx_dom_weak::InstanceBuilder;
+        use rbx_dom_weak::types::{CFrame, Matrix3, Variant, Vector3};
         use rustudio_core::doc::Document;
 
         let mut doc = Document::new_place();
@@ -7001,10 +7642,7 @@ mod tests {
                 .with_property("Size", Variant::Vector3(Vector3::new(6.0, 4.0, 8.0)))
                 .with_property(
                     "CFrame",
-                    Variant::CFrame(CFrame::new(
-                        Vector3::new(0.0, 2.0, 0.0),
-                        Matrix3::identity(),
-                    )),
+                    Variant::CFrame(CFrame::new(Vector3::new(0.0, 2.0, 0.0), Matrix3::identity())),
                 ),
         );
         doc.selection = vec![part];
@@ -7040,11 +7678,8 @@ mod tests {
             &["ui", "doc.read"],
         );
         let mut host = AddonHost::in_memory();
-        host.activate_addon_direct(
-            &addon,
-            BTreeSet::from([Capability::Ui, Capability::DocRead]),
-        )
-        .unwrap();
+        host.activate_addon_direct(&addon, BTreeSet::from([Capability::Ui, Capability::DocRead]))
+            .unwrap();
         host.sync_document(&doc);
         assert!(host.has_viewport_overlays());
 
@@ -7054,8 +7689,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                let rect =
-                    egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+                let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
                 host.render_viewport_overlays(ui.painter(), rect, &cam, &scene);
             });
         });
@@ -7063,10 +7697,7 @@ mod tests {
 
         let logs = host.addon_logs("test.vp");
         assert!(logs.iter().any(|l| l.message == "vp_ok"), "logs: {logs:?}");
-        assert!(
-            logs.iter().all(|l| !l.is_warn),
-            "unexpected warnings: {logs:?}"
-        );
+        assert!(logs.iter().all(|l| !l.is_warn), "unexpected warnings: {logs:?}");
     }
 
     #[test]
@@ -7113,11 +7744,8 @@ mod tests {
             &["ui", "commands"],
         );
         let mut host = AddonHost::in_memory();
-        host.activate_addon_direct(
-            &addon,
-            BTreeSet::from([Capability::Ui, Capability::Commands]),
-        )
-        .unwrap();
+        host.activate_addon_direct(&addon, BTreeSet::from([Capability::Ui, Capability::Commands]))
+            .unwrap();
         host.invoke_command("test.widgets:open").unwrap();
 
         let ctx = egui::Context::default();
@@ -7130,18 +7758,9 @@ mod tests {
         out.textures_delta.clear();
 
         let logs = host.addon_logs("test.widgets");
-        assert!(
-            logs.iter().any(|l| l.message == "panel_rendered"),
-            "logs: {logs:?}"
-        );
-        assert!(
-            logs.iter().any(|l| l.message == "modal_rendered"),
-            "logs: {logs:?}"
-        );
-        assert!(
-            logs.iter().all(|l| !l.is_warn),
-            "unexpected warnings: {logs:?}"
-        );
+        assert!(logs.iter().any(|l| l.message == "panel_rendered"), "logs: {logs:?}");
+        assert!(logs.iter().any(|l| l.message == "modal_rendered"), "logs: {logs:?}");
+        assert!(logs.iter().all(|l| !l.is_warn), "unexpected warnings: {logs:?}");
     }
 
     #[test]
@@ -7189,5 +7808,438 @@ mod tests {
 
         host.disable_active_script_provider();
         assert!(host.active_script_provider().is_none());
+    }
+
+    #[test]
+    fn http_capability_enforces_domain_allowlist_and_round_trips_localhost() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        let server_handle = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let body = r#"[{"oldId":1111111,"newId":2222222}]"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            }
+        });
+
+        let mut addon = make_addon(
+            "test.http_addon",
+            &format!(
+                r##"
+                local req_id = nil
+                rustudio.commands.register("check", {{ title = "Check" }}, function()
+                    local blocked_ok = pcall(function()
+                        rustudio.http.request({{ method = "GET", url = "https://evil.example/data" }})
+                    end)
+                    assert(not blocked_ok, "non-allowlisted domain must be rejected")
+
+                    local enc = rustudio.http.json_encode({{ ids = {{ 1111111, 2222222 }} }})
+                    assert(enc == '{{"ids":[1111111,2222222]}}', "integer JSON expected, got: " .. enc)
+
+                    req_id = rustudio.http.request({{
+                        method = "GET",
+                        url = "http://127.0.0.1:{port}/",
+                    }})
+                end)
+                rustudio.commands.register("poll", {{ title = "Poll" }}, function()
+                    if not req_id then return end
+                    local r = rustudio.http.poll(req_id)
+                    if r then
+                        req_id = nil
+                        assert(r.ok == true and r.status == 200)
+                        local parsed = rustudio.http.json_decode(r.body)
+                        assert(parsed[1].oldId == 1111111 and parsed[1].newId == 2222222)
+                        rustudio.log("http_ok")
+                    end
+                end)
+                "##
+            ),
+            &[],
+            &["commands", "http"],
+        );
+        addon.manifest.permissions.http_domains = vec!["127.0.0.1".to_string()];
+
+        let mut host = AddonHost::in_memory();
+        host.activate_addon_direct(
+            &addon,
+            BTreeSet::from([Capability::Commands, Capability::Http]),
+        )
+        .unwrap();
+        host.invoke_command("test.http_addon:check").unwrap();
+
+        let mut got_ok = false;
+        for _ in 0..40 {
+            host.invoke_command("test.http_addon:poll").unwrap();
+            if host
+                .addon_logs("test.http_addon")
+                .iter()
+                .any(|l| l.message == "http_ok")
+            {
+                got_ok = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        let _ = server_handle.join();
+        assert!(
+            got_ok,
+            "expected http_ok log, got: {:?}",
+            host.addon_logs("test.http_addon")
+        );
+    }
+
+    #[test]
+    fn doc_batch_set_props_preserves_content_variants_and_cloud_info() {
+        use rbx_dom_weak::types::{Content, ContentId, Variant};
+        use rbx_dom_weak::InstanceBuilder;
+        use rustudio_account::cloud::{CloudOrigin, CreatorKind};
+
+        let addon = make_addon(
+            "test.batch_doc",
+            r##"
+            rustudio.commands.register("run", { title = "Run" }, function()
+                local info = rustudio.doc.cloud_info()
+                assert(info ~= nil and info.place_id == 55667788 and info.is_group == true)
+                local anims = rustudio.doc.find_by_class("Animation")
+                local meshes = rustudio.doc.find_by_class("MeshPart")
+                local scripts = rustudio.doc.find_by_class("Script")
+                assert(#anims == 1 and #meshes == 1 and #scripts == 1)
+                assert(rustudio.doc.get_prop(meshes[1].id, "MeshContent") == "rbxassetid://23456789")
+                rustudio.doc.batch_set_props("Test Batch Replace", {
+                    { id = anims[1].id, prop = "AnimationId", value = "rbxassetid://87654321" },
+                    { id = meshes[1].id, prop = "MeshId", value = "rbxassetid://98765432" },
+                    { id = meshes[1].id, prop = "MeshContent", value = "rbxassetid://98765432" },
+                    { id = scripts[1].id, prop = "Source", value = "local a = 'rbxassetid://87654321'\n" },
+                })
+            end)
+            "##,
+            &[],
+            &["commands", "doc.read", "doc.write"],
+        );
+
+        let mut doc = Document::new_place();
+        doc.cloud = Some(CloudOrigin {
+            universe_id: 990011,
+            place_id: 55667788,
+            creator_id: 424242,
+            creator_type: CreatorKind::Group,
+            creator_name: "TestStudio".into(),
+            ..Default::default()
+        });
+        let ws = doc.dom.root_ref();
+        let anim_ref = doc.insert(
+            ws,
+            InstanceBuilder::new("Animation")
+                .with_name("RunAnim")
+                .with_property("AnimationId", Variant::ContentId(ContentId::from("rbxassetid://12345678"))),
+        );
+        let mesh_ref = doc.insert(
+            ws,
+            InstanceBuilder::new("MeshPart")
+                .with_name("SwordMesh")
+                .with_property("MeshId", Variant::ContentId(ContentId::from("rbxassetid://23456789")))
+                .with_property("MeshContent", Variant::Content(Content::from_uri("rbxassetid://23456789"))),
+        );
+        let script_ref = doc.insert(
+            ws,
+            InstanceBuilder::new("Script")
+                .with_name("Loader")
+                .with_property(
+                    "Source",
+                    Variant::String("local a = 'rbxassetid://12345678'\n".into()),
+                ),
+        );
+
+        let mut host = AddonHost::in_memory();
+        host.activate_addon_direct(
+            &addon,
+            BTreeSet::from([Capability::Commands, Capability::DocRead, Capability::DocWrite]),
+        )
+        .unwrap();
+        host.sync_document(&doc);
+        host.invoke_command("test.batch_doc:run").unwrap();
+
+        let snap = host.doc_snapshot();
+        let effects = crate::addons::doc_bridge::apply_doc_commands(
+            &mut doc,
+            &snap,
+            host.drain_doc_commands(),
+        );
+        assert!(effects.mutated);
+        assert_eq!(
+            doc.prop(anim_ref, "AnimationId"),
+            Some(Variant::ContentId(ContentId::from("rbxassetid://87654321")))
+        );
+        assert_eq!(
+            doc.prop(mesh_ref, "MeshId"),
+            Some(Variant::ContentId(ContentId::from("rbxassetid://98765432")))
+        );
+        assert_eq!(
+            doc.prop(mesh_ref, "MeshContent"),
+            Some(Variant::Content(Content::from_uri("rbxassetid://98765432")))
+        );
+        assert_eq!(
+            doc.prop(script_ref, "Source"),
+            Some(Variant::String("local a = 'rbxassetid://87654321'\n".into()))
+        );
+
+        // Single Ctrl+Z undo restores all 4 properties at once.
+        assert!(doc.undo().is_some());
+        assert_eq!(
+            doc.prop(anim_ref, "AnimationId"),
+            Some(Variant::ContentId(ContentId::from("rbxassetid://12345678")))
+        );
+        assert_eq!(
+            doc.prop(mesh_ref, "MeshContent"),
+            Some(Variant::Content(Content::from_uri("rbxassetid://23456789")))
+        );
+    }
+
+    #[test]
+    fn lazy_doc_sync_defers_full_snapshot_until_tree_read() {
+        use rbx_dom_weak::InstanceBuilder;
+
+        let addon = make_addon(
+            "test.lazy_doc",
+            r##"
+            local opened = 0
+            local scanned = 0
+            rustudio.doc.on_place_opened(function(info)
+                opened += 1
+                assert(info.title == "LazyPlace")
+            end)
+            rustudio.commands.register("meta_only", { title = "Meta Only" }, function()
+                assert(rustudio.doc.place_title() == "LazyPlace")
+                assert(rustudio.doc.root() ~= nil)
+                assert(#rustudio.doc.selection() == 1)
+            end)
+            rustudio.commands.register("scan_tree", { title = "Scan Tree" }, function()
+                local parts = rustudio.doc.find_by_class("Part")
+                local names = {}
+                for _, p in ipairs(parts) do names[p.name] = true end
+                assert(names["P1"] and names["P2b"], "expected P1 and P2b in snapshot")
+            end)
+            "##,
+            &[],
+            &["commands", "doc.read"],
+        );
+
+        let mut doc = rustudio_core::doc::Document::new_place();
+        doc.title = "LazyPlace".into();
+        let ws = doc.workspace().unwrap();
+        let p1 = doc.insert(ws, InstanceBuilder::new("Part").with_name("P1"));
+        doc.selection = vec![p1];
+
+        let mut host = AddonHost::in_memory();
+        host.activate_addon_direct(
+            &addon,
+            BTreeSet::from([Capability::Commands, Capability::DocRead]),
+        )
+        .unwrap();
+
+        // Lazy sync + metadata-only reads must NOT build a full DocSnapshot.
+        host.sync_document_lazy(&doc);
+        assert_eq!(host.doc_cell.borrow().full_build_count, 0);
+
+        host.with_doc(&doc, |h| h.invoke_command("test.lazy_doc:meta_only"))
+            .unwrap();
+        assert_eq!(host.doc_cell.borrow().full_build_count, 0);
+
+        // Mutating the document repeatedly (e.g. gizmo drag / rapid edits) must STILL not
+        // build a full DocSnapshot while nothing reads the tree.
+        let p2 = doc.insert(ws, InstanceBuilder::new("Part").with_name("P2"));
+        doc.rename(p2, "P2b");
+        host.sync_document_lazy(&doc);
+        assert_eq!(host.doc_cell.borrow().full_build_count, 0);
+
+        // The exact first tree read materializes the snapshot once and caches it.
+        host.with_doc(&doc, |h| h.invoke_command("test.lazy_doc:scan_tree"))
+            .unwrap();
+        assert_eq!(host.doc_cell.borrow().full_build_count, 1);
+
+        // Subsequent tree reads on the unchanged doc reuse the cached snapshot.
+        host.with_doc(&doc, |h| h.invoke_command("test.lazy_doc:scan_tree"))
+            .unwrap();
+        assert_eq!(host.doc_cell.borrow().full_build_count, 1);
+
+        // Selection-only changes must not trigger a full rebuild either.
+        doc.selection = vec![p2];
+        host.sync_document_lazy(&doc);
+        host.with_doc(&doc, |h| h.invoke_command("test.lazy_doc:scan_tree"))
+            .unwrap();
+        assert_eq!(host.doc_cell.borrow().full_build_count, 1);
+    }
+
+    #[test]
+    fn doc_children_and_find_by_class_support_pagination() {
+        use rbx_dom_weak::InstanceBuilder;
+
+        let addon = make_addon(
+            "test.doc_pagination",
+            r##"
+            rustudio.commands.register("check", { title = "Check" }, function()
+                local folders = rustudio.doc.find_by_class("Folder")
+                local box = nil
+                for _, f in ipairs(folders) do
+                    if f.name == "BigBox" then box = f.id end
+                end
+                assert(box ~= nil, "BigBox folder missing")
+
+                -- Paginated children() slices.
+                local c1 = rustudio.doc.children(box, 0, 2)
+                local c2 = rustudio.doc.children(box, 2, 2)
+                local c3 = rustudio.doc.children(box, 4, 2)
+                local c4 = rustudio.doc.children(box, 5, 2)
+                assert(#c1 == 2 and c1[1].name == "Item1" and c1[2].name == "Item2")
+                assert(#c2 == 2 and c2[1].name == "Item3" and c2[2].name == "Item4")
+                assert(#c3 == 1 and c3[1].name == "Item5")
+                assert(#c4 == 0)
+
+                -- Unpaginated children() still returns all 5.
+                local call_all = rustudio.doc.children(box)
+                assert(#call_all == 5)
+
+                -- Paginated find_by_class() slices.
+                local p1 = rustudio.doc.find_by_class("Animation", 0, 2)
+                local p2 = rustudio.doc.find_by_class("Animation", 2, 2)
+                local p3 = rustudio.doc.find_by_class("Animation", 4, 2)
+                local p4 = rustudio.doc.find_by_class("Animation", 10, 2)
+                assert(#p1 == 2 and #p2 == 2 and #p3 == 1 and #p4 == 0)
+                local seen = {}
+                for _, list in ipairs({ p1, p2, p3 }) do
+                    for _, node in ipairs(list) do
+                        seen[node.name] = true
+                    end
+                end
+                for i = 1, 5 do
+                    assert(seen["Item" .. i], "missing paginated Animation Item" .. i)
+                end
+
+                -- Unpaginated find_by_class() still returns all 5.
+                assert(#rustudio.doc.find_by_class("Animation") == 5)
+
+                -- Empty class returns 0 in O(1), and multi-class / base-class queries paginate cleanly.
+                assert(#rustudio.doc.find_by_class("Sound") == 0)
+                local all_bp = rustudio.doc.find_by_class("BasePart")
+                assert(#all_bp >= 2, "expected at least 2 BaseParts")
+                local bp1 = rustudio.doc.find_by_class("BasePart", 0, 1)
+                local bp2 = rustudio.doc.find_by_class("BasePart", 1, #all_bp)
+                assert(#bp1 == 1 and #bp2 == #all_bp - 1 and bp1[1].id ~= bp2[1].id)
+                local multi = rustudio.doc.find_by_classes({ "Animation", "MeshPart" })
+                assert(#multi == 6, "expected 5 Animations + 1 MeshPart")
+            end)
+            "##,
+            &[],
+            &["commands", "doc.read"],
+        );
+
+        let mut doc = rustudio_core::doc::Document::new_place();
+        let ws = doc.workspace().unwrap();
+        let folder = doc.insert(ws, InstanceBuilder::new("Folder").with_name("BigBox"));
+        for i in 1..=5 {
+            doc.insert(
+                folder,
+                InstanceBuilder::new("Animation").with_name(format!("Item{i}")),
+            );
+        }
+        doc.insert(ws, InstanceBuilder::new("Part").with_name("BlockA"));
+        doc.insert(ws, InstanceBuilder::new("MeshPart").with_name("MeshB"));
+
+        let mut host = AddonHost::in_memory();
+        host.activate_addon_direct(
+            &addon,
+            BTreeSet::from([Capability::Commands, Capability::DocRead]),
+        )
+        .unwrap();
+        host.sync_document(&doc);
+        host.invoke_command("test.doc_pagination:check").unwrap();
+    }
+
+    #[test]
+    fn transient_panel_timeout_recovers_while_consecutive_timeouts_pause() {
+        let mut host = AddonHost::in_memory();
+        let addon = make_addon(
+            "test.panel_timeout",
+            r#"
+            local frame = 0
+            rustudio.ui.register_panel("main", { title = "Timeout Test" }, function(ui)
+                frame += 1
+                if frame == 1 then
+                    while true do end
+                end
+                ui:label("recovered:" .. tostring(frame))
+                rustudio.log("recovered:" .. tostring(frame))
+            end)
+            "#,
+            &[],
+            &["ui"],
+        );
+        host.activate_addon_direct(&addon, cap_set(&[Capability::Ui]))
+            .expect("activate");
+
+        let ctx = egui::Context::default();
+        // Frame 1: single transient timeout must NOT permanently brick the panel.
+        let mut out1 = ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert_eq!(
+                host.render_panel(ui, "test.panel_timeout:main"),
+                PanelUiAction::None
+            );
+        });
+        out1.textures_delta.clear();
+        assert_eq!(
+            host.runtime_status("test.panel_timeout"),
+            AddonRuntimeStatus::Running
+        );
+        assert_eq!(host.instances["test.panel_timeout"].consecutive_timeouts, 1);
+
+        // Frame 2: panel renders normally and resets `consecutive_timeouts`.
+        let mut out2 = ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert_eq!(
+                host.render_panel(ui, "test.panel_timeout:main"),
+                PanelUiAction::None
+            );
+        });
+        out2.textures_delta.clear();
+        assert_eq!(host.instances["test.panel_timeout"].consecutive_timeouts, 0);
+        assert!(
+            host.addon_logs("test.panel_timeout")
+                .iter()
+                .any(|l| l.message == "recovered:2"),
+            "expected panel to recover after transient timeout: {:?}",
+            host.addon_logs("test.panel_timeout")
+        );
+
+        // Persistent infinite loop still pauses the addon after MAX_CONSECUTIVE_TIMEOUTS frames.
+        let runaway = make_addon(
+            "test.panel_runaway",
+            r#"
+            rustudio.ui.register_panel("main", { title = "Runaway" }, function(_ui)
+                while true do end
+            end)
+            "#,
+            &[],
+            &["ui"],
+        );
+        host.activate_addon_direct(&runaway, cap_set(&[Capability::Ui]))
+            .expect("activate runaway");
+        for _ in 0..MAX_CONSECUTIVE_TIMEOUTS {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = host.render_panel(ui, "test.panel_runaway:main");
+            });
+            out.textures_delta.clear();
+        }
+        assert!(matches!(
+            host.runtime_status("test.panel_runaway"),
+            AddonRuntimeStatus::Error(ref msg) if msg.contains("consecutive timeouts")
+        ));
     }
 }

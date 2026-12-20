@@ -14,7 +14,7 @@ use rustudio_render::render::LineVertex;
 
 use crate::anim_editor::host::AnimationEditorPlugin;
 use crate::anim_editor::ops as ace_ops;
-use crate::anim_editor::state::{ActiveDialog, EditorMode};
+use crate::anim_editor::state::{ActiveDialog, EditorMode, PlayState};
 use crate::anim_editor::ui_curve_editor::fit_curve_view;
 use crate::bee_animate::extras::{
     add_selected_prop, append_onion_and_path_lines, draw_camera_fx_overlays, draw_motion_path_dots,
@@ -95,9 +95,7 @@ impl BeeAnimatePlugin {
 
     fn sync_modules(&mut self, ctx: &mut NativeHostCtx<'_>, open: bool) {
         for (index, editor) in std::iter::once(&mut self.inner)
-            .chain(self.project.actors.iter_mut().map(|a| &mut a.editor))
-            .enumerate()
-        {
+            .chain(self.project.actors.iter_mut().map(|a| &mut a.editor)).enumerate() {
             match super::live::sync(ctx.doc, &mut editor.state, open && index == 0) {
                 Ok(Some(r)) => ctx.requests.push(NativePluginRequest::OpenScript(r)),
                 Ok(None) => {}
@@ -123,7 +121,7 @@ impl BeeAnimatePlugin {
         }
         let mut scripts = Vec::new();
         if let Some(mut test) = test {
-            if let Some((r, source)) = p.link.preview(&test.name, Some(&test.source)) {
+            if let Some((r, source)) = p.link.preview(&test.name,Some(&test.source)) {
                 test.module = Some(r);
                 test.source = source;
             }
@@ -145,11 +143,8 @@ impl BeeAnimatePlugin {
                             if let Some(fragment) =
                                 preview.settings.scripts.get(name).filter(|f| f.enabled)
                             {
-                                let (module, source) =
-                                    preview.link.preview(name, None).map_or_else(
-                                        || (None, fragment.source.clone()),
-                                        |(r, s)| (Some(r), s),
-                                    );
+                                let (module, source) = preview.link.preview(name,None)
+                                    .map_or_else(|| (None,fragment.source.clone()), |(r,s)| (Some(r),s));
                                 scripts.push(crate::anim_editor::event_preview::Invocation {
                                     module,
                                     rig,
@@ -266,6 +261,68 @@ impl BeeAnimatePlugin {
             }
         }
     }
+
+    /// Advances playback without rendering the editor drawer (e.g. while Mobile
+    /// Studio's eye toggle hides the HUD for clean animation showcase viewing).
+    /// Returns `true` when playback advanced or remains active and needs another frame.
+    pub(crate) fn advance_headless_playback(
+        &mut self,
+        ctx: &mut NativeHostCtx<'_>,
+        dt: f32,
+    ) -> bool {
+        if ctx.is_playing {
+            return false;
+        }
+        self.inner
+            .state
+            .event_preview
+            .get_or_insert_with(Default::default)
+            .prepare(ctx.doc, false);
+
+        if self.project.overview {
+            let end = self.end_tick();
+            let from = self.inner.state.playback.playhead.clamp(0, end);
+            if let Some(next) = self.step_scene_playback(from, dt) {
+                self.inner.state.playback.playhead = next;
+                self.step_all(ctx.doc, Some(ctx.cam));
+                self.dispatch_previews(ctx);
+                return true;
+            }
+            return false;
+        }
+
+        if self.extras.collapse_mode == CollapseMode::MiniBar {
+            if self.inner.state.animation_data.is_none() {
+                return false;
+            }
+            let stepped = crate::anim_editor::playback::step_playback(&mut self.inner.state, dt);
+            if stepped {
+                self.step_all(ctx.doc, Some(ctx.cam));
+            }
+            self.dispatch_previews(ctx);
+            return stepped
+                || matches!(
+                    self.inner.state.playback.play_state,
+                    PlayState::Play | PlayState::Reverse
+                );
+        }
+
+        if self.inner.state.rig_cache.root_ref.is_none()
+            || self.inner.state.animation_data.is_none()
+        {
+            return false;
+        }
+        let advanced = crate::anim_editor::ui_main::advance_playback(&mut self.inner.state, dt);
+        if advanced {
+            self.step_all(ctx.doc, Some(ctx.cam));
+        }
+        self.dispatch_previews(ctx);
+        advanced
+            || matches!(
+                self.inner.state.playback.play_state,
+                PlayState::Play | PlayState::Reverse
+            )
+    }
 }
 
 impl NativePlugin for BeeAnimatePlugin {
@@ -298,9 +355,7 @@ impl NativePlugin for BeeAnimatePlugin {
         self.clear_scene(ctx.doc);
         self.suspended = None;
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.recovery = Default::default();
-        }
+        { self.recovery = Default::default(); }
         self.inner.on_place_changed(ctx);
     }
 
@@ -337,11 +392,7 @@ impl NativePlugin for BeeAnimatePlugin {
             ui.label("Stop Play to edit the scene.");
             return;
         }
-        self.inner
-            .state
-            .viewport_dragger
-            .pivot_mode
-            .get_or_insert_default();
+        self.inner.state.viewport_dragger.pivot_mode.get_or_insert_default();
         if self.project.confirm_load.is_some() {
             crate::anim_editor::shortcuts::block(ui.ctx());
         }
@@ -403,8 +454,7 @@ impl NativePlugin for BeeAnimatePlugin {
                     show_mini_bar(ui, &mut self.inner.state, &mut self.extras)
                 })
                 .inner;
-            let key_step =
-                crate::anim_editor::shortcuts::panel(ui, panel_rect, &mut self.inner.state);
+            let key_step = crate::anim_editor::shortcuts::panel(ui, panel_rect, &mut self.inner.state);
             if act.needs_rig_step || key_step {
                 self.step_all(ctx.doc, Some(ctx.cam));
             }
@@ -537,15 +587,7 @@ impl NativePlugin for BeeAnimatePlugin {
                 self.extras.export_status = Some(format!("Added prop '{name}'"));
             }
         }
-        if dock_act.open_module
-            || win_act.open_module
-            || self
-                .inner
-                .state
-                .event_preview
-                .as_ref()
-                .is_some_and(|p| p.link.committed)
-        {
+        if dock_act.open_module || win_act.open_module || self.inner.state.event_preview.as_ref().is_some_and(|p| p.link.committed) {
             self.sync_modules(ctx, dock_act.open_module || win_act.open_module);
         }
 
@@ -595,11 +637,7 @@ impl NativePlugin for BeeAnimatePlugin {
         if !self.owns_viewport(widget_open, vctx.is_playing) {
             return self.inner.render_viewport(vctx, widget_open);
         }
-        self.inner
-            .state
-            .viewport_dragger
-            .pivot_mode
-            .get_or_insert_default();
+        self.inner.state.viewport_dragger.pivot_mode.get_or_insert_default();
         // Draw Clip Editor Plus's 3D Motion Path spacing dots & Camera PiP / Impact overlays
         draw_motion_path_dots(
             vctx.painter,
@@ -656,7 +694,10 @@ impl NativePlugin for BeeAnimatePlugin {
                 Ok(b) => self.project.confirm_load = Some(b),
                 Err(e) => self.project.message = e.to_string(),
             },
-            _ => self.inner.on_file_dialog(tag, path, ctx),
+            _ => {
+                self.project.overview = false;
+                self.inner.on_file_dialog(tag, path, ctx);
+            }
         }
     }
 
@@ -670,6 +711,7 @@ impl NativePlugin for BeeAnimatePlugin {
         if tag == super::project::OPEN {
             self.project.confirm_load = Some(bytes)
         } else {
+            self.project.overview = false;
             self.inner.on_file_dialog_bytes(tag, name, bytes, ctx);
         }
     }

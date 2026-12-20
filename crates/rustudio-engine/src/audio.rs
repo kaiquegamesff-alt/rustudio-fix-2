@@ -900,21 +900,14 @@ impl Audio {
     /// Sound.TimePosition set while it plays or is paused: go on from `t`
     /// (a paused sound stays paused). False when `key` isn't playing here.
     pub fn seek(&mut self, key: u64, t: f64) -> bool {
-        let Some((bytes, volume, speed, looped, region, paused)) = self.sounds.get(&key).map(|s| {
-            (
-                s.bytes.clone(),
-                s.volume,
-                s.speed,
-                s.looped,
-                s.region,
-                s.paused,
-            )
-        }) else {
+        let Some((bytes, volume, speed, looped, region, paused)) = self
+            .sounds
+            .get(&key)
+            .map(|s| (s.bytes.clone(), s.volume, s.speed, s.looped, s.region, s.paused))
+        else {
             return false;
         };
-        let ok = self
-            .play(key, bytes, volume, speed, looped, t, region)
-            .is_ok();
+        let ok = self.play(key, bytes, volume, speed, looped, t, region).is_ok();
         if ok && paused {
             self.pause(key);
         }
@@ -1143,11 +1136,7 @@ pub(crate) mod tests {
         while t < 10.0 {
             // Next game frame: a fixed pseudo-random 7..33 ms, one 150 ms stall at 5 s.
             k = k.wrapping_mul(1103515245).wrapping_add(12345);
-            let dt = if (5.0..5.02).contains(&t) {
-                0.150
-            } else {
-                0.007 + (k >> 16) as f64 % 26.0 / 1000.0
-            };
+            let dt = if (5.0..5.02).contains(&t) { 0.150 } else { 0.007 + (k >> 16) as f64 % 26.0 / 1000.0 };
             let stall = dt > 0.1;
             t += dt;
             // The device takes 480-frame periods up to now.
@@ -1173,10 +1162,7 @@ pub(crate) mod tests {
         assert_eq!(dry_outside_stall, 0, "device ran dry between frames");
         // Graph time = device time + what's queued (≤ the latency cap).
         let ahead = rendered as f64 - played as f64;
-        assert!(
-            ahead >= 0.0 && ahead <= GRAPH_LATENCY_CAP * rate as f64,
-            "graph {ahead} frames ahead of the device"
-        );
+        assert!(ahead >= 0.0 && ahead <= GRAPH_LATENCY_CAP * rate as f64, "graph {ahead} frames ahead of the device");
     }
 
     #[test]
@@ -1284,10 +1270,7 @@ pub(crate) mod tests {
         assert!(a.position(5) < 0.1);
         assert_eq!(a.looped_at(first_poll), vec![(5, 1), (5, 2)]);
         assert!(a.looped_at(first_poll).is_empty());
-        assert_eq!(
-            a.looped_at(start + Duration::from_millis(350)),
-            vec![(5, 3)]
-        );
+        assert_eq!(a.looped_at(start + Duration::from_millis(350)), vec![(5, 3)]);
         assert!(a.poll_finished().is_empty());
         a.set_looped(5, false);
         a.sounds.get_mut(&5).unwrap().anchor -= Duration::from_millis(150);
@@ -1394,13 +1377,7 @@ pub(crate) mod tests {
         // A quarter second of output contains four completed wraps and can
         // include a fifth if the mixer reads ahead at the boundary.
         assert!((4..=5).contains(&wraps.len()), "{wraps:?}");
-        assert!(
-            wraps
-                .iter()
-                .copied()
-                .eq((1..=wraps.len() as u64).map(|n| (2, n))),
-            "{wraps:?}"
-        );
+        assert!(wraps.iter().copied().eq((1..=wraps.len() as u64).map(|n| (2, n))), "{wraps:?}");
         assert!(a.looped_since_poll().is_empty());
         a.stop(2);
         assert!(a.poll_finished().is_empty());
@@ -1413,17 +1390,14 @@ pub(crate) mod tests {
     /// once ended every .ogg before its first sample.
     #[test]
     fn audio_ogg_vorbis_plays_on_the_device_path() {
-        let ogg =
-            Arc::new(include_bytes!("../../../tests/fixtures/tail-padded-22050.ogg").to_vec());
+        let ogg = Arc::new(include_bytes!("../../../tests/fixtures/tail-padded-22050.ogg").to_vec());
         let (mixer, mut out) = rodio::mixer::mixer(
             ChannelCount::new(2).unwrap(),
             SampleRate::new(dsp::RATE).unwrap(),
         );
         let mut a = Audio::with_mixer(mixer);
-        a.play(1, ogg.clone(), 1.0, 1.0, false, 0.0, Region::default())
-            .unwrap();
-        a.play(2, ogg, 1.0, 1.0, true, 0.03, Region::default())
-            .unwrap();
+        a.play(1, ogg.clone(), 1.0, 1.0, false, 0.0, Region::default()).unwrap();
+        a.play(2, ogg, 1.0, 1.0, true, 0.03, Region::default()).unwrap();
         let mut loud = 0usize;
         for _ in 0..(dsp::RATE as usize / 25) * 2 {
             if out.next().is_some_and(|s| s.abs() > 1e-4) {
@@ -1440,27 +1414,18 @@ pub(crate) mod tests {
     #[test]
     fn audio_silent_engine_rejects_an_empty_ogg() {
         let ogg = include_bytes!("../../../tests/fixtures/tail-padded-22050.ogg");
-        let pages: Vec<usize> = ogg
-            .windows(4)
-            .enumerate()
-            .filter(|(_, w)| *w == b"OggS")
-            .map(|(i, _)| i)
-            .collect();
+        let pages: Vec<usize> = ogg.windows(4).enumerate().filter(|(_, w)| *w == b"OggS").map(|(i, _)| i).collect();
         // Page 0: identification header; page 1: comment + setup headers.
         let headers = Arc::new(ogg[..pages[2]].to_vec());
         let mut a = Audio::silent();
-        let e = a
-            .play(1, headers.clone(), 1.0, 1.0, false, 0.0, Region::default())
-            .unwrap_err();
+        let e = a.play(1, headers.clone(), 1.0, 1.0, false, 0.0, Region::default()).unwrap_err();
         assert!(e.starts_with("cannot decode sound"), "{e}");
         let (mixer, _out) = rodio::mixer::mixer(
             ChannelCount::new(2).unwrap(),
             SampleRate::new(dsp::RATE).unwrap(),
         );
         let mut d = Audio::with_mixer(mixer);
-        assert!(d
-            .play(1, headers, 1.0, 1.0, false, 0.0, Region::default())
-            .is_err());
+        assert!(d.play(1, headers, 1.0, 1.0, false, 0.0, Region::default()).is_err());
     }
 
     #[test]
@@ -1557,9 +1522,7 @@ pub struct Pcm {
 
 impl Pcm {
     pub fn len_secs(&self) -> f64 {
-        self.chans
-            .first()
-            .map_or(0.0, |c| c.len() as f64 / self.rate.max(1) as f64)
+        self.chans.first().map_or(0.0, |c| c.len() as f64 / self.rate.max(1) as f64)
     }
 
     pub fn bytes(&self) -> usize {
@@ -1678,11 +1641,7 @@ fn graph_device() -> Option<&'static Arc<GraphDevice>> {
             fed: AtomicBool::new(false),
             last: Mutex::new((None, 0.0)),
         });
-        let src = GraphSource {
-            dev: dev.clone(),
-            buf: Vec::new(),
-            at: 0,
-        };
+        let src = GraphSource { dev: dev.clone(), buf: Vec::new(), at: 0 };
         let ok = match capture {
             Some(path) => {
                 let (tx, rx) = mpsc::channel::<()>();
@@ -1733,13 +1692,7 @@ pub fn graph_demand() -> Option<(usize, usize)> {
     };
     let queued = dev.q.lock().ok()?.len() / 2;
     let starved = dev.starved.swap(0, Ordering::Relaxed) as usize / 2;
-    let fill = graph_fill(
-        queued,
-        starved,
-        dev.fed.load(Ordering::Relaxed),
-        frame,
-        peak,
-    );
+    let fill = graph_fill(queued, starved, dev.fed.load(Ordering::Relaxed), frame, peak);
     if fill.0 > 0 && std::env::var_os("RUSTUDIO_GRAPH_CAPTURE").is_some() {
         // Parity captures: say where a gap comes from (a game-thread stall).
         eprintln!(

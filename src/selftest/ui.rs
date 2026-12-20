@@ -18,8 +18,8 @@ use rbx_dom_weak::InstanceBuilder;
 
 use super::{key, SelfTest, Step};
 use crate::app::Editor;
-use crate::studio_ui::{run_type_key, RunType};
 use rustudio_engine::runtime::RunMode;
+use crate::studio_ui::{run_type_key, RunType};
 
 pub(super) struct UiTest {
     started: u64,
@@ -49,31 +49,14 @@ impl Default for UiTest {
 
 fn press(q: &mut Vec<Event>, p: Pos2, down: bool) {
     q.push(Event::PointerMoved(p));
-    q.push(Event::PointerButton {
-        pos: p,
-        button: PointerButton::Primary,
-        pressed: down,
-        modifiers: Modifiers::NONE,
-    });
+    q.push(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: down, modifiers: Modifiers::NONE });
 }
 
 fn children_named(ed: &Editor, parent: Ref, name: &str) -> usize {
-    ed.game
-        .doc
+    ed.game.doc
         .dom
         .get_by_ref(parent)
-        .map(|i| {
-            i.children()
-                .iter()
-                .filter(|c| {
-                    ed.game
-                        .doc
-                        .dom
-                        .get_by_ref(**c)
-                        .is_some_and(|k| k.name == name)
-                })
-                .count()
-        })
+        .map(|i| i.children().iter().filter(|c| ed.game.doc.dom.get_by_ref(**c).is_some_and(|k| k.name == name)).count())
         .unwrap_or(0)
 }
 
@@ -83,10 +66,7 @@ impl SelfTest {
         ed.ui_rects
             .get("explorer.search")
             .map(|r| r.center() + egui::vec2(0.0, 80.0))
-            .unwrap_or(Pos2::new(
-                ed.game.viewport_rect.max.x + 60.0,
-                ed.game.viewport_rect.center().y,
-            ))
+            .unwrap_or(Pos2::new(ed.game.viewport_rect.max.x + 60.0, ed.game.viewport_rect.center().y))
     }
 
     pub(super) fn tick_ui(&mut self, f: u64, ed: &mut Editor) -> bool {
@@ -99,11 +79,7 @@ impl SelfTest {
                     ed.stop_play();
                 }
                 ed.new_place();
-                self.ui = UiTest {
-                    started: f,
-                    ok: true,
-                    ..Default::default()
-                };
+                self.ui = UiTest { started: f, ok: true, ..Default::default() };
             }
             (100, 3) => {
                 // Looking down at 40°: camera up is far from world up.
@@ -151,11 +127,7 @@ impl SelfTest {
                 }
             }
             (101, 12) => {
-                let c = ed
-                    .ui_rects
-                    .get("explorer.search")
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                let c = ed.ui_rects.get("explorer.search").map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, false);
             }
             (101, 15) => {
@@ -187,14 +159,8 @@ impl SelfTest {
             // ------------------------------------------------------- Ctrl+Shift+V
             (102, 1) => {
                 let ws = ed.game.doc.default_parent();
-                self.ui.folder = ed
-                    .game
-                    .doc
-                    .insert(ws, InstanceBuilder::new("Folder").with_name("PasteTarget"));
-                self.ui.part = ed
-                    .game
-                    .doc
-                    .insert(ws, InstanceBuilder::new("Part").with_name("PasteMe"));
+                self.ui.folder = ed.game.doc.insert(ws, InstanceBuilder::new("Folder").with_name("PasteTarget"));
+                self.ui.part = ed.game.doc.insert(ws, InstanceBuilder::new("Part").with_name("PasteMe"));
                 ed.select(vec![self.ui.part]);
                 ed.run_action("copy");
                 ed.select(vec![self.ui.folder]);
@@ -211,10 +177,7 @@ impl SelfTest {
                 self.queue.push(Event::ModifiersChanged(Modifiers::NONE));
             }
             (102, 7) => {
-                self.ui.notes.push(format!(
-                    "paste event: {} inside",
-                    children_named(ed, self.ui.folder, "PasteMe")
-                ));
+                self.ui.notes.push(format!("paste event: {} inside", children_named(ed, self.ui.folder, "PasteMe")));
                 ed.select(vec![self.ui.folder]);
                 self.press_combo(Modifiers::COMMAND | Modifiers::SHIFT, Key::V);
             }
@@ -238,12 +201,7 @@ impl SelfTest {
             (103, 2) => {
                 ed.explorer.scroll_to = Some(self.ui.folder);
             }
-            (103, 5) => match ed
-                .explorer
-                .row_rects
-                .iter()
-                .find(|(r, _)| *r == self.ui.folder)
-            {
+            (103, 5) => match ed.explorer.row_rects.iter().find(|(r, _)| *r == self.ui.folder) {
                 Some((_, rect)) => self.queue.push(Event::PointerMoved(rect.center())),
                 None => self.ui.notes.push("folder row not drawn".into()),
             },
@@ -252,11 +210,7 @@ impl SelfTest {
                 None => self.ui.notes.push("no + on the hovered row".into()),
             },
             (103, 8) => {
-                let p = ed
-                    .explorer
-                    .plus_rect
-                    .map(|(_, r)| r.center())
-                    .unwrap_or_default();
+                let p = ed.explorer.plus_rect.map(|(_, r)| r.center()).unwrap_or_default();
                 press(&mut self.queue, p, false);
             }
             (103, 12) => {
@@ -269,17 +223,11 @@ impl SelfTest {
                 self.queue.push(key(Key::Enter, false, Modifiers::NONE));
             }
             (103, 20) => {
-                let n = ed
-                    .game
+                let n = ed.game
                     .doc
                     .dom
                     .get_by_ref(self.ui.folder)
-                    .map(|i| {
-                        i.children()
-                            .iter()
-                            .filter(|c| ed.game.doc.class_of(**c).as_deref() == Some("PointLight"))
-                            .count()
-                    })
+                    .map(|i| i.children().iter().filter(|c| ed.game.doc.class_of(**c).as_deref() == Some("PointLight")).count())
                     .unwrap_or(0);
                 self.steps.push(Step {
                     step: "explorer-plus-insert",
@@ -296,67 +244,35 @@ impl SelfTest {
                 None => self.ui.notes.push("no run-type drop-down".into()),
             },
             (104, 2) => {
-                let c = ed
-                    .ui_rects
-                    .get("test.type")
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                let c = ed.ui_rects.get("test.type").map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, false);
             }
-            (104, 6) => match ed
-                .ui_rects
-                .get(run_type_key(RunType::Run))
-                .map(|r| r.center())
-            {
+            (104, 6) => match ed.ui_rects.get(run_type_key(RunType::Run)).map(|r| r.center()) {
                 Some(c) => press(&mut self.queue, c, true),
                 None => self.ui.notes.push("Run not listed".into()),
             },
             (104, 7) => {
-                let c = ed
-                    .ui_rects
-                    .get(run_type_key(RunType::Run))
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                let c = ed.ui_rects.get(run_type_key(RunType::Run)).map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, false);
             }
             (104, 10) => {
-                self.ui
-                    .notes
-                    .push(format!("picked: {}", ed.ui.run_type.label()));
-                let c = ed
-                    .ui_rects
-                    .get("test.play")
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                self.ui.notes.push(format!("picked: {}", ed.ui.run_type.label()));
+                let c = ed.ui_rects.get("test.play").map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, true);
             }
             (104, 11) => {
-                let c = ed
-                    .ui_rects
-                    .get("test.play")
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                let c = ed.ui_rects.get("test.play").map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, false);
             }
             (104, 16) => {
                 let mode = ed.game.play.as_ref().map(|p| p.mode);
                 self.ui.ok = mode == Some(RunMode::Run);
-                self.ui
-                    .notes
-                    .push(format!("Play button started: {:?}", mode));
-                let c = ed
-                    .ui_rects
-                    .get("test.stop")
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                self.ui.notes.push(format!("Play button started: {:?}", mode));
+                let c = ed.ui_rects.get("test.stop").map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, true);
             }
             (104, 17) => {
-                let c = ed
-                    .ui_rects
-                    .get("test.stop")
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                let c = ed.ui_rects.get("test.stop").map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, false);
             }
             (104, 21) => {
@@ -366,29 +282,18 @@ impl SelfTest {
                 // Test Here: Play with the character at the camera.
                 ed.ui.run_type = RunType::TestHere;
                 self.ui.cam0 = ed.game.cam.pos;
-                let c = ed
-                    .ui_rects
-                    .get("test.play")
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                let c = ed.ui_rects.get("test.play").map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, true);
             }
             (104, 22) => {
-                let c = ed
-                    .ui_rects
-                    .get("test.play")
-                    .map(|r| r.center())
-                    .unwrap_or_default();
+                let c = ed.ui_rects.get("test.play").map(|r| r.center()).unwrap_or_default();
                 press(&mut self.queue, c, false);
             }
             (104, 26) => {
                 let mode = ed.game.play.as_ref().map(|p| p.mode);
                 let here = ed.game.play_here == Some(self.ui.cam0);
                 self.ui.ok &= mode == Some(RunMode::Play) && here;
-                self.ui.notes.push(format!(
-                    "Test Here started {:?} with the spawn at the camera: {here}",
-                    mode
-                ));
+                self.ui.notes.push(format!("Test Here started {:?} with the spawn at the camera: {here}", mode));
                 ed.stop_play();
                 ed.ui.run_type = RunType::Test;
                 self.steps.push(Step {

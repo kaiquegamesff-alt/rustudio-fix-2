@@ -3,10 +3,7 @@
 //! Bytecode: PurchasePrompt.{Thunks.completeRequest,Thunks.completePurchase,
 //! Utils.isMockingPurchases,Network.getBalanceInfo} in DataModelPatch.rbxm.
 use super::*;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
-};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
 #[derive(Clone)]
 pub(crate) struct HandlerConnection(Arc<AtomicBool>);
@@ -21,20 +18,14 @@ pub(crate) fn drain_disconnects(lua: &Lua) -> mlua::Result<()> {
         Some(mut d) => {
             let mut callbacks = Vec::new();
             d.0.retain(|(live, f)| {
-                if !live.load(Ordering::Acquire) {
-                    callbacks.push(f.clone());
-                    false
-                } else {
-                    Arc::strong_count(live) > 1
-                }
+                if !live.load(Ordering::Acquire) { callbacks.push(f.clone()); false }
+                else { Arc::strong_count(live) > 1 }
             });
             callbacks
         }
         None => return Ok(()),
     };
-    for f in callbacks {
-        f.call::<()>(())?;
-    }
+    for f in callbacks { f.call::<()>(())?; }
     Ok(())
 }
 impl mlua::UserData for HandlerConnection {
@@ -53,14 +44,9 @@ impl mlua::UserData for HandlerConnection {
     }
 }
 pub(super) fn connection(lua: &Lua, disconnect: mlua::Function) -> mlua::Result<mlua::AnyUserData> {
-    if lua.app_data_ref::<Disconnects>().is_none() {
-        lua.set_app_data(Disconnects::default());
-    }
+    if lua.app_data_ref::<Disconnects>().is_none() { lua.set_app_data(Disconnects::default()); }
     let live = Arc::new(AtomicBool::new(true));
-    lua.app_data_mut::<Disconnects>()
-        .expect("disconnect queue installed")
-        .0
-        .push((live.clone(), disconnect));
+    lua.app_data_mut::<Disconnects>().expect("disconnect queue installed").0.push((live.clone(), disconnect));
     lua.create_userdata(HandlerConnection(live))
 }
 const MARKER: &[u8] = b"\x01rustudio.web_social";
@@ -93,11 +79,7 @@ pub fn engine_message(
         })?;
         let f: mlua::Function = module.get("receive")?;
         let mut values = vec![inst_value(lua, inst)?, inst_value(lua, player)?];
-        for arg in args.iter().skip(if teleport || social || cancel || shop {
-            2
-        } else {
-            1
-        }) {
+        for arg in args.iter().skip(if teleport || social || cancel || shop { 2 } else { 1 }) {
             values.push(import(lua, arg, map)?)
         }
         f.call::<()>(MultiValue::from_vec(values))
@@ -158,11 +140,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 })
                 .and_then(|cg| {
                     d.dom.get_by_ref(cg).and_then(|i| {
-                        i.children().iter().copied().find(|c| {
-                            d.dom
-                                .get_by_ref(*c)
-                                .is_some_and(|ch| ch.name == "PurchasePromptApp")
-                        })
+                        i.children()
+                            .iter()
+                            .copied()
+                            .find(|c| d.dom.get_by_ref(*c).is_some_and(|ch| ch.name == "PurchasePromptApp"))
                     })
                 })
                 .is_some();
@@ -216,25 +197,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(())
         })?,
     )?;
-    ctx.set(
-        "mock_subscription",
-        lua.create_function(|lua, value: Value| {
-            let player = opt_inst(&value).ok_or_else(|| rt_err("Player expected"))?;
-            // Native mock signal handler calls the HasRobloxSubscription
-            // descriptor binding is.
-            store_prop(lua, player, "HasRobloxSubscription", Variant::Bool(true))
-        })?,
-    )?;
-    ctx.set(
-        "subscription_begin",
-        lua.create_function(|lua, ()| {
-            http::background(lua, |session, scope| {
-                rustudio_account::web_social::subscription_prompt_products(&session, &scope)
-                    .map_err(|e| e.to_string())
-            })
-        })?,
-    )?;
-    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    ctx.set("mock_subscription",lua.create_function(|lua,value:Value| {
+        let player=opt_inst(&value).ok_or_else(||rt_err("Player expected"))?;
+        // Native mock signal handler calls the HasRobloxSubscription
+        // descriptor binding is.
+        store_prop(lua,player,"HasRobloxSubscription",Variant::Bool(true))
+    })?)?;
+    ctx.set("subscription_begin",lua.create_function(|lua,()| {
+        http::background(lua,|session,scope| {
+            rustudio_account::web_social::subscription_prompt_products(&session,&scope).map_err(|e|e.to_string())
+        })
+    })?)?;
+    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
     lua.globals()
         .set("__ws_send", ctx.get::<mlua::Function>("send")?)?;
     let module: Table = lua
@@ -569,8 +543,7 @@ mod tests {
     use super::*;
     #[test]
     fn premium_routes_to_plus_and_mock_completion_has_native_arguments() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("source", SOURCE)?;
+        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
         lua.load(r#"
 local log={};local seq=0;local player={UserId=123};local server=false;local current
 local products={products={{periodType='Month',localizedPriceDisplayString='$4.99',productKey={id='PLUS-1'},eligibleOffers={{offerType='FreeTrial',freeTrialOffer={duration=1,periodType='Week'}}}}}}
@@ -630,7 +603,10 @@ local ok,err=pcall(p.methods.BindReceiptHandler,service,'RobuxTransferSender',fu
         let lua = Lua::new();
         lua.load("calls=0").exec()?;
         let f: mlua::Function = lua.load("return function()calls+=1 end").eval()?;
-        lua.globals().set("connection", connection(&lua, f)?)?;
+        lua.globals().set(
+            "connection",
+            connection(&lua, f)?,
+        )?;
         lua.load("assert(connection.Connected);connection:Disconnect();connection:Disconnect();assert(not connection.Connected and calls==1 and tostring(connection)=='Connection')").exec()
     }
     #[test]

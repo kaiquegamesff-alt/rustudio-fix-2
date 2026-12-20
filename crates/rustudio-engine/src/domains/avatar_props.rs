@@ -42,10 +42,7 @@ pub fn stored(class: &str, key: &str) -> Option<Kind> {
     let k = match (class, key) {
         ("AvatarAccessoryRules", k) if k.ends_with("AccessoryOverride") => I64,
         ("AvatarAccessoryRules", "AccessoryMode") => En("AvatarSettingsAccessoryMode", 0),
-        (
-            "AvatarAccessoryRules",
-            "EnableEmissives" | "EnableSound" | "EnableSpawnEffects" | "EnableVFX",
-        ) => Bool(true),
+        ("AvatarAccessoryRules", "EnableEmissives" | "EnableSound" | "EnableSpawnEffects" | "EnableVFX") => Bool(true),
         ("AvatarAccessoryRules", "LimitBounds") => V3(0.0, 0.0, 0.0),
         ("AvatarAccessoryRules", "LimitMethod") => En("AvatarSettingsAccessoryLimitMethod", 0),
         ("AvatarEffectDescription", "AssetId") => I64,
@@ -67,18 +64,13 @@ pub fn stored(class: &str, key: &str) -> Option<Kind> {
         ("AvatarClothingRules", "LimitBounds") => V3(0.0, 0.0, 0.0),
         ("AvatarCollisionRules", "BodyPartsCollidableOnDeath") => return Some(Bool(false)),
         ("AvatarCollisionRules", "CollisionMode") => En("AvatarSettingsCollisionMode", 0),
-        ("AvatarCollisionRules", "HitAndTouchDetectionMode") => {
-            En("AvatarSettingsHitAndTouchDetectionMode", 0)
-        }
+        ("AvatarCollisionRules", "HitAndTouchDetectionMode") => En("AvatarSettingsHitAndTouchDetectionMode", 0),
         ("AvatarCollisionRules", "SingleColliderSize") => V3(2.0, 3.0, 1.0),
         ("WrapLayer", "TargetShaping") => F32(0.0),
         ("WrapLayer", "RotateScaleDeformationMap" | "ScaleOnlyDeformationMap") => Content,
         // Fitting maps default to Content.none and reject raw URI strings.
         // Return directly (explicit names) so they work even against older API dumps.
-        (
-            "WrapLayer",
-            "NonUniformScaleContent" | "RotateUniformScaleContent" | "UniformScaleContent",
-        ) => {
+        ("WrapLayer", "NonUniformScaleContent" | "RotateUniformScaleContent" | "UniformScaleContent") => {
             return Some(StrictContent);
         }
         ("WrapLayer", "DebugMode") => En("WrapLayerDebugMode", 0),
@@ -128,9 +120,7 @@ fn bad(class: &str, key: &str, want: &str, v: &Value) -> mlua::Error {
         _ => v.type_name().to_string(),
     };
     let _ = class;
-    rt_err(format!(
-        "Unable to assign property {key}. {want} expected, got {got}"
-    ))
+    rt_err(format!("Unable to assign property {key}. {want} expected, got {got}"))
 }
 
 fn to_variant(class: &str, key: &str, k: Kind, v: &Value) -> mlua::Result<Variant> {
@@ -153,12 +143,8 @@ fn to_variant(class: &str, key: &str, k: Kind, v: &Value) -> mlua::Result<Varian
         },
         Kind::En(e, _) => {
             let item = match v {
-                Value::UserData(_) => {
-                    opt_ud::<crate::ltypes::LEnumItem>(v).filter(|i| i.enum_type == e)
-                }
-                Value::Number(_) | Value::Integer(_) => {
-                    crate::ltypes::LEnumItem::from_value(e, num(v).unwrap_or(-1.0) as u32)
-                }
+                Value::UserData(_) => opt_ud::<crate::ltypes::LEnumItem>(v).filter(|i| i.enum_type == e),
+                Value::Number(_) | Value::Integer(_) => crate::ltypes::LEnumItem::from_value(e, num(v).unwrap_or(-1.0) as u32),
                 Value::String(s) => crate::ltypes::LEnumItem::from_name(e, &s.to_string_lossy()),
                 _ => None,
             };
@@ -192,10 +178,7 @@ fn parent_part(lua: &Lua, r: Ref) -> mlua::Result<Option<Ref>> {
 fn cframe_prop(lua: &Lua, r: Ref, name: &str) -> mlua::Result<rustudio_core::math::Xform> {
     Ok(match world(lua)?.d().prop(r, name) {
         Some(Variant::CFrame(cf)) => rustudio_core::math::Xform::from_cframe(&cf),
-        _ => rustudio_core::math::Xform {
-            pos: glam::Vec3::ZERO,
-            rot: glam::Mat3::IDENTITY,
-        },
+        _ => rustudio_core::math::Xform { pos: glam::Vec3::ZERO, rot: glam::Mat3::IDENTITY },
     })
 }
 
@@ -209,10 +192,7 @@ fn v3_value(lua: &Lua, v: glam::Vec3) -> mlua::Result<Value> {
 
 pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Option<Value>> {
     if let Some(k) = stored(class, key) {
-        let v = world(lua)?
-            .d()
-            .prop(r, key)
-            .unwrap_or_else(|| default_variant(k));
+        let v = world(lua)?.d().prop(r, key).unwrap_or_else(|| default_variant(k));
         return Ok(Some(variant_to_lua(lua, &v, enum_name(k))?));
     }
     if rustudio_core::doc::is_a(class, "BaseWrap") {
@@ -254,20 +234,12 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
         return Ok(true);
     }
     if rustudio_core::doc::is_a(class, "BaseWrap")
-        && matches!(
-            key,
-            "CageOriginWorld" | "ImportOriginWorld" | "ReferenceOriginWorld"
-        )
+        && matches!(key, "CageOriginWorld" | "ImportOriginWorld" | "ReferenceOriginWorld")
     {
-        return Err(rt_err(format!(
-            "Unable to assign property {key}. Property is read only"
-        )));
+        return Err(rt_err(format!("Unable to assign property {key}. Property is read only")));
     }
     if rustudio_core::doc::is_a(class, "Accoutrement")
-        && matches!(
-            key,
-            "AttachmentPos" | "AttachmentRight" | "AttachmentUp" | "AttachmentForward"
-        )
+        && matches!(key, "AttachmentPos" | "AttachmentRight" | "AttachmentUp" | "AttachmentForward")
     {
         let Some(v) = opt_ud::<crate::ltypes::LVector3>(value).map(|v| v.0) else {
             return Err(bad(class, key, "Vector3", value));
@@ -307,8 +279,5 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
 pub fn write_acts(class: &str, key: &str) -> bool {
     stored(class, key).is_some()
         || (rustudio_core::doc::is_a(class, "Accoutrement")
-            && matches!(
-                key,
-                "AttachmentPos" | "AttachmentRight" | "AttachmentUp" | "AttachmentForward"
-            ))
+            && matches!(key, "AttachmentPos" | "AttachmentRight" | "AttachmentUp" | "AttachmentForward"))
 }

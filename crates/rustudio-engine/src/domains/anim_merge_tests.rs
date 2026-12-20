@@ -2,14 +2,8 @@
 use super::tests::{model, probe, source};
 use super::*;
 
-fn sample(
-    channel: &Channel,
-    primary: Option<Xform>,
-    extra: impl Fn(Ustr) -> Option<Xform>,
-) -> Option<Xform> {
-    let Ok(pose) = channel.evaluate(primary, |(_, name)| {
-        Ok::<_, std::convert::Infallible>(extra(name))
-    });
+fn sample(channel: &Channel, primary: Option<Xform>, extra: impl Fn(Ustr) -> Option<Xform>) -> Option<Xform> {
+    let Ok(pose) = channel.evaluate(primary, |(_, name)| Ok::<_, std::convert::Infallible>(extra(name)));
     pose
 }
 
@@ -83,10 +77,7 @@ fn merged_rotations_use_world_bases_and_remove_local_t_poses() {
     }
     let w = Mat3::from_quat(tgt.rest_frame(2).q);
     let expected = Mat3::from_quat(tgt.nodes[2].t.q) * w.transpose() * delta * w;
-    assert!(
-        result.rot.abs_diff_eq(expected, 1e-5),
-        "{result:?} {expected:?}"
-    );
+    assert!(result.rot.abs_diff_eq(expected, 1e-5), "{result:?} {expected:?}");
     assert_eq!(result.pos, neck.apply(primary).pos);
 
     // Equal segmentation uses the original single-channel path.
@@ -183,13 +174,7 @@ check(cf)
 fn studio_template_merges_spine_clavicle_and_head_base() {
     let data = std::fs::read(std::env::var_os("RUSTUDIO_R15PLUS_TEST_RIG").unwrap()).unwrap();
     let d = model(&data);
-    let find = |name: &str| {
-        d.dom
-            .descendants()
-            .find(|i| i.name == name)
-            .unwrap()
-            .referent()
-    };
+    let find = |name: &str| d.dom.descendants().find(|i| i.name == name).unwrap().referent();
     let src = build_character_rig(&d, find("Roxie"), find("HumanoidRootPart"));
     let mut tgt = source();
     tgt.meta.targets = tgt.nodes.iter().map(|_| Ref::new()).collect();
@@ -198,9 +183,7 @@ fn studio_template_merges_spine_clavicle_and_head_base() {
         (12, Vec3::new(-0.568857, -0.430703, 0.700640)),
         (20, Vec3::new(-0.504352, 0.331247, 0.797436)),
     ] {
-        let channel = rt
-            .channel(tgt.meta.targets[tgt.by_label(label).unwrap()])
-            .unwrap();
+        let channel = rt.channel(tgt.meta.targets[tgt.by_label(label).unwrap()]).unwrap();
         let result = sample(channel, Some(pose(Mat3::from_rotation_y(-0.27))), |name| {
             Some(pose(match name.as_str() {
                 "Spine" => Mat3::from_rotation_x(0.37),
@@ -211,14 +194,9 @@ fn studio_template_merges_spine_clavicle_and_head_base() {
             }))
         })
         .unwrap();
+        assert!(result.rot.z_axis.abs_diff_eq(axis, 1e-4), "{label} {result:?}");
         assert!(
-            result.rot.z_axis.abs_diff_eq(axis, 1e-4),
-            "{label} {result:?}"
-        );
-        assert!(
-            result
-                .pos
-                .abs_diff_eq(Vec3::new(0.151723, 0.379308, -0.531032), 1e-4),
+            result.pos.abs_diff_eq(Vec3::new(0.151723, 0.379308, -0.531032), 1e-4),
             "{result:?}"
         );
     }

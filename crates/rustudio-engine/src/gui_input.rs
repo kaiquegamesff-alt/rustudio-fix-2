@@ -38,23 +38,17 @@ enum DebugEnv {
 fn debug_env(e: DebugEnv) -> bool {
     static ON: std::sync::OnceLock<[bool; 4]> = std::sync::OnceLock::new();
     ON.get_or_init(|| {
-        [
-            "RUSTUDIO_GUI_CACHE_WHY",
-            "RUSTUDIO_GUI_CACHE_VERIFY",
-            "RUSTUDIO_GUI_LAYOUT_VERIFY",
-            "RUSTUDIO_GUI_BLACK_BG",
-        ]
-        .map(|n| std::env::var_os(n).is_some())
+        ["RUSTUDIO_GUI_CACHE_WHY", "RUSTUDIO_GUI_CACHE_VERIFY", "RUSTUDIO_GUI_LAYOUT_VERIFY", "RUSTUDIO_GUI_BLACK_BG"]
+            .map(|n| std::env::var_os(n).is_some())
     })[e as usize]
 }
 
 /// The LocalPlayer's PlayerGui (where play-mode ScreenGuis live).
 pub(super) fn local_player_gui(d: &Document) -> Option<Ref> {
-    d.find_child(d.dom.root_ref(), "Players")
-        .and_then(|p| match d.prop(p, "LocalPlayer") {
-            Some(Variant::Ref(lp)) if d.exists(lp) => d.find_child(lp, "PlayerGui"),
-            _ => None,
-        })
+    d.find_child(d.dom.root_ref(), "Players").and_then(|p| match d.prop(p, "LocalPlayer") {
+        Some(Variant::Ref(lp)) if d.exists(lp) => d.find_child(lp, "PlayerGui"),
+        _ => None,
+    })
 }
 
 /// A ScreenGui's output from the frame it was last walked: its triangles
@@ -64,10 +58,10 @@ pub(super) fn local_player_gui(d: &Document) -> Option<Ref> {
 ///
 /// Studio does the same: each GuiBase2d's LayoutNode keeps dirty bits
 /// (LayoutDirty, ViewportDirty, MarkedForViewportUpdate, ChildSort,
-/// IntrinsicSize, ContentSize…; names at Studio, dumped by
+/// IntrinsicSize, ContentSize…; names, dumped by
 /// Studio), layout runs only for dirty nodes, and the vertices sit in
 /// a retained Graphics::GuiCluster per layer collector (an ISuperCluster,
-/// vtable Studio) that is refilled only when marked (the frame stats
+/// cached state) that is refilled only when marked (the frame stats
 /// time UILayout, FillGuiVertices and Render2d apart, Studio).
 pub(super) struct RootCache {
     key: [u32; 13],
@@ -110,14 +104,8 @@ impl BillboardVisualBounds {
         }
         if !u.is_positive() {
             return Self {
-                pad_l: 0.0,
-                pad_r: 0.0,
-                pad_t: 0.0,
-                pad_b: 0.0,
-                rel_l: 0.5,
-                rel_r: 0.5,
-                rel_t: 0.5,
-                rel_b: 0.5,
+                pad_l: 0.0, pad_r: 0.0, pad_t: 0.0, pad_b: 0.0,
+                rel_l: 0.5, rel_r: 0.5, rel_t: 0.5, rel_b: 0.5,
             };
         }
         let w = canvas[0].max(1.0);
@@ -147,10 +135,7 @@ impl BillboardVisualBounds {
         let r = (hw + self.pad_r).max(canvas[0] * self.rel_r) + expand;
         let t = (hh + self.pad_t).max(canvas[1] * self.rel_t) + expand;
         let b = (hh + self.pad_b).max(canvas[1] * self.rel_b) + expand;
-        Rect::from_min_max(
-            Pos2::new(center.x - l, center.y - t),
-            Pos2::new(center.x + r, center.y + b),
-        )
+        Rect::from_min_max(Pos2::new(center.x - l, center.y - t), Pos2::new(center.x + r, center.y + b))
     }
 }
 
@@ -242,6 +227,7 @@ pub(super) struct FocusedText {
     pub(super) selection: i32,
     pub(super) caret_visible: bool,
     pub(super) preedit: String,
+    pub(super) pending_text: Option<String>,
 }
 
 /// The state outside the document that cached GUIs were drawn with.
@@ -269,12 +255,7 @@ enum Target {
     Screen(Pos2),
     /// A part's face: canvas corners top-left, top-right, bottom-left (world),
     /// plus optional horizontal curvature angle in degrees (> 0 for CurvedHorizontally).
-    Surface {
-        tl: Vec3,
-        tr: Vec3,
-        bl: Vec3,
-        curvature_deg: f32,
-    },
+    Surface { tl: Vec3, tr: Vec3, bl: Vec3, curvature_deg: f32 },
     /// Billboard: canvas centred on this screen point (its world anchor).
     Billboard(Pos2, Vec3),
 }
@@ -312,12 +293,7 @@ struct GuiTessellator {
 
 impl GuiTessellator {
     fn new(ppp_shapes: f32, ppp_text: f32, atlas: [usize; 2]) -> Self {
-        let shapes = Tessellator::new(
-            ppp_shapes,
-            TessellationOptions::default(),
-            atlas,
-            Vec::new(),
-        );
+        let shapes = Tessellator::new(ppp_shapes, TessellationOptions::default(), atlas, Vec::new());
         let text = (ppp_shapes != ppp_text)
             .then(|| Tessellator::new(ppp_text, TessellationOptions::default(), atlas, Vec::new()));
         Self { shapes, text }
@@ -335,6 +311,98 @@ impl GuiTessellator {
 }
 
 impl Gui {
+    fn clear_pending_text(&mut self) {
+        self.tb_pending = None;
+    }
+
+    fn next_tb_seq(&mut self) -> u64 {
+        self.tb_edit_seq = self.tb_edit_seq.wrapping_add(1).max(1);
+        self.tb_edit_seq
+    }
+
+    /// Resolves the authoritative editing text for `r`, keeping any in-flight
+    /// optimistic `TextBoxUpdate` edits while `doc`'s mirrored `Text` has not yet
+    /// caught up (or diverged due to an external script write).
+    fn resolve_textbox_text(&mut self, doc: &Document, r: Ref) -> String {
+        let doc_text = text_prop(doc, r, "Text");
+        let Some(pending) = &mut self.tb_pending else {
+            return doc_text;
+        };
+        if pending.r != r {
+            self.tb_pending = None;
+            return doc_text;
+        }
+        if doc_text == pending.base_doc_text {
+            return pending
+                .sent
+                .back()
+                .map(|(_, t)| t.clone())
+                .unwrap_or(doc_text);
+        }
+        if let Some(pos) = pending.sent.iter().position(|(_, t)| t == &doc_text) {
+            for _ in 0..=pos {
+                pending.sent.pop_front();
+            }
+            pending.base_doc_text = doc_text.clone();
+            if let Some((_, latest)) = pending.sent.back() {
+                return latest.clone();
+            }
+            self.tb_pending = None;
+            return doc_text;
+        }
+        // A script modified Text to something outside our in-flight chain.
+        self.tb_pending = None;
+        doc_text
+    }
+
+    fn record_pending_text(&mut self, r: Ref, doc: &Document, seq: u64, new_text: String) {
+        match &mut self.tb_pending {
+            Some(p) if p.r == r => {
+                p.sent.push_back((seq, new_text));
+            }
+            slot => {
+                let mut sent = std::collections::VecDeque::with_capacity(4);
+                sent.push_back((seq, new_text));
+                *slot = Some(super::PendingTextBoxEdit {
+                    r,
+                    base_doc_text: text_prop(doc, r, "Text"),
+                    sent,
+                });
+            }
+        }
+    }
+
+    fn pending_textbox_text(&self, r: Ref) -> Option<&str> {
+        let p = self.tb_pending.as_ref()?;
+        if p.r == r {
+            p.sent.back().map(|(_, t)| t.as_str())
+        } else {
+            None
+        }
+    }
+
+    /// Acknowledges that a published `doc` snapshot includes all `TextBoxUpdate`
+    /// events up through `ack_seq`. Clears completed optimistic edits even when a
+    /// Luau `Text` listener rejected/reverted the edit back to its previous text.
+    pub fn ack_textbox_edit(&mut self, ack_seq: u64, doc: &Document) {
+        if ack_seq == 0 {
+            return;
+        }
+        let Some(pending) = &mut self.tb_pending else {
+            return;
+        };
+        let mut popped = false;
+        while pending.sent.front().is_some_and(|(s, _)| *s <= ack_seq) {
+            pending.sent.pop_front();
+            popped = true;
+        }
+        if pending.sent.is_empty() {
+            self.tb_pending = None;
+        } else if popped {
+            pending.base_doc_text = text_prop(doc, pending.r, "Text");
+        }
+    }
+
     /// Drops TextBox keyboard focus without firing FocusLost (the session
     /// it belonged to has ended: Play stopping with the chat bar focused
     /// would otherwise leave the editor's keys going to a box that's gone).
@@ -345,9 +413,19 @@ impl Gui {
         self.tb_sel = -1;
         self.tb_selecting = None;
         self.tb_held_key = None;
+        self.clear_pending_text();
+        self.hovered.clear();
+        self.pointer_hovered.clear();
+        self.touch_hovered.clear();
+        self.touch_pressed.clear();
+        self.touch_scroll.clear();
+        self.touch_dragging.clear();
         self.clear_ime_focus();
         let mut sh = super::share();
         sh.focus = None;
+        sh.hovered.clear();
+        sh.pressed = None;
+        sh.touch_dragging = false;
         sh.focus_req.clear();
         sh.focus_events.clear();
     }
@@ -447,17 +525,23 @@ impl Gui {
     }
 
     /// Cleanly releases keyboard focus on the active `TextBox` (e.g. when the
-    /// user dismisses the mobile OS soft keyboard with iOS "Done"), firing
-    /// `FocusLost(false, nil)` and `UserInputService.TextBoxFocusReleased`.
+    /// user dismisses the mobile OS soft keyboard with iOS "Done" or Android back),
+    /// firing `FocusLost(false, nil)` and `UserInputService.TextBoxFocusReleased`.
     pub fn blur_focus(&mut self, ctx: &egui::Context) {
+        ctx.output_mut(|o| {
+            o.ime = None;
+            o.mutable_text_under_cursor = false;
+        });
         let Some(f) = self.focus.take() else {
             self.clear_ime_focus();
             return;
         };
+        self.tb_script_focus = false;
         self.tb_cursor = -1;
         self.tb_sel = -1;
         self.tb_selecting = None;
         self.tb_held_key = None;
+        self.clear_pending_text();
         self.clear_ime_focus();
         let mut sh = super::share();
         sh.focus_events.push((f, false, false, None));
@@ -565,16 +649,6 @@ impl Gui {
         self.cache_marks(d, &marks);
         let ws = d.workspace();
         let cg = d.find_child(d.dom.root_ref(), "CoreGui");
-        let layer = |d: &Document, r: Ref| {
-            d.dom
-                .get_by_ref(r)
-                .is_some_and(|i| i.class == "SurfaceGui" || i.class == "BillboardGui")
-                && ws.is_some_and(|w| d.is_ancestor(w, r))
-        };
-        let is_humanoid = |d: &Document, r: Ref| {
-            d.dom.get_by_ref(r).is_some_and(|i| i.class == "Humanoid")
-                && ws.is_some_and(|w| d.is_ancestor(w, r))
-        };
         // Adornments under the LocalPlayer's PlayerGui come from the same
         // journal (scanning that subtree every frame was 4 ms in Place E); a new
         // PlayerGui (LocalPlayer set, respawn) is scanned once.
@@ -587,10 +661,7 @@ impl Gui {
                 Some(pg) => d
                     .subtree(pg)
                     .into_iter()
-                    .filter(|r| {
-                        d.class_of(*r)
-                            .is_some_and(|c| super::adorn::is_adornment(&c))
-                    })
+                    .filter(|r| d.class_of(*r).is_some_and(|c| super::adorn::is_adornment(&c)))
                     .collect(),
                 None => HashSet::new(),
             };
@@ -598,80 +669,130 @@ impl Gui {
         }
         match marks {
             doc::Marks::Some(marks) if d.id == self.roots_doc => {
+                let mut world_removed = false;
+                let mut hum_removed = false;
+                let mut any_destroyed = false;
                 for m in marks {
                     let doc::Mark::Tree(t) = m else { continue };
+                    let inst_t = d.dom.get_by_ref(t);
                     // (the CoreGui plan changes only if a container or layered
                     // GUI it went through moved, or one came into one of them:
                     // not for the Frames React makes and drops under CoreGui)
-                    if let Some(p) = self
-                        .core_plan
-                        .as_mut()
-                        .filter(|p| !p.stale && p.key.0 == d.id)
-                    {
+                    if let Some(p) = self.core_plan.as_mut().filter(|p| !p.stale && p.key.0 == d.id) {
                         p.stale = p.seen.contains(&t)
-                            || d.dom.get_by_ref(t).is_some_and(|i| {
+                            || inst_t.is_some_and(|i| {
                                 p.seen.contains(&i.parent())
-                                    && matches!(
-                                        i.class.as_str(),
-                                        "ScreenGui" | "Folder" | "BillboardGui" | "SurfaceGui"
-                                    )
+                                    && matches!(i.class.as_str(), "ScreenGui" | "Folder" | "BillboardGui" | "SurfaceGui")
                             });
                     }
-                    for r in d.subtree(t) {
-                        let adorn = d
-                            .dom
-                            .get_by_ref(r)
-                            .is_some_and(|i| super::adorn::is_adornment(&i.class));
-                        if adorn
-                            && (ws.is_some_and(|w| d.is_ancestor(w, r))
-                                || cg.is_some_and(|c| d.is_ancestor(c, r)))
+                    let Some(inst_t) = inst_t else {
+                        // Destroyed instance: remove directly and prune vecs once after the loop.
+                        any_destroyed = true;
+                        self.adorn_roots.remove(&t);
+                        if self.adorn_pg.remove(&t) {
+                            self.adorn_pg_order = None;
+                        }
+                        self.surface_specs.remove(&t);
+                        self.root_props.remove(&t);
+                        if self.world_roots_set.remove(&t) {
+                            world_removed = true;
+                            self.root_boxes.remove(&t);
+                        }
+                        if self.humanoid_roots_set.remove(&t) {
+                            hum_removed = true;
+                        }
+                        continue;
+                    };
+                    // Fast path for leaf instances (the vast majority of streamed
+                    // BaseParts): skip subtree allocation and ancestor walks when
+                    // the leaf is neither a GUI/Humanoid/adornment nor tracked.
+                    if inst_t.children().is_empty() {
+                        let cls = inst_t.class.as_str();
+                        let relevant = cls == "SurfaceGui"
+                            || cls == "BillboardGui"
+                            || cls == "Humanoid"
+                            || super::adorn::is_adornment(cls);
+                        if !relevant
+                            && !self.surface_specs.contains_key(&t)
+                            && !self.root_props.contains_key(&t)
+                            && !self.adorn_roots.contains(&t)
+                            && !self.adorn_pg.contains(&t)
+                            && !self.world_roots_set.contains(&t)
+                            && !self.humanoid_roots_set.contains(&t)
                         {
+                            continue;
+                        }
+                    }
+                    // Hoist ancestor checks once for the subtree root `t` (every
+                    // descendant shares `t`'s Workspace / CoreGui / PlayerGui ancestry).
+                    let in_ws = ws.is_some_and(|w| t == w || d.is_ancestor(w, t));
+                    let in_cg = cg.is_some_and(|c| t == c || d.is_ancestor(c, t));
+                    let in_pg_tree = pg.is_some_and(|p| t == p || d.is_ancestor(p, t));
+                    let mut visit = |r: Ref, cls: &str| {
+                        let adorn = super::adorn::is_adornment(cls);
+                        if adorn && (in_ws || in_cg) {
                             self.adorn_roots.insert(r);
                         } else {
                             self.adorn_roots.remove(&r);
                         }
-                        let in_pg = adorn && pg.is_some_and(|p| d.is_ancestor(p, r));
-                        let changed = if in_pg {
-                            self.adorn_pg.insert(r)
-                        } else {
-                            self.adorn_pg.remove(&r)
-                        };
+                        let in_pg = adorn && in_pg_tree;
+                        let changed = if in_pg { self.adorn_pg.insert(r) } else { self.adorn_pg.remove(&r) };
                         if changed {
                             self.adorn_pg_order = None;
                         }
                         self.surface_specs.remove(&r);
                         self.root_props.remove(&r);
-                        let keep = layer(d, r);
+                        let keep = in_ws && (cls == "SurfaceGui" || cls == "BillboardGui");
                         let has = self.world_roots_set.contains(&r);
                         if keep && !has {
                             self.world_roots_set.insert(r);
                             self.world_roots.push(r);
                         } else if !keep && has {
                             self.world_roots_set.remove(&r);
-                            self.world_roots.retain(|x| *x != r);
+                            world_removed = true;
                             self.root_boxes.remove(&r);
                         }
-                        let keep_hum = is_humanoid(d, r);
+                        let keep_hum = in_ws && cls == "Humanoid";
                         let has_hum = self.humanoid_roots_set.contains(&r);
                         if keep_hum && !has_hum {
                             self.humanoid_roots_set.insert(r);
                             self.humanoid_roots.push(r);
                         } else if !keep_hum && has_hum {
                             self.humanoid_roots_set.remove(&r);
-                            self.humanoid_roots.retain(|x| *x != r);
+                            hum_removed = true;
+                        }
+                    };
+                    if inst_t.children().is_empty() {
+                        visit(t, inst_t.class.as_str());
+                    } else {
+                        for inst in d.dom.descendants_of(t) {
+                            visit(inst.referent(), inst.class.as_str());
                         }
                     }
-                    if !d.exists(t) {
-                        self.humanoid_roots.retain(|r| d.exists(*r));
-                        self.humanoid_roots_set.retain(|r| d.exists(*r));
+                }
+                if any_destroyed {
+                    let prev_world = self.world_roots_set.len();
+                    self.world_roots_set.retain(|r| d.exists(*r));
+                    if self.world_roots_set.len() != prev_world {
+                        world_removed = true;
                     }
+                    self.adorn_roots.retain(|r| d.exists(*r));
+                    let prev_pg = self.adorn_pg.len();
+                    self.adorn_pg.retain(|r| d.exists(*r));
+                    if self.adorn_pg.len() != prev_pg {
+                        self.adorn_pg_order = None;
+                    }
+                    self.humanoid_roots_set.retain(|r| d.exists(*r));
+                    hum_removed = true;
+                }
+                if world_removed {
+                    self.world_roots.retain(|r| self.world_roots_set.contains(r));
+                }
+                if hum_removed {
+                    self.humanoid_roots.retain(|r| self.humanoid_roots_set.contains(r));
                 }
                 // (every tree change up to now was looked at for it)
-                if let Some(p) = self
-                    .core_plan
-                    .as_mut()
-                    .filter(|p| !p.stale && p.key.0 == d.id)
-                {
+                if let Some(p) = self.core_plan.as_mut().filter(|p| !p.stale && p.key.0 == d.id) {
                     p.rev = d.tree_revision;
                 }
             }
@@ -743,13 +864,9 @@ impl Gui {
         let root = d.dom.root_ref();
         let core = d.find_child(root, "CoreGui");
         let ws = d.workspace();
-        let under = |r: Ref| {
-            core.is_some_and(|c| d.is_ancestor(c, r)) || ws.is_some_and(|w| d.is_ancestor(w, r))
-        };
+        let under = |r: Ref| core.is_some_and(|c| d.is_ancestor(c, r)) || ws.is_some_and(|w| d.is_ancestor(w, r));
         let layer = |r: Ref| {
-            d.dom
-                .get_by_ref(r)
-                .is_some_and(|i| i.class == "SurfaceGui" || i.class == "BillboardGui")
+            d.dom.get_by_ref(r).is_some_and(|i| i.class == "SurfaceGui" || i.class == "BillboardGui")
                 && core.is_some_and(|c| d.is_ancestor(c, r))
         };
         match marks {
@@ -757,9 +874,7 @@ impl Gui {
                 for m in marks {
                     let doc::Mark::Tree(t) = m else { continue };
                     for r in d.subtree(*t) {
-                        let adorn = d
-                            .class_of(r)
-                            .is_some_and(|c| super::adorn::is_adornment(&c));
+                        let adorn = d.class_of(r).is_some_and(|c| super::adorn::is_adornment(&c));
                         if adorn && under(r) {
                             self.adorn_roots.insert(r);
                         } else {
@@ -791,8 +906,7 @@ impl Gui {
                 self.root_props.clear();
                 self.surface_geo.clear();
                 let scan = |top: Option<Ref>| -> Vec<Ref> {
-                    top.map(|t| d.dom.descendants_of(t).map(|i| i.referent()).collect())
-                        .unwrap_or_default()
+                    top.map(|t| d.dom.descendants_of(t).map(|i| i.referent()).collect()).unwrap_or_default()
                 };
                 let core_list = scan(core);
                 self.world_roots = core_list.iter().copied().filter(|r| layer(*r)).collect();
@@ -800,10 +914,7 @@ impl Gui {
                 self.adorn_roots = core_list
                     .into_iter()
                     .chain(scan(ws))
-                    .filter(|r| {
-                        d.class_of(*r)
-                            .is_some_and(|c| super::adorn::is_adornment(&c))
-                    })
+                    .filter(|r| d.class_of(*r).is_some_and(|c| super::adorn::is_adornment(&c)))
                     .collect();
                 self.root_boxes.clear();
                 self.layout.clear();
@@ -855,12 +966,7 @@ impl Gui {
                                 self.billboard_model_centers.clear();
                                 break;
                             }
-                            doc::Mark::Prop(r, name)
-                                if matches!(
-                                    name.as_str(),
-                                    "CFrame" | "Position" | "Orientation" | "Rotation"
-                                ) =>
-                            {
+                            doc::Mark::Prop(r, name) if matches!(name.as_str(), "CFrame" | "Position" | "Orientation" | "Rotation") => {
                                 let mut part = r;
                                 while let Some(inst) = d.dom.get_by_ref(part) {
                                     self.billboard_model_centers.remove(&part);
@@ -940,8 +1046,7 @@ impl Gui {
                         doc::Mark::Tree(_) => "<tree>".to_string(),
                     };
                     let class = d.class_of(r).map(|c| c.to_string()).unwrap_or_default();
-                    self.cache_why
-                        .insert(g, format!("mark {class} {} {what}", name_of(d, r)));
+                    self.cache_why.insert(g, format!("mark {class} {} {what}", name_of(d, r)));
                 }
             }
         }
@@ -965,65 +1070,27 @@ impl Gui {
             a.texture_id == b.texture_id
                 && a.indices == b.indices
                 && a.vertices.len() == b.vertices.len()
-                && a.vertices
-                    .iter()
-                    .zip(&b.vertices)
-                    .all(|(x, y)| x.pos == y.pos && x.uv == y.uv && x.color == y.color)
+                && a.vertices.iter().zip(&b.vertices).all(|(x, y)| x.pos == y.pos && x.uv == y.uv && x.color == y.color)
         };
         let same_shape = |a: &Shape, b: &Shape| match (a, b) {
             (Shape::Mesh(a), Shape::Mesh(b)) => same_mesh(a, b),
             _ => false,
         };
-        let same_hit = |a: &Hit, b: &Hit| {
-            a.r == b.r && a.quad == b.quad && a.clip == b.clip && a.sink == b.sink
-        };
-        let same_lhit = |a: &walk::LocalHit, b: &walk::LocalHit| {
-            a.r == b.r && a.rect == b.rect && a.clip == b.clip && a.sink == b.sink
-        };
+        let same_hit = |a: &Hit, b: &Hit| a.r == b.r && a.quad == b.quad && a.clip == b.clip && a.sink == b.sink;
+        let same_lhit = |a: &walk::LocalHit, b: &walk::LocalHit| a.r == b.r && a.rect == b.rect && a.clip == b.clip && a.sink == b.sink;
         let (n_shape, n_hit) = if screen {
             (
-                (k.shapes.len() != shapes.len())
-                    .then_some(usize::MAX)
-                    .or_else(|| {
-                        k.shapes
-                            .iter()
-                            .zip(shapes)
-                            .position(|(a, b)| !same_shape(a, b))
-                    }),
-                (k.hits.len() != hits.len())
-                    .then_some(usize::MAX)
-                    .or_else(|| k.hits.iter().zip(hits).position(|(a, b)| !same_hit(a, b))),
+                (k.shapes.len() != shapes.len()).then_some(usize::MAX).or_else(|| k.shapes.iter().zip(shapes).position(|(a, b)| !same_shape(a, b))),
+                (k.hits.len() != hits.len()).then_some(usize::MAX).or_else(|| k.hits.iter().zip(hits).position(|(a, b)| !same_hit(a, b))),
             )
         } else {
             (
-                (k.citems.len() != citems.len())
-                    .then_some(usize::MAX)
-                    .or_else(|| {
-                        k.citems
-                            .iter()
-                            .zip(citems)
-                            .position(|(a, b)| a.0 != b.0 || !same_mesh(&a.1, &b.1))
-                    }),
-                (k.lhits.len() != lhits.len())
-                    .then_some(usize::MAX)
-                    .or_else(|| {
-                        k.lhits
-                            .iter()
-                            .zip(lhits)
-                            .position(|(a, b)| !same_lhit(a, b))
-                    }),
+                (k.citems.len() != citems.len()).then_some(usize::MAX).or_else(|| k.citems.iter().zip(citems).position(|(a, b)| a.0 != b.0 || !same_mesh(&a.1, &b.1))),
+                (k.lhits.len() != lhits.len()).then_some(usize::MAX).or_else(|| k.lhits.iter().zip(lhits).position(|(a, b)| !same_lhit(a, b))),
             )
         };
         let same = n_shape.is_none() && n_hit.is_none();
-        rustudio_core::bench::add(
-            if same {
-                "gui_verify_same"
-            } else {
-                "gui_verify_differ"
-            },
-            0.0,
-            1,
-        );
+        rustudio_core::bench::add(if same { "gui_verify_same" } else { "gui_verify_differ" }, 0.0, 1);
         if !same {
             eprintln!(
                 "[guiverify] {} differs from its kept output: first differing triangles {:?}, hit {:?} (usize::MAX: counts differ; {} / {} screen shapes, {} / {} canvas items)",
@@ -1053,20 +1120,12 @@ impl Gui {
         // The same reads as its last walk, each still its own (a property
         // changed, nothing moved: a pulsing badge walks a whole lobby GUI
         // every frame): the maps already say all this would write.
-        if self
-            .cache_owned
-            .get(&g)
-            .is_some_and(|(old_reads, old_kids)| {
-                *old_reads == reads
-                    && *old_kids == kids
-                    && reads.iter().all(|(x, by)| {
-                        self.cache_owner
-                            .get(x)
-                            .is_some_and(|o| o.0 == g && o.1 == *by)
-                    })
-                    && kids.iter().all(|x| self.cache_kids.get(x) == Some(&g))
-            })
-        {
+        if self.cache_owned.get(&g).is_some_and(|(old_reads, old_kids)| {
+            *old_reads == reads
+                && *old_kids == kids
+                && reads.iter().all(|(x, by)| self.cache_owner.get(x).is_some_and(|o| o.0 == g && o.1 == *by))
+                && kids.iter().all(|x| self.cache_kids.get(x) == Some(&g))
+        }) {
             reads.clear();
             kids.clear();
             (self.walk_reads, self.walk_kids) = (reads, kids);
@@ -1083,11 +1142,7 @@ impl Gui {
             // gone): its entry goes, and so do the memos of it and of what
             // read it, which nothing would keep up to date while unread.
             for (x, by) in old_reads {
-                if self
-                    .cache_owner
-                    .get(x)
-                    .is_some_and(|o| o.0 == g && o.2 != gen)
-                {
+                if self.cache_owner.get(x).is_some_and(|o| o.0 == g && o.2 != gen) {
                     self.cache_owner.remove(x);
                     self.memo.remove(x);
                     self.memo.remove(by);
@@ -1138,9 +1193,7 @@ impl Gui {
         }
         self.memo.retain(|_, memo| {
             memo.segs.iter_mut().all(|seg| {
-                let walk::Seg::Own { items, .. } = seg else {
-                    return true;
-                };
+                let walk::Seg::Own { items, .. } = seg else { return true };
                 items.iter_mut().all(|it| match Arc::get_mut(&mut it.tess) {
                     Some(lock) => {
                         if let Some(Some((_, m))) = lock.get_mut() {
@@ -1274,9 +1327,7 @@ impl Gui {
     }
 
     fn invalidate_billboard_archive(&mut self, touched: Ref) {
-        let Some(gui) = self.billboard_archive_owner.get(&touched).copied() else {
-            return;
-        };
+        let Some(gui) = self.billboard_archive_owner.get(&touched).copied() else { return };
         self.drop_billboard_archive(gui);
     }
 
@@ -1294,11 +1345,7 @@ impl Gui {
         const BILLBOARD_ROOTS: usize = 512;
         const CANVASES_PER_ROOT: usize = 8;
         const VERTICES_PER_CANVAS: usize = 4096;
-        if self
-            .cache
-            .get(&g)
-            .is_some_and(|c| c.key == key || billboard_key_scale_match(c.key, key))
-        {
+        if self.cache.get(&g).is_some_and(|c| c.key == key || billboard_key_scale_match(c.key, key)) {
             if let Some(archive) = self.billboard_canvases.get_mut(&g) {
                 self.billboard_archive_tick = self.billboard_archive_tick.wrapping_add(1);
                 archive.use_tick = self.billboard_archive_tick;
@@ -1306,10 +1353,7 @@ impl Gui {
             return;
         }
         let previous = self.billboard_canvases.get_mut(&g).and_then(|archive| {
-            let exact = archive
-                .canvases
-                .iter()
-                .position(|canvas| canvas.output.key == key);
+            let exact = archive.canvases.iter().position(|canvas| canvas.output.key == key);
             let index = exact.or_else(|| {
                 archive
                     .canvases
@@ -1325,17 +1369,10 @@ impl Gui {
             Some(archive.canvases.remove(index))
         });
         let can_archive = self.cache.get(&g).is_some_and(|c| {
-            c.vfs.is_empty()
-                && c.citems
-                    .iter()
-                    .map(|(_, mesh)| mesh.vertices.len())
-                    .sum::<usize>()
-                    <= VERTICES_PER_CANVAS
+            c.vfs.is_empty() && c.citems.iter().map(|(_, mesh)| mesh.vertices.len()).sum::<usize>() <= VERTICES_PER_CANVAS
         });
         if can_archive {
-            if self.billboard_canvases.len() >= BILLBOARD_ROOTS
-                && !self.billboard_canvases.contains_key(&g)
-            {
+            if self.billboard_canvases.len() >= BILLBOARD_ROOTS && !self.billboard_canvases.contains_key(&g) {
                 if let Some(lru) = self
                     .billboard_canvases
                     .iter()
@@ -1346,19 +1383,13 @@ impl Gui {
                 }
             }
             if let (Some(output), Some(boxes), Some((reads, children))) = (
-                self.cache.remove(&g),
-                self.root_boxes.get(&g),
-                self.cache_owned.get(&g),
+                self.cache.remove(&g), self.root_boxes.get(&g), self.cache_owned.get(&g),
             ) {
                 self.billboard_archive_tick = self.billboard_archive_tick.wrapping_add(1);
                 let tick = self.billboard_archive_tick;
                 let archive = self.billboard_canvases.entry(g).or_default();
                 archive.use_tick = tick;
-                for r in reads
-                    .iter()
-                    .map(|(r, _)| *r)
-                    .chain(children.iter().copied())
-                {
+                for r in reads.iter().map(|(r, _)| *r).chain(children.iter().copied()) {
                     if archive.reads.insert(r) {
                         self.billboard_archive_owner.insert(r, g);
                     }
@@ -1367,10 +1398,7 @@ impl Gui {
                     archive.canvases.remove(0);
                 }
                 archive.canvases.push(BillboardCanvas {
-                    output,
-                    boxes: boxes.clone(),
-                    reads: reads.clone(),
-                    children: children.clone(),
+                    output, boxes: boxes.clone(), reads: reads.clone(), children: children.clone(),
                 });
             }
         }
@@ -1384,13 +1412,10 @@ impl Gui {
                 }
             }
             for r in self.layout_from.remove(&g).unwrap_or_default() {
-                if r != g {
-                    self.layout.remove(&r);
-                }
+                if r != g { self.layout.remove(&r); }
             }
             self.layout.extend(previous.boxes.iter().copied());
-            self.layout_from
-                .insert(g, previous.boxes.iter().map(|(r, _)| *r).collect());
+            self.layout_from.insert(g, previous.boxes.iter().map(|(r, _)| *r).collect());
             self.root_boxes.insert(g, previous.boxes);
             self.layout_changed = true;
             self.walk_reads = previous.reads;
@@ -1417,12 +1442,7 @@ impl Gui {
     /// failed), or that can now start decoding (downloaded, and a decode
     /// slot free): their objects and the GUI are walked again, as a walk
     /// each frame while it loaded would have drawn them.
-    fn wake_image_waiters(
-        &mut self,
-        d: &Document,
-        store: &mut AssetStore,
-        doc_dir: Option<&std::path::Path>,
-    ) {
+    fn wake_image_waiters(&mut self, d: &Document, store: &mut AssetStore, doc_dir: Option<&std::path::Path>) {
         if self.image_waiters.is_empty() {
             return;
         }
@@ -1434,9 +1454,7 @@ impl Gui {
                 if self.images.contains_key(id.as_str()) {
                     return true;
                 }
-                !self.images_decoding.contains(id.as_str())
-                    && room
-                    && !matches!(store.content(id, doc_dir), Fetch::Pending)
+                !self.images_decoding.contains(id.as_str()) && room && !matches!(store.content(id, doc_dir), Fetch::Pending)
             })
             .cloned()
             .collect();
@@ -1451,12 +1469,7 @@ impl Gui {
 
     /// The outside state cached GUIs were drawn with changed: drop those it
     /// touches (hover / press / focus / selection), or all (font atlas).
-    fn cache_check(
-        &mut self,
-        ctx: &egui::Context,
-        d: &Document,
-        render_state: Option<&egui_wgpu::RenderState>,
-    ) {
+    fn cache_check(&mut self, ctx: &egui::Context, d: &Document, render_state: Option<&egui_wgpu::RenderState>) {
         let ppp = ctx.pixels_per_point();
         let (atlas, fill, atlas_gen, fonts) = ctx.fonts(|f| {
             let defs = f.definitions();
@@ -1476,10 +1489,11 @@ impl Gui {
             Some(Variant::Ref(r)) if d.exists(r) => Some(r),
             _ => None,
         });
+        if let Some(r) = self.focus {
+            let _ = self.resolve_textbox_text(d, r);
+        }
         let (selection_visible, focus) = {
-            let timed_focus = self
-                .focus
-                .map(|r| (r, (ui_time(ctx) - self.tb_blink).max(0.0)));
+            let timed_focus = self.focus.map(|r| (r, (ui_time(ctx) - self.tb_blink).max(0.0)));
             let sh = super::share();
             let focus = timed_focus.map(|(r, elapsed)| FocusedText {
                 r,
@@ -1488,6 +1502,7 @@ impl Gui {
                 // The caret stays solid for the first half-cycle after input.
                 caret_visible: ((elapsed / 0.53) as u64) % 2 == 0,
                 preedit: self.ime_preedit.clone(),
+                pending_text: self.pending_textbox_text(r).map(str::to_owned),
             });
             (sh.selection_visible, focus)
         };
@@ -1505,13 +1520,16 @@ impl Gui {
             ppp,
         };
         let was = std::mem::replace(&mut self.cache_with, now);
-        // Skip speculative font-atlas prewarming on mobile (wasm32/iOS): pre-allocating
-        // doubled atlas + mip textures burns 16-32 MB of GPU memory up front.
-        let skip_prewarm = cfg!(any(
-            target_arch = "wasm32",
-            target_os = "ios",
-            target_os = "android"
-        )) && rustudio_core::rustudio_settings::mobile_ui();
+        // Skip speculative font-atlas prewarming on mobile (wasm32/iOS) or once
+        // GPU memory is tight: pre-allocating doubled atlas + mip textures
+        // burns tens of MB of speculative VRAM.
+        let oom_tight = rustudio_render::gpu_health::oom_seen();
+        if oom_tight {
+            egui_wgpu::prewarm::disable_after_oom();
+        }
+        let skip_prewarm = oom_tight
+            || (cfg!(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))
+                && rustudio_core::rustudio_settings::mobile_ui());
         if let Some(rs) = render_state.filter(|_| !skip_prewarm) {
             // Large first-use clears can hold wgpu's submission lock while
             // the driver allocates backing pages, even on the prewarm worker.
@@ -1526,10 +1544,7 @@ impl Gui {
             }
             if height > 0 && height < width && texels <= MAX_PREWARM_TEXELS / 2 {
                 let (w, h) = (width as u32, height as u32 * 2);
-                let keys = [
-                    rustudio_render::world_gui::font_atlas_key(w, h),
-                    rustudio_render::world_gui::mip_copy_key(w, h),
-                ];
+                let keys = [rustudio_render::world_gui::font_atlas_key(w, h), rustudio_render::world_gui::mip_copy_key(w, h)];
                 for key in keys {
                     egui_wgpu::prewarm::prewarm(&rs.device, &rs.queue, key);
                 }
@@ -1571,10 +1586,7 @@ impl Gui {
         if grew {
             rustudio_core::bench::add("gui_atlas_grow", 0.0, 1);
             if std::env::var_os("RUSTUDIO_ATLAS_TRACE").is_some() {
-                eprintln!(
-                    "[atlas] grew {:?} -> {:?}: kept GUIs rescaled",
-                    was.atlas, atlas
-                );
+                eprintln!("[atlas] grew {:?} -> {:?}: kept GUIs rescaled", was.atlas, atlas);
             }
             self.rescale_font_uvs(was.atlas[1] as f32 / atlas[1] as f32);
         }
@@ -1583,27 +1595,13 @@ impl Gui {
             // current size's may still be waiting to be taken this frame)
             let (w, h) = (atlas[0] as u32, atlas[1] as u32);
             use rustudio_render::world_gui::{font_atlas_key, mip_copy_key};
-            egui_wgpu::prewarm::drop_except(&[
-                font_atlas_key(w, h),
-                mip_copy_key(w, h),
-                font_atlas_key(w, h * 2),
-                mip_copy_key(w, h * 2),
-            ]);
+            egui_wgpu::prewarm::drop_except(&[font_atlas_key(w, h), mip_copy_key(w, h), font_atlas_key(w, h * 2), mip_copy_key(w, h * 2)]);
         }
         // (egui's atlas grew wider, or started over: glyph UVs moved)
-        if !grew
-            && (atlas_gen != was.atlas_gen
-                || atlas != was.atlas
-                || fill < was.fill
-                || fonts != was.fonts
-                || ppp != was.ppp)
-        {
+        if !grew && (atlas_gen != was.atlas_gen || atlas != was.atlas || fill < was.fill || fonts != was.fonts || ppp != was.ppp) {
             rustudio_core::bench::add("gui_atlas_reset", 0.0, 1);
             if std::env::var_os("RUSTUDIO_ATLAS_TRACE").is_some() {
-                eprintln!(
-                    "[atlas] {:?} -> {:?} fill {} -> {} gen {} -> {} fonts {:?} -> {:?}",
-                    was.atlas, atlas, was.fill, fill, was.atlas_gen, atlas_gen, was.fonts, fonts
-                );
+                eprintln!("[atlas] {:?} -> {:?} fill {} -> {} gen {} -> {} fonts {:?} -> {:?}", was.atlas, atlas, was.fill, fill, was.atlas_gen, atlas_gen, was.fonts, fonts);
             }
             if fonts != was.fonts || ppp != was.ppp {
                 self.text_fit = Default::default();
@@ -1628,26 +1626,11 @@ impl Gui {
             .hovered
             .symmetric_difference(&was.hovered)
             .copied()
-            .chain(
-                [now.pressed, was.pressed]
-                    .into_iter()
-                    .flatten()
-                    .filter(|_| now.pressed != was.pressed),
-            )
+            .chain([now.pressed, was.pressed].into_iter().flatten().filter(|_| now.pressed != was.pressed))
             .chain(old_focus.filter(|_| old_focus != new_focus))
             .chain(new_focus.filter(|_| focus_changed))
-            .chain(
-                [now.selected, was.selected]
-                    .into_iter()
-                    .flatten()
-                    .filter(|_| vis_changed || now.selected != was.selected),
-            )
-            .chain(
-                [now.selected_core, was.selected_core]
-                    .into_iter()
-                    .flatten()
-                    .filter(|_| vis_changed || now.selected_core != was.selected_core),
-            )
+            .chain([now.selected, was.selected].into_iter().flatten().filter(|_| vis_changed || now.selected != was.selected))
+            .chain([now.selected_core, was.selected_core].into_iter().flatten().filter(|_| vis_changed || now.selected_core != was.selected_core))
             .collect();
         for r in touched {
             self.invalidate_billboard_archive(r);
@@ -1672,10 +1655,7 @@ impl Gui {
                 let target = if self.cache_owner.contains_key(&lay) {
                     Some(lay)
                 } else {
-                    d.dom
-                        .get_by_ref(lay)
-                        .map(|i| i.parent())
-                        .filter(|p| p.is_some())
+                    d.dom.get_by_ref(lay).map(|i| i.parent()).filter(|p| p.is_some())
                 };
                 if let Some(t) = target {
                     if let Some((g, _, _)) = self.cache_owner.get(&t).copied() {
@@ -1690,10 +1670,7 @@ impl Gui {
             let sh = super::share();
             (sh.path2d_rev, sh.custom_sorts_rev, sh.styled_rev)
         };
-        if p2d_rev != self.path2d_rev
-            || cs_rev != self.custom_sorts_rev
-            || st_rev != self.styled_rev
-        {
+        if p2d_rev != self.path2d_rev || cs_rev != self.custom_sorts_rev || st_rev != self.styled_rev {
             self.path2d_rev = p2d_rev;
             self.custom_sorts_rev = cs_rev;
             self.styled_rev = st_rev;
@@ -1703,13 +1680,7 @@ impl Gui {
         }
     }
 
-    fn screen_root(
-        &self,
-        rect: Rect,
-        screen: Rect,
-        insets: Option<u32>,
-        inset: f32,
-    ) -> (Target, [f32; 2], [f32; 2]) {
+    fn screen_root(&self, rect: Rect, screen: Rect, insets: Option<u32>, inset: f32) -> (Target, [f32; 2], [f32; 2]) {
         let bar = self.topbar_inset.unwrap_or_else(|| {
             crate::gui::fallback_topbar_inset(rect.width(), self.topbar_chat.unwrap_or(true))
         });
@@ -1777,11 +1748,10 @@ impl Gui {
         // ScreenGuis: the LocalPlayer's PlayerGui while playing; StarterGui
         // (ShowDevelopmentGui) while editing, as Studio shows them.
         let local_player = if inp.playing {
-            d.find_child(root, "Players")
-                .and_then(|p| match d.prop(p, "LocalPlayer") {
-                    Some(Variant::Ref(lp)) if d.exists(lp) => Some(lp),
-                    _ => None,
-                })
+            d.find_child(root, "Players").and_then(|p| match d.prop(p, "LocalPlayer") {
+                Some(Variant::Ref(lp)) if d.exists(lp) => Some(lp),
+                _ => None,
+            })
         } else {
             None
         };
@@ -1828,11 +1798,7 @@ impl Gui {
                         let (target, canvas, abs_offset) = if inp.playing {
                             self.screen_root(rect, screen, si, inset)
                         } else {
-                            (
-                                Target::Screen(rect.min),
-                                [rect.width(), rect.height()],
-                                [0.0, 0.0],
-                            )
+                            (Target::Screen(rect.min), [rect.width(), rect.height()], [0.0, 0.0])
                         };
                         let parent_order = num(d, g, "DisplayOrder", 0.0) as i64;
                         roots.push(Root {
@@ -1896,18 +1862,8 @@ impl Gui {
                 // tree change elsewhere: `sync_roots` marks it stale from
                 // the journal, and a tree change it didn't see rebuilds it)
                 let key = (d.id, core);
-                if self
-                    .core_plan
-                    .as_ref()
-                    .is_none_or(|p| p.key != key || p.stale || p.rev != d.tree_revision)
-                {
-                    let mut plan = CorePlan {
-                        key,
-                        nodes: Vec::new(),
-                        seen: Default::default(),
-                        rev: d.tree_revision,
-                        stale: false,
-                    };
+                if self.core_plan.as_ref().is_none_or(|p| p.key != key || p.stale || p.rev != d.tree_revision) {
+                    let mut plan = CorePlan { key, nodes: Vec::new(), seen: Default::default(), rev: d.tree_revision, stale: false };
                     plan.seen.insert(core);
                     for c in children(d, core) {
                         core_plan(d, c, &mut plan.nodes, &mut plan.seen);
@@ -1926,8 +1882,7 @@ impl Gui {
                             let si = enum_u32(d.prop(g, "ScreenInsets"));
                             let ignore = matches!(si, Some(0) | Some(1));
                             let inset = if ignore { 0.0 } else { mech::GUI_TOP_INSET };
-                            let (target, canvas, abs_offset) =
-                                self.screen_root(rect, screen, si, inset);
+                            let (target, canvas, abs_offset) = self.screen_root(rect, screen, si, inset);
                             roots.push(Root {
                                 on_top: true,
                                 // CoreGui ScreenGuis always render above PlayerGui ScreenGuis
@@ -2009,9 +1964,7 @@ impl Gui {
                                 k.reverse();
                                 stack.extend(k);
                             }
-                        } else if !doc::is_a(&class, "LayerCollector")
-                            && !doc::is_a(&class, "GuiObject")
-                        {
+                        } else if !doc::is_a(&class, "LayerCollector") && !doc::is_a(&class, "GuiObject") {
                             let mut k = children(d, g);
                             k.reverse();
                             stack.extend(k);
@@ -2029,20 +1982,12 @@ impl Gui {
             self.surface_geo.clear();
         }
         let first_world = layered.len();
-        layered.extend(
-            self.world_roots
-                .iter()
-                .copied()
-                .filter(|g| {
-                    !matches!(inp.roots, Roots::Widget(_))
-                        && d.exists(*g)
-                        && match self.surface_specs.get(g) {
-                            Some(spec) => spec.enabled,
-                            None => boolp(d, *g, "Enabled", true),
-                        }
-                })
-                .map(|g| (g, None)),
-        );
+        layered.extend(self.world_roots.iter().copied().filter(|g| {
+            !matches!(inp.roots, Roots::Widget(_)) && d.exists(*g) && match self.surface_specs.get(g) {
+                Some(spec) => spec.enabled,
+                None => boolp(d, *g, "Enabled", true),
+            }
+        }).map(|g| (g, None)));
         drop(pre);
         let place = rustudio_core::bench::scope("gui_place");
         let safe_rect = rect;
@@ -2074,18 +2019,9 @@ impl Gui {
             let placed = match spec {
                 Some(spec) => {
                     let geo = self.surface_geo.entry(g).or_default();
-                    spec.place_kept(d, inp.cam, geo)
-                        .map(|p| (p, spec.on_top, spec.light_props, spec.z_offset))
+                    spec.place_kept(d, inp.cam, geo).map(|p| (p, spec.on_top, spec.light_props, spec.z_offset))
                 }
-                None => place_3d(
-                    d,
-                    inp.cam,
-                    &view_proj,
-                    rect,
-                    g,
-                    &mut self.billboard_model_centers,
-                )
-                .map(|p| {
+                None => place_3d(d, inp.cam, &view_proj, rect, g, &mut self.billboard_model_centers).map(|p| {
                     let on_top = boolp(d, g, "AlwaysOnTop", false);
                     let light_props = if on_top { [0.0; 2] } else { light_props(d, g) };
                     (p, on_top, light_props, num(d, g, "ZOffset", 0.0) as i64)
@@ -2159,15 +2095,7 @@ impl Gui {
                     } else {
                         0
                     };
-                    (
-                        r.layer,
-                        r.order,
-                        r.sub_layer,
-                        r.sub_order,
-                        r.dist,
-                        seq,
-                        i as u32,
-                    )
+                    (r.layer, r.order, r.sub_layer, r.sub_order, r.dist, seq, i as u32)
                 })
                 .collect();
             keys.sort_unstable_by(|a, b| {
@@ -2180,16 +2108,12 @@ impl Gui {
                     .then(a.6.cmp(&b.6))
             });
             let mut slots: Vec<Option<Root>> = roots.drain(..).map(Some).collect();
-            roots.extend(
-                keys.iter()
-                    .map(|k| slots[k.6 as usize].take().expect("each root once")),
-            );
+            roots.extend(keys.iter().map(|k| slots[k.6 as usize].take().expect("each root once")));
         }
         drop(place);
 
         // (No prepared discs: they only speed up small circles.)
-        let (mut atlas, mut atlas_gen) =
-            ctx.fonts(|f| (f.font_image_size(), f.font_atlas_generation()));
+        let (mut atlas, mut atlas_gen) = ctx.fonts(|f| (f.font_image_size(), f.font_atlas_generation()));
         // The renderer's reverse-Z projection: the depth the world GUI pass tests.
         let view_proj_rz = inp.cam.view_proj_reverse_z(rect);
         let mut tess = GuiTessellator::new(ppp_out, ctx.pixels_per_point(), atlas);
@@ -2220,9 +2144,7 @@ impl Gui {
             if root.layer >= 2 && screen_out_start.is_none() {
                 screen_out_start = Some(out.len());
             }
-            let _core_scope = root
-                .core
-                .then(|| rustudio_core::bench::scope("gui_core_root"));
+            let _core_scope = root.core.then(|| rustudio_core::bench::scope("gui_core_root"));
             let g = root.gui;
             let read_props = || {
                 let class = d.class_of(g).unwrap_or_default();
@@ -2242,13 +2164,7 @@ impl Gui {
                 }
             };
             // (kept while the journal is this document's: see cache_marks)
-            let RootProps {
-                global_z,
-                screen_gui,
-                clips,
-                clip_safe,
-                fullscreen_ext,
-            } = if specs_ok {
+            let RootProps { global_z, screen_gui, clips, clip_safe, fullscreen_ext } = if specs_ok {
                 *self.root_props.entry(g).or_insert_with(read_props)
             } else {
                 read_props()
@@ -2261,9 +2177,7 @@ impl Gui {
                 // behind notches/home bars unless ClipToDeviceSafeArea is true).
                 let clip_rect = if clip_safe { safe_rect } else { screen };
                 match root.target {
-                    Target::Screen(o) => {
-                        Rect::from_min_max(clip_rect.min - o.to_vec2(), clip_rect.max - o.to_vec2())
-                    }
+                    Target::Screen(o) => Rect::from_min_max(clip_rect.min - o.to_vec2(), clip_rect.max - o.to_vec2()),
                     _ => canvas_rect,
                 }
             } else if clips {
@@ -2285,17 +2199,8 @@ impl Gui {
             // (off to the side, or too far to cover a pixel centre) isn't
             // walked: scripts keep reading its last layout (its canvas
             // doesn't depend on the camera).
-            if let Target::Surface {
-                tl,
-                tr,
-                bl,
-                curvature_deg,
-            } = root.target
-            {
-                if clip != Rect::EVERYTHING
-                    && curvature_deg <= 0.1
-                    && !surface_in_view(&view_proj, rect, ppp_out, tl, tr, bl)
-                {
+            if let Target::Surface { tl, tr, bl, curvature_deg } = root.target {
+                if clip != Rect::EVERYTHING && curvature_deg <= 0.1 && !surface_in_view(&view_proj, rect, ppp_out, tl, tr, bl) {
                     // (its entries from its last walk stay in `layout`)
                     rustudio_core::bench::add("gui_unseen", 0.0, 1);
                     continue;
@@ -2336,20 +2241,9 @@ impl Gui {
                     Target::Billboard(..) => (0.0, 0.0, 2.0),
                 };
                 [
-                    ox,
-                    oy,
-                    root.canvas[0],
-                    root.canvas[1],
-                    root.abs_offset[0],
-                    root.abs_offset[1],
-                    clip.min.x,
-                    clip.min.y,
-                    clip.max.x,
-                    clip.max.y,
-                    ppp_out,
-                    ((global_z as u32) | ((clip_safe as u32) << 1) | ((fullscreen_ext as u32) << 2))
-                        as f32,
-                    kind,
+                    ox, oy, root.canvas[0], root.canvas[1], root.abs_offset[0], root.abs_offset[1],
+                    clip.min.x, clip.min.y, clip.max.x, clip.max.y, ppp_out,
+                    ((global_z as u32) | ((clip_safe as u32) << 1) | ((fullscreen_ext as u32) << 2)) as f32, kind,
                 ]
                 .map(f32::to_bits)
             };
@@ -2360,26 +2254,20 @@ impl Gui {
             let mut kept: Option<RootCache> = None;
             let mut reuse: Option<RootCache> = None;
             let is_billboard = matches!(root.target, Target::Billboard(..));
-            if let Some(c) = self.cache.get(&g).filter(|c| {
-                c.key == key || (!verify && is_billboard && billboard_key_scale_match(c.key, key))
-            }) {
+            if let Some(c) = self
+                .cache
+                .get(&g)
+                .filter(|c| c.key == key || (!verify && is_billboard && billboard_key_scale_match(c.key, key)))
+            {
                 // (its ViewportFrames' images are the renderer's, updated in
                 // place: kept unless one got a new texture)
                 let vfs_ok = c.vfs.iter().all(|v| {
-                    let now = self
-                        .vf_tex
-                        .get(v)
-                        .filter(|t| Some(&t.1) == self.vf_size.get(v))
-                        .map(|t| t.0);
-                    self.vf_walked
-                        .get(v)
-                        .is_some_and(|w| *w == now && now.is_some())
+                    let now = self.vf_tex.get(v).filter(|t| Some(&t.1) == self.vf_size.get(v)).map(|t| t.0);
+                    self.vf_walked.get(v).is_some_and(|w| *w == now && now.is_some())
                 });
                 if vfs_ok {
                     self.vf_live.extend(c.vfs.iter().copied());
-                    if let std::collections::hash_map::Entry::Vacant(entry) =
-                        self.layout_from.entry(g)
-                    {
+                    if let std::collections::hash_map::Entry::Vacant(entry) = self.layout_from.entry(g) {
                         if let Some(boxes) = self.root_boxes.get(&g) {
                             self.layout.extend(boxes.iter().copied());
                             entry.insert(boxes.iter().map(|(r, _)| *r).collect());
@@ -2393,11 +2281,7 @@ impl Gui {
                     let c = self.cache.get(&g).unwrap();
                     out.extend(c.shapes.iter().cloned());
                     self.hits.extend(c.hits.iter().cloned());
-                    crate::runtime::domains::services::perf::draw(
-                        crate::runtime::domains::services::perf::UI2D,
-                        c.ui2d.0,
-                        c.ui2d.1,
-                    );
+                    crate::runtime::domains::services::perf::draw(crate::runtime::domains::services::perf::UI2D, c.ui2d.0, c.ui2d.1);
                     cached_roots += 1;
                     continue;
                 } else if vfs_ok {
@@ -2423,13 +2307,7 @@ impl Gui {
             };
             // A SurfaceGui canvas point's world point (flat or CurvedHorizontally).
             let surface_point = |p: Pos2| -> Option<Vec3> {
-                let Target::Surface {
-                    tl,
-                    tr,
-                    bl,
-                    curvature_deg,
-                } = target
-                else {
+                let Target::Surface { tl, tr, bl, curvature_deg } = target else {
                     return None;
                 };
                 let (u, v) = (p.x / canvas[0].max(1.0), p.y / canvas[1].max(1.0));
@@ -2458,12 +2336,7 @@ impl Gui {
             let billboard_normal = (-inp.cam.forward()).normalize_or_zero();
             let world_and_normal = |p: Pos2| -> (Vec3, Vec3) {
                 match target {
-                    Target::Surface {
-                        tl,
-                        tr,
-                        bl,
-                        curvature_deg,
-                    } => {
+                    Target::Surface { tl, tr, bl, curvature_deg } => {
                         let w = surface_point(p).expect("a surface");
                         let right_vec = tr - tl;
                         let n_hat = (bl - tl).cross(right_vec).normalize_or_zero();
@@ -2505,9 +2378,7 @@ impl Gui {
             // SurfaceGuis: a canvas point's screen position and w.
             let surface = |p: Pos2| -> Option<(Pos2, f32)> { project_w(surface_point(p)?) };
             let billboard_origin = match target {
-                Target::Billboard(center, _) => {
-                    center - egui::vec2(canvas[0] * 0.5, canvas[1] * 0.5)
-                }
+                Target::Billboard(center, _) => center - egui::vec2(canvas[0] * 0.5, canvas[1] * 0.5),
                 _ => Pos2::ZERO,
             };
             let bb_scale = match (&target, reuse.as_ref()) {
@@ -2540,13 +2411,8 @@ impl Gui {
                     return None;
                 }
                 let b = b.expand(1.0 / ppp);
-                let c = [
-                    b.left_top(),
-                    b.right_top(),
-                    b.right_bottom(),
-                    b.left_bottom(),
-                ]
-                .map(|p| it.aff.apply(p));
+                let c = [b.left_top(), b.right_top(), b.right_bottom(), b.left_bottom()]
+                    .map(|p| it.aff.apply(p));
                 let mut b = Rect::from_points(&c);
                 if it.clip != Rect::EVERYTHING {
                     b = b.intersect(it.clip);
@@ -2562,12 +2428,7 @@ impl Gui {
             // camera) counts as yes.
             let on_screen = |b: Rect| -> bool {
                 let mut s = Rect::NOTHING;
-                for p in [
-                    b.left_top(),
-                    b.right_top(),
-                    b.right_bottom(),
-                    b.left_bottom(),
-                ] {
+                for p in [b.left_top(), b.right_top(), b.right_bottom(), b.left_bottom()] {
                     match map(p) {
                         Some(q) => s.extend_with(q),
                         None => return true,
@@ -2575,8 +2436,7 @@ impl Gui {
                 }
                 let s = s.intersect(screen);
                 // A pixel centre (i + 0.5) / ppp inside on both axes.
-                s.is_positive()
-                    && contains_pixel_center(s.min.x, s.max.x, ppp)
+                s.is_positive() && contains_pixel_center(s.min.x, s.max.x, ppp)
                     && contains_pixel_center(s.min.y, s.max.y, ppp)
             };
             let (out_from, hits_from) = (out.len(), self.hits.len());
@@ -2606,26 +2466,18 @@ impl Gui {
                         rustudio_core::bench::add("count: gui_core_walks", 1.0, 1);
                     }
                     let walk_scope = rustudio_core::bench::scope("gui_walk");
-                    let fullscreen_ext_rects =
-                        if screen_gui && fullscreen_ext && screen != safe_rect {
-                            match root.target {
-                                Target::Screen(o) => Some((
-                                    Rect::from_min_max(
-                                        safe_rect.min - o.to_vec2(),
-                                        safe_rect.max - o.to_vec2(),
-                                    ),
-                                    Rect::from_min_max(
-                                        screen.min - o.to_vec2(),
-                                        screen.max - o.to_vec2(),
-                                    ),
-                                )),
-                                _ => None,
-                            }
-                        } else {
-                            None
-                        };
-                    let [n_items, n_hits, n_boxes] =
-                        self.walk_sizes.get(&g).copied().unwrap_or_default();
+                    let fullscreen_ext_rects = if screen_gui && fullscreen_ext && screen != safe_rect {
+                        match root.target {
+                            Target::Screen(o) => Some((
+                                Rect::from_min_max(safe_rect.min - o.to_vec2(), safe_rect.max - o.to_vec2()),
+                                Rect::from_min_max(screen.min - o.to_vec2(), screen.max - o.to_vec2()),
+                            )),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    let [n_items, n_hits, n_boxes] = self.walk_sizes.get(&g).copied().unwrap_or_default();
                     let mut w = Walk {
                         gui: self,
                         ctx,
@@ -2671,17 +2523,10 @@ impl Gui {
                     if self.walk_sizes.len() > 1024 {
                         self.walk_sizes.clear();
                     }
-                    self.walk_sizes
-                        .insert(g, [items.len(), hits.len(), boxes.len()]);
+                    self.walk_sizes.insert(g, [items.len(), hits.len(), boxes.len()]);
                     if verify {
                         // The same walk without memos must give the same.
-                        let saved = (
-                            self.no_cache,
-                            self.walk_reads.len(),
-                            self.walk_kids.len(),
-                            self.walk_vfs.len(),
-                            self.walk_vf_meta.len(),
-                        );
+                        let saved = (self.no_cache, self.walk_reads.len(), self.walk_kids.len(), self.walk_vfs.len(), self.walk_vf_meta.len());
                         self.memo_off = true;
                         let mut w = Walk {
                             gui: self,
@@ -2703,24 +2548,8 @@ impl Gui {
                             replaying: 0,
                             table_cells: HashMap::new(),
                         };
-                        w.children(
-                            g,
-                            padded(d, g, canvas_rect, root_ui_scale(d, g)),
-                            Down {
-                                aff: Aff::ID,
-                                clip,
-                                alpha: 1.0,
-                                tint: [1.0, 1.0, 1.0],
-                                scale: root_ui_scale(d, g),
-                                z: 0,
-                                turn: 0.0,
-                            },
-                        );
-                        let (items2, hits2, boxes2) = (
-                            std::mem::take(&mut w.items),
-                            std::mem::take(&mut w.hits),
-                            std::mem::take(&mut w.boxes),
-                        );
+                        w.children(g, padded(d, g, canvas_rect, root_ui_scale(d, g)), Down { aff: Aff::ID, clip, alpha: 1.0, tint: [1.0, 1.0, 1.0], scale: root_ui_scale(d, g), z: 0, turn: 0.0 });
+                        let (items2, hits2, boxes2) = (std::mem::take(&mut w.items), std::mem::take(&mut w.hits), std::mem::take(&mut w.boxes));
                         self.memo_off = false;
                         self.no_cache = saved.0;
                         self.walk_reads.truncate(saved.1);
@@ -2730,26 +2559,14 @@ impl Gui {
                         let tess_of = |tess: &mut GuiTessellator, it: &walk::Item| {
                             let mut m = Mesh::default();
                             tess.tessellate_shape(it.shape.clone(), &mut m);
-                            (
-                                m.vertices
-                                    .iter()
-                                    .map(|v| (v.pos, v.uv, v.color))
-                                    .collect::<Vec<_>>(),
-                                m.indices,
-                                m.texture_id,
-                            )
+                            (m.vertices.iter().map(|v| (v.pos, v.uv, v.color)).collect::<Vec<_>>(), m.indices, m.texture_id)
                         };
                         let mut bad: Option<String> = None;
                         if items.len() != items2.len() {
                             bad = Some(format!("{} / {} items", items.len(), items2.len()));
                         } else {
                             for (i, (a, b)) in items.iter().zip(&items2).enumerate() {
-                                if a.z != b.z
-                                    || a.seq != b.seq
-                                    || a.clip != b.clip
-                                    || !a.aff.same(&b.aff)
-                                    || tess_of(&mut tess, a) != tess_of(&mut tess, b)
-                                {
+                                if a.z != b.z || a.seq != b.seq || a.clip != b.clip || !a.aff.same(&b.aff) || tess_of(&mut tess, a) != tess_of(&mut tess, b) {
                                     let path = |r: Ref| {
                                         let mut n = Vec::new();
                                         let mut c = r;
@@ -2773,43 +2590,19 @@ impl Gui {
                                 }
                             }
                         }
-                        let same_hit = |a: &walk::LocalHit, b: &walk::LocalHit| {
-                            a.r == b.r
-                                && a.rect == b.rect
-                                && a.clip == b.clip
-                                && a.sink == b.sink
-                                && a.button == b.button
-                                && a.painted == b.painted
-                                && a.z == b.z
-                                && a.aff.same(&b.aff)
-                        };
-                        if bad.is_none()
-                            && (hits.len() != hits2.len()
-                                || !hits.iter().zip(&hits2).all(|(a, b)| same_hit(a, b)))
-                        {
+                        let same_hit = |a: &walk::LocalHit, b: &walk::LocalHit| a.r == b.r && a.rect == b.rect && a.clip == b.clip && a.sink == b.sink && a.button == b.button && a.painted == b.painted && a.z == b.z && a.aff.same(&b.aff);
+                        if bad.is_none() && (hits.len() != hits2.len() || !hits.iter().zip(&hits2).all(|(a, b)| same_hit(a, b))) {
                             bad = Some(format!("hits {} / {}", hits.len(), hits2.len()));
                         }
                         if bad.is_none() && boxes != boxes2 {
                             bad = Some(format!("boxes {} / {}", boxes.len(), boxes2.len()));
                         }
-                        rustudio_core::bench::add(
-                            if bad.is_none() {
-                                "gui_verify_memo_same"
-                            } else {
-                                "gui_verify_memo_differ"
-                            },
-                            0.0,
-                            1,
-                        );
+                        rustudio_core::bench::add(if bad.is_none() { "gui_verify_memo_same" } else { "gui_verify_memo_differ" }, 0.0, 1);
                         if let Some(b) = bad {
-                            eprintln!(
-                                "[guiverify] {}: memo walk differs from a full walk: {b}",
-                                name_of(d, g)
-                            );
+                            eprintln!("[guiverify] {}: memo walk differs from a full walk: {b}", name_of(d, g));
                         }
                     }
-                    self.layout_from
-                        .insert(g, boxes.iter().map(|b| b.0).collect());
+                    self.layout_from.insert(g, boxes.iter().map(|b| b.0).collect());
                     if self.root_boxes.get(&g) != Some(&boxes) {
                         self.layout_changed = true;
                     }
@@ -2875,8 +2668,7 @@ impl Gui {
                     (citems, hits)
                 }
             };
-            let project_scope =
-                (!citems.is_empty()).then(|| rustudio_core::bench::scope("gui_project_mesh"));
+            let project_scope = (!citems.is_empty()).then(|| rustudio_core::bench::scope("gui_project_mesh"));
             let mut ui2d = (0u64, 0u64);
             let mut last_texture = None;
             let mut n_in = 0;
@@ -2889,28 +2681,10 @@ impl Gui {
             let curved_surface = matches!(target, Target::Surface { curvature_deg, .. } if curvature_deg.abs() > 0.1);
             // (flat world SurfaceGuis: their kept meshes are placed on the GPU,
             // `SurfaceView::push` after the loop; curved ones tessellate via CPU)
-            let surface_items: &[(Rect, Arc<Mesh>)] = if let (
-                true,
-                true,
-                Target::Surface {
-                    tl,
-                    tr,
-                    bl,
-                    curvature_deg,
-                },
-            ) = (perspective, world, target)
-            {
+            let surface_items: &[(Rect, Arc<Mesh>)] = if let (true, true, Target::Surface { tl, tr, bl, curvature_deg }) = (perspective, world, target) {
                 if curvature_deg.abs() <= 0.1 {
                     world_parts.push(WorldPart::Job(surface_jobs.len()));
-                    surface_jobs.push(SurfaceJob {
-                        root: g,
-                        tl,
-                        tr,
-                        bl,
-                        canvas,
-                        light_look,
-                        items: citems.clone(),
-                    });
+                    surface_jobs.push(SurfaceJob { root: g, tl, tr, bl, canvas, light_look, items: citems.clone() });
                     &[]
                 } else {
                     &citems
@@ -2929,34 +2703,19 @@ impl Gui {
                 projected.clear();
                 let mesh = if perspective {
                     let src_mesh = if curved_surface {
-                        curved_sliced =
-                            slice_mesh_horizontal(retained.as_ref(), canvas[0].max(1.0), 16);
+                        curved_sliced = slice_mesh_horizontal(retained.as_ref(), canvas[0].max(1.0), 16);
                         &curved_sliced
                     } else {
                         retained.as_ref()
                     };
                     // (reaching behind the camera: cut at the near plane)
-                    front = clip_mesh_front(
-                        src_mesh,
-                        |p| {
-                            surface_point(p)
-                                .map_or(f32::INFINITY, |w| (view_proj * w.extend(1.0)).w)
-                        },
-                        mech::NEAR,
-                    );
-                    subdivided = subdivide(
-                        front.as_ref(),
-                        mech::GUI_SURFACE_AFFINE_ERR_PX,
-                        rect,
-                        &surface,
-                        &mut projected,
-                    );
+                    front = clip_mesh_front(src_mesh, |p| surface_point(p).map_or(f32::INFINITY, |w| (view_proj * w.extend(1.0)).w), mech::NEAR);
+                    subdivided = subdivide(front.as_ref(), mech::GUI_SURFACE_AFFINE_ERR_PX, rect, &surface, &mut projected);
                     subdivided.as_ref()
                 } else {
                     retained.as_ref()
                 };
-                let projected =
-                    (projected.len() == mesh.vertices.len()).then_some(projected.as_slice());
+                let projected = (projected.len() == mesh.vertices.len()).then_some(projected.as_slice());
                 n_out += mesh.indices.len() as u64 / 3;
                 if mesh.is_empty() {
                     continue;
@@ -2964,20 +2723,18 @@ impl Gui {
                 if world {
                     let width = rect.width().max(1.0);
                     let height = rect.height().max(1.0);
-                    let vertex = |v: &Vertex, p: Pos2, w: Vec3, n: Vec3, (depth, dist)| {
-                        rustudio_render::world_gui::GuiVertex {
-                            ndc: [
-                                (p.x - rect.min.x) / width * 2.0 - 1.0,
-                                1.0 - (p.y - rect.min.y) / height * 2.0,
-                            ],
-                            depth,
-                            uv: [v.uv.x, v.uv.y],
-                            color: v.color.to_array(),
-                            world: w.to_array(),
-                            dist,
-                            normal: n.to_array(),
-                            look: light_look,
-                        }
+                    let vertex = |v: &Vertex, p: Pos2, w: Vec3, n: Vec3, (depth, dist)| rustudio_render::world_gui::GuiVertex {
+                        ndc: [
+                            (p.x - rect.min.x) / width * 2.0 - 1.0,
+                            1.0 - (p.y - rect.min.y) / height * 2.0,
+                        ],
+                        depth,
+                        uv: [v.uv.x, v.uv.y],
+                        color: v.color.to_array(),
+                        world: w.to_array(),
+                        dist,
+                        normal: n.to_array(),
+                        look: light_look,
                     };
                     if let Some((at, n, depth)) = billboard_info {
                         // All triangles share the billboard's translation, optional scale, and depth.
@@ -2996,19 +2753,14 @@ impl Gui {
                             &mesh.indices,
                         );
                     } else {
-                        let verts: Option<Vec<_>> = mesh
-                            .vertices
-                            .iter()
-                            .enumerate()
-                            .map(|(i, v)| {
-                                let p = match projected {
-                                    Some(p) => p[i],
-                                    None => map(v.pos)?,
-                                };
-                                let (w, n) = world_and_normal(v.pos);
-                                Some(vertex(v, p, w, n, depth_at(w)))
-                            })
-                            .collect();
+                        let verts: Option<Vec<_>> = mesh.vertices.iter().enumerate().map(|(i, v)| {
+                            let p = match projected {
+                                Some(p) => p[i],
+                                None => map(v.pos)?,
+                            };
+                            let (w, n) = world_and_normal(v.pos);
+                            Some(vertex(v, p, w, n, depth_at(w)))
+                        }).collect();
                         if let Some(verts) = verts {
                             rustudio_render::world_gui::push_pooled(
                                 &mut world_part,
@@ -3029,11 +2781,9 @@ impl Gui {
                                     let last = Arc::make_mut(last);
                                     let offset = last.vertices.len() as u32;
                                     last.indices.extend(mesh.indices.iter().map(|i| offset + i));
-                                    last.vertices.extend(mesh.vertices.iter().map(|vertex| {
-                                        Vertex {
-                                            pos: origin + vertex.pos.to_vec2(),
-                                            ..*vertex
-                                        }
+                                    last.vertices.extend(mesh.vertices.iter().map(|vertex| Vertex {
+                                        pos: origin + vertex.pos.to_vec2(),
+                                        ..*vertex
                                     }));
                                     ui2d.1 += (mesh.indices.len() / 3) as u64;
                                     continue;
@@ -3053,17 +2803,12 @@ impl Gui {
                         continue;
                     }
                     ui2d.1 += (mesh.indices.len() / 3) as u64;
-                    ui2d.0 +=
-                        (last_texture.replace(mesh.texture_id) != Some(mesh.texture_id)) as u64;
+                    ui2d.0 += (last_texture.replace(mesh.texture_id) != Some(mesh.texture_id)) as u64;
                     out.push(Shape::Mesh(mesh.into()));
                 }
             }
             if ui2d.0 > 0 {
-                crate::runtime::domains::services::perf::draw(
-                    crate::runtime::domains::services::perf::UI2D,
-                    ui2d.0,
-                    ui2d.1,
-                );
+                crate::runtime::domains::services::perf::draw(crate::runtime::domains::services::perf::UI2D, ui2d.0, ui2d.1);
             }
             if !world_part.is_empty() {
                 world_parts.push(WorldPart::Batches(world_part));
@@ -3071,8 +2816,7 @@ impl Gui {
             triangle_counts[perspective as usize] += n_in;
             triangle_counts[2] += n_out;
             drop(project_scope);
-            let hit_scope =
-                (!lhits.is_empty()).then(|| rustudio_core::bench::scope("gui_project_hits"));
+            let hit_scope = (!lhits.is_empty()).then(|| rustudio_core::bench::scope("gui_project_hits"));
             let screen_or_bb_origin = match target {
                 Target::Screen(o) => Some(o),
                 Target::Billboard(..) => Some(billboard_origin),
@@ -3098,18 +2842,10 @@ impl Gui {
                         h.rect.left_bottom(),
                     ]
                     .map(|p| h.aff.apply(p));
-                    let project_quad =
-                        |[a, b, c, d]: [Pos2; 4]| Some([map(a)?, map(b)?, map(c)?, map(d)?]);
-                    let Some(quad) = project_quad(corners) else {
-                        continue;
-                    };
+                    let project_quad = |[a, b, c, d]: [Pos2; 4]| Some([map(a)?, map(b)?, map(c)?, map(d)?]);
+                    let Some(quad) = project_quad(corners) else { continue };
                     let clip = h.clip.and_then(|c| {
-                        project_quad([
-                            c.left_top(),
-                            c.right_top(),
-                            c.right_bottom(),
-                            c.left_bottom(),
-                        ])
+                        project_quad([c.left_top(), c.right_top(), c.right_bottom(), c.left_bottom()])
                     });
                     let inv_aff = screen_or_bb_origin.and_then(|origin| {
                         let shift = Aff::translate(-origin.to_vec2());
@@ -3148,16 +2884,7 @@ impl Gui {
                 continue;
             }
             if let Some(k) = kept.take() {
-                self.cache_verify(
-                    d,
-                    g,
-                    &k,
-                    screen_root,
-                    &out[out_from..],
-                    &self.hits[hits_from..],
-                    &citems,
-                    &lhits,
-                );
+                self.cache_verify(d, g, &k, screen_root, &out[out_from..], &self.hits[hits_from..], &citems, &lhits);
             }
             for (id, r) in std::mem::take(&mut self.walk_waits) {
                 let at = self.image_waiters.entry(id).or_default();
@@ -3173,11 +2900,7 @@ impl Gui {
                 };
                 let visual_bounds = matches!(target, Target::Billboard(..))
                     .then(|| BillboardVisualBounds::from_items(&citems, canvas));
-                let (citems, lhits) = if screen_root {
-                    (Vec::new(), Vec::new())
-                } else {
-                    (citems, lhits)
-                };
+                let (citems, lhits) = if screen_root { (Vec::new(), Vec::new()) } else { (citems, lhits) };
                 self.cache.insert(
                     g,
                     RootCache {
@@ -3212,8 +2935,13 @@ impl Gui {
         // ScreenGuis (HUD, menus, chat).
         if inp.roots == Roots::View && !self.humanoid_roots.is_empty() {
             let humanoids_start = world_parts.len();
-            let overlay_shapes =
-                self.append_humanoid_billboards(ctx, &mut inp, rect, ppp_out, &view_proj);
+            let overlay_shapes = self.append_humanoid_billboards(
+                ctx,
+                &mut inp,
+                rect,
+                ppp_out,
+                &view_proj,
+            );
             // If humanoid nameplate glyph rasterization grew the font atlas,
             // rescale earlier roots from this frame (humanoid billboards were
             // already tessellated against the post-layout atlas size).
@@ -3236,17 +2964,12 @@ impl Gui {
         // The world SurfaceGuis' kept meshes (the GPU places them), then
         // every world root's in order.
         {
-            let _p = (!surface_jobs.is_empty())
-                .then(|| rustudio_core::bench::scope("gui_project_surfaces"));
+            let _p = (!surface_jobs.is_empty()).then(|| rustudio_core::bench::scope("gui_project_surfaces"));
             for part in world_parts {
                 match part {
                     WorldPart::Batches(batches) => {
                         for b in batches {
-                            rustudio_render::world_gui::push_batch(
-                                &mut self.world_batches,
-                                &mut self.world_batch_pool,
-                                b,
-                            );
+                            rustudio_render::world_gui::push_batch(&mut self.world_batches, &mut self.world_batch_pool, b);
                         }
                     }
                     WorldPart::Job(i) => {
@@ -3266,16 +2989,7 @@ impl Gui {
             for b in &self.world_batches {
                 b.texture.hash(&mut h);
                 for v in &b.vertices {
-                    for f in v
-                        .ndc
-                        .iter()
-                        .chain([&v.depth])
-                        .chain(&v.uv)
-                        .chain(&v.world)
-                        .chain([&v.dist])
-                        .chain(&v.normal)
-                        .chain(&v.look)
-                    {
+                    for f in v.ndc.iter().chain([&v.depth]).chain(&v.uv).chain(&v.world).chain([&v.dist]).chain(&v.normal).chain(&v.look) {
                         f.to_bits().hash(&mut h);
                     }
                     v.color.hash(&mut h);
@@ -3297,17 +3011,8 @@ impl Gui {
                     }
                 }
             }
-            let tris = |b: &rustudio_render::world_gui::GuiBatch| {
-                b.indices.len()
-                    + b.surface
-                        .as_ref()
-                        .map_or(0, |s| s.meshes.iter().map(|m| m.indices.len()).sum())
-            };
-            eprintln!(
-                "[guihash] {} {}",
-                self.world_batches.iter().map(tris).sum::<usize>(),
-                h.finish()
-            );
+            let tris = |b: &rustudio_render::world_gui::GuiBatch| b.indices.len() + b.surface.as_ref().map_or(0, |s| s.meshes.iter().map(|m| m.indices.len()).sum());
+            eprintln!("[guihash] {} {}", self.world_batches.iter().map(tris).sum::<usize>(), h.finish());
         }
         let deferred = self.text_fit.take_deferred();
         if deferred > 0 {
@@ -3322,10 +3027,7 @@ impl Gui {
             ctx.request_repaint();
         }
         rustudio_core::bench::add("gui_cached", 0.0, cached_roots);
-        for (name, count) in ["gui_tris_flat", "gui_tris_surface_in", "gui_tris_out"]
-            .into_iter()
-            .zip(triangle_counts)
-        {
+        for (name, count) in ["gui_tris_flat", "gui_tris_surface_in", "gui_tris_out"].into_iter().zip(triangle_counts) {
             rustudio_core::bench::add(name, 0.0, count);
         }
         // GUIs drawn last frame and not now: their entries go.
@@ -3353,21 +3055,9 @@ impl Gui {
                 }
             }
             let same = fresh == self.layout;
-            rustudio_core::bench::add(
-                if same {
-                    "gui_verify_layout_same"
-                } else {
-                    "gui_verify_layout_differ"
-                },
-                0.0,
-                1,
-            );
+            rustudio_core::bench::add(if same { "gui_verify_layout_same" } else { "gui_verify_layout_differ" }, 0.0, 1);
             if !same {
-                eprintln!(
-                    "[guiverify] layout: {} kept, {} fresh",
-                    self.layout.len(),
-                    fresh.len()
-                );
+                eprintln!("[guiverify] layout: {} kept, {} fresh", self.layout.len(), fresh.len());
             }
         }
         self.layout_roots = drawn_roots;
@@ -3389,6 +3079,8 @@ impl Gui {
         if !self.gpu_canvas_groups.is_empty() {
             let mut visited: HashSet<egui::TextureId> = HashSet::new();
             let mut passes: Vec<Arc<super::canvas_gpu::GpuCanvasJob>> = Vec::new();
+            let mut world_visited: HashSet<egui::TextureId> = HashSet::new();
+            let mut world_passes: Vec<Arc<super::canvas_gpu::GpuCanvasJob>> = Vec::new();
             fn visit_gpu_canvas(
                 tex_id: egui::TextureId,
                 by_tex: &HashMap<egui::TextureId, Ref>,
@@ -3412,6 +3104,35 @@ impl Gui {
                 }
                 passes.push(target.job.clone());
             }
+            for b in &self.world_batches {
+                if let Some(tex_id) = b.texture {
+                    visit_gpu_canvas(
+                        tex_id,
+                        &self.gpu_canvas_by_tex,
+                        &self.gpu_canvas_groups,
+                        &mut world_visited,
+                        &mut world_passes,
+                    );
+                }
+                if let Some(s) = &b.surface {
+                    for m in &s.meshes {
+                        visit_gpu_canvas(
+                            m.texture_id,
+                            &self.gpu_canvas_by_tex,
+                            &self.gpu_canvas_groups,
+                            &mut world_visited,
+                            &mut world_passes,
+                        );
+                    }
+                }
+            }
+            if !world_passes.is_empty() {
+                if let Some(rs) = inp.render_state {
+                    if super::canvas_gpu::render_world_passes(rs, &world_passes) {
+                        ctx.request_repaint();
+                    }
+                }
+            }
             for shape in &out {
                 if let Shape::Mesh(m) = shape {
                     visit_gpu_canvas(
@@ -3424,12 +3145,10 @@ impl Gui {
                 }
             }
             if !passes.is_empty() {
-                clipped.add(egui::Shape::Callback(
-                    egui_wgpu::Callback::new_paint_callback(
-                        screen,
-                        super::canvas_gpu::GpuCanvasBatch { passes },
-                    ),
-                ));
+                clipped.add(egui::Shape::Callback(egui_wgpu::Callback::new_paint_callback(
+                    screen,
+                    super::canvas_gpu::GpuCanvasBatch { passes },
+                )));
             }
         }
         if self.defer_screen_shapes {
@@ -3456,10 +3175,7 @@ impl Gui {
             if !shapes.is_empty() {
                 if saved_h > 0 {
                     let cur_h = painter.ctx().fonts(|f| f.font_image_size()[1]);
-                    if cur_h > saved_h
-                        && (cur_h / saved_h).is_power_of_two()
-                        && cur_h % saved_h == 0
-                    {
+                    if cur_h > saved_h && (cur_h / saved_h).is_power_of_two() && cur_h % saved_h == 0 {
                         let s = saved_h as f32 / cur_h as f32;
                         for shape in &mut shapes {
                             if let Shape::Mesh(m) = shape {
@@ -3498,10 +3214,13 @@ impl Gui {
     /// consumes scroll / pointer input (an Active/sink object, ScrollingFrame, or UIPageLayout).
     pub fn sinks_wheel_at(&self, p: Pos2) -> bool {
         let p = self.pointer_map.map_or(p, |m| m * p);
-        self.hits.iter().rev().any(|h| {
-            (h.sink || h.scrolling || h.page_layout.is_some_and(|(_, wheel, _, _)| wheel))
-                && point_in_hit(h, p)
-        })
+        self.hits
+            .iter()
+            .rev()
+            .any(|h| {
+                (h.sink || h.scrolling || h.page_layout.is_some_and(|(_, wheel, _, _)| wheel))
+                    && point_in_hit(h, p)
+            })
     }
 
     /// Whether screen point `p` lands on a GUI object that sinks pointer clicks
@@ -3532,22 +3251,9 @@ impl Gui {
         let inset = self.input_inset.unwrap_or(mech::GUI_TOP_INSET);
         let (x, y) = (p.x - rect.left(), p.y - rect.top() - inset);
         if t.button {
-            self.events.push(GuiEvent::Fire(
-                t.r,
-                "MouseButton1Up",
-                vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
-            ));
+            self.events.push(GuiEvent::Fire(t.r, "MouseButton1Up", vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)]));
         }
-        self.events.push(GuiEvent::Fire(
-            t.r,
-            "InputEnded",
-            vec![GuiArg::Input {
-                button: 1,
-                began: false,
-                x,
-                y,
-            }],
-        ));
+        self.events.push(GuiEvent::Fire(t.r, "InputEnded", vec![GuiArg::Input { button: 1, began: false, x, y }]));
     }
 
     /// Real multi-touch input (simultaneous fingers on phones / tablets):
@@ -3592,8 +3298,7 @@ impl Gui {
                     h.scrolling
                         && self.layout.get(&h.r).is_none_or(|b| {
                             let win = b.window.unwrap_or(b.size);
-                            b.canvas
-                                .is_none_or(|c| c[0] > win[0] + 1.0 || c[1] > win[1] + 1.0)
+                            b.canvas.is_none_or(|c| c[0] > win[0] + 1.0 || c[1] > win[1] + 1.0)
                         })
                 })
                 .or_else(|| under.iter().rev().find(|h| h.scrolling))
@@ -3635,6 +3340,31 @@ impl Gui {
             match phase {
                 0 => {
                     // Began
+                    let mut now_hover: HashSet<Ref> = HashSet::with_capacity(under.len());
+                    for h in &under {
+                        if now_hover.insert(h.r) && !self.hovered.contains(&h.r) {
+                            self.events.push(GuiEvent::Fire(
+                                h.r,
+                                "MouseEnter",
+                                vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
+                            ));
+                            self.events.push(GuiEvent::GuiStateChanged(h.r));
+                        }
+                    }
+                    let prev_finger = self.touch_hovered.insert(id, now_hover);
+                    self.sync_hovered_union();
+                    if let Some(prev) = prev_finger {
+                        for r in prev {
+                            if !self.hovered.contains(&r) {
+                                self.events.push(GuiEvent::Fire(
+                                    r,
+                                    "MouseLeave",
+                                    vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
+                                ));
+                                self.events.push(GuiEvent::GuiStateChanged(r));
+                            }
+                        }
+                    }
                     let top_i = under.iter().rposition(|h| h.sink);
                     let drag_target = under
                         .iter()
@@ -3645,35 +3375,19 @@ impl Gui {
                     let mut thumb_grab = false;
                     if let Some(sf) = &top_scroll {
                         let min_x = sf.quad.iter().map(|q| q.x).fold(f32::INFINITY, f32::min);
-                        let max_x = sf
-                            .quad
-                            .iter()
-                            .map(|q| q.x)
-                            .fold(f32::NEG_INFINITY, f32::max);
-                        let max_y = sf
-                            .quad
-                            .iter()
-                            .map(|q| q.y)
-                            .fold(f32::NEG_INFINITY, f32::max);
+                        let max_x = sf.quad.iter().map(|q| q.x).fold(f32::NEG_INFINITY, f32::max);
+                        let max_y = sf.quad.iter().map(|q| q.y).fold(f32::NEG_INFINITY, f32::max);
                         let hit_th = sf.scroll_thickness.max(24.0);
-                        let in_vbar = if sf.scroll_left {
-                            p.x <= min_x + hit_th
-                        } else {
-                            p.x >= max_x - hit_th
-                        };
+                        let in_vbar = if sf.scroll_left { p.x <= min_x + hit_th } else { p.x >= max_x - hit_th };
                         let mode = if let Some(b) = self.layout.get(&sf.r) {
                             let win = b.window.unwrap_or(b.size);
                             let canvas = b.canvas.unwrap_or(win);
                             if canvas[1] > win[1] + 1.0 && in_vbar {
                                 thumb_grab = true;
-                                TouchScrollMode::ThumbY(
-                                    (canvas[1] / win[1].max(1.0)).clamp(1.0, 20.0),
-                                )
+                                TouchScrollMode::ThumbY((canvas[1] / win[1].max(1.0)).clamp(1.0, 20.0))
                             } else if canvas[0] > win[0] + 1.0 && p.y >= max_y - hit_th {
                                 thumb_grab = true;
-                                TouchScrollMode::ThumbX(
-                                    (canvas[0] / win[0].max(1.0)).clamp(1.0, 20.0),
-                                )
+                                TouchScrollMode::ThumbX((canvas[0] / win[0].max(1.0)).clamp(1.0, 20.0))
                             } else {
                                 TouchScrollMode::Content
                             }
@@ -3729,6 +3443,7 @@ impl Gui {
                         self.tb_sel = -1;
                         self.tb_selecting = None;
                         self.tb_held_key = None;
+                        self.clear_pending_text();
                         self.clear_ime_focus();
                     }
                     for h in visible_under {
@@ -3770,8 +3485,9 @@ impl Gui {
                                     self.tb_cursor = pos as i32;
                                     self.tb_sel = -1;
                                     self.tb_held_key = None;
+                                    self.clear_pending_text();
                                     let mut sh = super::share();
-                                    sh.tb_focus_click = click_pos.map(|cp| (t.r, cp));
+                                    sh.tb_focus_click = Some((t.r, pos));
                                     sh.focus_events.push((t.r, true, false, Some((1, x, y))));
                                     sh.focus = Some(t.r);
                                     sh.tb_cursor.insert(t.r, self.tb_cursor);
@@ -3784,6 +3500,41 @@ impl Gui {
                 }
                 1 => {
                     // Moved
+                    let prev_finger = self.touch_hovered.remove(&id).unwrap_or_default();
+                    let mut now_hover: HashSet<Ref> = HashSet::with_capacity(under.len());
+                    for h in &under {
+                        if !now_hover.insert(h.r) {
+                            continue;
+                        }
+                        if !prev_finger.contains(&h.r) {
+                            if !self.hovered.contains(&h.r) {
+                                self.events.push(GuiEvent::Fire(
+                                    h.r,
+                                    "MouseEnter",
+                                    vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
+                                ));
+                                self.events.push(GuiEvent::GuiStateChanged(h.r));
+                            }
+                        } else {
+                            self.events.push(GuiEvent::Fire(
+                                h.r,
+                                "MouseMoved",
+                                vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
+                            ));
+                        }
+                    }
+                    self.touch_hovered.insert(id, now_hover);
+                    self.sync_hovered_union();
+                    for r in prev_finger {
+                        if !self.hovered.contains(&r) {
+                            self.events.push(GuiEvent::Fire(
+                                r,
+                                "MouseLeave",
+                                vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
+                            ));
+                            self.events.push(GuiEvent::GuiStateChanged(r));
+                        }
+                    }
                     let mut dragging_now = false;
                     if let Some(&mut (d, start, ref mut moved)) = self.touch_dragging.get_mut(&id) {
                         dragging_now = true;
@@ -3849,8 +3600,7 @@ impl Gui {
                         self.events.push(GuiEvent::TouchScroll(sf, d));
                     }
                     let pressed_r = self.touch_pressed.get(&id).map(|&(r, _)| r);
-                    let hit_sink =
-                        pressed_r.is_some() || top.is_some() || scrolling_now || dragging_now;
+                    let hit_sink = pressed_r.is_some() || top.is_some() || scrolling_now || dragging_now;
                     any_sink |= hit_sink;
                     let mut fired_pressed = false;
                     for h in visible_under {
@@ -3862,11 +3612,8 @@ impl Gui {
                     }
                     if let Some(pr) = pressed_r {
                         if !fired_pressed {
-                            self.events.push(GuiEvent::Fire(
-                                pr,
-                                "InputChanged",
-                                vec![input.clone()],
-                            ));
+                            self.events
+                                .push(GuiEvent::Fire(pr, "InputChanged", vec![input.clone()]));
                         }
                     }
                     results.push((id, hit_sink));
@@ -3888,27 +3635,17 @@ impl Gui {
                         ..
                     }) = scroll_entry
                     {
-                        let delta = if vertical {
-                            p.y - start.y
-                        } else {
-                            p.x - start.x
-                        };
+                        let delta = if vertical { p.y - start.y } else { p.x - start.x };
                         if delta.abs() >= 24.0 {
-                            super::share().page_scrolls.push((
-                                pl,
-                                if delta < 0.0 { 1 } else { -1 },
-                                true,
-                            ));
+                            super::share().page_scrolls.push((pl, if delta < 0.0 { 1 } else { -1 }, true));
                         }
                     }
                     let was_scrolling = scroll_entry.is_some_and(|s| s.dragging);
                     let pressed_entry = self.touch_pressed.remove(&id);
                     let pressed_r = pressed_entry.map(|(r, _)| r);
                     let pressed_is_button = pressed_entry.is_some_and(|(_, b)| b);
-                    let hit_sink = pressed_r.is_some()
-                        || top.is_some()
-                        || scroll_entry.is_some()
-                        || drag_entry.is_some();
+                    let hit_sink =
+                        pressed_r.is_some() || top.is_some() || scroll_entry.is_some() || drag_entry.is_some();
                     any_sink |= hit_sink;
                     let mut fired_pressed = false;
                     for h in visible_under {
@@ -3932,24 +3669,17 @@ impl Gui {
                                 && self.hits.iter().any(|h| {
                                     h.r == pr
                                         && Rect::from_points(&h.quad).expand(8.0).contains(p)
-                                        && h.clip.is_none_or(|c| {
-                                            Rect::from_points(&c).expand(8.0).contains(p)
-                                        })
+                                        && h.clip.is_none_or(|c| Rect::from_points(&c).expand(8.0).contains(p))
                                 }));
                         if !was_scrolling && !was_dragging {
-                            if pressed_is_button || self.hits.iter().any(|h| h.r == pr && h.button)
-                            {
+                            if pressed_is_button || self.hits.iter().any(|h| h.r == pr && h.button) {
                                 self.events.push(GuiEvent::Fire(
                                     pr,
                                     "MouseButton1Up",
                                     vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
                                 ));
                                 if release_on_pressed {
-                                    self.events.push(GuiEvent::Fire(
-                                        pr,
-                                        "MouseButton1Click",
-                                        vec![],
-                                    ));
+                                    self.events.push(GuiEvent::Fire(pr, "MouseButton1Click", vec![]));
                                     self.events.push(GuiEvent::Fire(
                                         pr,
                                         "Activated",
@@ -3967,19 +3697,28 @@ impl Gui {
                             }
                         }
                     }
+                    if let Some(prev_finger) = self.touch_hovered.remove(&id) {
+                        self.sync_hovered_union();
+                        for r in prev_finger {
+                            if !self.hovered.contains(&r) {
+                                self.events.push(GuiEvent::Fire(
+                                    r,
+                                    "MouseLeave",
+                                    vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
+                                ));
+                                self.events.push(GuiEvent::GuiStateChanged(r));
+                            }
+                        }
+                    }
                     results.push((id, hit_sink));
                 }
             }
         }
         if touches.is_empty() && !ctx.input(|i| i.any_touches()) {
-            // Reconcile orphaned touch maps after dropped browser touchend/touchcancel
-            // so `last_over_sink` never latches `true` permanently.
-            if !self.touch_pressed.is_empty() {
-                self.touch_pressed.clear();
-                super::share().pressed = None;
-            }
-            self.touch_scroll.clear();
-            self.touch_dragging.clear();
+            // Reconcile orphaned touch maps after dropped browser/OS touchend/touchcancel
+            // so `last_over_sink`, touch hover, and pressed buttons (e.g. JumpButton)
+            // never latch permanently.
+            self.cancel_active_touches();
         }
         self.last_over_sink = any_sink
             || !self.touch_pressed.is_empty()
@@ -3988,12 +3727,120 @@ impl Gui {
         results
     }
 
-    /// Clears all lingering mouse hover state (firing `MouseLeave`, `InputEnded`,
-    /// and `GuiStateChanged` for each previously hovered object). Called when the
-    /// virtual mouse is minimized/disabled or the game menu opens so touch-only
-    /// frames don't leave leaderboard rows or buttons stuck in a hovered state.
+    /// Releases any active touch presses, drags, scrolls, and touch-hover entries,
+    /// firing `InputEnded` (and `MouseButton1Up` for buttons) so held touch buttons
+    /// such as `JumpButton` never remain latched when focus shifts, menus open, or
+    /// the platform drops a `TouchPhase::End`.
+    pub fn cancel_active_touches(&mut self) {
+        if !self.touch_pressed.is_empty() {
+            let pressed: Vec<(u32, (Ref, bool))> = self.touch_pressed.drain().collect();
+            super::share().pressed = None;
+            for (id, (pr, is_button)) in pressed {
+                self.events.push(GuiEvent::Fire(
+                    pr,
+                    "InputEnded",
+                    vec![GuiArg::Touch {
+                        id,
+                        state: 2,
+                        x: 0.0,
+                        y: 0.0,
+                    }],
+                ));
+                if is_button {
+                    self.events.push(GuiEvent::Fire(
+                        pr,
+                        "MouseButton1Up",
+                        vec![GuiArg::Num(0.0), GuiArg::Num(0.0)],
+                    ));
+                }
+                self.events.push(GuiEvent::GuiStateChanged(pr));
+            }
+        }
+        if !self.touch_hovered.is_empty() {
+            let mut orphaned = HashSet::new();
+            for (_, set) in self.touch_hovered.drain() {
+                orphaned.extend(set);
+            }
+            self.sync_hovered_union();
+            for r in orphaned {
+                if !self.hovered.contains(&r) {
+                    self.events.push(GuiEvent::Fire(
+                        r,
+                        "MouseLeave",
+                        vec![GuiArg::Num(0.0), GuiArg::Num(0.0)],
+                    ));
+                    self.events.push(GuiEvent::GuiStateChanged(r));
+                }
+            }
+        }
+        if !self.touch_dragging.is_empty() {
+            let drags: Vec<(Ref, Pos2, bool)> =
+                self.touch_dragging.drain().map(|(_, v)| v).collect();
+            let mut sh = super::share();
+            sh.touch_dragging = false;
+            for (d, _, _) in drags {
+                sh.drags.push((d, 2, 0.0, 0.0));
+            }
+        }
+        self.touch_scroll.clear();
+        self.last_over_sink = false;
+    }
+
+    /// Recomputes `self.hovered` as `pointer_hovered ∪ touch_hovered` and mirrors
+    /// it to `share().hovered`.
+    fn sync_hovered_union(&mut self) {
+        self.hovered.clear();
+        self.hovered.extend(self.pointer_hovered.iter().copied());
+        for set in self.touch_hovered.values() {
+            self.hovered.extend(set.iter().copied());
+        }
+        super::share().hovered = self.hovered.clone();
+    }
+
+    /// Clears only lingering desktop / Virtual Mouse pointer hover state without
+    /// disturbing active finger touches tracked in `touch_hovered`. Called on
+    /// touch-only frames when Virtual Mouse is minimized or disabled so pointer
+    /// hover never leaks onto leaderboard rows or HUD buttons.
+    pub fn clear_pointer_hover(&mut self) {
+        if self.pointer_hovered.is_empty() {
+            return;
+        }
+        let prev: Vec<Ref> = self.pointer_hovered.drain().collect();
+        self.sync_hovered_union();
+        for r in prev {
+            let still_hovered = self.hovered.contains(&r);
+            if !still_hovered {
+                self.events.push(GuiEvent::Fire(
+                    r,
+                    "MouseLeave",
+                    vec![GuiArg::Num(0.0), GuiArg::Num(0.0)],
+                ));
+            }
+            self.events.push(GuiEvent::Fire(
+                r,
+                "InputEnded",
+                vec![GuiArg::Input { button: 0, began: false, x: 0.0, y: 0.0 }],
+            ));
+            if !still_hovered {
+                self.events.push(GuiEvent::GuiStateChanged(r));
+            }
+        }
+        if self.touch_pressed.is_empty()
+            && self.touch_scroll.is_empty()
+            && self.touch_dragging.is_empty()
+        {
+            self.last_over_sink = false;
+        }
+    }
+
+    /// Clears all lingering hover state — both pointer and touch (firing
+    /// `MouseLeave`, `InputEnded`, and `GuiStateChanged` for each previously
+    /// hovered object). Called when the game menu opens or Play resets.
     pub fn clear_hover(&mut self) {
         self.last_over_sink = false;
+        let had_pointer: HashSet<Ref> = self.pointer_hovered.drain().collect();
+        let had_touch = !self.touch_hovered.is_empty();
+        self.touch_hovered.clear();
         if self.hovered.is_empty() {
             return;
         }
@@ -4004,16 +3851,13 @@ impl Gui {
                 "MouseLeave",
                 vec![GuiArg::Num(0.0), GuiArg::Num(0.0)],
             ));
-            self.events.push(GuiEvent::Fire(
-                r,
-                "InputEnded",
-                vec![GuiArg::Input {
-                    button: 0,
-                    began: false,
-                    x: 0.0,
-                    y: 0.0,
-                }],
-            ));
+            if had_pointer.contains(&r) || !had_touch {
+                self.events.push(GuiEvent::Fire(
+                    r,
+                    "InputEnded",
+                    vec![GuiArg::Input { button: 0, began: false, x: 0.0, y: 0.0 }],
+                ));
+            }
             self.events.push(GuiEvent::GuiStateChanged(r));
         }
         super::share().hovered.clear();
@@ -4047,23 +3891,14 @@ impl Gui {
                 let args = args
                     .iter()
                     .map(|a| match a {
-                        GuiArg::Input { x, y, .. } => GuiArg::Touch {
-                            id,
-                            state,
-                            x: *x,
-                            y: *y,
-                        },
+                        GuiArg::Input { x, y, .. } => GuiArg::Touch { id, state, x: *x, y: *y },
                         other => other.clone(),
                     })
                     .collect();
                 Some(GuiEvent::Fire(*r, name, args))
             };
             let keep = match (input, *name) {
-                (
-                    None,
-                    "MouseButton2Down" | "MouseButton2Up" | "MouseButton2Click"
-                    | "MouseWheelForward" | "MouseWheelBackward",
-                ) => None,
+                (None, "MouseButton2Down" | "MouseButton2Up" | "MouseButton2Click" | "MouseWheelForward" | "MouseWheelBackward") => None,
                 (None, _) => Some(ev.clone()),
                 (Some((1, _)), "InputBegan") => touch(0),
                 (Some((1, _)), "InputChanged") => touch(1),
@@ -4080,30 +3915,25 @@ impl Gui {
         // out; a finger touches only while pressed: no hover)
         let map = self.pointer_map;
         let touching = self.touch_id.is_none()
-            || ctx.input(|i| {
-                i.pointer.primary_down()
-                    || i.pointer.primary_released()
-                    || i.pointer.primary_pressed()
-            });
+            || ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released() || i.pointer.primary_pressed());
         let bounds = self.device.map_or(rect, |f| f.screen);
         // Read raw button & touch events outside `ctx.layer_id_at` (calling
         // `layer_id_at` inside `ctx.input` deadlocks egui's RwLock).
-        let (btn_event_pos, raw_touches): (Option<Pos2>, Vec<(u64, egui::TouchPhase, Pos2)>) = ctx
-            .input(|i| {
-                let bp = i.events.iter().rev().find_map(|e| match *e {
-                    egui::Event::PointerButton { pos, .. } => Some(pos),
-                    _ => None,
-                });
-                let ts = i
-                    .events
-                    .iter()
-                    .filter_map(|e| match *e {
-                        egui::Event::Touch { id, phase, pos, .. } => Some((id.0, phase, pos)),
-                        _ => None,
-                    })
-                    .collect();
-                (bp, ts)
+        let (btn_event_pos, raw_touches): (Option<Pos2>, Vec<(u64, egui::TouchPhase, Pos2)>) = ctx.input(|i| {
+            let bp = i.events.iter().rev().find_map(|e| match *e {
+                egui::Event::PointerButton { pos, .. } => Some(pos),
+                _ => None,
             });
+            let ts = i
+                .events
+                .iter()
+                .filter_map(|e| match *e {
+                    egui::Event::Touch { id, phase, pos, .. } => Some((id.0, phase, pos)),
+                    _ => None,
+                })
+                .collect();
+            (bp, ts)
+        });
         let resp_layer = resp.layer_id;
         let touch_event_pos = raw_touches.last().map(|&(_, _, pos)| pos);
         let raw_event_pos = btn_event_pos.or(touch_event_pos);
@@ -4114,18 +3944,13 @@ impl Gui {
                     ((resp.sense.interactive() || resp.hover_pos().is_some())
                         && rect.contains(p)
                         && self.pointer_layer_ok(ctx, resp_layer, p))
-                    .then_some(p)
+                        .then_some(p)
                 } else {
-                    resp.hover_pos().or_else(|| {
-                        resp.interact_pointer_pos()
-                            .filter(|p| self.pointer_layer_ok(ctx, resp_layer, *p))
-                    })
+                    resp.hover_pos()
+                        .or_else(|| resp.interact_pointer_pos().filter(|p| self.pointer_layer_ok(ctx, resp_layer, *p)))
                 }
             })
-            .or_else(|| {
-                self.touch_id
-                    .and_then(|_| ctx.input(|i| i.pointer.latest_pos()))
-            })
+            .or_else(|| self.touch_id.and_then(|_| ctx.input(|i| i.pointer.latest_pos())))
             .map(|p| map.map_or(p, |m| m * p))
             .filter(|p| bounds.contains(*p) && touching);
         let under: Vec<Hit> = match pointer {
@@ -4162,24 +3987,28 @@ impl Gui {
         let moved = ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
         if let Some(p) = pointer {
             let (x, y) = gui_xy(p);
+            let mut seen = HashSet::with_capacity(under.len());
             for h in &under {
-                if !self.hovered.contains(&h.r) {
-                    self.events.push(GuiEvent::Fire(
-                        h.r,
-                        "MouseEnter",
-                        vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
-                    ));
+                if !seen.insert(h.r) {
+                    continue;
+                }
+                if !self.pointer_hovered.contains(&h.r) {
+                    let newly_hovered = !self.hovered.contains(&h.r);
+                    if newly_hovered {
+                        self.events.push(GuiEvent::Fire(
+                            h.r,
+                            "MouseEnter",
+                            vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
+                        ));
+                    }
                     self.events.push(GuiEvent::Fire(
                         h.r,
                         "InputBegan",
-                        vec![GuiArg::Input {
-                            button: 0,
-                            began: true,
-                            x,
-                            y,
-                        }],
+                        vec![GuiArg::Input { button: 0, began: true, x, y }],
                     ));
-                    self.events.push(GuiEvent::GuiStateChanged(h.r));
+                    if newly_hovered {
+                        self.events.push(GuiEvent::GuiStateChanged(h.r));
+                    }
                 } else if moved {
                     self.events.push(GuiEvent::Fire(
                         h.r,
@@ -4189,28 +4018,17 @@ impl Gui {
                     self.events.push(GuiEvent::Fire(
                         h.r,
                         "InputChanged",
-                        vec![GuiArg::Input {
-                            button: 0,
-                            began: false,
-                            x,
-                            y,
-                        }],
+                        vec![GuiArg::Input { button: 0, began: false, x, y }],
                     ));
                 }
             }
         }
         let (lx, ly) = pointer.map(gui_xy).unwrap_or((0.0, 0.0));
         if moved {
-            if let (Some((sf_r, horiz, ratio, last_p)), Some(p)) =
-                (self.mouse_scroll_drag.as_mut(), pointer)
-            {
+            if let (Some((sf_r, horiz, ratio, last_p)), Some(p)) = (self.mouse_scroll_drag.as_mut(), pointer) {
                 if ctx.input(|i| i.pointer.primary_down()) {
                     let step = p - *last_p;
-                    let delta = if *horiz {
-                        [step.x * *ratio, 0.0]
-                    } else {
-                        [0.0, step.y * *ratio]
-                    };
+                    let delta = if *horiz { [step.x * *ratio, 0.0] } else { [0.0, step.y * *ratio] };
                     if delta[0].abs() > 0.01 || delta[1].abs() > 0.01 {
                         self.events.push(GuiEvent::TouchScroll(*sf_r, delta));
                     }
@@ -4253,6 +4071,7 @@ impl Gui {
                                     text: None,
                                     cursor: out.changed_cursor.then_some(st.cursor),
                                     selection: out.changed_selection.then_some(st.selection_start),
+                                    seq: 0,
                                 });
                             }
                         }
@@ -4260,25 +4079,30 @@ impl Gui {
                 }
             }
         }
-        for r in self.hovered.difference(&now) {
-            self.events.push(GuiEvent::Fire(
-                *r,
-                "MouseLeave",
-                vec![GuiArg::Num(lx as f64), GuiArg::Num(ly as f64)],
-            ));
+        for r in self.pointer_hovered.difference(&now) {
+            let still_touch = self.touch_hovered.values().any(|s| s.contains(r));
+            if !still_touch {
+                self.events.push(GuiEvent::Fire(
+                    *r,
+                    "MouseLeave",
+                    vec![GuiArg::Num(lx as f64), GuiArg::Num(ly as f64)],
+                ));
+            }
             self.events.push(GuiEvent::Fire(
                 *r,
                 "InputEnded",
-                vec![GuiArg::Input {
-                    button: 0,
-                    began: false,
-                    x: lx,
-                    y: ly,
-                }],
+                vec![GuiArg::Input { button: 0, began: false, x: lx, y: ly }],
             ));
-            self.events.push(GuiEvent::GuiStateChanged(*r));
+            if !still_touch {
+                self.events.push(GuiEvent::GuiStateChanged(*r));
+            }
         }
-        self.hovered = now;
+        self.pointer_hovered = now;
+        self.hovered.clear();
+        self.hovered.extend(self.pointer_hovered.iter().copied());
+        for set in self.touch_hovered.values() {
+            self.hovered.extend(set.iter().copied());
+        }
         {
             let mut sh = super::share();
             sh.hovered = self.hovered.clone();
@@ -4342,6 +4166,7 @@ impl Gui {
                     self.tb_sel = -1;
                     self.tb_selecting = None;
                     self.tb_held_key = None;
+                    self.clear_pending_text();
                     self.clear_ime_focus();
                 }
                 let began_at = self.events.len();
@@ -4352,31 +4177,15 @@ impl Gui {
                 // A left press on a ScrollingFrame's scrollbar starts a desktop thumb drag.
                 let mut started_scroll_drag = false;
                 if b == 1 && raw_touches.is_empty() {
-                    if let Some(sf) = under
-                        .iter()
-                        .rev()
-                        .find(|h| h.scrolling && h.scroll_thickness > 0.0)
-                    {
+                    if let Some(sf) = under.iter().rev().find(|h| h.scrolling && h.scroll_thickness > 0.0) {
                         if let Some(gb) = self.layout.get(&sf.r) {
                             let win = gb.window.unwrap_or(gb.size);
                             let canvas = gb.canvas.unwrap_or(win);
                             let min_x = sf.quad.iter().map(|q| q.x).fold(f32::INFINITY, f32::min);
-                            let max_x = sf
-                                .quad
-                                .iter()
-                                .map(|q| q.x)
-                                .fold(f32::NEG_INFINITY, f32::max);
-                            let max_y = sf
-                                .quad
-                                .iter()
-                                .map(|q| q.y)
-                                .fold(f32::NEG_INFINITY, f32::max);
+                            let max_x = sf.quad.iter().map(|q| q.x).fold(f32::NEG_INFINITY, f32::max);
+                            let max_y = sf.quad.iter().map(|q| q.y).fold(f32::NEG_INFINITY, f32::max);
                             let hit_th = sf.scroll_thickness.max(8.0);
-                            let in_vbar = if sf.scroll_left {
-                                p.x <= min_x + hit_th
-                            } else {
-                                p.x >= max_x - hit_th
-                            };
+                            let in_vbar = if sf.scroll_left { p.x <= min_x + hit_th } else { p.x >= max_x - hit_th };
                             if canvas[1] > win[1] + 1.0 && in_vbar {
                                 let ratio = (canvas[1] / win[1].max(1.0)).clamp(1.0, 40.0);
                                 self.mouse_scroll_drag = Some((sf.r, false, ratio, p));
@@ -4450,15 +4259,14 @@ impl Gui {
                             self.tb_sel = -1;
                             self.tb_selecting = Some(t.r);
                             self.tb_held_key = None;
+                            self.clear_pending_text();
                             let mut sh = super::share();
-                            sh.tb_focus_click = click_pos.map(|cp| (t.r, cp));
+                            sh.tb_focus_click = Some((t.r, pos));
                             sh.focus_events.push((t.r, true, false, Some((b, x, y))));
                             sh.focus = Some(t.r);
                             sh.tb_cursor.insert(t.r, self.tb_cursor);
                             sh.tb_sel.insert(t.r, -1);
-                        } else if let (Some(pos), Some(layout)) =
-                            (click_pos, self.tb_layouts.get(&t.r))
-                        {
+                        } else if let (Some(pos), Some(layout)) = (click_pos, self.tb_layouts.get(&t.r)) {
                             let shift = ctx.input(|i| i.modifiers.shift);
                             let mut st = textbox::TextBoxState {
                                 text: layout.text.clone(),
@@ -4488,6 +4296,7 @@ impl Gui {
                                     text: None,
                                     cursor: out.changed_cursor.then_some(st.cursor),
                                     selection: out.changed_selection.then_some(st.selection_start),
+                                    seq: 0,
                                 });
                             }
                         }
@@ -4531,36 +4340,18 @@ impl Gui {
                                 && self.hits.iter().any(|h| {
                                     h.r == pr
                                         && Rect::from_points(&h.quad).expand(8.0).contains(p)
-                                        && h.clip.is_none_or(|c| {
-                                            Rect::from_points(&c).expand(8.0).contains(p)
-                                        })
+                                        && h.clip.is_none_or(|c| Rect::from_points(&c).expand(8.0).contains(p))
                                 }));
                         let block_click = b == 1 && was_mouse_dragging;
                         if plugin && release_on_pressed && !block_click {
                             // Click, Up, Activated (count 0)
                             let up = self.events.remove(up_at);
-                            self.events.push(GuiEvent::Fire(
-                                pr,
-                                if b == 1 {
-                                    "MouseButton1Click"
-                                } else {
-                                    "MouseButton2Click"
-                                },
-                                vec![],
-                            ));
+                            self.events.push(GuiEvent::Fire(pr, if b == 1 { "MouseButton1Click" } else { "MouseButton2Click" }, vec![]));
                             self.events.push(up);
                             if b == 1 {
-                                self.events.push(GuiEvent::Fire(
-                                    pr,
-                                    "Activated",
-                                    vec![input.clone(), GuiArg::Num(0.0)],
-                                ));
+                                self.events.push(GuiEvent::Fire(pr, "Activated", vec![input.clone(), GuiArg::Num(0.0)]));
                             } else {
-                                self.events.push(GuiEvent::Fire(
-                                    pr,
-                                    "SecondaryActivated",
-                                    vec![input.clone()],
-                                ));
+                                self.events.push(GuiEvent::Fire(pr, "SecondaryActivated", vec![input.clone()]));
                             }
                             self.last_click = Some(pr);
                         } else if release_on_pressed && !block_click {
@@ -4582,11 +4373,7 @@ impl Gui {
                             } else {
                                 // GuiButton.SecondaryActivated: a right-click press-and-release
                                 // on the button; its argument is the release's InputObject.
-                                self.events.push(GuiEvent::Fire(
-                                    pr,
-                                    "SecondaryActivated",
-                                    vec![input.clone()],
-                                ));
+                                self.events.push(GuiEvent::Fire(pr, "SecondaryActivated", vec![input.clone()]));
                             }
                             self.last_click = Some(pr);
                         }
@@ -4620,42 +4407,19 @@ impl Gui {
                                     let can_y = canvas[1] > win[1] + 1.0;
                                     let can_x = canvas[0] > win[0] + 1.0;
                                     if can_y || can_x {
-                                        let min_x = sf
-                                            .quad
-                                            .iter()
-                                            .map(|q| q.x)
-                                            .fold(f32::INFINITY, f32::min);
-                                        let max_x = sf
-                                            .quad
-                                            .iter()
-                                            .map(|q| q.x)
-                                            .fold(f32::NEG_INFINITY, f32::max);
-                                        let max_y = sf
-                                            .quad
-                                            .iter()
-                                            .map(|q| q.y)
-                                            .fold(f32::NEG_INFINITY, f32::max);
+                                        let min_x = sf.quad.iter().map(|q| q.x).fold(f32::INFINITY, f32::min);
+                                        let max_x = sf.quad.iter().map(|q| q.x).fold(f32::NEG_INFINITY, f32::max);
+                                        let max_y = sf.quad.iter().map(|q| q.y).fold(f32::NEG_INFINITY, f32::max);
                                         let hit_th = sf.scroll_thickness.max(24.0);
-                                        let in_vbar = if sf.scroll_left {
-                                            p.x <= min_x + hit_th
-                                        } else {
-                                            p.x >= max_x - hit_th
-                                        };
+                                        let in_vbar = if sf.scroll_left { p.x <= min_x + hit_th } else { p.x >= max_x - hit_th };
                                         let mode = if can_y && in_vbar {
-                                            TouchScrollMode::ThumbY(
-                                                (canvas[1] / win[1].max(1.0)).clamp(1.0, 20.0),
-                                            )
+                                            TouchScrollMode::ThumbY((canvas[1] / win[1].max(1.0)).clamp(1.0, 20.0))
                                         } else if can_x && p.y >= max_y - hit_th {
-                                            TouchScrollMode::ThumbX(
-                                                (canvas[0] / win[0].max(1.0)).clamp(1.0, 20.0),
-                                            )
+                                            TouchScrollMode::ThumbX((canvas[0] / win[0].max(1.0)).clamp(1.0, 20.0))
                                         } else {
                                             TouchScrollMode::Content
                                         };
-                                        let is_thumb = matches!(
-                                            mode,
-                                            TouchScrollMode::ThumbY(_) | TouchScrollMode::ThumbX(_)
-                                        );
+                                        let is_thumb = matches!(mode, TouchScrollMode::ThumbY(_) | TouchScrollMode::ThumbX(_));
                                         if is_thumb {
                                             if let Some((pr, _)) = self.pressed.take() {
                                                 super::share().pressed = None;
@@ -4686,10 +4450,7 @@ impl Gui {
                                 match ts.mode {
                                     TouchScrollMode::ThumbY(ratio) => {
                                         if step.y.abs() > 0.01 {
-                                            self.events.push(GuiEvent::TouchScroll(
-                                                ts.sf,
-                                                [0.0, step.y * ratio],
-                                            ));
+                                            self.events.push(GuiEvent::TouchScroll(ts.sf, [0.0, step.y * ratio]));
                                             took = true;
                                         }
                                         ts.dragging = true;
@@ -4697,10 +4458,7 @@ impl Gui {
                                     }
                                     TouchScrollMode::ThumbX(ratio) => {
                                         if step.x.abs() > 0.01 {
-                                            self.events.push(GuiEvent::TouchScroll(
-                                                ts.sf,
-                                                [step.x * ratio, 0.0],
-                                            ));
+                                            self.events.push(GuiEvent::TouchScroll(ts.sf, [step.x * ratio, 0.0]));
                                             took = true;
                                         }
                                         ts.dragging = true;
@@ -4726,14 +4484,10 @@ impl Gui {
                                                     ts.dragging = true;
                                                     let dx = if can_x { -total.x } else { 0.0 };
                                                     let dy = if can_y { -total.y } else { 0.0 };
-                                                    self.events.push(GuiEvent::TouchScroll(
-                                                        ts.sf,
-                                                        [dx, dy],
-                                                    ));
+                                                    self.events.push(GuiEvent::TouchScroll(ts.sf, [dx, dy]));
                                                     if let Some((pr, _)) = self.pressed.take() {
                                                         super::share().pressed = None;
-                                                        self.events
-                                                            .push(GuiEvent::GuiStateChanged(pr));
+                                                        self.events.push(GuiEvent::GuiStateChanged(pr));
                                                     }
                                                     took = true;
                                                     ts.last = p;
@@ -4755,16 +4509,10 @@ impl Gui {
                                                 .unwrap_or((false, false));
                                             let dx = if can_x { -step.x } else { 0.0 };
                                             let dy = if can_y { -step.y } else { 0.0 };
-                                            self.events
-                                                .push(GuiEvent::TouchScroll(ts.sf, [dx, dy]));
-                                            let dt_s = ctx
-                                                .input(|i| i.unstable_dt)
-                                                .clamp(1.0 / 240.0, 0.1);
+                                            self.events.push(GuiEvent::TouchScroll(ts.sf, [dx, dy]));
+                                            let dt_s = ctx.input(|i| i.unstable_dt).clamp(1.0 / 240.0, 0.1);
                                             let now_s = ctx.input(|i| i.time);
-                                            let inst_v = [
-                                                (dx / dt_s).clamp(-4000.0, 4000.0),
-                                                (dy / dt_s).clamp(-4000.0, 4000.0),
-                                            ];
+                                            let inst_v = [(dx / dt_s).clamp(-4000.0, 4000.0), (dy / dt_s).clamp(-4000.0, 4000.0)];
                                             self.scroll_inertia
                                                 .entry(ts.sf)
                                                 .and_modify(|(v, t)| {
@@ -4786,11 +4534,7 @@ impl Gui {
                         }
                     }
                     egui::TouchPhase::End | egui::TouchPhase::Cancel => {
-                        if self
-                            .pointer_touch_scroll
-                            .as_ref()
-                            .is_some_and(|(cur_id, _)| *cur_id == tid)
-                        {
+                        if self.pointer_touch_scroll.as_ref().is_some_and(|(cur_id, _)| *cur_id == tid) {
                             if let Some((_, ts)) = self.pointer_touch_scroll.take() {
                                 if ts.dragging {
                                     touch_scroll_consumed_release = true;
@@ -4875,22 +4619,13 @@ impl Gui {
                 for h in &under {
                     self.events.push(GuiEvent::Fire(
                         h.r,
-                        if fwd {
-                            "MouseWheelForward"
-                        } else {
-                            "MouseWheelBackward"
-                        },
+                        if fwd { "MouseWheelForward" } else { "MouseWheelBackward" },
                         vec![GuiArg::Num(x as f64), GuiArg::Num(y as f64)],
                     ));
                     self.events.push(GuiEvent::Fire(
                         h.r,
                         "InputChanged",
-                        vec![GuiArg::Input {
-                            button: if fwd { 3 } else { 4 },
-                            began: false,
-                            x,
-                            y,
-                        }],
+                        vec![GuiArg::Input { button: if fwd { 3 } else { 4 }, began: false, x, y }],
                     ));
                 }
             }
@@ -4914,9 +4649,7 @@ impl Gui {
                 .rev()
                 .find_map(|h| h.page_layout.filter(|&(_, wheel, _, _)| wheel))
             {
-                super::share()
-                    .page_scrolls
-                    .push((pl, if wheel > 0.0 { -1 } else { 1 }, false));
+                super::share().page_scrolls.push((pl, if wheel > 0.0 { -1 } else { 1 }, false));
                 took = true;
                 self.last_wheel_sunk = true;
             } else if top.is_some() {
@@ -4938,10 +4671,7 @@ impl Gui {
         let local_p = if layout.aff.is_id() {
             canvas_p
         } else {
-            layout
-                .aff
-                .inverse()
-                .map_or(canvas_p, |inv| inv.apply(canvas_p))
+            layout.aff.inverse().map_or(canvas_p, |inv| inv.apply(canvas_p))
         };
         let rel = local_p - layout.text_origin;
         let cc = layout.galley.cursor_from_pos(rel);
@@ -4969,19 +4699,10 @@ impl Gui {
         let now_s = ui_time(ctx);
         ctx.input(|i| {
             for e in &i.raw.events {
-                if let egui::Event::Key {
-                    key,
-                    pressed: true,
-                    repeat: false,
-                    modifiers,
-                    ..
-                } = e
-                {
+                if let egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } = e {
                     if !modifiers.ctrl && !modifiers.command && !modifiers.alt {
                         let sym = key.symbol_or_name();
-                        self.last_key_char = (sym.len() == 1
-                            && sym.as_bytes()[0].is_ascii_graphic())
-                        .then(|| (sym.to_lowercase(), now));
+                        self.last_key_char = (sym.len() == 1 && sym.as_bytes()[0].is_ascii_graphic()).then(|| (sym.to_lowercase(), now));
                     }
                 }
             }
@@ -5065,6 +4786,7 @@ impl Gui {
             self.tb_sel = -1;
             self.tb_selecting = None;
             self.tb_held_key = None;
+            self.clear_pending_text();
             self.clear_ime_focus();
         }
         for req in focus_reqs {
@@ -5072,13 +4794,11 @@ impl Gui {
                 continue;
             }
             if req.is_some() && req != self.focus {
-                self.swallow = self
-                    .last_key_char
-                    .take()
-                    .filter(|(_, at)| now - *at < WINDOW);
+                self.swallow = self.last_key_char.take().filter(|(_, at)| now - *at < WINDOW);
                 self.tb_blink = now_s;
                 self.tb_focus_at = now_s;
                 self.tb_held_key = None;
+                self.clear_pending_text();
                 ctx.memory_mut(|m| {
                     if let Some(fid) = m.focused() {
                         m.surrender_focus(fid);
@@ -5095,6 +4815,7 @@ impl Gui {
                 self.tb_sel = -1;
                 self.tb_selecting = None;
                 self.tb_held_key = None;
+                self.clear_pending_text();
                 self.clear_ime_focus();
             }
             self.focus = req;
@@ -5111,32 +4832,45 @@ impl Gui {
                 }
             }
         }
-        if self
-            .swallow
-            .as_ref()
-            .is_some_and(|(_, at)| now - *at >= WINDOW)
-        {
+        if self.swallow.as_ref().is_some_and(|(_, at)| now - *at >= WINDOW) {
             self.swallow = None;
         }
         let Some(f) = self.focus else {
             self.clear_ime_focus();
             return false;
         };
-        if !doc.exists(f) || in_hidden_core(f) {
+        let doc_exists = doc.exists(f);
+        let hidden_now = !doc_exists
+            || in_hidden_core(f)
+            || !crate::runtime::domains::gui_input::gui_is_effectively_visible(doc, f, false);
+        if hidden_now {
             self.focus = None;
+            self.tb_script_focus = false;
             self.tb_cursor = -1;
             self.tb_sel = -1;
             self.tb_selecting = None;
             self.tb_held_key = None;
+            self.clear_pending_text();
             self.clear_ime_focus();
+            ctx.output_mut(|o| {
+                o.ime = None;
+                o.mutable_text_under_cursor = false;
+            });
             let mut sh = super::share();
+            if doc_exists {
+                let ev = (f, false, false, None);
+                sh.focus_events.push(ev);
+                #[cfg(test)]
+                self.test_focus_events.push(ev);
+            }
             sh.focus = None;
             sh.tb_cursor.insert(f, -1);
             sh.tb_sel.insert(f, -1);
             return false;
         }
-        // Keep live cursor valid against the document's current Text.
-        let cur_text = text_prop(doc, f, "Text");
+        // Keep live cursor valid against the authoritative editing Text
+        // (preferring any in-flight optimistic edit over a lagging mirror).
+        let cur_text = self.resolve_textbox_text(doc, f);
         let editable = boolp(doc, f, "TextEditable", true);
         let multi_line = boolp(doc, f, "MultiLine", false);
         let clear_on_focus = boolp(doc, f, "ClearTextOnFocus", true);
@@ -5162,26 +4896,12 @@ impl Gui {
         let raw_events: Vec<egui::Event> = ctx.input(|i| i.raw.events.clone());
         let saw_copy_ev = raw_events.iter().any(|e| matches!(e, egui::Event::Copy));
         let saw_cut_ev = raw_events.iter().any(|e| matches!(e, egui::Event::Cut));
-        let saw_paste_ev = raw_events
-            .iter()
-            .any(|e| matches!(e, egui::Event::Paste(_)));
+        let saw_paste_ev = raw_events.iter().any(|e| matches!(e, egui::Event::Paste(_)));
         let saw_enter_key = raw_events.iter().any(|e| {
-            matches!(
-                e,
-                egui::Event::Key {
-                    key: egui::Key::Enter,
-                    pressed: true,
-                    ..
-                }
-            )
+            matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, .. })
         });
 
-        let key_to_action = |key: egui::Key,
-                             mods: egui::Modifiers,
-                             repeat: bool,
-                             multi: bool,
-                             clip: &str|
-         -> Option<textbox::EditAction> {
+        let key_to_action = |key: egui::Key, mods: egui::Modifiers, repeat: bool, multi: bool, clip: &str| -> Option<textbox::EditAction> {
             let cmd = mods.ctrl || mods.command;
             let word = cmd || (cfg!(target_os = "macos") && mods.alt);
             let shift = mods.shift;
@@ -5197,12 +4917,8 @@ impl Gui {
                 egui::Key::Enter => (!repeat || multi).then_some(textbox::EditAction::Enter),
                 egui::Key::Escape => (!repeat).then_some(textbox::EditAction::Escape),
                 egui::Key::A if cmd && !mods.alt => Some(textbox::EditAction::SelectAll),
-                egui::Key::C if cmd && !mods.alt && !shift && !saw_copy_ev => {
-                    Some(textbox::EditAction::Copy)
-                }
-                egui::Key::X if cmd && !mods.alt && !shift && !saw_cut_ev => {
-                    Some(textbox::EditAction::Cut)
-                }
+                egui::Key::C if cmd && !mods.alt && !shift && !saw_copy_ev => Some(textbox::EditAction::Copy),
+                egui::Key::X if cmd && !mods.alt && !shift && !saw_cut_ev => Some(textbox::EditAction::Cut),
                 egui::Key::V if cmd && !mods.alt && !shift && !saw_paste_ev => {
                     Some(textbox::EditAction::Paste(clip.to_string()))
                 }
@@ -5257,13 +4973,7 @@ impl Gui {
                         actions.push(textbox::EditAction::Delete { word: false });
                     }
                 }
-                egui::Event::Key {
-                    key,
-                    pressed: true,
-                    repeat,
-                    modifiers,
-                    ..
-                } => {
+                egui::Event::Key { key, pressed: true, repeat, modifiers, .. } => {
                     if *repeat {
                         if let Some(held) = self.tb_held_key.as_mut() {
                             held.4 = true;
@@ -5271,17 +4981,11 @@ impl Gui {
                     } else if is_repeatable(*key) {
                         self.tb_held_key = Some((*key, *modifiers, now_s, now_s, false));
                     }
-                    if let Some(act) =
-                        key_to_action(*key, *modifiers, *repeat, multi_line, &self.tb_clipboard)
-                    {
+                    if let Some(act) = key_to_action(*key, *modifiers, *repeat, multi_line, &self.tb_clipboard) {
                         actions.push(act);
                     }
                 }
-                egui::Event::Key {
-                    key,
-                    pressed: false,
-                    ..
-                } => {
+                egui::Event::Key { key, pressed: false, .. } => {
                     if self.tb_held_key.is_some_and(|(hk, ..)| hk == *key) {
                         self.tb_held_key = None;
                     }
@@ -5302,6 +5006,129 @@ impl Gui {
         }
 
         let mut lost_focus: Option<bool> = None;
+        let tb_widget_id = egui::Id::new(("rustudio_roblox_textbox", f));
+
+        // Apply incoming native platform text-selection / replacement commands (e.g. iOS
+        // UIKit `UITextInteraction` grabber drags, double-tap word select, loupe moves,
+        // and `replace(_:withText:)`).
+        {
+            let my_raw_id = tb_widget_id.value();
+            let cmds: Vec<egui::widgets::text_edit::RustudioNativeTextCommand> =
+                ctx.data_mut(|d| {
+                    let key = egui::Id::new(egui::widgets::text_edit::RUSTUDIO_NATIVE_TEXT_CMDS_KEY);
+                    let Some(mut all) = d
+                        .get_temp::<Vec<egui::widgets::text_edit::RustudioNativeTextCommand>>(key)
+                    else {
+                        return Vec::new();
+                    };
+                    let mut mine = Vec::new();
+                    let mut rest = Vec::new();
+                    for cmd in all.drain(..) {
+                        let target = match &cmd {
+                            egui::widgets::text_edit::RustudioNativeTextCommand::SetSelection {
+                                widget_id_raw,
+                                ..
+                            }
+                            | egui::widgets::text_edit::RustudioNativeTextCommand::ReplaceRange {
+                                widget_id_raw,
+                                ..
+                            } => *widget_id_raw,
+                        };
+                        if target == my_raw_id {
+                            mine.push(cmd);
+                        } else {
+                            rest.push(cmd);
+                        }
+                    }
+                    if rest.is_empty() {
+                        d.remove_temp::<Vec<egui::widgets::text_edit::RustudioNativeTextCommand>>(
+                            key,
+                        );
+                    } else {
+                        d.insert_temp(key, rest);
+                    }
+                    mine
+                });
+            for cmd in cmds {
+                let mut changed_text = false;
+                let mut changed_cursor = false;
+                let mut changed_selection = false;
+                match cmd {
+                    egui::widgets::text_edit::RustudioNativeTextCommand::SetSelection {
+                        start_char,
+                        end_char,
+                        ..
+                    } => {
+                        let lo_b = char_idx_to_byte_offset(&state.text, start_char.min(end_char))
+                            as i32
+                            + 1;
+                        let hi_b = char_idx_to_byte_offset(&state.text, start_char.max(end_char))
+                            as i32
+                            + 1;
+                        let (next_cur, next_sel) = if lo_b == hi_b {
+                            (lo_b, -1)
+                        } else {
+                            (hi_b, lo_b)
+                        };
+                        if next_cur != state.cursor {
+                            state.cursor = next_cur;
+                            changed_cursor = true;
+                        }
+                        if next_sel != state.selection_start {
+                            state.selection_start = next_sel;
+                            changed_selection = true;
+                        }
+                    }
+                    egui::widgets::text_edit::RustudioNativeTextCommand::ReplaceRange {
+                        start_char,
+                        end_char,
+                        text: replacement,
+                        ..
+                    } => {
+                        if state.editable {
+                            let lo = char_idx_to_byte_offset(&state.text, start_char.min(end_char));
+                            let hi = char_idx_to_byte_offset(&state.text, start_char.max(end_char));
+                            let ins = if multi_line {
+                                replacement
+                            } else {
+                                replacement.replace(['\r', '\n'], " ")
+                            };
+                            state.text.replace_range(lo..hi, &ins);
+                            state.cursor = (lo + ins.len()) as i32 + 1;
+                            state.selection_start = -1;
+                            changed_text = true;
+                            changed_cursor = true;
+                            changed_selection = true;
+                        }
+                    }
+                }
+                if changed_cursor || changed_selection || changed_text {
+                    self.tb_cursor = state.cursor;
+                    self.tb_sel = state.selection_start;
+                    self.tb_blink = now_s;
+                    let seq = if changed_text {
+                        let seq = self.next_tb_seq();
+                        self.record_pending_text(f, doc, seq, state.text.clone());
+                        seq
+                    } else {
+                        0
+                    };
+                    {
+                        let mut sh = super::share();
+                        sh.tb_cursor.insert(f, state.cursor);
+                        sh.tb_sel.insert(f, state.selection_start);
+                    }
+                    self.events.push(GuiEvent::TextBoxUpdate {
+                        r: f,
+                        text: changed_text.then(|| state.text.clone()),
+                        cursor: changed_cursor.then_some(state.cursor),
+                        selection: changed_selection.then_some(state.selection_start),
+                        seq,
+                    });
+                }
+            }
+        }
+
         for act in actions {
             let out = state.apply(act);
             if let Some(copied) = out.copied {
@@ -5316,6 +5143,13 @@ impl Gui {
                 self.tb_cursor = state.cursor;
                 self.tb_sel = state.selection_start;
                 self.tb_blink = now_s;
+                let seq = if out.changed_text {
+                    let seq = self.next_tb_seq();
+                    self.record_pending_text(f, doc, seq, state.text.clone());
+                    seq
+                } else {
+                    0
+                };
                 {
                     let mut sh = super::share();
                     sh.tb_cursor.insert(f, state.cursor);
@@ -5326,6 +5160,7 @@ impl Gui {
                     text: out.changed_text.then(|| state.text.clone()),
                     cursor: out.changed_cursor.then_some(state.cursor),
                     selection: out.changed_selection.then_some(state.selection_start),
+                    seq,
                 });
             }
         }
@@ -5346,6 +5181,7 @@ impl Gui {
             self.tb_sel = -1;
             self.tb_selecting = None;
             self.tb_held_key = None;
+            self.clear_pending_text();
             self.clear_ime_focus();
         } else if editable {
             let touch_device = cfg!(any(target_os = "android", target_os = "ios"))
@@ -5363,12 +5199,147 @@ impl Gui {
                 self.clear_ime_focus();
             } else {
                 self.emit_ime_output(ctx, f);
+                self.publish_textbox_native_snapshot(
+                    ctx,
+                    f,
+                    tb_widget_id,
+                    &state.text,
+                    state.cursor,
+                    state.selection_start,
+                    true,
+                    multi_line,
+                );
             }
         } else {
             self.clear_ime_focus();
+            if self.textbox_is_visible_on_screen(doc, ctx, f) {
+                self.publish_textbox_native_snapshot(
+                    ctx,
+                    f,
+                    tb_widget_id,
+                    &state.text,
+                    state.cursor,
+                    state.selection_start,
+                    false,
+                    multi_line,
+                );
+            }
         }
         true
     }
+
+    #[allow(clippy::too_many_arguments)]
+    fn publish_textbox_native_snapshot(
+        &self,
+        ctx: &egui::Context,
+        tb: Ref,
+        widget_id: egui::Id,
+        text: &str,
+        cursor_pos: i32,
+        sel_start: i32,
+        editable: bool,
+        multiline: bool,
+    ) {
+        let Some(layout) = self.tb_layouts.get(&tb) else {
+            return;
+        };
+        let Some(origin) = layout.screen_origin else {
+            return;
+        };
+        if !layout.aff.is_id() {
+            return;
+        }
+        let vis_clip = self.ime_rect_for(ctx, tb);
+        let galley_pos = Pos2::new(
+            origin.x + layout.text_origin.x,
+            origin.y + layout.text_origin.y,
+        );
+        let cur_char = roblox_pos_to_char_idx(text, cursor_pos);
+        let (sel_lo, sel_hi) = if sel_start >= 1 {
+            let s_char = roblox_pos_to_char_idx(text, sel_start);
+            (cur_char.min(s_char), cur_char.max(s_char))
+        } else {
+            (cur_char, cur_char)
+        };
+        let row_h = layout
+            .galley
+            .rows
+            .first()
+            .map_or(16.0, |r| r.row.size.y.max(12.0));
+        let mut snap = if layout.is_placeholder || text.is_empty() {
+            egui::widgets::text_edit::RustudioFocusedTextSnapshot {
+                frame: ctx.cumulative_frame_nr(),
+                widget_id,
+                layer_id: egui::LayerId::background(),
+                editable,
+                multiline,
+                password: false,
+                field_rect: vis_clip,
+                window_base_char: 0,
+                total_chars: 0,
+                text: String::new(),
+                sel_start_utf16: 0,
+                sel_end_utf16: 0,
+                sel_start_char: 0,
+                sel_end_char: 0,
+                rows: vec![egui::widgets::text_edit::RustudioFocusedTextRow {
+                    rect: Rect::from_min_size(galley_pos, egui::vec2(0.0, row_h)),
+                    start_utf16: 0,
+                    end_utf16: 0,
+                    ends_with_newline: false,
+                    x_offsets: vec![galley_pos.x],
+                }],
+                keep_selection_responder: !editable,
+                requires_egui_focus: false,
+            }
+        } else {
+            let mut s = egui::widgets::text_edit::build_rustudio_text_snapshot_from_galley(
+                ctx.cumulative_frame_nr(),
+                widget_id,
+                egui::LayerId::background(),
+                editable,
+                multiline,
+                false,
+                vis_clip,
+                egui::emath::TSTransform::IDENTITY,
+                &layout.galley,
+                galley_pos,
+                row_h,
+                sel_lo,
+                sel_hi,
+            );
+            s.keep_selection_responder = !editable;
+            s.requires_egui_focus = false;
+            s
+        };
+        snap.requires_egui_focus = false;
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new(egui::widgets::text_edit::RUSTUDIO_FOCUSED_TEXT_SNAPSHOT_KEY),
+                snap,
+            );
+        });
+    }
+}
+
+fn char_idx_to_byte_offset(text: &str, char_idx: usize) -> usize {
+    text.char_indices()
+        .nth(char_idx)
+        .map_or(text.len(), |(b, _)| b)
+}
+
+fn roblox_pos_to_char_idx(text: &str, pos: i32) -> usize {
+    if pos <= 1 {
+        return 0;
+    }
+    let mut byte_off = ((pos - 1) as usize).min(text.len());
+    while byte_off > 0 && !text.is_char_boundary(byte_off) {
+        byte_off -= 1;
+    }
+    text[..byte_off].chars().count()
+}
+
+impl Gui {
 
     /// Keyboard navigation of GuiService.SelectedCoreObject / SelectedObject:
     /// `\` toggles UI navigation mode (when `UiNavigationKeyBindEnabled` is on),
@@ -5493,10 +5464,7 @@ impl Gui {
             return;
         }
         if activate && (!is_core || super::share().selection_visible) {
-            if doc
-                .class_of(sel)
-                .is_some_and(|c| doc::is_a(&c, "GuiButton"))
-            {
+            if doc.class_of(sel).is_some_and(|c| doc::is_a(&c, "GuiButton")) {
                 self.events
                     .push(GuiEvent::Fire(sel, "MouseButton1Click", vec![]));
                 self.events.push(GuiEvent::Fire(
@@ -5636,8 +5604,7 @@ impl Gui {
     fn pointer_layer_ok(&self, ctx: &egui::Context, resp_layer: egui::LayerId, p: Pos2) -> bool {
         ctx.layer_id_at(p).is_none_or(|l| {
             l == resp_layer
-                || (resp_layer.order == egui::Order::Background
-                    && l.order == egui::Order::Background)
+                || (resp_layer.order == egui::Order::Background && l.order == egui::Order::Background)
                 || (self.pass_through_layers.contains(&l)
                     && (self.core_hit_at(p).is_some()
                         || self.hit_test_handle_adorn(p, true)
@@ -5656,9 +5623,7 @@ impl Gui {
         self.hits
             .iter()
             .rev()
-            .find(|h| {
-                (h.button || h.textbox || h.sink || h.scrolling || h.drag) && point_in_hit(h, p)
-            })
+            .find(|h| (h.button || h.textbox || h.sink || h.scrolling || h.drag) && point_in_hit(h, p))
             .map(|h| h.r)
     }
 
@@ -5709,9 +5674,7 @@ impl Gui {
                 continue;
             }
             seen.push(h.r);
-            let Some(inst) = doc.dom.get_by_ref(h.r) else {
-                continue;
-            };
+            let Some(inst) = doc.dom.get_by_ref(h.r) else { continue };
             let class_name = inst.class.to_string();
             let path = rustudio_core::profiler::pixel_inspect::instance_path(doc, h.r);
             let z_index = prop_i32(h.r, "ZIndex", 1);
@@ -5791,12 +5754,7 @@ impl Gui {
                 blocks_input,
                 bg_transparency,
                 occluded: false,
-                bounds: [
-                    min_x,
-                    min_y,
-                    (max_x - min_x).max(0.0),
-                    (max_y - min_y).max(0.0),
-                ],
+                bounds: [min_x, min_y, (max_x - min_x).max(0.0), (max_y - min_y).max(0.0)],
             });
         }
         out
@@ -5811,10 +5769,7 @@ impl Gui {
         let local_p = if layout.aff.is_id() {
             canvas_p
         } else {
-            layout
-                .aff
-                .inverse()
-                .map_or(canvas_p, |inv| inv.apply(canvas_p))
+            layout.aff.inverse().map_or(canvas_p, |inv| inv.apply(canvas_p))
         };
         let rel = local_p - layout.text_origin;
         let cc = layout.galley.cursor_from_pos(rel);
@@ -5978,26 +5933,13 @@ impl Gui {
         let raw_events: Vec<egui::Event> = ctx.input(|i| i.raw.events.clone());
         let saw_copy_ev = raw_events.iter().any(|e| matches!(e, egui::Event::Copy));
         let saw_cut_ev = raw_events.iter().any(|e| matches!(e, egui::Event::Cut));
-        let saw_paste_ev = raw_events
-            .iter()
-            .any(|e| matches!(e, egui::Event::Paste(_)));
+        let saw_paste_ev = raw_events.iter().any(|e| matches!(e, egui::Event::Paste(_)));
         let saw_enter_key = raw_events.iter().any(|e| {
-            matches!(
-                e,
-                egui::Event::Key {
-                    key: egui::Key::Enter,
-                    pressed: true,
-                    ..
-                }
-            )
+            matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, .. })
         });
 
         let mut finish: Option<bool> = None;
-        let key_to_action = |key: egui::Key,
-                             mods: egui::Modifiers,
-                             repeat: bool,
-                             clip: &str|
-         -> Option<textbox::EditAction> {
+        let key_to_action = |key: egui::Key, mods: egui::Modifiers, repeat: bool, clip: &str| -> Option<textbox::EditAction> {
             let cmd = mods.ctrl || mods.command;
             let word = cmd || (cfg!(target_os = "macos") && mods.alt);
             let shift = mods.shift;
@@ -6013,12 +5955,8 @@ impl Gui {
                 egui::Key::Enter => (!repeat || multi_line).then_some(textbox::EditAction::Enter),
                 egui::Key::Escape => (!repeat).then_some(textbox::EditAction::Escape),
                 egui::Key::A if cmd && !mods.alt => Some(textbox::EditAction::SelectAll),
-                egui::Key::C if cmd && !mods.alt && !shift && !saw_copy_ev => {
-                    Some(textbox::EditAction::Copy)
-                }
-                egui::Key::X if cmd && !mods.alt && !shift && !saw_cut_ev => {
-                    Some(textbox::EditAction::Cut)
-                }
+                egui::Key::C if cmd && !mods.alt && !shift && !saw_copy_ev => Some(textbox::EditAction::Copy),
+                egui::Key::X if cmd && !mods.alt && !shift && !saw_cut_ev => Some(textbox::EditAction::Cut),
                 egui::Key::V if cmd && !mods.alt && !shift && !saw_paste_ev => {
                     Some(textbox::EditAction::Paste(clip.to_string()))
                 }
@@ -6044,12 +5982,7 @@ impl Gui {
                 egui::Event::Cut => actions.push(textbox::EditAction::Cut),
                 egui::Event::Paste(s) => actions.push(textbox::EditAction::Paste(s.clone())),
                 egui::Event::Text(t) | egui::Event::Ime(egui::ImeEvent::Commit(t)) => {
-                    push_text_or_commit_actions(
-                        t.as_str(),
-                        multi_line,
-                        saw_enter_key,
-                        &mut actions,
-                    );
+                    push_text_or_commit_actions(t.as_str(), multi_line, saw_enter_key, &mut actions);
                 }
                 egui::Event::Ime(egui::ImeEvent::DeleteSurrounding {
                     before_chars,
@@ -6062,17 +5995,8 @@ impl Gui {
                         actions.push(textbox::EditAction::Delete { word: false });
                     }
                 }
-                egui::Event::Key {
-                    key,
-                    pressed: true,
-                    repeat,
-                    modifiers,
-                    ..
-                } => {
-                    if *key == egui::Key::Enter
-                        && multi_line
-                        && (modifiers.ctrl || modifiers.command)
-                    {
+                egui::Event::Key { key, pressed: true, repeat, modifiers, .. } => {
+                    if *key == egui::Key::Enter && multi_line && (modifiers.ctrl || modifiers.command) {
                         finish = Some(true);
                         break;
                     }
@@ -6087,16 +6011,11 @@ impl Gui {
                     } else if is_repeatable(*key) {
                         self.tb_held_key = Some((*key, *modifiers, now_s, now_s, false));
                     }
-                    if let Some(act) = key_to_action(*key, *modifiers, *repeat, &self.tb_clipboard)
-                    {
+                    if let Some(act) = key_to_action(*key, *modifiers, *repeat, &self.tb_clipboard) {
                         actions.push(act);
                     }
                 }
-                egui::Event::Key {
-                    key,
-                    pressed: false,
-                    ..
-                } => {
+                egui::Event::Key { key, pressed: false, .. } => {
                     if self.tb_held_key.is_some_and(|(hk, ..)| hk == *key) {
                         self.tb_held_key = None;
                     }
@@ -6196,15 +6115,12 @@ impl Gui {
                     .is_some_and(|i| i.name == "Head" && doc::is_a(&i.class, "BasePart"))
             })
         };
-        let local_head_pos =
-            local_char
-                .and_then(find_head)
-                .and_then(|h| match d.prop(h, "CFrame") {
-                    Some(Variant::CFrame(cf)) => {
-                        Some(Vec3::new(cf.position.x, cf.position.y, cf.position.z))
-                    }
-                    _ => None,
-                });
+        let local_head_pos = local_char
+            .and_then(find_head)
+            .and_then(|h| match d.prop(h, "CFrame") {
+                Some(Variant::CFrame(cf)) => Some(Vec3::new(cf.position.x, cf.position.y, cf.position.z)),
+                _ => None,
+            });
         // Map Character Ref -> (team RGB, Player.DisplayName) for Players.
         let mut char_players: Vec<(Ref, Option<[f32; 3]>, Option<String>)> = Vec::new();
         if let Some(ps) = players_svc {
@@ -6212,9 +6128,7 @@ impl Gui {
                 if d.class_of(p).as_deref() != Some("Player") {
                     continue;
                 }
-                let Some(Variant::Ref(ch)) = d.prop(p, "Character") else {
-                    continue;
-                };
+                let Some(Variant::Ref(ch)) = d.prop(p, "Character") else { continue };
                 if !d.exists(ch) {
                     continue;
                 }
@@ -6254,9 +6168,7 @@ impl Gui {
         }
         let mut entries: Vec<Entry> = Vec::new();
         for &hum in &self.humanoid_roots {
-            let Some(hinst) = d.dom.get_by_ref(hum) else {
-                continue;
-            };
+            let Some(hinst) = d.dom.get_by_ref(hum) else { continue };
             let model = hinst.parent();
             if !d.exists(model) || d.class_of(model).as_deref() != Some("Model") {
                 continue;
@@ -6275,18 +6187,12 @@ impl Gui {
             if num(d, head, "Transparency", 0.0) > 0.99 {
                 continue;
             }
-            let Some(Variant::CFrame(hcf)) = d.prop(head, "CFrame") else {
-                continue;
-            };
+            let Some(Variant::CFrame(hcf)) = d.prop(head, "CFrame") else { continue };
             let head_h = match d.prop(head, "Size") {
                 Some(Variant::Vector3(s)) if s.y.is_finite() && s.y > 0.0 => s.y,
                 _ => 1.0,
             };
-            let anchor = Vec3::new(
-                hcf.position.x,
-                hcf.position.y + head_h * 0.5 + 1.0,
-                hcf.position.z,
-            );
+            let anchor = Vec3::new(hcf.position.x, hcf.position.y + head_h * 0.5 + 1.0, hcf.position.z);
             let cam_dist = (anchor - inp.cam.pos).length();
             let eval_dist = local_head_pos.map_or(cam_dist, |lh| (anchor - lh).length());
             let (name_max, health_max) = if ddt == 1 {
@@ -6313,8 +6219,9 @@ impl Gui {
             };
             // HealthDisplayType: 0 = DisplayWhenDamaged, 1 = AlwaysOn, 2 = AlwaysOff.
             let hdt = enum_u32(d.prop(hum, "HealthDisplayType")).unwrap_or(0);
-            let show_hp =
-                health_alpha > 0.0 && max_hp > 0.0 && (hdt == 1 || (hdt == 0 && hp < max_hp));
+            let show_hp = health_alpha > 0.0
+                && max_hp > 0.0
+                && (hdt == 1 || (hdt == 0 && hp < max_hp));
             let char_info = char_players.iter().find(|(ch, ..)| *ch == model);
             let name = match d.prop(hum, "InternalDisplayName") {
                 Some(Variant::String(s)) if !s.is_empty() => s.clone(),
@@ -6322,12 +6229,7 @@ impl Gui {
                     Some(Variant::String(s)) if !s.is_empty() => s.clone(),
                     _ => char_info
                         .and_then(|(_, _, dn)| dn.clone())
-                        .unwrap_or_else(|| {
-                            d.dom
-                                .get_by_ref(model)
-                                .map(|m| m.name.clone())
-                                .unwrap_or_default()
-                        }),
+                        .unwrap_or_else(|| d.dom.get_by_ref(model).map(|m| m.name.clone()).unwrap_or_default()),
                 },
             };
             let show_name = name_alpha > 0.0 && !name.is_empty();
@@ -6379,11 +6281,7 @@ impl Gui {
         let family = self.family(ctx, inp.store, &font_spec);
         let em_per_size = ctx.fonts_mut(|fonts| {
             let h = fonts.row_height(&egui::FontId::new(100.0, family.clone()));
-            if h > 1.0 {
-                (100.0 / h).clamp(0.5, 1.2)
-            } else {
-                0.85
-            }
+            if h > 1.0 { (100.0 / h).clamp(0.5, 1.2) } else { 0.85 }
         });
         // Pass 1: lay out all nameplate galleys before reading the final font
         // atlas dimensions so an atlas resize during entry N doesn't leave
@@ -6410,16 +6308,10 @@ impl Gui {
                 job.round_output_to_gui = false;
                 let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
                 let pos = Pos2::new(e.center.x, e.center.y - 2.0 - e.font_size);
-                let mut shadow_ts = egui::epaint::TextShape::new(
-                    pos + egui::vec2(1.0, 1.0),
-                    galley.clone(),
-                    sh_col,
-                );
+                let mut shadow_ts = egui::epaint::TextShape::new(pos + egui::vec2(1.0, 1.0), galley.clone(), sh_col);
                 shadow_ts.override_text_color = Some(sh_col);
                 shapes.push(Shape::Text(shadow_ts));
-                shapes.push(Shape::Text(egui::epaint::TextShape::new(
-                    pos, galley, fg_col,
-                )));
+                shapes.push(Shape::Text(egui::epaint::TextShape::new(pos, galley, fg_col)));
             }
             if let Some(frac) = e.health_frac {
                 let bar_w = e.font_size * 4.0;
@@ -6431,18 +6323,12 @@ impl Gui {
                 let border_col = rgba([0.392, 0.392, 0.392], e.health_alpha);
                 // Backing and 1px frame.
                 shapes.push(Shape::rect_filled(
-                    Rect::from_min_max(
-                        Pos2::new(x0 - 1.0, y0 - 1.0),
-                        Pos2::new(x1 + 1.0, y1 + 1.0),
-                    ),
+                    Rect::from_min_max(Pos2::new(x0 - 1.0, y0 - 1.0), Pos2::new(x1 + 1.0, y1 + 1.0)),
                     0.0,
                     bg_col,
                 ));
                 shapes.push(Shape::rect_stroke(
-                    Rect::from_min_max(
-                        Pos2::new(x0 - 1.0, y0 - 1.0),
-                        Pos2::new(x1 + 1.0, y1 + 1.0),
-                    ),
+                    Rect::from_min_max(Pos2::new(x0 - 1.0, y0 - 1.0), Pos2::new(x1 + 1.0, y1 + 1.0)),
                     0.0,
                     egui::Stroke::new(1.0, border_col),
                     egui::StrokeKind::Inside,
@@ -6494,14 +6380,7 @@ impl Gui {
 /// Whether a SurfaceGui canvas (corners top-left, top-right, bottom-left)
 /// can colour a pixel of the view: on screen it must overlap the view and
 /// hold a pixel centre. Behind the camera in part counts as yes.
-fn surface_in_view(
-    view_proj: &glam::Mat4,
-    rect: Rect,
-    ppp: f32,
-    tl: Vec3,
-    tr: Vec3,
-    bl: Vec3,
-) -> bool {
+fn surface_in_view(view_proj: &glam::Mat4, rect: Rect, ppp: f32, tl: Vec3, tr: Vec3, bl: Vec3) -> bool {
     let mut s = Rect::NOTHING;
     for p in [tl, tr, bl, tr + bl - tl] {
         let c = *view_proj * p.extend(1.0);
@@ -6516,8 +6395,7 @@ fn surface_in_view(
     }
     // (+ a pixel for the tessellator's feathering)
     let s = s.expand(1.0 / ppp).intersect(rect);
-    s.is_positive()
-        && contains_pixel_center(s.min.x, s.max.x, ppp)
+    s.is_positive() && contains_pixel_center(s.min.x, s.max.x, ppp)
         && contains_pixel_center(s.min.y, s.max.y, ppp)
 }
 
@@ -6554,12 +6432,7 @@ pub(super) struct CorePlan {
 /// per-frame walk found them: a ScreenGui's BillboardGuis / SurfaceGuis
 /// in reverse child order, then its ScreenGuis and Folders in order, and a
 /// Folder's children in order. `seen` gets the containers and layered GUIs.
-fn core_plan(
-    d: &Document,
-    g: Ref,
-    plan: &mut Vec<CoreNode>,
-    seen: &mut rustc_hash::FxHashSet<Ref>,
-) {
+fn core_plan(d: &Document, g: Ref, plan: &mut Vec<CoreNode>, seen: &mut rustc_hash::FxHashSet<Ref>) {
     let Some(class) = d.class_of(g) else { return };
     match class.as_str() {
         "ScreenGui" => {
@@ -6606,13 +6479,7 @@ fn core_plan(
 /// (measured, iPhone 14 landscape: (-47, -58) 843x389); DeviceSafeInsets
 /// is the view; CoreUISafeInsets the view below the top bar; TopbarSafeInsets
 /// the bar's free area (`bar`, GuiService.TopbarInset).
-fn screen_root(
-    rect: Rect,
-    screen: Rect,
-    insets: Option<u32>,
-    inset: f32,
-    bar: crate::ltypes::LRect,
-) -> (Target, [f32; 2], [f32; 2]) {
+fn screen_root(rect: Rect, screen: Rect, insets: Option<u32>, inset: f32, bar: crate::ltypes::LRect) -> (Target, [f32; 2], [f32; 2]) {
     if insets == Some(3) {
         return (
             Target::Screen(rect.min + egui::vec2(bar.min.x, bar.min.y)),
@@ -6624,10 +6491,7 @@ fn screen_root(
         return (
             Target::Screen(screen.min),
             [screen.width(), screen.height()],
-            [
-                screen.min.x - rect.min.x,
-                screen.min.y - rect.min.y - mech::GUI_TOP_INSET,
-            ],
+            [screen.min.x - rect.min.x, screen.min.y - rect.min.y - mech::GUI_TOP_INSET],
         );
     }
     (
@@ -6680,15 +6544,9 @@ fn place_3d(
                     let xf = Xform::from_cframe(&cf);
                     let h = vec3_of(d.prop(inst.referent(), "Size")).unwrap_or(Vec3::ONE) * 0.5;
                     let ext = Vec3::new(
-                        xf.rot.x_axis.x.abs() * h.x
-                            + xf.rot.y_axis.x.abs() * h.y
-                            + xf.rot.z_axis.x.abs() * h.z,
-                        xf.rot.x_axis.y.abs() * h.x
-                            + xf.rot.y_axis.y.abs() * h.y
-                            + xf.rot.z_axis.y.abs() * h.z,
-                        xf.rot.x_axis.z.abs() * h.x
-                            + xf.rot.y_axis.z.abs() * h.y
-                            + xf.rot.z_axis.z.abs() * h.z,
+                        xf.rot.x_axis.x.abs() * h.x + xf.rot.y_axis.x.abs() * h.y + xf.rot.z_axis.x.abs() * h.z,
+                        xf.rot.x_axis.y.abs() * h.x + xf.rot.y_axis.y.abs() * h.y + xf.rot.z_axis.y.abs() * h.z,
+                        xf.rot.x_axis.z.abs() * h.x + xf.rot.y_axis.z.abs() * h.y + xf.rot.z_axis.z.abs() * h.z,
                     );
                     lo = lo.min(xf.pos - ext);
                     hi = hi.max(xf.pos + ext);
@@ -6743,15 +6601,9 @@ fn place_3d(
                     let xf = Xform::from_cframe(&cf);
                     let h = vec3_of(d.prop(inst.referent(), "Size")).unwrap_or(Vec3::ONE) * 0.5;
                     let w_ext = Vec3::new(
-                        xf.rot.x_axis.x.abs() * h.x
-                            + xf.rot.y_axis.x.abs() * h.y
-                            + xf.rot.z_axis.x.abs() * h.z,
-                        xf.rot.x_axis.y.abs() * h.x
-                            + xf.rot.y_axis.y.abs() * h.y
-                            + xf.rot.z_axis.y.abs() * h.z,
-                        xf.rot.x_axis.z.abs() * h.x
-                            + xf.rot.y_axis.z.abs() * h.y
-                            + xf.rot.z_axis.z.abs() * h.z,
+                        xf.rot.x_axis.x.abs() * h.x + xf.rot.y_axis.x.abs() * h.y + xf.rot.z_axis.x.abs() * h.z,
+                        xf.rot.x_axis.y.abs() * h.x + xf.rot.y_axis.y.abs() * h.y + xf.rot.z_axis.y.abs() * h.z,
+                        xf.rot.x_axis.z.abs() * h.x + xf.rot.y_axis.z.abs() * h.y + xf.rot.z_axis.z.abs() * h.z,
                     );
                     w_lo = w_lo.min(xf.pos - w_ext);
                     w_hi = w_hi.max(xf.pos + w_ext);
@@ -6766,16 +6618,8 @@ fn place_3d(
                     c_hi = c_hi.max(c_pos + c_ext);
                 }
             }
-            let hw = if w_lo.is_finite() && w_hi.is_finite() {
-                (w_hi - w_lo) * 0.5
-            } else {
-                Vec3::ZERO
-            };
-            let hc = if c_lo.is_finite() && c_hi.is_finite() {
-                (c_hi - c_lo) * 0.5
-            } else {
-                Vec3::ZERO
-            };
+            let hw = if w_lo.is_finite() && w_hi.is_finite() { (w_hi - w_lo) * 0.5 } else { Vec3::ZERO };
+            let hc = if c_lo.is_finite() && c_hi.is_finite() { (c_hi - c_lo) * 0.5 } else { Vec3::ZERO };
             (hw, hc)
         } else {
             (Vec3::ZERO, Vec3::ZERO)
@@ -6821,16 +6665,14 @@ fn place_3d(
     if d_step > 0.0 {
         eff_depth = ((eff_depth / d_step).floor() * d_step).max(d_lo.max(0.01));
     }
-    let px_per_stud = rect.height() / (2.0 * eff_depth * (cam.fov_deg.to_radians() * 0.5).tan());
+    let px_per_stud =
+        rect.height() / (2.0 * eff_depth * (cam.fov_deg.to_radians() * 0.5).tan());
     // Whole pixels, rounded, as Studio's AbsoluteSize (Studio 2026-11-16, a
     // 4 x 0.75-stud tag: 80x15 at 30 studs, 7.5 → 8, 2.25 → 2, 0.9 → 1;
     // descendants lay out in the rounded box, and sub-pixel motion changes
     // nothing — the test place's 200 NPC name tags re-walked every frame on
     // ~1e-6 stud jitter).
-    let canvas = [
-        (s[0] * px_per_stud + s[1]).round(),
-        (s[2] * px_per_stud + s[3]).round(),
-    ];
+    let canvas = [(s[0] * px_per_stud + s[1]).round(), (s[2] * px_per_stud + s[3]).round()];
     if canvas[0] <= 0.0 || canvas[1] <= 0.0 || canvas[0] > 8192.0 || canvas[1] > 8192.0 {
         return None;
     }
@@ -6844,10 +6686,7 @@ fn place_3d(
 /// A world GUI's LightInfluence (0..1, default 0.0)
 /// and Brightness (≥ 0, default 1.0).
 fn light_props(d: &Document, g: Ref) -> [f32; 2] {
-    [
-        num(d, g, "LightInfluence", 0.0).clamp(0.0, 1.0),
-        num(d, g, "Brightness", 1.0).max(0.0),
-    ]
+    [num(d, g, "LightInfluence", 0.0).clamp(0.0, 1.0), num(d, g, "Brightness", 1.0).max(0.0)]
 }
 
 /// Shortest Euclidean distance from `point` to the rectangular SurfaceGui face
@@ -6920,11 +6759,7 @@ impl SurfaceSpec {
             canvas_size: vec2(d, g, "CanvasSize", [800.0, 600.0]),
             curvature_deg,
             on_top,
-            light_props: if on_top {
-                [0.0, 1.0]
-            } else {
-                light_props(d, g)
-            },
+            light_props: if on_top { [0.0, 1.0] } else { light_props(d, g) },
             z_offset: num(d, g, "ZOffset", 0.0) as i64,
         })
     }
@@ -6932,9 +6767,7 @@ impl SurfaceSpec {
     /// Still what `read` would give: the journal drops it on any write to
     /// the GUI or a reparent; an Adornee appearing or going is checked here.
     fn current(&self, d: &Document) -> bool {
-        self.adornee
-            .is_none_or(|(a, existed)| d.exists(a) == existed)
-            && d.exists(self.host)
+        self.adornee.is_none_or(|(a, existed)| d.exists(a) == existed) && d.exists(self.host)
     }
 
     /// Where it is drawn this frame: its canvas corners on the part's face,
@@ -6965,56 +6798,29 @@ impl SurfaceSpec {
             Some(pps) => [wr * 2.0 * pps, hu * 2.0 * pps],
             None => self.canvas_size,
         };
-        Some((
-            Target::Surface {
-                tl,
-                tr,
-                bl,
-                curvature_deg: self.curvature_deg,
-            },
-            canvas,
-            dist,
-        ))
+        Some((Target::Surface { tl, tr, bl, curvature_deg: self.curvature_deg }, canvas, dist))
     }
 
     /// `place`, from `geo` while the host part's CFrame and Size are the
     /// same bit for bit as when it was worked out (only the camera tests
     /// run again; the same arithmetic, so the same result).
-    fn place_kept(
-        &self,
-        d: &Document,
-        cam: &Camera,
-        geo: &mut Option<SurfaceGeo>,
-    ) -> Option<(Target, [f32; 2], f32)> {
+    fn place_kept(&self, d: &Document, cam: &Camera, geo: &mut Option<SurfaceGeo>) -> Option<(Target, [f32; 2], f32)> {
         thread_local! {
             static KEYS: (rbx_dom_weak::Ustr, rbx_dom_weak::Ustr) =
                 (rbx_dom_weak::ustr("CFrame"), rbx_dom_weak::ustr("Size"));
         }
         let (kc, ks) = KEYS.with(|k| *k);
         let inst = d.dom.get_by_ref(self.host)?;
-        let (Some(Variant::CFrame(cf)), Some(Variant::Vector3(size))) =
-            (inst.properties.get(&kc), inst.properties.get(&ks))
-        else {
+        let (Some(Variant::CFrame(cf)), Some(Variant::Vector3(size))) = (inst.properties.get(&kc), inst.properties.get(&ks)) else {
             *geo = None;
             return self.place(d, cam);
         };
         let o = &cf.orientation;
         let key = SurfaceGeoKey {
             cframe: [
-                cf.position.x,
-                cf.position.y,
-                cf.position.z,
-                o.x.x,
-                o.x.y,
-                o.x.z,
-                o.y.x,
-                o.y.y,
-                o.y.z,
-                o.z.x,
-                o.z.y,
-                o.z.z,
-            ]
-            .map(f32::to_bits),
+                cf.position.x, cf.position.y, cf.position.z,
+                o.x.x, o.x.y, o.x.z, o.y.x, o.y.y, o.y.z, o.z.x, o.z.y, o.z.z,
+            ].map(f32::to_bits),
             size: [size.x, size.y, size.z].map(f32::to_bits),
             spec: *self,
         };
@@ -7032,12 +6838,7 @@ impl SurfaceSpec {
             return None;
         }
         Some((
-            Target::Surface {
-                tl: g.tl,
-                tr: g.tr,
-                bl: g.bl,
-                curvature_deg: self.curvature_deg,
-            },
+            Target::Surface { tl: g.tl, tr: g.tr, bl: g.bl, curvature_deg: self.curvature_deg },
             g.canvas,
             dist,
         ))
@@ -7099,20 +6900,14 @@ impl SurfaceView {
     /// behind the camera, counts as yes).
     fn on_screen(&self, j: &SurfaceJob, b: Rect) -> bool {
         let mut s = Rect::NOTHING;
-        for p in [
-            b.left_top(),
-            b.right_top(),
-            b.right_bottom(),
-            b.left_bottom(),
-        ] {
+        for p in [b.left_top(), b.right_top(), b.right_bottom(), b.left_bottom()] {
             match self.project_w(self.point(j, p)) {
                 Some((q, _)) => s.extend_with(q),
                 None => return true,
             }
         }
         let s = s.intersect(self.rect);
-        s.is_positive()
-            && contains_pixel_center(s.min.x, s.max.x, self.ppp)
+        s.is_positive() && contains_pixel_center(s.min.x, s.max.x, self.ppp)
             && contains_pixel_center(s.min.y, s.max.y, self.ppp)
     }
 
@@ -7124,11 +6919,7 @@ impl SurfaceView {
         let vy = (j.bl - j.tl) / j.canvas[1].max(1.0);
         let m = self.view_proj_rz;
         rustudio_render::world_gui::SurfacePlace {
-            clip: [
-                (m * ux.extend(0.0)).to_array(),
-                (m * vy.extend(0.0)).to_array(),
-                (m * j.tl.extend(1.0)).to_array(),
-            ],
+            clip: [(m * ux.extend(0.0)).to_array(), (m * vy.extend(0.0)).to_array(), (m * j.tl.extend(1.0)).to_array()],
             rel: [
                 ux.extend(j.light_look[0]).to_array(),
                 vy.extend(j.light_look[1]).to_array(),
@@ -7232,6 +7023,7 @@ fn root_ui_scale(d: &Document, g: Ref) -> f32 {
     child_of_class(d, g, "UIScale").map_or(1.0, |s| num(d, s, "Scale", 1.0))
 }
 
+
 #[cfg(test)]
 mod surface_spec_tests {
     use super::*;
@@ -7244,18 +7036,12 @@ mod surface_spec_tests {
         let root = d.dom.root_ref();
         let ws = d.insert(root, InstanceBuilder::new("Workspace"));
         let at = |x: f32| CFrame::new(Vector3::new(x, 0.0, 0.0), Matrix3::identity());
-        let part = d.insert(
-            ws,
-            InstanceBuilder::new("Part")
-                .with_property("Size", Vector3::new(4.0, 2.0, 1.0))
-                .with_property("CFrame", at(0.0)),
-        );
-        let other = d.insert(
-            ws,
-            InstanceBuilder::new("Part")
-                .with_property("Size", Vector3::new(8.0, 2.0, 1.0))
-                .with_property("CFrame", at(20.0)),
-        );
+        let part = d.insert(ws, InstanceBuilder::new("Part")
+            .with_property("Size", Vector3::new(4.0, 2.0, 1.0))
+            .with_property("CFrame", at(0.0)));
+        let other = d.insert(ws, InstanceBuilder::new("Part")
+            .with_property("Size", Vector3::new(8.0, 2.0, 1.0))
+            .with_property("CFrame", at(20.0)));
         let sg = d.insert(part, InstanceBuilder::new("SurfaceGui"));
         let mut gui = Gui::default();
         gui.sync_roots(&mut d);
@@ -7264,23 +7050,12 @@ mod surface_spec_tests {
         // In front of the Front face (−Z).
         cam.pos = Vec3::new(0.0, 0.0, -10.0);
         let spec = SurfaceSpec::read(&d, sg).unwrap();
-        let Some((Target::Surface { tl, tr, bl, .. }, canvas, dist)) = spec.place(&d, &cam) else {
-            panic!()
-        };
+        let Some((Target::Surface { tl, tr, bl, .. }, canvas, dist)) = spec.place(&d, &cam) else { panic!() };
         assert_eq!(canvas, [800.0, 600.0]);
         assert!((dist - (10.0 - 0.5 - mech::GUI_SURFACE_LIFT)).abs() < 1e-4);
-        assert!(
-            (tl - Vec3::new(2.0, 1.0, -0.5 - mech::GUI_SURFACE_LIFT)).length() < 1e-4,
-            "{tl}"
-        );
-        assert!(
-            (tr - Vec3::new(-2.0, 1.0, -0.5 - mech::GUI_SURFACE_LIFT)).length() < 1e-4,
-            "{tr}"
-        );
-        assert!(
-            (bl - Vec3::new(2.0, -1.0, -0.5 - mech::GUI_SURFACE_LIFT)).length() < 1e-4,
-            "{bl}"
-        );
+        assert!((tl - Vec3::new(2.0, 1.0, -0.5 - mech::GUI_SURFACE_LIFT)).length() < 1e-4, "{tl}");
+        assert!((tr - Vec3::new(-2.0, 1.0, -0.5 - mech::GUI_SURFACE_LIFT)).length() < 1e-4, "{tr}");
+        assert!((bl - Vec3::new(2.0, -1.0, -0.5 - mech::GUI_SURFACE_LIFT)).length() < 1e-4, "{bl}");
         // From behind the face it is not drawn.
         cam.pos = Vec3::new(0.0, 0.0, 10.0);
         assert!(spec.place(&d, &cam).is_none());
@@ -7300,72 +7075,28 @@ mod surface_spec_tests {
         assert!(matches!(moved.0, Target::Surface { tl, .. } if (tl.x - 3.0).abs() < 1e-4));
         // `place_kept` gives `place`'s result bit for bit, its kept corners
         // following the part's CFrame and Size.
-        let bits = |p: Option<(Target, [f32; 2], f32)>| {
-            p.map(|(t, c, dist)| {
-                let Target::Surface { tl, tr, bl, .. } = t else {
-                    panic!()
-                };
-                (
-                    [tl, tr, bl].map(|v| v.to_array().map(f32::to_bits)),
-                    c.map(f32::to_bits),
-                    dist.to_bits(),
-                )
-            })
-        };
+        let bits = |p: Option<(Target, [f32; 2], f32)>| p.map(|(t, c, dist)| {
+            let Target::Surface { tl, tr, bl, .. } = t else { panic!() };
+            ([tl, tr, bl].map(|v| v.to_array().map(f32::to_bits)), c.map(f32::to_bits), dist.to_bits())
+        });
         let mut geo = None;
-        let turned = Xform {
-            pos: Vec3::new(1.5, -2.25, 0.3),
-            rot: Mat3::from_euler(glam::EulerRot::XYZ, 0.3, -1.1, 0.7),
-        }
-        .to_cframe();
+        let turned = Xform { pos: Vec3::new(1.5, -2.25, 0.3), rot: Mat3::from_euler(glam::EulerRot::XYZ, 0.3, -1.1, 0.7) }.to_cframe();
         for (cf, size, eye) in [
-            (
-                at(1.0),
-                Vector3::new(4.0, 2.0, 1.0),
-                Vec3::new(0.0, 0.0, -10.0),
-            ),
-            (
-                at(1.0),
-                Vector3::new(4.0, 2.0, 1.0),
-                Vec3::new(0.3, 1.7, -7.1),
-            ),
-            (
-                at(1.0),
-                Vector3::new(4.0, 2.0, 1.0),
-                Vec3::new(0.0, 0.0, 10.0),
-            ),
-            (
-                turned,
-                Vector3::new(4.0, 2.0, 1.0),
-                Vec3::new(0.3, 1.7, -7.1),
-            ),
-            (
-                turned,
-                Vector3::new(3.0, 5.5, 0.2),
-                Vec3::new(-6.0, 2.0, -3.0),
-            ),
-            (
-                turned,
-                Vector3::new(3.0, 5.5, 0.2),
-                Vec3::new(6.0, -2.0, 3.0),
-            ),
+            (at(1.0), Vector3::new(4.0, 2.0, 1.0), Vec3::new(0.0, 0.0, -10.0)),
+            (at(1.0), Vector3::new(4.0, 2.0, 1.0), Vec3::new(0.3, 1.7, -7.1)),
+            (at(1.0), Vector3::new(4.0, 2.0, 1.0), Vec3::new(0.0, 0.0, 10.0)),
+            (turned, Vector3::new(4.0, 2.0, 1.0), Vec3::new(0.3, 1.7, -7.1)),
+            (turned, Vector3::new(3.0, 5.5, 0.2), Vec3::new(-6.0, 2.0, -3.0)),
+            (turned, Vector3::new(3.0, 5.5, 0.2), Vec3::new(6.0, -2.0, 3.0)),
         ] {
             d.set_prop_live(part, ustr("CFrame"), Variant::CFrame(cf));
             d.set_prop_live(part, ustr("Size"), Variant::Vector3(size));
             cam.pos = eye;
-            assert_eq!(
-                bits(spec.place_kept(&d, &cam, &mut geo)),
-                bits(spec.place(&d, &cam)),
-                "{eye}"
-            );
+            assert_eq!(bits(spec.place_kept(&d, &cam, &mut geo)), bits(spec.place(&d, &cam)), "{eye}");
         }
         cam.pos = Vec3::new(0.0, 0.0, -10.0);
         d.set_prop_live(part, ustr("CFrame"), Variant::CFrame(at(1.0)));
-        d.set_prop_live(
-            part,
-            ustr("Size"),
-            Variant::Vector3(Vector3::new(4.0, 2.0, 1.0)),
-        );
+        d.set_prop_live(part, ustr("Size"), Variant::Vector3(Vector3::new(4.0, 2.0, 1.0)));
         d.reparent(&[sg], other);
         gui.sync_roots(&mut d);
         assert!(!gui.surface_specs.contains_key(&sg));
@@ -7391,80 +7122,28 @@ mod surface_spec_tests {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
         let ws = d.insert(root, InstanceBuilder::new("Workspace"));
-        let part = d.insert(
-            ws,
-            InstanceBuilder::new("Part")
-                .with_property("Size", Vector3::new(4.0, 2.0, 6.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(0.0, 0.0, 0.0), Matrix3::identity()),
-                ),
-        );
+        let part = d.insert(ws, InstanceBuilder::new("Part")
+            .with_property("Size", Vector3::new(4.0, 2.0, 6.0))
+            .with_property("CFrame", CFrame::new(Vector3::new(0.0, 0.0, 0.0), Matrix3::identity())));
         let l = mech::GUI_SURFACE_LIFT;
         let mut corners = |face: u32, eye: Vec3| {
-            let sg = d.insert(
-                part,
-                InstanceBuilder::new("SurfaceGui")
-                    .with_property("Face", rbx_dom_weak::types::Enum::from_u32(face)),
-            );
+            let sg = d.insert(part, InstanceBuilder::new("SurfaceGui")
+                .with_property("Face", rbx_dom_weak::types::Enum::from_u32(face)));
             let spec = SurfaceSpec::read(&d, sg).unwrap();
             let mut cam = Camera::default();
             cam.pos = eye;
-            let Some((Target::Surface { tl, tr, bl, .. }, _, _)) = spec.place(&d, &cam) else {
-                panic!("face {face}")
-            };
+            let Some((Target::Surface { tl, tr, bl, .. }, _, _)) = spec.place(&d, &cam) else { panic!("face {face}") };
             [tl, tr, bl]
         };
-        let near =
-            |a: [Vec3; 3], b: [Vec3; 3]| a.iter().zip(b).all(|(a, b)| (*a - b).length() < 1e-4);
+        let near = |a: [Vec3; 3], b: [Vec3; 3]| a.iter().zip(b).all(|(a, b)| (*a - b).length() < 1e-4);
         let top = corners(1, Vec3::new(0.0, 10.0, 0.0));
-        assert!(
-            near(
-                top,
-                [
-                    Vec3::new(-2.0, 1.0 + l, 3.0),
-                    Vec3::new(-2.0, 1.0 + l, -3.0),
-                    Vec3::new(2.0, 1.0 + l, 3.0)
-                ]
-            ),
-            "{top:?}"
-        );
+        assert!(near(top, [Vec3::new(-2.0, 1.0 + l, 3.0), Vec3::new(-2.0, 1.0 + l, -3.0), Vec3::new(2.0, 1.0 + l, 3.0)]), "{top:?}");
         let bottom = corners(4, Vec3::new(0.0, -10.0, 0.0));
-        assert!(
-            near(
-                bottom,
-                [
-                    Vec3::new(2.0, -1.0 - l, 3.0),
-                    Vec3::new(2.0, -1.0 - l, -3.0),
-                    Vec3::new(-2.0, -1.0 - l, 3.0)
-                ]
-            ),
-            "{bottom:?}"
-        );
+        assert!(near(bottom, [Vec3::new(2.0, -1.0 - l, 3.0), Vec3::new(2.0, -1.0 - l, -3.0), Vec3::new(-2.0, -1.0 - l, 3.0)]), "{bottom:?}");
         let right = corners(0, Vec3::new(10.0, 0.0, 0.0));
-        assert!(
-            near(
-                right,
-                [
-                    Vec3::new(2.0 + l, 1.0, 3.0),
-                    Vec3::new(2.0 + l, 1.0, -3.0),
-                    Vec3::new(2.0 + l, -1.0, 3.0)
-                ]
-            ),
-            "{right:?}"
-        );
+        assert!(near(right, [Vec3::new(2.0 + l, 1.0, 3.0), Vec3::new(2.0 + l, 1.0, -3.0), Vec3::new(2.0 + l, -1.0, 3.0)]), "{right:?}");
         let back = corners(2, Vec3::new(0.0, 0.0, 10.0));
-        assert!(
-            near(
-                back,
-                [
-                    Vec3::new(-2.0, 1.0, 3.0 + l),
-                    Vec3::new(2.0, 1.0, 3.0 + l),
-                    Vec3::new(-2.0, -1.0, 3.0 + l)
-                ]
-            ),
-            "{back:?}"
-        );
+        assert!(near(back, [Vec3::new(-2.0, 1.0, 3.0 + l), Vec3::new(2.0, 1.0, 3.0 + l), Vec3::new(-2.0, -1.0, 3.0 + l)]), "{back:?}");
     }
 
     /// SurfaceGui defaults (LightInfluence = 0, Brightness = 1),
@@ -7558,17 +7237,10 @@ mod surface_job_tests {
     fn quad(x: f32, y: f32, e: f32, texture: egui::TextureId) -> (Rect, Arc<Mesh>) {
         let mut m = Mesh::with_texture(texture);
         for (dx, dy) in [(0.0, 0.0), (e, 0.0), (e, e), (0.0, e)] {
-            m.vertices.push(Vertex {
-                pos: Pos2::new(x + dx, y + dy),
-                uv: Pos2::ZERO,
-                color: Color32::WHITE,
-            });
+            m.vertices.push(Vertex { pos: Pos2::new(x + dx, y + dy), uv: Pos2::ZERO, color: Color32::WHITE });
         }
         m.indices.extend([0, 1, 2, 0, 2, 3]);
-        (
-            Rect::from_min_size(Pos2::new(x, y), egui::vec2(e, e)),
-            Arc::new(m),
-        )
+        (Rect::from_min_size(Pos2::new(x, y), egui::vec2(e, e)), Arc::new(m))
     }
 
     /// The placement the GPU projects a kept SurfaceGui vertex with lands
@@ -7582,10 +7254,7 @@ mod surface_job_tests {
         let mut checked = (0, 0);
         for k in 0..200 {
             // (some canvases reach behind the camera, through the near plane)
-            let o = cam.pos
-                + cam.forward() * (rnd() * 30.0 - 2.0)
-                + cam.right() * (rnd() * 30.0 - 15.0)
-                + cam.up() * (rnd() * 10.0 - 5.0);
+            let o = cam.pos + cam.forward() * (rnd() * 30.0 - 2.0) + cam.right() * (rnd() * 30.0 - 15.0) + cam.up() * (rnd() * 10.0 - 5.0);
             let j = SurfaceJob {
                 root: Ref::none(),
                 tl: o,
@@ -7600,24 +7269,13 @@ mod surface_job_tests {
             assert_eq!(place.rel[1][3], j.light_look[1]);
             for _ in 0..50 {
                 let p = Pos2::new(rnd() * 800.0, rnd() * 600.0);
-                let at = |c: [[f32; 4]; 3]| {
-                    glam::Vec4::from(c[0]) * p.x
-                        + glam::Vec4::from(c[1]) * p.y
-                        + glam::Vec4::from(c[2])
-                };
+                let at = |c: [[f32; 4]; 3]| glam::Vec4::from(c[0]) * p.x + glam::Vec4::from(c[1]) * p.y + glam::Vec4::from(c[2]);
                 let clip = at(place.clip);
                 let world = view.point(&j, p);
                 let rz = view.view_proj_rz * world.extend(1.0);
-                assert!(
-                    (clip - rz).abs().max_element() <= 1e-3 * rz.abs().max_element().max(1.0),
-                    "job {k}: {clip} vs {rz}"
-                );
-                assert!(
-                    (at(place.rel).truncate().length() - (world - cam.pos).length()).abs() < 1e-3
-                );
-                let Some((screen, w)) = view.project_w(world) else {
-                    continue;
-                };
+                assert!((clip - rz).abs().max_element() <= 1e-3 * rz.abs().max_element().max(1.0), "job {k}: {clip} vs {rz}");
+                assert!((at(place.rel).truncate().length() - (world - cam.pos).length()).abs() < 1e-3);
+                let Some((screen, w)) = view.project_w(world) else { continue };
                 assert!((clip.w - w).abs() <= 1e-4 * w.max(1.0));
                 if (w - mech::NEAR).abs() > 1e-3 {
                     assert_eq!(clip.z <= clip.w, w >= mech::NEAR, "job {k}: w {w}");
@@ -7629,10 +7287,7 @@ mod surface_job_tests {
                         view.rect.min.y + (1.0 - ndc.y) * 0.5 * view.rect.height(),
                     );
                     // (f32: points far off screen, near the near plane, carry its relative error)
-                    assert!(
-                        (s - screen).length() < 0.02 + 2e-5 * screen.to_vec2().length(),
-                        "job {k}: {s:?} vs {screen:?}"
-                    );
+                    assert!((s - screen).length() < 0.02 + 2e-5 * screen.to_vec2().length(), "job {k}: {s:?} vs {screen:?}");
                     assert!((ndc.z - rz.z / rz.w).abs() < 1e-5);
                     checked.0 += 1;
                 } else {
@@ -7651,38 +7306,12 @@ mod surface_job_tests {
         let (cam, view) = view_at(Vec3::new(0.0, 5.0, 0.0));
         let (a, b) = (egui::TextureId::Managed(1), egui::TextureId::Managed(2));
         let mut roots = rbx_dom_weak::WeakDom::new(rbx_dom_weak::InstanceBuilder::new("DataModel"));
-        let (r1, r2) = (
-            roots.insert(
-                roots.root_ref(),
-                rbx_dom_weak::InstanceBuilder::new("SurfaceGui"),
-            ),
-            roots.insert(
-                roots.root_ref(),
-                rbx_dom_weak::InstanceBuilder::new("SurfaceGui"),
-            ),
-        );
+        let (r1, r2) = (roots.insert(roots.root_ref(), rbx_dom_weak::InstanceBuilder::new("SurfaceGui")), roots.insert(roots.root_ref(), rbx_dom_weak::InstanceBuilder::new("SurfaceGui")));
         // A canvas 10 studs ahead, 40 wide: its right end is out of view.
         let o = cam.pos + cam.forward() * 10.0 - cam.right() * 2.0;
-        let job = |root, items| SurfaceJob {
-            root,
-            tl: o,
-            tr: o + cam.right() * 40.0,
-            bl: o - cam.up() * 2.0,
-            canvas: [4000.0, 200.0],
-            light_look: [1.0, 1.0],
-            items,
-        };
+        let job = |root, items| SurfaceJob { root, tl: o, tr: o + cam.right() * 40.0, bl: o - cam.up() * 2.0, canvas: [4000.0, 200.0], light_look: [1.0, 1.0], items };
         let jobs = [
-            job(
-                r1,
-                vec![
-                    quad(10.0, 10.0, 50.0, a),
-                    quad(70.0, 10.0, 50.0, a),
-                    quad(3900.0, 10.0, 50.0, a),
-                    quad(130.0, 10.0, 50.0, b),
-                    quad(190.0, 10.0, 50.0, a),
-                ],
-            ),
+            job(r1, vec![quad(10.0, 10.0, 50.0, a), quad(70.0, 10.0, 50.0, a), quad(3900.0, 10.0, 50.0, a), quad(130.0, 10.0, 50.0, b), quad(190.0, 10.0, 50.0, a)]),
             job(r2, vec![quad(10.0, 100.0, 50.0, a)]),
         ];
         let mut out = Vec::new();
@@ -7693,26 +7322,14 @@ mod surface_job_tests {
             .map(|g| {
                 let s = g.surface.as_ref().expect("a SurfaceGui batch");
                 assert!(g.vertices.is_empty() && g.indices.is_empty());
-                assert_eq!(
-                    s.place,
-                    view.place(if s.root == r1 { &jobs[0] } else { &jobs[1] })
-                );
-                (
-                    s.root,
-                    g.texture.expect("texture"),
-                    s.meshes.iter().map(Arc::as_ptr).collect(),
-                )
+                assert_eq!(s.place, view.place(if s.root == r1 { &jobs[0] } else { &jobs[1] }));
+                (s.root, g.texture.expect("texture"), s.meshes.iter().map(Arc::as_ptr).collect())
             })
             .collect();
         let ptr = |j: usize, i: usize| Arc::as_ptr(&jobs[j].items[i].1);
         assert_eq!(
             runs,
-            vec![
-                (r1, a, vec![ptr(0, 0), ptr(0, 1)]),
-                (r1, b, vec![ptr(0, 3)]),
-                (r1, a, vec![ptr(0, 4)]),
-                (r2, a, vec![ptr(1, 0)])
-            ]
+            vec![(r1, a, vec![ptr(0, 0), ptr(0, 1)]), (r1, b, vec![ptr(0, 3)]), (r1, a, vec![ptr(0, 4)]), (r2, a, vec![ptr(1, 0)])]
         );
     }
 }
@@ -7743,30 +7360,21 @@ mod billboard_canvas_tests {
         };
         gui.cache.insert(root, output());
         gui.root_boxes.insert(root, Vec::new());
-        gui.cache_owned
-            .insert(root, (vec![(label, label)], vec![root]));
+        gui.cache_owned.insert(root, (vec![(label, label)], vec![root]));
         gui.reuse_billboard_canvas(root, [36; 13]);
         gui.cache.insert(other_root, output());
         gui.root_boxes.insert(other_root, Vec::new());
-        gui.cache_owned.insert(
-            other_root,
-            (vec![(other_root, other_root)], vec![other_root]),
-        );
+        gui.cache_owned.insert(other_root, (vec![(other_root, other_root)], vec![other_root]));
         gui.reuse_billboard_canvas(other_root, [36; 13]);
 
-        gui.cache_marks(
-            &d,
-            &doc::Marks::Some(vec![doc::Mark::Prop(
-                Ref::new(),
-                rbx_dom_weak::ustr("CFrame"),
-            )]),
-        );
+        gui.cache_marks(&d, &doc::Marks::Some(vec![
+            doc::Mark::Prop(Ref::new(), rbx_dom_weak::ustr("CFrame")),
+        ]));
         assert!(gui.billboard_canvases.contains_key(&root));
 
-        gui.cache_marks(
-            &d,
-            &doc::Marks::Some(vec![doc::Mark::Prop(label, rbx_dom_weak::ustr("Text"))]),
-        );
+        gui.cache_marks(&d, &doc::Marks::Some(vec![
+            doc::Mark::Prop(label, rbx_dom_weak::ustr("Text")),
+        ]));
         assert!(!gui.billboard_canvases.contains_key(&root));
         assert!(!gui.billboard_archive_owner.contains_key(&label));
         assert!(gui.billboard_canvases.contains_key(&other_root));
@@ -7777,30 +7385,18 @@ mod billboard_canvas_tests {
         let root = Ref::new();
         let child = Ref::new();
         let make_output = |key| RootCache {
-            key,
-            shapes: Vec::new(),
-            hits: Vec::new(),
-            ui2d: (0, 0),
-            vfs: Vec::new(),
-            citems: Vec::new(),
-            lhits: Vec::new(),
+            key, shapes: Vec::new(), hits: Vec::new(), ui2d: (0, 0),
+            vfs: Vec::new(), citems: Vec::new(), lhits: Vec::new(),
             visual_bounds: None,
         };
         let mut gui = Gui::default();
         let small_key = [24; 13];
         let large_key = [36; 13];
-        let small = GuiBox {
-            size: [24.0, 24.0],
-            ..GuiBox::default()
-        };
-        let large = GuiBox {
-            size: [36.0, 36.0],
-            ..GuiBox::default()
-        };
+        let small = GuiBox { size: [24.0, 24.0], ..GuiBox::default() };
+        let large = GuiBox { size: [36.0, 36.0], ..GuiBox::default() };
         gui.cache.insert(root, make_output(small_key));
         gui.root_boxes.insert(root, vec![(child, small)]);
-        gui.cache_owned
-            .insert(root, (vec![(child, child)], vec![root]));
+        gui.cache_owned.insert(root, (vec![(child, child)], vec![root]));
         gui.reuse_billboard_canvas(root, large_key);
 
         gui.cache.insert(root, make_output(large_key));
@@ -7820,10 +7416,8 @@ mod billboard_canvas_tests {
         } else {
             Rect::EVERYTHING
         };
-        [
-            0.0, 0.0, w, h, 0.0, 0.0, clip.min.x, clip.min.y, clip.max.x, clip.max.y, 1.0, 1.0, 2.0,
-        ]
-        .map(f32::to_bits)
+        [0.0, 0.0, w, h, 0.0, 0.0, clip.min.x, clip.min.y, clip.max.x, clip.max.y, 1.0, 1.0, 2.0]
+            .map(f32::to_bits)
     }
 
     #[test]
@@ -7831,10 +7425,7 @@ mod billboard_canvas_tests {
         let base = bb_key(100.0, 20.0, false);
         assert!(billboard_key_scale_match(base, bb_key(105.0, 21.0, false)));
         assert!(billboard_key_scale_match(base, bb_key(80.0, 16.0, false)));
-        assert!(billboard_key_scale_match(
-            bb_key(100.0, 20.0, true),
-            bb_key(115.0, 23.0, true)
-        ));
+        assert!(billboard_key_scale_match(bb_key(100.0, 20.0, true), bb_key(115.0, 23.0, true)));
         // Rejects clip mismatch, scale outside [0.78, 1.20], and aspect-ratio drift.
         assert!(!billboard_key_scale_match(base, bb_key(100.0, 20.0, true)));
         assert!(!billboard_key_scale_match(base, bb_key(130.0, 26.0, false)));
@@ -7846,13 +7437,8 @@ mod billboard_canvas_tests {
     fn billboard_archive_evicts_lru_above_capacity() {
         let mut gui = Gui::default();
         let make_output = |key| RootCache {
-            key,
-            shapes: Vec::new(),
-            hits: Vec::new(),
-            ui2d: (0, 0),
-            vfs: Vec::new(),
-            citems: Vec::new(),
-            lhits: Vec::new(),
+            key, shapes: Vec::new(), hits: Vec::new(), ui2d: (0, 0),
+            vfs: Vec::new(), citems: Vec::new(), lhits: Vec::new(),
             visual_bounds: None,
         };
         let first = Ref::new();
@@ -7878,8 +7464,7 @@ mod billboard_canvas_tests {
         let extra = roots[512];
         gui.cache.insert(extra, make_output(k1));
         gui.root_boxes.insert(extra, Vec::new());
-        gui.cache_owned
-            .insert(extra, (vec![(extra, extra)], vec![extra]));
+        gui.cache_owned.insert(extra, (vec![(extra, extra)], vec![extra]));
         gui.reuse_billboard_canvas(extra, k2);
 
         assert_eq!(gui.billboard_canvases.len(), 512);
@@ -7899,13 +7484,9 @@ mod billboard_canvas_tests {
         let viewport = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
         // Centered at x = -70: canvas ends at -20 (off-screen), but the +40px
         // overflow reaches x = +20 (on-screen) so it MUST NOT be culled.
-        assert!(vb
-            .projected_rect(Pos2::new(-70.0, 300.0), [100.0, 20.0], 1.0)
-            .intersects(viewport));
+        assert!(vb.projected_rect(Pos2::new(-70.0, 300.0), [100.0, 20.0], 1.0).intersects(viewport));
         // Centered at x = -200: even with overflow it ends well left of 0.
-        assert!(!vb
-            .projected_rect(Pos2::new(-200.0, 300.0), [100.0, 20.0], 1.0)
-            .intersects(viewport));
+        assert!(!vb.projected_rect(Pos2::new(-200.0, 300.0), [100.0, 20.0], 1.0).intersects(viewport));
     }
 
     #[test]
@@ -7919,10 +7500,7 @@ mod billboard_canvas_tests {
             ws,
             InstanceBuilder::new("Part")
                 .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(0.0, 0.0, -30.0), Matrix3::identity()),
-                ),
+                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 0.0, -30.0), Matrix3::identity())),
         );
         let bb = d.insert(
             part,
@@ -7940,11 +7518,7 @@ mod billboard_canvas_tests {
         let mut gui = Gui::default();
         let mut store = AssetStore::default();
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
-        let draw_at = |gui: &mut Gui,
-                       d: &mut Document,
-                       store: &mut AssetStore,
-                       yaw_deg: f32,
-                       playing: bool| {
+        let draw_at = |gui: &mut Gui, d: &mut Document, store: &mut AssetStore, yaw_deg: f32, playing: bool| {
             let mut cam = Camera::default();
             cam.pos = Vec3::ZERO;
             cam.yaw = yaw_deg.to_radians();
@@ -7968,10 +7542,7 @@ mod billboard_canvas_tests {
                         roots: Roots::View,
                     },
                 );
-                shapes_drawn = ui.ctx().graphics(|g| {
-                    g.get(painter.layer_id())
-                        .map_or(0, |l| l.all_entries().count())
-                });
+                shapes_drawn = ui.ctx().graphics(|g| g.get(painter.layer_id()).map_or(0, |l| l.all_entries().count()));
             });
             out.textures_delta.clear();
             shapes_drawn
@@ -7980,10 +7551,7 @@ mod billboard_canvas_tests {
         // Never-walked unclipped billboard far off-screen at 80° in Play mode:
         // culled by the generous fallback without walking or populating cache!
         assert_eq!(draw_at(&mut gui, &mut d, &mut store, 80.0, true), 0);
-        assert!(
-            !gui.cache.contains_key(&bb),
-            "far off-screen billboard should not walk before entering view"
-        );
+        assert!(!gui.cache.contains_key(&bb), "far off-screen billboard should not walk before entering view");
 
         // Frame 1: straight ahead (yaw=0°) -> walks once, caches key + visual_bounds.
         assert!(draw_at(&mut gui, &mut d, &mut store, 0.0, true) > 0);
@@ -7993,27 +7561,13 @@ mod billboard_canvas_tests {
         // Frame 2: turn 18° -> view-space depth shrinks (~5% larger canvas),
         // should scale-reuse the existing cache entry without re-walking!
         assert!(draw_at(&mut gui, &mut d, &mut store, 18.0, true) > 0);
-        assert_eq!(
-            gui.cache[&bb].key, first_key,
-            "modest yaw turn should scale-reuse cached billboard"
-        );
+        assert_eq!(gui.cache[&bb].key, first_key, "modest yaw turn should scale-reuse cached billboard");
 
         // Frame 3: turn 75° in both Play and Edit modes -> billboard is still in
         // front hemisphere (clip.w > 0) but off-screen -> culled, cache kept!
-        assert_eq!(
-            draw_at(&mut gui, &mut d, &mut store, 75.0, true),
-            0,
-            "off-screen unclipped billboard should be culled in Play mode"
-        );
-        assert_eq!(
-            draw_at(&mut gui, &mut d, &mut store, 75.0, false),
-            0,
-            "off-screen unclipped billboard should be culled in Edit mode"
-        );
-        assert_eq!(
-            gui.cache[&bb].key, first_key,
-            "off-screen unclipped billboard should be culled without re-walking"
-        );
+        assert_eq!(draw_at(&mut gui, &mut d, &mut store, 75.0, true), 0, "off-screen unclipped billboard should be culled in Play mode");
+        assert_eq!(draw_at(&mut gui, &mut d, &mut store, 75.0, false), 0, "off-screen unclipped billboard should be culled in Edit mode");
+        assert_eq!(gui.cache[&bb].key, first_key, "off-screen unclipped billboard should be culled without re-walking");
     }
 }
 
@@ -8027,10 +7581,7 @@ mod edit_screen_gui_tests {
     fn focused_plugin_textbox_reuses_widget_mesh_until_the_edit_changes() {
         let _channel = share_channel(1);
         let mut d = Document::new_place();
-        let widget = d.insert(
-            d.dom.root_ref(),
-            InstanceBuilder::new("DockWidgetPluginGui"),
-        );
+        let widget = d.insert(d.dom.root_ref(), InstanceBuilder::new("DockWidgetPluginGui"));
         let tb = d.insert(
             widget,
             InstanceBuilder::new("TextBox")
@@ -8044,34 +7595,17 @@ mod edit_screen_gui_tests {
         let mut gui = Gui::default();
         gui.sync_widget(&d, &doc::Marks::All);
         let mut draw = |gui: &mut Gui, d: &Document, time| {
-            let raw = egui::RawInput {
-                time: Some(time),
-                screen_rect: Some(rect),
-                ..Default::default()
-            };
+            let raw = egui::RawInput { time: Some(time), screen_rect: Some(rect), ..Default::default() };
             let mut output = ctx.run_ui(raw, |ui| {
-                gui.draw(
-                    ui.ctx(),
-                    ui.painter(),
-                    DrawIn {
-                        render_state: None,
-                        doc: d,
-                        cam: &cam,
-                        rect,
-                        store: &mut store,
-                        doc_dir: None,
-                        playing: false,
-                        fixed_step: true,
-                        roots: Roots::Widget(widget),
-                    },
-                );
+                gui.draw(ui.ctx(), ui.painter(), DrawIn {
+                    render_state: None, doc: d, cam: &cam, rect, store: &mut store,
+                    doc_dir: None, playing: false, fixed_step: true, roots: Roots::Widget(widget),
+                });
             });
             output.textures_delta.clear();
         };
         let mesh = |gui: &Gui| {
-            let Shape::Mesh(m) = &gui.cache[&widget].shapes[0] else {
-                panic!("expected widget mesh")
-            };
+            let Shape::Mesh(m) = &gui.cache[&widget].shapes[0] else { panic!("expected widget mesh") };
             m.clone()
         };
         // Warm up the font atlas before checking the retained widget.
@@ -8084,48 +7618,29 @@ mod edit_screen_gui_tests {
         draw(&mut gui, &d, 0.1);
         let caret = mesh(&gui);
         draw(&mut gui, &d, 0.2);
-        assert!(
-            Arc::ptr_eq(&caret, &mesh(&gui)),
-            "unchanged focused widget was rebuilt"
-        );
+        assert!(Arc::ptr_eq(&caret, &mesh(&gui)), "unchanged focused widget was rebuilt");
         draw(&mut gui, &d, 0.7);
-        assert!(
-            mesh(&gui).vertices.len() < caret.vertices.len(),
-            "caret must blink off"
-        );
+        assert!(mesh(&gui).vertices.len() < caret.vertices.len(), "caret must blink off");
         gui.tb_blink = 0.8;
         gui.tb_cursor = 2;
         draw(&mut gui, &d, 0.8);
         assert_ne!(mesh(&gui).vertices, caret.vertices, "caret must move");
         gui.tb_sel = 1;
         draw(&mut gui, &d, 0.9);
-        assert!(
-            mesh(&gui).vertices.len() > caret.vertices.len(),
-            "selection must be painted"
-        );
+        assert!(mesh(&gui).vertices.len() > caret.vertices.len(), "selection must be painted");
         gui.ime_preedit = "X".into();
         draw(&mut gui, &d, 1.0);
         assert_eq!(gui.tb_layouts[&tb].galley.text(), "aXbc");
         gui.ime_preedit.clear();
         draw(&mut gui, &d, 1.1);
         assert_eq!(gui.tb_layouts[&tb].galley.text(), "abc");
-        d.set_prop_live(
-            tb,
-            rbx_dom_weak::ustr("Text"),
-            Variant::String("xyz".into()),
-        );
-        gui.sync_widget(
-            &d,
-            &doc::Marks::Some(vec![doc::Mark::Prop(tb, rbx_dom_weak::ustr("Text"))]),
-        );
+        d.set_prop_live(tb, rbx_dom_weak::ustr("Text"), Variant::String("xyz".into()));
+        gui.sync_widget(&d, &doc::Marks::Some(vec![doc::Mark::Prop(tb, rbx_dom_weak::ustr("Text"))]));
         draw(&mut gui, &d, 1.2);
         assert_eq!(gui.tb_layouts[&tb].galley.text(), "xyz");
         gui.focus = None;
         draw(&mut gui, &d, 1.25);
-        assert!(
-            mesh(&gui).vertices.len() < caret.vertices.len(),
-            "blur must clear selection and caret"
-        );
+        assert!(mesh(&gui).vertices.len() < caret.vertices.len(), "blur must clear selection and caret");
     }
 
     /// Editing, a StarterGui ScreenGui (IgnoreGuiInset false, ScreenInsets
@@ -8144,9 +7659,7 @@ mod edit_screen_gui_tests {
         let at = |x: i32, y: i32| UDim2::new(UDim::new(0.0, x), UDim::new(0.0, y));
         let b = d.insert(
             screen,
-            InstanceBuilder::new("TextButton")
-                .with_property("Position", at(10, 20))
-                .with_property("Size", at(100, 40)),
+            InstanceBuilder::new("TextButton").with_property("Position", at(10, 20)).with_property("Size", at(100, 40)),
         );
         let ctx = egui::Context::default();
         let mut gui = Gui::default();
@@ -8158,27 +7671,14 @@ mod edit_screen_gui_tests {
             gui.draw(
                 ui.ctx(),
                 &painter,
-                DrawIn {
-                    render_state: None,
-                    doc: &d,
-                    cam: &cam,
-                    rect,
-                    store: &mut store,
-                    doc_dir: None,
-                    playing: false,
-                    fixed_step: true,
-                    roots: Roots::View,
-                },
+                DrawIn { render_state: None, doc: &d, cam: &cam, rect, store: &mut store, doc_dir: None, playing: false, fixed_step: true, roots: Roots::View },
             );
         });
         out.textures_delta.clear();
         let laid = gui.layout.get(&b).copied().expect("laid out");
         assert_eq!(laid.pos, [10.0, 20.0]);
         let c = gui.screen_center(b).expect("drawn");
-        assert!(
-            (c.x - (300.0 + 10.0 + 50.0)).abs() < 0.5 && (c.y - (100.0 + 20.0 + 20.0)).abs() < 0.5,
-            "drawn at {c:?}"
-        );
+        assert!((c.x - (300.0 + 10.0 + 50.0)).abs() < 0.5 && (c.y - (100.0 + 20.0 + 20.0)).abs() < 0.5, "drawn at {c:?}");
     }
 
     #[test]
@@ -8191,9 +7691,7 @@ mod edit_screen_gui_tests {
         let at = |x: i32, y: i32| UDim2::new(UDim::new(0.0, x), UDim::new(0.0, y));
         let frame = d.insert(
             screen,
-            InstanceBuilder::new("Frame")
-                .with_property("Position", at(20, 30))
-                .with_property("Size", at(100, 50)),
+            InstanceBuilder::new("Frame").with_property("Position", at(20, 30)).with_property("Size", at(100, 50)),
         );
         let ctx = egui::Context::default();
         let mut gui = Gui::default();
@@ -8205,25 +7703,11 @@ mod edit_screen_gui_tests {
             gui.draw(
                 ui.ctx(),
                 &painter,
-                DrawIn {
-                    render_state: None,
-                    doc: &d,
-                    cam: &cam,
-                    rect,
-                    store: &mut store,
-                    doc_dir: None,
-                    playing: false,
-                    fixed_step: true,
-                    roots: Roots::View,
-                },
+                DrawIn { render_state: None, doc: &d, cam: &cam, rect, store: &mut store, doc_dir: None, playing: false, fixed_step: true, roots: Roots::View },
             );
         });
         out.textures_delta.clear();
-        let laid = gui
-            .layout
-            .get(&frame)
-            .copied()
-            .expect("ScreenGui inside Folder in StarterGui should lay out");
+        let laid = gui.layout.get(&frame).copied().expect("ScreenGui inside Folder in StarterGui should lay out");
         assert_eq!(laid.pos, [20.0, 30.0]);
         assert_eq!(laid.size, [100.0, 50.0]);
     }
@@ -8233,20 +7717,14 @@ mod edit_screen_gui_tests {
 mod device_screen_tests {
     use super::*;
     use crate::ltypes::LRect;
-    use rbx_dom_weak::{
-        types::{Color3, Enum, UDim, UDim2},
-        InstanceBuilder,
-    };
+    use rbx_dom_weak::{types::{Color3, Enum, UDim, UDim2}, InstanceBuilder};
 
     #[test]
     fn none_screen_gui_covers_the_notch() {
         // iPhone 14 landscape (measured): the safe area is 749 wide, 47 in
         let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(843.0, 389.0));
         let rect = Rect::from_min_max(Pos2::new(47.0, 0.0), Pos2::new(796.0, 389.0));
-        let bar = LRect {
-            min: glam::Vec2::new(164.0, 0.0),
-            max: glam::Vec2::new(749.0, 58.0),
-        };
+        let bar = LRect { min: glam::Vec2::new(164.0, 0.0), max: glam::Vec2::new(749.0, 58.0) };
         let (_, canvas, off) = screen_root(rect, screen, Some(0), 0.0, bar);
         assert_eq!((canvas, off), ([843.0, 389.0], [-47.0, -58.0]));
         let (_, canvas, off) = screen_root(rect, screen, Some(1), 0.0, bar);
@@ -8262,9 +7740,9 @@ mod device_screen_tests {
     fn fullscreen_extension_extends_scrim_beyond_safe_area() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let cg = d.find_child(root, "CoreGui").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"))
-        });
+        let cg = d
+            .find_child(root, "CoreGui")
+            .unwrap_or_else(|| d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")));
         let rg = d.insert(
             cg,
             InstanceBuilder::new("ScreenGui")
@@ -8279,10 +7757,7 @@ mod device_screen_tests {
                 .with_name("SettingsClippingShield")
                 .with_property("ClipsDescendants", Variant::Bool(true))
                 .with_property("BackgroundTransparency", Variant::Float32(1.0))
-                .with_property(
-                    "Position",
-                    UDim2::new(UDim::new(0.0, 0), UDim::new(0.0, -58)),
-                )
+                .with_property("Position", UDim2::new(UDim::new(0.0, 0), UDim::new(0.0, -58)))
                 .with_property("Size", UDim2::new(UDim::new(1.0, 0), UDim::new(1.0, 58))),
         );
         let _bg = d.insert(
@@ -8290,10 +7765,7 @@ mod device_screen_tests {
             InstanceBuilder::new("Frame")
                 .with_name("DarkenBackground")
                 .with_property("BackgroundTransparency", Variant::Float32(0.5))
-                .with_property(
-                    "BackgroundColor3",
-                    Variant::Color3(Color3::new(0.0, 0.0, 0.0)),
-                )
+                .with_property("BackgroundColor3", Variant::Color3(Color3::new(0.0, 0.0, 0.0)))
                 .with_property("Size", UDim2::new(UDim::new(1.0, 0), UDim::new(1.0, 0))),
         );
 
@@ -8350,9 +7822,7 @@ mod device_screen_tests {
     fn core_gui_renders_above_high_display_order_player_gui() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let players = d.find_child(root, "Players").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("Players").with_name("Players"))
-        });
+        let players = d.find_child(root, "Players").unwrap_or_else(|| d.insert(root, InstanceBuilder::new("Players").with_name("Players")));
         let lp = d.insert(players, InstanceBuilder::new("Player").with_name("Local"));
         d.set_prop_live(players, "LocalPlayer".into(), Variant::Ref(lp));
         let pg = d.insert(lp, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
@@ -8368,9 +7838,7 @@ mod device_screen_tests {
                 .with_name("AdminBtn")
                 .with_property("Size", UDim2::new(UDim::new(0.0, 100), UDim::new(0.0, 40))),
         );
-        let core = d.find_child(root, "CoreGui").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"))
-        });
+        let core = d.find_child(root, "CoreGui").unwrap_or_else(|| d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")));
         let pl_sg = d.insert(
             core,
             InstanceBuilder::new("ScreenGui")
@@ -8426,9 +7894,7 @@ mod device_screen_tests {
         let hit_at = |behavior: u32| {
             let mut d = Document::new_place();
             let root = d.dom.root_ref();
-            let players = d.find_child(root, "Players").unwrap_or_else(|| {
-                d.insert(root, InstanceBuilder::new("Players").with_name("Players"))
-            });
+            let players = d.find_child(root, "Players").unwrap_or_else(|| d.insert(root, InstanceBuilder::new("Players").with_name("Players")));
             let lp = d.insert(players, InstanceBuilder::new("Player").with_name("Local"));
             d.set_prop_live(players, "LocalPlayer".into(), Variant::Ref(lp));
             let pg = d.insert(lp, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
@@ -8441,17 +7907,11 @@ mod device_screen_tests {
             let px = |x: i32, y: i32| UDim2::new(UDim::new(0.0, x), UDim::new(0.0, y));
             let topbar = d.insert(
                 sg,
-                InstanceBuilder::new("Frame")
-                    .with_name("Topbar")
-                    .with_property("Size", px(200, 40))
-                    .with_property("ZIndex", 100),
+                InstanceBuilder::new("Frame").with_name("Topbar").with_property("Size", px(200, 40)).with_property("ZIndex", 100),
             );
             let bar = d.insert(
                 topbar,
-                InstanceBuilder::new("TextButton")
-                    .with_name("Bar")
-                    .with_property("Size", px(200, 40))
-                    .with_property("ZIndex", 500),
+                InstanceBuilder::new("TextButton").with_name("Bar").with_property("Size", px(200, 40)).with_property("ZIndex", 500),
             );
             let buttons = d.insert(topbar, InstanceBuilder::new("Folder").with_name("Buttons"));
             let close = d.insert(
@@ -8464,10 +7924,7 @@ mod device_screen_tests {
             );
             let hit = d.insert(
                 close,
-                InstanceBuilder::new("TextButton")
-                    .with_name("Hit")
-                    .with_property("Size", px(40, 40))
-                    .with_property("ZIndex", 1000),
+                InstanceBuilder::new("TextButton").with_name("Hit").with_property("Size", px(40, 40)).with_property("ZIndex", 1000),
             );
             let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
             let ctx = egui::Context::default();
@@ -8498,17 +7955,9 @@ mod device_screen_tests {
             (gui.object_at(p), bar, hit)
         };
         let (got, _, hit) = hit_at(0);
-        assert_eq!(
-            got,
-            Some(hit),
-            "Global: the ZIndex 1000 close button is on top"
-        );
+        assert_eq!(got, Some(hit), "Global: the ZIndex 1000 close button is on top");
         let (got, bar, _) = hit_at(1);
-        assert_eq!(
-            got,
-            Some(bar),
-            "Sibling: the ZIndex 500 title bar button is on top"
-        );
+        assert_eq!(got, Some(bar), "Sibling: the ZIndex 500 title bar button is on top");
     }
 
     #[test]
@@ -8530,10 +7979,7 @@ mod device_screen_tests {
                         rbx_dom_weak::types::Matrix3::identity(),
                     )),
                 )
-                .with_property(
-                    "Size",
-                    Variant::Vector3(rbx_dom_weak::types::Vector3::new(2.0, 1.0, 1.0)),
-                ),
+                .with_property("Size", Variant::Vector3(rbx_dom_weak::types::Vector3::new(2.0, 1.0, 1.0))),
         );
         let hum = d.insert(
             npc,
@@ -8570,77 +8016,45 @@ mod device_screen_tests {
             out.textures_delta.clear();
             (gui.drawn, gui.world_batches.len())
         };
-        assert!(
-            !gui.humanoid_roots.is_empty(),
-            "sync_roots must track Workspace Humanoids (roots_doc={} doc_id={})",
-            gui.roots_doc,
-            d.id
-        );
+        assert!(!gui.humanoid_roots.is_empty(), "sync_roots must track Workspace Humanoids (roots_doc={} doc_id={})", gui.roots_doc, d.id);
         let (overlay, batches) = draw_once(&mut gui, &d);
         assert!(overlay > 0 && batches == 0, "Humanoid overhead nameplate must draw over 3D parts in overlay layer (overlay={overlay}, batches={batches})");
 
         // DisplayDistanceType = None (2) hides the nameplate.
-        d.set_prop_live(
-            hum,
-            "DisplayDistanceType".into(),
-            Variant::Enum(Enum::from_u32(2)),
-        );
-        assert_eq!(
-            draw_once(&mut gui, &d),
-            (0, 0),
-            "DisplayDistanceType=None must hide nameplate"
-        );
+        d.set_prop_live(hum, "DisplayDistanceType".into(), Variant::Enum(Enum::from_u32(2)));
+        assert_eq!(draw_once(&mut gui, &d), (0, 0), "DisplayDistanceType=None must hide nameplate");
 
         // Re-enable, then mark as LocalPlayer.Character -> hidden.
-        d.set_prop_live(
-            hum,
-            "DisplayDistanceType".into(),
-            Variant::Enum(Enum::from_u32(0)),
-        );
-        let players = d.find_child(root, "Players").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("Players").with_name("Players"))
-        });
+        d.set_prop_live(hum, "DisplayDistanceType".into(), Variant::Enum(Enum::from_u32(0)));
+        let players = d.find_child(root, "Players").unwrap_or_else(|| d.insert(root, InstanceBuilder::new("Players").with_name("Players")));
         let lp = d.insert(players, InstanceBuilder::new("Player").with_name("Local"));
         d.set_prop_live(players, "LocalPlayer".into(), Variant::Ref(lp));
         d.set_prop_live(lp, "Character".into(), Variant::Ref(npc));
-        assert_eq!(
-            draw_once(&mut gui, &d),
-            (0, 0),
-            "LocalPlayer's own Humanoid nameplate must be hidden"
-        );
+        assert_eq!(draw_once(&mut gui, &d), (0, 0), "LocalPlayer's own Humanoid nameplate must be hidden");
     }
 
     #[test]
     fn active_child_frame_does_not_block_parent_button_clicks() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let cg = d.find_child(root, "CoreGui").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"))
-        });
+        let cg = d
+            .find_child(root, "CoreGui")
+            .unwrap_or_else(|| d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")));
         let sg = d.insert(cg, InstanceBuilder::new("ScreenGui").with_name("MenuGui"));
         let btn = d.insert(
             sg,
             InstanceBuilder::new("ImageButton")
                 .with_name("ThemeButton")
                 .with_property("Active", Variant::Bool(true))
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 20), UDim::new(0.0, 20))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 80), UDim::new(0.0, 30))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 20), UDim::new(0.0, 20))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 80), UDim::new(0.0, 30)))),
         );
         let _hover = d.insert(
             btn,
             InstanceBuilder::new("Frame")
                 .with_name("Hover")
                 .with_property("Active", Variant::Bool(true))
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(1.0, 0), UDim::new(1.0, 0))),
-                ),
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(1.0, 0), UDim::new(1.0, 0)))),
         );
 
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0));
@@ -8660,8 +8074,7 @@ mod device_screen_tests {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE)
                     .show_inside(ui, |ui| {
-                        let resp =
-                            ui.interact(rect, egui::Id::new("view"), egui::Sense::click_and_drag());
+                        let resp = ui.interact(rect, egui::Id::new("view"), egui::Sense::click_and_drag());
                         let mut painter = ui.painter().clone();
                         painter.set_clip_rect(rect);
                         gui.draw(
@@ -8724,9 +8137,9 @@ mod device_screen_tests {
     fn global_zindex_hit_order_and_nested_coregui_screengui() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let cg = d.find_child(root, "CoreGui").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"))
-        });
+        let cg = d
+            .find_child(root, "CoreGui")
+            .unwrap_or_else(|| d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")));
         // Global ZIndexBehavior (0, default): Handle (ZIndex=1) has child HandleDot (ZIndex=0, Active=false).
         let handles_gui = d.insert(cg, InstanceBuilder::new("ScreenGui").with_name("BTHandles"));
         let handle = d.insert(
@@ -8735,14 +8148,8 @@ mod device_screen_tests {
                 .with_name("Top")
                 .with_property("Active", Variant::Bool(true))
                 .with_property("ZIndex", Variant::Int32(1))
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 50), UDim::new(0.0, 50))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 12), UDim::new(0.0, 12))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 50), UDim::new(0.0, 50))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 12), UDim::new(0.0, 12)))),
         );
         let _dot = d.insert(
             handle,
@@ -8750,14 +8157,8 @@ mod device_screen_tests {
                 .with_name("TopDot")
                 .with_property("Active", Variant::Bool(false))
                 .with_property("ZIndex", Variant::Int32(0))
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 4), UDim::new(0.0, 4))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 4), UDim::new(0.0, 4))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 4), UDim::new(0.0, 4))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 4), UDim::new(0.0, 4)))),
         );
         // Nested ScreenGui inside CoreGui ScreenGui (F3X ColorPicker / ToolManualWindow / ExportDialog).
         let main_gui = d.insert(cg, InstanceBuilder::new("ScreenGui").with_name("F3XUI"));
@@ -8772,14 +8173,8 @@ mod device_screen_tests {
             InstanceBuilder::new("TextButton")
                 .with_name("OkButton")
                 .with_property("Text", Variant::String("OK".into()))
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 200), UDim::new(0.0, 100))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 60), UDim::new(0.0, 24))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 200), UDim::new(0.0, 100))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 60), UDim::new(0.0, 24)))),
         );
 
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0));
@@ -8798,8 +8193,7 @@ mod device_screen_tests {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE)
                     .show_inside(ui, |ui| {
-                        let resp =
-                            ui.interact(rect, egui::Id::new("view"), egui::Sense::click_and_drag());
+                        let resp = ui.interact(rect, egui::Id::new("view"), egui::Sense::click_and_drag());
                         let mut painter = ui.painter().clone();
                         painter.set_clip_rect(rect);
                         gui.draw(
@@ -8864,9 +8258,7 @@ mod device_screen_tests {
             },
         ]);
         assert!(
-            down2
-                .iter()
-                .any(|e| matches!(e, GuiEvent::Fire(r, "MouseButton1Down", _) if *r == popup_btn)),
+            down2.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseButton1Down", _) if *r == popup_btn)),
             "Nested ScreenGui under CoreGui must draw and receive clicks: {down2:?}"
         );
     }
@@ -8880,52 +8272,31 @@ mod device_screen_tests {
     fn textbox_and_inline_edit_publish_ime_and_handle_mobile_ime_events() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let cg = d.find_child(root, "CoreGui").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"))
-        });
-        let sg = d.insert(
-            cg,
-            InstanceBuilder::new("ScreenGui").with_name("ExperienceChat"),
-        );
+        let cg = d
+            .find_child(root, "CoreGui")
+            .unwrap_or_else(|| d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")));
+        let sg = d.insert(cg, InstanceBuilder::new("ScreenGui").with_name("ExperienceChat"));
         let group = d.insert(
             sg,
             InstanceBuilder::new("Frame")
                 .with_name("InputGroup")
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 16), UDim::new(0.0, 200))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 260), UDim::new(0.0, 38))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 16), UDim::new(0.0, 200))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 260), UDim::new(0.0, 38)))),
         );
         let tb = d.insert(
             group,
             InstanceBuilder::new("TextBox")
                 .with_name("TextBox")
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 16), UDim::new(0.0, 0))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(1.0, -56), UDim::new(1.0, 0))),
-                )
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 16), UDim::new(0.0, 0))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(1.0, -56), UDim::new(1.0, 0))))
                 .with_property("Text", Variant::String("helo".into())),
         );
         let _send = d.insert(
             group,
             InstanceBuilder::new("TextButton")
                 .with_name("SendButton")
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(1.0, -35), UDim::new(0.0, 3))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 32), UDim::new(0.0, 32))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(1.0, -35), UDim::new(0.0, 3))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 32), UDim::new(0.0, 32)))),
         );
 
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(480.0, 320.0));
@@ -8941,50 +8312,44 @@ mod device_screen_tests {
         let mut raw = egui::RawInput::default();
         raw.screen_rect = Some(rect);
         let mut out0 = ctx.run_ui(raw, |ui| {
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE)
-                .show(ui, |ui| {
-                    let mut painter = ui.painter().clone();
-                    painter.set_clip_rect(rect);
-                    gui.draw(
-                        ui.ctx(),
-                        &painter,
-                        DrawIn {
-                            render_state: None,
-                            doc: &d,
-                            cam: &cam,
-                            rect,
-                            store: &mut store,
-                            doc_dir: None,
-                            playing: true,
-                            fixed_step: true,
-                            roots: Roots::View,
-                        },
-                    );
-                    let (single, double) =
-                        gui.web_text_hit_rects(&d, ui.ctx(), Some(ui.layer_id()), true, None);
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+                let mut painter = ui.painter().clone();
+                painter.set_clip_rect(rect);
+                gui.draw(
+                    ui.ctx(),
+                    &painter,
+                    DrawIn {
+                        render_state: None,
+                        doc: &d,
+                        cam: &cam,
+                        rect,
+                        store: &mut store,
+                        doc_dir: None,
+                        playing: true,
+                        fixed_step: true,
+                        roots: Roots::View,
+                    },
+                );
+                let (single, double) = gui.web_text_hit_rects(
+                    &d,
+                    ui.ctx(),
+                    Some(ui.layer_id()),
+                    true,
+                    None,
+                );
+                assert!(!single.is_empty(), "Play-mode TextBox must appear in single-tap web rects");
+                assert!(double.is_empty(), "Play mode must not populate double-tap Edit-mode rects");
+                // Every single-tap rect must stop before SendButton (left edge at 16 + 260 - 35 = 241).
+                for r in &single {
                     assert!(
-                        !single.is_empty(),
-                        "Play-mode TextBox must appear in single-tap web rects"
-                    );
-                    assert!(
-                        double.is_empty(),
-                        "Play mode must not populate double-tap Edit-mode rects"
-                    );
-                    // Every single-tap rect must stop before SendButton (left edge at 16 + 260 - 35 = 241).
-                    for r in &single {
-                        assert!(
                         r[2] <= 241.5,
                         "TextBox web rect must exclude overlapping SendButton on right edge: {r:?}"
                     );
-                    }
-                });
+                }
+            });
         });
         out0.textures_delta.clear();
-        assert!(
-            out0.platform_output.ime.is_none(),
-            "unfocused TextBox should not emit IME"
-        );
+        assert!(out0.platform_output.ime.is_none(), "unfocused TextBox should not emit IME");
 
         // 2. Tap the left padding of the chat InputGroup pill via multi-touch:
         //    chat_pill_hit should focus `tb` and keyboard() should emit PlatformOutput::ime.
@@ -8992,17 +8357,11 @@ mod device_screen_tests {
         let mut raw1 = egui::RawInput::default();
         raw1.screen_rect = Some(rect);
         let mut out1 = ctx.run_ui(raw1, |ui| {
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE)
-                .show(ui, |ui| {
-                    let _ = gui.input_touches(ui.ctx(), rect, &[(1, 0, pill_left_tap)]);
-                    assert_eq!(
-                        gui.focus,
-                        Some(tb),
-                        "tapping chat pill padding must focus TextBox"
-                    );
-                    assert!(gui.keyboard(ui.ctx(), &d));
-                });
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+                let _ = gui.input_touches(ui.ctx(), rect, &[(1, 0, pill_left_tap)]);
+                assert_eq!(gui.focus, Some(tb), "tapping chat pill padding must focus TextBox");
+                assert!(gui.keyboard(ui.ctx(), &d));
+            });
         });
         out1.textures_delta.clear();
         assert!(
@@ -9037,16 +8396,10 @@ mod device_screen_tests {
         });
         out2.textures_delta.clear();
         let last_text = gui.events.iter().rev().find_map(|ev| match ev {
-            GuiEvent::TextBoxUpdate {
-                r, text: Some(t), ..
-            } if *r == tb => Some(t.clone()),
+            GuiEvent::TextBoxUpdate { r, text: Some(t), .. } if *r == tb => Some(t.clone()),
             _ => None,
         });
-        assert_eq!(
-            last_text.as_deref(),
-            Some("hello!"),
-            "IME DeleteSurrounding + Commit must edit TextBox"
-        );
+        assert_eq!(last_text.as_deref(), Some("hello!"), "IME DeleteSurrounding + Commit must edit TextBox");
         assert!(out2.platform_output.ime.is_some());
 
         // 4. External blur clears focus and stops emitting IME.
@@ -9057,10 +8410,7 @@ mod device_screen_tests {
             assert!(!gui.keyboard(ui.ctx(), &d));
         });
         out3.textures_delta.clear();
-        assert!(
-            out3.platform_output.ime.is_none(),
-            "blurred TextBox must stop emitting IME"
-        );
+        assert!(out3.platform_output.ime.is_none(), "blurred TextBox must stop emitting IME");
 
         // 5. Edit-mode inline text edit on a TextLabel also publishes IME and handles IME Commit.
         let lbl = d.insert(
@@ -9102,25 +8452,14 @@ mod device_screen_tests {
     fn core_gui_button_receives_touch_tap_without_hover() {
         let mut d = Document::empty();
         let root = d.dom.root_ref();
-        let core = d
-            .find_child(root, "CoreGui")
-            .unwrap_or_else(|| d.insert(root, InstanceBuilder::new("CoreGui")));
-        let sg = d.insert(
-            core,
-            InstanceBuilder::new("ScreenGui").with_name("PluginOverlay"),
-        );
+        let core = d.find_child(root, "CoreGui").unwrap_or_else(|| d.insert(root, InstanceBuilder::new("CoreGui")));
+        let sg = d.insert(core, InstanceBuilder::new("ScreenGui").with_name("PluginOverlay"));
         let btn = d.insert(
             sg,
             InstanceBuilder::new("TextButton")
                 .with_name("NewAnim")
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 160), UDim::new(0.0, 44))),
-                )
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 40), UDim::new(0.0, 40))),
-                )
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 160), UDim::new(0.0, 44))))
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 40), UDim::new(0.0, 40))))
                 .with_property("Text", Variant::String("NEW ANIMATION".into())),
         );
         let ctx = egui::Context::default();
@@ -9219,10 +8558,7 @@ mod device_screen_tests {
             gui.flush_deferred_screen(&painter);
         });
         out2.textures_delta.clear();
-        assert!(
-            took2,
-            "CoreGui button must take touch-release without hover"
-        );
+        assert!(took2, "CoreGui button must take touch-release without hover");
         let fired: Vec<&str> = gui
             .events
             .iter()
@@ -9231,18 +8567,9 @@ mod device_screen_tests {
                 _ => None,
             })
             .collect();
-        assert!(
-            fired.contains(&"MouseButton1Down"),
-            "expected MouseButton1Down, got {fired:?}"
-        );
-        assert!(
-            fired.contains(&"MouseButton1Click"),
-            "expected MouseButton1Click, got {fired:?}"
-        );
-        assert!(
-            fired.contains(&"Activated"),
-            "expected Activated, got {fired:?}"
-        );
+        assert!(fired.contains(&"MouseButton1Down"), "expected MouseButton1Down, got {fired:?}");
+        assert!(fired.contains(&"MouseButton1Click"), "expected MouseButton1Click, got {fired:?}");
+        assert!(fired.contains(&"Activated"), "expected Activated, got {fired:?}");
     }
 
     #[test]
@@ -9257,26 +8584,19 @@ mod device_screen_tests {
                 .with_name("LocalBtn")
                 .with_property("BackgroundTransparency", Variant::Float32(1.0))
                 .with_property("Text", Variant::String(String::new()))
-                .with_property(
-                    "Position",
-                    Variant::UDim2(rbx_dom_weak::types::UDim2::new(
-                        rbx_dom_weak::types::UDim::new(0.0, 60),
-                        rbx_dom_weak::types::UDim::new(0.0, 260),
-                    )),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(rbx_dom_weak::types::UDim2::new(
-                        rbx_dom_weak::types::UDim::new(0.0, 80),
-                        rbx_dom_weak::types::UDim::new(0.0, 32),
-                    )),
-                ),
+                .with_property("Position", Variant::UDim2(rbx_dom_weak::types::UDim2::new(
+                    rbx_dom_weak::types::UDim::new(0.0, 60),
+                    rbx_dom_weak::types::UDim::new(0.0, 260),
+                )))
+                .with_property("Size", Variant::UDim2(rbx_dom_weak::types::UDim2::new(
+                    rbx_dom_weak::types::UDim::new(0.0, 80),
+                    rbx_dom_weak::types::UDim::new(0.0, 32),
+                ))),
         );
         let mut gui = Gui::default();
         gui.input_inset = Some(0.0);
         let joy_id = egui::Id::new("edit_fly_joystick_area");
-        gui.pass_through_layers
-            .push(egui::LayerId::new(egui::Order::Middle, joy_id));
+        gui.pass_through_layers.push(egui::LayerId::new(egui::Order::Middle, joy_id));
         let mut store = AssetStore::default();
         let cam = rustudio_render::camera::Camera::default();
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 480.0));
@@ -9291,38 +8611,21 @@ mod device_screen_tests {
         let mut out0 = ctx.run_ui(raw0, |ui| {
             let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             let painter = ui.painter_at(rect);
-            gui.draw(
-                ui.ctx(),
-                &painter,
-                DrawIn {
-                    render_state: None,
-                    doc: &d,
-                    cam: &cam,
-                    rect,
-                    store: &mut store,
-                    doc_dir: None,
-                    playing: false,
-                    fixed_step: true,
-                    roots: Roots::CoreGui,
-                },
-            );
+            gui.draw(ui.ctx(), &painter, DrawIn {
+                render_state: None, doc: &d, cam: &cam, rect,
+                store: &mut store, doc_dir: None, playing: false,
+                fixed_step: true, roots: Roots::CoreGui,
+            });
             let _ = gui.input(ui.ctx(), &resp, rect);
             egui::Area::new(joy_id)
                 .order(egui::Order::Middle)
                 .fixed_pos(Pos2::new(0.0, 200.0))
                 .show(ui.ctx(), |ui| {
-                    let _ = ui.allocate_exact_size(
-                        egui::vec2(260.0, 260.0),
-                        egui::Sense::click_and_drag(),
-                    );
+                    let _ = ui.allocate_exact_size(egui::vec2(260.0, 260.0), egui::Sense::click_and_drag());
                 });
         });
         out0.textures_delta.clear();
-        assert_eq!(
-            gui.core_hit_at(tap_pos),
-            Some(btn),
-            "core_hit_at must find transparent TextButton"
-        );
+        assert_eq!(gui.core_hit_at(tap_pos), Some(btn), "core_hit_at must find transparent TextButton");
 
         // A full-screen non-active ViewportFrame overlay in CoreGui (like Brushtool 2.1's
         // brush preview) must NOT block clicks or report over_gui via core_hit_at.
@@ -9340,11 +8643,8 @@ mod device_screen_tests {
                     )),
                 ),
         );
-        let _part = d
-            .dom
-            .insert(vf, InstanceBuilder::new("Part").with_name("Ring"));
-        gui.vf_tex
-            .insert(vf, (egui::TextureId::Managed(1), [800, 480]));
+        let _part = d.dom.insert(vf, InstanceBuilder::new("Part").with_name("Ring"));
+        gui.vf_tex.insert(vf, (egui::TextureId::Managed(1), [800, 480]));
         let mut raw_vf = egui::RawInput::default();
         raw_vf.screen_rect = Some(rect);
         let mut out_vf = ctx.run_ui(raw_vf, |ui| {
@@ -9381,46 +8681,22 @@ mod device_screen_tests {
         let mut raw1 = egui::RawInput::default();
         raw1.screen_rect = Some(rect);
         raw1.events = vec![
-            egui::Event::Touch {
-                device_id: touch_dev,
-                id: touch_id,
-                phase: egui::TouchPhase::Start,
-                pos: tap_pos,
-                force: None,
-            },
-            egui::Event::PointerButton {
-                pos: tap_pos,
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            },
+            egui::Event::Touch { device_id: touch_dev, id: touch_id, phase: egui::TouchPhase::Start, pos: tap_pos, force: None },
+            egui::Event::PointerButton { pos: tap_pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
         ];
         let mut took1 = false;
         let mut out1 = ctx.run_ui(raw1, |ui| {
             let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             let painter = ui.painter_at(rect);
-            gui.draw(
-                ui.ctx(),
-                &painter,
-                DrawIn {
-                    render_state: None,
-                    doc: &d,
-                    cam: &cam,
-                    rect,
-                    store: &mut store,
-                    doc_dir: None,
-                    playing: false,
-                    fixed_step: true,
-                    roots: Roots::CoreGui,
-                },
-            );
+            gui.draw(ui.ctx(), &painter, DrawIn {
+                render_state: None, doc: &d, cam: &cam, rect,
+                store: &mut store, doc_dir: None, playing: false,
+                fixed_step: true, roots: Roots::CoreGui,
+            });
             took1 = gui.input(ui.ctx(), &resp, rect);
         });
         out1.textures_delta.clear();
-        assert!(
-            took1,
-            "CoreGui button tap must pass through idle joystick overlay layer on frame 1"
-        );
+        assert!(took1, "CoreGui button tap must pass through idle joystick overlay layer on frame 1");
     }
 }
 
@@ -9545,17 +8821,11 @@ mod image_waiter_tests {
         // Multi-line normalizes \r\n and \r to \n and skips pure-newline duplicate with Key::Enter.
         let mut acts = Vec::new();
         push_text_or_commit_actions("a\r\nb\rc", true, false, &mut acts);
-        assert_eq!(
-            acts,
-            vec![textbox::EditAction::InsertText("a\nb\nc".into())]
-        );
+        assert_eq!(acts, vec![textbox::EditAction::InsertText("a\nb\nc".into())]);
 
         let mut acts = Vec::new();
         push_text_or_commit_actions("\r\n", true, true, &mut acts);
-        assert!(
-            acts.is_empty(),
-            "multi-line pure newline with Key::Enter must not double-insert"
-        );
+        assert!(acts.is_empty(), "multi-line pure newline with Key::Enter must not double-insert");
     }
 
     /// End-to-end regression test for iOS/iPadOS software keyboard Return:
@@ -9568,13 +8838,10 @@ mod image_waiter_tests {
     fn ios_virtual_keyboard_return_submits_single_line_textbox_and_chat() {
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let cg = d.find_child(root, "CoreGui").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"))
-        });
-        let sg = d.insert(
-            cg,
-            InstanceBuilder::new("ScreenGui").with_name("ExperienceChat"),
-        );
+        let cg = d
+            .find_child(root, "CoreGui")
+            .unwrap_or_else(|| d.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui")));
+        let sg = d.insert(cg, InstanceBuilder::new("ScreenGui").with_name("ExperienceChat"));
         let tb = d.insert(
             sg,
             InstanceBuilder::new("TextBox")
@@ -9595,8 +8862,7 @@ mod image_waiter_tests {
         // Helper: focus `target`, send `events`, return (focus_events_for_target, last_text_update, still_focused).
         let run_case = |d: &mut Document, target: Ref, initial: &str, events: Vec<egui::Event>| {
             if let Some(inst) = d.dom.get_by_ref_mut(target) {
-                inst.properties
-                    .insert(rbx_dom_weak::ustr("Text"), Variant::String(initial.into()));
+                inst.properties.insert(rbx_dom_weak::ustr("Text"), Variant::String(initial.into()));
             }
             let mut gui = Gui::default();
             gui.focus = Some(target);
@@ -9614,26 +8880,17 @@ mod image_waiter_tests {
                 assert!(gui.keyboard(ui.ctx(), d));
             });
             out.textures_delta.clear();
-            let last_text =
-                std::mem::take(&mut gui.events)
-                    .into_iter()
-                    .rev()
-                    .find_map(|e| match e {
-                        GuiEvent::TextBoxUpdate {
-                            r, text: Some(t), ..
-                        } if r == target => Some(t),
-                        _ => None,
-                    });
+            let last_text = std::mem::take(&mut gui.events).into_iter().rev().find_map(|e| match e {
+                GuiEvent::TextBoxUpdate { r, text: Some(t), .. } if r == target => Some(t),
+                _ => None,
+            });
             let focus_evs = std::mem::take(&mut gui.test_focus_events);
             (focus_evs, last_text, gui.focus.is_some())
         };
 
         // 1. iOS/web Event::Text("\n") on single-line chat box with "hello".
         let (evs, _, still) = run_case(&mut d, tb, "hello", vec![egui::Event::Text("\n".into())]);
-        assert!(
-            !still,
-            "single-line TextBox must lose focus on Text(\"\\n\")"
-        );
+        assert!(!still, "single-line TextBox must lose focus on Text(\"\\n\")");
         assert_eq!(evs, vec![(tb, false, true, Some((0, 0.0, 0.0)))]);
 
         // 2. Event::Ime(Commit("\n")) submits single-line chat box.
@@ -9643,10 +8900,7 @@ mod image_waiter_tests {
             "hello",
             vec![egui::Event::Ime(egui::ImeEvent::Commit("\n".into()))],
         );
-        assert!(
-            !still,
-            "single-line TextBox must lose focus on Ime::Commit(\"\\n\")"
-        );
+        assert!(!still, "single-line TextBox must lose focus on Ime::Commit(\"\\n\")");
         assert_eq!(evs, vec![(tb, false, true, Some((0, 0.0, 0.0)))]);
 
         // 3. Combined IME commit "hello\n" updates text to "hello" AND submits.
@@ -9677,11 +8931,7 @@ mod image_waiter_tests {
             ],
         );
         assert!(!still);
-        assert_eq!(
-            evs.len(),
-            1,
-            "must fire FocusLost exactly once when both Key::Enter and Text(\"\\n\") arrive"
-        );
+        assert_eq!(evs.len(), 1, "must fire FocusLost exactly once when both Key::Enter and Text(\"\\n\") arrive");
         assert_eq!(evs[0], (tb, false, true, Some((0, 0.0, 0.0))));
 
         // 5. MultiLine TextBox inserts '\n' and stays focused.
@@ -9691,10 +8941,7 @@ mod image_waiter_tests {
             "line1",
             vec![egui::Event::Ime(egui::ImeEvent::Commit("\r\n".into()))],
         );
-        assert!(
-            still,
-            "MultiLine TextBox must stay focused on newline commit"
-        );
+        assert!(still, "MultiLine TextBox must stay focused on newline commit");
         assert!(evs.is_empty());
         assert_eq!(text.as_deref(), Some("line1\n"));
 
@@ -9733,14 +8980,7 @@ mod image_waiter_tests {
         let slot = Ref::new();
         let sf_rect = Rect::from_min_max(Pos2::new(100.0, 100.0), Pos2::new(400.0, 300.0));
         let slot_rect = Rect::from_min_max(Pos2::new(120.0, 120.0), Pos2::new(180.0, 180.0));
-        let quad = |r: Rect| {
-            [
-                r.left_top(),
-                r.right_top(),
-                r.right_bottom(),
-                r.left_bottom(),
-            ]
-        };
+        let quad = |r: Rect| [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()];
         gui.hits = vec![
             Hit {
                 r: sf,
@@ -9813,9 +9053,7 @@ mod image_waiter_tests {
         );
         // Must NOT have scrolled the parent ScrollingFrame or fired a click after dragging.
         assert!(
-            !gui.events
-                .iter()
-                .any(|e| matches!(e, GuiEvent::TouchScroll(..))),
+            !gui.events.iter().any(|e| matches!(e, GuiEvent::TouchScroll(..))),
             "dragging a Draggable slot must not steal gesture for ScrollingFrame touch scroll"
         );
         assert!(
@@ -9833,10 +9071,7 @@ mod image_waiter_tests {
         let _ = gui.input_touches(&ctx, view, &[(8, 0, Pos2::new(150.0, 150.0))]);
         let _ = gui.input_touches(&ctx, view, &[(8, 2, Pos2::new(150.0, 150.0))]);
         let tap_drags = std::mem::take(&mut super::share().drags);
-        assert_eq!(
-            tap_drags,
-            vec![(slot, 0, 150.0, 150.0), (slot, 2, 150.0, 150.0)]
-        );
+        assert_eq!(tap_drags, vec![(slot, 0, 150.0, 150.0), (slot, 2, 150.0, 150.0)]);
         assert!(
             gui.events
                 .iter()
@@ -9850,25 +9085,20 @@ mod image_waiter_tests {
             "stationary tap on a Draggable GuiButton must fire Activated"
         );
         assert!(
-            gui.events
-                .iter()
-                .any(|e| matches!(e, GuiEvent::Fire(r, "TouchTap", _) if *r == slot)),
+            gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "TouchTap", _) if *r == slot)),
             "stationary touch tap must still fire GuiObject.TouchTap"
         );
     }
 
     #[test]
     fn global_zindex_preserves_dom_order_for_equal_zindex_descendants() {
-        use rbx_dom_weak::{
-            types::{Enum, UDim, UDim2, Variant},
-            InstanceBuilder,
-        };
+        use rbx_dom_weak::{InstanceBuilder, types::{Enum, UDim, UDim2, Variant}};
         use rustudio_render::camera::Camera;
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let players = d.find_child(root, "Players").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("Players").with_name("Players"))
-        });
+        let players = d
+            .find_child(root, "Players")
+            .unwrap_or_else(|| d.insert(root, InstanceBuilder::new("Players").with_name("Players")));
         let lp = d.insert(players, InstanceBuilder::new("Player").with_name("Local"));
         d.set_prop_live(players, "LocalPlayer".into(), Variant::Ref(lp));
         let pg = d.insert(lp, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
@@ -9887,42 +9117,24 @@ mod image_waiter_tests {
             InstanceBuilder::new("TextButton")
                 .with_name("DragBar")
                 .with_property("ZIndex", Variant::Int32(5))
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 10), UDim::new(0.0, 10))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 200), UDim::new(0.0, 30))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 10), UDim::new(0.0, 10))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 200), UDim::new(0.0, 30)))),
         );
         let container = d.insert(
             sg,
             InstanceBuilder::new("Frame")
                 .with_name("Controls")
                 .with_property("ZIndex", Variant::Int32(1))
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 10), UDim::new(0.0, 10))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 200), UDim::new(0.0, 30))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 10), UDim::new(0.0, 10))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 200), UDim::new(0.0, 30)))),
         );
         let close_btn = d.insert(
             container,
             InstanceBuilder::new("TextButton")
                 .with_name("Close")
                 .with_property("ZIndex", Variant::Int32(5))
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 170), UDim::new(0.0, 0))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 30), UDim::new(0.0, 30))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 170), UDim::new(0.0, 0))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 30), UDim::new(0.0, 30)))),
         );
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0));
         let cam = Camera::default();
@@ -9931,30 +9143,24 @@ mod image_waiter_tests {
         gui.input_inset = Some(0.0);
         gui.sync_roots(&mut d);
         let mut store = rustudio_core::assets::AssetStore::default();
-        let mut out = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(rect),
-                ..Default::default()
-            },
-            |ui| {
-                let painter = ui.painter_at(rect);
-                gui.draw(
-                    ui.ctx(),
-                    &painter,
-                    DrawIn {
-                        render_state: None,
-                        doc: &d,
-                        cam: &cam,
-                        rect,
-                        store: &mut store,
-                        doc_dir: None,
-                        playing: true,
-                        fixed_step: true,
-                        roots: Roots::View,
-                    },
-                );
-            },
-        );
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
+            let painter = ui.painter_at(rect);
+            gui.draw(
+                ui.ctx(),
+                &painter,
+                DrawIn {
+                    render_state: None,
+                    doc: &d,
+                    cam: &cam,
+                    rect,
+                    store: &mut store,
+                    doc_dir: None,
+                    playing: true,
+                    fixed_step: true,
+                    roots: Roots::View,
+                },
+            );
+        });
         out.textures_delta.clear();
         let click_pos = Pos2::new(190.0, 25.0);
         let _ = gui.input_touches(&ctx, rect, &[(1, 0, click_pos)]);
@@ -9968,38 +9174,26 @@ mod image_waiter_tests {
 
     #[test]
     fn rounded_corner_hit_test_excludes_transparent_corners() {
-        use rbx_dom_weak::{
-            types::{UDim, UDim2, Variant},
-            InstanceBuilder,
-        };
+        use rbx_dom_weak::{InstanceBuilder, types::{UDim, UDim2, Variant}};
         use rustudio_render::camera::Camera;
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
-        let players = d.find_child(root, "Players").unwrap_or_else(|| {
-            d.insert(root, InstanceBuilder::new("Players").with_name("Players"))
-        });
+        let players = d
+            .find_child(root, "Players")
+            .unwrap_or_else(|| d.insert(root, InstanceBuilder::new("Players").with_name("Players")));
         let lp = d.insert(players, InstanceBuilder::new("Player").with_name("Local"));
-        d.dom
-            .get_by_ref_mut(players)
-            .unwrap()
-            .properties
-            .insert("LocalPlayer".into(), Variant::Ref(lp));
+        d.dom.get_by_ref_mut(players).unwrap().properties.insert("LocalPlayer".into(), Variant::Ref(lp));
         let pg = d.insert(lp, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
         let sg = d.insert(
             pg,
-            InstanceBuilder::new("ScreenGui").with_property("IgnoreGuiInset", Variant::Bool(true)),
+            InstanceBuilder::new("ScreenGui")
+                .with_property("IgnoreGuiInset", Variant::Bool(true)),
         );
         let btn = d.insert(
             sg,
             InstanceBuilder::new("TextButton")
-                .with_property(
-                    "Position",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 100), UDim::new(0.0, 100))),
-                )
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(0.0, 100), UDim::new(0.0, 100))),
-                ),
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 100), UDim::new(0.0, 100))))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 100), UDim::new(0.0, 100)))),
         );
         d.insert(
             btn,
@@ -10013,30 +9207,24 @@ mod image_waiter_tests {
         gui.input_inset = Some(0.0);
         gui.sync_roots(&mut d);
         let mut store = rustudio_core::assets::AssetStore::default();
-        let mut out = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(rect),
-                ..Default::default()
-            },
-            |ui| {
-                let painter = ui.painter_at(rect);
-                gui.draw(
-                    ui.ctx(),
-                    &painter,
-                    DrawIn {
-                        render_state: None,
-                        doc: &d,
-                        cam: &cam,
-                        rect,
-                        store: &mut store,
-                        doc_dir: None,
-                        playing: true,
-                        fixed_step: true,
-                        roots: Roots::View,
-                    },
-                );
-            },
-        );
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
+            let painter = ui.painter_at(rect);
+            gui.draw(
+                ui.ctx(),
+                &painter,
+                DrawIn {
+                    render_state: None,
+                    doc: &d,
+                    cam: &cam,
+                    rect,
+                    store: &mut store,
+                    doc_dir: None,
+                    playing: true,
+                    fixed_step: true,
+                    roots: Roots::View,
+                },
+            );
+        });
         out.textures_delta.clear();
         // Center (150, 150) is inside the circle; corner (102, 102) is outside the 50px radius circle!
         assert_eq!(gui.object_at(Pos2::new(150.0, 150.0)), Some(btn));
@@ -10045,10 +9233,7 @@ mod image_waiter_tests {
 
     #[test]
     fn surface_gui_max_distance_uses_closest_point_and_curved_shape() {
-        use rbx_dom_weak::{
-            types::{CFrame, Enum, Matrix3, Variant, Vector3},
-            InstanceBuilder,
-        };
+        use rbx_dom_weak::{InstanceBuilder, types::{CFrame, Enum, Matrix3, Variant, Vector3}};
         let mut d = Document::empty();
         let root = d.dom.root_ref();
         let ws = d.insert(root, InstanceBuilder::new("Workspace"));
@@ -10056,10 +9241,7 @@ mod image_waiter_tests {
             ws,
             InstanceBuilder::new("Part")
                 .with_property("Size", Vector3::new(20.0, 4.0, 1.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(0.0, 0.0, 0.0), Matrix3::identity()),
-                ),
+                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 0.0, 0.0), Matrix3::identity())),
         );
         let sg = d.insert(
             part,
@@ -10083,10 +9265,7 @@ mod image_waiter_tests {
 
     #[test]
     fn billboard_gui_model_obb_center_and_distance_limits() {
-        use rbx_dom_weak::{
-            types::{CFrame, Matrix3, UDim, UDim2, Variant, Vector3},
-            InstanceBuilder,
-        };
+        use rbx_dom_weak::{InstanceBuilder, types::{CFrame, Matrix3, UDim, UDim2, Variant, Vector3}};
         let mut d = Document::empty();
         let root = d.dom.root_ref();
         let ws = d.insert(root, InstanceBuilder::new("Workspace"));
@@ -10097,28 +9276,19 @@ mod image_waiter_tests {
                 mdl,
                 InstanceBuilder::new("Part")
                     .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
-                    .with_property(
-                        "CFrame",
-                        CFrame::new(Vector3::new(0.0, 0.0, 0.0), Matrix3::identity()),
-                    ),
+                    .with_property("CFrame", CFrame::new(Vector3::new(0.0, 0.0, 0.0), Matrix3::identity())),
             );
         }
         d.insert(
             mdl,
             InstanceBuilder::new("Part")
                 .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(10.0, 0.0, 0.0), Matrix3::identity()),
-                ),
+                .with_property("CFrame", CFrame::new(Vector3::new(10.0, 0.0, 0.0), Matrix3::identity())),
         );
         let bb = d.insert(
             mdl,
             InstanceBuilder::new("BillboardGui")
-                .with_property(
-                    "Size",
-                    Variant::UDim2(UDim2::new(UDim::new(4.0, 0), UDim::new(2.0, 0))),
-                )
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(4.0, 0), UDim::new(2.0, 0))))
                 .with_property("DistanceUpperLimit", Variant::Float32(10.0)),
         );
         let mut cam = Camera::default();
@@ -10128,30 +9298,19 @@ mod image_waiter_tests {
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
         let vp = cam.view_proj(rect);
         let mut centers = HashMap::new();
-        let (Target::Billboard(_, p), canvas_clamped, _) =
-            place_3d(&d, &cam, &vp, rect, bb, &mut centers).unwrap()
-        else {
+        let (Target::Billboard(_, p), canvas_clamped, _) = place_3d(&d, &cam, &vp, rect, bb, &mut centers).unwrap() else {
             panic!("expected Billboard");
         };
-        assert!(
-            (p.x - 5.0).abs() < 1e-3,
-            "Model BillboardGui must anchor at OBB center x=5, got {}",
-            p.x
-        );
+        assert!((p.x - 5.0).abs() < 1e-3, "Model BillboardGui must anchor at OBB center x=5, got {}", p.x);
         // With DistanceUpperLimit=10 at depth=20, rendered size matches depth=10 (2x larger than unclamped).
-        d.dom.get_by_ref_mut(bb).unwrap().properties.insert(
-            rbx_dom_weak::ustr("DistanceUpperLimit"),
-            Variant::Float32(-1.0),
-        );
+        d.dom.get_by_ref_mut(bb).unwrap().properties.insert(rbx_dom_weak::ustr("DistanceUpperLimit"), Variant::Float32(-1.0));
         let (_, canvas_unclamped, _) = place_3d(&d, &cam, &vp, rect, bb, &mut centers).unwrap();
-        assert!(
-            canvas_clamped[0] > canvas_unclamped[0] * 1.8,
-            "clamped={canvas_clamped:?} unclamped={canvas_unclamped:?}"
-        );
+        assert!(canvas_clamped[0] > canvas_unclamped[0] * 1.8, "clamped={canvas_clamped:?} unclamped={canvas_unclamped:?}");
     }
 
     #[test]
     fn input_touches_does_not_let_active_frame_above_button_steal_touch() {
+        let _guard = HOVER_SHARE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut gui = Gui::default();
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
         let quad = [
@@ -10207,18 +9366,18 @@ mod image_waiter_tests {
                 _ => None,
             })
             .collect();
-        assert!(
-            began_targets.contains(&prompt_btn),
-            "button must receive InputBegan"
-        );
+        assert!(began_targets.contains(&prompt_btn), "button must receive InputBegan");
         assert!(
             !began_targets.contains(&thumb_frame),
             "Active-only Frame above button must not steal InputBegan: {began_targets:?}"
         );
     }
 
+    static HOVER_SHARE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn clear_hover_fires_mouse_leave_and_input_ended() {
+        let _guard = HOVER_SHARE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut gui = Gui::default();
         let row = Ref::new();
         gui.hovered.insert(row);
@@ -10230,36 +9389,156 @@ mod image_waiter_tests {
         assert!(gui.hovered.is_empty());
         assert!(!gui.last_over_sink);
         assert!(super::share().hovered.is_empty());
-        assert!(gui
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseLeave", _) if *r == row)));
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "InputEnded", _) if *r == row)));
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::GuiStateChanged(r) if *r == row)));
+    }
+
+    fn make_button_hit(r: Ref, min: Pos2, max: Pos2) -> Hit {
+        Hit {
+            r,
+            quad: [
+                Pos2::new(min.x, min.y),
+                Pos2::new(max.x, min.y),
+                Pos2::new(max.x, max.y),
+                Pos2::new(min.x, max.y),
+            ],
+            clip: None,
+            corner: [0.0; 4],
+            local_rect: Rect::NOTHING,
+            inv_aff: None,
+            button: true,
+            textbox: false,
+            sink: true,
+            scrolling: false,
+            scroll_left: false,
+            scroll_thickness: 0.0,
+            page_layout: None,
+            drag: false,
+            painted: true,
+        }
+    }
+
+    #[test]
+    fn input_touches_fires_mouse_enter_moved_leave_and_click_order() {
+        let _guard = HOVER_SHARE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut gui = Gui::default();
+        let rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(400.0, 400.0));
+        let btn_a = Ref::new();
+        let btn_b = Ref::new();
+        gui.hits.push(make_button_hit(btn_a, Pos2::new(20.0, 20.0), Pos2::new(120.0, 120.0)));
+        gui.hits.push(make_button_hit(btn_b, Pos2::new(160.0, 20.0), Pos2::new(260.0, 120.0)));
+        let ctx = egui::Context::default();
+
+        // 1. Touch down on btn_a -> MouseEnter before MouseButton1Down, hovered contains btn_a.
+        let _ = gui.input_touches(&ctx, rect, &[(1, 0, Pos2::new(50.0, 50.0))]);
+        assert!(gui.hovered.contains(&btn_a));
+        assert!(super::share().hovered.contains(&btn_a));
+        let evs: Vec<(Ref, &str)> = gui
             .events
             .iter()
-            .any(|e| matches!(e, GuiEvent::Fire(r, "MouseLeave", _) if *r == row)));
-        assert!(gui
+            .filter_map(|e| match e {
+                GuiEvent::Fire(r, name, _) => Some((*r, *name)),
+                _ => None,
+            })
+            .collect();
+        let enter_idx = evs.iter().position(|e| *e == (btn_a, "MouseEnter")).expect("MouseEnter on touch began");
+        let down_idx = evs.iter().position(|e| *e == (btn_a, "MouseButton1Down")).expect("MouseButton1Down on touch began");
+        assert!(enter_idx < down_idx, "MouseEnter must precede MouseButton1Down: {evs:?}");
+
+        // 2. Move within btn_a -> MouseMoved fires, no duplicate MouseEnter.
+        gui.events.clear();
+        let _ = gui.input_touches(&ctx, rect, &[(1, 1, Pos2::new(70.0, 60.0))]);
+        assert!(gui.hovered.contains(&btn_a));
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseMoved", _) if *r == btn_a)));
+        assert!(!gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseEnter", _) if *r == btn_a)));
+
+        // 3. Slide from btn_a onto btn_b -> MouseLeave(btn_a) and MouseEnter(btn_b).
+        gui.events.clear();
+        let _ = gui.input_touches(&ctx, rect, &[(1, 1, Pos2::new(200.0, 60.0))]);
+        assert!(!gui.hovered.contains(&btn_a));
+        assert!(gui.hovered.contains(&btn_b));
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseLeave", _) if *r == btn_a)));
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseEnter", _) if *r == btn_b)));
+
+        // 4. Release on btn_b -> MouseLeave(btn_b), hovered cleared.
+        gui.events.clear();
+        let _ = gui.input_touches(&ctx, rect, &[(1, 2, Pos2::new(200.0, 60.0))]);
+        assert!(!gui.hovered.contains(&btn_b));
+        assert!(!super::share().hovered.contains(&btn_b));
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseLeave", _) if *r == btn_b)));
+
+        // 5. Quick tap on btn_a -> MouseButton1Click precedes MouseLeave.
+        gui.events.clear();
+        let _ = gui.input_touches(&ctx, rect, &[(2, 0, Pos2::new(50.0, 50.0)), (2, 2, Pos2::new(50.0, 50.0))]);
+        let evs: Vec<(Ref, &str)> = gui
             .events
             .iter()
-            .any(|e| matches!(e, GuiEvent::Fire(r, "InputEnded", _) if *r == row)));
-        assert!(gui
-            .events
-            .iter()
-            .any(|e| matches!(e, GuiEvent::GuiStateChanged(r) if *r == row)));
+            .filter_map(|e| match e {
+                GuiEvent::Fire(r, name, _) => Some((*r, *name)),
+                _ => None,
+            })
+            .collect();
+        let enter_idx = evs.iter().position(|e| *e == (btn_a, "MouseEnter")).expect("MouseEnter on tap");
+        let click_idx = evs.iter().position(|e| *e == (btn_a, "MouseButton1Click")).expect("MouseButton1Click on tap");
+        let leave_idx = evs.iter().position(|e| *e == (btn_a, "MouseLeave")).expect("MouseLeave on tap");
+        assert!(enter_idx < click_idx && click_idx < leave_idx, "expected Enter < Click < Leave: {evs:?}");
+        assert!(!gui.hovered.contains(&btn_a));
+    }
+
+    #[test]
+    fn input_touches_multitouch_and_clear_pointer_hover_isolation() {
+        let _guard = HOVER_SHARE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut gui = Gui::default();
+        let rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(400.0, 400.0));
+        let btn = Ref::new();
+        let vm_row = Ref::new();
+        gui.hits.push(make_button_hit(btn, Pos2::new(20.0, 20.0), Pos2::new(120.0, 120.0)));
+        let ctx = egui::Context::default();
+
+        // Simulate lingering Virtual Mouse pointer hover on vm_row while touch holds btn.
+        gui.pointer_hovered.insert(vm_row);
+        gui.sync_hovered_union();
+
+        let _ = gui.input_touches(&ctx, rect, &[(10, 0, Pos2::new(60.0, 60.0))]);
+        gui.events.clear();
+
+        // clear_pointer_hover() (called on touch-only frames when Virtual Mouse is minimized)
+        // must clear vm_row without disturbing active touch hover on btn.
+        gui.clear_pointer_hover();
+        assert!(!gui.hovered.contains(&vm_row));
+        assert!(gui.hovered.contains(&btn), "active touch hover must survive clear_pointer_hover");
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseLeave", _) if *r == vm_row)));
+        assert!(!gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseLeave", _) if *r == btn)));
+
+        // Second finger touches btn -> no duplicate MouseEnter; lifting first finger keeps hover.
+        gui.events.clear();
+        let _ = gui.input_touches(&ctx, rect, &[(11, 0, Pos2::new(70.0, 70.0))]);
+        assert!(!gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseEnter", _) if *r == btn)));
+        let _ = gui.input_touches(&ctx, rect, &[(10, 2, Pos2::new(60.0, 60.0))]);
+        assert!(gui.hovered.contains(&btn));
+        assert!(!gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseLeave", _) if *r == btn)));
+
+        // Orphaned touch reconciliation (dropped touchend + no active egui touches) clears btn hover.
+        gui.events.clear();
+        let _ = gui.input_touches(&ctx, rect, &[]);
+        assert!(!gui.hovered.contains(&btn));
+        assert!(gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseLeave", _) if *r == btn)));
     }
 
     #[test]
     fn core_gui_inactive_billboard_does_not_block_hits() {
         use rbx_dom_weak::types::{CFrame, Matrix3, UDim, UDim2, Vector3};
         let mut d = Document::new_place();
-        let core = d
-            .find_child(d.dom.root_ref(), "CoreGui")
-            .unwrap_or_else(|| d.insert(d.dom.root_ref(), InstanceBuilder::new("CoreGui")));
+        let core = d.find_child(d.dom.root_ref(), "CoreGui").unwrap_or_else(|| {
+            d.insert(d.dom.root_ref(), InstanceBuilder::new("CoreGui"))
+        });
         let ws = d.default_parent();
         let part = d.insert(
             ws,
             InstanceBuilder::new("Part")
                 .with_property("Size", Vector3::new(2.0, 2.0, 2.0))
-                .with_property(
-                    "CFrame",
-                    CFrame::new(Vector3::new(0.0, 0.0, -10.0), Matrix3::identity()),
-                ),
+                .with_property("CFrame", CFrame::new(Vector3::new(0.0, 0.0, -10.0), Matrix3::identity())),
         );
         let bb = d.insert(
             core,
@@ -10287,30 +9566,24 @@ mod image_waiter_tests {
 
         let mut run_draw = |d: &mut Document, gui: &mut Gui| {
             gui.sync_plugin(d, &doc::Marks::All);
-            let mut out = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(rect),
-                    ..Default::default()
-                },
-                |ui| {
-                    let painter = ui.painter();
-                    gui.draw(
-                        &ctx,
-                        painter,
-                        DrawIn {
-                            render_state: None,
-                            doc: d,
-                            cam: &cam,
-                            rect,
-                            store: &mut store,
-                            doc_dir: None,
-                            playing: false,
-                            fixed_step: false,
-                            roots: Roots::CoreGui,
-                        },
-                    );
-                },
-            );
+            let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
+                let painter = ui.painter();
+                gui.draw(
+                    &ctx,
+                    painter,
+                    DrawIn {
+                        render_state: None,
+                        doc: d,
+                        cam: &cam,
+                        rect,
+                        store: &mut store,
+                        doc_dir: None,
+                        playing: false,
+                        fixed_step: false,
+                        roots: Roots::CoreGui,
+                    },
+                );
+            });
             out.textures_delta.clear();
         };
 
@@ -10330,6 +9603,432 @@ mod image_waiter_tests {
         assert!(
             gui.core_hit_at(rect.center()).is_some(),
             "Active=true CoreGui BillboardGui should capture input hits"
+        );
+    }
+
+    #[test]
+    fn play_textbox_native_selection_snapshot_and_commands_roundtrip() {
+        use egui::widgets::text_edit::{
+            RUSTUDIO_FOCUSED_TEXT_SNAPSHOT_KEY, RUSTUDIO_NATIVE_TEXT_CMDS_KEY,
+            RustudioFocusedTextSnapshot, RustudioNativeTextCommand,
+        };
+        use rbx_dom_weak::types::{UDim, UDim2};
+
+        let mut d = Document::new_place();
+        let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
+        let plr = d.insert(players, InstanceBuilder::new("Player").with_name("LocalPlayer"));
+        d.dom
+            .get_by_ref_mut(players)
+            .unwrap()
+            .properties
+            .insert(rbx_dom_weak::ustr("LocalPlayer"), Variant::Ref(plr));
+        let pg = d.insert(plr, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let sg = d.insert(pg, InstanceBuilder::new("ScreenGui").with_name("G"));
+        let tb = d.insert(
+            sg,
+            InstanceBuilder::new("TextBox")
+                .with_name("Cmd")
+                .with_property("Text", Variant::String("hi 😀 world".into()))
+                .with_property("Size", Variant::UDim2(UDim2::new(UDim::new(0.0, 240), UDim::new(0.0, 40))))
+                .with_property("Position", Variant::UDim2(UDim2::new(UDim::new(0.0, 20), UDim::new(0.0, 20)))),
+        );
+
+        let ctx = egui::Context::default();
+        let mut gui = Gui::default();
+        gui.sync_roots(&mut d);
+        let mut store = AssetStore::default();
+        let cam = Camera::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(500.0, 300.0));
+        let tb_widget_id = egui::Id::new(("rustudio_roblox_textbox", tb));
+
+        // Focus the TextBox and draw one frame to populate `tb_layouts`.
+        gui.focus = Some(tb);
+        gui.tb_cursor = 1;
+        gui.tb_sel = -1;
+
+        let mut run_frame = |d: &mut Document, gui: &mut Gui| {
+            let input = egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                gui.draw(
+                    &ctx,
+                    ui.painter(),
+                    DrawIn {
+                        render_state: None,
+                        doc: d,
+                        cam: &cam,
+                        rect,
+                        store: &mut store,
+                        doc_dir: None,
+                        playing: true,
+                        fixed_step: false,
+                        roots: Roots::View,
+                    },
+                );
+                let _ = gui.keyboard(&ctx, d);
+            });
+            out.textures_delta.clear();
+            for ev in gui.events.drain(..) {
+                if let GuiEvent::TextBoxUpdate { r, text: Some(t), .. } = ev {
+                    if let Some(inst) = d.dom.get_by_ref_mut(r) {
+                        inst.properties.insert(rbx_dom_weak::ustr("Text"), Variant::String(t));
+                        d.revision += 1;
+                    }
+                }
+            }
+        };
+
+        run_frame(&mut d, &mut gui);
+        let snap0 = ctx
+            .data(|dt| {
+                dt.get_temp::<RustudioFocusedTextSnapshot>(egui::Id::new(
+                    RUSTUDIO_FOCUSED_TEXT_SNAPSHOT_KEY,
+                ))
+            })
+            .expect("focused Play-mode TextBox must publish native snapshot");
+        assert_eq!(snap0.widget_id, tb_widget_id);
+        assert!(snap0.editable);
+        assert!(!snap0.requires_egui_focus);
+        assert_eq!(snap0.text, "hi 😀 world");
+
+        // Select "😀 world" (chars 3..10) via native UIKit command.
+        ctx.data_mut(|dt| {
+            dt.insert_temp(
+                egui::Id::new(RUSTUDIO_NATIVE_TEXT_CMDS_KEY),
+                vec![RustudioNativeTextCommand::SetSelection {
+                    widget_id_raw: tb_widget_id.value(),
+                    start_char: 3,
+                    end_char: 10,
+                }],
+            );
+        });
+        run_frame(&mut d, &mut gui);
+        // Roblox 1-based byte positions: "hi " = 3 bytes -> start=4, end=14.
+        assert_eq!(gui.tb_sel, 4);
+        assert_eq!(gui.tb_cursor, 14);
+
+        let snap1 = ctx
+            .data(|dt| {
+                dt.get_temp::<RustudioFocusedTextSnapshot>(egui::Id::new(
+                    RUSTUDIO_FOCUSED_TEXT_SNAPSHOT_KEY,
+                ))
+            })
+            .expect("snapshot updated after selection");
+        assert_eq!(snap1.sel_start_utf16, 3);
+        assert_eq!(snap1.sel_end_utf16, 11);
+
+        // Replace "😀 world" with "luau" via native UIKit command.
+        ctx.data_mut(|dt| {
+            dt.insert_temp(
+                egui::Id::new(RUSTUDIO_NATIVE_TEXT_CMDS_KEY),
+                vec![RustudioNativeTextCommand::ReplaceRange {
+                    widget_id_raw: tb_widget_id.value(),
+                    start_char: 3,
+                    end_char: 10,
+                    text: "luau".into(),
+                }],
+            );
+        });
+        run_frame(&mut d, &mut gui);
+        assert_eq!(text_prop(&d, tb, "Text"), "hi luau");
+        assert_eq!(gui.tb_cursor, 8);
+        assert_eq!(gui.tb_sel, -1);
+    }
+
+    #[test]
+    fn stale_mirror_does_not_clamp_cursor_before_first_typed_char() {
+        use rbx_dom_weak::types::{UDim, UDim2};
+
+        let mut d = Document::new_place();
+        let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
+        let lp = d.insert(players, InstanceBuilder::new("Player").with_name("LocalPlayer"));
+        let pg = d.insert(lp, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let sg = d.insert(pg, InstanceBuilder::new("ScreenGui").with_name("ScreenGui"));
+        let tb = d.insert(
+            sg,
+            InstanceBuilder::new("TextBox")
+                .with_name("Note")
+                .with_property("Size", UDim2::new(UDim::new(0.0, 240), UDim::new(0.0, 32)))
+                .with_property("Text", "")
+                .with_property("ClearTextOnFocus", false),
+        );
+
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let mut gui = Gui::default();
+        gui.focus = Some(tb);
+        gui.tb_cursor = 1;
+        gui.tb_sel = -1;
+
+        let step = |gui: &mut Gui, d: &Document, ch: Option<&str>| -> Vec<(String, u64)> {
+            let mut raw = egui::RawInput::default();
+            raw.screen_rect = Some(rect);
+            if let Some(s) = ch {
+                raw.events.push(egui::Event::Text(s.to_string()));
+            }
+            let mut out = ctx.run_ui(raw, |ui| {
+                assert!(gui.keyboard(ui.ctx(), d));
+            });
+            out.textures_delta.clear();
+            gui.events
+                .drain(..)
+                .filter_map(|ev| match ev {
+                    GuiEvent::TextBoxUpdate { r, text: Some(t), seq, .. } if r == tb => Some((t, seq)),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // Frame 1: type 'c' into empty box.
+        let mut emitted = step(&mut gui, &d, Some("c"));
+        assert_eq!(emitted.len(), 1);
+        assert_eq!(emitted[0].0, "c");
+        assert_eq!(gui.tb_cursor, 2);
+
+        // Frame 2: idle UI frame while mirror STILL has Text == "" (parallel client lag).
+        // Must NOT clamp tb_cursor back to 1 behind 'c'.
+        assert!(step(&mut gui, &d, None).is_empty());
+        assert_eq!(gui.tb_cursor, 2, "stale empty mirror must not clamp cursor behind first char");
+
+        // Frame 3: worker publishes "c".
+        let (txt, seq) = emitted.pop().unwrap();
+        d.set_prop_live(tb, rbx_dom_weak::ustr("Text"), Variant::String(txt));
+        gui.ack_textbox_edit(seq, &d);
+
+        // Type the rest of "camera recentering" with a lagging idle frame after each char.
+        for ch in "amera recentering".chars() {
+            let s = ch.to_string();
+            let mut evs = step(&mut gui, &d, Some(&s));
+            assert_eq!(evs.len(), 1);
+            assert!(step(&mut gui, &d, None).is_empty());
+            let (t, q) = evs.pop().unwrap();
+            d.set_prop_live(tb, rbx_dom_weak::ustr("Text"), Variant::String(t));
+            gui.ack_textbox_edit(q, &d);
+        }
+
+        assert_eq!(text_prop(&d, tb, "Text"), "camera recentering");
+        assert_eq!(gui.tb_cursor, ("camera recentering".len() + 1) as i32);
+    }
+
+    #[test]
+    fn fast_typing_and_script_rejection_keep_cursor_consistent() {
+        use rbx_dom_weak::types::{UDim, UDim2};
+
+        let mut d = Document::new_place();
+        let players = d.find_child(d.dom.root_ref(), "Players").unwrap();
+        let lp = d.insert(players, InstanceBuilder::new("Player").with_name("LocalPlayer"));
+        let pg = d.insert(lp, InstanceBuilder::new("PlayerGui").with_name("PlayerGui"));
+        let sg = d.insert(pg, InstanceBuilder::new("ScreenGui").with_name("ScreenGui"));
+        let tb = d.insert(
+            sg,
+            InstanceBuilder::new("TextBox")
+                .with_name("Note")
+                .with_property("Size", UDim2::new(UDim::new(0.0, 240), UDim::new(0.0, 32)))
+                .with_property("Text", "")
+                .with_property("ClearTextOnFocus", false),
+        );
+
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let mut gui = Gui::default();
+        gui.focus = Some(tb);
+        gui.tb_cursor = 1;
+        gui.tb_sel = -1;
+
+        let type_char = |gui: &mut Gui, d: &Document, ch: &str| -> (String, u64) {
+            let mut raw = egui::RawInput::default();
+            raw.screen_rect = Some(rect);
+            raw.events.push(egui::Event::Text(ch.to_string()));
+            let mut out = ctx.run_ui(raw, |ui| {
+                assert!(gui.keyboard(ui.ctx(), d));
+            });
+            out.textures_delta.clear();
+            gui.events
+                .drain(..)
+                .find_map(|ev| match ev {
+                    GuiEvent::TextBoxUpdate { r, text: Some(t), seq, .. } if r == tb => Some((t, seq)),
+                    _ => None,
+                })
+                .expect("expected TextBoxUpdate")
+        };
+
+        // 1. Three rapid keystrokes while mirror stays at "".
+        let (t1, s1) = type_char(&mut gui, &d, "a");
+        let (t2, s2) = type_char(&mut gui, &d, "b");
+        let (t3, s3) = type_char(&mut gui, &d, "c");
+        assert_eq!((t1.as_str(), t2.as_str(), t3.as_str()), ("a", "ab", "abc"));
+        assert_eq!(gui.tb_cursor, 4);
+
+        // Partial publication of edit 1 ("a") while edits 2 & 3 are still in flight.
+        d.set_prop_live(tb, rbx_dom_weak::ustr("Text"), Variant::String(t1));
+        gui.ack_textbox_edit(s1, &d);
+        let (t4, s4) = type_char(&mut gui, &d, "d");
+        assert_eq!(t4, "abcd");
+        assert_eq!(gui.tb_cursor, 5);
+
+        // Coalesced publication through edit 4.
+        assert!(s2 < s3 && s3 < s4);
+        d.set_prop_live(tb, rbx_dom_weak::ustr("Text"), Variant::String(t4));
+        gui.ack_textbox_edit(s4, &d);
+
+        // 2. Script rejects an edit (reverts Text back to "abcd"): ack must clear
+        // the optimistic pending edit so the next keystroke edits "abcd", not "abcdx".
+        let (t5, s5) = type_char(&mut gui, &d, "x");
+        assert_eq!(t5, "abcdx");
+        assert_eq!(gui.tb_cursor, 6);
+        // Mirror stays "abcd", but worker acknowledged s5.
+        gui.ack_textbox_edit(s5, &d);
+        let (t6, _) = type_char(&mut gui, &d, "!");
+        assert_eq!(t6, "abcd!");
+        assert_eq!(gui.tb_cursor, 6);
+    }
+
+    #[test]
+    fn blur_focus_and_hiding_chat_parent_clear_ime_output() {
+        let mut d = Document::new_place();
+        let sg = d.insert(d.dom.root_ref(), InstanceBuilder::new("ScreenGui"));
+        let chat_frame = d.insert(
+            sg,
+            InstanceBuilder::new("Frame").with_property("Visible", true),
+        );
+        let tb = d.insert(
+            chat_frame,
+            InstanceBuilder::new("TextBox")
+                .with_property("Text", "hi")
+                .with_property("Visible", true)
+                .with_property("TextEditable", true),
+        );
+        let mut gui = Gui::default();
+        gui.focus = Some(tb);
+        gui.tb_cursor = 3;
+
+        let ctx = egui::Context::default();
+        // Frame 1: focused visible TextBox emits PlatformOutput::ime, and calling
+        // blur_focus later in the same frame must clear o.ime so Android/iOS IME
+        // sync cannot immediately re-open the soft keyboard.
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_ui| {
+            assert!(gui.keyboard(&ctx, &d));
+            assert!(ctx.output(|o| o.ime.is_some()));
+            gui.blur_focus(&ctx);
+            assert!(gui.focus.is_none());
+            assert!(ctx.output(|o| o.ime.is_none()));
+        });
+        out.textures_delta.clear();
+        assert!(out.platform_output.ime.is_none());
+
+        // Frame 2: closing/hiding the chat container while TextBox is focused must
+        // blur focus, queue FocusLost, and keep PlatformOutput::ime cleared.
+        gui.focus = Some(tb);
+        gui.tb_cursor = 3;
+        gui.test_focus_events.clear();
+        d.set_prop_live(chat_frame, rbx_dom_weak::ustr("Visible"), Variant::Bool(false));
+        let mut out2 = ctx.run_ui(egui::RawInput::default(), |_ui| {
+            assert!(!gui.keyboard(&ctx, &d));
+        });
+        out2.textures_delta.clear();
+        assert!(gui.focus.is_none());
+        assert!(out2.platform_output.ime.is_none());
+        assert!(
+            gui.test_focus_events
+                .iter()
+                .any(|&(r, gained, enter, _)| r == tb && !gained && !enter),
+            "hiding focused TextBox parent must queue FocusLost, got {:?}",
+            gui.test_focus_events
+        );
+    }
+
+    #[test]
+    fn orphaned_touch_press_emits_input_ended_and_mouse_up() {
+        let _guard = HOVER_SHARE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut d = Document::new_place();
+        let sg = d.insert(d.dom.root_ref(), InstanceBuilder::new("ScreenGui"));
+        let btn = d.insert(
+            sg,
+            InstanceBuilder::new("TextButton")
+                .with_name("JumpButton")
+                .with_property("Visible", true),
+        );
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 800.0));
+        let btn_rect = Rect::from_min_size(Pos2::new(300.0, 680.0), egui::vec2(72.0, 72.0));
+        let mut gui = Gui::default();
+        gui.hits.push(Hit {
+            r: btn,
+            quad: [
+                btn_rect.left_top(),
+                btn_rect.right_top(),
+                btn_rect.right_bottom(),
+                btn_rect.left_bottom(),
+            ],
+            clip: None,
+            corner: [0.0; 4],
+            local_rect: Rect::NOTHING,
+            inv_aff: None,
+            sink: true,
+            button: true,
+            textbox: false,
+            scrolling: false,
+            scroll_left: false,
+            scroll_thickness: 0.0,
+            drag: false,
+            page_layout: None,
+            painted: true,
+        });
+
+        let ctx = egui::Context::default();
+        let tap_pos = btn_rect.center();
+        let mut raw_start = egui::RawInput::default();
+        raw_start.screen_rect = Some(rect);
+        raw_start.events.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(1),
+            phase: egui::TouchPhase::Start,
+            pos: tap_pos,
+            force: None,
+        });
+        let mut out1 = ctx.run_ui(raw_start, |ui| {
+            let hits = gui.input_touches(ui.ctx(), rect, &[(10_000, 0, tap_pos)]);
+            assert_eq!(hits, vec![(10_000, true)]);
+        });
+        out1.textures_delta.clear();
+        assert!(
+            gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "InputBegan", _) if *r == btn)),
+            "expected InputBegan on JumpButton, got {:?}",
+            gui.events
+        );
+        gui.events.clear();
+
+        // Simulate a TouchPhase::Cancel/End that egui observed (so `any_touches()` is
+        // now false) but did not reach `gui.input_touches` (e.g. swallowed by an
+        // overlay/focus transition). Reconciliation must emit InputEnded +
+        // MouseButton1Up so JumpButton never stays stuck.
+        let mut raw_idle = egui::RawInput::default();
+        raw_idle.screen_rect = Some(rect);
+        raw_idle.events.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(1),
+            phase: egui::TouchPhase::Cancel,
+            pos: tap_pos,
+            force: None,
+        });
+        let mut out2 = ctx.run_ui(raw_idle, |ui| {
+            let _ = gui.input_touches(ui.ctx(), rect, &[]);
+        });
+        out2.textures_delta.clear();
+        assert!(
+            gui.events.iter().any(|e| matches!(
+                e,
+                GuiEvent::Fire(r, "InputEnded", args)
+                    if *r == btn && args.iter().any(|a| matches!(a, GuiArg::Touch { id: 10_000, state: 2, .. }))
+            )),
+            "expected InputEnded on orphaned JumpButton touch, got {:?}",
+            gui.events
+        );
+        assert!(
+            gui.events.iter().any(|e| matches!(e, GuiEvent::Fire(r, "MouseButton1Up", _) if *r == btn)),
+            "expected MouseButton1Up on orphaned JumpButton touch, got {:?}",
+            gui.events
         );
     }
 }

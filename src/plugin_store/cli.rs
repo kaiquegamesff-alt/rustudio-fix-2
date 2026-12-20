@@ -25,16 +25,8 @@ pub fn run(argv: &[String]) -> Option<i32> {
     let arg = |f: &str| pos(f).and_then(|i| argv.get(i + 1)).cloned();
     let has = |f: &str| pos(f).is_some();
     let cmds = [
-        "--list-plugins",
-        "--install-plugin",
-        "--uninstall-plugin",
-        "--enable-plugin",
-        "--disable-plugin",
-        "--update-plugin",
-        "--sync-plugins",
-        "--import-studio-plugins",
-        "--search-plugins",
-        "--publish-plugin",
+        "--list-plugins", "--install-plugin", "--uninstall-plugin", "--enable-plugin", "--disable-plugin",
+        "--update-plugin", "--sync-plugins", "--import-studio-plugins", "--search-plugins", "--publish-plugin",
     ];
     if !cmds.iter().any(|c| has(c)) {
         return None;
@@ -42,27 +34,16 @@ pub fn run(argv: &[String]) -> Option<i32> {
     crate::studio_settings::init(false);
     let mut store = Store::open_default();
     let id_arg = |f: &str| -> Result<u64, String> {
-        arg(f)
-            .and_then(|v| v.parse().ok())
-            .ok_or_else(|| format!("{f} needs an asset id"))
+        arg(f).and_then(|v| v.parse().ok()).ok_or_else(|| format!("{f} needs an asset id"))
     };
     let r: Result<(), String> = (|| {
         if has("--list-plugins") {
             list(&store, has("--json"));
         } else if has("--enable-plugin") || has("--disable-plugin") {
             let on = has("--enable-plugin");
-            let id = arg(if on {
-                "--enable-plugin"
-            } else {
-                "--disable-plugin"
-            })
-            .ok_or("which plugin?")?;
+            let id = arg(if on { "--enable-plugin" } else { "--disable-plugin" }).ok_or("which plugin?")?;
             let p = store.set_enabled(&id, on)?;
-            println!(
-                "{} {}",
-                p.id,
-                if p.enabled { "enabled" } else { "disabled" }
-            );
+            println!("{} {}", p.id, if p.enabled { "enabled" } else { "disabled" });
         } else if has("--uninstall-plugin") {
             let a = id_arg("--uninstall-plugin")?;
             store.uninstall(a)?;
@@ -73,13 +54,7 @@ pub fn run(argv: &[String]) -> Option<i32> {
                 None => {
                     for (i, s) in found.iter().enumerate() {
                         let items = import::plan(s, store.user_id);
-                        println!(
-                            "{i}: {} ({} item(s) to copy) {:?} {:?}",
-                            s.label,
-                            items.len(),
-                            s.plugin_dirs,
-                            s.roblox_dirs
-                        );
+                        println!("{i}: {} ({} item(s) to copy) {:?} {:?}", s.label, items.len(), s.plugin_dirs, s.roblox_dirs);
                     }
                     if found.is_empty() {
                         println!("no Studio installs found");
@@ -105,17 +80,11 @@ pub fn run(argv: &[String]) -> Option<i32> {
             if std::env::var_os("RUSTUDIO_NO_SESSION").is_some() {
                 return Err(rp::Failure::SignedOut.describe());
             }
-            let client = rustudio_account::Client::open(
-                rustudio_account::AccountConfig::load().map_err(|e| e.0)?,
-            )
-            .map_err(|e| e.describe())?;
+            let client = rustudio_account::Client::open(rustudio_account::AccountConfig::load().map_err(|e| e.0)?)
+                .map_err(|e| e.describe())?;
             let s = &client.session;
             if store.user_id != client.user_id() {
-                store = Store::open(
-                    store.root.clone(),
-                    store.plugins_dir.clone(),
-                    client.user_id(),
-                );
+                store = Store::open(store.root.clone(), store.plugins_dir.clone(), client.user_id());
             }
             if has("--sync-plugins") {
                 let rows = rp::installed(s).map_err(|f| f.describe())?;
@@ -128,62 +97,29 @@ pub fn run(argv: &[String]) -> Option<i32> {
                 let stale = store.stale_cloud_rows(&rows);
                 if !stale.is_empty() {
                     if let Err(f) = rp::update_metadata_batch(s, &stale) {
-                        eprintln!(
-                            "warning: couldn't sync plugin metadata to Roblox: {}",
-                            f.describe()
-                        );
+                        eprintln!("warning: couldn't sync plugin metadata to Roblox: {}", f.describe());
                     }
                 }
                 list(&store, has("--json"));
             } else if has("--install-plugin") || has("--update-plugin") {
                 let is_install = has("--install-plugin");
-                let a = id_arg(if is_install {
-                    "--install-plugin"
-                } else {
-                    "--update-plugin"
-                })?;
-                let (meta, bytes) = manager::fetch_for_install(s, client.user_id(), a, is_install)
-                    .map_err(|f| f.describe())?;
+                let a = id_arg(if is_install { "--install-plugin" } else { "--update-plugin" })?;
+                let (meta, bytes) = manager::fetch_for_install(s, client.user_id(), a, is_install).map_err(|f| f.describe())?;
                 let n = super::check_model_bytes(&bytes)?;
                 let p = store.install_bytes(meta, &bytes)?;
                 if let Some(row) = store.cloud_row(a) {
-                    let sync = if is_install {
-                        rp::create_metadata(s, &row)
-                    } else {
-                        rp::upsert_metadata(s, &row)
-                    };
+                    let sync = if is_install { rp::create_metadata(s, &row) } else { rp::upsert_metadata(s, &row) };
                     match sync {
                         Ok(()) => store.mark_cloud_synced(a),
-                        Err(f) => eprintln!(
-                            "warning: couldn't sync plugin metadata to Roblox: {}",
-                            f.describe()
-                        ),
+                        Err(f) => eprintln!("warning: couldn't sync plugin metadata to Roblox: {}", f.describe()),
                     }
                 }
-                println!(
-                    "installed {} \"{}\" v{} ({} bytes, {n} instances) -> {}",
-                    p.id,
-                    p.name,
-                    p.version.unwrap_or(0),
-                    bytes.len(),
-                    p.path.display()
-                );
+                println!("installed {} \"{}\" v{} ({} bytes, {n} instances) -> {}", p.id, p.name, p.version.unwrap_or(0), bytes.len(), p.path.display());
             } else if has("--search-plugins") {
                 let i = pos("--search-plugins").unwrap();
-                let q = argv[i + 1..]
-                    .iter()
-                    .take_while(|a| !a.starts_with("--"))
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(" ");
+                let q = argv[i + 1..].iter().take_while(|a| !a.starts_with("--")).cloned().collect::<Vec<_>>().join(" ");
                 for h in rp::search(s, &q, None).map_err(|f| f.describe())?.hits {
-                    println!(
-                        "{:>16} {:<5} {:<24} {}",
-                        h.id,
-                        if h.is_free { "free" } else { "paid" },
-                        h.creator_name,
-                        h.name
-                    );
+                    println!("{:>16} {:<5} {:<24} {}", h.id, if h.is_free { "free" } else { "paid" }, h.creator_name, h.name);
                 }
             } else if has("--publish-plugin") {
                 let i = pos("--publish-plugin").unwrap();
@@ -193,18 +129,9 @@ pub fn run(argv: &[String]) -> Option<i32> {
                 super::check_model_bytes(&bytes)?;
                 let bytes = to_binary(&bytes)?;
                 let overwrite = arg("--overwrite").and_then(|v| v.parse().ok());
-                let req = rp::PublishRequest {
-                    overwrite,
-                    name,
-                    description: arg("--description").unwrap_or_default(),
-                    group_id: None,
-                };
+                let req = rp::PublishRequest { overwrite, name, description: arg("--description").unwrap_or_default(), group_id: None };
                 let (m, u) = req.target();
-                println!(
-                    "{m} {u} request={} ({} bytes of model)",
-                    req.request_json(client.user_id()),
-                    bytes.len()
-                );
+                println!("{m} {u} request={} ({} bytes of model)", req.request_json(client.user_id()), bytes.len());
                 if !has("--dry-run") {
                     let id = rp::publish(s, &req, &bytes).map_err(|f| f.describe())?;
                     println!("published plugin asset {id}");
@@ -229,8 +156,7 @@ pub fn to_binary(bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
     let dom = rbx_xml::from_reader_default(bytes).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    rustudio_core::doc::binary_to_writer(&mut out, &dom, dom.root().children())
-        .map_err(|e| e.to_string())?;
+    rustudio_core::doc::binary_to_writer(&mut out, &dom, dom.root().children()).map_err(|e| e.to_string())?;
     Ok(out)
 }
 
@@ -266,9 +192,5 @@ fn list(store: &Store, json: bool) {
             if p.has_update() { "  [update]" } else { "" }
         );
     }
-    println!(
-        "{} plugin(s), {} enabled",
-        list.len(),
-        list.iter().filter(|p| p.enabled).count()
-    );
+    println!("{} plugin(s), {} enabled", list.len(), list.iter().filter(|p| p.enabled).count());
 }

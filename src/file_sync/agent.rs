@@ -13,12 +13,7 @@ use super::settings::Initial;
 use super::Reason;
 use crate::app::Editor;
 
-fn line_json(
-    l: &plan::Line,
-    rel: &dyn Fn(&std::path::Path) -> String,
-    with_diff: bool,
-    limit: usize,
-) -> J {
+fn line_json(l: &plan::Line, rel: &dyn Fn(&std::path::Path) -> String, with_diff: bool, limit: usize) -> J {
     let mut j = json!({ "change": l.kind, "path": l.path, "class": l.class });
     if let Some(p) = &l.prop {
         j["property"] = json!(p);
@@ -123,14 +118,9 @@ impl Editor {
     }
 
     pub(crate) fn file_sync_mcp_diff(&mut self, a: &J) -> Result<J, String> {
-        let with_diff = a
-            .get("source_diffs")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
+        let with_diff = a.get("source_diffs").and_then(|v| v.as_bool()).unwrap_or(false);
         let limit = a.get("diff_lines").and_then(|v| v.as_u64()).unwrap_or(200) as usize;
-        let lines = self
-            .file_sync_drift()
-            .ok_or("No project is attached (file_sync_attach), or it can't be read")?;
+        let lines = self.file_sync_drift().ok_or("No project is attached (file_sync_attach), or it can't be read")?;
         let att = self.file_sync.att.as_ref().unwrap();
         let rel = |p: &std::path::Path| att.rel(p);
         Ok(json!({
@@ -141,10 +131,7 @@ impl Editor {
     }
 
     pub(crate) fn file_sync_mcp_attach(&mut self, a: &J) -> Result<J, String> {
-        let p = a
-            .get("project")
-            .and_then(|v| v.as_str())
-            .ok_or("project: a *.project.json or a folder with one")?;
+        let p = a.get("project").and_then(|v| v.as_str()).ok_or("project: a *.project.json or a folder with one")?;
         let p = PathBuf::from(p);
         if !p.is_absolute() {
             return Err("\"project\" must be an absolute path".into());
@@ -182,14 +169,10 @@ impl Editor {
             self.file_sync.pending = None;
             self.file_sync_run(Scope::All, false, Some(Reason::Always));
             if self.file_sync.pending.is_none() {
-                return Ok(
-                    json!({ "applied": 0, "note": "the place already has what the files have" }),
-                );
+                return Ok(json!({ "applied": 0, "note": "the place already has what the files have" }));
             }
         } else if self.file_sync.pending.is_none() {
-            return Err(
-                "Nothing is waiting; pass all=true to make the place match every file now".into(),
-            );
+            return Err("Nothing is waiting; pass all=true to make the place match every file now".into());
         }
         self.file_sync_answer(true);
         let applied: Vec<J> = self

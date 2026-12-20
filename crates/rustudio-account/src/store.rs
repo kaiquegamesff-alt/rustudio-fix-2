@@ -45,10 +45,7 @@ fn entry(user: &str) -> Result<keyring::Entry> {
     raw_entry(user).map_err(|e| Error(keyring_error_detail(&e)))
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 fn should_fallback(err: &keyring::Error) -> bool {
     matches!(
         err,
@@ -59,31 +56,19 @@ fn should_fallback(err: &keyring::Error) -> bool {
     )
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 fn local_secret_path(user: &str) -> std::path::PathBuf {
     let base = dirs::data_local_dir()
         .or_else(dirs::config_dir)
         .unwrap_or_else(|| std::path::PathBuf::from("."));
     let safe: String = user
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
         .collect();
     base.join("rustudio").join("secrets").join(safe)
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 fn local_load_from(path: &std::path::Path) -> Result<Option<Vec<u8>>> {
     use std::os::unix::fs::PermissionsExt;
 
@@ -105,10 +90,7 @@ fn local_load_from(path: &std::path::Path) -> Result<Option<Vec<u8>>> {
     }
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 fn local_save_to(path: &std::path::Path, secret: &[u8]) -> Result<()> {
     use std::io::Write;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -145,10 +127,7 @@ fn local_save_to(path: &std::path::Path, secret: &[u8]) -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 fn local_delete_at(path: &std::path::Path) -> Result<()> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -157,10 +136,7 @@ fn local_delete_at(path: &std::path::Path) -> Result<()> {
     }
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 fn load_with_fallback(
     keyring_get: impl FnOnce() -> std::result::Result<Vec<u8>, keyring::Error>,
     keyring_set: impl FnOnce(&[u8]) -> std::result::Result<(), keyring::Error>,
@@ -185,10 +161,7 @@ fn load_with_fallback(
     }
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 fn save_with_fallback(
     secret: &[u8],
     keyring_set: impl FnOnce(&[u8]) -> std::result::Result<(), keyring::Error>,
@@ -211,10 +184,7 @@ fn save_with_fallback(
     }
 }
 
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 fn delete_with_fallback(
     keyring_delete: impl FnOnce() -> std::result::Result<(), keyring::Error>,
     local_delete: impl FnOnce() -> Result<()>,
@@ -243,24 +213,14 @@ fn mobile_secret_path(user: &str) -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from("."));
     let safe: String = user
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
         .collect();
     base.join("rustudio").join("secrets").join(safe)
 }
 
 /// The secret stored for `user` under service `rustudio`, if any. Raw
 /// bytes, so Windows (which stores a password as UTF-16) fits twice as much.
-#[cfg(all(
-    not(test),
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(not(test), unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 pub(crate) fn load(user: &str) -> Result<Option<(Vec<u8>, StorageBackend)>> {
     let path = local_secret_path(user);
     load_with_fallback(
@@ -271,11 +231,7 @@ pub(crate) fn load(user: &str) -> Result<Option<(Vec<u8>, StorageBackend)>> {
     )
 }
 
-#[cfg(all(
-    not(test),
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(not(test), unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 pub(crate) fn save(user: &str, secret: &[u8]) -> Result<StorageBackend> {
     let path = local_secret_path(user);
     save_with_fallback(
@@ -286,11 +242,7 @@ pub(crate) fn save(user: &str, secret: &[u8]) -> Result<StorageBackend> {
     )
 }
 
-#[cfg(all(
-    not(test),
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(not(test), unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 pub(crate) fn delete(user: &str) -> Result<()> {
     let path = local_secret_path(user);
     delete_with_fallback(
@@ -366,9 +318,7 @@ thread_local! {
 
 #[cfg(test)]
 pub(crate) fn load(user: &str) -> Result<Option<(Vec<u8>, StorageBackend)>> {
-    Ok(MEMORY
-        .with(|m| m.borrow().get(user).cloned())
-        .map(|v| (v, StorageBackend::Keyring)))
+    Ok(MEMORY.with(|m| m.borrow().get(user).cloned()).map(|v| (v, StorageBackend::Keyring)))
 }
 
 #[cfg(test)]
@@ -446,19 +396,17 @@ impl PublishKeyStore {
     }
 }
 
-#[cfg(all(
-    test,
-    unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
-))]
+#[cfg(all(test, unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::os::unix::fs::PermissionsExt;
 
     fn temp_secret_path(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
-        let dir =
-            std::env::temp_dir().join(format!("rustudio-store-test-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "rustudio-store-test-{}-{name}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("secrets").join("roblox-cookie");
         (dir, path)
@@ -470,25 +418,15 @@ mod tests {
         assert!(local_load_from(&path).unwrap().is_none());
 
         local_save_to(&path, b"session-one").unwrap();
-        let dir_mode = std::fs::metadata(path.parent().unwrap())
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777;
+        let dir_mode = std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777;
         let file_mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(dir_mode, 0o700);
         assert_eq!(file_mode, 0o600);
-        assert_eq!(
-            local_load_from(&path).unwrap().as_deref(),
-            Some(b"session-one".as_slice())
-        );
+        assert_eq!(local_load_from(&path).unwrap().as_deref(), Some(b"session-one".as_slice()));
 
         // Atomic overwrite works.
         local_save_to(&path, b"session-two").unwrap();
-        assert_eq!(
-            local_load_from(&path).unwrap().as_deref(),
-            Some(b"session-two".as_slice())
-        );
+        assert_eq!(local_load_from(&path).unwrap().as_deref(), Some(b"session-two".as_slice()));
 
         // Refuse file readable by other users.
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
@@ -522,10 +460,7 @@ mod tests {
             || local_delete_at(&path),
         )
         .unwrap();
-        assert_eq!(
-            loaded,
-            Some((b"cookie-1".to_vec(), StorageBackend::LocalFile))
-        );
+        assert_eq!(loaded, Some((b"cookie-1".to_vec(), StorageBackend::LocalFile)));
 
         // 3. Keyring comes back online (empty -> NoEntry) -> load migrates local file into keyring and removes local file.
         let migrated: RefCell<Option<Vec<u8>>> = RefCell::new(None);
@@ -539,10 +474,7 @@ mod tests {
             || local_delete_at(&path),
         )
         .unwrap();
-        assert_eq!(
-            loaded,
-            Some((b"cookie-1".to_vec(), StorageBackend::Keyring))
-        );
+        assert_eq!(loaded, Some((b"cookie-1".to_vec(), StorageBackend::Keyring)));
         assert_eq!(migrated.borrow().as_deref(), Some(b"cookie-1".as_slice()));
         assert!(!path.exists());
 
@@ -579,10 +511,7 @@ mod tests {
 
         // Path sanitization prevents traversal characters from escaping secrets/.
         let sanitized = local_secret_path("../roblox/cookie");
-        assert_eq!(
-            sanitized.file_name().and_then(|s| s.to_str()),
-            Some("___roblox_cookie")
-        );
+        assert_eq!(sanitized.file_name().and_then(|s| s.to_str()), Some("___roblox_cookie"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

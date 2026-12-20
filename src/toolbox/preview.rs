@@ -6,8 +6,8 @@
 //! page shows, with its own orbit camera (drag to turn, wheel to zoom).
 //! Meshes, textures and materials load through the normal asset pipeline.
 
-use rustudio_core::time::Instant;
 use std::collections::HashMap;
+use rustudio_core::time::Instant;
 
 use glam::{Mat3, Vec3};
 use rbx_dom_weak::types::Ref;
@@ -41,11 +41,7 @@ pub struct Orbit {
 impl Default for Orbit {
     fn default() -> Self {
         // Studio's preview starts looking at the model's front, a little from above.
-        Orbit {
-            yaw: 0.6,
-            pitch: -0.35,
-            zoom: 1.0,
-        }
+        Orbit { yaw: 0.6, pitch: -0.35, zoom: 1.0 }
     }
 }
 
@@ -93,10 +89,7 @@ impl Previews {
     /// Editor side, once a frame before the 3D view draws: installs a
     /// loaded model into the document, forgets frames of a closed page,
     /// and returns the frames to draw with their requests.
-    pub fn frames(
-        &mut self,
-        doc: &mut rustudio_core::doc::Document,
-    ) -> HashMap<Ref, rustudio_render::render::vf::Request> {
+    pub fn frames(&mut self, doc: &mut rustudio_core::doc::Document) -> HashMap<Ref, rustudio_render::render::vf::Request> {
         if self.doc_id != Some(doc.id) {
             // A new document: the old one's frames went with it.
             self.doc_id = Some(doc.id);
@@ -121,9 +114,7 @@ impl Previews {
                 true
             }
         });
-        let stale = self
-            .last_shown
-            .is_none_or(|t| t.elapsed().as_secs_f32() > 0.5);
+        let stale = self.last_shown.is_none_or(|t| t.elapsed().as_secs_f32() > 0.5);
         if stale {
             self.shown = None;
         }
@@ -139,18 +130,11 @@ impl Previews {
             }
         }
         let mut out = HashMap::new();
-        let Some((id, size)) = self.shown else {
-            return out;
-        };
+        let Some((id, size)) = self.shown else { return out };
         if let Some(PState::Loaded(_)) = self.state.get(&id) {
-            let Some(PState::Loaded(dom)) = self.state.remove(&id) else {
-                return out;
-            };
+            let Some(PState::Loaded(dom)) = self.state.remove(&id) else { return out };
             let mut dom = *dom;
-            let vf = doc.dom.insert(
-                Ref::none(),
-                InstanceBuilder::new("ViewportFrame").with_name("ToolboxPreview"),
-            );
+            let vf = doc.dom.insert(Ref::none(), InstanceBuilder::new("ViewportFrame").with_name("ToolboxPreview"));
             let roots = dom.root().children().to_vec();
             super::insert::pose_rigs(&mut dom, &roots);
             for r in roots {
@@ -161,22 +145,17 @@ impl Previews {
                 None => (Vec3::ZERO, 2.0),
             };
             self.orbit = Orbit::default();
-            self.state
-                .insert(id, PState::Installed { vf, center, radius });
+            self.state.insert(id, PState::Installed { vf, center, radius });
         }
         if let Some(PState::Installed { vf, center, radius }) = self.state.get(&id) {
             let fov = 70f32.to_radians();
             let dist = radius / (fov * 0.5).tan() * 1.05 * self.orbit.zoom;
-            let rot =
-                Mat3::from_rotation_y(self.orbit.yaw) * Mat3::from_rotation_x(self.orbit.pitch);
+            let rot = Mat3::from_rotation_y(self.orbit.yaw) * Mat3::from_rotation_x(self.orbit.pitch);
             let pos = *center + rot * Vec3::new(0.0, 0.0, dist);
             let fwd = (*center - pos).normalize_or_zero();
             let right = fwd.cross(Vec3::Y).normalize_or_zero();
             let up = right.cross(fwd);
-            let cam = Xform {
-                pos,
-                rot: Mat3::from_cols(right, up, -fwd),
-            };
+            let cam = Xform { pos, rot: Mat3::from_cols(right, up, -fwd) };
             out.insert(
                 *vf,
                 rustudio_render::render::vf::Request {
@@ -208,20 +187,10 @@ impl Previews {
 /// The model's instances, depth first (the detail page's tree view).
 pub fn tree_rows(dom: &WeakDom) -> Vec<TreeRow> {
     let mut out = Vec::new();
-    let mut stack: Vec<(Ref, usize)> = dom
-        .root()
-        .children()
-        .iter()
-        .rev()
-        .map(|r| (*r, 0))
-        .collect();
+    let mut stack: Vec<(Ref, usize)> = dom.root().children().iter().rev().map(|r| (*r, 0)).collect();
     while let Some((r, d)) = stack.pop() {
         let Some(i) = dom.get_by_ref(r) else { continue };
-        out.push(TreeRow {
-            depth: d,
-            class: i.class.to_string(),
-            name: i.name.clone(),
-        });
+        out.push(TreeRow { depth: d, class: i.class.to_string(), name: i.name.clone() });
         if out.len() >= 2000 {
             break;
         }

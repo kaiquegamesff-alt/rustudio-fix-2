@@ -165,6 +165,7 @@ pub fn scratch_universe() -> u64 {
         .unwrap_or(0)
 }
 
+
 /// Whether this Play keeps DataStores, MemoryStores and Messaging in memory.
 /// A published place other than the scratch experience does, unless either:
 /// - Studio Settings > rustudio > Use live DataStores (`RUSTUDIO_LIVE_DATA=1`), OR
@@ -176,8 +177,7 @@ pub fn local_mode_for(universe: u64) -> bool {
     if std::env::var("RUSTUDIO_LOCAL_DATASTORE").as_deref() == Ok("1") {
         return true;
     }
-    let api_allowed =
-        rustudio_core::experience_security::studio_access_to_apis_allowed_for(universe);
+    let api_allowed = rustudio_core::experience_security::studio_access_to_apis_allowed_for(universe);
     if api_allowed == Some(false) {
         return true;
     }
@@ -203,11 +203,7 @@ fn local_datastore_file(lua: &Lua) -> Option<std::path::PathBuf> {
     let base_dir = std::env::var_os("RUSTUDIO_LOCAL_DATASTORE_DIR")
         .filter(|v| !v.is_empty())
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            rustudio_core::paths::state()
-                .join("rustudio")
-                .join("datastores")
-        });
+        .unwrap_or_else(|| rustudio_core::paths::state().join("rustudio").join("datastores"));
 
     let universe = PLAY_UNIVERSE.load(std::sync::atomic::Ordering::Relaxed);
     let (place_id, doc_path) = lua
@@ -257,10 +253,7 @@ fn install_mode(lua: &Lua, local_mode: bool) -> mlua::Result<()> {
         crate::runtime::inst_value(lua, r)
     })?;
     let key_props = lua.create_function(|lua, (obj, props): (crate::runtime::LInst, Table)| {
-        lua.app_data_mut::<State>()
-            .unwrap()
-            .properties
-            .insert(obj.0, props);
+        lua.app_data_mut::<State>().unwrap().properties.insert(obj.0, props);
         Ok(())
     })?;
     let encode = lua
@@ -302,21 +295,11 @@ fn install_mode(lua: &Lua, local_mode: bool) -> mlua::Result<()> {
     // The stores' and MessagingService's nesting check (remote_xfer::check_nesting).
     lua.globals().set(
         "__rs_nesting",
-        lua.create_function(|_, (v, height): (Value, usize)| {
-            crate::runtime::remote_xfer::check_nesting(&v, height)
-        })?,
+        lua.create_function(|_, (v, height): (Value, usize)| crate::runtime::remote_xfer::check_nesting(&v, height))?,
     )?;
     lua.load(local::SOURCE)
         .set_name("=rustudio.data.local")
-        .call::<()>((
-            local_mode,
-            create.clone(),
-            key_props,
-            io_load,
-            io_save,
-            encode.clone(),
-            decode,
-        ))?;
+        .call::<()>((local_mode, create.clone(), key_props, io_load, io_save, encode.clone(), decode))?;
     let register =
         lua.create_function(
             |lua,
@@ -324,7 +307,9 @@ fn install_mode(lua: &Lua, local_mode: bool) -> mlua::Result<()> {
                 crate::runtime::LInst,
                 Vec<Table>,
                 Option<mlua::Function>,
-            )| { super::pages::register_list(lua, obj.0, pages, on_advance) },
+            )| {
+                super::pages::register_list(lua, obj.0, pages, on_advance)
+            },
         )?;
     let now = lua.create_function(|lua, ()| {
         Ok(lua.app_data_ref::<World>().map(|w| w.time).unwrap_or(0.0))
@@ -335,26 +320,16 @@ fn install_mode(lua: &Lua, local_mode: bool) -> mlua::Result<()> {
     let server = lua.load("return function() local r=game:GetService('RunService'); return r:IsServer() and r:IsRunning() end").eval::<mlua::Function>()?;
     let remote = lua.create_table()?;
     lua.set_named_registry_value("rustudio_messaging_remote", remote.clone())?;
-    let messaging_local =
-        local_mode || PLAY_UNIVERSE.load(std::sync::atomic::Ordering::Relaxed) == 0;
+    let messaging_local = local_mode || PLAY_UNIVERSE.load(std::sync::atomic::Ordering::Relaxed) == 0;
     lua.load(messaging::SOURCE)
         .set_name("=rustudio.data.messaging")
-        .call::<()>((
-            messaging_local,
-            create.clone(),
-            encode,
-            server.clone(),
-            remote,
-        ))?;
+        .call::<()>((messaging_local, create.clone(), encode, server.clone(), remote))?;
     // ConfigSnapshot.Error / Outdated go onto the instance as typed
     // properties (store::store_metadata); anything else stays in the table.
     let properties = lua.create_function(|lua, (obj, props): (crate::runtime::LInst, Table)| {
         let rest = store::store_metadata(lua, obj.0, &props)?;
         if !rest.is_empty() {
-            lua.app_data_mut::<State>()
-                .unwrap()
-                .properties
-                .insert(obj.0, rest);
+            lua.app_data_mut::<State>().unwrap().properties.insert(obj.0, rest);
         }
         Ok(())
     })?;
@@ -397,9 +372,9 @@ mod tests {
     use super::*;
     #[test]
     fn data_runtime_integration() {
+        use rustudio_core::doc::Document;
         use crate::runtime::{RunMode, Runtime};
         use rbx_dom_weak::InstanceBuilder;
-        use rustudio_core::doc::Document;
         let mut d = Document::new_place();
         let parent = d
             .find_child(d.dom.root_ref(), "ServerScriptService")
@@ -436,21 +411,13 @@ shared.__data_integration_done=true
     }
     #[test]
     fn messaging_uses_local_mode_when_unpublished() {
+        use rustudio_core::doc::Document;
         use crate::runtime::{RunMode, Runtime};
         use rbx_dom_weak::InstanceBuilder;
-        use rustudio_core::doc::Document;
         PLAY_UNIVERSE.store(0, std::sync::atomic::Ordering::Relaxed);
         let mut d = Document::new_place();
-        let parent = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
-        let script = d.dom.insert(
-            parent,
-            InstanceBuilder::new("Script")
-                .with_name("MsgLocal")
-                .with_property(
-                    "Source",
-                    r#"
+        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let script = d.dom.insert(parent, InstanceBuilder::new("Script").with_name("MsgLocal").with_property("Source", r#"
 local m = game:GetService('MessagingService')
 local got = 0
 local c = m:SubscribeAsync('t', function(msg) if msg.Data == 'hi' then got += 1 end end)
@@ -458,10 +425,7 @@ m:PublishAsync('t', 'hi')
 task.wait()
 c:Disconnect()
 shared.__msg_local_got = got
-"#
-                    .to_string(),
-                ),
-        );
+"#.to_string()));
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
@@ -470,18 +434,9 @@ shared.__msg_local_got = got
         for _ in 0..10 {
             rt.step(0.05);
         }
-        let got = rt
-            .lua
-            .globals()
-            .get::<Table>("shared")
-            .unwrap()
-            .get::<i64>("__msg_local_got")
-            .unwrap_or(0);
+        let got = rt.lua.globals().get::<Table>("shared").unwrap().get::<i64>("__msg_local_got").unwrap_or(0);
         let out = rt.world_mut().unwrap().output.clone();
-        assert_eq!(
-            got, 1,
-            "unpublished MessagingService should deliver locally: {out:?}"
-        );
+        assert_eq!(got, 1, "unpublished MessagingService should deliver locally: {out:?}");
     }
     /// ConfigSnapshot.Error and .Outdated are the snapshot instance's own
     /// typed properties (api-dump.json: ConfigSnapshotErrorState enum, bool),
@@ -496,9 +451,7 @@ shared.__msg_local_got = got
         };
         use rustudio_core::doc::Document;
         let mut d = Document::new_place();
-        let parent = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let script = d.dom.insert(
             parent,
             InstanceBuilder::new("Script").with_property(
@@ -531,14 +484,7 @@ shared.__snapshot_done=true
                 .ok()?
                 .0;
             let w = rt.world_mut().unwrap();
-            let v = w
-                .d()
-                .dom
-                .get_by_ref(s)
-                .unwrap()
-                .properties
-                .get(&ustr(key))
-                .cloned();
+            let v = w.d().dom.get_by_ref(s).unwrap().properties.get(&ustr(key)).cloned();
             v
         };
         for _ in 0..3 {
@@ -546,26 +492,17 @@ shared.__snapshot_done=true
         }
         let shared = rt.lua.globals().get::<Table>("shared").unwrap();
         let out = rt.world_mut().unwrap().output.clone();
-        assert!(
-            shared.get::<bool>("__outdated_seen").unwrap_or(false),
-            "{out:?}"
-        );
+        assert!(shared.get::<bool>("__outdated_seen").unwrap_or(false), "{out:?}");
         assert_eq!(
             stored(&rt, "Error"),
-            Some(Variant::EnumItem(EnumItem {
-                ty: "ConfigSnapshotErrorState".into(),
-                value: 0
-            }))
+            Some(Variant::EnumItem(EnumItem { ty: "ConfigSnapshotErrorState".into(), value: 0 }))
         );
         assert_eq!(stored(&rt, "Outdated"), Some(Variant::Bool(true)));
         for _ in 0..30 {
             rt.step(0.05);
         }
         let out = rt.world_mut().unwrap().output.clone();
-        assert!(
-            shared.get::<bool>("__snapshot_done").unwrap_or(false),
-            "{out:?}"
-        );
+        assert!(shared.get::<bool>("__snapshot_done").unwrap_or(false), "{out:?}");
         assert_eq!(stored(&rt, "Outdated"), Some(Variant::Bool(false)));
     }
     #[test]
@@ -632,9 +569,9 @@ shared.__snapshot_done=true
 
     #[test]
     fn offline_datastore_disk_persistence_versions_listing_and_all_scopes() {
-        use crate::runtime::{RunMode, Runtime};
         use rbx_dom_weak::InstanceBuilder;
         use rustudio_core::doc::Document;
+        use crate::runtime::{RunMode, Runtime};
 
         let tmp_dir = std::env::temp_dir().join(format!(
             "rustudio_ds_test_{}_{}",
@@ -650,9 +587,7 @@ shared.__snapshot_done=true
 
         let run_session = |src: &str| {
             let mut d = Document::new_place();
-            let parent = d
-                .find_child(d.dom.root_ref(), "ServerScriptService")
-                .unwrap();
+            let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
             let script = d.dom.insert(
                 parent,
                 InstanceBuilder::new("Script")
@@ -679,8 +614,7 @@ shared.__snapshot_done=true
         };
 
         // Session 1: write across scopes, versions, tombstones, ordered store, and validation checks.
-        run_session(
-            r#"
+        run_session(r#"
             local dss = game:GetService("DataStoreService")
             local ds = dss:GetDataStore("Players")
             local ds_alt = dss:GetDataStore("Players", "season2")
@@ -722,12 +656,10 @@ shared.__snapshot_done=true
             ds_other:SetAsync("v1_id", v1)
             ds_other:SetAsync("v2_id", v2)
             shared.ds_ok = true
-        "#,
-        );
+        "#);
 
         // Session 2 (brand new Runtime): verify disk reload, AllScopes, List*, Versions*, Ordered min/max!
-        run_session(
-            r#"
+        run_session(r#"
             local dss = game:GetService("DataStoreService")
             local ds = dss:GetDataStore("Players")
             local ds_other = dss:GetDataStore("Economy")
@@ -806,8 +738,7 @@ shared.__snapshot_done=true
             assert(#rows == 2 and rows[1].key == "c" and rows[1].value == 50 and rows[2].key == "b" and rows[2].value == 25)
 
             shared.ds_ok = true
-        "#,
-        );
+        "#);
 
         TEST_DATASTORE_DIR.with(|c| *c.borrow_mut() = None);
         let _ = std::fs::remove_dir_all(&tmp_dir);

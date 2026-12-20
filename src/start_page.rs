@@ -36,9 +36,9 @@ mod builtin;
 mod group_cache;
 mod mobile;
 mod recent_files;
+pub mod template_prefs;
 #[cfg(test)]
 mod studio_diff;
-pub mod template_prefs;
 pub mod templates;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -57,12 +57,7 @@ type Listing = Option<Result<Vec<Experience>, String>>;
 /// Lists carry the load generation they were asked in ([`StartPage::gen`]):
 /// one from before a Refresh or account switch is dropped.
 enum Msg {
-    Page(
-        u64,
-        ExperienceSource,
-        u32,
-        Result<(Vec<Experience>, bool), String>,
-    ),
+    Page(u64, ExperienceSource, u32, Result<(Vec<Experience>, bool), String>),
     Groups(u64, Result<Vec<GroupInfo>, String>),
     Icon(u64, egui::ColorImage),
     /// Studio's template list (develop `v1/gametemplates`).
@@ -278,10 +273,7 @@ const THUMB_H: f32 = 112.0;
 const GAP: f32 = 16.0;
 
 impl StartPage {
-    fn api(
-        ed_client: Option<rustudio_core::assets::SharedClient>,
-        ep: rustudio_account::Endpoints,
-    ) -> Option<CloudApi> {
+    fn api(ed_client: Option<rustudio_core::assets::SharedClient>, ep: rustudio_account::Endpoints) -> Option<CloudApi> {
         let session = {
             let g = ed_client.as_ref()?.lock().ok()?;
             g.as_ref()?.session.downloader()
@@ -334,11 +326,7 @@ impl StartPage {
                     }
                 }
                 Msg::Icon(u, img) => {
-                    let t = ctx.load_texture(
-                        format!("start_icon_{u}"),
-                        img,
-                        egui::TextureOptions::LINEAR,
-                    );
+                    let t = ctx.load_texture(format!("start_icon_{u}"), img, egui::TextureOptions::LINEAR);
                     self.icons.insert(u, t);
                 }
                 Msg::Templates(Ok(list)) => {
@@ -363,26 +351,20 @@ impl StartPage {
         match r {
             Ok(groups) => {
                 let ids: HashSet<u64> = groups.iter().map(|g| g.id).collect();
-                self.lists
-                    .retain(|s, _| !matches!(s, ExperienceSource::Group(g) if !ids.contains(g)));
+                self.lists.retain(|s, _| !matches!(s, ExperienceSource::Group(g) if !ids.contains(g)));
                 for g in &groups {
                     // A cached list stays until its page 0 replaces it.
-                    self.lists
-                        .entry(ExperienceSource::Group(g.id))
-                        .or_insert_with(|| {
-                            let mut p = Paged::fresh();
-                            p.next_page();
-                            p
-                        });
+                    self.lists.entry(ExperienceSource::Group(g.id)).or_insert_with(|| {
+                        let mut p = Paged::fresh();
+                        p.next_page();
+                        p
+                    });
                 }
                 self.groups = Some(Ok(groups));
             }
             Err(e) => {
                 // Offline or refused: the last session's lists stay.
-                let cached = self
-                    .lists
-                    .iter_mut()
-                    .filter(|(s, _)| matches!(s, ExperienceSource::Group(_)));
+                let cached = self.lists.iter_mut().filter(|(s, _)| matches!(s, ExperienceSource::Group(_)));
                 let mut any = false;
                 for (_, p) in cached {
                     any = true;
@@ -396,10 +378,7 @@ impl StartPage {
     }
 
     fn busy(&self) -> bool {
-        self.jobs > 0
-            || self.opening.is_some()
-            || self.opened.is_some()
-            || self.opened_custom.is_some()
+        self.jobs > 0 || self.opening.is_some() || self.opened.is_some() || self.opened_custom.is_some()
     }
 
     /// True when this Roblox template can be opened without signing in
@@ -411,9 +390,7 @@ impl StartPage {
         let cached = self.cached_templates.get_or_insert_with(|| {
             self.templates
                 .iter()
-                .filter(|t| {
-                    !templates::has_builtin(t.place_id) && templates::has_cached(t.place_id)
-                })
+                .filter(|t| !templates::has_builtin(t.place_id) && templates::has_cached(t.place_id))
                 .map(|t| t.place_id)
                 .collect()
         });
@@ -423,14 +400,8 @@ impl StartPage {
     /// What New Experience opens: Studio's default template
     /// (FStringStudioDefaultNewTemplatePlaceId, Baseplate).
     fn default_template(&self) -> TemplateInfo {
-        let find = |l: &[TemplateInfo]| {
-            l.iter()
-                .find(|t| t.place_id == templates::DEFAULT_PLACE_ID)
-                .cloned()
-        };
-        find(&self.templates)
-            .or_else(|| find(&templates::measured()))
-            .expect("Baseplate is in the measured list")
+        let find = |l: &[TemplateInfo]| l.iter().find(|t| t.place_id == templates::DEFAULT_PLACE_ID).cloned();
+        find(&self.templates).or_else(|| find(&templates::measured())).expect("Baseplate is in the measured list")
     }
 
     /// RUSTUDIO_START_PAGE=recent|mine|shared|files|groups|group:<id>: start
@@ -473,16 +444,8 @@ impl Editor {
         self.start.open_log_cursor = None;
     }
 
-    fn start_client(
-        &self,
-    ) -> (
-        Option<rustudio_core::assets::SharedClient>,
-        rustudio_account::Endpoints,
-    ) {
-        (
-            self.game.account.shared_client(),
-            self.cloud.endpoints.clone(),
-        )
+    fn start_client(&self) -> (Option<rustudio_core::assets::SharedClient>, rustudio_account::Endpoints) {
+        (self.game.account.shared_client(), self.cloud.endpoints.clone())
     }
 
     /// (Re)loads every list: My Experiences, Shared with Me, the groups.
@@ -500,25 +463,19 @@ impl Editor {
         sp.groups = Some(Ok(Vec::new()));
         if let Some(cached) = uid.and_then(group_cache::load) {
             for g in &cached {
-                sp.lists.insert(
-                    ExperienceSource::Group(g.id),
-                    Paged {
-                        list: Some(Ok(g.experiences.clone())),
-                        page: 0,
-                        more: g.more,
-                        loading: true,
-                        refreshing: true,
-                    },
-                );
+                sp.lists.insert(ExperienceSource::Group(g.id), Paged {
+                    list: Some(Ok(g.experiences.clone())),
+                    page: 0,
+                    more: g.more,
+                    loading: true,
+                    refreshing: true,
+                });
             }
             sp.groups = Some(Ok(cached.into_iter().map(|g| g.info()).collect()));
         }
         #[cfg(not(target_arch = "wasm32"))]
         sp.spawn(client, ep, move |a, tx| {
-            let groups = match a
-                .ok_or_else(signed_out)
-                .and_then(|a| a.groups().map(|g| (a, g)).map_err(|e| e.0))
-            {
+            let groups = match a.ok_or_else(signed_out).and_then(|a| a.groups().map(|g| (a, g)).map_err(|e| e.0)) {
                 Ok(v) => v,
                 Err(e) => {
                     let _ = tx.send(Msg::Groups(gen, Err(e)));
@@ -575,16 +532,12 @@ impl Editor {
     }
 
     fn start_load_page(&mut self, src: ExperienceSource) {
-        let Some(page) = self.start.lists.get_mut(&src).and_then(Paged::next_page) else {
-            return;
-        };
+        let Some(page) = self.start.lists.get_mut(&src).and_then(Paged::next_page) else { return };
         let (client, ep) = self.start_client();
         let gen = self.start.gen;
         #[cfg(not(target_arch = "wasm32"))]
         self.start.spawn(client, ep, move |a, tx| {
-            let r = a
-                .ok_or_else(signed_out)
-                .and_then(|a| a.experiences_page(src, page, 25).map_err(|e| e.0));
+            let r = a.ok_or_else(signed_out).and_then(|a| a.experiences_page(src, page, 25).map_err(|e| e.0));
             let _ = tx.send(Msg::Page(gen, src, page, r));
         });
         #[cfg(target_arch = "wasm32")]
@@ -592,10 +545,7 @@ impl Editor {
             let tx = self.start.tx.clone();
             self.start.spawn_async(async move {
                 let r = match StartPage::api(client, ep) {
-                    Some(a) => a
-                        .experiences_page_async(src, page, 25)
-                        .await
-                        .map_err(|e| e.0),
+                    Some(a) => a.experiences_page_async(src, page, 25).await.map_err(|e| e.0),
                     None => Err(signed_out()),
                 };
                 let _ = tx.send(Msg::Page(gen, src, page, r));
@@ -604,10 +554,7 @@ impl Editor {
     }
 
     pub(super) fn start_icons(&mut self, ids: Vec<u64>) {
-        let ids: Vec<u64> = ids
-            .into_iter()
-            .filter(|i| self.start.icons_asked.insert(*i))
-            .collect();
+        let ids: Vec<u64> = ids.into_iter().filter(|i| self.start.icons_asked.insert(*i)).collect();
         if ids.is_empty() {
             return;
         }
@@ -618,40 +565,24 @@ impl Editor {
             let Ok(urls) = a.icon_urls(&ids) else { return };
             for (id, url) in urls {
                 let Ok(bytes) = a.image(&url) else { continue };
-                let Ok(img) = image::load_from_memory(&bytes) else {
-                    continue;
-                };
+                let Ok(img) = image::load_from_memory(&bytes) else { continue };
                 let img = img.thumbnail(256, 256).to_rgba8();
                 let size = [img.width() as usize, img.height() as usize];
-                let _ = tx.send(Msg::Icon(
-                    id,
-                    egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
-                ));
+                let _ = tx.send(Msg::Icon(id, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw())));
             }
         });
         #[cfg(target_arch = "wasm32")]
         {
             let tx = self.start.tx.clone();
             self.start.spawn_async(async move {
-                let Some(a) = StartPage::api(client, ep) else {
-                    return;
-                };
-                let Ok(urls) = a.icon_urls_async(&ids).await else {
-                    return;
-                };
+                let Some(a) = StartPage::api(client, ep) else { return };
+                let Ok(urls) = a.icon_urls_async(&ids).await else { return };
                 for (id, url) in urls {
-                    let Ok(bytes) = a.image_async(&url).await else {
-                        continue;
-                    };
-                    let Ok(img) = image::load_from_memory(&bytes) else {
-                        continue;
-                    };
+                    let Ok(bytes) = a.image_async(&url).await else { continue };
+                    let Ok(img) = image::load_from_memory(&bytes) else { continue };
                     let img = img.thumbnail(256, 256).to_rgba8();
                     let size = [img.width() as usize, img.height() as usize];
-                    let _ = tx.send(Msg::Icon(
-                        id,
-                        egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
-                    ));
+                    let _ = tx.send(Msg::Icon(id, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw())));
                 }
             });
         }
@@ -671,23 +602,14 @@ impl Editor {
             let list = templates::fetch_list(&ep.develop);
             let mut ids = known.clone();
             if let Ok(l) = &list {
-                ids.extend(
-                    l.iter()
-                        .map(|t| t.universe_id)
-                        .filter(|u| !known.contains(u)),
-                );
+                ids.extend(l.iter().map(|t| t.universe_id).filter(|u| !known.contains(u)));
             }
             let _ = tx.send(Msg::Templates(list));
             for (id, png) in templates::fetch_icons(&ep.thumbnails, &ids) {
-                let Ok(img) = image::load_from_memory(&png) else {
-                    continue;
-                };
+                let Ok(img) = image::load_from_memory(&png) else { continue };
                 let img = img.thumbnail(256, 256).to_rgba8();
                 let size = [img.width() as usize, img.height() as usize];
-                let _ = tx.send(Msg::Icon(
-                    id,
-                    egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
-                ));
+                let _ = tx.send(Msg::Icon(id, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw())));
             }
         });
         #[cfg(target_arch = "wasm32")]
@@ -697,23 +619,14 @@ impl Editor {
                 let list = templates::fetch_list_async(&ep.develop).await;
                 let mut ids = known.clone();
                 if let Ok(l) = &list {
-                    ids.extend(
-                        l.iter()
-                            .map(|t| t.universe_id)
-                            .filter(|u| !known.contains(u)),
-                    );
+                    ids.extend(l.iter().map(|t| t.universe_id).filter(|u| !known.contains(u)));
                 }
                 let _ = tx.send(Msg::Templates(list));
                 for (id, png) in templates::fetch_icons_async(&ep.thumbnails, &ids).await {
-                    let Ok(img) = image::load_from_memory(&png) else {
-                        continue;
-                    };
+                    let Ok(img) = image::load_from_memory(&png) else { continue };
                     let img = img.thumbnail(256, 256).to_rgba8();
                     let size = [img.width() as usize, img.height() as usize];
-                    let _ = tx.send(Msg::Icon(
-                        id,
-                        egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
-                    ));
+                    let _ = tx.send(Msg::Icon(id, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw())));
                 }
             });
         }
@@ -751,24 +664,16 @@ impl Editor {
 
     /// A fetched template becomes the document.
     fn start_finish_template(&mut self) {
-        let Some((t, r)) = self.start.opened.take() else {
-            return;
-        };
+        let Some((t, r)) = self.start.opened.take() else { return };
         self.start.opening = None;
         let (doc, how) = match r {
             Ok((bytes, src)) => match templates::new_place(&t, Some(&bytes)) {
-                Ok(d) => (
-                    Ok(d),
-                    match src {
-                        Source::Downloaded(v) => format!("downloaded version {v}"),
-                        Source::Cached(v) => format!("cached version {v}"),
-                        Source::BuiltIn => "built in".into(),
-                    },
-                ),
-                Err(e) => (
-                    templates::new_place(&t, None),
-                    format!("built in; its place file didn't load: {e}"),
-                ),
+                Ok(d) => (Ok(d), match src {
+                    Source::Downloaded(v) => format!("downloaded version {v}"),
+                    Source::Cached(v) => format!("cached version {v}"),
+                    Source::BuiltIn => "built in".into(),
+                }),
+                Err(e) => (templates::new_place(&t, None), format!("built in; its place file didn't load: {e}")),
             },
             Err(why) => (templates::new_place(&t, None), format!("built in; {why}")),
         };
@@ -817,18 +722,12 @@ impl Editor {
     }
 
     fn start_finish_custom(&mut self) {
-        let Some((key, name, r)) = self.start.opened_custom.take() else {
-            return;
-        };
+        let Some((key, name, r)) = self.start.opened_custom.take() else { return };
         self.start.opening = None;
         match r.and_then(|b| rustudio_core::doc::Document::from_place_bytes(&b, name.clone())) {
             Ok(doc) => {
                 self.set_document(doc);
-                self.start.preview_capture = Some((
-                    PreviewTarget::Template(key),
-                    self.game.doc.id,
-                    Instant::now(),
-                ));
+                self.start.preview_capture = Some((PreviewTarget::Template(key), self.game.doc.id, Instant::now()));
                 self.info(format!("New place from your {name} template"));
             }
             Err(e) => self.start.tpl_note = Some((format!("Couldn't open {name}: {e}"), true)),
@@ -857,13 +756,10 @@ impl Editor {
                 }
                 self.start.preview_rx = None;
             }
-            let Some((target, doc, at)) = &self.start.preview_capture else {
-                return;
-            };
+            let Some((target, doc, at)) = &self.start.preview_capture else { return };
             // File picker results can arrive before start_page_ui hides the
             // previous page. The document ID is the authoritative close check.
-            if self.game.doc.id != *doc
-                || self.game.play.is_some()
+            if self.game.doc.id != *doc || self.game.play.is_some()
                 || at.elapsed().as_secs() > 120
                 || matches!(target, PreviewTarget::Recent(file) if self.game.doc.path.as_ref() != Some(file))
             {
@@ -881,15 +777,8 @@ impl Editor {
                 ctx.request_repaint_after(std::time::Duration::from_millis(250));
                 return;
             }
-            let Some((target, _, _)) = self.start.preview_capture.take() else {
-                return;
-            };
-            let frame = self
-                .game
-                .renderer
-                .as_ref()
-                .zip(self.game.render_state.as_ref())
-                .and_then(|(r, rs)| r.read_frame(rs));
+            let Some((target, _, _)) = self.start.preview_capture.take() else { return };
+            let frame = self.game.renderer.as_ref().zip(self.game.render_state.as_ref()).and_then(|(r, rs)| r.read_frame(rs));
             let Some((w, h, rgba)) = frame else { return };
             let (tx, rx) = channel();
             self.start.preview_rx = Some(rx);
@@ -897,9 +786,7 @@ impl Editor {
             std::thread::spawn(move || {
                 let result = match &target {
                     PreviewTarget::Template(key) => {
-                        let Some(id) = key.strip_prefix("c:") else {
-                            return;
-                        };
+                        let Some(id) = key.strip_prefix("c:") else { return };
                         template_prefs::save_preview(id, w, h, rgba)
                     }
                     PreviewTarget::Recent(file) => recent_files::save_preview(file, w, h, rgba),
@@ -922,26 +809,12 @@ impl Editor {
                 if self.start.template_tab.is_some() {
                     self.start.template_tab = None;
                 }
-                let name = self
-                    .start
-                    .tpl
-                    .custom
-                    .last()
-                    .map(|c| c.name.clone())
-                    .unwrap_or_default();
+                let name = self.start.tpl.custom.last().map(|c| c.name.clone()).unwrap_or_default();
                 self.start.tpl_rename = Some((key, name.clone()));
                 format!("Added {name}: name it, or press Enter to keep that name")
             }),
-            Purpose::TemplateThumb(key) => self
-                .start
-                .tpl
-                .set_thumb(key, &path)
-                .map(|_| "Thumbnail set".to_string()),
-            Purpose::TemplateReplace(key) => self
-                .start
-                .tpl
-                .replace_file(key, &path)
-                .map(|_| format!("Now opens a copy of {}", path.display())),
+            Purpose::TemplateThumb(key) => self.start.tpl.set_thumb(key, &path).map(|_| "Thumbnail set".to_string()),
+            Purpose::TemplateReplace(key) => self.start.tpl.replace_file(key, &path).map(|_| format!("Now opens a copy of {}", path.display())),
             _ => return,
         };
         self.start.tpl_note = Some(match r {
@@ -962,18 +835,10 @@ impl Editor {
         {
             use crate::file_dialog::{Kind as DKind, Purpose};
             let d = match purpose {
-                Purpose::TemplateThumb(_) => {
-                    rfd::AsyncFileDialog::new().add_filter("Image", &["png", "jpg", "jpeg"])
-                }
+                Purpose::TemplateThumb(_) => rfd::AsyncFileDialog::new().add_filter("Image", &["png", "jpg", "jpeg"]),
                 _ => rfd::AsyncFileDialog::new().add_filter("Roblox place", &["rbxl", "rbxlx"]),
             };
-            let d = match self
-                .ui
-                .recent
-                .iter()
-                .find(|p| p.is_file())
-                .and_then(|p| p.parent())
-            {
+            let d = match self.ui.recent.iter().find(|p| p.is_file()).and_then(|p| p.parent()) {
                 Some(dir) => d.set_directory(dir),
                 None => d,
             };
@@ -982,10 +847,7 @@ impl Editor {
         #[cfg(target_arch = "wasm32")]
         {
             let _ = purpose;
-            self.start.tpl_note = Some((
-                "Custom local templates are only available in the desktop/Android app.".into(),
-                false,
-            ));
+            self.start.tpl_note = Some(("Custom local templates are only available in the desktop/Android app.".into(), false));
         }
     }
 
@@ -1066,8 +928,7 @@ impl Editor {
         let screen = ctx.content_rect();
         let insets = crate::android_bridge::safe_insets_for(&ctx);
         let ime_h = crate::android_bridge::ime_height_for(&ctx);
-        let touch = cfg!(any(target_os = "android", target_os = "ios"))
-            || rustudio_core::rustudio_settings::mobile_ui();
+        let touch = cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui();
         let narrow = screen.width() < 680.0;
 
         if touch || narrow {
@@ -1080,58 +941,40 @@ impl Editor {
 
             egui::Panel::top("start_top")
                 .exact_size(top_h)
-                .frame(
-                    egui::Frame::new()
-                        .fill(theme::menu_bar())
-                        .inner_margin(egui::Margin {
-                            left: clamp_i8(insets[0].max(top_side)),
-                            right: clamp_i8(insets[2].max(top_side)),
-                            top: clamp_i8(top_inset + 2.0),
-                            bottom: 2,
-                        }),
-                )
+                .frame(egui::Frame::new().fill(theme::menu_bar()).inner_margin(egui::Margin {
+                    left: clamp_i8(insets[0].max(top_side)),
+                    right: clamp_i8(insets[2].max(top_side)),
+                    top: clamp_i8(top_inset + 2.0),
+                    bottom: 2,
+                }))
                 .show(ui, |ui| self.start_top(ui, &mut todo));
             egui::Panel::top("start_account")
                 .exact_size(36.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(theme::panel())
-                        .inner_margin(egui::Margin {
-                            right: clamp_i8(insets[2].max(10.0)),
-                            ..Default::default()
-                        }),
-                )
+                .frame(egui::Frame::new().fill(theme::panel()).inner_margin(egui::Margin {
+                    right: clamp_i8(insets[2].max(10.0)),
+                    ..Default::default()
+                }))
                 .show(ui, |ui| self.start_account_bar(ui, &mut todo));
             let nav_left = insets[0].max(10.0);
             egui::Panel::left("start_nav")
                 .exact_size(220.0)
                 .resizable(false)
-                .frame(
-                    egui::Frame::new()
-                        .fill(theme::menu_bar())
-                        .inner_margin(egui::Margin {
-                            left: clamp_i8(nav_left),
-                            right: 10,
-                            top: 15,
-                            bottom: clamp_i8(insets[3].max(14.0)),
-                        }),
-                )
+                .frame(egui::Frame::new().fill(theme::menu_bar()).inner_margin(egui::Margin {
+                    left: clamp_i8(nav_left),
+                    right: 10,
+                    top: 15,
+                    bottom: clamp_i8(insets[3].max(14.0)),
+                }))
                 .show(ui, |ui| self.start_nav(ui, false, &mut todo));
             let body_right = insets[2].max(20.0);
             egui::CentralPanel::default()
-                .frame(
-                    egui::Frame::new()
-                        .fill(theme::menu_bar())
-                        .inner_margin(egui::Margin {
-                            left: 28,
-                            right: clamp_i8(body_right),
-                            top: 20,
-                            bottom: 12,
-                        }),
-                )
-                .show(ui, |ui| {
-                    self.start_body(ui, false, false, insets[3], ime_h, &mut todo)
-                });
+                .frame(egui::Frame::new().fill(theme::menu_bar()).inner_margin(egui::Margin {
+                    left: 28,
+                    right: clamp_i8(body_right),
+                    top: 20,
+                    bottom: 12,
+                }))
+                .show(ui, |ui| self.start_body(ui, false, false, insets[3], ime_h, &mut todo));
         }
 
         for d in todo {
@@ -1174,9 +1017,7 @@ impl Editor {
                     self.start.tpl.move_entry(&roblox, &from, &to, after);
                     self.start_save_templates();
                 }
-                Do::TemplateAdd => {
-                    self.start_template_dialog(crate::file_dialog::Purpose::TemplateAdd)
-                }
+                Do::TemplateAdd => self.start_template_dialog(crate::file_dialog::Purpose::TemplateAdd),
                 Do::TemplateRename(k, name) => {
                     let name = name.trim().to_string();
                     if let (false, Some(c)) = (name.is_empty(), self.start.tpl.custom_mut(&k)) {
@@ -1185,20 +1026,11 @@ impl Editor {
                     }
                     self.start.tpl_rename = None;
                 }
-                Do::TemplateThumb(k) => {
-                    self.start_template_dialog(crate::file_dialog::Purpose::TemplateThumb(k))
-                }
-                Do::TemplateReplace(k) => {
-                    self.start_template_dialog(crate::file_dialog::Purpose::TemplateReplace(k))
-                }
+                Do::TemplateThumb(k) => self.start_template_dialog(crate::file_dialog::Purpose::TemplateThumb(k)),
+                Do::TemplateReplace(k) => self.start_template_dialog(crate::file_dialog::Purpose::TemplateReplace(k)),
                 Do::TemplateRemove(k) => {
                     if self.start.tpl_remove.as_deref() == Some(k.as_str()) {
-                        let name = self
-                            .start
-                            .tpl
-                            .custom_mut(&k)
-                            .map(|c| c.name.clone())
-                            .unwrap_or_default();
+                        let name = self.start.tpl.custom_mut(&k).map(|c| c.name.clone()).unwrap_or_default();
                         self.start.tpl.remove(&k);
                         self.start.tpl_remove = None;
                         self.start.tpl_note = Some((format!("Removed {name}"), false));
@@ -1209,10 +1041,7 @@ impl Editor {
                 }
                 Do::TemplateRestore => {
                     self.start.tpl.restore_defaults();
-                    self.start.tpl_note = Some((
-                        "Roblox's templates are all back, in Roblox's order".into(),
-                        false,
-                    ));
+                    self.start.tpl_note = Some(("Roblox's templates are all back, in Roblox's order".into(), false));
                     self.start_save_templates();
                 }
                 Do::OpenFile(p) => {
@@ -1234,11 +1063,7 @@ impl Editor {
                                 place_id: p,
                                 universe_id: o.universe_id,
                                 team_create: o.team_create,
-                                name: if o.name.is_empty() {
-                                    o.experience
-                                } else {
-                                    o.name
-                                },
+                                name: if o.name.is_empty() { o.experience } else { o.name },
                             })
                         })
                     });
@@ -1279,18 +1104,13 @@ impl Editor {
     /// (matches `join_ui.rs`'s `join_modal` so opening a heavy template like
     /// Castle gives clear progress instead of looking frozen).
     fn start_opening_modal(&mut self, ctx: &egui::Context) {
-        let Some(ref mut o) = self.start.opening else {
-            return;
-        };
+        let Some(ref mut o) = self.start.opening else { return };
         let name = o.name.clone();
         let universe_id = o.universe_id;
         let elapsed = o.started.elapsed().as_secs_f32();
         let parsing = self.start.opened.is_some() || self.start.opened_custom.is_some();
         o.painted = true;
-        let icon = (universe_id != 0)
-            .then(|| self.start.icons.get(&universe_id))
-            .flatten()
-            .cloned();
+        let icon = (universe_id != 0).then(|| self.start.icons.get(&universe_id)).flatten().cloned();
         let modal_w = (ctx.content_rect().width() - 48.0).clamp(240.0, 360.0);
         egui::Modal::new(egui::Id::new("start_opening_modal"))
             .frame(
@@ -1306,31 +1126,16 @@ impl Editor {
                     let size = Vec2::splat(88.0);
                     match &icon {
                         Some(t) => {
-                            ui.add(
-                                egui::Image::new(t)
-                                    .fit_to_exact_size(size)
-                                    .corner_radius(10.0),
-                            );
+                            ui.add(egui::Image::new(t).fit_to_exact_size(size).corner_radius(10.0));
                         }
                         None => {
                             let (r, _) = ui.allocate_exact_size(size, Sense::hover());
-                            ui.painter()
-                                .rect_filled(r, CornerRadius::same(10), theme::panel_alt());
-                            rustudio_engine::ti::paint(
-                                ui.painter(),
-                                r.shrink(24.0),
-                                "world",
-                                theme::text_dim(),
-                            );
+                            ui.painter().rect_filled(r, CornerRadius::same(10), theme::panel_alt());
+                            rustudio_engine::ti::paint(ui.painter(), r.shrink(24.0), "world", theme::text_dim());
                         }
                     }
                     ui.add_space(14.0);
-                    ui.label(
-                        RichText::new(&name)
-                            .size(17.0)
-                            .strong()
-                            .color(theme::text()),
-                    );
+                    ui.label(RichText::new(&name).size(17.0).strong().color(theme::text()));
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         let status = if parsing {
@@ -1339,13 +1144,7 @@ impl Editor {
                             format!("Opening {name}…")
                         };
                         let text_w = ui.fonts_mut(|f| {
-                            f.layout_no_wrap(
-                                status.clone(),
-                                egui::FontId::proportional(14.0),
-                                theme::text(),
-                            )
-                            .size()
-                            .x
+                            f.layout_no_wrap(status.clone(), egui::FontId::proportional(14.0), theme::text()).size().x
                         });
                         let pad = ((modal_w - text_w - 26.0) * 0.5).max(0.0);
                         ui.add_space(pad);
@@ -1367,8 +1166,8 @@ impl Editor {
     }
 
     fn start_top(&mut self, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
+        use crate::studio_ui::M::{I, S, Sub};
         use crate::studio_ui::M;
-        use crate::studio_ui::M::{Sub, I, S};
         const FILE: &[M] = &[
             I("New Experience", "Ctrl+N", "new"),
             I("Open from File…", "Ctrl+O", "open"),
@@ -1407,8 +1206,7 @@ impl Editor {
             crate::icons::paint_menu_logo(ui.painter(), badge);
             for (title, items) in [("File", FILE), ("Plugins", PLUGINS), ("Help", HELP)] {
                 let menu = ui.menu_button(title, |ui| self.menu_items(ui, items, &mut chosen));
-                self.ui_rects
-                    .insert(crate::studio_ui::menu_rect_key(title), menu.response.rect);
+                self.ui_rects.insert(crate::studio_ui::menu_rect_key(title), menu.response.rect);
             }
             let (rect, close) = crate::window_chrome::caption_rect(ui);
             if close {
@@ -1452,21 +1250,12 @@ impl Editor {
                     ui.painter().rect_filled(r, 4.0, theme::hover_bg());
                 }
                 rustudio_engine::ti::paint(ui.painter(), r.shrink(5.5), name, theme::text());
-                resp.on_hover_text(tip)
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
             };
-            let alerts = [
-                self.start.open_error.as_deref(),
-                self.cloud.open_error.as_deref(),
-                self.start.url_error.as_deref(),
-            ];
+            let alerts = [self.start.open_error.as_deref(), self.cloud.open_error.as_deref(), self.start.url_error.as_deref()];
             let bell = icon(ui, "bell", "Notifications", false);
             if alerts.iter().any(Option::is_some) {
-                ui.painter().circle_filled(
-                    bell.rect.right_top() + egui::vec2(-5.0, 5.0),
-                    3.0,
-                    theme::error(),
-                );
+                ui.painter().circle_filled(bell.rect.right_top() + egui::vec2(-5.0, 5.0), 3.0, theme::error());
             }
             egui::Popup::menu(&bell).show(|ui| {
                 ui.set_width(232.0);
@@ -1479,12 +1268,7 @@ impl Editor {
                     ui.add(egui::Label::new(message).wrap());
                 }
             });
-            let settings = icon(
-                ui,
-                "settings",
-                "Studio Settings",
-                self.ui.studio_settings.open,
-            );
+            let settings = icon(ui, "settings", "Studio Settings", self.ui.studio_settings.open);
             self.ui_rects.insert("settings", settings.rect);
             if settings.clicked() {
                 todo.push(Do::Settings);
@@ -1493,21 +1277,11 @@ impl Editor {
                 egui::TextEdit::singleline(&mut self.start.search)
                     .id(egui::Id::new("start_page_search"))
                     .hint_text("Search")
-                    .margin(egui::Margin {
-                        left: 28,
-                        right: 8,
-                        top: 4,
-                        bottom: 4,
-                    })
+                    .margin(egui::Margin { left: 28, right: 8, top: 4, bottom: 4 })
                     .desired_width(224.0),
             );
             let center = egui::pos2(search.rect.left() + 14.0, search.rect.center().y);
-            rustudio_engine::ti::paint(
-                ui.painter(),
-                Rect::from_center_size(center, Vec2::splat(15.0)),
-                "search",
-                theme::text_dim(),
-            );
+            rustudio_engine::ti::paint(ui.painter(), Rect::from_center_size(center, Vec2::splat(15.0)), "search", theme::text_dim());
         });
     }
 
@@ -1525,9 +1299,7 @@ impl Editor {
                     .lists
                     .get(&ExperienceSource::Group(g.id))
                     .map(|p| &p.list)
-                    .is_none_or(|l| {
-                        matches!(l, None | Some(Ok(_))) && !matches!(l, Some(Ok(v)) if v.is_empty())
-                    });
+                    .is_none_or(|l| matches!(l, None | Some(Ok(_))) && !matches!(l, Some(Ok(v)) if v.is_empty()));
                 // Not filtered by the group role's manageGroupGames: Roblox
                 // also grants edit per experience (a role or member can
                 // have canCloudEdit on one experience while the role flag
@@ -1548,12 +1320,7 @@ impl Editor {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.add_space(10.0);
             crate::icons::logo(ui, 40.0);
-            ui.label(
-                RichText::new("Rustudio")
-                    .size(22.0)
-                    .strong()
-                    .color(theme::text()),
-            );
+            ui.label(RichText::new("Rustudio").size(22.0).strong().color(theme::text()));
         });
         ui.add_space(11.0);
         let btn_h = if touch { 38.0 } else { 34.0 };
@@ -1565,20 +1332,11 @@ impl Editor {
                     .corner_radius(CornerRadius::same(6)),
             )
         };
-        if big(ui, "+  New Experience", theme::accent())
-            .on_hover_text(format!(
-                "A new Baseplate place ({})",
-                crate::studio_ui::shortcut_label("Ctrl+N")
-            ))
-            .clicked()
-        {
+        if big(ui, "+  New Experience", theme::accent()).on_hover_text(format!("A new Baseplate place ({})", crate::studio_ui::shortcut_label("Ctrl+N"))).clicked() {
             todo.push(Do::Template(self.start.default_template()));
         }
         ui.add_space(if touch { 4.0 } else { 6.0 });
-        if big(ui, "Open from File…", theme::panel_alt())
-            .on_hover_text(crate::studio_ui::shortcut_label("Ctrl+O"))
-            .clicked()
-        {
+        if big(ui, "Open from File…", theme::panel_alt()).on_hover_text(crate::studio_ui::shortcut_label("Ctrl+O")).clicked() {
             todo.push(Do::OpenFile(None));
         }
         if big(ui, "Open Folder…", theme::panel_alt())
@@ -1602,62 +1360,46 @@ impl Editor {
             .scroll_source(scroll_src)
             .max_height((ui.available_height() - 24.0).max(40.0))
             .show(ui, |ui| {
-                let mut groups_said = false;
-                for (key, label, indent) in entries {
-                    if indent && !groups_said {
-                        groups_said = true;
-                        ui.add_space(2.0);
-                        ui.horizontal(|ui| {
-                            ui.add_space(12.0);
-                            ui.label(RichText::new("Groups").color(theme::text()));
-                        });
-                    }
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(w, row_h), Sense::click());
-                    if resp.hovered() {
-                        ui.painter()
-                            .rect_filled(r, CornerRadius::same(4), theme::hover_bg());
-                    }
-                    let mut x = r.min.x + if indent { 26.0 } else { 12.0 };
-                    if let Some(id) = group_id(&key) {
-                        let side = 18.0;
-                        crate::group_icons::paint(
-                            ui,
-                            Rect::from_min_size(
-                                Pos2::new(x, r.center().y - side / 2.0),
-                                Vec2::splat(side),
-                            ),
-                            id,
-                        );
-                        x += side + 8.0;
-                    }
-                    let font = egui::FontId::proportional(if indent {
-                        if touch {
-                            14.0
-                        } else {
-                            13.0
-                        }
-                    } else if touch {
-                        15.0
-                    } else {
-                        14.0
+            let mut groups_said = false;
+            for (key, label, indent) in entries {
+                if indent && !groups_said {
+                    groups_said = true;
+                    ui.add_space(2.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space(12.0);
+                        ui.label(RichText::new("Groups").color(theme::text()));
                     });
-                    let text = elide(ui.painter(), &label, &font, r.max.x - x - 6.0);
-                    ui.painter().text(
-                        Pos2::new(x, r.center().y),
-                        egui::Align2::LEFT_CENTER,
-                        text,
-                        font,
-                        if indent {
-                            theme::text_dim()
-                        } else {
-                            theme::text()
-                        },
-                    );
-                    if resp.clicked() {
-                        todo.push(Do::Jump(key));
-                    }
                 }
-            });
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(w, row_h), Sense::click());
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, CornerRadius::same(4), theme::hover_bg());
+                }
+                let mut x = r.min.x + if indent { 26.0 } else { 12.0 };
+                if let Some(id) = group_id(&key) {
+                    let side = 18.0;
+                    crate::group_icons::paint(ui, Rect::from_min_size(Pos2::new(x, r.center().y - side / 2.0), Vec2::splat(side)), id);
+                    x += side + 8.0;
+                }
+                let font = egui::FontId::proportional(if indent {
+                    if touch { 14.0 } else { 13.0 }
+                } else if touch {
+                    15.0
+                } else {
+                    14.0
+                });
+                let text = elide(ui.painter(), &label, &font, r.max.x - x - 6.0);
+                ui.painter().text(
+                    Pos2::new(x, r.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    text,
+                    font,
+                    if indent { theme::text_dim() } else { theme::text() },
+                );
+                if resp.clicked() {
+                    todo.push(Do::Jump(key));
+                }
+            }
+        });
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.label(
                 RichText::new(format!("rustudio {}", env!("CARGO_PKG_VERSION")))
@@ -1667,23 +1409,10 @@ impl Editor {
         });
     }
 
-    fn start_body(
-        &mut self,
-        ui: &mut egui::Ui,
-        touch: bool,
-        narrow: bool,
-        bottom_inset: f32,
-        ime_h: f32,
-        todo: &mut Vec<Do>,
-    ) {
+    fn start_body(&mut self, ui: &mut egui::Ui, touch: bool, narrow: bool, bottom_inset: f32, ime_h: f32, todo: &mut Vec<Do>) {
         // The open-by-ID row sits at the bottom, as in File > Open from Roblox.
         egui::Panel::bottom("start_url")
-            .frame(egui::Frame::new().inner_margin(egui::Margin {
-                left: 0,
-                right: 0,
-                top: 8,
-                bottom: 0,
-            }))
+            .frame(egui::Frame::new().inner_margin(egui::Margin { left: 0, right: 0, top: 8, bottom: 0 }))
             .show_separator_line(true)
             .show(ui, |ui| {
                 self.start_url_row(ui, touch, narrow, todo);
@@ -1700,29 +1429,14 @@ impl Editor {
             });
 
         ui.horizontal(|ui| {
-            let welcome = self
-                .game
-                .account
-                .profile()
+            let welcome = self.game.account.profile()
                 .filter(|p| self.game.account.signed_in() && !p.name.is_empty())
                 .map(|p| format!("Welcome, {}", p.name))
                 .unwrap_or_else(|| "Welcome to Rustudio".to_owned());
             let width = (ui.available_width() - 164.0).max(80.0);
-            ui.allocate_ui_with_layout(
-                Vec2::new(width, 32.0),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(welcome)
-                                .size(26.0)
-                                .strong()
-                                .color(theme::text()),
-                        )
-                        .truncate(),
-                    );
-                },
-            );
+            ui.allocate_ui_with_layout(Vec2::new(width, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(welcome).size(26.0).strong().color(theme::text())).truncate());
+            });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let refresh_btn = egui::Button::new("Refresh")
                     .min_size(Vec2::new(0.0, if touch { 34.0 } else { 24.0 }));
@@ -1752,7 +1466,9 @@ impl Editor {
                 .inner_margin(egui::Margin::symmetric(10, 7))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.add(egui::Label::new(RichText::new(e).color(theme::warn())).wrap());
+                        ui.add(
+                            egui::Label::new(RichText::new(e).color(theme::warn())).wrap(),
+                        );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.small_button("×").on_hover_text("Dismiss").clicked() {
                                 self.cloud.open_error = None;
@@ -1804,9 +1520,7 @@ impl Editor {
                         .desired_width(edit_w),
                 );
                 let open_btn = egui::Button::new("Open").min_size(Vec2::new(btn_w, btn_h));
-                let go = ui
-                    .add_enabled(!self.start.url.trim().is_empty(), open_btn)
-                    .clicked()
+                let go = ui.add_enabled(!self.start.url.trim().is_empty(), open_btn).clicked()
                     || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if go {
                     match parse_place_ref(&self.start.url) {
@@ -1819,21 +1533,10 @@ impl Editor {
     }
 
     /// A foldable section header (click to fold). Returns whether it's open.
-    fn fold_header(
-        &mut self,
-        ui: &mut egui::Ui,
-        key: &str,
-        title: &str,
-        count: Option<String>,
-        touch: bool,
-        todo: &mut Vec<Do>,
-    ) -> bool {
+    fn fold_header(&mut self, ui: &mut egui::Ui, key: &str, title: &str, count: Option<String>, touch: bool, todo: &mut Vec<Do>) -> bool {
         let open = !self.start.collapsed.contains(key);
         let w = ui.available_width();
-        let (r, resp) = ui.allocate_exact_size(
-            Vec2::new(w, if touch { 36.0 } else { 30.0 }),
-            Sense::click(),
-        );
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(w, if touch { 36.0 } else { 30.0 }), Sense::click());
         if self.start.jump.as_deref() == Some(key) {
             self.start.jump = None;
             ui.scroll_to_rect(r, Some(egui::Align::TOP));
@@ -1845,42 +1548,20 @@ impl Editor {
         // The fold arrow.
         let c = Pos2::new(r.min.x + 10.0, r.center().y);
         let tri = if open {
-            vec![
-                c + Vec2::new(-5.0, -3.0),
-                c + Vec2::new(5.0, -3.0),
-                c + Vec2::new(0.0, 4.0),
-            ]
+            vec![c + Vec2::new(-5.0, -3.0), c + Vec2::new(5.0, -3.0), c + Vec2::new(0.0, 4.0)]
         } else {
-            vec![
-                c + Vec2::new(-3.0, -5.0),
-                c + Vec2::new(4.0, 0.0),
-                c + Vec2::new(-3.0, 5.0),
-            ]
+            vec![c + Vec2::new(-3.0, -5.0), c + Vec2::new(4.0, 0.0), c + Vec2::new(-3.0, 5.0)]
         };
-        p.add(egui::Shape::convex_polygon(
-            tri,
-            theme::text_dim(),
-            Stroke::NONE,
-        ));
+        p.add(egui::Shape::convex_polygon(tri, theme::text_dim(), Stroke::NONE));
         let mut x = r.min.x + 24.0;
         if let Some(id) = group_id(key) {
             let side = 22.0;
-            crate::group_icons::paint(
-                ui,
-                Rect::from_min_size(Pos2::new(x, r.center().y - side / 2.0), Vec2::splat(side)),
-                id,
-            );
+            crate::group_icons::paint(ui, Rect::from_min_size(Pos2::new(x, r.center().y - side / 2.0), Vec2::splat(side)), id);
             x += side + 8.0;
         }
         let p = ui.painter();
         let font = egui::FontId::proportional(if touch { 17.5 } else { 16.0 });
-        let tr = p.text(
-            Pos2::new(x, r.center().y),
-            egui::Align2::LEFT_CENTER,
-            title,
-            font,
-            theme::text(),
-        );
+        let tr = p.text(Pos2::new(x, r.center().y), egui::Align2::LEFT_CENTER, title, font, theme::text());
         if let Some(n) = count {
             p.text(
                 Pos2::new(tr.max.x + 8.0, r.center().y + 1.0),
@@ -1892,10 +1573,7 @@ impl Editor {
         }
         // A thin rule to the right edge.
         p.line_segment(
-            [
-                Pos2::new(tr.max.x + 34.0, r.center().y),
-                Pos2::new(r.max.x - 4.0, r.center().y),
-            ],
+            [Pos2::new(tr.max.x + 34.0, r.center().y), Pos2::new(r.max.x - 4.0, r.center().y)],
             Stroke::new(1.0, theme::divider()),
         );
         if resp.clicked() {
@@ -1908,9 +1586,7 @@ impl Editor {
     /// How many of a listing's experiences pass the search (None while loading / failed).
     pub(super) fn listing_count(&self, src: ExperienceSource) -> Option<usize> {
         match self.start.lists.get(&src).and_then(|p| p.list.as_ref()) {
-            Some(Ok(v)) if !v.is_empty() => {
-                Some(v.iter().filter(|e| self.matches(&e.name)).count())
-            }
+            Some(Ok(v)) if !v.is_empty() => Some(v.iter().filter(|e| self.matches(&e.name)).count()),
             _ => None,
         }
     }
@@ -1932,20 +1608,10 @@ impl Editor {
             .into_iter()
             .filter(|r| self.matches(&r.origin.name) || self.matches(&r.origin.experience))
             .collect();
-        if !(searching && recent.is_empty())
-            && self.fold_header(
-                ui,
-                "recent",
-                "Recent",
-                Some(recent.len().to_string()),
-                touch,
-                todo,
-            )
-        {
+        if !(searching && recent.is_empty()) && self.fold_header(ui, "recent", "Recent", Some(recent.len().to_string()), touch, todo) {
             if recent.is_empty() {
                 ui.label(
-                    RichText::new("Places you open from Roblox show up here.")
-                        .color(theme::text_dim()),
+                    RichText::new("Places you open from Roblox show up here.").color(theme::text_dim()),
                 );
             } else {
                 let missing: Vec<u64> = recent
@@ -1962,11 +1628,7 @@ impl Editor {
                     let o = &recent[i].origin;
                     let is_sub_place = o.root_place_id > 0 && o.place_id != o.root_place_id;
                     let sub = if is_sub_place && !o.experience.is_empty() {
-                        format!(
-                            "{} · Opened {}",
-                            o.experience,
-                            ago(now, recent[i].opened_at)
-                        )
+                        format!("{} · Opened {}", o.experience, ago(now, recent[i].opened_at))
                     } else {
                         format!("Opened {}", ago(now, recent[i].opened_at))
                     };
@@ -2046,34 +1708,15 @@ impl Editor {
         }
 
         let files = self.matching_files();
-        if !(searching && files.is_empty())
-            && self.fold_header(
-                ui,
-                "files",
-                "Recent Files",
-                Some(files.len().to_string()),
-                touch,
-                todo,
-            )
-        {
+        if !(searching && files.is_empty()) && self.fold_header(ui, "files", "Recent Files", Some(files.len().to_string()), touch, todo) {
             self.start_files(ui, &files, todo);
             ui.add_space(8.0);
         }
 
         // My Experiences, Shared with Me, then each group.
         let mut lists: Vec<(String, String, ExperienceSource, String)> = vec![
-            (
-                "mine".into(),
-                "My Experiences".into(),
-                ExperienceSource::Mine,
-                "This account owns no experiences.".into(),
-            ),
-            (
-                "shared".into(),
-                "Shared with Me".into(),
-                ExperienceSource::Shared,
-                "No experiences are shared with this account.".into(),
-            ),
+            ("mine".into(), "My Experiences".into(), ExperienceSource::Mine, "This account owns no experiences.".into()),
+            ("shared".into(), "Shared with Me".into(), ExperienceSource::Shared, "No experiences are shared with this account.".into()),
         ];
         let groups = match self.start.groups.clone() {
             Some(Ok(g)) => g,
@@ -2091,12 +1734,7 @@ impl Editor {
             if matches!(l, Some(Err(_))) {
                 continue;
             }
-            lists.push((
-                format!("group:{}", g.id),
-                g.name.clone(),
-                src,
-                "This group has no experiences.".into(),
-            ));
+            lists.push((format!("group:{}", g.id), g.name.clone(), src, "This group has no experiences.".into()));
         }
         for (key, title, src, empty) in lists {
             let more = self.start.lists.get(&src).is_some_and(|p| p.more);
@@ -2114,11 +1752,7 @@ impl Editor {
         }
         if let Some(Err(e)) = &self.start.groups {
             if self.game.account.signed_in() {
-                ui.label(
-                    RichText::new(format!("Groups: {e}"))
-                        .small()
-                        .color(theme::warn()),
-                );
+                ui.label(RichText::new(format!("Groups: {e}")).small().color(theme::warn()));
             }
         }
 
@@ -2131,22 +1765,13 @@ impl Editor {
     /// Gameplay, Themed). Plus rustudio's Edit mode: hide templates, drag
     /// them into another order, and add the person's own from place files
     /// ("My Templates"; template_prefs.rs).
-    fn start_templates_section(
-        &mut self,
-        ui: &mut egui::Ui,
-        searching: bool,
-        touch: bool,
-        todo: &mut Vec<Do>,
-    ) {
+    fn start_templates_section(&mut self, ui: &mut egui::Ui, searching: bool, touch: bool, todo: &mut Vec<Do>) {
         let signed_in = self.game.account.signed_in();
         let checking = self.game.account.checking();
         let tab = self.start.template_tab;
         let mine = self.start.tpl_mine;
         let entries = self.start.tpl.entries(&self.start.templates);
-        let hidden_n = entries
-            .iter()
-            .filter(|e| self.start.tpl.is_hidden(e))
-            .count();
+        let hidden_n = entries.iter().filter(|e| self.start.tpl.is_hidden(e)).count();
         let has_custom = !self.start.tpl.custom.is_empty();
         // When signed out, hide Roblox templates that require downloading from
         // a signed-in Roblox account so every visible card actually opens.
@@ -2154,9 +1779,7 @@ impl Editor {
         let mut signed_out_hidden = 0usize;
         for e in entries {
             let ok = match &e {
-                Entry::Roblox(t) => {
-                    signed_in || self.start.template_available_signed_out(t.place_id)
-                }
+                Entry::Roblox(t) => signed_in || self.start.template_available_signed_out(t.place_id),
                 Entry::Custom(_) => true,
             };
             if ok {
@@ -2220,10 +1843,7 @@ impl Editor {
                 .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new("Drop a .rbxl or .rbxlx file to add it as a template")
-                            .color(theme::text()),
-                    );
+                    ui.label(RichText::new("Drop a .rbxl or .rbxlx file to add it as a template").color(theme::text()));
                 });
         } else {
             ui.label(
@@ -2236,19 +1856,11 @@ impl Editor {
             if touch {
                 ui.spacing_mut().button_padding = Vec2::new(10.0, 6.0);
             }
-            for (k, label) in [
-                (None, "All"),
-                (Some(Kind::Generic), Kind::Generic.label()),
-                (Some(Kind::Gameplay), Kind::Gameplay.label()),
-                (Some(Kind::Theme), Kind::Theme.label()),
-            ] {
+            for (k, label) in [(None, "All"), (Some(Kind::Generic), Kind::Generic.label()), (Some(Kind::Gameplay), Kind::Gameplay.label()), (Some(Kind::Theme), Kind::Theme.label())] {
                 if k.is_some_and(|kind| !kind_available(kind)) {
                     continue;
                 }
-                if ui
-                    .selectable_label(!mine && effective_tab == k, label)
-                    .clicked()
-                {
+                if ui.selectable_label(!mine && effective_tab == k, label).clicked() {
                     todo.push(Do::TemplateTab(k));
                 }
             }
@@ -2258,22 +1870,11 @@ impl Editor {
         });
         if let Some((note, err)) = &self.start.tpl_note {
             ui.add_space(4.0);
-            ui.label(RichText::new(note).color(if *err {
-                theme::warn()
-            } else {
-                theme::text_dim()
-            }));
+            ui.label(RichText::new(note).color(if *err { theme::warn() } else { theme::text_dim() }));
         }
         ui.add_space(8.0);
-        let all = self.start.expanded.contains("templates")
-            || searching
-            || effective_tab.is_some()
-            || mine;
-        let shown = if all {
-            list.len()
-        } else {
-            list.len().min(templates::HOME_MAX)
-        };
+        let all = self.start.expanded.contains("templates") || searching || effective_tab.is_some() || mine;
+        let shown = if all { list.len() } else { list.len().min(templates::HOME_MAX) };
         // The Add card ends the list (not in Blank / Gameplay / Themed, nor
         // while searching).
         let add = !searching && effective_tab.is_none();
@@ -2284,12 +1885,7 @@ impl Editor {
         }
         grid(ui, shown + usize::from(add), |ui, i, cs| {
             if i == shown {
-                if add_card(ui, cs)
-                    .on_hover_text(
-                        "Add a place file (.rbxl / .rbxlx) as a template, or drop one on the page",
-                    )
-                    .clicked()
-                {
+                if add_card(ui, cs).on_hover_text("Add a place file (.rbxl / .rbxlx) as a template, or drop one on the page").clicked() {
                     todo.push(Do::TemplateAdd);
                 }
                 return;
@@ -2297,11 +1893,7 @@ impl Editor {
             self.template_card(ui, &list[i], cs, touch, todo);
         });
         if !searching && effective_tab.is_none() && !mine && list.len() > templates::HOME_MAX {
-            let label = if all {
-                "Show less".to_string()
-            } else {
-                "See All".to_string()
-            };
+            let label = if all { "Show less".to_string() } else { "See All".to_string() };
             if pill_button(ui, &label, true) {
                 todo.push(Do::ShowAll("templates".into()));
             }
@@ -2325,14 +1917,7 @@ impl Editor {
 
     /// Place files dropped on the Start Page become templates.
     pub(super) fn start_template_drops(&mut self, ui: &egui::Ui) {
-        let dropped: Vec<PathBuf> = ui.ctx().input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .filter(|p| !p.as_os_str().is_empty())
-                .collect()
-        });
+        let dropped: Vec<PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
         for p in dropped {
             self.start_template_file(&crate::file_dialog::Purpose::TemplateAdd, p);
         }
@@ -2344,11 +1929,7 @@ impl Editor {
     }
 
     /// A template or local place thumbnail and its natural pixel size.
-    pub(super) fn local_thumb_sized(
-        &mut self,
-        ctx: &egui::Context,
-        path: &PathBuf,
-    ) -> Option<(egui::TextureId, Vec2)> {
+    pub(super) fn local_thumb_sized(&mut self, ctx: &egui::Context, path: &PathBuf) -> Option<(egui::TextureId, Vec2)> {
         self.start
             .local_thumbs
             .entry(path.clone())
@@ -2356,11 +1937,7 @@ impl Editor {
                 let img = image::open(path).ok()?.to_rgba8();
                 let size = [img.width() as usize, img.height() as usize];
                 let ci = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
-                Some(ctx.load_texture(
-                    format!("local_thumb_{}", path.display()),
-                    ci,
-                    egui::TextureOptions::LINEAR,
-                ))
+                Some(ctx.load_texture(format!("local_thumb_{}", path.display()), ci, egui::TextureOptions::LINEAR))
             })
             .as_ref()
             .map(|t| (t.id(), t.size_vec2()))
@@ -2369,46 +1946,21 @@ impl Editor {
     /// One template card: click opens it, drag reorders; on hover the eye
     /// hides it (custom ones also get a ⋯ menu). The title is a text box
     /// while renaming.
-    fn template_card(
-        &mut self,
-        ui: &mut egui::Ui,
-        e: &Entry,
-        cs: CardSize,
-        touch: bool,
-        todo: &mut Vec<Do>,
-    ) {
+    fn template_card(&mut self, ui: &mut egui::Ui, e: &Entry, cs: CardSize, touch: bool, todo: &mut Vec<Do>) {
         let key = e.key();
         // On touch devices, keep `Sense::click()` so vertical swipes over cards
         // scroll the Start Page cleanly instead of triggering template drag-reorder.
-        let sense = if touch {
-            Sense::click()
-        } else {
-            Sense::click_and_drag()
-        };
+        let sense = if touch { Sense::click() } else { Sense::click_and_drag() };
         let (r, resp) = ui.allocate_exact_size(Vec2::new(cs.w, cs.h), sense);
         let thumb = match e {
             Entry::Roblox(t) => self.start.icons.get(&t.universe_id).map(|x| x.id()),
-            Entry::Custom(c) => c
-                .thumb
-                .clone()
-                .or(c.preview.clone())
-                .and_then(|p| self.template_thumb(ui.ctx(), &p)),
+            Entry::Custom(c) => c.thumb.clone().or(c.preview.clone()).and_then(|p| self.template_thumb(ui.ctx(), &p)),
         };
         let sub = match e {
             Entry::Roblox(t) => t.kind.label().to_string(),
-            Entry::Custom(c) => format!(
-                "My Template  ·  {}",
-                c.source
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default()
-            ),
+            Entry::Custom(c) => format!("My Template  ·  {}", c.source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
         };
-        let renaming = self
-            .start
-            .tpl_rename
-            .as_ref()
-            .is_some_and(|(k, _)| *k == key);
+        let renaming = self.start.tpl_rename.as_ref().is_some_and(|(k, _)| *k == key);
         let dragging = !touch && resp.dragged();
         // Over the card or its overlay buttons, nothing being carried.
         let carrying = !touch && egui::DragAndDrop::has_any_payload(ui.ctx());
@@ -2416,13 +1968,7 @@ impl Editor {
         let title = if renaming { "" } else { e.name() };
         paint_card(ui, r, cs, hov, title, &sub, |p, tr| match e {
             Entry::Roblox(t) => icon_thumb(p, tr, thumb, &t.name),
-            Entry::Custom(c) => custom_thumb(
-                p,
-                tr,
-                thumb,
-                c.thumb.is_none() && c.preview.is_some(),
-                &c.name,
-            ),
+            Entry::Custom(c) => custom_thumb(p, tr, thumb, c.thumb.is_none() && c.preview.is_some(), &c.name),
         });
         let p = ui.painter().with_clip_rect(r.expand(cs.gap));
         let tr = Rect::from_min_size(r.min, Vec2::new(r.width(), cs.thumb_h));
@@ -2431,42 +1977,21 @@ impl Editor {
             p.rect_filled(r, CornerRadius::same(6), theme::bg());
             dashed_rect(&p, r.shrink(1.0), theme::select());
             if let Some(at) = ui.ctx().pointer_interact_pos() {
-                let gp = ui.ctx().layer_painter(egui::LayerId::new(
-                    egui::Order::Tooltip,
-                    egui::Id::new("tpl_ghost"),
-                ));
+                let gp = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("tpl_ghost")));
                 let g = Rect::from_min_size(at + Vec2::new(10.0, 10.0), Vec2::new(150.0, 34.0));
                 gp.rect_filled(g, CornerRadius::same(6), theme::active_tab());
-                gp.rect_stroke(
-                    g,
-                    CornerRadius::same(6),
-                    Stroke::new(1.5, theme::select()),
-                    egui::StrokeKind::Inside,
-                );
+                gp.rect_stroke(g, CornerRadius::same(6), Stroke::new(1.5, theme::select()), egui::StrokeKind::Inside);
                 let font = egui::FontId::proportional(13.0);
                 let name = elide(&gp, e.name(), &font, 130.0);
-                gp.text(
-                    g.left_center() + Vec2::new(10.0, 0.0),
-                    egui::Align2::LEFT_CENTER,
-                    name,
-                    font,
-                    theme::text(),
-                );
+                gp.text(g.left_center() + Vec2::new(10.0, 0.0), egui::Align2::LEFT_CENTER, name, font, theme::text());
             }
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         if !touch {
             resp.dnd_set_drag_payload(TplDrag(key.clone()));
             if let Some(d) = resp.dnd_hover_payload::<TplDrag>().filter(|d| d.0 != key) {
-                let after = ui
-                    .ctx()
-                    .pointer_interact_pos()
-                    .is_some_and(|q| q.x > r.center().x);
-                let x = if after {
-                    r.max.x + cs.gap / 2.0
-                } else {
-                    r.min.x - cs.gap / 2.0
-                };
+                let after = ui.ctx().pointer_interact_pos().is_some_and(|q| q.x > r.center().x);
+                let x = if after { r.max.x + cs.gap / 2.0 } else { r.min.x - cs.gap / 2.0 };
                 ui.painter().with_clip_rect(r.expand(cs.gap)).line_segment(
                     [Pos2::new(x, r.min.y + 4.0), Pos2::new(x, r.max.y - 4.0)],
                     Stroke::new(3.0, theme::select()),
@@ -2484,20 +2009,8 @@ impl Editor {
             let eye = Rect::from_min_size(Pos2::new(bx, tr.min.y + 6.0), Vec2::splat(24.0));
             let er = ui.interact(eye, ui.id().with(("tpl_eye", &key)), Sense::click());
             round_button_bg(ui.painter(), eye, er.hovered());
-            paint_eye(
-                ui.painter(),
-                eye.center(),
-                !er.hovered(),
-                if er.hovered() {
-                    Color32::WHITE
-                } else {
-                    theme::text()
-                },
-            );
-            if er
-                .on_hover_text("Hide this template (Reset brings it back)")
-                .clicked()
-            {
+            paint_eye(ui.painter(), eye.center(), !er.hovered(), if er.hovered() { Color32::WHITE } else { theme::text() });
+            if er.on_hover_text("Hide this template (Reset brings it back)").clicked() {
                 todo.push(Do::TemplateHide(key.clone(), true));
             }
             bx -= 28.0;
@@ -2509,35 +2022,22 @@ impl Editor {
             let mr = ui.interact(dots, more_id, Sense::click());
             round_button_bg(ui.painter(), dots, mr.hovered());
             for dx in [-5.0, 0.0, 5.0] {
-                ui.painter()
-                    .circle_filled(dots.center() + Vec2::new(dx, 0.0), 1.7, theme::text());
+                ui.painter().circle_filled(dots.center() + Vec2::new(dx, 0.0), 1.7, theme::text());
             }
             menu_btn = Some(mr);
         }
         // Renaming: the title is a text box.
         if renaming {
-            let tbox = Rect::from_min_size(
-                Pos2::new(r.min.x + 6.0, tr.max.y + 5.0),
-                Vec2::new(r.width() - 12.0, 22.0),
-            );
+            let tbox = Rect::from_min_size(Pos2::new(r.min.x + 6.0, tr.max.y + 5.0), Vec2::new(r.width() - 12.0, 22.0));
             let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
             let (k, text) = self.start.tpl_rename.as_mut().unwrap();
             let k = k.clone();
-            let te = ui.put(
-                tbox,
-                egui::TextEdit::singleline(text)
-                    .font(egui::FontId::proportional(13.5))
-                    .margin(egui::Margin::symmetric(4, 2)),
-            );
+            let te = ui.put(tbox, egui::TextEdit::singleline(text).font(egui::FontId::proportional(13.5)).margin(egui::Margin::symmetric(4, 2)));
             if !te.has_focus() && !te.lost_focus() && ui.memory(|m| m.focused().is_none()) {
                 te.request_focus();
             }
             if te.lost_focus() {
-                let name = if escape {
-                    e.name().to_string()
-                } else {
-                    text.clone()
-                };
+                let name = if escape { e.name().to_string() } else { text.clone() };
                 todo.push(Do::TemplateRename(k, name));
             }
         }
@@ -2548,17 +2048,10 @@ impl Editor {
             }
         }
         let tip = match e {
-            Entry::Roblox(t) => format!(
-                "{} template\nplace {} · universe {}",
-                t.name, t.place_id, t.universe_id
-            ),
+            Entry::Roblox(t) => format!("{} template\nplace {} · universe {}", t.name, t.place_id, t.universe_id),
             Entry::Custom(c) => format!("{}\nfrom {}", c.name, c.source.display()),
         };
-        let resp = if dragging || carrying {
-            resp
-        } else {
-            resp.on_hover_text(tip)
-        };
+        let resp = if dragging || carrying { resp } else { resp.on_hover_text(tip) };
         let menu = |ui: &mut egui::Ui, todo: &mut Vec<Do>, start: &mut StartPage| {
             if ui.button("Open").clicked() {
                 match e {
@@ -2580,11 +2073,7 @@ impl Editor {
                     todo.push(Do::TemplateReplace(key.clone()));
                     ui.close();
                 }
-                if ui
-                    .button("Copy original path")
-                    .on_hover_text(c.source.display().to_string())
-                    .clicked()
-                {
+                if ui.button("Copy original path").on_hover_text(c.source.display().to_string()).clicked() {
                     todo.push(Do::Copy(c.source.display().to_string()));
                     ui.close();
                 }
@@ -2602,12 +2091,7 @@ impl Editor {
             }
             if matches!(e, Entry::Custom(_)) {
                 let armed = start.tpl_remove.as_deref() == Some(key.as_str());
-                let label = RichText::new(if armed {
-                    "Click again to remove"
-                } else {
-                    "Remove…"
-                })
-                .color(theme::error());
+                let label = RichText::new(if armed { "Click again to remove" } else { "Remove…" }).color(theme::error());
                 if ui.button(label).clicked() {
                     todo.push(Do::TemplateRemove(key.clone()));
                     if armed {
@@ -2629,8 +2113,7 @@ impl Editor {
             ui.label(RichText::new("Checking Roblox session…").color(theme::text_dim()));
         } else {
             ui.label(RichText::new(signed_out()).color(theme::text_dim()));
-            let btn = egui::Button::new("Sign in…")
-                .min_size(Vec2::new(0.0, if touch { 34.0 } else { 24.0 }));
+            let btn = egui::Button::new("Sign in…").min_size(Vec2::new(0.0, if touch { 34.0 } else { 24.0 }));
             if ui.add(btn).clicked() {
                 todo.push(Do::Account);
             }
@@ -2647,14 +2130,7 @@ impl Editor {
     }
 
     /// "Show all (N)" under a capped section, "Show less" once opened.
-    fn show_all_button(
-        &self,
-        ui: &mut egui::Ui,
-        key: &str,
-        n: usize,
-        shown: usize,
-        todo: &mut Vec<Do>,
-    ) {
+    fn show_all_button(&self, ui: &mut egui::Ui, key: &str, n: usize, shown: usize, todo: &mut Vec<Do>) {
         let open = self.start.expanded.contains(key);
         if shown >= n && !open {
             return;
@@ -2662,11 +2138,7 @@ impl Editor {
         if open && n <= per_row(ui) * 2 {
             return;
         }
-        let label = if open {
-            "Show less".to_string()
-        } else {
-            format!("Show {} more", n - shown)
-        };
+        let label = if open { "Show less".to_string() } else { format!("Show {} more", n - shown) };
         if pill_button(ui, &label, true) {
             todo.push(Do::ShowAll(key.to_string()));
         }
@@ -2677,20 +2149,8 @@ impl Editor {
     /// two rows; once everything loaded is shown, "Show more" asks Roblox for
     /// the next page (a click, not scrolling, so passing a long section on
     /// the way to the next one doesn't keep loading it).
-    fn experience_buttons(
-        &self,
-        ui: &mut egui::Ui,
-        key: &str,
-        src: ExperienceSource,
-        n: usize,
-        shown: usize,
-        todo: &mut Vec<Do>,
-    ) {
-        let (more, loading) = self
-            .start
-            .lists
-            .get(&src)
-            .map_or((false, false), |p| (p.more, p.loading));
+    fn experience_buttons(&self, ui: &mut egui::Ui, key: &str, src: ExperienceSource, n: usize, shown: usize, todo: &mut Vec<Do>) {
+        let (more, loading) = self.start.lists.get(&src).map_or((false, false), |p| (p.more, p.loading));
         let open = self.start.expanded.contains(key);
         let less = open && (n > per_row(ui) * 2 || more);
         if shown >= n && !more && !less {
@@ -2714,15 +2174,7 @@ impl Editor {
         ui.add_space(10.0);
     }
 
-    fn experience_grid(
-        &mut self,
-        ui: &mut egui::Ui,
-        key: &str,
-        src: ExperienceSource,
-        empty: &str,
-        touch: bool,
-        todo: &mut Vec<Do>,
-    ) {
+    fn experience_grid(&mut self, ui: &mut egui::Ui, key: &str, src: ExperienceSource, empty: &str, touch: bool, todo: &mut Vec<Do>) {
         let list: Listing = self.start.lists.get(&src).and_then(|p| p.list.clone());
         let exps = match &list {
             None => {
@@ -2731,12 +2183,8 @@ impl Editor {
             }
             Some(Err(e)) => {
                 ui.label(RichText::new(e).color(theme::warn()));
-                let btn = egui::Button::new("Sign in…")
-                    .min_size(Vec2::new(0.0, if touch { 34.0 } else { 24.0 }));
-                if !self.game.account.signed_in()
-                    && !self.game.account.checking()
-                    && ui.add(btn).clicked()
-                {
+                let btn = egui::Button::new("Sign in…").min_size(Vec2::new(0.0, if touch { 34.0 } else { 24.0 }));
+                if !self.game.account.signed_in() && !self.game.account.checking() && ui.add(btn).clicked() {
                     todo.push(Do::Account);
                 }
                 return;
@@ -2744,25 +2192,14 @@ impl Editor {
             Some(Ok(v)) => v,
         };
         if exps.is_empty() {
-            let msg = if self.start.busy() {
-                "Loading…"
-            } else {
-                empty
-            };
+            let msg = if self.start.busy() { "Loading…" } else { empty };
             ui.label(RichText::new(msg).color(theme::text_dim()));
             return;
         }
         let exps: Vec<&Experience> = exps.iter().filter(|e| self.matches(&e.name)).collect();
-        let missing: Vec<u64> = exps
-            .iter()
-            .map(|e| e.id)
-            .filter(|u| !self.start.icons_asked.contains(u))
-            .collect();
+        let missing: Vec<u64> = exps.iter().map(|e| e.id).filter(|u| !self.start.icons_asked.contains(u)).collect();
         let shown = self.capped(ui, key, exps.len());
-        let missing: Vec<u64> = missing
-            .into_iter()
-            .filter(|u| exps[..shown].iter().any(|e| e.id == *u))
-            .collect();
+        let missing: Vec<u64> = missing.into_iter().filter(|u| exps[..shown].iter().any(|e| e.id == *u)).collect();
         if !missing.is_empty() {
             self.start_icons(missing);
         }
@@ -2777,16 +2214,9 @@ impl Editor {
             let r = card(ui, cs, &e.name, &sub, |p, rect| {
                 icon_thumb(p, rect, icon, &e.name);
                 if e.team_create == Some(true) {
-                    let b =
-                        Rect::from_min_size(rect.min + Vec2::new(6.0, 6.0), Vec2::new(86.0, 18.0));
+                    let b = Rect::from_min_size(rect.min + Vec2::new(6.0, 6.0), Vec2::new(86.0, 18.0));
                     p.rect_filled(b, CornerRadius::same(3), Color32::from_black_alpha(180));
-                    p.text(
-                        b.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "Team Create",
-                        egui::FontId::proportional(11.0),
-                        Color32::WHITE,
-                    );
+                    p.text(b.center(), egui::Align2::CENTER_CENTER, "Team Create", egui::FontId::proportional(11.0), Color32::WHITE);
                 }
             });
             let r = r.on_hover_text(format!("{}\nby {} · universe {}", e.name, creator(e), e.id));
@@ -2845,15 +2275,7 @@ impl Editor {
 }
 
 pub(super) fn creator(e: &Experience) -> String {
-    format!(
-        "{}{}",
-        if e.creator_type == CreatorKind::User {
-            "@"
-        } else {
-            ""
-        },
-        e.creator_name
-    )
+    format!("{}{}", if e.creator_type == CreatorKind::User { "@" } else { "" }, e.creator_name)
 }
 
 pub(super) fn unix_now() -> u64 {
@@ -2909,34 +2331,12 @@ fn grid_metrics(ui: &egui::Ui) -> (usize, CardSize) {
     if avail < 520.0 {
         let gap = 10.0;
         let cols = if avail >= 260.0 { 2 } else { 1 };
-        let w = ((avail - gap * (cols as f32 - 1.0)) / cols as f32)
-            .floor()
-            .clamp(120.0, 220.0);
+        let w = ((avail - gap * (cols as f32 - 1.0)) / cols as f32).floor().clamp(120.0, 220.0);
         let thumb_h = (w * (THUMB_H / CARD_W)).round().clamp(90.0, 130.0);
-        (
-            cols,
-            CardSize {
-                w,
-                h: thumb_h + footer_h,
-                thumb_h,
-                gap,
-                title_pt,
-                sub_pt,
-            },
-        )
+        (cols, CardSize { w, h: thumb_h + footer_h, thumb_h, gap, title_pt, sub_pt })
     } else {
         let cols = (((avail + GAP) / (CARD_W + GAP)).floor() as usize).max(1);
-        (
-            cols,
-            CardSize {
-                w: CARD_W,
-                h: THUMB_H + footer_h,
-                thumb_h: THUMB_H,
-                gap: GAP,
-                title_pt,
-                sub_pt,
-            },
-        )
+        (cols, CardSize { w: CARD_W, h: THUMB_H + footer_h, thumb_h: THUMB_H, gap: GAP, title_pt, sub_pt })
     }
 }
 
@@ -2963,65 +2363,26 @@ fn grid(ui: &mut egui::Ui, n: usize, mut each: impl FnMut(&mut egui::Ui, usize, 
 }
 
 /// A card: thumbnail (drawn by `thumb`), title and one dim line.
-fn card(
-    ui: &mut egui::Ui,
-    cs: CardSize,
-    title: &str,
-    sub: &str,
-    thumb: impl FnOnce(&egui::Painter, Rect),
-) -> egui::Response {
+fn card(ui: &mut egui::Ui, cs: CardSize, title: &str, sub: &str, thumb: impl FnOnce(&egui::Painter, Rect)) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(cs.w, cs.h), Sense::click());
     paint_card(ui, r, cs, resp.hovered(), title, sub, thumb);
     resp
 }
 
-fn paint_card(
-    ui: &egui::Ui,
-    r: Rect,
-    cs: CardSize,
-    hov: bool,
-    title: &str,
-    sub: &str,
-    thumb: impl FnOnce(&egui::Painter, Rect),
-) {
+fn paint_card(ui: &egui::Ui, r: Rect, cs: CardSize, hov: bool, title: &str, sub: &str, thumb: impl FnOnce(&egui::Painter, Rect)) {
     let p = ui.painter().with_clip_rect(r);
-    p.rect_filled(
-        r,
-        CornerRadius::same(6),
-        if hov {
-            theme::active_tab()
-        } else {
-            theme::panel_dark()
-        },
-    );
+    p.rect_filled(r, CornerRadius::same(6), if hov { theme::active_tab() } else { theme::panel_dark() });
     let tr = Rect::from_min_size(r.min, Vec2::new(r.width(), cs.thumb_h));
     thumb(&p.with_clip_rect(tr), tr);
     if hov {
-        p.rect_stroke(
-            r,
-            CornerRadius::same(6),
-            Stroke::new(1.5, theme::select()),
-            egui::StrokeKind::Inside,
-        );
+        p.rect_stroke(r, CornerRadius::same(6), Stroke::new(1.5, theme::select()), egui::StrokeKind::Inside);
     }
     let font = egui::FontId::proportional(cs.title_pt);
     let title = elide(&p, title, &font, r.width() - 20.0);
-    p.text(
-        Pos2::new(r.min.x + 10.0, tr.max.y + 17.0),
-        egui::Align2::LEFT_CENTER,
-        title,
-        font,
-        theme::text(),
-    );
+    p.text(Pos2::new(r.min.x + 10.0, tr.max.y + 17.0), egui::Align2::LEFT_CENTER, title, font, theme::text());
     let small = egui::FontId::proportional(cs.sub_pt);
     let sub = elide(&p, sub, &small, r.width() - 20.0);
-    p.text(
-        Pos2::new(r.min.x + 10.0, tr.max.y + 38.0),
-        egui::Align2::LEFT_CENTER,
-        sub,
-        small,
-        theme::text_dim(),
-    );
+    p.text(Pos2::new(r.min.x + 10.0, tr.max.y + 38.0), egui::Align2::LEFT_CENTER, sub, small, theme::text_dim());
     if hov {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -3030,10 +2391,7 @@ fn paint_card(
 fn artwork_badge(p: &egui::Painter, r: Rect, label: &str) {
     let font = egui::FontId::proportional(11.0);
     let text = p.layout_no_wrap(label.to_owned(), font, Color32::WHITE);
-    let b = Rect::from_min_size(
-        r.min + Vec2::splat(6.0),
-        Vec2::new(text.size().x + 12.0, 18.0),
-    );
+    let b = Rect::from_min_size(r.min + Vec2::splat(6.0), Vec2::new(text.size().x + 12.0, 18.0));
     p.rect_filled(b, CornerRadius::same(3), Color32::from_black_alpha(190));
     p.galley(b.center() - text.size() * 0.5, text, Color32::WHITE);
 }
@@ -3050,48 +2408,16 @@ fn add_card(ui: &mut egui::Ui, cs: CardSize) -> egui::Response {
         p.rect_filled(r, CornerRadius::same(6), theme::panel_dark());
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    dashed_rect(
-        &p,
-        r.shrink(1.0),
-        if hov {
-            theme::select()
-        } else {
-            theme::divider()
-        },
-    );
+    dashed_rect(&p, r.shrink(1.0), if hov { theme::select() } else { theme::divider() });
     let c = Pos2::new(r.center().x, r.min.y + cs.thumb_h / 2.0 + 4.0);
-    p.circle_filled(
-        c,
-        22.0,
-        if hov {
-            theme::accent()
-        } else {
-            theme::panel_alt()
-        },
-    );
-    let col = if hov {
-        theme::text_on(theme::accent())
-    } else {
-        theme::text()
-    };
-    p.line_segment(
-        [c - Vec2::new(8.0, 0.0), c + Vec2::new(8.0, 0.0)],
-        Stroke::new(2.0, col),
-    );
-    p.line_segment(
-        [c - Vec2::new(0.0, 8.0), c + Vec2::new(0.0, 8.0)],
-        Stroke::new(2.0, col),
-    );
+    p.circle_filled(c, 22.0, if hov { theme::accent() } else { theme::panel_alt() });
+    let col = if hov { theme::text_on(theme::accent()) } else { theme::text() };
+    p.line_segment([c - Vec2::new(8.0, 0.0), c + Vec2::new(8.0, 0.0)], Stroke::new(2.0, col));
+    p.line_segment([c - Vec2::new(0.0, 8.0), c + Vec2::new(0.0, 8.0)], Stroke::new(2.0, col));
     let tr = Rect::from_min_size(r.min, Vec2::new(r.width(), cs.thumb_h));
     let font = egui::FontId::proportional(cs.title_pt);
     let title = elide(&p, "Add template", &font, r.width() - 20.0);
-    p.text(
-        Pos2::new(r.min.x + 10.0, tr.max.y + 17.0),
-        egui::Align2::LEFT_CENTER,
-        title,
-        font,
-        theme::text(),
-    );
+    p.text(Pos2::new(r.min.x + 10.0, tr.max.y + 17.0), egui::Align2::LEFT_CENTER, title, font, theme::text());
     let small = egui::FontId::proportional(cs.sub_pt);
     let sub = elide(&p, "From a place file…", &small, r.width() - 20.0);
     p.text(
@@ -3106,13 +2432,7 @@ fn add_card(ui: &mut egui::Ui, cs: CardSize) -> egui::Response {
 
 pub(super) fn dashed_rect(p: &egui::Painter, r: Rect, col: Color32) {
     let s = Stroke::new(1.5, col);
-    let corners = [
-        r.left_top(),
-        r.right_top(),
-        r.right_bottom(),
-        r.left_bottom(),
-        r.left_top(),
-    ];
+    let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     for w in corners.windows(2) {
         p.extend(egui::Shape::dashed_line(&[w[0], w[1]], s, 6.0, 4.0));
     }
@@ -3120,15 +2440,7 @@ pub(super) fn dashed_rect(p: &egui::Painter, r: Rect, col: Color32) {
 
 /// The dark round backing of a button drawn over a thumbnail.
 fn round_button_bg(p: &egui::Painter, r: Rect, hov: bool) {
-    p.circle_filled(
-        r.center(),
-        r.width() / 2.0,
-        if hov {
-            theme::accent()
-        } else {
-            Color32::from_black_alpha(170)
-        },
-    );
+    p.circle_filled(r.center(), r.width() / 2.0, if hov { theme::accent() } else { Color32::from_black_alpha(170) });
 }
 
 /// An eye (open), or one struck through (hidden).
@@ -3147,10 +2459,7 @@ fn paint_eye(p: &egui::Painter, c: Pos2, open: bool, col: Color32) {
     p.add(egui::Shape::line(lid(1.0), s));
     p.circle_filled(c, 2.1, col);
     if !open {
-        p.line_segment(
-            [c + Vec2::new(-6.5, -6.0), c + Vec2::new(6.5, 6.0)],
-            Stroke::new(1.6, col),
-        );
+        p.line_segment([c + Vec2::new(-6.5, -6.0), c + Vec2::new(6.5, 6.0)], Stroke::new(1.6, col));
     }
 }
 
@@ -3161,76 +2470,34 @@ fn paint_eye(p: &egui::Painter, c: Pos2, open: bool, col: Color32) {
 fn custom_thumb(p: &egui::Painter, r: Rect, tex: Option<egui::TextureId>, full: bool, name: &str) {
     let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
     if let (Some(t), true) = (tex, full) {
-        p.add(
-            egui::epaint::RectShape::filled(
-                r,
-                CornerRadius {
-                    nw: 6,
-                    ne: 6,
-                    sw: 0,
-                    se: 0,
-                },
-                Color32::WHITE,
-            )
-            .with_texture(t, uv),
-        );
+        p.add(egui::epaint::RectShape::filled(r, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, Color32::WHITE).with_texture(t, uv));
         return;
     }
-    p.rect_filled(
-        r,
-        CornerRadius {
-            nw: 6,
-            ne: 6,
-            sw: 0,
-            se: 0,
-        },
-        theme::panel_alt(),
-    );
+    p.rect_filled(r, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::panel_alt());
     let side = r.height() - 16.0;
     let ir = Rect::from_center_size(r.center(), Vec2::splat(side));
     if let Some(t) = tex {
         p.image(t, ir, uv, Color32::WHITE);
         return;
     }
-    let h = name
-        .bytes()
-        .fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+    let h = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
     let hue = (h % 360) as f32 / 360.0;
     let base: Color32 = egui::ecolor::Hsva::new(hue, 0.55, 0.62, 1.0).into();
     p.rect_filled(ir, CornerRadius::same(8), base);
     // A lighter top half reads as a soft gradient.
     let top = Rect::from_min_max(ir.min, Pos2::new(ir.max.x, ir.center().y));
-    p.rect_filled(
-        top,
-        CornerRadius {
-            nw: 8,
-            ne: 8,
-            sw: 0,
-            se: 0,
-        },
-        Color32::from_white_alpha(22),
-    );
+    p.rect_filled(top, CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, Color32::from_white_alpha(22));
     let initials: String = name
         .split_whitespace()
         .filter_map(|w| w.chars().next())
         .take(2)
         .flat_map(|c| c.to_uppercase())
         .collect();
-    p.text(
-        ir.center(),
-        egui::Align2::CENTER_CENTER,
-        initials,
-        egui::FontId::proportional(32.0),
-        Color32::WHITE,
-    );
+    p.text(ir.center(), egui::Align2::CENTER_CENTER, initials, egui::FontId::proportional(32.0), Color32::WHITE);
 }
 
 pub(super) fn elide(p: &egui::Painter, s: &str, font: &egui::FontId, max: f32) -> String {
-    let width = |t: &str| {
-        p.layout_no_wrap(t.to_string(), font.clone(), Color32::WHITE)
-            .size()
-            .x
-    };
+    let width = |t: &str| p.layout_no_wrap(t.to_string(), font.clone(), Color32::WHITE).size().x;
     if width(s) <= max {
         return s.to_string();
     }
@@ -3249,49 +2516,19 @@ pub(super) fn group_id(key: &str) -> Option<u64> {
 /// The experience's icon, centred on a blurred-looking fill; a letter tile
 /// until it loads.
 fn icon_thumb(p: &egui::Painter, r: Rect, icon: Option<egui::TextureId>, name: &str) {
-    p.rect_filled(
-        r,
-        CornerRadius {
-            nw: 6,
-            ne: 6,
-            sw: 0,
-            se: 0,
-        },
-        theme::panel_alt(),
-    );
+    p.rect_filled(r, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::panel_alt());
     let side = r.height() - 16.0;
     let ir = Rect::from_center_size(r.center(), Vec2::splat(side));
     match icon {
         Some(t) => {
-            p.image(
-                t,
-                ir,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE,
-            );
+            p.image(t, ir, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
         }
         None => {
-            let h = name
-                .bytes()
-                .fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
-            let c = Color32::from_rgb(
-                60 + (h % 90) as u8,
-                70 + ((h >> 8) % 80) as u8,
-                110 + ((h >> 16) % 100) as u8,
-            );
+            let h = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+            let c = Color32::from_rgb(60 + (h % 90) as u8, 70 + ((h >> 8) % 80) as u8, 110 + ((h >> 16) % 100) as u8);
             p.rect_filled(ir, CornerRadius::same(6), c);
-            let letter: String = name
-                .chars()
-                .next()
-                .map(|c| c.to_uppercase().collect())
-                .unwrap_or_default();
-            p.text(
-                ir.center(),
-                egui::Align2::CENTER_CENTER,
-                letter,
-                egui::FontId::proportional(36.0),
-                Color32::WHITE,
-            );
+            let letter: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+            p.text(ir.center(), egui::Align2::CENTER_CENTER, letter, egui::FontId::proportional(36.0), Color32::WHITE);
         }
     }
 }
@@ -3304,10 +2541,7 @@ mod tests {
     use rustudio_core::doc::Document;
 
     fn info(place_id: u64) -> TemplateInfo {
-        templates::measured()
-            .into_iter()
-            .find(|t| t.place_id == place_id)
-            .unwrap()
+        templates::measured().into_iter().find(|t| t.place_id == place_id).unwrap()
     }
 
     fn builtin(place_id: u64) -> Document {
@@ -3328,12 +2562,7 @@ mod tests {
     }
 
     fn group(id: u64) -> GroupInfo {
-        GroupInfo {
-            id,
-            name: format!("g{id}"),
-            role: "r".into(),
-            can_edit: None,
-        }
+        GroupInfo { id, name: format!("g{id}"), role: "r".into(), can_edit: None }
     }
 
     fn rows(sp: &StartPage, g: u64) -> Option<Vec<u64>> {
@@ -3348,20 +2577,11 @@ mod tests {
     /// load are dropped.
     #[test]
     fn group_lists_fill_as_pages_arrive() {
-        let mut sp = StartPage {
-            gen: 2,
-            ..Default::default()
-        };
+        let mut sp = StartPage { gen: 2, ..Default::default() };
         // Group 1 from the disk cache.
         sp.lists.insert(
             ExperienceSource::Group(1),
-            Paged {
-                list: Some(Ok(vec![exp(10)])),
-                page: 0,
-                more: false,
-                loading: true,
-                refreshing: true,
-            },
+            Paged { list: Some(Ok(vec![exp(10)])), page: 0, more: false, loading: true, refreshing: true },
         );
         sp.groups = Some(Ok(vec![group(1)]));
         sp.groups_arrived(Ok(vec![group(1), group(2), group(3)]));
@@ -3369,55 +2589,21 @@ mod tests {
         assert_eq!(rows(&sp, 2), Some(vec![]));
         assert!(sp.lists[&ExperienceSource::Group(2)].loading);
         let ctx = egui::Context::default();
-        sp.tx
-            .send(Msg::Page(
-                1,
-                ExperienceSource::Group(2),
-                0,
-                Ok((vec![exp(99)], false)),
-            ))
-            .unwrap();
-        sp.tx
-            .send(Msg::Page(
-                2,
-                ExperienceSource::Group(2),
-                0,
-                Ok((vec![exp(20)], true)),
-            ))
-            .unwrap();
-        sp.tx
-            .send(Msg::Page(
-                2,
-                ExperienceSource::Group(1),
-                0,
-                Ok((vec![exp(11), exp(12)], false)),
-            ))
-            .unwrap();
+        sp.tx.send(Msg::Page(1, ExperienceSource::Group(2), 0, Ok((vec![exp(99)], false)))).unwrap();
+        sp.tx.send(Msg::Page(2, ExperienceSource::Group(2), 0, Ok((vec![exp(20)], true)))).unwrap();
+        sp.tx.send(Msg::Page(2, ExperienceSource::Group(1), 0, Ok((vec![exp(11), exp(12)], false)))).unwrap();
         sp.poll(&ctx);
         assert_eq!(rows(&sp, 1), Some(vec![11, 12]));
         assert_eq!(rows(&sp, 2), Some(vec![20]));
         let p = &sp.lists[&ExperienceSource::Group(2)];
         assert!(!p.loading && p.more && p.page == 1);
         // A group the account left goes; a failed refresh keeps the cache.
-        sp.lists
-            .get_mut(&ExperienceSource::Group(1))
-            .unwrap()
-            .refreshing = true;
-        sp.lists
-            .get_mut(&ExperienceSource::Group(1))
-            .unwrap()
-            .loading = true;
+        sp.lists.get_mut(&ExperienceSource::Group(1)).unwrap().refreshing = true;
+        sp.lists.get_mut(&ExperienceSource::Group(1)).unwrap().loading = true;
         sp.lists.get_mut(&ExperienceSource::Group(1)).unwrap().page = 0;
         sp.groups_arrived(Ok(vec![group(1), group(3)]));
         assert_eq!(rows(&sp, 2), None);
-        sp.tx
-            .send(Msg::Page(
-                2,
-                ExperienceSource::Group(1),
-                0,
-                Err("HTTP 429".into()),
-            ))
-            .unwrap();
+        sp.tx.send(Msg::Page(2, ExperienceSource::Group(1), 0, Err("HTTP 429".into()))).unwrap();
         sp.poll(&ctx);
         assert_eq!(rows(&sp, 1), Some(vec![11, 12]));
     }
@@ -3430,23 +2616,12 @@ mod tests {
         for (path, prop, value) in want {
             let mut r = doc.dom.root_ref();
             for step in path.split('/') {
-                r = match doc
-                    .dom
-                    .get_by_ref(r)
-                    .unwrap()
-                    .children()
-                    .iter()
-                    .copied()
-                    .find(|c| doc.dom.get_by_ref(*c).unwrap().name == step)
-                {
+                r = match doc.dom.get_by_ref(r).unwrap().children().iter().copied().find(|c| doc.dom.get_by_ref(*c).unwrap().name == step) {
                     Some(c) => c,
                     None => panic!("{path}: no {step}"),
                 };
             }
-            let got = doc
-                .prop(r, prop)
-                .map(|v| super::studio_diff::norm(doc, &v))
-                .unwrap_or_else(|| "<none>".into());
+            let got = doc.prop(r, prop).map(|v| super::studio_diff::norm(doc, &v)).unwrap_or_else(|| "<none>".into());
             if got != *value {
                 bad.push(format!("{path}.{prop}: Studio {value}, rustudio {got}"));
             }
@@ -3583,11 +2758,7 @@ mod tests {
             &d,
             &[
                 ("Workspace/Baseplate", "Size", "v3 512 20 512"),
-                (
-                    "Workspace/Baseplate",
-                    "CFrame",
-                    "cf 0 -10 0 | 1 0 0 0 1 0 0 0 1",
-                ),
+                ("Workspace/Baseplate", "CFrame", "cf 0 -10 0 | 1 0 0 0 1 0 0 0 1"),
                 ("Workspace/Baseplate", "Color", "rgb 99 95 98"),
                 ("Workspace/Baseplate", "TopSurface", "enum 3"),
                 ("Workspace/Baseplate", "BottomSurface", "enum 4"),
@@ -3605,20 +2776,10 @@ mod tests {
             ],
         );
         let ws = d.workspace().unwrap();
-        let names: Vec<_> = d
-            .dom
-            .get_by_ref(ws)
-            .unwrap()
-            .children()
-            .iter()
-            .map(|r| d.dom.get_by_ref(*r).unwrap().name.clone())
-            .collect();
+        let names: Vec<_> = d.dom.get_by_ref(ws).unwrap().children().iter().map(|r| d.dom.get_by_ref(*r).unwrap().name.clone()).collect();
         assert_eq!(names, ["Camera", "Baseplate", "Terrain"]);
         let l = d.find_child(d.dom.root_ref(), "Lighting").unwrap();
-        assert!(
-            d.dom.get_by_ref(l).unwrap().children().is_empty(),
-            "Classic Baseplate's Lighting has no Sky or effects"
-        );
+        assert!(d.dom.get_by_ref(l).unwrap().children().is_empty(), "Classic Baseplate's Lighting has no Sky or effects");
     }
 
     #[test]
@@ -3641,19 +2802,10 @@ mod tests {
             ],
         );
         let ws = d.workspace().unwrap();
-        let names: Vec<_> = d
-            .dom
-            .get_by_ref(ws)
-            .unwrap()
-            .children()
-            .iter()
-            .map(|r| d.dom.get_by_ref(*r).unwrap().name.clone())
-            .collect();
+        let names: Vec<_> = d.dom.get_by_ref(ws).unwrap().children().iter().map(|r| d.dom.get_by_ref(*r).unwrap().name.clone()).collect();
         assert_eq!(names, ["Camera", "Terrain"]);
         // Studio's ground: solid Grass, voxels x/z -256..255, y -14..1.
-        let v = rustudio_core::terrain::Voxels::from_dom(&d.dom)
-            .unwrap()
-            .unwrap();
+        let v = rustudio_core::terrain::Voxels::from_dom(&d.dom).unwrap().unwrap();
         assert_eq!(v.bounds(), Some(([-256, -14, -256], [255, 1, 255])));
         assert_eq!(v.count(), 512 * 16 * 512);
         let grass = rustudio_core::terrain::material_index("Grass").unwrap();
@@ -3669,22 +2821,8 @@ mod tests {
         assert_eq!(
             names,
             [
-                "Baseplate",
-                "Classic Baseplate",
-                "Flat Terrain",
-                "Platformer",
-                "Laser Tag",
-                "Boneheads",
-                "UGC Homestore",
-                "FPS System",
-                "Racing",
-                "Classic Obby",
-                "Village",
-                "Castle",
-                "Suburban",
-                "Pirate Island",
-                "Starting Place",
-                "Modern City"
+                "Baseplate", "Classic Baseplate", "Flat Terrain", "Platformer", "Laser Tag", "Boneheads", "UGC Homestore", "FPS System",
+                "Racing", "Classic Obby", "Village", "Castle", "Suburban", "Pirate Island", "Starting Place", "Modern City"
             ]
         );
         let reply = r#"{"data":[{"gameTemplateType":"Generic","hasTutorials":false,"universe":{"id":28220420,"name":"Baseplate","rootPlaceId":95206881}},
@@ -3713,33 +2851,14 @@ mod tests {
         let l = old.find_child(old.dom.root_ref(), "Lighting").unwrap();
         let i = old.dom.get_by_ref_mut(l).unwrap();
         i.properties.remove(&rbx_dom_weak::ustr("Attributes"));
-        i.properties.insert(
-            rbx_dom_weak::ustr("LightingStyle"),
-            rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)),
-        );
-        let d = templates::new_place(
-            &info(templates::DEFAULT_PLACE_ID),
-            Some(&old.encode_all(false).unwrap()),
-        )
-        .unwrap();
-        check(
-            &d,
-            &[
-                ("Lighting", "LightingStyle", "enum 1"),
-                ("Lighting", "Technology", "enum 3"),
-            ],
-        );
+        i.properties.insert(rbx_dom_weak::ustr("LightingStyle"), rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)));
+        let d = templates::new_place(&info(templates::DEFAULT_PLACE_ID), Some(&old.encode_all(false).unwrap())).unwrap();
+        check(&d, &[("Lighting", "LightingStyle", "enum 1"), ("Lighting", "Technology", "enum 3")]);
         let l = d.find_child(d.dom.root_ref(), "Lighting").unwrap();
         match d.prop(l, "Attributes") {
             Some(rbx_dom_weak::types::Variant::Attributes(a)) => {
-                assert_eq!(
-                    a.get("RBX_LightingTechnologyUnifiedMigration"),
-                    Some(&rbx_dom_weak::types::Variant::Bool(true))
-                );
-                assert_eq!(
-                    a.get("RBX_OriginalTechnologyOnFileLoad"),
-                    Some(&rbx_dom_weak::types::Variant::Int32(3))
-                );
+                assert_eq!(a.get("RBX_LightingTechnologyUnifiedMigration"), Some(&rbx_dom_weak::types::Variant::Bool(true)));
+                assert_eq!(a.get("RBX_OriginalTechnologyOnFileLoad"), Some(&rbx_dom_weak::types::Variant::Int32(3)));
             }
             other => panic!("Lighting attributes: {other:?}"),
         }
@@ -3750,20 +2869,11 @@ mod tests {
     #[test]
     #[ignore]
     fn generate_builtin_templates() {
-        let dir = std::path::PathBuf::from(
-            std::env::var("RUSTUDIO_GEN_BUILTIN").expect("RUSTUDIO_GEN_BUILTIN"),
-        );
+        let dir = std::path::PathBuf::from(std::env::var("RUSTUDIO_GEN_BUILTIN").expect("RUSTUDIO_GEN_BUILTIN"));
         let load = |id: u64| Document::open(&dir.join(format!("studio-{id}.rbxlx"))).unwrap();
         let (base, classic, flat) = (load(95206881), load(6560363541), load(95206192));
-        let src = super::studio_diff::generate(
-            &base,
-            &[("CLASSIC_BASEPLATE", &classic), ("FLAT_TERRAIN", &flat)],
-        );
-        std::fs::write(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/src/start_page/builtin.rs"),
-            src,
-        )
-        .unwrap();
+        let src = super::studio_diff::generate(&base, &[("CLASSIC_BASEPLATE", &classic), ("FLAT_TERRAIN", &flat)]);
+        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/src/start_page/builtin.rs"), src).unwrap();
     }
 
     /// RUSTUDIO_TEMPLATE_WRITE=<dir> cargo test write_builtin_templates --
@@ -3771,25 +2881,11 @@ mod tests {
     #[test]
     #[ignore]
     fn write_builtin_templates() {
-        let dir = std::path::PathBuf::from(
-            std::env::var("RUSTUDIO_TEMPLATE_WRITE").expect("RUSTUDIO_TEMPLATE_WRITE"),
-        );
-        for id in [
-            templates::DEFAULT_PLACE_ID,
-            templates::CLASSIC_BASEPLATE_PLACE_ID,
-            templates::FLAT_TERRAIN_PLACE_ID,
-        ] {
-            std::fs::write(
-                dir.join(format!("{id}.rbxl")),
-                builtin(id).encode_all(false).unwrap(),
-            )
-            .unwrap();
+        let dir = std::path::PathBuf::from(std::env::var("RUSTUDIO_TEMPLATE_WRITE").expect("RUSTUDIO_TEMPLATE_WRITE"));
+        for id in [templates::DEFAULT_PLACE_ID, templates::CLASSIC_BASEPLATE_PLACE_ID, templates::FLAT_TERRAIN_PLACE_ID] {
+            std::fs::write(dir.join(format!("{id}.rbxl")), builtin(id).encode_all(false).unwrap()).unwrap();
         }
-        std::fs::write(
-            dir.join("old-new-place.rbxl"),
-            Document::new_place().encode_all(false).unwrap(),
-        )
-        .unwrap();
+        std::fs::write(dir.join("old-new-place.rbxl"), Document::new_place().encode_all(false).unwrap()).unwrap();
     }
 
     /// RUSTUDIO_TEMPLATE_DUMP=<Studio's .rbxlx of a template>
@@ -3799,10 +2895,7 @@ mod tests {
     fn studio_template_diff() {
         let path = std::env::var("RUSTUDIO_TEMPLATE_DUMP").expect("RUSTUDIO_TEMPLATE_DUMP");
         let name = std::env::var("RUSTUDIO_TEMPLATE").unwrap_or_else(|_| "Baseplate".into());
-        let t = templates::measured()
-            .into_iter()
-            .find(|t| t.name == name)
-            .expect("template name");
+        let t = templates::measured().into_iter().find(|t| t.name == name).expect("template name");
         let studio = Document::open(std::path::Path::new(&path)).unwrap();
         // RUSTUDIO_TEMPLATE_OURS=<file>: how rustudio loads that file instead.
         let ours = match std::env::var("RUSTUDIO_TEMPLATE_OURS") {
@@ -3816,12 +2909,8 @@ mod tests {
         println!("{} differences in {n} properties compared", d.len());
         if std::env::var("RUSTUDIO_TEMPLATE_VOXELS").is_ok() {
             for (label, doc) in [("studio", &studio), ("ours", &ours)] {
-                let Some(t) = doc.workspace().and_then(|w| doc.find_child(w, "Terrain")) else {
-                    continue;
-                };
-                if let Some(rbx_dom_weak::types::Variant::BinaryString(b)) =
-                    doc.prop(t, "SmoothGrid")
-                {
+                let Some(t) = doc.workspace().and_then(|w| doc.find_child(w, "Terrain")) else { continue };
+                if let Some(rbx_dom_weak::types::Variant::BinaryString(b)) = doc.prop(t, "SmoothGrid") {
                     for (y, m) in super::studio_diff::voxel_layers(b.as_ref()) {
                         println!("{label} y={y} {m:?}");
                     }

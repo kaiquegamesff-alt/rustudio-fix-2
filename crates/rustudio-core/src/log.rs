@@ -15,7 +15,7 @@ pub enum Level {
     Info,
     Warn,
     Error,
-    /// Studio's `RBX::MESSAGE_SYSTEM` (purple, bold): save / publish / system notices.
+    /// Studio's `MessageSystem` (purple, bold): save / publish / system notices.
     System,
 }
 
@@ -27,17 +27,13 @@ pub struct LogLine {
 
 /// `RUSTUDIO_LOG_TEE=FILE`: every Output line is also appended to FILE as it
 /// is logged (the Output keeps only its newest lines; per-frame traces such
-/// as checks/humanoid-physics/feel need them all).
+/// as need them all).
 pub fn tee_log(text: &str) {
     use std::io::Write;
     static TEE: OnceLock<Option<Mutex<std::io::BufWriter<std::fs::File>>>> = OnceLock::new();
     let tee = TEE.get_or_init(|| {
         let path = std::env::var_os("RUSTUDIO_LOG_TEE")?;
-        let f = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .ok()?;
+        let f = std::fs::OpenOptions::new().create(true).append(true).open(path).ok()?;
         Some(Mutex::new(std::io::BufWriter::new(f)))
     });
     if let Some(f) = tee {
@@ -86,11 +82,7 @@ pub const DEBUG_RING_CAPACITY: usize = 600;
 pub const MAX_ENTRY_LEN: usize = 1400;
 
 fn is_token_delim(b: u8) -> bool {
-    b.is_ascii_whitespace()
-        || matches!(
-            b,
-            b';' | b'"' | b'\'' | b'&' | b',' | b')' | b']' | b'}' | b'>'
-        )
+    b.is_ascii_whitespace() || matches!(b, b';' | b'"' | b'\'' | b'&' | b',' | b')' | b']' | b'}' | b'>')
 }
 
 fn find_ascii_case_insensitive(haystack: &str, needle_lower: &str, from: usize) -> Option<usize> {
@@ -111,12 +103,7 @@ fn find_ascii_case_insensitive(haystack: &str, needle_lower: &str, from: usize) 
     None
 }
 
-fn replace_token_after(
-    input: &str,
-    needle_lower: &str,
-    keep_prefix: bool,
-    replacement: &str,
-) -> String {
+fn replace_token_after(input: &str, needle_lower: &str, keep_prefix: bool, replacement: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut pos = 0;
     let bytes = input.as_bytes();
@@ -182,9 +169,7 @@ fn redact_url_userinfo(input: &str) -> String {
     while let Some(sep) = rest.find("://") {
         let after_sep = sep + 3;
         let url_end = rest[after_sep..]
-            .find(|c: char| {
-                c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | ']' | '}')
-            })
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | ']' | '}'))
             .map(|i| after_sep + i)
             .unwrap_or(rest.len());
         out.push_str(&rest[..after_sep]);
@@ -206,12 +191,7 @@ fn redact_url_userinfo(input: &str) -> String {
 /// Scrubs credentials and sensitive headers from a log line or report payload.
 pub fn scrub_secrets(input: &str) -> String {
     let s = replace_token_after(input, ".roblosecurity=", true, "[REDACTED]");
-    let s = replace_token_after(
-        &s,
-        "_|warning:-do-not-share-this",
-        false,
-        "[REDACTED_ROBLOSECURITY]",
-    );
+    let s = replace_token_after(&s, "_|warning:-do-not-share-this", false, "[REDACTED_ROBLOSECURITY]");
     let s = redact_header_value_to_eol(&s, "authorization:");
     let s = redact_header_value_to_eol(&s, "set-cookie:");
     let s = redact_header_value_to_eol(&s, "cookie:");
@@ -300,7 +280,10 @@ fn utc_iso_now() -> String {
 
 fn clean_single_line(text: &str) -> String {
     let scrubbed = scrub_secrets(text);
-    let collapsed = scrubbed.split_whitespace().collect::<Vec<_>>().join(" ");
+    let collapsed = scrubbed
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     if collapsed.len() <= MAX_ENTRY_LEN {
         collapsed
     } else {
@@ -395,11 +378,7 @@ impl DebugRing {
         note: Option<&str>,
         extra_sections: &[(&str, &str)],
     ) -> String {
-        let sid = if sid.trim().is_empty() {
-            "local"
-        } else {
-            sid.trim()
-        };
+        let sid = if sid.trim().is_empty() { "local" } else { sid.trim() };
         let mut lines = Vec::with_capacity(self.entries.len() + 16);
         lines.push(format!(
             "[{sid}] [boot] platform={} version={} gpu={} sid={sid}",
@@ -447,11 +426,7 @@ pub fn chunk_report_payload(report: &str, max_bytes: usize, max_lines: usize) ->
         } else {
             raw_line
         };
-        let extra = if cur.is_empty() {
-            line.len()
-        } else {
-            line.len() + 1
-        };
+        let extra = if cur.is_empty() { line.len() } else { line.len() + 1 };
         if !cur.is_empty() && (cur.len() + extra > max_bytes || cur_lines >= max_lines) {
             batches.push(std::mem::take(&mut cur));
             cur_lines = 0;
@@ -616,10 +591,7 @@ mod tests {
     #[test]
     fn sanitize_tag_and_generate_report_id_format() {
         assert_eq!(sanitize_tag("  nat_12-3!@#$%  "), "nat_12-3");
-        assert_eq!(
-            sanitize_tag("abcdefghijklmnopqrstuvwxyz"),
-            "abcdefghijklmnopqrst"
-        );
+        assert_eq!(sanitize_tag("abcdefghijklmnopqrstuvwxyz"), "abcdefghijklmnopqrst");
 
         let with_tag = generate_report_id("nat");
         assert!(with_tag.starts_with("nat-"), "got {with_tag}");
@@ -643,11 +615,7 @@ mod tests {
         }
         let report = lines.join("\n");
         let batches = chunk_report_payload(&report, 300, 3);
-        assert!(
-            batches.len() >= 4,
-            "expected >=4 batches, got {}",
-            batches.len()
-        );
+        assert!(batches.len() >= 4, "expected >=4 batches, got {}", batches.len());
         for b in &batches {
             assert!(b.len() <= 300, "batch exceeded byte limit: {}", b.len());
             assert!(b.lines().count() <= 3, "batch exceeded line limit");

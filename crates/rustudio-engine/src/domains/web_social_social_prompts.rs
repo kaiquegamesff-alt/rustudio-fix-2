@@ -1,71 +1,33 @@
 //! Current desktop GameInvite ModalManager lifecycle. Native verification only
 //! dismissed dialogs. Send transport is tested exclusively against localhost.
 use super::*;
-pub fn install(lua: &Lua) -> mlua::Result<()> {
-    let ctx = lua.create_table()?;
-    ctx.set(
-        "server",
-        lua.create_function(|lua, ()| Ok(world(lua)?.side == Side::Server))?,
-    )?;
-    ctx.set(
-        "peer",
-        lua.create_function(|lua, ()| Ok(world(lua)?.has_peer))?,
-    )?;
-    ctx.set(
-        "fire",
-        lua.create_function(|lua, args: MultiValue| {
-            let r = args
-                .front()
-                .and_then(opt_inst)
-                .ok_or_else(|| rt_err("Service expected"))?;
-            let name = arg_str(&args, 1, "string")?;
-            world(lua)?.fire(r, &name, args.iter().skip(2).cloned().collect());
-            Ok(())
-        })?,
-    )?;
-    ctx.set(
-        "begin",
-        lua.create_function(|lua, body: String| {
-            let body = serde_json::from_str(&body).map_err(|e| rt_err(e.to_string()))?;
-            http::background(lua, move |session, _| {
-                rustudio_account::web_social::send_experience_invite(&session, body)
-                    .map_err(|e| e.to_string())
-            })
-        })?,
-    )?;
-    ctx.set(
-        "log",
-        lua.create_function(|lua, message: String| {
-            world(lua)?.output.push((Level::Error, message));
-            Ok(())
-        })?,
-    )?;
-    ctx.set(
-        "link_begin",
-        lua.create_function(|lua, body: String| {
-            let body = serde_json::from_str(&body).map_err(|e| rt_err(e.to_string()))?;
-            http::background(lua, move |session, _| {
-                rustudio_account::web_social::create_expiring_share_link(&session, body)
-                    .map_err(|e| e.to_string())
-            })
-        })?,
-    )?;
-    ctx.set("poll", lua.globals().get::<mlua::Function>("__ws_poll")?)?;
-    let module: Table = lua
-        .load(SOURCE)
-        .set_name("=rustudio.web_social.social_prompts")
-        .call(ctx)?;
-    let target: Table = lua.globals().get("__rs_lua_methods")?;
-    for pair in module
-        .get::<Table>("methods")?
-        .pairs::<String, mlua::Function>()
-    {
-        let (name, value) = pair?;
-        target.set(name, value)?;
+pub fn install(lua:&Lua)->mlua::Result<()> {
+    let ctx=lua.create_table()?;
+    ctx.set("server",lua.create_function(|lua,()|Ok(world(lua)?.side==Side::Server))?)?;
+    ctx.set("peer",lua.create_function(|lua,()|Ok(world(lua)?.has_peer))?)?;
+    ctx.set("fire",lua.create_function(|lua,args:MultiValue| {
+        let r=args.front().and_then(opt_inst).ok_or_else(||rt_err("Service expected"))?;
+        let name=arg_str(&args,1,"string")?;
+        world(lua)?.fire(r,&name,args.iter().skip(2).cloned().collect());Ok(())
+    })?)?;
+    ctx.set("begin",lua.create_function(|lua,body:String| {
+        let body=serde_json::from_str(&body).map_err(|e|rt_err(e.to_string()))?;
+        http::background(lua,move |session,_|rustudio_account::web_social::send_experience_invite(&session,body).map_err(|e|e.to_string()))
+    })?)?;
+    ctx.set("log",lua.create_function(|lua,message:String|{world(lua)?.output.push((Level::Error,message));Ok(())})?)?;
+    ctx.set("link_begin",lua.create_function(|lua,body:String| {
+        let body=serde_json::from_str(&body).map_err(|e|rt_err(e.to_string()))?;
+        http::background(lua,move |session,_|rustudio_account::web_social::create_expiring_share_link(&session,body).map_err(|e|e.to_string()))
+    })?)?;
+    ctx.set("poll",lua.globals().get::<mlua::Function>("__ws_poll")?)?;
+    let module:Table=lua.load(SOURCE).set_name("=rustudio.web_social.social_prompts").call(ctx)?;
+    let target:Table=lua.globals().get("__rs_lua_methods")?;
+    for pair in module.get::<Table>("methods")?.pairs::<String,mlua::Function>() {
+        let (name,value)=pair?;target.set(name,value)?;
     }
-    lua.set_named_registry_value("web_social.social_prompts", module)
+    lua.set_named_registry_value("web_social.social_prompts",module)
 }
-pub const SOURCE: &str = r#"
+pub const SOURCE:&str=r#"
 local ctx=...;local module={methods={}};local active;local serial=0
 local function service()return game:GetService('SocialService')end
 local function player()return ctx.player and ctx.player() or game:GetService('Players').LocalPlayer end
@@ -199,9 +161,8 @@ return module
 mod tests {
     use super::*;
     #[test]
-    fn link_preparation_returns_native_tuple_without_opening_share_sheet() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("source", SOURCE)?;
+    fn link_preparation_returns_native_tuple_without_opening_share_sheet()->mlua::Result<()> {
+        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
         lua.load(r#"
 local p={UserId=5,IsA=function(_,name)return name=='Player'end};local old=typeof;typeof=function(v)if v==p then return 'Instance'end;return old(v)end
 local server=true;local requests={};local logs={};local failure
@@ -220,9 +181,8 @@ ok,e=pcall(module.methods.PromptLinkSharing,{},nil);assert(not ok and e=='Social
 "#).exec()
     }
     #[test]
-    fn invite_duplicate_cancel_and_replication_match_modal_manager() -> mlua::Result<()> {
-        let lua = Lua::new();
-        lua.globals().set("source", SOURCE)?;
+    fn invite_duplicate_cancel_and_replication_match_modal_manager()->mlua::Result<()> {
+        let lua=Lua::new();lua.globals().set("source",SOURCE)?;
         lua.load(r#"
 local p={IsA=function(_,c)return c=='Player'end};local other={IsA=p.IsA};local options={IsA=function(_,c)return c=='ExperienceInviteOptions'end}
 local oldtypeof=typeof;typeof=function(v)if v==p or v==other or v==options then return 'Instance'end;return oldtypeof(v)end

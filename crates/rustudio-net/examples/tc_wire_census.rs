@@ -24,16 +24,11 @@ fn main() {
             continue;
         }
         for op in dec.decode_frame(frame[0], &frame[1..]) {
-            let RepOp::NewInstance { class, props, .. } = op else {
-                continue;
-            };
+            let RepOp::NewInstance { class, props, .. } = op else { continue };
             total += 1;
             for (_, v) in &props {
                 if let rustudio_net::replicator::PropValue::CFrame { rot, .. } = v {
-                    if rot
-                        .iter()
-                        .any(|f| f.abs() > 1e-4 && (f.abs() - 1.0).abs() > 1e-4)
-                    {
+                    if rot.iter().any(|f| f.abs() > 1e-4 && (f.abs() - 1.0).abs() > 1e-4) {
                         rotated += 1;
                     }
                 }
@@ -43,16 +38,10 @@ fn main() {
             if *n == 1 && wanted.contains(&class.as_str()) {
                 println!("== {class}");
                 for (name, v) in &props {
-                    println!(
-                        "   {name} = {}",
-                        format!("{v:?}").chars().take(140).collect::<String>()
-                    );
+                    println!("   {name} = {}", format!("{v:?}").chars().take(140).collect::<String>());
                 }
             }
         }
     }
-    println!(
-        "{total} instances, {rotated} non-axis CFrames, decoder errors: {:?}",
-        dec.errors.len()
-    );
+    println!("{total} instances, {rotated} non-axis CFrames, decoder errors: {:?}", dec.errors.len());
 }

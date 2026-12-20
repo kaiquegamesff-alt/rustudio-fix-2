@@ -52,10 +52,7 @@ impl LightGrid {
     pub fn sky_at(&self, v: [i32; 3]) -> Option<u8> {
         let [nx, ny, nz] = dims();
         let l = [0, 1, 2].map(|k| v[k] - self.origin[k]);
-        if l.iter()
-            .zip([nx, ny, nz])
-            .any(|(&c, n)| c < 0 || c >= n as i32)
-        {
+        if l.iter().zip([nx, ny, nz]).any(|(&c, n)| c < 0 || c >= n as i32) {
             return None;
         }
         Some(self.data[2 * ((l[1] as usize * nz + l[2] as usize) * nx + l[0] as usize)])
@@ -127,16 +124,10 @@ impl Prim {
     pub fn new(kind: Kind, size: Vec3, xf: &rustudio_core::math::Xform, transparency: f32) -> Prim {
         let m = xf.rot;
         let rot = [
-            m.x_axis.x, m.y_axis.x, m.z_axis.x, m.x_axis.y, m.y_axis.y, m.z_axis.y, m.x_axis.z,
-            m.y_axis.z, m.z_axis.z,
+            m.x_axis.x, m.y_axis.x, m.z_axis.x, m.x_axis.y, m.y_axis.y, m.z_axis.y, m.x_axis.z, m.y_axis.z,
+            m.z_axis.z,
         ];
-        Prim {
-            kind,
-            size,
-            rot,
-            pos: xf.pos,
-            transparency,
-        }
+        Prim { kind, size, rot, pos: xf.pos, transparency }
     }
 
     /// Half the world-space box around it.
@@ -153,11 +144,7 @@ impl Prim {
 /// from the SpecialMesh type (−1 none), a BlockMesh / CylinderMesh child,
 /// and the physics shape. File SpecialMeshes are not voxelized here;
 /// MeshParts and unions are selected separately by the scene.
-pub fn kind_of(
-    special_mesh: Option<u32>,
-    legacy_cylinder: Option<bool>,
-    shape: crate::render::MeshKind,
-) -> Option<Kind> {
+pub fn kind_of(special_mesh: Option<u32>, legacy_cylinder: Option<bool>, shape: crate::render::MeshKind) -> Option<Kind> {
     use crate::render::MeshKind as M;
     if let Some(t) = special_mesh {
         return match t {
@@ -194,19 +181,12 @@ impl Occupancy {
     pub fn new(origin: [i32; 3]) -> Occupancy {
         let [nx, ny, nz] = dims();
         let n = nx * ny * nz;
-        Occupancy {
-            origin,
-            planes: [vec![0; n], vec![0; n], vec![0; n]],
-        }
+        Occupancy { origin, planes: [vec![0; n], vec![0; n], vec![0; n]] }
     }
 
     fn add(&mut self, chunk: [usize; 3], v: [usize; 3], val: [i32; 3]) {
         let [nx, _, nz] = dims();
-        let (x, y, z) = (
-            chunk[0] * 32 + v[0],
-            chunk[1] * 16 + v[1],
-            chunk[2] * 32 + v[2],
-        );
+        let (x, y, z) = (chunk[0] * 32 + v[0], chunk[1] * 16 + v[1], chunk[2] * 32 + v[2]);
         let i = (y * nz + z) * nx + x;
         for k in 0..3 {
             let s = self.planes[k][i] as i32 + val[k];
@@ -229,12 +209,7 @@ impl Occupancy {
         self.add_prim_boxes_where(p, boxes, Some(only));
     }
 
-    fn add_prim_boxes_where(
-        &mut self,
-        p: &Prim,
-        boxes: Option<&[(Vec3, Vec3)]>,
-        only: Option<&[bool]>,
-    ) {
+    fn add_prim_boxes_where(&mut self, p: &Prim, boxes: Option<&[(Vec3, Vec3)]>, only: Option<&[bool]>) {
         if p.transparency >= 1.0 {
             return;
         }
@@ -266,13 +241,7 @@ impl Occupancy {
                     ];
                     let mut out = |v, val| self.add([cx, cy, cz], v, val);
                     if let Some(boxes) = boxes {
-                        mesh_blob(
-                            p,
-                            boxes,
-                            cmin,
-                            (1.0 - p.transparency.clamp(0.0, 1.0)) * 255.5,
-                            &mut out,
-                        );
+                        mesh_blob(p, boxes, cmin, (1.0 - p.transparency.clamp(0.0, 1.0)) * 255.5, &mut out);
                     } else {
                         voxelize(p, cmin, &mut out);
                     }
@@ -313,16 +282,12 @@ pub fn terrain_plane(t: &Voxels, origin: [i32; 3]) -> Option<Vec<u8>> {
     // The stored byte ((byte + 1) / 256 as read) for each raw occupancy
     // byte: the same expression, once per byte value instead of per voxel.
     let stored: [u8; 256] = std::array::from_fn(|b| {
-        (rustudio_core::terrain::occupancy_from_byte(b as u8) * 256.0 - 1.0)
-            .round()
-            .clamp(0.0, 255.0) as u8
+        (rustudio_core::terrain::occupancy_from_byte(b as u8) * 256.0 - 1.0).round().clamp(0.0, 255.0) as u8
     });
     // Terrain chunk by terrain chunk (32³, aligned), reading its bytes.
     let blocks = |o: i32, n: usize| {
         let first = o.div_euclid(32) * 32;
-        (first..o + n as i32)
-            .step_by(32)
-            .map(move |b| (b.max(o), (b + 32).min(o + n as i32)))
+        (first..o + n as i32).step_by(32).map(move |b| (b.max(o), (b + 32).min(o + n as i32)))
     };
     for (y0, y1) in blocks(origin[1], ny) {
         if y1 <= ylo || y0 > yhi {
@@ -332,9 +297,7 @@ pub fn terrain_plane(t: &Voxels, origin: [i32; 3]) -> Option<Vec<u8>> {
             for (x0, x1) in blocks(origin[0], nx) {
                 for wy in y0..y1 {
                     // (no stored chunk: all Air)
-                    let Some((mat, occ)) =
-                        t.chunk_layer_bytes([x0 >> 5, y0 >> 5, z0 >> 5], (wy & 31) as usize)
-                    else {
+                    let Some((mat, occ)) = t.chunk_layer_bytes([x0 >> 5, y0 >> 5, z0 >> 5], (wy & 31) as usize) else {
                         break;
                     };
                     let y = (wy - origin[1]) as usize;
@@ -383,24 +346,13 @@ fn turned_norms(r: &[f32; 9], cap: [f32; 3]) -> ([f32; 9], [f32; 3], [f32; 3]) {
         a = rs[2];
         b = if m[4] < m[1] { rs[0] } else { rs[1] };
     }
-    let off = [
-        (1.0 - cap[0]) * (a - 1.0) * 0.5,
-        (1.0 - cap[1]) * (b - 1.0) * 0.5,
-        (1.0 - cap[2]) * (b - 1.0) * 0.5,
-    ];
+    let off = [(1.0 - cap[0]) * (a - 1.0) * 0.5, (1.0 - cap[1]) * (b - 1.0) * 0.5, (1.0 - cap[2]) * (b - 1.0) * 0.5];
     (m, inv, off)
 }
 
 /// The three planes of a thin shape from its per-axis t (FUN_Studio and
 /// kin): each local axis's projection, turned into world X / Y / Z by |R|.
-fn project(
-    t: [f32; 3],
-    cap: [f32; 3],
-    m: &[f32; 9],
-    inv: [f32; 3],
-    off: [f32; 3],
-    k: f32,
-) -> [i32; 3] {
+fn project(t: [f32; 3], cap: [f32; 3], m: &[f32; 9], inv: [f32; 3], off: [f32; 3], k: f32) -> [i32; 3] {
     let cov = [0, 1, 2].map(|i| t[i].min(cap[i]).max(0.0));
     let n = [0, 1, 2].map(|i| {
         let v = (t[i] + off[i]) * inv[i];
@@ -427,9 +379,7 @@ fn voxelize(p: &Prim, cmin: [f32; 3], out: &mut impl FnMut([usize; 3], [i32; 3])
         return;
     }
     if p.kind == Kind::Block {
-        let turned = [r[0], r[4], r[8]]
-            .iter()
-            .any(|d| d.abs() > 1e-4 && d.abs() < 0.9999);
+        let turned = [r[0], r[4], r[8]].iter().any(|d| d.abs() > 1e-4 && d.abs() < 0.9999);
         if turned {
             block_turned(p, cmin, small, k, out);
         } else {
@@ -477,16 +427,11 @@ fn voxelize(p: &Prim, cmin: [f32; 3], out: &mut impl FnMut([usize; 3], [i32; 3])
                 [t, edge(l[1].abs() - hy), t]
             }
             Kind::Ellipsoid => {
-                let q = (l[1] * l[1] * (1.0 / (hy * hy))
-                    + l[0] * l[0] * (1.0 / (hx * hx))
+                let q = (l[1] * l[1] * (1.0 / (hy * hy)) + l[0] * l[0] * (1.0 / (hx * hx))
                     + l[2] * l[2] * (1.0 / (hz * hz)))
-                    .sqrt()
+                .sqrt()
                     - 1.0;
-                [
-                    0.5 - q * hx * 0.25,
-                    0.5 - q * hy * 0.25,
-                    0.5 - q * hz * 0.25,
-                ]
+                [0.5 - q * hx * 0.25, 0.5 - q * hy * 0.25, 0.5 - q * hz * 0.25]
             }
             Kind::Wedge => {
                 let dy = slab(l[1], -hy, l[2] * (s.y / s.z));
@@ -549,13 +494,7 @@ fn voxelize(p: &Prim, cmin: [f32; 3], out: &mut impl FnMut([usize; 3], [i32; 3])
 /// (FUN_Studio): per piece, a blob around its world box's centre,
 /// (1 − √q)³ with q = Σ (d·g / (2·half extent))² per world axis, taken over
 /// the world box only; g grows the blob in for parts over 75 studs.
-fn mesh_blob(
-    p: &Prim,
-    boxes: &[(Vec3, Vec3)],
-    cmin: [f32; 3],
-    k: f32,
-    out: &mut impl FnMut([usize; 3], [i32; 3]),
-) {
+fn mesh_blob(p: &Prim, boxes: &[(Vec3, Vec3)], cmin: [f32; 3], k: f32, out: &mut impl FnMut([usize; 3], [i32; 3])) {
     let r = &p.rot;
     let scale = if boxes.len() > 1 { 1.3 } else { 1.0 };
     let len = p.size.length();
@@ -564,11 +503,9 @@ fn mesh_blob(
     for (lo, hi) in boxes {
         let c = (*lo + *hi) * 0.5;
         let full = (*hi - *lo) * scale;
-        let wc =
-            [0, 1, 2].map(|i| r[3 * i] * c.x + r[3 * i + 1] * c.y + r[3 * i + 2] * c.z + p.pos[i]);
+        let wc = [0, 1, 2].map(|i| r[3 * i] * c.x + r[3 * i + 1] * c.y + r[3 * i + 2] * c.z + p.pos[i]);
         let he = [0, 1, 2].map(|i| {
-            (r[3 * i + 1].abs() * full.y + r[3 * i].abs() * full.x + r[3 * i + 2].abs() * full.z)
-                * 0.5
+            (r[3 * i + 1].abs() * full.y + r[3 * i].abs() * full.x + r[3 * i + 2].abs() * full.z) * 0.5
         });
         let kq = he.map(|h| (1.0 / (h * h)) * g * g * 0.25);
         let caps = [full.x, full.y, full.z].map(|v| if 1.0 <= v * 0.25 { 1.0 } else { v * 0.25 });
@@ -588,9 +525,7 @@ fn mesh_blob(
                 for x in x0..=x1 {
                     let q = kq[0] * dx * dx + qy + qz;
                     // Studio's bit-trick square root.
-                    let root = f32::from_bits(
-                        (((q.to_bits() as i32) - 0x80_0000) >> 1).wrapping_add(0x2000_0000) as u32,
-                    );
+                    let root = f32::from_bits((((q.to_bits() as i32) - 0x80_0000) >> 1).wrapping_add(0x2000_0000) as u32);
                     let t = (1.0 - root).min(tmax).max(0.0);
                     let v = (t * t * t * k) as i32;
                     if v != 0 {
@@ -607,17 +542,10 @@ fn mesh_blob(
 
 /// An axis-aligned block (also turned by multiples of 90°): Studio,
 /// thin ones Studio.
-fn block_aligned(
-    p: &Prim,
-    cmin: [f32; 3],
-    small: bool,
-    k: f32,
-    out: &mut impl FnMut([usize; 3], [i32; 3]),
-) {
+fn block_aligned(p: &Prim, cmin: [f32; 3], small: bool, k: f32, out: &mut impl FnMut([usize; 3], [i32; 3])) {
     let r = &p.rot;
     let s = p.size;
-    let e = [0, 1, 2]
-        .map(|i| r[3 * i].abs() * s.x + r[3 * i + 1].abs() * s.y + r[3 * i + 2].abs() * s.z);
+    let e = [0, 1, 2].map(|i| r[3 * i].abs() * s.x + r[3 * i + 1].abs() * s.y + r[3 * i + 2].abs() * s.z);
     let c = [p.pos.x, p.pos.y, p.pos.z];
     let max = [31, 15, 31];
     let mut lo = [0; 3];
@@ -675,13 +603,7 @@ fn block_aligned(
 }
 
 /// A turned block: Studio, thin ones Studio.
-fn block_turned(
-    p: &Prim,
-    cmin: [f32; 3],
-    small: bool,
-    k: f32,
-    out: &mut impl FnMut([usize; 3], [i32; 3]),
-) {
+fn block_turned(p: &Prim, cmin: [f32; 3], small: bool, k: f32, out: &mut impl FnMut([usize; 3], [i32; 3])) {
     let r = &p.rot;
     let s = [p.size.x, p.size.y, p.size.z];
     let h = p.half_extent();
@@ -789,11 +711,7 @@ fn skylight_leaving(occ: &Occupancy, mut leave: Option<&mut [u8]>) -> LightGrid 
         }
         std::mem::swap(&mut above, &mut next);
     }
-    LightGrid {
-        origin: occ.origin,
-        data,
-        local: Vec::new(),
-    }
+    LightGrid { origin: occ.origin, data, local: Vec::new() }
 }
 
 /// Solve Studio's directional sun channel (Studio and quadrant sweeps).
@@ -807,22 +725,11 @@ pub fn sunlight(occ: &Occupancy, grid: &mut LightGrid, sun: Vec3) {
 /// The sun sweep's weights: (q, attenuation, sx, sz), None when the sun
 /// gives no direction (the channel stays as it is).
 fn sun_params(sun: Vec3) -> Option<([i32; 3], [i32; 3], i32, i32)> {
-    let sun = if sun.y < 0.0 {
-        crate::lighting::moon_direction(sun)
-    } else {
-        sun
-    };
+    let sun = if sun.y < 0.0 { crate::lighting::moon_direction(sun) } else { sun };
     let a = sun.abs().to_array();
-    let major = if a[2] >= a[1] && a[2] >= a[0] {
-        2
-    } else if a[1] >= a[2] && a[1] >= a[0] {
-        1
-    } else {
-        0
-    };
-    if !sun.is_finite() || a[major] == 0.0 {
-        return None;
-    }
+    let major = if a[2] >= a[1] && a[2] >= a[0] { 2 }
+        else if a[1] >= a[2] && a[1] >= a[0] { 1 } else { 0 };
+    if !sun.is_finite() || a[major] == 0.0 { return None; }
     let other: Vec<usize> = (0..3).filter(|&k| k != major).collect();
     let u = a[other[0]] / a[major];
     let v = a[other[1]] / a[major];
@@ -842,15 +749,8 @@ fn sun_params(sun: Vec3) -> Option<([i32; 3], [i32; 3], i32, i32)> {
 }
 
 /// `sunlight`, also keeping the light leaving each voxel in `leave`.
-fn sunlight_leaving(
-    occ: &Occupancy,
-    grid: &mut LightGrid,
-    sun: Vec3,
-    mut leave: Option<&mut [u8]>,
-) {
-    let Some((q, attenuation, sx, sz)) = sun_params(sun) else {
-        return;
-    };
+fn sunlight_leaving(occ: &Occupancy, grid: &mut LightGrid, sun: Vec3, mut leave: Option<&mut [u8]>) {
+    let Some((q, attenuation, sx, sz)) = sun_params(sun) else { return };
     let [nx, ny, nz] = dims();
     assert_eq!(grid.origin, occ.origin);
     assert_eq!(grid.data.len(), nx * ny * nz * 2);
@@ -873,16 +773,12 @@ fn sunlight_leaving(
                 let pi = prow + x;
                 let got = (cur[(pi as isize + dx) as usize] * q[0]
                     + above[pi] * q[1]
-                    + cur[(pi as isize + dz) as usize] * q[2]
-                    + 255)
-                    >> 8;
+                    + cur[(pi as isize + dz) as usize] * q[2] + 255) >> 8;
                 let i = row + x;
                 grid.data[2 * i + 1] = got as u8;
                 let block = (p0[i] as i32 * attenuation[0]
                     + p1[i] as i32 * attenuation[1]
-                    + p2[i] as i32 * attenuation[2]
-                    + 127)
-                    >> 8;
+                    + p2[i] as i32 * attenuation[2] + 127) >> 8;
                 cur[pi] = (got - block).max(0);
                 if let Some(l) = leave.as_deref_mut() {
                     l[i] = cur[pi] as u8;
@@ -928,17 +824,11 @@ fn box_add(b: &mut Option<([usize; 2], [usize; 2])>, x: usize, z: usize) {
     }
 }
 
-fn box_union(
-    a: Option<([usize; 2], [usize; 2])>,
-    b: Option<([usize; 2], [usize; 2])>,
-) -> Option<([usize; 2], [usize; 2])> {
+fn box_union(a: Option<([usize; 2], [usize; 2])>, b: Option<([usize; 2], [usize; 2])>) -> Option<([usize; 2], [usize; 2])> {
     match (a, b) {
         (None, b) => b,
         (a, None) => a,
-        (Some((al, ah)), Some((bl, bh))) => Some((
-            [al[0].min(bl[0]), al[1].min(bl[1])],
-            [ah[0].max(bh[0]), ah[1].max(bh[1])],
-        )),
+        (Some((al, ah)), Some((bl, bh))) => Some(([al[0].min(bl[0]), al[1].min(bl[1])], [ah[0].max(bh[0]), ah[1].max(bh[1])])),
     }
 }
 
@@ -946,33 +836,18 @@ fn box_union(
 /// only the voxels whose occupancy changed or below a voxel whose leaving
 /// light changed, with the full sweep's sums; `data` and `leave` are a full
 /// build's after (they were the kept build's before).
-fn skylight_update(
-    occ: &Occupancy,
-    changed: &Changed,
-    data: &mut [u8],
-    leave: &mut [u8],
-    touched: &mut Option<([usize; 3], [usize; 3])>,
-) {
+fn skylight_update(occ: &Occupancy, changed: &Changed, data: &mut [u8], leave: &mut [u8], touched: &mut Option<([usize; 3], [usize; 3])>) {
     let [nx, ny, nz] = dims();
     let table: Vec<u8> = (0..256).map(store).collect();
-    let Some(lowest) = changed.layers.iter().position(|b| b.is_some()) else {
-        return;
-    };
+    let Some(lowest) = changed.layers.iter().position(|b| b.is_some()) else { return };
     let [pa, pb, pc] = &occ.planes;
     let mut chg_above = vec![false; nx * nz];
     let mut chg_cur = vec![false; nx * nz];
     let mut box_above: Option<([usize; 2], [usize; 2])> = None;
     for y in (0..ny).rev() {
-        let grown = box_above.map(|(lo, hi)| {
-            (
-                [lo[0].saturating_sub(1), lo[1].saturating_sub(1)],
-                [(hi[0] + 1).min(nx - 1), (hi[1] + 1).min(nz - 1)],
-            )
-        });
+        let grown = box_above.map(|(lo, hi)| ([lo[0].saturating_sub(1), lo[1].saturating_sub(1)], [(hi[0] + 1).min(nx - 1), (hi[1] + 1).min(nz - 1)]));
         let Some((lo, hi)) = box_union(grown, changed.layers[y]) else {
-            if y < lowest {
-                break;
-            }
+            if y < lowest { break; }
             continue;
         };
         let mut box_cur = None;
@@ -991,12 +866,7 @@ fn skylight_update(
                     'n: for dz in -1isize..=1 {
                         for dx in -1isize..=1 {
                             let (xx, zz) = (x as isize + dx, z as isize + dz);
-                            if xx >= 0
-                                && zz >= 0
-                                && (xx as usize) < nx
-                                && (zz as usize) < nz
-                                && chg_above[zz as usize * nx + xx as usize]
-                            {
+                            if xx >= 0 && zz >= 0 && (xx as usize) < nx && (zz as usize) < nz && chg_above[zz as usize * nx + xx as usize] {
                                 need = true;
                                 break 'n;
                             }
@@ -1008,14 +878,9 @@ fn skylight_update(
                 }
                 let (xi, zi) = (x as isize, z as isize);
                 // (the same eight as the full sweep's sum: integers)
-                let sum = leave_at(leave, xi - 1, zi - 1)
-                    + leave_at(leave, xi, zi - 1)
-                    + leave_at(leave, xi + 1, zi - 1)
-                    + leave_at(leave, xi - 1, zi)
-                    + leave_at(leave, xi + 1, zi)
-                    + leave_at(leave, xi - 1, zi + 1)
-                    + leave_at(leave, xi, zi + 1)
-                    + leave_at(leave, xi + 1, zi + 1);
+                let sum = leave_at(leave, xi - 1, zi - 1) + leave_at(leave, xi, zi - 1) + leave_at(leave, xi + 1, zi - 1)
+                    + leave_at(leave, xi - 1, zi) + leave_at(leave, xi + 1, zi)
+                    + leave_at(leave, xi - 1, zi + 1) + leave_at(leave, xi, zi + 1) + leave_at(leave, xi + 1, zi + 1);
                 let got = (sum + 7) >> 3;
                 if data[2 * o] != table[got as usize] {
                     data[2 * o] = table[got as usize];
@@ -1034,9 +899,7 @@ fn skylight_update(
         // (clear what the layer above marked, then hand this layer down)
         if let Some((alo, ahi)) = box_above {
             for z in alo[1]..=ahi[1] {
-                chg_above[z * nx + alo[0]..=z * nx + ahi[0]]
-                    .iter_mut()
-                    .for_each(|c| *c = false);
+                chg_above[z * nx + alo[0]..=z * nx + ahi[0]].iter_mut().for_each(|c| *c = false);
             }
         }
         std::mem::swap(&mut chg_above, &mut chg_cur);
@@ -1049,44 +912,23 @@ fn skylight_update(
 
 /// The sun channel again where the occupancy changed: in the full sweep's
 /// order, only voxels whose occupancy or one of whose three inputs changed.
-fn sunlight_update(
-    occ: &Occupancy,
-    changed: &Changed,
-    sun: Vec3,
-    data: &mut [u8],
-    leave: &mut [u8],
-    touched: &mut Option<([usize; 3], [usize; 3])>,
-) {
-    let Some((q, attenuation, sx, sz)) = sun_params(sun) else {
-        return;
-    };
+fn sunlight_update(occ: &Occupancy, changed: &Changed, sun: Vec3, data: &mut [u8], leave: &mut [u8], touched: &mut Option<([usize; 3], [usize; 3])>) {
+    let Some((q, attenuation, sx, sz)) = sun_params(sun) else { return };
     let [nx, ny, nz] = dims();
-    let Some(lowest) = changed.layers.iter().position(|b| b.is_some()) else {
-        return;
-    };
+    let Some(lowest) = changed.layers.iter().position(|b| b.is_some()) else { return };
     let [p0, p1, p2] = &occ.planes;
     let mut chg_above = vec![false; nx * nz];
     let mut chg_cur = vec![false; nx * nz];
     let mut box_above: Option<([usize; 2], [usize; 2])> = None;
     for y in (0..ny).rev() {
         let Some((mut lo, mut hi)) = box_union(box_above, changed.layers[y]) else {
-            if y < lowest {
-                break;
-            }
+            if y < lowest { break; }
             continue;
         };
         // Changes run on along the sweep: to the low X end when sx > 0
         // (a voxel reads x + 1), the high end otherwise; Z likewise.
-        if sx > 0 {
-            lo[0] = 0
-        } else {
-            hi[0] = nx - 1
-        }
-        if sz > 0 {
-            lo[1] = 0
-        } else {
-            hi[1] = nz - 1
-        }
+        if sx > 0 { lo[0] = 0 } else { hi[0] = nx - 1 }
+        if sz > 0 { lo[1] = 0 } else { hi[1] = nz - 1 }
         let mut box_cur = None;
         let at = |leave: &[u8], x: isize, yy: usize, z: isize| -> i32 {
             if yy >= ny || x < 0 || z < 0 || x >= nx as isize || z >= nz as isize {
@@ -1095,23 +937,9 @@ fn sunlight_update(
                 leave[(yy * nz + z as usize) * nx + x as usize] as i32
             }
         };
-        let flag = |c: &[bool], x: isize, z: isize| {
-            x >= 0
-                && z >= 0
-                && (x as usize) < nx
-                && (z as usize) < nz
-                && c[z as usize * nx + x as usize]
-        };
-        let zs: Vec<usize> = if sz > 0 {
-            (lo[1]..=hi[1]).rev().collect()
-        } else {
-            (lo[1]..=hi[1]).collect()
-        };
-        let xs: Vec<usize> = if sx > 0 {
-            (lo[0]..=hi[0]).rev().collect()
-        } else {
-            (lo[0]..=hi[0]).collect()
-        };
+        let flag = |c: &[bool], x: isize, z: isize| x >= 0 && z >= 0 && (x as usize) < nx && (z as usize) < nz && c[z as usize * nx + x as usize];
+        let zs: Vec<usize> = if sz > 0 { (lo[1]..=hi[1]).rev().collect() } else { (lo[1]..=hi[1]).collect() };
+        let xs: Vec<usize> = if sx > 0 { (lo[0]..=hi[0]).rev().collect() } else { (lo[0]..=hi[0]).collect() };
         for &z in &zs {
             for &x in &xs {
                 let i = (y * nz + z) * nx + x;
@@ -1125,18 +953,14 @@ fn sunlight_update(
                 }
                 let got = (at(leave, xi + sx as isize, y, zi) * q[0]
                     + at(leave, xi, y + 1, zi) * q[1]
-                    + at(leave, xi, y, zi + sz as isize) * q[2]
-                    + 255)
-                    >> 8;
+                    + at(leave, xi, y, zi + sz as isize) * q[2] + 255) >> 8;
                 if data[2 * i + 1] != got as u8 {
                     data[2 * i + 1] = got as u8;
                     box3_add(touched, [x, y, z]);
                 }
                 let block = (p0[i] as i32 * attenuation[0]
                     + p1[i] as i32 * attenuation[1]
-                    + p2[i] as i32 * attenuation[2]
-                    + 127)
-                    >> 8;
+                    + p2[i] as i32 * attenuation[2] + 127) >> 8;
                 let l = (got - block).max(0) as u8;
                 if l != leave[i] {
                     leave[i] = l;
@@ -1147,9 +971,7 @@ fn sunlight_update(
         }
         if let Some((alo, ahi)) = box_above {
             for z in alo[1]..=ahi[1] {
-                chg_above[z * nx + alo[0]..=z * nx + ahi[0]]
-                    .iter_mut()
-                    .for_each(|c| *c = false);
+                chg_above[z * nx + alo[0]..=z * nx + ahi[0]].iter_mut().for_each(|c| *c = false);
             }
         }
         std::mem::swap(&mut chg_above, &mut chg_cur);
@@ -1200,12 +1022,7 @@ fn prim_key((p, boxes): &GridPrim) -> Box<[u32]> {
         Some(b) => {
             k.push(b.len() as u32);
             for (lo, hi) in b {
-                k.extend(
-                    lo.to_array()
-                        .into_iter()
-                        .chain(hi.to_array())
-                        .map(f32::to_bits),
-                );
+                k.extend(lo.to_array().into_iter().chain(hi.to_array()).map(f32::to_bits));
             }
         }
     }
@@ -1266,10 +1083,7 @@ pub fn build_grid(
     let sun_bits = sun.to_array().map(f32::to_bits);
     let mut table: PrimTable = Default::default();
     for p in prims {
-        table
-            .entry(prim_key(p))
-            .or_insert((0, prim_chunks(origin, &p.0)))
-            .0 += 1;
+        table.entry(prim_key(p)).or_insert((0, prim_chunks(origin, &p.0))).0 += 1;
     }
     let same_terrain = |t: &Option<std::sync::Arc<Vec<u8>>>| match (t, &terrain) {
         (None, None) => true,
@@ -1279,10 +1093,7 @@ pub fn build_grid(
     // (a turned sun keeps the kept build: skylight and occupancy don't
     // depend on it, only the sun channel is swept again below)
     let kept = kept.filter(|(st, _, l)| {
-        st.origin == origin
-            && st.shadows == shadows
-            && same_terrain(&st.terrain)
-            && l.origin == origin
+        st.origin == origin && st.shadows == shadows && same_terrain(&st.terrain) && l.origin == origin
             && std::env::var_os("RUSTUDIO_LIGHTGRID_FULL").is_none()
     });
     if let Some((mut state, occ, mut locals)) = kept {
@@ -1311,20 +1122,14 @@ pub fn build_grid(
                 mark(*r);
             }
         }
-        let mut occ = std::sync::Arc::try_unwrap(occ).unwrap_or_else(|a| Occupancy {
-            origin: a.origin,
-            planes: a.planes.clone(),
-        });
+        let mut occ = std::sync::Arc::try_unwrap(occ).unwrap_or_else(|a| Occupancy { origin: a.origin, planes: a.planes.clone() });
         let [nx, ny, nz] = dims();
         let n = nx * ny * nz;
         let mut changed_voxel = std::mem::take(&mut state.scratch_changed);
         if changed_voxel.len() != n {
             changed_voxel = vec![false; n];
         }
-        let mut changed = Changed {
-            voxel: changed_voxel,
-            layers: vec![None; ny],
-        };
+        let mut changed = Changed { voxel: changed_voxel, layers: vec![None; ny] };
         let mut changed_boxes: Vec<([usize; 3], [usize; 3])> = Vec::new();
         if dirty.iter().any(|d| *d) {
             // Each dirty chunk again: every part that touches it added to a
@@ -1340,13 +1145,8 @@ pub fn build_grid(
                 _ => Occupancy::new(origin),
             };
             for (p, boxes) in prims {
-                let Some((lo, hi)) = prim_chunks(origin, p) else {
-                    continue;
-                };
-                let touches = (lo[1]..=hi[1]).any(|cy| {
-                    (lo[2]..=hi[2])
-                        .any(|cz| (lo[0]..=hi[0]).any(|cx| dirty[(cy * c[2] + cz) * c[0] + cx]))
-                });
+                let Some((lo, hi)) = prim_chunks(origin, p) else { continue };
+                let touches = (lo[1]..=hi[1]).any(|cy| (lo[2]..=hi[2]).any(|cz| (lo[0]..=hi[0]).any(|cx| dirty[(cy * c[2] + cz) * c[0] + cx])));
                 if touches {
                     fresh.add_prim_boxes_in(p, boxes.as_deref(), &dirty);
                 }
@@ -1364,11 +1164,7 @@ pub fn build_grid(
                                 let row = (y * nz + z) * nx;
                                 for x in cx * 32..cx * 32 + 32 {
                                     let i = row + x;
-                                    let mut v = [
-                                        fresh.planes[0][i],
-                                        fresh.planes[1][i],
-                                        fresh.planes[2][i],
-                                    ];
+                                    let mut v = [fresh.planes[0][i], fresh.planes[1][i], fresh.planes[2][i]];
                                     fresh.planes[0][i] = 0;
                                     fresh.planes[1][i] = 0;
                                     fresh.planes[2][i] = 0;
@@ -1397,43 +1193,22 @@ pub fn build_grid(
         }
         state.prims = table;
         let mut touched = None;
-        skylight_update(
-            &occ,
-            &changed,
-            &mut state.data,
-            &mut state.sky_leave,
-            &mut touched,
-        );
+        skylight_update(&occ, &changed, &mut state.data, &mut state.sky_leave, &mut touched);
         if shadows && sun_turned {
             // The whole sun channel for the new sun (as a build from scratch
             // over these voxels: no direction leaves it 255).
-            let mut grid = LightGrid {
-                origin,
-                data: std::mem::take(&mut state.data),
-                local: Vec::new(),
-            };
+            let mut grid = LightGrid { origin, data: std::mem::take(&mut state.data), local: Vec::new() };
             if sun_params(sun).is_some() {
                 sunlight_leaving(&occ, &mut grid, sun, Some(&mut state.sun_leave));
             } else {
-                grid.data
-                    .iter_mut()
-                    .skip(1)
-                    .step_by(2)
-                    .for_each(|b| *b = 255);
+                grid.data.iter_mut().skip(1).step_by(2).for_each(|b| *b = 255);
                 state.sun_leave.fill(255);
             }
             state.data = grid.data;
             state.sun = sun_bits;
             touched = Some(([0; 3], [nx - 1, ny - 1, nz - 1]));
         } else if shadows {
-            sunlight_update(
-                &occ,
-                &changed,
-                sun,
-                &mut state.data,
-                &mut state.sun_leave,
-                &mut touched,
-            );
+            sunlight_update(&occ, &changed, sun, &mut state.data, &mut state.sun_leave, &mut touched);
         }
         for &(vlo, vhi) in &changed_boxes {
             for y in vlo[1]..=vhi[1] {
@@ -1445,20 +1220,8 @@ pub fn build_grid(
         }
         state.scratch_changed = changed.voxel;
         let patches = locals.refresh_occupancy(&occ, &changed_boxes);
-        let grid = LightGrid {
-            origin,
-            data: state.data.clone(),
-            local: Vec::new(),
-        };
-        return GridBuild {
-            grid,
-            patches,
-            occ: std::sync::Arc::new(occ),
-            locals,
-            state,
-            incremental: true,
-            changed: touched,
-        };
+        let grid = LightGrid { origin, data: state.data.clone(), local: Vec::new() };
+        return GridBuild { grid, patches, occ: std::sync::Arc::new(occ), locals, state, incremental: true, changed: touched };
     }
     let mut occ = Occupancy::new(origin);
     for (p, boxes) in prims {
@@ -1488,22 +1251,15 @@ pub fn build_grid(
         scratch_changed: Vec::new(),
     };
     grid.local = local;
-    GridBuild {
-        grid,
-        patches: Vec::new(),
-        occ: std::sync::Arc::new(occ),
-        locals,
-        state,
-        incremental: false,
-        changed: None,
-    }
+    GridBuild { grid, patches: Vec::new(), occ: std::sync::Arc::new(occ), locals, state, incremental: false, changed: None }
 }
+
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use glam::{Mat3, Vec3};
     use rustudio_core::math::Xform;
+    use glam::{Mat3, Vec3};
 
     // The original whole-grid sweeps, kept to prove the faster ones equal.
     fn ref_skylight(occ: &Occupancy) -> LightGrid {
@@ -1519,11 +1275,7 @@ mod tests {
             for z in 0..nz {
                 for x in 0..nx {
                     let i = (z + 1) * w + x + 1;
-                    let sum = above[i - w - 1]
-                        + above[i - w]
-                        + above[i - w + 1]
-                        + above[i - 1]
-                        + above[i + 1]
+                    let sum = above[i - w - 1] + above[i - w] + above[i - w + 1] + above[i - 1] + above[i + 1]
                         + above[i + w - 1]
                         + above[i + w]
                         + above[i + w + 1];
@@ -1537,30 +1289,15 @@ mod tests {
             }
             std::mem::swap(&mut above, &mut next);
         }
-        LightGrid {
-            origin: occ.origin,
-            data,
-            local: Vec::new(),
-        }
+        LightGrid { origin: occ.origin, data, local: Vec::new() }
     }
 
     fn ref_sunlight(occ: &Occupancy, grid: &mut LightGrid, sun: Vec3) {
-        let sun = if sun.y < 0.0 {
-            crate::lighting::moon_direction(sun)
-        } else {
-            sun
-        };
+        let sun = if sun.y < 0.0 { crate::lighting::moon_direction(sun) } else { sun };
         let a = sun.abs().to_array();
-        let major = if a[2] >= a[1] && a[2] >= a[0] {
-            2
-        } else if a[1] >= a[2] && a[1] >= a[0] {
-            1
-        } else {
-            0
-        };
-        if !sun.is_finite() || a[major] == 0.0 {
-            return;
-        }
+        let major = if a[2] >= a[1] && a[2] >= a[0] { 2 }
+            else if a[1] >= a[2] && a[1] >= a[0] { 1 } else { 0 };
+        if !sun.is_finite() || a[major] == 0.0 { return; }
         let other: Vec<usize> = (0..3).filter(|&k| k != major).collect();
         let u = a[other[0]] / a[major];
         let v = a[other[1]] / a[major];
@@ -1587,24 +1324,17 @@ mod tests {
                     let x = if sx > 0 { nx - 1 - xi } else { xi };
                     let index = |x: usize, y: usize, z: usize| (y * nz + z) * nx + x;
                     let read = |x: i32, y: usize, z: i32| {
-                        if x < 0 || x >= nx as i32 || y >= ny || z < 0 || z >= nz as i32 {
-                            255
-                        } else {
-                            pass[index(x as usize, y, z as usize)]
-                        }
+                        if x < 0 || x >= nx as i32 || y >= ny || z < 0 || z >= nz as i32 { 255 }
+                        else { pass[index(x as usize, y, z as usize)] }
                     };
                     let got = (read(x as i32 + sx, y, z as i32) * q[0]
                         + read(x as i32, y + 1, z as i32) * q[1]
-                        + read(x as i32, y, z as i32 + sz) * q[2]
-                        + 255)
-                        >> 8;
+                        + read(x as i32, y, z as i32 + sz) * q[2] + 255) >> 8;
                     let i = index(x, y, z);
                     grid.data[2 * i + 1] = got as u8;
                     let block = (occ.planes[0][i] as i32 * attenuation[0]
                         + occ.planes[1][i] as i32 * attenuation[1]
-                        + occ.planes[2][i] as i32 * attenuation[2]
-                        + 127)
-                        >> 8;
+                        + occ.planes[2][i] as i32 * attenuation[2] + 127) >> 8;
                     pass[i] = (got - block).max(0);
                 }
             }
@@ -1615,41 +1345,20 @@ mod tests {
     fn sweeps_match_the_whole_grid_reference() {
         let mut o = Occupancy::new([-128, -32, -128]);
         let mut seed = 0x9e37_79b9_7f4a_7c15u64;
-        let mut rnd = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        };
+        let mut rnd = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
         let n = o.planes[0].len();
         for _ in 0..200_000 {
             let i = (rnd() % n as u64) as usize;
             let v = rnd();
-            for k in 0..3 {
-                o.planes[k][i] = (v >> (8 * k)) as u8;
-            }
+            for k in 0..3 { o.planes[k][i] = (v >> (8 * k)) as u8; }
         }
         // a solid slab and a roof, so light runs out and spreads
         let [nx, _, nz] = dims();
-        for z in 40..200 {
-            for x in 30..220 {
-                let i = (50 * nz + z) * nx + x;
-                for k in 0..3 {
-                    o.planes[k][i] = 255;
-                }
-            }
-        }
+        for z in 40..200 { for x in 30..220 { let i = (50 * nz + z) * nx + x; for k in 0..3 { o.planes[k][i] = 255; } } }
         let a = skylight(&o);
         let b = ref_skylight(&o);
         assert!(a.data == b.data, "skylight differs");
-        for sun in [
-            Vec3::Y,
-            Vec3::new(0.3, 0.8, -0.5),
-            Vec3::new(-0.7, 0.2, 0.4),
-            Vec3::new(0.1, -0.9, 0.2),
-            Vec3::new(-0.2, 0.3, -0.9),
-            Vec3::new(0.9, 0.1, 0.05),
-        ] {
+        for sun in [Vec3::Y, Vec3::new(0.3, 0.8, -0.5), Vec3::new(-0.7, 0.2, 0.4), Vec3::new(0.1, -0.9, 0.2), Vec3::new(-0.2, 0.3, -0.9), Vec3::new(0.9, 0.1, 0.05)] {
             let sun = sun.normalize();
             let mut a = skylight(&o);
             let mut b = ref_skylight(&o);
@@ -1673,9 +1382,7 @@ mod tests {
         // its chunk.
         let blocks = |o: i32, n: usize| {
             let first = o.div_euclid(32) * 32;
-            (first..o + n as i32)
-                .step_by(32)
-                .map(move |b| (b.max(o), (b + 32).min(o + n as i32)))
+            (first..o + n as i32).step_by(32).map(move |b| (b.max(o), (b + 32).min(o + n as i32)))
         };
         for (y0, y1) in blocks(origin[1], ny) {
             if y1 <= ylo || y0 > yhi {
@@ -1713,35 +1420,15 @@ mod tests {
     fn terrain_plane_matches_the_per_voxel_read() {
         let mut t = Voxels::empty();
         let mut seed = 0x9e37_79b9u64;
-        let mut rnd = move || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        };
-        let cells: Vec<_> = (0..60_000)
-            .map(|_| {
-                let v = [
-                    (rnd() % 300) as i32 - 150,
-                    (rnd() % 90) as i32 - 40,
-                    (rnd() % 300) as i32 - 150,
-                ];
-                let mat = [1u8, 2, 5, WATER, 9][(rnd() % 5) as usize];
-                (v, mat, (rnd() % 1000) as f32 / 999.0)
-            })
-            .collect();
+        let mut rnd = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
+        let cells: Vec<_> = (0..60_000).map(|_| {
+            let v = [(rnd() % 300) as i32 - 150, (rnd() % 90) as i32 - 40, (rnd() % 300) as i32 - 150];
+            let mat = [1u8, 2, 5, WATER, 9][(rnd() % 5) as usize];
+            (v, mat, (rnd() % 1000) as f32 / 999.0)
+        }).collect();
         t.set_many(cells);
-        for origin in [
-            [-128, -32, -128],
-            [-77, -13, -201],
-            [0, 0, 0],
-            [-300, 40, 17],
-        ] {
-            assert_eq!(
-                terrain_plane(&t, origin),
-                ref_terrain_plane(&t, origin),
-                "origin {origin:?}"
-            );
+        for origin in [[-128, -32, -128], [-77, -13, -201], [0, 0, 0], [-300, 40, 17]] {
+            assert_eq!(terrain_plane(&t, origin), ref_terrain_plane(&t, origin), "origin {origin:?}");
         }
     }
 
@@ -1750,70 +1437,31 @@ mod tests {
         use crate::render::LightRaw;
         let origin = [-128, -32, -128];
         let mut seed = 0x51ed_270b_4f1c_9a33u64;
-        let mut rnd = move || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            (seed >> 11) as f32 / (1u64 << 53) as f32
-        };
-        let rot = |a: f32| {
-            let (s, c) = a.sin_cos();
-            glam::Mat3::from_cols(
-                glam::Vec3::new(c, 0.0, -s),
-                glam::Vec3::Y,
-                glam::Vec3::new(s, 0.0, c),
-            )
-        };
+        let mut rnd = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f32 / (1u64 << 53) as f32 };
+        let rot = |a: f32| { let (s, c) = a.sin_cos(); glam::Mat3::from_cols(glam::Vec3::new(c, 0.0, -s), glam::Vec3::Y, glam::Vec3::new(s, 0.0, c)) };
         let mut prim = |rnd: &mut dyn FnMut() -> f32| -> GridPrim {
-            let kinds = [
-                Kind::Block,
-                Kind::Ball,
-                Kind::CylinderY,
-                Kind::Wedge,
-                Kind::Mesh,
-            ];
+            let kinds = [Kind::Block, Kind::Ball, Kind::CylinderY, Kind::Wedge, Kind::Mesh];
             let kind = kinds[(rnd() * 5.0) as usize % 5];
             let size = Vec3::new(1.0 + rnd() * 30.0, 1.0 + rnd() * 20.0, 1.0 + rnd() * 30.0);
-            let pos = Vec3::new(
-                -400.0 + rnd() * 800.0,
-                -60.0 + rnd() * 200.0,
-                -400.0 + rnd() * 800.0,
-            );
-            let xf = Xform {
-                pos,
-                rot: rot(if rnd() < 0.5 { 0.0 } else { rnd() * 3.0 }),
-            };
+            let pos = Vec3::new(-400.0 + rnd() * 800.0, -60.0 + rnd() * 200.0, -400.0 + rnd() * 800.0);
+            let xf = Xform { pos, rot: rot(if rnd() < 0.5 { 0.0 } else { rnd() * 3.0 }) };
             let p = Prim::new(kind, size, &xf, if rnd() < 0.1 { 0.5 } else { 0.0 });
-            let boxes = (kind == Kind::Mesh && rnd() < 0.5)
-                .then(|| vec![(-size * 0.5, size * 0.1), (size * 0.2, size * 0.5)]);
+            let boxes = (kind == Kind::Mesh && rnd() < 0.5).then(|| vec![(-size * 0.5, size * 0.1), (size * 0.2, size * 0.5)]);
             (p, boxes)
         };
         let mut prims: Vec<GridPrim> = (0..600).map(|_| prim(&mut rnd)).collect();
         let [nx, ny, nz] = dims();
         let mut terrain = vec![0u8; nx * ny * nz];
-        for z in 0..nz {
-            for x in 0..nx {
-                for y in 0..(8 + (x + z) % 7) {
-                    terrain[(y * nz + z) * nx + x] = 200;
-                }
-            }
-        }
+        for z in 0..nz { for x in 0..nx { for y in 0..(8 + (x + z) % 7) { terrain[(y * nz + z) * nx + x] = 200; } } }
         let terrain = Some(std::sync::Arc::new(terrain));
-        let lights: Vec<LightRaw> = (0..12)
-            .map(|i| LightRaw {
-                pos_range: [
-                    -200.0 + rnd() * 400.0,
-                    rnd() * 80.0,
-                    -200.0 + rnd() * 400.0,
-                    10.0 + rnd() * 30.0,
-                ],
-                color: [1.0 + rnd(), 1.0, rnd(), 0.0],
-                dir: [0.0, -1.0, 0.0, 0.5],
-                extra: [0.0, 0.0, if i % 2 == 0 { 1.0 } else { 0.0 }, -1.0],
-                surface_u: [1.0, 0.0, 0.0, 2.0],
-                surface_v: [0.0, 0.0, 1.0, 2.0],
-            })
-            .collect();
+        let lights: Vec<LightRaw> = (0..12).map(|i| LightRaw {
+            pos_range: [-200.0 + rnd() * 400.0, rnd() * 80.0, -200.0 + rnd() * 400.0, 10.0 + rnd() * 30.0],
+            color: [1.0 + rnd(), 1.0, rnd(), 0.0],
+            dir: [0.0, -1.0, 0.0, 0.5],
+            extra: [0.0, 0.0, if i % 2 == 0 { 1.0 } else { 0.0 }, -1.0],
+            surface_u: [1.0, 0.0, 0.0, 2.0],
+            surface_v: [0.0, 0.0, 1.0, 2.0],
+        }).collect();
         let sun = Vec3::new(0.4, 0.8, -0.3).normalize();
         let first = build_grid(origin, &prims, terrain.clone(), true, sun, &lights, None);
         assert!(!first.incremental);
@@ -1825,39 +1473,20 @@ mod tests {
             if step < 5 {
                 for _ in 0..(1 + step * 3) {
                     let i = (rnd() * prims.len() as f32) as usize % prims.len();
-                    prims[i].0.pos +=
-                        Vec3::new(rnd() * 6.0 - 3.0, rnd() * 4.0 - 2.0, rnd() * 6.0 - 3.0);
+                    prims[i].0.pos += Vec3::new(rnd() * 6.0 - 3.0, rnd() * 4.0 - 2.0, rnd() * 6.0 - 3.0);
                 }
             }
-            if step == 1 {
-                prims.remove(7);
-            }
-            if step == 2 {
-                let p = prim(&mut rnd);
-                prims.push(p);
-            }
-            if step == 3 {
-                prims[3].0.size *= 1.5;
-                prims.swap(10, 400);
-            }
+            if step == 1 { prims.remove(7); }
+            if step == 2 { let p = prim(&mut rnd); prims.push(p); }
+            if step == 3 { prims[3].0.size *= 1.5; prims.swap(10, 400); }
             let sun = match step {
                 0 | 1 => sun,
                 2..=4 => Vec3::new(-0.3, 0.7, 0.5).normalize(),
                 _ => Vec3::new(0.2, 0.9, 0.1).normalize(),
             };
-            let inc = build_grid(
-                origin,
-                &prims,
-                terrain.clone(),
-                true,
-                sun,
-                &lights,
-                kept.take(),
-            );
+            let inc = build_grid(origin, &prims, terrain.clone(), true, sun, &lights, kept.take());
             assert!(inc.incremental, "step {step}");
-            for p in &inc.patches {
-                inc.locals.write(&mut local, p.lo, p.hi, &p.data);
-            }
+            for p in &inc.patches { inc.locals.write(&mut local, p.lo, p.hi, &p.data); }
             let full = build_grid(origin, &prims, terrain.clone(), true, sun, &lights, None);
             assert!(inc.occ.planes == full.occ.planes, "occupancy step {step}");
             assert!(inc.grid.data == full.grid.data, "sky/sun step {step}");
@@ -1867,10 +1496,7 @@ mod tests {
                 if shown_grid[2 * i..2 * i + 2] != inc.grid.data[2 * i..2 * i + 2] {
                     let p = [i % nx, i / (nx * nz), (i / nx) % nz];
                     let (lo, hi) = inc.changed.expect("a changed box");
-                    assert!(
-                        (0..3).all(|k| lo[k] <= p[k] && p[k] <= hi[k]),
-                        "voxel {p:?} outside {lo:?}..{hi:?}"
-                    );
+                    assert!((0..3).all(|k| lo[k] <= p[k] && p[k] <= hi[k]), "voxel {p:?} outside {lo:?}..{hi:?}");
                 }
             }
             shown_grid = inc.grid.data.clone();
@@ -1887,19 +1513,13 @@ mod tests {
         let mut g = skylight(&o);
         sunlight(&o, &mut g, Vec3::Y);
         assert!(g.data.chunks_exact(2).all(|p| p[1] == 255));
-        for plane in &mut o.planes {
-            plane[i(20, 20, 20)] = 255;
-        }
+        for plane in &mut o.planes { plane[i(20, 20, 20)] = 255; }
         sunlight(&o, &mut g, Vec3::Y);
         assert_eq!(g.data[2 * i(20, 19, 20) + 1], 1);
-        for plane in &mut o.planes {
-            plane[i(20, 20, 20)] = 64;
-        }
+        for plane in &mut o.planes { plane[i(20, 20, 20)] = 64; }
         sunlight(&o, &mut g, Vec3::Y);
         assert_eq!(g.data[2 * i(20, 19, 20) + 1], 191);
-        for plane in &mut o.planes {
-            plane[i(20, 20, 20)] = 255;
-        }
+        for plane in &mut o.planes { plane[i(20, 20, 20)] = 255; }
         sunlight(&o, &mut g, Vec3::new(1.0, 0.05, 0.0).normalize());
         assert!(g.data[2 * i(19, 20, 20) + 1] < 30);
         assert_eq!(g.data[2 * i(21, 20, 20) + 1], 255);
@@ -1910,40 +1530,24 @@ mod tests {
     #[ignore]
     fn sunlight_vs_studio() {
         let pre = std::env::var("RS_LG_DUMP").unwrap();
-        let hdr: Vec<i32> = std::fs::read_to_string(format!("{pre}.hdr"))
-            .unwrap()
-            .split_whitespace()
-            .map(|v| v.parse().unwrap())
-            .collect();
+        let hdr: Vec<i32> = std::fs::read_to_string(format!("{pre}.hdr")).unwrap()
+            .split_whitespace().map(|v| v.parse().unwrap()).collect();
         let mut o = Occupancy::new([hdr[0], hdr[1], hdr[2]]);
         let bytes = std::fs::read(format!("{pre}.occ.bin")).unwrap();
         let n = o.planes[0].len();
-        for k in 0..3 {
-            o.planes[k].copy_from_slice(&bytes[k * n..(k + 1) * n]);
-        }
-        let v: Vec<f32> = std::env::var("RS_LG_SUN")
-            .unwrap()
-            .split(',')
-            .map(|s| s.parse().unwrap())
-            .collect();
+        for k in 0..3 { o.planes[k].copy_from_slice(&bytes[k*n..(k+1)*n]); }
+        let v: Vec<f32> = std::env::var("RS_LG_SUN").unwrap().split(',')
+            .map(|s| s.parse().unwrap()).collect();
         let mut g = skylight(&o);
         sunlight(&o, &mut g, Vec3::new(v[0], v[1], v[2]));
         let expected = std::fs::read(format!("{pre}.sun.bin")).unwrap();
-        let mut exact = 0;
-        let mut near = 0;
-        let mut sum = 0u64;
+        let mut exact = 0; let mut near = 0; let mut sum = 0u64;
         for i in 0..n {
-            let d = g.data[2 * i + 1].abs_diff(expected[i]);
-            exact += usize::from(d == 0);
-            near += usize::from(d <= 6);
-            sum += d as u64;
+            let d = g.data[2*i+1].abs_diff(expected[i]);
+            exact += usize::from(d == 0); near += usize::from(d <= 6); sum += d as u64;
         }
-        println!(
-            "sun: {exact}/{n} exact ({:.6}%), <=6 {:.6}%, mean error {:.6}",
-            exact as f64 * 100.0 / n as f64,
-            near as f64 * 100.0 / n as f64,
-            sum as f64 / n as f64
-        );
+        println!("sun: {exact}/{n} exact ({:.6}%), <=6 {:.6}%, mean error {:.6}",
+            exact as f64*100.0/n as f64, near as f64*100.0/n as f64, sum as f64/n as f64);
     }
 
     fn grid_with(prims: &[Prim]) -> (Occupancy, LightGrid) {
@@ -1956,28 +1560,13 @@ mod tests {
     }
 
     fn block(size: Vec3, pos: Vec3) -> Prim {
-        Prim::new(
-            Kind::Block,
-            size,
-            &Xform {
-                pos,
-                rot: Mat3::IDENTITY,
-            },
-            0.0,
-        )
+        Prim::new(Kind::Block, size, &Xform { pos, rot: Mat3::IDENTITY }, 0.0)
     }
 
     #[test]
     fn convex_blobs_leave_mesh_interior_open() {
-        let p = Prim::new(
-            Kind::Mesh,
-            Vec3::splat(40.0),
-            &Xform {
-                pos: Vec3::splat(32.0),
-                rot: Mat3::IDENTITY,
-            },
-            0.0,
-        );
+        let p = Prim::new(Kind::Mesh, Vec3::splat(40.0),
+            &Xform { pos: Vec3::splat(32.0), rot: Mat3::IDENTITY }, 0.0);
         let pieces = [
             (Vec3::new(-20.0, -20.0, -20.0), Vec3::new(-16.0, 20.0, 20.0)),
             (Vec3::new(16.0, -20.0, -20.0), Vec3::new(20.0, 20.0, 20.0)),
@@ -1985,12 +1574,8 @@ mod tests {
         let mut interior = 0;
         let mut wall = 0;
         mesh_blob(&p, &pieces, [0.0; 3], 255.5, &mut |v, c| {
-            if v == [8, 8, 8] {
-                interior += c[0];
-            }
-            if v == [12, 8, 8] {
-                wall += c[0];
-            }
+            if v == [8, 8, 8] { interior += c[0]; }
+            if v == [12, 8, 8] { wall += c[0]; }
         });
         assert_eq!(interior, 0);
         assert!(wall > 0);
@@ -2007,10 +1592,7 @@ mod tests {
             Prim::new(
                 Kind::Ball,
                 Vec3::splat(12.0),
-                &Xform {
-                    pos: Vec3::new(100.0, 30.0, 100.0),
-                    rot: Mat3::IDENTITY,
-                },
+                &Xform { pos: Vec3::new(100.0, 30.0, 100.0), rot: Mat3::IDENTITY },
                 0.0,
             ),
         ]);
@@ -2041,10 +1623,7 @@ mod tests {
         let o = follow(None, Vec3::new(2.0, 60.0, 2.0));
         assert_eq!(o, [-4, -2, -4]);
         assert_eq!(follow(Some(o), Vec3::new(100.0, 60.0, 2.0)), o);
-        assert_eq!(
-            follow(Some([-4, -2, -4]), Vec3::new(100.0, 232.0, 335.0)),
-            [-3, 2, -1]
-        );
+        assert_eq!(follow(Some([-4, -2, -4]), Vec3::new(100.0, 232.0, 335.0)), [-3, 2, -1]);
     }
 
     /// Times a full rebuild over terrain filling the grid's lower half.
@@ -2069,11 +1648,7 @@ mod tests {
         let mut o = Occupancy::new(origin);
         o.add_plane(&plane);
         let g = skylight(&o);
-        println!(
-            "terrain read {read:?}, merge + skylight {:?}, {}",
-            t.elapsed() - read,
-            g.data.len()
-        );
+        println!("terrain read {read:?}, merge + skylight {:?}, {}", t.elapsed() - read, g.data.len());
     }
 
     /// Times a rebuild over a real place's parts and terrain at a point.
@@ -2150,18 +1725,12 @@ mod tests {
                     ("Cylinder", _) => Some(Kind::CylinderX),
                     ("Wedge", _) => Some(Kind::Wedge),
                     ("CornerWedge", _) => Some(Kind::CornerWedge),
-                    ("MeshPart" | "UnionOperation", fid) => {
-                        match std::env::var("RS_LG_MESH").as_deref() {
-                            Ok("none") => None,
-                            Ok("box") => Some(Kind::Block),
-                            Ok("blobbox") => Some(if fid == "Box" {
-                                Kind::Block
-                            } else {
-                                Kind::Mesh
-                            }),
-                            _ => Some(Kind::Mesh),
-                        }
-                    }
+                    ("MeshPart" | "UnionOperation", fid) => match std::env::var("RS_LG_MESH").as_deref() {
+                        Ok("none") => None,
+                        Ok("box") => Some(Kind::Block),
+                        Ok("blobbox") => Some(if fid == "Box" { Kind::Block } else { Kind::Mesh }),
+                        _ => Some(Kind::Mesh),
+                    },
                     _ => Some(Kind::Block),
                 };
                 let Some(kind) = kind else { continue };
@@ -2237,8 +1806,7 @@ mod tests {
                     _ => 4,
                 }] += 1;
             }
-            if let (Ok(out), true) = (std::env::var("RS_LG_SKY_OUT"), name == "rustudio occupancy")
-            {
+            if let (Ok(out), true) = (std::env::var("RS_LG_SKY_OUT"), name == "rustudio occupancy") {
                 if let Ok(sun) = std::env::var("RS_LG_SUN") {
                     let v: Vec<f32> = sun.split(',').map(|s| s.parse().unwrap()).collect();
                     sunlight(occ, &mut g, Vec3::new(v[0], v[1], v[2]));
@@ -2278,11 +1846,7 @@ fn local_lights_dims(
 
 /// The voxels light `l` reaches in a grid of `dims` whose first voxel is
 /// `origin`: (first, last), inclusive, or None when it reaches none.
-fn light_box(
-    origin: [i32; 3],
-    l: &crate::render::LightRaw,
-    dims: [usize; 3],
-) -> Option<([usize; 3], [usize; 3])> {
+fn light_box(origin: [i32; 3], l: &crate::render::LightRaw, dims: [usize; 3]) -> Option<([usize; 3], [usize; 3])> {
     let [nx, ny, nz] = dims;
     let pos = Vec3::from_slice(&l.pos_range) * 0.25 - Vec3::from_array(origin.map(|v| v as f32));
     let range = l.pos_range[3] * 0.25;
@@ -2293,24 +1857,13 @@ fn light_box(
     let v = Vec3::from_slice(&l.surface_v);
     let hu = l.surface_u[3] * 0.25;
     let hv = l.surface_v[3] * 0.25;
-    let extent = Vec3::splat(range + 2.0)
-        + if l.color[3] > 1.5 {
-            u.abs() * hu + v.abs() * hv
-        } else {
-            Vec3::ZERO
-        };
+    let extent = Vec3::splat(range + 2.0) + if l.color[3] > 1.5 { u.abs() * hu + v.abs() * hv } else { Vec3::ZERO };
     let lo = (pos - extent).floor().max(Vec3::ZERO);
-    let hi =
-        (pos + extent)
-            .ceil()
-            .min(Vec3::new(nx as f32 - 1.0, ny as f32 - 1.0, nz as f32 - 1.0));
+    let hi = (pos + extent).ceil().min(Vec3::new(nx as f32 - 1.0, ny as f32 - 1.0, nz as f32 - 1.0));
     if lo.cmpgt(hi).any() {
         return None;
     }
-    Some((
-        [lo.x as usize, lo.y as usize, lo.z as usize],
-        [hi.x as usize, hi.y as usize, hi.z as usize],
-    ))
+    Some(([lo.x as usize, lo.y as usize, lo.z as usize], [hi.x as usize, hi.y as usize, hi.z as usize]))
 }
 
 fn box_volume(b: ([usize; 3], [usize; 3])) -> usize {
@@ -2328,11 +1881,7 @@ fn shadow_weight(cell: i32, source: i32, pos: f32, chunk: i32) -> f32 {
     } else {
         cell
     };
-    if cell == source {
-        0.0
-    } else {
-        (cell as f32 - pos).powi(2)
-    }
+    if cell == source { 0.0 } else { (cell as f32 - pos).powi(2) }
 }
 
 /// Light `l`'s unfiltered weight over its box `(a, b)` (box order: X
@@ -2347,8 +1896,7 @@ fn light_field(
 ) -> Vec<f32> {
     let [nx, _, nz] = dims;
     let index = |p: [usize; 3]| (p[1] * nz + p[2]) * nx + p[0];
-    let pos =
-        Vec3::from_slice(&l.pos_range) * 0.25 - Vec3::from_array(occ.origin.map(|v| v as f32));
+    let pos = Vec3::from_slice(&l.pos_range) * 0.25 - Vec3::from_array(occ.origin.map(|v| v as f32));
     let range = l.pos_range[3] * 0.25;
     let u = Vec3::from_slice(&l.surface_u);
     let v = Vec3::from_slice(&l.surface_v);
@@ -2361,11 +1909,7 @@ fn light_field(
     // run the voxel shadow sweep when Shadows = true; SurfaceLights (kind == 2)
     // propagate through the light grid without per-voxel shadow blocking.
     let shadowed = l.extra[2] > 0.5 && l.color[3] < 1.5;
-    let mut shadow = if shadowed {
-        vec![255u8; size.iter().product()]
-    } else {
-        Vec::new()
-    };
+    let mut shadow = if shadowed { vec![255u8; size.iter().product()] } else { Vec::new() };
     let order: [Vec<usize>; 3] = [0, 1, 2].map(|k| {
         let mut axis: Vec<_> = (a[k]..=b[k]).collect();
         axis.sort_by_key(|&i| (i as i32 - source[k]).abs());
@@ -2381,8 +1925,9 @@ fn light_field(
                 let delta = Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5) - pos;
                 let mut visibility = 1.0;
                 if shadowed {
-                    let w = [0, 1, 2]
-                        .map(|k| shadow_weight(p[k] as i32, source[k], pos[k], CHUNK[k] as i32));
+                    let w = [0, 1, 2].map(|k| {
+                        shadow_weight(p[k] as i32, source[k], pos[k], CHUNK[k] as i32)
+                    });
                     let total: f32 = w.iter().sum();
                     if total > 0.0 {
                         let mut recv = 0.0;
@@ -2402,8 +1947,8 @@ fn light_field(
                             recv += got as f32 * w[k];
                             block += occ.planes[k][i] as f32 * w[k];
                         }
-                        shadow[si(p)] = ((recv / total + 0.5) as i32 - (block / total + 0.5) as i32)
-                            .max(0) as u8;
+                        shadow[si(p)] =
+                            ((recv / total + 0.5) as i32 - (block / total + 0.5) as i32).max(0) as u8;
                     }
                     visibility = shadow[si(p)] as f32 / 255.0;
                 }
@@ -2414,15 +1959,13 @@ fn light_field(
                 let distance = d.length();
                 let shifted = (distance - 0.71 * range).max(0.0);
                 let t = (shifted / (0.29 * range)).min(1.0);
-                let mut energy =
-                    (1.0 - (3.0 - 2.0 * t) * t * t) * 1.35 / (shifted * shifted + 1.35);
+                let mut energy = (1.0 - (3.0 - 2.0 * t) * t * t) * 1.35 / (shifted * shifted + 1.35);
                 if l.color[3] > 0.5 {
                     let cosine = d.dot(dir) / distance.max(1e-6);
                     if l.color[3] > 1.5 && l.dir[3] >= 0.9999 {
                         energy *= if cosine >= 0.999 { 1.0 } else { 0.0 };
                     } else {
-                        energy *=
-                            ((cosine - l.dir[3]) / (1.0 - l.dir[3]).max(1e-6)).clamp(0.0, 1.0);
+                        energy *= ((cosine - l.dir[3]) / (1.0 - l.dir[3]).max(1e-6)).clamp(0.0, 1.0);
                     }
                 }
                 field[si(p)] = energy * visibility;
@@ -2451,14 +1994,7 @@ struct Kept {
 }
 
 /// Adds `color × field` over the part of `bx` inside `(lo, hi)` to `raw`.
-fn add_field(
-    raw: &mut [Vec3],
-    dims: [usize; 3],
-    color: Vec3,
-    k: &Kept,
-    lo: [usize; 3],
-    hi: [usize; 3],
-) {
+fn add_field(raw: &mut [Vec3], dims: [usize; 3], color: Vec3, k: &Kept, lo: [usize; 3], hi: [usize; 3]) {
     let [nx, _, nz] = dims;
     let (a, b) = k.bx;
     let ilo = [0, 1, 2].map(|i| a[i].max(lo[i]));
@@ -2479,19 +2015,17 @@ fn add_field(
     }
 }
 
+
+
 /// `x.ceil()` for 0 ≤ x < 2²³ (`encode_local`'s 12.75..255; its clamps
 /// leave no NaN), inline: the same value without a libm call.
 #[inline]
 fn ceil_small(x: f32) -> f32 {
     let t = x as i32 as f32;
-    if t < x {
-        t + 1.0
-    } else {
-        t
-    }
+    if t < x { t + 1.0 } else { t }
 }
 
-/// Packs one filtered radiance: RGB plus the shared scale (Studio).
+/// Packs one filtered radiance: RGB plus the shared scale .
 fn encode_local(c: Vec3) -> [u8; 4] {
     let c = c.max(Vec3::ZERO).min(Vec3::splat(120.0));
     let a = ceil_small((c.max_element() * 2.125).max(12.75));
@@ -2504,11 +2038,7 @@ fn encode_local(c: Vec3) -> [u8; 4] {
 /// uniform 3x3x3 filter, in the full build's order, so the voxels come out
 /// as a full build gives them.
 fn filter_region(
-    raw: &[Vec3],
-    dims: [usize; 3],
-    lo: [usize; 3],
-    hi: [usize; 3],
-    scratch: &mut [Vec<f32>; 2],
+    raw: &[Vec3], dims: [usize; 3], lo: [usize; 3], hi: [usize; 3], scratch: &mut [Vec<f32>; 2],
 ) -> Vec<u8> {
     let [nx, _, nz] = dims;
     // What the filter reads: one voxel more on every side (in the grid).
@@ -2548,10 +2078,7 @@ fn filter_region(
                 let (d, c) = (&mut dst[at..at + block], &src[at..at + block]);
                 match (i > 0, i + 1 < n) {
                     (true, true) => {
-                        let (p, q) = (
-                            &src[at - stride..at - stride + block],
-                            &src[at + stride..at + stride + block],
-                        );
+                        let (p, q) = (&src[at - stride..at - stride + block], &src[at + stride..at + stride + block]);
                         for j in 0..block {
                             let mut s = 0.0f32;
                             s += p[j];
@@ -2673,12 +2200,7 @@ impl LocalLights {
 
     /// The kept box and field of each light, reusing `old` fields of the same
     /// geometry (the same bytes but the colour).
-    fn keep(
-        occ: &Occupancy,
-        lights: &[crate::render::LightRaw],
-        dims: [usize; 3],
-        old: &std::collections::HashMap<[u32; 24], Kept>,
-    ) -> Vec<Option<Kept>> {
+    fn keep(occ: &Occupancy, lights: &[crate::render::LightRaw], dims: [usize; 3], old: &std::collections::HashMap<[u32; 24], Kept>) -> Vec<Option<Kept>> {
         let mut made: std::collections::HashMap<[u32; 24], Kept> = Default::default();
         lights
             .iter()
@@ -2688,29 +2210,18 @@ impl LocalLights {
                 if let Some(k) = old.get(&key).or_else(|| made.get(&key)) {
                     return Some(k.clone());
                 }
-                let k = Kept {
-                    bx,
-                    field: std::sync::Arc::new(light_field(occ, l, dims, bx)),
-                };
+                let k = Kept { bx, field: std::sync::Arc::new(light_field(occ, l, dims, bx)) };
                 made.insert(key, k.clone());
                 Some(k)
             })
             .collect()
     }
 
-    fn build_dims(
-        occ: &Occupancy,
-        lights: &[crate::render::LightRaw],
-        dims: [usize; 3],
-    ) -> (LocalLights, Vec<u8>) {
+    fn build_dims(occ: &Occupancy, lights: &[crate::render::LightRaw], dims: [usize; 3]) -> (LocalLights, Vec<u8>) {
         let len = dims.iter().product::<usize>();
         let kept = Self::keep(occ, lights, dims, &Default::default());
         let mut me = LocalLights {
-            origin: occ.origin,
-            dims,
-            raw: Vec::new(),
-            lights: lights.to_vec(),
-            kept,
+            origin: occ.origin, dims, raw: Vec::new(), lights: lights.to_vec(), kept,
             filter_scratch: Default::default(),
         };
         let mut active: Option<([usize; 3], [usize; 3])> = None;
@@ -2720,14 +2231,7 @@ impl LocalLights {
             if me.raw.is_empty() {
                 me.raw = vec![Vec3::ZERO; len];
             }
-            add_field(
-                &mut me.raw,
-                dims,
-                Vec3::from_slice(&l.color),
-                k,
-                all.0,
-                all.1,
-            );
+            add_field(&mut me.raw, dims, Vec3::from_slice(&l.color), k, all.0, all.1);
             active = Some(union(active, k.bx));
         }
         let zero = encode_local(Vec3::ZERO);
@@ -2811,10 +2315,7 @@ impl LocalLights {
         rustudio_core::bench::add("local_light_changes", 0.0, changed as u64);
         let regions = Self::regions(&dirty, self.dims);
         rustudio_core::bench::add("local_light_voxel_regions", 0.0, regions.len() as u64);
-        let filter_voxels: usize = regions
-            .iter()
-            .map(|r| box_volume(grow(r.0, r.1, self.dims)))
-            .sum();
+        let filter_voxels: usize = regions.iter().map(|r| box_volume(grow(r.0, r.1, self.dims))).sum();
         if fresh.saturating_add(filter_voxels) > max_voxels {
             rustudio_core::bench::add("local_light_deferred", 0.0, 1);
             return Err(());
@@ -2827,12 +2328,8 @@ impl LocalLights {
 
     /// The dirty boxes with the filter's reach, merged where their union
     /// costs no more than the two apart.
-    fn regions(
-        dirty: &[([usize; 3], [usize; 3])],
-        dims: [usize; 3],
-    ) -> Vec<([usize; 3], [usize; 3])> {
-        let mut regions: Vec<([usize; 3], [usize; 3])> =
-            dirty.iter().map(|b| grow(b.0, b.1, dims)).collect();
+    fn regions(dirty: &[([usize; 3], [usize; 3])], dims: [usize; 3]) -> Vec<([usize; 3], [usize; 3])> {
+        let mut regions: Vec<([usize; 3], [usize; 3])> = dirty.iter().map(|b| grow(b.0, b.1, dims)).collect();
         regions.sort_by_key(|b| (b.0[1], b.0[2], b.0[0]));
         let mut merged = true;
         while merged {
@@ -2871,28 +2368,15 @@ impl LocalLights {
             for y in lo[1]..=hi[1] {
                 for z in lo[2]..=hi[2] {
                     let row = (y * nz + z) * nx;
-                    self.raw[row + lo[0]..=row + hi[0]]
-                        .iter_mut()
-                        .for_each(|c| *c = Vec3::ZERO);
+                    self.raw[row + lo[0]..=row + hi[0]].iter_mut().for_each(|c| *c = Vec3::ZERO);
                 }
             }
             for (l, k) in self.lights.iter().zip(&self.kept) {
                 if let Some(k) = k {
-                    add_field(
-                        &mut self.raw,
-                        self.dims,
-                        Vec3::from_slice(&l.color),
-                        k,
-                        lo,
-                        hi,
-                    );
+                    add_field(&mut self.raw, self.dims, Vec3::from_slice(&l.color), k, lo, hi);
                 }
             }
-            patches.push(LocalPatch {
-                lo,
-                hi,
-                data: filter_region(&self.raw, self.dims, lo, hi, &mut self.filter_scratch),
-            });
+            patches.push(LocalPatch { lo, hi, data: filter_region(&self.raw, self.dims, lo, hi, &mut self.filter_scratch) });
         }
         patches
     }
@@ -2901,19 +2385,11 @@ impl LocalLights {
     /// the shadowed lights reaching them get their weight field again (the
     /// others don't read the occupancy), and where one differs its box is
     /// summed and filtered again. The patches equal a full build's voxels.
-    pub fn refresh_occupancy(
-        &mut self,
-        occ: &Occupancy,
-        changed: &[([usize; 3], [usize; 3])],
-    ) -> Vec<LocalPatch> {
+    pub fn refresh_occupancy(&mut self, occ: &Occupancy, changed: &[([usize; 3], [usize; 3])]) -> Vec<LocalPatch> {
         if changed.is_empty() || occ.origin != self.origin {
             return Vec::new();
         }
-        let meets = |b: ([usize; 3], [usize; 3])| {
-            changed
-                .iter()
-                .any(|c| (0..3).all(|k| b.0[k] <= c.1[k] && c.0[k] <= b.1[k]))
-        };
+        let meets = |b: ([usize; 3], [usize; 3])| changed.iter().any(|c| (0..3).all(|k| b.0[k] <= c.1[k] && c.0[k] <= b.1[k]));
         let mut made: std::collections::HashMap<[u32; 24], Kept> = Default::default();
         let mut dirty = Vec::new();
         for (l, k) in self.lights.iter().zip(self.kept.iter_mut()) {
@@ -2925,10 +2401,7 @@ impl LocalLights {
             let key = geometry_key(l);
             let fresh = made
                 .entry(key)
-                .or_insert_with(|| Kept {
-                    bx: old.bx,
-                    field: std::sync::Arc::new(light_field(occ, l, self.dims, old.bx)),
-                })
+                .or_insert_with(|| Kept { bx: old.bx, field: std::sync::Arc::new(light_field(occ, l, self.dims, old.bx)) })
                 .clone();
             if fresh.field != old.field {
                 dirty.push(old.bx);
@@ -2940,25 +2413,16 @@ impl LocalLights {
     }
 }
 
-fn union(
-    a: Option<([usize; 3], [usize; 3])>,
-    b: ([usize; 3], [usize; 3]),
-) -> ([usize; 3], [usize; 3]) {
+fn union(a: Option<([usize; 3], [usize; 3])>, b: ([usize; 3], [usize; 3])) -> ([usize; 3], [usize; 3]) {
     match a {
         None => b,
-        Some((lo, hi)) => (
-            [0, 1, 2].map(|k| lo[k].min(b.0[k])),
-            [0, 1, 2].map(|k| hi[k].max(b.1[k])),
-        ),
+        Some((lo, hi)) => ([0, 1, 2].map(|k| lo[k].min(b.0[k])), [0, 1, 2].map(|k| hi[k].max(b.1[k]))),
     }
 }
 
 /// A box with the filter's reach (one voxel) added, in the grid.
 fn grow(lo: [usize; 3], hi: [usize; 3], dims: [usize; 3]) -> ([usize; 3], [usize; 3]) {
-    (
-        [0, 1, 2].map(|k| lo[k].saturating_sub(1)),
-        [0, 1, 2].map(|k| (hi[k] + 1).min(dims[k] - 1)),
-    )
+    ([0, 1, 2].map(|k| lo[k].saturating_sub(1)), [0, 1, 2].map(|k| (hi[k] + 1).min(dims[k] - 1)))
 }
 
 #[cfg(test)]
@@ -2992,8 +2456,7 @@ mod local_tests {
     ) {
         let [nx, _, nz] = dims;
         let index = |p: [usize; 3]| (p[1] * nz + p[2]) * nx + p[0];
-        let pos =
-            Vec3::from_slice(&l.pos_range) * 0.25 - Vec3::from_array(occ.origin.map(|v| v as f32));
+        let pos = Vec3::from_slice(&l.pos_range) * 0.25 - Vec3::from_array(occ.origin.map(|v| v as f32));
         let range = l.pos_range[3] * 0.25;
         let u = Vec3::from_slice(&l.surface_u);
         let v = Vec3::from_slice(&l.surface_v);
@@ -3003,11 +2466,7 @@ mod local_tests {
         let si = |p: [usize; 3]| ((p[1] - a[1]) * size[2] + p[2] - a[2]) * size[0] + p[0] - a[0];
         let source = [0, 1, 2].map(|k| pos[k].floor() as i32);
         let shadowed = l.extra[2] > 0.5 && l.color[3] < 1.5;
-        let mut shadow = if shadowed {
-            vec![255u8; size.iter().product()]
-        } else {
-            Vec::new()
-        };
+        let mut shadow = if shadowed { vec![255u8; size.iter().product()] } else { Vec::new() };
         let order: [Vec<usize>; 3] = [0, 1, 2].map(|k| {
             let mut axis: Vec<_> = (a[k]..=b[k]).collect();
             axis.sort_by_key(|&i| (i as i32 - source[k]).abs());
@@ -3028,11 +2487,7 @@ mod local_tests {
                             if step > 0 && source[k] >= (p[k] / CHUNK[k] * CHUNK[k]) as i32 {
                                 step -= 1;
                             }
-                            if step == 0 {
-                                0.0
-                            } else {
-                                (step as f32 - (pos[k] - source[k] as f32)).powi(2)
-                            }
+                            if step == 0 { 0.0 } else { (step as f32 - (pos[k] - source[k] as f32)).powi(2) }
                         });
                         let total: f32 = w.iter().sum();
                         if total > 0.0 {
@@ -3043,8 +2498,7 @@ mod local_tests {
                                     continue;
                                 }
                                 let mut q = p;
-                                let next =
-                                    p[k] as i32 + if (p[k] as i32) < source[k] { 1 } else { -1 };
+                                let next = p[k] as i32 + if (p[k] as i32) < source[k] { 1 } else { -1 };
                                 let got = if next < a[k] as i32 || next > b[k] as i32 {
                                     255
                                 } else {
@@ -3054,9 +2508,8 @@ mod local_tests {
                                 recv += got as f32 * w[k];
                                 block += occ.planes[k][i] as f32 * w[k];
                             }
-                            shadow[si(p)] = ((recv / total + 0.5) as i32
-                                - (block / total + 0.5) as i32)
-                                .max(0) as u8;
+                            shadow[si(p)] =
+                                ((recv / total + 0.5) as i32 - (block / total + 0.5) as i32).max(0) as u8;
                         }
                         visibility = shadow[si(p)] as f32 / 255.0;
                     }
@@ -3067,12 +2520,10 @@ mod local_tests {
                     let distance = d.length();
                     let shifted = (distance - 0.71 * range).max(0.0);
                     let t = (shifted / (0.29 * range)).min(1.0);
-                    let mut energy =
-                        (1.0 - (3.0 - 2.0 * t) * t * t) * 1.35 / (shifted * shifted + 1.35);
+                    let mut energy = (1.0 - (3.0 - 2.0 * t) * t * t) * 1.35 / (shifted * shifted + 1.35);
                     if l.color[3] > 0.5 {
                         let cosine = d.dot(dir) / distance.max(1e-6);
-                        energy *=
-                            ((cosine - l.dir[3]) / (1.0 - l.dir[3]).max(1e-6)).clamp(0.0, 1.0);
+                        energy *= ((cosine - l.dir[3]) / (1.0 - l.dir[3]).max(1e-6)).clamp(0.0, 1.0);
                     }
                     let c = color * (energy * visibility);
                     if remove {
@@ -3085,19 +2536,13 @@ mod local_tests {
         }
     }
 
-    fn ref_filter_region(
-        raw: &[Vec3],
-        dims: [usize; 3],
-        lo: [usize; 3],
-        hi: [usize; 3],
-    ) -> Vec<u8> {
+    fn ref_filter_region(raw: &[Vec3], dims: [usize; 3], lo: [usize; 3], hi: [usize; 3]) -> Vec<u8> {
         let [nx, _, nz] = dims;
         // What the filter reads: one voxel more on every side (in the grid).
         let slo = [0, 1, 2].map(|k| lo[k].saturating_sub(1));
         let shi = [0, 1, 2].map(|k| (hi[k] + 1).min(dims[k] - 1));
         let size = [0, 1, 2].map(|k| shi[k] - slo[k] + 1);
-        let si =
-            |p: [usize; 3]| ((p[1] - slo[1]) * size[2] + p[2] - slo[2]) * size[0] + p[0] - slo[0];
+        let si = |p: [usize; 3]| ((p[1] - slo[1]) * size[2] + p[2] - slo[2]) * size[0] + p[0] - slo[0];
         let mut sub = vec![Vec3::ZERO; size.iter().product()];
         for y in slo[1]..=shi[1] {
             for z in slo[2]..=shi[2] {
@@ -3145,9 +2590,7 @@ mod local_tests {
         let mut raw = vec![Vec3::ZERO; len];
         let mut active: Option<([usize; 3], [usize; 3])> = None;
         for l in lights {
-            let Some(bx) = light_box(occ.origin, l, dims) else {
-                continue;
-            };
+            let Some(bx) = light_box(occ.origin, l, dims) else { continue };
             ref_light_into(occ, l, dims, bx, &mut raw, false);
             active = Some(union(active, bx));
         }
@@ -3176,76 +2619,39 @@ mod local_tests {
     fn updates_equal_the_original_full_build_exactly() {
         let dims = [48, 24, 40];
         let n = dims.iter().product::<usize>();
-        let mut occ = Occupancy {
-            origin: [-10, -3, -7],
-            planes: std::array::from_fn(|_| vec![0; n]),
-        };
+        let mut occ = Occupancy { origin: [-10, -3, -7], planes: std::array::from_fn(|_| vec![0; n]) };
         let mut seed = 0x2545_f491_4f6c_dd1du64;
-        let mut rnd = move || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            (seed >> 11) as f32 / (1u64 << 53) as f32
-        };
+        let mut rnd = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f32 / (1u64 << 53) as f32 };
         for i in 0..n {
             if rnd() < 0.08 {
                 let v = (rnd() * 255.0) as u8;
-                for k in 0..3 {
-                    occ.planes[k][i] = v.wrapping_add(k as u8 * 40);
-                }
+                for k in 0..3 { occ.planes[k][i] = v.wrapping_add(k as u8 * 40); }
             }
         }
-        let mut lights: Vec<LightRaw> = (0..40)
-            .map(|i| {
-                let mut l = light(4.0 + rnd() * 30.0);
-                l.pos_range[0] = -40.0 + rnd() * 200.0;
-                l.pos_range[1] = -12.0 + rnd() * 96.0;
-                l.pos_range[2] = -28.0 + rnd() * 160.0;
-                l.color = [
-                    rnd() * 3.0,
-                    rnd() * 3.0,
-                    rnd() * 3.0,
-                    [0.0, 1.0, 2.0][i % 3],
-                ];
-                l.dir = [0.0, -1.0, 0.0, 0.5];
-                l.extra[2] = if i % 2 == 0 { 1.0 } else { 0.0 };
-                l
-            })
-            .collect();
+        let mut lights: Vec<LightRaw> = (0..40).map(|i| {
+            let mut l = light(4.0 + rnd() * 30.0);
+            l.pos_range[0] = -40.0 + rnd() * 200.0;
+            l.pos_range[1] = -12.0 + rnd() * 96.0;
+            l.pos_range[2] = -28.0 + rnd() * 160.0;
+            l.color = [rnd() * 3.0, rnd() * 3.0, rnd() * 3.0, [0.0, 1.0, 2.0][i % 3]];
+            l.dir = [0.0, -1.0, 0.0, 0.5];
+            l.extra[2] = if i % 2 == 0 { 1.0 } else { 0.0 };
+            l
+        }).collect();
         let (mut ll, mut shown) = LocalLights::build_dims(&occ, &lights, dims);
         assert!(shown == ref_build(&occ, &lights, dims), "build");
         for step in 0..12 {
             for l in lights.iter_mut() {
-                if rnd() < 0.6 {
-                    let b = rnd() * 2.0;
-                    l.color[0] *= b;
-                    l.color[1] *= b;
-                    l.color[2] *= b;
-                }
+                if rnd() < 0.6 { let b = rnd() * 2.0; l.color[0] *= b; l.color[1] *= b; l.color[2] *= b; }
             }
-            if step % 3 == 1 {
-                lights[5].pos_range[0] += 3.3;
-            }
-            if step % 4 == 2 {
-                let l = lights.remove(7);
-                lights.push(l);
-            }
-            if step == 6 {
-                lights.truncate(30);
-            }
-            if step == 9 {
-                let l = lights[0];
-                lights.insert(3, l);
-            }
+            if step % 3 == 1 { lights[5].pos_range[0] += 3.3; }
+            if step % 4 == 2 { let l = lights.remove(7); lights.push(l); }
+            if step == 6 { lights.truncate(30); }
+            if step == 9 { let l = lights[0]; lights.insert(3, l); }
             let patches = ll.update(&occ, &lights, usize::MAX).unwrap();
-            patches
-                .iter()
-                .for_each(|p| ll.write(&mut shown, p.lo, p.hi, &p.data));
+            patches.iter().for_each(|p| ll.write(&mut shown, p.lo, p.hi, &p.data));
             assert!(shown == ref_build(&occ, &lights, dims), "step {step}");
-            assert!(
-                shown == LocalLights::build_dims(&occ, &lights, dims).1,
-                "step {step} build"
-            );
+            assert!(shown == LocalLights::build_dims(&occ, &lights, dims).1, "step {step} build");
         }
     }
 
@@ -3259,7 +2665,7 @@ mod local_tests {
         let short = local_lights_dims(&occ, &[l], [16; 3]);
         // One lit voxel spreads over exactly 27 cells, including quantization.
         // RGB-scale minimum alpha is ceil(12.75)=13; floor(541.875/(27*13))=1.
-        assert!((decode(&short, [4, 4, 4]) - 13.0 * 120.0 / (255.0 * 255.0)).abs() < 1e-6);
+        assert!((decode(&short, [4, 4, 4]) - 13.0*120.0/(255.0*255.0)).abs() < 1e-6);
         assert_eq!(decode(&short, [6, 4, 4]), 0.0);
         l.pos_range[3] = 32.0;
         for plane in &mut occ.planes {
@@ -3284,10 +2690,7 @@ mod local_tests {
         ll.write(full, patch.lo, patch.hi, &patch.data);
     }
     fn wall_occ() -> Occupancy {
-        let mut occ = Occupancy {
-            origin: [0; 3],
-            planes: std::array::from_fn(|_| vec![0; 16 * 16 * 16]),
-        };
+        let mut occ = Occupancy { origin: [0; 3], planes: std::array::from_fn(|_| vec![0; 16 * 16 * 16]) };
         for plane in &mut occ.planes {
             for y in 0..16 {
                 for z in 0..16 {
@@ -3322,31 +2725,21 @@ mod local_tests {
         assert!(!patches.is_empty());
         patches.iter().for_each(|p| apply(&ll, &mut shown, p));
         let both = local_lights_dims(&occ, &[lamp, flash], dims);
-        assert_eq!(max_diff(&shown, &both), 0.0);
-        assert!(shown == both, "on: {}", max_diff(&shown, &both));
-        assert!(
-            decode(&shown, [3, 5, 5]) > 0.5,
-            "the flash lights its voxels"
-        );
+        assert_eq!(max_diff(&shown, &both), 0.0); assert!(shown == both, "on: {}", max_diff(&shown, &both));
+        assert!(decode(&shown, [3, 5, 5]) > 0.5, "the flash lights its voxels");
         // Moved a voxel and a bit (the camera turned): still the same.
         flash.pos_range[0] += 5.0;
         let patches = ll.update(&occ, &[lamp, flash], usize::MAX).unwrap();
         assert!(!patches.is_empty());
         patches.iter().for_each(|p| apply(&ll, &mut shown, p));
         let moved = local_lights_dims(&occ, &[lamp, flash], dims);
-        assert_eq!(max_diff(&shown, &moved), 0.0);
-        assert!(shown == moved, "moved: {}", max_diff(&shown, &moved));
+        assert_eq!(max_diff(&shown, &moved), 0.0); assert!(shown == moved, "moved: {}", max_diff(&shown, &moved));
         // Off again: back to the lamp alone, nothing left behind.
         let patches = ll.update(&occ, &[lamp], usize::MAX).unwrap();
         patches.iter().for_each(|p| apply(&ll, &mut shown, p));
         let lamp_only = local_lights_dims(&occ, &[lamp], dims);
-        assert_eq!(max_diff(&shown, &lamp_only), 0.0);
-        assert!(shown == lamp_only, "off: {}", max_diff(&shown, &lamp_only));
-        assert_eq!(
-            decode(&shown, [3, 5, 5]),
-            0.0,
-            "the flash is gone where only it reached"
-        );
+        assert_eq!(max_diff(&shown, &lamp_only), 0.0); assert!(shown == lamp_only, "off: {}", max_diff(&shown, &lamp_only));
+        assert_eq!(decode(&shown, [3, 5, 5]), 0.0, "the flash is gone where only it reached");
         // The same lights: nothing to do.
         assert!(ll.update(&occ, &[lamp], usize::MAX).unwrap().is_empty());
         // All off: the whole channel is dark again, exactly.
@@ -3362,11 +2755,7 @@ mod local_tests {
         let mut b = a;
         b.pos_range[0] += 4.0;
         assert!(ll.update(&occ, &[b], 10).is_err());
-        assert_eq!(
-            bytemuck::bytes_of(&ll.lights[0]),
-            bytemuck::bytes_of(&a),
-            "kept as it was"
-        );
+        assert_eq!(bytemuck::bytes_of(&ll.lights[0]), bytemuck::bytes_of(&a), "kept as it was");
     }
     #[test]
     fn distant_changes_are_bounded_by_the_filter_box() {
@@ -3451,10 +2840,7 @@ mod local_tests {
         let spot60 = &grids[1];
         let realistic_cos_60 = 30.0f32.to_radians().cos();
         let off_axis_cos = Vec3::new(2.0, 2.0, 0.0).normalize().x; // 45° off +X
-        assert!(
-            off_axis_cos < realistic_cos_60,
-            "test point must lie outside sharp 60° cone"
-        );
+        assert!(off_axis_cos < realistic_cos_60, "test point must lie outside sharp 60° cone");
         assert!(
             decode(spot60, [6, 6, 4]) > 0.05,
             "Soft 60° SpotLight should smoothly spread into adjacent voxels outside the sharp cone"
@@ -3487,20 +2873,12 @@ mod local_tests {
         assert!(decode(&sh_on, [7, 4, 4]) > 0.3);
 
         // Incremental occupancy refresh must also re-evaluate shadowed SpotLights.
-        let (mut inc, mut patched) =
-            LocalLights::build_dims(&empty_occ, &[make_wall_spot(true)], [16; 3]);
+        let (mut inc, mut patched) = LocalLights::build_dims(&empty_occ, &[make_wall_spot(true)], [16; 3]);
         let patches = inc.refresh_occupancy(&occ_wall, &[([9, 0, 0], [9, 15, 15])]);
-        assert!(
-            !patches.is_empty(),
-            "refresh_occupancy must dirty shadowed SpotLights crossing changed voxels"
-        );
+        assert!(!patches.is_empty(), "refresh_occupancy must dirty shadowed SpotLights crossing changed voxels");
         for p in &patches {
             let [nx, _, nz] = [16usize; 3];
-            let [w, h, d] = [
-                p.hi[0] - p.lo[0] + 1,
-                p.hi[1] - p.lo[1] + 1,
-                p.hi[2] - p.lo[2] + 1,
-            ];
+            let [w, h, d] = [p.hi[0] - p.lo[0] + 1, p.hi[1] - p.lo[1] + 1, p.hi[2] - p.lo[2] + 1];
             for y in 0..h {
                 for z in 0..d {
                     let src = ((y * d + z) * w) * 4;
@@ -3509,10 +2887,7 @@ mod local_tests {
                 }
             }
         }
-        assert_eq!(
-            patched, sh_on,
-            "incremental refresh_occupancy for shadowed SpotLight must match full build"
-        );
+        assert_eq!(patched, sh_on, "incremental refresh_occupancy for shadowed SpotLight must match full build");
 
         // Edge cases: Range <= 0 and Angle == 0 must not produce NaN or panic.
         let zero_range = local_lights_dims(&empty_occ, &[make_spot(90.0, 0.0, false)], [16; 3]);
@@ -3545,15 +2920,7 @@ mod local_tests {
             (Vec3::new(16.0, 10.0, 8.0), Vec3::new(20.0, 16.0, 16.0)),
             (Vec3::new(-12.0, 6.0, -10.0), Vec3::new(14.0, 8.0, 10.0)),
         ];
-        let mut build = build_grid(
-            origin,
-            &[floor.clone(), make_box(steps[0].0, steps[0].1)],
-            None,
-            true,
-            sun,
-            &[],
-            None,
-        );
+        let mut build = build_grid(origin, &[floor.clone(), make_box(steps[0].0, steps[0].1)], None, true, sun, &[], None);
         assert!(!build.incremental);
         for &(pos, size) in &steps[1..] {
             let prims = [floor.clone(), make_box(pos, size)];

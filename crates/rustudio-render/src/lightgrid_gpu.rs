@@ -76,9 +76,7 @@ impl GridUpload {
     /// bytes on `wasm32` and OpenGL (`Backend::Gl`). Regions outside the grid
     /// or whose bytes don't match their box are left out.
     pub fn new(device: &wgpu::Device, regions: &[GridRegion<'_>]) -> GridUpload {
-        let staging = (!cfg!(target_arch = "wasm32")
-            && !crate::gpu_caps::single_context_backend(device))
-        .then_some(device);
+        let staging = (!cfg!(target_arch = "wasm32") && !crate::gpu_caps::single_context_backend(device)).then_some(device);
         Self::from_regions(staging, regions)
     }
 
@@ -106,11 +104,7 @@ impl GridUpload {
                 continue;
             }
             let [w, d, h] = [0, 1, 2].map(|k| r.hi[k] - r.lo[k] + 1);
-            let want = if r.packed {
-                w * h * d * bpp
-            } else {
-                nx * ny * nz * bpp
-            };
+            let want = if r.packed { w * h * d * bpp } else { nx * ny * nz * bpp };
             if r.src.len() != want {
                 continue;
             }
@@ -120,21 +114,12 @@ impl GridUpload {
             } else {
                 row
             };
-            copies.push(RegionCopy {
-                texture: r.texture,
-                offset: size,
-                bytes_per_row: bytes_per_row as u32,
-                lo: r.lo,
-                hi: r.hi,
-            });
+            copies.push(RegionCopy { texture: r.texture, offset: size, bytes_per_row: bytes_per_row as u32, lo: r.lo, hi: r.hi });
             used.push(r);
             size += (bytes_per_row * h * d) as u64;
         }
         if copies.is_empty() {
-            return GridUpload {
-                data: UploadData::Empty,
-                copies,
-            };
+            return GridUpload { data: UploadData::Empty, copies };
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(device) = device {
@@ -146,10 +131,7 @@ impl GridUpload {
             });
             {
                 let Ok(mut view) = buffer.get_mapped_range_mut(..) else {
-                    return GridUpload {
-                        data: UploadData::Empty,
-                        copies: Vec::new(),
-                    };
+                    return GridUpload { data: UploadData::Empty, copies: Vec::new() };
                 };
                 for (c, r) in copies.iter().zip(used) {
                     let bpp = r.texture.texel_bytes();
@@ -160,8 +142,7 @@ impl GridUpload {
                     if !r.packed && w == nx && h == nz && bpr == row {
                         // (whole layers: one run of the grid's bytes)
                         let from = r.lo[1] * nz * nx * bpp;
-                        view.slice(at..at + d * h * row)
-                            .copy_from_slice(&r.src[from..from + d * h * row]);
+                        view.slice(at..at + d * h * row).copy_from_slice(&r.src[from..from + d * h * row]);
                         continue;
                     }
                     for y in 0..d {
@@ -172,17 +153,13 @@ impl GridUpload {
                             } else {
                                 (((r.lo[1] + y) * nz + r.lo[2] + z) * nx + r.lo[0]) * bpp
                             };
-                            view.slice(dst..dst + row)
-                                .copy_from_slice(&r.src[src..src + row]);
+                            view.slice(dst..dst + row).copy_from_slice(&r.src[src..src + row]);
                         }
                     }
                 }
             }
             buffer.unmap();
-            return GridUpload {
-                data: UploadData::Buffer(buffer),
-                copies,
-            };
+            return GridUpload { data: UploadData::Buffer(buffer), copies };
         }
         let mut bytes = vec![0u8; size as usize];
         for (c, r) in copies.iter().zip(used) {
@@ -208,10 +185,7 @@ impl GridUpload {
                 }
             }
         }
-        GridUpload {
-            data: UploadData::Bytes(bytes),
-            copies,
-        }
+        GridUpload { data: UploadData::Bytes(bytes), copies }
     }
 
     /// A build's upload (lightgrid::build_grid): from scratch, both whole
@@ -223,43 +197,18 @@ impl GridUpload {
 
     /// Like [`of_build`], passing `None` on single-context backends (OpenGL)
     /// to pack CPU bytes without touching `wgpu::Device`.
-    pub fn of_build_for(
-        device: Option<&wgpu::Device>,
-        build: &mut crate::lightgrid::GridBuild,
-    ) -> GridUpload {
+    pub fn of_build_for(device: Option<&wgpu::Device>, build: &mut crate::lightgrid::GridBuild) -> GridUpload {
         let [nx, ny, nz] = dims();
         let full = ([0; 3], [nx - 1, ny - 1, nz - 1]);
         let mut regions = Vec::with_capacity(2 + build.patches.len());
-        let sky = if build.incremental {
-            build.changed
-        } else {
-            Some(full)
-        };
+        let sky = if build.incremental { build.changed } else { Some(full) };
         if let Some((lo, hi)) = sky {
-            regions.push(GridRegion {
-                texture: GridTexture::Sky,
-                lo,
-                hi,
-                src: &build.grid.data,
-                packed: false,
-            });
+            regions.push(GridRegion { texture: GridTexture::Sky, lo, hi, src: &build.grid.data, packed: false });
         }
         if !build.incremental {
-            regions.push(GridRegion {
-                texture: GridTexture::Local,
-                lo: full.0,
-                hi: full.1,
-                src: &build.grid.local,
-                packed: false,
-            });
+            regions.push(GridRegion { texture: GridTexture::Local, lo: full.0, hi: full.1, src: &build.grid.local, packed: false });
         }
-        regions.extend(build.patches.iter().map(|p| GridRegion {
-            texture: GridTexture::Local,
-            lo: p.lo,
-            hi: p.hi,
-            src: &p.data,
-            packed: true,
-        }));
+        regions.extend(build.patches.iter().map(|p| GridRegion { texture: GridTexture::Local, lo: p.lo, hi: p.hi, src: &p.data, packed: true }));
         let up = match device {
             Some(d) => GridUpload::new(d, &regions),
             None => GridUpload::new_bytes(&regions),
@@ -270,29 +219,14 @@ impl GridUpload {
     }
 
     /// Re-lit boxes of the local channel (LocalLights::update).
-    pub fn of_patches(
-        device: &wgpu::Device,
-        patches: &[crate::lightgrid::LocalPatch],
-    ) -> GridUpload {
+    pub fn of_patches(device: &wgpu::Device, patches: &[crate::lightgrid::LocalPatch]) -> GridUpload {
         Self::of_patches_for(Some(device), patches)
     }
 
     /// Like [`of_patches`], passing `None` on single-context backends (OpenGL)
     /// to pack CPU bytes without touching `wgpu::Device`.
-    pub fn of_patches_for(
-        device: Option<&wgpu::Device>,
-        patches: &[crate::lightgrid::LocalPatch],
-    ) -> GridUpload {
-        let regions: Vec<_> = patches
-            .iter()
-            .map(|p| GridRegion {
-                texture: GridTexture::Local,
-                lo: p.lo,
-                hi: p.hi,
-                src: &p.data,
-                packed: true,
-            })
-            .collect();
+    pub fn of_patches_for(device: Option<&wgpu::Device>, patches: &[crate::lightgrid::LocalPatch]) -> GridUpload {
+        let regions: Vec<_> = patches.iter().map(|p| GridRegion { texture: GridTexture::Local, lo: p.lo, hi: p.hi, src: &p.data, packed: true }).collect();
         match device {
             Some(d) => GridUpload::new(d, &regions),
             None => GridUpload::new_bytes(&regions),
@@ -327,22 +261,12 @@ impl GridUpload {
                     let [w, d, h] = [0, 1, 2].map(|k| (c.hi[k] - c.lo[k] + 1) as u32);
                     let byte_len = c.bytes_per_row as usize * h as usize * d as usize;
                     let start = c.offset as usize;
-                    let Some(slice) = bytes.get(start..start + byte_len) else {
-                        continue;
-                    };
+                    let Some(slice) = bytes.get(start..start + byte_len) else { continue };
                     queue.write_texture(
                         wgpu::TexelCopyTextureInfo {
-                            texture: if c.texture == GridTexture::Sky {
-                                sky
-                            } else {
-                                local
-                            },
+                            texture: if c.texture == GridTexture::Sky { sky } else { local },
                             mip_level: 0,
-                            origin: wgpu::Origin3d {
-                                x: c.lo[0] as u32,
-                                y: c.lo[2] as u32,
-                                z: c.lo[1] as u32,
-                            },
+                            origin: wgpu::Origin3d { x: c.lo[0] as u32, y: c.lo[2] as u32, z: c.lo[1] as u32 },
                             aspect: wgpu::TextureAspect::All,
                         },
                         slice,
@@ -351,11 +275,7 @@ impl GridUpload {
                             bytes_per_row: Some(c.bytes_per_row),
                             rows_per_image: Some(h),
                         },
-                        wgpu::Extent3d {
-                            width: w,
-                            height: h,
-                            depth_or_array_layers: d,
-                        },
+                        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: d },
                     );
                 }
             }
@@ -367,31 +287,15 @@ impl GridUpload {
                     encoder.copy_buffer_to_texture(
                         wgpu::TexelCopyBufferInfo {
                             buffer,
-                            layout: wgpu::TexelCopyBufferLayout {
-                                offset: c.offset,
-                                bytes_per_row: Some(c.bytes_per_row),
-                                rows_per_image: Some(h),
-                            },
+                            layout: wgpu::TexelCopyBufferLayout { offset: c.offset, bytes_per_row: Some(c.bytes_per_row), rows_per_image: Some(h) },
                         },
                         wgpu::TexelCopyTextureInfo {
-                            texture: if c.texture == GridTexture::Sky {
-                                sky
-                            } else {
-                                local
-                            },
+                            texture: if c.texture == GridTexture::Sky { sky } else { local },
                             mip_level: 0,
-                            origin: wgpu::Origin3d {
-                                x: c.lo[0] as u32,
-                                y: c.lo[2] as u32,
-                                z: c.lo[1] as u32,
-                            },
+                            origin: wgpu::Origin3d { x: c.lo[0] as u32, y: c.lo[2] as u32, z: c.lo[1] as u32 },
                             aspect: wgpu::TextureAspect::All,
                         },
-                        wgpu::Extent3d {
-                            width: w,
-                            height: h,
-                            depth_or_array_layers: d,
-                        },
+                        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: d },
                     );
                 }
             }
@@ -409,20 +313,8 @@ mod tests {
         let sky = vec![0xABu8; nx * ny * nz * 2];
         let patch = vec![0x5Au8; 2 * 3 * 4 * 4];
         let up = GridUpload::new_bytes(&[
-            GridRegion {
-                texture: GridTexture::Sky,
-                lo: [0, 0, 0],
-                hi: [nx - 1, 1, nz - 1],
-                src: &sky,
-                packed: false,
-            },
-            GridRegion {
-                texture: GridTexture::Local,
-                lo: [1, 2, 3],
-                hi: [2, 4, 6],
-                src: &patch,
-                packed: true,
-            },
+            GridRegion { texture: GridTexture::Sky, lo: [0, 0, 0], hi: [nx - 1, 1, nz - 1], src: &sky, packed: false },
+            GridRegion { texture: GridTexture::Local, lo: [1, 2, 3], hi: [2, 4, 6], src: &patch, packed: true },
         ]);
         assert!(!up.is_empty());
         assert!(up.uses_cpu_bytes());

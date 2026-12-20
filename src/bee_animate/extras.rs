@@ -291,20 +291,10 @@ fn push_bone_skeleton_at(
 ) {
     let pose = crate::anim_editor::viewport_dragger::sample_rig_pose_at(state, doc, tick);
     for &bone_ref in state.rig_cache.bone_map.values() {
-        let child_pos = crate::anim_editor::viewport_dragger::bone_world_at(
-            doc,
-            &state.rig_cache,
-            &pose,
-            bone_ref,
-        )
-        .pos;
-        let parent_pos = crate::anim_editor::viewport_dragger::bone_parent_world_at(
-            doc,
-            &state.rig_cache,
-            &pose,
-            bone_ref,
-        )
-        .pos;
+        let child_pos =
+            crate::anim_editor::viewport_dragger::bone_world_at(doc, &state.rig_cache, &pose, bone_ref).pos;
+        let parent_pos =
+            crate::anim_editor::viewport_dragger::bone_parent_world_at(doc, &state.rig_cache, &pose, bone_ref).pos;
         if (child_pos - parent_pos).length_squared() < 1e-6 {
             continue;
         }

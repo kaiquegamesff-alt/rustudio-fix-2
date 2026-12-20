@@ -11,47 +11,47 @@
 //! `cargo test -p rustudio-engine` builds without egui-wgpu's surface or the
 //! editor.
 
-pub mod anim_replicate;
+pub mod lua_bridge;
+pub mod bytecode_cache;
+pub mod bytecode_dump;
+pub mod env_probe;
+pub mod game_avatar;
+pub mod cmeta;
+pub mod dtmeta;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod audio;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod audio_capture;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod audio_dsp;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod audio_scene;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod audio_capture;
 pub mod avatar;
-pub mod bytecode_cache;
-pub mod bytecode_dump;
-pub mod cmeta;
-pub mod dtmeta;
-pub mod env_probe;
 pub mod fallback;
 pub mod float_mode;
-pub mod font_enum;
-pub mod game_avatar;
-pub mod globals_parity;
 pub mod gui;
+pub mod font_enum;
 pub mod gui_modal;
-pub mod input_stream;
-pub mod ltypes;
-pub mod lua_bridge;
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod luau_bench;
 pub mod mouse_lock;
-pub mod play_teleport;
-pub mod prediction;
+pub mod ltypes;
 pub mod replicate;
 mod replicate_streaming;
+pub mod anim_replicate;
+pub mod input_stream;
+pub mod prediction;
+pub mod stitch;
 pub mod rig;
 pub mod runtime;
-pub mod script_profiler;
-pub mod sharedtable;
 pub mod spatial_grid;
-pub mod stitch;
+pub mod play_teleport;
+pub mod tool_grip;
+pub mod script_profiler;
+pub mod globals_parity;
+pub mod sharedtable;
 pub mod theme;
 pub mod ti;
-pub mod tool_grip;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod luau_bench;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm_stubs;

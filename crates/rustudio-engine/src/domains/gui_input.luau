@@ -1076,7 +1076,7 @@ end
 local function in_widget(box)
     return box:FindFirstAncestorWhichIsA("PluginGui") ~= nil
 end
-local function gain(box, click_pos)
+local function gain(box, click_pos, from_ui)
     local cleared = false
     if box.ClearTextOnFocus and box.TextEditable and box.Text ~= "" then
         box.Text = ""
@@ -1092,14 +1092,20 @@ local function gain(box, click_pos)
     if old_s == nil then old_s = -1 end
     cursor[box] = target
     selstart[box] = -1
-    G.sync_tb_sel(box, target, -1)
+    -- For UI-initiated clicks that did not clear the box, the UI already set its
+    -- local caret from click_pos (or 1 when empty) and may already have typed
+    -- ahead of this tick; pushing target back via sync_tb_sel would clobber that
+    -- newer caret.
+    if not from_ui or cleared then
+        G.sync_tb_sel(box, target, -1)
+    end
     if old_c ~= target then changed(box, "CursorPosition") end
     if old_s ~= -1 then changed(box, "SelectionStart") end
     check_gui_state(box)
     fire(box, "Focused")
     if not in_widget(box) then fire(svc("UserInputService"), "TextBoxFocused", box) end
 end
-local function lose(box, enter, input)
+local function lose(box, enter, input, from_ui)
     if focused ~= box then return end
     focused = nil
     local old_c = cursor[box]
@@ -1108,7 +1114,9 @@ local function lose(box, enter, input)
     if old_s == nil then old_s = -1 end
     cursor[box] = -1
     selstart[box] = -1
-    G.sync_tb_sel(box, -1, -1)
+    if not from_ui then
+        G.sync_tb_sel(box, -1, -1)
+    end
     if old_c ~= -1 then changed(box, "CursorPosition") end
     if old_s ~= -1 then changed(box, "SelectionStart") end
     check_gui_state(box)
@@ -1120,15 +1128,15 @@ methods["TextBox.CaptureFocus"] = function(box)
     if not box:IsDescendantOf(game) or not box:FindFirstAncestorWhichIsA("LayerCollector") then return end
     if focused then
         G.set_focus(nil)
-        lose(focused, false, nil)
+        lose(focused, false, nil, false)
     end
     G.set_focus(box)
-    gain(box, nil)
+    gain(box, nil, false)
 end
 methods["TextBox.ReleaseFocus"] = function(box, submitted)
     if focused ~= box then return end
     G.set_focus(nil)
-    lose(box, submitted, nil)
+    lose(box, submitted, nil, false)
 end
 methods["TextBox.IsFocused"] = function(box) return focused == box end
 -- (moved here from runtime_ext.rs, which answered nil)
@@ -1136,10 +1144,10 @@ methods["UserInputService.GetFocusedTextBox"] = function() return focused end
 local function step_focus()
     for _, e in G.focus_events() do
         if e.gained then
-            if focused and focused ~= e.box then lose(focused, false, nil) end
+            if focused and focused ~= e.box then lose(focused, false, nil, true) end
             if focused ~= e.box then
                 local click_pos = G.take_focus_click(e.box)
-                gain(e.box, click_pos)
+                gain(e.box, click_pos, true)
             end
         else
             local io
@@ -1153,14 +1161,14 @@ local function step_focus()
                 io = input_object({ UserInputType = Enum.UserInputType["MouseButton" .. e.button],
                     UserInputState = Enum.UserInputState.Begin, Position = Vector3.new(e.x, e.y, 0) })
             end
-            lose(e.box, e.enter, io)
+            lose(e.box, e.enter, io, true)
         end
     end
     if focused then
         if not focused:IsDescendantOf(game) then
             local box = focused
             G.set_focus(nil)
-            lose(box, false, nil)
+            lose(box, false, nil, false)
         elseif focused.Text ~= last_text then
             -- Script mutated Text while focused: clamp cursor/selection to new length
             -- without jumping CursorPosition to end (matches Studio 12a/12b).
@@ -3809,7 +3817,33 @@ end
 -- rows flashed in their class defaults for one frame otherwise).
 function M.restyle(dt)
     if not tracking then start_tracking() end
-    if not G.is_client() then rule_state.catch_up() end
+    if not G.is_client() then
+        rule_state.catch_up()
+        if not styles_dirty
+            and next(tracked.StyleLink) == nil
+            and next(tracked.StyleQuery) == nil
+            and next(SQ.lastp) == nil
+            and next(styled) == nil
+            and next(pseudo_kids) == nil
+            and next(style_tweens) == nil
+        then
+            local _, style_rev = G.style_state()
+            if style_rev ~= last_style_rev then
+                local _, _, _, sr_all, sr_list = G.style_watch_changed()
+                if sr_all then
+                    rule_state.selectors_dirty = true
+                elseif sr_list then
+                    for _, r in sr_list do rule_state.selector_dirty[r] = true end
+                end
+                flush_sel_err()
+                G.style_props_discard()
+                last_style_rev = style_rev
+            else
+                flush_sel_err()
+            end
+            return
+        end
+    end
     -- (an edit frame's style signals go out after the pass too, its
     -- StyledPropertiesChanged before IsActive's: REE style_edit_points
     -- "both ... S,SG,Q"; runtime.rs edit_frame flushes them)
@@ -4188,7 +4222,7 @@ local function gamepad_input(state, pad, key, x, y)
     end
 end
 -- The analog key codes (measured in Studio 0.747 with a real mouse,
--- checks/humanoid-physics/feel/traces/studio-ias.log): a binding on
+-- ): a binding on
 -- MouseDelta gives its action, for the frame the mouse moved in, the raw
 -- motion in pixels × Scale × Vector2Scale ÷ that frame's dt (a rate: the
 -- PlayerModule multiplies by dt again), and only while the mouse is locked
@@ -4297,6 +4331,9 @@ local function on_input(state, uit, key, x, y, z, gpe, dx, dy, pointer)
         end
         last_device = "Keyboard"
     elseif mouse_keys[uit] then
+        if state == "Begin" or state == "End" or state == "Cancel" then
+            G.mouse_button_edge(Enum.UserInputType[uit].Value + 1, state == "Begin")
+        end
         if state == "Begin" or state == "End" then
             local kc = Enum.KeyCode[mouse_keys[uit]]
             local down = state == "Begin"
@@ -4329,6 +4366,11 @@ local function on_input(state, uit, key, x, y, z, gpe, dx, dy, pointer)
     end
 end
 do
+    local window_focus = __rs_window_focus
+    __rs_window_focus = function(on)
+        if not on then G.mouse_button_edge(0, false) end
+        return window_focus(on)
+    end
     local inner = __rs_input_event
     if inner then
         __rs_input_event = function(state, uit, key, x, y, z, dx, dy, gpe, pointer)
@@ -4839,6 +4881,7 @@ local function start_dialog_ui()
         rg = Instance.new("ScreenGui")
         rg.Name = "RobloxGui"
         rg.ResetOnSpawn = false
+        rg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
         rg.DisplayOrder = 100000
         local cf = Instance.new("Frame")
         cf.Name = "ControlFrame"
@@ -5617,7 +5660,7 @@ end
 
 -- Studio 0.750's replicated actions have different gates. In particular
 -- HoldEnded can precede Triggered in the same packet, so it leaves the
--- deadline available to the second event. See checks/parity/proximity-prompt.md.
+-- deadline available to the second event. See .
 M.server_holds = {}
 function M.accept_prompt(p, player, kind)
     if kind == "TriggerEnded" then return true end
@@ -5671,47 +5714,59 @@ end
 -- a Lua call and pcall closure per key (a tree that changes every frame
 -- runs this every frame).
 local drop_gone = G.drop_gone
-local function prune()
-    for _, set_ in tracked do drop_gone(set_) end
-    drop_gone(shown_prompts, holds, dialog_set, playing_fx, tweening)
-    if next(M.server_holds) then
-        drop_gone(M.server_holds)
-        for _, deadlines in M.server_holds do drop_gone(deadlines) end
+local function prune(full)
+    if full then
+        for _, set_ in tracked do drop_gone(set_) end
+        drop_gone(shown_prompts, holds, dialog_set, playing_fx, tweening)
+        if next(M.server_holds) then
+            drop_gone(M.server_holds)
+            for _, deadlines in M.server_holds do drop_gone(deadlines) end
+        end
+        if hover_a and not pcall(function() return hover_a.Parent end) then hover_a = nil end
+        if press and not pcall(function() return press.a.Parent end) then press = nil end
+        if focused and not pcall(function() return focused.Parent end) then focused = nil G.set_focus(nil) end
+        if equipped_tool and not pcall(function() return equipped_tool.Parent end) then equipped_tool = nil end
+        drop_gone(styled, style_targets, rule_props, rule_trans, sheet_derives, query_conds, pseudo_kids)
     end
-    if hover_a and not pcall(function() return hover_a.Parent end) then hover_a = nil end
-    if press and not pcall(function() return press.a.Parent end) then press = nil end
-    if focused and not pcall(function() return focused.Parent end) then focused = nil G.set_focus(nil) end
-    if equipped_tool and not pcall(function() return equipped_tool.Parent end) then equipped_tool = nil end
-    drop_gone(styled, style_targets, rule_props, rule_trans, sheet_derives, query_conds, pseudo_kids)
-    -- A pressed action that is no longer live, or whose context changed or
-    -- moved into or out of a BasePlayerGui, releases here, firing Released
-    -- and StateChanged.
-    local held = {}
-    for a, s in action_state do
-        local r = action_press[a]
-        local c = a.Parent
-        while c ~= nil and not isa(c, "InputContext") do c = c.Parent end
-        if s ~= zero_of(a.Type) and (not action_live(a) or (r and (c ~= r.ctx or under_gui(a) ~= r.gui))) then held[#held + 1] = a end
+    if next(action_state) ~= nil then
+        -- A pressed action that is no longer live, or whose context changed or
+        -- moved into or out of a BasePlayerGui, releases here, firing Released
+        -- and StateChanged.
+        local held = {}
+        for a, s in action_state do
+            local r = action_press[a]
+            local c = a.Parent
+            while c ~= nil and not isa(c, "InputContext") do c = c.Parent end
+            if s ~= zero_of(a.Type) and (not action_live(a) or (r and (c ~= r.ctx or under_gui(a) ~= r.gui))) then held[#held + 1] = a end
+        end
+        -- Its press record goes with it: a key pressed later is a new press,
+        -- not one tied to the context it was fired under.
+        for _, a in held do
+            action_press[a] = nil
+            set_state(a, zero_of(a.Type))
+        end
     end
-    -- Its press record goes with it: a key pressed later is a new press,
-    -- not one tied to the context it was fired under.
-    for _, a in held do
-        action_press[a] = nil
-        set_state(a, zero_of(a.Type))
+    if full then
+        -- Entries of actions that left the DOM (destroyed with their context)
+        -- drop only after the release above has fired their Released.
+        drop_gone(action_state, action_press)
+        prune_styles()
     end
-    -- Entries of actions that left the DOM (destroyed with their context)
-    -- drop only after the release above has fired their Released.
-    drop_gone(action_state, action_press)
-    prune_styles()
 end
 
-local last_prune_rev = -1
+local last_prune_rev = { -1, -1 }
 local function step_all(dt)
     G.profile_step(24, refresh_game)
-    local tree_rev, style_rev, vw, vh, hover_sig = G.style_state()
-    if tree_rev ~= last_prune_rev then
-        last_prune_rev = tree_rev
-        G.profile_step(1, prune)
+    local tree_rev, style_rev, vw, vh, hover_sig, destroy_rev = G.style_state()
+    if destroy_rev ~= last_prune_rev[1] then
+        last_prune_rev[1] = destroy_rev
+        last_prune_rev[2] = tree_rev
+        G.profile_step(1, prune, true)
+    elseif tree_rev ~= last_prune_rev[2] then
+        last_prune_rev[2] = tree_rev
+        if next(action_state) ~= nil then
+            G.profile_step(1, prune, false)
+        end
     end
     G.profile_step(12, step_fx)
     if not G.is_client() then

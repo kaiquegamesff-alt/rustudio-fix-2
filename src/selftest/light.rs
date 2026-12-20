@@ -1,7 +1,7 @@
 //! Self-test steps for lighting: builds Studio's calibration scenes, reads
 //! the viewport back and compares lit colours with the ones Studio showed
 //! (offline Studio, Future, an 863×675 view from (4, 9, 22) toward
-//! (4, 2, 0), FOV 70; numbers and sources in docs/MECHANICS.md "Lighting").
+//! (4, 2, 0), FOV 70; numbers and sources in).
 
 use glam::Vec3;
 use rbx_dom_weak::types::{Color3, Enum, Ref, Variant};
@@ -124,8 +124,7 @@ fn build(ed: &mut Editor, scene: &LightScene) {
     let root = ed.game.doc.dom.root_ref();
     let ws = ed.game.doc.workspace().expect("workspace");
     // Only our parts: take out what a new place starts with.
-    let start: Vec<Ref> = ed
-        .game
+    let start: Vec<Ref> = ed.game
         .doc
         .dom
         .get_by_ref(ws)
@@ -134,8 +133,7 @@ fn build(ed: &mut Editor, scene: &LightScene) {
     let parts: Vec<Ref> = start
         .into_iter()
         .filter(|c| {
-            ed.game
-                .doc
+            ed.game.doc
                 .class_of(*c)
                 .is_some_and(|k| rustudio_core::doc::is_a(&k, "BasePart"))
         })
@@ -143,13 +141,11 @@ fn build(ed: &mut Editor, scene: &LightScene) {
     ed.game.doc.remove(&parts);
     let lighting = match ed.game.doc.find_child(root, "Lighting") {
         Some(l) => l,
-        None => ed
-            .game
+        None => ed.game
             .doc
             .insert(root, InstanceBuilder::new("Lighting").with_name("Lighting")),
     };
-    let effects: Vec<Ref> = ed
-        .game
+    let effects: Vec<Ref> = ed.game
         .doc
         .dom
         .get_by_ref(lighting)
@@ -287,7 +283,7 @@ fn build(ed: &mut Editor, scene: &LightScene) {
         );
     }
     // Studio's calibration view: from (4, 9, 22) toward (4, 2, 0), FOV 70,
-    // rendered at Studio's 863×675 (glow and anything else that follows the
+    // rendered 's 863×675 (glow and anything else that follows the
     // view's size come out as in its captures).
     ed.game.view_render_size = Some(STUDIO_VIEW);
     ed.game.cam.pos = Vec3::new(4.0, 9.0, 22.0);
@@ -304,10 +300,7 @@ fn sample(ed: &Editor, frame: &(u32, u32, Vec<u8>), p: Vec3) -> Option<[u8; 3]> 
     let (w, h, px) = frame;
     // (rendered at view_render_size pixels: project onto that)
     let rect = match ed.game.view_render_size {
-        Some(s) => egui::Rect::from_min_size(
-            ed.game.viewport_rect.min,
-            egui::vec2(s[0] as f32, s[1] as f32),
-        ),
+        Some(s) => egui::Rect::from_min_size(ed.game.viewport_rect.min, egui::vec2(s[0] as f32, s[1] as f32)),
         None => ed.game.viewport_rect,
     };
     let scale = *w as f32 / rect.width().max(1.0);
@@ -370,11 +363,7 @@ impl SelfTest {
                     [255, 255, 255],
                 ),
             );
-            let sss = ed
-                .game
-                .doc
-                .find_child(root, "ServerScriptService")
-                .expect("sss");
+            let sss = ed.game.doc.find_child(root, "ServerScriptService").expect("sss");
             ed.game.doc.insert(
                 sss,
                 InstanceBuilder::new("Script")
@@ -464,8 +453,7 @@ impl SelfTest {
             }
             return false;
         }
-        let frame = ed
-            .game
+        let frame = ed.game
             .renderer
             .as_ref()
             .zip(ed.game.render_state.as_ref())
@@ -486,9 +474,7 @@ impl SelfTest {
         // earlier step would fly it now that the fly keys work anywhere).
         let drift = (ed.game.cam.pos - Vec3::new(4.0, 9.0, 22.0)).length();
         if drift > 0.01 {
-            notes.push(format!(
-                "camera moved {drift:.3} studs from the calibration view"
-            ));
+            notes.push(format!("camera moved {drift:.3} studs from the calibration view"));
         }
         if std::env::var_os("RUSTUDIO_LIGHT_DUMP").is_some() {
             notes.push(format!("view rect {:?}", ed.game.viewport_rect));

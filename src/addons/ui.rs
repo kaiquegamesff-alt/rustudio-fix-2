@@ -17,19 +17,21 @@ use std::sync::mpsc::{self, Receiver};
 use rustudio_core::ios_dialog as rfd;
 
 use egui::{
-    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect, RichText,
-    Sense, Stroke, StrokeKind, Vec2,
+    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect,
+    RichText, Sense, Stroke, StrokeKind, Vec2,
 };
 use rustudio_addons::{
-    AddonSource, Capability, DiagnosticLevel, LoadedAddon, UiTheme, DEFAULT_UI_THEME_ID,
-    STUDIO_SETTINGS_SCRIPT_THEME_ID,
+    AddonSource, Capability, DEFAULT_UI_THEME_ID, DiagnosticLevel, LoadedAddon,
+    STUDIO_SETTINGS_SCRIPT_THEME_ID, UiTheme,
 };
 use rustudio_core::rustudio_settings as rs;
 use rustudio_engine::{theme, ti};
 
 use super::host::{AddonHost, AddonRuntimeStatus};
-use super::permissions::{self, PendingPermissionPrompt, PermissionStatus, PromptDecision};
-use super::{rgba_to_color32, source_detail, AddonsSnapshot};
+use super::permissions::{
+    self, PendingPermissionPrompt, PermissionStatus, PromptDecision,
+};
+use super::{AddonsSnapshot, rgba_to_color32, source_detail};
 
 /// Deferred editor actions requested from inside `ManageAddonsDialog`.
 #[derive(Default)]
@@ -116,20 +118,12 @@ impl ManageAddonsDialog {
                     } else {
                         theme::select_bg().gamma_multiply(0.45)
                     };
-                    let banner_fg = if *is_err {
-                        theme::error()
-                    } else {
-                        theme::text()
-                    };
+                    let banner_fg = if *is_err { theme::error() } else { theme::text() };
                     egui::Frame::new()
                         .fill(banner_bg)
                         .stroke(Stroke::new(
                             1.0,
-                            if *is_err {
-                                theme::error()
-                            } else {
-                                theme::divider()
-                            },
+                            if *is_err { theme::error() } else { theme::divider() },
                         ))
                         .corner_radius(CornerRadius::same(4))
                         .inner_margin(Margin::symmetric(10, 5))
@@ -158,12 +152,13 @@ impl ManageAddonsDialog {
                 let rail_w = 186.0_f32.min((avail.width() * 0.28).max(174.0));
                 let rail_rect =
                     Rect::from_min_max(avail.min, Pos2::new(avail.min.x + rail_w, avail.max.y));
-                let body_rect =
-                    Rect::from_min_max(Pos2::new(rail_rect.max.x + 1.0, avail.min.y), avail.max);
+                let body_rect = Rect::from_min_max(
+                    Pos2::new(rail_rect.max.x + 1.0, avail.min.y),
+                    avail.max,
+                );
 
                 // Paint subtle rail background & vertical separator.
-                ui.painter()
-                    .rect_filled(rail_rect, 3.0, theme::panel_dark());
+                ui.painter().rect_filled(rail_rect, 3.0, theme::panel_dark());
                 ui.painter().line_segment(
                     [
                         Pos2::new(rail_rect.max.x + 0.5, avail.min.y),
@@ -173,12 +168,14 @@ impl ManageAddonsDialog {
                 );
 
                 let mut rail_ui = ui.new_child(
-                    egui::UiBuilder::new().max_rect(rail_rect.shrink2(Vec2::new(6.0, 6.0))),
+                    egui::UiBuilder::new()
+                        .max_rect(rail_rect.shrink2(Vec2::new(6.0, 6.0))),
                 );
                 self.draw_nav_rail(&mut rail_ui, &snap);
 
                 let mut body_ui = ui.new_child(
-                    egui::UiBuilder::new().max_rect(body_rect.shrink2(Vec2::new(10.0, 4.0))),
+                    egui::UiBuilder::new()
+                        .max_rect(body_rect.shrink2(Vec2::new(10.0, 4.0))),
                 );
                 match self.section {
                     Section::Addons => {
@@ -311,9 +308,11 @@ impl ManageAddonsDialog {
                 );
             }
             ui.label(
-                RichText::new(format!("{enabled_count} enabled · {user_count} user"))
-                    .small()
-                    .color(theme::text_dim()),
+                RichText::new(format!(
+                    "{enabled_count} enabled · {user_count} user"
+                ))
+                .small()
+                .color(theme::text_dim()),
             );
             ui.separator();
         });
@@ -380,10 +379,7 @@ impl ManageAddonsDialog {
                 (AddonFilter::User, "User"),
                 (AddonFilter::BuiltIn, "Built-in"),
             ] {
-                if ui
-                    .selectable_label(self.filter == f, RichText::new(label).small())
-                    .clicked()
-                {
+                if ui.selectable_label(self.filter == f, RichText::new(label).small()).clicked() {
                     self.filter = f;
                 }
             }
@@ -435,8 +431,10 @@ impl ManageAddonsDialog {
         let avail = ui.available_rect_before_wrap();
         let list_w = (avail.width() * 0.43).clamp(210.0, 290.0);
         let list_rect = Rect::from_min_max(avail.min, Pos2::new(avail.min.x + list_w, avail.max.y));
-        let detail_rect =
-            Rect::from_min_max(Pos2::new(list_rect.max.x + 10.0, avail.min.y), avail.max);
+        let detail_rect = Rect::from_min_max(
+            Pos2::new(list_rect.max.x + 10.0, avail.min.y),
+            avail.max,
+        );
 
         ui.painter().line_segment(
             [
@@ -537,15 +535,10 @@ impl ManageAddonsDialog {
                         // (interacting on the whole card rect after Frame::show would steal
                         // pointer clicks from `toggle_switch`).
                         let card_rect = frame_resp.response.rect;
-                        let split_x =
-                            (toggle_rect.min.x - 4.0).clamp(card_rect.min.x, card_rect.max.x);
-                        let left_zone =
-                            Rect::from_min_max(card_rect.min, Pos2::new(split_x, card_rect.max.y));
+                        let split_x = (toggle_rect.min.x - 4.0).clamp(card_rect.min.x, card_rect.max.x);
+                        let left_zone = Rect::from_min_max(card_rect.min, Pos2::new(split_x, card_rect.max.y));
                         let below_toggle = Rect::from_min_max(
-                            Pos2::new(
-                                split_x,
-                                (toggle_rect.max.y + 3.0).clamp(card_rect.min.y, card_rect.max.y),
-                            ),
+                            Pos2::new(split_x, (toggle_rect.max.y + 3.0).clamp(card_rect.min.y, card_rect.max.y)),
                             card_rect.max,
                         );
                         let left_click = ui.interact(
@@ -1572,11 +1565,7 @@ struct PendingUiActions {
 /// Returns `(allocated_rect, changed)`.
 fn toggle_switch(ui: &mut egui::Ui, on: &mut bool, enabled: bool) -> (Rect, bool) {
     let size = Vec2::new(32.0, 17.0);
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(size, sense);
     let mut changed = false;
     if enabled && resp.clicked() {
@@ -1623,13 +1612,11 @@ fn toggle_switch(ui: &mut egui::Ui, on: &mut bool, enabled: bool) -> (Rect, bool
 
 fn draw_pill(ui: &mut egui::Ui, label: &str, tint: Color32) {
     let font = FontId::proportional(10.5);
-    let tw = ui.fonts_mut(|f| {
-        f.layout_no_wrap(label.to_string(), font.clone(), tint)
-            .size()
-            .x
-    });
+    let tw = ui
+        .fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), tint).size().x);
     let (r, _) = ui.allocate_exact_size(Vec2::new(tw + 10.0, 16.0), Sense::hover());
-    ui.painter().rect_filled(r, 3.0, tint.gamma_multiply(0.18));
+    ui.painter()
+        .rect_filled(r, 3.0, tint.gamma_multiply(0.18));
     ui.painter().rect_stroke(
         r,
         3.0,
@@ -1742,12 +1729,7 @@ fn draw_programmable_inspector(
             .inner_margin(Margin::symmetric(8, 6))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(
-                    RichText::new("Runtime Error")
-                        .small()
-                        .strong()
-                        .color(theme::error()),
-                );
+                ui.label(RichText::new("Runtime Error").small().strong().color(theme::error()));
                 ui.label(RichText::new(err).small().monospace());
             });
         ui.add_space(6.0);
@@ -1771,9 +1753,8 @@ fn draw_programmable_inspector(
                                 .color(theme::text_dim()),
                         );
                     } else {
-                        ui.with_layout(
-                            Layout::right_to_left(Align::Center),
-                            |ui| match &perm_status {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            match &perm_status {
                                 PermissionStatus::Granted(_) => {
                                     if ui.small_button("Revoke").clicked() {
                                         actions.revoke_permissions = Some(m.id.clone());
@@ -1786,8 +1767,8 @@ fn draw_programmable_inspector(
                                     }
                                 }
                                 PermissionStatus::NeedsReview { .. } => {}
-                            },
-                        );
+                            }
+                        });
                     }
                 });
                 ui.add_space(3.0);
@@ -1940,16 +1921,7 @@ fn draw_ui_theme_card(
                 p.rect_filled(preview_r, 4.0, c_bg);
                 // Top menu bar
                 let bar_r = Rect::from_min_size(preview_r.min, Vec2::new(preview_r.width(), 12.0));
-                p.rect_filled(
-                    bar_r,
-                    CornerRadius {
-                        nw: 4,
-                        ne: 4,
-                        sw: 0,
-                        se: 0,
-                    },
-                    c_menu,
-                );
+                p.rect_filled(bar_r, CornerRadius { nw: 4, ne: 4, sw: 0, se: 0 }, c_menu);
                 // Accent pill on menu bar
                 p.rect_filled(
                     Rect::from_min_size(bar_r.min + Vec2::new(6.0, 3.5), Vec2::new(18.0, 5.0)),
@@ -1962,16 +1934,7 @@ fn draw_ui_theme_card(
                     Pos2::new(preview_r.min.x, bar_r.max.y),
                     Pos2::new(preview_r.min.x + side_w, preview_r.max.y),
                 );
-                p.rect_filled(
-                    side_r,
-                    CornerRadius {
-                        nw: 0,
-                        ne: 0,
-                        sw: 4,
-                        se: 0,
-                    },
-                    c_panel_dark,
-                );
+                p.rect_filled(side_r, CornerRadius { nw: 0, ne: 0, sw: 4, se: 0 }, c_panel_dark);
                 // Selection row inside sidebar
                 let sel_r = Rect::from_min_size(
                     side_r.min + Vec2::new(4.0, 14.0),
@@ -2137,7 +2100,8 @@ fn draw_script_theme_preview(ui: &mut egui::Ui, snap: &AddonsSnapshot, content_w
     let row_h = ui.fonts_mut(|f| f.row_height(&font));
     let lines = PREVIEW_LUAU.lines().count();
     let total_h = (galley.size().y + 12.0).max(lines as f32 * row_h + 12.0);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(content_w, total_h), Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(content_w, total_h), Sense::hover());
 
     let p = ui.painter();
     p.rect_filled(rect, 4.0, resolved.background);
@@ -2145,12 +2109,7 @@ fn draw_script_theme_preview(ui: &mut egui::Ui, snap: &AddonsSnapshot, content_w
     let gutter_r = Rect::from_min_max(rect.min, Pos2::new(rect.min.x + gutter_w, rect.max.y));
     p.rect_filled(
         gutter_r,
-        CornerRadius {
-            nw: 4,
-            ne: 0,
-            sw: 4,
-            se: 0,
-        },
+        CornerRadius { nw: 4, ne: 0, sw: 4, se: 0 },
         resolved.gutter_bg,
     );
     // Highlight line 4 as the sample active line.
@@ -2187,12 +2146,7 @@ fn draw_script_theme_preview(ui: &mut egui::Ui, snap: &AddonsSnapshot, content_w
         galley,
         theme::text(),
     );
-    p.rect_stroke(
-        rect,
-        4.0,
-        Stroke::new(1.0, theme::divider()),
-        StrokeKind::Inside,
-    );
+    p.rect_stroke(rect, 4.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
 }
 
 fn draw_icon_pack_preview(ui: &mut egui::Ui, content_w: f32) {

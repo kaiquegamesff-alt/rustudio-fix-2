@@ -1,5 +1,4 @@
-//! Studio's slider editor for ranged number properties (checks/ui/studio/
-//! props-slider.png, an offline Studio). A property gets one when
+//! Studio's slider editor for ranged number properties. A property gets one when
 //! Studio's ReflectionMetadata.xml gives it UIMinimum and UIMaximum (303
 //! members: Transparency, Reflectance, Lighting.Brightness / ClockTime /
 //! ShadowSoftness, Sound.Volume, ParticleEmitter.Rate…). The step is
@@ -43,11 +42,7 @@ impl SliderSpec {
 
     /// The value at track fraction `t` (0..1), on a tick.
     pub fn value_at(&self, t: f64) -> f64 {
-        let t = if t.is_finite() {
-            t.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
         let pos = (t * self.ticks).round() / self.ticks;
         let f = if self.square { pos * pos } else { pos };
         let v = self.min + (self.max - self.min) * f;
@@ -61,11 +56,7 @@ impl SliderSpec {
             return 0.0;
         }
         let f = ((v - self.min) / (self.max - self.min)).clamp(0.0, 1.0);
-        if self.square {
-            f.sqrt()
-        } else {
-            f
-        }
+        if self.square { f.sqrt() } else { f }
     }
 
     /// One arrow click / wheel notch from `v` (the spin box's step).
@@ -104,18 +95,12 @@ fn parse(text: &str, out: &mut HashMap<(String, String), SliderSpec>) {
             Some(chunk[i..j].trim().to_string())
         })
     };
-    for chunk in text
-        .split("<Item class=\"ReflectionMetadataClass\"")
-        .skip(1)
-    {
+    for chunk in text.split("<Item class=\"ReflectionMetadataClass\"").skip(1) {
         let head = chunk.split("</Properties>").next().unwrap_or("");
         let Some(class) = field(head, "Name") else {
             continue;
         };
-        for mem in chunk
-            .split("<Item class=\"ReflectionMetadataMember\"")
-            .skip(1)
-        {
+        for mem in chunk.split("<Item class=\"ReflectionMetadataMember\"").skip(1) {
             let mh = mem.split("</Properties>").next().unwrap_or("");
             let Some(name) = field(mh, "Name") else {
                 continue;
@@ -127,20 +112,9 @@ fn parse(text: &str, out: &mut HashMap<(String, String), SliderSpec>) {
             if max <= min {
                 continue;
             }
-            let ticks = num("UINumTicks")
-                .filter(|t| *t >= 1.0)
-                .unwrap_or(DEFAULT_TICKS);
-            let square =
-                field(mh, "SliderScaling").is_some_and(|s| s.eq_ignore_ascii_case("Square"));
-            out.insert(
-                (class.clone(), name),
-                SliderSpec {
-                    min,
-                    max,
-                    ticks,
-                    square,
-                },
-            );
+            let ticks = num("UINumTicks").filter(|t| *t >= 1.0).unwrap_or(DEFAULT_TICKS);
+            let square = field(mh, "SliderScaling").is_some_and(|s| s.eq_ignore_ascii_case("Square"));
+            out.insert((class.clone(), name), SliderSpec { min, max, ticks, square });
         }
     }
 }
@@ -151,8 +125,7 @@ pub fn spec_for(class: &str, prop: &str) -> Option<SliderSpec> {
     let map = ranges();
     let db = rustudio_core::doc::db();
     let desc = db.classes.get(class)?;
-    db.superclasses_iter(desc)
-        .find_map(|c| map.get(&(c.name.to_string(), prop.to_string())).copied())
+    db.superclasses_iter(desc).find_map(|c| map.get(&(c.name.to_string(), prop.to_string())).copied())
 }
 
 /// The slider's track: the handle's centre runs from `min_x` to `max_x`.
@@ -172,12 +145,7 @@ pub fn paint_slider(painter: &egui::Painter, slider: Rect, t: f64) {
     painter.rect_filled(groove, 0.0, HANDLE);
     let h = Rect::from_center_size(Pos2::new(cx, cy + 0.5), Vec2::new(HANDLE_W, HANDLE_H));
     painter.rect_filled(h, 0.0, HANDLE);
-    painter.rect_stroke(
-        h,
-        0.0,
-        Stroke::new(1.0, HANDLE_EDGE),
-        egui::StrokeKind::Inside,
-    );
+    painter.rect_stroke(h, 0.0, Stroke::new(1.0, HANDLE_EDGE), egui::StrokeKind::Inside);
 }
 
 /// The fraction under the pointer's x on the slider.
@@ -197,35 +165,15 @@ mod tests {
     /// on 0–5, 0.01 with 100 ticks; Square spaces values quadratically.
     #[test]
     fn studio_steps() {
-        let t = SliderSpec {
-            min: 0.0,
-            max: 1.0,
-            ticks: DEFAULT_TICKS,
-            square: false,
-        };
+        let t = SliderSpec { min: 0.0, max: 1.0, ticks: DEFAULT_TICKS, square: false };
         assert_eq!(t.value_at(0.26), 0.25);
         assert_eq!(t.value_at(0.537), 0.55);
         assert_eq!(t.nudge(0.35, 1.0), 0.4);
-        let d = SliderSpec {
-            min: 0.0,
-            max: 5.0,
-            ticks: DEFAULT_TICKS,
-            square: false,
-        };
+        let d = SliderSpec { min: 0.0, max: 5.0, ticks: DEFAULT_TICKS, square: false };
         assert_eq!(d.value_at(0.49), 2.5);
-        let s = SliderSpec {
-            min: 0.0,
-            max: 1.0,
-            ticks: 100.0,
-            square: false,
-        };
+        let s = SliderSpec { min: 0.0, max: 1.0, ticks: 100.0, square: false };
         assert_eq!(s.value_at(0.033), 0.03);
-        let sq = SliderSpec {
-            min: 0.0,
-            max: 10.0,
-            ticks: 1000.0,
-            square: true,
-        };
+        let sq = SliderSpec { min: 0.0, max: 10.0, ticks: 1000.0, square: true };
         assert_eq!(sq.value_at(0.5), 2.5);
         assert!((sq.fraction(2.5) - 0.5).abs() < 1e-9);
         let mut m = HashMap::new();
@@ -238,10 +186,7 @@ mod tests {
             <string name="SliderScaling">Square</string></Properties></Item></Item>"#,
             &mut m,
         );
-        assert_eq!(
-            m[&("BasePart".to_string(), "Transparency".to_string())].ticks,
-            20.0
-        );
+        assert_eq!(m[&("BasePart".to_string(), "Transparency".to_string())].ticks, 20.0);
         assert!(m[&("BasePart".to_string(), "Volume".to_string())].square);
     }
 }

@@ -71,38 +71,26 @@ impl Control {
         let _ = std::fs::remove_file(path);
         let listener = UnixListener::bind(path)?;
         let (tx, rx) = channel::<(String, Sender<String>)>();
-        std::thread::Builder::new()
-            .name("control".into())
-            .spawn(move || {
-                for stream in listener.incoming().flatten() {
-                    let tx = tx.clone();
-                    std::thread::spawn(move || {
-                        let Ok(mut out) = stream.try_clone() else {
+        std::thread::Builder::new().name("control".into()).spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    let Ok(mut out) = stream.try_clone() else { return };
+                    for line in BufReader::new(stream).lines().map_while(Result::ok) {
+                        let (reply_tx, reply_rx) = channel();
+                        if tx.send((line.trim().to_string(), reply_tx)).is_err() {
                             return;
-                        };
-                        for line in BufReader::new(stream).lines().map_while(Result::ok) {
-                            let (reply_tx, reply_rx) = channel();
-                            if tx.send((line.trim().to_string(), reply_tx)).is_err() {
-                                return;
-                            }
-                            let reply = reply_rx
-                                .recv()
-                                .unwrap_or_else(|_| "error rustudio closed".into());
-                            if writeln!(out, "{reply}").is_err() {
-                                return;
-                            }
                         }
-                    });
-                }
-            })?;
+                        let reply = reply_rx.recv().unwrap_or_else(|_| "error rustudio closed".into());
+                        if writeln!(out, "{reply}").is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        })?;
         eprintln!("[control] listening on {path}");
-        Ok(Control {
-            rx,
-            moved_at: 0,
-            shot: None,
-            fit: None,
-            lower_in: 2,
-        })
+        Ok(Control { rx, moved_at: 0, shot: None, fit: None, lower_in: 2 })
     }
 }
 
@@ -121,30 +109,21 @@ fn save_ppm(image: &egui::ColorImage, path: &std::path::Path) -> Result<(), Stri
 impl crate::app::Editor {
     /// Commands from the control socket, and a pending shot. Runs every frame.
     pub fn control_tick(&mut self, ctx: &egui::Context) {
-        let Some(mut c) = self.control.take() else {
-            return;
-        };
+        let Some(mut c) = self.control.take() else { return };
         // Stay under the person's windows (sent twice: once the window is
         // mapped, and again a little later in case the first was early).
         if c.lower_in > 0 && self.game.frame_no >= 1 {
             c.lower_in -= 1;
             if c.lower_in == 0 || self.game.frame_no == 1 {
-                ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(
-                    egui::WindowLevel::AlwaysOnBottom,
-                ));
+                ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnBottom));
             }
         }
         while let Ok((line, reply)) = c.rx.try_recv() {
             let (cmd, arg) = line.split_once(' ').unwrap_or((line.as_str(), ""));
             match cmd {
-                "ping" => {
-                    let _ = reply.send("ok".into());
-                }
+                "ping" => { let _ = reply.send("ok".into()); }
                 "camera" => {
-                    let v: Vec<f32> = arg
-                        .split(',')
-                        .filter_map(|s| s.trim().parse().ok())
-                        .collect();
+                    let v: Vec<f32> = arg.split(',').filter_map(|s| s.trim().parse().ok()).collect();
                     if v.len() == 5 {
                         self.game.cam.pos = glam::Vec3::new(v[0], v[1], v[2]);
                         self.game.cam.yaw = v[3].to_radians();
@@ -171,32 +150,16 @@ impl crate::app::Editor {
                     if let Some(old) = c.shot.take() {
                         let _ = old.reply.send("error superseded by another shot".into());
                     }
-                    c.shot = Some(Shot {
-                        path: PathBuf::from(arg),
-                        reply,
-                        asked: Instant::now(),
-                        requested: false,
-                        settled: false,
-                    });
+                    c.shot = Some(Shot { path: PathBuf::from(arg), reply, asked: Instant::now(), requested: false, settled: false });
                 }
                 "viewport" => {
-                    let v: Vec<i64> = arg
-                        .split(',')
-                        .filter_map(|s| s.trim().parse().ok())
-                        .collect();
+                    let v: Vec<i64> = arg.split(',').filter_map(|s| s.trim().parse().ok()).collect();
                     match v[..] {
                         [w, h] if w > 0 && h > 0 => {
                             if let Some(old) = c.fit.take() {
-                                let _ = old
-                                    .reply
-                                    .send("error superseded by another viewport".into());
+                                let _ = old.reply.send("error superseded by another viewport".into());
                             }
-                            c.fit = Some(Fit {
-                                size: [w, h],
-                                reply,
-                                resized_at: None,
-                                tries: 0,
-                            });
+                            c.fit = Some(Fit { size: [w, h], reply, resized_at: None, tries: 0 });
                         }
                         _ => {
                             let _ = reply.send("error viewport wants W,H".into());
@@ -207,9 +170,7 @@ impl crate::app::Editor {
                     let _ = reply.send("ok".into());
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-                _ => {
-                    let _ = reply.send(format!("error unknown command {line:?}"));
-                }
+                _ => { let _ = reply.send(format!("error unknown command {line:?}")); }
             }
         }
         // Grow or shrink the window by what the view is off by, until it
@@ -220,9 +181,7 @@ impl crate::app::Editor {
             // The size a shot will have (whole pixels, as `view_pixels` crops).
             let (_, _, vw, vh) = crate::app::view_pixels(r, ppp, [usize::MAX, usize::MAX]);
             let now = [vw as i64, vh as i64];
-            let waited = f
-                .resized_at
-                .map_or(true, |at| self.game.frame_no >= at + FIT_FRAMES);
+            let waited = f.resized_at.map_or(true, |at| self.game.frame_no >= at + FIT_FRAMES);
             if waited && r.is_positive() {
                 let off = [f.size[0] - now[0], f.size[1] - now[1]];
                 let inner = ctx.input(|i| i.viewport().inner_rect);
@@ -230,16 +189,11 @@ impl crate::app::Editor {
                     // With the window's inner size (points, as `--window`
                     // takes it), so a caller can start the next rustudio at
                     // that size and skip the fitting.
-                    let window = inner
-                        .map(|r| format!(" window {}x{}", r.width().round(), r.height().round()))
-                        .unwrap_or_default();
+                    let window = inner.map(|r| format!(" window {}x{}", r.width().round(), r.height().round())).unwrap_or_default();
                     let _ = f.reply.send(format!("ok {}x{}{window}", now[0], now[1]));
                     c.fit = None;
                 } else if f.tries >= FIT_TRIES || inner.is_none() {
-                    let _ = f.reply.send(format!(
-                        "error the view stays {}x{} (rect {:?}, {} px per point)",
-                        now[0], now[1], r, ppp
-                    ));
+                    let _ = f.reply.send(format!("error the view stays {}x{} (rect {:?}, {} px per point)", now[0], now[1], r, ppp));
                     c.fit = None;
                 } else if let Some(inner) = inner {
                     let size = inner.size() + egui::vec2(off[0] as f32, off[1] as f32) / ppp;
@@ -279,8 +233,7 @@ impl crate::app::Editor {
                     // renderer (this tick runs after the view is drawn): no
                     // window screenshot, which took two or three more frames.
                     let t_read = Instant::now();
-                    let direct = self
-                        .game
+                    let direct = self.game
                         .renderer
                         .as_ref()
                         .zip(self.game.render_state.as_ref())
@@ -289,11 +242,7 @@ impl crate::app::Editor {
                         eprintln!(
                             "[control] read the frame in {:.0} ms ({})",
                             t_read.elapsed().as_secs_f64() * 1000.0,
-                            if direct.is_some() {
-                                "direct"
-                            } else {
-                                "none: window screenshot instead"
-                            }
+                            if direct.is_some() { "direct" } else { "none: window screenshot instead" }
                         );
                     }
                     if let Some((w, h, rgba)) = direct {
@@ -303,66 +252,43 @@ impl crate::app::Editor {
                             .map(|p| egui::Color32::from_rgb(p[0], p[1], p[2]))
                             .collect();
                         let view = egui::ColorImage::new([w as usize, h as usize], pixels);
-                        let saved = if s
-                            .path
-                            .extension()
-                            .is_some_and(|e| e.eq_ignore_ascii_case("ppm"))
-                        {
+                        let saved = if s.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ppm")) {
                             save_ppm(&view, &s.path)
                         } else {
                             crate::app::save_png(&view, &s.path)
                         };
                         let reply = match saved {
-                            Ok(()) => format!(
-                                "ok {} {w}x{h}{}",
-                                s.path.display(),
-                                if s.settled { "" } else { " unsettled" }
-                            ),
+                            Ok(()) => format!("ok {} {w}x{h}{}", s.path.display(), if s.settled { "" } else { " unsettled" }),
                             Err(e) => format!("error {e}"),
                         };
                         if std::env::var_os("RUSTUDIO_CONTROL_DEBUG").is_some() {
-                            let epoch = std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .unwrap_or_default();
+                            let epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
                             eprintln!("[control] shot saved {:.0} ms after it was read, reply sent at {:.3}", t_read.elapsed().as_secs_f64() * 1000.0, epoch.as_secs_f64());
                         }
                         let _ = s.reply.send(reply);
                     } else {
-                        ctx.send_viewport_cmd(
-                            egui::ViewportCommand::Screenshot(Default::default()),
-                        );
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
                     }
                 }
-            } else if let Some(image) = ctx.input(|i| {
-                i.raw.events.iter().find_map(|e| match e {
-                    egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                    _ => None,
-                })
-            }) {
+            } else if let Some(image) = ctx.input(|i| i.raw.events.iter().find_map(|e| match e {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })) {
                 let s = c.shot.take().expect("pending shot");
                 let ppp = ctx.pixels_per_point();
-                let (x0, y0, w, h) =
-                    crate::app::view_pixels(self.game.viewport_rect, ppp, image.size);
+                let (x0, y0, w, h) = crate::app::view_pixels(self.game.viewport_rect, ppp, image.size);
                 let pixels = (0..h)
                     .flat_map(|y| (0..w).map(move |x| (x, y)))
                     .map(|(x, y)| image.pixels[(y0 + y) * image.size[0] + x0 + x])
                     .collect();
                 let view = egui::ColorImage::new([w, h], pixels);
-                let saved = if s
-                    .path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("ppm"))
-                {
+                let saved = if s.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ppm")) {
                     save_ppm(&view, &s.path)
                 } else {
                     crate::app::save_png(&view, &s.path)
                 };
                 let reply = match saved {
-                    Ok(()) => format!(
-                        "ok {} {w}x{h}{}",
-                        s.path.display(),
-                        if s.settled { "" } else { " unsettled" }
-                    ),
+                    Ok(()) => format!("ok {} {w}x{h}{}", s.path.display(), if s.settled { "" } else { " unsettled" }),
                     Err(e) => format!("error {e}"),
                 };
                 let _ = s.reply.send(reply);

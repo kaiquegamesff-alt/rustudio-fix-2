@@ -69,10 +69,7 @@ pub fn trim_async() {
     {
         use std::sync::atomic::{AtomicBool, Ordering};
         static RUNNING: AtomicBool = AtomicBool::new(false);
-        if RUNNING
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
-            .is_err()
-        {
+        if RUNNING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed).is_err() {
             return;
         }
         let spawned = std::thread::Builder::new()
@@ -90,8 +87,8 @@ pub fn trim_async() {
 /// Called every frame with whether assets are still loading: trims once,
 /// a second after a burst of loading ends, off the calling thread.
 pub fn settle(busy: bool) {
-    use crate::time::Instant;
     use std::sync::Mutex;
+    use crate::time::Instant;
     static STATE: Mutex<(bool, Option<Instant>)> = Mutex::new((false, None));
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
     if busy {

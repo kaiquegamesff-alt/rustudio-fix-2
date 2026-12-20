@@ -6,9 +6,7 @@
 //! Transitions between steps with a smooth horizontal slide + opacity ease and
 //! an animated segmented progress indicator.
 
-use egui::{
-    Align, Align2, Color32, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2,
-};
+use egui::{Align, Align2, Color32, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rustudio_core::time::Instant;
 use rustudio_engine::theme;
 
@@ -81,21 +79,9 @@ impl PerfPreset {
         } else {
             "manual"
         };
-        let sh_def = if cfg!(any(target_os = "ios", target_os = "android")) {
-            "reduced"
-        } else {
-            "full"
-        };
-        let ssao_def = if cfg!(any(target_os = "ios", target_os = "android")) {
-            "off"
-        } else {
-            "on"
-        };
-        let gr_def = if cfg!(any(target_os = "ios", target_os = "android")) {
-            "reduced"
-        } else {
-            "full"
-        };
+        let sh_def = if cfg!(any(target_os = "ios", target_os = "android")) { "reduced" } else { "full" };
+        let ssao_def = if cfg!(any(target_os = "ios", target_os = "android")) { "off" } else { "on" };
+        let gr_def = if cfg!(any(target_os = "ios", target_os = "android")) { "reduced" } else { "full" };
         let res_def = if cfg!(target_os = "android") {
             "50"
         } else if cfg!(target_os = "ios") {
@@ -146,10 +132,7 @@ impl Editor {
             .unwrap_or_default();
 
         let now = Instant::now();
-        let dt = now
-            .duration_since(anim.last_frame)
-            .as_secs_f32()
-            .clamp(0.001, 0.05);
+        let dt = now.duration_since(anim.last_frame).as_secs_f32().clamp(0.001, 0.05);
         anim.last_frame = now;
 
         // Smoothly damp progress indicator toward current step.
@@ -163,15 +146,13 @@ impl Editor {
             anim.progress_anim = target_p;
         }
 
-        let intro_raw =
-            (now.duration_since(anim.intro_started).as_secs_f32() / INTRO_SECS).clamp(0.0, 1.0);
+        let intro_raw = (now.duration_since(anim.intro_started).as_secs_f32() / INTRO_SECS).clamp(0.0, 1.0);
         let intro_ease = ease_out_cubic(intro_raw);
         if intro_raw < 1.0 {
             animating = true;
         }
 
-        let trans_raw =
-            (now.duration_since(anim.trans_started).as_secs_f32() / TRANS_SECS).clamp(0.0, 1.0);
+        let trans_raw = (now.duration_since(anim.trans_started).as_secs_f32() / TRANS_SECS).clamp(0.0, 1.0);
         let trans_ease = ease_out_cubic(trans_raw);
         if trans_raw < 1.0 {
             animating = true;
@@ -202,11 +183,7 @@ impl Editor {
         let mut jump_to: Option<usize> = None;
 
         egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::bg())
-                    .inner_margin(egui::Margin::ZERO),
-            )
+            .frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin::ZERO))
             .show(ui, |ui| {
                 // Smooth multi-ring radial ambient glow matching the active theme's accent.
                 let bg_p = ui.painter();
@@ -233,8 +210,7 @@ impl Editor {
 
                 // Vertically center the card when screen has breathing room.
                 let est_card_h = 520.0_f32;
-                let extra_top =
-                    ((screen.height() - top_pad - bot_pad - est_card_h) * 0.42).max(0.0);
+                let extra_top = ((screen.height() - top_pad - bot_pad - est_card_h) * 0.42).max(0.0);
                 let intro_y_shift = (1.0 - intro_ease) * 18.0;
 
                 egui::ScrollArea::vertical()
@@ -253,11 +229,7 @@ impl Editor {
                                     offset: [0, 10],
                                     blur: 28,
                                     spread: 0,
-                                    color: Color32::from_black_alpha(if theme::is_dark() {
-                                        110
-                                    } else {
-                                        32
-                                    }),
+                                    color: Color32::from_black_alpha(if theme::is_dark() { 110 } else { 32 }),
                                 })
                                 .inner_margin(egui::Margin::symmetric(pad_x, pad_y))
                                 .show(ui, |ui| {
@@ -271,14 +243,10 @@ impl Editor {
                                             Layout::left_to_right(Align::Center),
                                             |ui| {
                                                 ui.label(
-                                                    RichText::new(format!(
-                                                        "STEP {} OF {}",
-                                                        anim.step + 1,
-                                                        STEP_COUNT
-                                                    ))
-                                                    .size(10.5)
-                                                    .strong()
-                                                    .color(theme::accent()),
+                                                    RichText::new(format!("STEP {} OF {}", anim.step + 1, STEP_COUNT))
+                                                        .size(10.5)
+                                                        .strong()
+                                                        .color(theme::accent()),
                                                 );
                                                 ui.add_space(6.0);
                                                 if let Some(clicked_step) =
@@ -289,24 +257,17 @@ impl Editor {
                                                     }
                                                 }
                                                 if anim.step + 1 < STEP_COUNT {
-                                                    ui.with_layout(
-                                                        Layout::right_to_left(Align::Center),
-                                                        |ui| {
-                                                            let skip = egui::Button::new(
-                                                                RichText::new("Skip")
-                                                                    .size(12.5)
-                                                                    .color(theme::text_dim()),
-                                                            )
-                                                            .fill(Color32::TRANSPARENT)
-                                                            .min_size(Vec2::new(40.0, 26.0));
-                                                            if ui.add(skip).clicked() {
-                                                                android_bridge::haptic(
-                                                                    HapticKind::Tick,
-                                                                );
-                                                                finish = true;
-                                                            }
-                                                        },
-                                                    );
+                                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                        let skip = egui::Button::new(
+                                                            RichText::new("Skip").size(12.5).color(theme::text_dim()),
+                                                        )
+                                                        .fill(Color32::TRANSPARENT)
+                                                        .min_size(Vec2::new(40.0, 26.0));
+                                                        if ui.add(skip).clicked() {
+                                                            android_bridge::haptic(HapticKind::Tick);
+                                                            finish = true;
+                                                        }
+                                                    });
                                                 }
                                             },
                                         );
@@ -314,37 +275,29 @@ impl Editor {
                                         ui.add_space(2.0);
 
                                         // Animated sliding & cross-fading step body
-                                        let slide_offset =
-                                            (1.0 - trans_ease) * 34.0 * anim.slide_dir;
-                                        let step_opacity =
-                                            (0.15 + 0.85 * trans_ease).clamp(0.0, 1.0);
+                                        let slide_offset = (1.0 - trans_ease) * 34.0 * anim.slide_dir;
+                                        let step_opacity = (0.15 + 0.85 * trans_ease).clamp(0.0, 1.0);
                                         let body_start = ui.cursor().min;
                                         let clip = Rect::from_min_size(
                                             Pos2::new(body_start.x - 4.0, body_start.y - 4.0),
                                             Vec2::new(inner_w + 8.0, 1200.0),
                                         );
                                         ui.scope_builder(
-                                            egui::UiBuilder::new().max_rect(Rect::from_min_size(
-                                                Pos2::new(
-                                                    body_start.x + slide_offset,
-                                                    body_start.y,
+                                            egui::UiBuilder::new().max_rect(
+                                                Rect::from_min_size(
+                                                    Pos2::new(body_start.x + slide_offset, body_start.y),
+                                                    Vec2::new(inner_w, 1200.0),
                                                 ),
-                                                Vec2::new(inner_w, 1200.0),
-                                            )),
+                                            ),
                                             |ui| {
                                                 ui.set_clip_rect(clip.intersect(ui.clip_rect()));
                                                 ui.multiply_opacity(step_opacity);
                                                 ui.set_width(inner_w);
-                                                ui.spacing_mut().item_spacing =
-                                                    Vec2::new(8.0, 10.0);
+                                                ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
 
                                                 match anim.step {
-                                                    0 => self.setup_step_theme(
-                                                        ui, &ctx, inner_w, compact,
-                                                    ),
-                                                    1 => self.setup_step_layout(
-                                                        ui, inner_w, compact, touch,
-                                                    ),
+                                                    0 => self.setup_step_theme(ui, &ctx, inner_w, compact),
+                                                    1 => self.setup_step_layout(ui, inner_w, compact, touch),
                                                     _ => self.setup_step_account(
                                                         ui,
                                                         inner_w,
@@ -384,13 +337,9 @@ impl Editor {
                                                 android_bridge::haptic(HapticKind::Tick);
                                                 jump_to = Some(anim.step - 1);
                                             }
-                                            let (cta_label, trailing_icon, is_primary) = match anim
-                                                .step
-                                            {
+                                            let (cta_label, trailing_icon, is_primary) = match anim.step {
                                                 0 | 1 => ("Next", Some("chevron-right"), true),
-                                                _ if signed_in => {
-                                                    ("Start Building", Some("chevron-right"), true)
-                                                }
+                                                _ if signed_in => ("Start Building", Some("chevron-right"), true),
                                                 _ => ("Skip for now", None, false),
                                             };
                                             let cta_w = if anim.step == 0 {
@@ -448,13 +397,7 @@ impl Editor {
     }
 
     /// Step 1: App Theme picker with live-preview swatches.
-    fn setup_step_theme(
-        &mut self,
-        ui: &mut egui::Ui,
-        ctx: &egui::Context,
-        inner_w: f32,
-        compact: bool,
-    ) {
+    fn setup_step_theme(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, inner_w: f32, compact: bool) {
         step_hero(
             ui,
             inner_w,
@@ -534,12 +477,7 @@ impl Editor {
         });
 
         ui.add_space(4.0);
-        ui.label(
-            RichText::new("GRAPHICS PRESET")
-                .size(10.5)
-                .strong()
-                .color(theme::text_dim()),
-        );
+        ui.label(RichText::new("GRAPHICS PRESET").size(10.5).strong().color(theme::text_dim()));
         let cur_perf = PerfPreset::current();
         let p_w = ((inner_w - gap * 2.0) / 3.0).floor();
         ui.horizontal(|ui| {
@@ -614,22 +552,9 @@ impl Editor {
                             ui.add_space(10.0);
                             ui.vertical(|ui| {
                                 ui.add_space(4.0);
-                                let display = if m.display_name.is_empty() {
-                                    &m.name
-                                } else {
-                                    &m.display_name
-                                };
-                                ui.label(
-                                    RichText::new(display)
-                                        .size(16.0)
-                                        .strong()
-                                        .color(theme::text()),
-                                );
-                                ui.label(
-                                    RichText::new(format!("@{}", m.name))
-                                        .size(12.5)
-                                        .color(theme::text_dim()),
-                                );
+                                let display = if m.display_name.is_empty() { &m.name } else { &m.display_name };
+                                ui.label(RichText::new(display).size(16.0).strong().color(theme::text()));
+                                ui.label(RichText::new(format!("@{}", m.name)).size(12.5).color(theme::text_dim()));
                             });
                         }
                     });
@@ -705,15 +630,11 @@ impl Editor {
                                 ui.horizontal(|ui| {
                                     if ui
                                         .add(
-                                            egui::Button::new(
-                                                RichText::new("Copy Code")
-                                                    .size(12.5)
-                                                    .color(theme::text()),
-                                            )
-                                            .fill(theme::panel())
-                                            .stroke(Stroke::new(1.0, theme::divider()))
-                                            .corner_radius(CornerRadius::same(8))
-                                            .min_size(Vec2::new(btn_w, 34.0)),
+                                            egui::Button::new(RichText::new("Copy Code").size(12.5).color(theme::text()))
+                                                .fill(theme::panel())
+                                                .stroke(Stroke::new(1.0, theme::divider()))
+                                                .corner_radius(CornerRadius::same(8))
+                                                .min_size(Vec2::new(btn_w, 34.0)),
                                         )
                                         .clicked()
                                     {
@@ -723,31 +644,20 @@ impl Editor {
                                     }
                                     if ui
                                         .add(
-                                            egui::Button::new(
-                                                RichText::new("Open Roblox ↗")
-                                                    .size(12.5)
-                                                    .strong()
-                                                    .color(Color32::WHITE),
-                                            )
-                                            .fill(theme::accent())
-                                            .corner_radius(CornerRadius::same(8))
-                                            .min_size(Vec2::new(btn_w, 34.0)),
+                                            egui::Button::new(RichText::new("Open Roblox ↗").size(12.5).strong().color(Color32::WHITE))
+                                                .fill(theme::accent())
+                                                .corner_radius(CornerRadius::same(8))
+                                                .min_size(Vec2::new(btn_w, 34.0)),
                                         )
                                         .clicked()
                                     {
                                         android_bridge::haptic(HapticKind::Click);
                                         android_bridge::clipboard_set(c);
                                         ui.ctx().copy_text(c.clone());
-                                        if cfg!(any(target_os = "android", target_os = "ios"))
-                                            || cfg!(target_arch = "wasm32")
-                                        {
-                                            android_bridge::open_url(
-                                                rustudio_account::quick_login::CONFIRM_URL,
-                                            );
+                                        if cfg!(any(target_os = "android", target_os = "ios")) || cfg!(target_arch = "wasm32") {
+                                            android_bridge::open_url(rustudio_account::quick_login::CONFIRM_URL);
                                         } else {
-                                            ui.ctx().open_url(egui::OpenUrl::new_tab(
-                                                rustudio_account::quick_login::CONFIRM_URL,
-                                            ));
+                                            ui.ctx().open_url(egui::OpenUrl::new_tab(rustudio_account::quick_login::CONFIRM_URL));
                                         }
                                     }
                                 });
@@ -762,12 +672,7 @@ impl Editor {
                         ui.label(RichText::new(note).size(11.5).color(theme::text_dim()));
                         ui.add_space(4.0);
                         if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new("Cancel").size(11.5).color(theme::text_dim()),
-                                )
-                                .fill(Color32::TRANSPARENT),
-                            )
+                            .add(egui::Button::new(RichText::new("Cancel").size(11.5).color(theme::text_dim())).fill(Color32::TRANSPARENT))
                             .clicked()
                         {
                             cancel_quick = true;
@@ -780,9 +685,7 @@ impl Editor {
                     if touch || cfg!(target_arch = "wasm32") {
                         android_bridge::clipboard_set(c);
                     } else {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(
-                            rustudio_account::quick_login::CONFIRM_URL,
-                        ));
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(rustudio_account::quick_login::CONFIRM_URL));
                     }
                 }
             }
@@ -807,11 +710,9 @@ impl Editor {
             ui.vertical_centered(|ui| {
                 ui.add_space(2.0);
                 ui.label(
-                    RichText::new(
-                        "Quick 6-digit code in your browser — no password typed in Rustudio.",
-                    )
-                    .size(11.5)
-                    .color(theme::text_dim()),
+                    RichText::new("Quick 6-digit code in your browser — no password typed in Rustudio.")
+                        .size(11.5)
+                        .color(theme::text_dim()),
                 );
                 ui.add_space(6.0);
                 let toggle_txt = if *show_cookie {
@@ -820,12 +721,7 @@ impl Editor {
                     "Or sign in with .ROBLOSECURITY cookie…"
                 };
                 if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new(toggle_txt).size(12.0).color(theme::accent()),
-                        )
-                        .frame(false),
-                    )
+                    .add(egui::Button::new(RichText::new(toggle_txt).size(12.0).color(theme::accent())).frame(false))
                     .clicked()
                 {
                     *show_cookie = !*show_cookie;
@@ -848,11 +744,7 @@ impl Editor {
                                     .hint_text("Paste .ROBLOSECURITY")
                                     .desired_width(field_w),
                             );
-                            if touch
-                                && ui
-                                    .add_sized([50.0, 28.0], egui::Button::new("Paste"))
-                                    .clicked()
-                            {
+                            if touch && ui.add_sized([50.0, 28.0], egui::Button::new("Paste")).clicked() {
                                 if let Some(clip) = android_bridge::clipboard_get() {
                                     if !clip.trim().is_empty() {
                                         a.cookie_input = clip.trim().to_string();
@@ -863,11 +755,9 @@ impl Editor {
                             if ui
                                 .add_enabled(
                                     ready,
-                                    egui::Button::new(
-                                        RichText::new("Sign in").color(Color32::WHITE),
-                                    )
-                                    .fill(theme::accent())
-                                    .min_size(Vec2::new(66.0, 28.0)),
+                                    egui::Button::new(RichText::new("Sign in").color(Color32::WHITE))
+                                        .fill(theme::accent())
+                                        .min_size(Vec2::new(66.0, 28.0)),
                                 )
                                 .clicked()
                             {
@@ -897,11 +787,7 @@ fn step_hero(ui: &mut egui::Ui, inner_w: f32, icon: HeroIcon, title: &str, subti
             let (plate, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
             let p = ui.painter();
             p.circle_filled(plate.center(), 22.0, theme::accent().gamma_multiply(0.14));
-            p.circle_stroke(
-                plate.center(),
-                22.0,
-                Stroke::new(1.0, theme::accent().gamma_multiply(0.32)),
-            );
+            p.circle_stroke(plate.center(), 22.0, Stroke::new(1.0, theme::accent().gamma_multiply(0.32)));
             match icon {
                 HeroIcon::Logo => {
                     ui.put(plate.shrink(5.0), |ui: &mut egui::Ui| {
@@ -915,20 +801,11 @@ fn step_hero(ui: &mut egui::Ui, inner_w: f32, icon: HeroIcon, title: &str, subti
             }
             ui.add_space(6.0);
             let txt_w = (inner_w - 58.0).max(140.0);
-            ui.allocate_ui_with_layout(
-                Vec2::new(txt_w, 44.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(
-                        RichText::new(title)
-                            .size(19.0)
-                            .strong()
-                            .color(theme::text()),
-                    );
-                    ui.label(RichText::new(subtitle).size(12.0).color(theme::text_dim()));
-                },
-            );
+            ui.allocate_ui_with_layout(Vec2::new(txt_w, 44.0), Layout::top_down(Align::Min), |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.label(RichText::new(title).size(19.0).strong().color(theme::text()));
+                ui.label(RichText::new(subtitle).size(12.0).color(theme::text_dim()));
+            });
         });
     });
 }
@@ -975,9 +852,7 @@ fn theme_swatch_card(
     selected: bool,
 ) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
-    let sel_t = ui
-        .ctx()
-        .animate_bool_with_time(resp.id.with("sel"), selected, 0.16);
+    let sel_t = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.16);
     let p = ui.painter();
 
     let border_col = if sel_t > 0.05 {
@@ -988,12 +863,7 @@ fn theme_swatch_card(
         theme::divider()
     };
     p.rect_filled(rect, 11.0, theme::panel_alt());
-    p.rect_stroke(
-        rect,
-        11.0,
-        Stroke::new(1.0 + sel_t, border_col),
-        egui::StrokeKind::Inside,
-    );
+    p.rect_stroke(rect, 11.0, Stroke::new(1.0 + sel_t, border_col), egui::StrokeKind::Inside);
 
     // Rich mini-IDE preview strip
     let prev = Rect::from_min_max(
@@ -1003,31 +873,13 @@ fn theme_swatch_card(
     p.rect_filled(prev, 6.0, sw.bg);
     // Mini top bar
     let top = Rect::from_min_max(prev.min, Pos2::new(prev.max.x, prev.min.y + 9.0));
-    p.rect_filled(
-        top,
-        CornerRadius {
-            nw: 6,
-            ne: 6,
-            sw: 0,
-            se: 0,
-        },
-        sw.panel,
-    );
+    p.rect_filled(top, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, sw.panel);
     // Mini sidebar
     let side = Rect::from_min_max(
         Pos2::new(prev.min.x, top.max.y),
         Pos2::new(prev.min.x + prev.width() * 0.28, prev.max.y),
     );
-    p.rect_filled(
-        side,
-        CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: 6,
-            se: 0,
-        },
-        sw.panel.gamma_multiply(0.88),
-    );
+    p.rect_filled(side, CornerRadius { nw: 0, ne: 0, sw: 6, se: 0 }, sw.panel.gamma_multiply(0.88));
     // Mini accent pill + two content bars
     let pill = Rect::from_min_size(
         Pos2::new(side.max.x + 7.0, top.max.y + 7.0),
@@ -1044,12 +896,7 @@ fn theme_swatch_card(
         Vec2::new((prev.width() * 0.30).min(34.0), 3.5),
     );
     p.rect_filled(line2, 2.0, sw.text.gamma_multiply(0.32));
-    p.rect_stroke(
-        prev,
-        6.0,
-        Stroke::new(0.75, theme::divider()),
-        egui::StrokeKind::Inside,
-    );
+    p.rect_stroke(prev, 6.0, Stroke::new(0.75, theme::divider()), egui::StrokeKind::Inside);
 
     // Label + animated checkmark badge
     p.text(
@@ -1057,17 +904,10 @@ fn theme_swatch_card(
         Align2::LEFT_CENTER,
         &sw.name,
         egui::FontId::proportional(11.5),
-        if selected {
-            theme::text()
-        } else {
-            theme::text_dim()
-        },
+        if selected { theme::text() } else { theme::text_dim() },
     );
     if sel_t > 0.05 {
-        let chk = Rect::from_center_size(
-            Pos2::new(rect.max.x - 14.0, rect.max.y - 15.0),
-            Vec2::splat(14.0 * sel_t),
-        );
+        let chk = Rect::from_center_size(Pos2::new(rect.max.x - 14.0, rect.max.y - 15.0), Vec2::splat(14.0 * sel_t));
         p.circle_filled(chk.center(), 7.0 * sel_t, theme::accent());
         rustudio_engine::ti::paint(p, chk.shrink(2.0), "check", Color32::WHITE);
     }
@@ -1086,9 +926,7 @@ fn layout_card(
     selected: bool,
 ) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
-    let sel_t = ui
-        .ctx()
-        .animate_bool_with_time(resp.id.with("sel"), selected, 0.18);
+    let sel_t = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.18);
     let p = ui.painter();
 
     let fill = if sel_t > 0.05 {
@@ -1107,12 +945,7 @@ fn layout_card(
     } else {
         theme::divider()
     };
-    p.rect_stroke(
-        rect,
-        12.0,
-        Stroke::new(1.0 + sel_t, border_col),
-        egui::StrokeKind::Inside,
-    );
+    p.rect_stroke(rect, 12.0, Stroke::new(1.0 + sel_t, border_col), egui::StrokeKind::Inside);
 
     // Expressive layout wireframe
     let wf = Rect::from_min_max(
@@ -1120,17 +953,8 @@ fn layout_card(
         Pos2::new(rect.max.x - 10.0, rect.min.y + 88.0),
     );
     p.rect_filled(wf, 8.0, theme::bg());
-    p.rect_stroke(
-        wf,
-        8.0,
-        Stroke::new(1.0, theme::divider()),
-        egui::StrokeKind::Inside,
-    );
-    let accent = if selected {
-        theme::accent()
-    } else {
-        theme::text_dim()
-    };
+    p.rect_stroke(wf, 8.0, Stroke::new(1.0, theme::divider()), egui::StrokeKind::Inside);
+    let accent = if selected { theme::accent() } else { theme::text_dim() };
 
     if mobile_wireframe {
         // Floating top bar pill
@@ -1141,12 +965,7 @@ fn layout_card(
         p.rect_filled(top_pill, 4.0, theme::panel());
         // Mini 3D cube center hint
         let cube = Rect::from_center_size(wf.center() + Vec2::new(0.0, -2.0), Vec2::splat(16.0));
-        p.rect_stroke(
-            cube,
-            3.0,
-            Stroke::new(1.2, accent.gamma_multiply(0.55)),
-            egui::StrokeKind::Inside,
-        );
+        p.rect_stroke(cube, 3.0, Stroke::new(1.2, accent.gamma_multiply(0.55)), egui::StrokeKind::Inside);
         // Floating bottom tool dock
         let dock = Rect::from_center_size(
             Pos2::new(wf.center().x, wf.max.y - 11.0),
@@ -1168,35 +987,14 @@ fn layout_card(
             wf.min + Vec2::new(1.0, 1.0),
             Pos2::new(wf.max.x - 1.0, wf.min.y + 17.0),
         );
-        p.rect_filled(
-            ribbon,
-            CornerRadius {
-                nw: 7,
-                ne: 7,
-                sw: 0,
-                se: 0,
-            },
-            accent.gamma_multiply(0.45),
-        );
+        p.rect_filled(ribbon, CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 }, accent.gamma_multiply(0.45));
         let left = Rect::from_min_max(
             Pos2::new(wf.min.x + 1.0, ribbon.max.y + 1.0),
             Pos2::new(wf.min.x + wf.width() * 0.27, wf.max.y - 1.0),
         );
-        p.rect_filled(
-            left,
-            CornerRadius {
-                nw: 0,
-                ne: 0,
-                sw: 7,
-                se: 0,
-            },
-            dock_fill,
-        );
+        p.rect_filled(left, CornerRadius { nw: 0, ne: 0, sw: 7, se: 0 }, dock_fill);
         p.line_segment(
-            [
-                Pos2::new(left.max.x, left.min.y),
-                Pos2::new(left.max.x, left.max.y),
-            ],
+            [Pos2::new(left.max.x, left.min.y), Pos2::new(left.max.x, left.max.y)],
             Stroke::new(1.0, theme::divider()),
         );
         // Tiny Explorer tree skeleton lines
@@ -1204,47 +1002,24 @@ fn layout_card(
             let y = left.min.y + 8.0 + row as f32 * 10.0;
             let indent = if row == 0 { 0.0 } else { 4.0 };
             let lw = (left.width() - 10.0 - indent).max(6.0);
-            p.rect_filled(
-                Rect::from_min_size(Pos2::new(left.min.x + 5.0 + indent, y), Vec2::new(lw, 3.0)),
-                1.5,
-                line_col,
-            );
+            p.rect_filled(Rect::from_min_size(Pos2::new(left.min.x + 5.0 + indent, y), Vec2::new(lw, 3.0)), 1.5, line_col);
         }
         let right = Rect::from_min_max(
             Pos2::new(wf.max.x - wf.width() * 0.28, ribbon.max.y + 1.0),
             wf.max - Vec2::new(1.0, 1.0),
         );
-        p.rect_filled(
-            right,
-            CornerRadius {
-                nw: 0,
-                ne: 0,
-                sw: 0,
-                se: 7,
-            },
-            dock_fill,
-        );
+        p.rect_filled(right, CornerRadius { nw: 0, ne: 0, sw: 0, se: 7 }, dock_fill);
         p.line_segment(
-            [
-                Pos2::new(right.min.x, right.min.y),
-                Pos2::new(right.min.x, right.max.y),
-            ],
+            [Pos2::new(right.min.x, right.min.y), Pos2::new(right.min.x, right.max.y)],
             Stroke::new(1.0, theme::divider()),
         );
         // Tiny Properties skeleton lines
         for row in 0..4 {
             let y = right.min.y + 8.0 + row as f32 * 10.0;
             let lw = (right.width() - 10.0).max(6.0);
-            p.rect_filled(
-                Rect::from_min_size(Pos2::new(right.min.x + 5.0, y), Vec2::new(lw, 3.0)),
-                1.5,
-                line_col,
-            );
+            p.rect_filled(Rect::from_min_size(Pos2::new(right.min.x + 5.0, y), Vec2::new(lw, 3.0)), 1.5, line_col);
         }
-        let vp_c = Pos2::new(
-            (left.max.x + right.min.x) * 0.5,
-            (ribbon.max.y + wf.max.y) * 0.5,
-        );
+        let vp_c = Pos2::new((left.max.x + right.min.x) * 0.5, (ribbon.max.y + wf.max.y) * 0.5);
         p.rect_stroke(
             Rect::from_center_size(vp_c, Vec2::splat(16.0)),
             2.5,
@@ -1255,18 +1030,9 @@ fn layout_card(
 
     if recommended {
         let badge_w = 50.0;
-        let badge = Rect::from_min_size(
-            Pos2::new(wf.max.x - badge_w - 5.0, wf.min.y + 5.0),
-            Vec2::new(badge_w, 14.0),
-        );
+        let badge = Rect::from_min_size(Pos2::new(wf.max.x - badge_w - 5.0, wf.min.y + 5.0), Vec2::new(badge_w, 14.0));
         p.rect_filled(badge, 4.0, theme::accent());
-        p.text(
-            badge.center(),
-            Align2::CENTER_CENTER,
-            "DEFAULT",
-            egui::FontId::proportional(8.5),
-            Color32::WHITE,
-        );
+        p.text(badge.center(), Align2::CENTER_CENTER, "DEFAULT", egui::FontId::proportional(8.5), Color32::WHITE);
     }
 
     p.text(
@@ -1284,10 +1050,7 @@ fn layout_card(
         theme::text_dim(),
     );
     if sel_t > 0.05 {
-        let chk = Rect::from_center_size(
-            Pos2::new(rect.max.x - 16.0, wf.max.y + 18.0),
-            Vec2::splat(15.0 * sel_t),
-        );
+        let chk = Rect::from_center_size(Pos2::new(rect.max.x - 16.0, wf.max.y + 18.0), Vec2::splat(15.0 * sel_t));
         p.circle_filled(chk.center(), 7.5 * sel_t, theme::accent());
         rustudio_engine::ti::paint(p, chk.shrink(2.0), "check", Color32::WHITE);
     }
@@ -1297,58 +1060,34 @@ fn layout_card(
 fn perf_pill(ui: &mut egui::Ui, w: f32, h: f32, title: &str, sub: &str, selected: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
     let p = ui.painter();
-    let fill = if selected {
-        theme::accent()
-    } else {
-        theme::panel_alt()
-    };
+    let fill = if selected { theme::accent() } else { theme::panel_alt() };
     p.rect_filled(rect, 9.0, fill);
     if !selected {
-        p.rect_stroke(
-            rect,
-            9.0,
-            Stroke::new(1.0, theme::divider()),
-            egui::StrokeKind::Inside,
-        );
+        p.rect_stroke(rect, 9.0, Stroke::new(1.0, theme::divider()), egui::StrokeKind::Inside);
     }
     p.text(
         Pos2::new(rect.center().x, rect.center().y - 7.0),
         Align2::CENTER_CENTER,
         title,
         egui::FontId::proportional(12.5),
-        if selected {
-            Color32::WHITE
-        } else {
-            theme::text()
-        },
+        if selected { Color32::WHITE } else { theme::text() },
     );
     p.text(
         Pos2::new(rect.center().x, rect.center().y + 8.0),
         Align2::CENTER_CENTER,
         sub,
         egui::FontId::proportional(10.0),
-        if selected {
-            Color32::from_rgba_unmultiplied(255, 255, 255, 215)
-        } else {
-            theme::text_dim()
-        },
+        if selected { Color32::from_rgba_unmultiplied(255, 255, 255, 215) } else { theme::text_dim() },
     );
     resp.clicked()
 }
 
 fn toggle_row(ui: &mut egui::Ui, w: f32, title: &str, subtitle: &str, value: &mut bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 48.0), Sense::click());
-    let anim_t = ui
-        .ctx()
-        .animate_bool_with_time(resp.id.with("tog"), *value, 0.16);
+    let anim_t = ui.ctx().animate_bool_with_time(resp.id.with("tog"), *value, 0.16);
     let p = ui.painter();
     p.rect_filled(rect, 10.0, theme::panel_alt());
-    p.rect_stroke(
-        rect,
-        10.0,
-        Stroke::new(1.0, theme::divider()),
-        egui::StrokeKind::Inside,
-    );
+    p.rect_stroke(rect, 10.0, Stroke::new(1.0, theme::divider()), egui::StrokeKind::Inside);
 
     p.text(
         Pos2::new(rect.min.x + 12.0, rect.center().y - 7.0),
@@ -1365,10 +1104,7 @@ fn toggle_row(ui: &mut egui::Ui, w: f32, title: &str, subtitle: &str, value: &mu
         theme::text_dim(),
     );
 
-    let sw_rect = Rect::from_center_size(
-        Pos2::new(rect.max.x - 31.0, rect.center().y),
-        Vec2::new(40.0, 22.0),
-    );
+    let sw_rect = Rect::from_center_size(Pos2::new(rect.max.x - 31.0, rect.center().y), Vec2::new(40.0, 22.0));
     let a = theme::accent();
     let b = theme::divider();
     let track = Color32::from_rgb(
@@ -1399,11 +1135,7 @@ fn wizard_button(
     primary: bool,
     enabled: bool,
 ) -> bool {
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), sense);
     let p = ui.painter();
 

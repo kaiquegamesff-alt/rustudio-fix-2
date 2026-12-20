@@ -32,22 +32,17 @@ static TRACE: LazyLock<Option<Trace>> = LazyLock::new(|| {
         .map_err(|e| eprintln!("RUSTUDIO_PRESENT_TRACE: {}: {e}", path.to_string_lossy()))
         .ok()?;
     let (tx, rx) = std::sync::mpsc::channel::<GpuWait>();
-    let _ = std::thread::Builder::new()
-        .name("rustudio-present-trace".into())
-        .spawn(move || {
-            for (frame, index, device) in rx {
-                let wait = wgpu::PollType::Wait {
-                    submission_index: Some(index),
-                    timeout: Some(std::time::Duration::from_secs(2)),
-                };
-                if device.poll(wait).is_ok() {
-                    line(format_args!(
-                        "g {frame} t={}",
-                        crate::present_pacing::now_us()
-                    ));
-                }
+    let _ = std::thread::Builder::new().name("rustudio-present-trace".into()).spawn(move || {
+        for (frame, index, device) in rx {
+            let wait = wgpu::PollType::Wait {
+                submission_index: Some(index),
+                timeout: Some(std::time::Duration::from_secs(2)),
+            };
+            if device.poll(wait).is_ok() {
+                line(format_args!("g {frame} t={}", crate::present_pacing::now_us()));
             }
-        });
+        }
+    });
     Some(Trace {
         out: Mutex::new(std::io::LineWriter::new(file)),
         frame: Mutex::new((0, Vec::new())),
@@ -68,11 +63,7 @@ pub fn redraw_begin() {
 /// A point within the root redraw.
 pub fn mark(name: &'static str) {
     if let Some(t) = TRACE.as_ref() {
-        t.frame
-            .lock()
-            .unwrap()
-            .1
-            .push((name, crate::present_pacing::now_us()));
+        t.frame.lock().unwrap().1.push((name, crate::present_pacing::now_us()));
     }
 }
 
@@ -111,11 +102,7 @@ pub fn stage(stage: &PresentStage, render_state: &egui_wgpu::RenderState) -> u64
         frame.0
     };
     if let PresentStage::Submitted(index) = stage {
-        let _ = t
-            .gpu
-            .lock()
-            .unwrap()
-            .send((frame, index.clone(), render_state.device.clone()));
+        let _ = t.gpu.lock().unwrap().send((frame, index.clone(), render_state.device.clone()));
     }
     frame
 }

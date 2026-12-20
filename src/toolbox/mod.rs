@@ -25,7 +25,6 @@ pub mod preview;
 pub mod thumbs;
 pub mod ui;
 
-use rustudio_core::time::Instant;
 use std::collections::HashMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::VecDeque;
@@ -35,6 +34,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 #[cfg(target_arch = "wasm32")]
 use std::sync::{Arc, Mutex};
+use rustudio_core::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
@@ -53,11 +53,7 @@ pub enum Nav {
     Category(String),
     /// Results: a category key ("models" from Home), the query, and the
     /// audio tile it came from if any.
-    Results {
-        cat: String,
-        query: String,
-        tile: Option<String>,
-    },
+    Results { cat: String, query: String, tile: Option<String> },
     /// The asset detail page.
     Asset(u64),
 }
@@ -129,46 +125,19 @@ impl List {
 
 /// Messages from the workers.
 pub enum Msg {
-    Page {
-        req: ListReq,
-        cursor: Option<String>,
-        result: Result<Page, Failure>,
-    },
+    Page { req: ListReq, cursor: Option<String>, result: Result<Page, Failure> },
     /// Autocomplete replies for (category key, text): the current
     /// category's, then each other category's.
-    Suggest {
-        key: (String, String),
-        current: Vec<String>,
-        others: Vec<(&'static str, Vec<String>)>,
-    },
+    Suggest { key: (String, String), current: Vec<String>, others: Vec<(&'static str, Vec<String>)> },
     Groups(Result<Vec<(u64, String)>, Failure>),
     Details(Vec<u64>, Vec<Asset>),
-    Favorites {
-        id: u64,
-        count: Option<u64>,
-        mine: Option<bool>,
-    },
-    Owned {
-        id: u64,
-        owned: bool,
-    },
-    Acquired {
-        id: u64,
-        result: Result<bool, Failure>,
-    },
+    Favorites { id: u64, count: Option<u64>, mine: Option<bool> },
+    Owned { id: u64, owned: bool },
+    Acquired { id: u64, result: Result<bool, Failure> },
     Insert(Result<insert::Ready, (u64, u64, Failure)>),
-    PreviewModel {
-        id: u64,
-        result: Result<rbx_dom_weak::WeakDom, Failure>,
-    },
-    AudioBytes {
-        id: u64,
-        result: Result<Arc<Vec<u8>>, Failure>,
-    },
-    Sent {
-        what: String,
-        result: Result<(), Failure>,
-    },
+    PreviewModel { id: u64, result: Result<rbx_dom_weak::WeakDom, Failure> },
+    AudioBytes { id: u64, result: Result<Arc<Vec<u8>>, Failure> },
+    Sent { what: String, result: Result<(), Failure> },
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -212,10 +181,7 @@ impl Pool {
     }
 
     pub fn http(&self) -> Arc<dyn Http> {
-        self.http
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or_else(|_| Arc::new(api::AnonHttp))
+        self.http.lock().map(|g| g.clone()).unwrap_or_else(|_| Arc::new(api::AnonHttp))
     }
 
     pub fn run(&mut self, t: impl FnOnce(&dyn Http) -> Option<Msg> + Send + 'static) {
@@ -226,36 +192,30 @@ impl Pool {
                 let tx = self.tx.clone();
                 let http = self.http.clone();
                 let busy = self.busy.clone();
-                let _ = std::thread::Builder::new()
-                    .name(format!("toolbox-{i}"))
-                    .spawn(move || loop {
-                        let task = {
-                            let (lock, cv) = &*q;
-                            let Ok(mut g) = lock.lock() else { return };
-                            loop {
-                                if let Some(t) = g.pop_front() {
-                                    break t;
-                                }
-                                g = match cv.wait(g) {
-                                    Ok(g) => g,
-                                    Err(_) => return,
-                                };
+                let _ = std::thread::Builder::new().name(format!("toolbox-{i}")).spawn(move || loop {
+                    let task = {
+                        let (lock, cv) = &*q;
+                        let Ok(mut g) = lock.lock() else { return };
+                        loop {
+                            if let Some(t) = g.pop_front() {
+                                break t;
                             }
-                        };
-                        let h = http
-                            .lock()
-                            .map(|g| g.clone())
-                            .unwrap_or_else(|_| Arc::new(api::AnonHttp));
-                        busy.fetch_add(1, Ordering::SeqCst);
-                        let out =
-                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task(&*h)));
-                        busy.fetch_sub(1, Ordering::SeqCst);
-                        if let Ok(Some(m)) = out {
-                            if tx.send(m).is_err() {
-                                return;
-                            }
+                            g = match cv.wait(g) {
+                                Ok(g) => g,
+                                Err(_) => return,
+                            };
                         }
-                    });
+                    };
+                    let h = http.lock().map(|g| g.clone()).unwrap_or_else(|_| Arc::new(api::AnonHttp));
+                    busy.fetch_add(1, Ordering::SeqCst);
+                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task(&*h)));
+                    busy.fetch_sub(1, Ordering::SeqCst);
+                    if let Ok(Some(m)) = out {
+                        if tx.send(m).is_err() {
+                            return;
+                        }
+                    }
+                });
             }
         }
         busy_hint(&self.busy);
@@ -306,10 +266,7 @@ impl Pool {
     }
 
     pub fn http(&self) -> Arc<WebHttp> {
-        self.http
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or_else(|_| Arc::new(WebHttp::anon()))
+        self.http.lock().map(|g| g.clone()).unwrap_or_else(|_| Arc::new(WebHttp::anon()))
     }
 
     pub fn set_ctx(&self, ctx: &egui::Context) {
@@ -488,9 +445,7 @@ fn persist_path() -> std::path::PathBuf {
     if let Some(p) = std::env::var_os("RUSTUDIO_TOOLBOX_STATE") {
         return p.into();
     }
-    rustudio_core::paths::config()
-        .join("rustudio")
-        .join("toolbox.json")
+    rustudio_core::paths::config().join("rustudio").join("toolbox.json")
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -498,10 +453,7 @@ const WEB_PERSIST_KEY: &str = "rustudio_toolbox_state";
 
 fn load_persist() -> Persist {
     #[cfg(not(target_arch = "wasm32"))]
-    let mut p: Persist = std::fs::read_to_string(persist_path())
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+    let mut p: Persist = std::fs::read_to_string(persist_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     #[cfg(target_arch = "wasm32")]
     let mut p: Persist = web_sys::window()
         .and_then(|w| w.local_storage().ok().flatten())
@@ -530,9 +482,7 @@ impl Toolbox {
         }
         #[cfg(not(target_arch = "wasm32"))]
         let h: Arc<dyn Http> = match s {
-            Some((_, uid)) if std::env::var_os("RUSTUDIO_TOOLBOX_OFFLINE").is_some() => {
-                Arc::new(api::OfflineHttp(uid))
-            }
+            Some((_, uid)) if std::env::var_os("RUSTUDIO_TOOLBOX_OFFLINE").is_some() => Arc::new(api::OfflineHttp(uid)),
             Some((s, _)) => Arc::new(api::SessionHttp(s)),
             None => Arc::new(api::AnonHttp),
         };
@@ -587,9 +537,7 @@ impl Toolbox {
     }
 
     pub fn load_more(&mut self, r: &ListReq) {
-        let Some(l) = self.lists.get_mut(r) else {
-            return;
-        };
+        let Some(l) = self.lists.get_mut(r) else { return };
         if !l.can_load_more() {
             return;
         }
@@ -605,21 +553,13 @@ impl Toolbox {
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.run(move |h| {
             let result = api::fetch_page(h, &req, cursor.as_deref(), &|| false);
-            Some(Msg::Page {
-                req,
-                cursor,
-                result,
-            })
+            Some(Msg::Page { req, cursor, result })
         });
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |h| async move {
             let never = AtomicBool::new(false);
             let result = api::fetch_page_async(&h, &req, cursor.as_deref(), &never).await;
-            Some(Msg::Page {
-                req,
-                cursor,
-                result,
-            })
+            Some(Msg::Page { req, cursor, result })
         });
     }
 
@@ -648,18 +588,12 @@ impl Toolbox {
 
     /// Details of assets not known yet (deep links, detail pages).
     pub fn want_details(&mut self, ids: Vec<u64>) {
-        let ids: Vec<u64> = ids
-            .into_iter()
-            .filter(|i| !self.assets.get(i).is_some_and(|a| a.detailed))
-            .collect();
+        let ids: Vec<u64> = ids.into_iter().filter(|i| !self.assets.get(i).is_some_and(|a| a.detailed)).collect();
         if ids.is_empty() {
             return;
         }
         for &i in &ids {
-            self.assets.entry(i).or_insert_with(|| Asset {
-                id: i,
-                ..Default::default()
-            });
+            self.assets.entry(i).or_insert_with(|| Asset { id: i, ..Default::default() });
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.run(move |h| {
@@ -669,9 +603,7 @@ impl Toolbox {
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |h| async move {
             let never = AtomicBool::new(false);
-            let found = api::fetch_details_async(&h, &ids, &never)
-                .await
-                .unwrap_or_default();
+            let found = api::fetch_details_async(&h, &ids, &never).await.unwrap_or_default();
             Some(Msg::Details(ids, found))
         });
     }
@@ -692,27 +624,14 @@ impl Toolbox {
             self.suggest_replied = true;
             return;
         }
-        let kind = categories::find(&cat)
-            .map(|c| c.kind)
-            .unwrap_or(Kind::Model);
-        let others: Vec<(&'static str, Kind)> = SUGGEST_OTHERS
-            .iter()
-            .filter(|o| categories::top_of(&cat).key != **o && !(cat == "models" && **o == "3d"))
-            .filter_map(|o| Some((*o, categories::find(o)?.kind)))
-            .collect();
+        let kind = categories::find(&cat).map(|c| c.kind).unwrap_or(Kind::Model);
+        let others: Vec<(&'static str, Kind)> = SUGGEST_OTHERS.iter().filter(|o| categories::top_of(&cat).key != **o && !(cat == "models" && **o == "3d")).filter_map(|o| Some((*o, categories::find(o)?.kind))).collect();
         let t = text.to_string();
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.run(move |h| {
             let current = api::fetch_suggestions(h, kind, &t);
-            let others = others
-                .into_iter()
-                .map(|(k, kind)| (k, api::fetch_suggestions(h, kind, &t)))
-                .collect();
-            Some(Msg::Suggest {
-                key,
-                current,
-                others,
-            })
+            let others = others.into_iter().map(|(k, kind)| (k, api::fetch_suggestions(h, kind, &t))).collect();
+            Some(Msg::Suggest { key, current, others })
         });
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |h| async move {
@@ -721,23 +640,14 @@ impl Toolbox {
             for (k, kind) in others {
                 other_res.push((k, api::fetch_suggestions_async(&h, kind, &t).await));
             }
-            Some(Msg::Suggest {
-                key,
-                current,
-                others: other_res,
-            })
+            Some(Msg::Suggest { key, current, others: other_res })
         });
     }
 
     /// An autocomplete reply: kept only if it answers the latest
     /// (category, text) asked (a slower reply for older text, or for the
     /// same text in the category left, is dropped).
-    fn accept_suggestions(
-        &mut self,
-        key: (String, String),
-        current: &[String],
-        others: &[(&'static str, Vec<String>)],
-    ) {
+    fn accept_suggestions(&mut self, key: (String, String), current: &[String], others: &[(&'static str, Vec<String>)]) {
         if key == self.suggest_asked {
             let rows = suggestion_rows(&key.0, &key.1, current, others);
             self.suggest = (key, rows);
@@ -778,8 +688,7 @@ impl Toolbox {
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.run(|h| Some(Msg::Groups(api::fetch_groups(h))));
         #[cfg(target_arch = "wasm32")]
-        self.pool
-            .spawn_web(|h| async move { Some(Msg::Groups(api::fetch_groups_async(&h).await)) });
+        self.pool.spawn_web(|h| async move { Some(Msg::Groups(api::fetch_groups_async(&h).await)) });
     }
 
     pub fn want_favorites(&mut self, id: u64) {
@@ -788,13 +697,7 @@ impl Toolbox {
         }
         self.favorites.insert(id, (None, None));
         #[cfg(not(target_arch = "wasm32"))]
-        self.pool.run(move |h| {
-            Some(Msg::Favorites {
-                id,
-                count: api::favorite_count(h, id),
-                mine: api::is_favorited(h, id),
-            })
-        });
+        self.pool.run(move |h| Some(Msg::Favorites { id, count: api::favorite_count(h, id), mine: api::is_favorited(h, id) }));
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |h| async move {
             let count = api::favorite_count_async(&h, id).await;
@@ -809,14 +712,10 @@ impl Toolbox {
         }
         self.owned.insert(id, false);
         #[cfg(not(target_arch = "wasm32"))]
-        self.pool
-            .run(move |h| api::owns(h, id).ok().map(|owned| Msg::Owned { id, owned }));
+        self.pool.run(move |h| api::owns(h, id).ok().map(|owned| Msg::Owned { id, owned }));
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |h| async move {
-            api::owns_async(&h, id)
-                .await
-                .ok()
-                .map(|owned| Msg::Owned { id, owned })
+            api::owns_async(&h, id).await.ok().map(|owned| Msg::Owned { id, owned })
         });
     }
 
@@ -825,10 +724,7 @@ impl Toolbox {
     pub fn mutate(&mut self, m: api::Mutation, what: &str) {
         self.sent.push(m.clone());
         if self.dry_run {
-            self.log.push((
-                false,
-                format!("Toolbox: {what} not sent (dry run): {} {}", m.method, m.url),
-            ));
+            self.log.push((false, format!("Toolbox: {what} not sent (dry run): {} {}", m.method, m.url)));
             return;
         }
         let what = what.to_string();
@@ -844,9 +740,7 @@ impl Toolbox {
         });
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |h| async move {
-            let r = h
-                .send(m.method, &m.url, "application/json", m.body.as_bytes())
-                .await;
+            let r = h.send(m.method, &m.url, "application/json", m.body.as_bytes()).await;
             let result = match r {
                 Ok((st, _)) if (200..300).contains(&st) => Ok(()),
                 Ok((st, t)) => Err(Failure::from_status(st, &t)),
@@ -861,17 +755,16 @@ impl Toolbox {
         self.preview.start(id);
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.run(move |h| {
-            let r = insert::download(h, id, &|| false).and_then(|b| {
-                rustudio_core::doc::Document::decode(&b).map_err(api::Failure::Other)
-            });
+            let r = insert::download(h, id, &|| false)
+                .and_then(|b| rustudio_core::doc::Document::decode(&b).map_err(api::Failure::Other));
             Some(Msg::PreviewModel { id, result: r })
         });
         #[cfg(target_arch = "wasm32")]
         self.pool.spawn_web(move |h| async move {
             let never = AtomicBool::new(false);
-            let r = insert::download_async(&h, id, &never).await.and_then(|b| {
-                rustudio_core::doc::Document::decode(&b).map_err(api::Failure::Other)
-            });
+            let r = insert::download_async(&h, id, &never)
+                .await
+                .and_then(|b| rustudio_core::doc::Document::decode(&b).map_err(api::Failure::Other));
             Some(Msg::PreviewModel { id, result: r })
         });
     }
@@ -898,31 +791,14 @@ impl Toolbox {
     pub fn start_insert(&mut self, id: u64, target: insert::Target) -> u64 {
         let job = self.next_job;
         self.next_job += 1;
-        let asset = self.assets.get(&id).cloned().unwrap_or(Asset {
-            id,
-            ..Default::default()
-        });
+        let asset = self.assets.get(&id).cloned().unwrap_or(Asset { id, ..Default::default() });
         let stage = Arc::new(AtomicUsize::new(0));
         let cancel = Arc::new(AtomicBool::new(false));
-        self.inserts.push(InsertJob {
-            job,
-            id,
-            name: asset.name.clone(),
-            stage: stage.clone(),
-            cancel: cancel.clone(),
-            started: Instant::now(),
-        });
+        self.inserts.push(InsertJob { job, id, name: asset.name.clone(), stage: stage.clone(), cancel: cancel.clone(), started: Instant::now() });
         #[cfg(not(target_arch = "wasm32"))]
         self.pool.run(move |h| {
             let c = cancel.clone();
-            let r = insert::prepare(
-                h,
-                job,
-                asset,
-                target,
-                &move || c.load(Ordering::Relaxed),
-                &|s| stage.store(s, Ordering::Relaxed),
-            );
+            let r = insert::prepare(h, job, asset, target, &move || c.load(Ordering::Relaxed), &|s| stage.store(s, Ordering::Relaxed));
             Some(Msg::Insert(r.map_err(|e| (job, id, e))))
         });
         #[cfg(target_arch = "wasm32")]
@@ -969,14 +845,8 @@ impl Toolbox {
         let mut ready = Vec::new();
         while let Ok(m) = self.pool.rx.try_recv() {
             match m {
-                Msg::Page {
-                    req,
-                    cursor,
-                    result,
-                } => {
-                    let Some(l) = self.lists.get_mut(&req) else {
-                        continue;
-                    };
+                Msg::Page { req, cursor, result } => {
+                    let Some(l) = self.lists.get_mut(&req) else { continue };
                     // A reply for a page we no longer wait for (list reset).
                     if cursor.is_some() && l.pages == 0 {
                         continue;
@@ -1011,21 +881,12 @@ impl Toolbox {
                             }
                         }
                         Err(e) => {
-                            log::warn!(
-                                "Toolbox {:?} ({:?}) failed: {}",
-                                req.source,
-                                req.kind,
-                                e.describe()
-                            );
+                            log::warn!("Toolbox {:?} ({:?}) failed: {}", req.source, req.kind, e.describe());
                             l.error = Some(e);
                         }
                     }
                 }
-                Msg::Suggest {
-                    key,
-                    current,
-                    others,
-                } => self.accept_suggestions(key, &current, &others),
+                Msg::Suggest { key, current, others } => self.accept_suggestions(key, &current, &others),
                 Msg::Groups(g) => self.groups = Some(g),
                 Msg::Details(asked, list) => {
                     // Asked for and not in the reply: removed, private or never existed.
@@ -1051,10 +912,7 @@ impl Toolbox {
                     Ok(_) => {
                         self.owned.insert(id, true);
                     }
-                    Err(e) => self.log.push((
-                        true,
-                        format!("Toolbox: couldn't get asset {id}: {}", e.describe()),
-                    )),
+                    Err(e) => self.log.push((true, format!("Toolbox: couldn't get asset {id}: {}", e.describe()))),
                 },
                 Msg::Insert(r) => ready.push(r),
                 Msg::PreviewModel { id, result } => self.preview.loaded(id, result),
@@ -1072,8 +930,7 @@ impl Toolbox {
                 }
                 Msg::Sent { what, result } => {
                     if let Err(e) = result {
-                        self.log
-                            .push((true, format!("Toolbox: {what} failed: {}", e.describe())));
+                        self.log.push((true, format!("Toolbox: {what} failed: {}", e.describe())));
                     }
                 }
             }
@@ -1098,9 +955,7 @@ impl Toolbox {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.pool.run(move |h| {
                     let r = (|| {
-                        let a = api::fetch_details(h, &[id], &|| false)
-                            .ok()
-                            .and_then(|d| d.into_iter().next());
+                        let a = api::fetch_details(h, &[id], &|| false).ok().and_then(|d| d.into_iter().next());
                         if a.as_ref().is_some_and(|a| a.type_id != 0 && a.type_id != 3) {
                             return Err(Failure::Other("Not an audio asset.".into()));
                         }
@@ -1111,10 +966,7 @@ impl Toolbox {
                 #[cfg(target_arch = "wasm32")]
                 self.pool.spawn_web(move |h| async move {
                     let never = AtomicBool::new(false);
-                    let a = api::fetch_details_async(&h, &[id], &never)
-                        .await
-                        .ok()
-                        .and_then(|d| d.into_iter().next());
+                    let a = api::fetch_details_async(&h, &[id], &never).await.ok().and_then(|d| d.into_iter().next());
                     let r = if a.as_ref().is_some_and(|a| a.type_id != 0 && a.type_id != 3) {
                         Err(Failure::Other("Not an audio asset.".into()))
                     } else {
@@ -1125,10 +977,7 @@ impl Toolbox {
             }
             return;
         };
-        let a = self
-            .player
-            .audio
-            .get_or_insert_with(rustudio_engine::audio::Audio::new);
+        let a = self.player.audio.get_or_insert_with(rustudio_engine::audio::Audio::new);
         match a.play(id, b, 0.5, 1.0, false, 0.0, Default::default()) {
             Ok(()) => {
                 self.player.playing = Some(id);
@@ -1149,17 +998,11 @@ impl Toolbox {
 
     /// Saves the persistent state when it changed (at most every 2 s).
     pub fn save_if_changed(&mut self, force: bool) {
-        if !force
-            && self
-                .last_save
-                .is_some_and(|t| t.elapsed().as_secs_f32() < 2.0)
-        {
+        if !force && self.last_save.is_some_and(|t| t.elapsed().as_secs_f32() < 2.0) {
             return;
         }
         self.last_save = Some(Instant::now());
-        let Ok(t) = serde_json::to_string(&self.st) else {
-            return;
-        };
+        let Ok(t) = serde_json::to_string(&self.st) else { return };
         if self.saved.as_deref() == Some(t.as_str()) {
             return;
         }
@@ -1202,11 +1045,7 @@ impl Toolbox {
                 r.query = t.keyword.to_string();
             }
             if let Some(a) = t.audio_type {
-                r.filters.audio_type = Some(if a == 0 {
-                    "Music".into()
-                } else {
-                    "SoundEffect".into()
-                });
+                r.filters.audio_type = Some(if a == 0 { "Music".into() } else { "SoundEffect".into() });
             }
             if t.sort_new && r.filters.sort == api::Sort::Relevance {
                 r.filters.sort = api::Sort::Newest;
@@ -1216,10 +1055,7 @@ impl Toolbox {
     }
 
     pub fn home_req(section: &str) -> ListReq {
-        ListReq {
-            source: Source::Home(section.to_string()),
-            ..ListReq::store(Kind::Model, "")
-        }
+        ListReq { source: Source::Home(section.to_string()), ..ListReq::store(Kind::Model, "") }
     }
 
     /// The Inventory / Recent / Creations tab's list.
@@ -1238,19 +1074,8 @@ impl Toolbox {
             Tab::Recent => Source::Recent,
             _ => Source::Creations { group },
         };
-        let query = if tab == Tab::Inventory {
-            self.st.inv_query.trim().to_string()
-        } else {
-            String::new()
-        };
-        Some(ListReq {
-            source,
-            kind: c.kind,
-            query,
-            category_path: None,
-            sub_type: None,
-            filters: Filters::default(),
-        })
+        let query = if tab == Tab::Inventory { self.st.inv_query.trim().to_string() } else { String::new() };
+        Some(ListReq { source, kind: c.kind, query, category_path: None, sub_type: None, filters: Filters::default() })
     }
 
     // ------------------------------------------------------------ navigation
@@ -1315,11 +1140,7 @@ impl Toolbox {
             }
             _ => {}
         }
-        self.push(Nav::Results {
-            cat,
-            query: q.trim().to_string(),
-            tile: None,
-        });
+        self.push(Nav::Results { cat, query: q.trim().to_string(), tile: None });
     }
 
     /// `toolbox:search:<category>:<query>`.
@@ -1328,16 +1149,10 @@ impl Toolbox {
         self.st.tab = Tab::Store;
         self.st.nav = vec![Nav::Home];
         if c.key != "models" {
-            self.st
-                .nav
-                .push(Nav::Category(categories::top_of(c.key).key.to_string()));
+            self.st.nav.push(Nav::Category(categories::top_of(c.key).key.to_string()));
         }
         self.st.query = q.to_string();
-        self.st.nav.push(Nav::Results {
-            cat: c.key.to_string(),
-            query: q.to_string(),
-            tile: None,
-        });
+        self.st.nav.push(Nav::Results { cat: c.key.to_string(), query: q.to_string(), tile: None });
         let r = self.store_req(c.key, q, None);
         if self.signed_in {
             self.ensure(&r);
@@ -1352,11 +1167,7 @@ impl Toolbox {
         let stats = |v: &[f32]| {
             let mut s = v.to_vec();
             s.sort_by(f32::total_cmp);
-            let p = |q: f32| {
-                s.get(((s.len() as f32 - 1.0) * q).round() as usize)
-                    .copied()
-                    .unwrap_or(0.0)
-            };
+            let p = |q: f32| s.get(((s.len() as f32 - 1.0) * q).round() as usize).copied().unwrap_or(0.0);
             serde_json::json!({"count": s.len(), "mean_ms": if s.is_empty() { 0.0 } else { s.iter().sum::<f32>() / s.len() as f32 }, "p50_ms": p(0.5), "p99_ms": p(0.99), "max_ms": s.last().copied().unwrap_or(0.0)})
         };
         serde_json::json!({
@@ -1373,10 +1184,7 @@ impl Toolbox {
 }
 
 pub fn audio_tile(key: &str) -> Option<&'static categories::AudioTile> {
-    categories::AUDIO_SECTIONS
-        .iter()
-        .flat_map(|s| s.1.iter())
-        .find(|t| t.key == key)
+    categories::AUDIO_SECTIONS.iter().flat_map(|s| s.1.iter()).find(|t| t.key == key)
 }
 
 /// One row of the search box's dropdown: "<query>" with "in <label>"
@@ -1413,44 +1221,20 @@ fn suggest_label(cat: &str) -> (&'static str, &'static str) {
 
 /// The dropdown's rows: the typed text and the current category's first
 /// suggestions, then each other category's first suggestion.
-pub fn suggestion_rows(
-    cat: &str,
-    text: &str,
-    current: &[String],
-    others: &[(&'static str, Vec<String>)],
-) -> Vec<Suggestion> {
+pub fn suggestion_rows(cat: &str, text: &str, current: &[String], others: &[(&'static str, Vec<String>)]) -> Vec<Suggestion> {
     let typed = text.trim();
     if typed.is_empty() {
         return Vec::new();
     }
     let (label, icon) = suggest_label(cat);
-    let mut rows = vec![Suggestion {
-        query: typed.to_string(),
-        cat: cat.to_string(),
-        label,
-        icon,
-    }];
-    for q in current
-        .iter()
-        .filter(|q| !q.trim().eq_ignore_ascii_case(typed))
-        .take(SUGGEST_CURRENT)
-    {
-        rows.push(Suggestion {
-            query: q.trim().to_string(),
-            cat: cat.to_string(),
-            label,
-            icon,
-        });
+    let mut rows = vec![Suggestion { query: typed.to_string(), cat: cat.to_string(), label, icon }];
+    for q in current.iter().filter(|q| !q.trim().eq_ignore_ascii_case(typed)).take(SUGGEST_CURRENT) {
+        rows.push(Suggestion { query: q.trim().to_string(), cat: cat.to_string(), label, icon });
     }
     for (key, qs) in others {
         if let Some(q) = qs.iter().find(|q| !q.trim().is_empty()) {
             let (label, icon) = suggest_label(key);
-            rows.push(Suggestion {
-                query: q.trim().to_string(),
-                cat: key.to_string(),
-                label,
-                icon,
-            });
+            rows.push(Suggestion { query: q.trim().to_string(), cat: key.to_string(), label, icon });
         }
     }
     rows
@@ -1474,16 +1258,9 @@ mod tests {
 
     #[test]
     fn paging_and_cache() {
-        std::env::set_var(
-            "RUSTUDIO_TOOLBOX_STATE",
-            std::env::temp_dir().join("rustudio-toolbox-test.json"),
-        );
+        std::env::set_var("RUSTUDIO_TOOLBOX_STATE", std::env::temp_dir().join("rustudio-toolbox-test.json"));
         let mut tb = Toolbox::default();
-        let m = Arc::new(
-            Mock::default()
-                .route("/inventory/", "v1_inventory_model.json")
-                .raw("items/details", 200, "{\"data\":[]}"),
-        );
+        let m = Arc::new(Mock::default().route("/inventory/", "v1_inventory_model.json").raw("items/details", 200, "{\"data\":[]}"));
         tb.set_http(m.clone());
         let r = tb.tab_req(Tab::Inventory).unwrap();
         tb.ensure(&r);
@@ -1499,30 +1276,19 @@ mod tests {
         wait(&mut tb, &r);
         assert_eq!(tb.lists[&r].pages, 2);
         assert_eq!(tb.lists[&r].ids.len(), 30);
-        assert!(m
-            .calls
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|c| c.contains("&cursor=CURSOR2")));
+        assert!(m.calls.lock().unwrap().iter().any(|c| c.contains("&cursor=CURSOR2")));
     }
 
     #[test]
     fn errors_and_retry() {
         let mut tb = Toolbox::default();
-        let m = Arc::new(Mock::default().raw(
-            "search",
-            500,
-            "{\"errors\":[{\"code\":0,\"message\":\"InternalServerError\"}]}",
-        ));
+        let m = Arc::new(Mock::default().raw("search", 500, "{\"errors\":[{\"code\":0,\"message\":\"InternalServerError\"}]}"));
         tb.set_http(m);
         let r = tb.store_req("models", "tree", None);
         tb.ensure(&r);
         wait(&mut tb, &r);
         assert!(tb.lists[&r].error.is_some());
-        tb.set_http(Arc::new(
-            Mock::default().route("search", "v2_search_model_tree.json"),
-        ));
+        tb.set_http(Arc::new(Mock::default().route("search", "v2_search_model_tree.json")));
         tb.ensure(&r);
         wait(&mut tb, &r);
         assert!(tb.lists[&r].error.is_none());
@@ -1531,118 +1297,66 @@ mod tests {
     }
 
     fn autocomplete(name: &str) -> Vec<String> {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("checks/toolbox/fixtures")
-            .join(name);
-        model::parse_autocomplete(
-            &serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap(),
-        )
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("checks/toolbox/fixtures").join(name);
+        model::parse_autocomplete(&serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap())
     }
 
     #[test]
     fn suggestions_across_categories() {
         // Studio, "tre" typed on Home: "tre in 3D Assets, tree in 3D Assets,
         // trees in 3D Assets, ... build a boat for treasure in Plugins".
-        let (model, plugin) = (
-            autocomplete("autocomplete_tre.json"),
-            autocomplete("autocomplete_tre_plugin.json"),
-        );
+        let (model, plugin) = (autocomplete("autocomplete_tre.json"), autocomplete("autocomplete_tre_plugin.json"));
         let rows = suggestion_rows("models", "tre", &model, &[("plugins", plugin.clone())]);
-        let got: Vec<(String, &str, String)> = rows
-            .iter()
-            .map(|r| (r.query.clone(), r.label, r.cat.clone()))
-            .collect();
+        let got: Vec<(String, &str, String)> = rows.iter().map(|r| (r.query.clone(), r.label, r.cat.clone())).collect();
         assert_eq!(
             got,
             vec![
                 ("tre".into(), "3D Assets", "models".into()),
                 ("tree".into(), "3D Assets", "models".into()),
                 ("trees".into(), "3D Assets", "models".into()),
-                (
-                    "build a boat for treasure".into(),
-                    "Plugins",
-                    "plugins".into()
-                ),
+                ("build a boat for treasure".into(), "Plugins", "plugins".into()),
             ]
         );
         assert_eq!(rows[0].icon, "cube");
         assert_eq!(rows[3].icon, "plugin");
         // In a subcategory: its own name; other categories after it.
-        let rows = suggestion_rows(
-            "3d__vehicles",
-            "tre",
-            &model,
-            &[("plugins", plugin.clone())],
-        );
+        let rows = suggestion_rows("3d__vehicles", "tre", &model, &[("plugins", plugin.clone())]);
         assert_eq!(rows[0].label, "Vehicles");
         assert_eq!(rows[0].cat, "3d__vehicles");
         assert_eq!(rows.last().unwrap().label, "Plugins");
         // From Plugins: the plugin ones first, then 3D Assets.
         let rows = suggestion_rows("plugins", "tre", &plugin, &[("3d", model.clone())]);
-        assert_eq!(
-            rows.iter().map(|r| r.label).collect::<Vec<_>>(),
-            vec!["Plugins", "Plugins", "Plugins", "3D Assets"]
-        );
+        assert_eq!(rows.iter().map(|r| r.label).collect::<Vec<_>>(), vec!["Plugins", "Plugins", "Plugins", "3D Assets"]);
         assert_eq!(rows[1].query, "build a boat for treasure");
         // The typed text isn't repeated; blank text: no rows; nothing back: the typed row only.
-        assert_eq!(
-            suggestion_rows("models", "tree", &model, &[])
-                .iter()
-                .filter(|r| r.query == "tree")
-                .count(),
-            1
-        );
+        assert_eq!(suggestion_rows("models", "tree", &model, &[]).iter().filter(|r| r.query == "tree").count(), 1);
         assert!(suggestion_rows("models", "  ", &model, &[]).is_empty());
-        assert_eq!(
-            suggestion_rows("audio", "zzz", &[], &[("plugins", vec![])]).len(),
-            1
-        );
+        assert_eq!(suggestion_rows("audio", "zzz", &[], &[("plugins", vec![])]).len(), 1);
     }
 
     #[test]
     fn suggestion_races() {
-        std::env::set_var(
-            "RUSTUDIO_TOOLBOX_STATE",
-            std::env::temp_dir().join("rustudio-toolbox-test-suggest.json"),
-        );
+        std::env::set_var("RUSTUDIO_TOOLBOX_STATE", std::env::temp_dir().join("rustudio-toolbox-test-suggest.json"));
         let mut tb = Toolbox::default();
         tb.st = Persist::default();
         tb.set_http(Arc::new(Mock::default()));
-        let (model, plugin) = (
-            autocomplete("autocomplete_tre.json"),
-            autocomplete("autocomplete_tre_plugin.json"),
-        );
+        let (model, plugin) = (autocomplete("autocomplete_tre.json"), autocomplete("autocomplete_tre_plugin.json"));
         // Typed "tr", then "tre": the "tr" reply coming last is dropped.
         tb.want_suggestions(None, "tr");
         tb.want_suggestions(None, "tre");
-        tb.accept_suggestions(
-            ("models".into(), "tre".into()),
-            &model,
-            &[("plugins", plugin.clone())],
-        );
+        tb.accept_suggestions(("models".into(), "tre".into()), &model, &[("plugins", plugin.clone())]);
         tb.accept_suggestions(("models".into(), "tr".into()), &["trap".into()], &[]);
         assert_eq!(tb.suggestions_for("tre")[1].query, "tree");
         assert!(tb.suggestions_for("tr").is_empty());
         // Same text in another category: asked again, and Home's late reply
         // isn't shown under Plugins.
         tb.push(Nav::Category("plugins".into()));
-        assert!(
-            tb.suggestions_for("tre").is_empty(),
-            "Home's rows aren't the Plugins page's"
-        );
+        assert!(tb.suggestions_for("tre").is_empty(), "Home's rows aren't the Plugins page's");
         tb.want_suggestions(Some("plugins"), "tre");
         assert_eq!(tb.suggest_asked, ("plugins".to_string(), "tre".to_string()));
-        tb.accept_suggestions(
-            ("models".into(), "tre".into()),
-            &model,
-            &[("plugins", plugin.clone())],
-        );
+        tb.accept_suggestions(("models".into(), "tre".into()), &model, &[("plugins", plugin.clone())]);
         assert!(tb.suggestions_for("tre").is_empty());
-        tb.accept_suggestions(
-            ("plugins".into(), "tre".into()),
-            &plugin,
-            &[("3d", model.clone())],
-        );
+        tb.accept_suggestions(("plugins".into(), "tre".into()), &plugin, &[("3d", model.clone())]);
         assert_eq!(tb.suggestions_for("tre")[0].label, "Plugins");
         // Back on Home with the same text: asked again.
         tb.home();
@@ -1656,10 +1370,7 @@ mod tests {
     /// signed in, so the rows aren't left at the typed text alone.
     #[test]
     fn suggestions_asked_again_when_signed_in() {
-        std::env::set_var(
-            "RUSTUDIO_TOOLBOX_STATE",
-            std::env::temp_dir().join("rustudio-toolbox-test-suggest-session.json"),
-        );
+        std::env::set_var("RUSTUDIO_TOOLBOX_STATE", std::env::temp_dir().join("rustudio-toolbox-test-suggest-session.json"));
         let mut tb = Toolbox::default();
         tb.st = Persist::default();
         tb.set_http(Arc::new(api::AnonHttp));
@@ -1676,73 +1387,32 @@ mod tests {
         };
         poll_until(&mut tb, 1);
         assert!(tb.suggest_replied);
-        assert_eq!(
-            tb.suggestions_for("tre").len(),
-            1,
-            "signed out: the typed text only"
-        );
-        let mock = Mock::default()
-            .route("cat=plugin&", "autocomplete_tre_plugin.json")
-            .route("cat=model&", "autocomplete_tre.json");
+        assert_eq!(tb.suggestions_for("tre").len(), 1, "signed out: the typed text only");
+        let mock = Mock::default().route("cat=plugin&", "autocomplete_tre_plugin.json").route("cat=model&", "autocomplete_tre.json");
         tb.set_http(Arc::new(mock));
         assert_eq!(tb.suggest_asked, ("models".to_string(), "tre".to_string()));
-        assert!(
-            !tb.suggest_replied,
-            "asked again: waiting for the signed-in reply"
-        );
+        assert!(!tb.suggest_replied, "asked again: waiting for the signed-in reply");
         poll_until(&mut tb, 4);
         assert!(tb.suggest_replied);
-        let rows: Vec<(&str, &str)> = tb
-            .suggestions_for("tre")
-            .iter()
-            .map(|r| (r.query.as_str(), r.label))
-            .collect();
-        assert_eq!(
-            rows,
-            [
-                ("tre", "3D Assets"),
-                ("tree", "3D Assets"),
-                ("trees", "3D Assets"),
-                ("build a boat for treasure", "Plugins")
-            ]
-        );
+        let rows: Vec<(&str, &str)> = tb.suggestions_for("tre").iter().map(|r| (r.query.as_str(), r.label)).collect();
+        assert_eq!(rows, [("tre", "3D Assets"), ("tree", "3D Assets"), ("trees", "3D Assets"), ("build a boat for treasure", "Plugins")]);
     }
 
     #[test]
     fn choosing_a_suggestion() {
-        std::env::set_var(
-            "RUSTUDIO_TOOLBOX_STATE",
-            std::env::temp_dir().join("rustudio-toolbox-test-choose.json"),
-        );
+        std::env::set_var("RUSTUDIO_TOOLBOX_STATE", std::env::temp_dir().join("rustudio-toolbox-test-choose.json"));
         let mut tb = Toolbox::default();
         tb.st = Persist::default();
-        let (model, plugin) = (
-            autocomplete("autocomplete_tre.json"),
-            autocomplete("autocomplete_tre_plugin.json"),
-        );
+        let (model, plugin) = (autocomplete("autocomplete_tre.json"), autocomplete("autocomplete_tre_plugin.json"));
         let rows = suggestion_rows("models", "tre", &model, &[("plugins", plugin)]);
         // Same category: as Enter (Home searches Models).
         tb.choose_suggestion(&rows[1]);
-        assert_eq!(
-            tb.nav(),
-            &Nav::Results {
-                cat: "models".into(),
-                query: "tree".into(),
-                tile: None
-            }
-        );
+        assert_eq!(tb.nav(), &Nav::Results { cat: "models".into(), query: "tree".into(), tile: None });
         assert_eq!(tb.st.query, "tree");
         // Another category: its results; Back leads to that category's page.
         tb.home();
         tb.choose_suggestion(&rows[3]);
-        assert_eq!(
-            tb.nav(),
-            &Nav::Results {
-                cat: "plugins".into(),
-                query: "build a boat for treasure".into(),
-                tile: None
-            }
-        );
+        assert_eq!(tb.nav(), &Nav::Results { cat: "plugins".into(), query: "build a boat for treasure".into(), tile: None });
         assert_eq!(tb.st.query, "build a boat for treasure");
         assert_eq!(tb.st.recent_searches[0], "build a boat for treasure");
         tb.back();
@@ -1755,28 +1425,14 @@ mod tests {
         tb.st = Persist::default();
         tb.push(Nav::Category("3d".into()));
         tb.search("tree");
-        assert_eq!(
-            tb.nav(),
-            &Nav::Results {
-                cat: "3d".into(),
-                query: "tree".into(),
-                tile: None
-            }
-        );
+        assert_eq!(tb.nav(), &Nav::Results { cat: "3d".into(), query: "tree".into(), tile: None });
         tb.search("rock");
         assert_eq!(tb.st.nav.len(), 3);
         tb.back();
         assert_eq!(tb.nav(), &Nav::Category("3d".into()));
         tb.home();
         tb.search("car");
-        assert_eq!(
-            tb.nav(),
-            &Nav::Results {
-                cat: "models".into(),
-                query: "car".into(),
-                tile: None
-            }
-        );
+        assert_eq!(tb.nav(), &Nav::Results { cat: "models".into(), query: "car".into(), tile: None });
         let r = tb.store_req("audio", "", Some("trending-sfx"));
         assert_eq!(r.filters.audio_type.as_deref(), Some("SoundEffect"));
         let r = tb.store_req("3d__vehicles", "tree", None);

@@ -99,10 +99,7 @@ impl Drop for WebTransport {
     fn drop(&mut self) {
         if let Some(cb) = self._vis_cb.take() {
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-                let _ = doc.remove_event_listener_with_callback(
-                    "visibilitychange",
-                    cb.as_ref().unchecked_ref(),
-                );
+                let _ = doc.remove_event_listener_with_callback("visibilitychange", cb.as_ref().unchecked_ref());
             }
         }
         self.inner.borrow_mut().ws = None;
@@ -132,9 +129,7 @@ pub fn relay_ws_url() -> Result<String, String> {
     let loc = win.location();
     let proto = loc.protocol().unwrap_or_else(|_| "http:".into());
     let ws_proto = if proto == "https:" { "wss:" } else { "ws:" };
-    let host = loc
-        .host()
-        .map_err(|_| "Could not read browser host".to_string())?;
+    let host = loc.host().map_err(|_| "Could not read browser host".to_string())?;
     Ok(format!("{ws_proto}//{host}/__mcp_ws"))
 }
 
@@ -210,19 +205,14 @@ impl WebTransport {
                     (open_ws, st.ctx.clone())
                 };
                 if let Some(ws) = open_ws {
-                    let _ = ws.send_with_str(
-                        &json!({ "type": "visibility", "visible": vis }).to_string(),
-                    );
+                    let _ = ws.send_with_str(&json!({ "type": "visibility", "visible": vis }).to_string());
                 }
                 if let Some(c) = repaint_ctx {
                     c.request_repaint();
                 }
             });
             if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-                let _ = doc.add_event_listener_with_callback(
-                    "visibilitychange",
-                    cb.as_ref().unchecked_ref(),
-                );
+                let _ = doc.add_event_listener_with_callback("visibilitychange", cb.as_ref().unchecked_ref());
             }
             Some(cb)
         };
@@ -259,18 +249,11 @@ impl WebTransport {
     }
 
     /// Updates token / require_token / place info and syncs to the relay.
-    pub fn sync_settings(
-        &mut self,
-        token: &str,
-        require_token: bool,
-        info: &J,
-        ctx: &egui::Context,
-    ) {
+    pub fn sync_settings(&mut self, token: &str, require_token: bool, info: &J, ctx: &egui::Context) {
         let to_send = {
             let mut st = self.inner.borrow_mut();
             st.ctx = Some(ctx.clone());
-            let changed =
-                st.token != token || st.require_token != require_token || st.info != *info;
+            let changed = st.token != token || st.require_token != require_token || st.info != *info;
             st.token = token.to_string();
             st.require_token = require_token;
             st.info = info.clone();
@@ -442,12 +425,8 @@ impl WebTransport {
         let inner_msg = self.inner.clone();
         let ws_msg = ws.clone();
         let onmessage = Closure::<dyn FnMut(MessageEvent)>::new(move |ev: MessageEvent| {
-            let Some(text) = ev.data().as_string() else {
-                return;
-            };
-            let Ok(msg) = serde_json::from_str::<J>(&text) else {
-                return;
-            };
+            let Some(text) = ev.data().as_string() else { return };
+            let Ok(msg) = serde_json::from_str::<J>(&text) else { return };
             let kind = msg.get("type").and_then(|t| t.as_str()).unwrap_or("");
             match kind {
                 "registered" => {
@@ -468,10 +447,7 @@ impl WebTransport {
                             .iter()
                             .filter_map(|c| {
                                 let name = c.get("name")?.as_str()?.to_string();
-                                Some(ClientInfo {
-                                    name,
-                                    last_seen: now,
-                                })
+                                Some(ClientInfo { name, last_seen: now })
                             })
                             .collect();
                     }
@@ -491,21 +467,9 @@ impl WebTransport {
                     }
                 }
                 "auth_request" => {
-                    let auth_id = msg
-                        .get("auth_id")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let client_name = msg
-                        .get("client_name")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("Web AI Client")
-                        .to_string();
-                    let client_id = msg
-                        .get("client_id")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
+                    let auth_id = msg.get("auth_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    let client_name = msg.get("client_name").and_then(|v| v.as_str()).unwrap_or("Web AI Client").to_string();
+                    let client_id = msg.get("client_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
                     if !auth_id.is_empty() {
                         let mut st = inner_msg.borrow_mut();
                         st.auth_requests.push_back(PendingAuth {
@@ -520,16 +484,8 @@ impl WebTransport {
                     }
                 }
                 "request" => {
-                    let req_id = msg
-                        .get("id")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let client = msg
-                        .get("client")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("client")
-                        .to_string();
+                    let req_id = msg.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    let client = msg.get("client").and_then(|v| v.as_str()).unwrap_or("client").to_string();
                     let rpc = msg.get("message").cloned().unwrap_or(J::Null);
                     let method = rpc.get("method").and_then(|m| m.as_str()).unwrap_or("");
                     if method == "tools/call" {
@@ -537,24 +493,15 @@ impl WebTransport {
                         let params = rpc.get("params").cloned().unwrap_or(J::Null);
                         let Some(name) = params.get("name").and_then(|n| n.as_str()) else {
                             let resp = json!({ "jsonrpc": "2.0", "id": rpc_id, "error": { "code": -32602, "message": "tools/call needs a name" } });
-                            let _ = ws_msg.send_with_str(
-                                &json!({ "type": "response", "id": req_id, "response": resp })
-                                    .to_string(),
-                            );
+                            let _ = ws_msg.send_with_str(&json!({ "type": "response", "id": req_id, "response": resp }).to_string());
                             return;
                         };
                         if super::tools::find(name).is_none() {
                             let resp = json!({ "jsonrpc": "2.0", "id": rpc_id, "error": { "code": -32602, "message": format!("Unknown tool: {name}") } });
-                            let _ = ws_msg.send_with_str(
-                                &json!({ "type": "response", "id": req_id, "response": resp })
-                                    .to_string(),
-                            );
+                            let _ = ws_msg.send_with_str(&json!({ "type": "response", "id": req_id, "response": resp }).to_string());
                             return;
                         }
-                        let args = params
-                            .get("arguments")
-                            .cloned()
-                            .unwrap_or_else(|| json!({}));
+                        let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
                         let mut st = inner_msg.borrow_mut();
                         st.incoming_jobs.push_back(Job {
                             tool: name.to_string(),
@@ -567,8 +514,7 @@ impl WebTransport {
                         }
                     } else {
                         let info = inner_msg.borrow().info.clone();
-                        let mut unused =
-                            |_: &str, _: J| ToolResult::error("unexpected sync tool call");
+                        let mut unused = |_: &str, _: J| ToolResult::error("unexpected sync tool call");
                         let reply = handle_message(&rpc, &info, &mut unused);
                         let out = json!({
                             "type": "response",
@@ -583,11 +529,7 @@ impl WebTransport {
                     }
                 }
                 "error" => {
-                    let message = msg
-                        .get("message")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("relay error")
-                        .to_string();
+                    let message = msg.get("message").and_then(|v| v.as_str()).unwrap_or("relay error").to_string();
                     let mut st = inner_msg.borrow_mut();
                     st.state = WebState::Error(message);
                     if let Some(c) = &st.ctx {
@@ -607,11 +549,7 @@ impl WebTransport {
                 if matches!(st.state, WebState::Connecting | WebState::Connected) {
                     st.state = WebState::Reconnecting {
                         attempt: 1,
-                        reason: if msg.is_empty() {
-                            "relay connection error".into()
-                        } else {
-                            msg
-                        },
+                        reason: if msg.is_empty() { "relay connection error".into() } else { msg },
                     };
                 }
                 st.ctx.clone()
@@ -636,10 +574,7 @@ impl WebTransport {
                         WebState::Reconnecting { attempt, .. } => attempt.saturating_add(1),
                         _ => 1,
                     };
-                    st.state = WebState::Reconnecting {
-                        attempt: next,
-                        reason,
-                    };
+                    st.state = WebState::Reconnecting { attempt: next, reason };
                 }
                 st.ctx.clone()
             };
