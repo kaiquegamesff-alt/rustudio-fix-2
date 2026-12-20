@@ -147,6 +147,7 @@ impl MobileDrawer {
             MobileAction::DrawerAssets => Some(Self::Assets),
             MobileAction::DrawerAssistant => Some(Self::Assistant),
             MobileAction::DrawerRigs => Some(Self::Rigs),
+            MobileAction::DrawerAvatar => Some(Self::Avatar),
             MobileAction::DrawerProfiler => Some(Self::Profiler),
             MobileAction::DrawerController => Some(Self::Controller),
             _ => None,
@@ -7153,6 +7154,7 @@ impl Editor {
             | MobileAction::DrawerAssets
             | MobileAction::DrawerAssistant
             | MobileAction::DrawerRigs
+            | MobileAction::DrawerAvatar
             | MobileAction::DrawerProfiler
             | MobileAction::DrawerController => {
                 if let Some(d) = MobileDrawer::from_action(action) {

@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 pub const SHARE_PREFIX: &str = "RSTUI1:";
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 10;
+pub const SCHEMA_VERSION: u32 = 11;
 
 /// Safety caps enforced during import & sanitization.
 pub const MAX_SHARE_INPUT_BYTES: usize = 64 * 1024;
@@ -110,6 +110,7 @@ pub enum MobileAction {
     DrawerAssets,
     DrawerAssistant,
     DrawerRigs,
+    DrawerAvatar,
     DrawerProfiler,
     DrawerController,
     // View / workflow / file
@@ -175,6 +176,7 @@ impl MobileAction {
         Self::DrawerAssets,
         Self::DrawerAssistant,
         Self::DrawerRigs,
+        Self::DrawerAvatar,
         Self::DrawerProfiler,
         Self::DrawerController,
         Self::AvatarSettings,
@@ -239,6 +241,7 @@ impl MobileAction {
             Self::DrawerAssets => "Asset Manager",
             Self::DrawerAssistant => "AI Assistant",
             Self::DrawerRigs => "Rig Builder",
+            Self::DrawerAvatar => "Avatar & Clothing",
             Self::DrawerProfiler => "MicroProfiler",
             Self::DrawerController => "Controller Emulator",
             Self::AvatarSettings => "Avatar Settings",
@@ -285,6 +288,7 @@ impl MobileAction {
             Self::DrawerAssets => "Assets",
             Self::DrawerAssistant => "AI",
             Self::DrawerRigs => "Rigs",
+            Self::DrawerAvatar => "Clothing",
             Self::DrawerProfiler => "Perf",
             Self::DrawerController => "Gamepad",
             Self::AvatarSettings => "Avatar",
@@ -350,6 +354,7 @@ impl MobileAction {
             Self::DrawerAssets => "folders",
             Self::DrawerAssistant => "sparkles",
             Self::DrawerRigs => "user-plus",
+            Self::DrawerAvatar => "shirt",
             Self::DrawerProfiler => "activity",
             Self::DrawerController => "rs-virtual-controller",
             Self::AvatarSettings => "user",
@@ -411,6 +416,7 @@ impl MobileAction {
             | Self::DrawerAssets
             | Self::DrawerAssistant
             | Self::DrawerRigs
+            | Self::DrawerAvatar
             | Self::DrawerProfiler
             | Self::DrawerController => "Panels",
             Self::Focus | Self::ToggleFlyPad | Self::ToggleGrid => "Camera",
@@ -976,6 +982,9 @@ impl MobileLayoutConfig {
                                 action: MobileAction::DrawerRigs,
                             },
                             MenuItem::Action {
+                                action: MobileAction::DrawerAvatar,
+                            },
+                            MenuItem::Action {
                                 action: MobileAction::DrawerProfiler,
                             },
                         ],
@@ -1125,6 +1134,7 @@ impl MobileLayoutConfig {
                             MobileAction::DrawerAssets,
                             MobileAction::DrawerAssistant,
                             MobileAction::DrawerRigs,
+                            MobileAction::DrawerAvatar,
                             MobileAction::DrawerProfiler,
                         ],
                     },
@@ -1858,6 +1868,46 @@ impl MobileLayoutConfig {
                             {
                                 ditems[pos] = MobileAction::DrawerBeeAnimate;
                                 changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // v10 -> v11: add native Avatar & Clothing drawer button right after Rig Builder.
+        if saved_version < 11
+            && !self
+                .widgets
+                .iter()
+                .any(|w| any_bar_contains_action(w, MobileAction::DrawerAvatar))
+        {
+            if let Some(drawers) = self.widget_mut("drawers") {
+                if let WidgetKind::Bar { items, .. } = &mut drawers.kind {
+                    if let Some(pos) = items.iter().position(|it| {
+                        matches!(
+                            it,
+                            MenuItem::Action {
+                                action: MobileAction::DrawerRigs
+                            }
+                        )
+                    }) {
+                        items.insert(
+                            pos + 1,
+                            MenuItem::Action {
+                                action: MobileAction::DrawerAvatar,
+                            },
+                        );
+                        changed = true;
+                    }
+                    for it in items.iter_mut() {
+                        if let MenuItem::Dropdown { items: ditems, .. } = it {
+                            if let Some(pos) =
+                                ditems.iter().position(|a| *a == MobileAction::DrawerRigs)
+                            {
+                                if !ditems.contains(&MobileAction::DrawerAvatar) {
+                                    ditems.insert(pos + 1, MobileAction::DrawerAvatar);
+                                    changed = true;
+                                }
                             }
                         }
                     }
